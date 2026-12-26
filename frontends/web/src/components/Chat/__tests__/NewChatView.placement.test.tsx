@@ -146,6 +146,10 @@ vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 import { Code, ConnectError } from "@connectrpc/connect";
 import { toast } from "sonner";
 
+// The "connect an AI" prompt reads provider statuses; it has its own suite
+// (OnboardingFlow/__tests__/ConnectAiPrompt.test.tsx).
+vi.mock("../../OnboardingFlow/PendingProviderBanner", () => ({ ConnectAiPrompt: () => null }));
+
 import { NewChatView } from "../NewChatView";
 import { useNewChatMachineStore } from "../../../store/newChatMachineStore";
 

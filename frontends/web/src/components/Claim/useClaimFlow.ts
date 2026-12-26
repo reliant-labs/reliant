@@ -85,7 +85,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useGoToBilling } from "@/hooks/useGoToBilling";
 import { isForgeAuth } from "@/lib/auth/forge-api";
 import { isForgeShell } from "@/lib/shell";
-import { consolePath } from "@/components/Forge/Console/paths";
+import { consolePath, withSearch } from "@/components/Forge/Console/paths";
 
 import { UPGRADE_STILL_REQUIRED_MESSAGE } from "./claimCopy";
 import { claimSituation, type ClaimSituation } from "./claimSituation";
@@ -177,10 +177,11 @@ export function useClaimFlow(): ClaimFlow {
         ...(paused ? { pausedSite: paused.name, kept: paused.kept } : {}),
       };
       // The forge shell lands in the claimed app's console: it has no
-      // onboarding to protect the user from, and the console is its home.
+      // onboarding to protect the user from, and the console is its home. Its
+      // Overview shows the claim card (`?claimed=`), as Projects does.
       // A paused site still goes to the apps (Projects), whose banner says what happened.
       if (isForgeShell() && project && !paused) {
-        void navigate({ href: consolePath(project, { kind: "overview" }), replace: true });
+        void navigate({ href: withSearch(consolePath(project, { kind: "overview" }), { claimed: project }), replace: true });
         return;
       }
       void navigate({ to: projectsPath(), search: { show: "apps", ...search }, replace: true });

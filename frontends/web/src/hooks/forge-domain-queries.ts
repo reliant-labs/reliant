@@ -37,6 +37,7 @@ import {
   type DomainAvailability,
   type ForgeDomain,
 } from "@/services/forge/domains";
+import { domainKeys } from "@/hooks/forge-domain-keys";
 import { transport as appTransport } from "@/lib/connect";
 import { useTransport } from "@/lib/transportScope";
 import { orgQueryEnabled, useOrgScope, withOrgFailure } from "@/lib/orgScope";
@@ -44,11 +45,7 @@ import { orgQueryEnabled, useOrgScope, withOrgFailure } from "@/lib/orgScope";
 /** How often to re-read while a domain is still converging. */
 const DOMAIN_POLL_MS = 15_000;
 
-export const domainKeys = {
-  all: ["forge", "domains"] as const,
-  /** One org's domains ("" for none named): a domain is an org resource. */
-  list: (orgId: string | null) => [...domainKeys.all, "list", orgId ?? ""] as const,
-};
+export { domainKeys };
 
 /**
  * Codes on which asking again cannot change the answer, so a retry only

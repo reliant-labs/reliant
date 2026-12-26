@@ -326,6 +326,11 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		if err != nil {
 			return err
 		}
+		// Every send, card or auto, on the row as it is now: the reviewer may
+		// have changed since the card.
+		if err := onlyReviewer(actor, row, row.Format); err != nil {
+			return err
+		}
 		ch, err := s.checkSendChannel(ctx, org, row)
 		if err != nil {
 			return err
@@ -414,7 +419,7 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 		return s.store.RecordSendConnection(ctx, org, id, hash, run.ConnectionID)
 	})
 	if err != nil {
-		return Item{}, err
+		return Item{}, s.explainReviewer(ctx, actor, err)
 	}
 
 	// 2. Send.
@@ -722,6 +727,9 @@ func (s *service) MarkItemEmailSent(ctx context.Context, actor Actor, in MarkIte
 		if err := sendable(row, in.ExpectedRevision); err != nil {
 			return err
 		}
+		if err := onlyReviewer(actor, row, row.Format); err != nil {
+			return err
+		}
 		if len(row.EmailTo) == 0 {
 			return invalid("email_to", "the email has no recipients")
 		}
@@ -736,7 +744,7 @@ func (s *service) MarkItemEmailSent(ctx context.Context, actor Actor, in MarkIte
 		return err
 	})
 	if err != nil {
-		return Item{}, err
+		return Item{}, s.explainReviewer(ctx, actor, err)
 	}
 	return out, nil
 }

@@ -104,6 +104,7 @@ import { isAt, isAtOrBelow } from "../navLocation";
 import { adminActions } from "./adminActions";
 import { isChatPage } from "../shellProject";
 import { BrandMark } from "../../../icons/BrandMark";
+import { gtmWaitingCount } from "../../../Gtm/shared/waiting";
 import type { GtmAttentionCounts, NavArea, NavBadge, NavBadgeOf, NavCtx, NavGroup, NavHeading, NavItem, NavRow, NavSlot } from "./types";
 
 const icon = (Icon: typeof Activity): ReactNode => <Icon className="size-4" aria-hidden="true" />;
@@ -637,7 +638,7 @@ const gtmSuggested = (n: number, label: string): NavBadge | undefined => (n > 0 
 const gtmBadge = (of: (counts: GtmAttentionCounts) => NavBadge | undefined): NavBadgeOf => (ctx) => ctx.gtmAttention && of(ctx.gtmAttention);
 
 /** The area's badge: its rows' numbers added up, else a dot when a row has one. */
-const gtmAreaBadge = gtmBadge((c) => gtmWaiting(c.inReview + c.sendsInDoubt + c.needsResponse) ?? gtmSuggested(c.proposedStrategies + c.newSignals, "New suggestions"));
+const gtmAreaBadge = gtmBadge((c) => gtmWaiting(gtmWaitingCount(c)) ?? gtmSuggested(c.proposedStrategies + c.newSignals, "New suggestions"));
 
 /** The strategy library is Strategies' library view (`/gtm/strategy?view=library`), with a row of its own. */
 const inStrategyLibrary = (ctx: NavCtx) => isAtOrBelow(ctx.pathname, gtmPath("strategy")) && ctx.search.view === "library";

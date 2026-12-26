@@ -50,8 +50,13 @@
  *
  * A finished claim lands on `?show=apps&claimed=<app>` (with `pausedSite`
  * and `kept` when the claimer chose between two free sites): the page says
- * the app is theirs and which site is paused (Apps/ClaimedBanner.tsx),
- * highlights the app's row once, and drops the params.
+ * the app is theirs, what to do next and which site is paused
+ * (Apps/ClaimedBanner.tsx), highlights the app's row once, and drops the
+ * params.
+ *
+ * A person with no project or app yet gets the welcome first
+ * (Onboarding/WelcomePanel.tsx). It stands in for the set-up and tour cards,
+ * the empty list and the header's actions until they dismiss it.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -93,8 +98,9 @@ import { mergeTargetLabel, mergeTargets } from "@/services/projects/projectMerge
 import { appSourceRemote, appTally, appTallyLabel, cloneUrlOf, projectsPageSections, visibleRows, type ProjectsSection } from "@/services/projects/projectsPage";
 import { openAddProject } from "@/store/addProjectDialogStore";
 
-import { ClaimedBanner, useClaimedApp } from "../Apps/ClaimedBanner";
+import { ClaimedBanner, useClaimedApp, WaitingOnBillingBesideClaim } from "../Apps/ClaimedBanner";
 import { useStartBuildingApp } from "../Apps/startBuilding";
+import { WaitingOnBillingCard } from "../Apps/WaitingOnBillingCard";
 import { orgPath } from "../Forge/Console/paths";
 import { useOrgAuthority, type OrgAuthority } from "../Forge/orgAuthority";
 import { ProjectsOverview } from "../Forge/Console/ProjectsOverview";
@@ -105,6 +111,10 @@ import { chatSetupNeeded, chatSetupPath } from "../OnboardingFlow/onboardingGate
 import { SetUpChatsCard } from "../OnboardingFlow/SetUpChatsCard";
 import { useChatSetup } from "../OnboardingFlow/useChatSetup";
 import { TourOfferCard } from "../Onboarding/TourOffer";
+import { useAnnounceWelcome } from "../Onboarding/welcomeOnScreen";
+import { useOnboardingChecklistStore } from "@/store/onboardingChecklistStore";
+import { WelcomePanel } from "../Onboarding/WelcomePanel";
+import { hasMadeSomething, nothingMadeYet, useWelcome } from "../Onboarding/welcomeState";
 import { ProjectShareStateButton, useShareProjectDialog } from "../Sharing/ProjectShareState";
 import { canShareProject } from "../Sharing/shareTargets";
 import { AppChip } from "./AppChip";
@@ -112,7 +122,7 @@ import { BulkDeleteDialog } from "./BulkDeleteDialog";
 import { MergeProjectsDialog } from "./MergeProjectsDialog";
 import { RecentlyDeletedSection, SectionFoldHeading } from "./ProjectsFolds";
 import { ProjectRowSummary } from "./ProjectRowSummary";
-import { ADD_PROJECT_LABEL, CHECK_MACHINE_LABEL, CLONE_REPOSITORY_LABEL, CONNECT_MACHINE_LABEL, NO_CHECKOUT_PROJECT_COPY, NO_CHECKOUT_PROJECT_LABEL, OPEN_FOLDER_LABEL, PROJECT_MACHINE_NOT_READY_COPY, PROJECT_NEEDS_MACHINE_COPY } from "./projectCopy";
+import { ADD_PROJECT_LABEL, CHECK_MACHINE_LABEL, CLONE_REPOSITORY_LABEL, CONNECT_MACHINE_LABEL, NEW_PROJECT_LABEL, NO_CHECKOUT_PROJECT_COPY, NO_CHECKOUT_PROJECT_LABEL, OPEN_FOLDER_LABEL, PROJECT_MACHINE_NOT_READY_COPY, PROJECT_NEEDS_MACHINE_COPY } from "./projectCopy";
 
 export function ProjectsPage() {
   // The Home is a dashboard, as wide as the console's Overview; the list keeps the reading width.
@@ -192,6 +202,18 @@ export function ProjectsBody() {
   const machineCount = useDaemonList().data?.length ?? 0;
   const hasMachine = setup === "connect-machine" && machineCount > 0;
   const startBuilding = useStartBuildingApp();
+  // The first-run welcome. A claim that just landed is not a first run, even before its app is listed.
+  const chatted = useOnboardingChecklistStore((s) => (s.isInitialized ? s.completedItems.has("start-chat") : undefined));
+  const welcome = useWelcome(
+    !!catalog && nothingMadeYet(catalog, chatted) && !claimed.name,
+    !!catalog && hasMadeSomething(catalog, chatted),
+  );
+  const welcomeState = welcome.state === "show" && setup === "checking" ? "pending" : welcome.state;
+  const welcomed = welcomeState === "show";
+  // The cards the welcome replaces wait until it is known not to show, so they never flash first.
+  const leadCards = welcomeState === "hidden" && !(isLoading && !catalog);
+  // The Setup Guide waits as its pill while the welcome has, or may take, the page.
+  useAnnounceWelcome(welcomeState !== "hidden" || (isLoading && !catalog));
 
   const listed = useMemo(
     () => (catalog ? listCatalog(catalog, prefs, { filter, query, showHidden }) : []),
@@ -268,11 +290,17 @@ export function ProjectsBody() {
   // flips a moment later is worse than none.
   const needsMachine = chatSetupNeeded(setup);
   const addProjectIcon = <Plus className="h-4 w-4" aria-hidden="true" />;
-  const actions: PageHeaderAction[] = needsMachine
+  const headerActions: PageHeaderAction[] = needsMachine
     ? [{ label: hasMachine ? CHECK_MACHINE_LABEL : CONNECT_MACHINE_LABEL, href: chatSetupPath(setup), variant: "primary", icon: <Laptop className="h-4 w-4" aria-hidden="true" /> }]
     : setup === "checking"
       ? []
       : [{ label: ADD_PROJECT_LABEL, onClick: () => openAddProject(), variant: "primary", icon: addProjectIcon }];
+  // One filled button in view: the welcome, the claim card or the empty list's New project has it while it shows.
+  const actions: PageHeaderAction[] = welcomeState !== "hidden"
+    ? []
+    : claimed.name || (empty && !needsMachine)
+      ? headerActions.map((action) => ({ ...action, variant: "secondary" }))
+      : headerActions;
   const addProjectLink = needsMachine ? (
     <button
       type="button"
@@ -306,9 +334,10 @@ export function ProjectsBody() {
   );
 
   // A filter in the URL shows the list whatever the shell's selection (useProjectsHome).
-  if (home) {
+  if (home && welcomeState === "hidden") {
     return (
-      <div className="forge-ui" data-testid="projects-page" data-mode="home">
+      <div className="forge-ui flex flex-col gap-5" data-testid="projects-page" data-mode="home">
+        <WaitingOnBillingCard />
         <ProjectsOverview
           headerActions={actions.map((action) => (
             <Button key={action.label} variant={action.variant === "primary" ? "primary" : "secondary"} href={action.href} onClick={action.onClick} leftIcon={action.icon}>
@@ -351,20 +380,37 @@ export function ProjectsBody() {
             ) : (
               <span>Your code, the apps it deploys, and what your org shares with you.</span>
             )}
-            {buildAnApp}
-            {observability}
-            {addProjectLink}
+            {welcomeState === "hidden" && (
+              <>
+                {buildAnApp}
+                {observability}
+                {addProjectLink}
+              </>
+            )}
           </>
         }
         actions={actions}
         className="mb-0"
       />
 
-      {chatSetupNeeded(setup) && <SetUpChatsCard setup={setup} hasMachine={hasMachine} variant="page" onNavigate={(href) => void navigate({ href })} />}
+      {welcomed && <WelcomePanel needsComputer={needsMachine} hasComputer={hasMachine} onBuild={startBuilding} onDismiss={welcome.dismiss} />}
 
-      <TourOfferCard />
+      {/* A deploy held for billing leads the cards; a claim's card may already be saying it. */}
+      {claimed.name ? <WaitingOnBillingBesideClaim name={claimed.name} paused={claimed.paused} /> : <WaitingOnBillingCard />}
 
-      {claimed.name && <ClaimedBanner name={claimed.name} listed={claimed.found} loading={isLoading || !catalog} paused={claimed.paused} />}
+      {claimed.name && (
+        <ClaimedBanner
+          name={claimed.name}
+          listed={claimed.found}
+          loading={isLoading || !catalog}
+          paused={claimed.paused}
+          computerHref={chatSetupNeeded(setup) ? chatSetupPath(setup) : undefined}
+        />
+      )}
+
+      {leadCards && chatSetupNeeded(setup) && <SetUpChatsCard setup={setup} hasMachine={hasMachine} variant="page" onNavigate={(href) => void navigate({ href })} />}
+
+      {leadCards && !claimed.name && <TourOfferCard />}
 
       {catalog && <HostedAppsBanner state={catalog.hostedAppsState} onRetry={refetch} />}
 
@@ -379,7 +425,11 @@ export function ProjectsBody() {
           data-testid="projects-error"
         />
       ) : empty ? (
-        needsMachine ? (
+        welcomed ? null : welcomeState === "pending" ? (
+          <LoadingList />
+        ) : claimed.name ? (
+          <ClaimedAppPending name={claimed.name} onRetry={refetch} />
+        ) : needsMachine ? (
           <NoProjectsNoMachine setup={setup} hasMachine={hasMachine} />
         ) : (
           <NoProjects />
@@ -514,7 +564,19 @@ function LoadingList() {
   );
 }
 
-/** No project and no org app: the two ways to bring code in. */
+/** A claimed app the list does not hold yet: "No projects yet" would contradict the card above. */
+function ClaimedAppPending({ name, onRetry }: { name: string; onRetry: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-4 py-8 text-center" data-testid="projects-claim-pending">
+      <p className="text-ui text-muted-foreground">{name} isn’t in this list yet.</p>
+      <Button variant="secondary" size="sm" onClick={onRetry}>
+        Check again
+      </Button>
+    </div>
+  );
+}
+
+/** No project and no org app: start one, or bring code in. */
 function NoProjects() {
   return (
     <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed border-border px-6 py-14 text-center" data-testid="projects-empty">
@@ -524,10 +586,14 @@ function NoProjects() {
       <div className="flex max-w-md flex-col gap-1">
         <h2 className="text-section text-foreground">No projects yet</h2>
         <p className="text-ui text-muted-foreground">
-          A project is a codebase Reliant works in. Clone a repository or open a folder on one of your machines; the apps its code deploys show up beside it.
+          A project is a codebase Reliant works in. Start a new project, or clone a repository or open a folder on one of your machines; the apps its code
+          deploys show up beside it.
         </p>
       </div>
       <div className="flex flex-wrap justify-center gap-2">
+        <Button variant="primary" size="sm" leftIcon={<Plus className="h-4 w-4" />} onClick={() => openAddProject("create")}>
+          {NEW_PROJECT_LABEL}
+        </Button>
         <Button variant="secondary" size="sm" leftIcon={<Download className="h-4 w-4" />} onClick={() => openAddProject("clone")}>
           {CLONE_REPOSITORY_LABEL}
         </Button>
@@ -544,7 +610,8 @@ function NoProjects() {
  * now leads: deploying an app from the person's own computer needs no machine
  * here (ForgeFirstRun). Then the way to projects, which starts with
  * connecting a machine; Clone and Open stay, saying they need one (their
- * dialog offers the same step). Start without a repo needs no machine.
+ * dialog offers the same step). Start without a repo needs no machine, and
+ * that project stays chat-only.
  */
 function NoProjectsNoMachine({ setup, hasMachine }: { setup: "onboard" | "connect-machine"; hasMachine: boolean }) {
   return (
@@ -561,7 +628,7 @@ function NoProjectsNoMachine({ setup, hasMachine }: { setup: "onboard" | "connec
           <h2 id="projects-empty-title" className="text-section text-foreground">
             No projects yet
           </h2>
-          <p className="text-ui text-muted-foreground">{hasMachine ? PROJECT_MACHINE_NOT_READY_COPY : PROJECT_NEEDS_MACHINE_COPY}</p>
+          <p className="text-ui text-muted-foreground">{hasMachine ? PROJECT_MACHINE_NOT_READY_COPY : `A project's files live on a machine. ${PROJECT_NEEDS_MACHINE_COPY}`}</p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="secondary" size="sm" href={chatSetupPath(setup)} leftIcon={<Laptop className="h-4 w-4" />} data-testid="projects-empty-connect-machine">
@@ -573,12 +640,15 @@ function NoProjectsNoMachine({ setup, hasMachine }: { setup: "onboard" | "connec
           <Button variant="ghost" size="sm" leftIcon={<FolderPlus className="h-4 w-4" />} onClick={() => openAddProject("folder")} aria-describedby="projects-empty-needs-machine">
             {OPEN_FOLDER_LABEL}
           </Button>
-          <Button variant="ghost" size="sm" leftIcon={<Cloud className="h-4 w-4" />} onClick={() => openAddProject("new")} title={NO_CHECKOUT_PROJECT_COPY} data-testid="projects-empty-no-checkout">
+          <Button variant="ghost" size="sm" leftIcon={<Cloud className="h-4 w-4" />} onClick={() => openAddProject("new")} title={NO_CHECKOUT_PROJECT_COPY} aria-describedby="projects-empty-chat-only" data-testid="projects-empty-no-checkout">
             {NO_CHECKOUT_PROJECT_LABEL}
           </Button>
         </div>
         <p id="projects-empty-needs-machine" className="text-meta text-muted-foreground">
           Cloning a repository or opening a folder needs a connected machine.
+        </p>
+        <p id="projects-empty-chat-only" className="text-meta text-muted-foreground">
+          A project started without a repo needs none, and stays chat-only.
         </p>
       </section>
     </div>

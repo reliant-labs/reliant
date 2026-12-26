@@ -100,10 +100,44 @@ export function hostedRateLines(rates: HostedRateLike[]): string[] {
   return lines.every((line): line is string => line !== null) ? lines : [];
 }
 
-/** "A $5 minimum applies in any month with hosting usage.", or null without one. */
-export function hostingMinimumLine(minimumCents: bigint | number | undefined): string | null {
+/**
+ * "A $5 minimum applies in any month with hosting usage, and covers your first
+ * $5 of it. A month with no usage costs nothing.", or null without a minimum.
+ */
+export function hostingMinimumLine(minimumCents: bigint | number | undefined, includedUsageCents: bigint | number = 0n): string | null {
   if (minimumCents === undefined || BigInt(minimumCents) <= 0n) return null;
-  return `A ${formatPrice(minimumCents)} minimum applies in any month with hosting usage.`;
+  const minimum = `A ${formatPrice(minimumCents)} minimum applies in any month with hosting usage`;
+  if (BigInt(includedUsageCents) <= 0n) return `${minimum}.`;
+  return `${minimum}, and covers your first ${formatPrice(includedUsageCents)} of it. A month with no usage costs nothing.`;
+}
+
+/** The server's one-time hosting launch credit (GetCurrentUserUsageBilling.launch_credit). */
+export interface LaunchCreditLike {
+  offerCents: bigint;
+  granted: boolean;
+  remainingCents: bigint;
+  expiresAt?: { seconds: bigint };
+  expired: boolean;
+  refusedReason: string;
+}
+
+/**
+ * What to say about the launch credit: the offer before billing is on, what is
+ * left of it after, or why there is none. Null when there is nothing to say,
+ * and never an amount the server did not send.
+ */
+export function launchCreditLine(credit: LaunchCreditLike | undefined, active: boolean): string | null {
+  if (!credit) return null;
+  if (!active) {
+    if (credit.offerCents <= 0n) return null;
+    return `Get a one-time ${formatPrice(credit.offerCents)} credit toward hosting when you first add a card. One per person and card.`;
+  }
+  if (credit.refusedReason === "card_already_credited") return "This card has already earned a launch credit, so none was added.";
+  if (!credit.granted || credit.expired || credit.remainingCents <= 0n) return null;
+  const until = credit.expiresAt
+    ? new Date(Number(credit.expiresAt.seconds) * 1000).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })
+    : null;
+  return `You have ${formatPrice(credit.remainingCents)} of launch credit. It comes off hosting bills${until ? ` for periods that start before ${until}` : ""}.`;
 }
 
 /** What a compute coupon added, said in hours on the machine it runs: M. */

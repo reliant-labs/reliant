@@ -4,6 +4,7 @@ import {
   type AntigravityOAuthOptions,
   type AntigravityOAuthResult,
 } from '@/lib/antigravity-oauth'
+import { trackSubscriptionConnect } from '@/lib/aiConnectEvents'
 
 export interface UseAntigravityOAuthReturn {
   isRunning: boolean
@@ -35,10 +36,12 @@ export function useAntigravityOAuth(): UseAntigravityOAuthReturn {
       setIsRunning(true)
 
       try {
-        const result = await runAntigravityOAuthFlow({
-          ...options,
-          signal: abortController.signal,
-        })
+        const result = await trackSubscriptionConnect('antigravity', () =>
+          runAntigravityOAuthFlow({
+            ...options,
+            signal: abortController.signal,
+          }),
+        )
 
         setLastResult(result)
         return result

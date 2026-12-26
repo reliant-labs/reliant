@@ -74,7 +74,7 @@ import {
 import type { GtmCampaignStep } from "@/gen/reliant/v1/gtm_steps_pb";
 import type { GtmCampaignWorkflow, GtmWorkflowTemplate } from "@/gen/reliant/v1/gtm_workflows_pb";
 
-import { DEMO_ORG } from "../shopStory";
+import { DEMO_CAST, DEMO_ORG } from "../shopStory";
 import { GTM_BANK_SUBSET, type GtmBankEntry } from "./gtmLibrary.gen";
 import { APP_USER } from "../user";
 import { gtmSampleSteps, gtmSampleWorkflows, gtmWorkflowTemplates } from "./gtmCampaignWork";
@@ -514,6 +514,8 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
      * be SENT has a body with no {placeholder}: GTM does not mail-merge, so the stored body is what went out.
      */
     sentBy?: string;
+    /** Who reviews it, a user id; by default the shop user for an email, else no one. */
+    reviewer?: string;
   }
   const specs: ItemSpec[] = [
     {
@@ -564,6 +566,8 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
       id: "gtm-item-club-email", day: 5, hours: 14, format: F.EMAIL, channelId: CH.email, title: "Meet the Tasting Club",
       bodyMd: "Hi there,\n\nThis month's origin is a washed lot with notes of stone fruit. Members get a small bag and tasting notes on the 18th.",
       campaignId: GTM_CAMPAIGN_IDS.tastingClub, past: S.SENT, future: S.DRAFT,
+      // No reviewer: a person assigns it to themselves before they may approve it.
+      reviewer: "",
       email: { to: ["weekly-box-subscribers@lists.example.com"], subject: "Meet the Tasting Club" },
     },
     {
@@ -610,7 +614,8 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
     {
       id: "gtm-item-pricing-explained", day: 20, hours: 9, format: F.LONG_POST, channelId: CH.blog, title: "Pricing explained: what the Sipper plan costs",
       bodyMd: "# Pricing explained\n\nThe Sipper plan is $19 per month, billed monthly. It used to be $15 per month, but that price is retired.\n\nShipping on every Weekly Box is free.",
-      past: S.PAUSED, future: S.REVIEW,
+      // A teammate's to review: not counted for the shop user, listed under Everyone.
+      past: S.PAUSED, future: S.REVIEW, reviewer: DEMO_CAST[0].id,
     },
     {
       id: "gtm-item-backlog-page", day: null, hours: 9, format: F.LONG_POST, channelId: CH.blog, title: "Backlog: a page on storing beans at home",
@@ -634,6 +639,7 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
         ? { gmailMessageId: `sample-gmail-${spec.id}`, gmailThreadId: `sample-thread-${spec.id}`, sentAt: ts(scheduled), sentBy: spec.sentBy ?? GTM_SAMPLE_PERSON, approvalHash: "sample-approval-hash" }
         : {}),
       ...(spec.held ? { approvalHash: "sample-held-approval-hash" } : {}),
+      reviewerUserId: spec.reviewer ?? (spec.email ? APP_USER.id : ""),
       revision: 1, createdAt: ts(created), updatedAt: ts(spec.held ? at(-1, 8) : created),
     });
   });

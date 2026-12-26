@@ -298,6 +298,12 @@ describe("MobileScopeSync", () => {
     await waitFor(() => expect(at()).toBe("/m/new?projects=all&project=p3"));
   });
 
+  it("names no project on a bare /m/new that starts on the list's group", async () => {
+    await phoneAt("/m/new?group=g1");
+    await waitFor(() => expect(shellScopeNow()).toEqual({ mode: "many", projectIds: ["p1", "p2"] }));
+    expect(at()).toBe("/m/new?group=g1");
+  });
+
   it("moves the context to /m/new's project, over the scope, and back with Back", async () => {
     await phoneAt("/m/new?projects=p2&project=p2");
     await waitFor(() => expect(useProjectStore.getState().currentProject?.id).toBe("p2"));

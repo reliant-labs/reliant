@@ -12,25 +12,14 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
-	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/triggers/lineage"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 )
-
-// chatIDNamespace seeds the deterministic chat id a workflow-event launch goes
-// into: uuid.NewSHA1(namespace, dedupe key). A retried dispatch derives the
-// same id, so the launcher's own idempotency catches a duplicate even if the
-// event row and the launch were split by a crash.
-//
-// Do not change this value: dispatches retried across the change would
-// launch twice.
-var chatIDNamespace = uuid.MustParse("7d0f3a52-91c4-4b0e-a8f6-3c2e5b19d4a7")
 
 // Repo is the slice of the repository dispatch reads and writes. The
 // signatures match rowreads.Repo's, so it satisfies it structurally.
@@ -91,6 +80,22 @@ type Dispatcher struct {
 	workflows triggers.WorkflowResolver
 	now       func() time.Time
 	pause     *triggers.AutoPause
+	firer     Firer
+}
+
+// Firer launches a recorded firing, or leaves it pending until its workflow's
+// concurrency limit has room. *triggers.EventFirer implements it.
+type Firer interface {
+	FireInSpan(ctx context.Context, in triggers.EventFireInput) (*triggers.FireOutput, error)
+}
+
+// WithFirer makes a firing of a workflow with a concurrency limit count against
+// it and wait its turn, like every other trigger kind's: the dispatcher records
+// it pending and hands it to f. Without it, such a firing is retried rather
+// than launched past the limit.
+func (d *Dispatcher) WithFirer(f Firer) *Dispatcher {
+	d.firer = f
+	return d
 }
 
 // WithAutoPause lets the dispatcher pause a trigger whose creator left its
@@ -179,10 +184,22 @@ func (d *Dispatcher) Dispatch(ctx context.Context, ev *core.RunEvent) ([]Result,
 		// A retry of a dispatch that already launched this firing resumes
 		// it against the definition it recorded: its declaration, admission
 		// and run read that snapshot, whatever was pushed since.
-		recorded, err := d.launchedDefinition(ctx, trigger, ev)
+		prior, err := d.recordedFiring(ctx, trigger, ev)
 		if err != nil {
 			retryable = append(retryable, err)
 			continue
+		}
+		if prior != nil && (prior.Outcome == core.TriggerEventPending || prior.CapacityOrder != nil) {
+			// Already handed to the firer, which resumes it by its row.
+			res, err := d.traced(ctx, trigger, ev, prior.Definition, func(ctx context.Context) (*Result, error) {
+				return d.fireRecorded(ctx, trigger, prior)
+			})
+			results, retryable = appendResult(results, retryable, res, err)
+			continue
+		}
+		var recorded *core.TriggerEventDefinition
+		if prior != nil && prior.Outcome == core.TriggerEventLaunched {
+			recorded = prior.Definition
 		}
 		spec, err := d.specIn(ctx, triggers.PinnedTo(workflows, recorded), trigger)
 		if err != nil {
@@ -312,7 +329,7 @@ func appendResult(results []Result, errs []error, res *Result, err error) ([]Res
 // launches.
 //
 // recorded is the definition an earlier attempt of this firing launched
-// against (launchedDefinition), nil for a first attempt. workflows is the
+// against (recordedFiring), nil for a first attempt. workflows is the
 // dispatch's (triggers.ForOneArrival).
 func (d *Dispatcher) fire(ctx context.Context, workflows triggers.WorkflowResolver, trigger *core.Trigger, spec Spec, ev *core.RunEvent, chain lineage.Lineage, recorded *core.TriggerEventDefinition) (*Result, error) {
 	if recorded != nil {
@@ -399,22 +416,65 @@ func (d *Dispatcher) fire(ctx context.Context, workflows triggers.WorkflowResolv
 	if def != nil {
 		launchSpec.CatalogPin = def.CatalogPin
 	}
+	capped, err := triggers.Capped(ctx, triggers.PinnedTo(workflows, def), trigger)
+	if err != nil {
+		return nil, fmt.Errorf("read the concurrency limit of trigger %s's workflow: %w", trigger.ID, err)
+	}
+	if capped {
+		return d.enqueue(ctx, trigger, ev, next, def)
+	}
 	return d.launch(ctx, trigger, ev, chain, def, launchEv, launchSpec)
 }
 
-// launchedDefinition is the definition an earlier attempt of t's firing for
-// ev recorded when it already launched (its chat committed), nil otherwise.
-func (d *Dispatcher) launchedDefinition(ctx context.Context, t *core.Trigger, ev *core.RunEvent) (*core.TriggerEventDefinition, error) {
+// enqueue records a firing of a workflow with a concurrency limit as pending
+// and fires it: it launches now if there is room, else waits for a slot, and
+// the redriver or the run that frees one fires it again.
+func (d *Dispatcher) enqueue(ctx context.Context, trigger *core.Trigger, ev *core.RunEvent, chain lineage.Lineage, def *core.TriggerEventDefinition) (*Result, error) {
+	row := d.eventRow(trigger, ev, chain, def, core.TriggerEventPending, "")
+	created, err := d.repo.CreateTriggerEvent(ctx, row)
+	if err != nil {
+		return nil, fmt.Errorf("record the firing of trigger %s for run event %s: %w", trigger.ID, ev.ID, err)
+	}
+	if !created {
+		// A concurrent dispatch recorded it first; its row is the firing.
+		if row, err = d.repo.GetTriggerEventByDedupe(ctx, runevents.TriggerEventKind, row.DedupeKey); err != nil {
+			return nil, fmt.Errorf("load the firing of trigger %s for run event %s: %w", trigger.ID, ev.ID, err)
+		}
+	}
+	return d.fireRecorded(ctx, trigger, row)
+}
+
+// fireRecorded fires a recorded firing. An error whose verdict the firer wrote
+// on the row is that verdict; any other is retried.
+func (d *Dispatcher) fireRecorded(ctx context.Context, trigger *core.Trigger, row *core.TriggerEvent) (*Result, error) {
+	if d.firer == nil {
+		return nil, fmt.Errorf("trigger %s's workflow has a concurrency limit and this dispatcher has no firer to count it", trigger.ID)
+	}
+	out, fireErr := d.firer.FireInSpan(ctx, triggers.EventFireInput{TriggerID: trigger.ID, Kind: row.Kind, DedupeKey: row.DedupeKey})
+	if fireErr == nil {
+		return &Result{TriggerID: trigger.ID, Outcome: core.TriggerEventOutcome(out.Outcome), Detail: out.Reason, ChatID: out.ChatID}, nil
+	}
+	stored, err := d.repo.GetTriggerEventByDedupe(ctx, row.Kind, row.DedupeKey)
+	if err != nil {
+		return nil, errors.Join(fireErr, err)
+	}
+	if stored.Outcome != core.TriggerEventFailed && stored.Outcome != core.TriggerEventSkipped {
+		return nil, fireErr
+	}
+	return &Result{TriggerID: trigger.ID, Outcome: stored.Outcome, Detail: stored.OutcomeDetail}, nil
+}
+
+// recordedFiring is the event an earlier attempt of t's firing for ev recorded,
+// nil when there is none.
+func (d *Dispatcher) recordedFiring(ctx context.Context, t *core.Trigger, ev *core.RunEvent) (*core.TriggerEvent, error) {
 	prior, err := d.repo.GetTriggerEventByDedupe(ctx, runevents.TriggerEventKind, dedupeKey(t.ID, ev.ID))
-	switch {
-	case errors.Is(err, core.ErrTriggerEventNotFound):
-		return nil, nil
-	case err != nil:
-		return nil, fmt.Errorf("load trigger %s's earlier firing for run event %s: %w", t.ID, ev.ID, err)
-	case prior.Outcome != core.TriggerEventLaunched:
+	if errors.Is(err, core.ErrTriggerEventNotFound) {
 		return nil, nil
 	}
-	return prior.Definition, nil
+	if err != nil {
+		return nil, fmt.Errorf("load trigger %s's earlier firing for run event %s: %w", t.ID, ev.ID, err)
+	}
+	return prior, nil
 }
 
 // launch starts launchSpec and turns the launcher's answer into the firing's
@@ -512,7 +572,6 @@ func triggerRoot(ev launch.Event) map[string]any {
 // unattended, seeded with the trigger's prompt plus a hidden note saying what
 // started it.
 func (d *Dispatcher) buildSpec(trigger *core.Trigger, ev *core.RunEvent, launchEv launch.Event, spec Spec, scope triggerspec.Scope) (launch.Spec, error) {
-	dedupe := launchEv.DedupeKey
 	values, err := triggers.MergeDeclaredInputs(trigger.Params, spec.Inputs, scope)
 	if err != nil {
 		return launch.Spec{}, fmt.Errorf("the declared trigger's inputs could not be read from this event: %w", err)
@@ -530,47 +589,7 @@ func (d *Dispatcher) buildSpec(trigger *core.Trigger, ev *core.RunEvent, launchE
 	if err != nil {
 		return launch.Spec{}, err
 	}
-	source := ev.WorkflowName
-	if source == "" {
-		source = "a workflow"
-	}
-	title := fmt.Sprintf("%s · %s %s", trigger.Name, source, ev.Outcome)
-	hidden := reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN
-	return launch.Spec{
-		OwnerUserID: trigger.UserID,
-		// Every chat a trigger launches belongs to the trigger's org.
-		OrgID:      ptr.From(trigger.OrgID),
-		ProjectID:  trigger.ProjectID,
-		WorktreeID: trigger.WorktreeID,
-		NewChatID:  uuid.NewSHA1(chatIDNamespace, []byte(dedupe)).String(),
-		Title:      &title,
-		Workflow:   trigger.Workflow,
-		DaemonID:   trigger.DaemonID,
-		NoMachine:  trigger.NoMachine,
-		Presets:    trigger.Presets,
-		Params:     params,
-		Messages: []launch.SeedMessage{
-			{Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, Content: prompt},
-			{
-				// The agent cannot infer from inputs it never sees that it is
-				// unattended or why it started. The source run's own text is
-				// NOT inlined here: it is untrusted data and stays under
-				// trigger.payload, where a workflow chooses how to use it.
-				Role: reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM,
-				Content: fmt.Sprintf(
-					"This run was started automatically by the trigger %q because run %s of %s reached %q. "+
-						"No human is watching: nobody will answer a question or approve a request, "+
-						"so decide and proceed, and record anything that needs review in your final response.",
-					trigger.Name, ev.ChatID, source, string(ev.Outcome)),
-				DisplayStyle: &hidden,
-			},
-		},
-		Unattended:      true,
-		ActingIdentity:  trigger.ActingIdentity,
-		Automation:      trigger.Name,
-		GenerateTitle:   false,
-		GreenfieldProbe: false,
-	}, nil
+	return triggers.WorkflowEventSpec(trigger, launchEv.DedupeKey, launchEv.Payload, params, prompt), nil
 }
 
 // record writes the trigger_events row for a firing that did NOT launch.
@@ -584,21 +603,7 @@ func (d *Dispatcher) record(
 	outcome core.TriggerEventOutcome,
 	detail string,
 ) (*Result, error) {
-	launchEv := d.buildEvent(trigger, ev, chain)
-	row := &core.TriggerEvent{
-		ID:            uuid.NewString(),
-		TriggerID:     &trigger.ID,
-		UserID:        trigger.UserID,
-		Kind:          runevents.TriggerEventKind,
-		DedupeKey:     launchEv.DedupeKey,
-		OccurredAt:    ev.OccurredAt,
-		Payload:       launchEv.Payload,
-		Sender:        launchEv.Sender,
-		Outcome:       outcome,
-		OutcomeDetail: detail,
-		Definition:    def,
-		CreatedAt:     d.now().UTC(),
-	}
+	row := d.eventRow(trigger, ev, chain, def, outcome, detail)
 	created, err := d.repo.CreateTriggerEvent(ctx, row)
 	if err != nil {
 		return nil, fmt.Errorf("record %s event for trigger %s: %w", outcome, trigger.ID, err)
@@ -623,6 +628,25 @@ func (d *Dispatcher) record(
 			"triggerID", trigger.ID, "runEventID", ev.ID, "outcome", outcome, "detail", detail)
 	}
 	return &Result{TriggerID: trigger.ID, Outcome: outcome, Detail: detail}, nil
+}
+
+// eventRow is the trigger_events row of ev's firing of trigger.
+func (d *Dispatcher) eventRow(trigger *core.Trigger, ev *core.RunEvent, chain lineage.Lineage, def *core.TriggerEventDefinition, outcome core.TriggerEventOutcome, detail string) *core.TriggerEvent {
+	launchEv := d.buildEvent(trigger, ev, chain)
+	return &core.TriggerEvent{
+		ID:            uuid.NewString(),
+		TriggerID:     &trigger.ID,
+		UserID:        trigger.UserID,
+		Kind:          runevents.TriggerEventKind,
+		DedupeKey:     launchEv.DedupeKey,
+		OccurredAt:    ev.OccurredAt,
+		Payload:       launchEv.Payload,
+		Sender:        launchEv.Sender,
+		Outcome:       outcome,
+		OutcomeDetail: detail,
+		Definition:    def,
+		CreatedAt:     d.now().UTC(),
+	}
 }
 
 func paramsToProto(params map[string]any) (map[string]*structpb.Value, error) {

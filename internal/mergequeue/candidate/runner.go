@@ -69,7 +69,7 @@ func (r SandboxRunner) Run(ctx context.Context, dir, command string) (string, er
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	cmd.WaitDelay = 10 * time.Second
-	err := cmd.Start()
+	err := credsandbox.Start(cmd)
 	if err == nil {
 		// The sandbox's init is undumpable: enter what it holds in the
 		// daemon's ledger, or it holds every worktree reclaim on the machine

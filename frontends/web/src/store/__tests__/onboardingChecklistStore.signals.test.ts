@@ -32,8 +32,26 @@ vi.mock("../../hooks/chat-queries", () => ({
   chatKeys: { all: ["chats"] },
   getCachedChatList: () => [],
 }));
+const auth = vi.hoisted(() => ({ session: null as object | null }));
+const listDomains = vi.hoisted(() => vi.fn(async () => [] as unknown[]));
+vi.mock("../../services/forge/domains", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../services/forge/domains")>()),
+  listDomains,
+}));
+vi.mock("../../services/controlPlane/members", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../services/controlPlane/members")>()),
+  orgMembershipAvailable: true,
+}));
+vi.mock("../../lib/orgScope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/orgScope")>()),
+  getOrgScope: () => ({ ready: true, orgId: "org-1" }),
+}));
 vi.mock("../authStore", () => {
-  const state = { session: null };
+  const state = {
+    get session() {
+      return auth.session;
+    },
+  };
   const useAuthStore = <T,>(selector: (s: typeof state) => T): T => selector(state);
   useAuthStore.getState = () => state;
   return { useAuthStore };
@@ -62,6 +80,7 @@ import {
 } from "../../gen/controlplane/services/organization/v1/organization_pb";
 import { organizationServiceKeys } from "../../hooks/controlplane/organization-service-hooks_gen";
 import { trackEvent } from "../../lib/analytics";
+import { domainKeys } from "../../hooks/forge-domain-keys";
 import { useOnboardingChecklistStore } from "../onboardingChecklistStore";
 
 let unsubscribe: () => void = () => undefined;
@@ -69,6 +88,9 @@ let unsubscribe: () => void = () => undefined;
 beforeEach(() => {
   queryClient.clear();
   vi.mocked(trackEvent).mockClear();
+  auth.session = null;
+  listDomains.mockReset().mockResolvedValue([]);
+  useOnboardingChecklistStore.getState().reset();
   useOnboardingChecklistStore.setState({ completedItems: new Set(), panelState: "collapsed", isInitialized: true } as never);
   unsubscribe = useOnboardingChecklistStore.getState().subscribeToStoreChanges();
 });
@@ -158,5 +180,62 @@ describe("Setup Guide signals", () => {
       create(ListInvitationsResponseSchema, { invitations: [{ id: "i1", email: "sam@acme.dev", status: "pending" }] }),
     );
     expect(done().has("invite-teammate")).toBe(true);
+  });
+
+  it.each([
+    ["a platform hostname", { origin: "platform", state: "live" }],
+    ["a domain still waiting on DNS", { origin: "external", state: "pending-dns" }],
+  ])("add-domain: %s is not a live domain of your own", (_why, domain) => {
+    queryClient.setQueryData(domainKeys.list("org-1"), { availability: "available", domains: [domain], detail: "" });
+    expect(done().has("add-domain")).toBe(false);
+  });
+
+  it("add-domain: a live domain of your own, as the Domains page caches it", () => {
+    queryClient.setQueryData(domainKeys.list("org-1"), {
+      availability: "available",
+      domains: [{ origin: "external", state: "live" }],
+      detail: "",
+    });
+    expect(done().has("add-domain")).toBe(true);
+  });
+
+  /** A session, with the other items that would read over the network already done. */
+  function signIn() {
+    auth.session = {};
+    useOnboardingChecklistStore.setState({
+      completedItems: new Set(["connect-machine", "add-api-key", "invite-teammate"]),
+    } as never);
+  }
+
+  it("add-domain: read once when signed in, for a domain no page has listed", async () => {
+    // Signed out, nothing is read.
+    useOnboardingChecklistStore.setState({ completedItems: new Set(["connect-machine", "add-api-key"]) } as never);
+    await useOnboardingChecklistStore.getState().detectCompletedItems();
+    expect(listDomains).not.toHaveBeenCalled();
+
+    signIn();
+    await useOnboardingChecklistStore.getState().detectCompletedItems();
+    await useOnboardingChecklistStore.getState().detectCompletedItems();
+    expect(listDomains).toHaveBeenCalledTimes(1);
+    expect(done().has("add-domain")).toBe(false);
+  });
+
+  it("add-domain: completes from that read", async () => {
+    signIn();
+    listDomains.mockResolvedValue([{ origin: "external", state: "live" }]);
+    await useOnboardingChecklistStore.getState().detectCompletedItems();
+    expect(done().has("add-domain")).toBe(true);
+  });
+
+  it("add-domain: a failed read leaves the item open and the rest detected", async () => {
+    signIn();
+    listDomains.mockRejectedValue(new Error("no registry"));
+    catalog({
+      hostedAppsState: HostedAppsState.OK,
+      unlinkedApps: [create(HostedAppSchema, { name: "site", lastDeployedAt: "2026-11-20T10:00:00Z" })],
+    });
+    await useOnboardingChecklistStore.getState().detectCompletedItems();
+    expect(done().has("add-domain")).toBe(false);
+    expect(done().has("deploy-app")).toBe(true);
   });
 });

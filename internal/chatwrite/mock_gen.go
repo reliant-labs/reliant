@@ -949,7 +949,7 @@ func (m *MockUserUpdates) CreateUserUpdateCalls() []MockUserUpdatesCreateUserUpd
 var _ UserUpdates = (*MockUserUpdates)(nil)
 
 // forge:section MockRefetch
-// forge:hash=cbaa3cc181d79c1726f14c25e0bd77d994b254fa1492c4a276a2fe65e80c726f
+// forge:hash=11ebb7c490377dd3c3332fa8b72f25b0a82d2fbcbd111ceaefba3f23aea86fad
 
 // MockRefetch is a test mock for the Refetch interface.
 //
@@ -961,6 +961,7 @@ var _ UserUpdates = (*MockUserUpdates)(nil)
 type MockRefetch struct {
 	contractkit.Recorder
 	EmitUserRefetchFunc func(context.Context, string, core.RefetchType, core.RefetchOpts) error
+	EmitChatRefetchFunc func(context.Context, string, core.RefetchType) error
 }
 
 // EmitUserRefetch records the call and delegates to EmitUserRefetchFunc when set.
@@ -970,6 +971,15 @@ func (m *MockRefetch) EmitUserRefetch(ctx context.Context, userID string, refetc
 		return m.EmitUserRefetchFunc(ctx, userID, refetchType, opts)
 	}
 	return contractkit.MockNotSet("MockRefetch", "EmitUserRefetch")
+}
+
+// EmitChatRefetch records the call and delegates to EmitChatRefetchFunc when set.
+func (m *MockRefetch) EmitChatRefetch(ctx context.Context, chatID string, refetchType core.RefetchType) error {
+	m.Recorder.Record("EmitChatRefetch", ctx, chatID, refetchType)
+	if m.EmitChatRefetchFunc != nil {
+		return m.EmitChatRefetchFunc(ctx, chatID, refetchType)
+	}
+	return contractkit.MockNotSet("MockRefetch", "EmitChatRefetch")
 }
 
 // MockRefetchEmitUserRefetchCall is one recorded call of MockRefetch.EmitUserRefetch, one
@@ -996,5 +1006,78 @@ func (m *MockRefetch) EmitUserRefetchCalls() []MockRefetchEmitUserRefetchCall {
 	return out
 }
 
+// MockRefetchEmitChatRefetchCall is one recorded call of MockRefetch.EmitChatRefetch, one
+// field per parameter.
+type MockRefetchEmitChatRefetchCall struct {
+	Ctx         context.Context
+	ChatID      string
+	RefetchType core.RefetchType
+}
+
+// EmitChatRefetchCalls returns every recorded EmitChatRefetch call, oldest first, with
+// its arguments typed. It reads the same log as Calls("EmitChatRefetch").
+func (m *MockRefetch) EmitChatRefetchCalls() []MockRefetchEmitChatRefetchCall {
+	var out []MockRefetchEmitChatRefetchCall
+	for _, c := range m.Recorder.Calls("EmitChatRefetch") {
+		var r MockRefetchEmitChatRefetchCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.RefetchType, _ = c.Args[2].(core.RefetchType)
+		out = append(out, r)
+	}
+	return out
+}
+
 // Compile-time check.
 var _ Refetch = (*MockRefetch)(nil)
+
+// forge:section MockWaits
+// forge:hash=0329a88fc60441ac70767336483c6664d3937e576138c0926f917f30691747e2
+
+// MockWaits is a test mock for the Waits interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockWaits.<Method>Func not set" error.
+type MockWaits struct {
+	contractkit.Recorder
+	CancelChatWaitsFunc func(context.Context, string, string, string) (int64, error)
+}
+
+// CancelChatWaits records the call and delegates to CancelChatWaitsFunc when set.
+func (m *MockWaits) CancelChatWaits(ctx context.Context, chatID string, by string, reason string) (int64, error) {
+	m.Recorder.Record("CancelChatWaits", ctx, chatID, by, reason)
+	if m.CancelChatWaitsFunc != nil {
+		return m.CancelChatWaitsFunc(ctx, chatID, by, reason)
+	}
+	return 0, contractkit.MockNotSet("MockWaits", "CancelChatWaits")
+}
+
+// MockWaitsCancelChatWaitsCall is one recorded call of MockWaits.CancelChatWaits, one
+// field per parameter.
+type MockWaitsCancelChatWaitsCall struct {
+	Ctx    context.Context
+	ChatID string
+	By     string
+	Reason string
+}
+
+// CancelChatWaitsCalls returns every recorded CancelChatWaits call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CancelChatWaits").
+func (m *MockWaits) CancelChatWaitsCalls() []MockWaitsCancelChatWaitsCall {
+	var out []MockWaitsCancelChatWaitsCall
+	for _, c := range m.Recorder.Calls("CancelChatWaits") {
+		var r MockWaitsCancelChatWaitsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.By, _ = c.Args[2].(string)
+		r.Reason, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ Waits = (*MockWaits)(nil)

@@ -6,8 +6,9 @@
  * more, the window always lands on a project and switching is the sidebar's
  * project menu.
  *
- * It says what a project is (projectCopy), offers the two ways to add one, and
- * — only when it blocks adding a folder — the state of the user's machines.
+ * It says what a project is (projectCopy), offers New project first and the
+ * ways to bring code in beside it, and — only when it blocks adding a folder —
+ * the state of the user's machines.
  */
 
 import { FolderGit2 } from "lucide-react";
@@ -26,6 +27,7 @@ export function NoProjectsState() {
   const isElectron = !!window.electronAPI?.selectDirectory;
   const { activeDaemon, loading: daemonLoading } = useDaemonStatus();
   const { actions } = useAddProject({
+    onChooseCreate: () => openAddProject("create"),
     onChooseClone: () => openAddProject("clone"),
     onChooseFolderInBrowser: () => openAddProject("folder"),
     onChooseNew: () => openAddProject("new"),

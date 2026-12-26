@@ -11,19 +11,40 @@ import (
 // CountAttention is one statement of index scans on (org_id, status): the
 // nav asks it for every member, so it reads no list. A proposal is stored as
 // DRAFT (StrategyFilter.Status).
-func (p pgStore) CountAttention(ctx context.Context, orgID string, heldBefore time.Time) (Attention, error) {
+func (p pgStore) CountAttention(ctx context.Context, orgID string, heldBefore time.Time, notReviewers []string) (Attention, error) {
 	var a Attention
 	err := p.db.QueryRow(ctx, `SELECT
-		(SELECT count(*) FROM gtm_items WHERE org_id = $1 AND status = $2),
-		(SELECT count(*) FROM gtm_items WHERE org_id = $1 AND status = $3 AND needs_response),
-		(SELECT count(*) FROM gtm_items WHERE org_id = $1 AND status = $4 AND approval_hash <> '' AND updated_at <= $5),
+		(SELECT count(*) FROM gtm_items WHERE org_id = $1 AND status = $2 AND (reviewer_user_id IS NULL OR reviewer_user_id <> ALL($9::text[]))),
+		(SELECT count(*) FROM gtm_items WHERE org_id = $1 AND status = $3 AND needs_response AND (reviewer_user_id IS NULL OR reviewer_user_id <> ALL($9::text[]))),
+		(SELECT count(*) FROM gtm_items WHERE org_id = $1 AND status = $4 AND approval_hash <> '' AND updated_at <= $5
+			AND (reviewer_user_id IS NULL OR reviewer_user_id <> ALL($9::text[]))),
 		(SELECT count(*) FROM gtm_strategies WHERE org_id = $1 AND status IN ($6, $7)),
 		(SELECT count(*) FROM gtm_signals WHERE org_id = $1 AND status = $8)`,
 		orgID, string(ItemReview), string(ItemSent), string(ItemApproved), heldBefore,
-		string(StrategyProposed), string(StrategyLegacyDraft), string(SignalNew),
+		string(StrategyProposed), string(StrategyLegacyDraft), string(SignalNew), notReviewers,
 	).Scan(&a.InReview, &a.NeedsResponse, &a.SendsInDoubt, &a.ProposedStrategies, &a.NewSignals)
 	if err != nil {
 		return Attention{}, fmt.Errorf("count gtm attention: %w", err)
 	}
 	return a, nil
+}
+
+func (p pgStore) ListReviewers(ctx context.Context, orgID string) ([]string, error) {
+	rows, err := p.db.Query(ctx, `SELECT DISTINCT reviewer_user_id FROM gtm_items WHERE org_id = $1 AND reviewer_user_id IS NOT NULL`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("list gtm reviewers: %w", err)
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("list gtm reviewers: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list gtm reviewers: %w", err)
+	}
+	return ids, nil
 }

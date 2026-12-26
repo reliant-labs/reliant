@@ -6,70 +6,86 @@
  */
 
 import { orgMembershipAvailable } from "../../services/controlPlane/members";
-import type { ChecklistItem, ChecklistItemId, LegacyChecklistItemId } from "./types";
+import type { ChecklistGroupId, ChecklistItem, ChecklistItemId, LegacyChecklistItemId } from "./types";
 
 // ─── Checklist Items ─────────────────────────────────────────────────────────
 
 /**
- * The Setup Guide: the new app in the order a new person meets it. Each item
- * completes on a real signal, never on a click (store/onboardingChecklistStore.ts
- * `detectCompletedItems` and `subscribeToStoreChanges`):
+ * The Setup Guide, in two groups: getting set up, then shipping on Reliant
+ * Cloud. Each item completes on a real signal, never on a click
+ * (store/onboardingChecklistStore.ts `detectCompletedItems` and
+ * `subscribeToStoreChanges`):
  *
  *   connect-machine    the daemon list holds a usable machine (ACTIVE, PENDING or SUSPENDED)
- *   add-api-key        a model provider is configured (provider statuses)
+ *   add-api-key        a model provider is configured (provider statuses), whichever one
  *   start-chat         the chat list holds a chat
  *   add-repo           the project catalog holds a project of yours with a git remote
- *   run-workflow       a chat ran a workflow other than the default agent, or you have a workflow of your own
- *   deploy-app         an app in the org's catalog has been deployed (`lastDeployedAt`)
- *   invite-teammate    the org's seats show a second member or a pending invitation
  *   take-product-tour  a tour journey was completed (Finish, not Exit)
+ *   deploy-app         an app in the org's catalog has been deployed (`lastDeployedAt`)
+ *   add-domain         the org has a domain of its own (origin "external") that is live
+ *   invite-teammate    the org's seats show a second member or a pending invitation
  *
- * The org's items (deploy, invite) need a control plane; without one they are
- * neither shown nor counted.
+ * The "ship" items are the org's: they need a control plane; without one they
+ * are neither shown nor counted.
  */
 export const CHECKLIST_ITEMS: ChecklistItem[] = [
   {
     id: "connect-machine",
-    title: "Connect a machine",
-    description: "Your computer or a Reliant sandbox runs the agents",
+    group: "setup",
+    title: "Connect a computer",
+    description: "Agents need one to read and change code. Your own is free; a cloud machine is a paid plan",
   },
   {
     id: "add-api-key",
-    title: "Choose your AI",
-    description: "An API key or a subscription you already pay for",
+    group: "setup",
+    title: "Connect Claude or another AI",
+    description: "The AI does the work. Use an API key, or a subscription you already pay for",
   },
   {
     id: "start-chat",
+    group: "setup",
     title: "Start a chat",
-    description: "Ask it to fix a bug, write a test, or explain some code",
+    description: "Say what you want in plain words: an idea, a question, a bug to fix",
   },
   {
     id: "add-repo",
+    group: "setup",
     title: "Add your repository",
-    description: "Clone a GitHub repo so agents work on your code",
+    description: "Have code on GitHub? Clone it so agents can work on it",
   },
   {
-    id: "run-workflow",
-    title: "Run a workflow",
-    description: "A repeatable process: review, test, fix, then ask before merging",
+    id: "take-product-tour",
+    group: "setup",
+    title: "Take a tour",
+    description: "Two minutes on an app's console, or on workflows",
   },
   {
     id: "deploy-app",
+    group: "ship",
     title: "Deploy an app",
-    description: "Build one with forge and get a live URL on Reliant Cloud",
+    description:
+      "Put what you build online at a link anyone can open. Static sites are free in one organization per person; a server or database needs billing",
+    available: () => orgMembershipAvailable,
+  },
+  {
+    id: "add-domain",
+    group: "ship",
+    title: "Add a custom domain",
+    description: "Your app at your own web address, like yourname.com, with HTTPS. You bring the domain name",
     available: () => orgMembershipAvailable,
   },
   {
     id: "invite-teammate",
+    group: "ship",
     title: "Invite a teammate",
-    description: "Share chats, apps and machines with your org",
+    description: "Work on the same apps together, and share chats and computers",
     available: () => orgMembershipAvailable,
   },
-  {
-    id: "take-product-tour",
-    title: "Take a tour",
-    description: "Two minutes on workflows, or on a forge app's console",
-  },
+];
+
+export const CHECKLIST_GROUPS: ReadonlyArray<{ id: ChecklistGroupId; title: string }> = [
+  { id: "setup", title: "Get set up" },
+  { id: "ship", title: "Ship it on Reliant Cloud" },
 ];
 
 /** The items that apply in this deployment, in order: what the guide shows and counts. */
@@ -84,13 +100,15 @@ export function isChecklistItemId(id: string): id is ChecklistItemId {
 }
 
 /**
- * Where a retired id's progress goes. The two workflow items became one; the
- * chat-only extras (a workspace, a preset, an MCP server, the docs) left the
- * guide, and their progress counts toward nothing.
+ * Where a retired id's progress goes. Workflows left the guide (the two old
+ * workflow items, then "run-workflow"), as did the chat-only extras (a
+ * workspace, a preset, an MCP server, the docs): their progress counts toward
+ * nothing.
  */
 export const LEGACY_CHECKLIST_ITEMS: Record<LegacyChecklistItemId, ChecklistItemId | null> = {
-  "use-custom-workflow": "run-workflow",
-  "create-workflow": "run-workflow",
+  "run-workflow": null,
+  "use-custom-workflow": null,
+  "create-workflow": null,
   "create-workspace": null,
   "create-preset": null,
   "install-mcp": null,
@@ -105,6 +123,18 @@ export const LEGACY_GUIDE_FINISHED: readonly string[] = [
   "create-workflow",
   "take-product-tour",
 ];
+
+/**
+ * Whether these stored ids are a finished "run-workflow" guide (the one before
+ * the two groups), counting the items that applied in this deployment. They saw
+ * it retire too, though "add-domain" is new to them.
+ */
+export function finishedWorkflowGuide(stored: readonly string[]): boolean {
+  const orgItems = orgMembershipAvailable ? ["deploy-app", "invite-teammate"] : [];
+  return ["connect-machine", "add-api-key", "start-chat", "add-repo", "run-workflow", "take-product-tour", ...orgItems].every(
+    (id) => stored.includes(id),
+  );
+}
 
 /** A stored list of ids, current and retired, as the current ids it stands for. */
 export function migrateChecklistIds(stored: Iterable<string>): Set<ChecklistItemId> {

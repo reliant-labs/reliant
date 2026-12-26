@@ -165,6 +165,69 @@ func (s *Service) BranchChat(
 		}
 	}
 
+	// "Continue without machine" is a request to carry on, not only to fork:
+	// when the person has a message here that nothing answered, the branch
+	// answers it (chat_branch_continue.go).
+	var unanswered []string
+	var queued []*db.AgentMessage
+	leavingMachine := req.Msg.GetNoMachine() && !fromChat.NoMachine
+	// Whether the original has something newer than the branch point, which it
+	// is left to answer (a client that branched from a stale transcript).
+	var sourceKeepsAQuestion bool
+	if leavingMachine {
+		// One such request at a time, so that a repeat finds the branch the
+		// first one made, and a delivery of this chat's queued message cannot
+		// run beside it.
+		if s.runs != nil {
+			defer s.runs.LockRunControl(ctx, fromChat.ID)()
+		}
+		// Read again under the lock: a delivery may have just changed what
+		// the chat's run is doing, or answered the message.
+		fromChat, err = s.chatViews().GetChat(ctx, fromChat.ID)
+		if err != nil {
+			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get source chat"))
+		}
+		thread := branchThread
+		if fromChat.ID != sourceChatID {
+			thread = fromChat.MainThreadID()
+		}
+		history, err := s.threads.LoadCurrentMessages(ctx, thread)
+		if err != nil {
+			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the conversation"))
+		}
+		unanswered = unansweredForkPoints(history, branchPointMsg)
+		sourceKeepsAQuestion = saidAfter(history, branchPointMsg)
+		queued, err = s.strandedQueuedMessages(ctx, fromChat, history, branchPointMsg)
+		if err != nil {
+			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the chat's queued messages"))
+		}
+		if len(unanswered) == 0 && len(queued) > 0 {
+			unanswered = []string{branchPointMsg.ID}
+		}
+	}
+	if leavingMachine {
+		var existing string
+		if len(unanswered) > 0 {
+			existing, err = s.newestNoMachineBranch(ctx, sourceChat.UserID, unanswered)
+		} else {
+			existing, err = s.branchCarryingQueued(ctx, sourceChat.UserID, branchPointMsg.ID)
+		}
+		if err != nil {
+			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to look for an earlier branch"))
+		}
+		if existing != "" {
+			branch, err := s.chatViews().GetChat(ctx, existing)
+			if err != nil {
+				return nil, svcerr.WrapOr(err, svcerr.Internal("failed to load branch"))
+			}
+			// A message queued since that branch was made is a new request,
+			// which it does not hold.
+			if !queuedSince(queued, branch.CreatedAt) {
+				return s.finishBranch(ctx, userID, fromChat, branch, queued, !sourceKeepsAQuestion, true)
+			}
+		}
+	}
+
 	// A branch with no machine ("Continue without machine",
 	// research/NO_MACHINE_CHATS.md) carries the conversation and nothing
 	// machine-bound: it binds to the project's main worktree, as every
@@ -396,6 +459,9 @@ func (s *Service) BranchChat(
 		if err := s.createBranchNoteMessage(txCtx, branchChat, branchWorkflowID, sourceChat, branchPointMsg, targetWorktree, req.Msg.WorkspaceContext); err != nil {
 			return fmt.Errorf("failed to create branch note: %w", err)
 		}
+		if err := s.saveQueuedToBranch(txCtx, branchChatID, branchWorkflowID, branchPointMsg.ID, queued); err != nil {
+			return err
+		}
 
 		if chatCreatedJSON != nil {
 			if err := s.deps.Repo.CreateUserUpdate(txCtx, &db.UserUpdate{
@@ -425,14 +491,7 @@ func (s *Service) BranchChat(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to load branch"))
 	}
-	// "Continue without machine" ends the chat it leaves waiting for its
-	// machine: the conversation now continues in the branch.
-	if req.Msg.GetNoMachine() && !fromChat.NoMachine {
-		s.abandonMachineWait(ctx, fromChat)
-	}
-	return connect.NewResponse(&reliantv1.BranchChatResponse{
-		Chat: s.chatToProtoWithSelection(ctx, committed),
-	}), nil
+	return s.finishBranch(ctx, userID, fromChat, committed, queued, leavingMachine && !sourceKeepsAQuestion, len(unanswered) > 0)
 }
 
 // createBranchNoteMessage writes the hidden note every branch starts with.

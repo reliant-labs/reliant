@@ -338,7 +338,7 @@ func TestPruneMovedAside_NoParentIsNothingToDo(t *testing.T) {
 }
 
 // R2.B4: the scratch is made only for a credentialed command where the sandbox
-// is in force, and a scratch that cannot be made means no signal: a step that
+// is in force, and a scratch that cannot be made means version 1: a step that
 // needs version 2 fails closed rather than trust a scratch that is not there.
 func TestWrap_TheScratchIsMadeOnlyWhereTheSandboxIsInForce(t *testing.T) {
 	testkit.Slow(t, "probes the sandbox with real user, mount and PID namespaces")
@@ -366,7 +366,7 @@ func TestWrap_TheScratchIsMadeOnlyWhereTheSandboxIsInForce(t *testing.T) {
 	blockedHome := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(blockedHome, ".reliant"), nil, 0o600))
 	t.Setenv("HOME", blockedHome)
-	assert.NotContains(t, envOf(t), SignalEnv+"=2", "a scratch it cannot make: no signal")
+	assert.Contains(t, envOf(t), SignalEnv+"=1", "a scratch it cannot make")
 }
 
 // A link planted where the scratch goes is moved aside, never followed.
@@ -390,7 +390,7 @@ func TestEnsureCredScratch_MovesAPlantedLinkAside(t *testing.T) {
 // never moves that scratch aside, whether the test removed the daemon's data
 // directory (the leak that moved cicd's aside twelve times in one release
 // gate) or left it there (a fresh daemon) while the machine's daemon runs and
-// holds it. Its credentialed commands get no signal instead.
+// holds it. Its credentialed commands get version 1 instead.
 func TestWrap_ATestDaemonNeverMovesAsideTheScratchOfALiveDaemon(t *testing.T) {
 	requireSandbox(t)
 	home := t.TempDir()
@@ -415,7 +415,7 @@ func TestWrap_ATestDaemonNeverMovesAsideTheScratchOfALiveDaemon(t *testing.T) {
 			cmd := exec.Command("true")
 			cmd.Env = []string{"PATH=/usr/bin:/bin"}
 			require.Empty(t, Wrap(cmd, "inherit", Writable{}))
-			assert.NotContains(t, cmd.Env, SignalEnv+"=2", "a scratch it may not use: no signal")
+			assert.Contains(t, cmd.Env, SignalEnv+"=1", "a scratch it may not use")
 		}
 		assert.Equal(t, made, identity(lstat(t, dir)), "the machine's daemon's scratch is where it was")
 		assert.FileExists(t, filepath.Join(dir, "slots", "lease"))

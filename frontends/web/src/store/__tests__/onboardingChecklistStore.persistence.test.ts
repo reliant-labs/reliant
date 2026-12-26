@@ -30,6 +30,20 @@ vi.mock("../../lib/settingsPersistence", () => ({
   safeGetSetting: vi.fn(async () => null),
 }));
 
+// Whether the startup settings load answered: what tells a missing row from a
+// load that failed (both read as "missing").
+let serverAnswered = true;
+vi.mock("../../services/settingsSync", () => ({
+  settingsSync: {
+    userSettingAtStartup: () => (serverAnswered ? { value: undefined, at: 0 } : null),
+  },
+}));
+vi.mock("../../services/controlPlane/members", () => ({
+  orgMembershipAvailable: true,
+  seatsShowATeam: () => false,
+  toMemberPage: () => ({}),
+}));
+
 // ─── Everything the module graph drags in ────────────────────────────────────
 
 vi.mock("../../hooks/mcp-queries", () => ({
@@ -74,6 +88,7 @@ import { activeChecklistItems } from "../../components/Onboarding/checklistItems
 const PANEL_STATE_LOCAL_KEY = "reliant.checklist.panelState";
 
 function resetStore() {
+  serverAnswered = true;
   useOnboardingChecklistStore.setState({
     completedItems: new Set(),
     welcomeShown: false,
@@ -148,12 +163,59 @@ describe("onboarding checklist — durable dismissal", () => {
     expect(useOnboardingChecklistStore.getState().panelState).toBe("dismissed");
   });
 
-  it("still shows the guide for a genuinely new user", async () => {
-    readSetting.mockResolvedValue({ status: "missing" });
+  it("opens the guide for a new account, and remembers that it did", async () => {
+    await useOnboardingChecklistStore.getState().loadState();
+
+    expect(useOnboardingChecklistStore.getState().panelState).toBe("expanded");
+    expect(localStorage.getItem(PANEL_STATE_LOCAL_KEY)).toBe("expanded");
+    expect(upsertStringSetting).toHaveBeenCalledWith(CHECKLIST_SETTINGS_KEYS.PANEL_STATE, "expanded");
+  });
+
+  it("follows the choice made after that first opening", async () => {
+    await useOnboardingChecklistStore.getState().loadState();
+    await useOnboardingChecklistStore.getState().setPanelState("collapsed");
+    resetStore();
 
     await useOnboardingChecklistStore.getState().loadState();
 
     expect(useOnboardingChecklistStore.getState().panelState).toBe("collapsed");
+  });
+
+  it.each(["collapsed", "expanded", "dismissed"])("leaves a stored %s panel as it is", async (stored) => {
+    readSetting.mockImplementation(async (key: string) =>
+      key === CHECKLIST_SETTINGS_KEYS.PANEL_STATE ? { status: "found", value: stored } : { status: "missing" },
+    );
+
+    await useOnboardingChecklistStore.getState().loadState();
+
+    expect(useOnboardingChecklistStore.getState().panelState).toBe(stored);
+  });
+
+  it.each([
+    ["the welcome was already shown to", CHECKLIST_SETTINGS_KEYS.WELCOME_SHOWN, "true"],
+    ["who has progress but no panel state", CHECKLIST_SETTINGS_KEYS.COMPLETED_ITEMS, JSON.stringify(["start-chat"])],
+  ])("does not take someone %s for new", async (_who, storedKey, value) => {
+    readSetting.mockImplementation(async (key: string) =>
+      key === storedKey ? { status: "found", value } : { status: "missing" },
+    );
+
+    await useOnboardingChecklistStore.getState().loadState();
+
+    expect(useOnboardingChecklistStore.getState().panelState).toBe("collapsed");
+  });
+
+  it.each([
+    ["the read fails", () => readSetting.mockResolvedValue({ status: "error" })],
+    // A settings load that failed leaves an empty cache: every key reads "missing".
+    ["the settings load failed", () => (serverAnswered = false)],
+  ])("is not new when %s, and records nothing to stop it being new next time", async (_why, arrange) => {
+    arrange();
+
+    await useOnboardingChecklistStore.getState().loadState();
+
+    expect(useOnboardingChecklistStore.getState().panelState).toBe("collapsed");
+    expect(localStorage.getItem(PANEL_STATE_LOCAL_KEY)).toBeNull();
+    expect(upsertStringSetting).not.toHaveBeenCalled();
   });
 
   it("restores completed items from localStorage when the backend read fails", async () => {
@@ -237,11 +299,52 @@ describe("onboarding checklist — retired ids", () => {
 
     await useOnboardingChecklistStore.getState().loadState();
 
-    expect([...useOnboardingChecklistStore.getState().completedItems].sort()).toEqual(["add-api-key", "run-workflow"]);
+    expect([...useOnboardingChecklistStore.getState().completedItems]).toEqual(["add-api-key"]);
     expect(upsertStringSetting).toHaveBeenCalledWith(
       CHECKLIST_SETTINGS_KEYS.COMPLETED_ITEMS,
-      JSON.stringify(["add-api-key", "run-workflow"]),
+      JSON.stringify(["add-api-key"]),
     );
+  });
+
+  it("drops the retired run-workflow from stored progress, from the row and from this device", async () => {
+    localStorage.setItem("reliant.checklist.completedItems", JSON.stringify(["run-workflow", "add-repo"]));
+    stored({ [CHECKLIST_SETTINGS_KEYS.COMPLETED_ITEMS]: JSON.stringify(["start-chat", "run-workflow"]) });
+
+    await useOnboardingChecklistStore.getState().loadState();
+
+    expect([...useOnboardingChecklistStore.getState().completedItems].sort()).toEqual(["add-repo", "start-chat"]);
+    expect(JSON.parse(localStorage.getItem("reliant.checklist.completedItems")!)).not.toContain("run-workflow");
+  });
+
+  it("keeps the guide put away for someone who finished the run-workflow one", async () => {
+    stored({
+      [CHECKLIST_SETTINGS_KEYS.COMPLETED_ITEMS]: JSON.stringify([
+        "connect-machine",
+        "add-api-key",
+        "start-chat",
+        "add-repo",
+        "run-workflow",
+        "deploy-app",
+        "invite-teammate",
+        "take-product-tour",
+      ]),
+      [CHECKLIST_SETTINGS_KEYS.PANEL_STATE]: "collapsed",
+    });
+
+    await useOnboardingChecklistStore.getState().loadState();
+
+    expect(useOnboardingChecklistStore.getState().panelState).toBe("dismissed");
+  });
+
+  it("leaves the guide showing for someone who had not finished it", async () => {
+    stored({
+      [CHECKLIST_SETTINGS_KEYS.COMPLETED_ITEMS]: JSON.stringify(["connect-machine", "start-chat", "run-workflow"]),
+      [CHECKLIST_SETTINGS_KEYS.PANEL_STATE]: "collapsed",
+    });
+
+    await useOnboardingChecklistStore.getState().loadState();
+
+    expect(useOnboardingChecklistStore.getState().panelState).toBe("collapsed");
   });
 
   it("keeps the guide put away for someone who finished the old one", async () => {
@@ -269,7 +372,7 @@ describe("onboarding checklist — retired ids", () => {
       JSON.stringify(["add-api-key", "start-chat", "use-custom-workflow", "create-workflow", "take-product-tour"]),
     );
     stored({
-      [CHECKLIST_SETTINGS_KEYS.COMPLETED_ITEMS]: JSON.stringify(["add-api-key", "start-chat", "run-workflow", "take-product-tour"]),
+      [CHECKLIST_SETTINGS_KEYS.COMPLETED_ITEMS]: JSON.stringify(["add-api-key", "start-chat", "take-product-tour"]),
       [CHECKLIST_SETTINGS_KEYS.PANEL_STATE]: "expanded",
     });
 

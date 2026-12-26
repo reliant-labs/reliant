@@ -26,6 +26,9 @@ type Session struct {
 	// ledger once it has been waited for (proctree.AccountInit); nil for
 	// any other session.
 	forgetInit func()
+	// footprint is what that ledger entry says the init holds, for the next
+	// daemon image to enter again.
+	footprint  []string
 	Conn       *websocket.Conn
 	WorkingDir string
 	CreatedAt  time.Time
@@ -88,11 +91,11 @@ func (s *Session) reap() int {
 	case s.sandboxed != nil:
 		_ = s.sandboxed.Wait()
 		state = s.sandboxed.ProcessState
-		if s.forgetInit != nil {
-			s.forgetInit()
-		}
 	case s.adopted != nil:
 		state, _ = s.adopted.Wait()
+	}
+	if s.forgetInit != nil {
+		s.forgetInit()
 	}
 	if state == nil {
 		return -1

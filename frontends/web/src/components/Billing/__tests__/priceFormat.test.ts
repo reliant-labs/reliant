@@ -9,6 +9,7 @@ import {
   hostedRateLine,
   hostedRateLines,
   hostingMinimumLine,
+  launchCreditLine,
   type HostedRateLike,
 } from "../priceFormat";
 
@@ -86,6 +87,9 @@ describe("hosted rate disclosure", () => {
 
   it("states the monthly minimum only when there is one", () => {
     expect(hostingMinimumLine(500n)).toBe("A $5 minimum applies in any month with hosting usage.");
+    expect(hostingMinimumLine(500n, 500n)).toBe(
+      "A $5 minimum applies in any month with hosting usage, and covers your first $5 of it. A month with no usage costs nothing.",
+    );
     expect(hostingMinimumLine(0n)).toBeNull();
     expect(hostingMinimumLine(undefined)).toBeNull();
   });
@@ -101,5 +105,30 @@ describe("coupon hours", () => {
 
   it("does not claim zero hours from a missing figure", () => {
     expect(computeCouponRedeemedLine(0)).not.toMatch(/0 hours/);
+  });
+});
+
+describe("launchCreditLine", () => {
+  const credit = { offerCents: 0n, granted: false, remainingCents: 0n, expired: false, refusedReason: "" };
+  const granted = { ...credit, granted: true, remainingCents: 750n, expiresAt: { seconds: BigInt(Date.UTC(2027, 0, 20, 12) / 1000) } };
+
+  it("offers the server's amount before billing is on, and nothing when there is no offer", () => {
+    expect(launchCreditLine({ ...credit, offerCents: 1000n }, false)).toBe(
+      "Get a one-time $10 credit toward hosting when you first add a card. One per person and card.",
+    );
+    expect(launchCreditLine(credit, false)).toBeNull();
+    expect(launchCreditLine(undefined, false)).toBeNull();
+  });
+
+  it("says what is left and until when, once granted", () => {
+    expect(launchCreditLine(granted, true)).toBe(
+      "You have $7.50 of launch credit. It comes off hosting bills for periods that start before Jan 20, 2027.",
+    );
+  });
+
+  it("is silent once the credit is used up or expired, and explains a refused card", () => {
+    expect(launchCreditLine({ ...granted, remainingCents: 0n }, true)).toBeNull();
+    expect(launchCreditLine({ ...granted, expired: true }, true)).toBeNull();
+    expect(launchCreditLine({ ...credit, refusedReason: "card_already_credited" }, true)).toMatch(/already earned a launch credit/);
   });
 });

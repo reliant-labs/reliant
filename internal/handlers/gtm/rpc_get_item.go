@@ -23,5 +23,13 @@ func (s *Service) GetItem(
 	if err != nil {
 		return nil, wireErr(err)
 	}
-	return connect.NewResponse(&pb.GetItemResponse{Item: itemOut(item)}), nil
+	out := &pb.GetItemResponse{Item: itemOut(item)}
+	if item.Format.EmailType() && item.Status != gtmsvc.ItemSent {
+		from, err := s.deps.Service.ItemSender(ctx, a, item.ID)
+		if err != nil {
+			return nil, wireErr(err)
+		}
+		out.Caller = &pb.GtmItemCaller{UserId: a.UserID, SendsFrom: from.Address, SendsFromProblem: from.Problem}
+	}
+	return connect.NewResponse(out), nil
 }

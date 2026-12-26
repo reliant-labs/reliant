@@ -31,7 +31,7 @@ vi.mock("../../OnboardingFlow/useChatSetup", () => ({ useChatSetup: () => state.
 vi.mock("../useAddProject", () => ({
   useAddProject: (opts: { onChooseNew?: () => void }) => {
     const actions: AddProjectAction[] = [
-      { kind: "clone", label: "Clone a repository", description: "Create a machine first to clone a repository.", icon: GitFork, onClick: vi.fn(), disabled: !state.machineReachable, lead: true, testId: "add-project-clone" },
+      { kind: "clone", label: "Clone a repository", description: "Connect a machine first, to clone it to.", icon: GitFork, onClick: vi.fn(), disabled: !state.machineReachable, lead: true, testId: "add-project-clone" },
       { kind: "open", label: "Open a folder", description: "Connect a machine first.", icon: FolderOpen, onClick: vi.fn(), disabled: !state.machineReachable, lead: false, testId: "add-project-open-folder" },
       { kind: "new", label: "Start without a repo", description: "Lives in Reliant only.", icon: Cloud, onClick: () => opts.onChooseNew?.(), disabled: false, lead: false, testId: "add-project-no-checkout" },
     ];
@@ -83,7 +83,7 @@ describe("the Add project dialog with no machine", () => {
     state.setup = setup;
     open();
     const callout = screen.getByTestId("add-project-needs-machine");
-    expect(callout).toHaveTextContent("A repository or folder needs a machine");
+    expect(callout).toHaveTextContent("A project's files need a machine");
     const connect = within(callout).getByRole("link", { name: "Connect a machine" });
     expect(connect).toHaveAttribute("href", href);
     // The tiles still say why each is blocked.

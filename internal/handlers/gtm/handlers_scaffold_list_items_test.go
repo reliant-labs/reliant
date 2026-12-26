@@ -49,6 +49,21 @@ func TestListItems_Generated(t *testing.T) {
 				it := resp.Msg.GetItems()[0]
 				assert.True(t, from.Equal(it.GetScheduledAt().AsTime()))
 				assert.Equal(t, []string{"a@b.c"}, it.GetEmailTo())
+				assert.False(t, resp.Msg.GetForMe())
+			},
+		},
+		{
+			Name: "for_me reaches the service, and the answer says it was applied",
+			Req:  connect.NewRequest(&pb.ListItemsRequest{OrgId: testOrg, ForMe: true}),
+			Ctx:  gtm.AuthedContext(t),
+			Setup: func(t *testing.T) {
+				m.ListItemsFunc = func(_ context.Context, _ gtmsvc.Actor, in gtmsvc.ListItemsInput) (gtmsvc.ListItemsResult, error) {
+					assert.True(t, in.ForMe)
+					return gtmsvc.ListItemsResult{}, nil
+				}
+			},
+			Check: func(t *testing.T, resp *connect.Response[pb.ListItemsResponse]) {
+				assert.True(t, resp.Msg.GetForMe())
 			},
 		},
 		{

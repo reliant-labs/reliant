@@ -153,6 +153,10 @@ vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("../../Chat/ChatContainer", () => ({ ChatContainer: () => null }));
 vi.mock("../../runs/RunRouteLoader", () => ({ useRunRoute: () => ({ status: "loading" }) }));
 
+// The "connect an AI" prompt reads provider statuses; it has its own suite
+// (OnboardingFlow/__tests__/ConnectAiPrompt.test.tsx).
+vi.mock("../../OnboardingFlow/PendingProviderBanner", () => ({ ConnectAiPrompt: () => null }));
+
 import { WorkflowEditorChatPanel, workflowReferencePrefill } from "../WorkflowEditorChatPanel";
 
 // DaemonStatus: ACTIVE = 1, PENDING = 4, SUSPENDED = 5.

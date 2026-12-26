@@ -13,13 +13,27 @@ entirely.
 
 **`frontends/web/src/components/OnboardingFlow/OnboardingRoute.tsx` can complete
 onboarding on its own, from a `useEffect`, with no user action.** The
-returning-user heal fires when
-`hasUsableControlPlaneDaemonForOnboarding(daemonsPostdating(daemons, user.createdAtMs))`
-is true — a daemon that postdates the account — and it calls
-`CompleteOnboarding` and navigates to `/`. Creating a daemon DURING onboarding
-satisfies that condition, so any change that provisions a daemon mid-flow can
-trip the heal and end onboarding rather than advance it. Verified in
-platform-api's dev log (`admin-server.log`, its file name until the deploy rename ships): `daemon created name=onboarding-daemon` at 17:24:40.809,
+returning-user heal (`useReturningUserHeal.ts`) calls `CompleteOnboarding` and
+navigates to `/` only when BOTH are true:
+
+- a usable machine that postdates the account
+  (`hasUsableDaemonForOnboarding(daemonsPostdating(daemons, user.createdAtMs))`);
+- an AI to answer them: `hasAnyConfiguredProvider(GetProviderStatuses)`, or a
+  non-local model in `globalDataStore` (an org's keys are only in that list).
+
+A machine alone is not enough. The desktop app connects its machine by itself,
+so healing on that ended the flow before the model step, and the first message
+was refused with "no API keys configured". With a machine and no AI,
+`ComputeStep` advances to the model step on its own.
+
+It is held behind a spinner while the AI read could still say "heal" (at most
+`AI_PROVIDER_READ_BUDGET_MS`), never heals if that read failed, and records in
+sessionStorage that this tab saw the person with something still to set up, so
+a machine or an AI that the flow itself sets up does not end it. Creating a
+daemon or connecting a provider DURING onboarding must never satisfy the heal;
+that record is what stops it. Verified in platform-api's dev log
+(`admin-server.log`, its file name until the deploy rename ships), before the
+record existed: `daemon created name=onboarding-daemon` at 17:24:40.809,
 `onboarding completed` 39ms later, with no step in between.
 
 When debugging this flow, read `../control-plane/.forge/logs/dev/admin-server.log`

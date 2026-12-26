@@ -353,3 +353,34 @@ func TestOrgMemberDecidesOnlyWhereTheRunOptsIn(t *testing.T) {
 	require.Equal(t, reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED, f.status(t, optedIn))
 	require.Equal(t, "signal.approval."+optedIn, f.temporal.signalName)
 }
+
+// An owner-only card (a GTM email's) is decided by its chat's owner alone:
+// not by a member of an org_member run, nor by the run's end user.
+func TestOwnerOnlyCardIsItsOwnersAlone(t *testing.T) {
+	f := newEngineFixture(t)
+	ownerOnly := func(id string) {
+		t.Helper()
+		_, err := f.repo.ORM().Exec(context.Background(), `UPDATE approvals SET metadata = '{"owner_only":true}' WHERE id = $1`, id)
+		require.NoError(t, err)
+	}
+	approve := func(user, id string) error {
+		_, err := f.svc.Approve(person(user), connect.NewRequest(&reliantv1.ApproveRequest{RequestId: id}))
+		return err
+	}
+
+	members, _ := f.run(t, svcA, acme, "", decider("org_member"))
+	ownerOnly(members)
+	requireReason(t, approve("member-1", members), connect.CodeNotFound, "")
+	require.Equal(t, reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING, f.status(t, members))
+
+	endUsers, _ := f.run(t, svcA, acme, f.euA, decider("end_user"))
+	ownerOnly(endUsers)
+	_, _, err := f.svc.DecideAsEndUser(f.endUser(t, f.acmeKey, acme, f.euA), endUsers, true, "", "")
+	requireReason(t, err, connect.CodeFailedPrecondition, ReasonDecidedInApp)
+	require.Equal(t, reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING, f.status(t, endUsers))
+
+	owned, _ := f.run(t, "member-1", acme, "", decider("org_member"))
+	ownerOnly(owned)
+	require.NoError(t, approve("member-1", owned))
+	require.Equal(t, reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED, f.status(t, owned))
+}

@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import Modal from "./forge-ui/modal";
 import { addProviderApiKey } from "../hooks/provider-account-queries";
+import { trackAiConnected, trackAiConnectStarted, trackAiKeyFailed } from "../lib/aiConnectEvents";
 import { useValidateProviderAPIKey } from "../hooks/settings-service-hooks_gen";
 import { useApiKeySetupStore } from "../store/apiKeySetupStore";
 import { cn } from "../lib/utils";
@@ -383,6 +384,8 @@ export function ApiKeySetupModal({ isOpen, onClose, initialProvider }: ApiKeySet
 
     setIsSaving(true);
     setValidationResult(null);
+    trackAiConnectStarted(selectedProvider, "key");
+    let saved = false;
 
     try {
       // Validate first (server-side) to avoid saving obviously bad keys.
@@ -392,6 +395,7 @@ export function ApiKeySetupModal({ isOpen, onClose, initialProvider }: ApiKeySet
       });
 
       if (!validation.valid) {
+        trackAiKeyFailed(selectedProvider, validation.message || "Invalid API key");
         setValidationResult({
           valid: false,
           message: parseErrorMessage(
@@ -403,6 +407,8 @@ export function ApiKeySetupModal({ isOpen, onClose, initialProvider }: ApiKeySet
       }
 
       await addProviderApiKey(selectedProvider, apiKey.trim());
+      saved = true;
+      trackAiConnected(selectedProvider, "key");
 
       // Mark store as having a key so other ensure() calls stop prompting.
       useApiKeySetupStore.setState({ hasApiKey: true, showModal: false });
@@ -418,6 +424,7 @@ export function ApiKeySetupModal({ isOpen, onClose, initialProvider }: ApiKeySet
       logger.info("[ApiKeySetupModal] Saved API key and refetched models", { provider: selectedProvider });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
+      if (!saved) trackAiKeyFailed(selectedProvider, msg);
       setValidationResult({
         valid: false,
         message: parseErrorMessage(msg, selectedProvider),

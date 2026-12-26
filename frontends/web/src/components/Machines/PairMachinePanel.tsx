@@ -3,12 +3,16 @@ import { AuthorizeOrgPicker, useAuthorizeOrg } from "@/components/Orgs/Authorize
 import { getActiveOrgId } from "@/store/activeOrgStore";
 import { Check, Loader2, Monitor, Terminal } from "lucide-react";
 import { SetupHelp } from "@/components/SetupHelp";
+import { CONNECT_WAIT_PERSON_MS, ConnectWait } from "@/components/OnboardingFlow/ConnectWait";
 
 import Button from "@/components/forge-ui/button";
 import { cn } from "@/lib/utils";
 import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { useDaemonStatus } from "@/hooks/useDaemonStatus";
 import { useEventBus } from "@/lib/event-context";
+import { useActiveOrg } from "@/hooks/useOrgs";
+import { useAuthIdentity } from "@/lib/auth/use-auth";
+import { DOCS_ORIGIN } from "@/lib/learnLinks";
 import { getControlPlaneURL } from "@/lib/constants";
 import { machineDisplayName } from "@/lib/machineName";
 import { CommandBlock } from "@/components/CommandBlock";
@@ -28,10 +32,14 @@ import {
 } from "@/services/controlPlane/pairing";
 import {
   describeTerminal,
+  isLinux,
+  isMac,
   ReliantDownloadOptions,
   supportsHomebrewCask,
   useDetectedOS,
+  type DetectedOS,
 } from "@/components/ReliantDownloadOptions";
+import { useDesktopAppPath } from "./useDesktopAppPath";
 
 /**
  * Why the caller shows the panel, which decides what counts as "connected":
@@ -77,6 +85,13 @@ export const APPROVED_MACHINE_POLL_MS = 3_000;
 export const APPROVED_MACHINE_POLL_FOR_MS = 5 * 60_000;
 
 /**
+ * The same look while the person installs the desktop app, where there is no
+ * approval to start it: longer, for the download and the sign-in. Nothing is
+ * read while the tab is hidden, and coming back to it starts the time again.
+ */
+export const DESKTOP_WAIT_POLL_FOR_MS = 10 * 60_000;
+
+/**
  * The words for a pairing call that failed. A PairingError already speaks to
  * the person; anything else (a dropped connection, a transport error) gets a
  * plain sentence rather than its raw text, which can be as bare as
@@ -103,6 +118,42 @@ function StepHeading({ index, title, tone = "neutral" }: { index: number; title:
   );
 }
 
+/** What "open it" takes on each system. */
+function openInstructions(os: DetectedOS): string {
+  if (isMac(os)) return "Open the file you downloaded, drag Reliant into Applications, then open it from there.";
+  if (isLinux(os)) return "Allow the AppImage to run (in its file properties) and open it, or install the .deb instead.";
+  return "Run the file you downloaded, then open Reliant.";
+}
+
+/**
+ * Re-read the machine list every APPROVED_MACHINE_POLL_MS while `active`, for
+ * at most `forMs` of a visible tab. A hidden tab reads nothing; coming back
+ * reads at once. A new `round` starts the time again.
+ */
+function useMachinePoll(active: boolean, forMs: number, round: number, refresh: (() => void) | undefined) {
+  useEffect(() => {
+    if (!active || !refresh) return;
+    let id: ReturnType<typeof setInterval> | undefined;
+    const stop = () => clearInterval(id);
+    const start = () => {
+      stop();
+      if (document.visibilityState === "hidden") return;
+      refresh();
+      const startedAt = Date.now();
+      id = setInterval(() => {
+        if (Date.now() - startedAt >= forMs) stop();
+        else refresh();
+      }, APPROVED_MACHINE_POLL_MS);
+    };
+    document.addEventListener("visibilitychange", start);
+    start();
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", start);
+    };
+  }, [active, forMs, round, refresh]);
+}
+
 /** A command to paste, selectable in one click (the same treatment as the start command). */
 function CommandLine({ command }: { command: string }) {
   return <CommandBlock command={command} label="command" />;
@@ -117,9 +168,14 @@ type Approval =
   | { kind: "declined" };
 
 /**
- * Connect your own computer — a laptop or a server — by PAIRING it.
+ * Connect your own computer — a laptop or a server.
  *
- * `reliant daemon start` on that machine prints a short code. Typed in here,
+ * In a browser on the hosted service the desktop app leads (useDesktopAppPath):
+ * download it, open it, sign in, and the computer connects by itself. The
+ * command line is folded under it, for servers. Everywhere the app cannot be
+ * the answer, the command line is the panel.
+ *
+ * The command line connects a machine by PAIRING it. `reliant daemon start` on that machine prints a short code. Typed in here,
  * the code turns this panel into the approval: "Approve machine
  * <hostname>?". The CLI was waiting for exactly that answer, so it connects,
  * and the panel sees a new machine arrive in the registry.
@@ -133,8 +189,18 @@ type Approval =
  * person uses, the machine connecting is what this panel waits for.
  */
 export function PairMachinePanel({ onConnected, onApproved, mode = "add", initialCode = "" }: PairMachinePanelProps) {
-  const { activeDaemon, daemons, loading: daemonLoading, refresh: refreshDaemons } = useDaemonStatus();
+  const {
+    activeDaemon,
+    daemons,
+    loading: daemonLoading,
+    answered,
+    unreachable,
+    refresh: refreshDaemons,
+  } = useDaemonStatus();
   const detectedOS = useDetectedOS();
+  const desktopPath = useDesktopAppPath();
+  const identity = useAuthIdentity();
+  const { orgs, active: activeOrg, defaultOrgId } = useActiveOrg();
   const events = useEventBus();
   const notifiedRef = useRef(false);
   const [code, setCode] = useState(formatPairingCode(initialCode));
@@ -146,7 +212,8 @@ export function PairMachinePanel({ onConnected, onApproved, mode = "add", initia
   // The machines that existed when the panel opened. In "add" mode none of
   // them is the one the user is setting up.
   const knownIdsRef = useRef<Set<string> | null>(null);
-  if (knownIdsRef.current === null && !daemonLoading) {
+  // A first read that failed lists nothing, which is not "no machines".
+  if (knownIdsRef.current === null && !daemonLoading && answered !== false) {
     knownIdsRef.current = new Set(daemons.map((d) => d.daemonId));
   }
   const known = knownIdsRef.current;
@@ -165,22 +232,20 @@ export function PairMachinePanel({ onConnected, onApproved, mode = "add", initia
     onConnected?.(connected.daemonId);
   }, [connected, onConnected]);
 
-  // Approved, not yet connected: look for the machine every few seconds
-  // (APPROVED_MACHINE_POLL_MS says why), and stop once it is here.
-  const awaitingApproved = approval.kind === "approved" && !connected;
-  useEffect(() => {
-    if (!awaitingApproved || !refreshDaemons) return;
-    refreshDaemons();
-    const startedAt = Date.now();
-    const id = setInterval(() => {
-      if (Date.now() - startedAt >= APPROVED_MACHINE_POLL_FOR_MS) {
-        clearInterval(id);
-        return;
-      }
-      refreshDaemons();
-    }, APPROVED_MACHINE_POLL_MS);
-    return () => clearInterval(id);
-  }, [awaitingApproved, refreshDaemons]);
+  // Look for the machine every few seconds (APPROVED_MACHINE_POLL_MS says
+  // why) from the moment it can connect with no further step here: a code was
+  // approved, or the desktop app is being installed. Stop once it is here.
+  const approved = approval.kind === "approved";
+  const awaitingDesktop = desktopPath && mode !== "reference" && !connected;
+  // A download, or Retry, starts the wait over.
+  const [waitRound, setWaitRound] = useState(0);
+  const restartWait = () => setWaitRound((n) => n + 1);
+  useMachinePoll(
+    awaitingDesktop || (approved && !connected),
+    approved ? APPROVED_MACHINE_POLL_FOR_MS : DESKTOP_WAIT_POLL_FOR_MS,
+    waitRound,
+    refreshDaemons,
+  );
 
   // ── Electron: is the `reliant` CLI on PATH on this machine? ──────────────
   const isElectron = typeof window !== "undefined" && !!window.electronAPI;
@@ -266,7 +331,9 @@ export function PairMachinePanel({ onConnected, onApproved, mode = "add", initia
   // the panel leads with the command, and the downloads fold (never vanish)
   // into "Install Reliant on another computer" under the steps.
   const installLikelyDone = cliInstalled === true || isElectron || daemons.length > 0;
-  const runStep = installLikelyDone ? 1 : 2;
+  // The folded command line always starts with installing it: a server has
+  // nothing on it yet.
+  const runStep = installLikelyDone && !desktopPath ? 1 : 2;
   const codeStep = runStep + 1;
   const installEvidenceNote =
     cliInstalled === true
@@ -291,160 +358,269 @@ export function PairMachinePanel({ onConnected, onApproved, mode = "add", initia
   }
 
   const normalized = normalizePairingCode(code);
+  // One filled button per view: where the download leads, it is the download.
+  const actionVariant = desktopPath ? "outline" : "primary";
+
+  const commandSection = (
+    <section className="space-y-4 rounded-lg border border-border/60 bg-background p-4">
+      <div className="space-y-2">
+        <StepHeading index={runStep} title="Run the command" tone={runStep === 1 && !desktopPath ? "accent" : "neutral"} />
+        <p className="text-xs text-muted-foreground">On the computer you want to connect. It prints a pairing code.</p>
+        {isElectron && cliInstalled === false && (
+          <div className="space-y-2 rounded border border-warning/30 bg-warning/5 p-2.5">
+            <p className="flex items-start gap-2 text-xs text-warning-ink">
+              <Terminal className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+              <span>
+                The <code className="font-mono">reliant</code> command is not on your PATH yet.
+                {supportsHomebrewCask(detectedOS) ? " Install it here, or with the Homebrew cask." : " Install it here."}
+              </span>
+            </p>
+            <Button size="xl" variant="outline" onClick={() => void handleInstallCli()} loading={installingCli}>
+              {installingCli ? "Installing…" : "Install reliant CLI"}
+            </Button>
+          </div>
+        )}
+        <CommandLine command={daemonStartCommand()} />
+        {daemonStartCommandNeedsEditing() && (
+          <p className="text-xs text-warning-ink">
+            Replace {GATEWAY_URL_PLACEHOLDER} with your daemon-gateway address first — on localhost the machine cannot
+            infer it.
+          </p>
+        )}
+      </div>
+
+      <div className="space-y-2 border-t border-border/50 pt-4">
+        <StepHeading index={codeStep} title={getControlPlaneURL() ? "Enter pairing code" : "Connect with a token"} />
+        {!getControlPlaneURL() ? (
+          // A deployment with no Reliant control plane has nothing to pair
+          // through: the machine connects with an access token instead.
+          <div className="space-y-2" data-testid="pair-token-fallback">
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              This deployment has no Reliant control plane to pair through. Create an access token under Settings →
+              Access tokens, then run this and paste it:
+            </p>
+            <CommandLine command="reliant daemon start --token" />
+          </div>
+        ) : approval.kind === "confirm" || approval.kind === "deciding" ? (
+          <div className="space-y-3 rounded-lg border border-border bg-card p-3" data-testid="pair-confirm">
+            <div className="flex items-start gap-3">
+              <Monitor className="mt-0.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-foreground">
+                  Approve machine {approval.machine.hostname || "with this code"}?
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {[approval.machine.platform, `code ${approval.machine.userCode}`].filter(Boolean).join(" · ")}. It
+                  will run your projects as you — only approve a computer you just started.
+                </p>
+              </div>
+            </div>
+            <AuthorizeOrgPicker
+              orgs={authorizeOrg.orgs}
+              error={authorizeOrg.failed}
+              onRetry={authorizeOrg.retry}
+              orgId={authorizeOrg.orgId}
+              onChoose={authorizeOrg.choose}
+              disabled={approval.kind === "deciding"}
+              noun="this computer"
+            />
+            <div className="flex gap-2">
+              <Button
+                size="xl"
+                variant={actionVariant}
+                onClick={() => void decide(approval.machine, true)}
+                loading={approval.kind === "deciding" && approval.approved}
+                disabled={approval.kind === "deciding" || !authorizeOrg.ready}
+              >
+                Approve
+              </Button>
+              <Button
+                size="xl"
+                variant="ghost"
+                onClick={() => void decide(approval.machine, false)}
+                disabled={approval.kind === "deciding"}
+              >
+                Not my computer
+              </Button>
+            </div>
+          </div>
+        ) : approval.kind === "approved" ? (
+          <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            <span>
+              Approved. Waiting for {approval.machine.hostname || "the computer"} to connect…
+            </span>
+          </div>
+        ) : (
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (normalized.length === 8) void lookUp();
+            }}
+          >
+            <input
+              aria-label="Pairing code"
+              value={code}
+              onChange={(e) => setCode(formatPairingCode(e.target.value))}
+              placeholder="BDFG-HJKL"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={9}
+              className="min-h-[44px] min-w-0 w-36 rounded-md border border-border bg-background px-3 py-1.5 font-mono text-sm text-foreground"
+            />
+            <Button type="submit" size="xl" variant={actionVariant} className="min-h-[44px]" disabled={normalized.length !== 8} loading={approval.kind === "looking"}>
+              Continue
+            </Button>
+          </form>
+        )}
+        {approval.kind === "declined" && (
+          <p className="text-xs text-muted-foreground">Declined. That computer was not connected.</p>
+        )}
+
+      </div>
+    </section>
+  );
+
+  const moreHelp = (
+    <SetupHelp>
+      <p>The installer includes the CLI and adds it to your PATH when you first open the app. The desktop app connects automatically on this computer.</p>
+      {installEvidenceNote && <p>{installEvidenceNote}</p>}
+      {cliPath && <p>CLI location: <code>{cliPath}</code></p>}
+      <p>{terminal.howToOpen} Paste the command and press Enter.</p>
+      {mode !== "reference" && <p>This moves on by itself once the computer connects.</p>}
+      {getControlPlaneURL() && (approval.kind === "enter" || approval.kind === "looking") && (
+        <div className="space-y-2" data-testid="pair-no-code-hint">
+          <p><strong>Not seeing a code?</strong> That computer may be signed in to another account. Sign it out there, then start it again:</p>
+          <CommandLine command={authLogoutCommand()} />
+          <CommandLine command={daemonStartCommand()} />
+        </div>
+      )}
+    </SetupHelp>
+  );
+
+  if (!desktopPath) {
+    return (
+      <div className="space-y-4">
+        {/* Every step is the same inset well (bg-background + border-border/60,
+            the web-styling elevation rule); step 1's number carries the accent
+            as "start here" rather than a tinted box competing with the selection
+            above it. */}
+        {!installLikelyDone && (
+          <section className="space-y-3 rounded-lg border border-border/60 bg-background p-4">
+            <StepHeading index={1} title="Download / install" tone="accent" />
+            <ReliantDownloadOptions hideHelp />
+          </section>
+        )}
+
+        {commandSection}
+
+        {error && <p className="text-center text-xs text-destructive-ink">{error}</p>}
+
+        {installLikelyDone && (
+          <SetupHelp label="Install Reliant on another computer">
+            <ReliantDownloadOptions hideHelp />
+          </SetupHelp>
+        )}
+
+        {moreHelp}
+      </div>
+    );
+  }
+
+  const email = identity?.email;
+  const defaultOrg = orgs.length > 1 ? orgs.find((o) => o.id === defaultOrgId) : undefined;
+  // The app's credential is minted with no organization named, so the computer
+  // joins the person's default one, whichever this tab is in.
+  const joinsAnotherOrg = defaultOrg && activeOrg && activeOrg.id !== defaultOrg.id ? activeOrg : null;
+  const checks = [
+    "No computer has connected yet. Check that the Reliant app is still open on it",
+    ` and that you signed in there as ${email ?? "the same account you use here"}.`,
+    defaultOrg ? ` The app adds it to your default organization, ${defaultOrg.name}.` : "",
+    // Signing out clears the app's machine credential; signing in mints another.
+    " If all of that is right, sign out in the app and sign in again.",
+    " Using the command line instead? Enter the code it prints below.",
+  ].join("");
 
   return (
     <div className="space-y-4">
-      {/* Every step is the same inset well (bg-background + border-border/60,
-          the web-styling elevation rule); step 1's number carries the accent
-          as "start here" rather than a tinted box competing with the selection
-          above it. */}
-      {!installLikelyDone && (
-        <section className="space-y-3 rounded-lg border border-border/60 bg-background p-4">
-          <StepHeading index={1} title="Download / install" tone="accent" />
-          <ReliantDownloadOptions hideHelp />
-        </section>
-      )}
-
-      <section className="space-y-4 rounded-lg border border-border/60 bg-background p-4">
-        <div className="space-y-2">
-          <StepHeading index={runStep} title="Run the command" tone={runStep === 1 ? "accent" : "neutral"} />
-          <p className="text-xs text-muted-foreground">On the computer you want to connect. It prints a pairing code.</p>
-          {isElectron && cliInstalled === false && (
-            <div className="space-y-2 rounded border border-warning/30 bg-warning/5 p-2.5">
-              <p className="flex items-start gap-2 text-xs text-warning-ink">
-                <Terminal className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
-                <span>
-                  The <code className="font-mono">reliant</code> command is not on your PATH yet.
-                  {supportsHomebrewCask(detectedOS) ? " Install it here, or with the Homebrew cask." : " Install it here."}
-                </span>
-              </p>
-              <Button size="xl" variant="outline" onClick={() => void handleInstallCli()} loading={installingCli}>
-                {installingCli ? "Installing…" : "Install reliant CLI"}
-              </Button>
-            </div>
-          )}
-          <CommandLine command={daemonStartCommand()} />
-          {daemonStartCommandNeedsEditing() && (
-            <p className="text-xs text-warning-ink">
-              Replace {GATEWAY_URL_PLACEHOLDER} with your daemon-gateway address first — on localhost the machine cannot
-              infer it.
+      <section
+        aria-label="Connect with the desktop app"
+        className="space-y-4 rounded-lg border border-border/60 bg-background p-4"
+      >
+        <p className="text-sm text-muted-foreground">
+          Install the Reliant app on the computer you want to connect. No terminal and no code.
+        </p>
+        <ol className="space-y-4">
+          <li className="space-y-2">
+            <StepHeading index={1} title="Download the app" tone="accent" />
+            <ReliantDownloadOptions hideHelp onDownload={restartWait} />
+          </li>
+          <li className="space-y-1">
+            <StepHeading index={2} title="Open it" />
+            <p className="text-xs text-muted-foreground">{openInstructions(detectedOS)}</p>
+          </li>
+          <li className="space-y-1">
+            <StepHeading index={3} title="Sign in with this same account" />
+            <p className="text-xs text-muted-foreground">
+              {email ? (
+                <>
+                  You are signed in here as <span className="break-all font-medium text-foreground">{email}</span>.{" "}
+                </>
+              ) : null}
+              Your computer then connects by itself. Agents can work on it while the app is open.
             </p>
-          )}
-        </div>
-
-        <div className="space-y-2 border-t border-border/50 pt-4">
-          <StepHeading index={codeStep} title={getControlPlaneURL() ? "Enter pairing code" : "Connect with a token"} />
-          {!getControlPlaneURL() ? (
-            // A deployment with no Reliant control plane has nothing to pair
-            // through: the machine connects with an access token instead.
-            <div className="space-y-2" data-testid="pair-token-fallback">
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                This deployment has no Reliant control plane to pair through. Create an access token under Settings →
-                Access tokens, then run this and paste it:
+            {joinsAnotherOrg && (
+              <p className="text-xs text-warning-ink">
+                The app adds your computer to your default organization, {defaultOrg?.name}. To use it in{" "}
+                {joinsAnotherOrg.name}, make that your default organization before you sign in to the app.
               </p>
-              <CommandLine command="reliant daemon start --token" />
-            </div>
-          ) : approval.kind === "confirm" || approval.kind === "deciding" ? (
-            <div className="space-y-3 rounded-lg border border-border bg-card p-3" data-testid="pair-confirm">
-              <div className="flex items-start gap-3">
-                <Monitor className="mt-0.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-foreground">
-                    Approve machine {approval.machine.hostname || "with this code"}?
-                  </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {[approval.machine.platform, `code ${approval.machine.userCode}`].filter(Boolean).join(" · ")}. It
-                    will run your projects as you — only approve a computer you just started.
-                  </p>
-                </div>
-              </div>
-              <AuthorizeOrgPicker
-                orgs={authorizeOrg.orgs}
-                error={authorizeOrg.failed}
-                onRetry={authorizeOrg.retry}
-                orgId={authorizeOrg.orgId}
-                onChoose={authorizeOrg.choose}
-                disabled={approval.kind === "deciding"}
-                noun="this computer"
-              />
-              <div className="flex gap-2">
-                <Button
-                  size="xl"
-                  onClick={() => void decide(approval.machine, true)}
-                  loading={approval.kind === "deciding" && approval.approved}
-                  disabled={approval.kind === "deciding" || !authorizeOrg.ready}
-                >
-                  Approve
-                </Button>
-                <Button
-                  size="xl"
-                  variant="ghost"
-                  onClick={() => void decide(approval.machine, false)}
-                  disabled={approval.kind === "deciding"}
-                >
-                  Not my computer
-                </Button>
-              </div>
-            </div>
-          ) : approval.kind === "approved" ? (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>
-                Approved. Waiting for {approval.machine.hostname || "the computer"} to connect…
-              </span>
-            </div>
-          ) : (
-            <form
-              className="flex gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (normalized.length === 8) void lookUp();
-              }}
-            >
-              <input
-                aria-label="Pairing code"
-                value={code}
-                onChange={(e) => setCode(formatPairingCode(e.target.value))}
-                placeholder="BDFG-HJKL"
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={9}
-                className="min-h-[44px] min-w-0 w-36 rounded-md border border-border bg-background px-3 py-1.5 font-mono text-sm text-foreground"
-              />
-              <Button type="submit" size="xl" className="min-h-[44px]" disabled={normalized.length !== 8} loading={approval.kind === "looking"}>
-                Continue
-              </Button>
-            </form>
-          )}
-          {approval.kind === "declined" && (
-            <p className="text-xs text-muted-foreground">Declined. That computer was not connected.</p>
-          )}
-
-        </div>
+            )}
+          </li>
+        </ol>
+        {/* Once a code is approved, the command line's own line says who is
+            being waited for. */}
+        {awaitingDesktop && !approved && (
+          <ConnectWait
+            key={waitRound}
+            label="Waiting for your computer"
+            onRetry={() => {
+              refreshDaemons?.();
+              restartWait();
+            }}
+            daemons={daemons}
+            unreachable={unreachable}
+            slowAfterMs={CONNECT_WAIT_PERSON_MS}
+            slowMessage={checks}
+          />
+        )}
       </section>
 
-      {error && <p className="text-center text-xs text-destructive-ink">{error}</p>}
-
-      {installLikelyDone && (
-        <SetupHelp label="Install Reliant on another computer">
-          <ReliantDownloadOptions hideHelp />
-        </SetupHelp>
-      )}
-
-      <SetupHelp>
-        <p>The installer includes the CLI and adds it to your PATH when you first open the app. The desktop app connects automatically on this computer.</p>
-        {installEvidenceNote && <p>{installEvidenceNote}</p>}
-        {cliPath && <p>CLI location: <code>{cliPath}</code></p>}
-        <p>{terminal.howToOpen} Paste the command and press Enter.</p>
-        {mode !== "reference" && <p>This moves on by itself once the computer connects.</p>}
-        {getControlPlaneURL() && (approval.kind === "enter" || approval.kind === "looking") && (
-          <div className="space-y-2" data-testid="pair-no-code-hint">
-            <p><strong>Not seeing a code?</strong> That computer may be signed in to another account. Sign it out there, then start it again:</p>
-            <CommandLine command={authLogoutCommand()} />
-            <CommandLine command={daemonStartCommand()} />
-          </div>
-        )}
-      </SetupHelp>
+      <details open={initialCode !== ""} data-testid="pair-command-line">
+        <summary className="min-h-[44px] cursor-pointer content-center rounded-md px-1 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          Use the command line instead (servers, SSH)
+        </summary>
+        <div className="space-y-4 pt-2">
+          <section className="space-y-2 rounded-lg border border-border/60 bg-background p-4">
+            <StepHeading index={1} title="Install the reliant command" />
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              The desktop app already includes it. On a server, follow the{" "}
+              <a
+                href={`${DOCS_ORIGIN}/getting-started/installation#command-line-tool`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-primary-ink underline underline-offset-2"
+              >
+                command line install steps
+              </a>
+              .
+            </p>
+          </section>
+          {commandSection}
+          {error && <p className="text-center text-xs text-destructive-ink">{error}</p>}
+          {moreHelp}
+        </div>
+      </details>
     </div>
   );
 }

@@ -6,13 +6,11 @@ import { openCheckout } from "@/lib/stripeCheckout";
 import { isDesktopUpdateRequired } from "@/lib/desktopUpdate";
 import { UsageBillingCard } from "./UsageBillingCard";
 import { usageBillingReturnUrls } from "./usageBillingCheckout";
-import { hostedRateLines, hostingMinimumLine, type HostedRateLike } from "@/components/Billing/priceFormat";
+import { hostedRateLines, hostingMinimumLine, launchCreditLine } from "@/components/Billing/priceFormat";
 import { HostingBudgetEditor } from "./HostingBudgetEditor";
-import { clearHostingCheckout, hostingCheckoutStarted, HostingActivatedNotice, markHostingCheckoutStarted } from "./HostingActivatedNotice";
+import { clearHostingCheckout, hostingCheckoutStarted, HostingActivatedNotice, markHostingCheckoutStarted, queuedDeployNames } from "./HostingActivatedNotice";
 import { useOrgHostingUsageSummary } from "./hostingBillingQueries";
-
-/** The hosting terms this panel discloses, as GetCurrentUserUsageBilling carries them. */
-type HostedTerms = { rates: HostedRateLike[]; minimumMonthlyCents?: bigint };
+import { useQueuedDeployStore } from "@/store/queuedDeployStore";
 
 const CHECKOUT_FAILED = "Checkout could not be completed. Check billing status and review the policy before retrying.";
 
@@ -47,6 +45,9 @@ function OrgUsageBillingPanel({ orgId, canManage }: { orgId: string; canManage: 
   const [activatedNotice, setActivatedNotice] = useState(() => hostingCheckoutStarted(orgId));
   // Spend so far: lowering the budget below it pauses deploys at once, so the editor warns.
   const summary = useOrgHostingUsageSummary(active && canManage ? orgId : null);
+  // Deploys this session saw waiting on billing: what turning it on sends out.
+  const watched = useQueuedDeployStore((store) => store.watched);
+  const waiting = queuedDeployNames(watched, orgId);
   return <div id="app-hosting" className="flex flex-col gap-4">
     {active && activatedNotice && <HostingActivatedNotice orgId={orgId} onDismiss={() => { clearHostingCheckout(orgId); setActivatedNotice(false); }} />}
     <UsageBillingCard
@@ -61,14 +62,12 @@ function OrgUsageBillingPanel({ orgId, canManage }: { orgId: string; canManage: 
     enabled={state.data?.enabled ?? false}
     policyVersion={state.data?.policyVersion ?? ""}
     agreement={state.data?.agreement}
-    // Dollars in the units the price list sells in. The free egress allowance
-    // and the monthly minimum come from the server (control-plane #1790:
-    // HostedUsageRate.included_monthly, minimum_monthly_cents), never from
-    // this client. Read structurally so this compiles before and after the
-    // vendored contract carries them; until then they are absent and the
-    // lines are simply not shown.
-    rates={hostedRateLines((state.data?.rates ?? []) as HostedTerms["rates"])}
-    minimumLine={hostingMinimumLine((state.data as HostedTerms | undefined)?.minimumMonthlyCents)}
+    // Dollars in the units the price list sells in. The allowances, the
+    // minimum and the credit are the server's, never this client's.
+    rates={hostedRateLines(state.data?.rates ?? [])}
+    minimumLine={hostingMinimumLine(state.data?.minimumMonthlyCents, state.data?.includedUsageCents)}
+    creditLine={launchCreditLine(state.data?.launchCredit, active)}
+    waitingDeploys={waiting}
     canManage={canManage}
     isLoading={state.isLoading}
     error={state.error ? "Could not verify Reliant Cloud billing. Try again before authorizing usage." : handoffError ?? (checkout.error ? CHECKOUT_FAILED : undefined)}

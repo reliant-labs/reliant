@@ -218,7 +218,7 @@ func (s *service) create(ctx context.Context, in CreateInput) (*CreateResult, er
 		return nil, svcerr.WithCause(svcerr.Internal("failed to read the chat"), err)
 	}
 	if chat.State == core.ChatStateArchived {
-		return nil, svcerr.FailedPrecondition("this chat is archived; an archived chat cannot wait")
+		return nil, errArchivedChat()
 	}
 	if err := s.mainThread(ctx, chat.ID, in.ThreadID); err != nil {
 		return nil, err
@@ -296,6 +296,10 @@ func (s *service) create(ctx context.Context, in CreateInput) (*CreateResult, er
 	if err != nil {
 		return nil, svcerr.WithCause(svcerr.Internal("failed to store the wait"), err)
 	}
+	if adm.Archived {
+		// Archived while the conditions were being evaluated.
+		return nil, errArchivedChat()
+	}
 	switch adm.Exceeded {
 	case core.WaitCapChat:
 		return nil, svcerr.ResourceExhausted(fmt.Sprintf(
@@ -308,6 +312,11 @@ func (s *service) create(ctx context.Context, in CreateInput) (*CreateResult, er
 		return resultOf(adm.Wait, false)
 	}
 	return &CreateResult{Wait: adm.Wait, Created: true, Mode: p.mode, Conditions: p.leaves, States: res.States, Deadline: p.deadline}, nil
+}
+
+// errArchivedChat refuses a wait in a chat its user has put away.
+func errArchivedChat() error {
+	return svcerr.FailedPrecondition("this chat is archived; an archived chat cannot wait")
 }
 
 // mainThread refuses a thread that is not the chat's main agent: a

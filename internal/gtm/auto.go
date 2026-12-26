@@ -681,6 +681,9 @@ func (s *service) autoSendCheck(ctx context.Context, row *store.GtmItem, rule *s
 		return "the rule does not cover this campaign", nil
 	case ItemStatus(row.Status) == ItemReview && !rule.SendFromReview:
 		return "the email is in review and the rule sends approved emails only (send drafts without item review is off)", nil
+	case row.ReviewerEnforced && ItemStatus(row.Status) == ItemReview && rule.UpdatedBy != deref(row.ReviewerUserID):
+		// Sending from review, the rule is the approval: its setter's.
+		return "the email is in review and the rule was set by someone other than its reviewer", nil
 	case ItemStatus(row.Status) != ItemApproved && ItemStatus(row.Status) != ItemReview:
 		return "the email is not approved", nil
 	case connectionID != rule.ConnectionID || !strings.EqualFold(address, rule.SenderAddress):
@@ -801,6 +804,9 @@ func (s *service) EvaluateAutoSend(ctx context.Context, actor Actor, in Evaluate
 	}
 	if !ItemFormat(row.Format).EmailType() {
 		return AutoSendDecision{}, ErrNotApproved
+	}
+	if err := onlyReviewer(actor, row, row.Format); err != nil {
+		return AutoSendDecision{}, s.explainReviewer(ctx, actor, err)
 	}
 	// The card hash binds this very content: its item part is this row's.
 	if !strings.HasPrefix(in.CardHash, ApprovalHash(itemFromRow(row))+".") {

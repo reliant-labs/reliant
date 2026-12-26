@@ -127,6 +127,11 @@ type Spec struct {
 	// ChatID names an existing PENDING chat to start (a branched chat's first
 	// send). Empty creates a new chat.
 	ChatID string
+	// AnswerHeld starts the pending chat ChatID names on the messages its
+	// thread already holds: a branch made at a message nobody answered
+	// ("Continue without machine"). No seed message or attachment is required,
+	// and none may be given: the message is already there.
+	AnswerHeld bool
 	// NewChatID is the id for a created chat. Empty means random. Idempotent
 	// sources derive it (a schedule uses a name-based UUID of its fire id) so a
 	// retried fire cannot create a second chat.

@@ -303,7 +303,8 @@ func (s *Service) sendSingleUserUpdate(update db.UserUpdate, latestSeq int64, st
 func (s *Service) buildChatSnapshot(ctx context.Context, chat *db.ChatRow, opts chatSyncOptions) (snapshot *reliantv1.ChatSyncSnapshot, latestSeq int64, err error) {
 	chatID := chat.ID
 	toolBodies := opts.toolBodies
-	ctx, span := startSpan(ctx, "chat_snapshot.build", attribute.String("chat.id", chatID))
+	window := opts.window()
+	ctx, span := startSpan(ctx, "chat_snapshot.build", attribute.String("chat.id", chatID), attribute.Int("chat_snapshot.window", window))
 	defer func() {
 		if snapshot != nil {
 			span.SetAttributes(
@@ -425,7 +426,7 @@ func (s *Service) buildChatSnapshot(ctx context.Context, chat *db.ChatRow, opts 
 			threadsSvc := threads.New(threads.Deps{Repo: s.deps.Repo})
 			// One row past the window answers "is there older history?"
 			// exactly, without a second query.
-			recent, err := threadsSvc.LoadRecentDisplayMessages(ctx, mainThread, snapshotMessageLimit+1)
+			recent, err := threadsSvc.LoadRecentDisplayMessages(ctx, mainThread, window+1)
 			if err != nil {
 				if err.Error() != "thread not found" {
 					logging.WarnContext(ctx, LOG_PREFIX_STREAM_CHAT+" Failed to load main thread messages via CW chain",
@@ -434,9 +435,9 @@ func (s *Service) buildChatSnapshot(ctx context.Context, chat *db.ChatRow, opts 
 				mainThreadMessages = []*db.Message{}
 				return err // non-fatal
 			}
-			if len(recent) > snapshotMessageLimit {
+			if len(recent) > window {
 				mainHasMore = true
-				recent = recent[len(recent)-snapshotMessageLimit:]
+				recent = recent[len(recent)-window:]
 			}
 			mainThreadMessages = recent
 			mainReadOK = true
@@ -488,7 +489,7 @@ func (s *Service) buildChatSnapshot(ctx context.Context, chat *db.ChatRow, opts 
 	g.Go(func() error {
 		_ = traced(ctx, "chat_snapshot.siblings", func(ctx context.Context) error {
 			var err error
-			siblingMessages, err = s.deps.Siblings.ListRecentTranscriptSiblingMessages(ctx, chatID, mainThread, fromSeq, snapshotMessageLimit)
+			siblingMessages, err = s.deps.Siblings.ListRecentTranscriptSiblingMessages(ctx, chatID, mainThread, fromSeq, window)
 			if err != nil {
 				logging.WarnContext(ctx, LOG_PREFIX_STREAM_CHAT+" Failed to load sibling thread messages",
 					"error", err, "chatID", shortID(chatID), "threadID", shortID(mainThread))

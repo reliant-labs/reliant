@@ -20,8 +20,8 @@ func TestSignal_NameAndVersionAreTheContract(t *testing.T) {
 func TestWithSignal_SetsItOnlyWhenTheSandboxIsInForce(t *testing.T) {
 	env := []string{"A=1", SignalEnv + "=7", "B=2"}
 
-	assert.Equal(t, []string{"A=1", "B=2", SignalEnv + "=2"}, withSignal(env, true))
-	assert.Equal(t, []string{"A=1", "B=2"}, withSignal(env, false),
+	assert.Equal(t, []string{"A=1", "B=2", SignalEnv + "=2"}, withSignal(env, 2))
+	assert.Equal(t, []string{"A=1", "B=2"}, withSignal(env, 0),
 		"an inherited value says nothing about this daemon's sandbox")
 }
 

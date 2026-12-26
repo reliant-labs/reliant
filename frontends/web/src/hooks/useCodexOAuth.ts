@@ -4,6 +4,7 @@ import {
   type CodexOAuthOptions,
   type CodexOAuthResult,
 } from '@/lib/codex-oauth'
+import { trackSubscriptionConnect } from '@/lib/aiConnectEvents'
 
 export interface UseCodexOAuthReturn {
   isRunning: boolean
@@ -34,10 +35,12 @@ export function useCodexOAuth(): UseCodexOAuthReturn {
     setIsRunning(true)
 
     try {
-      const result = await runCodexOAuthFlow({
-        ...options,
-        signal: abortController.signal,
-      })
+      const result = await trackSubscriptionConnect('codex', () =>
+        runCodexOAuthFlow({
+          ...options,
+          signal: abortController.signal,
+        }),
+      )
 
       setLastResult(result)
       return result

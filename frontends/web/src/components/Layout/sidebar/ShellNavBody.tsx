@@ -20,6 +20,7 @@ import { settingsPath } from "@/lib/paths";
 
 import { useGtmAccess } from "../../Gtm/shared/access";
 import { useGtmAttention } from "../../Gtm/shared/attention";
+import { usePublishGtmWaiting } from "../../Gtm/shared/waiting";
 import { consolePageOf, orgPageOf } from "../../Forge/Console/paths";
 import type { GroupedNavInput } from "../../Forge/Console/consoleNavModel";
 import { useConsoleNavModel, type ConsoleNavModel } from "../../Forge/Console/useConsoleNavModel";
@@ -101,6 +102,7 @@ function NavBody({ config, shell, pathname, search, slots, onNavigate, flat, onB
   const gtmAccess = useGtmAccess({ ask: config.items.some((item) => item.id === "gtm") });
   const gtm = gtmAccess.enabled;
   const gtmAttention = useGtmAttention(gtmAccess);
+  usePublishGtmWaiting(gtmAttention);
   // Settings › Engine apps is org-gated too (hooks/useEngineAppsAccess.ts):
   // asked only on a Settings page, where Settings' sections take the nav.
   const engineApps = useEngineAppsAccess({ ask: isAtOrBelow(pathname, settingsPath()) }).enabled;

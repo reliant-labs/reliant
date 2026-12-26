@@ -132,7 +132,7 @@ func rowOf(it gtm.Item) store.GtmItem {
 	return store.GtmItem{
 		ID: it.ID, OrgID: it.OrgID, Format: string(it.Format), ChannelID: channelID, Title: it.Title, BodyMd: it.BodyMD,
 		Status: string(it.Status), EmailTo: slices.Clone(it.EmailTo), EmailSubject: it.EmailSubject,
-		ApprovalHash: it.ApprovalHash, Revision: it.Revision,
+		ApprovalHash: it.ApprovalHash, Revision: it.Revision, ReviewerUserID: &it.ReviewerUserID,
 	}
 }
 

@@ -1,8 +1,8 @@
 /**
  * The free first run leads. 7 of 9 new users picked cloud, hit the payment
  * wall and left (onboarding-stalls-2026-11-12), so wherever the desktop app or
- * CLI can run, "Your own computer" is preselected and first, and the hosted
- * machines follow with their price read from the plan catalog. On a phone the
+ * CLI can run, "On your computer" is preselected and first, and "In the cloud"
+ * follows with its price read from the plan catalog. On a phone the
  * free option still leads and is the default, but pairing cannot be finished
  * there, so it shows laptop instructions and the copy-link / email handoff
  * instead of a download, and keeps waiting for the laptop to connect.
@@ -83,7 +83,7 @@ function renderStep(plan: Partial<LaunchPlan> = {}, updatePlan = vi.fn(async () 
   return updatePlan;
 }
 
-const ownComputer = () => screen.getByRole("button", { name: /Your own computer/ });
+const ownComputer = () => screen.getByRole("button", { name: /On your computer/ });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -112,7 +112,7 @@ describe("ComputeStep — your own computer leads on a computer", () => {
     renderStep();
 
     const toggle = screen.getByTestId("compute-cloud-toggle");
-    expect(toggle).toHaveTextContent("Reliant Cloud sandboxes · from $20/mo");
+    expect(toggle).toHaveTextContent("from $20/mo");
     expect(toggle).toHaveTextContent(/paid/i);
     expect(toggle).toHaveTextContent(/keeps running after you close your laptop/i);
     expect(ownComputer().compareDocumentPosition(toggle)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -139,7 +139,7 @@ describe("ComputeStep — your own computer leads on a computer", () => {
     renderStep({ compute: "cloud_paid", computePlanId: "plan_compute_m" });
 
     expect(ownComputer()).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByTestId("compute-cloud-toggle")).toBeNull();
+    expect(screen.getByTestId("compute-cloud-toggle")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("M")).toBeVisible();
   });
 
@@ -201,7 +201,8 @@ describe("ComputeStep — on a phone", () => {
     expect(steps).toHaveTextContent(/Your computer connects to this account\. Come back here, or keep going on the laptop\./);
     expect(steps.querySelectorAll("li")).toHaveLength(3);
     expect(screen.queryByRole("link", { name: /download/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /download|install/i })).toBeNull();
+    // "Nothing to install" is the cloud answer's own words, so match a button that installs.
+    expect(screen.queryByRole("button", { name: /download|install reliant/i })).toBeNull();
   });
 
   it("does not dead-end: waits for the computer and keeps the handoff visible", () => {

@@ -7,7 +7,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -19,9 +18,13 @@ import (
 type Deps struct {
 	Logger *slog.Logger
 	Config *config.Config
-	// Add your dependencies here (e.g. Repo Repository). Required ones get
-	// a validateDeps() check below. Tag intentionally-optional fields with
-	// the `forge:optional-dep` directive directly above the field.
+
+	// Waits reads and cancels the stored waits (store.WaitExtStore).
+	Waits Waits
+	// ChatRows reads the chat a wait belongs to, for the access check.
+	ChatRows ChatRows
+	// Refetch tells the chat's open clients a wait changed.
+	Refetch ChatRefetch
 }
 
 // validateDeps returns an error if any required Deps field is nil. The
@@ -33,8 +36,15 @@ func (d Deps) validateDeps() error {
 	if d.Config == nil {
 		return fmt.Errorf("wait: Deps.Config is required")
 	}
-	// Add checks for your required Deps fields here. Example:
-	//   if d.Repo == nil { return fmt.Errorf("wait: Deps.Repo is required") }
+	if d.Waits == nil {
+		return fmt.Errorf("wait: Deps.Waits is required")
+	}
+	if d.ChatRows == nil {
+		return fmt.Errorf("wait: Deps.ChatRows is required")
+	}
+	if d.Refetch == nil {
+		return fmt.Errorf("wait: Deps.Refetch is required")
+	}
 	return nil
 }
 
@@ -73,6 +83,3 @@ func (s *Service) RegisterHTTP(_ *http.ServeMux, _ func(http.Handler) http.Handl
 	// No HTTP endpoints by default. Example:
 	//   mux.Handle("POST /api/callbacks/oauth", stack(http.HandlerFunc(s.HandleOAuthCallback)))
 }
-
-// Ensure the generated protobuf package import remains referenced even before methods exist.
-var _ = pb.File_reliant_v1_wait_proto

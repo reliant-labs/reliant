@@ -4,6 +4,7 @@ import {
   type ClaudeOAuthOptions,
   type ClaudeOAuthResult,
 } from '@/lib/claude-oauth'
+import { trackSubscriptionConnect } from '@/lib/aiConnectEvents'
 
 export interface UseClaudeOAuthReturn {
   isRunning: boolean
@@ -34,10 +35,12 @@ export function useClaudeOAuth(): UseClaudeOAuthReturn {
     setIsRunning(true)
 
     try {
-      const result = await runClaudeOAuthFlow({
-        ...options,
-        signal: abortController.signal,
-      })
+      const result = await trackSubscriptionConnect('claude', () =>
+        runClaudeOAuthFlow({
+          ...options,
+          signal: abortController.signal,
+        }),
+      )
 
       setLastResult(result)
       return result

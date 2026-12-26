@@ -29,6 +29,8 @@ func approvedEmail() gtm.Item {
 		EmailSubject: "Launch week",
 		BodyMD:       "Hi,\n\nWe **shipped** it.",
 		Revision:     3,
+
+		ReviewerUserID: "user-1",
 	}
 }
 

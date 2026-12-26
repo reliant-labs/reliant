@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { useShortcutLabel } from "@/store/shortcutsStore";
 import { useWorkspaceStateStore } from "@/store/workspaceStateStore";
 
+import { useGtmWaiting } from "../../Gtm/shared/waiting";
 import { useNavDrawer } from "./navDrawer";
 
 // ── Where the frame is on ───────────────────────────────────────────────────
@@ -139,22 +140,24 @@ export function revealShellNav(): void {
   requestAnimationFrame(() => focusPane("left-sidebar"));
 }
 
-/** The page header's way to the nav while it is not docked; nothing while it is. */
+/** The page header's way to the nav while it is not docked; nothing while it is. A dot says GTM work behind it waits on the person. */
 export function ShellNavToggle({ style }: { style?: CSSProperties }) {
   const { inShell, navDocked } = useShellFrame();
   const shortcut = useShortcutLabel("toggleSidebar");
+  const waiting = useGtmWaiting((s) => s.announcement);
   if (!inShell || navDocked) return null;
   return (
     <Tooltip content={shortcut ? `Show sidebar (${shortcut})` : "Show sidebar"} side="bottom" delay={300}>
       <button
         type="button"
         onClick={toggleShellNav}
-        aria-label="Show sidebar"
+        aria-label={waiting ? `Show sidebar, ${waiting}` : "Show sidebar"}
         data-testid="shell-nav-toggle"
         style={style}
-        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="relative inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Menu className="size-4" aria-hidden="true" />
+        {waiting && <span data-testid="menu-gtm-dot" aria-hidden="true" className="absolute right-1 top-1 size-2 rounded-full bg-primary ring-2 ring-background" />}
       </button>
     </Tooltip>
   );

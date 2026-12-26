@@ -26,6 +26,8 @@ import Tooltip from "../forge-ui/tooltip";
 import { OrgSwitcher } from "../Orgs/OrgSwitcher";
 import { LearnLink, type LearnSection } from "@/lib/learnLinks";
 import { orgFreePath } from "@/lib/paths/org";
+import { SectionIntro } from "../Onboarding/SectionIntro";
+import { areaIntro } from "../Onboarding/SectionIntroRegistry";
 import { PageMain, ShellPageHeader, useShellFrame } from "./shell/shellFrame";
 
 interface AreaShellProps {
@@ -81,6 +83,7 @@ function ShellArea({ areaPath, areaLabel, learn, wide, full, children }: AreaShe
       </ShellPageHeader>
       <PageMain className="relative min-h-0 flex-1 overflow-y-auto">
         <div className={cn("mx-auto w-full pb-12 pt-2", full ? "px-8 max-md:px-4" : wide ? "max-w-7xl px-4 sm:px-8" : "max-w-5xl px-8")}>
+          <SectionIntro section={areaIntro(learn)} />
           <ErrorBoundary layout="panel">{children}</ErrorBoundary>
         </div>
       </PageMain>

@@ -21,6 +21,7 @@ import (
 func TestMain(m *testing.M) {
 	Dispatch()
 	runTestStarter()
+	runSwapImage()
 	removeKilledRunFixtures()
 	code := m.Run()
 	// A sandboxed script whose `cd` into its fixture failed once wrote its

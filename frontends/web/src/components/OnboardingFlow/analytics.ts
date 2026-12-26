@@ -71,17 +71,29 @@ export function useOnboardingTracking(currentStep: string): void {
     });
     trackEvent("onboarding_flow_step_viewed", { step: currentStep });
 
+    const abandoned = (via: "page_left" | "navigated") => {
+      if (!flowStartRef.current || !lastStepRef.current) return;
+      trackEvent("onboarding_flow_abandoned", {
+        last_step: lastStepRef.current,
+        duration_ms: Date.now() - flowStartRef.current,
+        via,
+      });
+    };
+    // Closing the tab unmounts nothing. It looks the same as a reload or a
+    // redirect to a sign-in or checkout, so `via` keeps the two apart: a later
+    // step by the same person means they came back.
+    const onPageHide = () => {
+      if (!completedFlag) abandoned("page_left");
+    };
+    window.addEventListener("pagehide", onPageHide);
+
     return () => {
+      window.removeEventListener("pagehide", onPageHide);
       if (completedFlag) {
         completedFlag = false;
         return;
       }
-      if (flowStartRef.current && lastStepRef.current) {
-        trackEvent("onboarding_flow_abandoned", {
-          last_step: lastStepRef.current,
-          duration_ms: Date.now() - flowStartRef.current,
-        });
-      }
+      abandoned("navigated");
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

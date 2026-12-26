@@ -121,7 +121,7 @@ func (s *Service) decideAsEndUser(ctx context.Context, approvalID string, approv
 	if approval.Status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
 		return replayDecision(approval, want)
 	}
-	if approval.ConnectionProposal() != nil || approval.CapabilityGrantRequest() != nil || approval.SecretUse() != nil || approval.ConnectionGrantCard() != nil || approval.SecretRequestCard() != nil {
+	if approval.OwnerOnly() || approval.ConnectionProposal() != nil || approval.CapabilityGrantRequest() != nil || approval.SecretUse() != nil || approval.ConnectionGrantCard() != nil || approval.SecretRequestCard() != nil {
 		return EngineDecision{}, false, svcerr.WithReason(svcerr.FailedPrecondition(
 			"This approval is completed by a person in the Reliant app, not through Reliant Engine."), ReasonDecidedInApp)
 	}
@@ -263,7 +263,8 @@ func (s *Service) endUserMayDecide(ctx context.Context, a *db.Approval) error {
 //     reaches only its own end user's chats there);
 //   - and, through the Reliant app only (never an Engine end user), so may a
 //     live member of the chat's org when a run of the approval declares
-//     `approval.decider: org_member`. RequireApprovalDecider has already
+//     `approval.decider: org_member`, but for an owner-only card
+//     (Approval.OwnerOnly). RequireApprovalDecider has already
 //     made them a person; a member of another org, a removed member, and
 //     every approval of a run that did not opt in stay refused.
 func (s *Service) mayDecide(ctx context.Context, userID string, a *db.Approval, engine bool) error {
@@ -274,7 +275,7 @@ func (s *Service) mayDecide(ctx context.Context, userID string, a *db.Approval, 
 	if authz.CanOwnChat(ctx, userID, chat) {
 		return nil
 	}
-	if engine || chat == nil || chat.OrgID == nil || *chat.OrgID == "" {
+	if engine || a.OwnerOnly() || chat == nil || chat.OrgID == nil || *chat.OrgID == "" {
 		return svcerr.NotFound("approval")
 	}
 	if err := authz.OrgMemberDenial(ctx, userID, *chat.OrgID); err != nil {

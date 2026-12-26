@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { hasUsableDaemonForOnboarding } from "./usableDaemon";
@@ -14,8 +14,11 @@ import { hasUsableDaemonForOnboarding } from "./usableDaemon";
  * genuinely stuck: blocked at step 1, unable to reach the step that would mark
  * them complete, locked out of the app they already have a machine for.
  *
- * A usable daemon is what onboarding exists to produce, so its presence is
- * treated as proof the user already got there.
+ * What onboarding exists to produce is a machine AND an AI provider to answer
+ * with, so having BOTH is treated as proof the user already got there. A
+ * machine alone proves nothing: the desktop app connects one by itself before
+ * the user has seen a step, and healing on it ended the flow ahead of the AI
+ * step, leaving a first message refused with "no API keys configured".
  *
  * ── The one thing this has to get right ───────────────────────────────
  *
@@ -27,13 +30,16 @@ import { hasUsableDaemonForOnboarding } from "./usableDaemon";
  *     daemon created      19:07:33.253
  *     onboarding completed 19:07:33.274   ← 21ms later, no step in between
  *
- * Two things are therefore excluded:
+ * Three things are therefore excluded:
  *
  *  1. Daemons that PREDATE the account. The desktop app's bundled daemon
  *     re-registers under whoever signs in, so "this user has a daemon" is true
  *     within a second of any first-ever sign-in.
  *  2. Daemons that appeared after we first saw this user mid-flow — this
  *     session's own work.
+ *  3. Anything connected after we first saw the AI provider missing. The model
+ *     step connects one, and healing on that would end the flow before its
+ *     remaining steps.
  *
  * Rule 2 is recorded in sessionStorage rather than a ref because the GitHub
  * OAuth round trip is a FULL PAGE NAVIGATION: the app unloads and every ref
@@ -57,6 +63,12 @@ type DatedDaemon = {
 };
 
 const IN_PROGRESS_KEY_PREFIX = "reliant:onboarding:in-progress:";
+
+/**
+ * How long the flow is held for the AI provider read before going on without it.
+ * Longer than the query's own retries; only a request that hangs reaches it.
+ */
+export const AI_PROVIDER_READ_BUDGET_MS = 10_000;
 
 /**
  * Whether this user has been seen mid-onboarding with no usable daemon.
@@ -109,6 +121,12 @@ export interface ReturningUserHealDeps<T extends DatedDaemon> {
   userCreatedAtMs: number | undefined;
   daemons: ReadonlyArray<T> | undefined;
   daemonsLoading: boolean;
+  /**
+   * Whether there is an AI to answer them: a provider of their own, or a model
+   * their org gives them. Undefined while that is being read, "failed" when it
+   * could not be.
+   */
+  aiProvider: boolean | "failed" | undefined;
   /** True once the server says onboarding is complete. */
   isComplete: boolean;
   /** Records the completion server-side. Fires at most once. */
@@ -117,15 +135,20 @@ export interface ReturningUserHealDeps<T extends DatedDaemon> {
 
 /**
  * Heals a stranded returning user, once per mount. A no-op for everyone else.
+ *
+ * Returns true while the answer could still be "heal" and the provider read has
+ * not said: the caller must not show the flow yet, so nothing can be done in it
+ * before it is known whether it should be there at all.
  */
 export function useReturningUserHeal<T extends DatedDaemon>({
   userId,
   userCreatedAtMs,
   daemons,
   daemonsLoading,
+  aiProvider,
   isComplete,
   onHeal,
-}: ReturningUserHealDeps<T>): void {
+}: ReturningUserHealDeps<T>): boolean {
   const healedRef = useRef(false);
   // Sticky: once storage has failed we can never again distinguish "this
   // user's daemon predates the flow" from "this flow just made it", and a
@@ -143,7 +166,12 @@ export function useReturningUserHeal<T extends DatedDaemon>({
   // like a third guard but could never independently be false here.
   const ready = !daemonsLoading && userCreatedAtMs !== undefined;
 
-  let arrivedWithDaemon = false;
+  // A read that never answers is a failed one.
+  const [gaveUp, setGaveUp] = useState(false);
+  const ai = aiProvider ?? (gaveUp ? "failed" : undefined);
+
+  let arrivedSetUp = false;
+  let healPossible = false;
   if (ready) {
     const ownDaemons = (daemons ?? []).filter((daemon) =>
       daemon.createdAt
@@ -152,27 +180,39 @@ export function useReturningUserHeal<T extends DatedDaemon>({
     );
     const hasDaemon = hasUsableDaemonForOnboarding(ownDaemons);
 
-    if (hasDaemon) {
+    if (hasDaemon && (ai === true || ai === undefined)) {
       // Proof of a PRIOR completion only if we have not already watched this
-      // user start from nothing in this session — and only if we can still
-      // trust the record of that.
+      // user with something still to set up in this session — and only if we
+      // can still trust the record of that.
       const mark = inProgress.get(userId);
       if (mark === "unknown") storageBrokenRef.current = true;
-      arrivedWithDaemon = mark === "not-seen" && !storageBrokenRef.current;
+      healPossible = mark === "not-seen" && !storageBrokenRef.current;
+      arrivedSetUp = healPossible && ai === true;
     } else {
-      // Mid-flow with no daemon yet. Remember it, so a later remount cannot
-      // reinterpret the daemon this flow creates as a past completion. If the
-      // write failed there is nothing to remember it WITH, so the heal must
-      // stay off for the rest of this mount.
+      // Mid-flow: no daemon or no AI provider yet, or no way to tell. Remember
+      // it, so a later remount cannot reinterpret what this flow sets up as a
+      // past completion. If the write failed there is nothing to remember it
+      // WITH, so the heal must stay off for the rest of this mount.
       if (!inProgress.set(userId)) storageBrokenRef.current = true;
     }
   }
 
-  const shouldHeal = arrivedWithDaemon && !isComplete;
+  const holding =
+    !isComplete && ai === undefined && (daemonsLoading || healPossible);
+
+  useEffect(() => {
+    if (!holding) return;
+    const timer = setTimeout(() => setGaveUp(true), AI_PROVIDER_READ_BUDGET_MS);
+    return () => clearTimeout(timer);
+  }, [holding]);
+
+  const shouldHeal = arrivedSetUp && !isComplete;
 
   useEffect(() => {
     if (!shouldHeal || healedRef.current) return;
     healedRef.current = true;
     onHeal();
   }, [shouldHeal, onHeal]);
+
+  return holding;
 }

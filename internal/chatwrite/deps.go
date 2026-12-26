@@ -65,8 +65,15 @@ type UserUpdates interface {
 	CreateUserUpdate(ctx context.Context, update *core.UserUpdate) error
 }
 
-// Refetch tells a user's open clients to re-read one kind of data
-// (chatupdates.Service).
+// Refetch tells a user's open clients, or those watching one chat, to
+// re-read one kind of data (chatupdates.Service).
 type Refetch interface {
 	EmitUserRefetch(ctx context.Context, userID string, refetchType core.RefetchType, opts core.RefetchOpts) error
+	EmitChatRefetch(ctx context.Context, chatID string, refetchType core.RefetchType) error
+}
+
+// Waits cancels the waits of a chat being archived.
+// store.WaitExtStore satisfies it.
+type Waits interface {
+	CancelChatWaits(ctx context.Context, chatID, by, reason string) (int64, error)
 }

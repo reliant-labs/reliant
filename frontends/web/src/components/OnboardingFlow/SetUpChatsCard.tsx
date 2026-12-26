@@ -2,7 +2,8 @@
 
 /**
  * "Set up chats": what the nav's Chats section and the top of Projects show a
- * person who cannot run a chat yet (U6, the daemonless home). One line on why,
+ * person who cannot run a chat yet (U6, the daemonless home). One line on why
+ * a chat needs a computer,
  * and one link to the step that fixes it (chatSetupPath): the wizard for a
  * person who has not onboarded, Settings › Machines for one who has.
  *
@@ -16,12 +17,15 @@ import { Laptop } from "lucide-react";
 import { buttonClasses } from "@/components/forge-ui/button";
 import { cn } from "@/lib/utils";
 import { newChatPath, withSearch } from "@/lib/paths";
+import { capabilities } from "@/services/controlPlane/capabilities";
 
 import { chatSetupPath } from "./onboardingGatePolicy";
 
-export const SET_UP_CHATS_COPY = "Chats run your agents in an agent sandbox";
+export const SET_UP_CHATS_COPY = "Agents need a computer: it's where they read and change your code";
 /** The page card's second sentence: for a person with no machine, and for one whose machine cannot run chats. */
-const CONNECT_ONE_COPY = "Connect one to start chatting; your apps work without it.";
+const CONNECT_ONE_COPY = "Use yours or one in the cloud. Your apps work without it.";
+/** The same, on a build that hosts no sandboxes. */
+const CONNECT_OWN_COPY = "Connect yours to start chatting. Your apps work without it.";
 const MACHINE_NOT_READY_COPY = "Yours can't run chats right now: Machines says why. Your apps work without it.";
 
 export function SetUpChatsCard({
@@ -91,7 +95,7 @@ export function SetUpChatsCard({
       <div className="min-w-0 flex-1">
         <p className="text-ui font-medium text-foreground">Set up chats</p>
         <p className="text-ui text-muted-foreground">
-          {SET_UP_CHATS_COPY}. {machineNotReady ? MACHINE_NOT_READY_COPY : CONNECT_ONE_COPY}
+          {SET_UP_CHATS_COPY}. {machineNotReady ? MACHINE_NOT_READY_COPY : capabilities.cloudDaemons ? CONNECT_ONE_COPY : CONNECT_OWN_COPY}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-1">{link}{regularLink}</div>

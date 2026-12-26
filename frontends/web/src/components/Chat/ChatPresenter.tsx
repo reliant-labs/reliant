@@ -21,12 +21,13 @@ import { usageLimitWaitOf } from "@/lib/usageLimitWait";
 import { ChatMessagesContainer } from "./ChatMessagesContainer";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
 import { ThreadLoadError } from "./ThreadLoadError";
-import { TimelineCatchUpOverlay, TimelineCatchUpStatus } from "./TimelineCatchUpOverlay";
+import { TimelineCatchingUpIndicator, TimelineCatchUpOverlay, TimelineCatchUpStatus } from "./TimelineCatchUpOverlay";
 import { useDelayedVisibility } from "../../hooks/useDelayedVisibility";
 import {
   CATCH_UP_EXIT_MS,
   CATCH_UP_SHOW_DELAY_MS,
   isTimelineCatchingUp,
+  timelineCatchUpCovers,
 } from "../../lib/timelineCatchUp";
 import { useTimelineSync } from "../../store/chatStoreHooks";
 import { useChatOpenEnd } from "../../lib/chatOpenInteraction";
@@ -715,19 +716,31 @@ export const ChatPresenter = memo(function ChatPresenter({
   // catch-up shows nothing. It stands for the catch-up only while that lasts:
   // the render the timeline caught up in makes it usable, and the overlay
   // just fades out over it ("leaving", which covers and blocks nothing).
+  // Only a timeline with nothing of its own to read is covered; a cached
+  // transcript stays readable under a small indicator.
   const timelineSync = useTimelineSync(chatId, selectedSideThreadId);
   const timelineCatchingUp = isTimelineCatchingUp({
     ...timelineSync,
     messages: timelineMessages,
     connectionStatus,
   });
-  const catchUpOverlay = useDelayedVisibility(timelineCatchingUp, {
+  const catchUpCovers = timelineCatchUpCovers({
+    threadHistoryPending: timelineSync.threadHistoryPending,
+    messages: timelineMessages,
+  });
+  const catchUpOverlay = useDelayedVisibility(timelineCatchingUp && catchUpCovers, {
+    showDelayMs: CATCH_UP_SHOW_DELAY_MS,
+    exitMs: CATCH_UP_EXIT_MS,
+  });
+  const catchUpIndicator = useDelayedVisibility(timelineCatchingUp && !catchUpCovers, {
     showDelayMs: CATCH_UP_SHOW_DELAY_MS,
     exitMs: CATCH_UP_EXIT_MS,
   });
   const catchUpOverlayVisible = catchUpOverlay === "shown";
   // The reader could not scroll while the overlay was up, so where they are
-  // meant to be when it lifts is the end of the caught-up transcript.
+  // meant to be when it lifts is the end of the caught-up transcript. Under
+  // the indicator they could, so catching up leaves them where they are (the
+  // timeline itself follows the end for a reader who is at it).
   const catchUpOverlayWasVisibleRef = useRef(false);
   useEffect(() => {
     if (catchUpOverlayWasVisibleRef.current && !catchUpOverlayVisible) {
@@ -735,12 +748,29 @@ export const ChatPresenter = memo(function ChatPresenter({
     }
     catchUpOverlayWasVisibleRef.current = catchUpOverlayVisible;
   }, [catchUpOverlayVisible, scrollToBottom]);
+  // A chat far enough behind is caught up by a snapshot that shares nothing
+  // with the cached transcript and replaces it: the row being read is gone, so
+  // the place to be is the end. Any overlap and the reader keeps their place.
+  const readWhileCatchingUpRef = useRef<{ chatId: typeof chatId; ids: Set<string> } | null>(null);
+  useEffect(() => {
+    if (timelineCatchingUp && !catchUpCovers) {
+      if (readWhileCatchingUpRef.current?.chatId !== chatId) {
+        readWhileCatchingUpRef.current = { chatId, ids: new Set(timelineMessages.map((m) => m.id)) };
+      }
+      return;
+    }
+    const read = readWhileCatchingUpRef.current;
+    readWhileCatchingUpRef.current = null;
+    if (!read || read.chatId !== chatId || timelineCatchingUp) return;
+    if (!timelineMessages.some((m) => read.ids.has(m.id))) scrollToBottom();
+  }, [chatId, timelineCatchingUp, catchUpCovers, timelineMessages, scrollToBottom]);
   // The chat.open interaction started for this chat (chatStore.selectChat,
   // or the mobile chat route) ends on the frame after the timeline is
   // usable: caught up, which lifts the overlay in the same render.
   useChatOpenEnd(chatId, {
     catchingUp: timelineCatchingUp,
     overlayVisible: catchUpOverlayVisible,
+    indicatorVisible: catchUpIndicator === "shown",
     syncAbandoned:
       timelineSync.chatSyncPending &&
       connectionStatus !== "connecting" &&
@@ -887,6 +917,9 @@ export const ChatPresenter = memo(function ChatPresenter({
           {catchUpOverlay !== "hidden" && (
             <TimelineCatchUpOverlay hasContent={showsTimeline} leaving={catchUpOverlay === "leaving"} />
           )}
+          {catchUpIndicator !== "hidden" && (
+            <TimelineCatchingUpIndicator leaving={catchUpIndicator === "leaving"} />
+          )}
           {/* Inside the transcript frame, anchored to its bottom edge, so the
               band between the transcript and the composer (queued strip,
               background-work pill, permissions) can never sit on top of it. */}
@@ -898,7 +931,7 @@ export const ChatPresenter = memo(function ChatPresenter({
         )}
         {/* Outside the busy frame: a live region inside an aria-busy one may
             not be announced. */}
-        <TimelineCatchUpStatus visible={catchUpOverlayVisible} />
+        <TimelineCatchUpStatus covered={catchUpOverlayVisible} catchingUp={catchUpIndicator === "shown"} />
 
         {/* The bottom band. Docked, `contents` keeps every child a direct
             flex item of the column, exactly as before. Floating, it is one

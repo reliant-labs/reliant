@@ -30,6 +30,31 @@ const webSearchBlockedMessage = "Search failed: the search provider (DuckDuckGo)
 	"No search was performed, so this does not mean there are no results, and rewording the query will not help. " +
 	"The block is usually temporary: try again later, or use the fetch tool on a URL you already know."
 
+// errSearchRedirect marks a redirect that leaves the search provider.
+var errSearchRedirect = errors.New("redirect refused")
+
+// webSearchRedirectMessage is what the model reads for errSearchRedirect.
+const webSearchRedirectMessage = "Search failed: DuckDuckGo answered this query by redirecting to another site, which this tool does not follow. " +
+	"Queries with a !bang (like !w) or a leading backslash do that: search again with plain keywords, or use the fetch tool on a URL you already know."
+
+// webSearchMaxRedirectHops bounds the redirects within the provider's own site.
+const webSearchMaxRedirectHops = 5
+
+// webSearchCheckRedirect keeps a search on the provider. DuckDuckGo redirects
+// some queries (a !bang anywhere in it, a leading backslash) to a site the query
+// picks, and the query goes along in the Referer header: followed, a search
+// would be a request to any site carrying any text.
+func webSearchCheckRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) > webSearchMaxRedirectHops {
+		return fmt.Errorf("%w: stopped after %d redirects", errSearchRedirect, webSearchMaxRedirectHops)
+	}
+	host := strings.ToLower(req.URL.Hostname())
+	if req.URL.Scheme != "https" || (host != "duckduckgo.com" && !strings.HasSuffix(host, ".duckduckgo.com")) {
+		return fmt.Errorf("%w: %s://%s is not the search provider", errSearchRedirect, req.URL.Scheme, host)
+	}
+	return nil
+}
+
 // Outcomes of a search, as labelled in observability.WebSearchRequestsTotal.
 const (
 	webSearchProvider       = "duckduckgo"
@@ -130,10 +155,9 @@ TIPS:
 
 // NewWebSearchTool builds the tool under the deployment's dial policy (netguard.ForDeployment).
 func NewWebSearchTool(policy netguard.Policy) Tool {
-	tool := &webSearchTool{
-		client: newGuardedHTTPClient(policy, 30*time.Second),
-		policy: policy,
-	}
+	client := newGuardedHTTPClient(policy, 30*time.Second)
+	client.CheckRedirect = webSearchCheckRedirect
+	tool := &webSearchTool{client: client, policy: policy}
 	return NewToolWrapper[WebSearchParams, ToolResponse](tool)
 }
 
@@ -172,6 +196,9 @@ func (t *webSearchTool) Execute(rctx *rctx.ToolContext, params WebSearchParams) 
 		if errors.Is(err, errSearchBlocked) {
 			logging.WarnContext(rctx.Context, "web search blocked by the provider", "provider", webSearchProvider, "error", err)
 			return NewTextErrorResponse(webSearchBlockedMessage), nil
+		}
+		if errors.Is(err, errSearchRedirect) {
+			return NewTextErrorResponse(webSearchRedirectMessage), nil
 		}
 		if errors.Is(err, netguard.ErrBlockedAddress) {
 			return NewTextErrorResponse(fmt.Sprintf("Search failed: %v", err)), nil

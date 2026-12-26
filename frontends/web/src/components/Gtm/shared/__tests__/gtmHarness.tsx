@@ -13,14 +13,25 @@ import { render } from "@testing-library/react";
 import type { ReactElement } from "react";
 
 import { setTransport } from "@/lib/connect";
-import { mockTransport, type MockHandlers } from "@/lib/test-utils";
+import { mockTransport, type MockHandler, type MockHandlers } from "@/lib/test-utils";
 
 import { GtmOrgProvider } from "../GtmShell";
 
 export const TEST_ORG = "org-1";
 
+const LIST_ITEMS = "GtmService.ListItems";
+
+/** ListItems as a current server answers it: for_me confirmed, unless the answer itself says otherwise. */
+const confirmForMe =
+  (list: MockHandler): MockHandler =>
+  async (req) => {
+    if (typeof list !== "function" && "error" in list) throw list.error;
+    const answer = typeof list === "function" ? await list(req) : list.response;
+    return { forMe: (req as { forMe: boolean }).forMe, ...(answer as object) };
+  };
+
 export function renderGtm(ui: ReactElement, handlers: MockHandlers, { path = "/", routePath = path.split("?")[0] }: { path?: string; routePath?: string } = {}) {
-  setTransport(mockTransport(handlers));
+  setTransport(mockTransport(LIST_ITEMS in handlers ? { ...handlers, [LIST_ITEMS]: confirmForMe(handlers[LIST_ITEMS]) } : handlers));
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0, staleTime: 0 }, mutations: { retry: false } } });
   const root = createRootRoute();
   const page = createRoute({ getParentRoute: () => root, path: routePath, component: () => <GtmOrgProvider value={TEST_ORG}>{ui}</GtmOrgProvider> });

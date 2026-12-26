@@ -63,6 +63,8 @@ chmod +x Reliant-latest-linux-*.AppImage
 sudo apt install ./Reliant-latest-linux-amd64.deb
 ```
 
+The desktop app uses your system keyring (GNOME Keyring or KWallet) to save your sign-in encrypted. Without one you can still sign in and your computer still connects, but Reliant doesn't write the sign-in to disk, so you sign in again each time you open the app.
+
 ## Command line tool
 
 The `reliant` CLI is what runs a daemon on a machine you own, such as a workstation, a server or a Raspberry Pi, so your agents can work there. You don't need it if you only use the web app or a Reliant cloud machine. The desktop installs include it and put it on your `PATH`: the Debian package and Windows installer do so at install time, and the other desktop installs do it the first time you open the app. Run `reliant --version` to check, then `reliant daemon start` to connect the machine to your account. See [Your own computer](/machines/your-computer) for the full walkthrough.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PlugZap, X } from "lucide-react";
+import { create } from "zustand";
 
 import { hasAnyConfiguredProvider, useProviderStatuses } from "@/hooks/settings-queries";
 import { trackEvent } from "@/lib/analytics";
@@ -8,7 +9,86 @@ import { pendingProviderCopy } from "@/lib/changes_gen";
 import { changesStore, startChanges, userChangeContext } from "@/lib/changesStore";
 import { REDIRECT_OAUTH_DISPLAY_NAMES } from "@/lib/oauth-providers";
 import { clearPendingProvider, readPendingProvider } from "@/lib/pendingProvider";
+import { useGlobalDataStore } from "@/store/globalDataStore";
 import { useModalStore } from "@/store/modalStore";
+
+/** How many PendingProviderBanners are mounted: where one is, a deferred choice is its to offer. */
+const useBannerHosts = create<{ mounted: number }>(() => ({ mounted: 0 }));
+
+/**
+ * "Connect Claude or another AI", above the new-chat composer, for someone with
+ * nothing to answer them: said before they send rather than as a refusal after.
+ *
+ * "Nothing" needs both reads to agree. GetProviderStatuses reports only the
+ * person's own accounts; an org's keys and a machine's local models show up in
+ * the model list alone. Shows nothing while either is loading or if the status
+ * read failed, and stays out of the way of a PendingProviderBanner that is
+ * offering the sign-in they chose.
+ */
+export function ConnectAiPrompt({ hidden = false }: { hidden?: boolean }) {
+  const statuses = useProviderStatuses();
+  const modelsListed = useGlobalDataStore((s) => s.isInitialized && !s.modelsLoading && !s.modelsError);
+  const hasModel = useGlobalDataStore((s) => s.models.length > 0);
+  const bannerHere = useBannerHosts((s) => s.mounted > 0);
+  const openModal = useModalStore((s) => s.openModal);
+  // Undefined until read.
+  const [deferred, setDeferred] = useState<boolean | undefined>(undefined);
+  const tracked = useRef(false);
+
+  const nothingConnected =
+    !!statuses.data &&
+    !statuses.isError &&
+    !hasAnyConfiguredProvider(statuses.data.providers) &&
+    modelsListed &&
+    !hasModel;
+
+  useEffect(() => {
+    if (!nothingConnected) return;
+    let cancelled = false;
+    void readPendingProvider().then((id) => {
+      if (!cancelled) setDeferred(id !== null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [nothingConnected]);
+
+  const show = !hidden && nothingConnected && deferred !== undefined && !(deferred && bannerHere);
+
+  useEffect(() => {
+    if (!show || tracked.current) return;
+    tracked.current = true;
+    trackEvent("connect_ai_prompt_shown");
+  }, [show]);
+
+  if (!show) return null;
+
+  return (
+    <div className="flex-shrink-0 px-[var(--chat-gutter)] pb-2">
+      <div
+        role="region"
+        aria-label="Connect an AI"
+        data-testid="connect-ai-prompt"
+        className="mx-auto flex w-full max-w-[var(--chat-column)] flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-card p-3"
+      >
+        <PlugZap className="h-4 w-4 shrink-0 text-primary-ink" aria-hidden />
+        <p className="min-w-0 flex-1 basis-60 text-ui text-foreground">
+          Reliant needs an AI model before it can answer you. Use an API key, or a subscription you already pay for.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            trackEvent("connect_ai_prompt_clicked");
+            openModal("api-key-setup");
+          }}
+          className="rounded-md bg-primary px-3 py-1.5 text-ui font-medium text-primary-foreground hover:bg-primary/90"
+        >
+          Connect Claude or another AI
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /**
  * "Connect your Claude subscription", on the first chat.
@@ -36,6 +116,11 @@ export function PendingProviderBanner() {
   const identity = useAuthIdentity();
   const outcomeFirst = useRef<boolean | null>(null);
   const [changesReady, setChangesReady] = useState(() => changesStore() !== null);
+
+  useEffect(() => {
+    useBannerHosts.setState((s) => ({ mounted: s.mounted + 1 }));
+    return () => useBannerHosts.setState((s) => ({ mounted: s.mounted - 1 }));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;

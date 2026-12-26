@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -158,6 +159,14 @@ func (f *EventFirer) Fire(ctx context.Context, in EventFireInput) (out *FireOutp
 		span.End(err)
 	}()
 	return f.fire(ctx, in)
+}
+
+// FireInSpan is Fire inside the caller's trigger.fire span: the workflow-event
+// dispatcher's, which records the event and fires it itself.
+func (f *EventFirer) FireInSpan(ctx context.Context, in EventFireInput) (*FireOutput, error) {
+	out, err := f.fire(ctx, in)
+	FireSpanFrom(ctx).RecordOutput(out)
+	return out, err
 }
 
 func (f *EventFirer) fire(ctx context.Context, in EventFireInput) (*FireOutput, error) {
@@ -518,6 +527,9 @@ func eventSpec(ctx context.Context, repo OwnerSource, trigger *core.Trigger, ev 
 	}
 	title := fmt.Sprintf("%s · %s", trigger.Name, ev.OccurredAt.UTC().Format("2006-01-02 15:04 MST"))
 	hidden := reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN
+	if ev.Kind == core.TriggerEventKindWorkflowEvent {
+		return WorkflowEventSpec(trigger, ev.DedupeKey, ev.Payload, params, prompt), nil
+	}
 
 	return launch.Spec{
 		OwnerUserID: trigger.UserID,
@@ -557,6 +569,82 @@ func eventSpec(ctx context.Context, repo OwnerSource, trigger *core.Trigger, ev 
 		Automation:      trigger.Name,
 		OrgAccountsOnly: trigger.UnattendedFunding.OrgOnly(),
 	}, nil
+}
+
+// workflowEventChatNamespace seeds the deterministic chat id a workflow-event
+// launch goes into: uuid.NewSHA1(namespace, dedupe key). A retried dispatch, or
+// a queued firing fired again, derives the same id, so the launcher's own
+// idempotency catches a duplicate even if the event row and the launch were
+// split by a crash.
+//
+// Do not change this value: firings retried across the change would launch
+// twice.
+var workflowEventChatNamespace = uuid.MustParse("7d0f3a52-91c4-4b0e-a8f6-3c2e5b19d4a7")
+
+// WorkflowEventSpec is what a run started by another run's outcome is, whether
+// its dispatch launches it at once or it waited for workflow capacity first:
+// titled "<trigger> · <source workflow> <outcome>" (filters read that as
+// trigger.payload.chat_title) and seeded with the trigger's prompt and a hidden
+// note saying what started it. payload is the event's, which describes the
+// source run.
+func WorkflowEventSpec(trigger *core.Trigger, dedupeKey string, payload map[string]any, params map[string]*structpb.Value, prompt string) launch.Spec {
+	source := func(key string) string { v, _ := payload[key].(string); return v }
+	sourceWorkflow, outcome := source("workflow_name"), source("outcome")
+	if sourceWorkflow == "" {
+		sourceWorkflow = "a workflow"
+	}
+	title := fmt.Sprintf("%s · %s %s", trigger.Name, sourceWorkflow, outcome)
+	hidden := reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN
+	return launch.Spec{
+		OwnerUserID: trigger.UserID,
+		// Every chat a trigger launches belongs to the trigger's org.
+		OrgID:      ptr.From(trigger.OrgID),
+		ProjectID:  trigger.ProjectID,
+		WorktreeID: trigger.WorktreeID,
+		NewChatID:  uuid.NewSHA1(workflowEventChatNamespace, []byte(dedupeKey)).String(),
+		Title:      &title,
+		Workflow:   trigger.Workflow,
+		DaemonID:   trigger.DaemonID,
+		NoMachine:  trigger.NoMachine,
+		Presets:    trigger.Presets,
+		Params:     params,
+		Messages: []launch.SeedMessage{
+			{Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, Content: prompt},
+			{
+				// The agent cannot infer from inputs it never sees that it is
+				// unattended or why it started. The source run's own text is
+				// NOT inlined here: it is untrusted data and stays under
+				// trigger.payload, where a workflow chooses how to use it.
+				Role: reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM,
+				Content: fmt.Sprintf(
+					"This run was started automatically by the trigger %q because run %s of %s reached %q. "+
+						"No human is watching: nobody will answer a question or approve a request, "+
+						"so decide and proceed, and record anything that needs review in your final response.",
+					trigger.Name, source("chat_id"), sourceWorkflow, outcome),
+				DisplayStyle: &hidden,
+			},
+		},
+		Unattended:     true,
+		ActingIdentity: trigger.ActingIdentity,
+		Automation:     trigger.Name,
+	}
+}
+
+// Capped reports whether trigger's runs are bounded: its workflow declares a
+// concurrency policy, or the activation sets caps of its own. Such a firing is
+// launched only by a firer, which counts and queues it. So is one whose
+// workflow does not resolve: the firer records why. An error is a failed read,
+// to retry.
+func Capped(ctx context.Context, workflows WorkflowResolver, trigger *core.Trigger) (bool, error) {
+	policy, err := capacityPolicy(ctx, workflows, trigger)
+	if err != nil {
+		if retryableRead(err) {
+			return false, err
+		}
+		return true, nil
+	}
+	policy = activationPolicy(ctx, trigger, policy)
+	return policy.GetMaxRunning() > 0 || policy.GetPerMember() > 0 || policy.GetMaxRunningPerKey() > 0, nil
 }
 
 // seedWithEvent appends the event to the trigger's prompt as a delimited,

@@ -43,6 +43,7 @@ type Items interface {
 	EvaluateAutoSend(ctx context.Context, actor gtm.Actor, in gtm.EvaluateAutoSendInput) (gtm.AutoSendDecision, error)
 	GetAutoSendGrant(ctx context.Context, actor gtm.Actor, run gtm.EmailRun) (gtm.AutoSendGrant, error)
 	CheckSuppression(ctx context.Context, actor gtm.Actor, itemID string) error
+	CheckReviewer(ctx context.Context, actor gtm.Actor, itemID string) error
 	GetItem(ctx context.Context, actor gtm.Actor, in gtm.GetItemInput) (gtm.Item, error)
 	GetChannel(ctx context.Context, actor gtm.Actor, in gtm.GetChannelInput) (gtm.Channel, error)
 	ResolveEmailThread(ctx context.Context, actor gtm.Actor, in gtm.ResolveEmailThreadInput) (gtm.EmailThread, error)
@@ -347,6 +348,11 @@ func (a *Approver) readFor(ctx context.Context, actor gtm.Actor, req SendRequest
 		return gtm.Item{}, nil, Account{}, gtm.ErrNotApproved
 	case it.Status != gtm.ItemApproved && (!review || it.Status != gtm.ItemReview):
 		return gtm.Item{}, nil, Account{}, gtm.ErrNotApproved
+	}
+	// Nor for one that is not the actor's to review (*gtm.ReviewerError): it
+	// would leave from the actor's mailbox. The send's hold checks it again.
+	if err := a.items.CheckReviewer(ctx, actor, it.ID); err != nil {
+		return gtm.Item{}, nil, Account{}, err
 	}
 	// No card, and no rule, for an email that still has a template's review
 	// notes or placeholders in it (*gtm.UnfinishedDraftError). The send's

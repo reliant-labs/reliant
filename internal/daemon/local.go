@@ -877,10 +877,10 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	cmd.WaitDelay = ExecWaitDelay
 
 	// A call that may cross a self-update runs its command so that it can
-	// (carry.go). Not a sandboxed one: it dies with the daemon image.
+	// (carry.go).
 	var run *carriedRun
 	var pipes *hotswap.Pipes
-	if carry != nil && !credsandbox.IsInit(cmd) {
+	if carry != nil {
 		if pipes, err = hotswap.Attach(cmd); err != nil {
 			logging.WarnContext(ctx, "This command's output pipes could not be made; an update waits for it", "error", err)
 		} else {

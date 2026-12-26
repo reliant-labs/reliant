@@ -21,6 +21,7 @@ func chatWrites(r *TestDB) chatwrite.Service {
 		Activity:    ChatActivity(r),
 		UserUpdates: chatupdates.Over(r),
 		Refetch:     chatupdates.Over(r),
+		Waits:       store.NewWaitExtStore(r.ORM()),
 	})
 	if err != nil {
 		panic(err)

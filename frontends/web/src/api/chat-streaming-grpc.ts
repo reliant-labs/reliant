@@ -22,6 +22,7 @@ import { TRANSCRIPT_TOOL_BODIES } from "../lib/toolBodies";
 import { markChatOpen, noteChatOpenSync, recordingChatOpen } from "../lib/chatOpenInteraction";
 import { StreamingService } from "../gen/reliant/v1/streaming_pb";
 import type { ChatStreamCallbacks } from "../types/streaming";
+import { surfaceForPath } from "../lib/surface";
 import { chatStreamDeliveryProbe } from "./chatStreamDeliveryProbe";
 
 /**
@@ -58,6 +59,19 @@ function markingStreamRequests(client: StreamingClient): StreamingClient {
   };
 }
 
+/**
+ * Messages a phone's snapshot carries, against the server's 200. A snapshot
+ * is the one large response of an open, and over a slow link it is the whole
+ * wait: prod 6aa34235 (2026-12-25), 659KB built in 0.5s, read in 6.8s.
+ * Scroll-back pages in the rest.
+ */
+export const MOBILE_SNAPSHOT_MESSAGES = 60;
+
+function snapshotMessages(): number | undefined {
+  if (typeof window === "undefined") return undefined;
+  return surfaceForPath(window.location.pathname) === "mobile" ? MOBILE_SNAPSHOT_MESSAGES : undefined;
+}
+
 export class ChatStreamingService extends ChatStream {
   constructor(callbacks: ChatStreamCallbacks, projectId?: string) {
     super({
@@ -70,6 +84,7 @@ export class ChatStreamingService extends ChatStream {
       // hasMore/oldestSeq), and counting a long chat was the slowest read
       // of its open.
       skipTotal: true,
+      snapshotMessages,
       client: () => markingStreamRequests(connectClient(StreamingService)),
       logger,
       ...streamPageEnvironment(),

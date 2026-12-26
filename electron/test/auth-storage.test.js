@@ -14,6 +14,8 @@ const {
   AUTH_FAILURE_INVALID,
   AUTH_FAILURE_ENCRYPTION_UNAVAILABLE,
 } = require('../src/auth-storage');
+const { runAuthWrite, shouldRestartBackendForAuthChange } = require('../src/backend-auth');
+const { ensureDaemonPATForOrigin, ENSURE_MINTED, ENSURE_NO_SESSION } = require('../src/daemon-creds');
 
 // ---------------------------------------------------------------------------
 // Why these tests exist
@@ -268,4 +270,190 @@ test('loadStoredAuth still answers session-or-null for its existing callers', ()
 
   safeStorage.rotateKey('key-B');
   assert.equal(storage.loadStoredAuth(), null);
+});
+
+// ---------------------------------------------------------------------------
+// No keyring: the session lives in memory for the run
+// ---------------------------------------------------------------------------
+//
+// Measured with Electron 41 on a Linux machine with no keyring running:
+// isEncryptionAvailable() is false. Refusing to save left the main process with
+// no session at all, so it never minted the machine's credential and "sign in
+// and your computer connects" silently did nothing.
+
+/** Every file under dir, concatenated: what a plaintext token would show up in. */
+function contentsOf(dir) {
+  return fs
+    .readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => fs.readFileSync(path.join(entry.parentPath, entry.name), 'utf8'))
+    .join('\n');
+}
+
+const noKeyring = () => makeStorage({ safeStorage: makeFakeSafeStorage({ available: false }) });
+
+test('without encryption a session is usable for the run and never written', () => {
+  const { storage, userData } = noKeyring();
+
+  assert.equal(storage.saveAuth(validSession()), true);
+
+  assert.equal(storage.readStoredAuth().status, AUTH_LOAD_OK);
+  assert.equal(storage.loadStoredAuth().access_token, 'access-token-value');
+  assert.equal(contentsOf(userData), '');
+});
+
+test('the next launch without encryption starts signed out', () => {
+  const { storage, safeStorage, userData } = noKeyring();
+  storage.saveAuth(validSession());
+
+  const relaunched = new AuthStorage({ app: { getPath: () => userData }, safeStorage });
+
+  assert.equal(relaunched.readStoredAuth().status, AUTH_LOAD_EMPTY);
+});
+
+test('the person is told once that the sign-in will not be kept', () => {
+  const { storage } = noKeyring();
+  let told = 0;
+  storage.onMemoryOnlySession(() => { told += 1; });
+
+  storage.saveAuth(validSession());
+  storage.saveAuth(validSession());
+  storage.clearAuth();
+  storage.saveAuth(validSession());
+
+  assert.equal(told, 1);
+});
+
+test('nothing is reported when the session can be encrypted', () => {
+  const { storage } = makeStorage();
+  storage.onMemoryOnlySession(() => assert.fail('reported an encrypted save'));
+
+  storage.saveAuth(validSession());
+
+  assert.equal(storage.memorySession, null);
+});
+
+test('sign-out drops a session held in memory', () => {
+  const { storage } = noKeyring();
+  storage.saveAuth(validSession());
+
+  assert.equal(storage.clearAuth(), true);
+
+  assert.equal(storage.readStoredAuth().status, AUTH_LOAD_EMPTY);
+  assert.equal(storage.memorySession, null);
+});
+
+test('switching account replaces a session held in memory', () => {
+  const { storage } = noKeyring();
+  storage.saveAuth(validSession());
+
+  storage.saveAuth({ ...validSession(), access_token: 'other-token', user: { id: 'user-2' } });
+
+  assert.equal(storage.loadStoredAuth().user.id, 'user-2');
+  assert.equal(storage.loadStoredAuth().access_token, 'other-token');
+});
+
+test('a session held in memory removes the older one on disk', () => {
+  const { storage, safeStorage } = makeStorage();
+  storage.saveAuth(validSession());
+  fs.writeFileSync(storage.getLegacyAuthPath(), JSON.stringify(validSession()));
+  safeStorage.state.available = false;
+
+  storage.saveAuth({ ...validSession(), user: { id: 'user-2' } });
+  safeStorage.state.available = true;
+  storage.clearAuth();
+
+  assert.equal(fs.existsSync(storage.getAuthPath()), false);
+  assert.equal(fs.existsSync(storage.getLegacyAuthPath()), false);
+  assert.equal(storage.readStoredAuth().status, AUTH_LOAD_EMPTY);
+});
+
+test('a keyring that appears later in the run gets the session, encrypted', () => {
+  const { storage, safeStorage, userData } = noKeyring();
+  storage.saveAuth(validSession());
+
+  safeStorage.state.available = true;
+  assert.equal(storage.loadStoredAuth().access_token, 'access-token-value');
+
+  assert.equal(storage.memorySession, null);
+  const relaunched = new AuthStorage({ app: { getPath: () => userData }, safeStorage });
+  assert.equal(relaunched.loadStoredAuth().access_token, 'access-token-value');
+});
+
+test('a keyring that appears but cannot be written to keeps the session', () => {
+  const { storage, safeStorage } = noKeyring();
+  storage.saveAuth(validSession());
+
+  safeStorage.state.available = true;
+  let attempts = 0;
+  safeStorage.encryptString = () => { attempts += 1; throw new Error('keystore refused'); };
+  assert.equal(storage.loadStoredAuth().access_token, 'access-token-value');
+  assert.equal(storage.loadStoredAuth().access_token, 'access-token-value');
+  assert.equal(attempts, 1);
+
+  // A newer session still replaces the one in memory rather than losing to it.
+  assert.equal(storage.saveAuth({ ...validSession(), access_token: 'rotated' }), true);
+  assert.equal(storage.loadStoredAuth().access_token, 'rotated');
+});
+
+test('a failed encrypted write is still a failure when nothing is in memory', () => {
+  const { storage, safeStorage } = makeStorage();
+  safeStorage.encryptString = () => { throw new Error('keystore refused'); };
+
+  assert.equal(storage.saveAuth(validSession()), false);
+  assert.equal(storage.loadStoredAuth(), null);
+});
+
+test('a legacy plaintext session is not migrated into memory', () => {
+  const { storage } = noKeyring();
+  storage.ensureAuthDirectory();
+  fs.writeFileSync(storage.getLegacyAuthPath(), JSON.stringify(validSession()));
+
+  assert.equal(storage.readStoredAuth().status, AUTH_LOAD_EMPTY);
+  assert.equal(fs.existsSync(storage.getLegacyAuthPath()), true);
+});
+
+test('without encryption, signing in still mints this computer a credential', async () => {
+  const { storage, userData } = noKeyring();
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'reliant-auth-home-'));
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, fetch: globalThis.fetch };
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  const bearers = [];
+  globalThis.fetch = async (_url, init) => {
+    bearers.push(init.headers.Authorization);
+    return new Response(JSON.stringify({ token: `rlat_${'a'.repeat(32)}` }), { status: 200 });
+  };
+  try {
+    // What auth:save does: the daemon only restarts, and so only mints, when
+    // the write succeeds.
+    let restarted = 0;
+    const previous = storage.loadStoredAuth();
+    const write = runAuthWrite({
+      persist: () => storage.saveAuth(validSession()),
+      restart: async () => { restarted += 1; },
+      reason: 'auth:save',
+    });
+    assert.equal(write.success, true);
+    assert.equal(restarted, 1);
+    assert.equal(shouldRestartBackendForAuthChange(previous, storage.loadStoredAuth()), true);
+
+    const mint = () => ensureDaemonPATForOrigin({ authStorage: storage, apiUrl: 'https://api.test' });
+    assert.equal(await mint(), ENSURE_MINTED);
+    assert.deepEqual(bearers, ['Bearer access-token-value']);
+
+    for (const written of [contentsOf(userData), contentsOf(home)]) {
+      assert.doesNotMatch(written, /access-token-value|refresh-token-value/);
+    }
+
+    storage.clearAuth();
+    fs.rmSync(path.join(home, '.reliant'), { recursive: true });
+    assert.equal(await mint(), ENSURE_NO_SESSION);
+  } finally {
+    process.env.HOME = saved.HOME;
+    if (saved.USERPROFILE === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = saved.USERPROFILE;
+    globalThis.fetch = saved.fetch;
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });

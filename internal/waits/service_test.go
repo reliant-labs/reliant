@@ -26,6 +26,8 @@ type memStore struct {
 	mu      sync.Mutex
 	waits   []*core.Wait
 	watches map[string][]core.WaitWatch
+	// archived: the chat was archived after Create read it.
+	archived bool
 }
 
 func (m *memStore) AdmitWait(_ context.Context, w *core.Wait, watches []core.WaitWatch, caps core.WaitCaps) (core.WaitAdmission, error) {
@@ -42,6 +44,9 @@ func (m *memStore) AdmitWait(_ context.Context, w *core.Wait, watches []core.Wai
 		if x.State == core.WaitOpen && x.OrgID == w.OrgID {
 			org++
 		}
+	}
+	if m.archived {
+		return core.WaitAdmission{Archived: true}, nil
 	}
 	if chat >= caps.PerChat {
 		return core.WaitAdmission{Exceeded: core.WaitCapChat, Limit: caps.PerChat}, nil
@@ -594,6 +599,20 @@ func TestCreateRefusesAnArchivedChat(t *testing.T) {
 	in.ChatID = "nope"
 	if _, err := h.svc.Create(context.Background(), in); !svcerr.IsNotFound(err) {
 		t.Fatalf("missing chat: %v", err)
+	}
+}
+
+// A chat archived while its wait's conditions were being evaluated is refused
+// at admission, in the words of one archived before.
+func TestCreateRefusesAChatArchivedMeanwhile(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t, waits.Limits{})
+	h.store.archived = true
+	if _, err := h.svc.Create(context.Background(), input("c1", prMerged(7))); !svcerr.IsFailedPrecondition(err) {
+		t.Fatalf("err = %v", err)
+	}
+	if len(h.store.waits) != 0 {
+		t.Fatalf("stored %d waits in an archived chat", len(h.store.waits))
 	}
 }
 

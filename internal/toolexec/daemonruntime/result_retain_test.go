@@ -3,6 +3,7 @@ package daemonruntime
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -124,4 +125,57 @@ func TestExecuteToolRetainsOnlyARunStepsResult(t *testing.T) {
 	}
 	assert.NotNil(t, d.results.retainedResult("run-1"))
 	assert.Nil(t, d.results.retainedResult("tool-1"))
+}
+
+// A daemon that restarts before a gateway acknowledged a run step's result
+// still retains it afterwards: the gateway may have taken it for a worker that
+// went away, and the retry that reattaches within the window gets it. A
+// model's tool call is not retained, restart or not.
+func TestARunStepsResultIsRetainedWhenTheDaemonRestartedBeforeItsAcknowledgement(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "outbox")
+	clock := newOutboxClock()
+	first, _ := newClockedOutbox(t, dir, clock)
+	for _, id := range []string{"run-1", "run-cut-off", "tool-1"} {
+		startRunning(first, id)
+	}
+	require.NoError(t, first.markRunStep("run-1", 5*time.Minute))
+	require.NoError(t, first.markRunStep("run-cut-off", 5*time.Minute))
+	first.hold("run-1", resultMsg("run-1", "deployed"), nil)
+	first.hold("tool-1", resultMsg("tool-1", "read"), nil)
+
+	// The restart: nothing was acknowledged, and run-cut-off was running.
+	store, err := openOutboxStore(dir)
+	require.NoError(t, err)
+	d := newTestDaemonClient("d-restarted", "u-restarted")
+	d.results.clock = clock.now
+	report := d.results.restore(store)
+	require.Equal(t, 2, report.Restored)
+	require.Equal(t, 1, report.Interrupted)
+	s := useTestSession(d, 16)
+	for _, id := range []string{"run-1", "run-cut-off", "tool-1"} {
+		require.Equal(t, toolexec.ToolRequestCompleted, d.results.state(id))
+		d.handleToolResultAck(id)
+	}
+	assert.Equal(t, []string{"run-1.retained", "run-1.seen", "run-cut-off.retained", "run-cut-off.seen"}, outboxFiles(t, dir))
+
+	clock.advance(resultRetainTTL - time.Minute)
+	t.Run("a finished run step", func(t *testing.T) {
+		status, resent := toolStatus(t, d, s, "run-1")
+		assert.Equal(t, toolexec.ToolRequestDelivered, status.State)
+		require.True(t, status.Resent, "the retry gets the result")
+		require.Len(t, resent, 1)
+		assert.Equal(t, "deployed", resent[0].Content)
+	})
+	t.Run("a run step the restart cut off", func(t *testing.T) {
+		status, resent := toolStatus(t, d, s, "run-cut-off")
+		require.True(t, status.Resent, "the retry hears that the restart interrupted the command")
+		require.Len(t, resent, 1)
+		assert.Equal(t, toolexec.ErrorCodeDaemonRestarted, resent[0].ErrorCode)
+	})
+	t.Run("a tool call", func(t *testing.T) {
+		status, resent := toolStatus(t, d, s, "tool-1")
+		assert.Equal(t, toolexec.ToolRequestDelivered, status.State)
+		assert.False(t, status.Resent, "a model's tool call keeps no copy")
+		assert.Empty(t, resent)
+	})
 }

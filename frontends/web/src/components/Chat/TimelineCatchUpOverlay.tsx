@@ -2,11 +2,12 @@ import { Loader2 } from "lucide-react";
 import { cn } from "../../lib/utils";
 
 const LABEL = "Loading conversation…";
+const CATCHING_UP_LABEL = "Catching up…";
 
 /**
- * Covers the chat timeline while it catches up to the stream
- * (lib/timelineCatchUp). The stale transcript under it is blurred and dimmed;
- * an empty one has nothing to blur, so only the label shows. The overlay
+ * Covers the chat timeline while it catches up with nothing of its own to
+ * read (lib/timelineCatchUp timelineCatchUpCovers). Another thread's
+ * transcript under it is blurred and dimmed; an empty one has nothing to blur, so only the label shows. The overlay
  * itself takes the pointer — clicks and wheel never reach the content being
  * replaced — while the host makes that content inert for the keyboard.
  *
@@ -46,8 +47,34 @@ export function TimelineCatchUpOverlay({
   );
 }
 
-/** Polite announcement of the overlay; mounted always, filled while shown. */
-export function TimelineCatchUpStatus({ visible }: { visible: boolean }) {
+/**
+ * Says a cached transcript is catching up, without covering it: the reader
+ * goes on reading and scrolling. At the top of the frame, clear of the newest
+ * messages and the scroll-to-bottom button.
+ */
+export function TimelineCatchingUpIndicator({ leaving = false }: { leaving?: boolean }) {
+  return (
+    <div
+      data-testid="timeline-catching-up"
+      data-leaving={leaving || undefined}
+      aria-hidden="true"
+      className={cn(
+        "pointer-events-none absolute inset-x-0 z-20 flex justify-center",
+        leaving ? "timeline-catchup-out" : "timeline-catchup-in",
+      )}
+      // Below the floating top bar; the inset is unset, so 0, where it docks.
+      style={{ top: "calc(var(--chat-top-inset, 0px) + 0.75rem)" }}
+    >
+      <span className="flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground shadow-sm">
+        <Loader2 className="h-3 w-3 motion-safe:animate-spin" />
+        {CATCHING_UP_LABEL}
+      </span>
+    </div>
+  );
+}
+
+/** Polite announcement of either; mounted always, filled while one is shown. */
+export function TimelineCatchUpStatus({ covered, catchingUp }: { covered: boolean; catchingUp: boolean }) {
   return (
     <div
       role="status"
@@ -55,7 +82,7 @@ export function TimelineCatchUpStatus({ visible }: { visible: boolean }) {
       className="sr-only"
       data-testid="timeline-catchup-status"
     >
-      {visible ? LABEL : null}
+      {covered ? LABEL : catchingUp ? CATCHING_UP_LABEL : null}
     </div>
   );
 }

@@ -631,6 +631,7 @@ func TestGTMTools_HappyPaths(t *testing.T) {
 		}},
 		{ToolSaveGtmItem, `{"format":"SHORT_POST","title":"Launch post","channel_id":"ch-reddit","scheduled_at":"2026-11-28T12:00:00Z","status":"REVIEW"}`, func(t *testing.T, m *gtm.MockService, out map[string]any) {
 			in := lastInput[gtm.CreateItemInput](t, m, "CreateItem")
+			assert.True(t, in.ReviewerEnforced)
 			assert.Equal(t, gtm.ItemReview, in.Status)
 			assert.Equal(t, gtm.FormatShortPost, in.Format)
 			assert.Equal(t, "ch-reddit", in.ChannelID)

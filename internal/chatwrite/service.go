@@ -40,6 +40,7 @@ type Deps struct {
 	Activity    Activity
 	UserUpdates UserUpdates
 	Refetch     Refetch
+	Waits       Waits
 }
 
 // retried is the transaction a state or unread write runs in when its caller
@@ -57,8 +58,8 @@ type service struct {
 // forge:constructor
 func New(deps Deps) (Service, error) {
 	if deps.Tx == nil || deps.Chats == nil || deps.Views == nil || deps.Worktrees == nil || deps.Orgs == nil ||
-		deps.Activity == nil || deps.UserUpdates == nil || deps.Refetch == nil {
-		return nil, errors.New("chatwrite: Deps.Tx, Chats, Views, Worktrees, Orgs, Activity, UserUpdates and Refetch are required")
+		deps.Activity == nil || deps.UserUpdates == nil || deps.Refetch == nil || deps.Waits == nil {
+		return nil, errors.New("chatwrite: Deps.Tx, Chats, Views, Worktrees, Orgs, Activity, UserUpdates, Refetch and Waits are required")
 	}
 	return &service{deps: deps}, nil
 }
@@ -71,10 +72,12 @@ func chatDeletedUnder(err error) bool {
 }
 
 // UpdateChatState updates a chat's state and emits a user update. Archiving
-// a chat archives its worktree row when no other live chat shares it, and
-// reviving one revives its archived worktree, in the same transaction.
+// a chat cancels its waits and archives its worktree row when no other live
+// chat shares it, and reviving one revives its archived worktree, in the same
+// transaction.
 func (s *service) UpdateChatState(ctx context.Context, chatID string, state core.ChatState, reason string) error {
 	var chat *core.Chat
+	var cancelledWaits int64
 	// Admission and reclamation share the parent worktree row lock. The store
 	// takes it before changing a chat binding/state; no transaction spans I/O.
 	err := s.deps.Tx.RunTx(ctx, retried, func(ctx context.Context) error {
@@ -97,6 +100,15 @@ func (s *service) UpdateChatState(ctx context.Context, chatID string, state core
 		if err := s.deps.Chats.UpdateChatState(ctx, chatID, state, name, time.Now().UTC()); err != nil {
 			return err
 		}
+		if state == core.ChatStateArchived {
+			// An archived chat has no one to deliver a wait's result to: its
+			// open (and resolved, undelivered) waits are cancelled with it, so
+			// none resumes a chat the user put away. After the state write,
+			// whose row lock a registering wait takes too (store.AdmitWait).
+			if cancelledWaits, err = s.deps.Waits.CancelChatWaits(ctx, chatID, core.WaitCancelledByChatArchived, "the chat was archived"); err != nil {
+				return fmt.Errorf("cancel the chat's waits: %w", err)
+			}
+		}
 		if wt == nil || wt.IsMain {
 			return nil
 		}
@@ -118,6 +130,11 @@ func (s *service) UpdateChatState(ctx context.Context, chatID string, state core
 		return err
 	}
 	previousState := chat.State
+	if cancelledWaits > 0 {
+		if err := s.deps.Refetch.EmitChatRefetch(ctx, chatID, core.RefetchWaits); err != nil {
+			logging.WarnContext(ctx, "Failed to announce the archived chat's cancelled waits", "chatID", chatID, "error", err)
+		}
+	}
 	if chat.WorktreeID != nil {
 		if err := s.deps.Refetch.EmitUserRefetch(ctx, chat.UserID, core.RefetchWorktreeChanges, core.RefetchOpts{ProjectID: &chat.ProjectID, WorktreeID: chat.WorktreeID}); err != nil {
 			logging.WarnContext(ctx, "Failed to notify worktree state change", "chatID", chatID, "error", err)

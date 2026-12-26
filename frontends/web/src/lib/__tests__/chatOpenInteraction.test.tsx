@@ -43,7 +43,7 @@ function lastOpen(): RecordedSpan {
   return opens[opens.length - 1]!;
 }
 
-const idle: ChatOpenReadiness = { catchingUp: false, overlayVisible: false, syncAbandoned: false };
+const idle: ChatOpenReadiness = { catchingUp: false, overlayVisible: false, indicatorVisible: false, syncAbandoned: false };
 
 function renderEnd(chatId: string, initial: ChatOpenReadiness) {
   return renderHook(({ readiness }) => useChatOpenEnd(chatId, readiness), {
@@ -230,6 +230,21 @@ describe("useChatOpenEnd", () => {
       "interaction.outcome": "ok",
       "chat.sync": "replay",
       "chat.overlay_shown": true,
+    });
+  });
+
+  it("says when the cached transcript was readable under the indicator", () => {
+    beginChatOpen("c1");
+    act(() => armChatOpen("c1"));
+    const { rerender } = renderEnd("c1", { ...idle, catchingUp: true, indicatorVisible: true });
+    expect(lastOpen().ended).toBe(false);
+
+    rerender({ readiness: idle });
+    paint();
+    expect(lastOpen().ended).toBe(true);
+    expect(lastOpen().attributes).toMatchObject({
+      "chat.overlay_shown": false,
+      "chat.indicator_shown": true,
     });
   });
 

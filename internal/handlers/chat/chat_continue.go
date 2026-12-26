@@ -386,7 +386,8 @@ func (s *Service) nudgeMachineWait(ctx context.Context, chat *db.Chat) {
 // twice, in two chats, one of them unattended. It drops the queued message and
 // tells a run parked in its preflight machine wait to end (the run ends
 // cancelled; a run doing anything else does not listen and is left as it is).
-// Best-effort: the branch has already been created.
+// Best-effort: the branch has already been created, and has taken over any
+// message it had to answer (finishBranch).
 func (s *Service) abandonMachineWait(ctx context.Context, chat *db.Chat) {
 	s.dropQueuedMessage(ctx, chat.ID, "the user continued without the machine")
 	workflowID := chat.MainThreadID()
@@ -395,7 +396,7 @@ func (s *Service) abandonMachineWait(ctx context.Context, chat *db.Chat) {
 	}
 	// Only a run that is waiting for its machine is told; any other run is
 	// the user's to stop, and branching is not stopping it.
-	if chat.Activity == nil || reliantv1.ChatActivity(*chat.Activity) != reliantv1.ChatActivity_CHAT_ACTIVITY_WAITING_FOR_DAEMON {
+	if !waitingForMachine(chat) {
 		return
 	}
 	if err := s.deps.Temporal.SignalWorkflow(ctx, workflowID, "", machinewait.SignalName, machinewait.Signal{

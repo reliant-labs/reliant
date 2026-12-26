@@ -28,6 +28,7 @@ type fixture struct {
 	activity  *chatwrite.MockActivity
 	updates   *chatwrite.MockUserUpdates
 	refetch   *chatwrite.MockRefetch
+	waits     *chatwrite.MockWaits
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -42,13 +43,15 @@ func newFixture(t *testing.T) *fixture {
 		orgs:      &chatwrite.MockOrgs{},
 		activity:  &chatwrite.MockActivity{EmitChatActivityIfChangedFunc: func(context.Context, string) error { return nil }},
 		updates:   &chatwrite.MockUserUpdates{CreateUserUpdateFunc: func(context.Context, *core.UserUpdate) error { return nil }},
-		refetch: &chatwrite.MockRefetch{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error {
-			return nil
-		}},
+		refetch: &chatwrite.MockRefetch{
+			EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil },
+			EmitChatRefetchFunc: func(context.Context, string, core.RefetchType) error { return nil },
+		},
+		waits: &chatwrite.MockWaits{CancelChatWaitsFunc: func(context.Context, string, string, string) (int64, error) { return 0, nil }},
 	}
 	svc, err := chatwrite.New(chatwrite.Deps{
 		Tx: f.tx, Chats: f.chats, Views: f.views, Worktrees: f.worktrees, Orgs: f.orgs,
-		Activity: f.activity, UserUpdates: f.updates, Refetch: f.refetch,
+		Activity: f.activity, UserUpdates: f.updates, Refetch: f.refetch, Waits: f.waits,
 	})
 	require.NoError(t, err)
 	f.svc = svc
@@ -101,6 +104,48 @@ func TestUpdateChatStateKeepsASharedWorktree(t *testing.T) {
 
 	require.NoError(t, f.svc.UpdateChatState(context.Background(), "c1", core.ChatStateArchived, "done"))
 	require.Empty(t, f.worktrees.ArchiveWorktreeCalls())
+}
+
+// Archiving a chat cancels its waits and tells the chat's open clients;
+// reviving one cancels none.
+func TestUpdateChatStateCancelsAnArchivedChatsWaits(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t)
+	f.views.GetChatFunc = func(context.Context, string) (*core.Chat, error) { return &core.Chat{ID: "c1", UserID: "u1"}, nil }
+	f.chats.UpdateChatStateFunc = func(context.Context, string, core.ChatState, *string, time.Time) error { return nil }
+
+	require.NoError(t, f.svc.UpdateChatState(ctx, "c1", core.ChatStateIdle, "revived"))
+	require.Empty(t, f.waits.CancelChatWaitsCalls())
+
+	require.NoError(t, f.svc.UpdateChatState(ctx, "c1", core.ChatStateArchived, "done"))
+	require.Len(t, f.waits.CancelChatWaitsCalls(), 1)
+	require.Empty(t, f.refetch.EmitChatRefetchCalls(), "the chat had no waits: nothing to announce")
+
+	f.waits.CancelChatWaitsFunc = func(context.Context, string, string, string) (int64, error) { return 2, nil }
+	require.NoError(t, f.svc.UpdateChatState(ctx, "c1", core.ChatStateArchived, "done"))
+	cancels := f.waits.CancelChatWaitsCalls()
+	require.Len(t, cancels, 2)
+	require.Equal(t, "c1", cancels[1].ChatID)
+	require.Equal(t, core.WaitCancelledByChatArchived, cancels[1].By)
+	refetches := f.refetch.EmitChatRefetchCalls()
+	require.Len(t, refetches, 1)
+	require.Equal(t, "c1", refetches[0].ChatID)
+	require.Equal(t, core.RefetchWaits, refetches[0].RefetchType)
+}
+
+// A chat whose waits could not be cancelled is not archived: the error
+// leaves the transaction, and nothing is announced.
+func TestUpdateChatStateFailsWithItsWaits(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.views.GetChatFunc = func(context.Context, string) (*core.Chat, error) { return &core.Chat{ID: "c1", UserID: "u1"}, nil }
+	f.chats.UpdateChatStateFunc = func(context.Context, string, core.ChatState, *string, time.Time) error { return nil }
+	f.waits.CancelChatWaitsFunc = func(context.Context, string, string, string) (int64, error) { return 0, errors.New("boom") }
+
+	require.Error(t, f.svc.UpdateChatState(context.Background(), "c1", core.ChatStateArchived, "done"))
+	require.Empty(t, f.updates.CreateUserUpdateCalls())
+	require.Empty(t, f.refetch.EmitChatRefetchCalls())
 }
 
 // A failed state write announces nothing.

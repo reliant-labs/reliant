@@ -13,7 +13,10 @@
  *   interaction.outcome  ok | error | superseded (another open, or the chat
  *                        was left) | timeout
  *   chat.sync            snapshot | replay | none (the stream was already live)
- *   chat.overlay_shown   whether the catch-up overlay came up
+ *   chat.overlay_shown   whether the catch-up overlay came up, covering the
+ *                        timeline
+ *   chat.indicator_shown whether the "Catching up…" indicator did: the cached
+ *                        transcript was readable while the open was in flight
  *   chat.tool_bodies     stub | full (lib/toolBodies.ts), to compare open times
  *   chat.open.entry      where the open came from (ChatOpenEntry)
  *
@@ -104,6 +107,7 @@ export function beginChatOpen(
     "chat.id": chatId,
     "chat.sync": "none",
     "chat.overlay_shown": false,
+    "chat.indicator_shown": false,
     // stub | full: whether the transcript opened without finished tool bodies.
     "chat.tool_bodies": TRANSCRIPT_TOOL_BODIES,
     "chat.open.entry": entry,
@@ -187,6 +191,8 @@ export interface ChatOpenReadiness {
    * a caught-up timeline ("leaving") covers nothing and does not count.
    */
   overlayVisible: boolean;
+  /** The indicator shows over a cached transcript, which stays readable. */
+  indicatorVisible: boolean;
   /**
    * The chat's sync never completed and cannot right now: the stream is
    * neither connecting nor connected, so the timeline stopped waiting on it.
@@ -200,12 +206,15 @@ export interface ChatOpenReadiness {
  */
 export function useChatOpenEnd(
   chatId: string | null | undefined,
-  { catchingUp, overlayVisible, syncAbandoned }: ChatOpenReadiness,
+  { catchingUp, overlayVisible, indicatorVisible, syncAbandoned }: ChatOpenReadiness,
 ): void {
   const op = useChatOpen(chatId);
   useEffect(() => {
     if (op && overlayVisible) op.setAttributes({ "chat.overlay_shown": true });
   }, [op, overlayVisible]);
+  useEffect(() => {
+    if (op && indicatorVisible) op.setAttributes({ "chat.indicator_shown": true });
+  }, [op, indicatorVisible]);
   useInteractionEnd(
     op,
     !catchingUp && !overlayVisible,

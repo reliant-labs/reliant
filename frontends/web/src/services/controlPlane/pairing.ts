@@ -19,6 +19,7 @@
  * sign-in: the broker's session cookie, same-origin, no Authorization header).
  * They are not Connect RPCs because the CLI's half is standard OAuth.
  */
+import { trackEvent } from "@/lib/analytics";
 import { supabase } from "@/lib/supabase";
 import { getControlPlaneURL } from "@/lib/constants";
 import { controlPlaneForgeBase, credentialedFetch, isForgeAuth } from "@/lib/auth/forge-api";
@@ -82,8 +83,21 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return data;
 }
 
+/** Report a failed pairing call by what went wrong, never by the server's words, and rethrow it. */
+function pairingFailed(step: "lookup" | "approve"): (err: unknown) => never {
+  return (err) => {
+    let reason = "unreachable";
+    if (err instanceof PairingError) {
+      reason = err.notFound ? "code_not_found" : err.message === SESSION_ENDED ? "session_ended" : "refused";
+    }
+    trackEvent("machine_pairing_failed", { step, reason });
+    throw err;
+  };
+}
+
 /** The request waiting with this code, for the approval prompt. */
 export async function lookupPendingMachine(code: string): Promise<PendingMachine> {
+  trackEvent("machine_pairing_submitted");
   const raw = await post<{
     user_code: string;
     kind?: string;
@@ -92,7 +106,7 @@ export async function lookupPendingMachine(code: string): Promise<PendingMachine
     client_id: string;
     scopes: string[] | null;
     expires_at: string;
-  }>("/oauth/device/lookup", { user_code: normalizePairingCode(code) });
+  }>("/oauth/device/lookup", { user_code: normalizePairingCode(code) }).catch(pairingFailed("lookup"));
   return {
     userCode: raw.user_code,
     // Anything but an explicit CLI sign-in reads as a machine: the more
@@ -114,5 +128,6 @@ export async function decidePendingMachine(code: string, approved: boolean, orgI
     user_code: normalizePairingCode(code),
     approved,
     ...(orgId ? { org_id: orgId } : {}),
-  });
+  }).catch(pairingFailed("approve"));
+  trackEvent("machine_pairing_decided", { approved });
 }

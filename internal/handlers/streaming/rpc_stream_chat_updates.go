@@ -142,6 +142,7 @@ func (s *Service) StreamChatUpdates(
 	opts := chatSyncOptions{
 		toolBodies: messageproto.ResolveToolBodyMode(req.Msg.GetToolBodies(), s.deps.Config.GetTranscript().GetToolBodyStubs()),
 		skipTotal:  req.Msg.GetSkipTotal(),
+		messages:   int(req.Msg.GetSnapshotMessages()),
 	}
 	lastChatSeq, err := s.sendInitialChatSync(ctx, chat, sinceSeq, opts, out)
 	if err != nil {
@@ -299,6 +300,19 @@ type chatSyncOptions struct {
 	// skipTotal leaves the snapshot's total 0 instead of counting the chat's
 	// messages (StreamChatUpdatesRequest.skip_total).
 	skipTotal bool
+	// messages is the snapshot window the client asked for
+	// (StreamChatUpdatesRequest.snapshot_messages); see window.
+	messages int
+}
+
+// window is how many main-thread messages the snapshot carries: what the
+// client asked for, never more than snapshotMessageLimit, which is also what
+// a client that did not ask gets.
+func (o chatSyncOptions) window() int {
+	if o.messages <= 0 || o.messages > snapshotMessageLimit {
+		return snapshotMessageLimit
+	}
+	return o.messages
 }
 
 // sendInitialChatSync sends a snapshot for an initial load (sinceSeq 0),

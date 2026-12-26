@@ -1,7 +1,8 @@
 /**
  * When the timeline in view — a chat's main thread, or one of its side
- * (spawn) threads — is "catching up", and covers what it shows with a loading
- * overlay. Keyed by the viewed (chat, thread), from two signals
+ * (spawn) threads — is "catching up", and whether that covers what it shows
+ * with a loading overlay (nothing of its own to read yet) or only notes it
+ * over a transcript that stays readable (timelineCatchUpCovers). Keyed by the viewed (chat, thread), from two signals
  * (store/chatStoreHooks.useTimelineSync):
  *
  *  - The chat's: opening a chat renders whatever is cached (possibly
@@ -56,6 +57,21 @@ export function isTimelineCatchingUp({
     return false;
   }
   return true;
+}
+
+/**
+ * Whether a catching-up timeline has nothing of its own to read, so the
+ * overlay covers it: a cold open, or a side thread whose history is still
+ * loading (what is on screen is the previous thread's). A cached transcript is
+ * the reader's own chat, only behind: it stays readable and scrollable under a
+ * small indicator, because catching up can take as long as the network does
+ * (prod 6aa34235: 321 cached messages covered for 7.4s).
+ */
+export function timelineCatchUpCovers({
+  threadHistoryPending,
+  messages,
+}: Pick<TimelineCatchUpInput, "threadHistoryPending" | "messages">): boolean {
+  return threadHistoryPending || messages.length === 0;
 }
 
 /**

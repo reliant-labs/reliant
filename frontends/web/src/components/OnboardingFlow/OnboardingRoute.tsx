@@ -25,6 +25,11 @@ import {
   useDaemonList,
   useCompleteOnboarding,
 } from "@/hooks/useOnboardingQueries";
+import {
+  hasAnyConfiguredProvider,
+  useProviderStatuses,
+} from "@/hooks/settings-queries";
+import { useGlobalDataStore } from "@/store/globalDataStore";
 import { useReturningUserHeal } from "./useReturningUserHeal";
 import { useArrivedComplete } from "./useArrivedComplete";
 import { leaveOnboarding } from "./leaveOnboarding";
@@ -54,12 +59,24 @@ export function OnboardingRoute() {
     isComplete,
   });
 
-  // A user who already set up a daemon in a previous session was never marked
-  // complete, and would otherwise be bounced back here forever. See
-  // useReturningUserHeal for what does and does not count as proof — in
-  // particular, a daemon this flow just created does not.
+  // A user who already set up a daemon and an AI provider in a previous session
+  // was never marked complete, and would otherwise be bounced back here forever.
+  // See useReturningUserHeal for what does and does not count as proof — in
+  // particular, a daemon this flow just created does not, and nor does a daemon
+  // with no AI provider.
   const { data: daemons, isLoading: daemonsLoading } = useDaemonList();
   const completeOnboarding = useCompleteOnboarding();
+  // GetProviderStatuses reports the person's own accounts only; an org's keys
+  // show up in the model list alone. A local model does not count: the default
+  // model cannot run on it.
+  const providers = useProviderStatuses();
+  const modelsListed = useGlobalDataStore((s) => s.isInitialized && !s.modelsLoading);
+  const listsHostedModel = useGlobalDataStore((s) => s.models.some((m) => m.driverId !== "local"));
+  const aiProvider = providers.data
+    ? hasAnyConfiguredProvider(providers.data.providers) || listsHostedModel || (modelsListed ? false : undefined)
+    : providers.isError
+      ? "failed"
+      : undefined;
 
   const handleHeal = useCallback(() => {
     // Best-effort: if the write fails the user still lands in the app, and
@@ -70,11 +87,12 @@ export function OnboardingRoute() {
     );
   }, [completeOnboarding, navigate, returnTo]);
 
-  useReturningUserHeal({
+  const checkingForHeal = useReturningUserHeal({
     userId: currentUser?.id,
     userCreatedAtMs: currentUser?.createdAtMs,
     daemons,
     daemonsLoading,
+    aiProvider,
     isComplete,
     onHeal: handleHeal,
   });
@@ -137,6 +155,7 @@ export function OnboardingRoute() {
   // became complete while standing on a terminal step keeps their subtree —
   // that step still has a provisioning gate to show them.
   if (arrivedComplete) return null;
+  if (checkingForHeal) return <LoadingSpinner />;
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-background">

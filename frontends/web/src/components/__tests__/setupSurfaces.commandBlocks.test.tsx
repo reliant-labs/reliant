@@ -26,7 +26,7 @@ describe("setup surfaces: every command is copyable", () => {
   it.each(["MacIntel", "Win32", "Linux x86_64", ""])("ReliantDownloadOptions on %s", (platform) => {
     setPlatform(platform);
     const { container } = render(<ReliantDownloadOptions />);
-    // macOS folds the Homebrew command under "Other platforms or Homebrew";
+    // macOS folds the Homebrew command under "Other downloads or Homebrew";
     // an unknown platform shows it as the macOS alternative; the others none.
     if (platform === "MacIntel") fireEvent.click(screen.getByRole("button", { name: /Homebrew/ }));
     expectEveryCommandCopyable(container, { atLeast: platform === "MacIntel" ? 1 : 0 });

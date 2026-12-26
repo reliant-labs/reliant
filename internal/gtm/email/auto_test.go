@@ -345,7 +345,7 @@ func TestAuto_SendFromReview(t *testing.T) {
 		sender := &recordingEmail{}
 		f := newFixture(t, review, sender)
 		rule := sendRule()
-		rule.SendFromReview = true
+		rule.SendFromReview, rule.UpdatedBy = true, review.ReviewerUserID
 		f.items.addRule(rule)
 		_, _, needs, err := f.approver.PrepareSend(context.Background(), agent, "item-1", 3, true, sendRun)
 		require.NoError(t, err)

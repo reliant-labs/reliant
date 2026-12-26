@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 import { billingHandlers } from "@/test/billingTransport";
+import { useQueuedDeployStore } from "@/store/queuedDeployStore";
 import { UsageBillingPanel } from "../UsageBillingPanel";
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), checkout: vi.fn(), open: vi.fn(), active: { id: "org-a", role: "owner" } }));
@@ -27,9 +28,9 @@ function mount() {
   return { ...render(view()), view };
 }
 async function consent() {
-  fireEvent.change(await screen.findByLabelText(/Monthly Reliant Cloud admission budget/), { target: { value: "25.00" } });
+  fireEvent.change(await screen.findByLabelText(/Monthly hosting budget/), { target: { value: "25.00" } });
   fireEvent.click(screen.getByRole("checkbox"));
-  fireEvent.click(screen.getByRole("button", { name: /Authorize and continue/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Continue to payment/ }));
 }
 it("submits explicit org/policy/budget and does not treat checkout success as active", async () => {
   mount();
@@ -104,6 +105,19 @@ it("discloses the server's free egress allowance and monthly minimum, never its 
   expect(screen.getByTestId("hosting-minimum")).toHaveTextContent("A $5 minimum applies in any month with hosting usage.");
   expect(screen.queryByText(/no base fee/i)).not.toBeInTheDocument();
 });
+it("offers the server's launch credit and names the deploys waiting in this org only", async () => {
+  mocks.read.mockResolvedValue({
+    enabled: true, policyVersion: "p1", launchCredit: { offerCents: 1000n },
+    rates: [{ displayName: "CPU", priceCents: "9", unit: "vCPU-hour" }],
+  });
+  const waiting = (forgeProject: string, orgId: string) => ({ forgeProject, orgId, envId: "e1", envName: "prod", queued: true });
+  useQueuedDeployStore.setState({ watched: { a: waiting("shop", "org-a"), b: waiting("other", "org-b") } as never });
+  mount();
+  expect(await screen.findByTestId("hosting-credit")).toHaveTextContent("one-time $10 credit");
+  expect(screen.getByTestId("hosting-waiting-deploys")).toHaveTextContent("shop · prod");
+  expect(screen.getByTestId("hosting-waiting-deploys")).not.toHaveTextContent("other");
+  useQueuedDeployStore.getState().reset();
+});
 it("states no minimum or allowance the server did not send", async () => {
   mount();
   await screen.findByRole("checkbox");
@@ -123,7 +137,7 @@ it("never claims activation while the agreement is still pending", async () => {
   sessionStorage.setItem("reliant.hostingCheckout.org-a", "1");
   mocks.read.mockResolvedValue({ enabled: true, policyVersion: "p1", rates: [], agreement: { id: "a1", status: "pending", infraBudgetCents: 5000n } });
   mount();
-  await screen.findByText(/Checkout is pending/);
+  await screen.findByText(/Checkout isn’t finished/);
   expect(screen.queryByTestId("hosting-activated-notice")).not.toBeInTheDocument();
   sessionStorage.clear();
 });

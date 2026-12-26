@@ -10,7 +10,8 @@
  *   tab's as the page loaded (seededScope; a group or a tag, `?projects=`,
  *   else `all`),
  *   as the desktop's first bare home does (fillScope), and a bare
- *   `/m/new` names the project it opens on (`?project=`), so Back after a
+ *   `/m/new` names the project it opens on (`?project=`; not when it starts
+ *   on a project group), so Back after a
  *   pick returns to it.
  * - **Publishes the URL's scope**, with the group or tag it came from, as the
  *   shell's (shellScopeStore): the chat
@@ -26,6 +27,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 
+import { useProjectGroups } from "@/hooks/project-group-queries";
 import { useProjects } from "@/hooks/project-queries";
 import { logger } from "@/lib/logger";
 import { isGeneralChatIntent, mobileChatRouteOf } from "@/lib/chatRoute";
@@ -38,7 +40,7 @@ import { useChatStore } from "@/store/chatStore";
 import { useProjectStore } from "@/store/projectStore";
 import { lensScopeSearch, shellScopeSearch } from "../Layout/shellScopeNav";
 
-import { newChatProjectOf, newChatProjectParam, useMobileViewOf } from "./mobileScope";
+import { newChatGroupOf, newChatProjectOf, newChatProjectParam, useMobileViewOf } from "./mobileScope";
 
 /** The screens whose content is the scope's: a bare URL of one is filled. */
 const SCOPED_SCREENS = new Set([mobileChatsPath(), mobileSearchPath()]);
@@ -61,6 +63,8 @@ export function MobileScopeSync() {
   const projectParam = newChatProjectParam(search);
   const generalNewChat = path === mobileNewChatPath() && isGeneralChatIntent(search);
   const onNewChat = path === mobileNewChatPath() && !generalNewChat;
+  const { groups } = useProjectGroups();
+  const newChatOnGroup = onNewChat && newChatGroupOf(search, groups) !== null;
   const onChat = mobileChatRouteOf(path)?.kind === "chat";
 
   const listedKey = isLoading ? null : projects.map((p) => p.id).join(",");
@@ -90,14 +94,14 @@ export function MobileScopeSync() {
       void navigate({ to: pathname, search: ((prev: SearchRecord) => ({ ...prev, ...scope })) as never, replace: true });
       return;
     }
-    if (onNewChat && !projectParam && listed) {
+    if (onNewChat && !newChatOnGroup && !projectParam && listed) {
       const project = newChatProjectOf({ project: undefined, scope: urlScope, contextProjectId, listed });
       if (!project) return;
       void navigate({ to: pathname, search: ((prev: SearchRecord) => ({ ...prev, project })) as never, replace: true });
     }
     // urlScope is rebuilt every render; scopeKey is what changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, pathname, scopeKey, lensId, onNewChat, projectParam, listed, contextProjectId, navigate, router]);
+  }, [path, pathname, scopeKey, lensId, onNewChat, newChatOnGroup, projectParam, listed, contextProjectId, navigate, router]);
 
   // The URL's scope is the shell's, and this tab's default for an empty URL.
   // A lens whose projects are still loading keeps what is published, as the

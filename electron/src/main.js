@@ -2513,6 +2513,23 @@ function surfaceMainWindowAfterBrowser() {
   mainWindow.focus();
 }
 
+// No keyring to encrypt the session with: it lives in memory (auth-storage.js),
+// and the person is told why the next launch asks them to sign in.
+authStorage.onMemoryOnlySession(() => {
+  dialog
+    .showMessageBox({
+      type: "info",
+      message: "Reliant can't save your sign-in on this computer",
+      detail:
+        (process.platform === "linux"
+          ? "No system keyring (such as GNOME Keyring or KWallet) is available to encrypt it. "
+          : "This computer's secure storage is not available to encrypt it. ") +
+        "You're signed in until you quit Reliant, and will need to sign in again next time.",
+      buttons: ["OK"],
+    })
+    .catch((error) => log.warn("[Auth] Could not show the unsaved sign-in notice:", error.message));
+});
+
 ipcMain.handle("auth:load", async () => {
   try {
     if (backendManager) await backendManager.handSessionToRenderer();
@@ -2569,7 +2586,9 @@ ipcMain.handle("auth:clear", async () => {
       // the next login's PAT mint must not race a half-cleared credentials file.
       beforeRestart: () => {
         if (backendManager) {
-          backendManager.clearDaemonCredsForOrigin();
+          // Named: the store's default is the last account a PAT was minted
+          // for, which need not be the one signing out.
+          backendManager.clearDaemonCredsForOrigin(previousSession?.user?.id);
         }
       },
       restart: () => restartBackendForAuthPrincipalChange(previousSession, null, 'auth:clear'),

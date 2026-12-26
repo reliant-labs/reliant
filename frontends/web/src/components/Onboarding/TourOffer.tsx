@@ -61,33 +61,21 @@ export function offerPreselect(daemons: Parameters<typeof hasUsableDaemonForOnbo
   return isJourneyAvailable("forge") ? "forge" : undefined;
 }
 
-export function TourOfferCard({ className }: { className?: string }) {
-  const user = useAuthIdentity();
-  // The tour store is loaded at sign-in (AuthInitializer); until it answers, nothing is known to be missing.
-  const initialized = useTourStore((state) => state.isInitialized);
-  const fresh = useTourStore(noTourRecorded);
-  const offered =
-    !!user &&
-    initialized &&
-    fresh &&
+/** Whether this page load can offer a tour at all. */
+export function canOfferTour(): boolean {
+  return (
     getTourShell() === "reliant" &&
     // The tour defers on a phone ("open this on a computer"): nothing to offer there.
     !isPhoneViewport() &&
-    availableJourneys().length > 0;
-  return offered ? <TourOffer className={className} /> : null;
+    availableJourneys().length > 0
+  );
 }
 
-function TourOffer({ className }: { className?: string }) {
-  const { pathname } = useLocation();
-  const { tour } = useSearch({ strict: false }) as { tour?: unknown };
+/** Open the tour picker as an in-app pick, recording every journey it offers as shown. */
+export function useStartTour(from: "first_visit_offer" | "welcome", preselect: JourneyId | undefined): () => void {
   const navigate = useNavigate();
-  const { data: daemons } = useDaemonList();
-  const preselect = offerPreselect(daemons);
-  // A tour is open already, or the page owns the screen.
-  if (tour !== undefined || isTourFreeRoute(pathname)) return null;
-
-  const start = () => {
-    trackEvent("onboarding_tour_chosen", { from: "first_visit_offer" });
+  return () => {
+    trackEvent("onboarding_tour_chosen", { from });
     const store = useTourStore.getState();
     for (const journey of availableJourneys()) void store.markJourneyShown(journey.id);
     void navigate({
@@ -95,6 +83,26 @@ function TourOffer({ className }: { className?: string }) {
       search: (prev: Record<string, unknown>) => ({ ...prev, tour: pickerParam("menu", preselect) }),
     } as never);
   };
+}
+
+export function TourOfferCard({ className }: { className?: string }) {
+  const user = useAuthIdentity();
+  // The tour store is loaded at sign-in (AuthInitializer); until it answers, nothing is known to be missing.
+  const initialized = useTourStore((state) => state.isInitialized);
+  const fresh = useTourStore(noTourRecorded);
+  const offered = !!user && initialized && fresh && canOfferTour();
+  return offered ? <TourOffer className={className} /> : null;
+}
+
+function TourOffer({ className }: { className?: string }) {
+  const { pathname } = useLocation();
+  const { tour } = useSearch({ strict: false }) as { tour?: unknown };
+  const { data: daemons } = useDaemonList();
+  const preselect = offerPreselect(daemons);
+  const start = useStartTour("first_visit_offer", preselect);
+  // A tour is open already, or the page owns the screen.
+  if (tour !== undefined || isTourFreeRoute(pathname)) return null;
+
   const dismiss = () => {
     trackJourneySkipped("none", "offer");
     void useTourStore.getState().markTourCompleted();

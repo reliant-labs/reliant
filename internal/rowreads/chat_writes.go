@@ -93,6 +93,7 @@ func chatWritesOf(repo orm.Context, pub core.UpdatePublisher) ChatWrites {
 		Activity:    activityOver(repo, pub),
 		UserUpdates: updatesOver(repo, pub),
 		Refetch:     updatesOver(repo, pub),
+		Waits:       store.NewWaitExtStore(repo),
 	})
 	return ChatWrites{writes: writes, writesErr: err}
 }

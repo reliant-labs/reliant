@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -245,6 +246,26 @@ func (d *daemon) cleanup() {
 		}
 		return len(left) == 0
 	})
+	d.openRunDirs()
+}
+
+// openRunDirs makes what a killed sandbox or probe leaves removable: the
+// directories an overlay works in have no permissions. The next daemon removes
+// the sandboxes' (credsandbox's sweepRunDirs); a test's daemon has none.
+func (d *daemon) openRunDirs() {
+	runs, err := filepath.Glob(filepath.Join(d.root, "tmp", "reliant-credsandbox-*"))
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	for _, run := range runs {
+		// WalkDir calls this before it reads the directory.
+		_ = filepath.WalkDir(run, func(path string, e fs.DirEntry, err error) error {
+			if err == nil && e.IsDir() {
+				_ = os.Chmod(path, 0o700)
+			}
+			return nil
+		})
+	}
 }
 
 // processes are the live processes with this daemon's HOME in their

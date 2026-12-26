@@ -52,6 +52,25 @@ describe("onboarding_flow_abandoned", () => {
     expect(abandoned()).toHaveLength(1);
   });
 
+  it("is reported when the tab closes, told apart from leaving in the app", () => {
+    const view = render(<Tracked step="compute" />);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(abandoned()).toHaveLength(1);
+    expect(abandoned()[0][1]).toMatchObject({ last_step: "compute", via: "page_left" });
+
+    view.unmount();
+    expect(abandoned()[1][1]).toMatchObject({ via: "navigated" });
+    window.dispatchEvent(new Event("pagehide"));
+    expect(abandoned()).toHaveLength(2);
+  });
+
+  it("is not reported when the tab closes on the way into the app", async () => {
+    render(<Tracked step="model" />);
+    await leaveOnboarding("completed_local", vi.fn());
+    window.dispatchEvent(new Event("pagehide"));
+    expect(abandoned()).toHaveLength(0);
+  });
+
   it("a later flow starts clean after an exit to the app", async () => {
     const first = render(<Tracked step="model" />);
     await leaveOnboarding("returning_user_heal", vi.fn());

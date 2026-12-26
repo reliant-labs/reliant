@@ -32,6 +32,9 @@ describe("classifyOutside", () => {
     expect(kind("https://api.preview.test:8443/health", "GET", ctx)).toBe("refused");
     expect(kind("http://api.preview.test/health", "GET", ctx)).toBe("refused");
     expect(kind("https://api.preview.test/other", "GET", ctx)).toBe("refused");
+    expect(kind("https://cp.preview.test/v1/voice/session/dictation", "GET", ctx)).toBe("dictation");
+    expect(kind("https://cp.preview.test/v1/voice/session/dictation", "POST", ctx)).toBe("refused");
+    expect(kind("https://other.preview.test/v1/voice/session/dictation", "GET", ctx)).toBe("refused");
   });
 
   it("allows health and the telemetry sinks", () => {

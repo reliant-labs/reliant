@@ -3,6 +3,7 @@ import {
   runCopilotDeviceFlow,
   type CopilotOAuthResult,
 } from '@/lib/copilot-oauth'
+import { trackSubscriptionConnect } from '@/lib/aiConnectEvents'
 
 /**
  * Phases of the Copilot device-authorization flow:
@@ -81,20 +82,22 @@ export function useCopilotOAuth(): UseCopilotOAuthReturn {
       setPhase('starting')
 
       try {
-        const result = await runCopilotDeviceFlow({
-          signal: abortController.signal,
-          accountId: options?.accountId,
-          onDeviceCode: (info) => {
-            if (!isCurrent()) return
-            setUserCode(info.userCode)
-            setVerificationUri(info.verificationUri)
-            setPhase('awaiting_user')
-          },
-          onPolling: () => {
-            if (!isCurrent()) return
-            setPhase('polling')
-          },
-        })
+        const result = await trackSubscriptionConnect('copilot', () =>
+          runCopilotDeviceFlow({
+            signal: abortController.signal,
+            accountId: options?.accountId,
+            onDeviceCode: (info) => {
+              if (!isCurrent()) return
+              setUserCode(info.userCode)
+              setVerificationUri(info.verificationUri)
+              setPhase('awaiting_user')
+            },
+            onPolling: () => {
+              if (!isCurrent()) return
+              setPhase('polling')
+            },
+          }),
+        )
 
         if (isCurrent()) {
           setLastResult(result)

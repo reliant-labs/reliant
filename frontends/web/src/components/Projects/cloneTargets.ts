@@ -139,7 +139,7 @@ export function cloneAvailability(daemons: CloudDaemon[]): CloneAvailability {
     };
   }
   if (daemons.length === 0) {
-    return { kind: "blocked", reason: "Create a machine first to clone a repository." };
+    return { kind: "blocked", reason: "Connect a machine first, to clone it to." };
   }
   if (daemons.every(isFailedDaemon)) {
     return {

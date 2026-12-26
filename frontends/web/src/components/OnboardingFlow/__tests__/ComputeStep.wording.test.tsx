@@ -103,8 +103,8 @@ describe("ComputeStep wording", () => {
     expect(screen.getByText(/You can add more machines later/)).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "Choose your machine" })).toBeInTheDocument();
     // The free row is the user's own computer, never a sandbox.
-    expect(screen.getByRole("button", { name: /Your own computer/ })).not.toHaveTextContent(/sandbox/i);
-    expect(sandboxMentions()).toEqual([expect.stringMatching(/^Reliant Cloud sandboxes/)]);
+    expect(screen.getByRole("button", { name: /On your computer/ })).not.toHaveTextContent(/sandbox/i);
+    expect(sandboxMentions()).toEqual([expect.stringMatching(/^A Reliant Cloud sandbox:/)]);
   });
 
   it("says machine for a connected own computer", () => {

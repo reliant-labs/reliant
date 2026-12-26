@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -458,6 +459,9 @@ WHERE org_id = ?0 AND app_name = ?1`, in.OrgID, in.AppName, in.AppID).Exec(ctx);
 		if err := insertAppLink(ctx, db, in.OrgID, in.AppName, &in.AppID, c.ProjectID, by, false); err != nil {
 			return LinkAppToProjectResult{}, err
 		}
+		if err := carryHiddenAppToProject(ctx, db, in.OrgID, in.AppName, c.ProjectID, false); err != nil {
+			return LinkAppToProjectResult{}, err
+		}
 		return LinkAppToProjectResult{Outcome: AppLinkAttached, ProjectID: c.ProjectID, LinkedBy: by}, nil
 	} else if held {
 		return LinkAppToProjectResult{Outcome: AppLinkHeldByDeletedProject}, nil
@@ -468,6 +472,9 @@ WHERE org_id = ?0 AND app_name = ?1`, in.OrgID, in.AppName, in.AppID).Exec(ctx);
 		return LinkAppToProjectResult{}, err
 	}
 	if err := insertAppLink(ctx, db, in.OrgID, in.AppName, &in.AppID, projectID, AppLinkedByCreated, true); err != nil {
+		return LinkAppToProjectResult{}, err
+	}
+	if err := carryHiddenAppToProject(ctx, db, in.OrgID, in.AppName, projectID, true); err != nil {
 		return LinkAppToProjectResult{}, err
 	}
 	return LinkAppToProjectResult{Outcome: AppLinkCreated, ProjectID: projectID, LinkedBy: AppLinkedByCreated}, nil
@@ -565,14 +572,19 @@ ON CONFLICT (org_id, app_name) DO UPDATE SET hosted_app_id = EXCLUDED.hosted_app
 }
 
 // insertAppLinkIfAbsent writes the app's link (with no app id: the v1 route
-// has none) unless one stands.
-func insertAppLinkIfAbsent(ctx context.Context, db orm.Context, orgID, appName, projectID, by string, created bool) error {
-	if _, err := db.Bun().NewRaw(`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project)
+// has none) unless one stands, and reports whether it wrote it.
+func insertAppLinkIfAbsent(ctx context.Context, db orm.Context, orgID, appName, projectID, by string, created bool) (bool, error) {
+	res, err := db.Bun().NewRaw(`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by, created_project)
 VALUES (?0, ?1, ?2, ?3, ?4) ON CONFLICT (org_id, app_name) DO NOTHING`,
-		orgID, appName, projectID, by, created).Exec(ctx); err != nil {
-		return fmt.Errorf("link the app to its project: %w", err)
+		orgID, appName, projectID, by, created).Exec(ctx)
+	if err != nil {
+		return false, fmt.Errorf("link the app to its project: %w", err)
 	}
-	return nil
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("link the app to its project: %w", err)
+	}
+	return n > 0, nil
 }
 
 // projectOwnRepoID is the project's own repository (ownRepoLateral); "" when
@@ -642,4 +654,104 @@ func createProjectForApp(ctx context.Context, db orm.Context, orgID, userID, app
 		return "", err
 	}
 	return project.ID, InsertRepoForgeAppIfAbsent(ctx, db, repoID, subpath, appName)
+}
+
+// sidebarProjectsKey is the user setting that holds a person's sidebar
+// choices about projects per org (the web's lib/sidebarProjectPrefs): a JSON
+// object keyed by org id, each entry's "hidden" list naming project ids, and
+// an app with no project as "app:<name>".
+const sidebarProjectsKey = "sidebar.projects"
+
+// carryHiddenAppToProject keeps an app hidden once it becomes a project
+// (owner, 2026-12-15). A person who hid the app-only row "app:<name>" in
+// orgID's sidebar entry would otherwise see the project made for it appear
+// as a new, unhidden row. Every person whose entry hides the app gets
+// projectID added to the same hidden list; "app:<name>" is kept, so a stale
+// tab's write of the old list still hides the app's row, and so does an
+// older build.
+//
+// Only a project made for an app inherits it (created, or one an earlier
+// app's link made: project_hosted_apps.created_project): an app attached to
+// a person's own project never hides that project, which they see and use.
+//
+// Additive and idempotent: an entry already hiding projectID, and a value
+// that is not a JSON object, are left byte for byte; every other key of the
+// setting and of the entry is kept. ctx must carry the caller's transaction,
+// which holds LockOrgApp.
+func carryHiddenAppToProject(ctx context.Context, db orm.Context, orgID, appName, projectID string, created bool) error {
+	if !created {
+		var made []bool
+		if err := db.Bun().NewRaw(`SELECT TRUE FROM project_hosted_apps WHERE project_id = ?0 AND created_project LIMIT 1`,
+			projectID).Scan(ctx, &made); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("read whether the project was made for an app: %w", err)
+		}
+		if len(made) == 0 {
+			return nil
+		}
+	}
+	appKey := "app:" + appName
+	var rows []struct {
+		ID    string `bun:"id"`
+		Value string `bun:"value"`
+	}
+	// strpos only narrows the rows; the parse below decides.
+	if err := db.Bun().NewRaw(`SELECT id, value FROM settings
+WHERE key = ?0 AND project_id IS NULL AND strpos(value, ?1) > 0 ORDER BY id FOR UPDATE`,
+		sidebarProjectsKey, appKey).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("read who hid the app: %w", err)
+	}
+	for _, r := range rows {
+		next, changed := hideProjectWithApp(r.Value, orgID, appKey, projectID)
+		if !changed {
+			continue
+		}
+		if _, err := db.Bun().NewRaw(`UPDATE settings SET value = ?1, updated_at = ?2 WHERE id = ?0`,
+			r.ID, next, time.Now().UTC()).Exec(ctx); err != nil {
+			return fmt.Errorf("keep the app's project hidden: %w", err)
+		}
+	}
+	return nil
+}
+
+// hideProjectWithApp is value with projectID appended to orgID's hidden list
+// when that list holds appKey and not projectID; changed is false (and value
+// returned as is) otherwise, or when value is not the setting's shape.
+func hideProjectWithApp(value, orgID, appKey, projectID string) (string, bool) {
+	var orgs map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(value), &orgs); err != nil || orgs == nil {
+		return value, false
+	}
+	var entry map[string]json.RawMessage
+	if err := json.Unmarshal(orgs[orgID], &entry); err != nil || entry == nil {
+		return value, false
+	}
+	var hidden []any
+	if err := json.Unmarshal(entry["hidden"], &hidden); err != nil {
+		return value, false
+	}
+	hidesApp := false
+	for _, h := range hidden {
+		switch h {
+		case projectID:
+			return value, false
+		case appKey:
+			hidesApp = true
+		}
+	}
+	if !hidesApp {
+		return value, false
+	}
+	list, err := json.Marshal(append(hidden, projectID))
+	if err != nil {
+		return value, false
+	}
+	entry["hidden"] = list
+	if orgs[orgID], err = json.Marshal(entry); err != nil {
+		return value, false
+	}
+	out, err := json.Marshal(orgs)
+	if err != nil {
+		return value, false
+	}
+	return string(out), true
 }

@@ -147,6 +147,10 @@ vi.mock("../../../lib/analytics", () => ({ trackEvent: vi.fn() }));
 vi.mock("../../../lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
+// The "connect an AI" prompt reads provider statuses; it has its own suite
+// (OnboardingFlow/__tests__/ConnectAiPrompt.test.tsx).
+vi.mock("../../OnboardingFlow/PendingProviderBanner", () => ({ ConnectAiPrompt: () => null }));
+
 import { NewChatView } from "../NewChatView";
 import { useNewChatMachineStore } from "../../../store/newChatMachineStore";
 

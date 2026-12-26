@@ -502,7 +502,9 @@ export function MobileChatList() {
   const [isArchiving, setIsArchiving] = useState(false);
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
   const [browsing, setBrowsing] = useState<ChatGroup | null>(null);
-  const canCreateWorkspace = useCapability("worktreeCreate");
+  // A workspace is one project's: offered for the current one only where its chats are listed.
+  const canCreateWorkspace =
+    useCapability("worktreeCreate") && (sections.mode !== "many" || (!!currentProjectId && sections.projectIds.includes(currentProjectId)));
 
   // The chat list's rule, applied to whatever reached the cache: a run lists
   // only once adopted (lib/sidebarChatList).

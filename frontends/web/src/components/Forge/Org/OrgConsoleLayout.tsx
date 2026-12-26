@@ -31,6 +31,7 @@ import { useTitleBarChrome } from "@/hooks/useTitleBarChrome";
 import { getParentRouteNavigateOptions } from "@/lib/routeParent";
 import { useConsoleUser } from "@/components/Forge/Console/consoleHost";
 import { useObsNavOpen } from "@/components/Forge/Console/obsNavOpen";
+import { SectionIntro } from "@/components/Onboarding/SectionIntro";
 
 import { ObsQuotaBanner } from "../Observability/ObsStates";
 import { ForgeCloseButton } from "../ForgeHeader";
@@ -114,6 +115,7 @@ function OrgChrome({ search }: { search: Record<string, unknown> }) {
           </nav>
         </ShellPageHeader>
         <PageMain className="relative min-h-0 flex-1 overflow-y-auto px-8 pb-12 pt-6 max-md:px-4 max-md:pt-4">
+          <SectionIntro section={page.kind === "ml" ? undefined : "observability"} />
           {quotaBanner}
           <Outlet />
         </PageMain>

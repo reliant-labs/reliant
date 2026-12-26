@@ -1,6 +1,6 @@
 /**
- * The global `a:not(.no-color)` rule (index.css) out-ranks `.text-white`, which
- * turned the primary download button's label primary-blue on sky-600 — so it
+ * The global `a:not(.no-color)` rule (index.css) out-ranks a text colour class,
+ * which turned the primary download button's label blue on its blue fill — so it
  * read as disabled. Every link here that sets its own colour must opt out.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
@@ -22,13 +22,13 @@ describe("ReliantDownloadOptions — link colour", () => {
     render(<ReliantDownloadOptions />);
 
     const primary = screen.getByRole("link", { name: /Download for Windows x64/i });
-    expect(primary).toHaveClass("text-white", "no-color");
+    expect(primary).toHaveClass("text-primary-foreground", "no-color");
   });
 
-  it("opts the 'Other platforms' links out too", () => {
+  it("opts the 'Other downloads' links out too", () => {
     setPlatform("Win32");
     render(<ReliantDownloadOptions />);
-    fireEvent.click(screen.getByRole("button", { name: /Other platforms/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Other downloads/i }));
 
     const links = screen
       .getAllByRole("link")

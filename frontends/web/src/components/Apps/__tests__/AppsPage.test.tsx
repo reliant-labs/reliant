@@ -25,6 +25,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   useSearch: () => state.search,
 }));
 vi.mock("@/hooks/apps-queries", () => ({
+  useOrgEnvironments: () => ({ data: undefined }),
   useApps: () => ({ apps: state.apps, loading: state.loading, availability: state.availability, detail: "" }),
 }));
 vi.mock("@/hooks/observability-queries", () => ({

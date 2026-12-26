@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 // with the two-card layout — an icon on one row and none on the others is the
 // shape difference that made the free option read as a different kind of
 // answer.
-import { Check, CheckCircle2, ChevronDown, Loader2, Smartphone } from "lucide-react";
+import { Check, CheckCircle2, Loader2, Smartphone } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   PlanTileRow,
@@ -37,6 +37,7 @@ import type {
   StepProps,
 } from "../types";
 import { PairMachinePanel } from "@/components/Machines/PairMachinePanel";
+import { useDesktopAppPath } from "@/components/Machines/useDesktopAppPath";
 import { StepFooterAction } from "../StepFooter";
 import { trackEvent } from "@/lib/analytics";
 import { capabilities } from "@/services/controlPlane/capabilities";
@@ -81,6 +82,9 @@ export function ComputeStep({
   // phone on a build without them got the pairing panel and its "Download
   // for Linux x86_64". The hosted rows still show only when the build has them.
   const [onPhone] = useState(() => isPhoneViewport());
+  // In a browser on the hosted service, the desktop app is how a computer
+  // connects: the free row says so, and the panel below runs that wait itself.
+  const desktopPath = useDesktopAppPath();
   // The free answer is the preselected one, unless the user already chose a
   // hosted machine (Back from checkout lands here with that recorded, and a
   // size picked before a reload is in the plan too; neither must be flipped).
@@ -88,10 +92,6 @@ export function ComputeStep({
     plan.compute === "local_daemon" ||
       (!isCloudCompute(plan.compute) && !plan.computePlanId),
   );
-  // While the free option is chosen the hosted rows fold into one disclosure so
-  // the connect instructions sit right under the list. This is only the user's
-  // wish to look at them again; it is meaningless (and ignored) otherwise.
-  const [cloudExpanded, setCloudExpanded] = useState(false);
   const {
     activeDaemon,
     daemons,
@@ -202,9 +202,10 @@ export function ComputeStep({
   // So the tiles stay and the PRICES change — see `coverage` below. That
   // satisfies the real constraint (do not ask an entitled user for money)
   // without removing the question.
+  // Two answers first, sizes only once "in the cloud" is one of them: a size
+  // list beside "your computer" asked two questions at once.
   const showPlanChoice = HAS_CLOUD_DAEMONS && !loading;
-  const showCloudRows = showPlanChoice && (!showLocal || cloudExpanded);
-  const hostedRowsAvailable = plansQ.isLoading || planOptions.length > 0;
+  const showCloudRows = showPlanChoice && !showLocal;
   const cheapestMonthlyCents = planOptions.length
     ? Math.min(...planOptions.map((option) => option.monthlyPriceCents))
     : null;
@@ -462,43 +463,6 @@ export function ComputeStep({
     );
   }
 
-  const cloudRows = (
-    <>
-      {showCloudRows &&
-        planOptions.map((option) => (
-          <PlanTileRow
-            key={option.planId}
-            plan={option}
-            // NOTHING is selected while the user's own computer is the
-            // choice. `selectedPlanId` falls back to the covered plan, else
-            // the first, so
-            // that committing cloud always carries a size — harmless
-            // when the tiles were a separate block, but in one list that
-            // default paints Small as selected beside an equally
-            // selected free row, showing two chosen machines for one
-            // question.
-            selected={!showLocal && option.planId === selectedPlanId}
-            covered={option.planId === coveredPlanId}
-            onSelect={() => {
-              // Picking a hosted size is also picking "hosted", so it
-              // closes the free row's expanded instructions. Without
-              // this the connect panel stays open under a row that is no
-              // longer selected.
-              setShowLocal(false);
-              setCloudExpanded(false);
-              void updatePlan({ computePlanId: option.planId });
-            }}
-          />
-        ))}
-
-      {showCloudRows && plansQ.isLoading && (
-        <div className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading machines…
-        </div>
-      )}
-    </>
-  );
-
   return (
     // 560px, matching the checkout step's column. The card itself stays at the
     // shared 840px (see stepMaxWidth — every step shares one width so the card
@@ -528,34 +492,27 @@ export function ComputeStep({
       </div>
 
       <div className="space-y-4">
-        {/* ── ONE list, one price column ──────────────────────────────────
+        {/* ── TWO answers, one price column ───────────────────────────────
 
-            Where the code runs and what that costs is one question, so every
-            answer — the user's own computer included — is a row of one list,
-            with its price in the same column. "Use your own computer / Free"
-            on the same axis as "Small / $20.00/mo" is what makes it a peer
-            rather than a consolation. (Two cards side by side were tried; the
-            free card was 81% dead space and had no price to weigh.)
+            Where the code runs and what that costs is one question, so both
+            answers are rows of one list with their price in the same column:
+            "Free" beside "from $20.00/mo" is what makes the user's own
+            computer a peer rather than a consolation.
 
-            Free leads, and nothing separates it from the hosted rows — no
+            Free leads, and nothing separates it from the hosted row — no
             divider, no second heading, no icon only it carries. The owner
-            asked for exactly that ("make it look like another option"), and
-            each of those was a separator that announced it as a different
-            kind of answer.
+            asked for exactly that ("make it look like another option").
 
-            The rows are mapped here with PlanTileRow rather than by mounting
-            PlanTiles, which would nest the priced rows in their own container:
-            adjacent on screen, a separate list to a screen reader. It also
-            keeps the free row independent of the plan catalog's loading and
-            empty states — it is the one sandbox that needs no catalog. The
-            group is labelled by the heading above, which covers every row. */}
+            The sizes come after choosing the cloud, inside this list and under
+            its row. The free row needs no plan catalog, so it never waits on
+            its loading and empty states. */}
         <div
           role="group"
           aria-labelledby="compute-step-heading"
           className="space-y-2"
         >
           {/* The free option, as the FIRST ROW. Same geometry, type and price
-              column as PlanTileRow (keep the two in step). It is still NOT a
+              column as PlanTileRow (keep the three in step). It is still NOT a
               plan: it writes no `computePlanId`, and picking it opens the
               connect instructions at the bottom of the step. */}
           <button
@@ -571,12 +528,13 @@ export function ComputeStep({
           >
             <span className="min-w-0">
               <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-                Your own computer
+                On your computer
                 {showLocal && <CheckCircle2 className="h-4 w-4 text-primary-ink" />}
               </span>
               <span className="block text-xs text-muted-foreground">
-                Runs on your machine, so it&apos;s free. Bring your own model
-                key or subscription. Needs the Reliant desktop app or CLI.
+                Runs on your machine, so it&apos;s free. Needs the Reliant
+                desktop app{desktopPath ? "" : " or CLI"}. Bring your own model
+                key or subscription.
               </span>
             </span>
             <span className="flex-shrink-0 text-sm font-medium tabular-nums text-foreground">
@@ -584,71 +542,66 @@ export function ComputeStep({
             </span>
           </button>
 
-          {/* The hosted machines — the REST of the same list, with no header
-              of their own (a header would re-divide the list into "yours" and
-              "ours"). Picking one records the choice and nothing else: nothing
-              exists at Stripe until the single checkout at the end of the flow.
-
-              With the free row chosen they fold into one disclosure, so the
-              connect instructions sit close under the list while the hosted
-              options stay one click away. */}
-          {showPlanChoice && showLocal && (
+          {/* The hosted answer, the SECOND ROW. Choosing it records nothing
+              (a size does, and Continue does): nothing exists at Stripe until
+              the single checkout at the end of the flow. */}
+          {showPlanChoice && (
             <button
               type="button"
-              onClick={() => {
-                // No catalog (it failed to load, or sells nothing) means no
-                // rows to unfold, so the disclosure would open onto nothing
-                // and the hosted path would be unreachable under the
-                // preselected free row. Choosing it here selects hosted
-                // instead, the same degraded path "Prices didn't load"
-                // describes: continue without a size, or redeem a code.
-                if (!hostedRowsAvailable) {
-                  setShowLocal(false);
-                  return;
-                }
-                setCloudExpanded((open) => !open);
-              }}
-              aria-expanded={cloudExpanded}
-              aria-controls={
-                cloudExpanded ? "compute-cloud-options" : undefined
-              }
+              onClick={() => setShowLocal(false)}
+              aria-pressed={!showLocal}
+              aria-controls={showCloudRows ? "compute-cloud-options" : undefined}
               data-testid="compute-cloud-toggle"
-              className="flex w-full min-w-0 items-center justify-between gap-4 rounded-lg border border-border bg-background px-4 py-3 text-left transition-colors hover:border-primary/40 hover:bg-muted/50"
+              className={cn(
+                "flex w-full min-w-0 items-center justify-between gap-4 rounded-lg border px-4 py-3 text-left transition-colors",
+                !showLocal
+                  ? "border-primary bg-primary/10"
+                  : "border-border bg-background hover:border-primary/40 hover:bg-muted/50",
+              )}
             >
               <span className="min-w-0">
-                <span className="block text-sm font-medium text-foreground">
-                  Reliant Cloud sandboxes
-                  {cheapestMonthlyCents !== null &&
-                    ` · from ${formatPrice(cheapestMonthlyCents)}/mo`}
+                <span className="flex items-center gap-2 text-sm font-medium text-foreground">
+                  In the cloud
+                  {!showLocal && <CheckCircle2 className="h-4 w-4 text-primary-ink" />}
                 </span>
                 <span className="block text-xs text-muted-foreground">
-                  {machineCovered
-                    ? "Keeps running after you close your laptop."
-                    : "Paid. Keeps running after you close your laptop."}
+                  A Reliant Cloud sandbox: nothing to install, works from any
+                  device, and keeps running after you close your laptop.
+                  {machineCovered ? "" : " Paid."}
                 </span>
               </span>
-              <span className="flex flex-shrink-0 items-center gap-1 text-xs text-muted-foreground">
-                {cloudExpanded ? "Hide" : "Show"}
-                <ChevronDown
-                  className={cn(
-                    "h-4 w-4 transition-transform",
-                    cloudExpanded && "rotate-180",
-                  )}
-                  aria-hidden
-                />
-              </span>
+              {/* "From" only while the sizes are away: with them on screen each
+                  carries its own price, or says a code covers it. */}
+              {showLocal && cheapestMonthlyCents !== null && (
+                <span className="flex-shrink-0 text-sm font-medium tabular-nums text-foreground">
+                  from {formatPrice(cheapestMonthlyCents)}/mo
+                </span>
+              )}
             </button>
           )}
 
-          {/* Flat siblings of the free row when nothing is folded, so the
-              list stays one list; wrapped (and addressable by the
-              disclosure's aria-controls) only while revealed under it. */}
-          {showLocal && showCloudRows ? (
-            <div id="compute-cloud-options" className="space-y-2">
-              {cloudRows}
+          {showCloudRows && (
+            <div
+              id="compute-cloud-options"
+              role="group"
+              aria-label="Sandbox size"
+              className="space-y-2 pl-4"
+            >
+              {planOptions.map((option) => (
+                <PlanTileRow
+                  key={option.planId}
+                  plan={option}
+                  selected={option.planId === selectedPlanId}
+                  covered={option.planId === coveredPlanId}
+                  onSelect={() => void updatePlan({ computePlanId: option.planId })}
+                />
+              ))}
+              {plansQ.isLoading && (
+                <div className="flex items-center gap-2 px-1 py-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Loading machines…
+                </div>
+              )}
             </div>
-          ) : (
-            cloudRows
           )}
         </div>
 
@@ -730,7 +683,7 @@ export function ComputeStep({
             and hiding the field until they run out would mean redeeming it
             requires first spending down.
 
-            It is ABSENT while "Use your own computer" is selected, for a
+            It is ABSENT while "On your computer" is selected, for a
             weaker reason than the cloud CTA: that button contradicted the
             selection and destroyed it on click; this field does neither —
             redeeming leaves `showLocal` untouched. The argument is relevance:
@@ -761,16 +714,16 @@ export function ComputeStep({
 
       {/* ── What to do next, at the BOTTOM of the step ────────────────────
 
-          Selecting "Use your own computer" is only half an answer: the sandbox
+          Selecting "On your computer" is only half an answer: the sandbox
           still has to be connected, and this is where that happens — after
           everything, because it is the consequence of choosing, not one of the
-          choices. It reads as the click's result only because the hosted rows
-          fold and the cloud CTA and coupon field go away while it shows, so
-          the gap above it is a short list and one line of fine print.
+          choices. It reads as the click's result because the sizes, the cloud
+          CTA and the coupon field are all absent while it shows, so the gap
+          above it is just the two answers.
 
           The two states are distinct answers, not a loading ladder: a daemon
           is ALREADY running (confirm and go — Continue is in the footer), or
-          one is not (install, run, approve). */}
+          one is not (get the desktop app, or run the command and approve). */}
       {showLocal && activeDaemon && (
         <div className="flex items-start gap-3 rounded-lg border border-success/30 bg-success/5 px-4 py-3">
           <Check className="mt-0.5 h-4 w-4 text-success" />
@@ -804,7 +757,8 @@ export function ComputeStep({
           {/* Two waits, timed separately. Until a machine is approved the
               person still has steps to do, so "slow" is minutes away and says
               what is left; once approved the wait is on the machine, so the
-              clock restarts (the key) and 30s is slow again. */}
+              clock restarts (the key) and 30s is slow again. The first is the
+              panel's own where the desktop app leads. */}
           {approved ? (
             <ConnectWait
               key="approved"
@@ -815,7 +769,7 @@ export function ComputeStep({
               pairedHost={approved.host || "Your computer"}
               slowMessage={`${approved.host || "Your computer"} was approved but has not connected yet.`}
             />
-          ) : (
+          ) : desktopPath && !onPhone ? null : (
             <ConnectWait
               key="person"
               label="Looking for your computer"

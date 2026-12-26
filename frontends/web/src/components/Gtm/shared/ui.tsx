@@ -410,7 +410,7 @@ export function Fields({ fields, columns = 1 }: { fields: { label: string; value
       {fields.map((f) => (
         <div key={f.label} className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-3">
           <dt className="text-ink-muted">{f.label}</dt>
-          <dd className={`min-w-0 text-ink ${f.mono ? "font-mono text-xs leading-5" : ""}`}>{f.value}</dd>
+          <dd className={`min-w-0 break-words text-ink ${f.mono ? "font-mono text-xs leading-5" : ""}`}>{f.value}</dd>
         </div>
       ))}
     </dl>

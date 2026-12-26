@@ -5,8 +5,10 @@
 package hotswap
 
 import (
+	"errors"
 	"os"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -17,9 +19,15 @@ const Supported = true
 // execKeeping execs path with fds left open. No child can inherit them: a
 // fork in this process waits for ForkLock, which is held from before the
 // first descriptor loses close-on-exec until all have it back (or the exec
-// has replaced the process).
+// has replaced the process). A fork that never ends (its program is on a file
+// system that hangs) fails the exec after startWait. TryRLock, because a
+// waiting reader would hold back every later fork as well.
 func execKeeping(fds []int, path string, argv, env []string) error {
-	syscall.ForkLock.RLock()
+	for deadline := time.Now().Add(startWait); !syscall.ForkLock.TryRLock(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			return errors.New("a command start is stuck")
+		}
+	}
 	defer syscall.ForkLock.RUnlock()
 	defer func() {
 		for _, fd := range fds {

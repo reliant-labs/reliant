@@ -48,7 +48,7 @@ export const SAVED_SETTINGS: readonly [key: string, value: string][] = [
   [
     "onboarding.checklist.completed_items",
     JSON.stringify([
-      "connect-machine", "add-api-key", "start-chat", "add-repo", "run-workflow", "deploy-app", "invite-teammate", "take-product-tour",
+      "connect-machine", "add-api-key", "start-chat", "add-repo", "take-product-tour", "deploy-app", "add-domain", "invite-teammate",
     ] satisfies ChecklistItemId[]),
   ],
   ["appearance.font", "default"],

@@ -306,11 +306,71 @@ item's stable id), `step_name`, `steps_completed` and `total_steps`:
   signal is first met (a machine in the daemon list, a deployed app in the
   catalog, a second member in the org, …), from `onboardingChecklistStore`.
   Before 2026-11 it was sent when the item's button was clicked, with the
-  chat-only guide's ids: `use-custom-workflow` and `create-workflow` are now
-  `run-workflow`, and `create-workspace`, `create-preset`, `install-mcp` and
-  `read-docs` were retired.
+  chat-only guide's ids. `run-workflow`, `use-custom-workflow`,
+  `create-workflow`, `create-workspace`, `create-preset`, `install-mcp` and
+  `read-docs` are retired; `add-domain` completes on a live domain of your own.
 - `checklist_step_clicked`: each click on an item in the guide (where it
   leads, not that it was done).
+
+## First-run welcome and claim next steps (Projects)
+
+The welcome a person with no project or app sees
+(`frontends/web/src/components/Onboarding/WelcomePanel.tsx`), and the card a
+finished claim lands on (`Apps/ClaimedBanner.tsx`):
+
+| event | when | props |
+| --- | --- | --- |
+| `welcome_shown` | the welcome shows, once per mount | `needs_computer` (chats cannot run yet, so Build an app goes to setting one up) |
+| `welcome_action_chosen` | one of its actions is picked | `action` (`build_app`, `add_code`, `sample_app`, `chat`, `own_agent`) |
+| `welcome_dismissed` | its close button | |
+| `claim_next_step_chosen` | a next step on the claimed app's card | `step` (`open`, `billing` and `deploy` for an app held for billing, `domain`, `visitors`, `errors`, `change`) |
+
+`sample_app` also sends `onboarding_tour_chosen` with `from: welcome`.
+
+## Connecting a computer
+
+Sent wherever a computer is connected: the wizard, the Add machine sheet,
+Agent sandboxes and the link the CLI prints.
+
+| event | when | props |
+| --- | --- | --- |
+| `machine_download_clicked` | a desktop app download link is clicked (it does not say the download finished) | `os` (the build chosen), `purpose` (`connect_computer`, or `ai_sign_in` from the subscription sign-in panel) |
+| `machine_pairing_submitted` | a pairing code is looked up, from a machine or from a CLI sign-in | |
+| `machine_pairing_failed` | the lookup or the answer failed | `step` (`lookup`, `approve`), `reason` (`code_not_found`, `session_ended`, `refused`, `unreachable`) |
+| `machine_pairing_decided` | the person's answer was recorded | `approved` |
+
+A computer connected with the desktop app has no code, so it sends only
+`machine_download_clicked`; `app_first_launch` is the app's own first start.
+
+`onboarding_flow_abandoned` carries `via`: `navigated` (left the wizard inside
+the app, or signed out) or `page_left` (the tab closed, reloaded, or was sent to
+a sign-in or checkout). Before 2026-12 only the first was sent. A `page_left`
+followed by another onboarding event from the same person is not a drop-off.
+
+## Connecting an AI, and sends that could not go
+
+| event | when | props |
+| --- | --- | --- |
+| `connect_ai_prompt_shown` | the new-chat prompt appears, once per mount | |
+| `connect_ai_prompt_clicked` | its button | |
+| `ai_connect_started` | a key is submitted or a subscription sign-in starts | `provider` (`claude`, `codex`, `antigravity`, `copilot`, `anthropic`, `openai`, `gemini`, `vertexai`, `openrouter`, `other`), `method` (`key`, `subscription`) |
+| `ai_connected` | it was saved | `provider`, `method` |
+| `ai_connect_failed` | it was refused or not saved; not sent for a cancel | `provider`, `method`, `code` (`OnboardingErrorCode`) |
+| `message_send_blocked` | a send is refused or can't go, once per attempt | `reason` (`no_ai`, `no_machine`, `project_not_on_machine`) |
+
+Not counted: an organization's keys, the CLI and local models. `no_machine`
+undercounts, because the composer is usually disabled without one.
+
+## Page intros
+
+The dismissible "what is this?" a page shows until the person dismisses it.
+Each event carries `section`:
+
+| event | when |
+| --- | --- |
+| `section_intro_shown` | each visit, until the intro is dismissed |
+| `section_intro_dismissed` | one page's intro is dismissed |
+| `section_intros_hidden` | intros are hidden altogether |
 
 ## Feedback on agent replies (`ai_feedback`)
 

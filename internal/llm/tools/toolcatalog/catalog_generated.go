@@ -5535,6 +5535,7 @@ var generatedToolParams = map[string]ToolParams{
 			"idempotency_key":      {},
 			"in_thread":            {},
 			"publish_pr_url":       {},
+			"reviewer_user_id":     {},
 			"scheduled_at":         {},
 			"status":               {},
 			"title":                {},

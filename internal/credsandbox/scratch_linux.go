@@ -38,7 +38,8 @@ import (
 // collected 669 cred-scratch.untrusted-* directories in four days of agents
 // running tests (#2823). So such a process makes the scratch only where there
 // is none; a directory it did not make it leaves where it is, untrusted, and
-// its credentialed commands get no SignalEnv (they fail closed).
+// its credentialed commands get a SignalEnv below 2 (what needs the scratch
+// fails closed).
 //
 // Several daemons share one home (one per instance, ~/.reliant/instances),
 // each with its own data directory and record. A daemon starting with no

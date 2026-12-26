@@ -91,7 +91,7 @@ func TestMachineCommandsCallTheControlPlaneAsTheLogin(t *testing.T) {
 	}
 
 	out, err := run("list")
-	require.NoError(t, err)
+	require.NoError(t, err, "the list does not need the machines' load")
 	assert.Equal(t, "Bearer rlat_login", fake.bearer)
 	assert.Contains(t, out, "cicd")
 	assert.Contains(t, out, "suspended")
@@ -124,6 +124,17 @@ func TestMachineCommandsCallTheControlPlaneAsTheLogin(t *testing.T) {
 		assert.ErrorIs(t, err, errAgentCannotManageMachines, args)
 	}
 	assert.Equal(t, []string{"d-cicd"}, fake.resumed, "a refused start reached the control plane")
+}
+
+func TestPrintMachinesShowsEachMachinesLoad(t *testing.T) {
+	var out strings.Builder
+	require.NoError(t, printMachines(&out, []*controlplanev1.Daemon{{Id: "d-cicd", Name: "cicd"}, {Id: "d-off", Name: "off"}},
+		map[string]string{"d-cicd": "CPU 98% busy"}))
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	require.Len(t, lines, 3)
+	assert.True(t, strings.HasSuffix(lines[0], "NOW"), lines[0])
+	assert.True(t, strings.HasSuffix(lines[1], "CPU 98% busy"), lines[1])
+	assert.True(t, strings.HasSuffix(lines[2], "-"), lines[2])
 }
 
 // fakeRegistry is the Reliant API's DaemonRegistryService: machine labels

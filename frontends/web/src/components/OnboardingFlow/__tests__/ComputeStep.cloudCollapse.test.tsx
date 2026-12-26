@@ -1,7 +1,7 @@
 /**
- * With "Use your own computer" chosen, the hosted machine rows fold into one
- * disclosure so the connect instructions are visible without scrolling. The
- * rows stay one click away, and picking one switches back to hosted.
+ * The step asks one thing first: your computer or the cloud. The sandbox sizes
+ * appear under "In the cloud" once it is the answer, so with your own computer
+ * chosen the connect instructions sit right under the two rows.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -88,36 +88,35 @@ function renderStep(updatePlan = vi.fn(async () => {})) {
 
 beforeEach(() => vi.clearAllMocks());
 
-describe("ComputeStep — cloud machines fold away when Free is chosen", () => {
-  it("shows hosted rows and no disclosure until Free is chosen", () => {
+describe("ComputeStep — sizes come after choosing the cloud", () => {
+  const cloud = () => screen.getByTestId("compute-cloud-toggle");
+
+  it("shows the sizes under the chosen cloud answer", () => {
     renderStep();
+    expect(cloud()).toHaveAttribute("aria-pressed", "true");
+    expect(cloud()).toHaveAttribute("aria-controls", "compute-cloud-options");
     expect(screen.getByText("M")).toBeVisible();
-    expect(screen.queryByTestId("compute-cloud-toggle")).toBeNull();
   });
 
-  it("collapses to a labelled disclosure, keeps connect instructions, and re-expands", () => {
+  it("keeps both answers and drops the sizes when your computer is chosen", () => {
     renderStep();
-    fireEvent.click(screen.getByRole("button", { name: /Your own computer/ }));
+    fireEvent.click(screen.getByRole("button", { name: /On your computer/ }));
 
-    const toggle = screen.getByTestId("compute-cloud-toggle");
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(toggle).toHaveTextContent("Reliant Cloud sandboxes · from $20/mo");
+    expect(cloud()).toHaveAttribute("aria-pressed", "false");
+    expect(cloud()).toHaveTextContent("In the cloud");
+    expect(cloud()).toHaveTextContent("from $20/mo");
     expect(screen.queryByText("M")).toBeNull();
     expect(screen.getByTestId("self-hosted-connect")).toBeVisible();
 
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(cloud());
+    expect(cloud()).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("M")).toBeVisible();
+    expect(screen.queryByTestId("self-hosted-connect")).toBeNull();
   });
 
-  it("picking a hosted row switches back to hosted", () => {
+  it("records the size picked", () => {
     const updatePlan = renderStep();
-    fireEvent.click(screen.getByRole("button", { name: /Your own computer/ }));
-    fireEvent.click(screen.getByTestId("compute-cloud-toggle"));
     fireEvent.click(screen.getByText("M"));
-
     expect(updatePlan).toHaveBeenCalledWith({ computePlanId: "plan_compute_m" });
-    expect(screen.queryByTestId("compute-cloud-toggle")).toBeNull();
-    expect(screen.queryByTestId("self-hosted-connect")).toBeNull();
   });
 });

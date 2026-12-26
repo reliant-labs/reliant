@@ -20,7 +20,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	commonpb "go.temporal.io/api/common/v1"
+	enums "go.temporal.io/api/enums/v1"
+	workflowpb "go.temporal.io/api/workflow/v1"
+	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/converter"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -48,6 +53,8 @@ type countingStarter struct {
 	mu     sync.Mutex
 	starts int
 	last   v2.WorkflowInput
+	// runs is every root started, by workflow id, as Temporal describes it.
+	runs map[string]*workflowservice.DescribeWorkflowExecutionResponse
 }
 
 func (s *countingStarter) ExecuteWorkflow(_ context.Context, options client.StartWorkflowOptions, _ interface{}, args ...interface{}) (client.WorkflowRun, error) {
@@ -56,8 +63,40 @@ func (s *countingStarter) ExecuteWorkflow(_ context.Context, options client.Star
 	if root, isRoot := args[0].(v2.WorkflowInput); isRoot {
 		s.starts++
 		s.last = root
+		if err := s.describe(options); err != nil {
+			return nil, err
+		}
 	}
 	return &stubRun{id: options.ID, runID: "run-" + options.ID}, nil
+}
+
+func (s *countingStarter) describe(options client.StartWorkflowOptions) error {
+	memo, err := converter.GetDefaultDataConverter().ToPayload(options.Memo["trigger_event_id"])
+	if err != nil {
+		return err
+	}
+	if s.runs == nil {
+		s.runs = map[string]*workflowservice.DescribeWorkflowExecutionResponse{}
+	}
+	runID := "run-" + options.ID
+	s.runs[options.ID] = &workflowservice.DescribeWorkflowExecutionResponse{WorkflowExecutionInfo: &workflowpb.WorkflowExecutionInfo{
+		Execution: &commonpb.WorkflowExecution{WorkflowId: options.ID, RunId: runID}, FirstRunId: runID,
+		Status: enums.WORKFLOW_EXECUTION_STATUS_RUNNING, Memo: &commonpb.Memo{Fields: map[string]*commonpb.Payload{"trigger_event_id": memo}},
+	}}
+	return nil
+}
+
+func (s *countingStarter) DescribeWorkflowExecution(_ context.Context, id, _ string) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.runs[id], nil
+}
+
+// complete ends the run of chatID in Temporal.
+func (s *countingStarter) complete(chatID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.runs[chatID].WorkflowExecutionInfo.Status = enums.WORKFLOW_EXECUTION_STATUS_COMPLETED
 }
 
 // lastRoot is the input of the newest root start.
@@ -89,6 +128,7 @@ type fixture struct {
 	t          *testing.T
 	repo       *db.TestDB
 	starter    *countingStarter
+	launcher   *launch.Launcher
 	dispatcher *Dispatcher
 	userID     string
 	projectID  string
@@ -110,6 +150,7 @@ func newFixture(t *testing.T) *fixture {
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: f.daemonID, UserID: f.userID}))
 
 	launcher := launch.New(launch.Deps{Store: catalogpintest.Repo(t, repo), Locks: locks.NewFromORM(repo.ORM()), Messages: messagewrite.Over(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: f.starter, Runs: noopRunRecorder{}, TaskQueue: "test-queue"})
+	f.launcher = launcher
 	f.dispatcher = NewDispatcher(rowreads.WithRepo(repo), struct {
 		store.TriggerExtStore
 		store.TriggerEventExtStore

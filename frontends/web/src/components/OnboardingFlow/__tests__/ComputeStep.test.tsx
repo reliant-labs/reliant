@@ -269,7 +269,7 @@ describe("ComputeStep loading gate", () => {
       screen.queryByRole("button", { name: /^Continue with /i }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Your own computer/i }),
+      screen.queryByRole("button", { name: /On your computer/i }),
     ).not.toBeInTheDocument();
   });
 
@@ -282,7 +282,7 @@ describe("ComputeStep loading gate", () => {
       screen.getByRole("button", { name: /^Continue with /i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Your own computer/i }),
+      screen.getByRole("button", { name: /On your computer/i }),
     ).toBeInTheDocument();
   });
 

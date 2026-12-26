@@ -142,6 +142,14 @@ export interface ChatStreamOptions extends StreamEnvironment {
    * ignores it and counts.
    */
   skipTotal?: boolean;
+  /**
+   * The most main-thread messages a snapshot should carry, for a client on a
+   * slow link or a small screen; older ones are paged with `hasMore` and
+   * `oldestSeq`. Resolved on every connection attempt. Undefined, 0, or more
+   * than the server's own window (200) is the server's window. A server that
+   * predates the option ignores it.
+   */
+  snapshotMessages?: () => number | undefined;
 }
 
 export class ChatStream extends ReconnectingStream<ChatStreamEvent> {
@@ -150,6 +158,7 @@ export class ChatStream extends ReconnectingStream<ChatStreamEvent> {
   private readonly hooks: ChatStreamHooks;
   private readonly toolBodies: ToolBodies | undefined;
   private readonly skipTotal: boolean;
+  private readonly snapshotMessages: (() => number | undefined) | undefined;
   private chatId: string | undefined = undefined;
   private lastChatSequence: bigint = 0n;
   // The project the user stream is scoped to. The server forwards, on this
@@ -202,6 +211,7 @@ export class ChatStream extends ReconnectingStream<ChatStreamEvent> {
     this.projectId = options.projectId;
     this.toolBodies = options.toolBodies;
     this.skipTotal = options.skipTotal ?? false;
+    this.snapshotMessages = options.snapshotMessages;
     // Idle until the first subscribeToChat: there is nothing to stream yet.
     this.isIntentionallyClosed = true;
   }
@@ -505,6 +515,7 @@ export class ChatStream extends ReconnectingStream<ChatStreamEvent> {
       projectId: this.projectId,
       toolBodies: toolBodyModeOf(this.toolBodies),
       skipTotal: this.skipTotal,
+      snapshotMessages: this.snapshotMessages?.() ?? 0,
     });
     this.log.info("Connecting to chat stream", {
       chatId: this.chatId?.slice(0, 8),

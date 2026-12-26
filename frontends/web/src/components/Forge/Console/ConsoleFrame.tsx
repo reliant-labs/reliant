@@ -25,6 +25,8 @@ import Link from "@/components/forge-ui/link";
 import { ProjectMarkScope } from "@/components/Layout/ProjectMark";
 import { PageMain, ShellPageHeader } from "@/components/Layout/shell/shellFrame";
 import { useScopeMarkPeers, useShellLensName } from "@/components/Layout/sidebar/shellProject";
+import { SectionIntro } from "@/components/Onboarding/SectionIntro";
+import { consolePageIntro } from "@/components/Onboarding/SectionIntroRegistry";
 
 import { LearnLink } from "@/lib/learnLinks";
 import { useApps } from "@/hooks/apps-queries";
@@ -114,6 +116,7 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
         )}
       </ShellPageHeader>
       <PageMain className="relative min-h-0 flex-1 overflow-y-auto px-8 pb-12 pt-6 max-md:px-4 max-md:pt-4" data-testid="forge-console-page">
+        <SectionIntro section={consolePageIntro(page)} />
         <ProjectMarkScope projects={markPeers}>{children}</ProjectMarkScope>
       </PageMain>
     </div>

@@ -41,7 +41,7 @@ func runInGroup(t *testing.T, group string, probe func(cmd *cobra.Command) error
 // from the annotation, so every `reliant github token|gh` exited with
 // "CLIConfig is declared for the commands at or below ...", and so did every
 // `reliant secret list|exec` until secret joined the annotation.
-var cliConfigGroups = []string{"auth", "chat", "daemon", "github", "integrations", "machine", "mcp", "models", "pipeline", "preview", "project", "providers", "secret", "trigger", "workflow", "worktree"}
+var cliConfigGroups = []string{"auth", "chat", "daemon", "github", "integrations", "machine", "mcp", "models", "pipeline", "preview", "project", "providers", "secret", "trigger", "wait", "workflow", "worktree"}
 
 // cliConfigGroups names every group that carries CLIConfig's flags, so a group
 // bound in root.go but left out here (and so out of the tests below) fails.

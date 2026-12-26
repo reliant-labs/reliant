@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Attention is how much of an org's GTM work waits on a person.
+// Attention is how much of an org's GTM work waits on one person.
 type Attention struct {
 	// InReview, NeedsResponse and SendsInDoubt move only when a person
 	// acts: items in REVIEW, SENT emails whose thread needs a response, and
@@ -20,12 +20,17 @@ type Attention struct {
 	NewSignals         int
 }
 
-// GetAttention counts the org's GTM work that waits on a person.
+// GetAttention counts the org's GTM work that waits on the actor: the items
+// theirs to review (othersReviewing), and the org's suggestions.
 func (s *service) GetAttention(ctx context.Context, actor Actor) (Attention, error) {
 	if err := s.admit(ctx, actor); err != nil {
 		return Attention{}, err
 	}
-	return s.store.CountAttention(ctx, actor.OrgID, s.inDoubtBefore())
+	others, err := s.othersReviewing(ctx, actor)
+	if err != nil {
+		return Attention{}, err
+	}
+	return s.store.CountAttention(ctx, actor.OrgID, s.inDoubtBefore(), others)
 }
 
 // inDoubtBefore is the time a hold must have been taken by for its send to

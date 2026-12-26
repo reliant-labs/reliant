@@ -39,6 +39,8 @@ import { isDaemonConnectingError } from "../../lib/daemon-errors";
 import { sendWithDaemonWait } from "../../lib/daemon-retry";
 import { newClientMessageId } from "../../lib/pendingSends";
 import { runRecipientRefusal } from "../../lib/runRecipient";
+import { isMissingProviderKeyError, trackSendBlocked } from "../../lib/sendBlocked";
+import { useModalStore } from "../../store/modalStore";
 
 import type { Approval } from "../../gen/reliant/v1/approval_pb";
 
@@ -249,11 +251,17 @@ export function ChatContainer({
           toast.error(
             new Error("Your machine didn't come online, so the message wasn't sent."),
           );
+          trackSendBlocked("no_machine");
         } else {
           // A run with several agents running (open one's thread to message
           // it), or none, refuses the message: nothing was queued.
           const refusal = runRecipientRefusal(error);
           toast.error(refusal ? new Error(refusal) : error);
+          // Refused for want of an AI: the way out is the setup dialog. The
+          // message stays in the transcript as "Not sent", with Retry.
+          if (error instanceof Error && isMissingProviderKeyError(error.message)) {
+            useModalStore.getState().openModal("api-key-setup");
+          }
         }
         throw error;
       }

@@ -26,6 +26,7 @@ import {
   GtmChannelMode,
   GtmChannelSchema,
   GtmChannelStatus,
+  GtmItemCallerSchema,
   GtmItemFormat,
   GtmItemSchema,
   GtmItemStatus,
@@ -88,6 +89,24 @@ const reads = {
 };
 
 describe("ItemDialog", () => {
+  it.each([false, true])("never exposes seeded email mailto before a successful caller read (failed %s)", async (failed) => {
+    const item = create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED, reviewerUserId: "u-alice", reviewerEnforced: true });
+    let answer!: (value: unknown) => void;
+    const pending = new Promise((resolve) => { answer = resolve; });
+    renderGtm(<ItemDialog item={item} onClose={() => {}} />, {
+      ...reads,
+      "GtmService.GetItem": failed ? { error: new ConnectError("boom", Code.Unavailable) } : () => pending,
+    });
+    expect(await screen.findByText("Beta invite")).toBeInTheDocument();
+    expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
+    if (failed) {
+      await screen.findByText(/Couldn't read the latest version of this item/);
+    } else {
+      answer({ item, caller: { userId: "u-bob" } });
+      await screen.findByText(/Only its reviewer approves and sends it/);
+    }
+    expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
+  });
   it("approves on the revision on screen, as a person", async () => {
     const update = vi.fn(() => ({ item: { ...post, status: GtmItemStatus.APPROVED, revision: 4 } }));
     renderGtm(<ItemDialog item={post} onClose={() => {}} />, { ...reads, "GtmService.UpdateItem": update });
@@ -200,7 +219,7 @@ describe("ItemDialog", () => {
     const mark = vi.fn((req: MarkItemEmailSentRequest) => ({
       item: { ...approved, status: GtmItemStatus.SENT, sentVia: GtmSendMethod.MAIL_APP, revision: req.expectedRevision + 1 },
     }));
-    renderGtm(<ItemDialog item={approved} onClose={() => {}} />, { ...reads, "GtmService.MarkItemEmailSent": (req: unknown) => mark(req as MarkItemEmailSentRequest) });
+    renderGtm(<ItemDialog item={approved} onClose={() => {}} />, { ...reads, "GtmService.GetItem": { response: { item: approved, caller: { userId: "u-alice" } } }, "GtmService.MarkItemEmailSent": (req: unknown) => mark(req as MarkItemEmailSentRequest) });
     const step = await screen.findByTestId("gtm-mail-app-step");
     expect(within(step).getByRole("link", { name: /Open in mail app/ })).toHaveAttribute(
       "href",
@@ -216,13 +235,30 @@ describe("ItemDialog", () => {
     expect(screen.queryByTestId("gtm-mail-app-step")).not.toBeInTheDocument();
   });
 
+  it.each([GtmItemStatus.REVIEW, GtmItemStatus.APPROVED])("offers someone who is not an email's reviewer only to take it over (status %s)", async (status) => {
+    const item = create(GtmItemSchema, { ...email, status, reviewerUserId: "u-alice", reviewerEnforced: true });
+    const caller = create(GtmItemCallerSchema, { userId: "u-bob", sendsFrom: "bob@example.com" });
+    const view = (reviewerUserId: string) => ({ ...reads, "GtmService.GetItem": { response: { item: { ...item, reviewerUserId }, caller } } });
+    renderGtm(<ItemDialog item={item} onClose={() => {}} />, view("u-alice"));
+    expect(await screen.findByTestId("gtm-assign-to-me")).toHaveTextContent("bob@example.com");
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Open in mail app/ })).toBeNull();
+    cleanup();
+
+    renderGtm(<ItemDialog item={create(GtmItemSchema, { ...item, reviewerUserId: "u-bob" })} onClose={() => {}} />, view("u-bob"));
+    expect(await screen.findByText("Sends from")).toBeInTheDocument();
+    expect(screen.queryByTestId("gtm-assign-to-me")).toBeNull();
+    if (status === GtmItemStatus.REVIEW) expect(screen.getByRole("button", { name: /^Approve/ })).toBeInTheDocument();
+    else expect(screen.getByRole("link", { name: /Open in mail app/ })).toBeInTheDocument();
+  });
+
   it.each(["mail app", "copy", "manual"])("requires restarting the %s send flow when the live revision changes", async (flow) => {
     const approved = create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED });
     let server = approved;
     const mark = vi.fn(() => ({ item: { ...server, status: GtmItemStatus.SENT, revision: server.revision + 1 } }));
     const { queryClient } = renderGtm(<ItemDialog item={approved} onClose={() => {}} />, {
       ...reads,
-      "GtmService.GetItem": () => ({ item: server }),
+      "GtmService.GetItem": () => ({ item: server, caller: { userId: "u-alice" } }),
       "GtmService.MarkItemEmailSent": mark,
     });
     const step = await screen.findByTestId("gtm-mail-app-step");
@@ -261,7 +297,7 @@ describe("ItemDialog", () => {
     const mark = vi.fn(() => ({ item: { ...server, status: GtmItemStatus.SENT, revision: server.revision + 1 } }));
     const { queryClient } = renderGtm(<ItemDialog item={approved} onClose={() => {}} />, {
       ...reads,
-      "GtmService.GetItem": () => ({ item: server }),
+      "GtmService.GetItem": () => ({ item: server, caller: { userId: "u-alice" } }),
       "GtmService.MarkItemEmailSent": mark,
     });
     const step = await screen.findByTestId("gtm-mail-app-step");
@@ -294,7 +330,7 @@ describe("ItemDialog", () => {
 
   it("opens a long approved email without its body, saying to paste it", async () => {
     const approved = create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED, bodyMd: "word ".repeat(800) });
-    renderGtm(<ItemDialog item={approved} onClose={() => {}} />, reads);
+    renderGtm(<ItemDialog item={approved} onClose={() => {}} />, { ...reads, "GtmService.GetItem": { response: { item: approved, caller: { userId: "u-alice" } } } });
     const step = await screen.findByTestId("gtm-mail-app-step");
     expect(within(step).getByTestId("gtm-mail-app-no-body")).toBeInTheDocument();
     expect(within(step).getByRole("link", { name: /Open in mail app/ })).toHaveAttribute("href", "mailto:ada@example.com?subject=You're%20in");
@@ -304,7 +340,7 @@ describe("ItemDialog", () => {
 
   it("names a subject too long for a mail link, with Copy subject", async () => {
     const approved = create(GtmItemSchema, { ...email, status: GtmItemStatus.APPROVED, emailSubject: "🚀".repeat(500) });
-    renderGtm(<ItemDialog item={approved} onClose={() => {}} />, reads);
+    renderGtm(<ItemDialog item={approved} onClose={() => {}} />, { ...reads, "GtmService.GetItem": { response: { item: approved, caller: { userId: "u-alice" } } } });
     const step = await screen.findByTestId("gtm-mail-app-step");
     expect(within(step).getByTestId("gtm-mail-app-no-body")).toHaveTextContent("opens without its subject and body");
     expect(within(step).getByRole("link", { name: /Open in mail app/ })).toHaveAttribute("href", "mailto:ada@example.com");
