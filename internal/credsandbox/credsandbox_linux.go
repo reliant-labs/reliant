@@ -705,6 +705,7 @@ func runHelper() int {
 	}
 	if s.RunDir != "" {
 		reportDiscarded(s.Plan, runDir)
+		reportDiscardedRecords(s.Plan, runDir)
 	}
 	return code
 }
@@ -972,12 +973,15 @@ func applyOverlays(p Plan, runDir string, masked []string, mounts []mountInfo) e
 		if fi, err := os.Stat(path); err != nil || !fi.IsDir() {
 			continue
 		}
-		if under(path, done...) {
+		if under(path, done...) && !p.Overlay[e.index].Records {
 			continue
 		}
 		done = append(done, path)
 		var pass []string
 		for _, w := range p.Passthrough {
+			if p.Overlay[e.index].Records {
+				break // records stay private after restoring an ancestor's passthroughs
+			}
 			if w = canonical(w); w != path && under(w, path) && !under(w, pass...) {
 				pass = append(pass, w)
 			}
@@ -1140,6 +1144,33 @@ func reportDiscarded(p Plan, runDir string) {
 		fmt.Fprintf(os.Stderr, "credsandbox: discarded %d file(s) this credentials-none command wrote under %s (%s, ...): "+
 			"a credentials-none command's writes there are its own. A run node keeps a directory there by naming it in writable_checkouts.\n",
 			n, o.Path, filepath.Join(o.Path, first))
+	}
+}
+
+// reportDiscardedRecords names a record forge wrote in the command's own view
+// (Overlay.Records). Lock files are not named: reading takes them too.
+func reportDiscardedRecords(p Plan, runDir string) {
+	for i, o := range p.Overlay {
+		if !o.Records {
+			continue
+		}
+		upper := filepath.Join(runDir, "o"+strconv.Itoa(i), "u")
+		n, first := 0, ""
+		_ = filepath.WalkDir(upper, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || !d.Type().IsRegular() || d.Name() == "lock" || strings.HasSuffix(d.Name(), ".lock") {
+				return nil
+			}
+			if n == 0 {
+				first, _ = filepath.Rel(upper, path)
+			}
+			n++
+			return nil
+		})
+		if n > 0 {
+			fmt.Fprintf(os.Stderr, "credsandbox: discarded %d file(s) this credentials-none command wrote under %s (%s, ...): "+
+				"only a command with credentials changes forge's records there. Use credentials: inherit to keep them.\n",
+				n, o.Path, filepath.Join(o.Path, first))
+		}
 	}
 }
 

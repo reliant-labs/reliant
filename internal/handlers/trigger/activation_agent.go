@@ -300,6 +300,13 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 	if p.Presets != nil {
 		def.Presets = p.Presets
 	}
+	if p.OwnSchedule != nil {
+		def.OwnSchedule = &pb.ActivationSchedule{Cron: p.OwnSchedule.Cron, Timezone: p.OwnSchedule.Timezone}
+		if p.OwnSchedule.Interval != "" {
+			def.OwnSchedule.Interval = proto.String(p.OwnSchedule.Interval)
+		}
+	}
+	def.ClearOwnSchedule = p.ClearOwnSchedule
 	if p.ActingIdentity != nil {
 		switch *p.ActingIdentity {
 		case "owner":
@@ -471,6 +478,7 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 	var base automationpolicy.Capabilities
 	if existing != nil {
 		base = s.savedCapabilities(ctx, user, existing)
+		next.Add(frequencyCapability(existing, row))
 	}
 	decision := automationpolicy.Decide(mode, approvalOperation(operation), base, next)
 	// No raw configuration is ever a card title. Hash the full canonical
@@ -685,6 +693,7 @@ func (s *Service) manageActivationAtomic(ctx context.Context, user, operation st
 		return tools.TriggerSummary{}, err
 	}
 	summary := tools.TriggerSummary{ID: out.Id, Name: out.Name, Workflow: out.Workflow, WorkflowTrigger: out.GetWorkflowTrigger(), Enabled: out.Enabled, ProjectID: out.ProjectId, DaemonID: out.DaemonId, NoMachine: out.NoMachine, MachinePoolID: out.GetMachinePoolId(), MachinePoolName: out.GetMachinePoolName(), PlacementPriority: out.PlacementPriority, Concurrency: activationConcurrencySummary(out.GetConcurrency()), ConnectionID: out.GetConnectionId()}
+	summary.SetSchedule(out)
 	if summary.MachinePoolID != "" {
 		if pool, e := s.ownAgentPool(ctx, user, summary.MachinePoolID); e == nil {
 			summary.MachinePoolName = pool.Name
