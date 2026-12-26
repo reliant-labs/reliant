@@ -201,6 +201,54 @@ func TestReviewQueue_TakingOneOverIsNoArrival(t *testing.T) {
 	})
 }
 
+// A plain member's dismissed identity must survive taking a teammate's
+// newer item, edits to it, and releasing it again. No unowned queue is read.
+func TestReviewQueueSelfTakeover(t *testing.T) {
+	overStores(t, func(t *testing.T, st Store) {
+		now := t0
+		svc := New(Deps{
+			Store: st, Gate: allowGate(orgA),
+			Members: &orgPeople{live: []string{alice.UserID, bob.UserID}},
+			Clock:   &MockClock{NowFunc: func() time.Time { return now }},
+		})
+		queue := func() ReviewQueue {
+			t.Helper()
+			q, err := svc.GetReviewQueue(ctx(), bob, false)
+			require.NoError(t, err)
+			return q
+		}
+		in := emailInput("Bob's existing review")
+		in.Status, in.ReviewerUserID = ItemReview, &bob.UserID
+		mustCreate(t, svc, alice, in)
+		dismissed := queue().Newest
+
+		now = t0.Add(time.Hour)
+		in.Title, in.ReviewerUserID = "Alice's newer review", &alice.UserID
+		it := mustCreate(t, svc, alice, in)
+		now = now.Add(time.Hour)
+		it, err := svc.UpdateItem(ctx(), bob, UpdateItemInput{
+			ID: it.ID, ExpectedRevision: it.Revision, ReviewerUserID: &bob.UserID,
+		})
+		require.NoError(t, err)
+		assert.Equal(t, ReviewQueue{Count: 2, Newest: dismissed}, queue(), "the dismissed Inbox identity stays")
+		it, err = svc.UpdateItem(ctx(), bob, UpdateItemInput{
+			ID: it.ID, ExpectedRevision: it.Revision, Title: ptr("edited"),
+		})
+		require.NoError(t, err)
+		assert.Equal(t, dismissed, queue().Newest)
+		_, err = svc.UpdateItem(ctx(), bob, UpdateItemInput{
+			ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemDraft),
+		})
+		require.NoError(t, err)
+		assert.Equal(t, ReviewQueue{Count: 1, Newest: dismissed}, queue(), "leaving must not backfill a newer creation time")
+
+		now = now.Add(time.Hour)
+		in.ReviewerUserID = &bob.UserID
+		mustCreate(t, svc, alice, in)
+		assert.Equal(t, ReviewQueue{Count: 2, Newest: now}, queue(), "a colleague's assignment still arrives")
+	})
+}
+
 // For an administrator the Inbox counts what the nav and the review page's
 // default list hold.
 func TestReviewQueueMatchesAttention(t *testing.T) {
