@@ -1,0 +1,7 @@
+********** Crash dump: **********
+#00 0x0000000000001800 /data/app/~~4kq9VfJtS1aTzXh0bdg6Bw==/com.example.shop-Q2k5uA8w1Gq0Yd7yWfZx3g==/lib/arm64/libshop.so (Java_com_example_shop_Ledger_post+16) (BuildId: 1850b0778210b68fcbd0252072842e50e0d66b3a)
+                                                                                                                            shop::Ledger::post(int)
+                                                                                                                            /src/shop.cpp:36:21
+                                                                                                                            Java_com_example_shop_Ledger_post
+                                                                                                                            /src/shop.cpp:48:10
+#01 0x0000000000355830 /apex/com.android.art/lib64/libart.so (art_quick_generic_jni_trampoline+144) (BuildId: 2b5f5c2d7c9e1a3b4c5d6e7f8091a2b3)

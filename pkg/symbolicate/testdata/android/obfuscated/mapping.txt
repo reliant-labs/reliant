@@ -1,0 +1,21 @@
+# compiler: R8
+# compiler_version: 8.5.35
+# common_typos_disable
+# {"id":"com.android.tools.r8.mapping","version":"2.2"}
+# pg_map_id: d85f07e
+# pg_map_hash: SHA-256 d85f07ee52e0064dfbf40681c7f399df6d1744258b2ff842a376c5fd39918b5b
+com.example.shop.Cart -> a.a:
+# {"id":"sourceFile","fileName":"Cart.java"}
+    java.util.List items -> a
+    1:2:void <init>():6:7 -> <init>
+    1:1:void add(int):10:10 -> a
+    2:2:int total():15:15 -> a
+    1:3:int checkout(int):22:24 -> b
+com.example.shop.Main -> com.example.shop.Main:
+# {"id":"sourceFile","fileName":"Main.java"}
+    1:1:void main(java.lang.String[]):5:5 -> main
+com.example.shop.Store -> a.b:
+# {"id":"sourceFile","fileName":"Store.java"}
+    1:1:void <init>():0:0 -> <init>
+    1:5:int buy(int):5:9 -> a
+    6:8:void main(java.lang.String[]):14:16 -> a

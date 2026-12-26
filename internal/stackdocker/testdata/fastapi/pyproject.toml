@@ -1,0 +1,7 @@
+[project]
+name = "forge-fixture-fastapi"
+version = "0.1.0"
+dependencies = ["fastapi>=0.110"]
+
+[tool.setuptools]
+py-modules = ["main"]

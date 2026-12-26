@@ -1,0 +1,6 @@
+{
+  "name": "api",
+  "dependencies": {
+    "next": "^15"
+  }
+}
