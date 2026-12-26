@@ -49,8 +49,9 @@ type gateway struct {
 	mu       sync.Mutex
 	messages []received
 	streams  int
-	current  *gatewayStream // nil while no stream is open
-	refuse   string         // the version whose registrations are refused
+	ended    map[int]time.Time // when each stream ended
+	current  *gatewayStream    // nil while no stream is open
+	refuse   string            // the version whose registrations are refused
 	nextID   int
 	changed  chan struct{} // closed, and replaced, on every change
 }
@@ -62,7 +63,7 @@ type gatewayStream struct {
 
 func startGateway(t *testing.T) *gateway {
 	t.Helper()
-	g := &gateway{stop: make(chan struct{}), changed: make(chan struct{})}
+	g := &gateway{stop: make(chan struct{}), changed: make(chan struct{}), ended: map[int]time.Time{}}
 	mux := http.NewServeMux()
 	mux.Handle(reliantv1connect.NewToolsDaemonServiceHandler(g))
 	srv := httptest.NewUnstartedServer(mux)
@@ -143,6 +144,7 @@ func (g *gateway) ConnectDaemon(ctx context.Context, stream *connect.BidiStream[
 		if g.current == s {
 			g.current = nil
 		}
+		g.ended[n] = time.Now()
 		g.changedLocked()
 		g.mu.Unlock()
 		close(s.done)
@@ -215,6 +217,29 @@ func (g *gateway) send(t *testing.T, msg *reliantv1.ServerMessage) {
 	s.enqueue(msg)
 }
 
+// openStream is the number of the stream that is open, 0 for none.
+func (g *gateway) openStream() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.current == nil {
+		return 0
+	}
+	return g.streams
+}
+
+// trySend puts msg on the open stream and returns its number, 0 when there is
+// none.
+func (g *gateway) trySend(msg *reliantv1.ServerMessage) int {
+	g.mu.Lock()
+	s, n := g.current, g.streams
+	g.mu.Unlock()
+	if s == nil {
+		return 0
+	}
+	s.enqueue(msg)
+	return n
+}
+
 func (g *gateway) requestID(kind string) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -268,15 +293,23 @@ func (g *gateway) wait(what string, within time.Duration, gone <-chan struct{}, 
 
 // gap is what a swap cost, as the gateway sees it.
 type gap struct {
-	// toRegistration is from the last message on the old stream to the new
-	// image's registration; toAnswer to its first answer (the ping every
-	// stream starts with, unless another came first).
+	// toRegistration is from the end of the old stream to the new image's
+	// registration; toAnswer to its first answer (the ping every stream starts
+	// with, unless another came first).
 	toRegistration, toAnswer time.Duration
 }
 
 func (g gap) String() string {
-	return fmt.Sprintf("registered %s and answered %s after the old stream's last message",
+	return fmt.Sprintf("registered %s and answered %s after the old stream ended",
 		g.toRegistration.Round(time.Millisecond), g.toAnswer.Round(time.Millisecond))
+}
+
+// hasEnded reports whether stream n was registered and is over.
+func (g *gateway) hasEnded(n int) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	_, ended := g.ended[n]
+	return ended
 }
 
 // gapBefore measures the gap between stream n-1 and stream n.
@@ -285,11 +318,12 @@ func (d *daemon) gapBefore(n int) gap {
 	answer := d.wait(fmt.Sprintf("the first answer on stream %d", n), testkit.DefaultWaitTimeout, func(r received) bool {
 		return r.stream == n && (r.msg.GetDaemonCommandResponse() != nil || r.msg.GetToolResponse() != nil)
 	})
-	old := d.gateway.all(func(r received) bool { return r.stream == n-1 })
 	registered := d.gateway.all(func(r received) bool { return r.stream == n && r.msg.GetRegister() != nil })
-	if len(old) == 0 || len(registered) == 0 {
+	d.gateway.mu.Lock()
+	last, ended := d.gateway.ended[n-1]
+	d.gateway.mu.Unlock()
+	if !ended || len(registered) == 0 {
 		d.t.Fatalf("no stream %d and %d to measure between", n-1, n)
 	}
-	last := old[len(old)-1].at
 	return gap{toRegistration: registered[0].at.Sub(last), toAnswer: answer.at.Sub(last)}
 }

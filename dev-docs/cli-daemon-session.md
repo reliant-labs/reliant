@@ -1,6 +1,8 @@
-# Explicit daemon session for project and trigger CLI commands
+# Explicit daemon session for CLI commands
 
-`reliant project … --daemon-session` and `reliant trigger … --daemon-session`
+`reliant project … --daemon-session`, `reliant trigger … --daemon-session`,
+`reliant workflow status --daemon-session` and
+`reliant workflow terminate --daemon-session`
 use the existing signed-in daemon credential selected for that exact server by
 `auth.ReadDaemonCredentials`. They do not mint or widen authority, copy the
 credential to another store, or change the normal CLI login default.
@@ -13,7 +15,13 @@ reliant project list --daemon-session --json
 reliant trigger list --daemon-session --project-id <project-id>
 reliant trigger fire --daemon-session <trigger-id>
 reliant trigger events --daemon-session <trigger-id>
+reliant workflow status --daemon-session <execution-id>
+reliant workflow terminate --daemon-session <execution-id>
 ```
+
+The other `reliant workflow` commands do not take the flag. A release without it
+on a command fails before contacting the server, with
+`unknown flag: --daemon-session` on stderr and exit code 1.
 
 The server is still chosen by `--server`, environment, then the build default.
 There is no cross-server fallback, expired or ambiguous credentials fail closed,

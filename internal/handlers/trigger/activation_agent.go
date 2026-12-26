@@ -692,7 +692,7 @@ func (s *Service) manageActivationAtomic(ctx context.Context, user, operation st
 	if err != nil {
 		return tools.TriggerSummary{}, err
 	}
-	summary := tools.TriggerSummary{ID: out.Id, Name: out.Name, Workflow: out.Workflow, WorkflowTrigger: out.GetWorkflowTrigger(), Enabled: out.Enabled, ProjectID: out.ProjectId, DaemonID: out.DaemonId, NoMachine: out.NoMachine, MachinePoolID: out.GetMachinePoolId(), MachinePoolName: out.GetMachinePoolName(), PlacementPriority: out.PlacementPriority, Concurrency: activationConcurrencySummary(out.GetConcurrency()), ConnectionID: out.GetConnectionId()}
+	summary := tools.TriggerSummary{ID: out.Id, Name: out.Name, Workflow: out.Workflow, WorkflowTrigger: out.GetWorkflowTrigger(), Enabled: out.Enabled, ProjectID: out.ProjectId, DaemonID: out.DaemonId, NoMachine: out.NoMachine, MachinePoolID: out.GetMachinePoolId(), MachinePoolName: out.GetMachinePoolName(), PlacementPriority: out.PlacementPriority, Concurrency: activationConcurrencySummary(out.GetConcurrency()), ConnectionID: out.GetConnectionId(), Params: tools.TriggerParams(out.GetParams())}
 	summary.SetSchedule(out)
 	if summary.MachinePoolID != "" {
 		if pool, e := s.ownAgentPool(ctx, user, summary.MachinePoolID); e == nil {

@@ -703,6 +703,13 @@ func (h *Harness) WaitPendingQuestion(chatID string) *db.Question {
 // ScriptedLLM.Consumed.
 func (h *Harness) ExportHistory(workflowID, name string) {
 	h.T.Helper()
+	h.ExportRunHistory(workflowID, "", name)
+}
+
+// ExportRunHistory is ExportHistory for one execution of workflowID: runID
+// "" is the latest, which is not the one a continue-as-new left behind.
+func (h *Harness) ExportRunHistory(workflowID, runID, name string) {
+	h.T.Helper()
 
 	// Exhausted means the loop asked for a turn the script did not have, so it
 	// got the SCRIPT EXHAUSTED filler instead of the intended reply. The
@@ -728,7 +735,7 @@ func (h *Harness) ExportHistory(workflowID, name string) {
 	ctx, cancel := context.WithTimeout(h.Ctx, 30*time.Second)
 	defer cancel()
 
-	iter := h.Stack.Temporal.GetWorkflowHistory(ctx, workflowID, "", false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
+	iter := h.Stack.Temporal.GetWorkflowHistory(ctx, workflowID, runID, false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
 	var events []*historypb.HistoryEvent
 	for iter.HasNext() {
 		event, err := iter.Next()

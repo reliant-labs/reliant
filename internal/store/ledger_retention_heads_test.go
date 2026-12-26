@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/retention"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -85,7 +86,7 @@ func TestCompactChatUpdates_KeepsEveryUpdateHead(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		res, err := retentionPasses(t, env).CompactChatUpdates(ctx, retentionCutoff, 0)
+		res, err := retentionPasses(t, env).CompactChatUpdates(ctx, retentionCutoff, retention.Pace{})
 		if err != nil {
 			t.Fatal(err)
 		}

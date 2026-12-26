@@ -38,6 +38,12 @@ message DatabaseConfig {
           "db",
           "vault"
         ]
+      },
+      {
+        path: [
+          "db",
+          "retention"
+        ]
       }
     ]
   };

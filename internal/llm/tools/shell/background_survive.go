@@ -354,13 +354,11 @@ func (m *BackgroundManager) describe(ctx context.Context, process *BackgroundPro
 	process.outputMu.RLock()
 	err = encodeLines(&buf, process.combinedOutput)
 	process.outputMu.RUnlock()
-	if err == nil {
-		p.Files[fileLines], err = hotswap.Stash(buf.Bytes())
-	}
 	if err != nil {
-		delete(p.Files, fileLines)
 		logging.WarnContext(ctx, "Background process handed off with its journaled output only", "id", process.ID, "error", err)
+		return
 	}
+	p.Stash(fileLines, buf.Bytes())
 }
 
 // takeOver registers a process the previous image handed over, under its own
@@ -375,11 +373,8 @@ func (m *BackgroundManager) takeOver(p hotswap.Process, journaled []OutputLineWi
 		return nil, err
 	}
 	lines := journaled
-	if f := p.Files[fileLines]; f != nil {
-		if raw, err := hotswap.ReadStash(f); err == nil {
-			lines = decodeLines(bytes.NewReader(raw))
-		}
-		delete(p.Files, fileLines)
+	if raw, err := p.ReadStash(fileLines); err == nil {
+		lines = decodeLines(bytes.NewReader(raw))
 	}
 	var seq int64
 	if n := len(lines); n > 0 {

@@ -21,7 +21,7 @@ func TestAFailedSwapReleasesTheReservedFiles(t *testing.T) {
 	t.Cleanup(hotswap.ReleaseStashes)
 	require.NoError(t, hotswap.ReserveStashes(1))
 	starts := 0
-	require.NoError(t, runSelfUpdating(func() error {
+	require.NoError(t, runSelfUpdating(t.TempDir(), func() error {
 		if starts++; starts == 1 {
 			return daemonruntime.ErrUpgradeExit
 		}

@@ -90077,6 +90077,11 @@
               "name": "when_unattended",
               "kind": "message",
               "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "on_answer",
+              "kind": "message",
+              "type_name": "reliant.v1.CelString"
             }
           ],
           "reliant.v1.AttachmentsInputConfig": [
@@ -103090,6 +103095,17 @@
       ],
       "providers": [
         "Retention"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LedgerRetention",
+      "field": "Turns",
+      "interface": "github.com/reliant-labs/reliant/internal/store.LedgerRetentionTurnExtStore",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },

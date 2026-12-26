@@ -204,9 +204,12 @@ var startRecordBackoff = []time.Duration{100 * time.Millisecond, 500 * time.Mill
 //
 // An id another chat's call holds is not such a failure: the provider chose
 // it, no retry frees it, and the call is a real one. It runs unrecorded.
+//
+// The row names the machine the call is sent to (sentToMachine), for a stop
+// or a move to the background, which come from another process.
 func (a *ExecuteToolsActivity) recordStart(ctx context.Context, tec *toolExecutionContext, startedAt time.Time) error {
 	for try := 0; ; try++ {
-		err := a.writeToolCall(ctx, tec, core.ToolCallStatusExecuting, toolCallUpsertOpts{startedAt: &startedAt})
+		err := a.writeToolCall(ctx, tec, core.ToolCallStatusExecuting, toolCallUpsertOpts{startedAt: &startedAt, daemonID: tec.sentToMachine()})
 		if err == nil || errors.Is(err, core.ErrToolCallIDInAnotherChat) {
 			return nil
 		}
@@ -219,6 +222,16 @@ func (a *ExecuteToolsActivity) recordStart(ctx context.Context, tec *toolExecuti
 		case <-time.After(startRecordBackoff[try]):
 		}
 	}
+}
+
+// sentToMachine is the machine the call is sent to: the one its selector was
+// pinned to (callCheckout.pin). "" when none was resolved, and for a tool that
+// does not always run on a machine.
+func (tec *toolExecutionContext) sentToMachine() string {
+	if placement, err := tools.PlacementOf(tec.toolName); err != nil || placement != tools.PlacementDaemon || tec.daemonSelector == nil {
+		return ""
+	}
+	return tec.daemonSelector.ID
 }
 
 // notRecorded answers a call that was not started because recordStart failed
