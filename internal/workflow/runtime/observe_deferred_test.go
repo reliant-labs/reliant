@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -179,6 +180,8 @@ func runObserved(t *testing.T, root string) map[string]wfobserve.Result {
 		}, activity.RegisterOptions{Name: name})
 	}
 
+	// A still clock: the block's 50ms evaluation budget is not what is tested.
+	evaluator := wfobserve.Evaluator{Now: func() time.Time { return observeClockAt }}
 	var mu sync.Mutex
 	observed := map[string]wfobserve.Result{}
 	env.RegisterActivityWithOptions(func(_ context.Context, in map[string]interface{}) (map[string]interface{}, error) {
@@ -189,7 +192,7 @@ func runObserved(t *testing.T, root string) map[string]wfobserve.Result {
 		}
 		mu.Lock()
 		defer mu.Unlock()
-		observed[req.NodePath] = wfobserve.Evaluate(req.Block, wfobserve.Scope{
+		observed[req.NodePath] = evaluator.Evaluate(req.Block, wfobserve.Scope{
 			Output: out, Inputs: req.Inputs, Workflow: &req.Workflow, Iter: req.Iter,
 			Node: model.ObservedNode{ID: req.NodeID, Type: req.NodeType, Path: req.NodePath},
 		})
