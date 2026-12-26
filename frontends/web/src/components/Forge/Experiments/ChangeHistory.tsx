@@ -55,15 +55,16 @@ const FIELDS: Record<string, string> = {
   cause: "Why",
 };
 
-function describe(event: ChangeEvent): string {
+function describe(event: ChangeEvent, keepsOn: boolean): string {
   // The platform's actor id names the promotion that caused it, not a person.
   const who = event.actorKind === "platform" ? "Reliant, automatically," : `${event.actorId || "Someone"}${ACTORS[event.actorKind] ?? ""}`;
-  const what = ACTIONS[event.action] ?? event.action;
+  const stopped = event.action === "stop" || event.action === "stop_undeclared";
+  const what = stopped && keepsOn ? "returned it to the default" : (ACTIONS[event.action] ?? event.action);
   const approved = APPROVALS[event.approvalMethod];
   return `${who} ${what}${approved ? `, ${approved}${event.approvedBy && event.approvedBy !== event.actorId ? ` by ${event.approvedBy}` : ""}` : ""}`;
 }
 
-export function ChangeHistory({ changeId }: { changeId: string }) {
+export function ChangeHistory({ changeId, keepsOn = false }: { changeId: string; /** The default is on, so stopping never turned it off. */ keepsOn?: boolean }) {
   const id = useId();
   const events = useChangeEvents(changeId);
   return (
@@ -82,7 +83,7 @@ export function ChangeHistory({ changeId }: { changeId: string }) {
           {events.data!.events.map((event) => (
             <li key={event.id || `${event.revision}-${event.action}`} className="text-ui">
               <div className="flex flex-wrap items-baseline gap-x-2">
-                <span className="text-ink">{describe(event)}</span>
+                <span className="text-ink">{describe(event, keepsOn)}</span>
                 <span className="text-meta text-ink-muted tabular-nums">
                   {`Revision ${event.revision}`}
                   {event.createdAt ? ` · ${event.createdAt.toLocaleString()}` : ""}

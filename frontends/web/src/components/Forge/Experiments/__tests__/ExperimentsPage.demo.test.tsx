@@ -82,7 +82,7 @@ describe("Experiments on the demo", () => {
     expect(rows.map((row) => [within(row).getAllByRole("link")[0].textContent, cells(row)[1].textContent, cells(row)[2].textContent])).toEqual([
       ["banner.free_shipping", "prod", "Off"],
       ["checkout.payment_retry", "dev", "Preview only"],
-      ["checkout.payment_retry", "prod", "On"],
+      ["checkout.payment_retry", "prod", "Off"],
       ["confirmation.order_status", "prod", "25%"],
       ["express-checkout", "prod", "Comparing"],
       ["home.hero", "prod", "Preview only"],

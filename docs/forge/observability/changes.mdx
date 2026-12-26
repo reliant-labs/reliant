@@ -158,7 +158,7 @@ Run changes from **Feature flags & experiments** in the [Forge console](https://
 | **Percentage** | a stable share of users or accounts gets it. Raising the share only adds people |
 | **Compare versions** | an experiment: a random split measured against one success metric |
 
-Who can be included is set before a rollout or an experiment starts and does not change while it runs. To change it, end the run and start a new one, which picks different people. **End rollout** or **End comparison** closes a run without giving any version to everyone.
+Who can be included is set before a rollout or an experiment starts and does not change while it runs. To change it, end the run and start a new one, which picks different people. For an on/off flag whose default is on, such as a kill switch, the page says **Default (on)** and **Return to default** instead of Off and Turn off, because stopping it leaves it on. **End rollout** or **End comparison** closes a run without giving any version to everyone.
 
 Each flag's page also has a preview list, its delivery status, its history (including why it was turned off) and the **Autopilot** opt-in, which lets [Reliant Autopilot](/guides/autopilot) turn the flag off when it traces an AI alert to one of its versions. It is off by default.
 

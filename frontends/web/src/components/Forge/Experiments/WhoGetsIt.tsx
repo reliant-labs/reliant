@@ -33,7 +33,7 @@ import type { Change, ChangeAudience, ChangeDraftEdit, ChangeMetric, ChangeSplit
 
 import { FIELD, segmentTone, SEGMENTED } from "../controlStyles";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
-import { evenSplit, formatBp, isOff, onVariantOf, parsePercent, splitTotal, UNIT_LABELS, WHO_GETS_IT, whoGetsItOf, type WhoGetsIt as Who } from "./changeModel";
+import { boolValueOf, defaultsOn, evenSplit, formatBp, isOff, offLabel, onVariantOf, parsePercent, splitTotal, stopLabel, UNIT_LABELS, WHO_GETS_IT, whoGetsItOf, type WhoGetsIt as Who } from "./changeModel";
 import { TurnOnConfirm } from "./TurnOnConfirm";
 
 /** One write: a label for the approval and busy states, and the call (a step-up code when retried after approval). */
@@ -178,7 +178,14 @@ export function WhoGetsIt({ change, envName, initialWho, busy, onWrite, onTurnOf
   // A plain on/off flag needs no version picker, unless what is picked is not "on".
   const onVariant = onVariantOf(change.declaration);
   const plainSwitch = onVariant !== "" && variant === onVariant;
-  const everyoneLabel = plainSwitch ? "Turn on for everyone" : `Give everyone ${variant || "this version"}`;
+  const keepsOn = defaultsOn(change.declaration);
+  const everyoneLabel = plainSwitch
+    ? "Turn on for everyone"
+    : keepsOn && boolValueOf(change.declaration, variant) === "false"
+      ? "Turn off for everyone"
+      : `Give everyone ${variant || "this version"}`;
+  // "On" only where the answer means on: a kill switch or a string flag picks a version for everyone.
+  const answerLabel = (value: Who, label: string) => (value === "off" ? offLabel(change.declaration) : value === "everyone" && declared && !onVariant ? "Everyone" : label);
   const splitInvalid = who === "compare" && splitTotal(draft.split) !== 10000;
   const metricMissing = who === "compare" && !draft.metricEvent.trim();
   const isBusy = busy !== null || lock.readOnly;
@@ -281,7 +288,7 @@ export function WhoGetsIt({ change, envName, initialWho, busy, onWrite, onTurnOf
                 onClick={() => setWho(option.value)}
                 className={`rounded-md px-3 py-1 text-ui ${segmentTone(who === option.value)}`}
               >
-                {option.label}
+                {answerLabel(option.value, option.label)}
               </button>
             ))}
           </div>
@@ -399,7 +406,7 @@ export function WhoGetsIt({ change, envName, initialWho, busy, onWrite, onTurnOf
             <span className="text-ui text-ink">
               {change.declaration ? (
                 <>
-                  Off now. Everyone gets the default, <code className="font-mono">{defaultVariant}</code>.
+                  {keepsOn ? "Stopped." : "Off now."} Everyone gets the default, <code className="font-mono">{defaultVariant}</code>.
                 </>
               ) : (
                 "Off now. Everyone gets the default."
@@ -407,7 +414,7 @@ export function WhoGetsIt({ change, envName, initialWho, busy, onWrite, onTurnOf
             </span>
           ) : (
             <Button variant="danger" onClick={onTurnOff} disabled={isBusy} loading={busy === "Turn off"}>
-              Turn off
+              {stopLabel(change.declaration)}
             </Button>
           ))}
         {who === "everyone" && (
@@ -475,6 +482,7 @@ export function WhoGetsIt({ change, envName, initialWho, busy, onWrite, onTurnOf
         flagKey={change.key}
         envName={envName}
         confirmLabel={everyoneLabel}
+        version={plainSwitch ? undefined : variant}
         onCancel={() => setConfirming(null)}
         onPercentage={() => {
           setConfirming(null);
