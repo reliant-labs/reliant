@@ -204,6 +204,7 @@ type (
 	InboxAutomationsOnPersonalAccounts       = sdk.InboxAutomationsOnPersonalAccounts
 	InboxCategory                            = sdk.InboxCategory
 	InboxConnectionGrantRequest              = sdk.InboxConnectionGrantRequest
+	InboxGtmReview                           = sdk.InboxGtmReview
 	InboxItem                                = sdk.InboxItem
 	InboxItemKind                            = sdk.InboxItemKind
 	InboxItem_AdminActionApproval            = sdk.InboxItem_AdminActionApproval
@@ -216,6 +217,7 @@ type (
 	InboxItem_AutomationRunPaused            = sdk.InboxItem_AutomationRunPaused
 	InboxItem_AutomationsOnPersonalAccounts  = sdk.InboxItem_AutomationsOnPersonalAccounts
 	InboxItem_ConnectionGrantRequest         = sdk.InboxItem_ConnectionGrantRequest
+	InboxItem_GtmReview                      = sdk.InboxItem_GtmReview
 	InboxItem_MachineAlert                   = sdk.InboxItem_MachineAlert
 	InboxItem_MlRemediation                  = sdk.InboxItem_MlRemediation
 	InboxItem_Notice                         = sdk.InboxItem_Notice
@@ -674,6 +676,7 @@ const (
 	InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT                    = sdk.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT
 	InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_RUN_PAUSED                        = sdk.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_RUN_PAUSED
 	InboxItemKind_INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST                     = sdk.InboxItemKind_INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST
+	InboxItemKind_INBOX_ITEM_KIND_GTM_REVIEW                                   = sdk.InboxItemKind_INBOX_ITEM_KIND_GTM_REVIEW
 	InboxItemKind_INBOX_ITEM_KIND_MACHINE_ALERT                                = sdk.InboxItemKind_INBOX_ITEM_KIND_MACHINE_ALERT
 	InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION                               = sdk.InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION
 	InboxItemKind_INBOX_ITEM_KIND_NOTICE                                       = sdk.InboxItemKind_INBOX_ITEM_KIND_NOTICE

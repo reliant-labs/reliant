@@ -406,6 +406,10 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 			}
 			if ItemStatus(row.Status) == ItemReview {
 				hold = s.store.AutoHoldItemSend
+				if err := s.store.RecordArrival(ctx, org, id, deref(row.ReviewerUserID), row.CreatedAt); err != nil {
+					return err
+				}
+				s.tellReviewer(ctx, id, deref(row.ReviewerUserID))
 			}
 		}
 		if err := hold(ctx, org, id, rev, hash, s.now()); err != nil {
@@ -438,6 +442,9 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 				status = ItemReview
 			}
 			if relErr := s.store.InTx(detached, func(ctx context.Context) error {
+				if status == ItemReview {
+					s.tellReviewer(ctx, id, actor.UserID) // only its reviewer sends it
+				}
 				return s.store.ReleaseItemSend(ctx, org, id, rev, hash, s.now(), false, status)
 			}); relErr != nil {
 				// A hold that stays costs a person's resolve, never a resend.
@@ -667,6 +674,10 @@ func (s *service) ResolveInDoubtSend(ctx context.Context, actor Actor, in Resolv
 		if auto != nil && ItemStatus(auto.FromStatus) == ItemReview {
 			status = ItemReview
 		}
+		if err := s.store.RecordArrival(ctx, actor.OrgID, row.ID, deref(row.ReviewerUserID), s.inDoubtSince(row)); err != nil {
+			return err
+		}
+		s.tellReviewer(ctx, row.ID, deref(row.ReviewerUserID))
 		if err := s.store.ReleaseItemSend(ctx, actor.OrgID, row.ID, row.Revision, row.ApprovalHash, s.now(), true, status); err != nil {
 			return s.writeErr(err, row.ID, row.Revision, func() (int32, error) {
 				cur, err := s.store.GetItem(ctx, actor.OrgID, row.ID)

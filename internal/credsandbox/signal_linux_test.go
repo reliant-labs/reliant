@@ -9,12 +9,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 )
 
 // probeBubble runs test on a fake clock, which stands still while anything
@@ -130,4 +133,74 @@ func TestSignal_IsSetWithoutTheHelperBinary(t *testing.T) {
 	blockScratch(t, other)
 	signal, _ = signalOf(t, other)
 	assert.Equal(t, "1", signal)
+}
+
+// A command with secrets finds the version another command of its daemon does,
+// whatever its own environment says; one a program outside the daemon starts
+// always finds the lower one, and that program touches no scratch.
+func TestSignal_OfACommandWithSecrets(t *testing.T) {
+	requireSandbox(t)
+	prevDataDir := daemonpolicy.DaemonDataDir()
+	t.Cleanup(func() { daemonpolicy.SetDaemonDataDir(prevDataDir) })
+	type wrapFunc = func(*exec.Cmd, string) string
+	daemon := func(cmd *exec.Cmd, credentials string) string { return WrapSecret(cmd, credentials, Writable{}, nil) }
+	outside := func(cmd *exec.Cmd, credentials string) string { return WrapSecretOutsideDaemon(cmd, credentials, nil) }
+
+	for name, tc := range map[string]struct {
+		wrap        wrapFunc
+		dataDir     bool   // this process is a daemon
+		scratch     string // "": none; "own": the daemon made it; "other": another process did
+		credentials string
+		want        string
+	}{
+		"the daemon, no scratch yet":        {daemon, true, "", "inherit", "2"},
+		"the daemon, its own scratch":       {daemon, true, "own", "inherit", "2"},
+		"the daemon, a scratch not its own": {daemon, false, "other", "inherit", "1"},
+		"the daemon, without credentials":   {daemon, true, "own", "none", ""},
+		"outside the daemon, no scratch":    {outside, false, "", "inherit", "1"},
+		"outside the daemon, a scratch":     {outside, false, "other", "inherit", "1"},
+		"outside, a scratch it could trust": {outside, true, "own", "inherit", "1"},
+		"outside, without credentials":      {outside, false, "", "none", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := wrapHome(t)
+			scratchAt(t) // this process has made and holds nothing
+			dir, data := filepath.Join(home, CredScratchRel), t.TempDir()
+			if tc.scratch != "" {
+				require.NoError(t, ensureCredScratchAt(dir, filepath.Join(data, credScratchRecordName)))
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "step"), nil, 0o600))
+				releaseHeldScratch()
+				scratchState.made = ""
+			}
+			daemonpolicy.SetDaemonDataDir("")
+			if tc.dataDir {
+				daemonpolicy.SetDaemonDataDir(data)
+			}
+
+			for _, own := range []string{"2", "1", "7", ""} {
+				cmd := exec.Command("true")
+				cmd.Dir, cmd.Env = home, []string{"PATH=/usr/bin:/bin", "HOME=" + home, SignalEnv + "=" + own, SignalEnv + "=9"}
+				require.Empty(t, tc.wrap(cmd, tc.credentials))
+				Release(cmd)
+				var got []string
+				for _, kv := range cmd.Env {
+					if v, ok := strings.CutPrefix(kv, SignalEnv+"="); ok {
+						got = append(got, v)
+					}
+				}
+				if tc.want == "" {
+					assert.Empty(t, got)
+				} else {
+					assert.Equal(t, []string{tc.want}, got, "with %q in its own environment", own)
+				}
+			}
+
+			if tc.scratch != "" {
+				assert.FileExists(t, filepath.Join(dir, "step"), "the scratch is where it was")
+				assertNothingMovedAside(t, dir)
+			} else if tc.want != "2" {
+				assert.NoDirExists(t, dir, "nothing was made")
+			}
+		})
+	}
 }

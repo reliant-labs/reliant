@@ -293,8 +293,8 @@ daemon's death; both now cross it and still work in every image:
 
 What follows:
 
-- **Starting one**: every command that `credsandbox.Wrap`, `WrapSecret` or
-  `WrapTerminal` may have rewritten is started with `credsandbox.Start(cmd)`, or
+- **Starting one**: every command that `credsandbox.Wrap`, `WrapSecret`,
+  `WrapSecretOutsideDaemon` or `WrapTerminal` may have rewritten is started with `credsandbox.Start(cmd)`, or
   `proctree`'s `Tree.Start`, which calls it. The main thread is held only for
   the fork and exec.
 - **Handing one over**: an owner asks `hotswap.CanHandOver(pid)` in its
