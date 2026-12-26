@@ -745,6 +745,7 @@ func (g *Graph) newRemoteExecutor() (*toolexec.RemoteExecutor, error) {
 			Replicas:          int(g.WorkerConfig.GetEgressReplicas()),
 			UserPerMinute:     int(g.WorkerConfig.GetEgressUserPerMinute()),
 			UserBurst:         int(g.WorkerConfig.GetEgressUserBurst()),
+			UserRateMaxWait:   egresslimit.ServerUserRateMaxWait,
 			UserMaxConcurrent: int(g.WorkerConfig.GetEgressUserMaxConcurrent()),
 			HostMaxConcurrent: int(g.WorkerConfig.GetEgressHostMaxConcurrent()),
 			TurnMaxParallel:   int(g.WorkerConfig.GetEgressTurnMaxParallel()),

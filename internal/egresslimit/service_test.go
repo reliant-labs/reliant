@@ -114,6 +114,46 @@ func TestRefusedCallDoesNotSpendTokens(t *testing.T) {
 	release()
 }
 
+// A token due soon is waited for instead of refused, and waiting admits no more
+// than the budget: the third call's token is further away than the wait.
+func TestRateTokenDueSoonIsWaitedFor(t *testing.T) {
+	svc, clk := newTest(t, roomy(Limits{UserPerMinute: 1200, UserBurst: 1, UserRateMaxWait: 60 * time.Millisecond}))
+	req := Request{Tool: "fetch", UserID: "u1"}
+	started := time.Now()
+	for i := 0; i < 2; i++ {
+		release, err := svc.Acquire(context.Background(), req)
+		require.NoError(t, err, "call %d", i)
+		release()
+	}
+	require.GreaterOrEqual(t, time.Since(started), 50*time.Millisecond, "the second call waited for its token")
+	_, err := svc.Acquire(context.Background(), req)
+	mustLimited(t, err, ScopeUserRate)
+
+	clk.Advance(100 * time.Millisecond)
+	release, err := svc.Acquire(context.Background(), req)
+	require.NoError(t, err, "the refused call spent nothing")
+	release()
+}
+
+func TestWaitingForARateTokenIsCancellable(t *testing.T) {
+	svc, clk := newTest(t, roomy(Limits{UserPerMinute: 60, UserBurst: 1, UserRateMaxWait: time.Minute}))
+	req := Request{Tool: "fetch", UserID: "u1"}
+	release, err := svc.Acquire(context.Background(), req)
+	require.NoError(t, err)
+	release()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err = svc.Acquire(ctx, req)
+	require.ErrorIs(t, err, context.Canceled)
+
+	// The token it was waiting for is free again.
+	clk.Advance(1100 * time.Millisecond)
+	release, err = svc.Acquire(context.Background(), req)
+	require.NoError(t, err)
+	release()
+}
+
 func TestTwoUsersAreIndependent(t *testing.T) {
 	svc, _ := newTest(t, roomy(Limits{UserPerMinute: 60, UserBurst: 1, UserMaxConcurrent: 1}))
 	relA, err := svc.Acquire(context.Background(), Request{Tool: "fetch", UserID: "alice"})
