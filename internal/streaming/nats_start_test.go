@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
-	"net"
 	"strings"
 	"sync"
 	"testing"
@@ -15,21 +13,29 @@ import (
 	"github.com/nats-io/nats-server/v2/server"
 	natstest "github.com/nats-io/nats-server/v2/test"
 	"github.com/nats-io/nats.go"
+	"github.com/reliant-labs/forge/pkg/serverkit"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/reliant-labs/reliant/internal/natsutil"
 )
 
 // startLog is the default logger's output while a test runs.
 type startLog struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+	mu      sync.Mutex
+	buf     bytes.Buffer
+	onWrite func(line []byte)
 }
 
 func (l *startLog) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.onWrite != nil {
+		l.onWrite(p)
+	}
 	return l.buf.Write(p)
 }
+
+// failedTry starts the message each failed try logs.
+const failedTry = "streaming-deltas not reachable yet"
 
 // failedTries is the logged lines of the tries that failed.
 func (l *startLog) failedTries() []string {
@@ -37,7 +43,7 @@ func (l *startLog) failedTries() []string {
 	defer l.mu.Unlock()
 	var got []string
 	for line := range strings.Lines(l.buf.String()) {
-		if strings.Contains(line, "streaming-deltas not reachable yet") {
+		if strings.Contains(line, failedTry) {
 			got = append(got, line)
 		}
 	}
@@ -98,13 +104,13 @@ func TestNATSHubWaitsForItsStream(t *testing.T) {
 	}
 }
 
-// TestNATSHubGivesUpWithTheReason: the wait is bounded, every failed try is
-// logged, and the error says what the last one met.
+// TestNATSHubGivesUpWithTheReason: the wait is bounded, and the error says
+// what the last try met.
 func TestNATSHubGivesUpWithTheReason(t *testing.T) {
-	log := captureStartLog(t)
 	srv := natsWithoutJetStream(t)
+	const wait = 1200 * time.Millisecond
 
-	hub, err := newNATSHub(t.Context(), natsutil.Endpoint{URL: srv.ClientURL()}, 1200*time.Millisecond)
+	hub, err := newNATSHub(t.Context(), natsutil.Endpoint{URL: srv.ClientURL()}, wait)
 
 	if err == nil {
 		_ = hub.Close()
@@ -113,30 +119,42 @@ func TestNATSHubGivesUpWithTheReason(t *testing.T) {
 	if !errors.Is(err, nats.ErrNoResponders) || !strings.Contains(err.Error(), natsStreamName) {
 		t.Errorf("err = %v, want the stream and the last try's error in it", err)
 	}
-	if n := len(log.failedTries()); n < 2 {
-		t.Errorf("%d failed tries logged, want every one", n)
+	var timeout *serverkit.ConnectTimeoutError
+	if !errors.As(err, &timeout) {
+		t.Errorf("err = %v, want a connect timeout", err)
+	} else if timeout.Elapsed < wait {
+		t.Errorf("gave up after %s, before the %s budget", timeout.Elapsed, wait)
 	}
 	testkit.Eventually(t, "the failed start's connection to close", func() bool { return srv.NumClients() == 0 })
 }
 
-// TestNATSHubStopsWaitingWithTheProcess: a signal during the start ends it.
+// TestNATSHubStopsWaitingWithTheProcess: a signal during the wait ends it, and
+// every failed try is logged. The log's second one stops it, so a slow host
+// cannot change how many there are.
 func TestNATSHubStopsWaitingWithTheProcess(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	url := fmt.Sprintf("nats://%s", ln.Addr())
-	_ = ln.Close()
 	ctx, stop := context.WithCancel(t.Context())
-	stop()
+	defer stop()
+	log := captureStartLog(t)
+	tries := 0
+	log.onWrite = func(line []byte) {
+		if bytes.Contains(line, []byte(failedTry)) {
+			if tries++; tries == 2 {
+				stop()
+			}
+		}
+	}
+	srv := natsWithoutJetStream(t)
 
-	hub, err := NewNATSHub(ctx, natsutil.Endpoint{URL: url})
+	hub, err := newNATSHub(ctx, natsutil.Endpoint{URL: srv.ClientURL()}, time.Hour)
 
 	if err == nil {
 		_ = hub.Close()
-		t.Fatal("NewNATSHub succeeded with nothing listening")
+		t.Fatal("NewNATSHub succeeded without a stream")
 	}
-	if !strings.Contains(err.Error(), "context canceled") {
+	if !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v, want the stop in it", err)
+	}
+	if got := log.failedTries(); len(got) != 2 {
+		t.Errorf("%d failed tries logged, want 2: %q", len(got), got)
 	}
 }
