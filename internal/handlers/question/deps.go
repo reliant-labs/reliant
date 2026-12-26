@@ -51,19 +51,19 @@ type MessageWriter interface {
 // also records who answered, and only a question still pending. The rest is
 // the claim an async question's answer holds while it is delivered
 // (async_answer.go): the question's answer lock, the claim's steps, and the
-// lookup of the messages a claimed answer left. *questions.Service satisfies
+// lookups of the messages a claimed answer left. *questions.Service satisfies
 // it.
 type Resolver interface {
 	ResolveQuestion(ctx context.Context, id string, responseData *string) error
 	AnswerQuestion(ctx context.Context, id string, responseData *string, answeredBy string) (bool, error)
 
-	LockAsyncAnswer(ctx context.Context, id string) (release func(), holds func(ctx context.Context, token string) (bool, error), err error)
+	LockAsyncAnswer(ctx context.Context, id string) (release func(), err error)
 	AsyncAnswerState(ctx context.Context, id string) (*store.AsyncAnswerState, error)
 	ClaimAsyncAnswer(ctx context.Context, id, claimedBy string, response *string) (string, error)
-	RenewAsyncAnswerClaim(ctx context.Context, id, token string) (bool, error)
-	ReleaseAsyncAnswerClaim(ctx context.Context, id, token string) (bool, error)
 	ResolveAsyncAnswerClaim(ctx context.Context, id, token string, responseData *string, answeredBy string) (bool, error)
-	AsyncAnswerLanded(ctx context.Context, chatID string, ids []string) (bool, error)
+	SettleAsyncAnswerClaim(ctx context.Context, id, token, chatID string, ids []string, resolveIfLanded bool, responseData *string, answeredBy string) (store.AsyncAnswerSettlement, error)
+	AsyncAnswerLandedIDs(ctx context.Context, chatID string, ids []string) ([]string, error)
+	ClearUndeliveredAsyncAnswer(ctx context.Context, chatID string, ids []string) (int, error)
 }
 
 // Signaler signals a workflow run, resetting an interrupted one so the

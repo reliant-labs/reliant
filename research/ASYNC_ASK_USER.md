@@ -87,9 +87,13 @@ through the chat service's own send paths (no parallel implementation):
    change); the same answer from the same person sent twice succeeds once
    delivered. A withdrawal (`withdraw_question`) is refused while a claim is
    held. A claim that outlives its request is settled by the next answer: the
-   claimant's same answer delivers again; anyone else's waits out a one-minute
-   lease, then resolves the question with the claimed answer if any of its
-   messages landed, else releases the claim. Details and the known limit:
+   claimant's same answer delivers the claimed answer again (finishing the
+   delivery that landed, never writing a second message); anyone else's locks
+   the question row, then resolves the question with the claimed answer if any
+   of its messages landed, else releases the claim. Every message and mailbox
+   row the delivery writes is fenced by the claim's token, checked in the
+   writing transaction with the question row locked, so a stalled delivery
+   whose claim was settled writes nothing. Details and the known limit:
    `internal/handlers/question/async_answer.go`.
 
 ## Determinism

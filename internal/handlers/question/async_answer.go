@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -58,59 +59,85 @@ import (
 // states, all on the questions row (store.ClaimAsyncAnswer):
 //
 //   - unclaimed → claimed: a conditional update on a pending, unclaimed
-//     question. A withdrawal (withdraw_question) is one on a pending,
-//     unclaimed question too, so an answer and a withdrawal have one winner.
+//     question, which mints the claim's token. A withdrawal
+//     (withdraw_question) is one on a pending, unclaimed question too, so an
+//     answer and a withdrawal have one winner.
 //   - claimed → resolved: the delivery was accepted (or the answer was empty,
 //     with nothing to deliver), and the question is resolved with the claimed
-//     answer by a conditional update matching the claim's token.
-//   - claimed → unclaimed: the delivery failed with nothing delivered. The
-//     question is answerable again at once.
+//     answer by a conditional update matching the token.
+//   - claimed → unclaimed: the delivery failed with none of its messages
+//     written. The question is answerable again at once.
+//   - claimed, kept: the delivery failed AFTER its message was written (saved,
+//     or queued in a mailbox, while the resume or run start after it failed).
+//     The question stays pending, and the same person's answer sent again
+//     finishes that delivery (deliverClaimedAnswer) and resolves.
 //
-// A delivery that failed AFTER its message landed (saved, or queued in a
-// mailbox, while the resume or the run start after it failed) keeps the
-// claim and leaves the question pending: the same answer sent again finds the
-// message by its content-named id (asyncAnswerMessageID), finishes the wake
-// or start around it without writing it again, and resolves. So a refused or
-// failed answer is never lost and never queued twice.
+// THE FENCE. The delivery's messages are written under the claim: its
+// context carries the claim (core.AnswerFence), and every message and
+// mailbox write checks, in its own transaction, with the question row locked
+// FOR SHARE, that the question is still pending under that claim's token, or
+// writes nothing (store's answer fence). Anyone settling the claim locks the
+// row FOR UPDATE first and only then looks the claimed answer's messages up
+// (store.SettleAsyncAnswerClaim). So a write and a takeover cannot both win:
+// the write commits first and the takeover finds it, or the takeover commits
+// first and the write is refused. A delivery stalled for any length of time —
+// its request still alive after losing its lock — can never land beside the
+// answer that took over its claim.
 //
 // The claim is taken and delivered under the question's answer lock
 // (Resolver.LockAsyncAnswer), so while the claimant's request lives every
 // other answer waits for it (holding no connection) and then finds the
-// question resolved, or unclaimed again. A claim found under the lock
-// outlived its request — a crash, or a lost database connection — and is
+// question resolved, or unclaimed again. The lock only orders answers; the
+// fence is what keeps a second one out. A claim found under the lock is
 // settled by the answer that finds it (takeAsyncAnswerClaim):
 //
 //   - the same person's same answer is the claimant's own retry: it delivers
-//     again, idempotently by the message ids, and resolves.
-//   - anyone else's waits out the claim's lease (asyncAnswerClaimLease), in
-//     case the claimant is alive but lost its lock's connection, then looks
-//     the claimed answer's messages up: if one landed, the question is
-//     resolved with the claimed answer and this answer is refused; if none
-//     did, the claim is released and this answer claims the question.
+//     the CLAIMED answer again — the claim's response, never this request's
+//     spelling of it — and resolves.
+//   - anyone else's settles it: when one of the claimed answer's messages
+//     was written, the question is resolved with the claimed answer and this
+//     answer is refused; when none was, the claim is released and this
+//     answer claims the question.
 //
-// A claimant that lost its lock's connection must not deliver once someone
-// else may have settled its claim, so the lock and the claim are checked
-// together, on the lock's own connection, right before each send.
+// ONE DELIVERY IDENTITY PER CLAIM. An answer's message is named by its
+// content (asyncAnswerMessageID) and stored under the id the chat service
+// stores its sender's send under (storedAnswerID), on every route: sent to
+// the asking thread, queued behind its blocking question, or forwarded to
+// the main thread. A retry looks up first whether and where the answer was
+// written, and finishes THAT delivery, on that route, without writing again.
 //
-// Known limit: an answer that settles a claimant's landed message whose wake
-// or start failed resolves the question without finishing that wake, since
-// only the claimant may send as the claimant. The agent reads the answer at
-// its next turn. See research/ASYNC_ASK_USER.md.
+// Known limit: an answer that settles someone else's written answer whose
+// wake or run start failed resolves the question without finishing that
+// wake: only the claimant's own send may act as the claimant. The agent
+// reads the answer at its next turn. See research/ASYNC_ASK_USER.md.
 
 // asyncAnswerNamespace names the client message ids of async answers.
 var asyncAnswerNamespace = uuid.MustParse("6a1f3e0c-8d4b-4c57-9a52-3f1d2b7e9c41")
-
-// asyncAnswerClaimLease is how long a claim another answer finds is taken to
-// be its claimant's live delivery, whose lock's connection was lost. A
-// delivery is a send or two; a claim older than this outlived its request.
-// A var so tests can shorten it.
-var asyncAnswerClaimLease = time.Minute
 
 // asyncAnswerMessageID is the client message id an answer is sent under: one
 // per (question, thread, text), so a retry of the same answer to the same
 // thread names the message the first attempt queued.
 func asyncAnswerMessageID(questionID, threadID, body string) string {
 	return uuid.NewSHA1(asyncAnswerNamespace, []byte(questionID+"\x00"+threadID+"\x00"+body)).String()
+}
+
+// storedAnswerID is the id sender's message under clientID is stored under
+// in chat: the chat service stores a member's send under an id derived from
+// theirs (core.MemberMessageID) and the owner's as sent, and an answer queued
+// behind a blocking question is stored the same way, so each answer has one
+// identity whichever route writes it.
+func storedAnswerID(chat *db.Chat, sender, clientID string) string {
+	if authz.IsChatOwner(sender, chat) {
+		return clientID
+	}
+	return core.MemberMessageID(sender, clientID)
+}
+
+// asyncAnswerClaim is the claim an answer is delivered under: its token,
+// and the claimed answer — what is delivered and what the question records.
+type asyncAnswerClaim struct {
+	token    string
+	response *string
 }
 
 // resolveAsyncQuestion claims the async question for userID's answer,
@@ -122,10 +149,9 @@ func (s *Service) resolveAsyncQuestion(
 	question *db.Question,
 	userID, responseData string,
 ) (*connect.Response[reliantv1.ResolveQuestionResponse], error) {
-	stored := optionalResponse(responseData)
 	answeredBy := s.answeredBy(chat, userID)
 
-	release, holds, err := s.deps.Resolver.LockAsyncAnswer(ctx, question.ID)
+	release, err := s.deps.Resolver.LockAsyncAnswer(ctx, question.ID)
 	if errors.Is(err, questions.ErrAsyncAnswerBusy) {
 		return nil, svcerr.Unavailable("another answer to this question is being delivered; try again")
 	}
@@ -134,33 +160,38 @@ func (s *Service) resolveAsyncQuestion(
 	}
 	defer release()
 
-	token, done, err := s.takeAsyncAnswerClaim(ctx, chat, question, userID, answeredBy, stored)
+	claim, done, err := s.takeAsyncAnswerClaim(ctx, chat, question, userID, answeredBy, optionalResponse(responseData))
 	if err != nil || done != nil {
 		return done, err
 	}
 
 	// An answer with nothing in it (a bare "Continue") tells the agent
 	// nothing, and a message would wake — or restart — a run for nothing.
-	answer := formatAsyncAnswer(question.Metadata, responseData)
+	answer := formatAsyncAnswer(question.Metadata, deref(claim.response))
 	if answer != "" {
-		ready := func(ctx context.Context) error { return s.requireAsyncAnswerClaim(ctx, holds, question.ID, token) }
-		if err := s.deliverAsyncAnswer(ctx, chat, question, answer, ready); err != nil {
-			s.settleFailedAsyncDelivery(ctx, chat, question, userID, token, answer)
+		fenced := core.WithAnswerFence(ctx, core.AnswerFence{QuestionID: question.ID, Token: claim.token})
+		if err := s.deliverClaimedAnswer(fenced, chat, question, userID, answer); err != nil {
+			if !s.settleFailedAsyncDelivery(ctx, chat, question, userID, claim.token, answer) {
+				// Another answer settled this claim while this request was
+				// stalled (its write, if it came after, was refused by the
+				// fence): the question says whose answer it took.
+				return s.asyncAnswerOutcome(ctx, question.ID, answeredBy, claim.response)
+			}
 			return nil, err
 		}
 	}
 
-	resolved, err := s.deps.Resolver.ResolveAsyncAnswerClaim(ctx, question.ID, token, stored, answeredBy)
+	resolved, err := s.deps.Resolver.ResolveAsyncAnswerClaim(ctx, question.ID, claim.token, claim.response, answeredBy)
 	if err != nil {
 		// Delivered and still claimed: the same answer sent again finds
 		// the message delivered and resolves the question then.
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve question"))
 	}
 	if !resolved {
-		// The claim was settled under this request after its lock's
-		// connection was lost: by its claimant's own retry, which
-		// resolved it with this very answer, or by someone else.
-		return s.asyncAnswerOutcome(ctx, question.ID, answeredBy, stored)
+		// The claim was settled meanwhile by another answer, which found
+		// this one's message and resolved the question with it — or, when
+		// this answer was empty, released it.
+		return s.asyncAnswerOutcome(ctx, question.ID, answeredBy, claim.response)
 	}
 
 	// Answered, it leaves the user's inbox; no chat activity change says so.
@@ -169,27 +200,28 @@ func (s *Service) resolveAsyncQuestion(
 }
 
 // takeAsyncAnswerClaim claims question for userID's answer stored and
-// returns the claim's token, settling a claim that outlived its request
-// first. It is called under the question's answer lock. A non-nil response
-// or an error means this answer is done without a claim: the question was
-// already resolved with exactly this answer (a success), or it is resolved,
-// withdrawn or claimed otherwise.
+// returns the claim, settling one another answer left first. It is called
+// under the question's answer lock. A non-nil response or an error means
+// this answer is done without a claim: the question was already resolved
+// with exactly this answer (a success), or it is resolved, withdrawn or
+// claimed otherwise.
 func (s *Service) takeAsyncAnswerClaim(
 	ctx context.Context,
 	chat *db.Chat,
 	question *db.Question,
 	userID, answeredBy string,
 	stored *string,
-) (string, *connect.Response[reliantv1.ResolveQuestionResponse], error) {
+) (asyncAnswerClaim, *connect.Response[reliantv1.ResolveQuestionResponse], error) {
 	state, err := s.deps.Resolver.AsyncAnswerState(ctx, question.ID)
 	if err != nil {
-		return "", nil, svcerr.WrapOr(err, svcerr.Internal("failed to read question"))
+		return asyncAnswerClaim{}, nil, svcerr.WrapOr(err, svcerr.Internal("failed to read question"))
 	}
 	if state == nil {
-		return "", nil, svcerr.NotFound("question")
+		return asyncAnswerClaim{}, nil, svcerr.NotFound("question")
 	}
 	if int(state.Status) != db.QuestionStatusPending {
-		return s.finishedAsyncAnswer(int(state.Status), state.ResponseData, state.AnsweredBy, state.WithdrawnReason, answeredBy, stored)
+		_, resp, err := s.finishedAsyncAnswer(int(state.Status), state.ResponseData, state.AnsweredBy, state.WithdrawnReason, answeredBy, stored)
+		return asyncAnswerClaim{}, resp, err
 	}
 
 	if state.ClaimToken != nil {
@@ -197,47 +229,40 @@ func (s *Service) takeAsyncAnswerClaim(
 		claimant := deref(state.ClaimedBy)
 		if claimant == userID && sameResponse(state.ClaimResponse, stored) {
 			// This person's own answer, whose request ended before it
-			// resolved: deliver it again (the message ids make that
-			// idempotent) and resolve.
-			renewed, err := s.deps.Resolver.RenewAsyncAnswerClaim(ctx, question.ID, token)
-			if err != nil {
-				return "", nil, svcerr.WrapOr(err, svcerr.Internal("failed to answer question"))
-			}
-			if !renewed {
-				return "", nil, svcerr.Unavailable("another answer to this question is being delivered; try again")
-			}
+			// resolved: deliver the claimed answer again — as it was
+			// claimed, so under the ids it was written under — and resolve.
 			logging.InfoContext(ctx, "Delivering an async answer again under the claim its earlier attempt left",
 				"questionID", question.ID, "chatID", chat.ID)
-			return token, nil, nil
+			return asyncAnswerClaim{token: token, response: state.ClaimResponse}, nil, nil
 		}
-		if state.ClaimAgeSeconds == nil || *state.ClaimAgeSeconds < asyncAnswerClaimLease.Seconds() {
-			// Its claimant may still be delivering with its lock's
-			// connection lost; nothing of this answer may run beside it.
-			return "", nil, svcerr.Unavailable("another answer to this question is being delivered; try again in a minute")
+
+		// Someone else's claim, whose request ended (or stalled after losing
+		// its lock: the fence keeps a stalled write out).
+		answer := formatAsyncAnswer(question.Metadata, deref(state.ClaimResponse))
+		var ids []string
+		if answer != "" {
+			ids = asyncAnswerMessageIDs(chat, question, claimant, answer)
 		}
-		landed, err := s.asyncAnswerLanded(ctx, chat, question, claimant, deref(state.ClaimResponse))
+		settled, err := s.deps.Resolver.SettleAsyncAnswerClaim(ctx, question.ID, token, chat.ID, ids, true,
+			state.ClaimResponse, s.answeredBy(chat, claimant))
 		if err != nil {
-			return "", nil, svcerr.WrapOr(err, svcerr.Internal("failed to answer question"))
+			return asyncAnswerClaim{}, nil, svcerr.WrapOr(err, svcerr.Internal("failed to answer question"))
 		}
-		if landed {
+		switch {
+		case !settled.Held:
+			// Settled or resolved since the read, by a request that lost
+			// its lock; read again.
+			return asyncAnswerClaim{}, nil, svcerr.Unavailable("another answer to this question is being delivered; try again")
+		case settled.Landed:
 			// The claimed answer reached the agent: it is the answer, and
 			// the question records it. Its wake or run start may not have
 			// finished (the known limit above).
-			resolved, err := s.deps.Resolver.ResolveAsyncAnswerClaim(ctx, question.ID, token, state.ClaimResponse, s.answeredBy(chat, claimant))
-			if err != nil {
-				return "", nil, svcerr.WrapOr(err, svcerr.Internal("failed to answer question"))
-			}
-			if resolved {
+			if settled.Resolved {
 				logging.WarnContext(ctx, "Resolved an async question with the claimed answer an ended request delivered; its wake or run start may be unfinished until the agent's next turn",
 					"questionID", question.ID, "chatID", chat.ID)
 				s.announceAsyncAnswer(ctx, chat)
 			}
-			return "", nil, svcerr.FailedPrecondition("question already resolved")
-		}
-		// Nothing of the claimed answer was delivered: the question is
-		// answerable, and this answer claims it.
-		if _, err := s.deps.Resolver.ReleaseAsyncAnswerClaim(ctx, question.ID, token); err != nil {
-			return "", nil, svcerr.WrapOr(err, svcerr.Internal("failed to answer question"))
+			return asyncAnswerClaim{}, nil, svcerr.FailedPrecondition("question already resolved")
 		}
 		logging.InfoContext(ctx, "Released the claim of an async answer whose request ended before delivering it",
 			"questionID", question.ID, "chatID", chat.ID)
@@ -245,59 +270,44 @@ func (s *Service) takeAsyncAnswerClaim(
 
 	token, err := s.deps.Resolver.ClaimAsyncAnswer(ctx, question.ID, userID, stored)
 	if err != nil {
-		return "", nil, svcerr.WrapOr(err, svcerr.Internal("failed to answer question"))
+		return asyncAnswerClaim{}, nil, svcerr.WrapOr(err, svcerr.Internal("failed to answer question"))
 	}
 	if token == "" {
 		// Resolved or withdrawn since the read, by a write that takes no
 		// answer lock (an agent's withdraw_question).
 		resp, err := s.asyncAnswerOutcome(ctx, question.ID, answeredBy, stored)
-		return "", resp, err
+		return asyncAnswerClaim{}, resp, err
 	}
-	return token, nil, nil
-}
-
-// requireAsyncAnswerClaim refuses a send when this request no longer holds
-// the question's answer lock, or token is no longer its claim: then another
-// answer may have settled the claim, and a delivery now could be a second
-// one.
-func (s *Service) requireAsyncAnswerClaim(ctx context.Context, holds func(context.Context, string) (bool, error), questionID, token string) error {
-	held, err := holds(ctx, token)
-	if err != nil || !held {
-		logging.WarnContext(ctx, "An async answer lost its hold on the question before delivering it",
-			"questionID", questionID, "error", err)
-		return svcerr.Unavailable("this answer lost its hold on the question before it was delivered; try again")
-	}
-	return nil
+	return asyncAnswerClaim{token: token, response: stored}, nil, nil
 }
 
 // settleFailedAsyncDelivery settles the claim of an answer whose delivery
-// failed: released when none of its messages landed, so the question is
-// answerable again at once; kept when one did (its wake or run start failed
-// after it was saved or queued) or when that cannot be told, so the same
-// answer sent again finishes it, and no one else's is delivered beside it.
-func (s *Service) settleFailedAsyncDelivery(ctx context.Context, chat *db.Chat, question *db.Question, userID, token, answer string) {
+// failed: released when none of its messages was written, so the question
+// is answerable again at once; kept when one was (its wake or run start
+// failed after it was saved or queued), so the same answer sent again
+// finishes it and no one else's is delivered beside it. It reports whether
+// token was still the claim; one another answer already settled is left
+// alone.
+func (s *Service) settleFailedAsyncDelivery(ctx context.Context, chat *db.Chat, question *db.Question, userID, token, answer string) (held bool) {
 	// The request may be ending; the claim still has to be settled.
 	ctx = context.WithoutCancel(ctx)
-	landed, err := s.deps.Resolver.AsyncAnswerLanded(ctx, chat.ID, asyncAnswerMessageIDs(chat, question, userID, answer))
-	if err != nil {
-		logging.WarnContext(ctx, "Could not tell whether a failed async answer landed; keeping its claim",
+	settled, err := s.deps.Resolver.SettleAsyncAnswerClaim(ctx, question.ID, token, chat.ID,
+		asyncAnswerMessageIDs(chat, question, userID, answer), false, nil, "")
+	switch {
+	case err != nil:
+		logging.WarnContext(ctx, "Could not settle the claim of an async answer whose delivery failed; the same answer sent again settles it",
 			"questionID", question.ID, "chatID", chat.ID, "error", err)
-		return
-	}
-	if landed {
-		logging.InfoContext(ctx, "An async answer landed but its delivery failed after; keeping its claim for the same answer sent again",
+		return true
+	case settled.Landed:
+		logging.InfoContext(ctx, "An async answer was written but its delivery failed after; keeping its claim for the same answer sent again",
 			"questionID", question.ID, "chatID", chat.ID)
-		return
 	}
-	if _, err := s.deps.Resolver.ReleaseAsyncAnswerClaim(ctx, question.ID, token); err != nil {
-		logging.WarnContext(ctx, "Failed to release the claim of an async answer that was not delivered",
-			"questionID", question.ID, "chatID", chat.ID, "error", err)
-	}
+	return settled.Held
 }
 
 // asyncAnswerOutcome is the answer for a request whose claim was settled or
 // never taken: success when the question is resolved with exactly this
-// answer (by this person's own retry), else why it was not answered.
+// answer, else why it was not answered.
 func (s *Service) asyncAnswerOutcome(ctx context.Context, questionID, answeredBy string, stored *string) (*connect.Response[reliantv1.ResolveQuestionResponse], error) {
 	state, err := s.deps.Resolver.AsyncAnswerState(ctx, questionID)
 	if err != nil {
@@ -369,33 +379,49 @@ func (s *Service) announceAsyncAnswer(ctx context.Context, chat *db.Chat) {
 	}
 }
 
-// asyncAnswerLanded reports whether claimant's answer response to question
-// reached chat: a message under one of its ids saved, or in a mailbox.
-func (s *Service) asyncAnswerLanded(ctx context.Context, chat *db.Chat, question *db.Question, claimant, response string) (bool, error) {
-	answer := formatAsyncAnswer(question.Metadata, response)
-	if answer == "" {
-		return false, nil
+// answerRoute is one way an answer reaches the agent: the thread its message
+// goes to, the message, the client id it is sent under, and the ids it can
+// be stored under.
+type answerRoute struct {
+	thread, body, clientID string
+	stored                 []string
+}
+
+// newAnswerRoute is the route of body to thread, sent by sender. It can be
+// stored under its stored id (storedAnswerID), and is looked up under the
+// client id as sent too, whatever sender is: an extra id costs nothing, and
+// a missed one would be a second message.
+func newAnswerRoute(chat *db.Chat, questionID, sender, thread, body string) answerRoute {
+	clientID := asyncAnswerMessageID(questionID, thread, body)
+	stored := []string{clientID}
+	if id := storedAnswerID(chat, sender, clientID); id != clientID {
+		stored = append(stored, id)
 	}
-	return s.deps.Resolver.AsyncAnswerLanded(ctx, chat.ID, asyncAnswerMessageIDs(chat, question, claimant, answer))
+	return answerRoute{thread: thread, body: body, clientID: clientID, stored: stored}
+}
+
+// asyncAnswerRoutes is how sender's answer to question reaches chat's agent:
+// to the asking thread (sent, or queued behind a blocking question), and,
+// when that is a sub-agent, forwarded to the main thread (nil otherwise).
+func asyncAnswerRoutes(chat *db.Chat, question *db.Question, sender, answer string) (asker answerRoute, forward *answerRoute) {
+	task := isTaskQuestion(question.Metadata)
+	mainThread := chat.MainThreadID()
+	thread := askingThread(chat, question)
+	asker = newAnswerRoute(chat, question.ID, sender, thread, asyncAnswerBody(question.ID, answer, task))
+	if thread != mainThread {
+		f := newAnswerRoute(chat, question.ID, sender, mainThread, asyncAnswerForwardedBody(question.ID, thread, answer, task))
+		forward = &f
+	}
+	return asker, forward
 }
 
 // asyncAnswerMessageIDs is every id sender's answer to question can be
-// stored under in chat: the content-named id of each message
-// deliverAsyncAnswer may send — to the asking thread (sent, or queued behind
-// a blocking question), and when that is a sub-agent, forwarded to the main
-// thread — and each one's member-derived form, the id the chat service
-// stores a chat member's send under (core.MemberMessageID).
+// stored under in chat, on every route (asyncAnswerRoutes).
 func asyncAnswerMessageIDs(chat *db.Chat, question *db.Question, sender, answer string) []string {
-	task := isTaskQuestion(question.Metadata)
-	mainThread := chat.MainThreadID()
-	asker := askingThread(chat, question)
-	sent := []string{asyncAnswerMessageID(question.ID, asker, asyncAnswerBody(question.ID, answer, task))}
-	if asker != mainThread {
-		sent = append(sent, asyncAnswerMessageID(question.ID, mainThread, asyncAnswerForwardedBody(question.ID, asker, answer, task)))
-	}
-	ids := append([]string(nil), sent...)
-	for _, id := range sent {
-		ids = append(ids, core.MemberMessageID(sender, id))
+	asker, forward := asyncAnswerRoutes(chat, question, sender, answer)
+	ids := append([]string(nil), asker.stored...)
+	if forward != nil {
+		ids = append(ids, forward.stored...)
 	}
 	return ids
 }
@@ -409,61 +435,104 @@ func askingThread(chat *db.Chat, question *db.Question) string {
 	return question.ThreadID
 }
 
-// deliverAsyncAnswer sends answer to the thread that asked, or — when that
-// thread is a sub-agent that can no longer take a message — to the chat's
-// main thread. A nil error means a send path accepted it. ready is called
-// right before each send, and refuses it when the answer's claim is lost.
-func (s *Service) deliverAsyncAnswer(ctx context.Context, chat *db.Chat, question *db.Question, answer string, ready func(context.Context) error) error {
-	ctx = threadwake.WithoutQuestionYield(ctx)
-	// The agent gets the answer as a message; the user sees it on the
-	// question's card, never as a user bubble of words they did not type.
-	ctx = db.WithLLMOnlyDelivery(ctx)
-	task := isTaskQuestion(question.Metadata)
-	mainThread := chat.MainThreadID()
-	asker := askingThread(chat, question)
+// deliverClaimedAnswer delivers sender's claimed answer, under the claim's
+// fence ctx carries. A retry finds where an earlier attempt wrote it and
+// finishes THAT delivery (finishLandedAnswer); otherwise the answer is
+// delivered afresh (deliverAsyncAnswer), its never-read rows cleared first
+// so their ids can be taken again.
+func (s *Service) deliverClaimedAnswer(ctx context.Context, chat *db.Chat, question *db.Question, sender, answer string) error {
+	asker, forward := asyncAnswerRoutes(chat, question, sender, answer)
+	ids := asyncAnswerMessageIDs(chat, question, sender, answer)
+	landed, err := s.deps.Resolver.AsyncAnswerLandedIDs(ctx, chat.ID, ids)
+	if err != nil {
+		return svcerr.WrapOr(err, svcerr.Internal("failed to look up the answer's messages"))
+	}
+	if len(landed) > 0 {
+		return s.finishLandedAnswer(ctx, chat, question, asker, forward, landed)
+	}
+	if _, err := s.deps.Resolver.ClearUndeliveredAsyncAnswer(ctx, chat.ID, ids); err != nil {
+		return svcerr.WrapOr(err, svcerr.Internal("failed to deliver the answer"))
+	}
+	return s.deliverAsyncAnswer(ctx, chat, question, sender, asker, forward)
+}
 
-	parked, err := s.parkedOnBlockingQuestion(ctx, chat.ID, asker)
+// finishLandedAnswer finishes the delivery of an answer an earlier attempt
+// wrote (landed are its ids found), on the route it was written to, and never
+// writes it again: the send repeated under the same client id finds the
+// message and only finishes the wake or the run start around it. An answer
+// in the mailbox of a thread parked on a blocking question needs nothing
+// more: the thread reads it after that question. A sub-agent that has
+// finished since keeps the message it was sent; it is not forwarded.
+func (s *Service) finishLandedAnswer(ctx context.Context, chat *db.Chat, question *db.Question, asker answerRoute, forward *answerRoute, landed []string) error {
+	ctx = threadwake.WithoutQuestionYield(ctx)
+	ctx = db.WithLLMOnlyDelivery(ctx)
+	if forward != nil && containsAny(landed, forward.stored) {
+		return s.sendToMainThread(ctx, chat, *forward)
+	}
+	parked, err := s.parkedOnBlockingQuestion(ctx, chat.ID, asker.thread)
 	if err != nil {
 		return err
 	}
 	if parked {
-		if err := ready(ctx); err != nil {
-			return err
-		}
-		return s.queueBehindBlockingQuestion(ctx, chat, question.ID, asker, asyncAnswerBody(question.ID, answer, task))
+		logging.InfoContext(ctx, "An async answer already waits in the mailbox of its thread, parked on a blocking question",
+			"questionID", question.ID, "chatID", chat.ID, "threadID", asker.thread)
+		return nil
 	}
-
-	if asker != mainThread {
-		body := asyncAnswerBody(question.ID, answer, task)
-		id := asyncAnswerMessageID(question.ID, asker, body)
-		if err := ready(ctx); err != nil {
-			return err
-		}
-		resp, err := s.deps.Messages.SendAgentMessage(ctx, connect.NewRequest(&reliantv1.SendAgentMessageRequest{
-			ChatId:          chat.ID,
-			ThreadId:        asker,
-			Message:         body,
-			ClientMessageId: &id,
-		}))
-		if err != nil {
-			return err
-		}
-		if resp.Msg.GetSuccess() {
-			return nil
-		}
-		logging.InfoContext(ctx, "The agent that asked an async question cannot take its answer; delivering it to the main thread",
-			"questionID", question.ID, "chatID", chat.ID, "threadID", asker, "refusal", resp.Msg.GetMessage())
-		body = asyncAnswerForwardedBody(question.ID, asker, answer, task)
-		if err := ready(ctx); err != nil {
-			return err
-		}
-		return s.sendToMainThread(ctx, chat, question.ID, body)
+	if asker.thread == chat.MainThreadID() {
+		return s.sendToMainThread(ctx, chat, asker)
 	}
-
-	if err := ready(ctx); err != nil {
+	resp, err := s.sendToAgent(ctx, chat, asker)
+	if err != nil {
 		return err
 	}
-	return s.sendToMainThread(ctx, chat, question.ID, asyncAnswerBody(question.ID, answer, task))
+	if !resp.Msg.GetSuccess() {
+		logging.InfoContext(ctx, "The agent an async answer was written to cannot take more; it keeps the answer it was sent",
+			"questionID", question.ID, "chatID", chat.ID, "threadID", asker.thread, "refusal", resp.Msg.GetMessage())
+	}
+	return nil
+}
+
+// containsAny reports whether any of want is in have.
+func containsAny(have, want []string) bool {
+	for _, w := range want {
+		if slices.Contains(have, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// deliverAsyncAnswer sends sender's answer to the thread that asked (the
+// asker route), or — when that thread is a sub-agent that can no longer take
+// a message — to the chat's main thread (the forward route). A nil error
+// means a send path accepted it.
+func (s *Service) deliverAsyncAnswer(ctx context.Context, chat *db.Chat, question *db.Question, sender string, asker answerRoute, forward *answerRoute) error {
+	ctx = threadwake.WithoutQuestionYield(ctx)
+	// The agent gets the answer as a message; the user sees it on the
+	// question's card, never as a user bubble of words they did not type.
+	ctx = db.WithLLMOnlyDelivery(ctx)
+
+	parked, err := s.parkedOnBlockingQuestion(ctx, chat.ID, asker.thread)
+	if err != nil {
+		return err
+	}
+	if parked {
+		return s.queueBehindBlockingQuestion(ctx, chat, question.ID, sender, asker)
+	}
+	if forward == nil {
+		return s.sendToMainThread(ctx, chat, asker)
+	}
+
+	resp, err := s.sendToAgent(ctx, chat, asker)
+	if err != nil {
+		return err
+	}
+	if resp.Msg.GetSuccess() {
+		return nil
+	}
+	logging.InfoContext(ctx, "The agent that asked an async question cannot take its answer; delivering it to the main thread",
+		"questionID", question.ID, "chatID", chat.ID, "threadID", asker.thread, "refusal", resp.Msg.GetMessage())
+	return s.sendToMainThread(ctx, chat, *forward)
 }
 
 // parkedOnBlockingQuestion reports whether thread has a pending blocking
@@ -482,21 +551,23 @@ func (s *Service) parkedOnBlockingQuestion(ctx context.Context, chatID, thread s
 // does nothing else: the thread is parked on a blocking question, and its
 // next call_llm — after that question is answered — reads it. No doorbell
 // rings, no run is resumed or started: any of those would act on the
-// question the thread is waiting on. Queued once under its content-named id.
-func (s *Service) queueBehindBlockingQuestion(ctx context.Context, chat *db.Chat, questionID, thread, body string) error {
+// question the thread is waiting on. Queued once, under the id the chat
+// service would store sender's send of it under (storedAnswerID), so a later
+// send of the same answer finds it.
+func (s *Service) queueBehindBlockingQuestion(ctx context.Context, chat *db.Chat, questionID, sender string, route answerRoute) error {
 	from := chat.MainThreadID()
 	if from == "" {
-		from = thread
+		from = route.thread
 	}
 	// The person who answered rides the row (chat-collaboration.md §6.1).
 	authorUserID, authorName := db.AuthorColumns(ctx)
 	if _, err := s.deps.Mailbox.EnqueueAgentMessageOnce(ctx, &db.AgentMessage{
-		ID:           asyncAnswerMessageID(questionID, thread, body),
+		ID:           storedAnswerID(chat, sender, route.clientID),
 		FromThreadID: from,
 		ChatID:       chat.ID,
-		ToThreadID:   thread,
+		ToThreadID:   route.thread,
 		Kind:         core.AgentMessageKindHumanMessage,
-		Body:         body,
+		Body:         route.body,
 		Status:       core.AgentMessageStatusQueued,
 		CreatedAt:    time.Now(),
 		DisplayStyle: db.QueuedDisplayStyle(ctx),
@@ -506,19 +577,31 @@ func (s *Service) queueBehindBlockingQuestion(ctx context.Context, chat *db.Chat
 		return svcerr.WrapOr(err, svcerr.Internal("failed to queue the answer"))
 	}
 	logging.InfoContext(ctx, "Queued an async answer behind the blocking question its thread is parked on",
-		"questionID", questionID, "chatID", chat.ID, "threadID", thread)
+		"questionID", questionID, "chatID", chat.ID, "threadID", route.thread)
 	return nil
 }
 
-// sendToMainThread sends body to the chat's main thread as the user's
-// message, the composer's way.
-func (s *Service) sendToMainThread(ctx context.Context, chat *db.Chat, questionID, body string) error {
-	id := asyncAnswerMessageID(questionID, chat.MainThreadID(), body)
+// sendToAgent sends route's message to its thread, a sub-agent, as the
+// user's message.
+func (s *Service) sendToAgent(ctx context.Context, chat *db.Chat, route answerRoute) (*connect.Response[reliantv1.SendAgentMessageResponse], error) {
+	id := route.clientID
+	return s.deps.Messages.SendAgentMessage(ctx, connect.NewRequest(&reliantv1.SendAgentMessageRequest{
+		ChatId:          chat.ID,
+		ThreadId:        route.thread,
+		Message:         route.body,
+		ClientMessageId: &id,
+	}))
+}
+
+// sendToMainThread sends route's message to the chat's main thread as the
+// user's message, the composer's way.
+func (s *Service) sendToMainThread(ctx context.Context, chat *db.Chat, route answerRoute) error {
+	id := route.clientID
 	_, err := s.deps.Messages.SendMessage(ctx, connect.NewRequest(&reliantv1.SendMessageRequest{
 		ChatId: chat.ID,
 		Messages: []*reliantv1.InputMessage{{
 			Role:    reliantv1.MessageRole_MESSAGE_ROLE_USER,
-			Content: body,
+			Content: route.body,
 		}},
 		ClientMessageId: &id,
 	}))

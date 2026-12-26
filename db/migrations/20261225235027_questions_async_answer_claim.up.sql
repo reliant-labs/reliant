@@ -18,7 +18,9 @@
 -- response_data is, and NULL again once the question is resolved or the claim
 -- released, so it never outlives the claim. answer_claim_token names one
 -- claim, so a request whose claim was settled by someone else never acts on
--- the claim that replaced it.
+-- the claim that replaced it: every message and mailbox row written for the
+-- answer is written only while the question is still pending under that
+-- token, checked in the writing transaction with the row locked FOR SHARE.
 ALTER TABLE questions
     ADD COLUMN answer_claimed_by text,
     ADD COLUMN answer_claim_response text,
@@ -30,6 +32,6 @@ COMMENT ON COLUMN questions.answer_claimed_by IS
 COMMENT ON COLUMN questions.answer_claim_response IS
     'The claimed answer (response_data''s shape), kept only while the claim is held; NULL otherwise.';
 COMMENT ON COLUMN questions.answer_claimed_at IS
-    'When the claim was taken or last renewed; a claim younger than the lease is never settled by another answer.';
+    'When the claim was taken; informational only, nothing decides by its age: a claim is settled under the question''s row lock, and the messages written under it are fenced by answer_claim_token.';
 COMMENT ON COLUMN questions.answer_claim_token IS
     'forge:readable — a random name for one answer claim, so only the request that holds it resolves or releases it; it grants nothing and opens nothing outside this row, NULL when unclaimed.';
