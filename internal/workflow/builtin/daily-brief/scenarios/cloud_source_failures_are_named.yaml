@@ -69,4 +69,4 @@ expect:
       count: 1
       content_contains:
         - "1. 🐞 Cannot read properties of undefined (reading 'items') · staging · web · regressed · 4 event(s), 2 sessions · src/cart.tsx:12 · reply `investigate 1`"
-        - "Sources: Runs off · GitHub off · Gmail off · Calendar off · Errors ok · Alerts unavailable · Latency not connected · Releases ok · Coverage ok · Users ok"
+        - "Could not read: Alerts, my memory of earlier briefs. Not connected: Latency."

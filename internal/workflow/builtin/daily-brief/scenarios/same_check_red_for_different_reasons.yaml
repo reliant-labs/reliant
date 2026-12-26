@@ -1,0 +1,58 @@
+name: same_check_red_for_different_reasons
+description: >-
+  Thirty pull requests are open and the check called review is red on two of them, once because it waits for a
+  person and once because it found something. The facts say what each check printed, and a check that ran again
+  counts by its newest run. The chief calls it one breakage; a count nobody looked into cannot carry the brief,
+  so that claim and its headline are left out.
+inputs:
+  sections: [prs]
+  investigate: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:said", "brief-date:2026-12-15"], body: "main: The import is slow", created_at: "2026-12-15T08:00:00Z"}]}}
+  - node: prs_mine
+    output:
+      uses: github/issue.search@1
+      is_error: false
+      data:
+        total_count: 30
+        items:
+          - {number: 7, title: "Add coupon stacking", state: open, labels: ["size:big"], html_url: "https://github.com/acme/app/pull/7", repository_url: "https://api.github.com/repos/acme/app", is_pull_request: true, updated_at: "2026-12-15T18:00:00Z"}
+          - {number: 8, title: "Faster search", state: open, html_url: "https://github.com/acme/app/pull/8", repository_url: "https://api.github.com/repos/acme/app", is_pull_request: true, updated_at: "2026-12-15T17:00:00Z"}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: pr_checks.pr
+    output: {uses: github/pr.get@1, is_error: false, data: {number: 7, mergeable_state: unstable, head: {sha: "3f2a1c0d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a49"}}}
+  - node: pr_checks.pr
+    output: {uses: github/pr.get@1, is_error: false, data: {number: 8, mergeable_state: unstable, head: {sha: "4f2a1c0d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a49"}}}
+  - node: pr_checks.checks
+    output: {uses: github/check_run.list@1, is_error: false, data: {items: [{id: 11, name: review, app_slug: ci, status: completed, conclusion: failure, title: "Waiting for a person to approve"}, {id: 10, name: build, app_slug: ci, status: completed, conclusion: failure}, {id: 12, name: build, app_slug: ci, status: completed, conclusion: success}]}}
+  - node: pr_checks.checks
+    output: {uses: github/check_run.list@1, is_error: false, data: {items: [{id: 21, name: review, app_slug: ci, status: completed, conclusion: failure, title: "Two findings to fix"}]}}
+  - node: prs_merged
+    output: {uses: github/issue.search@1, is_error: false, data: {total_count: 4, items: [{number: 3, title: "Coupons at checkout", repository_url: "https://api.github.com/repos/acme/app"}]}}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Review is broken on every pull request"
+        main: {text: "One broken review blocks everything.", recommendation: "Fix the reviewer.", against: "It may pass alone.", sources: ["pr:open"], status: checked}
+        top: ["pr:open"]
+        sections: [{id: prs, items: [{item_key: "pr:open", title: "30 pull requests are open"}]}]
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    check: {headline: "", main: {text: ""}, top: []}
+  messages:
+    save_facts:
+      content_contains: ["review on 2", "size:big on 1"]
+      content_not_contains: ["build on"]
+    save_brief:
+      content_contains: ["Nothing needs you today", "30 pull requests are open"]
+      content_not_contains: ["Review is broken", "One broken review"]

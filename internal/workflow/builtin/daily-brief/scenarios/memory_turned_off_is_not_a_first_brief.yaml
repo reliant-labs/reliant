@@ -1,0 +1,26 @@
+name: memory_turned_off_is_not_a_first_brief
+description: >-
+  Reliant's memory is off for this person. The brief does not take every day for the first one, and does not say
+  that something could not be read.
+inputs:
+  sections: [work]
+  investigate: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {skip: memory_off}}
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: [{run_id: imp, title: "Nightly import", state: failed, ended_at: "2026-12-15T22:10:00Z", last_active_at: "2026-12-15T22:10:00Z", failure: "disk full on host-1"}]}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    agenda: {wide: false}
+    memory: {first: false}

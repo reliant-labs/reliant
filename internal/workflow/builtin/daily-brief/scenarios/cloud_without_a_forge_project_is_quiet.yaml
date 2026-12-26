@@ -6,6 +6,8 @@ inputs:
   investigate: false
   sections: [work, cloud]
 events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: []}}
   - node: runs_failed
     output: {tool: list_runs, is_error: false, data: {runs: []}}
   - node: inbox
@@ -24,4 +26,4 @@ expect:
   messages:
     save_brief:
       count: 1
-      content_contains: ["Nothing needs you today", "Sources: Runs ok · GitHub off · Gmail off · Calendar off · Reliant Cloud no projects"]
+      content_contains: ["Nothing needs you today", "Every source answered."]

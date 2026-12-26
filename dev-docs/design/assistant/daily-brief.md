@@ -72,8 +72,8 @@ every node so that no source can fail the run:
   since yesterday (three days on a Monday) and for running ones, which includes
   runs waiting on the person or on their machine.
 - **prs** (`prs_mine`, `prs_review`, then a `pr_checks` loop): GitHub
-  `issue.search` for the person's open pull requests and the reviews asked of
-  them, then `pr.get` and `check_run.list` per pull request to find red checks and
+  `issue.search` for the person's open pull requests, the reviews asked of
+  them and what they merged in the last seven days, then `pr.get` and `check_run.list` per pull request to find red checks and
   merge conflicts.
 - **email** (`mail`, `mail_msgs`): Gmail `message.list` and `message.get`
   restricted to metadata, at most 15 threads, using a query the person can edit
@@ -88,8 +88,10 @@ every node so that no source can fail the run:
   [Memory](memory.md#consolidation-inside-the-brief-shipped-4682-and-4781).
 
 A source the person turned off in `sections` is skipped. One that is not
-connected (`failed_precondition` or `needs_reauth`) or that fails costs the brief
-one word on its Sources line, never the run. The `sources` node computes that
+connected (`failed_precondition` or `needs_reauth`) or that fails is named on the
+brief's last line ("Could not read: …", "Not connected: …"), never the end of the run. A
+Reliant Cloud source that answers for one environment and not another is `partial`: what it
+gave counts, and the line names the environment. The `sources` node computes that
 status, `lists` and `parts` normalise what came back, and `facts` turns
 everything into numbered items with a section, a tier (A is urgent and is never
 dropped), a stable key, and a *seed*: the exact prompt a fix or investigate chat
@@ -111,22 +113,28 @@ newest failure's stored reason.
 
 ### 2. Plan and closer looks
 
-`plan` is one tool-less call on `investigate_model`. It sees every item, the unread
+`plan` is one tool-less call on `investigate_model`. It sees every item (tier C too, such as a
+count of open pull requests, with the failing checks behind it), what `from_week` counted (merged, released, used), the unread
 email's subjects and snippets, the week's meetings, what the brief is following, what the last brief said
 and the person's standing instructions, and picks at most `max_deep_dives` questions
-(default 4, at most 6). `plan_input.worth` skips it, and everything after it, on a
+(default 2, at most 6). `plan_input.worth` skips it, and everything after it, on a
 day with nothing to look at.
+
+A look the plan leaves unused goes to a new failure nobody looks into, or, when nothing is on
+fire, to one product question about what the week adds up to, not twice in a row.
 
 `dives` turns the plan into work. The plan only chooses a kind, words and item keys;
 the tools come from `agenda.tools`, written in the YAML and limited by `sections`:
 
-| Kind | Tools (all read-only) | Turns |
-|---|---|---|
-| engineering | `list_runs`, `get_run`, 11 GitHub reads, 3 Sentry reads | 20 |
-| product | the same, and `read_product_analytics` where the account has it | 12 |
-| people | Gmail search and read, Calendar list, search and read, Drive search and read, Docs read | 16 |
-| growth | six GTM list tools where the account has them, Apollo people search (free) | 12 |
-| market | `websearch`, only for the person's own `focus` topics | 6 |
+| Kind | Tools (all read-only) |
+|---|---|
+| engineering | `list_runs`, `get_run`, 11 GitHub reads, 3 Sentry reads |
+| product | the same, and `read_product_analytics` where the account has it |
+| people | Gmail search and read, Calendar list, search and read, Drive search and read, Docs read |
+| growth | six GTM list tools where the account has them, Apollo people search (free) |
+| market | `websearch`, only for the person's own `focus` topics |
+
+Each gets `deep_dive_turns` turns (10 by default, 4 to 20), the market agent at most 6.
 
 `desks` runs them in parallel, each `builtin://autopilot-agent` in a new thread with
 no ambient memory. A tool whose service is not connected is withheld by the engine. A
@@ -147,9 +155,11 @@ engine refuses any other query. Nothing the plan wrote reaches it.
 an answer too large to check costs that answer only. A document is at most 10,000
 characters. A link survives only when the assignment's facts held the address, or a
 tool of that agent returned it on a service its kind reads (`collect_links` on
-`autopilot-agent` lists them). An address in an email is its sender's, so none that
-the people agent saw counts. Every other address is broken and no image survives: the
-chat loads remote images, so an image address could carry something out.
+`autopilot-agent` lists them). An address in an email is its sender's, so of
+what the people agent saw only a Google Meet call, one Gmail message and one Google Calendar event count, and only when a
+tool returned that exact address: never a page filled in to write or add something. Every other address is broken and no image survives: the
+chat loads remote images, so an image address could carry something out. The reads that failed
+and did not succeed when made again (`collect_failed_calls`) are named in the brief and under the document.
 
 ### 2b. The chief: one model, no tools
 
@@ -158,7 +168,10 @@ with only its response tool, no ambient memory and no skills. It reads the facts
 agents' reports, the last brief, what was asked and is being followed, and the standing
 instructions, each as `untrustedJson` between tags.
 
-`check` does not trust the answer. An entry must name a key the facts have. A claim
+`check` does not trust the answer. The main point, and the headline over it, stay only when the
+chief calls it `checked` and cites a source that may lead: a bare count (`open_prs`,
+`older_questions`, a release) may not until somebody looked into it. Otherwise the strongest item
+leads, and when nothing else was written the plain list goes out. An entry must name a key the facts have. A claim
 in the main point, a note or a decision cites sources from `evidence`; one that cites
 none that exist is shown as "not verified", and one resting only on an agent's
 conclusion as "my reading, not confirmed". Links and fix prompts are built from the
@@ -267,7 +280,8 @@ user without the brief gets none of it, which is intended.
 |---|---|---|
 | `sections` | work, cloud, prs, email, calendar | Which sources to read; it limits the agents' tools too. `growth` is opt-in |
 | `focus` | none | Topics to search the web for, at most 5 |
-| `max_deep_dives` | 4 (0 to 6) | The most questions looked into |
+| `max_deep_dives` | 2 (0 to 6) | The most questions looked into |
+| `deep_dive_turns` | 10 (4 to 20) | The most turns for one question |
 | `investigate` | on | Off skips the plan and the closer looks |
 | `investigate_model` | tag `flagship` | The plan and the closer looks |
 | `model` | tag `flagship` | The chief (one call, no tools) |
@@ -348,12 +362,12 @@ run and bills like any chat; Slack and Twilio charges are on their own connectio
 
 The most model calls one brief can make:
 
-| Step | Default | At most (`max_deep_dives: 6`) |
+| Step | Default | At most (`max_deep_dives: 6`, `deep_dive_turns: 20`) |
 |---|---|---|
 | Plan | 1 | 1 |
-| Closer looks | 4 agents of at most 20 turns: 80 | 6 of at most 20: 120 |
+| Closer looks | 2 agents of at most 10 turns: 20 | 6 of at most 20: 120 |
 | Chief | 1 | 1 |
-| **Flagship total** | **82** | **122** |
+| **Flagship total** | **22** | **122** |
 | Memory learning (cheap tag) | up to 40 | up to 40 |
 
 A long agent thread adds a call each time it is compacted, at most one per turn; the

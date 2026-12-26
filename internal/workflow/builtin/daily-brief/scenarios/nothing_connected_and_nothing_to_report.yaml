@@ -33,4 +33,4 @@ expect:
     doc: {hint: ""}
     render: {quiet: true}
   messages:
-    save_brief: {content_contains: ["GitHub not connected"], content_not_contains: ["If you connect"]}
+    save_brief: {content_contains: ["Not connected: GitHub, Gmail, Calendar."], content_not_contains: ["If you connect"]}

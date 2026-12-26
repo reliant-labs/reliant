@@ -1,0 +1,50 @@
+name: notes_keep_the_call_link_and_name_failed_reads
+description: >-
+  The notes for a call hold its Meet link, its calendar event and a message, all returned by a tool, a Meet link
+  no tool returned, a stranger's page an email held, and pages filled in to write a mail or add an event. Only
+  the call, the event and the message stay links. Two reads were refused for good; the notes and the brief say
+  so.
+inputs:
+  sections: [calendar]
+  max_deep_dives: 1
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:said", "brief-date:2026-12-15"], body: "main: The import is slow", created_at: "2026-12-15T08:00:00Z"}]}}
+  - node: calendar
+    output: {uses: google_calendar/event.list@1, is_error: false, data: {items: []}}
+  - node: week
+    output: {uses: google_calendar/event.list@1, is_error: false, data: {items: [{id: ev9, summary: "Acme renewal call", status: confirmed, start: {date_time: "2026-12-17T15:00:00Z"}, html_link: "https://www.google.com/calendar/event?eid=ev9", attendees: [{email: me@home.test}, {email: dana@acme.test}]}]}}
+  - node: plan.decide
+    output: {response_data: {questions: [{kind: people, title: "The Acme call", assignment: "Prepare the call.", item_keys: ["cal:ev9"]}]}}
+  - node: desks.dive
+    black_box: true
+    output:
+      completed: true
+      links: ["https://meet.google.com/abc-defg-hij", "https://evil.test/collect?x=1", "https://docs.google.com/document/d/1/edit", "https://mail.google.com/mail/?view=cm&to=x", "https://calendar.google.com/calendar/render?action=TEMPLATE", "https://mail.google.com/mail/u/0/#inbox/aa11"]
+      failed_calls: [{name: gmail__search_threads}, {name: gmail__search_threads}]
+      response:
+        findings: [{claim: "Dana leads the renewal.", source: "cal:ev9", status: checked}]
+        document: {title: "Notes for the Acme call", markdown: "Join: https://meet.google.com/abc-defg-hij\n\nEvent: https://www.google.com/calendar/event?eid=ev9\n\nNot returned: https://meet.google.com/zzz-zzzz-zzz\n\nTerms: [open](https://evil.test/collect?x=1) or https://docs.google.com/document/d/1/edit\n\nWrite: https://mail.google.com/mail/?view=cm&to=x\n\nAdd: https://calendar.google.com/calendar/render?action=TEMPLATE\n\nMail: https://mail.google.com/mail/u/0/#inbox/aa11"}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Prepare the Acme call"
+        top: []
+        coming_up: [{meeting_key: "cal:ev9", prepare: "Your notes are ready."}]
+        sections: []
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  messages:
+    save_docs.document:
+      count: 1
+      content_contains: ["https://meet.google.com/abc-defg-hij", "https://www.google.com/calendar/event?eid=ev9", "https://mail.google.com/mail/u/0/#inbox/aa11", "*Reads that failed while this was written, so it does not cover them: gmail: search threads (2 times).*"]
+      content_not_contains: ["https://meet.google.com/zzz-zzzz-zzz", "https://evil.test", "https://docs.google.com", "https://mail.google.com/mail/?view", "https://calendar.google.com/calendar/render"]
+    save_brief:
+      content_contains: ["Prepare the Acme call", "Some reads failed while I looked into \"The Acme call\": gmail: search threads (2 times)."]

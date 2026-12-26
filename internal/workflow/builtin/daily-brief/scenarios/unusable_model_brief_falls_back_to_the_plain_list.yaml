@@ -37,7 +37,7 @@ expect:
       content_contains:
         - "1 pull request(s)"
         - "1. 🟠 Add coupon stacking · acme/app#7: merge conflicts · [open](https://github.com/acme/app/pull/7) · reply `fix 1`"
-        - "the plain list (the model's brief was not usable)"
+        - "This is the plain list: the written brief was not usable."
       content_not_contains: ["everything looks fine"]
     save_facts:
       content_contains: ["Resolve the merge conflicts of pull request acme/app#7"]

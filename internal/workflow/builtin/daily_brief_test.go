@@ -329,7 +329,7 @@ func TestDailyBrief_AContinuationGoesToTheQAWithoutGathering(t *testing.T) {
 		qaCase = c["condition"].(string)
 		gather = strings.Join(toStrings(e["default"]), ",")
 	}
-	assert.Equal(t, "runs_failed,runs_live,inbox,cloud_envs,prs_mine,prs_review,mail,calendar,week,memory_prepare", gather)
+	assert.Equal(t, "runs_failed,runs_live,inbox,cloud_envs,prs_mine,prs_review,prs_merged,mail,calendar,week,memory_prepare", gather)
 
 	for _, continuation := range []bool{true, false} {
 		wc := &model.WorkflowContext{ID: "wf-1", Name: "daily-brief", Continuation: continuation}

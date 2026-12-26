@@ -42,5 +42,5 @@ expect:
       content_contains:
         - "1 need you"
         - "1. ⏳ Migrate billing to v2 · waiting on you"
-        - "Sources: Runs ok · GitHub unavailable · Gmail not connected · Calendar off · Reliant Cloud off"
+        - "Could not read: GitHub, my memory of earlier briefs. Not connected: Gmail."
       content_not_contains: ["plain list", "**Email**", "**Pull requests**"]

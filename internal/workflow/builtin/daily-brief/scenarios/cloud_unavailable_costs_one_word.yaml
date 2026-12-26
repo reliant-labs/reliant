@@ -37,5 +37,5 @@ expect:
       count: 1
       content_contains:
         - "1. ⏳ Migrate billing to v2 · waiting on you"
-        - "Sources: Runs ok · GitHub off · Gmail off · Calendar off · Reliant Cloud not connected"
+        - "Not connected: Reliant Cloud."
       content_not_contains: ["**Production**", "Some sources could not be read"]

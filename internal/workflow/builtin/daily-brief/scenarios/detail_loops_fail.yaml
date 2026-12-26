@@ -33,5 +33,5 @@ expect:
     render: {quiet: false}
   messages:
     save_brief:
-      content_contains: ["Some sources could not be read", "GitHub unavailable", "Gmail unavailable"]
+      content_contains: ["Some sources could not be read", "Could not read: GitHub, Gmail"]
       content_not_contains: ["Nothing needs you today"]

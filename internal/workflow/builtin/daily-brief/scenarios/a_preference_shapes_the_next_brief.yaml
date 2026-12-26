@@ -36,7 +36,7 @@ events:
     output:
       response_data:
         headline: "Llama al banco hoy"
-        main: {text: "El banco prometió responder hoy.", recommendation: "Llama antes de las diez.", against: "Quizá escriban solos.", sources: [], status: unverified}
+        main: {text: "El banco prometió responder hoy.", recommendation: "Llama antes de las diez.", against: "Quizá escriban solos.", sources: [t0123456789], status: checked}
         top: []
         sections: []
         follow: [{id: t0123456789, topic: "The bank's answer", status: "Settled", done: true}]

@@ -1,0 +1,61 @@
+name: the_plan_sees_what_is_only_counted
+description: >-
+  Thirty open pull requests are one background line. The plan sees that line, with which ones are red, so that
+  it can have them looked into, and the engineering agent gets the pull requests behind the count.
+inputs:
+  sections: [prs]
+  max_deep_dives: 1
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:said", "brief-date:2026-12-15"], body: "main: The import is slow", created_at: "2026-12-15T08:00:00Z"}]}}
+  - node: prs_mine
+    output:
+      uses: github/issue.search@1
+      is_error: false
+      data:
+        total_count: 30
+        items:
+          - {number: 7, title: "Add coupon stacking", state: open, labels: ["size:big"], html_url: "https://github.com/acme/app/pull/7", repository_url: "https://api.github.com/repos/acme/app", is_pull_request: true, updated_at: "2026-12-15T18:00:00Z"}
+          - {number: 8, title: "Faster search", state: open, html_url: "https://github.com/acme/app/pull/8", repository_url: "https://api.github.com/repos/acme/app", is_pull_request: true, updated_at: "2026-12-15T17:00:00Z"}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: pr_checks.pr
+    output: {uses: github/pr.get@1, is_error: false, data: {number: 7, mergeable_state: unstable, head: {sha: "3f2a1c0d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a49"}}}
+  - node: pr_checks.pr
+    output: {uses: github/pr.get@1, is_error: false, data: {number: 8, mergeable_state: unstable, head: {sha: "4f2a1c0d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a49"}}}
+  - node: pr_checks.checks
+    output: {uses: github/check_run.list@1, is_error: false, data: {items: [{id: 11, name: review, app_slug: ci, status: completed, conclusion: failure, title: "Waiting for a person to approve"}, {id: 10, name: build, app_slug: ci, status: completed, conclusion: failure}, {id: 12, name: build, app_slug: ci, status: completed, conclusion: success}]}}
+  - node: pr_checks.checks
+    output: {uses: github/check_run.list@1, is_error: false, data: {items: [{id: 21, name: review, app_slug: ci, status: completed, conclusion: failure, title: "Two findings to fix"}]}}
+  - node: prs_merged
+    output: {uses: github/issue.search@1, is_error: false, data: {total_count: 4, items: [{number: 3, title: "Coupons at checkout", repository_url: "https://api.github.com/repos/acme/app"}]}}
+  - node: plan.decide
+    output: {response_data: {questions: [{kind: engineering, title: "Why review is red", assignment: "Do the two red reviews share a cause?", item_keys: ["pr:open"]}]}}
+  - node: desks.dive
+    black_box: true
+    output: {completed: true, links: [], response: {findings: [{claim: "One waits for a person, the other has two findings.", source: "pr:open", status: checked}], items: [{item_key: "pr:open", status: open, cause: "Two reasons, not one."}]}}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Two findings wait on Faster search"
+        main: {text: "The two red reviews have different reasons.", recommendation: "Fix the two findings first.", against: "The approval may take longer.", sources: ["d1.1"], status: checked}
+        top: []
+        sections: []
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  completed: [plan, desks, synth]
+  node_outputs:
+    plan_input: {worth: true}
+    findings: {items: [{key: "pr:open", resolved: false, cause: "Two reasons, not one.", next: "", same: ""}]}
+  messages:
+    save_facts:
+      content_contains: ["Why review is red", "One waits for a person, the other has two findings."]
+    save_brief:
+      content_contains: ["Two findings wait on Faster search", "The two red reviews have different reasons."]

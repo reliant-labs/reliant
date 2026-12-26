@@ -1,0 +1,28 @@
+name: memory_that_fails_is_not_a_first_brief
+description: >-
+  Memory cannot be read. That is not the same as remembering nothing: no wide look, nothing is called new, and
+  the brief says what it could not read.
+inputs:
+  sections: [work]
+  investigate: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: true, error_code: unavailable, content: "memory is unavailable"}
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: [{run_id: imp, title: "Nightly import", state: failed, ended_at: "2026-12-15T22:10:00Z", last_active_at: "2026-12-15T22:10:00Z", failure: "disk full on host-1"}]}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    agenda: {wide: false}
+  messages:
+    save_brief:
+      content_contains: ["Could not read: my memory of earlier briefs."]

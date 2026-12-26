@@ -22,6 +22,8 @@ inputs:
   cloud_projects: [shop]
   service_repos: {checkout: acme/shop}
 events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: []}}
   - node: cloud_envs
     output:
       uses: reliant_cloud/environment.list@1
@@ -197,5 +199,5 @@ expect:
         - "5. 🐢 New and slow: checkout /api/cart/preview · prod · p95 1500 ms over the last day · 40 request(s) · reply `investigate 5`"
         - "6. 🐢 Slower: checkout /api/cart/checkout · prod · p95 900 ms over the last day against 300 ms over the week · 1200 request(s)"
         - "7. 👥 Active users down 35% in prod · 78 this week against 120 the week before"
-        - "Sources: Runs off · GitHub off · Gmail off · Calendar off · Reliant Cloud ok"
+        - "Every source answered."
       content_not_contains: [iss_old, "/api/cart ·", DiskFilling]

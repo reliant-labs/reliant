@@ -1,0 +1,45 @@
+name: a_calm_day_gets_the_wider_view
+description: >-
+  Nothing broke and the plan picks nothing. The look left unused goes to what the week adds up to, from the
+  numbers the sources gave. A merged pull request with null fields costs only itself.
+inputs:
+  sections: [prs]
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:said", "brief-date:2026-12-15"], body: "main: The import is slow", created_at: "2026-12-15T08:00:00Z"}]}}
+  - node: prs_mine
+    output: {uses: github/issue.search@1, is_error: false, data: {total_count: 0, items: []}}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: [{number: 12, title: "Rate limit the search API", html_url: "https://github.com/acme/api/pull/12", repository_url: "https://api.github.com/repos/acme/api", is_pull_request: true, created_at: "2026-12-14T09:00:00Z"}]}}
+  - node: prs_merged
+    output: {uses: github/issue.search@1, is_error: false, data: {total_count: null, items: [{number: 3, title: "Coupons at checkout", repository_url: null}, {number: null, title: null, repository_url: null}, null]}}
+  - node: plan.decide
+    output: {response_data: {questions: []}}
+  - node: desks.dive
+    black_box: true
+    output: {completed: true, links: [], response: {findings: [{claim: "Checkout got all the work this week.", source: "week:merged", status: checked}]}}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Review the search limit"
+        top: ["pr:acme/api#12"]
+        notes: [{heading: direction, text: "All of this week's work went to checkout.", sources: ["week:merged"], status: checked}]
+        sections: [{id: prs, items: [{item_key: "pr:acme/api#12", title: "Review the search limit"}]}]
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  completed: [plan, desks]
+  node_outputs:
+    from_week:
+      items: [{key: "week:merged", what: "your pull requests merged in the last seven days", count: 1, newest: ["Coupons at checkout"]}]
+  messages:
+    save_facts:
+      content_contains: ["What this week adds up to"]
+    save_brief:
+      content_contains: ["**Direction**\nAll of this week's work went to checkout.\n"]

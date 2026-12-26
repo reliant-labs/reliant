@@ -40,4 +40,4 @@ expect:
     order: {synthesized: false}
   messages:
     save_brief:
-      content_contains: ["1. ❌ Nightly import — The disk is full.", "**What I looked into**\n- No data was lost.", "the plain list (the model's brief was not usable)"]
+      content_contains: ["1. ❌ Nightly import — The disk is full.", "**What I looked into**\n- No data was lost.", "This is the plain list: the written brief was not usable."]

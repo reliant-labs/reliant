@@ -31,5 +31,5 @@ expect:
       status: {work: error, github: off, gmail: ok, calendar: off}
   messages:
     save_brief:
-      content_contains: ["Nightly import", "Renewal terms", "Runs unavailable"]
+      content_contains: ["Nightly import", "Renewal terms", "Could not read: Runs"]
       content_not_contains: ["Which palette"]

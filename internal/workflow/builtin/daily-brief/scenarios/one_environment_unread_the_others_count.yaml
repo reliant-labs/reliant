@@ -1,0 +1,50 @@
+name: one_environment_unread_the_others_count
+description: >-
+  Reliant Cloud lists the releases of one environment and answers 503 for the other. The brief names the
+  environment it could not read, not the whole section, and the release it did read is still there.
+inputs:
+  sections: [cloud]
+  synthesis: false
+  investigate: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: []}}
+  - node: cloud_envs
+    output: {uses: reliant_cloud/environment.list@1, is_error: false, data: {environments: [{id: env-a, name: prod, project: shop}, {id: env-b, name: prod, project: blog}]}}
+  - node: cloud_issues
+    output: {uses: reliant_cloud/issue.list@1, is_error: false, data: {issues: []}}
+  - node: cloud_alerts
+    output: {uses: reliant_cloud/alert.list@1, is_error: false, data: {alerts: []}}
+  - node: cloud_users
+    output: {uses: reliant_cloud/user_activity.get@1, is_error: false, data: {envs: []}}
+  # The two environments are read at once, so either one may get the 503.
+  - node: cloud_env.promos
+    output: {uses: reliant_cloud/promotion.list@1, is_error: true, status_code: 503, content: "Reliant Cloud failed on its side (HTTP 503): unavailable; retry."}
+  - node: cloud_env.promos
+    output: {uses: reliant_cloud/promotion.list@1, is_error: false, data: {promotions: [{id: p1, releaseVersion: v1.4.0, createdAt: "2026-12-15T20:00:00Z"}]}}
+  - node: cloud_env.health
+    output: {uses: reliant_cloud/release_health.get@1, is_error: false, data: {verdict: RELEASE_VERDICT_HEALTHY}}
+  - node: cloud_env.day
+    output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: []}}
+  - node: cloud_env.day
+    output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: []}}
+  - node: cloud_env.week
+    output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: []}}
+  - node: cloud_env.week
+    output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: []}}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    sources:
+      cloud: {errors: ok, alerts: ok, latency: ok, deploys: partial, coverage: ok, users: ok}
+  messages:
+    save_brief:
+      content_contains: ["Released v1.4.0", "Could not read: the releases of "]
+      content_not_contains: ["Could not read: Releases", "Every source answered."]
