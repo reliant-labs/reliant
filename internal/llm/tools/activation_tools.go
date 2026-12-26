@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/ctxkeys"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -338,5 +339,9 @@ func (t *activationTypedTool) Execute(ctx *rctx.ToolContext, p ActivationParams)
 	if when := summary.ScheduleLine(); when != "" {
 		text += ", " + when
 	}
-	return WithResponseMetadata(NewTextResponse(text), summary), nil
+	response := NewTextResponse(text)
+	if isNodeCall(ctx.Context) {
+		return WithResponseMetadata(response, triggerNodeOutput(summary)), nil
+	}
+	return WithResponseMetadata(response, summary), nil
 }

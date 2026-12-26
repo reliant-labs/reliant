@@ -33,12 +33,13 @@ type askQuestionExecution struct {
 	// up to its timeout, instead of resolving at once with no answer. Absent
 	// (false) in every history recorded before it.
 	WaitWhenUnattended bool
-	// Async, Key, Mode and WithdrawReason are the node's async args
+	// Async, Key, Mode, WithdrawReason and OnAnswer are the node's async args
 	// (question_async_flow.go).
 	Async          bool
 	Key            string
 	Mode           string
 	WithdrawReason string
+	OnAnswer       string
 	Logger         log.Logger
 }
 
@@ -54,6 +55,7 @@ func askQuestionExecutionArgs(exec askQuestionExecution, evalResult *reliantv1.N
 	exec.Key = strings.TrimSpace(model.CelStringValue(args.GetKey()))
 	exec.Mode = strings.TrimSpace(model.CelStringValue(args.GetMode()))
 	exec.WithdrawReason = model.CelStringValue(args.GetWithdrawReason())
+	exec.OnAnswer = strings.TrimSpace(model.CelStringValue(args.GetOnAnswer()))
 	exec.TimeoutStr = strings.TrimSpace(model.CelStringValue(args.GetTimeout()))
 	exec.WaitWhenUnattended = model.WaitsWhenUnattended(model.CelStringValue(args.GetWhenUnattended()))
 	return exec
