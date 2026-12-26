@@ -59,10 +59,8 @@ func validateAskQuestionNode(node *reliantv1.Node, nodePath []string, result *Re
 		}
 	}
 
-	onAnswer := ""
 	if model.CelStringIsSet(args.GetOnAnswer()) && !model.CelStringIsExpr(args.GetOnAnswer()) {
-		onAnswer = strings.TrimSpace(model.CelStringValue(args.GetOnAnswer()))
-		switch onAnswer {
+		switch onAnswer := strings.TrimSpace(model.CelStringValue(args.GetOnAnswer())); onAnswer {
 		case "", "record", "continue":
 		default:
 			result.AddError(CategoryStructure, nodePath, "on_answer",
