@@ -1,0 +1,28 @@
+name: collect_links_keeps_what_the_tools_returned
+description: >-
+  With collect_links, the web addresses in the tools' results are returned once each, over several turns, one of
+  which called no tool. An address the agent itself wrote is not among them.
+inputs:
+  tools: [get_run]
+  collect_links: true
+  max_turns: 6
+  finish_warning_turns: 0
+events:
+  - {node: agent_loop.call_llm, type: llm_response, tool_calls: [{name: get_run, input: {run_id: a}}]}
+  - node: agent_loop.execute_tools
+    output:
+      tool_results: [{tool_call_id: "1", name: get_run, content: "see https://github.com/a/b/pull/1). {\"u\":\"https://x.test/q?a=1\"}"}]
+      response_data: {}
+      thread_token_count: 10
+  - {node: agent_loop.call_llm, type: llm_response, text: "I would open https://made.up/x"}
+  - {node: agent_loop.call_llm, type: llm_response, tool_calls: [{name: submit_result, input: {summary: s}}]}
+  - node: agent_loop.execute_tools
+    output:
+      tool_results: [{tool_call_id: "2", name: submit_result, content: ok}]
+      response_data: {submit_result: {summary: s}}
+      thread_token_count: 10
+expect:
+  outcome: completed
+  outputs:
+    completed: true
+    links: ["https://github.com/a/b/pull/1", "https://x.test/q?a=1"]

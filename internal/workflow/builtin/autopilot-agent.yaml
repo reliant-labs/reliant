@@ -69,6 +69,12 @@ inputs:
       When this many turns are left, the agent is told to submit with what it has. 0 never warns.
       An agent that spends its whole budget reading context ends with no response at all, which
       its caller can only treat as a failure; a late, partial answer is worth more.
+  collect_links:
+    type: boolean
+    default: false
+    description: >-
+      Also return `links`: the web addresses the agent's tools returned. A caller that shows what the agent wrote
+      can then keep only the links a tool really gave it, and drop one the model made up or was told to add.
 
 outputs:
   response: "{{ nodes.agent_loop.response }}"
@@ -80,6 +86,8 @@ outputs:
   # tool_use: the budget ran out while the agent was still working).
   stop_reason: "{{ nodes.agent_loop.stop_reason }}"
   turns: "{{ nodes.agent_loop._iterations }}"
+  # With collect_links: every http(s) address in the tools' results, once each, at most 200.
+  links: "{{ nodes.agent_loop.?links.orValue([]) }}"
 
 entry: [agent_loop]
 
@@ -97,6 +105,7 @@ nodes:
         completed: "{{ has(nodes.execute_tools) && has(nodes.execute_tools.response_data) && nodes.execute_tools.response_data != null && inputs.response_tool_name in nodes.execute_tools.response_data && nodes.execute_tools.response_data[inputs.response_tool_name] != null }}"
         stop_reason: "{{ has(nodes.call_llm) && has(nodes.call_llm.stop_reason) ? nodes.call_llm.stop_reason : 'done' }}"
         model: "{{ has(nodes.call_llm) && has(nodes.call_llm.model) ? nodes.call_llm.model : '' }}"
+        links: "{{ nodes.?links.?seen.orValue([]) }}"
       nodes:
         - id: call_llm
           type: call_llm
@@ -133,6 +142,23 @@ nodes:
             compaction_threshold: "{{ nodes.call_llm.compaction_threshold }}"
             expected_response_tools:
               - "{{ inputs.response_tool_name }}"
+        # Runs every turn when collect_links is on, so the list carries over a turn that called no tool. It reads a
+        # bounded part of each turn's results (100,000 characters, 60 addresses a result): past that a link is
+        # missed, and a step that still fails costs the links, never the agent's answer.
+        - id: links
+          type: compute
+          tolerate_failure: true
+          outputs:
+            seen: >-
+              {{ cel.bind(before, outputs.?links.orValue([]),
+                 cel.bind(rs, has(nodes.execute_tools) ? nodes.execute_tools.?tool_results.orValue([]) : [],
+                 cel.bind(few, rs.slice(0, math.least(20, size(rs))),
+                 cel.bind(each, math.least(40000, 100000 / math.greatest(1, size(few))),
+                 cel.bind(found, few.map(t, cel.bind(c, string(t.?content.orValue('')),
+                     cel.bind(us, regex.extractAll(c.substring(0, math.least(each, size(c))), 'https?://[A-Za-z0-9._~/?#=&%+:@,-]*[A-Za-z0-9/=_-]'),
+                       us.slice(0, math.least(60, size(us)))))).flatten().filter(u, size(u) <= 400 && !(u in before)),
+                 cel.bind(new, found.slice(0, math.least(200, size(found))).distinct(),
+                   before + new.slice(0, math.least(math.greatest(0, 200 - size(before)), size(new))))))))) }}
         - id: compact
           type: compact
           timeout: 10m
@@ -155,10 +181,26 @@ nodes:
             - to: remind
               condition: size(nodes.call_llm.tool_calls) == 0
               label: no_tools
+        - from: remind
+          cases:
+            - to: links
+              condition: inputs.collect_links == true
+              label: collect_links
         - from: execute_tools
           cases:
+            - to: links
+              condition: inputs.collect_links == true
+              label: collect_links
             - to: compact
               condition: nodes.execute_tools.thread_token_count > nodes.call_llm.compaction_threshold
+              label: compact
+            - to: budget
+              condition: inputs.finish_warning_turns > 0 && inputs.max_turns - iter.iteration - 1 == inputs.finish_warning_turns
+              label: budget
+        - from: links
+          cases:
+            - to: compact
+              condition: has(nodes.execute_tools) && nodes.execute_tools.thread_token_count > nodes.call_llm.compaction_threshold
               label: compact
             - to: budget
               condition: inputs.finish_warning_turns > 0 && inputs.max_turns - iter.iteration - 1 == inputs.finish_warning_turns
