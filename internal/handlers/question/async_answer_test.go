@@ -65,30 +65,22 @@ type recordingMessenger struct {
 	mainErr error
 	// onMain runs inside SendMessage, before it returns.
 	onMain func(context.Context, *reliantv1.SendMessageRequest) error
-	// runID answers CurrentRunID, and written SendWritten.
-	runID   string
-	written bool
-	// onRunID runs once, inside the next CurrentRunID: a node answer asks
-	// for the run after it has read its question pending and before it
-	// records itself.
-	onRunID func()
+	// written answers SendWritten, and onWritten runs inside it.
+	written   bool
+	onWritten func()
 }
 
-func (m *recordingMessenger) CurrentRunID(context.Context, *db.Chat) string {
+// SendWritten answers as of when it was asked: what onWritten does comes after
+// the caller's read.
+func (m *recordingMessenger) SendWritten(context.Context, *db.Chat, string) (bool, error) {
 	m.mu.Lock()
-	hook, runID := m.onRunID, m.runID
-	m.onRunID = nil
+	written, hook := m.written, m.onWritten
+	m.onWritten = nil
 	m.mu.Unlock()
 	if hook != nil {
 		hook()
 	}
-	return runID
-}
-
-func (m *recordingMessenger) SendWritten(context.Context, *db.Chat, string) (bool, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.written, nil
+	return written, nil
 }
 
 func (m *recordingMessenger) SendAgentMessage(ctx context.Context, req *connect.Request[reliantv1.SendAgentMessageRequest]) (*connect.Response[reliantv1.SendAgentMessageResponse], error) {

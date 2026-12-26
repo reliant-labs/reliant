@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
-	"go.temporal.io/sdk/testsuite"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -18,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/triggertools"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -73,7 +73,7 @@ func TestInvokeToolNodes_ManageTheWorkflowsOwnActivation(t *testing.T) {
 		Store: catalogpintest.Repo(t, env.repo), Rows: activities.NewWorkspaceRows(env.repo.ORM()), ToolCalls: activities.NewToolCalls(env.repo.ORM()),
 		ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(env.repo.ORM()),
 	})
-	var suite testsuite.WorkflowTestSuite
+	var suite temporaltest.WorkflowTestSuite
 	activityEnv := suite.NewTestActivityEnvironment()
 	activityEnv.RegisterActivity(a.Execute)
 	invoke := func(runID, step, tool string, params map[string]any) *reliantv1.InvokeToolOutput {

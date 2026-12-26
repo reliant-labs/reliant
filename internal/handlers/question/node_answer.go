@@ -39,10 +39,11 @@ import (
 // The steps:
 //
 //  1. ResolveQuestion's checks (access; a member's funding rule);
-//  2. one statement records the answer AND the debt to send it (with the
-//     chat's current run), on a pending question only, so of two answers
-//     exactly one is recorded;
-//  3. the message is sent;
+//  2. one statement records the answer AND the debt to send it, on a pending
+//     question only, so of two answers exactly one is recorded;
+//  3. under the question's answer lock, the message is written and a run is
+//     woken or started, with the run it was offered after recorded on the
+//     debt (threadwake.AnswerReceipt: ahead of a start, behind a wake);
 //  4. the debt is cleared.
 //
 // What happens when a step does not finish:
@@ -55,9 +56,14 @@ import (
 //     recorded and owed. The reconciler sends it (DeliverOwedAnswers). The
 //     message is named by its content (asyncAnswerMessageID), so sending it
 //     again finds what the first attempt wrote and never writes it twice; and
-//     when a later run than the recorded one exists, that run has the answer
-//     and no other is started.
+//     when the chat has a run that started after the offer, that run has the
+//     answer and no other is started.
 //   - 4 fails: the same as dying after 3.
+//
+// Whatever decides an owed answer's fate (the send, the check that nothing was
+// written, reopening, settling) holds the answer lock and re-reads the debt
+// under it, and each write names the answer it is for
+// (store.DueAnswer.RecordedAt).
 
 // nodeAnswerSendTimeout bounds one attempt to send a recorded answer, and
 // nodeAnswerLease is how long the request that recorded it has before the
@@ -111,21 +117,16 @@ func (s *Service) resolveNodeContinueAnswer(
 
 	// An answer with nothing in it (a bare "Continue") is recorded and sends
 	// nothing, so it owes nothing.
-	answer := formatAsyncAnswer(question.Metadata, responseData)
+	owes := formatAsyncAnswer(question.Metadata, responseData) != ""
 	var (
 		recorded bool
-		owed     *store.DueAnswer
 		err      error
 	)
-	if answer == "" {
-		recorded, err = s.deps.Resolver.AnswerQuestion(ctx, question.ID, stored, answeredBy)
+	if owes {
+		byPerson := auth.RequirePerson(ctx, "answer the question") == nil
+		recorded, err = s.deps.Resolver.AnswerQuestionOwingDelivery(ctx, question.ID, stored, answeredBy, byPerson, nodeAnswerLease)
 	} else {
-		owed = &store.DueAnswer{
-			QuestionID: question.ID,
-			ByPerson:   auth.RequirePerson(ctx, "answer the question") == nil,
-			AfterRun:   s.deps.Messages.CurrentRunID(ctx, chat),
-		}
-		recorded, err = s.deps.Resolver.AnswerQuestionOwingDelivery(ctx, question.ID, stored, answeredBy, owed.ByPerson, owed.AfterRun, nodeAnswerLease)
+		recorded, err = s.deps.Resolver.AnswerQuestion(ctx, question.ID, stored, answeredBy)
 	}
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve question"))
@@ -145,15 +146,12 @@ func (s *Service) resolveNodeContinueAnswer(
 	}
 
 	s.announceInbox(ctx, chat)
-	if owed != nil {
+	if owes {
 		// Carry the recorded identity, not the pending row the request read.
 		accepted := *question
 		accepted.ResponseData = stored
 		accepted.AnsweredBy = &answeredBy
-		question = &accepted
-		// The answer is recorded: a client that hangs up now does not stop
-		// it being sent.
-		if err := s.sendForRequest(ctx, chat, question, answer, owed.AfterRun); err != nil {
+		if err := s.sendForRequest(ctx, chat, &accepted); err != nil {
 			return nil, err
 		}
 	}
@@ -237,14 +235,8 @@ func (s *Service) answerNodeAgain(ctx context.Context, chat *db.Chat, question *
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve question"))
 	}
 	if owed != nil {
-		response := ""
-		if question.ResponseData != nil {
-			response = *question.ResponseData
-		}
-		if answer := formatAsyncAnswer(question.Metadata, response); answer != "" {
-			if err := s.sendForRequest(ctx, chat, question, answer, owed.AfterRun); err != nil {
-				return nil, err
-			}
+		if err := s.sendForRequest(ctx, chat, question); err != nil {
+			return nil, err
 		}
 	}
 	return connect.NewResponse(&reliantv1.ResolveQuestionResponse{Success: true}), nil
@@ -258,43 +250,76 @@ func answererOf(chat *db.Chat, q *db.Question) string {
 	return chat.UserID
 }
 
-// sendForRequest sends a recorded answer for the request that answered, whose
-// client hanging up does not stop it. An answer left owed is tried again soon.
-func (s *Service) sendForRequest(ctx context.Context, chat *db.Chat, question *db.Question, answer, afterRun string) error {
+// errAnswerReopened: another attempt's send of this answer was refused, and
+// the question is pending again.
+var errAnswerReopened = errors.New("the question is pending again")
+
+// sendForRequest sends a recorded answer for the request that gave it, whose
+// client hanging up does not stop it. question carries that answer. When
+// another attempt reopened the question meanwhile, the request still stands:
+// its answer is recorded and sent afresh, and it gets what that does.
+func (s *Service) sendForRequest(ctx context.Context, chat *db.Chat, question *db.Question) error {
 	ctx = context.WithoutCancel(ctx)
-	_, err := s.sendNodeAnswer(ctx, chat, question, answer, afterRun)
+	_, err := s.sendNodeAnswer(ctx, chat, question)
+	if !errors.Is(err, errAnswerReopened) {
+		return err
+	}
+	_, err = s.resolveNodeContinueAnswer(ctx, chat, question, answererOf(chat, question), deref(question.ResponseData))
 	return err
 }
 
-// sendNodeAnswer sends the recorded, owed answer to chat's main thread (its
-// run was afterRun when it was recorded) and clears the debt, reporting
-// whether it was sent. It returns an error only for a refusal that wrote
-// nothing, having put the question back to pending; any other failure leaves
-// the answer owed.
-func (s *Service) sendNodeAnswer(ctx context.Context, chat *db.Chat, question *db.Question, answer, afterRun string) (bool, error) {
-	// The distributed question lock covers the send, its unwritten check,
-	// reopening, settlement and retry scheduling. Never act on a snapshot
-	// taken before acquiring it: a previous attempt may have reopened it.
+// sendNodeAnswer sends the owed answer question carries to chat's main thread
+// and clears the debt, reporting whether it sent it. It returns an error only
+// when that answer no longer stands: SendMessage refused it with nothing
+// written and the question is pending again, another attempt did that
+// (errAnswerReopened), or another answer is recorded. Any other failure leaves
+// it owed, for the reconciler.
+func (s *Service) sendNodeAnswer(ctx context.Context, chat *db.Chat, question *db.Question) (bool, error) {
+	owedStill := func(why string, err error) (bool, error) {
+		logging.WarnContext(ctx, why, "questionID", question.ID, "chatID", chat.ID, "error", err)
+		return false, nil
+	}
 	release, err := s.deps.Resolver.LockAsyncAnswer(ctx, question.ID)
 	if err != nil {
-		return false, svcerr.WrapOr(err, svcerr.Unavailable("another answer delivery is in progress"))
+		return owedStill("[Question] Another attempt may be sending this answer; it stays owed", err)
 	}
 	defer release()
+
+	// Read under the lock: the attempt that held it may have sent the answer,
+	// or reopened the question.
 	current, err := s.deps.Repo.GetQuestionByID(ctx, question.ID)
 	if err != nil {
-		return false, err
+		return owedStill("[Question] Could not read a question to send its answer", err)
 	}
-	if current == nil || !repeatsNodeAnswer(chat, current, answererOf(chat, question), deref(question.ResponseData)) {
-		return false, svcerr.FailedPrecondition("question answer changed before delivery")
+	switch {
+	case current == nil:
+		return false, nil
+	case current.Status == db.QuestionStatusPending:
+		return false, errAnswerReopened
+	case !repeatsNodeAnswer(chat, current, answererOf(chat, question), deref(question.ResponseData)):
+		return false, svcerr.FailedPrecondition("question already resolved")
 	}
 	owed, err := s.deps.Resolver.OwedAnswer(ctx, question.ID)
-	if err != nil || owed == nil {
-		return err == nil, err
+	if err != nil {
+		return owedStill("[Question] Could not read whether an answer is owed", err)
 	}
-	question = current
-	afterRun = owed.AfterRun
-	// Reconstruct the accepted answer's authority from the locked row, not
-	// from an earlier sweep's (possibly replaced) debt.
+	if owed == nil {
+		return false, nil
+	}
+	settle := func() {
+		if err := s.deps.Resolver.SettleAnswerDelivery(ctx, current.ID, owed.RecordedAt); err != nil {
+			logging.WarnContext(ctx, "[Question] Sent an answer but could not record it as sent; the reconciler sends it again, which writes nothing twice",
+				"questionID", current.ID, "chatID", chat.ID, "error", err)
+		}
+	}
+	answer := formatAsyncAnswer(current.Metadata, deref(current.ResponseData))
+	if answer == "" {
+		// Nothing to say: owing it would have it claimed for ever.
+		settle()
+		return false, nil
+	}
+
+	// The send stands as the answerer did when they gave it.
 	ctx = context.WithValue(ctx, auth.UserIDContextKey, answererOf(chat, current))
 	if owed.ByPerson {
 		ctx = auth.WithCredential(ctx, auth.CredentialSession)
@@ -303,38 +328,67 @@ func (s *Service) sendNodeAnswer(ctx context.Context, chat *db.Chat, question *d
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, nodeAnswerSendTimeout)
 	defer cancel()
-	sendCtx = threadwake.WithContinuationAfter(threadwake.WithRunContinuation(threadwake.WithoutQuestionYield(sendCtx)), afterRun)
-	err = s.sendToMainThread(sendCtx, chat, nodeAnswerRoute(chat, question, answer))
+	sendCtx = threadwake.WithAnswerReceipt(threadwake.WithRunContinuation(threadwake.WithoutQuestionYield(sendCtx)),
+		&answerReceipt{deliveries: s.deps.Resolver, owed: *owed})
+	err = s.sendToMainThread(sendCtx, chat, nodeAnswerRoute(chat, current, answer))
 
 	switch {
 	case err == nil:
-		if err := s.deps.Resolver.SettleAnswerDelivery(ctx, question.ID); err != nil {
-			logging.WarnContext(ctx, "[Question] Sent an answer but could not record it as sent; the reconciler sends it again, which writes nothing twice",
-				"questionID", question.ID, "chatID", chat.ID, "error", err)
-		}
+		settle()
 		return true, nil
-	case sendRefused(err) && !s.answerWritten(ctx, chat, question, answer):
-		reopened, reopenErr := s.deps.Resolver.ReopenUndeliveredAnswer(ctx, question.ID)
+	case sendRefused(err) && !s.answerWritten(ctx, chat, current, answer):
+		reopened, reopenErr := s.deps.Resolver.ReopenUndeliveredAnswer(ctx, current.ID, owed.RecordedAt)
 		if reopenErr != nil {
 			// Still owed: the reconciler tries, and reopens it when refused.
 			logging.ErrorContext(ctx, "[Question] Could not reopen a question whose answer was refused; it stays answered and owed",
-				"questionID", question.ID, "chatID", chat.ID, "refusal", err, "error", reopenErr)
+				"questionID", current.ID, "chatID", chat.ID, "refusal", err, "error", reopenErr)
 			return false, err
 		}
 		if reopened {
 			logging.InfoContext(ctx, "[Question] An answer's send was refused; the question is pending again",
-				"questionID", question.ID, "chatID", chat.ID, "refusal", err)
+				"questionID", current.ID, "chatID", chat.ID, "refusal", err)
 			s.announceInbox(ctx, chat)
 		}
 		return false, err
 	default:
-		if retryErr := s.deps.Resolver.RetryAnswerDeliveryIn(ctx, question.ID, nodeAnswerRetry); retryErr != nil {
-			logging.WarnContext(ctx, "[Question] Could not schedule an owed answer's retry", "questionID", question.ID, "error", retryErr)
+		if retryErr := s.deps.Resolver.RetryAnswerDeliveryIn(ctx, current.ID, owed.RecordedAt, nodeAnswerRetry); retryErr != nil {
+			logging.WarnContext(ctx, "[Question] Could not schedule an owed answer's retry", "questionID", current.ID, "error", retryErr)
 		}
-		logging.WarnContext(ctx, "[Question] Could not send a recorded answer; the reconciler sends it",
-			"questionID", question.ID, "chatID", chat.ID, "error", err)
-		return false, nil
+		return owedStill("[Question] Could not send a recorded answer; the reconciler sends it", err)
 	}
+}
+
+// answerReceipt is threadwake.AnswerReceipt for one owed answer, kept on its
+// debt.
+type answerReceipt struct {
+	deliveries Resolver
+	owed       store.DueAnswer
+}
+
+// Offered implements threadwake.AnswerReceipt.
+func (r *answerReceipt) Offered() (string, bool) {
+	if r.owed.AfterRun == nil {
+		return "", false
+	}
+	return *r.owed.AfterRun, true
+}
+
+// Offer implements threadwake.AnswerReceipt.
+func (r *answerReceipt) Offer(ctx context.Context, runID string) error {
+	return r.record(ctx, &runID)
+}
+
+// Withdraw implements threadwake.AnswerReceipt.
+func (r *answerReceipt) Withdraw(ctx context.Context) error {
+	return r.record(ctx, nil)
+}
+
+func (r *answerReceipt) record(ctx context.Context, runID *string) error {
+	if err := r.deliveries.RecordAnswerDeliveryRun(ctx, r.owed.QuestionID, r.owed.RecordedAt, runID); err != nil {
+		return err
+	}
+	r.owed.AfterRun = runID
+	return nil
 }
 
 // answerWritten reports whether an earlier or this attempt left the answer's
@@ -414,15 +468,6 @@ func (s *Service) deliverOwedAnswer(ctx context.Context, due store.DueAnswer) (b
 	if chat == nil {
 		return false, nil
 	}
-	response := ""
-	if question.ResponseData != nil {
-		response = *question.ResponseData
-	}
-	answer := formatAsyncAnswer(question.Metadata, response)
-	if answer == "" {
-		return false, nil
-	}
-
 	answerer := answererOf(chat, question)
 	ctx = context.WithValue(ctx, auth.UserIDContextKey, answerer)
 	if due.ByPerson {
@@ -435,9 +480,10 @@ func (s *Service) deliverOwedAnswer(ctx context.Context, due store.DueAnswer) (b
 			return false, err
 		}
 	}
-	sent, err := s.sendNodeAnswer(ctx, chat, question, answer, due.AfterRun)
+	sent, err := s.sendNodeAnswer(ctx, chat, question)
 	if err != nil {
-		// Refused: the question is pending again, which is its delivery.
+		// The answer no longer stands: refused, so the question is pending
+		// again, which is its delivery; or replaced.
 		return false, nil
 	}
 	return sent, nil

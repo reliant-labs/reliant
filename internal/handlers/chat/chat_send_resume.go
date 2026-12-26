@@ -273,6 +273,9 @@ func (s *Service) resurrectGhostWorkflow(
 	}
 
 	// Step 5: Start fresh Temporal execution
+	if err := s.offerAnswer(ctx, workflowID); err != nil {
+		return nil, err
+	}
 	workflowRun, err := s.deps.Temporal.ExecuteWorkflow(ctx, workflowOptions, v2.DynamicWorkflow, workflowInput)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resurrect workflow"))

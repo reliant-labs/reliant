@@ -154,10 +154,13 @@ func (s *Service) routeRunContinuation(
 		return runContinuation{moved: true}, nil
 	}
 
-	if root.Status != db.Paused() && root.Status != db.Active() {
+	// A completed row can be ahead of its execution: a run still finishing
+	// takes the answer's doorbell and continues for it (late_wake.go), so it
+	// is rung like any open run.
+	if root.Status != db.Paused() && root.Status != db.Active() && root.Status != db.Completed() {
 		return notOpen()
 	}
-	if root.Status == db.Active() {
+	if root.Status != db.Paused() {
 		state, err := s.runs.State(ctx, workflowID)
 		if err != nil {
 			return none, svcerr.WrapOr(err, svcerr.Unavailable("failed to check workflow status"))
@@ -214,6 +217,12 @@ func (s *Service) routeRunContinuation(
 	if !queued {
 		reason = threadwake.ReasonUserMessage
 	}
+	// Read before the ring: a run that continues for the answer has another
+	// id than the one recorded.
+	rung, err := s.runBeforeOffer(ctx, workflowID)
+	if err != nil {
+		return none, err
+	}
 	closed, err := s.ringContinuation(ctx, chat, thread, reason)
 	if err != nil {
 		return none, err
@@ -222,6 +231,9 @@ func (s *Service) routeRunContinuation(
 		logging.InfoContext(ctx, "Run closed before a question's answer could wake it; starting a run for the answer",
 			"chatID", chat.ID, "workflowID", workflowID)
 		return startRun()
+	}
+	if err := s.recordOffer(ctx, rung); err != nil {
+		return none, err
 	}
 	return delivered(messageID, queued), nil
 }
@@ -236,6 +248,12 @@ func (s *Service) answerToTranscript(
 	chat *db.Chat,
 	messageID, thread, workflowID, userContent string,
 ) (string, error) {
+	// A queued answer is read by nothing yet, whatever has run since it was
+	// offered. Forgotten first, so a run that did not drain it is never taken
+	// to have read it from the transcript.
+	if err := s.withdrawAnswer(ctx); err != nil {
+		return "", err
+	}
 	err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		taken, err := s.deps.AgentMessages.CancelQueuedAgentMessage(txCtx, messageID, chat.ID)
 		if err != nil || !taken {
@@ -277,22 +295,80 @@ func (s *Service) ringContinuation(ctx context.Context, chat *db.Chat, thread st
 	return false, nil
 }
 
-// CurrentRunID is the run Temporal holds for chat now, "" when it has none or
-// it cannot be read. The question service records it with a node question's
-// answer (node_answer.go).
-func (s *Service) CurrentRunID(ctx context.Context, chat *db.Chat) string {
-	if s.runs == nil || chat == nil || chat.MainThreadID() == "" {
-		return ""
+// An answer's receipt (threadwake.AnswerReceipt) is the run the chat had as
+// the answer was offered to one, read under the run-control lock. A run is
+// started only after the receipt is written (offerAnswer): a start that never
+// happens leaves the id unchanged, so the next send makes it. A run is woken
+// before the receipt is written (runBeforeOffer, recordOffer): a doorbell that
+// never arrived leaves no receipt, and the next send rings again.
+
+// runBeforeOffer is the chat's run now, "" when it has none or ctx delivers no
+// answer.
+func (s *Service) runBeforeOffer(ctx context.Context, workflowID string) (string, error) {
+	if threadwake.AnswerReceiptFrom(ctx) == nil {
+		return "", nil
 	}
-	state, err := s.runs.State(ctx, chat.MainThreadID())
+	state, err := s.runs.State(ctx, workflowID)
 	if err != nil {
-		logging.WarnContext(ctx, "Could not read a chat's run", "chatID", chat.ID, "error", err)
-		return ""
+		return "", svcerr.WrapOr(err, svcerr.Unavailable("failed to check workflow status"))
 	}
 	if !state.Exists {
-		return ""
+		return "", nil
 	}
-	return state.RunID
+	return state.RunID, nil
+}
+
+// recordOffer writes the receipt: the answer was offered while runID was the
+// chat's run.
+func (s *Service) recordOffer(ctx context.Context, runID string) error {
+	receipt := threadwake.AnswerReceiptFrom(ctx)
+	if receipt == nil {
+		return nil
+	}
+	if err := receipt.Offer(ctx, runID); err != nil {
+		return svcerr.WrapOr(err, svcerr.Unavailable("failed to record the answer's delivery"))
+	}
+	return nil
+}
+
+// offerAnswer records the receipt ahead of starting or resuming a run.
+func (s *Service) offerAnswer(ctx context.Context, workflowID string) error {
+	runID, err := s.runBeforeOffer(ctx, workflowID)
+	if err != nil {
+		return err
+	}
+	return s.recordOffer(ctx, runID)
+}
+
+// withdrawAnswer forgets the receipt of an answer no run has read.
+func (s *Service) withdrawAnswer(ctx context.Context) error {
+	receipt := threadwake.AnswerReceiptFrom(ctx)
+	if receipt == nil {
+		return nil
+	}
+	if err := receipt.Withdraw(ctx); err != nil {
+		return svcerr.WrapOr(err, svcerr.Unavailable("failed to record the answer's delivery"))
+	}
+	return nil
+}
+
+// ranSinceOffered reports whether the chat has a run that started after the
+// answer being delivered was offered to one: the run started for it, or a later
+// one. It reads the message, so nothing more is woken or started for it.
+func (s *Service) ranSinceOffered(ctx context.Context, workflowID string) (bool, error) {
+	receipt := threadwake.AnswerReceiptFrom(ctx)
+	if receipt == nil {
+		return false, nil
+	}
+	after, offered := receipt.Offered()
+	if !offered {
+		return false, nil
+	}
+	state, err := s.runs.State(ctx, workflowID)
+	if err != nil {
+		return false, svcerr.WrapOr(err, svcerr.Unavailable("failed to check workflow status"))
+	}
+	return state.Exists && state.RunID != after, nil
 }
 
 // SendWritten reports whether a send under clientMessageID, by the person ctx

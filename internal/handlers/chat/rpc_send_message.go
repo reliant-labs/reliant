@@ -1093,6 +1093,9 @@ func (s *Service) SendMessage(
 						queuedThread = targetThread
 					}
 
+					if err := s.offerAnswer(ctx, workflowID); err != nil {
+						return nil, err
+					}
 					outcome, resumeErr := s.runs.ResumeInterrupted(ctx, req.Msg.ChatId, inputUpdate)
 					if resumeErr != nil {
 						return nil, svcerr.WrapOr(resumeErr, svcerr.Internal("failed to resume the interrupted run"))
@@ -1324,17 +1327,15 @@ func (s *Service) SendMessage(
 		GreenfieldProbe: greenfieldProbe,
 	}
 
+	if err := s.offerAnswer(ctx, workflowID); err != nil {
+		return nil, err
+	}
 	workflowRun, err := s.deps.Temporal.ExecuteWorkflow(ctx, workflowOptions, v2.DynamicWorkflow, workflowInput)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to start workflow"))
 	}
 
 	runID := workflowRun.GetRunID()
-	if threadwake.ContinuesRun(ctx) && savedMessageID != "" {
-		if err := s.deps.Messages.RecordAnswerLaunch(ctx, savedMessageID, chat.ID, runID); err != nil {
-			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to record answer launch"))
-		}
-	}
 	s.runs.RecordRun(ctx, req.Msg.ChatId, workflowID, runID)
 
 	workflowStatus := fmt.Sprintf("%d", db.Active())

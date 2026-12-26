@@ -176,23 +176,32 @@ func ContinuesRun(ctx context.Context) bool {
 	return continues
 }
 
-// continuationAfterKey carries the run that was current when the answer
-// being delivered was recorded.
-type continuationAfterKey struct{}
-
-// WithContinuationAfter records on ctx that the answer being delivered
-// (WithRunContinuation) was stored while runID was the chat's run. Sent again
-// after its message was written, it needs nothing more once a later run
-// exists: that run reads the answer. "" records nothing.
-func WithContinuationAfter(ctx context.Context, runID string) context.Context {
-	if runID == "" {
-		return ctx
-	}
-	return context.WithValue(ctx, continuationAfterKey{}, runID)
+// AnswerReceipt is what the delivery of a node question's answer
+// (WithRunContinuation) keeps with the debt to send it, so that sending it
+// again never starts a second run for it. A run is offered the answer, by
+// being woken or started, only after the answer's message is written.
+type AnswerReceipt interface {
+	// Offered is the chat's run as the message was last offered to one, ""
+	// when there was none, and whether it has been offered. A different run
+	// found later started with the message already there, and reads it.
+	Offered() (runID string, ok bool)
+	// Offer records runID as that run: before a run is started, and after
+	// one has been woken.
+	Offer(ctx context.Context, runID string) error
+	// Withdraw forgets the offer: the message is queued again, read by
+	// nothing.
+	Withdraw(ctx context.Context) error
 }
 
-// ContinuationAfter is the run WithContinuationAfter recorded, "" for none.
-func ContinuationAfter(ctx context.Context) string {
-	runID, _ := ctx.Value(continuationAfterKey{}).(string)
-	return runID
+type answerReceiptKey struct{}
+
+// WithAnswerReceipt puts receipt on ctx for the send that delivers the answer.
+func WithAnswerReceipt(ctx context.Context, receipt AnswerReceipt) context.Context {
+	return context.WithValue(ctx, answerReceiptKey{}, receipt)
+}
+
+// AnswerReceiptFrom is the receipt WithAnswerReceipt put on ctx, nil for none.
+func AnswerReceiptFrom(ctx context.Context) AnswerReceipt {
+	receipt, _ := ctx.Value(answerReceiptKey{}).(AnswerReceipt)
+	return receipt
 }

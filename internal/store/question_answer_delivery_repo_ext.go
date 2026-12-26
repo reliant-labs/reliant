@@ -15,6 +15,10 @@ import (
 // owed from the moment it is recorded until the chat accepts it
 // (questions.answer_delivery_due_at). These are the debt's writes; the
 // question handler sends the message (internal/handlers/question/node_answer.go).
+//
+// resolved_at names the answer a debt is for: a refused answer is forgotten and
+// another may be recorded on the same question, so every write here says which
+// one it means and leaves any other alone.
 
 // answerDeliveryRetryMin and answerDeliveryRetryMax bound the wait between two
 // attempts of one owed answer: as long as it has been owed, within these.
@@ -28,22 +32,22 @@ type DueAnswer struct {
 	QuestionID string `bun:"id"`
 	// ByPerson: the answer was given by a person signed in to the app.
 	ByPerson bool `bun:"by_person"`
-	// AfterRun is the chat's run that was current when the answer was
-	// recorded, "" when there was none.
-	AfterRun string `bun:"after_run"`
+	// RecordedAt is when the answer was recorded (resolved_at).
+	RecordedAt time.Time `bun:"recorded_at"`
+	// AfterRun is the chat's run when the answer's message was last offered to
+	// one (RecordAnswerDeliveryRun), "" when there was none, nil when it has
+	// not been offered.
+	AfterRun *string `bun:"after_run"`
 }
 
 // AnswerPendingQuestionOwingDelivery records answeredBy's answer on the pending
 // question id ("" for the chat's owner) together with the debt to send it (to
-// be sent as byPerson says, while afterRun is the chat's run), due at due, and
-// reports whether it did: of two answers exactly one is recorded.
-func AnswerPendingQuestionOwingDelivery(ctx context.Context, db orm.Context, id string, responseData *string, answeredBy string, byPerson bool, afterRun string, answeredAt, due time.Time) (bool, error) {
-	var answeredByCol, afterRunCol *string
+// be sent as byPerson says), due at due, and reports whether it did: of two
+// answers exactly one is recorded.
+func AnswerPendingQuestionOwingDelivery(ctx context.Context, db orm.Context, id string, responseData *string, answeredBy string, byPerson bool, answeredAt, due time.Time) (bool, error) {
+	var answeredByCol *string
 	if answeredBy != "" {
 		answeredByCol = &answeredBy
-	}
-	if afterRun != "" {
-		afterRunCol = &afterRun
 	}
 	res, err := db.Bun().NewUpdate().Model((*Question)(nil)).
 		Set("status = ?", int32(core.QuestionStatusResolved)).
@@ -52,7 +56,7 @@ func AnswerPendingQuestionOwingDelivery(ctx context.Context, db orm.Context, id 
 		Set("resolved_at = ?", answeredAt).
 		Set("answer_delivery_due_at = ?", due).
 		Set("answer_delivery_by_person = ?", byPerson).
-		Set("answer_delivery_after_run = ?", afterRunCol).
+		Set("answer_delivery_after_run = NULL").
 		Where("id = ?", id).
 		Where("status = ?", int32(core.QuestionStatusPending)).
 		Where("answer_claim_token IS NULL").
@@ -64,10 +68,11 @@ func AnswerPendingQuestionOwingDelivery(ctx context.Context, db orm.Context, id 
 	return n > 0, err
 }
 
-// ReopenUndeliveredAnswer makes the question id pending again, its answer
-// forgotten, while that answer is still owed: the send was refused, so nothing
-// carries it. An answer already sent is left alone, and reports false.
-func ReopenUndeliveredAnswer(ctx context.Context, db orm.Context, id string) (bool, error) {
+// ReopenUndeliveredAnswer makes the question id pending again, the answer
+// recorded at recordedAt forgotten, while it is still owed: the send was
+// refused, so nothing carries it. An answer already sent, or another one, is
+// left alone, and reports false.
+func ReopenUndeliveredAnswer(ctx context.Context, db orm.Context, id string, recordedAt time.Time) (bool, error) {
 	res, err := db.Bun().NewUpdate().Model((*Question)(nil)).
 		Set("status = ?", int32(core.QuestionStatusPending)).
 		Set("response_data = NULL").
@@ -78,6 +83,7 @@ func ReopenUndeliveredAnswer(ctx context.Context, db orm.Context, id string) (bo
 		Set("answer_delivery_after_run = NULL").
 		Where("id = ?", id).
 		Where("status = ?", int32(core.QuestionStatusResolved)).
+		Where("resolved_at = ?", recordedAt).
 		Where("answer_delivery_due_at IS NOT NULL").
 		Exec(ctx)
 	if err != nil {
@@ -87,25 +93,42 @@ func ReopenUndeliveredAnswer(ctx context.Context, db orm.Context, id string) (bo
 	return n > 0, err
 }
 
-// SettleAnswerDelivery records that nothing is owed for the question id any
-// more.
-func SettleAnswerDelivery(ctx context.Context, db orm.Context, id string) error {
+// SettleAnswerDelivery records that nothing is owed any more for the answer
+// recorded at recordedAt on the question id.
+func SettleAnswerDelivery(ctx context.Context, db orm.Context, id string, recordedAt time.Time) error {
 	if _, err := db.Bun().NewUpdate().Model((*Question)(nil)).
 		Set("answer_delivery_due_at = NULL").
 		Set("answer_delivery_by_person = NULL").
 		Set("answer_delivery_after_run = NULL").
 		Where("id = ?", id).
+		Where("resolved_at = ?", recordedAt).
 		Exec(ctx); err != nil {
 		return fmt.Errorf("failed to record question %s's answer as sent: %w", id, err)
 	}
 	return nil
 }
 
+// RecordAnswerDeliveryRun records runID as the chat's run when the owed
+// answer's message was offered to one, "" when there was none; nil forgets an
+// offer nobody received.
+func RecordAnswerDeliveryRun(ctx context.Context, db orm.Context, id string, recordedAt time.Time, runID *string) error {
+	if _, err := db.Bun().NewUpdate().Model((*Question)(nil)).
+		Set("answer_delivery_after_run = ?", runID).
+		Where("id = ?", id).
+		Where("resolved_at = ?", recordedAt).
+		Where("answer_delivery_due_at IS NOT NULL").
+		Exec(ctx); err != nil {
+		return fmt.Errorf("failed to record the run question %s's answer was offered after: %w", id, err)
+	}
+	return nil
+}
+
 // RetryAnswerDeliveryAt brings an owed answer's next attempt to due.
-func RetryAnswerDeliveryAt(ctx context.Context, db orm.Context, id string, due time.Time) error {
+func RetryAnswerDeliveryAt(ctx context.Context, db orm.Context, id string, recordedAt, due time.Time) error {
 	if _, err := db.Bun().NewUpdate().Model((*Question)(nil)).
 		Set("answer_delivery_due_at = ?", due).
 		Where("id = ?", id).
+		Where("resolved_at = ?", recordedAt).
 		Where("answer_delivery_due_at IS NOT NULL").
 		Exec(ctx); err != nil {
 		return fmt.Errorf("failed to reschedule question %s's answer: %w", id, err)
@@ -114,7 +137,7 @@ func RetryAnswerDeliveryAt(ctx context.Context, db orm.Context, id string, due t
 }
 
 const getOwedAnswerSQL = `
-SELECT id, COALESCE(answer_delivery_by_person, false) AS by_person, COALESCE(answer_delivery_after_run, '') AS after_run
+SELECT id, COALESCE(answer_delivery_by_person, false) AS by_person, resolved_at AS recorded_at, answer_delivery_after_run AS after_run
 FROM questions
 WHERE id = ?0 AND answer_delivery_due_at IS NOT NULL`
 
@@ -144,7 +167,7 @@ WHERE id IN (
     ORDER BY answer_delivery_due_at
     LIMIT ?3
     FOR UPDATE SKIP LOCKED)
-RETURNING id, COALESCE(answer_delivery_by_person, false) AS by_person, COALESCE(answer_delivery_after_run, '') AS after_run`
+RETURNING id, COALESCE(answer_delivery_by_person, false) AS by_person, resolved_at AS recorded_at, answer_delivery_after_run AS after_run`
 
 // ClaimDueAnswerDeliveries claims up to limit of the answers due at now.
 func ClaimDueAnswerDeliveries(ctx context.Context, db orm.Context, now time.Time, limit int) ([]DueAnswer, error) {

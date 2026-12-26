@@ -67,7 +67,7 @@ func TestNodeAnswer_AWithdrawalBeforeTheRecordWins(t *testing.T) {
 	f := newAsyncAnswerFixture(t)
 	f.askNodeContinue(t, "q-first", "k-first")
 	var withdrawn bool
-	f.messages.onRunID = func() { withdrawn = f.withdraw(t, "q-first") }
+	f.beforeRecord(func() { withdrawn = f.withdraw(t, "q-first") })
 
 	err := f.answer(t, "q-first", fixAnswer)
 
@@ -190,9 +190,7 @@ func TestNodeAnswer_AClaimAnOlderServerLeftIsSettled(t *testing.T) {
 }
 
 // landingMessenger (async_answer_claim_test.go) sends agents' answers, which
-// never ask these: only a node question's owed send does.
-func (*landingMessenger) CurrentRunID(context.Context, *db.Chat) string { return "" }
-
+// never ask this: only a node question's owed send does.
 func (*landingMessenger) SendWritten(context.Context, *db.Chat, string) (bool, error) {
 	return false, nil
 }

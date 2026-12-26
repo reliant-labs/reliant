@@ -234,10 +234,16 @@ func (s *Service) priorSendOrReplay(ctx context.Context, chat *db.Chat, id, user
 	if prior == nil {
 		return nil, nil, nil
 	}
-	// Only a receipt attached to this message proves a run was launched for
-	// this delivery. A changed chat run may have finished before the write.
-	if threadwake.ContinuesRun(ctx) && prior.history != nil && prior.history.RunID != nil && *prior.history.RunID != "" {
-		return prior, replayResponse(chat, prior), nil
+	// A question's answer sent again, its message in the transcript and a run
+	// started since it was offered to one (threadwake.AnswerReceipt).
+	if prior.history != nil {
+		ran, err := s.ranSinceOffered(ctx, chat.MainThreadID())
+		if err != nil {
+			return nil, nil, err
+		}
+		if ran {
+			return prior, replayResponse(chat, prior), nil
+		}
 	}
 	if prior.undelivered {
 		// Never read, so it is not a message the agent has: the send starts over
@@ -339,10 +345,21 @@ func (s *Service) savedSendID(ctx context.Context, chatID, id string) (string, e
 // Temporal is asked instead. A repeat that finds the run open has nothing left
 // to do: starting another would terminate it, and the open run reads the
 // message (a queued one at its next call_llm).
+//
+// For a question's answer the open run must have started since the answer was
+// offered to one (threadwake.AnswerReceipt): one already open then, such as a
+// failed run still closing, was told nothing.
 func (s *Service) runStartedForPriorSend(ctx context.Context, prior *priorSend, workflowID string) bool {
 	if prior == nil {
 		return false
 	}
 	state, err := s.runs.State(ctx, workflowID)
-	return err == nil && state.Exists && state.IsRunning
+	if err != nil || !state.Exists || !state.IsRunning {
+		return false
+	}
+	if receipt := threadwake.AnswerReceiptFrom(ctx); receipt != nil {
+		after, offered := receipt.Offered()
+		return offered && state.RunID != after
+	}
+	return true
 }

@@ -35,14 +35,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
-// RecordAnswerLaunch records the run started specifically for an answer's
-// transcript message. Unlike a sampled chat run, this is a delivery receipt.
-func RecordAnswerLaunch(ctx context.Context, db orm.Context, id, chatID, runID string) error {
-	_, err := db.Bun().NewUpdate().Model((*Message)(nil)).
-		Set("run_id = ?", runID).Where("id = ?", id).Where("chat_id = ?", chatID).Exec(ctx)
-	return err
-}
-
 // SaveMessageAtomic performs the whole message write: the durable rows in one
 // round trip (saveMessageAtomicSQL), then the chat_update ledger row through
 // the generated CreateChatUpdate. The ledger insert is a second statement only
