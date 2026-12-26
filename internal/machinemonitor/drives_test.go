@@ -15,7 +15,7 @@ import (
 
 func p[T any](v T) *T { return &v }
 
-// watched is cicd's worn drive as it was on 2026-12-26.
+// watched is a drive that is worn and otherwise sound.
 func watched() *reliantv1.DriveHealth {
 	return &reliantv1.DriveHealth{
 		Name: "nvme1n1", Status: reliantv1.DriveReadStatus_DRIVE_READ_STATUS_OK,

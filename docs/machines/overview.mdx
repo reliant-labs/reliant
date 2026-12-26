@@ -60,7 +60,27 @@ When something is wrong, your Inbox says so and the History marks when it happen
 - **Disk overloaded**: everything on the machine stood still waiting for the disk at least 15% of the time, over five minutes. Commands and tests are slow while it lasts. Running fewer things at once helps.
 - **Machine disconnected**: a computer of yours that had been on around the clock stopped reporting for five minutes. A laptop that sleeps does not raise this, and neither does a cloud machine that suspends.
 
-The last two stay in the Inbox for a day after they are over, so you still see one that happened at night. The readings need a current version of Reliant on the machine; an older one shows fewer of them.
+- **Drive errors**, **Drive failing**, **Drive low on spare**, **Drive nearly worn out**, **Drive worn out**: see below.
+
+**Disk overloaded** and **Machine disconnected** stay in the Inbox for a day after they are over, so you still see one that happened at night. The readings need a current version of Reliant on the machine; an older one shows fewer of them.
+
+### Drive wear and health
+
+On a computer of your own running Linux, the machine's page also lists its drives. Once a day Reliant reads what each says of itself: how much of its rated life is used, how much spare it has left, its errors and warnings, and how much was written to it. This needs `smartctl`, from the package `smartmontools`.
+
+Most computers let only root read a drive's health, and Reliant never uses root unless you say so. The page then says **Not readable without root** and offers a switch, **Read drive health with sudo**. It is off until you turn it on, it applies to that one machine, and only you can change it, signed in to the app: an agent cannot. While it is on, Reliant runs one command as root for each drive, once a day, when it starts on that machine and when you turn the switch on. The command only reads:
+
+```bash
+sudo -n smartctl --json --info --health --attributes /dev/<drive>
+```
+
+It works where your user may run that command without a password. To allow that command and no other, add a file to `/etc/sudoers.d` with one line for each drive, using your user name and the drive names the page shows. Name each drive in full: a `*` there would also allow other `smartctl` options, some of which change the drive.
+
+```
+you ALL=(root) NOPASSWD: /usr/sbin/smartctl --json --info --health --attributes /dev/nvme0n1
+```
+
+You are told when a drive reports an error or a warning, when its spare falls below half or comes close to the level the drive calls critical, and when it has used 90% and then 100% of its rated life. Below that, wear is a figure on the page. A drive past its rated life is not broken, but its maker no longer vouches for it.
 
 ## Related topics
 

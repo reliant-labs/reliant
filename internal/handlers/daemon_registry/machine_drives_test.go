@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/forge/pkg/tdd"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -75,15 +76,23 @@ func TestSetMachineDriveSudo(t *testing.T) {
 		if err == nil {
 			return 0
 		}
-		return connect.CodeOf(err)
+		return svcerr.Code(err)
 	}
 	authed := daemon_registry.AuthedContext(t)
 	person := auth.WithCredential(authed, auth.CredentialSession)
 
 	assert.Equal(t, connect.CodeUnauthenticated, call(context.Background(), "offline", true))
-	assert.Equal(t, connect.CodePermissionDenied, call(auth.WithCredential(authed, auth.CredentialAccessToken), "offline", true), "the CLI login, or a machine's own credential")
-	assert.Equal(t, connect.CodePermissionDenied, call(auth.WithCredential(authed, auth.CredentialUnknown), "offline", true))
-	assert.Equal(t, connect.CodePermissionDenied, call(auth.WithApprovedCard(auth.WithCredential(authed, auth.CredentialUnknown), "call-1"), "offline", true), "an agent, even with a card")
+	for name, c := range map[string]auth.Credential{
+		"the CLI login, or a machine's own credential": auth.CredentialAccessToken,
+		"an OAuth client": auth.CredentialOAuthClient,
+		"unclassified":    auth.CredentialUnknown,
+	} {
+		assert.Equal(t, connect.CodePermissionDenied, call(auth.WithCredential(authed, c), "offline", true), name)
+	}
+	// What an agent's in-process call carries: no credential, and an approval.
+	agent := auth.WithCredential(authed, auth.CredentialUnknown)
+	assert.Equal(t, connect.CodePermissionDenied, call(auth.WithApprovedCard(agent, "call-1"), "offline", true), "an agent with an approved card")
+	assert.Equal(t, connect.CodePermissionDenied, call(auth.WithStandingApproval(agent), "offline", true), "an agent with a standing approval")
 	assert.Equal(t, connect.CodeNotFound, call(person, "theirs", true))
 	assert.Equal(t, connect.CodeInvalidArgument, call(person, "", true))
 	require.Empty(t, set)

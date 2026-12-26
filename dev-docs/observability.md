@@ -145,6 +145,13 @@ The host's pressure (`/proc/pressure`) and its disks' busy time
 (`/proc/diskstats`) are read by the daemon, so a machine on an older daemon, or
 on macOS or Windows, has none and never raises the overloaded-disk alert.
 
+Drive wear and health are the same kind of data: the daemon reads each drive
+with `smartctl` once a day (`internal/machinehealth/drives.go`), the gateway
+keeps the newest report in `machine_drive_reports`, and `machinemonitor/drives.go`
+holds the rules. The owner's sudo switch is in the same row. The gateway reads it
+once a minute and tells the daemon on its heartbeat
+(`ServerHeartbeat.read_drives_with_sudo`); a daemon that was not told uses none.
+
 Check it after a deploy with the queries below against the env's `reliant`
 database (`reliant forge db query`). Every connected machine has a sample from
 the last two minutes; `io_full` is set for the Linux ones on a daemon that has

@@ -139,6 +139,9 @@ type (
 	DisplayStyle                             = sdk.DisplayStyle
 	DraftAutomationRequest                   = sdk.DraftAutomationRequest
 	DraftAutomationResponse                  = sdk.DraftAutomationResponse
+	DriveHealth                              = sdk.DriveHealth
+	DriveReadStatus                          = sdk.DriveReadStatus
+	DriveReport                              = sdk.DriveReport
 	Empty                                    = sdk.Empty
 	EnableWorkflowRequest                    = sdk.EnableWorkflowRequest
 	EnableWorkflowResponse                   = sdk.EnableWorkflowResponse
@@ -642,6 +645,12 @@ const (
 	DisplayStyle_DISPLAY_STYLE_TRANSCRIPT                                      = sdk.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT
 	DisplayStyle_DISPLAY_STYLE_UNSPECIFIED                                     = sdk.DisplayStyle_DISPLAY_STYLE_UNSPECIFIED
 	DisplayStyle_DISPLAY_STYLE_WARNING                                         = sdk.DisplayStyle_DISPLAY_STYLE_WARNING
+	DriveReadStatus_DRIVE_READ_STATUS_FAILED                                   = sdk.DriveReadStatus_DRIVE_READ_STATUS_FAILED
+	DriveReadStatus_DRIVE_READ_STATUS_NEEDS_ROOT                               = sdk.DriveReadStatus_DRIVE_READ_STATUS_NEEDS_ROOT
+	DriveReadStatus_DRIVE_READ_STATUS_NO_SMARTCTL                              = sdk.DriveReadStatus_DRIVE_READ_STATUS_NO_SMARTCTL
+	DriveReadStatus_DRIVE_READ_STATUS_OK                                       = sdk.DriveReadStatus_DRIVE_READ_STATUS_OK
+	DriveReadStatus_DRIVE_READ_STATUS_SUDO_REFUSED                             = sdk.DriveReadStatus_DRIVE_READ_STATUS_SUDO_REFUSED
+	DriveReadStatus_DRIVE_READ_STATUS_UNSPECIFIED                              = sdk.DriveReadStatus_DRIVE_READ_STATUS_UNSPECIFIED
 	FileChangeStatus_FILE_CHANGE_STATUS_DELETED                                = sdk.FileChangeStatus_FILE_CHANGE_STATUS_DELETED
 	FileChangeStatus_FILE_CHANGE_STATUS_MODIFIED                               = sdk.FileChangeStatus_FILE_CHANGE_STATUS_MODIFIED
 	FileChangeStatus_FILE_CHANGE_STATUS_STAGED                                 = sdk.FileChangeStatus_FILE_CHANGE_STATUS_STAGED
@@ -686,6 +695,11 @@ const (
 	MachineAlertKind_MACHINE_ALERT_KIND_DISCONNECTED                           = sdk.MachineAlertKind_MACHINE_ALERT_KIND_DISCONNECTED
 	MachineAlertKind_MACHINE_ALERT_KIND_DISK_FULL                              = sdk.MachineAlertKind_MACHINE_ALERT_KIND_DISK_FULL
 	MachineAlertKind_MACHINE_ALERT_KIND_DISK_SATURATED                         = sdk.MachineAlertKind_MACHINE_ALERT_KIND_DISK_SATURATED
+	MachineAlertKind_MACHINE_ALERT_KIND_DRIVE_ERRORS                           = sdk.MachineAlertKind_MACHINE_ALERT_KIND_DRIVE_ERRORS
+	MachineAlertKind_MACHINE_ALERT_KIND_DRIVE_FAULT                            = sdk.MachineAlertKind_MACHINE_ALERT_KIND_DRIVE_FAULT
+	MachineAlertKind_MACHINE_ALERT_KIND_DRIVE_SPARE_LOW                        = sdk.MachineAlertKind_MACHINE_ALERT_KIND_DRIVE_SPARE_LOW
+	MachineAlertKind_MACHINE_ALERT_KIND_DRIVE_WORN                             = sdk.MachineAlertKind_MACHINE_ALERT_KIND_DRIVE_WORN
+	MachineAlertKind_MACHINE_ALERT_KIND_DRIVE_WORN_OUT                         = sdk.MachineAlertKind_MACHINE_ALERT_KIND_DRIVE_WORN_OUT
 	MachineAlertKind_MACHINE_ALERT_KIND_UNSPECIFIED                            = sdk.MachineAlertKind_MACHINE_ALERT_KIND_UNSPECIFIED
 	MachineHealthState_MACHINE_HEALTH_STATE_DEGRADED                           = sdk.MachineHealthState_MACHINE_HEALTH_STATE_DEGRADED
 	MachineHealthState_MACHINE_HEALTH_STATE_OK                                 = sdk.MachineHealthState_MACHINE_HEALTH_STATE_OK
@@ -883,6 +897,8 @@ var (
 	DiskGuardState_value                 = sdk.DiskGuardState_value
 	DisplayStyle_name                    = sdk.DisplayStyle_name
 	DisplayStyle_value                   = sdk.DisplayStyle_value
+	DriveReadStatus_name                 = sdk.DriveReadStatus_name
+	DriveReadStatus_value                = sdk.DriveReadStatus_value
 	FileChangeStatus_name                = sdk.FileChangeStatus_name
 	FileChangeStatus_value               = sdk.FileChangeStatus_value
 	FileChangeType_name                  = sdk.FileChangeType_name

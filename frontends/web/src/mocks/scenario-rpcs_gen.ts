@@ -244,11 +244,13 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.DaemonRegistryService
-  // forge:hash=c4c043e1ea3e48f2c38e493290665a344252cce8739315b5901ac37c83648dbb
+  // forge:hash=12e5cc22a753f31cdce8a328d273ead3f35b467d8eaec8304a770dcf40fe8796
   & {
     "reliant.v1.DaemonRegistryService/ListDaemons"?: (req: import("@/gen/reliant/v1/daemon_registry_pb").ListDaemonsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/daemon_registry_pb").ListDaemonsResponseSchema>>;
     "reliant.v1.DaemonRegistryService/GetDaemon"?: (req: import("@/gen/reliant/v1/daemon_registry_pb").GetDaemonRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/daemon_registry_pb").GetDaemonResponseSchema>>;
     "reliant.v1.DaemonRegistryService/GetMachineHistory"?: (req: import("@/gen/reliant/v1/daemon_registry_pb").GetMachineHistoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/daemon_registry_pb").GetMachineHistoryResponseSchema>>;
+    "reliant.v1.DaemonRegistryService/GetMachineDrives"?: (req: import("@/gen/reliant/v1/daemon_registry_pb").GetMachineDrivesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/daemon_registry_pb").GetMachineDrivesResponseSchema>>;
+    "reliant.v1.DaemonRegistryService/SetMachineDriveSudo"?: (req: import("@/gen/reliant/v1/daemon_registry_pb").SetMachineDriveSudoRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/daemon_registry_pb").SetMachineDriveSudoResponseSchema>>;
     "reliant.v1.DaemonRegistryService/ResolveDaemon"?: (req: import("@/gen/reliant/v1/daemon_registry_pb").ResolveDaemonRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/daemon_registry_pb").ResolveDaemonResponseSchema>>;
     "reliant.v1.DaemonRegistryService/ResumeDaemon"?: (req: import("@/gen/reliant/v1/daemon_registry_pb").ResumeDaemonRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/daemon_registry_pb").ResumeDaemonResponseSchema>>;
     "reliant.v1.DaemonRegistryService/RefreshLocalModels"?: (req: import("@/gen/reliant/v1/daemon_registry_pb").RefreshLocalModelsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/daemon_registry_pb").RefreshLocalModelsResponseSchema>>;

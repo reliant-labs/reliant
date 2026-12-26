@@ -15,11 +15,11 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
 
-// smartctl 7.4's answers: a refusal, the worn NVMe drive of 2026-12-26, and a
+// smartctl 7.4's answers: a refusal, a worn NVMe drive, and a
 // SATA drive that is failing and reports no more than that.
 const (
 	smartRefused = `{"smartctl":{"messages":[{"string":"Smartctl open device: /dev/nvme1n1 failed: Permission denied","severity":"error"}],"exit_status":2}}`
-	smartWorn    = `{"smartctl":{"exit_status":0},"model_name":"SAMSUNG MZQL2960HCJR-00A07","serial_number":"SECRET","smart_status":{"passed":true},
+	smartWorn    = `{"smartctl":{"exit_status":0},"model_name":"EXAMPLE NVMe 960GB","serial_number":"SECRET","smart_status":{"passed":true},
 "nvme_smart_health_information_log":{"critical_warning":0,"available_spare":100,"available_spare_threshold":10,"percentage_used":80,"data_units_written":8769531250,"media_errors":0}}`
 	smartFailingSATA = `{"smartctl":{"exit_status":8},"model_name":"OLD SSD","smart_status":{"passed":false}}`
 )

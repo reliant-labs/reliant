@@ -27,7 +27,7 @@ import { MachineDrivesCard } from "../MachineDrivesCard";
 type Drive = MessageInitShape<typeof DriveHealthSchema>;
 
 const worn: Drive = {
-  name: "nvme1n1", model: "SAMSUNG MZQL2960HCJR-00A07", status: DriveReadStatus.OK, percentageUsed: 80,
+  name: "nvme1n1", model: "EXAMPLE NVMe 960GB", status: DriveReadStatus.OK, percentageUsed: 80,
   availableSpare: 100, availableSpareThreshold: 10, mediaErrors: 0n, criticalWarning: 0, failing: false, bytesWritten: 4_490_000_000_000_000n,
 };
 const locked: Drive = { name: "nvme1n1", status: DriveReadStatus.NEEDS_ROOT };

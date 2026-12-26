@@ -13,11 +13,11 @@
  */
 
 import { timestampDate, timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { Cpu } from "lucide-react";
+import { HardDrive } from "lucide-react";
 import { toast } from "sonner";
 
 import { DriveReadStatus, type DriveHealth } from "@/gen/reliant/v1/tools_daemon_pb";
-import { ProgressBar } from "@/components/forge-ui/progress_bar";
+import ProgressBar from "@/components/forge-ui/progress_bar";
 import ToggleSwitch from "@/components/forge-ui/toggle_switch";
 import { useGetMachineDrives, useSetMachineDriveSudo } from "@/hooks/daemon-registry-service-hooks_gen";
 import { driveUnreadable, driveVerdict } from "@/lib/driveHealth";
@@ -44,7 +44,7 @@ export function MachineDrivesCard({ daemonId }: { daemonId: string }) {
     <Card className="mt-6" data-testid="machine-drives-card">
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
         <CardTitle className="inline-flex items-center gap-2">
-          <Cpu className="h-4 w-4 text-muted-foreground" aria-hidden="true" /> Drives
+          <HardDrive className="h-4 w-4 text-muted-foreground" aria-hidden="true" /> Drives
         </CardTitle>
         <p className="text-xs text-muted-foreground">
           Read once a day, last on {day(report.readAtMs)}
@@ -65,7 +65,7 @@ export function MachineDrivesCard({ daemonId }: { daemonId: string }) {
               disabled={save.isPending}
               onChange={(next) => save.mutate({ daemonId, allowed: next })}
               label="Read drive health with sudo"
-              description="Off, Reliant never uses root on this machine. On, it runs one command as root, once a day, which only reads. It works where sudo needs no password for it."
+              description="Off, Reliant never uses root on this machine. On, it runs one command as root, which only reads, for each drive: once a day, and when Reliant starts there. It works where sudo needs no password for it."
             />
             <p className="mt-2 break-all font-mono text-xs text-muted-foreground">{COMMAND}</p>
             {allowed !== report.sudoAllowed && !save.isPending && (
