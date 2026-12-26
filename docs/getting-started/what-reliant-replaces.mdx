@@ -25,7 +25,7 @@ For a new app, Forge scaffolds the model and generates the code around it. You w
 | `db/migrations/*.up.sql` | The schema | The ORM and entity layer, CRUD, migration-safety checks, seed data, lifecycle tests |
 | `deploy/kcl/<env>/main.k` | Each environment: workloads, where they run, databases, secrets, observability, release policy | Rendered manifests, the local dev stack, hosted resources, alerts, dashboards, release gates |
 
-Everything in the replacement map below is on from the first commit in a scaffolded app. [Two sources of truth](/forge/concepts/two-sources-of-truth) and [Project anatomy](/forge/project-anatomy) cover the layout, and the [Forge quick start](/forge/quick-start) takes one from a prompt to a URL.
+Most of the replacement map below is on from the first commit in a scaffolded app. Some rows need a declaration first, such as a status page, session replay or a release health gate; the linked pages say how. [Two sources of truth](/forge/concepts/two-sources-of-truth) and [Project anatomy](/forge/project-anatomy) cover the layout, and the [Forge quick start](/forge/quick-start) takes one from a prompt to a URL.
 
 ### Existing app: describe it with a manifest
 
@@ -83,7 +83,7 @@ Each row names the tools Reliant stands in for, the Reliant feature that does it
 | Session replay and RUM | LogRocket, FullStory, Hotjar, Datadog RUM | Browser errors with readable stacks, session timelines, and opt-in masked replay | [Session timelines and replay](/hosting/observability/session-timelines) |
 | Continuous profiling | Pyroscope, Polar Signals, Datadog Profiler | CPU and heap profiles, and profile-guided builds. Hosted profiling is opt-in per environment. | [Profiling](/hosting/observability/profiling) |
 | Uptime and certificate checks | Better Stack, Pingdom, Checkly, UptimeRobot | Default alerts for a failing uptime check and an expiring certificate | [Dashboards, alerts and issues](/hosting/observability/dashboards-and-alerts#alerts) |
-| Status page | Statuspage, Better Stack, Instatus | **Partial.** Declare components over your uptime checks with `forge.StatusPage` and render the page yourself. Publishing a page for your app is not built yet. | [Status page](/hosting/observability/status-page) |
+| Status page | Statuspage, Better Stack, Instatus | **Partial.** Declare components over your uptime checks with `forge.StatusPage`, and the console shows the page with its incidents and maintenance. Making it public is rolling out. | [Status page](/hosting/observability/status-page) |
 | AI on-call | Resolve.ai, Cleric, Traversal, PagerDuty and incident.io AI features | Autopilot on-call: an alert becomes one deduplicated issue, is investigated read-only, and gets a fix pull request once a person labels it. It never merges. | [Autopilot](/guides/autopilot) |
 
 ### Delivery: CD, releases and CI
