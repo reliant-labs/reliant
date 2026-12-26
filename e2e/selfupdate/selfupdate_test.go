@@ -4,6 +4,7 @@
 package selfupdate
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -95,7 +96,7 @@ func (d *daemon) background(command string, input map[string]any) string {
 	d.t.Helper()
 	call := map[string]any{"command": command, "run_in_background": true}
 	maps.Copy(call, input)
-	r := d.result(d.tool(tools.ShellToolName, call, toolOpts{}), testkit.DefaultWaitTimeout)
+	r := d.result(d.tool(tools.ShellToolName, call, toolOpts{}), kernelWait+testkit.DefaultWaitTimeout)
 	var out tools.BashBackgroundOutput
 	if err := json.Unmarshal([]byte(r.GetContent()), &out); err != nil || out.ProcessID == "" {
 		d.t.Fatalf("no background process: %v", r)
@@ -175,10 +176,7 @@ func (c counter) requireEnds(process string, child journaled) {
 			d.reportEnd(process, child)
 		}
 	}()
-	// The kernel takes a sandbox's mounts down before anyone can see its exit,
-	// and on a busy machine that waits for work of the whole machine: 38s were
-	// measured. That is not the daemon's time, so its minute starts after it.
-	testkit.Eventually(d.t, process+"'s exit", child.exited, testkit.Within(swapWait))
+	child.waitExited(d.t, process)
 	meta := d.shellWait(process)
 	answered = true
 	if meta.ExitCode == nil || *meta.ExitCode != counterExit {
@@ -193,12 +191,7 @@ func (c counter) requireEnds(process string, child journaled) {
 // the daemon (Z, the daemon its parent), or collected and not reported (gone).
 func (d *daemon) reportEnd(process string, child journaled) {
 	d.t.Helper()
-	id, ok := osutil.IdentifyProcess(child.PID)
-	if ok && id.Same(child.StartTicks) {
-		d.t.Logf("%s is there, child of pid %d (the daemon is %d):\n%s", process, id.PPID, d.run.pid, threads(child.PID))
-	} else {
-		d.t.Logf("%s is gone: pid %d was collected", process, child.PID)
-	}
+	d.reportProcess(process, child)
 	record, err := os.ReadFile(d.journalPath(process))
 	d.t.Logf("the daemon's record of it (%v): %s", err, record)
 	// Last: it asks the daemon, which may not answer either.
@@ -206,7 +199,19 @@ func (d *daemon) reportEnd(process string, child journaled) {
 	d.t.Logf("the daemon calls it %q, and its output ends:\n%s", meta.Status, tail(out, 3))
 }
 
-// journaled is a background process as the daemon's journal records it.
+// reportProcess is reportEnd's part for any command, named what.
+func (d *daemon) reportProcess(what string, child journaled) {
+	d.t.Helper()
+	id, ok := osutil.IdentifyProcess(child.PID)
+	if ok && id.Same(child.StartTicks) {
+		d.t.Logf("%s is there, child of pid %d (the daemon is %d):\n%s", what, id.PPID, d.run.pid, threads(child.PID))
+	} else {
+		d.t.Logf("%s is gone: pid %d was collected", what, child.PID)
+	}
+}
+
+// journaled is a process the daemon started, as its journal records a
+// background one.
 type journaled struct {
 	PID        int    `json:"pid"`
 	StartTicks uint64 `json:"start_ticks"`
@@ -243,6 +248,22 @@ func (j journaled) exited() bool {
 	}
 	left, err := os.ReadDir(fmt.Sprintf("/proc/%d/task", j.PID))
 	return id.Exited && err == nil && len(left) == 1
+}
+
+// waitExited waits for the kernel's part of the end of j, named what (kernelWait).
+func (j journaled) waitExited(t *testing.T, what string) {
+	t.Helper()
+	testkit.Eventually(t, what+"'s exit", j.exited, testkit.Within(kernelWait))
+}
+
+// identify is the process pid as it is now.
+func identify(t *testing.T, pid int) journaled {
+	t.Helper()
+	id, ok := osutil.IdentifyProcess(pid)
+	if !ok {
+		t.Fatalf("pid %d is gone", pid)
+	}
+	return journaled{PID: pid, StartTicks: id.Start}
 }
 
 // threads is what every thread of pid and of its children does: its state and
@@ -285,7 +306,7 @@ func TestWithoutASwap(t *testing.T) {
 	// Cancelled only once it runs: a ToolCancel that overtakes the daemon's
 	// registering of the call (executeTool, after a disk write) is dropped,
 	// and the command runs on.
-	id := d.counter("cancelled").foreground(nil)
+	id, _ := d.counter("cancelled").foreground(nil)
 	d.cancel(id)
 	if r := d.result(id, testkit.DefaultWaitTimeout); r.GetErrorCode() != "CANCELLED" {
 		t.Fatalf("a cancelled command answered %v", r)
@@ -389,7 +410,7 @@ func (d *daemon) requireDiesWithTheDaemon(started ...string) {
 	}
 	d.waitExit()
 	for i, j := range procs {
-		testkit.Eventually(d.t, started[i]+" ends with the daemon", func() bool { return !j.running() })
+		testkit.Eventually(d.t, started[i]+" ends with the daemon", func() bool { return !j.running() }, testkit.Within(kernelWait))
 	}
 }
 
@@ -516,8 +537,8 @@ func shellOutput(t *testing.T, r *reliantv1.ToolResponse) tools.ShellOutput {
 }
 
 // foreground starts c in the foreground with input added to the call, and
-// returns the request once the command runs.
-func (c counter) foreground(input map[string]any) string {
+// returns the request, and what runs it, once the command runs.
+func (c counter) foreground(input map[string]any) (id string, child journaled) {
 	d := c.d
 	d.t.Helper()
 	started := filepath.Join(d.work, filepath.Base(c.file)+".started")
@@ -525,12 +546,38 @@ func (c counter) foreground(input map[string]any) string {
 	for k, v := range input {
 		call[k] = v
 	}
-	id := d.tool(tools.ShellToolName, call, toolOpts{})
+	id = d.tool(tools.ShellToolName, call, toolOpts{})
 	testkit.Eventually(d.t, "the command runs", func() bool {
 		_, err := os.Stat(started)
 		return err == nil
-	})
-	return id
+	}, testkit.Within(kernelWait+testkit.DefaultWaitTimeout))
+	return id, c.child()
+}
+
+// child is the daemon's own child that runs c: its shell, or the init of the
+// sandbox that shell is in.
+func (c counter) child() journaled {
+	d := c.d
+	d.t.Helper()
+	pid := 0
+	for _, p := range d.processes() {
+		if cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", p.Pid)); err == nil && bytes.Contains(cmdline, []byte(c.file)) {
+			pid = p.Pid
+		}
+		_ = p.Release()
+	}
+	for up := pid; up > 1; {
+		id, ok := osutil.IdentifyProcess(up)
+		if !ok {
+			break
+		}
+		if id.PPID == d.run.pid {
+			return identify(d.t, up)
+		}
+		up = id.PPID
+	}
+	d.t.Fatalf("no child of the daemon (pid %d) runs %s; found pid %d", d.run.pid, c.file, pid)
+	return journaled{}
 }
 
 // requireForeground runs c in the foreground with input added to the call,
@@ -539,13 +586,22 @@ func (c counter) foreground(input map[string]any) string {
 func (c counter) requireForeground(input map[string]any, during func()) {
 	d := c.d
 	d.t.Helper()
-	id := c.foreground(input)
+	id, child := c.foreground(input)
 	during()
 	if got := d.status(id); got != toolexec.ToolRequestRunning {
 		d.t.Fatalf("tool.status says %q, want %q", got, toolexec.ToolRequestRunning)
 	}
+	answered := false
+	defer func() {
+		if !answered {
+			d.reportProcess("the command", child)
+		}
+	}()
 	c.stop()
-	out := shellOutput(d.t, d.result(id, time.Minute))
+	child.waitExited(d.t, "the command")
+	r := d.result(id, time.Minute)
+	answered = true
+	out := shellOutput(d.t, r)
 	if out.ExitCode != counterExit || out.Stderr != "" {
 		d.t.Fatalf("the command ended %+v, want exit code %d", out, counterExit)
 	}
@@ -702,6 +758,7 @@ func (d *daemon) requireTerminalOf(policy map[string]any, during func(), n int) 
 	if err := json.Unmarshal(d.command("terminal.create", map[string]any{"working_dir": d.work, "org_policy": policy}), &session); err != nil {
 		d.t.Fatal(err)
 	}
+	shell := identify(d.t, session.PID)
 	d.terminalSubscribe(session.ID)
 	c := d.counter("terminal")
 	printed := func(n int, want string) {
@@ -745,6 +802,7 @@ func (d *daemon) requireTerminalOf(policy map[string]any, during func(), n int) 
 	d.terminalInput(session.ID, "echo $KEPT $PWD "+pid+" $(stty size)\n")
 	printed(n, fmt.Sprintf("yes %s %s 33 101\r\n", d.work, want))
 	d.terminalInput(session.ID, "exit 3\n")
+	shell.waitExited(d.t, "the terminal's shell")
 	event := d.wait("the terminal's end", testkit.DefaultWaitTimeout, func(r received) bool {
 		return r.msg.GetTerminalSessionEvent().GetSessionId() == session.ID
 	})

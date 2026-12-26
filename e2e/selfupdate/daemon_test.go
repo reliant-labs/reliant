@@ -35,6 +35,14 @@ import (
 // 400 MB binary several times, on a disk other builds may be using.
 const swapWait = 3 * time.Minute
 
+// kernelWait bounds the kernel's part in the end of a credentials-none command.
+// It takes the sandbox's mounts down before anyone can see the exit, and on a
+// busy machine that waits for work of the whole machine: 38s were measured. That
+// is not the daemon's time, so what the daemon has to do is timed after it. The
+// first such command of an image starts after an exit of this kind too, that of
+// the probe that tries the sandbox.
+const kernelWait = 3 * time.Minute
+
 // daemonOpts are what a scenario changes about the daemon it starts.
 type daemonOpts struct {
 	// confirmWithin is how long a swapped-in build has to register before it
