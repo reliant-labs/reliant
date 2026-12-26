@@ -31,20 +31,19 @@ export function needsResponseItems(items: readonly GtmItem[]): GtmItem[] {
 /** Matching items per page, for both reads. */
 export const NEEDS_RESPONSE_PAGE_SIZE = 200;
 
-export type NeedsResponse = Omit<AllItems, "unfiltered">;
-
-/** The Overview's read: the first page of matching items only. */
-export function useNeedsResponseFirstPage(): NeedsResponse {
+/** The Overview's read: the first page of the person's own matching items only. A page the server did not confirm is theirs has failed. */
+export function useNeedsResponseFirstPage(): Omit<AllItems, "unfiltered"> {
   const orgId = useGtmOrgId();
-  const q = useListItems({ orgId, status: GtmItemStatus.SENT, needsResponse: true, pageSize: NEEDS_RESPONSE_PAGE_SIZE }, { enabled: !!orgId });
-  const page = q.data?.items;
+  const q = useListItems({ orgId, status: GtmItemStatus.SENT, needsResponse: true, forMe: true, pageSize: NEEDS_RESPONSE_PAGE_SIZE }, { enabled: !!orgId });
+  const everyones = q.data?.forMe === false;
+  const page = everyones ? undefined : q.data?.items;
   const items = useMemo(() => needsResponseItems(page ?? []), [page]);
-  return { items, loading: q.isPending, failed: q.isError, incomplete: !!q.data?.nextPageToken, refetch: () => void q.refetch() };
+  return { items, loading: q.isPending, failed: q.isError || everyones, incomplete: !!q.data?.nextPageToken, refetch: () => void q.refetch() };
 }
 
-/** The Needs response page's read: every matching page, fetched one after another. */
-export function useNeedsResponse(): NeedsResponse {
-  const all = useAllItems({ status: GtmItemStatus.SENT, needsResponse: true, pageSize: NEEDS_RESPONSE_PAGE_SIZE });
+/** The Needs response page's read: every matching page, fetched one after another; `forMe` the person's own (ShowFilter). */
+export function useNeedsResponse(forMe: boolean): AllItems {
+  const all = useAllItems({ status: GtmItemStatus.SENT, needsResponse: true, forMe, pageSize: NEEDS_RESPONSE_PAGE_SIZE });
   const items = useMemo(() => needsResponseItems(all.items), [all.items]);
   return { ...all, items };
 }

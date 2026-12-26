@@ -200,6 +200,10 @@ type Item struct {
 	ContactID string
 	// EventID is the event it was drafted for; "" for none. Not content.
 	EventID string
+	// ReviewerUserID is the member who reviews it, as stored: it may name
+	// one who has left, who counts as none; "" for none. Not content.
+	ReviewerUserID   string
+	ReviewerEnforced bool
 	// ContactNote, on a save's result only (never stored), says why the
 	// save did not move the contact's campaign status (the contact is not
 	// one of the recipients); "" otherwise.
@@ -596,8 +600,11 @@ type ListItemsInput struct {
 	// SendInDoubt lists only emails held by a send whose outcome is
 	// unknown and which can no longer be running (Attention.SendsInDoubt).
 	SendInDoubt bool
-	PageSize    int
-	PageToken   string
+	// ForMe lists only items the actor is to review: theirs, and those with
+	// no reviewer (none stored, or one who has left the org).
+	ForMe     bool
+	PageSize  int
+	PageToken string
 }
 
 // ListItemsResult is the result of Service.ListItems.
@@ -645,6 +652,15 @@ type CreateItemInput struct {
 	UTMTagging UTMTagging
 	// EventID is an event of the org it is drafted for; "" for none.
 	EventID string
+	// ReviewerUserID is a live member of the org, or "" for no reviewer. nil
+	// is the default: for a follow-up, who sent its first email, else that
+	// email's reviewer; for any email, else the actor's person; none for
+	// anything else.
+	ReviewerUserID *string
+	// ReviewerEnforced opts into reviewer-only email approval and sending,
+	// including when the reviewer is defaulted or inherited. False without an
+	// explicit ReviewerUserID preserves legacy callers' authorization.
+	ReviewerEnforced bool
 	// IdempotencyKey, when set, names the save: a key the org already
 	// holds creates nothing and returns that item (Existing), so a workflow
 	// retried between a save and its next step finds what it saved. At
@@ -700,6 +716,10 @@ type UpdateItemInput struct {
 	// EventID, when non-nil, links that event; "" unlinks it. Not a
 	// content edit.
 	EventID *string
+	// ReviewerUserID, when non-nil, assigns a live member of the org; ""
+	// takes the reviewer off. Not a content edit, but a new reviewer sends
+	// an APPROVED email back to REVIEW.
+	ReviewerUserID *string
 }
 
 // ResolveInDoubtSendInput is the input to Service.ResolveInDoubtSend.
@@ -878,8 +898,11 @@ type ItemFilter struct {
 	// HeldBefore, when set, keeps items held by a send since at or before
 	// it.
 	HeldBefore *time.Time
-	Limit      int
-	Offset     int
+	// NotReviewers drops the items these people review; one with no reviewer
+	// stays.
+	NotReviewers []string
+	Limit        int
+	Offset       int
 }
 
 // ClaimFilter selects claims for Store.ListClaims.
