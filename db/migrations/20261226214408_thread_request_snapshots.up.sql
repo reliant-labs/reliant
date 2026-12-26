@@ -1,7 +1,7 @@
 -- forge:backward-compatible — adds a new table the previous release never reads or writes.
 
 -- Migration: thread_request_snapshots
--- Created: 2026-12-26T17:42:58Z
+-- Created: 2026-12-26T21:44:09Z
 --
 -- What each thread's last served turn asked its provider for: the call_llm
 -- node's arguments and the run facts that shaped the request, as JSON
