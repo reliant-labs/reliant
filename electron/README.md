@@ -67,7 +67,8 @@ The Electron app automatically handles port allocation, backend URL configuratio
 
 The Electron app ships the same Go binary (`./cmd/reliant/`) as both the
 embedded backend (spawned by the GUI) and the `reliant` CLI users invoke from
-a terminal. There is only one copy on disk per architecture; the CLI is either
+a terminal. Each installer carries only its own architecture's backend
+(`build/one-backend.js` removes the other before signing); the CLI is either
 a symlink to it (macOS/Linux) or a stable copy of it (Windows, where symlinks
 need admin).
 
@@ -111,6 +112,48 @@ exist yet — the installer creates it via `mkdirSync(..., { recursive: true })`
 Each tier's `(onPath, writable)` status is logged at install time for debugging.
 
 ### Verifying after a build
+
+Native macOS and Windows checks are a **promotion gate** for the next release,
+not covered by the synthetic packaging tests. Before promoting, test the actual
+signed release installers (including notarization on macOS) on each supported
+architecture: install/upgrade from the previous desktop version, launch the GUI,
+check CLI registration in a fresh terminal with the commands below, then uninstall
+and confirm the installer-owned CLI and PATH entry are removed without changing
+unrelated entries. Record the artifact version/digest, OS/architecture and results.
+**Hold promotion if installation, launch, CLI registration or uninstall fails.**
+
+Before testing on a disposable machine or user account:
+
+- Keep the previous known-good signed desktop installer for the same architecture,
+  and record its version and install location. Back up app user data separately;
+  do not delete user data during uninstall or recovery.
+- On macOS, record the login shell's original PATH, back up any shell startup
+  files you will edit, and record/back up any existing `reliant` command or
+  symlink at the CLI install location. CLI registration itself creates a symlink,
+  not a shell PATH edit.
+- On Windows, save the original **user** `HKCU\Environment\Path` value verbatim,
+  including its registry value type (or record that the value was absent), before
+  running NSIS. Do not use the merged process `$env:Path` as the backup. Also
+  record the existing CLI locations (`where.exe reliant`) and back up any existing
+  CLI files that the test will replace.
+
+If a native check fails, keep promotion blocked and retain the failure logs and
+artifact identity. Quit Reliant and its test-started backend processes. Remove the
+failed app using its normal uninstall mechanism (on macOS, remove only the tested
+app bundle); if uninstall itself fails, remove only the recorded test-owned app
+and CLI files/links, not unrelated commands or user data. Reinstall the retained
+previous signed version at its original location and launch it to restore its
+CLI registration. Restore any pre-existing CLI files/links replaced by the test.
+On macOS, restore any shell startup files edited during the test and verify the
+login shell PATH matches the saved value. On Windows, restore only the saved user
+Path value with its original registry type (delete that value if originally
+absent), leaving other environment values and the system PATH untouched. Do this
+after reinstalling, since the installer can edit PATH again. Use a fresh login
+session/terminal to verify the original PATH, GUI launch, `which reliant` (macOS)
+or `where.exe reliant` (Windows), and the previous `reliant version`. If recovery
+fails, keep the test account isolated and promotion blocked; do not retry on a
+user's primary installation. Correct the installer and repeat the full native
+checks with new signed artifacts before promotion.
 
 After `pnpm run dist:mac` / `dist:win` / `dist:linux`, install the artifact and run:
 

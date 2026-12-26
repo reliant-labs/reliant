@@ -153,7 +153,7 @@ type pauseCoordinator struct {
 	// self-paused, it is now stopped because they said so.
 	selfPaused bool
 	// capacityPause marks a self-pause armed because a step failed on a
-	// provider-capacity error (providerCapacityError): one a capacity wake
+	// provider-capacity error (capacityWakeRetries): one a capacity wake
 	// may release (releaseCapacityPause). Meaningful only with selfPaused.
 	capacityPause bool
 	// selfResumes counts consecutive rungs climbed on selfPauseBackoff;
@@ -424,7 +424,7 @@ func (pc *pauseCoordinator) Arm() {
 // retry-exhaustion site. A pause armed on a provider-capacity failure is one a
 // capacity wake may release; any other stays for a resume.
 func (pc *pauseCoordinator) noteSelfPauseCause(err error) {
-	pc.capacityPause = pc.selfPaused && providerCapacityError(err)
+	pc.capacityPause = pc.selfPaused && capacityWakeRetries(pc.root, err)
 	if pc.selfPaused {
 		pc.selfPauseCause = err
 	}

@@ -6,9 +6,12 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/workflow"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -83,4 +86,55 @@ func TestActionNodeDispatchesGoExecutor(t *testing.T) {
 	assert.Equal(t, "conn_s", out.GetConnectionId())
 	assert.Equal(t, "sig(hello)[redacted]", out.GetData().AsMap()["signature"], "executor output is scrubbed like an HTTP response")
 	assert.NotContains(t, out.GetContent(), "k-secret-9")
+}
+
+// An executor that creates something keys it on CallSite.ExecutionKey: the
+// same on every retry of one scheduled activity, so a retry creates nothing
+// more, and different for another execution of the same node.
+func TestActionNodeGivesAnExecutorItsExecutionKey(t *testing.T) {
+	t.Parallel()
+
+	m, err := manifest.Parse([]byte(signManifest), manifest.TrustCurated)
+	require.NoError(t, err)
+	reg := httpaction.NewExecutorRegistry()
+	var keys []string
+	require.NoError(t, reg.Register("signer.sign", func(_ context.Context, call httpaction.ExecutorCall) (*httpaction.Result, error) {
+		keys = append(keys, call.Site.ExecutionKey)
+		if len(keys) == 1 {
+			// A rate limit is waited out by a Temporal retry.
+			return &httpaction.Result{IsError: true, Retryable: true, StatusCode: 429, RateLimited: "rate limited"}, nil
+		}
+		return &httpaction.Result{StatusCode: 200, Data: map[string]any{}}, nil
+	}))
+	a := NewActionActivityWith(catalog.New([]*reliantv1.IntegrationManifest{m}),
+		httpaction.NewRunner(netguard.New()).WithExecutors(reg), staticCred{id: "conn_s", secret: "k-secret-9"})
+
+	input := types.ActivityInput{
+		Runtime: types.RuntimeContext{WorkflowID: "run-1", StepID: "sign"},
+		Node: &reliantv1.Node{Id: "sign", Type: "action", Args: &reliantv1.Node_Action{Action: &reliantv1.ActionArgs{
+			Uses: &reliantv1.CelString{Value: &reliantv1.CelString_Literal{Literal: "signer/sign@1"}},
+			With: map[string]*structpb.Value{"text": structpb.NewStringValue("hello")},
+		}}},
+	}
+	var suite temporaltest.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterActivity(a.Execute)
+	env.ExecuteWorkflow(func(ctx workflow.Context) error {
+		ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+			StartToCloseTimeout: time.Minute,
+			RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 3},
+		})
+		for range 2 {
+			if err := workflow.ExecuteActivity(ctx, a.Execute, input).Get(ctx, nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	require.NoError(t, env.GetWorkflowError())
+
+	require.Len(t, keys, 3, "a rate-limited attempt, its retry, and a second execution")
+	assert.NotEmpty(t, keys[0])
+	assert.Equal(t, keys[0], keys[1])
+	assert.NotEqual(t, keys[0], keys[2])
 }

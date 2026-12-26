@@ -36,6 +36,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/retry"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/diskwatch"
@@ -437,6 +438,10 @@ type target struct{ userID, daemonID string }
 // Sweep reconciles every reclaim candidate against the daemon that owns it,
 // with at most sweepWorkers daemons in flight.
 func (s *Sweeper) Sweep(ctx context.Context) error {
+	// The leader lock is held throughout, but nobody waits for it: a replica
+	// that does not get it skips its pass.
+	ctx, done := chatupdates.WithInboxPassBudget(ctx)
+	defer done()
 	s.idleDone.Store(0)
 	s.blockedByChat.Store(0)
 	s.archiveErrors.Store(0)

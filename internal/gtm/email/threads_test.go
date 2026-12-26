@@ -4,6 +4,7 @@ package email_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -17,13 +18,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/netguard"
 )
 
-// ownedCreds is connauth's ForUser over the connections each user owns: a
-// connection the user does not own (any more) is refused before any
-// request, as connauth refuses it.
-type ownedCreds struct{ owned map[string][]string }
-
-func (c ownedCreds) ForUser(userID string) httpaction.CredentialSource {
-	return ownedSource{owned: c.owned[userID]}
+// ownedReads is connauth.NewMemberReads over the connections each user and
+// each org owns: any other is refused before any request, as connauth
+// refuses it.
+func ownedReads(owned map[string][]string) email.MemberReads {
+	return func(userID, orgID string) httpaction.CredentialSource {
+		return ownedSource{owned: slices.Concat(owned[userID], owned[orgID])}
+	}
 }
 
 type ownedSource struct{ owned []string }
@@ -42,8 +43,8 @@ func (s ownedSource) Credential(_ context.Context, req httpaction.CredentialRequ
 }
 
 // The thread is read through the real runner as the person's own
-// connection: the one named, which ForUser refuses unless it is theirs.
-func TestThreadReader_ReadsTheNamedConnectionAsTheUsersOwn(t *testing.T) {
+// connection or their org's: the one named, refused unless it is either.
+func TestThreadReader_ReadsTheNamedConnectionOfTheUserOrTheirOrg(t *testing.T) {
 	var calls []httpaction.ExecutorCall
 	reg := httpaction.NewExecutorRegistry()
 	reg.MustRegister(gmail.ThreadGetExecutor, func(_ context.Context, call httpaction.ExecutorCall) (*httpaction.Result, error) {
@@ -57,11 +58,13 @@ func TestThreadReader_ReadsTheNamedConnectionAsTheUsersOwn(t *testing.T) {
 	})
 	r, err := email.NewThreadReader(email.ThreadDeps{
 		Runner:      httpaction.NewRunner(netguard.New()).WithExecutors(reg),
-		Credentials: ownedCreds{owned: map[string][]string{"user-1": {"conn-1", "conn-default"}}},
+		Credentials: ownedReads(map[string][]string{"user-1": {"conn-1", "conn-default"}, "org-1": {"conn-org"}}),
 	})
 	require.NoError(t, err)
 
-	thread, err := r.GetThread(context.Background(), "user-1", "conn-1", "0123abcd")
+	user1 := gtm.Actor{UserID: "user-1", OrgID: "org-1", Kind: gtm.ActorPerson}
+	user2 := gtm.Actor{UserID: "user-2", OrgID: "org-1", Kind: gtm.ActorPerson}
+	thread, err := r.GetThread(context.Background(), user1, "conn-1", "0123abcd")
 	require.NoError(t, err)
 	require.Len(t, calls, 1)
 	assert.Equal(t, "conn-1", calls[0].Credential.ConnectionID(), "the send's connection")
@@ -75,16 +78,22 @@ func TestThreadReader_ReadsTheNamedConnectionAsTheUsersOwn(t *testing.T) {
 	assert.Equal(t, time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), m.ReceivedAt)
 	assert.Equal(t, "Hi\nthere", thread.Messages[1].Body, "an HTML-only message's text, no script")
 
-	_, err = r.GetThread(context.Background(), "user-1", "", "0123abcd")
+	_, err = r.GetThread(context.Background(), user1, "", "0123abcd")
 	require.NoError(t, err)
 	assert.Equal(t, "conn-default", calls[1].Credential.ConnectionID(), "none named: the user's default")
 
-	_, err = r.GetThread(context.Background(), "user-1", "conn-gone", "0123abcd")
+	_, err = r.GetThread(context.Background(), user1, "conn-gone", "0123abcd")
 	require.ErrorIs(t, err, email.ErrNoGmailAccount, "a connection the user no longer owns")
-	_, err = r.GetThread(context.Background(), "user-2", "conn-1", "0123abcd")
+	_, err = r.GetThread(context.Background(), user2, "conn-1", "0123abcd")
 	require.ErrorIs(t, err, email.ErrNoGmailAccount, "another user's connection")
 	assert.Len(t, calls, 2, "a refused connection never reaches Gmail")
-	_, err = r.MessageThreadID(context.Background(), "user-1", "conn-gone", "0123abcd")
+
+	_, err = r.GetThread(context.Background(), user2, "conn-org", "0123abcd")
+	require.NoError(t, err, "the org's mailbox, read by a member")
+	assert.Equal(t, "conn-org", calls[2].Credential.ConnectionID())
+	_, err = r.GetThread(context.Background(), gtm.Actor{UserID: "user-2", OrgID: "org-2"}, "conn-org", "0123abcd")
+	require.ErrorIs(t, err, email.ErrNoGmailAccount, "another org's mailbox")
+	_, err = r.MessageThreadID(context.Background(), user1, "conn-gone", "0123abcd")
 	require.ErrorIs(t, err, gtm.ErrNoGmailAccount)
 }
 

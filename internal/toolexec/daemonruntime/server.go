@@ -84,7 +84,7 @@ func (s *daemonServer) ConnectGateway(
 		sess.end() // signal send() and the sender to stop
 		<-sess.sendDone
 		d.sessionEnded(sess)
-		d.stopAllStreams()
+		d.stopAllStreams(true)
 	}()
 
 	if err := d.sendProjectDiscovery(sess); err != nil {

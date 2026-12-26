@@ -47,6 +47,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinefingerprint"
 	"github.com/reliant-labs/reliant/internal/machinehealth"
 	"github.com/reliant-labs/reliant/internal/mcp"
+	"github.com/reliant-labs/reliant/internal/memstall"
 	"github.com/reliant-labs/reliant/internal/netports"
 	"github.com/reliant-labs/reliant/internal/pnpmstore"
 	"github.com/reliant-labs/reliant/internal/procguard"
@@ -55,7 +56,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/shellaudit"
 	"github.com/reliant-labs/reliant/internal/skills/catalog"
 	"github.com/reliant-labs/reliant/internal/stallwatch"
-	"github.com/reliant-labs/reliant/internal/terminal"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/bootstrap"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonstate"
@@ -133,6 +133,12 @@ type daemonClient struct {
 	// results holds each tool result until a gateway acknowledges it, so a
 	// result finished while the daemon was between streams still arrives.
 	results resultOutbox
+	// calls are the tool calls being executed; takenCalls those the previous
+	// image of this process handed over, until resumeCalls runs them. takenMu
+	// guards takenCalls: a failed exec's takeBack can resume beside Start.
+	calls      openCalls
+	takenMu    sync.Mutex
+	takenCalls []*toolCall
 	// chatCalls counts the running tool calls per chat, for the owner's
 	// restart guard (chat_calls.go, upgrade_owner.go).
 	chatCalls chatCalls
@@ -154,6 +160,7 @@ type daemonClient struct {
 	localModels     *localModelManager
 
 	terminalPumps     *terminalPumpTracker
+	terminalClaimWait time.Duration // tests; zero is the constant of that name
 	processOutputSubs *processOutputSubTracker
 
 	// memWatcher samples the workspace cgroup's memory usage (cloud daemons)
@@ -492,6 +499,12 @@ func Start(ctx context.Context, opts StartOptions) error {
 	client.armUpgrade(stopRuntime, opts.BootstrapConfig.DataDir, os.Exit)
 	defer client.upgrade.teardownDone.Store(true)
 	client.selfUpdate = opts.SelfUpdate
+	// The tool calls the previous image of this process was running go on
+	// (carried_calls.go).
+	client.resumeCalls()
+	if selfUpdateTestWaits != nil {
+		selfUpdateTestWaits(&client.upgrade)
+	}
 	initializeWorktreeActivity(ctx, opts.BootstrapConfig.DataDir)
 
 	// Publish the runtime record before the first dial. Until the gateway acks
@@ -584,6 +597,13 @@ func Start(ctx context.Context, opts StartOptions) error {
 	go client.procGuard.Run(ctx)
 	go client.forkWatch.Run(ctx)
 	go client.stallWatch.Run(ctx)
+	// A heavy command stuck at its memory limit gets more, or is stopped. A
+	// limit the machine's operator set is never raised.
+	stuck := memstall.Config{}
+	if opts.Guards.HeavyMemoryHigh > 0 {
+		stuck.MaxRaise = 1
+	}
+	go memstall.New(stuck).Run(ctx)
 	// A managed machine logs a load/pressure/disk/heavy-slot sample a minute,
 	// which control-plane's machine-health dashboard and alerts read from
 	// tenant zero's logs (internal/machinehealth). A self-hosted machine
@@ -867,6 +887,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	// filling the shared cache; the disk watcher removes each overlay with
 	// its tree (diskwatch, gotreecache.go; registered in registerOwnCaches).
 	limiter := proctree.New(proctree.Config{
+		CgroupRoot:     testCgroupRoot,
 		CommandThreads: guards.CommandThreads,
 		GoTreeCache:    guards.GoTreeCache,
 		Memory:         guards.Memory,
@@ -888,9 +909,6 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	// LocalClient so filesystem tools (glob, view, etc.) can operate.
 	localExec.SetDaemonClient(daemon.NewLocalClient().WithHeavyGate(heavyGate))
 
-	// Initialize the terminal manager so terminal.* daemon commands can
-	// create and manage PTY sessions on the user's machine.
-	SetTerminalManager(terminal.NewManager())
 	SetMCPManager(mcpManager)
 
 	// daemonID is seeded from this instance's own data directory so a returning
@@ -926,6 +944,12 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 		return nil, fmt.Errorf("creating daemon HTTP client: %w", err)
 	}
 
+	// Initialize the terminal manager so terminal.* daemon commands can
+	// create and manage PTY sessions on the user's machine, with the sessions
+	// a self-update left running (terminal_survive.go). After the last step
+	// that can fail.
+	installTerminals(bootCfg.ServerMode)
+
 	client := &daemonClient{
 		daemonID:   bootCfg.DaemonID,
 		daemonName: daemonName,
@@ -958,10 +982,11 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	}
 	client.stallHealth = make(chan struct{}, 1)
 	client.stallWatch = stallwatch.New(stallwatch.Config{
-		Read:     stallwatch.ReadProc("/proc"),
+		Read:     stallwatch.ReadProc("/proc", limiter.CommandsCgroup()),
 		OnStall:  client.recordStall,
 		OnHealth: client.stallHealthChanged,
 	})
+	client.takeCalls() // first: the outbox reports every other running call interrupted
 	client.restoreResultOutbox()
 	return client, nil
 }
@@ -1314,7 +1339,7 @@ func (d *daemonClient) run(ctx context.Context) error {
 	delay := minDelay
 	for {
 		if ctx.Err() != nil {
-			d.stopAllStreams()
+			d.stopAllStreams(true)
 			return ctx.Err()
 		}
 
@@ -1342,7 +1367,7 @@ func (d *daemonClient) run(ctx context.Context) error {
 					"code", connect.CodeOf(err).String(),
 					"grpc_url", d.bootCfg.GRPCURL,
 				)
-				d.stopAllStreams()
+				d.stopAllStreams(false)
 				if bootstrap.IsForeignDaemonIDError(err) {
 					return d.foreignDaemonIDFailure(err)
 				}
@@ -1452,7 +1477,7 @@ func (d *daemonClient) run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			d.stopAllStreams()
+			d.stopAllStreams(true)
 			return ctx.Err()
 		case <-timer.C:
 		}
@@ -1496,6 +1521,11 @@ func (d *daemonClient) runSession(ctx context.Context) error {
 	go func() {
 		select {
 		case <-ctx.Done():
+			// The loop below may be typing into a program that does not
+			// read its terminal.
+			if tm := terminalManager(); tm != nil {
+				tm.StopInput()
+			}
 			// Non-blocking, and safe against the send half: CloseResponse
 			// touches only the response body, never the marshaler or request
 			// pipe that runSender is writing into.
@@ -1724,6 +1754,7 @@ func (d *daemonClient) handleServerMessage(ctx context.Context, s *gatewaySessio
 			if s != nil {
 				s.acceptsTraceSpans.Store(m.RegistrationAck.GetAcceptsTraceSpans())
 				d.activateSession(s)
+				d.closeUnclaimedTerminals(ctx, s)
 			}
 			// The account first: the connected notice names it, so a daemon
 			// running on another person's saved credential says so.
@@ -1860,7 +1891,7 @@ func (d *daemonClient) handleServerMessage(ctx context.Context, s *gatewaySessio
 		// process-output subscribe case below). The PTY buffered its initial
 		// shell prompt until now, so the prompt is delivered once the pump reads.
 		if sid := m.TerminalOutputSubscribe.GetSessionId(); sid != "" {
-			d.startTerminalOutputPump(streamContext(m.TerminalOutputSubscribe.GetTraceContext()), sid)
+			d.startTerminalOutputPump(streamContext(m.TerminalOutputSubscribe.GetTraceContext()), s, sid)
 		}
 		return nil
 
@@ -2385,10 +2416,7 @@ func commandDispatchContext(req *reliantv1.DaemonCommandRequest) context.Context
 // and drain transition use the same lock, so neither can miss an accepted chat.
 // The returned execution owns the registration, including all early returns.
 func (d *daemonClient) prepareToolRequest(s *gatewaySession, req *reliantv1.ToolRequest) func() {
-	var chatContext struct {
-		ChatID string `json:"chat_id"`
-	}
-	_ = json.Unmarshal([]byte(req.GetContextJson()), &chatContext)
+	chatID := requestChatID(req)
 	d.upgrade.mu.Lock()
 	if d.upgrade.draining {
 		d.upgrade.mu.Unlock()
@@ -2401,15 +2429,26 @@ func (d *daemonClient) prepareToolRequest(s *gatewaySession, req *reliantv1.Tool
 		d.answerRepeatedRequest(s, req.RequestId, known)
 		return nil
 	}
-	end := d.chatCalls.begin(chatContext.ChatID)
+	end := d.chatCalls.begin(chatID)
+	call := d.openCall(s, req)
 	d.upgrade.mu.Unlock()
 	if s != nil && req.RequestId != "" {
 		s.inFlight.Add(1) // until a gateway acknowledges the result
 	}
 	return func() {
 		defer end()
-		d.executeTool(s, req)
+		d.results.mu.Lock()
+		d.results.unlock() // for begin, now that the upgrade's lock is released
+		d.runCall(call)
 	}
+}
+
+func requestChatID(req *reliantv1.ToolRequest) string {
+	var chatContext struct {
+		ChatID string `json:"chat_id"`
+	}
+	_ = json.Unmarshal([]byte(req.GetContextJson()), &chatContext)
+	return chatContext.ChatID
 }
 
 // streamContext is dispatchContext for a streamed message — terminal input,
@@ -2440,6 +2479,14 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 	if req == nil {
 		return
 	}
+	d.runCall(d.openCall(s, req))
+}
+
+// runCall executes a registered call and sends its result, unless the call was
+// handed to the next daemon image meanwhile (carried_calls.go).
+func (d *daemonClient) runCall(call *toolCall) {
+	defer d.closeCall(call)
+	s, req := call.session, call.req
 
 	// Before the tool can do anything a restart would cut short.
 	d.results.persistRunning(req.RequestId)
@@ -2449,28 +2496,26 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 	// The daemon's span for the execution, under the gateway's that
 	// dispatched it; it ends with whatever result the call gets, including
 	// a refusal below.
-	spanCtx, span := d.startToolSpan(dispatchContext(req), req)
+	execCtx, span := d.startToolSpan(call.ctx, req)
 	var finished *toolexec.ExecutionResult
-	defer func() { endToolSpan(span, finished) }()
+	defer func() {
+		if !call.carry.HandedOver() { // the next image's span is the call's
+			endToolSpan(span, finished)
+		}
+	}()
 	finish := func(result *toolexec.ExecutionResult) {
+		if call.carry.Close() {
+			// The command it was running when the daemon updated itself was
+			// not taken over: whatever failed here, it did run.
+			result = interruptedResult(req.RequestId)
+		}
+		if !call.carry.Settle() {
+			return // the next image answers
+		}
 		finished = result
 		d.sendToolResultFor(s, req, result)
 	}
-
-	execCtx, cancel := context.WithCancel(spanCtx)
-	// Registered under both ids. request_id is the transport's correlation key
-	// (a fresh timestamp per dispatch, known only to the server that sent it);
-	// tool_call_id is the LLM's identifier, and the only one a user cancelling
-	// a specific tool from the UI can name. Cancelling one tool must reach
-	// exactly that execution -- the alternative was cancelling the whole chat
-	// workflow, which took every sibling tool down with it.
-	d.registerCancel(req.RequestId, cancel)
-	defer d.unregisterCancel(req.RequestId)
-	if req.ToolCallId != req.RequestId {
-		d.registerCancel(req.ToolCallId, cancel)
-		defer d.unregisterCancel(req.ToolCallId)
-	}
-	defer cancel()
+	execCtx = daemon.WithCarry(execCtx, call.carry)
 
 	// Backgrounding is addressed the same way, and for the same reason: the
 	// only id a user can name from the UI is the tool call's. Probe both so a
@@ -2545,9 +2590,12 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 		req.ToolName,
 		req.ToolInput,
 		req.ToolCallId,
-		int(req.TimeoutMs),
+		callTimeoutMs(call, daemon.ExecWallClock()),
 		contextMap,
 	)
+	if call.carry.HandedOver() {
+		return
+	}
 
 	if isMCPToolName(req.ToolName) {
 		serverName := parseMCPServerName(req.ToolName)
@@ -2915,15 +2963,15 @@ func (d *daemonClient) stopAllWatchers() {
 }
 
 // stopAllStreams stops all watchers, terminal output pumps, and process
-// output subscriptions. Called on disconnect / context cancellation.
-func (d *daemonClient) stopAllStreams() {
+// output subscriptions, and ends the terminal sessions unless they outlive this
+// runtime (endTerminals). stopped: the runtime was told to stop, as opposed to
+// giving up on the gateway.
+func (d *daemonClient) stopAllStreams(stopped bool) {
 	d.stopAllWatchers()
 	d.stopAllFileTreeWatchers()
 	d.terminalPumps.stopAll()
 	d.processOutputSubs.stopAll()
-	if tm := terminalManager(); tm != nil {
-		tm.Cleanup()
-	}
+	d.endTerminals(stopped)
 }
 
 func (d *daemonClient) startFileTreeWatcher(ctx context.Context, projectPath string) {

@@ -55,9 +55,11 @@ describe("QuestionPrompt Markdown", () => {
 });
 
 describe("TaskPrompt Markdown", () => {
-  it("renders a to-do's text as Markdown, its group still named by it", () => {
+  it("renders a to-do's text as Markdown, its group still named by it", async () => {
+    const user = userEvent.setup();
     render(<TaskPrompt tasks={["Run `gcloud auth login`", "Approve **the PR**"]} onSubmit={vi.fn()} />);
     expect(screen.getByText("gcloud auth login").tagName).toBe("CODE");
+    await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText("the PR").tagName).toBe("STRONG");
     expect(screen.getByRole("group", { name: "Approve the PR" })).toBeInTheDocument();
   });

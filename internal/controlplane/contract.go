@@ -337,6 +337,19 @@ type Service interface {
 	// *ProjectOrgMoveError carrying control-plane's code, or a transport
 	// failure (NodeExecutionReportRetryable tells them apart).
 	ReportNodeExecution(ctx context.Context, r NodeExecutionReport) (NodeExecutionReceipt, error)
+
+	// GetCurrentRelease reads the release orgID's environment of project
+	// runs now (its newest promotion) and the source commits it was built
+	// from (DeployInternalService.GetCurrentRelease), for a wait on
+	// release.contains. Signed with this process's internal-service
+	// identity; control-plane confines the read to orgID, so the caller MUST
+	// pass only the org the asking chat belongs to. nil, nil is an
+	// environment nothing was ever promoted to. Errors:
+	// ErrCurrentReleaseUnsupported when the control plane has no such
+	// service or this adapter cannot sign; ErrEnvironmentNotFound for no such
+	// environment in orgID; otherwise a *ProjectOrgMoveError carrying
+	// control-plane's code, or a transport failure.
+	GetCurrentRelease(ctx context.Context, orgID, project, environment string) (*CurrentRelease, error)
 	// ScheduleAppDeletionForProjectDelete, CancelAppDeletionForProjectRestore
 	// and AdvanceAppPurgeForProjectPurge are control-plane's half of deleting
 	// a project's hosted apps with it (ProjectAppDeletionInternalService),

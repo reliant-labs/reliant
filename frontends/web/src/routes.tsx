@@ -50,6 +50,8 @@ import ErrorBoundary, { reportCaughtError, RouteErrorFallback } from './componen
 import { lazyRoute } from './lib/lazyRoute'
 import { watchRoutedChatOpens } from './lib/routedChatOpen'
 import { listenForOpenRouteLinks } from './lib/openRouteLink'
+import { resumePushRelease } from './lib/pushDevice'
+import { listenForPushLinks } from './lib/pushLinks'
 import { AuthGuard } from './components/AuthGuard'
 import { OnboardingGate } from './components/OnboardingFlow/OnboardingGate'
 import { ModalLayer } from './components/Modals/ModalLayer'
@@ -262,6 +264,8 @@ const GtmSignalsPage = lazyRoute(
   () => import('./components/Gtm/Signals/SignalsPage'), 'SignalsPage')
 const GtmOverviewPage = lazyRoute(
   () => import('./components/Gtm/Overview/OverviewPage'), 'OverviewPage')
+const GtmReviewPage = lazyRoute(
+  () => import('./components/Gtm/Review/ReviewPage'), 'ReviewPage')
 const GtmInboxPage = lazyRoute(
   () => import('./components/Gtm/Inbox/InboxPage'), 'InboxPage')
 const GtmSettingsPage = lazyRoute(
@@ -1134,7 +1138,8 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   // Voice calls: start one, and every chat a call began.
   const phoneRoute = createRoute({ getParentRoute: authParent, path: '/phone', component: PhonePage })
 
-  // GTM: the Overview (`/gtm`), sent emails that need a response
+  // GTM: the Overview (`/gtm`), what waits for a review (`/gtm/review`),
+  // sent emails that need a response
   // (`/gtm/inbox`), strategies (with the strategy library,
   // `?view=library`), campaigns, the calendar, channels, positioning and
   // facts, and settings (with approvals,
@@ -1146,6 +1151,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     path: '/gtm',
     component: GtmOverviewPage,
   })
+  const gtmReviewRoute = createRoute({ getParentRoute: authParent, path: '/gtm/review', component: GtmReviewPage })
   const gtmInboxRoute = createRoute({ getParentRoute: authParent, path: '/gtm/inbox', component: GtmInboxPage })
   const gtmStrategyRoute = createRoute({ getParentRoute: authParent, path: '/gtm/strategy', component: GtmStrategyPage })
   const gtmChannelsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/channels', component: GtmChannelsPage })
@@ -1159,7 +1165,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   const gtmSignalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/signals', component: GtmSignalsPage })
   const gtmApprovalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings/approvals', component: GtmApprovalsPage })
   const gtmSettingsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings', component: GtmSettingsPage })
-  const gtmRoutes = [gtmIndexRoute, gtmInboxRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCampaignRoute, gtmCalendarRoute, gtmEventsRoute, gtmPositioningRoute, gtmSignalsRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
+  const gtmRoutes = [gtmIndexRoute, gtmReviewRoute, gtmInboxRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCampaignRoute, gtmCalendarRoute, gtmEventsRoute, gtmPositioningRoute, gtmSignalsRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
 
   // Usage & billing: the org's spend over time, per project, AI and sandbox
   // time, plan, credits and invoices (components/Usage/UsageBillingPage.tsx;
@@ -1170,8 +1176,8 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: UsageBillingPage,
   })
 
-  // Connectors: integrations and MCP servers, a tab each (`?tab=`, read
-  // without a route id; components/Connectors/ConnectorsPage.tsx, U6d).
+  // Connectors: accounts and MCP servers as one list
+  // (components/Connectors/ConnectorsPage.tsx).
   const connectorsRoute = createRoute({
     getParentRoute: authParent,
     path: '/connectors',
@@ -1574,6 +1580,10 @@ watchRoutedChatOpens(router, (pathname) => {
 // The desktop app's `reliant://open?url=` links (a chat, from the web's "Open
 // in desktop") navigate this router (lib/openRouteLink).
 listenForOpenRouteLinks(router)
+// So does a clicked push notification, in a window that may be used for it.
+listenForPushLinks(router)
+// Whoever left this browser may still be getting theirs here: finish letting go.
+resumePushRelease()
 
 // Register the router on globalThis so non-React modules (e.g. projectStore)
 // can drive URL changes without importing this file. Static-importing the

@@ -308,7 +308,9 @@ func TestEchoes(t *testing.T) {
 	assert.Empty(t, state.Label)
 	assert.Equal(t, []string{assignee}, echoOf("Issue.update.assigned", "issue.assigned")[0].Assignees)
 	assert.Empty(t, echoOf("Issue.update.fields", "issue.updated")[0].State)
-	assert.Empty(t, echoOf("Issue.create", "issue.created")[0].ObjectID, "an issue event is never an id match")
+	assert.Equal(t, issueID, echoOf("Issue.create", "issue.created")[0].ObjectID,
+		"a creation names the issue, which the write that made it chose the id of")
+	assert.Empty(t, state.ObjectID, "a later change to an issue is never an id match")
 
 	c := echoOf("Comment.create", "comment.created")[0]
 	assert.Equal(t, provenance.KindComment, c.ObjectKind)

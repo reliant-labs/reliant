@@ -44,7 +44,7 @@
  */
 
 import { micProblemOf, type AudioIO, type MicFrame, type MicProblem } from "./audio";
-import { withoutLongSilence, type HeldFrame } from "./heldAudio";
+import { heldToSend, type HeldFrame } from "./heldAudio";
 import {
   DEFAULT_TUNING,
   INPUT_SAMPLE_RATE,
@@ -83,8 +83,8 @@ export interface ToolResult {
 }
 
 export interface ToolRunner {
-  /** The tools to offer on a new connection, and how the model is to use them ("" when nobody said). */
-  prepare(): Promise<{ definitions: AgentFunction[]; instructions: string }>;
+  /** The tools to offer on a new connection, how the model is to use them, and what it is told of the person ("" when nobody said). */
+  prepare(): Promise<{ definitions: AgentFunction[]; instructions: string; context?: string }>;
   run(name: string, argsJson: string): Promise<ToolResult>;
   /** The person spoke or typed: what was withheld after untrusted text may run again. */
   personSpoke(): void;
@@ -116,7 +116,7 @@ export interface VoiceSessionDeps {
   /** The front agent's prompt, or how to build it (awaited each time the server asks for
    * settings). `said`: this call's lines so far, when it reconnected to a server that does not take them as history.
    * `instructions`: how to use the tools, as their list came with ("" for none). */
-  prompt: string | ((said: HistoryLine[], instructions: string) => Promise<string>);
+  prompt: string | ((said: HistoryLine[], instructions: string, context: string) => Promise<string>);
   tuning?: TurnTuning;
   greeting?: string;
   /** performance.now()-like clock (latency, playback). */
@@ -411,7 +411,9 @@ export class VoiceSession {
   /** The mic until the server is ready for it (onMicFrame). In memory only. */
   private held: HeldFrame[] = [];
   private heldBytes = 0;
-  /** The call said to go ahead, and has not been ready since. */
+  /** The server is ready, and more sound is needed to tell what of `held` is only the room (heldToSend). */
+  private settling = false;
+  /** The call said to go ahead, and its held audio has not been sent or discarded since. */
   private promised = false;
 
   constructor(deps: VoiceSessionDeps) {
@@ -549,6 +551,7 @@ export class VoiceSession {
     const ws = this.ws;
     this.ws = null;
     this.state.hearing = false; // what is held already goes to the next connection
+    this.settling = false;
     this.clearConnectTimer();
     try {
       ws?.close(1000, "reconnecting");
@@ -613,6 +616,7 @@ export class VoiceSession {
     this.state.muted = muted;
     if (!muted) this.unmutedAt = this.d.now();
     this.micLevel.rms = 0;
+    if (this.settling) this.sendAll(this.held); // said to a call that was listening
     if (muted) this.dropHeld();
     this.emit();
   }
@@ -693,32 +697,49 @@ export class VoiceSession {
     // Any of it said while muted, and all of it is silence.
     const muted = this.state.muted || frame.at - frame.pcm.byteLength / PCM_BYTES_PER_MS < this.unmutedAt;
     this.micLevel = { rms: muted ? 0 : frame.rms, at: this.d.now() };
+    if (this.settling) {
+      this.hold(muted ? { pcm: new ArrayBuffer(frame.pcm.byteLength), rms: 0 } : frame);
+      this.sendHeld();
+      return;
+    }
     if (this.state.status === "live") {
       if (this.ws?.readyState === OPEN) this.ws.send(muted ? new ArrayBuffer(frame.pcm.byteLength) : frame.pcm);
       return;
     }
     // A call that starts keeps everything; one that dropped says so, and keeps what is said once it is taken again.
     if (muted || this.heldFull() || (this.state.status !== "connecting" && !this.state.hearing)) return;
-    this.held.push({ pcm: frame.pcm, rms: frame.rms });
-    this.heldBytes += frame.pcm.byteLength;
+    this.hold(frame);
     if (this.heldFull() && this.state.hearing) {
       this.state.hearing = false;
       this.emit();
     }
   }
 
+  private hold({ pcm, rms }: HeldFrame): void {
+    this.held.push({ pcm, rms });
+    this.heldBytes += pcm.byteLength;
+  }
+
   private heldFull(): boolean {
     return this.heldBytes >= MAX_HELD_MS * PCM_BYTES_PER_MS;
   }
 
-  /** Sends what was said before the server was ready, in order, ahead of what is said now; its long silences are left out. */
+  /** Sends what was said before the server was ready, in order, ahead of what is said now; its long silences are left out. What is said now joins it while it waits. */
   private sendHeld(): void {
-    this.promised = false;
-    for (const { pcm } of withoutLongSilence(this.held)) this.ws?.send(pcm);
+    const send = heldToSend(this.held, this.settling);
+    this.settling = true;
+    if (send) this.sendAll(send);
+  }
+
+  private sendAll(frames: readonly HeldFrame[]): void {
+    if (this.ws?.readyState !== OPEN) return;
+    for (const { pcm } of frames) this.ws.send(pcm);
     this.dropHeld();
   }
 
   private dropHeld(): void {
+    this.promised = false;
+    this.settling = false;
     this.held = [];
     this.heldBytes = 0;
   }
@@ -885,7 +906,7 @@ export class VoiceSession {
         this.sessionId = ev.session_id || null;
         this.resumed = ev.resumed === true;
         this.state.canType = typeof ev.resumed === "boolean";
-        this.state.model = `${ev.think_model} (tag ${ev.think_tag}) · STT ${ev.stt_model} · TTS ${ev.tts_model}`;
+        this.state.model = `${ev.think_model ? `${ev.think_model} ` : ""}(tag ${ev.think_tag}) · STT ${ev.stt_model} · TTS ${ev.tts_model}`;
         this.state.maxSessionSeconds = typeof ev.max_session_seconds === "number" && ev.max_session_seconds > 0 ? ev.max_session_seconds : null;
         this.state.hearing = !this.heldFull();
         this.promised ||= this.state.hearing;
@@ -1055,7 +1076,7 @@ export class VoiceSession {
     try {
       const offer = await (this.offer ??= this.d.tools.prepare());
       functions = offer.definitions;
-      prompt = typeof this.d.prompt === "string" ? this.d.prompt : await this.d.prompt(this.resumed ? [] : said, offer.instructions);
+      prompt = typeof this.d.prompt === "string" ? this.d.prompt : await this.d.prompt(this.resumed ? [] : said, offer.instructions, offer.context ?? "");
     } catch (err) {
       this.fail(`The call could not be prepared: ${err instanceof Error ? err.message : String(err)}`);
       return;

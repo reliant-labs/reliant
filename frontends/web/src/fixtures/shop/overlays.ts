@@ -57,6 +57,7 @@ import { appsCleanupMemberOverlay, appsCleanupOverlay } from "./overlays/appsCle
 import { testsCostOverlays } from "./overlays/testsCost";
 import { chatScopeHandlers } from "./overlays/chatScope";
 import { statusPageOverlays } from "./overlays/statusPage";
+import { connectorsOverlay } from "./overlays/connectors";
 import { mcpAttentionOverlay } from "./overlays/mcpAttention";
 import { SHOP_READ_ONLY_MESSAGE } from "./index";
 import { DEMO_ORG, demoNow, MINUTE } from "./shopStory";
@@ -393,6 +394,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "chat-attached-projects": () => defineFixturePack({ name: "chat-attached-projects", scenario: serve(ChatService, { listChatProjects: chatProjects }) }),
   /** Project groups (Platform, Web, Mobile) and four more projects for a new chat's scope picker; the fixture chat started on Platform (overlays/chatScope.ts). */
   "chat-scope": () => defineFixturePack({ name: "chat-scope", scenario: chatScopeHandlers() }),
+  /** A repository Add project clones stays queueing: CreateProjectFromRepo never answers. */
+  "clone-queueing": () => defineFixturePack({ name: "clone-queueing", scenario: serve(ProjectService, { createProjectFromRepo: () => pending() }) }),
   /** Where Alex's projects are checked out, for the phone's new chat: shop on the cloud machine, docs on a machine that is gone. */
   "new-chat-installs": () => defineFixturePack({ name: "new-chat-installs", scenario: serve(ProjectService, { listProjectDaemons: newChatInstalls }) }),
   /** A dashboard opened by URL, never listed: a figure and a two-series line, for the chart hover surfaces (overlays/dashboards.ts). */
@@ -447,7 +450,11 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
       name: "gtm-first-run",
       scenario: Object.fromEntries(Object.entries(gtmHandlers({ firstRun: true })).filter(([key]) => key !== `${GtmService.typeName}/GetGtmAccess`)),
     }),
-  /** Connectors' MCP tab with three installs that need attention: postgres, linear and zen (overlays/mcpAttention.ts). */
+  /** Connectors with accounts, automations and MCP servers, two of them needing attention (overlays/connectors.ts). */
+  "connectors": () => connectorsOverlay(),
+  /** Connectors on a first visit: the same catalog, nothing connected. */
+  "connectors-new": () => connectorsOverlay({ empty: true }),
+  /** Connectors with three MCP installs that need attention: postgres, linear and zen (overlays/mcpAttention.ts). */
   "mcp-attention": mcpAttentionOverlay,
   /** Every read no fixture answers gets the empty response (the screenshot harness only). */
   "empty-reads": emptyReads,

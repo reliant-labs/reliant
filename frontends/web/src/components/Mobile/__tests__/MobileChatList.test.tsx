@@ -38,8 +38,10 @@ let routeSearch: Record<string, unknown> = {};
 // main workspace. No workspace read is consulted, so the cache holds none — a
 // workspace that is in no cache must still group correctly.
 const useChatListWithWorkspaces = vi.fn();
+const useGroupChatList = vi.fn();
 vi.mock("../../../hooks/chat-queries", () => ({
   useChatListWithWorkspaces: (...args: unknown[]) => useChatListWithWorkspaces(...args),
+  useGroupChatList: (...args: unknown[]) => useGroupChatList(...args),
   // Real key factory, not a stub: the archive flow invalidates
   // `chatKeys.lists()` to clear chats whose worktree just went away, and a
   // mismatched key would make the assertion pass while the app still showed a
@@ -48,6 +50,17 @@ vi.mock("../../../hooks/chat-queries", () => ({
     all: ["chats"] as const,
     lists: () => ["chats", "list"] as const,
   },
+}));
+
+// The project groups the viewer sees (ListProjectGroups); undefined while loading.
+const seen = vi.hoisted(() => ({ groups: undefined as { id: string; name: string; memberIds: string[] }[] | undefined }));
+vi.mock("../../../hooks/project-group-queries", () => ({
+  useProjectGroups: () => ({ groups: seen.groups, available: true }),
+}));
+
+vi.mock("../../../hooks/project-queries", async (original) => ({
+  ...(await original<typeof import("../../../hooks/project-queries")>()),
+  useProjects: () => ({ projects: [{ id: "p1", name: "reliant" }, { id: "p2", name: "docs" }], isLoading: false, error: null }),
 }));
 
 vi.mock("../../../store/projectStore", () => ({
@@ -141,6 +154,7 @@ function renderList() {
 
 function chat(overrides: Partial<{
   id: string;
+  projectId: string;
   title: string;
   worktreeId: string;
   activity: ChatActivity;
@@ -150,6 +164,7 @@ function chat(overrides: Partial<{
   lastMessageAt: string;
   state: ChatState;
   generalChat: boolean;
+  projectGroupId: string;
 }>) {
   return {
     id: "chat-default",
@@ -170,10 +185,13 @@ beforeEach(() => {
   // These tests are about one project's list (the URL scoped to p1);
   // the all-projects grouping is pinned in its own describe below.
   routeSearch = { projects: "p1" };
+  seen.groups = [];
   navigate.mockReset();
   routeParams = {};
   archiveWorktree.mockReset();
   useChatListWithWorkspaces.mockReset();
+  useGroupChatList.mockReset();
+  useGroupChatList.mockReturnValue({ data: undefined, errorUpdateCount: 0 });
 });
 
 describe("MobileChatList", () => {
@@ -481,6 +499,75 @@ describe("MobileChatList", () => {
     useChatListWithWorkspaces.mockReturnValue({ data: undefined, isLoading: true });
     renderList();
     expect(screen.queryByText("reliant")).not.toBeInTheDocument();
+  });
+});
+
+// As the desktop sidebar has it (Sidebar.groupChats.test.tsx): a chat started
+// on a project group is listed under the group, never its primary's workspace.
+describe("MobileChatList: a group chat lives under its group", () => {
+  const CHATS = [
+    chat({ id: "c1", title: "Own chat", lastMessageAt: "2024-01-05T00:00:00.000Z" }),
+    chat({ id: "c2", title: "Group chat", projectGroupId: "g1" }),
+    chat({ id: "c3", title: "Group branch chat", worktreeId: "wt-feature", projectGroupId: "g1" }),
+  ];
+  const header = (name: RegExp) => screen.getByRole("button", { expanded: true, name });
+
+  beforeEach(() => {
+    routeSearch = { projects: "all" };
+    seen.groups = [{ id: "g1", name: "Platform", memberIds: ["p1", "p2"] }];
+    useChatListWithWorkspaces.mockReturnValue(listOf(CHATS));
+  });
+
+  it("lists it in one section named for the group, above the workspaces", () => {
+    renderList();
+    expect(header(/Platform/)).toHaveTextContent("2");
+    expect(header(/reliant/)).toHaveTextContent("1");
+    // Its branch workspace held only the group's chat, so it is not a section.
+    expect(screen.queryByText(/feature-x/)).not.toBeInTheDocument();
+    expect(header(/Platform/).compareDocumentPosition(header(/reliant/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("offers no workspace actions on the group's section, and collapses it", async () => {
+    const user = userEvent.setup();
+    renderList();
+    expect(screen.queryByRole("button", { name: "Archive Platform" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Files and Git for Platform" })).not.toBeInTheDocument();
+    await user.click(header(/Platform/));
+    expect(screen.queryByText("Group chat")).not.toBeInTheDocument();
+    expect(screen.getByText("Own chat")).toBeInTheDocument();
+  });
+
+  it("lists it under its group when several projects are shown", () => {
+    routeSearch = { projects: "p1,p2" };
+    renderList();
+    expect(header(/Platform/)).toHaveTextContent("2");
+  });
+
+  it("shows a group picked in the switcher: every chat started on it, and its projects' own", () => {
+    routeSearch = { group: "g1" };
+    // Started on the group, its primary since taken out of it: only the group's own list has it.
+    useGroupChatList.mockReturnValue(listOf([chat({ id: "c2", title: "Group chat", projectGroupId: "g1" }), chat({ id: "c4", title: "Moved chat", projectId: "p9", projectGroupId: "g1" })]));
+    renderList();
+    expect(useGroupChatList).toHaveBeenCalledWith("g1");
+    expect(useChatListWithWorkspaces).toHaveBeenCalledWith("projects:p1,p2");
+    expect(header(/Platform/)).toHaveTextContent("3");
+    expect(screen.getByText("Moved chat")).toBeInTheDocument();
+    expect(screen.getByText("Own chat")).toBeInTheDocument();
+  });
+
+  it("is not listed in one project's chats", () => {
+    routeSearch = { projects: "p1" };
+    renderList();
+    expect(screen.getByText("Own chat")).toBeInTheDocument();
+    expect(screen.queryByText("Group chat")).not.toBeInTheDocument();
+    expect(screen.queryByText("Platform")).not.toBeInTheDocument();
+  });
+
+  it("stays under its workspace when the viewer does not see its group", () => {
+    seen.groups = [];
+    renderList();
+    expect(header(/^reliant main/)).toHaveTextContent("2");
+    expect(header(/feature-x/)).toHaveTextContent("1");
   });
 });
 

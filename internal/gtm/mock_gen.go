@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=eb2f6f92ada7ec5526c3eed269bd1c74b46d7e9581fc8d68e24a9b94de4d5447
+// forge:hash=aa9b2eb3b8645bc298fd6ff2bbad6ef03a9c6cdad4a32773c97e434e1e6b96fb
 
 // MockService is a test mock for the Service interface.
 //
@@ -32,6 +32,7 @@ import (
 type MockService struct {
 	contractkit.Recorder
 	GetAccessFunc                  func(context.Context, Actor) (Access, error)
+	GetAttentionFunc               func(context.Context, Actor) (Attention, error)
 	ListCampaignsFunc              func(context.Context, Actor, ListCampaignsInput) (ListCampaignsResult, error)
 	GetCampaignFunc                func(context.Context, Actor, GetCampaignInput) (CampaignDetail, error)
 	CreateCampaignFunc             func(context.Context, Actor, CreateCampaignInput) (Campaign, error)
@@ -195,6 +196,15 @@ func (m *MockService) GetAccess(ctx context.Context, actor Actor) (Access, error
 		return m.GetAccessFunc(ctx, actor)
 	}
 	return Access{}, contractkit.MockNotSet("MockService", "GetAccess")
+}
+
+// GetAttention records the call and delegates to GetAttentionFunc when set.
+func (m *MockService) GetAttention(ctx context.Context, actor Actor) (Attention, error) {
+	m.Recorder.Record("GetAttention", ctx, actor)
+	if m.GetAttentionFunc != nil {
+		return m.GetAttentionFunc(ctx, actor)
+	}
+	return Attention{}, contractkit.MockNotSet("MockService", "GetAttention")
 }
 
 // ListCampaigns records the call and delegates to ListCampaignsFunc when set.
@@ -1596,6 +1606,26 @@ func (m *MockService) GetAccessCalls() []MockServiceGetAccessCall {
 	var out []MockServiceGetAccessCall
 	for _, c := range m.Recorder.Calls("GetAccess") {
 		var r MockServiceGetAccessCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetAttentionCall is one recorded call of MockService.GetAttention, one
+// field per parameter.
+type MockServiceGetAttentionCall struct {
+	Ctx   context.Context
+	Actor Actor
+}
+
+// GetAttentionCalls returns every recorded GetAttention call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAttention").
+func (m *MockService) GetAttentionCalls() []MockServiceGetAttentionCall {
+	var out []MockServiceGetAttentionCall
+	for _, c := range m.Recorder.Calls("GetAttention") {
+		var r MockServiceGetAttentionCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		out = append(out, r)
@@ -5604,7 +5634,7 @@ func (m *MockEmail) SendCalls() []MockEmailSendCall {
 var _ Email = (*MockEmail)(nil)
 
 // forge:section MockThreads
-// forge:hash=95688fdb39f45ce285245b9a5f16275f3e8873c5b001517cc3e84e7f81fbdca1
+// forge:hash=ac9c2db526a31af9c8fc22d5ff28840b7e4adb53bce475f5e96fb37cab51dbda
 
 // MockThreads is a test mock for the Threads interface.
 //
@@ -5615,34 +5645,34 @@ var _ Email = (*MockEmail)(nil)
 // canonical "MockThreads.<Method>Func not set" error.
 type MockThreads struct {
 	contractkit.Recorder
-	GetThreadFunc       func(context.Context, string, string, string) (GmailThread, error)
-	MessageThreadIDFunc func(context.Context, string, string, string) (string, error)
-	MessageRFC822IDFunc func(context.Context, string, string, string) (string, error)
+	GetThreadFunc       func(context.Context, Actor, string, string) (GmailThread, error)
+	MessageThreadIDFunc func(context.Context, Actor, string, string) (string, error)
+	MessageRFC822IDFunc func(context.Context, Actor, string, string) (string, error)
 }
 
 // GetThread records the call and delegates to GetThreadFunc when set.
-func (m *MockThreads) GetThread(ctx context.Context, userID string, connectionID string, threadID string) (GmailThread, error) {
-	m.Recorder.Record("GetThread", ctx, userID, connectionID, threadID)
+func (m *MockThreads) GetThread(ctx context.Context, actor Actor, connectionID string, threadID string) (GmailThread, error) {
+	m.Recorder.Record("GetThread", ctx, actor, connectionID, threadID)
 	if m.GetThreadFunc != nil {
-		return m.GetThreadFunc(ctx, userID, connectionID, threadID)
+		return m.GetThreadFunc(ctx, actor, connectionID, threadID)
 	}
 	return GmailThread{}, contractkit.MockNotSet("MockThreads", "GetThread")
 }
 
 // MessageThreadID records the call and delegates to MessageThreadIDFunc when set.
-func (m *MockThreads) MessageThreadID(ctx context.Context, userID string, connectionID string, messageID string) (string, error) {
-	m.Recorder.Record("MessageThreadID", ctx, userID, connectionID, messageID)
+func (m *MockThreads) MessageThreadID(ctx context.Context, actor Actor, connectionID string, messageID string) (string, error) {
+	m.Recorder.Record("MessageThreadID", ctx, actor, connectionID, messageID)
 	if m.MessageThreadIDFunc != nil {
-		return m.MessageThreadIDFunc(ctx, userID, connectionID, messageID)
+		return m.MessageThreadIDFunc(ctx, actor, connectionID, messageID)
 	}
 	return "", contractkit.MockNotSet("MockThreads", "MessageThreadID")
 }
 
 // MessageRFC822ID records the call and delegates to MessageRFC822IDFunc when set.
-func (m *MockThreads) MessageRFC822ID(ctx context.Context, userID string, connectionID string, messageID string) (string, error) {
-	m.Recorder.Record("MessageRFC822ID", ctx, userID, connectionID, messageID)
+func (m *MockThreads) MessageRFC822ID(ctx context.Context, actor Actor, connectionID string, messageID string) (string, error) {
+	m.Recorder.Record("MessageRFC822ID", ctx, actor, connectionID, messageID)
 	if m.MessageRFC822IDFunc != nil {
-		return m.MessageRFC822IDFunc(ctx, userID, connectionID, messageID)
+		return m.MessageRFC822IDFunc(ctx, actor, connectionID, messageID)
 	}
 	return "", contractkit.MockNotSet("MockThreads", "MessageRFC822ID")
 }
@@ -5651,7 +5681,7 @@ func (m *MockThreads) MessageRFC822ID(ctx context.Context, userID string, connec
 // field per parameter.
 type MockThreadsGetThreadCall struct {
 	Ctx          context.Context
-	UserID       string
+	Actor        Actor
 	ConnectionID string
 	ThreadID     string
 }
@@ -5663,7 +5693,7 @@ func (m *MockThreads) GetThreadCalls() []MockThreadsGetThreadCall {
 	for _, c := range m.Recorder.Calls("GetThread") {
 		var r MockThreadsGetThreadCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.UserID, _ = c.Args[1].(string)
+		r.Actor, _ = c.Args[1].(Actor)
 		r.ConnectionID, _ = c.Args[2].(string)
 		r.ThreadID, _ = c.Args[3].(string)
 		out = append(out, r)
@@ -5675,7 +5705,7 @@ func (m *MockThreads) GetThreadCalls() []MockThreadsGetThreadCall {
 // field per parameter.
 type MockThreadsMessageThreadIDCall struct {
 	Ctx          context.Context
-	UserID       string
+	Actor        Actor
 	ConnectionID string
 	MessageID    string
 }
@@ -5687,7 +5717,7 @@ func (m *MockThreads) MessageThreadIDCalls() []MockThreadsMessageThreadIDCall {
 	for _, c := range m.Recorder.Calls("MessageThreadID") {
 		var r MockThreadsMessageThreadIDCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.UserID, _ = c.Args[1].(string)
+		r.Actor, _ = c.Args[1].(Actor)
 		r.ConnectionID, _ = c.Args[2].(string)
 		r.MessageID, _ = c.Args[3].(string)
 		out = append(out, r)
@@ -5699,7 +5729,7 @@ func (m *MockThreads) MessageThreadIDCalls() []MockThreadsMessageThreadIDCall {
 // field per parameter.
 type MockThreadsMessageRFC822IDCall struct {
 	Ctx          context.Context
-	UserID       string
+	Actor        Actor
 	ConnectionID string
 	MessageID    string
 }
@@ -5711,7 +5741,7 @@ func (m *MockThreads) MessageRFC822IDCalls() []MockThreadsMessageRFC822IDCall {
 	for _, c := range m.Recorder.Calls("MessageRFC822ID") {
 		var r MockThreadsMessageRFC822IDCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.UserID, _ = c.Args[1].(string)
+		r.Actor, _ = c.Args[1].(Actor)
 		r.ConnectionID, _ = c.Args[2].(string)
 		r.MessageID, _ = c.Args[3].(string)
 		out = append(out, r)
@@ -5723,7 +5753,7 @@ func (m *MockThreads) MessageRFC822IDCalls() []MockThreadsMessageRFC822IDCall {
 var _ Threads = (*MockThreads)(nil)
 
 // forge:section MockSendAs
-// forge:hash=57d7180314cb2164061e3c3c9384c96e9607c533d523fbc4986c50d5e15ec0dc
+// forge:hash=682415b606125dfc5af345017cbc8a7651d9e3de8617ae716a5258fdd3ee850e
 
 // MockSendAs is a test mock for the SendAs interface.
 //
@@ -5734,14 +5764,14 @@ var _ Threads = (*MockThreads)(nil)
 // canonical "MockSendAs.<Method>Func not set" error.
 type MockSendAs struct {
 	contractkit.Recorder
-	ListSendAsFunc func(context.Context, string, string) ([]SendAsAddress, error)
+	ListSendAsFunc func(context.Context, Actor, string) ([]SendAsAddress, error)
 }
 
 // ListSendAs records the call and delegates to ListSendAsFunc when set.
-func (m *MockSendAs) ListSendAs(ctx context.Context, userID string, connectionID string) ([]SendAsAddress, error) {
-	m.Recorder.Record("ListSendAs", ctx, userID, connectionID)
+func (m *MockSendAs) ListSendAs(ctx context.Context, actor Actor, connectionID string) ([]SendAsAddress, error) {
+	m.Recorder.Record("ListSendAs", ctx, actor, connectionID)
 	if m.ListSendAsFunc != nil {
-		return m.ListSendAsFunc(ctx, userID, connectionID)
+		return m.ListSendAsFunc(ctx, actor, connectionID)
 	}
 	return nil, contractkit.MockNotSet("MockSendAs", "ListSendAs")
 }
@@ -5750,7 +5780,7 @@ func (m *MockSendAs) ListSendAs(ctx context.Context, userID string, connectionID
 // field per parameter.
 type MockSendAsListSendAsCall struct {
 	Ctx          context.Context
-	UserID       string
+	Actor        Actor
 	ConnectionID string
 }
 
@@ -5761,7 +5791,7 @@ func (m *MockSendAs) ListSendAsCalls() []MockSendAsListSendAsCall {
 	for _, c := range m.Recorder.Calls("ListSendAs") {
 		var r MockSendAsListSendAsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.UserID, _ = c.Args[1].(string)
+		r.Actor, _ = c.Args[1].(Actor)
 		r.ConnectionID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
@@ -5823,7 +5853,7 @@ func (m *MockSentHeadersReader) SentHeadersCalls() []MockSentHeadersReaderSentHe
 var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 
 // forge:section MockStore
-// forge:hash=966087b410ee49db729173ce0a3523a4df632f31ae24b1cea42573654840f6d8
+// forge:hash=712009b23f6bf002dc1bc6da7c410dfc21e23c4042c5e791813823202339e4d6
 
 // MockStore is a test mock for the Store interface.
 //
@@ -5846,6 +5876,7 @@ type MockStore struct {
 	RecordCampaignUTMKeyFunc          func(context.Context, *store.GtmCampaignUtmKey) error
 	ListCampaignUTMKeysFunc           func(context.Context, string, string) ([]string, error)
 	ListItemsFunc                     func(context.Context, ItemFilter) ([]*store.GtmItem, error)
+	CountAttentionFunc                func(context.Context, string, time.Time) (Attention, error)
 	GetItemFunc                       func(context.Context, string, string) (*store.GtmItem, error)
 	HoldItemSendFunc                  func(context.Context, string, string, int32, string, time.Time) error
 	ReleaseItemSendFunc               func(context.Context, string, string, int32, string, time.Time, bool, ItemStatus) error
@@ -6191,6 +6222,15 @@ func (m *MockStore) ListItems(ctx context.Context, f ItemFilter) ([]*store.GtmIt
 		return m.ListItemsFunc(ctx, f)
 	}
 	return nil, contractkit.MockNotSet("MockStore", "ListItems")
+}
+
+// CountAttention records the call and delegates to CountAttentionFunc when set.
+func (m *MockStore) CountAttention(ctx context.Context, orgID string, heldBefore time.Time) (Attention, error) {
+	m.Recorder.Record("CountAttention", ctx, orgID, heldBefore)
+	if m.CountAttentionFunc != nil {
+		return m.CountAttentionFunc(ctx, orgID, heldBefore)
+	}
+	return Attention{}, contractkit.MockNotSet("MockStore", "CountAttention")
 }
 
 // GetItem records the call and delegates to GetItemFunc when set.
@@ -8581,6 +8621,28 @@ func (m *MockStore) ListItemsCalls() []MockStoreListItemsCall {
 		var r MockStoreListItemsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.F, _ = c.Args[1].(ItemFilter)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreCountAttentionCall is one recorded call of MockStore.CountAttention, one
+// field per parameter.
+type MockStoreCountAttentionCall struct {
+	Ctx        context.Context
+	OrgID      string
+	HeldBefore time.Time
+}
+
+// CountAttentionCalls returns every recorded CountAttention call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CountAttention").
+func (m *MockStore) CountAttentionCalls() []MockStoreCountAttentionCall {
+	var out []MockStoreCountAttentionCall
+	for _, c := range m.Recorder.Calls("CountAttention") {
+		var r MockStoreCountAttentionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.HeldBefore, _ = c.Args[2].(time.Time)
 		out = append(out, r)
 	}
 	return out

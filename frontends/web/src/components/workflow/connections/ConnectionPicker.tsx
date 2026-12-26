@@ -136,8 +136,8 @@ export function ConnectionPicker({ entry, value, onChange, onConnect, disabled =
         </CardInset>
       ) : state === "unavailable" ? (
         <CardInset className="text-sm">
-          <p className="text-foreground">{integration.displayName} can't be connected on this deployment yet.</p>
-          <p className="cpv2-field-hint !mt-0">None of its sign-in methods are set up here, so this step won't run until one is.</p>
+          <p className="text-foreground">{integration.displayName} isn't available to connect yet.</p>
+          <p className="cpv2-field-hint !mt-0">This step won't run until it's available.</p>
         </CardInset>
       ) : state === "unconnected" ? (
         <CardInset className="flex items-center justify-between gap-3">

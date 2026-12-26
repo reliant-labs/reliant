@@ -230,6 +230,11 @@ type ToolsOptions struct {
 	// earns a run wait_for_machine (see ObservesMachine). Optional: nil means
 	// there is no remote machine to wait for here.
 	MachineObserver MachineObserver
+	// Waits registers, lists and cancels the calling chat's waits for
+	// wait_for, list_waits and cancel_wait (waits.Service). Optional: nil
+	// makes them report that waiting is unavailable here. The tools are
+	// feature-gated whether or not it is set (feature_gated.go).
+	Waits WaitService
 }
 
 // ToolsFactory is a global factory for creating tool instances
@@ -552,6 +557,12 @@ func (f *ToolsFactory) SaveAttachment() Tool {
 // PresentImage shows image files from the machine to the user in the chat.
 func (f *ToolsFactory) PresentImage() Tool {
 	return NewPresentImageTool(f.store())
+}
+
+// AttachFile stores a file from the machine as a chat attachment, for the
+// tools that take an attachment id.
+func (f *ToolsFactory) AttachFile() Tool {
+	return NewAttachFileTool(f.store())
 }
 
 func (f *ToolsFactory) Write() Tool {

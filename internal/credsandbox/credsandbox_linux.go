@@ -1121,11 +1121,29 @@ func rebuildWithout(dir string, names []string) error {
 			}
 			_ = f.Close()
 			if err := unix.Mount(from, to, "", unix.MS_BIND, ""); err != nil {
-				return fmt.Errorf("binding %s: %w", to, err)
+				if !errors.Is(err, unix.ENOENT) || !deleted(from) {
+					return fmt.Errorf("binding %s: %w", to, err)
+				}
+				// Deleted since it was listed; or this sandbox runs inside
+				// another one (a PR check's tests do) whose bind still holds a
+				// file the host has replaced by rename, and the kernel binds
+				// no deleted file. The command goes without the entry.
+				if err := os.Remove(to); err != nil {
+					return fmt.Errorf("leaving out %s: %w", to, err)
+				}
 			}
 		}
 	}
 	return nil
+}
+
+// deleted reports whether the file at path is gone: nothing is there, or only a
+// mount still holds it and it has no name left on its filesystem, which a stat
+// of it does not fail on.
+func deleted(path string) bool {
+	var st unix.Stat_t
+	err := unix.Lstat(path, &st)
+	return errors.Is(err, unix.ENOENT) || (err == nil && st.Nlink == 0)
 }
 
 // makeReadOnly remounts path read-only, keeping the flags its mount already has
