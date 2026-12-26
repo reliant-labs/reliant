@@ -43,6 +43,38 @@ func (r *Reconciler) queuedDelivery() QueuedDelivery {
 	return nil
 }
 
+// OwedAnswers sends the recorded answers to workflows' questions that no
+// request is going to: a send that failed, or whose process died first
+// (question.Service.DeliverOwedAnswers).
+type OwedAnswers interface {
+	DeliverOwedAnswers(ctx context.Context) (int, error)
+}
+
+type owedAnswersHolder struct{ answers OwedAnswers }
+
+// SetOwedAnswers installs the sender. Unset, a pass sends none. Atomic for the
+// same reason as SetQueuedDelivery.
+func (r *Reconciler) SetOwedAnswers(a OwedAnswers) {
+	if a == nil {
+		r.owedAnswers.Store(nil)
+		return
+	}
+	r.owedAnswers.Store(&owedAnswersHolder{answers: a})
+}
+
+// sweepOwedAnswers sends the answers due to be sent.
+func (r *Reconciler) sweepOwedAnswers(ctx context.Context) error {
+	h := r.owedAnswers.Load()
+	if h == nil {
+		return nil
+	}
+	sent, err := h.answers.DeliverOwedAnswers(ctx)
+	if sent > 0 {
+		logging.InfoContext(ctx, "[Reconciler] Sent recorded answers that were still owed", "sent", sent)
+	}
+	return err
+}
+
 // recoveredContinuingChatMessage is what the chat is told when the reconciler
 // ended a run that could not go on — a wedge, or an end nothing reported — and
 // a fresh run at its checkpoint is already answering the user's message.

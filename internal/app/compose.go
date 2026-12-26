@@ -917,6 +917,8 @@ func (g *Graph) newProjectAppDeletions() (*ProjectAppDeletions, error) {
 func (g *Graph) newLedgerRetention() (*LedgerRetention, error) {
 	return NewLedgerRetention(LedgerRetentionDeps{
 		Retention:              g.Retention(),
+		Turns:                  store.NewLedgerRetentionTurnExtStore(g.ORM()),
+		RowsPerHour:            int(g.WorkerConfig.GetLedgerRetentionRowsPerHour()),
 		ChatUpdateRetention:    g.WorkerConfig.GetChatUpdateRetention().AsDuration(),
 		StepExecutionRetention: g.WorkerConfig.GetStepExecutionRetention().AsDuration(),
 		ObservationRetention:   g.WorkerConfig.GetNodeObservationRetention().AsDuration(),
@@ -1275,6 +1277,7 @@ func (g *Graph) newWorkflowReconciler() (*WorkflowReconciler, error) {
 		Runs:        g.RunLifecycle(),
 		Locks:       g.Locks(),
 		Publisher:   g.UpdatePublisher(),
+		Answers:     g.Question(),
 	})
 }
 

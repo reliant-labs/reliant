@@ -21,15 +21,16 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
+	"github.com/reliant-labs/reliant/internal/testcgroup"
 )
 
-// inSandboxArg makes this test binary limitCPUInSandbox (TestMain).
-const inSandboxArg = "__limit-cpu-in-sandbox"
+// asWrapperArg makes this test binary limitCPUAsWrapper (TestMain).
+const asWrapperArg = "__limit-cpu-as-wrapper"
 
 func init() {
 	dispatchHelper = func() {
-		if len(os.Args) == 2 && os.Args[1] == inSandboxArg {
-			if err := json.NewEncoder(os.Stdout).Encode(limitCPUInSandbox()); err != nil {
+		if len(os.Args) == 2 && os.Args[1] == asWrapperArg {
+			if err := json.NewEncoder(os.Stdout).Encode(limitCPUAsWrapper()); err != nil {
 				os.Exit(1)
 			}
 			os.Exit(0)
@@ -37,13 +38,14 @@ func init() {
 	}
 }
 
-// inSandbox is what limitCPUInSandbox saw.
-type inSandbox struct {
+// wrapperRun is what limitCPUAsWrapper saw.
+type wrapperRun struct {
 	Before string // the cgroup it started in
 	Procs  []string
 	Why    string // why there is no cap
-	// Ran is the cgroup the command ran in, CPUMax that cgroup's cap.
-	Ran, CPUMax string
+	// Ran is the cgroup the command ran in, CPUMax that cgroup's cap, and
+	// OwnMax the cpu.max of the cgroup it started in, while the command runs.
+	Ran, CPUMax, OwnMax string
 	// Made is what is in the cgroup while the command runs, Left what is
 	// there after release.
 	Made, Left []string
@@ -56,10 +58,10 @@ type inSandbox struct {
 	Err     string
 }
 
-// limitCPUInSandbox does what the slot wrapper does around a command, with a
+// limitCPUAsWrapper does what the slot wrapper does around a command, with a
 // share of one CPU, in the cgroup it was started in.
-func limitCPUInSandbox() (r inSandbox) {
-	fail := func(err error) inSandbox { r.Err = err.Error(); return r }
+func limitCPUAsWrapper() (r wrapperRun) {
+	fail := func(err error) wrapperRun { r.Err = err.Error(); return r }
 	rel, why := ownCgroup("/proc/self/cgroup")
 	if why != "" {
 		return fail(errors.New(why))
@@ -89,6 +91,8 @@ func limitCPUInSandbox() (r inSandbox) {
 	r.Ran = strings.TrimPrefix(strings.TrimSpace(out.String()), "0::/")
 	data, _ := os.ReadFile(filepath.Join(cgroupFS, r.Ran, "cpu.max"))
 	r.CPUMax = strings.TrimSpace(string(data))
+	data, _ = os.ReadFile(filepath.Join(dir, "cpu.max"))
+	r.OwnMax = strings.TrimSpace(string(data))
 	cpu.release()
 
 	r.After, _ = ownCgroup("/proc/self/cgroup")
@@ -118,38 +122,19 @@ func subdirs(dir string) (names []string) {
 	return names
 }
 
-// besideCommand is the cgroup that holds the daemon's command cgroup rel is in,
-// or is inside of; for a rel in none, it is rel's parent.
-//
-// Not rel's parent in every case: another heavy command of the same line may
-// have split the command cgroup and moved this process into its caller cgroup.
-// The command cgroup then has the cpu controller for its children only until
-// that command ends, at any moment.
-func besideCommand(rel string) string {
-	parent := filepath.Dir(rel)
-	for dir := rel; dir != "."; dir = filepath.Dir(dir) {
-		if isCommandCgroupName(filepath.Base(dir)) {
-			parent = filepath.Dir(dir)
-		}
-	}
-	return parent
-}
-
 // commandCgroup makes a cgroup like the daemon's for one command, beside the
 // one this process runs in. It skips where that is not possible: outside a
 // daemon's command, or without the cpu controller.
 func commandCgroup(t *testing.T) string {
 	t.Helper()
-	rel, why := ownCgroup("/proc/self/cgroup")
-	if why != "" {
-		t.Skip(why)
+	parent, err := testcgroup.Parent()
+	if err != nil {
+		t.Skip(err)
 	}
-	beside := besideCommand(rel)
-	parent := filepath.Join(cgroupFS, beside)
 	if ctl, err := os.ReadFile(filepath.Join(parent, "cgroup.subtree_control")); err != nil || !hasWord(string(ctl), "cpu") {
 		t.Skipf("no cpu controller for the cgroups in %s (%v)", parent, err)
 	}
-	if inherited, capped := inheritedCPUs(cgroupFS, beside); capped && inherited <= 1 {
+	if inherited, capped := inheritedCPUs(cgroupFS, strings.TrimPrefix(parent, cgroupFS+"/")); capped && inherited <= 1 {
 		t.Skip("capped at 1 CPU or less already")
 	}
 	dir, err := os.MkdirTemp(parent, fmt.Sprintf("%s%d-", commandCgroupPrefix, os.Getpid()))
@@ -169,23 +154,6 @@ func commandCgroup(t *testing.T) string {
 	return dir
 }
 
-// The tests' cgroups do not go into a command cgroup, whatever this process was
-// moved to inside it.
-func TestBesideCommand(t *testing.T) {
-	for rel, want := range map[string]string{
-		"d/commands/cmd-1-2":                              "d/commands",
-		"d/commands/batch/cmd-1-2":                        "d/commands/batch",
-		"d/commands/cmd-1-2/heavy-3-caller":               "d/commands",
-		"d/commands/cmd-1-2/heavy-3-command":              "d/commands",
-		"d/commands/cmd-1-2/heavy-3-command/cmd-4-5/deep": "d/commands",
-		"user.slice/session-1.scope":                      "user.slice",
-	} {
-		if got := besideCommand(rel); got != want {
-			t.Errorf("besideCommand(%q) = %q, want %q", rel, got, want)
-		}
-	}
-}
-
 // startIn makes cmd start in the cgroup dir.
 func startIn(t *testing.T, cmd *exec.Cmd, dir string) {
 	t.Helper()
@@ -200,9 +168,9 @@ func startIn(t *testing.T, cmd *exec.Cmd, dir string) {
 	cmd.SysProcAttr.UseCgroupFD, cmd.SysProcAttr.CgroupFD = true, int(f.Fd())
 }
 
-// runInSandbox runs limitCPUInSandbox as a `credentials: none` command whose
+// runInSandbox runs limitCPUAsWrapper as a `credentials: none` command whose
 // cgroup is dir, as the daemon starts one.
-func runInSandbox(t *testing.T, dir string) inSandbox {
+func runInSandbox(t *testing.T, dir string) wrapperRun {
 	t.Helper()
 	self, err := os.Executable()
 	if err != nil {
@@ -219,19 +187,26 @@ func runInSandbox(t *testing.T, dir string) inSandbox {
 	defer cancel()
 	// Wrap uses this test binary as the sandbox init. Execute that image
 	// through proc: its original Go build path is hidden by the private /tmp.
-	cmd := exec.CommandContext(ctx, "/proc/self/exe", inSandboxArg)
+	cmd := exec.CommandContext(ctx, "/proc/self/exe", asWrapperArg)
 	cmd.Dir = t.TempDir()
 	if refusal := credsandbox.Wrap(cmd, daemonpolicy.CredentialsNone, credsandbox.Writable{}); refusal != "" {
 		t.Fatal(refusal)
 	}
 	defer credsandbox.Release(cmd)
+	return runWrapper(t, cmd, dir, credsandbox.Start)
+}
+
+// runWrapper starts cmd, which runs limitCPUAsWrapper, in the cgroup dir and
+// returns what it saw. Whatever it saw, dir is as it was afterwards.
+func runWrapper(t *testing.T, cmd *exec.Cmd, dir string, start func(*exec.Cmd) error) wrapperRun {
+	t.Helper()
 	startIn(t, cmd, dir)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := credsandbox.Start(cmd); err != nil {
+	if err := start(cmd); err != nil {
 		t.Fatal(err)
 	}
-	var r inSandbox
+	var r wrapperRun
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("%v: %s%s", err, &stdout, &stderr)
 	}
@@ -239,7 +214,7 @@ func runInSandbox(t *testing.T, dir string) inSandbox {
 		t.Fatalf("%v: %s%s", err, &stdout, &stderr)
 	}
 	if r.Err != "" {
-		t.Fatalf("in the sandbox: %s\n%+v\n%s", r.Err, r, &stderr)
+		t.Fatalf("in the cgroup: %s\n%+v\n%s", r.Err, r, &stderr)
 	}
 	if want := strings.TrimPrefix(dir, cgroupFS+"/"); r.Before != want || r.After != want {
 		t.Errorf("the wrapper started in %q and ended in %q, want %q", r.Before, r.After, want)

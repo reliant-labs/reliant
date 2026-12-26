@@ -471,6 +471,22 @@ message MachineAlert {
   google.protobuf.Timestamp started_at = 6;
   // Unset while it lasts.
   google.protobuf.Timestamp ended_at = 7;
+  // DISK_SATURATED: what wrote most to the disk from shortly before it
+  // started, the largest first, at most five. Empty from a daemon that does
+  // not say.
+  repeated MachineAlertWriter writers = 8;
+}
+
+// MachineAlertWriter is one thing that wrote to the disk during an alert.
+message MachineAlertWriter {
+  DiskWriterKind kind = 1;
+  // The service or container; empty for the other kinds.
+  string name = 2;
+  // CHAT: the chat whose commands wrote, and its title. Both are empty for a
+  // chat that was deleted.
+  string chat_id = 3;
+  string chat_title = 4;
+  int64 bytes = 5;
 }
 
 message GetMachineDrivesRequest {

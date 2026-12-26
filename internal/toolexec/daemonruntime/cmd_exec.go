@@ -315,6 +315,7 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 		TimedOut:         outcome.TimedOut,
 		OOMKilled:        outcome.OOMKilled,
 		OutputIncomplete: outcome.OutputIncomplete,
+		Usage:            tree.Usage(cmd.ProcessState),
 	}
 	resp.Combined = daemon.CombineOutput(resp.Stdout, resp.Stderr)
 	if secrets != nil {
@@ -625,6 +626,7 @@ func handleExecBGStatus(ctx context.Context, payload []byte) ([]byte, error) {
 			Status:   outcome.Status,
 			ExitCode: outcome.ExitCode,
 			EndTime:  outcome.EndTime,
+			Usage:    outcome.Usage,
 		})
 	}
 	return json.Marshal(resp)

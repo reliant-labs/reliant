@@ -1,0 +1,42 @@
+name: handed_back_without_a_comment_posts_the_failure_note
+description: >-
+  The issue is handed back but the comment saying why cannot be posted, so on_failure posts the one failure note.
+inputs: {"repos": ["reliant-labs/forge"], "repo": "reliant-labs/forge", "issue_number": 7, "via": "label", "owner_id": "111", "opted_in_title": "Panic on empty config", "opted_in_body": "Crashes when config is empty."}
+events:
+  - node: issue
+    output: {"is_error": false, "data": {"number": 7, "title": "Panic on empty config", "body": "Crashes when config is empty or missing.", "state": "open", "is_pull_request": false, "labels": ["agent:ready"], "user": "octocat", "user_id": 999}}
+  - node: existing
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+  - node: repo_info
+    output: {"is_error": false, "data": {"default_branch": "main", "full_name": "reliant-labs/forge"}}
+  - node: taken
+    output: {"is_error": false, "data": {"exists": false, "protected": false}}
+  - node: labels
+    black_box: true
+    output: {}
+  - node: handed_back_labels
+    black_box: true
+    output: {}
+  - node: handed_back_comment
+    output: {"is_error": true, "content": "forbidden"}
+  - node: on_failure.note
+    black_box: true
+    output: {"status": "posted"}
+expect:
+  outcome: failed
+  completed: [readiness, refusal, handed_back_labels, handed_back_comment, handed_back]
+  not_reached: [not_ready, lease, thread, wt, agent, publish, pr]
+  node_outputs:
+    readiness: {status: text_changed}
+  outputs: {result: not_run}
+  on_failure:
+    ran: true
+    node_id: handed_back
+    error_code: outcome
+  messages:
+    handed_back:
+      count: 1
+      content_contains: ["changed after it was opted in"]
+    on_failure.recorded:
+      count: 1
+      content_contains: ["the run did not start: its title or description changed"]

@@ -55,11 +55,32 @@ type recordingMessenger struct {
 	// llmOnly records, per send, whether it ran as an LLM-only delivery
 	// (db.LLMOnlyDelivery): the answer is saved hidden, shown on its card.
 	llmOnly []bool
+	// continuesRun records, per send, whether it asked for the run to act on
+	// it (threadwake.ContinuesRun on its ctx).
+	continuesRun []bool
 
 	// agentReply answers SendAgentMessage; nil accepts it.
 	agentReply func(*reliantv1.SendAgentMessageRequest) (*reliantv1.SendAgentMessageResponse, error)
 	// mainErr fails SendMessage.
 	mainErr error
+	// onMain runs inside SendMessage, before it returns.
+	onMain func(context.Context, *reliantv1.SendMessageRequest) error
+	// written answers SendWritten, and onWritten runs inside it.
+	written   bool
+	onWritten func()
+}
+
+// SendWritten answers as of when it was asked: what onWritten does comes after
+// the caller's read.
+func (m *recordingMessenger) SendWritten(context.Context, *db.Chat, string) (bool, error) {
+	m.mu.Lock()
+	written, hook := m.written, m.onWritten
+	m.onWritten = nil
+	m.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return written, nil
 }
 
 func (m *recordingMessenger) SendAgentMessage(ctx context.Context, req *connect.Request[reliantv1.SendAgentMessageRequest]) (*connect.Response[reliantv1.SendAgentMessageResponse], error) {
@@ -67,6 +88,7 @@ func (m *recordingMessenger) SendAgentMessage(ctx context.Context, req *connect.
 	m.agentSends = append(m.agentSends, req.Msg)
 	m.yielded = append(m.yielded, threadwake.YieldsQuestions(ctx))
 	m.llmOnly = append(m.llmOnly, db.LLMOnlyDelivery(ctx))
+	m.continuesRun = append(m.continuesRun, threadwake.ContinuesRun(ctx))
 	reply := m.agentReply
 	m.mu.Unlock()
 	if reply == nil {
@@ -81,12 +103,20 @@ func (m *recordingMessenger) SendAgentMessage(ctx context.Context, req *connect.
 
 func (m *recordingMessenger) SendMessage(ctx context.Context, req *connect.Request[reliantv1.SendMessageRequest]) (*connect.Response[reliantv1.SendMessageResponse], error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.mainSends = append(m.mainSends, req.Msg)
 	m.yielded = append(m.yielded, threadwake.YieldsQuestions(ctx))
 	m.llmOnly = append(m.llmOnly, db.LLMOnlyDelivery(ctx))
-	if m.mainErr != nil {
-		return nil, m.mainErr
+	m.continuesRun = append(m.continuesRun, threadwake.ContinuesRun(ctx))
+	mainErr, onMain := m.mainErr, m.onMain
+	m.mu.Unlock()
+	// Outside the lock: the hook may answer again, which sends again.
+	if onMain != nil {
+		if err := onMain(ctx, req.Msg); err != nil {
+			return nil, err
+		}
+	}
+	if mainErr != nil {
+		return nil, mainErr
 	}
 	return connect.NewResponse(&reliantv1.SendMessageResponse{ChatId: req.Msg.ChatId, Status: "processing"}), nil
 }

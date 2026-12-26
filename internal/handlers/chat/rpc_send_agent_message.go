@@ -447,7 +447,9 @@ func (s *Service) notifyThreadWake(ctx context.Context, chat *db.Chat, threadID 
 		FromUser: threadwake.YieldsQuestions(ctx),
 		// A wait's result only (routeWaitResult).
 		KeepsRunIdentity: threadwake.KeepsRunIdentity(ctx),
-		UserJWT:          auth.OwnerSession(ctx, chat.UserID),
+		// A node question's answer only (routeRunContinuation).
+		ContinuesRun: threadwake.ContinuesRun(ctx),
+		UserJWT:      auth.OwnerSession(ctx, chat.UserID),
 	}); err != nil {
 		logging.WarnContext(ctx, "Could not wake thread",
 			"error", err, "chatID", chat.ID, "threadID", threadID, "workflowID", workflowID, "reason", string(reason))
@@ -516,7 +518,7 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 	if jwt, ok := auth.GetUserJWT(chat.UserID); ok {
 		execContext.UserJWT = jwt
 	}
-	run, err := s.deps.Temporal.ExecuteWorkflow(ctx, s.newRunOptions(workflowID), v2.DynamicWorkflow, v2.WorkflowInput{
+	run, err := s.startChatRun(ctx, s.newRunOptions(workflowID), v2.WorkflowInput{
 		ChatID:       chat.ID,
 		WorkflowName: *chat.WorkflowName,
 		Inputs:       inputs,

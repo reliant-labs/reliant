@@ -34,8 +34,13 @@ func (s *Service) GetRun(
 	if truncated {
 		rows = rows[:rundiagnostics.RecordLimit]
 	}
+	used, err := s.deps.Repo.SumRunCommandUsage(ctx, run.ID)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read what the run's commands used"))
+	}
 	resp := &reliantv1.GetRunResponse{
 		Run: runToProto(run), Nodes: rundiagnostics.Nodes(rows), NodesTruncated: truncated,
+		Usage: rundiagnostics.CommandUsage(used),
 	}
 	if s.deps.CarryRuns != nil {
 		rec, found, err := s.deps.CarryRuns.GetCarryRun(ctx, run.ID)

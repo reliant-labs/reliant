@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/authortag"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -13,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/messageconv"
+	"go.temporal.io/sdk/temporal"
 )
 
 // ============================================================================
@@ -92,6 +94,10 @@ func LoadMessagesForLLM(ctx context.Context, repo LLMHistoryStore, results ToolR
 	// compaction summaries, causing incorrect parent traversal skipping.
 	svc := threads.New(threads.Deps{Repo: repo})
 	dbMessages, err := svc.LoadCurrentMessages(ctx, thread)
+	if svcerr.IsPermissionDenied(err) {
+		// No attempt reads it.
+		return nil, temporal.NewNonRetryableApplicationError("failed to load current messages: "+err.Error(), "TerminalError", err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to load current messages: %w", err)
 	}

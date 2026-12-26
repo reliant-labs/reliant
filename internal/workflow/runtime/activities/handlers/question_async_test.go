@@ -3,6 +3,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -237,4 +238,45 @@ func TestQuestionAsync_ConcurrentAsksWithOneKeyYieldOneQuestion(t *testing.T) {
 	all, err := store.NewQuestionExtStore(f.h.Repo().ORM()).ListQuestionsByChat(context.Background(), f.chatID)
 	require.NoError(t, err)
 	assert.Len(t, all, 1)
+}
+
+// on_answer: continue posts a question whose answer is delivered, not only
+// recorded, and every state reports the card as posted, preview verbatim.
+func TestQuestionAsync_ContinuePostsADeliveredQuestionAndReportsItsCard(t *testing.T) {
+	t.Parallel()
+
+	f := newRunEventFixture(t, false)
+	a := newQuestionAsyncActivity(f.h)
+	const preview = "--- a/x\n+++ b/x\n\n  indented **not bold** <b>&amp;</b>"
+	raw, err := json.Marshal(map[string]any{"type": "ask_user", "questions": []any{
+		map[string]any{"question": "Apply it?", "allow_multiple": true, "options": []any{
+			map[string]any{"label": "Apply", "description": "writes the file", "preview": preview},
+			map[string]any{"label": "Skip"},
+		}},
+	}})
+	require.NoError(t, err)
+	cards := []AsyncQuestionCard{{Question: "Apply it?", AllowMultiple: true, Options: []AsyncQuestionOption{
+		{Label: "Apply", Description: "writes the file", Preview: preview},
+		{Label: "Skip"},
+	}}}
+
+	asked := runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{Key: "k", Metadata: string(raw), OnAnswer: AsyncQuestionOnAnswerContinue})
+	assert.Equal(t, cards, asked.Questions)
+	got := runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{Key: "k", Mode: AsyncQuestionModeGet})
+	assert.Equal(t, cards, got.Questions)
+
+	questionRows := store.NewQuestionExtStore(f.h.Repo().ORM())
+	q, err := questionRows.GetQuestion(context.Background(), asked.QuestionID)
+	require.NoError(t, err)
+	assert.False(t, q.RecordAnswerOnly)
+
+	// Unkeyed and continuing, a retried step still finds its own question.
+	in := QuestionAsyncInput{StepID: "unkeyed", OnAnswer: AsyncQuestionOnAnswerContinue}
+	first := runQuestionAsync(t, f, a, f.chatID, in)
+	assert.Equal(t, first.QuestionID, runQuestionAsync(t, f, a, f.chatID, in).QuestionID)
+
+	recorded := runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{Key: "r", OnAnswer: AsyncQuestionOnAnswerRecord})
+	r, err := questionRows.GetQuestion(context.Background(), recorded.QuestionID)
+	require.NoError(t, err)
+	assert.True(t, r.RecordAnswerOnly)
 }

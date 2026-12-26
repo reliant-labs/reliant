@@ -17,6 +17,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/osutil"
 	"github.com/reliant-labs/reliant/internal/proctree"
+	"github.com/reliant-labs/reliant/internal/testcgroup"
 	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
@@ -75,26 +76,15 @@ func TestApplyGracefulCancel_KillsWhatADescendantGroupForksAfterTheCancel(t *tes
 }
 
 // testLimiter is a process limiter over a cgroup subtree of the test's own,
-// made in the delegated parent of the test's cgroup (as proctree's tests do),
-// so the daemon's own command cgroups are never touched. It skips where the
-// test's cgroup is not delegated to this user.
+// made in the delegated cgroup (testcgroup.Parent, as proctree's tests do), so
+// the daemon's own command cgroups are never touched. It skips where that
+// cgroup is not delegated to this user.
 func testLimiter(t *testing.T) *proctree.Limiter {
 	t.Helper()
-	data, err := os.ReadFile("/proc/self/cgroup")
+	parent, err := testcgroup.Parent()
 	if err != nil {
-		t.Skip("no /proc/self/cgroup")
+		t.Skip("no delegated cgroup here: ", err)
 	}
-	own := ""
-	for _, line := range strings.Split(string(data), "\n") {
-		if p, ok := strings.CutPrefix(line, "0::"); ok {
-			own = p
-		}
-	}
-	parent := filepath.Dir(own)
-	if own == "" || own == "/" || parent == "/" {
-		t.Skip("not on cgroup v2, or the test's cgroup has no delegated parent")
-	}
-	parent = filepath.Join("/sys/fs/cgroup", parent)
 	// A delegated parent that does not enable pids yet gets it, as
 	// proctree's limiter does; a refusal (the parent holds a process) skips.
 	ctl, err := os.ReadFile(filepath.Join(parent, "cgroup.subtree_control"))

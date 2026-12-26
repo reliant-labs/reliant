@@ -11,7 +11,7 @@ import (
 
 // scenarioAsyncQuestionState is the QuestionAsync output a scenario's mock of
 // an async ask_question node says. See the QuestionAsync registration.
-func scenarioAsyncQuestionState(id string, mock map[string]interface{}) (map[string]interface{}, error) {
+func scenarioAsyncQuestionState(id, metadata string, mock map[string]interface{}) (map[string]interface{}, error) {
 	str := func(k string) string { s, _ := mock[k].(string); return s }
 	var selected []string
 	switch v := mock["selected"].(type) {
@@ -44,6 +44,15 @@ func scenarioAsyncQuestionState(id string, mock map[string]interface{}) (map[str
 		"question_id": questionID,
 		"status":      status,
 		"answered_at": str("answered_at"),
+	}
+	// The card: what the mock says (a mode get node posts none), else the
+	// node's own metadata.
+	if status != handlers.AsyncQuestionStatusNone {
+		if questions, ok := mock["questions"]; ok {
+			state["questions"] = questions
+		} else if cards := handlers.AsyncQuestionCards(metadata); cards != nil {
+			state["questions"] = cards
+		}
 	}
 	if dismissed, _ := mock["dismissed"].(bool); dismissed && status == handlers.AsyncQuestionStatusPending {
 		state["dismissed"] = true

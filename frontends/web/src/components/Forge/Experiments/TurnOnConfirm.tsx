@@ -17,20 +17,23 @@ export interface TurnOnConfirmProps {
   envName: string;
   /** What confirming does: "Turn on for everyone", or "Give everyone <version>". */
   confirmLabel: string;
+  /** The version everyone gets, for a flag that is not a plain on/off. */
+  version?: string;
   onConfirm: () => void;
   onPercentage: () => void;
   onCancel: () => void;
 }
 
-export function TurnOnConfirm({ open, flagKey, envName, confirmLabel, onConfirm, onPercentage, onCancel }: TurnOnConfirmProps) {
+export function TurnOnConfirm({ open, flagKey, envName, confirmLabel, version, onConfirm, onPercentage, onCancel }: TurnOnConfirmProps) {
   return (
     <Modal
       open={open}
       onClose={onCancel}
-      size="sm"
+      size="md"
       title={`${confirmLabel} in ${envName}?`}
       footer={
-        <>
+        // Wraps: the modal's footer is one row, and these three do not fit it on a phone.
+        <div className="flex w-full flex-wrap justify-end gap-3">
           <Button variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
@@ -40,11 +43,17 @@ export function TurnOnConfirm({ open, flagKey, envName, confirmLabel, onConfirm,
           <Button variant="primary" onClick={onConfirm} data-testid="turn-on-confirm">
             {confirmLabel}
           </Button>
-        </>
+        </div>
       }
     >
       <p className="text-ui text-ink">
-        Everyone in <span className="font-medium">{envName}</span> gets <code className="font-mono">{flagKey}</code>.
+        Everyone in <span className="font-medium">{envName}</span> gets{" "}
+        {version && (
+          <>
+            version <code className="font-mono">{version}</code> of{" "}
+          </>
+        )}
+        <code className="font-mono">{flagKey}</code>.
       </p>
     </Modal>
   );

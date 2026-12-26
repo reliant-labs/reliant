@@ -48,6 +48,10 @@ func TestGetMachineHistory(t *testing.T) {
 		assert.Equal(t, "offline", id)
 		from, to, step = f, e, s
 		return []core.MachineHistoryPoint{{At: at, IOFull: &full}}, nil
+	}, MachineWritersFunc: func(_ context.Context, _, id string, windows []core.WriterWindow, _ int) (map[string][]core.DiskWriter, error) {
+		assert.Equal(t, "offline", id)
+		assert.Equal(t, []core.WriterWindow{{ID: "a1", From: at.Add(-5 * time.Minute), To: to}}, windows, "only of the overloaded disk, up to now while it lasts")
+		return map[string][]core.DiskWriter{"a1": {{Kind: core.DiskWriterChat, ChatID: "c1", ChatTitle: "Nightly build", Bytes: 7}}}, nil
 	}}
 	deps.Alerts = &daemon_registry.MockMachineAlerts{ListMachineAlertsFunc: func(_ context.Context, _, id string, since time.Time, _ int) ([]core.MachineAlert, error) {
 		assert.Equal(t, from, since)
@@ -78,6 +82,10 @@ func TestGetMachineHistory(t *testing.T) {
 		require.Len(t, resp.Msg.Alerts, 2)
 		assert.Equal(t, pb.MachineAlertKind_MACHINE_ALERT_KIND_DISK_SATURATED, resp.Msg.Alerts[0].Kind)
 		assert.Nil(t, resp.Msg.Alerts[0].EndedAt)
+		require.Len(t, resp.Msg.Alerts[0].Writers, 1)
+		assert.Equal(t, "Nightly build", resp.Msg.Alerts[0].Writers[0].ChatTitle)
+		assert.Equal(t, pb.DiskWriterKind_DISK_WRITER_KIND_CHAT, resp.Msg.Alerts[0].Writers[0].Kind)
+		assert.Empty(t, resp.Msg.Alerts[1].Writers)
 		assert.NotNil(t, resp.Msg.Alerts[1].EndedAt)
 	}
 }

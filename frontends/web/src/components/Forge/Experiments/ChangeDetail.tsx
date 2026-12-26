@@ -50,7 +50,7 @@ import { ChangeResults } from "./ChangeResults";
 import { AutopilotOptIn } from "./AutopilotOptIn";
 import { ChangeDelivery } from "./ChangeDelivery";
 import { versionPreviewUrl, type ChangeLinks } from "./changeLinks";
-import { ageOf, changedFields, deliveryPhrase, isOff, stateLabel, valuesWorthShowing, variantAudience, variantValueText, type WhoGetsIt as Who } from "./changeModel";
+import { ageOf, changedFields, defaultsOn, deliveryPhrase, isOff, stateLabel, stopLabel, valuesWorthShowing, variantAudience, variantValueText, type WhoGetsIt as Who } from "./changeModel";
 import type { NewChangeEnv } from "./NewChangeDialog";
 import { PreviewEditor } from "./PreviewEditor";
 import { useDeclarations } from "./declaredFlags";
@@ -204,7 +204,7 @@ export function ChangeDetail({ changeId, envs, backHref, links }: { changeId: st
         actions={
           isOff(change)
             ? []
-            : [{ label: "Turn off", onClick: () => setStopping(true), variant: "danger", disabled: lock.readOnly, icon: <Octagon className="h-4 w-4" aria-hidden="true" /> }]
+            : [{ label: stopLabel(change.declaration), onClick: () => setStopping(true), variant: "danger", disabled: lock.readOnly, icon: <Octagon className="h-4 w-4" aria-hidden="true" /> }]
         }
       />
 
@@ -273,13 +273,13 @@ export function ChangeDetail({ changeId, envs, backHref, links }: { changeId: st
       <PreviewEditor change={change} busy={busy} onWrite={onWrite} />
       <AutopilotOptIn change={change} busy={busy} onWrite={onWrite} />
       <ChangeDelivery change={change} envName={envName} siteHref={links?.siteHref} />
-      <ChangeHistory changeId={change.id} />
+      <ChangeHistory changeId={change.id} keepsOn={defaultsOn(declaration)} />
 
       <ConfirmationDialog
         open={stopping}
-        title={`Turn off ${change.key} in ${envName}?`}
-        description="Everyone gets the default, previews included, and any open rollout or comparison ends. A website applies it on its next page load, a hosted backend within about two minutes. You can turn it on again later."
-        confirmLabel="Turn off"
+        title={defaultsOn(declaration) ? `Return ${change.key} to its default in ${envName}?` : `Turn off ${change.key} in ${envName}?`}
+        description="Everyone gets the default, previews included, and any open rollout or comparison ends. A website applies it on its next page load, a hosted backend within about two minutes. You can change it again later."
+        confirmLabel={stopLabel(declaration)}
         variant="danger"
         loading={busy === "Turn off"}
         onCancel={() => setStopping(false)}

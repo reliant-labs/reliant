@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -321,102 +320,36 @@ func TestLimitCPU_RefusesAPathOutsideTheCgroupRoot(t *testing.T) {
 	}
 }
 
-// On this machine's own cgroup, when the test runs in a daemon command cgroup
-// with the cpu controller (an agent's command): the command starts in a
-// capped cgroup of the wrapper's own, the cgroup it ran in keeps its cpu.max,
-// and release puts everything back as it was. Elsewhere it skips.
+// In a real cgroup like the daemon's for one command, with a shell that waits
+// for the wrapper as in a command line: the command starts in a capped cgroup
+// of the wrapper's own, the cgroup it ran in keeps its cpu.max, and release
+// puts everything back as it was. Skips where the test cannot make that cgroup.
 func TestLimitCPU_OnARealCommandCgroup(t *testing.T) {
-	rel, why := ownCgroup("/proc/self/cgroup")
-	if why != "" || !isCommandCgroupName(filepath.Base(rel)) {
-		t.Skip("not in a daemon command cgroup")
-	}
-	dir := filepath.Join(cgroupFS, rel)
-	if ctl, err := os.ReadFile(filepath.Join(dir, "cgroup.controllers")); err != nil || !hasWord(string(ctl), "cpu") {
-		t.Skip("no cpu controller for this cgroup")
-	}
-	if inherited, capped := inheritedCPUs(cgroupFS, rel); capped && inherited <= 1 {
-		t.Skip("capped at 1 CPU or less already")
-	}
-	if pid := strangerIn(t, dir); pid != "" {
-		t.Skipf("the cgroup is shared with process %s, which is not this test's line: splitting it would move a whole test run", pid)
+	dir := commandCgroup(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
 	}
 	cpuMax, err := os.ReadFile(filepath.Join(dir, "cpu.max"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := limitCPU(1)
-	defer c.release()
-	if c.why != "" {
-		t.Fatalf("no cap in a command cgroup with the cpu controller: %s", c.why)
+	r := runWrapper(t, exec.Command("sh", "-c", `"$0" "$1"; exit $?`, self, asWrapperArg), dir, (*exec.Cmd).Start)
+	if len(r.Procs) != 2 {
+		t.Errorf("processes %v in the cgroup, want the shell and the wrapper", r.Procs)
 	}
-	cmd := exec.Command("cat", "/proc/self/cgroup")
-	if !c.into(cmd) {
-		t.Fatal("no capped cgroup to start in")
+	if r.Why != "" {
+		t.Fatalf("no cap in a command cgroup with the cpu controller: %s", r.Why)
 	}
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("starting in the capped cgroup: %v", err)
+	if filepath.Dir(r.Ran) != r.Before || !strings.HasSuffix(r.Ran, "-command") {
+		t.Errorf("the command ran in %q, want a cgroup made for it in %q", r.Ran, r.Before)
 	}
-	if want := "0::/" + rel + "/" + filepath.Base(c.command); strings.TrimSpace(string(out)) != want {
-		t.Errorf("the command ran in %q, want %q", strings.TrimSpace(string(out)), want)
+	if r.CPUMax != "100000 100000" {
+		t.Errorf("command cgroup cpu.max %q, want a 1-CPU cap", r.CPUMax)
 	}
-	if got, _ := os.ReadFile(filepath.Join(c.command, "cpu.max")); strings.TrimSpace(string(got)) != "100000 100000" {
-		t.Errorf("command cgroup cpu.max %q, want a 1-CPU cap", got)
+	if want := strings.TrimSpace(string(cpuMax)); r.OwnMax != want {
+		t.Errorf("the cgroup it ran in changed its cpu.max from %q to %q", want, r.OwnMax)
 	}
-	if got, _ := os.ReadFile(filepath.Join(dir, "cpu.max")); string(got) != string(cpuMax) {
-		t.Errorf("the cgroup it ran in changed its cpu.max from %q to %q", cpuMax, got)
-	}
-
-	c.release()
-	if now, _ := ownCgroup("/proc/self/cgroup"); now != rel {
-		t.Errorf("release left this process in %s, not %s", now, rel)
-	}
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		if e.IsDir() {
-			t.Errorf("release left %s in the cgroup", e.Name())
-		}
-	}
-	if sc, _ := os.ReadFile(filepath.Join(dir, "cgroup.subtree_control")); strings.TrimSpace(string(sc)) != "" {
-		t.Errorf("release left controllers enabled for children: %q", sc)
-	}
-}
-
-// strangerIn returns a process in cgroup dir that is neither this one nor one
-// of its ancestors, or "" when there is none. A daemon command cgroup holds
-// one command's line (the shell, go test, this binary), which is what the
-// wrapper splits. A release gate that runs `go test` over every package from
-// one command shares it with every other package's test binary, forking all
-// the while: the split moves them all, and release cannot empty its caller
-// cgroup while they fork into it (v1.56.2-rc.2: "release left
-// heavy-<pid>-caller in the cgroup").
-func strangerIn(t *testing.T, dir string) string {
-	t.Helper()
-	line := map[string]bool{}
-	for pid := strconv.Itoa(os.Getpid()); pid != "0" && pid != "" && !line[pid]; {
-		line[pid] = true
-		stat, err := os.ReadFile(filepath.Join("/proc", pid, "stat"))
-		if err != nil {
-			break
-		}
-		// The ppid is the second field after the parenthesised command,
-		// which may itself hold spaces and parentheses.
-		f := strings.Fields(string(stat[strings.LastIndexByte(string(stat), ')')+1:]))
-		if len(f) < 2 {
-			break
-		}
-		pid = f[1]
-	}
-	procs, err := os.ReadFile(filepath.Join(dir, "cgroup.procs"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, pid := range strings.Fields(string(procs)) {
-		if !line[pid] {
-			return pid
-		}
-	}
-	return ""
 }
 
 // inheritedShare is share clamped as the wrapper clamps it: to the cpu.max

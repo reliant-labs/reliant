@@ -73,13 +73,13 @@ type Host struct {
 	GateVulnDBDir      string
 	GateTrustedGoCache string
 	// AutoUpdateSoak is the window over which an auto-updating daemon spreads
-	// its installs of one release (DaemonConfig auto_update_soak); 0 installs
-	// at the first quiet moment.
+	// its installs of one release (DaemonConfig auto_update_soak); 0 is no
+	// delay.
 	AutoUpdateSoak time.Duration
-	// AutoUpdateWithin is how long an auto-updating daemon waits for a quiet
-	// moment before it installs a staged release while busy (DaemonConfig
-	// auto_update_within; upgrade_self.go); 0 waits for a quiet moment
-	// however long that takes.
+	// AutoUpdateWithin is how long an auto-updating daemon waits for a moment
+	// that interrupts nothing before it drains to install a staged release
+	// (DaemonConfig auto_update_within; upgrade_self.go); 0 installs only at a
+	// quiet moment, however long that takes.
 	AutoUpdateWithin time.Duration
 }
 

@@ -88,7 +88,7 @@ machine never builds an updater: its image is its version.
 | --- | --- |
 | Boot, the updater, the in-process retry after a failed swap | `cmd/reliant/cmd/daemon_selfupdate.go` |
 | `cliupdate.Daemon`: `Stage`, `Apply`, `ExecPending`, `Confirm`, `Disable` | `internal/cliupdate/daemon.go` |
-| When to install: staging loop, quiet moment, drain, states | `internal/toolexec/daemonruntime/upgrade_self.go` |
+| When to install: staging loop, when to install, drain, states | `internal/toolexec/daemonruntime/upgrade_self.go` |
 
 Every `daemon start` on a person's machine first calls `cliupdate.Boot`, with or
 without the flag. After a swap that arms forge's revert watchdog; the daemon
@@ -117,9 +117,19 @@ Windows), the runtime:
    (R5, below), so they do not hold an install back; the ones that cannot
    (`SurvivesSelfUpdate` false: a credentials-none command whose sandbox could
    not be started in the way that crosses) do, and the wait never kills one.
-3. **Or installs while busy, once overdue.** A machine that is never quiet
-   (a shared build box running dozens of agents and pipeline commands) would
-   otherwise lag releases for good. So when no quiet moment came within
+3. **Or installs at once, when everything running can cross** (`ready`,
+   **owner decision, 2026-12-24**): every running tool call and background
+   process goes on in the new image, and so does every open terminal, or nobody
+   typed in one for 10 minutes. There is then nothing to wait for, so a busy machine does not wait
+   for a quiet moment. The soak still applies, and so does the wait after a
+   declined drain (step 4). It does not do this before the gateway has accepted
+   the running daemon: a release that was just swapped in is unproven until
+   then. `auto_update_within` 0 asks for quiet moments only, and turns this off
+   too.
+4. **Or drains while busy, once overdue.** Work that cannot cross would
+   otherwise hold a machine that is never quiet (a shared build box running
+   dozens of agents and pipeline commands) back for good. So when neither
+   moment came within
    `DaemonConfig.auto_update_within` (`RELIANT_DAEMON_AUTO_UPDATE_WITHIN`,
    default 30 minutes) of the release becoming installable (first staged in
    this run, or its soak's end if later), the daemon installs without the
@@ -149,20 +159,20 @@ Windows), the runtime:
    default applies to every daemon started with `--auto-update`, so a busy
    one refuses new work for at most 10 minutes per attempt while running
    commands finish, then installs if they did.
-4. A **RestartRequested** only makes it sooner: at security or emergency
+5. A **RestartRequested** only makes it sooner: at security or emergency
    urgency, once its deadline has passed, the daemon installs without the idle
    time and despite those background processes. Any other urgency changes
    nothing.
-5. **Stages again just before it drains**, so it installs the channel's
+6. **Stages again just before it drains**, so it installs the channel's
    newest release, not one it staged hours ago: a newer one is staged in
    its place and waited for as the old one was (a newer release does not
    restart the soak this run already planned, or a channel that ships faster
    than the soak window would hold the machine back for good). A release the
    channel no longer offers is not installed. A channel it cannot reach
    keeps the staged release, which is already verified.
-6. **Drains** (`UPDATING`, refusing new tool requests with the undelivered
+7. **Drains** (`UPDATING`, refusing new tool requests with the undelivered
    class, so their senders send them again after the restart) for at most a
-   minute after a quiet moment, or `selfOverdueDrain` when overdue. Work
+   minute, or `selfOverdueDrain` when overdue. Work
    still running then declines the install unless it was forced. Nothing is
    swapped, nothing is stopped, and the daemon goes back to `STAGED`.
    As its last step the drain makes the files the handoff will need, two for
@@ -172,17 +182,46 @@ Windows), the runtime:
    at a quiet moment, and drains again after `selfOverdueRetry`, doubling as
    above. The log names the reason. So a daemon that never gets the files stays
    on its version; nothing is cut off for it, however overdue. A forced install
-   goes on with what it got, and a revert, which has no drain, makes its files
-   as it needs them. Writing into a file can still fail (no memory left; on
-   macOS, a full disk). Then the next image stops that command and reports the
-   error.
-7. **`DRAINED`**, then an upgrade exit stops the runtime. `daemon start`
-   (`runSelfUpdating`) calls `ExecPending`: swap, then exec with the same
-   argv, environment and pid, handing the running tool calls, background
-   processes and terminals over inside the exec (`hotswap.SwapExec`). If the swap fails, the old
-   binary is still in place, so the handoff is undone and the runtime starts
-   again on it with auto-update off for that process (`Disable`). An
-   unsupervised daemon is never left down.
+   goes on with what it got and makes the rest at the handoff, and a revert,
+   which has no drain, makes all its files there. Making one there can fail, and so can writing into
+   any of them (no memory left; on macOS, a full disk). Then an update is not
+   made, forced or not (step 8).
+8. **`DRAINED`**, and the new binary is put in place **while the daemon stays
+   connected** (2026-12-24): forge copies and hashes both binaries, which takes
+   seconds, and all that time the daemon answers what a drain admits. If it
+   fails (a full disk), nothing was stopped and the daemon goes on serving.
+   Only then, from inside forge's exec hook (`cliupdate.Daemon.exec`), does an
+   upgrade exit stop the runtime (`exitForSwap`, which first lets the short
+   commands still running end). `daemon start` (`runSelfUpdating`) then calls
+   `ExecPending`, and the exec happens with the same argv, environment and pid,
+   handing the running tool calls, background processes and terminals over
+   (`hotswap.SwapExec`). If the exec fails, forge puts the old binary back, the
+   handoff is undone and the runtime starts again on it with auto-update off
+   for that process (`Disable`). An unsupervised daemon is never left down.
+   When the output a command has printed, or the handoff itself, cannot be
+   written down for the next image, there is no exec (`hotswap.ErrNotHandedOver`):
+   that image would have to end the command. The old one goes on with every command, its output, its time
+   limit and its cancel. The runtime starts again with auto-update off, but the
+   new binary stays in place, as after a stop, and the next start runs it. Forge
+   would otherwise take it for a failed release and never offer it again. The
+   daemon reports it (`FAILED`, with the version and that it waits for a restart),
+   to the gateway and in `reliant daemon status`. A
+   revert is made all the same, and costs that command: the image it leaves does
+   not reach the gateway.
+
+**A stop wins over an install** (2026-12-24). A daemon told to stop while the
+binary is being copied waits for that to end (`Settle`). One told to stop after
+it, up to the exec itself, does not exec (`hotswap.ErrStopping`) and stops as it
+always does. Either way the next start runs the new version. The signal used to
+be lost with the old image, and the new one served on. The new image listens
+from the start of `main` (`hotswap.Receive`). In the tenth of a second between
+the exec and that, a signal kills it, which leaves what a crash leaves
+(`TestAStopDuringAnInstallIsKept`).
+
+**What a swap costs**: the old stream's end to the new image's registration.
+`e2e/selfupdate` logs it as `gap:`. A tool call that arrives from the drain on
+is refused unrun, sent again by its worker, and runs once
+(`TestABusyDaemonUpdatesWithoutWaiting`).
 
 ### Background processes across the exec (R5)
 

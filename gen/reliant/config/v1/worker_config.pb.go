@@ -80,8 +80,8 @@ type WorkerConfig struct {
 	EgressUserMaxConcurrent int32 `protobuf:"varint,27,opt,name=egress_user_max_concurrent,json=egressUserMaxConcurrent,proto3" json:"egress_user_max_concurrent,omitempty"`
 	EgressHostMaxConcurrent int32 `protobuf:"varint,28,opt,name=egress_host_max_concurrent,json=egressHostMaxConcurrent,proto3" json:"egress_host_max_concurrent,omitempty"`
 	EgressTurnMaxParallel   int32 `protobuf:"varint,29,opt,name=egress_turn_max_parallel,json=egressTurnMaxParallel,proto3" json:"egress_turn_max_parallel,omitempty"`
-	// Ledger retention (internal/retention): every replica's
-	// hourly pass. A chat's updates older than chat_update_retention are
+	// Ledger retention (internal/retention): an hourly pass, on one worker at a
+	// time. A chat's updates older than chat_update_retention are
 	// compacted to what a snapshot reads (each entity's newest update), and a
 	// client reconnecting from before that gets a fresh snapshot instead of a
 	// replay. The internal steps (CallLLM, ExecuteTools, SaveMessage, …) of a
@@ -110,6 +110,12 @@ type WorkerConfig struct {
 	// longer than the internal step output it explains. OFF (0) by default, as
 	// retention deletes data.
 	NodeObservationRetention *durationpb.Duration `protobuf:"bytes,35,opt,name=node_observation_retention,json=nodeObservationRetention,proto3" json:"node_observation_retention,omitempty"`
+	// The most rows an hour ledger retention covers, over all its tables and
+	// workers: one worker at a time runs it (ledger_retention_turns). It also
+	// waits longer after a slow batch, so a busy database gets fewer. The first
+	// passes after turning retention on work off a backlog of millions of rows;
+	// this is what keeps them from crowding out the product.
+	LedgerRetentionRowsPerHour int32 `protobuf:"varint,44,opt,name=ledger_retention_rows_per_hour,json=ledgerRetentionRowsPerHour,proto3" json:"ledger_retention_rows_per_hour,omitempty"`
 	// Run retention (internal/retention): every replica's hourly
 	// pass over Reliant Engine's run tables. A root run's event log
 	// (run_event_log) is deleted once the run stopped for good (completed,
@@ -318,6 +324,13 @@ func (x *WorkerConfig) GetNodeObservationRetention() *durationpb.Duration {
 	return nil
 }
 
+func (x *WorkerConfig) GetLedgerRetentionRowsPerHour() int32 {
+	if x != nil {
+		return x.LedgerRetentionRowsPerHour
+	}
+	return 0
+}
+
 func (x *WorkerConfig) GetRunEventLogRetention() *durationpb.Duration {
 	if x != nil {
 		return x.RunEventLogRetention
@@ -364,7 +377,7 @@ var File_reliant_config_v1_worker_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_worker_config_proto_rawDesc = "" +
 	"\n" +
-	"%reliant/config/v1/worker_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\xdd'\n" +
+	"%reliant/config/v1/worker_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\xbe)\n" +
 	"\fWorkerConfig\x12\x9d\x01\n" +
 	"\x12hosted_actions_url\x18\x1e \x01(\tBo\x82\xce\x18k\n" +
 	"!RELIANT_WORKER_HOSTED_ACTIONS_URL*DPrivate HTTPS workspace-controller endpoint for fixed hosted actionsP\x01R\x10hostedActionsUrl\x12\xbd\x01\n" +
@@ -409,7 +422,9 @@ const file_reliant_config_v1_worker_config_proto_rawDesc = "" +
 	"\x1cledger_retention_start_delay\x18\" \x01(\v2\x19.google.protobuf.DurationB\xad\x01\x82\xce\x18\xa8\x01\n" +
 	"+RELIANT_WORKER_LEDGER_RETENTION_START_DELAY\x1a\x021h*uWait after worker start before the first ledger retention pass, so an api-server rollout completes first (0: at once)R\x19ledgerRetentionStartDelay\x12\x82\x02\n" +
 	"\x1anode_observation_retention\x18# \x01(\v2\x19.google.protobuf.DurationB\xa8\x01\x82\xce\x18\xa3\x01\n" +
-	")RELIANT_WORKER_NODE_OBSERVATION_RETENTION\x1a\x020s*rAge past which a finished run's recorded node observations (observe: attributes and events) are deleted (0: never)R\x18nodeObservationRetention\x12\xf1\x01\n" +
+	")RELIANT_WORKER_NODE_OBSERVATION_RETENTION\x1a\x020s*rAge past which a finished run's recorded node observations (observe: attributes and events) are deleted (0: never)R\x18nodeObservationRetention\x12\xde\x01\n" +
+	"\x1eledger_retention_rows_per_hour\x18, \x01(\x05B\x99\x01\xbaH\x04\x1a\x02(\x00\x82\xce\x18\x8d\x01\n" +
+	"-RELIANT_WORKER_LEDGER_RETENTION_ROWS_PER_HOUR\x1a\x06500000*TMost rows an hour ledger retention covers, over all tables and workers (0: no limit)R\x1aledgerRetentionRowsPerHour\x12\xf1\x01\n" +
 	"\x17run_event_log_retention\x18$ \x01(\v2\x19.google.protobuf.DurationB\x9e\x01\x82\xce\x18\x99\x01\n" +
 	"&RELIANT_WORKER_RUN_EVENT_LOG_RETENTION\x1a\x052160h*hAge past which a finished run's event log (run_event_log) is deleted; its seq counter is kept (0: never)R\x14runEventLogRetention\x12\x9e\x02\n" +
 	"\x12gtm_assets_api_url\x18% \x01(\tB\xf0\x01\x82\xce\x18\xeb\x01\n" +

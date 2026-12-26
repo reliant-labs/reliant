@@ -22,6 +22,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/testkit"
 
+	"github.com/reliant-labs/reliant/internal/testcgroup"
 	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
@@ -79,12 +80,16 @@ func runForker(t *testing.T, l *Limiter, forks int) (int, *Tree) {
 }
 
 // cgroupLimiter is a limiter over a commands cgroup of the test's own in the
-// delegated cgroup, whose limits are perCommand and shared threads: the
-// daemon's own commands cgroup is never touched. It skips where the test's
+// delegated cgroup (testcgroup.Parent), whose limits are perCommand and shared
+// threads: no command cgroup of the daemon is touched. It skips where that
 // cgroup is not delegated to this user.
 func cgroupLimiter(t *testing.T, perCommand, shared int) *Limiter {
 	t.Helper()
-	root, why := delegatedRoot()
+	parent, err := testcgroup.Parent()
+	if err != nil {
+		t.Skip("no delegated cgroup here: ", err)
+	}
+	root, why := delegatedDir(parent)
 	if root == "" {
 		t.Skip("no delegated cgroup here: " + why)
 	}

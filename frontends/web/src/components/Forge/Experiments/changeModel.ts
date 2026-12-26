@@ -42,9 +42,21 @@ export function isOff(change: Pick<Change, "mode" | "preview" | "currentRun">): 
   return !change.currentRun && (change.mode === "off" || (change.mode === "preview" && change.preview.length === 0));
 }
 
-/** A flag's state in a word: a rollout says its share. */
-export function stateLabel(change: Pick<Change, "mode" | "percentBp" | "preview" | "currentRun">): string {
-  if (isOff(change)) return MODE_LABELS.off;
+type Declared = Pick<ChangeDeclaration, "type" | "defaultVariant" | "variants"> | null;
+
+export const boolValueOf = (declaration: Declared, variant: string) => (declaration?.type === "bool" ? declaration.variants.find((v) => v.name === variant)?.valueJson : undefined);
+
+/** A bool flag whose code default is true: stopping it leaves it on, so "off" is the wrong word for it. */
+export const defaultsOn = (declaration: Declared) => !!declaration && boolValueOf(declaration, declaration.defaultVariant) === "true";
+
+/** The stopped state, and the action that gets there: everyone gets the code's default. */
+export const offLabel = (declaration: Declared) => (defaultsOn(declaration) ? "Default (on)" : MODE_LABELS.off);
+export const stopLabel = (declaration: Declared) => (defaultsOn(declaration) ? "Return to default" : "Turn off");
+
+/** A flag's state in a word: what people get. A rollout says its share. */
+export function stateLabel(change: Pick<Change, "mode" | "percentBp" | "preview" | "currentRun" | "everyoneVariant" | "declaration">): string {
+  if (isOff(change)) return offLabel(change.declaration);
+  if (change.mode === "everyone" && boolValueOf(change.declaration, change.everyoneVariant) === "false") return MODE_LABELS.off;
   return change.mode === "rollout" ? `${formatBp(change.percentBp)}%` : MODE_LABELS[change.mode];
 }
 

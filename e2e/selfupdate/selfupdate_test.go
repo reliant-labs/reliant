@@ -6,13 +6,16 @@ package selfupdate
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -23,6 +26,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/osutil"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/toolexec/daemonstate"
 )
 
 func slow(t *testing.T) {
@@ -44,7 +48,8 @@ func notYet(t *testing.T, why string) {
 // counter is a command that prints "line 1", "line 2", ... until its stop file
 // exists, then "end <lines>", and exits 7. The test ends it when it has seen
 // what it needs, so nothing depends on how long a swap takes; it gives up by
-// itself after about five minutes.
+// itself after about five minutes. All it can print fits in one shell result
+// (tools.MaxShellOutputLength), which would cut the middle out of a longer one.
 type counter struct {
 	d    *daemon
 	file string
@@ -57,7 +62,7 @@ func (d *daemon) counter(name string) counter {
 }
 
 func (c counter) command() string {
-	return fmt.Sprintf(`i=0; while [ ! -e '%s' ] && [ $i -lt 3000 ]; do i=$((i+1)); echo "line $i"; sleep 0.1; done; echo "end $i"; exit %d`,
+	return fmt.Sprintf(`i=0; while [ ! -e '%s' ] && [ $i -lt 1500 ]; do i=$((i+1)); echo "line $i"; sleep 0.2; done; echo "end $i"; exit %d`,
 		c.file, counterExit)
 }
 
@@ -351,6 +356,43 @@ func TestAFailedExecKeepsServing(t *testing.T) {
 	}
 	d.waitOutput(process, lineCount(before)+5)
 	c.requireFinishes(process)
+}
+
+// When a command's output cannot be written down for the next image, the update
+// is not made: the command goes on in the same process and image. The daemon
+// tells the gateway that the new build waits for a restart, and its next start
+// runs it.
+func TestAnUpdateThatWouldLoseOutputWaitsForARestart(t *testing.T) {
+	slow(t)
+	d := startDaemon(t, daemonOpts{})
+	if err := os.WriteFile(d.fullFile(), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.counter("kept").requireForeground(nil, func() {
+		d.publish(good)
+		d.requireImage(2, oldVersion)
+	})
+	st := d.wait("the upgrade status", time.Minute, func(r received) bool {
+		return r.stream == 2 && r.msg.GetHeartbeat().GetUpgrade().GetState() == reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_FAILED
+	}).msg.GetHeartbeat().GetUpgrade()
+	if st.GetTargetVersion() != newVersion || !strings.Contains(st.GetDetail(), "runs once this daemon is restarted") {
+		t.Fatalf("the daemon reports %v", st)
+	}
+	if state, err := daemonstate.Read(d.dataDir); err != nil || state.Upgrade == nil || state.Upgrade.Detail != st.GetDetail() {
+		t.Fatalf("`daemon status` reads %+v (%v)", state.Upgrade, err)
+	}
+
+	if err := os.Remove(d.fullFile()); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.run.process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if code := d.waitExit(); code != 0 {
+		t.Fatalf("the daemon exited %d", code)
+	}
+	d.start()
+	d.requireImage(3, newVersion)
 }
 
 // A build the gateway never accepts is put back by the watchdog, in the same
@@ -648,6 +690,96 @@ func TestForegroundCommandCrossesASwap(t *testing.T) {
 	slow(t)
 	d := startDaemon(t, daemonOpts{})
 	d.counter("foreground").requireForeground(nil, d.swap)
+}
+
+// A machine that is never quiet updates at once when all it runs can cross:
+// it waits neither for a quiet moment nor for the bound (an hour here). And
+// the calls that arrive all through the swap each run once.
+func TestABusyDaemonUpdatesWithoutWaiting(t *testing.T) {
+	slow(t)
+	d := startDaemon(t, daemonOpts{installWithin: time.Hour})
+	ran := filepath.Join(d.work, "ran")
+	d.counter("busy").requireForeground(nil, func() {
+		d.publish(good)
+		var want []string
+		for after := 0; after < 5; {
+			name := fmt.Sprintf("call-%d", len(want)+1)
+			want = append(want, name)
+			if d.askUntilAnswered(tools.ShellToolName, map[string]any{"command": "echo " + name + " >> '" + ran + "'"}) >= 2 {
+				after++
+			}
+		}
+		d.requireImage(2, newVersion)
+		refused := d.gateway.all(func(r received) bool {
+			return r.msg.GetToolResponse().GetErrorCode() == toolexec.ErrorCodeDaemonUpdating
+		})
+		served := d.gateway.all(func(r received) bool { return r.stream == 2 && r.msg.GetToolResponse() != nil })
+		if len(refused) > 0 {
+			d.t.Logf("new calls were held for %s", served[0].at.Sub(refused[0].at).Round(time.Millisecond))
+		}
+		d.t.Log("gap:", d.gapBefore(2), "calls:", len(want))
+		got, err := os.ReadFile(ran)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if lines := strings.Fields(string(got)); !slices.Equal(lines, want) {
+			t.Fatalf("the calls ran %v, want each of %d once, in order", lines, len(want))
+		}
+	})
+}
+
+// A daemon told to stop at any point of an install stops, instead of coming
+// back as the new build. The next start runs that build. Until the new image
+// has begun to listen for the signal, a tenth of a second after the exec, the
+// signal kills it, and what a crash leaves is left; at any other moment the
+// stop is a clean one. Unless the disk is slow: nothing interrupts the copying,
+// and a daemon that has not stopped after ten seconds ends itself with code 1.
+// It is still a stop, but the new build may not be in place yet; the next start
+// then installs it again.
+func TestAStopDuringAnInstallIsKept(t *testing.T) {
+	const copying = "while the binary is copied"
+	for name, at := range map[string]func(*daemon) bool{
+		copying:                func(d *daemon) bool { return strings.Contains(d.logs(), "swap armed") },
+		"as the runtime stops": func(d *daemon) bool { return strings.Contains(d.logs(), "swapped; restarting") },
+		"off the gateway":      func(d *daemon) bool { return d.gateway.hasEnded(1) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			slow(t)
+			d := startDaemon(t, daemonOpts{})
+			child := d.journaled(d.background(`trap '' TERM; exec sleep 3600`, nil))
+			d.publish(good)
+			for end := time.Now().Add(swapWait); !at(d) && time.Now().Before(end); time.Sleep(100 * time.Microsecond) {
+			}
+			if err := d.run.process.Signal(syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+			code := d.waitExit()
+			replaced := strings.Contains(d.logs(), "Replacing the daemon's image")
+			forced := name == copying && code == 1 && strings.Contains(d.logs(), "Graceful shutdown did not finish within 10s")
+			t.Logf("exit code %d, image replaced: %t, out of time: %t", code, replaced, forced)
+			if clean, killed := code == 0, code == -1 && replaced; !clean && !killed && !forced {
+				t.Fatalf("the daemon exited %d", code)
+			}
+			if code == 0 {
+				if child.running() {
+					t.Fatal("a background process outlived a stopped daemon")
+				}
+				if _, err := daemonstate.Read(d.dataDir); !errors.Is(err, fs.ErrNotExist) {
+					t.Fatalf("a stopped daemon left its runtime record (%v)", err)
+				}
+			}
+			if forced {
+				t.Logf("the background process runs on: %t", child.running())
+			}
+			d.requireStopped()
+			d.start()
+			if forced && d.waitStream(2).GetVersion() == oldVersion {
+				d.requireImage(3, newVersion)
+				return
+			}
+			d.requireImage(2, newVersion)
+		})
+	}
 }
 
 // And back in the previous image, when the new one is reverted.

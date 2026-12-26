@@ -15,12 +15,14 @@ import { updateChangeDraftRequest } from "@/services/controlPlane/changes/change
 import type { Change } from "@/services/controlPlane/changes/changesTypes";
 
 import { useObsReadOnly } from "../Observability/obsReadOnly";
+import { defaultsOn } from "./changeModel";
 import type { ChangeWrite } from "./WhoGetsIt";
 
 export function AutopilotOptIn({ change, busy, onWrite }: { change: Change; busy: string | null; onWrite: ChangeWrite }) {
   const writes = useChangeWrites();
   const id = useId();
   const lock = useObsReadOnly();
+  const keepsOn = defaultsOn(change.declaration);
   const set = (autopilotMayStop: boolean) =>
     onWrite("Save Autopilot setting", () => writes.updateChangeDraft(updateChangeDraftRequest(change.id, change.revision, { autopilotMayStop }), NO_REFETCH));
   return (
@@ -38,9 +40,9 @@ export function AutopilotOptIn({ change, busy, onWrite }: { change: Change; busy
           data-testid="autopilot-may-stop"
         />
         <span>
-          Let Reliant Autopilot turn this flag off
+          {keepsOn ? "Let Reliant Autopilot return this flag to its default" : "Let Reliant Autopilot turn this flag off"}
           <span className="block text-ink-muted">
-            Only when its on-call workflow traces an AI alert to a version this flag is giving a percentage of users, or comparing. It can turn the flag off, never give it to more people.
+            Only when its on-call workflow traces an AI alert to a version this flag is giving a percentage of users, or comparing. It can {keepsOn ? "return the flag to its default" : "turn the flag off"}, never give it to more people.
           </span>
         </span>
       </label>

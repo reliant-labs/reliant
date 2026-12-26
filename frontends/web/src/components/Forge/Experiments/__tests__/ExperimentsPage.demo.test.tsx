@@ -84,7 +84,7 @@ describe("Experiments on the demo", () => {
       // Declared by prod's release and never created: off, with what can be done to it (off on the demo).
       ["checkout.gift_notes", "prod", "OffTurn onSet up"],
       ["checkout.payment_retry", "dev", "Preview only"],
-      ["checkout.payment_retry", "prod", "On"],
+      ["checkout.payment_retry", "prod", "Off"],
       ["confirmation.order_status", "prod", "25%"],
       ["express-checkout", "prod", "Comparing"],
       ["home.hero", "prod", "Preview only"],

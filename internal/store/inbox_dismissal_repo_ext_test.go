@@ -4,6 +4,7 @@ package store_test
 import (
 	"context"
 	"reflect"
+	"sort"
 	"testing"
 	"time"
 
@@ -130,6 +131,44 @@ func TestInboxQueries(t *testing.T) {
 	}
 	if none, err := store.ListDismissedInboxItemIDs(ctx, env.ORM, storetest.SeedUserID, nil); err != nil || len(none) != 0 {
 		t.Fatalf("ListDismissedInboxItemIDs(no candidates) = %v, %v", none, err)
+	}
+}
+
+// A question a workflow node posted waits on its owner after its chat is
+// archived, whether answering records it or continues the chat; an agent's
+// async question in an archived chat does not.
+func TestInboxListsArchivedChatNodeQuestions(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	at := time.Date(2026, 11, 13, 6, 0, 0, 0, time.UTC)
+	if err := store.InsertChat(ctx, env.ORM, convChat("arch", at)); err != nil {
+		t.Fatalf("InsertChat: %v", err)
+	}
+	owner := storetest.SeedUserID
+	for _, q := range []*core.Question{
+		{ID: "node-record", OwnerID: &owner, RecordAnswerOnly: true},
+		{ID: "node-continue", OwnerID: &owner},
+		{ID: "agent-async"},
+	} {
+		q.ChatID, q.WorkflowID, q.ThreadID, q.Async = "arch", "arch", "arch", true
+		q.Status, q.Metadata, q.CreatedAt = core.QuestionStatusPending, convStr(`{"questions":[]}`), at
+		if err := store.InsertQuestion(ctx, env.ORM, q); err != nil {
+			t.Fatalf("InsertQuestion(%s): %v", q.ID, err)
+		}
+	}
+	if err := rowreads.WithRepo(env.Repo).UpdateChatState(ctx, "arch", core.ChatStateArchived, "test"); err != nil {
+		t.Fatalf("archive: %v", err)
+	}
+
+	got, err := store.ListInboxPending(ctx, env.ORM, storetest.SeedUserID)
+	if err != nil {
+		t.Fatalf("ListInboxPending: %v", err)
+	}
+	keys := convInboxKeys(got)
+	sort.Strings(keys)
+	if !reflect.DeepEqual(keys, []string{"node-continue", "node-record"}) {
+		t.Fatalf("ListInboxPending = %v; want both node questions and not the agent's", keys)
 	}
 }
 

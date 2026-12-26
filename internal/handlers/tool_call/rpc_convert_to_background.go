@@ -63,7 +63,7 @@ func (s *Service) ConvertToBackground(
 			// process id this response reports. The id is the chat's running
 			// process rather than one matched to this tool call; that
 			// attribution is what the API has always returned here.
-			s.persistToolCallStatus(ctx, chatID, toolCallID, block, msg, core.ToolCallStatusBackgrounded, p.ID)
+			s.persistToolCallStatus(ctx, chatID, toolCallID, block, msg, core.ToolCallStatusBackgrounded, p.ID, "")
 
 			sessionID := ""
 			if chat.WorkflowID != nil {
@@ -94,7 +94,7 @@ func (s *Service) ConvertToBackground(
 	}
 	// Addressed by tool call id: that is the only id the UI can name, and the
 	// daemon registers each execution under it (see runtime.go).
-	if err := s.deps.Router.SendToolExecutionBackground(ctx, userID, toolCallID, toolCallID); err != nil {
+	if err := s.deps.Router.SendToolExecutionBackground(s.withCallMachine(ctx, chatID, toolCallID), userID, toolCallID, toolCallID); err != nil {
 		// Do not claim success. The command is still running in the foreground,
 		// and reporting otherwise is what made this look like a working feature
 		// for months.
@@ -105,7 +105,7 @@ func (s *Service) ConvertToBackground(
 	// same transition durably. The real process id arrives with the tool
 	// result once the daemon has adopted the process.
 	s.emitToolCallBackgrounded(ctx, chatID, toolCallID, getToolName(block))
-	s.persistToolCallStatus(ctx, chatID, toolCallID, block, msg, core.ToolCallStatusBackgrounded, "")
+	s.persistToolCallStatus(ctx, chatID, toolCallID, block, msg, core.ToolCallStatusBackgrounded, "", "")
 
 	sessionID := ""
 	if chat.WorkflowID != nil {

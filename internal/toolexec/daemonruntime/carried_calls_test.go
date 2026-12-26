@@ -24,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/hotswap"
+	"github.com/reliant-labs/reliant/internal/hotswap/hotswaptest"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/osutil"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -168,6 +169,61 @@ func TestAFailedExecGivesTheCallsBack(t *testing.T) {
 	require.False(t, d.upgrade.refusing())
 	require.NoError(t, os.WriteFile(gate, nil, 0o600))
 	assert.Contains(t, heldResponse(t, d, "req-1").GetContent(), "after")
+}
+
+// An update that cannot take a command's output along is not made. The runtime
+// that starts again goes on with that call, and with the others already handed
+// over in the same swap.
+func TestAnUpdateThatCannotStoreOutputGivesTheCallsBack(t *testing.T) {
+	const printed, limit = 100_000, 20_000 // more than a pipe holds and the limit together
+	for name, redirect := range map[string]string{"stdout": "", "stderr": " >&2"} {
+		t.Run(name, func(t *testing.T) {
+			dir, data := t.TempDir(), t.TempDir()
+			old := carryingDaemon(t, data)
+			gates, started := map[string]string{}, map[string]string{}
+			for _, id := range []string{"short-1", "long", "short-2", "cancelled"} {
+				command, begun, gate := gatedCommand(dir, id)
+				if id == "long" {
+					command = fmt.Sprintf(`{ head -c %d /dev/zero | tr '\0' x; }%s; `, printed, redirect) + command
+				}
+				req := shellCall(t, id, dir, command, true)
+				input := map[string]any{}
+				require.NoError(t, json.Unmarshal([]byte(req.GetToolInput()), &input))
+				input["max_output"] = 2*printed + 100 // stderr gets half
+				raw, err := json.Marshal(input)
+				require.NoError(t, err)
+				req.ToolInput = string(raw)
+				startCall(t, old, req, begun)
+				gates[id], started[id] = gate, begun
+			}
+			old.upgrade.mu.Lock()
+			old.upgrade.exited = true // the runtime has stopped for the swap
+			old.upgrade.mu.Unlock()
+
+			lift := hotswaptest.LimitStash(t, limit)
+			err := hotswap.SwapExec("/nonexistent/reliant", []string{"reliant"}, nil)
+			lift()
+			require.ErrorIs(t, err, hotswap.ErrNotHandedOver)
+
+			next := carryingDaemon(t, data)
+			next.cancelToolExecution("toolu_cancelled")
+			require.Equal(t, "CANCELLED", heldResponse(t, next, "cancelled").GetErrorCode())
+			for _, id := range []string{"short-1", "long", "short-2"} {
+				require.NoError(t, os.WriteFile(gates[id], nil, 0o600))
+				want := map[string]string{"stdout": "before\nafter\n", "stderr": ""}
+				if id == "long" {
+					want[name] = strings.Repeat("x", printed) + want[name]
+				}
+				got := shellOutput(t, next, id)
+				require.True(t, want["stdout"] == got.Stdout, "%s: stdout: %d bytes", id, len(got.Stdout))
+				require.True(t, want["stderr"] == got.Stderr, "%s: stderr: %d bytes", id, len(got.Stderr))
+				require.Equal(t, 7, got.ExitCode)
+				runs, err := os.ReadFile(started[id] + ".runs")
+				require.NoError(t, err)
+				require.Equal(t, "run\n", string(runs))
+			}
+		})
+	}
 }
 
 // A previous binary that takes no calls answers them from their markers:

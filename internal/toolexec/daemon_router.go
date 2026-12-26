@@ -7,6 +7,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/callmachine"
 	"github.com/reliant-labs/reliant/internal/errreason"
 )
 
@@ -94,7 +95,7 @@ var ErrNoDaemon = svcerr.WithReason(svcerr.WithClass(svcerr.FailedPrecondition("
 // error — the machine is closed or restarting — whose text carries
 // daemonoffline.ErrorSubstring, the marker every surface keys on.
 // Its reason is errreason.DaemonNotConnected.
-var errDaemonNotConnected = svcerr.WithReason(svcerr.WithClass(svcerr.Unavailable("no daemon connected for user"), svcerr.ClassUser), errreason.DaemonNotConnected)
+var errDaemonNotConnected = callmachine.ErrNotConnected
 
 // machineState puts sentence, the router's account of a machine state, in
 // front of state's own text as the message a client reads through svcerr —
@@ -381,7 +382,8 @@ type DaemonRouter interface {
 	// matching the given selector. Falls back to SendToolRequestSync behavior if selector is nil.
 	SendToolRequestSyncWithSelector(ctx context.Context, userID string, request *ToolExecutionRequest, selector *DaemonSelector) (*ToolExecutionResponse, error)
 
-	// SendToolExecutionCancel cancels a running tool execution.
+	// SendToolExecutionCancel cancels a running tool execution. It and
+	// SendToolExecutionBackground go to the machine callmachine.With names.
 	SendToolExecutionCancel(ctx context.Context, userID, requestID, reason string) error
 
 	// SendToolExecutionBackground detaches a running tool execution into a

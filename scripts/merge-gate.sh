@@ -183,7 +183,11 @@ slot_wait=$(( t0 - ${MG_SLOT_T0:-$t0} ))
 # host under MG_GEN_ALONE_GIB (default 32) forge generate runs FIRST and alone,
 # with the whole CPU budget (below), and the other phases start once it is done; on
 # a bigger host it still runs beside them. MG_MEM_GIB=<n> overrides the
-# detected size (the smaller of physical memory and the cgroup's memory.max).
+# detected size: physical memory, or the tightest memory.high or memory.max on
+# the cgroup path when smaller. The daemon bounds all its commands together that
+# way (mem_gib: the holders share it) and one slotted command, in its cgroup
+# cmd-<pid>-<n> (cmd_gib: this gate's own; internal/heavyjob, 12 GiB on a 126 GiB
+# machine with 16 slots). Past memory.high nothing is killed, the phases stall.
 mem_kib=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null)
 case "$mem_kib" in ''|*[!0-9]*) mem_kib=$(sysctl -n hw.memsize 2>/dev/null); case "$mem_kib" in ''|*[!0-9]*) mem_kib=0 ;; *) mem_kib=$(( mem_kib / 1024 )) ;; esac ;; esac
 cg_max=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo max)
@@ -191,10 +195,28 @@ case "$cg_max" in ''|max|*[!0-9]*) ;; *) [ $(( cg_max / 1024 )) -lt "$mem_kib" ]
 mem_gib=${MG_MEM_GIB:-$(( mem_kib / 1048576 ))}
 # Not a count (MG_MEM_GIB=big): unknown, as 0 is.
 case "$mem_gib" in ''|*[!0-9]*) mem_gib=0 ;; esac
+cmd_gib=0 # none
+mcg=$(sed -n 's/^0:://p' /proc/self/cgroup 2>/dev/null)
+[ -z "${MG_MEM_GIB:-}" ] || mcg=""
+while [ -n "$mcg" ]; do
+  for f in memory.high memory.max; do
+    q=$(cat "/sys/fs/cgroup$mcg/$f" 2>/dev/null || echo max)
+    case "$q" in ''|max|*[!0-9]*) continue ;; esac
+    q=$(( q >= 1073741824 ? q / 1073741824 : 1 ))
+    case "$mcg" in
+      */cmd-*) if [ "$cmd_gib" = 0 ] || [ "$q" -lt "$cmd_gib" ]; then cmd_gib=$q; fi ;;
+      *) if [ "$mem_gib" = 0 ] || [ "$q" -lt "$mem_gib" ]; then mem_gib=$q; fi ;;
+    esac
+  done
+  case "$mcg" in /?*) mcg=$(dirname "$mcg") ;; *) break ;; esac
+done
+# gate_gib is what this gate may use.
+gate_gib=$mem_gib
+if [ "$cmd_gib" -gt 0 ] && { [ "$mem_gib" = 0 ] || [ "$cmd_gib" -lt "$mem_gib" ]; }; then gate_gib=$cmd_gib; fi
 gen_alone=0
 # 0 means the size is unknown: keep the concurrent default.
 gen_alone_gib=${MG_GEN_ALONE_GIB:-32}; case "$gen_alone_gib" in ''|*[!0-9]*) gen_alone_gib=32 ;; esac
-[ "$mem_gib" -gt 0 ] && [ "$mem_gib" -lt "$gen_alone_gib" ] && gen_alone=1
+[ "$gate_gib" -gt 0 ] && [ "$gate_gib" -lt "$gen_alone_gib" ] && gen_alone=1
 
 # ── the gate's CPU budget ─────────────────────────────────────────────────
 # Every Go command, go test binary, golangci and vitest otherwise sizes itself
@@ -207,10 +229,11 @@ gen_alone_gib=${MG_GEN_ALONE_GIB:-32}; case "$gen_alone_gib" in ''|*[!0-9]*) gen
 #   min(CPUs, max(2, min(3·CPUs / (2·busy), memory GiB / (2.5·busy))))
 #
 # so a gate alone keeps the machine and one among three others gets its
-# part. It replaced a floor of half the machine plus the idle cores, under
-# which three gates on 48 CPUs each took 24 or more (forge#3023 for the
-# formula's measurements; newer forges export it as GOMAXPROCS to every slot
-# holder, which then wins below).
+# part. A memory limit of the gate's own (cmd_gib above) is one holder's part
+# already: at most that over 2.5, not divided again. The formula replaced a
+# floor of half the machine plus the idle cores, under which three gates on 48
+# CPUs each took 24 or more (forge#3023 for its measurements; newer forges
+# export it as GOMAXPROCS to every slot holder, which then wins below).
 #
 # In order: MG_CPUS=<n>; a positive GOMAXPROCS already in the environment (a
 # forge slot holder or the reliant daemon's heavy-command wrapper exported
@@ -245,8 +268,10 @@ holders=
 case "$holders" in ''|*[!0-9]*) busy=3 busy_src="heavy-slot holders unreadable, assumed 3" ;; *) busy=$(( holders > 0 ? holders : 1 )) busy_src="$busy heavy holders" ;; esac
 share=$(( 3 * cpus / (2 * busy) ))
 [ "$share_gib" -gt 0 ] && [ $(( share_gib * 2 / (5 * busy) )) -lt "$share" ] && share=$(( share_gib * 2 / (5 * busy) ))
+own_why=""
+[ "${cmd_gib:-0}" -gt 0 ] && [ $(( cmd_gib * 2 / 5 )) -lt "$share" ] && share=$(( cmd_gib * 2 / 5 )) && own_why=", ${cmd_gib} GiB its own limit"
 [ "$share" -ge 2 ] || share=2
-gate_cpus=$share cpu_why="share of $cpu_src, ${share_gib} GiB among $busy_src"
+gate_cpus=$share cpu_why="share of $cpu_src, ${share_gib} GiB among $busy_src$own_why"
 case "${GOMAXPROCS:-}" in ''|0|*[!0-9]*) ;; *) gate_cpus=$GOMAXPROCS cpu_why="GOMAXPROCS from the environment" ;; esac
 case "${MG_CPUS:-}" in ''|0|*[!0-9]*) ;; *) gate_cpus=$MG_CPUS cpu_why="MG_CPUS" ;; esac
 [ "$gate_cpus" -le "$cpus" ] || gate_cpus=$cpus
@@ -675,7 +700,7 @@ elif [ "$fail" = 0 ]; then
       # A small host (the memory budget above): generate first, alone, but
       # with the test packages compiling beside it (prewarm_tests), so the
       # test phase that follows only links and runs.
-      notes+=("memory: ${mem_gib} GiB < ${MG_GEN_ALONE_GIB:-32}; forge generate ran before the other phases, test packages compiled beside it")
+      notes+=("memory: ${gate_gib} GiB < ${MG_GEN_ALONE_GIB:-32}; forge generate ran before the other phases, test packages compiled beside it")
       phase prewarm prewarm_tests & prewarm_pid=$!
       gen_procs=$gate_cpus; phase generate gen_forge "$SCRATCH" || fail=1; gen_procs=$quarter
       wait "$prewarm_pid" || fail=1
@@ -867,7 +892,7 @@ for p in ${pids[@]+"${pids[@]}"}; do wait "$p" || fail=1; done
 run_bundles() {
   local rc=0
   [ "$webbuild" = true ] || return 0
-  notes+=("memory: ${mem_gib} GiB < ${MG_GEN_ALONE_GIB:-32}; the renderer's release build ran after the other phases")
+  notes+=("memory: ${gate_gib} GiB < ${MG_GEN_ALONE_GIB:-32}; the renderer's release build ran after the other phases")
   if [ "$webbuild" = true ]; then phase webbuild scripts/web-release-build.sh || rc=1; fi
   return "$rc"
 }
@@ -881,7 +906,7 @@ fi
 # has it), so the summary shows how close a small host came to its limit: the
 # rollout check of the prewarm beside a generate running alone reads it.
 cg_peak=$(cat "$cg_dir/memory.peak" 2>/dev/null || true)
-case "$cg_peak" in ''|*[!0-9]*) cg_peak=0 ;; *) notes+=("memory peak: $(awk -v b="$cg_peak" 'BEGIN { printf "%.1f", b / 1073741824 }') GiB of ${mem_gib} GiB (cgroup memory.peak)") ;; esac
+case "$cg_peak" in ''|*[!0-9]*) cg_peak=0 ;; *) notes+=("memory peak: $(awk -v b="$cg_peak" 'BEGIN { printf "%.1f", b / 1073741824 }') GiB of ${gate_gib} GiB (cgroup memory.peak)") ;; esac
 # The limit that peak is judged against for GATE-INFRA: oom (gate-report): the
 # detected size above, or the gate's own cgroup's memory.max when smaller.
 mem_limit=$(( mem_kib * 1024 ))

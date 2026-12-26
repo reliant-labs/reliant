@@ -65,6 +65,12 @@ func (s *Service) ResolveQuestion(
 	}
 
 	if question.Status != db.QuestionStatusPending {
+		// A node's on_answer: continue question answers for itself: the same
+		// answer again also sends it, while it is still owed (node_answer.go).
+		// An agent's async question has no debt (async_answer.go).
+		if repeatsNodeAnswer(chat, question, userID, req.Msg.GetResponseData()) {
+			return s.answerNodeAgain(ctx, chat, question)
+		}
 		// The same answer sent twice to an async question (a double click,
 		// a second device) finds it resolved with exactly that answer, which
 		// is what the sender asked for; nothing more is done.
@@ -106,11 +112,18 @@ func (s *Service) resolvePending(
 		ctx = db.WithMessageAuthor(ctx, s.deps.Replies.ReplyAuthor(ctx, chat, userID))
 	}
 
-	// An async ask_question node's question: the node reads the answer from
-	// the row on a later run, so it is recorded and messaged to nobody — a
-	// message would restart the automation's finished chat run.
+	// An async ask_question node's question with on_answer: record (the
+	// default): the node reads the answer from the row on a later run, so it
+	// is recorded and messaged to nobody — a message would restart the
+	// automation's finished chat run.
 	if question.Async && question.RecordAnswerOnly {
 		return s.recordAsyncAnswer(ctx, chat, question, userID, response)
+	}
+
+	// A node's on_answer: continue question: the answer is recorded before
+	// the message that makes a run read it is sent (node_answer.go).
+	if isNodeQuestion(question) {
+		return s.resolveNodeContinueAnswer(ctx, chat, question, userID, response)
 	}
 
 	// Nothing waits on an async question: its answer is a message to the

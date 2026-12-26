@@ -548,6 +548,26 @@ describe("A flag's page", () => {
     expect(screen.getByText("Unsaved, and not part of the running comparison. Restart it to apply them.")).toBeInTheDocument();
   });
 
+  it("lets a later change replace a saved audience edit, however it was typed", async () => {
+    const audience = { attribute: "plan", in: ["pro", "team"] };
+    let writes = 0;
+    const service = detail(flag(), {
+      UpdateChangeDraft: () => ({ change: ++writes === 1 ? flag({ audience, revision: "8" }) : flag({ audience: { attribute: "plan", in: ["enterprise"] }, revision: "9" }) }),
+    });
+    await userEvent.click(await screen.findByRole("radio", { name: "Percentage" }));
+    await userEvent.selectOptions(screen.getByLabelText("Who can be included"), "attribute");
+    await userEvent.type(screen.getByLabelText("Attribute"), "plan");
+    await userEvent.type(screen.getByLabelText("Values, comma separated"), "pro,team");
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Revision 8");
+
+    // Someone else's audience arrives with the next revision.
+    await userEvent.click(screen.getByRole("checkbox", { name: /Let Reliant Autopilot turn this flag off/ }));
+    await screen.findByText("Revision 9");
+    expect(service.of("UpdateChangeDraft")).toHaveLength(2);
+    expect(screen.getByLabelText("Values, comma separated")).toHaveValue("enterprise");
+  });
+
   // B5.
   it("ends a rollout after a confirm, naming the revision, and reads Off afterwards", async () => {
     const service = detail(rollout(), { EndChangeRun: () => ({ change: flag({ mode: "CHANGE_MODE_PREVIEW", revision: "8" }) }) });
@@ -573,6 +593,38 @@ describe("A flag's page", () => {
     await userEvent.click(box);
     await waitFor(() => expect(box).toBeChecked());
     expect(service.of("UpdateChangeDraft")[0]!.body).toEqual({ changeId: "chg-1", expectedRevision: "7", autopilotMayStop: true });
+  });
+
+  const KILL_SWITCH = { ...BOOL_FLAG, defaultVariant: "on" };
+
+  it("never calls stopping a default-on flag turning it off", async () => {
+    const events = [{ id: "ev-1", revision: "6", actorKind: "person", actorId: "alice", action: "stop" }];
+    detail(flag({ declaration: KILL_SWITCH, mode: "CHANGE_MODE_EVERYONE", everyoneVariant: "off" }), { ListChangeEvents: () => ({ events }) });
+    // Everyone gets false: that is what reads as Off.
+    await screen.findByRole("radiogroup", { name: "Who gets it?" });
+    expect(screen.getByText("Off", { exact: true })).toBeInTheDocument();
+    expect(await screen.findByTestId("change-history")).toHaveTextContent("alice returned it to the default");
+    expect(screen.getByRole("radio", { name: "Default (on)" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
+    // "On" would name the segment that is giving everyone off.
+    expect(screen.getByRole("radio", { name: "Everyone" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("button", { name: "Turn off for everyone" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Let Reliant Autopilot return this flag to its default/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Return to default" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Return new-checkout to its default in prod?");
+  });
+
+  it("lists a stopped default-on flag as on by default, not off", async () => {
+    renderPage(fakeService({ ListChanges: () => ({ changes: [flag({ declaration: KILL_SWITCH, mode: "CHANGE_MODE_OFF" })] }) }));
+    expect(within(await screen.findByTestId("change-row-new-checkout")).getByText("Default (on)")).toBeInTheDocument();
+  });
+
+  it("names the version when the flag is not a plain on/off", async () => {
+    const copy = { type: "string", defaultVariant: "a", variants: [{ name: "a", valueJson: '"a"' }, { name: "b", valueJson: '"b"' }] };
+    detail(flag({ declaration: copy }));
+    await userEvent.click(await screen.findByRole("radio", { name: "Everyone" }));
+    await userEvent.click(screen.getByRole("button", { name: "Give everyone b" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Everyone in prod gets version b of new-checkout.");
   });
 
   // B4: a reason and a platform's cause are notes, not a from and a to.

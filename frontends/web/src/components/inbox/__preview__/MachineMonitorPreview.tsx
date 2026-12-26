@@ -19,7 +19,7 @@ import { create } from "@bufbuild/protobuf";
 import { timestampDate, timestampFromMs } from "@bufbuild/protobuf/wkt";
 
 import { DaemonRegistryService, GetMachineDrivesResponseSchema, GetMachineHistoryResponseSchema } from "@/gen/reliant/v1/daemon_registry_pb";
-import { DriveReadStatus } from "@/gen/reliant/v1/tools_daemon_pb";
+import { DiskWriterKind, DriveReadStatus } from "@/gen/reliant/v1/tools_daemon_pb";
 import { InboxCategory, InboxItemKind, InboxItemSchema, MachineAlertKind, type InboxItem as InboxItemData } from "@/gen/reliant/v1/inbox_pb";
 import { MachineDrivesCard } from "@/components/Settings/cloud/MachineDrivesCard";
 import { MachineHistoryCard } from "@/components/Settings/cloud/MachineHistoryCard";
@@ -41,6 +41,12 @@ const STALLS = [
 ];
 const STALL_MS = 7 * MINUTE;
 const FULL_AGO = 3 * HOUR;
+const WRITERS = [
+  { kind: DiskWriterKind.CHAT, chatId: "c-1", chatTitle: "Rebuild the search index", bytes: 61_300_000_000n },
+  { kind: DiskWriterKind.CONTAINER, name: "checkout-postgres", bytes: 18_400_000_000n },
+  { kind: DiskWriterKind.RELIANT, bytes: 7_900_000_000n },
+  { kind: DiskWriterKind.SERVICE, name: "docker", bytes: 2_100_000_000n },
+];
 const CACHES = "build caches & docker";
 
 /** build-1's two drives, read with sudo; any other machine's, which its owner has not allowed. */
@@ -95,6 +101,7 @@ function overlay(now: number) {
           peak: stall.peak,
           startedAt: timestampFromMs(now - stall.ago),
           endedAt: timestampFromMs(now - stall.ago + STALL_MS),
+          writers: WRITERS,
         })),
       ],
     });

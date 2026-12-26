@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/observe"
@@ -173,4 +174,33 @@ func (e *engine) PruneBuildCache(ctx context.Context, olderThan time.Duration) (
 		return 0, nil
 	}
 	return uint64(out.SpaceReclaimed), nil
+}
+
+func (e *engine) ContainerNames(ctx context.Context) (map[string]string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://docker/containers/json", nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := e.client(callTimeout).Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("docker /containers/json: %s", resp.Status)
+	}
+	var list []struct {
+		ID    string   `json:"Id"`
+		Names []string `json:"Names"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(list))
+	for _, c := range list {
+		if len(c.Names) > 0 {
+			out[c.ID] = strings.TrimPrefix(c.Names[0], "/")
+		}
+	}
+	return out, nil
 }
