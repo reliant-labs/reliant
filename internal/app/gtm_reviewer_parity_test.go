@@ -71,20 +71,23 @@ func TestGtmReviewerRuleIsTheSameInEveryRoot(t *testing.T) {
 	assert.Contains(t, card.Title, gtmTestUser+"@example.com")
 }
 
-// Both roots hand their domain the process's org resolver: without it every
-// reviewer but the caller reads as one who could not be checked.
+// Both roots hand their domain the process's org resolver, without which
+// every reviewer but the caller reads as one who could not be checked, and
+// what tells a reviewer's open apps that their queue changed.
 func TestGtmDomainsGetTheOrgResolver(t *testing.T) {
 	f := parseGo(t, "compose.go")
 	for fn, typ := range map[string]string{"newGtmDomain": "GtmDomainDeps", "newWorkerGtmDomain": "WorkerGtmDomainDeps"} {
-		found := false
+		found, tells := false, false
 		eachFunc(f, fn, func(body *ast.BlockStmt) {
 			ast.Inspect(body, func(n ast.Node) bool {
 				if lit, ok := n.(*ast.CompositeLit); ok && isIdent(lit.Type, typ) {
 					found = found || hasField(lit, "Orgs", func(v ast.Expr) bool { return isCallOf(v, "g", "OrgResolver") })
+					tells = tells || hasField(lit, "Inbox", func(ast.Expr) bool { return true })
 				}
 				return true
 			})
 		})
 		assert.True(t, found, "%s does not set %s.Orgs to g.OrgResolver()", fn, typ)
+		assert.True(t, tells, "%s does not set %s.Inbox", fn, typ)
 	}
 }

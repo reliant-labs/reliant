@@ -21,8 +21,8 @@ import (
 )
 
 const (
-	// slackTimeout bounds one call to Slack.
-	slackTimeout = 10 * time.Second
+	// sendTimeout bounds one call to Slack, and one test on any channel.
+	sendTimeout = 10 * time.Second
 	// testInterval is how often a person may send themselves a test.
 	testInterval = 10 * time.Second
 )
@@ -36,6 +36,7 @@ type Deps struct {
 	Settings    Settings
 	Connections Connections
 	Slack       Slack
+	Push        Push
 	// Notifications holds the web app's address and the switch that stops all
 	// sending.
 	Notifications *configv1.NotificationsConfig
@@ -62,6 +63,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Slack == nil {
 		return fmt.Errorf("notification: Deps.Slack is required")
+	}
+	if d.Push == nil {
+		return fmt.Errorf("notification: Deps.Push is required")
 	}
 	return nil
 }
