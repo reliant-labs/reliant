@@ -46,6 +46,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/crud"
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -694,6 +695,29 @@ WHERE id = $2
 	return n > 0, err
 }
 
+// findNoMachineBranchesSQL is the live chats of ?1 with no machine whose root
+// thread forks another thread at one of the messages ?0, newest first.
+const findNoMachineBranchesSQL = `
+SELECT c.id
+FROM threads t
+JOIN chats c ON c.id = t.chat_id AND c.workflow_id = t.id
+WHERE t.fork_at_message_id = ANY(?0::text[])
+  AND c.user_id = ?1
+  AND c.no_machine
+  AND c.state IS DISTINCT FROM ?2
+ORDER BY c.created_at DESC, c.id DESC`
+
+// FindNoMachineBranches returns the ids of userID's branches with no machine
+// forked at one of forkPointIDs, newest first. An archived branch does not
+// count: its owner put it away.
+func FindNoMachineBranches(ctx context.Context, db orm.Context, userID string, forkPointIDs []string) ([]string, error) {
+	var ids []string
+	if err := db.Bun().NewRaw(findNoMachineBranchesSQL, pgdialect.Array(forkPointIDs), userID, core.ChatStateArchived).Scan(ctx, &ids); err != nil {
+		return nil, fmt.Errorf("failed to find the chat's branches with no machine: %w", err)
+	}
+	return ids, nil
+}
+
 // setChatQueuedForMachineSQL sets or clears the queued-for-machine marker,
 // matching a row only when the value actually changes: clearing is how a
 // deliverer CLAIMS the queued message, so of two that race exactly one sees
@@ -1050,7 +1074,7 @@ func CountChatsByUserAndOrigin(ctx context.Context, db orm.Context, userIDs []st
 	err := db.Bun().NewRaw(`SELECT user_id, COALESCE(origin, 0) AS origin, count(*) AS chats
 		FROM chats
 		WHERE user_id IN (?) AND created_at >= ? AND created_at < ?
-		GROUP BY 1, 2 ORDER BY 1, 2`, bun.In(userIDs), from.UTC(), to.UTC()).Scan(ctx, &rows)
+		GROUP BY 1, 2 ORDER BY 1, 2`, bun.List(userIDs), from.UTC(), to.UTC()).Scan(ctx, &rows)
 	return rows, err
 }
 

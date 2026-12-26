@@ -44,9 +44,14 @@ const createProjectFromRepo = vi.hoisted(() => vi.fn());
 vi.mock("../../Projects/StaysOnMachineList", () => ({
   StaysOnMachineList: ({ daemonId }: { daemonId: string }) => <p data-testid="stays-on-source">{daemonId}</p>,
 }));
+// The project groups the viewer sees; undefined while loading.
+const groupList = vi.hoisted(() => ({ current: [] as Array<{ id: string; name: string; memberIds: string[] }> | undefined }));
+vi.mock("@/hooks/project-group-queries", () => ({
+  useProjectGroups: () => ({ groups: groupList.current, available: true }),
+}));
 vi.mock("@/hooks/project-queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/project-queries")>()),
-  useProjectDaemonInstalls: () => ({ data: installList.current, isLoading: false }),
+  useProjectDaemonInstalls: () => ({ data: installList.current, isLoading: false, refetch: async () => ({ data: installList.current }) }),
   useProjects: () => ({ projects: projectList.current, isLoading: false }),
   createProjectFromRepo,
 }));
@@ -189,6 +194,7 @@ beforeEach(async () => {
   capabilityOverrides.current = {}
   installList.current = []
   projectList.current = []
+  groupList.current = []
   createProjectFromRepo.mockReset()
   createProjectFromRepo.mockResolvedValue({})
   selectProject.mockReset()
@@ -581,6 +587,105 @@ describe('MobileNewChat', () => {
     expect(input).not.toHaveFocus()
     expect(canvas.scrollTop).toBe(0)
   })
+  describe('on a project group', () => {
+    const { INSTALLED } = ProjectInstallState
+    const on = (project_id: string) => ({ project_id, daemon_id: 'd-laptop', install_state: INSTALLED })
+    const send = async () => {
+      await userEvent.type(screen.getByLabelText('Message'), 'go')
+      await userEvent.click(screen.getByLabelText('Send'))
+    }
+
+    beforeEach(() => {
+      projectList.current = [
+        { id: 'p1', name: 'reliant', path: '/w/reliant', remote_url: 'https://github.com/acme/reliant' },
+        { id: 'p2', name: 'forge', path: '/w/forge', remote_url: 'https://github.com/acme/forge' },
+        { id: 'p3', name: 'notes', path: '/Users/me/notes' },
+      ]
+      installList.current = [on('p1'), on('p2'), { ...on('p3'), daemon_id: 'd-gone' }]
+      groupList.current = [
+        { id: 'g1', name: 'Platform', memberIds: ['p2', 'p1'] },
+        { id: 'g2', name: 'Notes', memberIds: ['p1', 'p3'] },
+      ]
+      routeSearch.current = { group: 'g1' }
+    })
+
+    it("starts on the chat list's group: no project, no workspace, the machine its projects are on", async () => {
+      render(<MobileNewChat />)
+      expect(screen.getByRole('button', { name: /^Group.*Platform/ })).toHaveTextContent('forge, reliant · All checked out')
+      expect(screen.queryByText('Workspace')).not.toBeInTheDocument()
+      await send()
+      await waitFor(() => expect(startChat).toHaveBeenCalledTimes(1))
+      const call = startChat.mock.calls[0]
+      expect(call[0]).toBeUndefined()
+      expect(call[6]).toMatchObject({ daemonId: 'd-laptop' })
+      expect(call[7]).toEqual({ projectGroupId: 'g1' })
+      expect(createProjectFromRepo).not.toHaveBeenCalled()
+    })
+
+    it('clones a missing project onto the machine first', async () => {
+      installList.current = [on('p1')]
+      createProjectFromRepo.mockImplementation(async () => {
+        expect(startChat).not.toHaveBeenCalled()
+        installList.current = [on('p1'), on('p2')]
+        return {}
+      })
+      render(<MobileNewChat />)
+      await send()
+      await waitFor(() => expect(startChat).toHaveBeenCalledTimes(1))
+      expect(createProjectFromRepo).toHaveBeenCalledWith(
+        expect.objectContaining({ cloneUrl: 'https://github.com/acme/forge', daemonId: 'd-laptop', name: 'forge' }),
+      )
+    })
+
+    it('will not start on a group with a folder that is elsewhere, and says why', async () => {
+      routeSearch.current = { group: 'g2' }
+      render(<MobileNewChat />)
+      expect(screen.getByTestId('mobile-new-chat-group-block')).toHaveTextContent('Notes: notes is a folder elsewhere.')
+      await send()
+      expect(startChat).not.toHaveBeenCalled()
+    })
+
+    it('needs a machine', async () => {
+      daemonList.current = [{ daemonId: 'd-laptop', hostname: 'laptop', status: 5 }]
+      render(<MobileNewChat />)
+      expect(screen.getByTestId('mobile-new-chat-group-block')).toHaveTextContent('A group chat needs a machine')
+    })
+
+    it('waits for the groups to load before it sends', async () => {
+      groupList.current = undefined
+      render(<MobileNewChat />)
+      await send()
+      expect(startChat).not.toHaveBeenCalled()
+    })
+
+    it("starts on the project when the group is not the viewer's to see", async () => {
+      groupList.current = []
+      render(<MobileNewChat />)
+      await send()
+      await waitFor(() => expect(startChat).toHaveBeenCalledTimes(1))
+      expect(startChat.mock.calls[0][7]).toEqual({ projectId: 'p1' })
+    })
+
+    it('is picked in the Project row, and left for a project there, each in the URL', async () => {
+      routeSearch.current = { projects: 'all', project: 'p1' }
+      const view = render(<MobileNewChat />)
+      await userEvent.click(screen.getByRole('button', { name: /^Project/ }))
+      await userEvent.click(await screen.findByRole('button', { name: /Platform/ }))
+      followNavigation()
+      // The list's scope is left alone.
+      expect(routeSearch.current).toMatchObject({ projects: 'all', project: 'p1', chatGroup: 'g1', machine: 'd-laptop' })
+      view.rerender(<MobileNewChat />)
+      await userEvent.click(screen.getByRole('button', { name: /^Group.*Platform/ }))
+      await userEvent.click(await screen.findByRole('button', { name: /^forge/ }))
+      followNavigation()
+      expect(routeSearch.current).toMatchObject({ project: 'p2', chatGroup: undefined })
+      view.rerender(<MobileNewChat />)
+      await send()
+      await waitFor(() => expect(startChat).toHaveBeenCalledTimes(1))
+      expect(startChat.mock.calls[0][7]).toEqual({ projectId: 'p2' })
+    })
+  })
+
   describe('Project row', () => {
     const PROJECTS = [
       { id: 'p1', name: 'reliant', path: '/home/u/reliant', remote_url: 'https://github.com/o/reliant' },

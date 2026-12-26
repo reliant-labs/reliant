@@ -2,6 +2,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,6 +27,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
+	"github.com/reliant-labs/reliant/internal/machinehealth"
 	"github.com/reliant-labs/reliant/internal/machinepool"
 )
 
@@ -223,21 +225,43 @@ func newMachineListCmd() *cobra.Command {
 			if err != nil {
 				return explainMachineErr(err)
 			}
-			return printMachines(cmd.OutOrStdout(), resp.Msg.GetDaemons())
+			return printMachines(cmd.OutOrStdout(), resp.Msg.GetDaemons(), machineLoads(cmd))
 		},
 	}
 }
 
-func printMachines(out io.Writer, daemons []*controlplanev1.Daemon) error {
+// machineLoads is, per connected machine, what its daemon last reported of its
+// CPU, memory and disk. Best effort: the list is still printed without it.
+func machineLoads(cmd *cobra.Command) map[string]string {
+	conn, err := resolveConnection(cmd)
+	if err != nil {
+		return nil
+	}
+	resp, err := newDaemonRegistryClient(conn).ListDaemons(cmd.Context(), connect.NewRequest(&reliantv1.ListDaemonsRequest{}))
+	if err != nil {
+		fmt.Fprintln(cmd.ErrOrStderr(), "The machines' load could not be read:", err)
+		return nil
+	}
+	out := map[string]string{}
+	for _, d := range resp.Msg.GetDaemons() {
+		// Resources is the live session's: a stored disk report alone may be old.
+		if d.GetResources() != nil {
+			out[d.GetDaemonId()] = machinehealth.Summary(d.GetResources(), d.GetDisk(), time.Now())
+		}
+	}
+	return out
+}
+
+func printMachines(out io.Writer, daemons []*controlplanev1.Daemon, loads map[string]string) error {
 	if len(daemons) == 0 {
 		_, err := fmt.Fprintln(out, "You have no machines.")
 		return err
 	}
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tID\tTYPE\tSTATUS\tSIZE")
+	fmt.Fprintln(w, "NAME\tID\tTYPE\tSTATUS\tSIZE\tNOW")
 	for _, d := range daemons {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", d.GetName(), d.GetId(), machineTypeName(d.GetDaemonType()),
-			machineStatusName(d.GetStatus()), machineSizeName(d.GetSize()))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", d.GetName(), d.GetId(), machineTypeName(d.GetDaemonType()),
+			machineStatusName(d.GetStatus()), machineSizeName(d.GetSize()), cmp.Or(loads[d.GetId()], "-"))
 	}
 	return w.Flush()
 }
