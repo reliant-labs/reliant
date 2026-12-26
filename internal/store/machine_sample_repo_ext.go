@@ -166,7 +166,7 @@ WITH summed AS (
     CROSS JOIN LATERAL jsonb_to_recordset(s.writers) AS e(kind text, name text, chat_id text, bytes bigint)
     GROUP BY 1, 2, 3, 4
 ), ranked AS (
-    SELECT *, row_number() OVER (PARTITION BY id ORDER BY bytes DESC, kind, name, chat_id) AS n FROM summed
+    SELECT id, kind, name, chat_id, bytes, row_number() OVER (PARTITION BY id ORDER BY bytes DESC, kind, name, chat_id) AS n FROM summed
 )
 SELECT r.id, r.kind, r.name, COALESCE(c.id, ''), COALESCE(c.title, ''), r.bytes
 FROM ranked r LEFT JOIN chats c ON c.id = r.chat_id AND c.user_id = $1
