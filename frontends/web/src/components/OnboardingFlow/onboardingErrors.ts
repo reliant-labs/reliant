@@ -1,6 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { userMessage } from "@reliantlabs/forge-web-runtime";
 
+import { trialErrorSentence } from "@/components/SandboxTrial/trialCopy";
 import { trackEvent } from "@/lib/analytics";
 
 /**
@@ -16,6 +17,9 @@ import { trackEvent } from "@/lib/analytics";
  */
 export function describeOnboardingFailure(err: unknown, fallback: string): string {
   if (err instanceof ConnectError) {
+    // A trial refusal has its own sentence, with a next step.
+    const trial = trialErrorSentence(err);
+    if (trial) return trial;
     if (
       err.code === Code.Unavailable ||
       err.code === Code.DeadlineExceeded ||

@@ -1,4 +1,4 @@
-import { isCloudCompute } from './types';
+import { isCloudCompute, isTrialStart } from './types';
 import { requiresPayment } from './requiresPayment';
 import type { PaymentFacts } from './requiresPayment';
 import type { LaunchPlan, StepProps } from './types';
@@ -102,7 +102,8 @@ export function getStepsForPlan(
   // the bar can never show a step derivation will not route to.
   if (checkoutIsOwed(plan, facts)) steps.push('checkout');
 
-  if (isCloudCompute(plan.compute)) {
+  // A trial goes straight to a chat, through the finish step.
+  if (isCloudCompute(plan.compute) && !isTrialStart(plan)) {
     steps.push('project-choice');
     if (plan.intent === 'existing_codebase') {
       steps.push('github-connect');
@@ -205,7 +206,7 @@ export function deriveStep(
   // /settings/billing here instead; that is what this clause replaces.
   if (checkoutIsOwed(plan, facts)) return 'checkout';
 
-  if (!isCloudCompute(plan.compute)) return 'finish';
+  if (!isCloudCompute(plan.compute) || isTrialStart(plan)) return 'finish';
 
   if (!plan.intent) return 'project-choice';
   if (plan.intent === 'existing_codebase') return 'github-connect';
@@ -273,3 +274,19 @@ export const BACK_CLEARS: Record<OnboardingStepId, (keyof LaunchPlan)[]> = {
   'finish': ['modelProvider'],
   'github-connect': ['intent'],
 };
+
+// A trial's one click answered the machine, the model and the intent, so Back
+// from any step it leads to un-answers them all. The settled flags go too:
+// they were the trial's, not a purchase.
+const TRIAL_BACK_CLEARS: (keyof LaunchPlan)[] = [
+  'compute',
+  'computeAutoSkipped',
+  'modelProvider',
+  'intent',
+  'computeSettled',
+  'creditSettled',
+];
+
+export function backClears(step: OnboardingStepId, plan: Partial<LaunchPlan>): (keyof LaunchPlan)[] {
+  return isTrialStart(plan) && step !== 'checkout' ? TRIAL_BACK_CLEARS : BACK_CLEARS[step];
+}

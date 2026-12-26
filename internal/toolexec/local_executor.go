@@ -208,6 +208,7 @@ func (e *LocalToolExecutor) executeTool(
 		toolContext = toolContext.WithContext(daemonpolicy.WithFileScope(toolContext.Context, scope))
 		daemonClient = daemon.WithFileScope(daemonClient, scope)
 	}
+	toolContext = toolContext.WithContext(daemonpolicy.WithProcessScope(toolContext.Context, processScopeOf(toolContext)))
 	if daemonClient != nil {
 		// An org that forces `credentials: none` on its runs' commands
 		// (the worker's OrgStamp; RemoteExecutor.applyMachinePolicy) gets it
@@ -340,6 +341,25 @@ func fileScopeOf(tc *rctx.ToolContext, contextMap, input map[string]interface{})
 	scope.Dir = dir
 	if scope.Machine = tc.RunMachine.ID; scope.Machine == "" {
 		scope.Machine = tc.RunMachine.Name
+	}
+	return scope
+}
+
+// processScopeOf is which background processes the call may use: its chat's
+// own, and those of the workspace it shares with other chats. A call with a file
+// scope, which only an agent bound to `credentials: none` has, may use those its
+// own thread started that way. nil for a call that belongs to no chat.
+func processScopeOf(tc *rctx.ToolContext) *daemonpolicy.ProcessScope {
+	if tc.ChatID == "" {
+		return nil
+	}
+	scope := &daemonpolicy.ProcessScope{ChatID: tc.ChatID, ThreadID: tc.Thread, OwnOnly: daemonpolicy.FileScopeFromContext(tc.Context) != nil}
+	// A group chat's commands start in its folder (rctx.GroupFolder), which
+	// is not under the project's checkout.
+	for _, dir := range []string{tc.WorkingDir(), tc.GroupFolder} {
+		if dir != "" {
+			scope.Dirs = append(scope.Dirs, dir)
+		}
 	}
 	return scope
 }
