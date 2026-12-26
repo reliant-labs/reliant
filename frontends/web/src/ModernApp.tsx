@@ -526,7 +526,9 @@ function App() {
         // handler entirely — so if we are running at all, there is no modal up.
         // The old five-boolean check could only see ModernApp's own modals and
         // paused the chat behind every other one.
-        if (activeChatId) {
+        // Someone else's chat is never paused from here: its run is the
+        // owner's (a member follows its activity, chat-collaboration.md §11.1).
+        if (activeChatId && !getChatFromCache(activeChatId)?.viewerAccess) {
           const { pauseChat } =
             useChatStore.getState();
           const activity = useActivityStore.getState().activities.get(activeChatId);

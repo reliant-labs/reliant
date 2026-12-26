@@ -13,6 +13,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/attachment"
+	"github.com/reliant-labs/reliant/internal/authortag"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
@@ -993,6 +994,7 @@ func (s *Service) buildChatUpdateData(ctx context.Context, opts SaveMessageOpts,
 		title := s.senderTitle(ctx, opts.SenderThreadID)
 		updateData.Sender = db.NewMessageSenderPayload(opts.SenderThreadID, title, opts.SenderKind, opts.SenderSubject)
 	}
+	updateData.AuthorUserID, updateData.AuthorName = authortag.Wire(ptr.StringIfNotEmpty(opts.AuthorUserID), ptr.StringIfNotEmpty(opts.AuthorName))
 
 	updateDataJSON, err := json.Marshal(updateData)
 	if err != nil {
