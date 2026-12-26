@@ -218,12 +218,27 @@ func (g gatedMailbox) EnqueueAgentMessageOnce(ctx context.Context, msg *db.Agent
 }
 
 // countingResolver is the questions service, with a resolve the test can
-// fail.
+// fail and a settlement it can hold.
 type countingResolver struct {
 	*questions.Service
 	mu sync.Mutex
 	// failResolves fails that many claimed resolves, after the delivery.
 	failResolves int
+	// beforeSettle, when set, runs once, before the first settlement of a
+	// claim: what it does happens between an answer's read of the claim and
+	// its settlement of it.
+	beforeSettle func()
+}
+
+func (r *countingResolver) SettleAsyncAnswerClaim(ctx context.Context, id, token, chatID string, ids []string, resolveIfLanded bool, responseData *string, answeredBy string) (store.AsyncAnswerSettlement, error) {
+	r.mu.Lock()
+	before := r.beforeSettle
+	r.beforeSettle = nil
+	r.mu.Unlock()
+	if before != nil {
+		before()
+	}
+	return r.Service.SettleAsyncAnswerClaim(ctx, id, token, chatID, ids, resolveIfLanded, responseData, answeredBy)
 }
 
 func (r *countingResolver) ResolveAsyncAnswerClaim(ctx context.Context, id, token string, responseData *string, answeredBy string) (bool, error) {
@@ -812,6 +827,85 @@ func TestAsyncAnswer_WriteCommitsWhileTakeoverWaits(t *testing.T) {
 	q := f.status(t, "q")
 	assert.Equal(t, &sqlite, q.ResponseData)
 	assert.Equal(t, &dana, q.AnsweredBy)
+}
+
+// The claimant can also settle its claim itself after another answer has read
+// it and before that answer settles it: its request lost its lock but lives
+// on. The other answer is then told what became of the question.
+func TestAsyncAnswer_ClaimSettledBeforeTheTakeover(t *testing.T) {
+	t.Run("resolved by its claimant", func(t *testing.T) {
+		f := newClaimFixture(t)
+		f.askAsync(t, "q", f.mainID)
+		written, resolve := make(chan struct{}), make(chan struct{})
+		var once sync.Once
+		release := func() { once.Do(func() { close(resolve) }) }
+		t.Cleanup(release)
+		f.sends.startErr = func(d delivery) error {
+			if d.author == "dana" {
+				close(written)
+				<-resolve
+			}
+			return nil
+		}
+		danaErr := make(chan error, 1)
+		go func() { danaErr <- f.answerAs("dana", "q", sqliteAnswer) }()
+		<-written
+		f.loseLock(t, "q")
+		var claimant error
+		f.resolver.beforeSettle = func() {
+			release()
+			claimant = <-danaErr
+		}
+
+		err := f.answerAs(owner, "q", postgresAnswer)
+
+		require.NoError(t, claimant, "the claimant's answer is the one recorded")
+		assert.True(t, svcerr.IsFailedPrecondition(err), "the question is answered: %v", err)
+		assert.Len(t, f.written(t), 1, "one message, the claimant's")
+		assert.Len(t, f.sends.attempts(), 1, "the owner sends nothing")
+		q := f.status(t, "q")
+		assert.Equal(t, &sqlite, q.ResponseData)
+		assert.Equal(t, &dana, q.AnsweredBy)
+	})
+
+	// In the rest the claimant delivered nothing and released its claim.
+	for _, tc := range []struct {
+		name string
+		then func(t *testing.T, f *claimFixture)
+		want func(error) bool
+	}{
+		{"released, then withdrawn", func(t *testing.T, f *claimFixture) {
+			outcome, err := f.resolver.WithdrawAsyncQuestion(context.Background(), f.chatID, f.mainID, "q", "moot")
+			require.NoError(t, err)
+			require.Equal(t, store.Withdrawn, outcome)
+		}, svcerr.IsFailedPrecondition},
+		{"released, then answered the same by the same person", func(t *testing.T, f *claimFixture) {
+			token, err := f.resolver.ClaimAsyncAnswer(context.Background(), "q", owner, &postgres)
+			require.NoError(t, err)
+			resolved, err := f.resolver.ResolveAsyncAnswerClaim(context.Background(), "q", token, &postgres, "")
+			require.NoError(t, err)
+			require.True(t, resolved)
+		}, func(err error) bool { return err == nil }},
+		{"released, and still pending", func(*testing.T, *claimFixture) {}, svcerr.IsUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newClaimFixture(t)
+			f.askAsync(t, "q", f.mainID)
+			token, err := f.resolver.ClaimAsyncAnswer(context.Background(), "q", "dana", &sqlite)
+			require.NoError(t, err)
+			f.resolver.beforeSettle = func() {
+				settled, err := f.resolver.Service.SettleAsyncAnswerClaim(context.Background(), "q", token, f.chatID, nil, false, nil, "")
+				require.NoError(t, err)
+				require.True(t, settled.Released)
+				tc.then(t, f)
+			}
+
+			err = f.answerAs(owner, "q", postgresAnswer)
+
+			assert.True(t, tc.want(err), "got %v", err)
+			assert.Empty(t, f.written(t), "this answer sends nothing")
+		})
+	}
 }
 
 // A retry delivers the answer as it was claimed, not as the retry spells it.

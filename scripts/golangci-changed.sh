@@ -70,11 +70,11 @@
 # queued behind every other golangci-lint on the machine (reliant#4546).
 #
 # The deadline: .golangci.yml's run.timeout is wall time from the moment
-# golangci-lint holds its lock, sized for a whole machine (20m: a cold
-# whole-module run took ~780s on 48 idle CPUs). A changed-package run inside a
-# gate gets a quarter of a 3-CPU slot share on a host at load 100, and loading
-# cmd/reliant/cmd's 451 module packages there passed 20m: "context deadline
-# exceeded" on a lint with no findings (reliant#4546). So the timeout is that
+# golangci-lint holds its lock, sized for a cold run over the whole module. A
+# changed-package run inside a gate gets a quarter of a 3-CPU slot share on a
+# host at load 100, and loading cmd/reliant/cmd's 451 module packages there
+# passed 20m, the limit then: "context deadline exceeded" on a lint with no
+# findings (reliant#4546). So the timeout is that
 # value scaled by the one-minute load per CPU, 1x..6x, the per-test budget's
 # rule (tools/test-affected/budget.go): the host's slowness, not the lint's.
 #

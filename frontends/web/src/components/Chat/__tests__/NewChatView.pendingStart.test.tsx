@@ -29,6 +29,7 @@ const laptop = { daemonId: "d-laptop", hostname: "laptop", status: 1 };
 // (lib/chatMachine defaultMachineDaemon); these suites are not about that.
 // "Make default" in the machine picker writes through the query client;
 // these tests render no provider and never click it.
+vi.mock("@/hooks/useNewChatMachine", () => ({ useNewChatMachine: () => undefined }));
 vi.mock("@/hooks/useMakeDefaultMachine", () => ({
   useMakeDefaultMachine: () => ({ makeDefault: vi.fn(), isPending: false }),
 }));

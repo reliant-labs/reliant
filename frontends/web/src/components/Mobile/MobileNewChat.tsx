@@ -106,19 +106,24 @@ import { cn } from "@/lib/utils";
 import { useDaemonList } from "@/hooks/useOnboardingQueries";
 import { createProjectFromRepo, useProjectDaemonInstalls, useProjects, type Project } from "@/hooks/project-queries";
 import { useProjectGroups } from "@/hooks/project-group-queries";
+import { useNewChatMachine } from "@/hooks/useNewChatMachine";
 import { groupMemberCheckout, groupMembers, listOfNames, type ScopeMember } from "@/lib/chatScope";
 import { projectCheckoutMissing } from "@/lib/daemon-errors";
 import { scopeGroupRows } from "../Chat/NewChatScopeChip";
 import { groupStartBlock, missingMemberMessage, useGroupChatStart } from "../Chat/useGroupChatStart";
 import { useCapability } from "@/lib/surfaceContext";
 import {
+  automaticChoice,
   DEFAULT_MACHINE,
+  LEAST_BUSY_MACHINE,
   NO_MACHINE,
   NO_MACHINE_COMPOSER_HINT,
   chatMachineOptions,
   defaultChatMachine,
   defaultMachineDaemon,
+  isAutomatic,
   isUsableMachineForChat,
+  machineOfChoice,
   startOptionsForMachine,
 } from "@/lib/chatMachine";
 import {
@@ -411,10 +416,21 @@ function MobileNewChatDraft({
     setSelectedMachine(next);
     if (choiceLeavesWorkspace(next, resolvedMachine.lockedBy)) setPickedWorktreeId(mainWorktree?.id ?? null);
   };
-  // DEFAULT_MACHINE sends no daemon (the server picks); show the machine it
-  // will land on — an awake one, or one still starting. On a group, its first
-  // project (the server's primary) decides.
-  const machineRowValue = machine === DEFAULT_MACHINE ? (defaultMachineDaemon(daemons, preferredDaemonIds(installRows, onGroup ? groupProjects[0]?.id : currentProject?.id))?.daemonId ?? "") : machine;
+  // DEFAULT_MACHINE and Automatic send no daemon (the server picks); show the
+  // machine it will land on: the server's own answer, else an awake one, or
+  // one still starting. On a group, its first project (the server's primary)
+  // anchors it.
+  const anchorProjectId = onGroup ? groupProjects[0]?.id : currentProject?.id;
+  const preview = useNewChatMachine({
+    projectId: anchorProjectId,
+    attachedProjectIds: onGroup ? groupProjects.slice(1).map((p) => p.id) : [],
+    workflow: effectiveWorkflow,
+    enabled: canPickMachine && !projectNoCheckout && daemons.length > 0,
+  });
+  const automatic = automaticChoice(preview);
+  const onAutomatic = isAutomatic(machine, automatic);
+  const landingDaemonId = machineOfChoice(machine, preview, defaultMachineDaemon(daemons, preferredDaemonIds(installRows, anchorProjectId))?.daemonId);
+  const machineRowValue = noMachine ? NO_MACHINE : onAutomatic ? LEAST_BUSY_MACHINE : (landingDaemonId ?? "");
   // The project's machines first, each saying whether it has the project
   // (lib/projectPlacement.ts); the rest say they are not set up, and picking
   // one offers the set-up below instead of a send that fails.
@@ -429,7 +445,16 @@ function MobileNewChatDraft({
     failed: `Set-up failed`,
     absent: `Not set up for ${currentProject?.name ?? "this project"}`,
   };
+  const automaticName = machineOptions.find((o) => o.value === automatic?.daemonId)?.label;
   const machineRowOptions = [
+    ...(automatic
+      ? [{
+          value: LEAST_BUSY_MACHINE,
+          // Short: the row truncates it beside "Runs on".
+          label: "Automatic",
+          description: automaticName ? `Least busy · now ${automaticName}` : "Least busy",
+        }]
+      : []),
     ...(projectNoCheckout ? [] : [...sections.ready, ...sections.notSetUp]).map((option) => {
       const status = option.statusLabel === "suspended" ? "suspended · wakes when you send" : option.statusLabel;
       return {
@@ -440,7 +465,7 @@ function MobileNewChatDraft({
     }),
     { value: NO_MACHINE, label: "No machine", description: "Web & integrations · can't read or change files" },
   ];
-  const runsOnDaemonId = noMachine || resolvedMachine.lockedBy ? undefined : machineRowValue || undefined;
+  const runsOnDaemonId = noMachine || resolvedMachine.lockedBy ? undefined : landingDaemonId;
   const placementBlock =
     !onGroup && canPickMachine && currentProject
       ? startBlockedReason({
@@ -484,7 +509,7 @@ function MobileNewChatDraft({
 
   // The Project row. A set-up clones onto the machine this chat would run on,
   // else the machine a chat would default to.
-  const chatDaemonId = noMachine ? undefined : (resolvedMachine.lockedBy ?? (machineRowValue || undefined));
+  const chatDaemonId = noMachine ? undefined : (resolvedMachine.lockedBy ?? landingDaemonId);
   const setUpDaemonId = chatDaemonId ?? defaultMachineDaemon(daemons.filter(isUsableMachineForChat))?.daemonId;
   const setUpTarget = setUpDaemonId
     ? { daemonId: setUpDaemonId, name: daemonLabel(daemons.find((d) => d.daemonId === setUpDaemonId), setUpDaemonId) }
@@ -504,7 +529,11 @@ function MobileNewChatDraft({
   const groupLoading = onGroup && (!group || projectsLoading);
   const groupBlock = onGroup && !groupLoading ? groupStartBlock({ group, members: membersOnMachine, noMachine }) : null;
   const { settingUpMembers, startOnGroup } = useGroupChatStart({ projects: groupProjects, installs, machineName, platformOf });
-  const groupRows = scopeGroupRows({ groups: groups ?? [], projects: workableProjects, installs: installRows, daemonId: chatDaemonId, noMachine });
+  // On Automatic no machine is meant, so a group is not labelled for, or sent
+  // to, the one that is least busy for this project: it gets its own.
+  const scopeDaemonId = onAutomatic ? undefined : chatDaemonId;
+  const carriedMachine = onAutomatic ? (selectedMachine ?? undefined) : chatDaemonId;
+  const groupRows = scopeGroupRows({ groups: groups ?? [], projects: workableProjects, installs: installRows, daemonId: scopeDaemonId, noMachine });
   const groupChoices = groupRows.map(({ group: { id, name }, members, label }) => ({
     value: `${GROUP_CHOICE}${id}`,
     label: name,
@@ -516,12 +545,12 @@ function MobileNewChatDraft({
     const picked = value.slice(GROUP_CHOICE.length);
     if (picked === groupId || settingUpProject) return;
     // The machine its row was labelled for, not the group's own default.
-    setSelectedMachine(chatDaemonId ?? null);
-    onChooseGroup(picked, chatDaemonId);
+    setSelectedMachine(carriedMachine ?? null);
+    onChooseGroup(picked, carriedMachine);
   };
   const pickProject = async (projectId: string) => {
     // Off a group, back to the draft's own project: the composer then says what that one needs.
-    if (onGroup && projectId === currentProject.id) return onChooseProject(currentProject, chatDaemonId);
+    if (onGroup && projectId === currentProject.id) return onChooseProject(currentProject, carriedMachine);
     const choice = projectChoices.find((c) => c.project.id === projectId);
     if (!choice || projectId === currentProject?.id || choice.kind === "unavailable" || settingUpProject) return;
     if (choice.kind !== "set-up" || !setUpTarget) {
@@ -586,7 +615,7 @@ function MobileNewChatDraft({
     setIsCreating(true);
     setError("");
     try {
-      const { daemon_id: chosenDaemonId, no_machine: startNoMachine } = startOptionsForMachine(startChoice(resolvedMachine));
+      const { daemon_id: chosenDaemonId, no_machine: startNoMachine, least_busy_machine: leastBusy } = startOptionsForMachine(startChoice(resolvedMachine));
       // A group chat names the machine its projects were checked against, so it lands where they are.
       const daemonId = chosenDaemonId ?? (onGroup ? runsOnDaemonId : undefined);
       // A chat with no machine runs in the main checkout: a branch workspace
@@ -602,7 +631,9 @@ function MobileNewChatDraft({
           params,
           workflow ?? effectiveWorkflow,
           presets ? Object.fromEntries(Object.entries(presets).filter((entry): entry is [string, string] => entry[1] !== null)) : undefined,
-          daemonId || startNoMachine ? { daemonId, noMachine: startNoMachine } : undefined,
+          daemonId || startNoMachine || leastBusy
+            ? { daemonId, noMachine: startNoMachine, leastBusy: daemonId ? undefined : leastBusy }
+            : undefined,
           // The URL's project, not the store's, which follows it a beat later.
           groupId ? { projectGroupId: groupId } : { projectId: currentProject.id },
         );
@@ -942,7 +973,8 @@ function MobileNewChatDraft({
       {creatingWorkspace && currentProject && (
         <MobileCreateWorkspaceSheet
           projectId={currentProject.id}
-          daemonId={workspaceMachineId}
+          // On Automatic, where the row says the chat goes (Chat/NewChatView newWorkspaceMachineId).
+          daemonId={workspaceMachineId ?? (onAutomatic ? landingDaemonId : undefined)}
           onClose={() => setCreatingWorkspace(false)}
           onCreated={(worktree) => {
             // The store has already appended it, so selecting it by id
