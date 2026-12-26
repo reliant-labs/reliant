@@ -54,7 +54,7 @@ ON CONFLICT (daemon_id, sampled_at) DO NOTHING`,
 // since, or with an alert open, are judged from at now: its newest sample, the
 // mean IO pressure of the last window, and, for one silent for silent, how
 // much of the day before it was reporting. A machine that was removed is not
-// listed.
+// listed, and what one reported under another owner is not read.
 func ListMachineReadings(ctx context.Context, db orm.Context, now, since time.Time, window, silent time.Duration) ([]core.MachineReading, error) {
 	rows, err := db.Query(ctx, `
 SELECT d.id, d.user_id, COALESCE(d.daemon_type, '') = 'self_hosted', last.sampled_at,
@@ -62,20 +62,20 @@ SELECT d.id, d.user_id, COALESCE(d.daemon_type, '') = 'self_hosted', last.sample
     COALESCE(recent.io_full, 0), COALESCE(recent.n, 0), COALESCE(day.share, 0)
 FROM daemons d
 LEFT JOIN LATERAL (
-    SELECT s.sampled_at FROM machine_samples s WHERE s.daemon_id = d.id AND s.sampled_at <= $1
+    SELECT s.sampled_at FROM machine_samples s WHERE s.daemon_id = d.id AND s.user_id = d.user_id AND s.sampled_at <= $1
     ORDER BY s.sampled_at DESC LIMIT 1
 ) last ON true
 LEFT JOIN LATERAL (
     SELECT avg(s.io_full) AS io_full, count(s.io_full) AS n
-    FROM machine_samples s WHERE s.daemon_id = d.id AND s.sampled_at > $3 AND s.sampled_at <= $1
+    FROM machine_samples s WHERE s.daemon_id = d.id AND s.user_id = d.user_id AND s.sampled_at > $3 AND s.sampled_at <= $1
 ) recent ON last.sampled_at > $3
 LEFT JOIN LATERAL (
     SELECT count(DISTINCT date_bin('5 minutes', s.sampled_at, last.sampled_at)) / 288.0::float8 AS share
     FROM machine_samples s
-    WHERE s.daemon_id = d.id AND s.sampled_at > last.sampled_at - interval '1 day' AND s.sampled_at < last.sampled_at
+    WHERE s.daemon_id = d.id AND s.user_id = d.user_id AND s.sampled_at > last.sampled_at - interval '1 day' AND s.sampled_at < last.sampled_at
 ) day ON last.sampled_at <= $4
 WHERE last.sampled_at > $2
-   OR EXISTS (SELECT 1 FROM machine_alerts a WHERE a.daemon_id = d.id AND a.ended_at IS NULL)
+   OR EXISTS (SELECT 1 FROM machine_alerts a WHERE a.daemon_id = d.id AND a.user_id = d.user_id AND a.ended_at IS NULL)
 ORDER BY d.id`, now, since, now.Add(-window), now.Add(-silent))
 	if err != nil {
 		return nil, fmt.Errorf("failed to list machine readings: %w", err)
@@ -101,11 +101,10 @@ ORDER BY d.id`, now, since, now.Add(-window), now.Add(-silent))
 }
 
 // MachineHistory is daemonID's samples from from up to to, in steps of step
-// counted from from, oldest first. It checks no owner: the caller decides
-// whose machine it is.
-func MachineHistory(ctx context.Context, db orm.Context, daemonID string, from, to time.Time, step time.Duration) ([]core.MachineHistoryPoint, error) {
-	if daemonID == "" || step < time.Second {
-		return nil, errors.New("machine history: no machine or step")
+// counted from from, oldest first: those it reported as userID's machine.
+func MachineHistory(ctx context.Context, db orm.Context, userID, daemonID string, from, to time.Time, step time.Duration) ([]core.MachineHistoryPoint, error) {
+	if userID == "" || daemonID == "" || step < time.Second {
+		return nil, errors.New("machine history: no owner, machine or step")
 	}
 	rows, err := db.Query(ctx, `
 SELECT date_bin(make_interval(secs => $4::float8), sampled_at, $2::timestamptz) AS at,
@@ -114,8 +113,8 @@ SELECT date_bin(make_interval(secs => $4::float8), sampled_at, $2::timestamptz) 
     avg(1 - disk_free_bytes::float8 / NULLIF(disk_total_bytes, 0)),
     max(cpu_some), max(mem_some), max(io_some), max(io_full), max(disk_busy), max(disk_request_ms)
 FROM machine_samples
-WHERE daemon_id = $1 AND sampled_at >= $2 AND sampled_at < $3
-GROUP BY 1 ORDER BY 1`, daemonID, from, to, step.Seconds())
+WHERE daemon_id = $1 AND user_id = $5 AND sampled_at >= $2 AND sampled_at < $3
+GROUP BY 1 ORDER BY 1`, daemonID, from, to, step.Seconds(), userID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read a machine's history: %w", err)
 	}
