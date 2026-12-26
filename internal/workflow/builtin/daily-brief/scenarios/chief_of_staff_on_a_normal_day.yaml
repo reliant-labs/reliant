@@ -82,7 +82,7 @@ events:
         decisions: [{question: "Twelve months or six?", recommendation: "Twelve.", against: "Six keeps you free.", otherwise: "Dana decides for you.", sources: ["d2.1"], status: inferred}]
         coming_up: [{meeting_key: "cal:ev9", prepare: "Your notes are ready."}, {meeting_key: "cal:none", prepare: "Invented."}]
         sections: [{id: email, items: [{item_key: "email:aa11", title: "Answer Dana", why: "She waits until Friday."}]}]
-        unknown: ["Whether legal has seen the terms. Ask Sam."]
+        unknown: ["Whether legal has seen the terms. Ask Robin."]
         follow: [{topic: "Acme renewal", status: "Waiting for your answer", check_on: "2026-12-18"}]
   - node: memory_note
     output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 4}}
@@ -109,6 +109,6 @@ expect:
         - "**Decisions for you**\n- **Twelve months or six?** I would: Twelve. Against it: Six keeps you free. If you do nothing: Dana decides for you."
         - "- Thu 17 Dec, 3pm · Acme renewal call — Your notes are ready. · [open](https://www.google.com/calendar/event?eid=ev9)"
         - "**Prepared for you** (in the messages above)\n- Notes for the Acme call"
-        - "**What I could not find out**\n- Whether legal has seen the terms. Ask Sam."
+        - "**What I could not find out**\n- Whether legal has seen the terms. Ask Robin."
         - "1 more question waits in your [Inbox](https://app.reliantlabs.io/inbox)."
       content_not_contains: ["Which palette", "Invented.", "d2.1", "plain list"]
