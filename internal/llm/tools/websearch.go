@@ -2,8 +2,8 @@
 package tools
 
 import (
+	"context"
 	"errors"
-
 	"fmt"
 	"io"
 	"net/http"
@@ -26,7 +26,7 @@ var errSearchBlocked = errors.New("search provider blocked the request")
 
 // webSearchBlockedMessage is what the model reads for errSearchBlocked. It must
 // not read as "no results", which sends the model off rewording a good query.
-const webSearchBlockedMessage = "Search failed: the search provider (DuckDuckGo) blocked this request with a bot check or rate limit. " +
+const webSearchBlockedMessage = "Search failed: the search provider blocked this request with a bot check or rate limit. " +
 	"No search was performed, so this does not mean there are no results, and rewording the query will not help. " +
 	"The block is usually temporary: try again later, or use the fetch tool on a URL you already know."
 
@@ -57,7 +57,8 @@ func webSearchCheckRedirect(req *http.Request, via []*http.Request) error {
 
 // Outcomes of a search, as labelled in observability.WebSearchRequestsTotal.
 const (
-	webSearchProvider       = "duckduckgo"
+	webSearchProviderDDG    = "duckduckgo"
+	webSearchProviderBrave  = "brave"
 	webSearchOutcomeOK      = "ok"
 	webSearchOutcomeEmpty   = "empty"
 	webSearchOutcomeBlocked = "blocked"
@@ -83,13 +84,15 @@ type WebSearchResponseMetadata struct {
 
 type webSearchTool struct {
 	client *http.Client
+	// brave is the provider asked first; nil when there is no key.
+	brave *braveSearch
 	// policy is the deployment's dial policy, for a per-call client.
 	policy netguard.Policy
 }
 
 const (
 	WebSearchToolName        = "websearch"
-	webSearchToolDescription = `Search the web using DuckDuckGo's HTML search.
+	webSearchToolDescription = `Search the web.
 
 WHEN TO USE THIS TOOL:
 - Finding current information not available in the assistant's training data
@@ -109,9 +112,9 @@ QUERY GUIDELINES:
 - Use minus (-) to exclude terms: python tutorial -django
 - Quotes work for simple exact phrases: "react hooks" tutorial
 
-IMPORTANT - UNSUPPORTED QUERY SYNTAX:
-DuckDuckGo's HTML search does NOT support these features (they will return zero results):
-- Boolean operators: OR, AND (e.g. "PUT" OR "POST" will FAIL)
+IMPORTANT - UNRELIABLE QUERY SYNTAX:
+Which search provider answers can vary, and these features may return zero results:
+- Boolean operators: OR, AND (e.g. "PUT" OR "POST")
 - Complex quoted phrase combinations (multiple quoted phrases with operators)
 - site: operator is unreliable and often returns no results
 - filetype: operator is unreliable
@@ -123,10 +126,10 @@ EXAMPLES OF GOOD QUERIES:
 - "Customer.io transactional API" - Product + feature
 - "react hooks tutorial 2024" - Topic + timeframe
 
-EXAMPLES OF BAD QUERIES (will return 0 results):
-- "PUT" OR "POST" OR "PATCH" email content - Boolean operators don't work
+EXAMPLES OF BAD QUERIES (may return 0 results):
+- "PUT" OR "POST" OR "PATCH" email content - Boolean operators are unreliable
 - site:customer.io/docs/api specific-page - site: is unreliable
-- "exact phrase 1" OR "exact phrase 2" - Complex boolean combos fail
+- "exact phrase 1" OR "exact phrase 2" - Complex boolean combos are unreliable
 
 RESEARCH STRATEGY:
 - Start with broad queries, then narrow based on results
@@ -144,7 +147,7 @@ Returns a list of search results with:
 LIMITATIONS:
 - Maximum of 20 results per query
 - May have rate limits if used excessively
-- DuckDuckGo HTML search has limited query syntax (see above)
+- Query syntax is limited (see above)
 - Results may be less comprehensive than Google for niche technical queries
 
 TIPS:
@@ -154,10 +157,17 @@ TIPS:
 )
 
 // NewWebSearchTool builds the tool under the deployment's dial policy (netguard.ForDeployment).
+// Its only provider is DuckDuckGo.
 func NewWebSearchTool(policy netguard.Policy) Tool {
+	return NewWebSearchToolWithBrave(policy, "")
+}
+
+// NewWebSearchToolWithBrave is NewWebSearchTool asking Brave Search first with
+// apiKey, and DuckDuckGo only when Brave fails. An empty key leaves DuckDuckGo.
+func NewWebSearchToolWithBrave(policy netguard.Policy, apiKey string) Tool {
 	client := newGuardedHTTPClient(policy, 30*time.Second)
+	tool := &webSearchTool{client: client, brave: newBraveSearch(client, apiKey), policy: policy}
 	client.CheckRedirect = webSearchCheckRedirect
-	tool := &webSearchTool{client: client, policy: policy}
 	return NewToolWrapper[WebSearchParams, ToolResponse](tool)
 }
 
@@ -186,15 +196,9 @@ func (t *webSearchTool) Execute(rctx *rctx.ToolContext, params WebSearchParams) 
 		params.Count = 20 // Limit to 20 results
 	}
 
-	// Check for problematic query patterns
-	queryWarnings := validateSearchQuery(params.Query)
-
-	// Perform the search using DuckDuckGo HTML
-	results, err := t.searchDuckDuckGo(rctx, params.Query)
-	observability.WebSearchRequestsTotal.WithLabelValues(webSearchProvider, webSearchOutcome(results, err)).Inc()
+	results, source, err := t.search(rctx, params)
 	if err != nil {
 		if errors.Is(err, errSearchBlocked) {
-			logging.WarnContext(rctx.Context, "web search blocked by the provider", "provider", webSearchProvider, "error", err)
 			return NewTextErrorResponse(webSearchBlockedMessage), nil
 		}
 		if errors.Is(err, errSearchRedirect) {
@@ -212,9 +216,13 @@ func (t *webSearchTool) Execute(rctx *rctx.ToolContext, params WebSearchParams) 
 	}
 
 	// Format results
-	formattedResults := formatWebSearchResults(results, params)
+	formattedResults := formatWebSearchResults(results, params, source)
 
-	// Prepend query warnings if any
+	// The warnings are about DuckDuckGo's query syntax.
+	var queryWarnings []string
+	if source == webSearchSourceDDG {
+		queryWarnings = validateSearchQuery(params.Query)
+	}
 	if len(queryWarnings) > 0 {
 		var warningBuf strings.Builder
 		warningBuf.WriteString("**QUERY WARNINGS:**\n")
@@ -227,16 +235,53 @@ func (t *webSearchTool) Execute(rctx *rctx.ToolContext, params WebSearchParams) 
 
 	// Append guidance on zero results
 	if len(results) == 0 {
-		formattedResults += "\n**SUGGESTION:** Your query returned no results. Try simplifying: use fewer keywords, remove quotes and boolean operators (OR/AND), and use natural language. DuckDuckGo HTML search works best with simple keyword queries."
+		formattedResults += "\n**SUGGESTION:** Your query returned no results. Try simplifying: use fewer keywords, remove quotes and boolean operators (OR/AND), and use natural language."
 	}
 
 	metadata := WebSearchResponseMetadata{
 		NumberOfResults: len(results),
 		Query:           params.Query,
-		Source:          "DuckDuckGo",
+		Source:          source,
 	}
 
 	return WithResponseMetadata(NewTextResponse(formattedResults), metadata), nil
+}
+
+// The providers as a result names them (WebSearchResponseMetadata.Source).
+const (
+	webSearchSourceDDG   = "DuckDuckGo"
+	webSearchSourceBrave = "Brave"
+)
+
+// search asks Brave when there is a key, then DuckDuckGo if Brave failed. An
+// empty answer is an answer, so it is not asked again elsewhere. It returns
+// the source that answered.
+func (t *webSearchTool) search(rctx *rctx.ToolContext, params WebSearchParams) ([]searchResult, string, error) {
+	if t.brave != nil {
+		results, err := t.brave.search(rctx.Context, params.Query, params.Count)
+		recordWebSearch(rctx.Context, webSearchProviderBrave, results, err)
+		if err == nil {
+			return results, webSearchSourceBrave, nil
+		}
+		if ctxErr := rctx.Err(); ctxErr != nil {
+			return nil, "", ctxErr
+		}
+	}
+	results, err := t.searchDuckDuckGo(rctx, params.Query)
+	recordWebSearch(rctx.Context, webSearchProviderDDG, results, err)
+	return results, webSearchSourceDDG, err
+}
+
+// recordWebSearch counts one provider's answer and logs a refusal, and any
+// Brave failure: a fallback that works would otherwise hide a dead key.
+func recordWebSearch(ctx context.Context, provider string, results []searchResult, err error) {
+	observability.WebSearchRequestsTotal.WithLabelValues(provider, webSearchOutcome(results, err)).Inc()
+	switch {
+	case errors.Is(err, errSearchBlocked):
+		logging.WarnContext(ctx, "web search blocked by the provider", "provider", provider, "error", err)
+	case err != nil && provider == webSearchProviderBrave:
+		logging.WarnContext(ctx, "web search provider failed, falling back", "provider", provider, "error", err)
+	}
 }
 
 // webSearchOutcome classifies a finished search for WebSearchRequestsTotal.
@@ -387,12 +432,12 @@ func extractActualURL(ddgURL string) string {
 	return ddgURL
 }
 
-func formatWebSearchResults(results []searchResult, params WebSearchParams) string {
+func formatWebSearchResults(results []searchResult, params WebSearchParams, source string) string {
 	var buffer strings.Builder
 
 	buffer.WriteString("# Web Search Results\n\n")
 	fmt.Fprintf(&buffer, "Query: **%s**\n", params.Query)
-	buffer.WriteString("Source: DuckDuckGo\n")
+	fmt.Fprintf(&buffer, "Source: %s\n", source)
 	fmt.Fprintf(&buffer, "Results: %d\n\n", len(results))
 
 	if len(results) == 0 {
