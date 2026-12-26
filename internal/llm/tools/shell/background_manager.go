@@ -98,6 +98,9 @@ type BackgroundProcess struct {
 	ChatID         string `json:"chat_id,omitempty"`
 	// ThreadID is the agent thread of ChatID whose tool call started it.
 	ThreadID string `json:"thread_id,omitempty"`
+	// Credentials is the mode it was started with: daemonpolicy.CredentialsNone,
+	// or "" for the daemon's own.
+	Credentials string `json:"credentials,omitempty"`
 	// KeepAlive exempts the process from the idle reaper: an intentional
 	// long-lived server (background_reaper.go).
 	KeepAlive bool `json:"keep_alive,omitempty"`
@@ -429,6 +432,9 @@ type StartProcessOptions struct {
 	// Credentials is daemonpolicy.CredentialsNone to start the process with no
 	// GitHub, git, ssh or cloud credentials.
 	Credentials string
+	// NoNetwork gives a credentials-none process no network but its own
+	// loopback (daemonpolicy.NetworkNone).
+	NoNetwork bool
 	// Writable is what a credentials-none process declared it writes
 	// (daemon.RunCommandRequest.SandboxWritable).
 	Writable credsandbox.Writable
@@ -516,7 +522,11 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	// credentials: none runs where the daemon's credential files are absent; see
 	// credsandbox. Outside the heavy-slot rewrite above, so the slot wrapper
 	// runs inside it.
-	if refusal := credsandbox.Wrap(cmd, opts.Credentials, opts.Writable); refusal != "" {
+	wrap := credsandbox.Wrap
+	if opts.NoNetwork {
+		wrap = credsandbox.WrapNoNetwork
+	}
+	if refusal := wrap(cmd, opts.Credentials, opts.Writable); refusal != "" {
 		cancel()
 		return nil, errors.New(refusal)
 	}
@@ -538,6 +548,7 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 		SessionID:      opts.SessionID,
 		ChatID:         opts.ChatID,
 		ThreadID:       opts.ThreadID,
+		Credentials:    opts.Credentials,
 		KeepAlive:      opts.KeepAlive,
 		GrantID:        opts.GrantID,
 		activity:       NewOutputActivity(m.now),
@@ -936,35 +947,42 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 	close(process.done)
 }
 
-// GetProcess retrieves a process by ID
-// ErrProcessNotOwned is returned when a caller asks about a process started
-// under a different grant. It is deliberately indistinguishable from
-// "not found" to the caller, so a connector cannot probe for the existence of
-// the user's own processes.
-var ErrProcessNotOwned = errors.New("process not found")
+// errProcessNotFound answers for a process that does not exist and for one the
+// caller may not reach alike, so that no caller can probe for the second.
+func errProcessNotFound(processID string) error {
+	return fmt.Errorf("process %s not found", processID)
+}
 
-// GetProcessForGrant returns a process only if grantID matches the one that
-// started it.
+// GetProcessFor returns a process only if grantID matches the one that
+// started it and it is in the calling agent's scope.
 //
 // The registry is process-global and keyed by id alone, so ownership has to be
 // checked on every read: a connector holding a guessed or enumerated id would
 // otherwise reach the output of the user's own build or test run, which
 // routinely contains secrets.
 //
-// An empty grantID is a first-party caller and may see everything, which is
-// the behavior that existed before connectors.
-func (m *BackgroundManager) GetProcessForGrant(processID, grantID string) (*BackgroundProcess, error) {
-	process, err := m.GetProcess(processID)
-	if err != nil {
-		return nil, err
+// An empty grantID is a first-party caller, and a nil scope one that is not an
+// agent's tool call (daemonpolicy.ProcessScope): with both, every process.
+func (m *BackgroundManager) GetProcessFor(processID, grantID string, scope *daemonpolicy.ProcessScope) (*BackgroundProcess, error) {
+	m.mu.RLock()
+	process, ok := m.processes[processID]
+	m.mu.RUnlock()
+	if !ok || !process.reachable(grantID, scope) {
+		return nil, errProcessNotFound(processID)
 	}
-	if grantID == "" {
-		return process, nil
-	}
-	if process.GrantID != grantID {
-		return nil, ErrProcessNotOwned
-	}
+	process.refreshPorts()
 	return process, nil
+}
+
+// reachable reports whether a caller with grantID and scope may use p. What it
+// reads is set before p is registered and never changes.
+func (p *BackgroundProcess) reachable(grantID string, scope *daemonpolicy.ProcessScope) bool {
+	return (grantID == "" || p.GrantID == grantID) && scope.Allows(p.Owner())
+}
+
+// Owner is what an agent's scope judges p by.
+func (p *BackgroundProcess) Owner() daemonpolicy.ProcessOwner {
+	return daemonpolicy.ProcessOwner{ChatID: p.ChatID, ThreadID: p.ThreadID, Credentials: p.Credentials, Dir: p.WorkingDir}
 }
 
 // StatusSafe returns the process status under the lock that guards it.
@@ -1109,18 +1127,9 @@ func refreshPortsBatch(processes []*BackgroundProcess) {
 	}
 }
 
+// GetProcess retrieves a process by ID, whoever started it.
 func (m *BackgroundManager) GetProcess(processID string) (*BackgroundProcess, error) {
-	m.mu.RLock()
-	process, exists := m.processes[processID]
-	m.mu.RUnlock()
-
-	if !exists {
-		return nil, fmt.Errorf("process %s not found", processID)
-	}
-
-	process.refreshPorts()
-
-	return process, nil
+	return m.GetProcessFor(processID, "", nil)
 }
 
 // GetProcessesBySession retrieves all processes for a session
@@ -1644,11 +1653,13 @@ type AdoptRunningProcessOptions struct {
 	SessionID  string
 	ChatID     string
 	ThreadID   string
-	KeepAlive  bool
-	StartTime  time.Time
-	StdoutBuf  *bytes.Buffer // Existing stdout buffer
-	StderrBuf  *bytes.Buffer // Existing stderr buffer
-	WaitErrCh  <-chan error  // Channel that receives cmd.Wait() result from caller (REQUIRED to avoid double-wait)
+	// Credentials: see BackgroundProcess.
+	Credentials string
+	KeepAlive   bool
+	StartTime   time.Time
+	StdoutBuf   *bytes.Buffer // Existing stdout buffer
+	StderrBuf   *bytes.Buffer // Existing stderr buffer
+	WaitErrCh   <-chan error  // Channel that receives cmd.Wait() result from caller (REQUIRED to avoid double-wait)
 	// Tree is the command's process tree (proctree), which the background
 	// manager takes over: it releases it, and a kill reaches all of it.
 	Tree *proctree.Tree
@@ -1721,6 +1732,7 @@ func (m *BackgroundManager) AdoptRunningProcess(opts AdoptRunningProcessOptions)
 		SessionID:      opts.SessionID,
 		ChatID:         opts.ChatID,
 		ThreadID:       opts.ThreadID,
+		Credentials:    opts.Credentials,
 		KeepAlive:      opts.KeepAlive,
 		activity:       activity,
 		cmd:            opts.Cmd,

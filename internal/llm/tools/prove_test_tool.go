@@ -170,7 +170,7 @@ func (t *proveTestTool) Execute(tc *rctx.ToolContext, params ProveTestParams) (T
 	}
 	// An agent limited to its shell's `credentials: none` is limited to it here
 	// too: in what is swapped, and in what the command runs with.
-	request := daemon.RunCommandRequest{Command: command, TimeoutMs: int(timeout.Milliseconds())}
+	request := daemon.RunCommandRequest{Command: command, TimeoutMs: int(timeout.Milliseconds()), ChatID: tc.ChatID, ThreadID: tc.Thread}
 	if scope := daemonpolicy.FileScopeFromContext(ctx); scope != nil {
 		request.Credentials = daemonpolicy.CredentialsNone
 		request.WritableCheckouts, request.WritableCheckoutsScope = scope.WritableCheckouts, daemon.WritableScopeBoundShell

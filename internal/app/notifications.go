@@ -10,6 +10,7 @@ import (
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
 	"github.com/reliant-labs/reliant/internal/notify"
+	"github.com/reliant-labs/reliant/internal/notify/slackchannel"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -27,11 +28,12 @@ type NotificationsDeps struct {
 	DB     orm.Context
 	Inbox  *inbox.Service
 	Orgs   *orgs.Resolver
+	Slack  slackchannel.Service
 	Config *configv1.NotificationsConfig
 }
 
-// NewNotifications is the notification loop. No channel is wired yet, so it
-// reads nothing and sends nothing.
+// NewNotifications is the notification loop. A person who turned no channel on
+// is never read about or sent anything.
 //
 //forge:root-only api
 func NewNotifications(d NotificationsDeps) (*Notifications, error) {
@@ -42,6 +44,7 @@ func NewNotifications(d NotificationsDeps) (*Notifications, error) {
 		Items:    store.NewNotificationItemExtStore(d.DB),
 		Messages: store.NewNotificationMessageExtStore(d.DB),
 		Config:   d.Config,
+		Channels: []notify.Channel{d.Slack},
 	})
 	if err != nil {
 		return nil, err

@@ -1,4 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { TrialStatusCard } from "@/components/SandboxTrial/TrialStatusCard";
+import { useSandboxTrial, useTrialCredit } from "@/components/SandboxTrial/useSandboxTrial";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -670,6 +672,8 @@ function OverviewTab({
   const subQ = useComputeSubscription();
   const walletQ = useWalletOverview();
   const usageQ = useComputeUsage("current");
+  // Asked with the page's own reads, so the trial card is not a late arrival.
+  useSandboxTrial();
   const [error, setError] = useState("");
   // The top-up amount in flight, in cents, or null when none is open. Holding
   // the AMOUNT rather than a boolean is what lets the form key its intent off
@@ -698,6 +702,13 @@ function OverviewTab({
     return { startDate: iso(start), endDate: iso(end) };
   }, []);
   const spendQ = useLLMSpend({ orgId, ...spendWindow });
+  const { creditCents: trialCreditCents } = useTrialCredit({
+    enabled:
+      !!wallet &&
+      getWalletBalanceState(
+        nanosFromFields(wallet.balanceUsdNanos, wallet.balanceUsdMicros, wallet.balanceCents),
+      ) === "low",
+  });
 
   /**
    * Credit's shape: a quantity that depletes, plus how fast.
@@ -746,7 +757,7 @@ function OverviewTab({
         wallet?.balanceUsdMicros,
         wallet?.balanceCents,
       ),
-      warning: getWalletWarning(getWalletBalanceState(nanos)),
+      warning: getWalletWarning(getWalletBalanceState(nanos, trialCreditCents)),
       runwayDays,
       // The meter is a RELATIVE reading — a wallet has no maximum — so it is
       // drawn against the largest top-up on offer. Above that it simply reads
@@ -759,7 +770,7 @@ function OverviewTab({
       ),
       balanceNanos: nanos,
     };
-  }, [wallet, walletQ.error, spendQ.data]);
+  }, [wallet, walletQ.error, spendQ.data, trialCreditCents]);
 
   /** Compute's shape: a capacity, its ceiling, and how far past it we are. */
   const computeUi = useMemo(() => {
@@ -976,6 +987,8 @@ function OverviewTab({
         <>
           {/* One sentence, both products, before any bar is read. */}
           <StatusLine parts={statusParts} />
+
+          <TrialStatusCard />
 
           {/* What this period will cost, what disk holds, and the one-click
               fix when machines are paused for want of hours. */}
