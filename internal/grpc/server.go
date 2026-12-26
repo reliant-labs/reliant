@@ -105,6 +105,9 @@ type APIHTTPRoutesDeps struct {
 	// org's org-key usage (OrgKeyUsagePath). Optional; no public auth
 	// fallback.
 	OrgKeyUsage http.Handler
+	// ChatCounts is control-plane's internally authenticated count of people's
+	// chats (ChatCountsPath). Optional; no public auth fallback.
+	ChatCounts http.Handler
 	// VoiceReply makes a live voice call's reply on the caller's own provider
 	// accounts, for control-plane (VoiceReplyPath). Optional; no public auth
 	// fallback.
@@ -201,6 +204,9 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 	}
 	if deps.OrgKeyUsage != nil {
 		handle(OrgKeyUsagePath, deps.OrgKeyUsage)
+	}
+	if deps.ChatCounts != nil {
+		handle(ChatCountsPath, deps.ChatCounts)
 	}
 	if deps.VoiceReply != nil {
 		handle(VoiceReplyPath, deps.VoiceReply)
