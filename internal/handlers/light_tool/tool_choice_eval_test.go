@@ -378,6 +378,7 @@ func generalTools(list []*tool) []*tool {
 type evaluator struct {
 	limits          *evalLimits
 	url, key, model string
+	tag             string
 	// prompt is the app's, for a new chat, an ordinary one and a shared one.
 	prompt func(call promptCall) string
 }
@@ -414,7 +415,7 @@ func newEvaluator(t *testing.T) *evaluator {
 		at.instructions = ""
 		return strings.NewReplacer(words, call.instructions, person, about).Replace(prompts[at])
 	}
-	e := &evaluator{prompt: prompt, url: os.Getenv("VOICE_EVAL_URL"), key: os.Getenv("VOICE_EVAL_KEY"), model: tagged[0].APIModel}
+	e := &evaluator{prompt: prompt, url: os.Getenv("VOICE_EVAL_URL"), key: os.Getenv("VOICE_EVAL_KEY"), model: tagged[0].APIModel, tag: tag}
 	if e.url == "" || e.key == "" {
 		t.Fatal("set VOICE_EVAL_URL and VOICE_EVAL_KEY (scripts/voice-tool-eval.sh does)")
 	}
@@ -729,6 +730,11 @@ func (e *evaluator) complete(messages []chatMessage, list []*tool, sc scope, tai
 	// The voice service's reply limit, and no temperature unless
 	// VOICE_EVAL_TEMPERATURE sets one.
 	request := map[string]any{"model": e.model, "messages": messages, "tools": defs, "max_tokens": 400}
+	if e.tag == models.TagModerate {
+		// What a call's reply is asked with (voice_reply.go: voiceReplyThinking
+		// and voiceReplyMaxTokens).
+		request["reasoning_effort"], request["max_tokens"] = "low", 4096
+	}
 	if t, err := strconv.ParseFloat(os.Getenv("VOICE_EVAL_TEMPERATURE"), 64); err == nil {
 		request["temperature"] = t
 	}

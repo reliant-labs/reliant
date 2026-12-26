@@ -22,6 +22,24 @@ import (
 	"github.com/reliant-labs/reliant/internal/secretexec"
 )
 
+// secretRunLimit only ends a command that hangs. How long one takes is not
+// under test: on a busy machine its sandbox alone took over 10 seconds to start.
+const secretRunLimit = 2 * time.Minute
+
+// secretRunStopped fails the test for a command that ended with err, saying
+// what it had reached. A replacement that ran is reported as that, however the
+// command ended.
+func secretRunStopped(t *testing.T, ctx context.Context, phase string, err error, stdout, stderr string) {
+	t.Helper()
+	if strings.Contains(stdout, "replacement") {
+		t.Fatalf("unapproved bytes ran: %q (%v): %s", stdout, err, stderr)
+	}
+	if ctx.Err() != nil {
+		t.Fatalf("too slow, nothing was judged: after %s still %s (%v): %q %s", secretRunLimit, phase, err, stdout, stderr)
+	}
+	t.Fatalf("%s: %v: %q %s", phase, err, stdout, stderr)
+}
+
 func TestSecretSnapshotTraversalAfterInstallation(t *testing.T) {
 	testkit.Slow(t, "namespace and heavy-slot subprocess wrappers")
 	requireSecretContainment(t)
@@ -49,7 +67,7 @@ func TestSecretSnapshotTraversalAfterInstallation(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer closeSecretSnapshots(files)
-				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				ctx, cancel := context.WithTimeout(context.Background(), secretRunLimit)
 				defer cancel()
 				// This harness barrier runs inside the final namespace, AFTER installation.
 				// Only after the host replaces the path does it start the approved argv.
@@ -88,7 +106,7 @@ func TestSecretSnapshotTraversalAfterInstallation(t *testing.T) {
 					line, err := reader.ReadString('\n')
 					if err != nil {
 						_ = cmd.Wait()
-						t.Fatalf("barrier: %v: %s", err, stderr.String())
+						secretRunStopped(t, ctx, "starting the sandbox and installing the approved files", err, line, stderr.String())
 					}
 					if strings.TrimSpace(line) == "installed" {
 						break
@@ -116,7 +134,7 @@ func TestSecretSnapshotTraversalAfterInstallation(t *testing.T) {
 				var out strings.Builder
 				_, readErr := io.Copy(&out, reader)
 				if err := cmd.Wait(); err != nil {
-					t.Fatalf("%v: %s", err, stderr.String())
+					secretRunStopped(t, ctx, "running the approved command after the path was replaced", err, out.String(), stderr.String())
 				}
 				if readErr != nil || out.String() != "approved" {
 					t.Fatalf("unapproved traversal: %q (%v)", out.String(), readErr)

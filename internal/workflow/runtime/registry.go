@@ -617,6 +617,13 @@ type selfSchedulingRetry interface {
 	TemporalErrorType() string
 }
 
+// quietRetry is a selfSchedulingRetry the chat is told nothing about: the
+// retry follows at once, and no later attempt would clear a "Retrying" row.
+type quietRetry interface {
+	selfSchedulingRetry
+	QuietRetry()
+}
+
 // isTerminal checks if an error is terminal (non-retryable)
 func isTerminal(err error) bool {
 	if err == nil {
@@ -1246,7 +1253,10 @@ func (w *ActivityWrapper[I, O]) Execute(ctx context.Context, input I) (O, error)
 		}
 
 		// Best-effort: Write error event to chat_updates
-		w.writeErrorEvent(ctx, input, activityType, activityID, attemptNumber, workflowID, execErr, maxAttempts)
+		var quiet quietRetry
+		if !errors.As(execErr, &quiet) {
+			w.writeErrorEvent(ctx, input, activityType, activityID, attemptNumber, workflowID, execErr, maxAttempts)
+		}
 
 		// Best-effort: Write step execution record for history tracking
 		recordAttempt(nil, execErr)

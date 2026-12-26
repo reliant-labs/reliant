@@ -23,6 +23,11 @@ type ModelAvailability struct {
 	// ThinkingLevels, when non-empty, are the reasoning levels the account can
 	// actually use, replacing the catalog's list.
 	ThinkingLevels []string
+	// StandInTag, on a Disabled model, names the tier that answers for a tag
+	// which would otherwise have picked this model. Without it a tag falls to
+	// its next entry, which can be a much weaker model than the account may
+	// use. It applies on the same provider only (see ModelRegistry.standIn).
+	StandInTag string
 }
 
 // AvailabilityFunc reports per-(driver, model id) availability for the current

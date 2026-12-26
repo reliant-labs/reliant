@@ -61,6 +61,9 @@ func buildAvailableDriversFor(ctx context.Context, repo AvailabilityStore, membe
 	accounts, refused := policy.accounts(accounts)
 	available := withAccountAvailability(ctx, accounts, build)
 	available.Availability = policy.availability(available.Availability)
+	// The free trial's limit on the managed key, whatever the policy switch
+	// says (trial_limit.go).
+	available = withTrialLimit(ctx, members, scope.UserID, available)
 	available.PolicyRefused = refused
 	available.DriverRank = driverRank(available.Accounts)
 	available.OrgGave = orgGave

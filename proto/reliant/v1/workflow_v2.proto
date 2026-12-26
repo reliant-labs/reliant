@@ -2375,6 +2375,13 @@ message ToolCapabilities {
   // refused. Absent is false; a call_llm that set it also left them out of
   // offered, so an execute_tools that predates the field still refuses one.
   bool exclude_ambient_memory = 16;
+  // TrialWithheld are the tools the free trial's AI credit does not cover and
+  // no other account of the run's owner serves (generate_image,
+  // generate_video), sorted: neither offered nor loadable, and a call to one
+  // is refused. Absent names nothing; a call_llm that set it also left them
+  // out of offered, so an execute_tools that predates the field still refuses
+  // a call.
+  repeated string trial_withheld = 17;
 }
 
 // ToolBoundParams are one tool's bound parameters, keyed by parameter name.
