@@ -150,7 +150,8 @@ with `smartctl` once a day (`internal/machinehealth/drives.go`), the gateway
 keeps the newest report in `machine_drive_reports`, and `machinemonitor/drives.go`
 holds the rules. The owner's sudo switch is in the same row. The gateway reads it
 once a minute and tells the daemon on its heartbeat
-(`ServerHeartbeat.read_drives_with_sudo`); a daemon that was not told uses none.
+(`ServerHeartbeat.read_drives_with_sudo`); a daemon uses none after a
+heartbeat without it, or five minutes without a heartbeat.
 
 Check it after a deploy with the queries below against the env's `reliant`
 database (`reliant forge db query`). Every connected machine has a sample from
