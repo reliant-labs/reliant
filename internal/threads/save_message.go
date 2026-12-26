@@ -177,6 +177,18 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 		return nil, fmt.Errorf("threads: Deps.Messages and Deps.Senders are required to save a message")
 	}
 
+	// Check for existing message (idempotency), before a new window is opened:
+	// a match writes nothing and would leave that window empty.
+	if opts.ActivityID != nil && *opts.ActivityID != "" {
+		existing, err := s.checkExistingMessage(ctx, opts)
+		if err != nil {
+			return nil, err
+		}
+		if existing != nil {
+			return existing, nil
+		}
+	}
+
 	// Handle new context sequence (for compaction)
 	// Creates a new context window with incremented sequence and links to parent CW
 	if opts.NewContextSequence {
@@ -208,17 +220,6 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 			newCW = existingCW
 		}
 		cw = newCW
-	}
-
-	// Check for existing message (idempotency)
-	if opts.ActivityID != nil && *opts.ActivityID != "" {
-		existing, err := s.checkExistingMessage(ctx, opts, cw)
-		if err != nil {
-			return nil, err
-		}
-		if existing != nil {
-			return existing, nil
-		}
 	}
 
 	// Second idempotency check, keyed on the PRE-ALLOCATED id rather than the
@@ -453,7 +454,7 @@ func validateSaveMessageOpts(opts SaveMessageOpts) error {
 }
 
 // checkExistingMessage checks for an existing message by activity ID (idempotency).
-func (s *Service) checkExistingMessage(ctx context.Context, opts SaveMessageOpts, cw *db.ContextWindow) (*SaveMessageResult, error) {
+func (s *Service) checkExistingMessage(ctx context.Context, opts SaveMessageOpts) (*SaveMessageResult, error) {
 	var existingMsg *db.Message
 	var err error
 
@@ -464,6 +465,12 @@ func (s *Service) checkExistingMessage(ctx context.Context, opts SaveMessageOpts
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to check for existing message: %w", err)
+	}
+	// Another thread's message is never this save's. The chat's unique index
+	// on the key would refuse the insert, so say why here.
+	if existingMsg != nil && existingMsg.ThreadID != opts.Thread {
+		return nil, fmt.Errorf("activity %s already saved message %s in thread %s, not in thread %s",
+			*opts.ActivityID, existingMsg.ID, existingMsg.ThreadID, opts.Thread)
 	}
 
 	if existingMsg != nil {
@@ -481,7 +488,7 @@ func (s *Service) checkExistingMessage(ctx context.Context, opts SaveMessageOpts
 			return &SaveMessageResult{
 				MessageID:        existingMsg.ID,
 				Ordinal:          existingMsg.Ordinal,
-				ContextWindowID:  cw.ID,
+				ContextWindowID:  existingMsg.ContextWindowID,
 				ThreadTokenCount: opts.TokenCount,
 				MessageCount:     messageCount + 1,
 				ToolCalls:        opts.ToolCalls,
