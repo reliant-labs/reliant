@@ -17,6 +17,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/reliant-labs/reliant/internal/gitutil"
+
 	"github.com/reliant-labs/reliant/internal/secretexec"
 )
 
@@ -154,7 +156,7 @@ func describeCheckout(ctx context.Context, path string, resp *secretexec.Prepare
 func prepareGit(ctx context.Context, dir string, out io.Writer, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, prepareGitTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "-c", "core.fsmonitor=false"}, args...)...)
+	cmd := gitutil.Command(ctx, "", append([]string{"-C", dir, "-c", "core.fsmonitor=false"}, args...)...)
 	// cmd.Environ is this process's environment, which git inherits as
 	// any child does; these only turn off what git would otherwise do.
 	cmd.Env = append(cmd.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "GIT_LITERAL_PATHSPECS=1", "GIT_PAGER=cat")
