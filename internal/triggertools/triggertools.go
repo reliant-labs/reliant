@@ -21,6 +21,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -157,6 +158,7 @@ func summarize(tr *reliantv1.Trigger) tools.TriggerSummary {
 		HealthDetail:       tr.GetHealth().GetLastFailureDetail(),
 		Definition:         tr.GetDefinitionSource().GetSummary(),
 		DefinitionWarnings: tr.GetDefinitionSource().GetWarnings(),
+		Params:             tools.TriggerParams(tr.GetParams()),
 	}
 	s.Kind, s.Source = describeSource(tr)
 	return s

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/ctxkeys"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -314,5 +315,9 @@ func (t *activationTypedTool) Execute(ctx *rctx.ToolContext, p ActivationParams)
 	if o.name == ToolDeleteTrigger {
 		return WithResponseMetadata(NewTextResponse(fmt.Sprintf("%s: deleted activation %s (id %s) of project %s; its schedule and configuration history are gone", o.name, summary.Name, summary.ID, summary.ProjectID)), summary), nil
 	}
-	return WithResponseMetadata(NewTextResponse(fmt.Sprintf("%s: %s (id %s), enabled=%t, %s, project=%s", o.name, summary.Name, summary.ID, summary.Enabled, summary.Placement(), summary.ProjectID)), summary), nil
+	response := NewTextResponse(fmt.Sprintf("%s: %s (id %s), enabled=%t, %s, project=%s", o.name, summary.Name, summary.ID, summary.Enabled, summary.Placement(), summary.ProjectID))
+	if isNodeCall(ctx.Context) {
+		return WithResponseMetadata(response, triggerNodeOutput(summary)), nil
+	}
+	return WithResponseMetadata(response, summary), nil
 }
