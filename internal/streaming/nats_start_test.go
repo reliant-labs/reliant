@@ -22,7 +22,7 @@ import (
 type startLog struct {
 	mu      sync.Mutex
 	buf     bytes.Buffer
-	onWrite func(line []byte)
+	onWrite func(line []byte) // set before the first write; may be nil
 }
 
 func (l *startLog) Write(p []byte) (int, error) {
@@ -50,10 +50,11 @@ func (l *startLog) failedTries() []string {
 	return got
 }
 
-// Not for parallel tests: it replaces the process's default logger.
-func captureStartLog(t *testing.T) *startLog {
+// captureStartLog hands onWrite, if not nil, every line as it is logged. Not
+// for parallel tests: it replaces the process's default logger.
+func captureStartLog(t *testing.T, onWrite func(line []byte)) *startLog {
 	t.Helper()
-	l := &startLog{}
+	l := &startLog{onWrite: onWrite}
 	before := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(l, nil)))
 	t.Cleanup(func() { slog.SetDefault(before) })
@@ -74,7 +75,7 @@ func natsWithoutJetStream(t *testing.T) *server.Server {
 // TestNATSHubWaitsForItsStream is an api-server that starts while the broker
 // refuses the deltas stream: it exited after one try, three times in a row.
 func TestNATSHubWaitsForItsStream(t *testing.T) {
-	log := captureStartLog(t)
+	log := captureStartLog(t, nil)
 	srv := natsWithoutJetStream(t)
 	type result struct {
 		hub *NATSHub
@@ -104,8 +105,9 @@ func TestNATSHubWaitsForItsStream(t *testing.T) {
 	}
 }
 
-// TestNATSHubGivesUpWithTheReason: the wait is bounded, and the error says
-// what the last try met.
+// TestNATSHubGivesUpWithTheReason: the wait is bounded, and the error names the
+// stream and carries the last try's error. Which error that is depends on how
+// far a slow host gets within the wait; the next test checks the reason.
 func TestNATSHubGivesUpWithTheReason(t *testing.T) {
 	srv := natsWithoutJetStream(t)
 	const wait = 1200 * time.Millisecond
@@ -116,33 +118,36 @@ func TestNATSHubGivesUpWithTheReason(t *testing.T) {
 		_ = hub.Close()
 		t.Fatal("NewNATSHub succeeded without a stream")
 	}
-	if !errors.Is(err, nats.ErrNoResponders) || !strings.Contains(err.Error(), natsStreamName) {
-		t.Errorf("err = %v, want the stream and the last try's error in it", err)
+	if !strings.Contains(err.Error(), natsStreamName) {
+		t.Errorf("err = %v, want the stream in it", err)
 	}
 	var timeout *serverkit.ConnectTimeoutError
 	if !errors.As(err, &timeout) {
-		t.Errorf("err = %v, want a connect timeout", err)
-	} else if timeout.Elapsed < wait {
+		t.Fatalf("err = %v, want a connect timeout", err)
+	}
+	if timeout.Elapsed < wait {
 		t.Errorf("gave up after %s, before the %s budget", timeout.Elapsed, wait)
+	}
+	if timeout.Last == nil || !errors.Is(err, timeout.Last) {
+		t.Errorf("err = %v, want the last try's error (%v) in it", err, timeout.Last)
 	}
 	testkit.Eventually(t, "the failed start's connection to close", func() bool { return srv.NumClients() == 0 })
 }
 
 // TestNATSHubStopsWaitingWithTheProcess: a signal during the wait ends it, and
-// every failed try is logged. The log's second one stops it, so a slow host
-// cannot change how many there are.
+// every failed try is logged with its reason. The log's second one stops it, so
+// a slow host cannot change how many there are.
 func TestNATSHubStopsWaitingWithTheProcess(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
-	log := captureStartLog(t)
 	tries := 0
-	log.onWrite = func(line []byte) {
+	log := captureStartLog(t, func(line []byte) {
 		if bytes.Contains(line, []byte(failedTry)) {
 			if tries++; tries == 2 {
 				stop()
 			}
 		}
-	}
+	})
 	srv := natsWithoutJetStream(t)
 
 	hub, err := newNATSHub(ctx, natsutil.Endpoint{URL: srv.ClientURL()}, time.Hour)
@@ -154,7 +159,13 @@ func TestNATSHubStopsWaitingWithTheProcess(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v, want the stop in it", err)
 	}
-	if got := log.failedTries(); len(got) != 2 {
+	got := log.failedTries()
+	if len(got) != 2 {
 		t.Errorf("%d failed tries logged, want 2: %q", len(got), got)
+	}
+	for _, line := range got {
+		if !strings.Contains(line, nats.ErrNoResponders.Error()) {
+			t.Errorf("the failed try's line does not name its reason: %s", line)
+		}
 	}
 }
