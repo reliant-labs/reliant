@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // Dictation in a composer, in a real browser. Its microphone (a call's is the
 // same) is read on the browser's audio thread
@@ -311,6 +311,20 @@ const onTop = (page: Page, testId: string) =>
     return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
   });
 
+/**
+ * Presses Retry on an earlier call that is not saved. The server takes its words again from that click on, not
+ * before: the app tries again by itself too, and once that has saved them the button is gone.
+ */
+async function retrySaving(unsaved: Locator): Promise<void> {
+  await unsaved.evaluate((row) => {
+    const id = row.getAttribute('data-testid');
+    document.addEventListener('click', (e) => {
+      if ((e.target as Element).closest(`[data-testid="${id}"] button`)) Object.assign(window, { __saveDown: false });
+    }, { capture: true });
+  });
+  await unsaved.getByRole('button', { name: 'Retry' }).click({ timeout: 5_000 }); // refused if anything lies over it
+}
+
 /** Goes to a page of the app without a load, which would end the call. */
 const goTo = (page: Page, path: string) =>
   page.evaluate((to) => {
@@ -350,8 +364,7 @@ for (const [where, size] of [['desktop', { width: 1280, height: 800 }], ['phone'
       expect(await onTop(page, 'voice-earlier-unsaved')).toBe(true);
       expect(await onTop(page, 'voice-hang-up')).toBe(true);
       await page.getByTestId('voice-hang-up').click({ timeout: 5_000 });
-      await page.evaluate(() => Object.assign(window, { __saveDown: false }));
-      await unsaved.getByRole('button', { name: 'Retry' }).click({ timeout: 5_000 });
+      await retrySaving(unsaved);
       await expect(unsaved).toHaveCount(0);
     });
   });
@@ -390,8 +403,7 @@ test.describe('Get started, on another page than the call', () => {
     const unsaved = page.getByTestId('voice-earlier-unsaved');
     await expect(unsaved.getByRole('button', { name: 'Retry' })).toBeVisible({ timeout: 30_000 });
     await bothWays('voice-earlier-unsaved');
-    await page.evaluate(() => Object.assign(window, { __saveDown: false }));
-    await unsaved.getByRole('button', { name: 'Retry' }).click({ timeout: 5_000 });
+    await retrySaving(unsaved);
     await expect(unsaved).toHaveCount(0);
     await page.getByTestId('voice-return').click({ timeout: 5_000 });
     await expect(page).toHaveURL(/shop-chat-voice/);
