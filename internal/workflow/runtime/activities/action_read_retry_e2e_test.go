@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/reliantcloud"
 	"github.com/reliant-labs/reliant/internal/netguard"
+	"github.com/reliant-labs/reliant/internal/rundiagnostics"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 )
 
@@ -108,6 +109,8 @@ func TestActionNode_ReadThatFailedIsTriedOnceMore(t *testing.T) {
 	require.False(t, *store.steps[0].Success)
 	require.Contains(t, *store.steps[0].ErrorMessage, "integration read failed with HTTP 503; trying once more")
 	require.True(t, *store.steps[1].Success)
+	require.Empty(t, rundiagnostics.Failure([]*db.StepExecution{store.steps[1], store.steps[0]}),
+		"a run that fails later is not blamed on the read that recovered")
 	require.Empty(t, store.cards, "nothing in the chat would ever clear a retrying row")
 }
 
