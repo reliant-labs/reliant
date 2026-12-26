@@ -555,6 +555,17 @@ describe("MobileChatList: a group chat lives under its group", () => {
     expect(screen.getByText("Own chat")).toBeInTheDocument();
   });
 
+  it("offers New workspace only where the current project's chats are listed", () => {
+    routeSearch = { group: "g1" };
+    useGroupChatList.mockReturnValue(listOf([]));
+    const view = renderList();
+    expect(screen.getByRole("button", { name: "New workspace in reliant" })).toBeInTheDocument();
+    view.unmount();
+    seen.groups = [{ id: "g1", name: "Platform", memberIds: ["p2"] }];
+    renderList();
+    expect(screen.queryByRole("button", { name: /New workspace/ })).not.toBeInTheDocument();
+  });
+
   it("is not listed in one project's chats", () => {
     routeSearch = { projects: "p1" };
     renderList();
