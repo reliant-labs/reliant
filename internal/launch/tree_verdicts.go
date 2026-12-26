@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/validation"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 )
@@ -153,6 +154,9 @@ func analyzeRecorded(wf *reliantv1.Workflow, opts validation.ValidationOptions) 
 		}
 	}
 	v.result = analyzeTree(wf, &opts)
+	if opts.Authoring {
+		v2.AddStartFindings(wf, v.result)
+	}
 	return v
 }
 

@@ -191,6 +191,22 @@ func TestSaveWorkflow_CompleteWorkflowCannotBeMadeInvalid(t *testing.T) {
 	assert.True(t, errors.As(err, &notRunnable), "a draft looked up for running reports it is a draft, got %v", err)
 }
 
+// A definition that would fail every run at its start cannot be complete, and
+// can still be kept as a draft.
+func TestSaveWorkflow_WhatFailsEveryRunAtItsStart(t *testing.T) {
+	ctx, _, svc, projectID := saveTestSetup(t)
+	src := strings.Replace(validLifecycleWorkflow, "entry:", "description: \"{{ item.name }}\"\nentry:", 1)
+
+	complete := saveWorkflow(t, ctx, svc, projectID, src, reliantv1.WorkflowDraftStatus_WORKFLOW_DRAFT_STATUS_COMPLETE)
+	assert.False(t, complete.Success)
+	require.Len(t, complete.ValidationErrors, 1)
+	assert.Contains(t, complete.ValidationErrors[0].Message, "{{ item.name }} is evaluated when a run starts")
+
+	draft := saveWorkflow(t, ctx, svc, projectID, src, reliantv1.WorkflowDraftStatus_WORKFLOW_DRAFT_STATUS_DRAFT)
+	assert.True(t, draft.Success, draft.Message)
+	assert.False(t, draft.IsValid)
+}
+
 // Warnings never block, and are returned with a successful complete save.
 func TestSaveWorkflow_WarningsReturnedWithSuccessfulSave(t *testing.T) {
 	ctx, repo, svc, projectID := saveTestSetup(t)

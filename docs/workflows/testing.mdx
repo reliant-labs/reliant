@@ -20,6 +20,7 @@ Static validation checks for:
 - **Edge consistency**: Edge targets must be valid node IDs within the workflow
 - **Reserved names**: Input groups can't use reserved names like `default`
 - **CEL expression syntax**: Template expressions and conditions are checked for valid syntax
+- **The start of a run**: The templates a run resolves before its first node are resolved with the inputs' defaults. One that does not compile there is an error, because every run would fail; one that fails on a value (a required input nobody has given yet) is a warning
 
 ### Common Validation Errors
 

@@ -57,6 +57,15 @@ func TestAnalyzeAuthoredWorkflow_UnchangedWorkflowIsAnalysedOnce(t *testing.T) {
 	require.Equal(t, 1, *analyses)
 }
 
+// A listing says a workflow cannot start, as its save did.
+func TestAnalyzeAuthoredWorkflow_FindsWhatFailsARunAtItsStart(t *testing.T) {
+	const def = "name: root\ndescription: \"{{ item.name }}\"\nentry: [only]\nnodes:\n  - {id: only, type: run, command: echo ok}\n"
+	got, err := AnalyzeAuthoredWorkflow(context.Background(), uuid.NewString(), parseVerdictWorkflow(t, def), nil)
+	require.NoError(t, err)
+	require.Len(t, got.Errors(), 1)
+	require.Contains(t, got.Errors()[0].Error(), "root.description: {{ item.name }}")
+}
+
 // A ref that is edited, stops resolving, or resolves again is a new analysis.
 func TestAnalyzeAuthoredWorkflow_ChangedRefIsReanalysed(t *testing.T) {
 	analyses := countAnalyses(t)
