@@ -14,6 +14,7 @@ import { ContentBlockType, MessageRole, StreamingState } from "#gen/reliant/v1/c
 import type { ChatAction, ChatState, ReduceEnv } from "./chat-state.js";
 import type {
   ActiveThreadUpdate,
+  AgentMessagesDrainedUpdate,
   ChatUpdate,
   ErrorUpdate,
   InfoUpdate,
@@ -320,7 +321,9 @@ function applyUpdates(
 
   // A snapshot that would destroy already-loaded older pages is merged instead.
   const snapshotReplaces = isSnapshot && snapshotReplacesMessages(state.messages, messages);
-  let nextMessages = mergeMessages(state.messages, messages, isSnapshot);
+  // The queued rows this batch delivered: a member's pending send waits on these.
+  const drained = new Set(of<AgentMessagesDrainedUpdate>("agent_messages_drained").flatMap((u) => u.message_ids ?? []));
+  let nextMessages = mergeMessages(state.messages, messages, isSnapshot, drained);
 
   // Re-delivery is the steady state, not an anomaly: every gap-resync re-sends a
   // window of up to 200 messages. So it is counted and reported once per batch;
