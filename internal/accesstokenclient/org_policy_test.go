@@ -3,6 +3,7 @@ package accesstokenclient
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 )
 
@@ -68,6 +69,27 @@ func TestResolveOrgPolicy_UnsupportedOutageAndGarbage(t *testing.T) {
 		srv.Close()
 		if err == nil || errors.Is(err, ErrUnsupported) != tc.unsupported {
 			t.Errorf("%s: err = %v, want unsupported=%v", tc.name, err, tc.unsupported)
+		}
+	}
+}
+
+// The free trial's limit travels beside the document, and only when there is
+// one (protojson: an int32 is a number).
+func TestResolveOrgPolicy_DecodesTheTrialAICredit(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		body string
+		want *TrialAICredit
+	}{
+		"a trial org": {`{"policy":{},"trialAiCredit":{"includedModels":["claude-sonnet-5-5"],"maxParallelRequests":3}}`,
+			&TrialAICredit{IncludedModels: []string{"claude-sonnet-5-5"}, MaxParallelRequests: 3}},
+		"no field": {`{"policy":{}}`, nil},
+	} {
+		srv := fakeCP(t, func(string, map[string]any) (int, string) { return 200, tc.body })
+		got, err := New(Deps{BaseURL: srv.URL, Sign: sign}).ResolveOrgPolicy(context.Background(), "org-a")
+		srv.Close()
+		if err != nil || !reflect.DeepEqual(got.TrialAICredit, tc.want) {
+			t.Errorf("%s: trial = %+v, %v, want %+v", name, got.TrialAICredit, err, tc.want)
 		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/llm/drivererrors"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
 	"github.com/reliant-labs/reliant/internal/llm/models"
@@ -111,6 +112,9 @@ func (l *Launcher) ValidateSelectedModel(ctx context.Context, userID string, val
 	if resolved == nil {
 		if refusal := drivers.OrgPolicyRefusal(ctx, check.scope(userID), available, selector, false); refusal != nil {
 			return SelectedModel{}, selectionPolicyError(refusal)
+		}
+		if modelID, ok := drivers.TrialExcludedModel(available, selector); ok {
+			return SelectedModel{}, svcerr.WithReason(svcerr.FailedPrecondition(drivers.TrialExcludedMessage(modelID)), drivererrors.ReasonTrialModelNotIncluded)
 		}
 		if check.BoundProvider != "" && len(named) != 1 {
 			return SelectedModel{}, fmt.Errorf("the selected model is not available on %s, the provider this chat runs on; pick a model on another provider to switch the chat to it", check.BoundProvider)
