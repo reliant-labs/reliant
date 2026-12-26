@@ -115,4 +115,14 @@ message IntegrationsConfig {
     optional: true
     description: "Linear app webhook signing secret (unset: Linear events are not received)"
   }];
+
+  // The Brave Search API key the websearch tool searches with on the server
+  // roles. Unset, or when Brave fails, websearch scrapes DuckDuckGo, which
+  // needs no key and blocks most requests from a shared address.
+  string brave_search_api_key = 13 [(forge.v1.config) = {
+    env_var: "RELIANT_BRAVE_SEARCH_API_KEY"
+    sensitive: true
+    optional: true
+    description: "Brave Search API key for websearch (unset: websearch uses DuckDuckGo only)"
+  }];
 }

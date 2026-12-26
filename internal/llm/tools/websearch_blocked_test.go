@@ -71,7 +71,7 @@ func TestWebSearch_ProviderOutcomes(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			provider := &cannedSearch{status: tt.status, body: tt.body}
 			tool := &webSearchTool{client: &http.Client{Transport: provider}}
-			counter := observability.WebSearchRequestsTotal.WithLabelValues(webSearchProvider, tt.outcome)
+			counter := observability.WebSearchRequestsTotal.WithLabelValues(webSearchProviderDDG, tt.outcome)
 			before := testutil.ToFloat64(counter)
 
 			resp, err := tool.Execute(&rctx.ToolContext{Context: context.Background()}, WebSearchParams{Query: "golang testing"})
