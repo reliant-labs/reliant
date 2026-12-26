@@ -326,12 +326,14 @@ func TestShutdownForceExitsWhenGracefulShutdownDoesNotFinish(t *testing.T) {
 	canceled := make(chan struct{})
 	exited := make(chan int, 1)
 	ending, hang := make(chan struct{}), make(chan struct{})
+	endTimer, graceTimer := make(chan time.Time, 1), make(chan time.Time, 1)
 	defer close(hang)
 	var out lockedBuffer
 
 	go watchShutdownSignals(sigCh, &out, shutdownWatch{
 		cancel: func() { close(canceled) }, exit: func(code int) { exited <- code },
-		grace: 150 * time.Millisecond, endAfter: 50 * time.Millisecond,
+		grace: daemonShutdownGrace, endAfter: daemonEndCommandsAfter,
+		endTimer: endTimer, graceTimer: graceTimer,
 		endCommands: func() { close(ending); <-hang },
 		notEnded:    func() int { return 2 },
 	})
@@ -342,6 +344,10 @@ func TestShutdownForceExitsWhenGracefulShutdownDoesNotFinish(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the first signal must start a graceful shutdown")
 	}
+
+	endTimer <- time.Time{}
+	testkit.Receive(t, "ending the background commands", ending)
+	graceTimer <- time.Time{}
 
 	select {
 	case code := <-exited:
@@ -365,14 +371,16 @@ func TestShutdownForceExitsWhenTheCountAndTheDiskHang(t *testing.T) {
 	exited := make(chan int, 1)
 	hang := make(chan struct{})
 	defer close(hang)
+	graceTimer := make(chan time.Time, 1)
 	var out lockedBuffer
 
 	go watchShutdownSignals(sigCh, &out, shutdownWatch{
 		cancel: func() {}, exit: func(code int) { exited <- code },
-		grace: 10 * time.Millisecond, endAfter: time.Minute,
+		grace: daemonShutdownGrace, endTimer: make(chan time.Time), graceTimer: graceTimer,
 		notEnded: func() int { <-hang; return 0 }, clearRecord: func() { <-hang },
 	})
 	sigCh <- syscall.SIGTERM
+	graceTimer <- time.Time{}
 	select {
 	case code := <-exited:
 		require.Equal(t, 0, code)
@@ -405,13 +413,16 @@ func TestShutdownForceExitClearsItsOwnRecord(t *testing.T) {
 
 			sigCh := make(chan os.Signal, 2)
 			recordAtExit := make(chan error, 1)
+			graceTimer := make(chan time.Time, 1)
 			var out lockedBuffer
 			go watchShutdownSignals(sigCh, &out, shutdownWatch{
-				cancel: func() {}, grace: 10 * time.Millisecond, endAfter: time.Minute,
+				cancel: func() {}, grace: daemonShutdownGrace,
+				endTimer: make(chan time.Time), graceTimer: graceTimer,
 				notEnded: func() int { return 0 }, clearRecord: func() { clearOwnRecord(dir) },
 				exit: func(int) { _, err := daemonstate.Read(dir); recordAtExit <- err },
 			})
 			sigCh <- syscall.SIGTERM
+			graceTimer <- time.Time{}
 			require.ErrorIs(t, testkit.Receive(t, "the exit", recordAtExit), tc.want)
 		})
 	}

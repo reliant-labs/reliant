@@ -911,6 +911,8 @@ type shutdownWatch struct {
 	cancel context.CancelFunc // starts the graceful shutdown
 	exit   func(int)
 	grace  time.Duration
+	// Optional timer channels let tests control deadline delivery.
+	endTimer, graceTimer <-chan time.Time
 	// endCommands ends the background commands, endAfter into a shutdown;
 	// notEnded is how many are left.
 	endAfter    time.Duration
@@ -990,7 +992,13 @@ func watchShutdownSignals(sigCh <-chan os.Signal, w io.Writer, s shutdownWatch) 
 	fmt.Fprintln(w, "\nShutting down — press Ctrl+C again to force-exit")
 	s.cancel()
 
-	endCommands, graceOver := time.After(s.endAfter), time.After(s.grace)
+	endCommands, graceOver := s.endTimer, s.graceTimer
+	if endCommands == nil {
+		endCommands = time.After(s.endAfter)
+	}
+	if graceOver == nil {
+		graceOver = time.After(s.grace)
+	}
 	for {
 		select {
 		case <-sigCh:
