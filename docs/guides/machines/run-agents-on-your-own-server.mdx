@@ -111,7 +111,7 @@ A home server, a cloud VM or a Raspberry Pi can be a self-hosted machine for AI 
   </Step>
 
   <Step title="Stop or remove the machine">
-    Stop the service, not the daemon: systemd would start a daemon you stopped by hand again.
+    Stop the service, not only the daemon: a daemon you stop by hand stays stopped only until the service or the machine starts again.
 
     ```bash terminal
     systemctl --user disable --now reliant-daemon

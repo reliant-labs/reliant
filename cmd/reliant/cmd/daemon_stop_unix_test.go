@@ -8,6 +8,7 @@ import (
 	"context"
 	"os"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
+	"github.com/reliant-labs/reliant/internal/toolexec/daemonstate"
 )
 
 // handingOver is an owner whose commands an update is taking along until
@@ -63,4 +65,26 @@ func TestAStopEndsNoCommandAnUpdateIsTakingAlong(t *testing.T) {
 	testkit.Receive(t, "the end of the commands", ended)
 	require.Equal(t, "killed", process.StatusSafe())
 	require.Zero(t, m.NotEnded())
+}
+
+// A daemon that waits to be signed in is told to stop: it ends with 0, as any
+// other that was asked to, or a service with Restart=on-failure starts it again.
+func TestADaemonStoppedWhileItWaitsForSignInExitsZero(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	dataDir := t.TempDir()
+	run := daemonStartCommand(ctx, t, dataDir)
+	var out lockedBuffer
+	run.Stdout, run.Stderr = &out, &out
+	require.NoError(t, run.Start())
+	ended := make(chan struct{})
+	go func() { _ = run.Wait(); close(ended) }()
+
+	testkit.Eventually(t, "the daemon waits to be signed in", func() bool {
+		state, err := daemonstate.Read(dataDir)
+		return err == nil && state.Stream == daemonstate.StreamAwaitingCredentials
+	})
+	require.NoError(t, run.Process.Signal(syscall.SIGTERM))
+	<-ended
+	require.Equal(t, 0, run.ProcessState.ExitCode(), "output:\n%s", out.String())
 }

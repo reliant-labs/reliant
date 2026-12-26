@@ -8,11 +8,9 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"syscall"
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonstate"
@@ -43,28 +41,6 @@ func TestADaemonThatFailsByItselfExitsNonZero(t *testing.T) {
 		require.Equal(t, 1, code, "output:\n%s", out)
 		require.Contains(t, out, "tools-daemon exited with error")
 	})
-}
-
-// A daemon that waits to be signed in is told to stop: it ends with 0, as any
-// other that was asked to, or a service with Restart=on-failure starts it again.
-func TestADaemonStoppedWhileItWaitsForSignInExitsZero(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	dataDir := t.TempDir()
-	run := daemonStartCommand(ctx, t, dataDir)
-	var out lockedBuffer
-	run.Stdout, run.Stderr = &out, &out
-	require.NoError(t, run.Start())
-	ended := make(chan struct{})
-	go func() { _ = run.Wait(); close(ended) }()
-
-	testkit.Eventually(t, "the daemon waits to be signed in", func() bool {
-		state, err := daemonstate.Read(dataDir)
-		return err == nil && state.Stream == daemonstate.StreamAwaitingCredentials
-	})
-	require.NoError(t, run.Process.Signal(syscall.SIGTERM))
-	<-ended
-	require.Equal(t, 0, run.ProcessState.ExitCode(), "output:\n%s", out.String())
 }
 
 // daemonStartCommand is `reliant daemon start` on dataDir in a process of its
