@@ -38,6 +38,7 @@
  * this line keeps only the way out.
  */
 
+import { trialErrorSentence } from "@/components/SandboxTrial/trialCopy";
 import type { ReactNode } from "react";
 import { DaemonStatus, type DaemonInfo } from "@/gen/reliant/v1/daemon_registry_pb";
 import { useDaemonList, useResumeDaemon } from "@/hooks/useOnboardingQueries";
@@ -245,6 +246,12 @@ function FailedMachineLine({
         onRetry={resume.isPending ? undefined : () => resume.mutate(daemon.daemonId)}
         className={inSheet ? undefined : "rounded-md border border-border/60"}
       />
+      {/* A trial's refused wake is a fact about the trial, not the machine. */}
+      {trialErrorSentence(resume.error) && (
+        <p role="alert" className="px-1 pt-1 text-xs text-destructive-ink">
+          {trialErrorSentence(resume.error)}
+        </p>
+      )}
       {continueWithoutMachine && (
         <div className={inSheet ? "pt-1" : "px-1 pt-1 pb-1.5"}>{continueWithoutMachine}</div>
       )}
