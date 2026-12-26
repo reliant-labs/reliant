@@ -262,7 +262,7 @@ func TestProbe_ACommandWaitsForOneOnly(t *testing.T) {
 func TestProbe_KillsAHelperThatNeverEnds(t *testing.T) {
 	requireSandbox(t)
 	hangs := filepath.Join(t.TempDir(), "hangs")
-	require.NoError(t, os.WriteFile(hangs, []byte("#!/bin/sh\nexec sleep 600\n"), 0o755))
+	require.NoError(t, os.WriteFile(hangs, []byte("#!/bin/sh\nexec sleep 300\n"), 0o755))
 	withProbe(t, time.Minute, 300*time.Millisecond, runHelperProbe)
 	require.ErrorIs(t, Available(hangs), errProbeUnfinished)
 	probeMu.Lock()
