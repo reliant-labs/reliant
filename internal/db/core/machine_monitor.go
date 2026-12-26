@@ -17,6 +17,38 @@ type MachineSample struct {
 	// The fullest volume, and what it holds.
 	DiskTotalBytes, DiskFreeBytes *int64
 	DiskVolume                    string
+	// Writers is what wrote most to the disks; empty unless work waited for
+	// them.
+	Writers []DiskWriter
+}
+
+// DiskWriterKind is what kind of thing wrote to a machine's disks.
+type DiskWriterKind string
+
+const (
+	DiskWriterService   DiskWriterKind = "service"
+	DiskWriterContainer DiskWriterKind = "container"
+	DiskWriterChat      DiskWriterKind = "chat"
+	DiskWriterReliant   DiskWriterKind = "reliant"
+)
+
+// DiskWriter is one thing that wrote to a machine's disks
+// (machine_samples.writers holds them as JSON).
+type DiskWriter struct {
+	Kind DiskWriterKind `json:"kind"`
+	// Name is the service or container; ChatID the chat whose commands wrote.
+	Name   string `json:"name,omitempty"`
+	ChatID string `json:"chat_id,omitempty"`
+	Bytes  int64  `json:"bytes"`
+	// ChatTitle is read only, by MachineWriters.
+	ChatTitle string `json:"-"`
+}
+
+// WriterWindow is a stretch of a machine's history to add writers up over.
+type WriterWindow struct {
+	ID   string    `json:"id"`
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
 }
 
 // MachineAlertKind is what is wrong with a machine (machine_alerts.kind).

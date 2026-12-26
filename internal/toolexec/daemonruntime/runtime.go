@@ -209,6 +209,10 @@ type daemonClient struct {
 	// (DaemonHeartbeat.drives). Nil on a managed machine, whose disks are not
 	// drives; nil-safe.
 	drives *machinehealth.Drives
+	// writers measures what writes to the disks, once a minute
+	// (DaemonHeartbeat.disk_writers). Nil on a managed machine, which has
+	// nothing but the daemon on it; nil-safe.
+	writers *machinehealth.Writers
 	// forkHeal carries out the watchdog's self-heal: it stops the largest
 	// background command after five minutes degraded, and a managed daemon
 	// exits if that did not help (fork_heal.go).
@@ -574,6 +578,7 @@ func Start(ctx context.Context, opts StartOptions) error {
 	// under pressure.
 	go client.diskWatcher.Run(ctx)
 	go client.drives.Run(ctx)
+	go client.writers.Run(ctx)
 	// A person's daemon whose owner opted in installs new releases itself,
 	// without interrupting anything (upgrade_self.go).
 	client.startSelfUpdate(ctx)
@@ -997,6 +1002,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	}
 	if !host.Managed() {
 		client.drives = machinehealth.NewDrives("/sys", "/var/lib")
+		client.writers = newWriters(limiter.CommandsCgroup())
 	}
 	client.stallHealth = make(chan struct{}, 1)
 	client.stallWatch = stallwatch.New(stallwatch.Config{
@@ -2325,6 +2331,7 @@ func (d *daemonClient) runHeartbeats(ctx context.Context, s *gatewaySession, liv
 		// its cgroup's pressure (each nil where the platform has no reader).
 		hb.MachineStats, hb.ProcessStats, hb.CgroupStats = d.resources.Read()
 		hb.Drives = d.drives.Report()
+		hb.DiskWriters = d.writers.Report()
 		if err := s.send(&reliantv1.DaemonMessage{
 			Message: &reliantv1.DaemonMessage_Heartbeat{Heartbeat: hb},
 		}); err != nil {

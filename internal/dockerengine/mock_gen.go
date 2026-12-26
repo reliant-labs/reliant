@@ -15,7 +15,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=fd7a3918068e4385f151bafdf568fb612668adfe685184230df45ec9fb6f9e83
+// forge:hash=d04149b164df06c951a6dcbd44505313e982748167b7f0700782d9cf392a28be
 
 // MockService is a test mock for the Service interface.
 //
@@ -28,6 +28,7 @@ type MockService struct {
 	contractkit.Recorder
 	DiskUsageFunc       func(context.Context) (Usage, error)
 	PruneBuildCacheFunc func(context.Context, time.Duration) (uint64, error)
+	ContainerNamesFunc  func(context.Context) (map[string]string, error)
 }
 
 // DiskUsage records the call and delegates to DiskUsageFunc when set.
@@ -46,6 +47,15 @@ func (m *MockService) PruneBuildCache(ctx context.Context, olderThan time.Durati
 		return m.PruneBuildCacheFunc(ctx, olderThan)
 	}
 	return 0, contractkit.MockNotSet("MockService", "PruneBuildCache")
+}
+
+// ContainerNames records the call and delegates to ContainerNamesFunc when set.
+func (m *MockService) ContainerNames(ctx context.Context) (map[string]string, error) {
+	m.Recorder.Record("ContainerNames", ctx)
+	if m.ContainerNamesFunc != nil {
+		return m.ContainerNamesFunc(ctx)
+	}
+	return nil, contractkit.MockNotSet("MockService", "ContainerNames")
 }
 
 // MockServiceDiskUsageCall is one recorded call of MockService.DiskUsage, one
@@ -81,6 +91,24 @@ func (m *MockService) PruneBuildCacheCalls() []MockServicePruneBuildCacheCall {
 		var r MockServicePruneBuildCacheCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.OlderThan, _ = c.Args[1].(time.Duration)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceContainerNamesCall is one recorded call of MockService.ContainerNames, one
+// field per parameter.
+type MockServiceContainerNamesCall struct {
+	Ctx context.Context
+}
+
+// ContainerNamesCalls returns every recorded ContainerNames call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ContainerNames").
+func (m *MockService) ContainerNamesCalls() []MockServiceContainerNamesCall {
+	var out []MockServiceContainerNamesCall
+	for _, c := range m.Recorder.Calls("ContainerNames") {
+		var r MockServiceContainerNamesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
 		out = append(out, r)
 	}
 	return out
