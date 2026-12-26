@@ -28,8 +28,8 @@ service NotificationService {
   }
 
   // UpdateNotificationSettings stores the caller's settings for one channel, all
-  // of them. Turning a channel on looks the caller up in the connection, and is
-  // FAILED_PRECONDITION when it cannot reach them, the problem its reason
+  // of them. Turning a channel on looks the caller up in the connection, or for
+  // their devices, and is FAILED_PRECONDITION when it cannot reach them, the problem its reason
   // (not_connected, needs_reconnect, no_address, not_allowed). Turning one off
   // always works. What was open before a channel was turned on is not sent.
   //
@@ -58,6 +58,9 @@ enum NotificationChannel {
   NOTIFICATION_CHANNEL_UNSPECIFIED = 0;
   // A direct message from the Reliant bot in Slack.
   NOTIFICATION_CHANNEL_SLACK = 1;
+  // A push notification to every device the person registered (PushService). A
+  // server with no push key does not have this channel.
+  NOTIFICATION_CHANNEL_PUSH = 2;
 }
 
 // NotificationDelivery is when a group of Inbox items is sent.
@@ -94,8 +97,8 @@ message NotificationSettings {
     not_in: [0]
   }];
   bool enabled = 2;
-  // The saved connection to send with, for a channel that needs one. Required to
-  // turn it on.
+  // The saved connection to send with, for a channel that needs one (Slack).
+  // Required to turn it on.
   string connection_id = 3 [(buf.validate.field).string.max_len = 128];
 
   // An agent is stopped until the person acts.
@@ -140,7 +143,7 @@ message NotificationSettings {
     lte: 1439
   }];
   // Names the chat in messages. Off by default: a title can hold the start of
-  // the person's own first message.
+  // the person's own first message. A push notification never names one.
   bool include_chat_titles = 14;
 }
 

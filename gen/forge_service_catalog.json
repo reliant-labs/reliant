@@ -55923,7 +55923,7 @@
               "Declared": true,
               "None": "the caller's own notification settings; they change nothing others can see"
             },
-            "Description": "UpdateNotificationSettings stores the caller's settings for one channel, all\nof them. Turning a channel on looks the caller up in the connection, and is\nFAILED_PRECONDITION when it cannot reach them, the problem its reason\n(not_connected, needs_reconnect, no_address, not_allowed). Turning one off\nalways works. What was open before a channel was turned on is not sent."
+            "Description": "UpdateNotificationSettings stores the caller's settings for one channel, all\nof them. Turning a channel on looks the caller up in the connection, or for\ntheir devices, and is FAILED_PRECONDITION when it cannot reach them, the problem its reason\n(not_connected, needs_reconnect, no_address, not_allowed). Turning one off\nalways works. What was open before a channel was turned on is not sent."
           },
           {
             "Name": "SendTestNotification",
@@ -56220,7 +56220,8 @@
         "Enums": {
           "reliant.v1.NotificationChannel": [
             "NOTIFICATION_CHANNEL_UNSPECIFIED",
-            "NOTIFICATION_CHANNEL_SLACK"
+            "NOTIFICATION_CHANNEL_SLACK",
+            "NOTIFICATION_CHANNEL_PUSH"
           ],
           "reliant.v1.NotificationDelivery": [
             "NOTIFICATION_DELIVERY_UNSPECIFIED",
@@ -56248,7 +56249,8 @@
         "EnumNumbers": {
           "reliant.v1.NotificationChannel": [
             0,
-            1
+            1,
+            2
           ],
           "reliant.v1.NotificationDelivery": [
             0,
@@ -103209,6 +103211,19 @@
     },
     {
       "consumer": "Notification",
+      "field": "Push",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/notification.Push",
+      "methods": [],
+      "candidates": [
+        "NotifyPushchannel"
+      ],
+      "providers": [
+        "NotifyPushchannel"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Notification",
       "field": "Settings",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/notification.Settings",
       "methods": [],
@@ -103241,6 +103256,19 @@
       ],
       "providers": [
         "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Notifications",
+      "field": "Push",
+      "interface": "github.com/reliant-labs/reliant/internal/notify/pushchannel.Service",
+      "methods": [],
+      "candidates": [
+        "NotifyPushchannel"
+      ],
+      "providers": [
+        "NotifyPushchannel"
       ],
       "resolution": "composition_expression"
     },
@@ -104479,6 +104507,17 @@
       ],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "Push",
+      "field": "Settings",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/push.Settings",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "Question",
