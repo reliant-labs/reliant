@@ -134,6 +134,73 @@ func TestReviewQueue(t *testing.T) {
 	})
 }
 
+// Someone who takes over a teammate's item, newer than any in their own queue,
+// has one more to review and nothing that arrived.
+func TestReviewQueue_TakingOneOverIsNoArrival(t *testing.T) {
+	overStores(t, func(t *testing.T, st Store) {
+		now := t0
+		at := func(minutes int) time.Time { return t0.Add(time.Duration(minutes) * time.Minute) }
+		svc := New(Deps{
+			Store: st, Gate: allowGate(orgA), Members: &orgPeople{live: []string{alice.UserID, bob.UserID}},
+			Clock: &MockClock{NowFunc: func() time.Time { return now }},
+		})
+		queue := func(a Actor) ReviewQueue {
+			t.Helper()
+			q, err := svc.GetReviewQueue(ctx(), a, false)
+			require.NoError(t, err)
+			return q
+		}
+		inReview := func(minute int, reviewer Actor) Item {
+			t.Helper()
+			now = at(minute)
+			in := emailInput("mail")
+			in.Status, in.ReviewerUserID = ItemReview, &reviewer.UserID
+			return mustCreate(t, svc, alice, in)
+		}
+		update := func(minute int, by Actor, it Item, in UpdateItemInput) Item {
+			t.Helper()
+			now = at(minute)
+			in.ID, in.ExpectedRevision = it.ID, it.Revision
+			out, err := svc.UpdateItem(ctx(), by, in)
+			require.NoError(t, err)
+			return out
+		}
+		give := func(minute int, by Actor, it Item, to Actor) Item {
+			t.Helper()
+			return update(minute, by, it, UpdateItemInput{ReviewerUserID: &to.UserID})
+		}
+
+		// With nothing that ever arrived, the first takeover names the
+		// queue, and a second one leaves it.
+		first, second := inReview(1, alice), inReview(2, alice)
+		first = give(3, bob, first, bob)
+		assert.Equal(t, ReviewQueue{Count: 1, Newest: at(3)}, queue(bob))
+		give(4, bob, second, bob)
+		assert.Equal(t, ReviewQueue{Count: 2, Newest: at(3)}, queue(bob))
+
+		inReview(5, bob)
+		assert.Equal(t, ReviewQueue{Count: 3, Newest: at(5)}, queue(bob))
+
+		// Taken, edited and settled, a newer item moves nothing.
+		newer := inReview(6, alice)
+		newer = give(7, bob, newer, bob)
+		assert.Equal(t, ReviewQueue{Count: 4, Newest: at(5)}, queue(bob))
+		newer = update(8, bob, newer, UpdateItemInput{BodyMD: ptr("Hello again")})
+		assert.Equal(t, ReviewQueue{Count: 4, Newest: at(5)}, queue(bob))
+		update(9, bob, newer, UpdateItemInput{Status: ptr(ItemApproved)})
+		assert.Equal(t, ReviewQueue{Count: 3, Newest: at(5)}, queue(bob))
+
+		// Given to him by someone else, one he took before does arrive, and
+		// taking it back later leaves that arrival.
+		first = give(10, bob, first, alice)
+		first = give(11, alice, first, bob)
+		assert.Equal(t, ReviewQueue{Count: 3, Newest: at(11)}, queue(bob))
+		first = give(12, bob, first, alice)
+		give(13, bob, first, bob)
+		assert.Equal(t, ReviewQueue{Count: 3, Newest: at(11)}, queue(bob))
+	})
+}
+
 // For an administrator the Inbox counts what the nav and the review page's
 // default list hold.
 func TestReviewQueueMatchesAttention(t *testing.T) {

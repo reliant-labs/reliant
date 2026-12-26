@@ -16,14 +16,20 @@ import (
 type ReviewQueue struct {
 	Count int
 	// Newest is when the newest arrival came (gtm_review_arrivals), one
-	// already dealt with included: it moves only when something arrives.
+	// already dealt with included: it moves only when something arrives. For
+	// someone to whom nothing ever did, it is their first takeover.
 	Newest time.Time
+	// taken is when they first took an item over themselves.
+	taken time.Time
 }
 
 func (q ReviewQueue) add(o ReviewQueue) ReviewQueue {
 	q.Count += o.Count
 	if o.Newest.After(q.Newest) {
 		q.Newest = o.Newest
+	}
+	if q.taken.IsZero() || (!o.taken.IsZero() && o.taken.Before(q.taken)) {
+		q.taken = o.taken
 	}
 	return q
 }
@@ -63,6 +69,10 @@ func (s *service) GetReviewQueue(ctx context.Context, actor Actor, unowned bool)
 		}
 		out = out.add(q)
 	}
+	if out.Newest.IsZero() {
+		out.Newest = out.taken
+	}
+	out.taken = time.Time{}
 	return out, nil
 }
 
@@ -86,10 +96,10 @@ func (s *service) inDoubtSince(row *store.GtmItem) time.Time {
 // requeue records, in the transaction of a write that turns was (nil for a
 // new item) into row, whose queue row leaves and enters, and tells them once
 // it commits. actor is who writes ("" for nobody in particular): an item a
-// person takes over themselves is no arrival, and counts from its creation.
+// person takes over themselves is no arrival.
 func (s *service) requeue(ctx context.Context, actor string, was, row *store.GtmItem) error {
 	after := deref(row.ReviewerUserID)
-	since, waits := s.waitsSince(row)
+	_, waits := s.waitsSince(row)
 	before, waited := after, false
 	if was != nil {
 		var wasSince time.Time
@@ -106,10 +116,11 @@ func (s *service) requeue(ctx context.Context, actor string, was, row *store.Gtm
 		return nil
 	}
 	if waits {
-		if !waited || after != actor {
-			since = s.now()
+		record := s.store.RecordArrival
+		if waited && after == actor {
+			record = s.store.RecordTakeover
 		}
-		if err := s.store.RecordArrival(ctx, row.OrgID, row.ID, after, since); err != nil {
+		if err := record(ctx, row.OrgID, row.ID, after, s.now()); err != nil {
 			return err
 		}
 	}

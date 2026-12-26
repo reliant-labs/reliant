@@ -72,3 +72,13 @@ func TestShellCredentialsBindingTypoIsReported(t *testing.T) {
 		t.Fatalf("credentials: none is valid: %+v", errs)
 	}
 }
+
+func TestShellNetworkBindingTypoIsReported(t *testing.T) {
+	for value, want := range map[string]int{"off": 1, "none": 0, "{{ inputs.net }}": 0} {
+		wf := workflowWithToolBindings(t, map[string]map[string]any{"shell": {"network": value}})
+		errs := credentialFindings(StaticAnalysisWithOptions(wf, &ValidationOptions{Authoring: true}).Errors())
+		if len(errs) != want {
+			t.Errorf("%q: %+v", value, errs)
+		}
+	}
+}
