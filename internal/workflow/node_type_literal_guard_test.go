@@ -121,7 +121,7 @@ func TestNoRawNodeTypeLiteralsInProductionFiles(t *testing.T) {
 		"runtime/activities/handlers/cleanup.go": {
 			"approval": {},
 		},
-		"runtime/activities/handlers/call_llm.go": {
+		"runtime/activities/handlers/call_llm_request.go": {
 			"workflow": {},
 		},
 		// CEL context key for workflow metadata, not a node type.
