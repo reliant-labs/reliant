@@ -6,7 +6,7 @@ import (
 
 func TestNewStreamingHub_UnknownDriver(t *testing.T) {
 	t.Parallel()
-	_, err := NewStreamingHub(StreamingConfig{Driver: "redis"})
+	_, err := NewStreamingHub(t.Context(), StreamingConfig{Driver: "redis"})
 	if err == nil {
 		t.Fatal("expected error for unknown driver")
 	}

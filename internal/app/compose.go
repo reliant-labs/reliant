@@ -524,6 +524,7 @@ func (g *Graph) newTemporalClient() (*TemporalClient, error) {
 
 func (g *Graph) newStreamingHub() (*StreamingHub, error) {
 	return NewStreamingHub(StreamingHubDeps{
+		Ctx:    g.Ctx,
 		NATS:   g.NATSConn(),
 		Server: g.ServerProcessConfig.GetNats(),
 		Driver: g.ServerProcessConfig.GetStreamingDriver(),
