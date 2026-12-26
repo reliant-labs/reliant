@@ -559,6 +559,52 @@ describe("A flag's page", () => {
     expect(screen.getByLabelText("Values, comma separated")).toHaveValue("enterprise");
   });
 
+  const setPercentage = async (value: string) => {
+    const input = screen.getByTestId("who-percent");
+    await userEvent.clear(input);
+    await userEvent.type(input, value);
+  };
+
+  it("asks before a new rollout at 100% where approval is required", async () => {
+    const service = detail(flag(), { RollOutChange: () => ({ change: flag({ mode: "CHANGE_MODE_ROLLOUT", rolloutVariant: "on", percentBp: 10000, revision: "8" }) }) });
+    await userEvent.click(await screen.findByRole("radio", { name: "Percentage" }));
+    await setPercentage("100");
+    await userEvent.click(screen.getByRole("button", { name: "Turn on for 100%" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Turn on for 100% in prod?");
+    expect(dialog).toHaveTextContent("100% of users in prod get new-checkout.");
+    // It is already a percentage: there is no other one to offer.
+    expect(within(dialog).queryByRole("button", { name: "Start with a percentage" })).not.toBeInTheDocument();
+    expect(service.of("RollOutChange")).toHaveLength(0);
+    await userEvent.click(within(dialog).getByTestId("turn-on-confirm"));
+    await waitFor(() => expect(service.of("RollOutChange")).toHaveLength(1));
+    expect(service.of("RollOutChange")[0]!.body).toEqual({ changeId: "chg-1", expectedRevision: "7", variant: "on", percentBp: 10000 });
+  });
+
+  it("asks before a ramp to 100%, naming the audience that limits it", async () => {
+    const service = detail(rollout(), { RampChange: () => ({ change: rollout() }) });
+    await screen.findByTestId("who-percent");
+    await setPercentage("100");
+    await userEvent.click(screen.getByRole("button", { name: "Change to 100%" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Change to 100% in prod?");
+    expect(dialog).toHaveTextContent("100% of the users in prod who can be included (where plan is one of pro) get new-checkout.");
+    expect(dialog).not.toHaveTextContent(/everyone/i);
+    expect(service.of("RampChange")).toHaveLength(0);
+    await userEvent.click(within(dialog).getByTestId("turn-on-confirm"));
+    await waitFor(() => expect(service.of("RampChange")).toHaveLength(1));
+    expect(service.of("RampChange")[0]!.body).toEqual({ changeId: "chg-1", expectedRevision: "7", percentBp: 10000 });
+  });
+
+  it("ramps below 100% with one click", async () => {
+    const service = detail(rollout(), { RampChange: () => ({ change: rollout() }) });
+    await screen.findByTestId("who-percent");
+    await setPercentage("50");
+    await userEvent.click(screen.getByRole("button", { name: "Change to 50%" }));
+    await waitFor(() => expect(service.of("RampChange")).toHaveLength(1));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   // B5.
   it("ends a rollout after a confirm, naming the revision, and reads Off afterwards", async () => {
     const service = detail(rollout(), { EndChangeRun: () => ({ change: flag({ mode: "CHANGE_MODE_PREVIEW", revision: "8" }) }) });
