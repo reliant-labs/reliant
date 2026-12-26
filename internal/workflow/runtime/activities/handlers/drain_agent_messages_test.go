@@ -891,6 +891,45 @@ func TestDrainAgentMessages_AMembersMessageKeepsItsAuthor(t *testing.T) {
 	assert.Nil(t, msgs[0].SentAt, "the envelope")
 }
 
+// The owner's checked send keeps its mark through the mailbox, so skip_all
+// covers what a message queued into a running thread asks for; one queued
+// with the owner's name alone (an older API server's, for a machine too) or
+// with none does not, and ends the owner's turn (store.OwnerPromptedLast).
+func TestDrainAgentMessages_KeepsWhetherTheOwnerWasChecked(t *testing.T) {
+	t.Parallel()
+
+	h := NewIdempotencyTestHelper(t)
+	defer h.Cleanup()
+	ctx := context.Background()
+	userID, projectID, chatID := uuid.New().String(), uuid.New().String(), uuid.New().String()
+	h.CreateTestProject(ctx, projectID, userID)
+	h.CreateTestChat(ctx, chatID, projectID, userID)
+	name, verified := "Alex", true
+	for _, tc := range []struct {
+		body     string
+		name     *string
+		verified *bool
+		want     bool
+	}{
+		{"the owner's", &name, &verified, true},
+		{"a machine's", nil, nil, false},
+		{"the owner's again", &name, &verified, true},
+		{"an older server's", &name, nil, false},
+	} {
+		require.NoError(t, store.EnqueueAgentMessage(ctx, h.Repo().ORM(), &db.AgentMessage{
+			ID: uuid.New().String(), ChatID: chatID, FromThreadID: chatID, ToThreadID: chatID,
+			Kind: core.AgentMessageKindHumanMessage, Status: core.AgentMessageStatusQueued,
+			Body: tc.body, CreatedAt: time.Now().UTC(), AuthorName: tc.name, OwnerVerified: tc.verified,
+		}))
+		var output DrainAgentMessagesOutput
+		require.NoError(t, h.ExecuteActivity(newDrainTestActivity(h).Execute, DrainAgentMessagesInput{ChatID: chatID, Thread: chatID}, &output))
+		require.Equal(t, 1, output.Count)
+		last, err := store.OwnerPromptedLast(ctx, h.Repo().ORM(), chatID)
+		require.NoError(t, err)
+		require.Equal(t, tc.want, last, tc.body)
+	}
+}
+
 // A message another run sent (send_to_run) to a running thread queues as that
 // run's and drains attributed to it: the owner's repro was pr-fix's hand-off
 // ("[pr-fix] Your PR … is stuck") stored with no sender and shown as the

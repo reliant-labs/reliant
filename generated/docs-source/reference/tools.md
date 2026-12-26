@@ -834,7 +834,7 @@ _Tools for searching code, finding files, and fetching external content._
 | [`project_analyzer`](#project_analyzer) | analysis, readonly, coding:plan | Analyzes project structure, detects languages, build systems, and test frameworks |
 | [`shell`](#shell) | execution, shell, search, coding:default, coding:core | Execute shell commands for building, testing, and system operations in a stateless shell. |
 | [`sourcegraph`](#sourcegraph) | analysis, readonly, coding:plan | Search code across public repositories using Sourcegraph's GraphQL API. |
-| [`websearch`](#websearch) | web, readonly, coding:plan, coding:default | Search the web using DuckDuckGo's HTML search. |
+| [`websearch`](#websearch) | web, readonly, coding:plan, coding:default | Search the web. |
 
 ### code_context
 
@@ -1089,7 +1089,7 @@ TIPS:
 
 **Tags:** `web`, `readonly`, `coding:plan`, `coding:default`
 
-Search the web using DuckDuckGo's HTML search.
+Search the web.
 
 WHEN TO USE THIS TOOL:
 - Finding current information not available in the assistant's training data
@@ -1109,9 +1109,9 @@ QUERY GUIDELINES:
 - Use minus (-) to exclude terms: python tutorial -django
 - Quotes work for simple exact phrases: "react hooks" tutorial
 
-IMPORTANT - UNSUPPORTED QUERY SYNTAX:
-DuckDuckGo's HTML search does NOT support these features (they will return zero results):
-- Boolean operators: OR, AND (e.g. "PUT" OR "POST" will FAIL)
+IMPORTANT - UNRELIABLE QUERY SYNTAX:
+Which search provider answers can vary, and these features may return zero results:
+- Boolean operators: OR, AND (e.g. "PUT" OR "POST")
 - Complex quoted phrase combinations (multiple quoted phrases with operators)
 - site: operator is unreliable and often returns no results
 - filetype: operator is unreliable
@@ -1123,10 +1123,10 @@ EXAMPLES OF GOOD QUERIES:
 - "Customer.io transactional API" - Product + feature
 - "react hooks tutorial 2024" - Topic + timeframe
 
-EXAMPLES OF BAD QUERIES (will return 0 results):
-- "PUT" OR "POST" OR "PATCH" email content - Boolean operators don't work
+EXAMPLES OF BAD QUERIES (may return 0 results):
+- "PUT" OR "POST" OR "PATCH" email content - Boolean operators are unreliable
 - site:customer.io/docs/api specific-page - site: is unreliable
-- "exact phrase 1" OR "exact phrase 2" - Complex boolean combos fail
+- "exact phrase 1" OR "exact phrase 2" - Complex boolean combos are unreliable
 
 RESEARCH STRATEGY:
 - Start with broad queries, then narrow based on results
@@ -1144,7 +1144,7 @@ Returns a list of search results with:
 LIMITATIONS:
 - Maximum of 20 results per query
 - May have rate limits if used excessively
-- DuckDuckGo HTML search has limited query syntax (see above)
+- Query syntax is limited (see above)
 - Results may be less comprehensive than Google for niche technical queries
 
 TIPS:
@@ -1274,7 +1274,7 @@ create_workflow or list_workflows.
 
 **Tags:** `workflow`
 
-Permanently delete a declared workflow trigger activation (delete_trigger): its schedule stops and the activation and its configuration history are removed, the same as `reliant trigger delete`. Accepts only trigger_id, from list_triggers; never guess IDs. Deleting cannot be undone, so it always needs the owner's approval card in an interactive chat, whatever their automation-approvals setting, and is refused in an unattended run. To stop an activation without losing it, use pause_trigger.
+Permanently delete a declared workflow trigger activation (delete_trigger): its schedule stops and the activation and its configuration history are removed, the same as `reliant trigger delete`. Accepts only trigger_id, from list_triggers; never guess IDs. Deleting cannot be undone, so it needs the owner's approval card in an interactive chat, unless their automation-approvals setting is skip all, and is refused in an unattended run. To stop an activation without losing it, use pause_trigger.
 
 ---
 
@@ -4339,10 +4339,10 @@ Once the user approves its card, a launch, ramp up or roll-out runs. In a protec
 
 Start, stop, resize or label one of the user's own machines (from list_machines), exactly as Settings -> Machines does.
 
-- start: wake a suspended machine. Compute is billed while it runs, so an interactive call raises an approval card and runs only once the user approves it, unless their approvals setting is never.
+- start: wake a suspended machine. Compute is billed while it runs, so an interactive call raises an approval card and runs only once the user approves it, unless their approvals setting is never or skip all.
 - stop: suspend a running machine. No card. Never the machine this run executes on.
 - resize: change a SUSPENDED machine's size (s1, s2, m, l, xl, 2xl, 3xl); it takes effect when it next starts. Needs an approval card, like start. To resize a running machine: stop, resize, then start.
-- label: set labels (merged into the current ones) and/or remove label keys. A machine pool's members are the machines whose labels match its selector, so labelling a machine moves it into or out of pools, and so changes where pool-bound activations run: it needs an approval card showing the exact resulting labels, unless the user's approvals setting is never. Use manage_machine_pool to define the pools themselves.
+- label: set labels (merged into the current ones) and/or remove label keys. A machine pool's members are the machines whose labels match its selector, so labelling a machine moves it into or out of pools, and so changes where pool-bound activations run: it needs an approval card showing the exact resulting labels, unless the user's approvals setting is never or skip all. Use manage_machine_pool to define the pools themselves.
 
 Unattended runs may only start the machine their trigger activation targets.
 
@@ -4355,7 +4355,7 @@ Define or delete one of the user's machine pools: a named set of their machines 
 - put: create the pool, or change its definition. Fields you omit keep the pool's current values; a new pool takes the defaults (selector {"pool": <name>}, member_idle_timeout 10m, no limits).
 - delete: remove the pool's definition. Its machines and their labels are untouched. Refused while an activation runs on the pool.
 
-Both change where runs execute, so an interactive call raises an approval card showing the exact resulting definition and members, and runs only once the user approves it, unless their approvals setting is never. Unattended runs cannot use this tool.
+Both change where runs execute, so an interactive call raises an approval card showing the exact resulting definition and members, and runs only once the user approves it, unless their approvals setting is never or skip all. Unattended runs cannot use this tool.
 
 ---
 
@@ -4469,7 +4469,7 @@ Run one command on this chat's machine with stored secrets in its environment, a
 How:
 1. Call list_secrets first to find the secret's exact <project>/<env>/<NAME>.
 2. Call run_with_secrets with the argv (no shell string: write a script for a pipeline), the working directory, secrets {ENV_VAR: "<project>/<env>/<NAME>"}, the hosts it will contact (destinations) and your reason.
-3. The person sees a card naming each secret and its version, the exact command, the machine, every file the command names with its sha256, the checkout's HEAD and any uncommitted diff, and approves Run once or denies. Each use needs its own approval; an unattended run cannot use this tool.
+3. The person sees a card naming each secret and its version, the exact command, the machine, every file the command names with its sha256, the checkout's HEAD and any uncommitted diff, and approves Run once or denies. Each use needs its own approval; an unattended run cannot use this tool. If their approvals setting is skip all and they prompted this turn themselves, that setting approves the use and no card is shown.
 
 You never see a value: it is injected into the command's environment only, and masked out of its output. The result is the exit code, the masked output and an "injected: NAME (project/env, vN)" line per secret. If the script changes after approval, the run is refused: approve again. credentials defaults to none, which withholds the person's other credentials from the command.
 

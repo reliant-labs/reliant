@@ -11,11 +11,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/observe/natsotel"
+	"github.com/reliant-labs/forge/pkg/serverkit"
 
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -37,6 +40,14 @@ const (
 	// broker to 380 MiB, so this keeps them near half of that. Past it a new
 	// subscription gets no live deltas; the chat still updates from the DB.
 	maxDeltaConsumers = 5000
+
+	// streamWait is how long NewNATSHub waits for the deltas stream in all. The
+	// stream lives in one member's memory, so while that member restarts the
+	// broker refuses it ("stream is offline"). The boot probes answer meanwhile,
+	// so the wait holds back readiness and restarts nothing.
+	streamWait = 2 * time.Minute
+	// streamTry bounds one try.
+	streamTry = 10 * time.Second
 )
 
 // NATSHub implements StreamingHub using NATS JetStream.
@@ -94,31 +105,45 @@ func streamConfig() jetstream.StreamConfig {
 	}
 }
 
-// NewNATSHub creates a new NATS JetStream streaming hub.
-func NewNATSHub(ep natsutil.Endpoint) (*NATSHub, error) {
-	nc, err := natsutil.Connect(ep)
+// NewNATSHub creates a new NATS JetStream streaming hub. It waits for the
+// broker to serve the deltas stream, for streamWait at most or until ctx ends:
+// a process that starts while NATS restarts would otherwise exit. Each failed
+// try is logged at WARN with its error; the last one is in the error returned.
+func NewNATSHub(ctx context.Context, ep natsutil.Endpoint) (*NATSHub, error) {
+	return newNATSHub(ctx, ep, streamWait)
+}
+
+func newNATSHub(ctx context.Context, ep natsutil.Endpoint, wait time.Duration) (*NATSHub, error) {
+	h := &NATSHub{}
+	err := serverkit.RetryConnect(ctx, serverkit.ConnectPolicy{
+		Name:           "streaming-deltas",
+		Timeout:        wait,
+		AttemptTimeout: streamTry,
+		MaxBackoff:     5 * time.Second,
+		LogEvery:       time.Nanosecond, // every failed try
+		Logger:         slog.Default(),
+	}, func(ctx context.Context) error {
+		if h.nc == nil {
+			nc, err := natsutil.Connect(ep)
+			if err != nil {
+				return err
+			}
+			js, err := jetstream.New(nc)
+			if err != nil {
+				nc.Close()
+				return err
+			}
+			h.nc, h.js = nc, js
+		}
+		return h.ensureStream(ctx)
+	})
 	if err != nil {
-		return nil, err
+		if h.nc != nil {
+			h.nc.Close()
+		}
+		return nil, fmt.Errorf("stream %s: %w", natsStreamName, err)
 	}
-
-	js, err := jetstream.New(nc)
-	if err != nil {
-		nc.Close()
-		return nil, err
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	if _, err := js.CreateOrUpdateStream(ctx, streamConfig()); err != nil {
-		nc.Close()
-		return nil, err
-	}
-
-	return &NATSHub{
-		nc: nc,
-		js: js,
-	}, nil
+	return h, nil
 }
 
 // ensureStream recreates the deltas stream if it has gone missing.

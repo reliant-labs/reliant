@@ -99,6 +99,12 @@ type Deps struct {
 	// the organizations the caller administers. nil lists none.
 	// forge:optional-dep
 	SecretRequests SecretRequests
+	// GtmOrgs and GtmReviews are the GTM work waiting on the caller. Either
+	// nil lists none.
+	// forge:optional-dep
+	GtmOrgs GtmOrgs
+	// forge:optional-dep
+	GtmReviews GtmReviews
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

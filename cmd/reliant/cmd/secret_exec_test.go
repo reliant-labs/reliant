@@ -237,6 +237,31 @@ func TestSecretExecRunsTheApprovedCommandMasked(t *testing.T) {
 	assert.Equal(t, 1, fake.resolved)
 }
 
+// The CLI is not the daemon: its command is always told the lower sandbox
+// version, whatever this shell says, and the daemon's scratch is left alone.
+func TestSecretExecReportsTheLowerSandboxVersion(t *testing.T) {
+	testkit.Slow(t, "starts namespace containment")
+	requireCLISecretSandbox(t)
+	for name, scratch := range map[string]bool{"no scratch": false, "a scratch": true} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "version.sh"), []byte("#!/bin/sh\necho \"version=$"+credsandbox.SignalEnv+"\"\n"), 0o700))
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv(envChatID, "chat-1")
+			t.Setenv(credsandbox.SignalEnv, "2")
+			if scratch {
+				require.NoError(t, os.MkdirAll(credsandbox.CredScratchDir(), 0o700))
+			}
+			out, errOut, err := runSecretExecCmd(t, &fakeSecretExec{decision: reliantv1.SecretExecStatus_SECRET_EXEC_STATUS_APPROVED}, dir,
+				"--secret", "reliant/prod/CLOUDFLARE_API_TOKEN", "--reason", "r", "--credentials", "inherit", "--", "./version.sh")
+			require.NoError(t, err, "%s", errOut)
+			assert.Contains(t, out, "version=1\n")
+			_, err = os.Stat(credsandbox.CredScratchDir())
+			assert.Equal(t, scratch, err == nil, "the scratch is not the CLI's to make or remove")
+		})
+	}
+}
+
 func TestSecretExecDeniedRunsNothing(t *testing.T) {
 	dir := execScript(t)
 	t.Setenv(envChatID, "chat-1")

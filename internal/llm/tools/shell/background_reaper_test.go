@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
 // fakeClock is a clock a test moves by hand, shared by the manager and every
@@ -53,7 +55,7 @@ func newReapTestManager(t *testing.T) (*BackgroundManager, *fakeClock) {
 func startQuiet(t *testing.T, m *BackgroundManager, opts StartProcessOptions) *BackgroundProcess {
 	t.Helper()
 	if opts.Command == "" {
-		opts.Command = "exec sleep 600"
+		opts.Command = "exec sleep 300"
 	}
 	if opts.WorkingDir == "" {
 		opts.WorkingDir = t.TempDir()
@@ -121,7 +123,7 @@ func TestReapIdle_OutputKeepsAProcessActive(t *testing.T) {
 	process := startQuiet(t, m, StartProcessOptions{
 		ChatID:     "chat-done",
 		WorkingDir: dir,
-		Command:    `while [ ! -e speak ]; do sleep 0.02; done; echo "GET / 200"; exec sleep 600`,
+		Command:    testcmd.Until("[ -e speak ]") + `; echo "GET / 200"; exec sleep 300`,
 	})
 
 	clock.Advance(4*time.Hour - time.Minute)
@@ -147,7 +149,7 @@ func TestReapIdle_PartialLineOutputKeepsAProcessActive(t *testing.T) {
 	process := startQuiet(t, m, StartProcessOptions{
 		ChatID:     "chat-done",
 		WorkingDir: dir,
-		Command:    `while [ ! -e dot ]; do sleep 0.02; done; printf .; exec sleep 600`,
+		Command:    testcmd.Until("[ -e dot ]") + `; printf .; exec sleep 300`,
 	})
 	before := m.ReapOutlook(process).LastActive
 
@@ -169,7 +171,7 @@ func TestReapIdle_AdoptedCommandsOutputKeepsItActive(t *testing.T) {
 	dir := t.TempDir()
 	activity := NewOutputActivity(clock.Now)
 	var stdout, stderr bytes.Buffer
-	cmd := exec.Command("bash", "-c", `while [ ! -e speak ]; do sleep 0.02; done; echo still here; exec sleep 600`)
+	cmd := exec.Command("bash", "-c", testcmd.Until("[ -e speak ]")+`; echo still here; exec sleep 300`)
 	cmd.Dir = dir
 	cmd.Stdout, cmd.Stderr = activity.Writer(&stdout), activity.Writer(&stderr)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -398,7 +400,7 @@ func TestReapIdle_SIGTERMThenSIGKILLTheWholeGroup(t *testing.T) {
 	process := startQuiet(t, m, StartProcessOptions{
 		ChatID:     "chat-done",
 		WorkingDir: dir,
-		Command: `( trap "" TERM; echo $(exec sh -c 'echo $PPID') > ` + pidFile + `; : > ` + ready + `; while true; do sleep 0.05; done ) >/dev/null 2>&1 &
+		Command: `( trap "" TERM; echo $(exec sh -c 'echo $PPID') > ` + pidFile + `; : > ` + ready + `; ` + testcmd.Idle() + ` ) >/dev/null 2>&1 &
 wait`,
 	})
 	require.Eventually(t, func() bool { _, err := os.Stat(ready); return err == nil }, 30*time.Second, 10*time.Millisecond)

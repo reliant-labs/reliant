@@ -17,6 +17,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/osutil"
 	"github.com/reliant-labs/reliant/internal/proctree"
+	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
 // TestApplyGracefulCancel_KillsWhatADescendantGroupForksAfterTheCancel: the
@@ -33,10 +34,10 @@ func TestApplyGracefulCancel_KillsWhatADescendantGroupForksAfterTheCancel(t *tes
 	limiter := testLimiter(t)
 	dir := t.TempDir()
 	ready, childFile := filepath.Join(dir, "ready"), filepath.Join(dir, "child")
-	// On SIGTERM the stray leader starts `sleep 1000` with setsid and exits,
+	// On SIGTERM the stray leader starts `sleep 300` with setsid and exits,
 	// while its group's members at the cancel (itself and its `sleep 0.05`)
 	// are gone within a moment.
-	script := `setsid bash -c 'trap "setsid sleep 1000 & echo \$! > ` + childFile + `; exit 0" TERM; : > ` + ready + `; while true; do sleep 0.05; done' >/dev/null 2>&1
+	script := `setsid bash -c 'trap "setsid sleep 300 & echo \$! > ` + childFile + `; exit 0" TERM; : > ` + ready + `; ` + testcmd.Idle() + `' >/dev/null 2>&1
 	echo unreachable`
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

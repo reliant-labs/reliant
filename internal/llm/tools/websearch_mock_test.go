@@ -70,7 +70,7 @@ func TestFormatWebSearchResults(t *testing.T) {
 		Count: 2,
 	}
 
-	formatted := formatWebSearchResults(results, params)
+	formatted := formatWebSearchResults(results, params, webSearchSourceDDG)
 
 	// Verify structure
 	assert.Contains(t, formatted, "# Web Search Results")
@@ -97,7 +97,7 @@ func TestFormatWebSearchResultsEmpty(t *testing.T) {
 		Count: 10,
 	}
 
-	formatted := formatWebSearchResults(results, params)
+	formatted := formatWebSearchResults(results, params, webSearchSourceDDG)
 
 	assert.Contains(t, formatted, "# Web Search Results")
 	assert.Contains(t, formatted, "Query: **no results query**")
@@ -150,7 +150,6 @@ func TestWebSearchToolMetadata(t *testing.T) {
 	t.Run("ToolNameAndDescription", func(t *testing.T) {
 		assert.Equal(t, "websearch", typedTool.tool.Name())
 		assert.NotEmpty(t, typedTool.tool.Description())
-		assert.Contains(t, typedTool.tool.Description(), "DuckDuckGo")
 		assert.Contains(t, typedTool.tool.Description(), "Search the web")
 	})
 }

@@ -18,6 +18,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/testcmd"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonstate"
 )
 
@@ -139,7 +140,7 @@ func TestStopDoesNotReportSuccessUntilTheProcessIsGone(t *testing.T) {
 	// a loaded machine can take a while to reap it.
 	setDaemonStopGraces(t, 300*time.Millisecond, daemonKillGrace)
 	dataDir := t.TempDir()
-	pid := startUnrelatedProcess(t, `sh -c 'trap "" TERM; : >"$READY"; while :; do sleep 0.2; done'`)
+	pid := startUnrelatedProcess(t, `sh -c 'trap "" TERM; : >"$READY"; `+testcmd.Idle()+`'`)
 	writeRecordForPID(t, dataDir, pid)
 
 	out, err := runDaemonStop(t, dataDir)
@@ -159,7 +160,7 @@ func TestStopDoesNotReportSuccessUntilTheProcessIsGone(t *testing.T) {
 // A daemon that exits on SIGTERM is reported as stopped, and only then.
 func TestStopReportsSuccessWhenTheProcessExitsGracefully(t *testing.T) {
 	dataDir := t.TempDir()
-	pid := startUnrelatedProcess(t, `sh -c ': >"$READY"; while :; do sleep 0.2; done'`)
+	pid := startUnrelatedProcess(t, `sh -c ': >"$READY"; `+testcmd.Idle()+`'`)
 	writeRecordForPID(t, dataDir, pid)
 
 	out, err := runDaemonStop(t, dataDir)
@@ -231,7 +232,7 @@ func TestStopClearsAStaleRecordWithoutSignalling(t *testing.T) {
 // the platform; stop refuses it and signals nothing.
 func TestStopRefusesAManagedDaemon(t *testing.T) {
 	dataDir := t.TempDir()
-	pid := startUnrelatedProcess(t, `sh -c ': >"$READY"; while :; do sleep 0.2; done'`)
+	pid := startUnrelatedProcess(t, `sh -c ': >"$READY"; `+testcmd.Idle()+`'`)
 	writeRecordForPID(t, dataDir, pid)
 	state, err := daemonstate.Read(dataDir)
 	require.NoError(t, err)

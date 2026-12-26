@@ -28,6 +28,7 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -45,6 +46,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	runtime "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
+	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 	"github.com/reliant-labs/reliant/internal/workflowcarry"
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
 
@@ -2067,9 +2069,9 @@ func (r *Runner) registerActivities(
 	guard *runGuard,
 	sc *scenario.Scenario,
 ) error {
-	wfJSON, err := protojson.Marshal(r.runWorkflow(sc))
+	root, err := loadedRoot(r.runWorkflow(sc))
 	if err != nil {
-		return fmt.Errorf("marshal workflow: %w", err)
+		return err
 	}
 
 	// Which refs stay opaque is what decides which scenario events are ref-node
@@ -2119,7 +2121,7 @@ func (r *Runner) registerActivities(
 			ref := in.WorkflowName
 			name := bareWorkflowName(ref)
 			if ref == "" || name == r.workflow.GetName() {
-				return runtime.LoadedWorkflow{WorkflowJSON: wfJSON}, nil
+				return root, nil
 			}
 			if transparent[name] {
 				sub, err := r.loadRef(ref)
@@ -2646,6 +2648,24 @@ func (r *Runner) registerActivities(
 		env.OnActivity("SaveMessage", mock.Anything, mock.Anything).Return(saveHandler)
 	}
 	return nil
+}
+
+// loadedRoot is the root's load as the real activity returns it: its YAML
+// beside its JSON, and whether it has templates. With those the run resolves
+// the definition's templates before its first node, over the scenario's inputs
+// (runtime.ResolveAndParseWorkflow), so one that cannot be evaluated that early
+// fails the scenario as it fails every run. A child's load needs neither: the
+// runtime resolves only the root's definition.
+func loadedRoot(wf *reliantv1.Workflow) (runtime.LoadedWorkflow, error) {
+	wfJSON, err := protojson.Marshal(wf)
+	if err != nil {
+		return runtime.LoadedWorkflow{}, fmt.Errorf("marshal workflow: %w", err)
+	}
+	yamlData, err := wfyaml.MarshalWorkflow(wf)
+	if err != nil {
+		return runtime.LoadedWorkflow{}, fmt.Errorf("marshal workflow to YAML: %w", err)
+	}
+	return runtime.LoadedWorkflow{YAML: yamlData, WorkflowJSON: wfJSON, HasTemplates: bytes.Contains(yamlData, []byte("{{"))}, nil
 }
 
 // spawnCompletionDelay is how far, on the workflow's mock clock, a

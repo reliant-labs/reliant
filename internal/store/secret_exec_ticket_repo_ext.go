@@ -10,7 +10,8 @@ import (
 )
 
 // execApprovedByChatOwner holds when approval a (of chat c) was approved by
-// a person who owns c: a tool-call card, APPROVED (the system only ever closes
+// the person who owns c, on its card or ahead of time through their own
+// approvals setting (core.StandingApproval): a tool-call approval, APPROVED (the system only ever closes
 // a card as expired or cancelled), decided by the owner (a NULL decided_by on
 // a decided row means the owner), not an engine end user's decision, in a
 // chat no engine end user belongs to and that is not archived.

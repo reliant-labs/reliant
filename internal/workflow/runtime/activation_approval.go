@@ -211,7 +211,7 @@ func (a activationApprovalAsk) preview(gctx workflow.Context, tc *pb.ToolCallMsg
 // it with the other cards of its turn; empty when it is the only one.
 func (a activationApprovalAsk) wait(gctx workflow.Context, card activationCard, batchID string) (map[string]interface{}, error) {
 	rtx := a.rtx
-	exec := approvalExecution{ChatID: rtx.ChatID, WorkflowID: rtx.WorkflowID, ThreadID: rtx.Thread, StepID: rtx.StepID, LoopNodeID: rtx.LoopNodeID, LoopIteration: rtx.LoopIteration, NodePath: rtx.NodePath, Title: card.preview.Title, ToolCallID: card.call.GetId(), ToolName: card.call.GetName(), BatchID: batchID, ConnectionProposal: a.cardProposal(card), ChangeApproval: card.preview.ChangeApproval, Logger: workflow.GetLogger(gctx)}
+	exec := approvalExecution{ChatID: rtx.ChatID, WorkflowID: rtx.WorkflowID, ThreadID: rtx.Thread, StepID: rtx.StepID, LoopNodeID: rtx.LoopNodeID, LoopIteration: rtx.LoopIteration, NodePath: rtx.NodePath, Title: card.preview.Title, ToolCallID: card.call.GetId(), ToolName: card.call.GetName(), BatchID: batchID, ConnectionProposal: a.cardProposal(card), ChangeApproval: card.preview.ChangeApproval, StandingApproval: card.preview.StandingApproval, Logger: workflow.GetLogger(gctx)}
 	if isSecretUse(card.preview) {
 		// Run once or Deny, and every field in the body for a client that
 		// does not know the typed payload. Never batched with others on
@@ -424,8 +424,16 @@ func (a activationApprovalAsk) together(gctx workflow.Context, calls []*pb.ToolC
 	if len(cards) == 0 {
 		return
 	}
+	// Only the cards a person sees are one decision: a call the owner's
+	// setting approved (StandingApproval) is recorded on its own.
+	shown := 0
+	for _, card := range cards {
+		if card.preview.StandingApproval == nil {
+			shown++
+		}
+	}
 	batchID := ""
-	if len(cards) > 1 {
+	if shown > 1 {
 		// Deterministic and unique: tool call ids are unique within a run,
 		// and the execution id scopes them across runs.
 		batchID = workflow.GetInfo(gctx).WorkflowExecution.ID + "/" + cards[0].call.GetId()
@@ -437,7 +445,11 @@ func (a activationApprovalAsk) together(gctx workflow.Context, calls []*pb.ToolC
 		wg.Add(1)
 		workflow.Go(gctx, func(cctx workflow.Context) {
 			defer wg.Done()
-			outputs[i], errs[i] = a.wait(cctx, card, batchID)
+			batch := batchID
+			if card.preview.StandingApproval != nil {
+				batch = ""
+			}
+			outputs[i], errs[i] = a.wait(cctx, card, batch)
 		})
 	}
 	wg.Wait(gctx)

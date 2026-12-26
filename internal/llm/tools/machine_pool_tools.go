@@ -284,7 +284,7 @@ func (t *machineTool) label(ctx *rctx.ToolContext, caller *runCaller, id string,
 		// approved on its card
 	} else if standingApproval(ctx.Context, t.controller, caller) {
 		writeCtx = auth.WithStandingApproval(ctx.Context)
-		slog.InfoContext(ctx.Context, "machine labels changed without a card: the owner's approvals setting is never", "chat_id", ctx.ChatID, "tool_call_id", callID, "machine_id", id, "labels", formatLabels(next))
+		slog.InfoContext(ctx.Context, "machine labels changed without a card: the owner's approvals setting allows it", "chat_id", ctx.ChatID, "tool_call_id", callID, "machine_id", id, "labels", formatLabels(next))
 	} else {
 		gotWhat, _, ok := approvalParts("machine_label", approved)
 		wantWhat, _, _ := approvalParts("machine_label", want)
@@ -329,7 +329,7 @@ const manageMachinePoolDescription = `Define or delete one of the user's machine
 - put: create the pool, or change its definition. Fields you omit keep the pool's current values; a new pool takes the defaults (selector {"pool": <name>}, member_idle_timeout 10m, no limits).
 - delete: remove the pool's definition. Its machines and their labels are untouched. Refused while an activation runs on the pool.
 
-Both change where runs execute, so an interactive call raises an approval card showing the exact resulting definition and members, and runs only once the user approves it, unless their approvals setting is never. Unattended runs cannot use this tool.`
+Both change where runs execute, so an interactive call raises an approval card showing the exact resulting definition and members, and runs only once the user approves it, unless their approvals setting is never or skip all. Unattended runs cannot use this tool.`
 
 type machinePoolTool struct {
 	Tool
@@ -605,7 +605,7 @@ func (t *machinePoolTool) decode(call ToolCall) (ManageMachinePoolParams, error)
 const unattendedPoolRefusal = "unattended runs cannot define or delete machine pools; ask the user in an interactive chat"
 
 // PrepareAutomation implements AutomationApprovalTool: every change needs a
-// card when attended, unless the owner's approvals setting is never, and is
+// card when attended, unless the owner's approvals setting is never or skip_all, and is
 // refused unattended; a put that changes nothing
 // needs none.
 func (t *machinePoolTool) PrepareAutomation(ctx *rctx.ToolContext, call ToolCall, unattended bool) (ActivationPreview, bool, error) {
@@ -664,7 +664,7 @@ func (t *machinePoolTypedTool) Execute(ctx *rctx.ToolContext, p ManageMachinePoo
 		// approved on its card
 	} else if standingApproval(ctx.Context, o.controller, caller) {
 		writeCtx = auth.WithStandingApproval(ctx.Context)
-		slog.InfoContext(ctx.Context, "machine pool changed without a card: the owner's approvals setting is never", "chat_id", ctx.ChatID, "tool_call_id", callID, "change", c.title())
+		slog.InfoContext(ctx.Context, "machine pool changed without a card: the owner's approvals setting allows it", "chat_id", ctx.ChatID, "tool_call_id", callID, "change", c.title())
 	} else {
 		if c.membersChanged(approved) {
 			return NewTextErrorResponse(fmt.Sprintf("The pool's members changed since you approved (now: %s); ask again. It was not run.", orNone(strings.Join(c.memberIDs(), ", ")))), nil

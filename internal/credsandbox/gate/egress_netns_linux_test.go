@@ -354,7 +354,7 @@ RELIANT_EOF
 # waitfor DESC CMD...: CMD succeeds within 10s, or the script fails naming DESC.
 waitfor() { d=$1; shift; i=0; until "$@"; do i=$((i+1)); [ $i -lt 200 ] || { echo "timed out waiting for $d" >&2; return 1; }; sleep 0.05; done; }
 newns() { [ "$(readlink /proc/$1/ns/net 2>/dev/null)" != "" ] && [ "$(readlink /proc/$1/ns/net)" != "$(readlink /proc/self/ns/net)" ]; }
-mkns() { unshare --net sleep 600 >/dev/null 2>&1 & echo $! >>"$W/pids"; waitfor "namespace of $!" newns $!; echo $!; }
+mkns() { unshare --net sleep 300 >/dev/null 2>&1 & echo $! >>"$W/pids"; waitfor "namespace of $!" newns $!; echo $!; }
 inns() { p=$1; shift; nsenter -t "$p" -n "$@"; }
 serve() { # ns-pid port addrs...
 	p=$1; port=$2; shift 2

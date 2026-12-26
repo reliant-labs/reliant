@@ -44,12 +44,12 @@ func TestGetMachineHistory(t *testing.T) {
 	var from, to time.Time
 	var step time.Duration
 	deps := registryWithDaemons()
-	deps.Samples = &daemon_registry.MockMachineSamples{MachineHistoryFunc: func(_ context.Context, id string, f, e time.Time, s time.Duration) ([]core.MachineHistoryPoint, error) {
+	deps.Samples = &daemon_registry.MockMachineSamples{MachineHistoryFunc: func(_ context.Context, _, id string, f, e time.Time, s time.Duration) ([]core.MachineHistoryPoint, error) {
 		assert.Equal(t, "offline", id)
 		from, to, step = f, e, s
 		return []core.MachineHistoryPoint{{At: at, IOFull: &full}}, nil
 	}}
-	deps.Alerts = &daemon_registry.MockMachineAlerts{ListMachineAlertsFunc: func(_ context.Context, id string, since time.Time, _ int) ([]core.MachineAlert, error) {
+	deps.Alerts = &daemon_registry.MockMachineAlerts{ListMachineAlertsFunc: func(_ context.Context, _, id string, since time.Time, _ int) ([]core.MachineAlert, error) {
 		assert.Equal(t, from, since)
 		return []core.MachineAlert{
 			{ID: "a1", DaemonID: id, Kind: core.MachineAlertDiskSaturated, Value: 0.2, Peak: 0.28, StartedAt: at},

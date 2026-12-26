@@ -4,6 +4,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -65,7 +67,7 @@ func seedQuestion(t *testing.T, repo *db.TestDB, id, chatID string, at time.Time
 
 func listInbox(t *testing.T, repo *db.TestDB, rc *rctx.ToolContext, params ListInboxParams) (ToolResponse, ListInboxResponseMetadata) {
 	t.Helper()
-	resp := callRunTool(t, NewListInboxTool(WithChats(repo)), rc, ListInboxToolName, params)
+	resp := callRunTool(t, NewListInboxTool(WithChats(repo), nil), rc, ListInboxToolName, params)
 	require.False(t, resp.IsError, resp.Content)
 	var meta ListInboxResponseMetadata
 	require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &meta))
@@ -186,6 +188,84 @@ func TestListInbox_EmptyAndRefusals(t *testing.T) {
 	assert.Empty(t, meta.Items)
 	assert.Zero(t, meta.Total)
 
-	noChat := callRunTool(t, NewListInboxTool(WithChats(repo)), callerRC("", "tc"), ListInboxToolName, ListInboxParams{})
+	noChat := callRunTool(t, NewListInboxTool(WithChats(repo), nil), callerRC("", "tc"), ListInboxToolName, ListInboxParams{})
 	assert.True(t, noChat.IsError)
+}
+
+// gtmReviewMembers is inboxMembers that also names the caller's role.
+type gtmReviewMembers struct {
+	inboxMembers
+	role string
+	err  error
+}
+
+func (m gtmReviewMembers) RoleFresh(context.Context, string, string) (string, bool, error) {
+	return m.role, true, m.err
+}
+
+// The GTM work waiting on the person is one item, theirs as their Inbox
+// counts it: what nobody reviews is its owners' and admins' only, and a
+// dismissal in the Inbox holds here. Without GTM, or when it cannot be
+// counted, the rest of the list still comes.
+func TestListInbox_GtmReview(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+	asker := uuid.NewString()
+	seedRun(t, repo, runSeed{id: asker, user: runTestUser, title: "asker", status: db.Active()})
+	newest := time.Now().UTC().Truncate(time.Microsecond)
+	seedQuestion(t, repo, "q-ask", asker, newest.Add(-time.Hour), false, askUserMetadata(t, false, map[string]any{"question": "Ship it?"}))
+
+	own, nobodys := 2, 1
+	var failure error
+	reviews := &gtm.MockService{GetReviewQueueFunc: func(_ context.Context, a gtm.Actor, unowned bool) (gtm.ReviewQueue, error) {
+		assert.Equal(t, gtm.Actor{Kind: gtm.ActorAgent, UserID: runTestUser, OrgID: "home", ChatID: callerID}, a)
+		q := gtm.ReviewQueue{Count: own, Newest: newest}
+		if unowned {
+			q.Count += nobodys
+		}
+		return q, failure
+	}}
+	list := func(role string, roleErr error) []InboxEntry {
+		t.Helper()
+		members := gtmReviewMembers{inboxMembers{member: map[string]bool{runTestUser + "/home": true}, def: "home"}, role, roleErr}
+		resp := callRunTool(t, NewListInboxTool(WithChats(repo), reviews), inboxRC(callerID, members), ListInboxToolName, ListInboxParams{})
+		require.False(t, resp.IsError, resp.Content)
+		var meta ListInboxResponseMetadata
+		require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &meta))
+		assert.Equal(t, len(meta.Items), meta.Total)
+		return meta.Items
+	}
+
+	items := list("member", nil)
+	require.Len(t, items, 2)
+	id := core.InboxGtmReviewItemID("home", newest)
+	assert.Equal(t, InboxEntry{
+		ItemID: id, Kind: "gtm_review", WaitingSince: newest.Format(time.RFC3339), Title: "2 GTM items waiting for you", Options: []string{},
+	}, items[0], "the newest first")
+	assert.Equal(t, "question:q-ask", items[1].ItemID)
+	assert.Equal(t, "3 GTM items waiting for you", list("owner", nil)[0].Title)
+	assert.Equal(t, "3 GTM items waiting for you", list("admin", nil)[0].Title)
+	assert.Equal(t, "2 GTM items waiting for you", list("owner", errors.New("down"))[0].Title, "a role that cannot be told is a member's")
+
+	own = 1
+	assert.Equal(t, "1 GTM item waiting for you", list("member", nil)[0].Title)
+	own = 0
+	assert.Len(t, list("member", nil), 1, "none waits")
+	own = 2
+	for _, failure = range []error{gtm.ErrNotFound, errors.New("down")} {
+		assert.Len(t, list("owner", nil), 1, "the question is still listed")
+	}
+	failure = nil
+
+	require.NoError(t, store.DismissInboxItems(context.Background(), repo.ORM(), runTestUser, []string{id}, time.Now()))
+	assert.Len(t, list("owner", nil), 1, "dismissed")
+	newest = newest.Add(time.Second)
+	assert.Len(t, list("owner", nil), 2, "something new arrived")
+}
+
+// What everyone is told of the tool does not name GTM.
+func TestListInbox_DescriptionLeavesGtmOut(t *testing.T) {
+	assert.NotContains(t, strings.ToLower(listInboxDescription), "gtm")
 }

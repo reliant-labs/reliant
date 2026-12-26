@@ -17,14 +17,24 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/hostslot"
+
+	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
 // TestMain lets this test binary stand in for the reliant binary: run with
 // WrapperArg first, it is the slot wrapper, exactly as cmd/reliant's main is.
+// Run as credsandbox's helper, it is that.
 func TestMain(m *testing.M) {
+	credsandbox.Dispatch()
 	DispatchForTest()
+	dispatchHelper()
 	os.Exit(m.Run())
 }
+
+// dispatchHelper runs a test's own helper process and exits, when this
+// process was started as one.
+var dispatchHelper = func() {}
 
 // testSelf runs the wrapper as this test binary.
 func testSelf(t *testing.T) []string {
@@ -141,7 +151,7 @@ func eventually(t *testing.T, what string, cond func() bool) {
 func holder(t *testing.T, g *Gate) (release func(), s *started) {
 	t.Helper()
 	flag := filepath.Join(t.TempDir(), "release")
-	s = start(t, g, fmt.Sprintf("echo holding; while [ ! -f %s ]; do sleep 0.02; done", flag), true)
+	s = start(t, g, "echo holding; "+testcmd.Until("[ -f "+flag+" ]"), true)
 	eventually(t, "the holder to start", func() bool { return strings.Contains(s.out.String(), "holding") })
 	return func() { _ = os.WriteFile(flag, nil, 0o644) }, s
 }

@@ -291,6 +291,7 @@ func (s *Service) SendAgentMessage(
 		DisplayStyle: db.QueuedDisplayStyle(ctx),
 	}
 	msg.AuthorUserID, msg.AuthorName = db.AuthorColumns(ctx)
+	msg.OwnerVerified = db.OwnerVerifiedColumn(ctx)
 	// Queued once: a repeat of a send that already queued the message finds its
 	// row and finishes around it, so what the first attempt may not have
 	// reached (the wake, the run to start) still happens, and nothing is

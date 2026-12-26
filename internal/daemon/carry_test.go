@@ -22,6 +22,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
+	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
 // These tests hand a command over inside one process: the parent of the
@@ -59,7 +60,7 @@ func startCarried(t *testing.T, ctx context.Context, script string, timeout time
 
 // untilGate waits in a script of startCarried's until openGate, or until the
 // test's directory is gone.
-const untilGate = `until [ -e gate ] || ! [ -e "$STARTED" ]; do sleep 0.02; done`
+var untilGate = testcmd.Until(`[ -e gate ] || ! [ -e "$STARTED" ]`)
 
 func openGate(t *testing.T, req *RunCommandRequest) {
 	t.Helper()
@@ -129,7 +130,7 @@ func TestResumedCommandKeepsItsDeadline(t *testing.T) {
 // Cancelling the resumed call stops the command, gracefully first.
 func TestResumedCommandCanBeCancelled(t *testing.T) {
 	c, req, out := startCarried(t, context.Background(),
-		`trap 'echo cleaned; exit 3' TERM; touch "$STARTED"; while :; do sleep 0.05; done`, time.Hour)
+		`trap 'echo cleaned; exit 3' TERM; touch "$STARTED"; `+testcmd.Idle(), time.Hour)
 	next := handOver(t, c, out)
 	ctx, cancel := context.WithCancel(context.Background())
 	resumed := carriedCall(ctx, next, req)
@@ -183,7 +184,7 @@ func TestASettledCallIsNotHandedOver(t *testing.T) {
 // A call that crosses twice, the second time before the image it reached took
 // its command over (a revert right after the start), is passed on whole.
 func TestACommandNotTakenOverYetIsPassedOn(t *testing.T) {
-	c, req, out := startCarried(t, context.Background(), `echo hi; touch "$STARTED"; until [ -e gate ]; do sleep 0.02; done; exit 4`, time.Minute)
+	c, req, out := startCarried(t, context.Background(), `echo hi; touch "$STARTED"; `+untilGate+`; exit 4`, time.Minute)
 	next := handOver(t, c, out)
 	require.True(t, next.CanCross())
 	p, ok := next.HandOff()
@@ -264,7 +265,7 @@ func TestDetachedCommandCrossesASelfUpdate(t *testing.T) {
 			return "", false
 		}
 	})
-	c, req, out := startCarried(t, ctx, `echo before; touch "$STARTED"; until [ -e go ]; do sleep 0.02; done; echo after; exit 5`, time.Hour)
+	c, req, out := startCarried(t, ctx, `echo before; touch "$STARTED"; `+testcmd.Until("[ -e go ]")+`; echo after; exit 5`, time.Hour)
 	next := handOver(t, c, out)
 	resumed := carriedCall(ctx, next, req)
 	ask <- struct{}{}

@@ -174,6 +174,15 @@ const (
 	// seen; a full disk leaves the list once there is room. Category ALERT.
 	// Informational: no run waits on it.
 	InboxItemKind_INBOX_ITEM_KIND_MACHINE_ALERT InboxItemKind = 23
+	// GTM work of one organization waits on the person: items in review, and
+	// emails whose send has an unknown outcome. ONE item per organization,
+	// however many wait: its reviewer is told of theirs, and the
+	// organization's owners and admins also of those with no reviewer (or one
+	// who has left). Its item_id moves only when something new arrives, so a
+	// dismissal holds while the count goes down. waiting_since is when the
+	// newest one arrived. It leaves the list when nothing waits. Category
+	// NEEDS_YOU; it blocks no run, so the badge shows a dot, not a count.
+	InboxItemKind_INBOX_ITEM_KIND_GTM_REVIEW InboxItemKind = 24
 )
 
 // Enum value maps for InboxItemKind.
@@ -203,6 +212,7 @@ var (
 		20: "INBOX_ITEM_KIND_NOTICE",
 		22: "INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL",
 		23: "INBOX_ITEM_KIND_MACHINE_ALERT",
+		24: "INBOX_ITEM_KIND_GTM_REVIEW",
 	}
 	InboxItemKind_value = map[string]int32{
 		"INBOX_ITEM_KIND_UNSPECIFIED":                      0,
@@ -229,6 +239,7 @@ var (
 		"INBOX_ITEM_KIND_NOTICE":                           20,
 		"INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL":            22,
 		"INBOX_ITEM_KIND_MACHINE_ALERT":                    23,
+		"INBOX_ITEM_KIND_GTM_REVIEW":                       24,
 	}
 )
 
@@ -728,6 +739,7 @@ type InboxItem struct {
 	//	*InboxItem_SecretRequest
 	//	*InboxItem_AdminActionApproval
 	//	*InboxItem_MachineAlert
+	//	*InboxItem_GtmReview
 	Payload       isInboxItem_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1050,6 +1062,15 @@ func (x *InboxItem) GetMachineAlert() *InboxMachineAlert {
 	return nil
 }
 
+func (x *InboxItem) GetGtmReview() *InboxGtmReview {
+	if x != nil {
+		if x, ok := x.Payload.(*InboxItem_GtmReview); ok {
+			return x.GtmReview
+		}
+	}
+	return nil
+}
+
 type isInboxItem_Payload interface {
 	isInboxItem_Payload()
 }
@@ -1138,6 +1159,10 @@ type InboxItem_MachineAlert struct {
 	MachineAlert *InboxMachineAlert `protobuf:"bytes,41,opt,name=machine_alert,json=machineAlert,proto3,oneof"`
 }
 
+type InboxItem_GtmReview struct {
+	GtmReview *InboxGtmReview `protobuf:"bytes,42,opt,name=gtm_review,json=gtmReview,proto3,oneof"`
+}
+
 func (*InboxItem_Approval) isInboxItem_Payload() {}
 
 func (*InboxItem_Question) isInboxItem_Payload() {}
@@ -1179,6 +1204,8 @@ func (*InboxItem_SecretRequest) isInboxItem_Payload() {}
 func (*InboxItem_AdminActionApproval) isInboxItem_Payload() {}
 
 func (*InboxItem_MachineAlert) isInboxItem_Payload() {}
+
+func (*InboxItem_GtmReview) isInboxItem_Payload() {}
 
 // InboxNotice is a notice a workflow sent the person (INBOX_ITEM_KIND_NOTICE).
 // The item's item_id is "notice:<notice_id>"; DismissInboxItem hides it and
@@ -2197,6 +2224,62 @@ func (x *InboxAdminActionApproval) GetOrgSlug() string {
 	return ""
 }
 
+// InboxGtmReview is the GTM work of one organization waiting on the person
+// (INBOX_ITEM_KIND_GTM_REVIEW). The item names no chat or project; the
+// organization's GTM review page lists the work.
+type InboxGtmReview struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	// How many items wait, at least 1.
+	Count         int32 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InboxGtmReview) Reset() {
+	*x = InboxGtmReview{}
+	mi := &file_reliant_v1_inbox_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InboxGtmReview) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InboxGtmReview) ProtoMessage() {}
+
+func (x *InboxGtmReview) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_inbox_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InboxGtmReview.ProtoReflect.Descriptor instead.
+func (*InboxGtmReview) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *InboxGtmReview) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *InboxGtmReview) GetCount() int32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
 // InboxAutomationRunPaused is a paused run of an automation. The item's
 // chat_id is the run to open; waiting_since is when the step that paused it
 // failed.
@@ -2211,7 +2294,7 @@ type InboxAutomationRunPaused struct {
 
 func (x *InboxAutomationRunPaused) Reset() {
 	*x = InboxAutomationRunPaused{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[12]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2223,7 +2306,7 @@ func (x *InboxAutomationRunPaused) String() string {
 func (*InboxAutomationRunPaused) ProtoMessage() {}
 
 func (x *InboxAutomationRunPaused) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[12]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2236,7 +2319,7 @@ func (x *InboxAutomationRunPaused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxAutomationRunPaused.ProtoReflect.Descriptor instead.
 func (*InboxAutomationRunPaused) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{12}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *InboxAutomationRunPaused) GetReason() string {
@@ -2267,7 +2350,7 @@ type RecoveryInboxItem struct {
 
 func (x *RecoveryInboxItem) Reset() {
 	*x = RecoveryInboxItem{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[13]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2279,7 +2362,7 @@ func (x *RecoveryInboxItem) String() string {
 func (*RecoveryInboxItem) ProtoMessage() {}
 
 func (x *RecoveryInboxItem) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[13]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2292,7 +2375,7 @@ func (x *RecoveryInboxItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecoveryInboxItem.ProtoReflect.Descriptor instead.
 func (*RecoveryInboxItem) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{13}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *RecoveryInboxItem) GetRecoveryId() string {
@@ -2387,7 +2470,7 @@ type InboxApproval struct {
 
 func (x *InboxApproval) Reset() {
 	*x = InboxApproval{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[14]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2399,7 +2482,7 @@ func (x *InboxApproval) String() string {
 func (*InboxApproval) ProtoMessage() {}
 
 func (x *InboxApproval) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[14]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2412,7 +2495,7 @@ func (x *InboxApproval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxApproval.ProtoReflect.Descriptor instead.
 func (*InboxApproval) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{14}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *InboxApproval) GetApprovalId() string {
@@ -2461,7 +2544,7 @@ type InboxQuestion struct {
 
 func (x *InboxQuestion) Reset() {
 	*x = InboxQuestion{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[15]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2473,7 +2556,7 @@ func (x *InboxQuestion) String() string {
 func (*InboxQuestion) ProtoMessage() {}
 
 func (x *InboxQuestion) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[15]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2486,7 +2569,7 @@ func (x *InboxQuestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxQuestion.ProtoReflect.Descriptor instead.
 func (*InboxQuestion) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{15}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *InboxQuestion) GetQuestionId() string {
@@ -2535,7 +2618,7 @@ type InboxWaitingForMachine struct {
 
 func (x *InboxWaitingForMachine) Reset() {
 	*x = InboxWaitingForMachine{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[16]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2547,7 +2630,7 @@ func (x *InboxWaitingForMachine) String() string {
 func (*InboxWaitingForMachine) ProtoMessage() {}
 
 func (x *InboxWaitingForMachine) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[16]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2560,7 +2643,7 @@ func (x *InboxWaitingForMachine) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxWaitingForMachine.ProtoReflect.Descriptor instead.
 func (*InboxWaitingForMachine) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{16}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *InboxWaitingForMachine) GetDaemonId() string {
@@ -2594,7 +2677,7 @@ type InboxAutomationFailing struct {
 
 func (x *InboxAutomationFailing) Reset() {
 	*x = InboxAutomationFailing{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[17]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2606,7 +2689,7 @@ func (x *InboxAutomationFailing) String() string {
 func (*InboxAutomationFailing) ProtoMessage() {}
 
 func (x *InboxAutomationFailing) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[17]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2619,7 +2702,7 @@ func (x *InboxAutomationFailing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxAutomationFailing.ProtoReflect.Descriptor instead.
 func (*InboxAutomationFailing) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{17}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *InboxAutomationFailing) GetHealth() *TriggerHealth {
@@ -2682,7 +2765,7 @@ type InboxAutomationDefinitionBroken struct {
 
 func (x *InboxAutomationDefinitionBroken) Reset() {
 	*x = InboxAutomationDefinitionBroken{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[18]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2694,7 +2777,7 @@ func (x *InboxAutomationDefinitionBroken) String() string {
 func (*InboxAutomationDefinitionBroken) ProtoMessage() {}
 
 func (x *InboxAutomationDefinitionBroken) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[18]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2707,7 +2790,7 @@ func (x *InboxAutomationDefinitionBroken) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxAutomationDefinitionBroken.ProtoReflect.Descriptor instead.
 func (*InboxAutomationDefinitionBroken) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{18}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *InboxAutomationDefinitionBroken) GetDefinition() *TriggerEventDefinition {
@@ -2735,7 +2818,7 @@ type InboxRefusedAutomation struct {
 
 func (x *InboxRefusedAutomation) Reset() {
 	*x = InboxRefusedAutomation{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[19]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2747,7 +2830,7 @@ func (x *InboxRefusedAutomation) String() string {
 func (*InboxRefusedAutomation) ProtoMessage() {}
 
 func (x *InboxRefusedAutomation) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[19]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2760,7 +2843,7 @@ func (x *InboxRefusedAutomation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxRefusedAutomation.ProtoReflect.Descriptor instead.
 func (*InboxRefusedAutomation) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{19}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *InboxRefusedAutomation) GetTriggerId() string {
@@ -2787,7 +2870,7 @@ type InboxAutomationNeedsSetup struct {
 
 func (x *InboxAutomationNeedsSetup) Reset() {
 	*x = InboxAutomationNeedsSetup{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[20]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2799,7 +2882,7 @@ func (x *InboxAutomationNeedsSetup) String() string {
 func (*InboxAutomationNeedsSetup) ProtoMessage() {}
 
 func (x *InboxAutomationNeedsSetup) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[20]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2812,7 +2895,7 @@ func (x *InboxAutomationNeedsSetup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxAutomationNeedsSetup.ProtoReflect.Descriptor instead.
 func (*InboxAutomationNeedsSetup) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{20}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *InboxAutomationNeedsSetup) GetIssues() []*TriggerSetupIssue {
@@ -2837,7 +2920,7 @@ type InboxAutomationLaunchFailed struct {
 
 func (x *InboxAutomationLaunchFailed) Reset() {
 	*x = InboxAutomationLaunchFailed{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[21]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2849,7 +2932,7 @@ func (x *InboxAutomationLaunchFailed) String() string {
 func (*InboxAutomationLaunchFailed) ProtoMessage() {}
 
 func (x *InboxAutomationLaunchFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[21]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2862,7 +2945,7 @@ func (x *InboxAutomationLaunchFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxAutomationLaunchFailed.ProtoReflect.Descriptor instead.
 func (*InboxAutomationLaunchFailed) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{21}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *InboxAutomationLaunchFailed) GetReason() string {
@@ -2896,7 +2979,7 @@ type DismissInboxItemRequest struct {
 
 func (x *DismissInboxItemRequest) Reset() {
 	*x = DismissInboxItemRequest{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[22]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2908,7 +2991,7 @@ func (x *DismissInboxItemRequest) String() string {
 func (*DismissInboxItemRequest) ProtoMessage() {}
 
 func (x *DismissInboxItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[22]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2921,7 +3004,7 @@ func (x *DismissInboxItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DismissInboxItemRequest.ProtoReflect.Descriptor instead.
 func (*DismissInboxItemRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{22}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *DismissInboxItemRequest) GetItemIds() []string {
@@ -2939,7 +3022,7 @@ type DismissInboxItemResponse struct {
 
 func (x *DismissInboxItemResponse) Reset() {
 	*x = DismissInboxItemResponse{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[23]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2951,7 +3034,7 @@ func (x *DismissInboxItemResponse) String() string {
 func (*DismissInboxItemResponse) ProtoMessage() {}
 
 func (x *DismissInboxItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[23]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2964,7 +3047,7 @@ func (x *DismissInboxItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DismissInboxItemResponse.ProtoReflect.Descriptor instead.
 func (*DismissInboxItemResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{23}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{24}
 }
 
 type RestoreInboxItemRequest struct {
@@ -2976,7 +3059,7 @@ type RestoreInboxItemRequest struct {
 
 func (x *RestoreInboxItemRequest) Reset() {
 	*x = RestoreInboxItemRequest{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[24]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2988,7 +3071,7 @@ func (x *RestoreInboxItemRequest) String() string {
 func (*RestoreInboxItemRequest) ProtoMessage() {}
 
 func (x *RestoreInboxItemRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[24]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3001,7 +3084,7 @@ func (x *RestoreInboxItemRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreInboxItemRequest.ProtoReflect.Descriptor instead.
 func (*RestoreInboxItemRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{24}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *RestoreInboxItemRequest) GetItemIds() []string {
@@ -3019,7 +3102,7 @@ type RestoreInboxItemResponse struct {
 
 func (x *RestoreInboxItemResponse) Reset() {
 	*x = RestoreInboxItemResponse{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[25]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3031,7 +3114,7 @@ func (x *RestoreInboxItemResponse) String() string {
 func (*RestoreInboxItemResponse) ProtoMessage() {}
 
 func (x *RestoreInboxItemResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[25]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3044,7 +3127,7 @@ func (x *RestoreInboxItemResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreInboxItemResponse.ProtoReflect.Descriptor instead.
 func (*RestoreInboxItemResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{25}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{26}
 }
 
 // InboxStorage describes one machine's disk and the archived worktrees it is
@@ -3083,7 +3166,7 @@ type InboxStorage struct {
 
 func (x *InboxStorage) Reset() {
 	*x = InboxStorage{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[26]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3095,7 +3178,7 @@ func (x *InboxStorage) String() string {
 func (*InboxStorage) ProtoMessage() {}
 
 func (x *InboxStorage) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[26]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3108,7 +3191,7 @@ func (x *InboxStorage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxStorage.ProtoReflect.Descriptor instead.
 func (*InboxStorage) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{26}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *InboxStorage) GetDaemonId() string {
@@ -3202,7 +3285,7 @@ type HeldWorktree struct {
 
 func (x *HeldWorktree) Reset() {
 	*x = HeldWorktree{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[27]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3214,7 +3297,7 @@ func (x *HeldWorktree) String() string {
 func (*HeldWorktree) ProtoMessage() {}
 
 func (x *HeldWorktree) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[27]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3227,7 +3310,7 @@ func (x *HeldWorktree) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeldWorktree.ProtoReflect.Descriptor instead.
 func (*HeldWorktree) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{27}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *HeldWorktree) GetWorktreeId() string {
@@ -3326,7 +3409,7 @@ type InboxWorktreeReclaim struct {
 
 func (x *InboxWorktreeReclaim) Reset() {
 	*x = InboxWorktreeReclaim{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[28]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3338,7 +3421,7 @@ func (x *InboxWorktreeReclaim) String() string {
 func (*InboxWorktreeReclaim) ProtoMessage() {}
 
 func (x *InboxWorktreeReclaim) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[28]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3351,7 +3434,7 @@ func (x *InboxWorktreeReclaim) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxWorktreeReclaim.ProtoReflect.Descriptor instead.
 func (*InboxWorktreeReclaim) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{28}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *InboxWorktreeReclaim) GetDaemonId() string {
@@ -3433,7 +3516,7 @@ type InboxWorktreeMarked struct {
 
 func (x *InboxWorktreeMarked) Reset() {
 	*x = InboxWorktreeMarked{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[29]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3445,7 +3528,7 @@ func (x *InboxWorktreeMarked) String() string {
 func (*InboxWorktreeMarked) ProtoMessage() {}
 
 func (x *InboxWorktreeMarked) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[29]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3458,7 +3541,7 @@ func (x *InboxWorktreeMarked) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InboxWorktreeMarked.ProtoReflect.Descriptor instead.
 func (*InboxWorktreeMarked) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{29}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *InboxWorktreeMarked) GetWorktreeId() string {
@@ -3548,7 +3631,7 @@ type KeepMarkedWorktreeRequest struct {
 
 func (x *KeepMarkedWorktreeRequest) Reset() {
 	*x = KeepMarkedWorktreeRequest{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[30]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3560,7 +3643,7 @@ func (x *KeepMarkedWorktreeRequest) String() string {
 func (*KeepMarkedWorktreeRequest) ProtoMessage() {}
 
 func (x *KeepMarkedWorktreeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[30]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3573,7 +3656,7 @@ func (x *KeepMarkedWorktreeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeepMarkedWorktreeRequest.ProtoReflect.Descriptor instead.
 func (*KeepMarkedWorktreeRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{30}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *KeepMarkedWorktreeRequest) GetWorktreeId() string {
@@ -3598,7 +3681,7 @@ type KeepMarkedWorktreeResponse struct {
 
 func (x *KeepMarkedWorktreeResponse) Reset() {
 	*x = KeepMarkedWorktreeResponse{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[31]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3610,7 +3693,7 @@ func (x *KeepMarkedWorktreeResponse) String() string {
 func (*KeepMarkedWorktreeResponse) ProtoMessage() {}
 
 func (x *KeepMarkedWorktreeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[31]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3623,7 +3706,7 @@ func (x *KeepMarkedWorktreeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeepMarkedWorktreeResponse.ProtoReflect.Descriptor instead.
 func (*KeepMarkedWorktreeResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{31}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{32}
 }
 
 type ReclaimMarkedWorktreeNowRequest struct {
@@ -3636,7 +3719,7 @@ type ReclaimMarkedWorktreeNowRequest struct {
 
 func (x *ReclaimMarkedWorktreeNowRequest) Reset() {
 	*x = ReclaimMarkedWorktreeNowRequest{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[32]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3648,7 +3731,7 @@ func (x *ReclaimMarkedWorktreeNowRequest) String() string {
 func (*ReclaimMarkedWorktreeNowRequest) ProtoMessage() {}
 
 func (x *ReclaimMarkedWorktreeNowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[32]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3661,7 +3744,7 @@ func (x *ReclaimMarkedWorktreeNowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReclaimMarkedWorktreeNowRequest.ProtoReflect.Descriptor instead.
 func (*ReclaimMarkedWorktreeNowRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{32}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *ReclaimMarkedWorktreeNowRequest) GetWorktreeId() string {
@@ -3686,7 +3769,7 @@ type ReclaimMarkedWorktreeNowResponse struct {
 
 func (x *ReclaimMarkedWorktreeNowResponse) Reset() {
 	*x = ReclaimMarkedWorktreeNowResponse{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[33]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3698,7 +3781,7 @@ func (x *ReclaimMarkedWorktreeNowResponse) String() string {
 func (*ReclaimMarkedWorktreeNowResponse) ProtoMessage() {}
 
 func (x *ReclaimMarkedWorktreeNowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[33]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3711,7 +3794,7 @@ func (x *ReclaimMarkedWorktreeNowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReclaimMarkedWorktreeNowResponse.ProtoReflect.Descriptor instead.
 func (*ReclaimMarkedWorktreeNowResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{33}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{34}
 }
 
 type ForgetStorageWorktreeRequest struct {
@@ -3723,7 +3806,7 @@ type ForgetStorageWorktreeRequest struct {
 
 func (x *ForgetStorageWorktreeRequest) Reset() {
 	*x = ForgetStorageWorktreeRequest{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[34]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3735,7 +3818,7 @@ func (x *ForgetStorageWorktreeRequest) String() string {
 func (*ForgetStorageWorktreeRequest) ProtoMessage() {}
 
 func (x *ForgetStorageWorktreeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[34]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3748,7 +3831,7 @@ func (x *ForgetStorageWorktreeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgetStorageWorktreeRequest.ProtoReflect.Descriptor instead.
 func (*ForgetStorageWorktreeRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{34}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ForgetStorageWorktreeRequest) GetWorktreeId() string {
@@ -3766,7 +3849,7 @@ type ForgetStorageWorktreeResponse struct {
 
 func (x *ForgetStorageWorktreeResponse) Reset() {
 	*x = ForgetStorageWorktreeResponse{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[35]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3778,7 +3861,7 @@ func (x *ForgetStorageWorktreeResponse) String() string {
 func (*ForgetStorageWorktreeResponse) ProtoMessage() {}
 
 func (x *ForgetStorageWorktreeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[35]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3791,7 +3874,7 @@ func (x *ForgetStorageWorktreeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgetStorageWorktreeResponse.ProtoReflect.Descriptor instead.
 func (*ForgetStorageWorktreeResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{35}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{36}
 }
 
 type CleanupStorageRequest struct {
@@ -3809,7 +3892,7 @@ type CleanupStorageRequest struct {
 
 func (x *CleanupStorageRequest) Reset() {
 	*x = CleanupStorageRequest{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[36]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3821,7 +3904,7 @@ func (x *CleanupStorageRequest) String() string {
 func (*CleanupStorageRequest) ProtoMessage() {}
 
 func (x *CleanupStorageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[36]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3834,7 +3917,7 @@ func (x *CleanupStorageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CleanupStorageRequest.ProtoReflect.Descriptor instead.
 func (*CleanupStorageRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{36}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *CleanupStorageRequest) GetDaemonId() string {
@@ -3862,7 +3945,7 @@ type CleanupStorageResponse struct {
 
 func (x *CleanupStorageResponse) Reset() {
 	*x = CleanupStorageResponse{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[37]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3874,7 +3957,7 @@ func (x *CleanupStorageResponse) String() string {
 func (*CleanupStorageResponse) ProtoMessage() {}
 
 func (x *CleanupStorageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[37]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3887,7 +3970,7 @@ func (x *CleanupStorageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CleanupStorageResponse.ProtoReflect.Descriptor instead.
 func (*CleanupStorageResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{37}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *CleanupStorageResponse) GetResults() []*CleanupStorageResult {
@@ -3909,7 +3992,7 @@ type CleanupStorageResult struct {
 
 func (x *CleanupStorageResult) Reset() {
 	*x = CleanupStorageResult{}
-	mi := &file_reliant_v1_inbox_proto_msgTypes[38]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3921,7 +4004,7 @@ func (x *CleanupStorageResult) String() string {
 func (*CleanupStorageResult) ProtoMessage() {}
 
 func (x *CleanupStorageResult) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_inbox_proto_msgTypes[38]
+	mi := &file_reliant_v1_inbox_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3934,7 +4017,7 @@ func (x *CleanupStorageResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CleanupStorageResult.ProtoReflect.Descriptor instead.
 func (*CleanupStorageResult) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{38}
+	return file_reliant_v1_inbox_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *CleanupStorageResult) GetWorktreeId() string {
@@ -3983,7 +4066,7 @@ const file_reliant_v1_inbox_proto_rawDesc = "" +
 	"\x14other_projects_count\x18\x05 \x01(\x05R\x12otherProjectsCount\x12-\n" +
 	"\x12housekeeping_count\x18\x06 \x01(\x05R\x11housekeepingCount\x12%\n" +
 	"\x0ehabitual_count\x18\a \x01(\x05R\rhabitualCount\x12A\n" +
-	"\x1dother_projects_blocking_count\x18\b \x01(\x05R\x1aotherProjectsBlockingCount\"\xb1\x11\n" +
+	"\x1dother_projects_blocking_count\x18\b \x01(\x05R\x1aotherProjectsBlockingCount\"\xee\x11\n" +
 	"\tInboxItem\x12-\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x19.reliant.v1.InboxItemKindR\x04kind\x12\x17\n" +
 	"\aitem_id\x18\x02 \x01(\tR\x06itemId\x12\x17\n" +
@@ -4022,7 +4105,9 @@ const file_reliant_v1_inbox_proto_rawDesc = "" +
 	"\x06notice\x18& \x01(\v2\x17.reliant.v1.InboxNoticeH\x00R\x06notice\x12G\n" +
 	"\x0esecret_request\x18' \x01(\v2\x1e.reliant.v1.InboxSecretRequestH\x00R\rsecretRequest\x12Z\n" +
 	"\x15admin_action_approval\x18( \x01(\v2$.reliant.v1.InboxAdminActionApprovalH\x00R\x13adminActionApproval\x12D\n" +
-	"\rmachine_alert\x18) \x01(\v2\x1d.reliant.v1.InboxMachineAlertH\x00R\fmachineAlertB\t\n" +
+	"\rmachine_alert\x18) \x01(\v2\x1d.reliant.v1.InboxMachineAlertH\x00R\fmachineAlert\x12;\n" +
+	"\n" +
+	"gtm_review\x18* \x01(\v2\x1a.reliant.v1.InboxGtmReviewH\x00R\tgtmReviewB\t\n" +
 	"\apayloadJ\x04\b\x19\x10\x1aR\frun_finished\"\xa3\x01\n" +
 	"\vInboxNotice\x12\x1b\n" +
 	"\tnotice_id\x18\x01 \x01(\tR\bnoticeId\x12\x14\n" +
@@ -4119,7 +4204,10 @@ const file_reliant_v1_inbox_proto_rawDesc = "" +
 	"\bworkload\x18\x15 \x01(\tR\bworkload\x12\x1d\n" +
 	"\n" +
 	"release_id\x18\x16 \x01(\tR\treleaseId\x12\x19\n" +
-	"\borg_slug\x18\x17 \x01(\tR\aorgSlug\"2\n" +
+	"\borg_slug\x18\x17 \x01(\tR\aorgSlug\"=\n" +
+	"\x0eInboxGtmReview\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\"2\n" +
 	"\x18InboxAutomationRunPaused\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\"\x9f\x03\n" +
 	"\x11RecoveryInboxItem\x12\x1f\n" +
@@ -4260,7 +4348,7 @@ const file_reliant_v1_inbox_proto_rawDesc = "" +
 	"\vworktree_id\x18\x01 \x01(\tR\n" +
 	"worktreeId\x12;\n" +
 	"\aoutcome\x18\x02 \x01(\x0e2!.reliant.v1.CleanupStorageOutcomeR\aoutcome\x12\x18\n" +
-	"\amessage\x18\x03 \x01(\tR\amessage*\xba\a\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage*\xda\a\n" +
 	"\rInboxItemKind\x12\x1f\n" +
 	"\x1bINBOX_ITEM_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18INBOX_ITEM_KIND_APPROVAL\x10\x01\x12\x1c\n" +
@@ -4286,7 +4374,8 @@ const file_reliant_v1_inbox_proto_rawDesc = "" +
 	"\x1eINBOX_ITEM_KIND_SECRET_REQUEST\x10\x15\x12\x1a\n" +
 	"\x16INBOX_ITEM_KIND_NOTICE\x10\x14\x12)\n" +
 	"%INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL\x10\x16\x12!\n" +
-	"\x1dINBOX_ITEM_KIND_MACHINE_ALERT\x10\x17*\xa7\x01\n" +
+	"\x1dINBOX_ITEM_KIND_MACHINE_ALERT\x10\x17\x12\x1e\n" +
+	"\x1aINBOX_ITEM_KIND_GTM_REVIEW\x10\x18*\xa7\x01\n" +
 	"\rInboxCategory\x12\x1e\n" +
 	"\x1aINBOX_CATEGORY_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18INBOX_CATEGORY_NEEDS_YOU\x10\x01\x12\x18\n" +
@@ -4332,7 +4421,7 @@ func file_reliant_v1_inbox_proto_rawDescGZIP() []byte {
 }
 
 var file_reliant_v1_inbox_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_reliant_v1_inbox_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
+var file_reliant_v1_inbox_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
 var file_reliant_v1_inbox_proto_goTypes = []any{
 	(InboxItemKind)(0),                         // 0: reliant.v1.InboxItemKind
 	(InboxCategory)(0),                         // 1: reliant.v1.InboxCategory
@@ -4350,60 +4439,61 @@ var file_reliant_v1_inbox_proto_goTypes = []any{
 	(*InboxAutomationsOnPersonalAccounts)(nil), // 13: reliant.v1.InboxAutomationsOnPersonalAccounts
 	(*InboxMlRemediation)(nil),                 // 14: reliant.v1.InboxMlRemediation
 	(*InboxAdminActionApproval)(nil),           // 15: reliant.v1.InboxAdminActionApproval
-	(*InboxAutomationRunPaused)(nil),           // 16: reliant.v1.InboxAutomationRunPaused
-	(*RecoveryInboxItem)(nil),                  // 17: reliant.v1.RecoveryInboxItem
-	(*InboxApproval)(nil),                      // 18: reliant.v1.InboxApproval
-	(*InboxQuestion)(nil),                      // 19: reliant.v1.InboxQuestion
-	(*InboxWaitingForMachine)(nil),             // 20: reliant.v1.InboxWaitingForMachine
-	(*InboxAutomationFailing)(nil),             // 21: reliant.v1.InboxAutomationFailing
-	(*InboxAutomationDefinitionBroken)(nil),    // 22: reliant.v1.InboxAutomationDefinitionBroken
-	(*InboxRefusedAutomation)(nil),             // 23: reliant.v1.InboxRefusedAutomation
-	(*InboxAutomationNeedsSetup)(nil),          // 24: reliant.v1.InboxAutomationNeedsSetup
-	(*InboxAutomationLaunchFailed)(nil),        // 25: reliant.v1.InboxAutomationLaunchFailed
-	(*DismissInboxItemRequest)(nil),            // 26: reliant.v1.DismissInboxItemRequest
-	(*DismissInboxItemResponse)(nil),           // 27: reliant.v1.DismissInboxItemResponse
-	(*RestoreInboxItemRequest)(nil),            // 28: reliant.v1.RestoreInboxItemRequest
-	(*RestoreInboxItemResponse)(nil),           // 29: reliant.v1.RestoreInboxItemResponse
-	(*InboxStorage)(nil),                       // 30: reliant.v1.InboxStorage
-	(*HeldWorktree)(nil),                       // 31: reliant.v1.HeldWorktree
-	(*InboxWorktreeReclaim)(nil),               // 32: reliant.v1.InboxWorktreeReclaim
-	(*InboxWorktreeMarked)(nil),                // 33: reliant.v1.InboxWorktreeMarked
-	(*KeepMarkedWorktreeRequest)(nil),          // 34: reliant.v1.KeepMarkedWorktreeRequest
-	(*KeepMarkedWorktreeResponse)(nil),         // 35: reliant.v1.KeepMarkedWorktreeResponse
-	(*ReclaimMarkedWorktreeNowRequest)(nil),    // 36: reliant.v1.ReclaimMarkedWorktreeNowRequest
-	(*ReclaimMarkedWorktreeNowResponse)(nil),   // 37: reliant.v1.ReclaimMarkedWorktreeNowResponse
-	(*ForgetStorageWorktreeRequest)(nil),       // 38: reliant.v1.ForgetStorageWorktreeRequest
-	(*ForgetStorageWorktreeResponse)(nil),      // 39: reliant.v1.ForgetStorageWorktreeResponse
-	(*CleanupStorageRequest)(nil),              // 40: reliant.v1.CleanupStorageRequest
-	(*CleanupStorageResponse)(nil),             // 41: reliant.v1.CleanupStorageResponse
-	(*CleanupStorageResult)(nil),               // 42: reliant.v1.CleanupStorageResult
-	(*SecretRequestCard)(nil),                  // 43: reliant.v1.SecretRequestCard
-	(*ConnectionGrantWorkflow)(nil),            // 44: reliant.v1.ConnectionGrantWorkflow
-	(ApprovalType)(0),                          // 45: reliant.v1.ApprovalType
-	(*TriggerHealth)(nil),                      // 46: reliant.v1.TriggerHealth
-	(*TriggerEventDefinition)(nil),             // 47: reliant.v1.TriggerEventDefinition
-	(*TriggerSetupIssue)(nil),                  // 48: reliant.v1.TriggerSetupIssue
-	(*DiskVolume)(nil),                         // 49: reliant.v1.DiskVolume
-	(*ProcessReport)(nil),                      // 50: reliant.v1.ProcessReport
-	(*WorktreeReclaimProposal)(nil),            // 51: reliant.v1.WorktreeReclaimProposal
+	(*InboxGtmReview)(nil),                     // 16: reliant.v1.InboxGtmReview
+	(*InboxAutomationRunPaused)(nil),           // 17: reliant.v1.InboxAutomationRunPaused
+	(*RecoveryInboxItem)(nil),                  // 18: reliant.v1.RecoveryInboxItem
+	(*InboxApproval)(nil),                      // 19: reliant.v1.InboxApproval
+	(*InboxQuestion)(nil),                      // 20: reliant.v1.InboxQuestion
+	(*InboxWaitingForMachine)(nil),             // 21: reliant.v1.InboxWaitingForMachine
+	(*InboxAutomationFailing)(nil),             // 22: reliant.v1.InboxAutomationFailing
+	(*InboxAutomationDefinitionBroken)(nil),    // 23: reliant.v1.InboxAutomationDefinitionBroken
+	(*InboxRefusedAutomation)(nil),             // 24: reliant.v1.InboxRefusedAutomation
+	(*InboxAutomationNeedsSetup)(nil),          // 25: reliant.v1.InboxAutomationNeedsSetup
+	(*InboxAutomationLaunchFailed)(nil),        // 26: reliant.v1.InboxAutomationLaunchFailed
+	(*DismissInboxItemRequest)(nil),            // 27: reliant.v1.DismissInboxItemRequest
+	(*DismissInboxItemResponse)(nil),           // 28: reliant.v1.DismissInboxItemResponse
+	(*RestoreInboxItemRequest)(nil),            // 29: reliant.v1.RestoreInboxItemRequest
+	(*RestoreInboxItemResponse)(nil),           // 30: reliant.v1.RestoreInboxItemResponse
+	(*InboxStorage)(nil),                       // 31: reliant.v1.InboxStorage
+	(*HeldWorktree)(nil),                       // 32: reliant.v1.HeldWorktree
+	(*InboxWorktreeReclaim)(nil),               // 33: reliant.v1.InboxWorktreeReclaim
+	(*InboxWorktreeMarked)(nil),                // 34: reliant.v1.InboxWorktreeMarked
+	(*KeepMarkedWorktreeRequest)(nil),          // 35: reliant.v1.KeepMarkedWorktreeRequest
+	(*KeepMarkedWorktreeResponse)(nil),         // 36: reliant.v1.KeepMarkedWorktreeResponse
+	(*ReclaimMarkedWorktreeNowRequest)(nil),    // 37: reliant.v1.ReclaimMarkedWorktreeNowRequest
+	(*ReclaimMarkedWorktreeNowResponse)(nil),   // 38: reliant.v1.ReclaimMarkedWorktreeNowResponse
+	(*ForgetStorageWorktreeRequest)(nil),       // 39: reliant.v1.ForgetStorageWorktreeRequest
+	(*ForgetStorageWorktreeResponse)(nil),      // 40: reliant.v1.ForgetStorageWorktreeResponse
+	(*CleanupStorageRequest)(nil),              // 41: reliant.v1.CleanupStorageRequest
+	(*CleanupStorageResponse)(nil),             // 42: reliant.v1.CleanupStorageResponse
+	(*CleanupStorageResult)(nil),               // 43: reliant.v1.CleanupStorageResult
+	(*SecretRequestCard)(nil),                  // 44: reliant.v1.SecretRequestCard
+	(*ConnectionGrantWorkflow)(nil),            // 45: reliant.v1.ConnectionGrantWorkflow
+	(ApprovalType)(0),                          // 46: reliant.v1.ApprovalType
+	(*TriggerHealth)(nil),                      // 47: reliant.v1.TriggerHealth
+	(*TriggerEventDefinition)(nil),             // 48: reliant.v1.TriggerEventDefinition
+	(*TriggerSetupIssue)(nil),                  // 49: reliant.v1.TriggerSetupIssue
+	(*DiskVolume)(nil),                         // 50: reliant.v1.DiskVolume
+	(*ProcessReport)(nil),                      // 51: reliant.v1.ProcessReport
+	(*WorktreeReclaimProposal)(nil),            // 52: reliant.v1.WorktreeReclaimProposal
 }
 var file_reliant_v1_inbox_proto_depIdxs = []int32{
 	1,  // 0: reliant.v1.ListInboxRequest.categories:type_name -> reliant.v1.InboxCategory
 	6,  // 1: reliant.v1.ListInboxResponse.items:type_name -> reliant.v1.InboxItem
 	0,  // 2: reliant.v1.InboxItem.kind:type_name -> reliant.v1.InboxItemKind
 	1,  // 3: reliant.v1.InboxItem.category:type_name -> reliant.v1.InboxCategory
-	18, // 4: reliant.v1.InboxItem.approval:type_name -> reliant.v1.InboxApproval
-	19, // 5: reliant.v1.InboxItem.question:type_name -> reliant.v1.InboxQuestion
-	20, // 6: reliant.v1.InboxItem.waiting_for_machine:type_name -> reliant.v1.InboxWaitingForMachine
-	21, // 7: reliant.v1.InboxItem.automation_failing:type_name -> reliant.v1.InboxAutomationFailing
-	25, // 8: reliant.v1.InboxItem.automation_launch_failed:type_name -> reliant.v1.InboxAutomationLaunchFailed
-	30, // 9: reliant.v1.InboxItem.storage:type_name -> reliant.v1.InboxStorage
-	24, // 10: reliant.v1.InboxItem.automation_needs_setup:type_name -> reliant.v1.InboxAutomationNeedsSetup
-	17, // 11: reliant.v1.InboxItem.recovery:type_name -> reliant.v1.RecoveryInboxItem
-	16, // 12: reliant.v1.InboxItem.automation_run_paused:type_name -> reliant.v1.InboxAutomationRunPaused
-	22, // 13: reliant.v1.InboxItem.automation_definition_broken:type_name -> reliant.v1.InboxAutomationDefinitionBroken
-	32, // 14: reliant.v1.InboxItem.worktree_reclaim:type_name -> reliant.v1.InboxWorktreeReclaim
-	33, // 15: reliant.v1.InboxItem.worktree_marked:type_name -> reliant.v1.InboxWorktreeMarked
+	19, // 4: reliant.v1.InboxItem.approval:type_name -> reliant.v1.InboxApproval
+	20, // 5: reliant.v1.InboxItem.question:type_name -> reliant.v1.InboxQuestion
+	21, // 6: reliant.v1.InboxItem.waiting_for_machine:type_name -> reliant.v1.InboxWaitingForMachine
+	22, // 7: reliant.v1.InboxItem.automation_failing:type_name -> reliant.v1.InboxAutomationFailing
+	26, // 8: reliant.v1.InboxItem.automation_launch_failed:type_name -> reliant.v1.InboxAutomationLaunchFailed
+	31, // 9: reliant.v1.InboxItem.storage:type_name -> reliant.v1.InboxStorage
+	25, // 10: reliant.v1.InboxItem.automation_needs_setup:type_name -> reliant.v1.InboxAutomationNeedsSetup
+	18, // 11: reliant.v1.InboxItem.recovery:type_name -> reliant.v1.RecoveryInboxItem
+	17, // 12: reliant.v1.InboxItem.automation_run_paused:type_name -> reliant.v1.InboxAutomationRunPaused
+	23, // 13: reliant.v1.InboxItem.automation_definition_broken:type_name -> reliant.v1.InboxAutomationDefinitionBroken
+	33, // 14: reliant.v1.InboxItem.worktree_reclaim:type_name -> reliant.v1.InboxWorktreeReclaim
+	34, // 15: reliant.v1.InboxItem.worktree_marked:type_name -> reliant.v1.InboxWorktreeMarked
 	9,  // 16: reliant.v1.InboxItem.org_provider_key_rejected:type_name -> reliant.v1.InboxOrgProviderKeyRejected
 	12, // 17: reliant.v1.InboxItem.automation_no_org_account:type_name -> reliant.v1.InboxAutomationNoOrgAccount
 	13, // 18: reliant.v1.InboxItem.automations_on_personal_accounts:type_name -> reliant.v1.InboxAutomationsOnPersonalAccounts
@@ -4413,39 +4503,40 @@ var file_reliant_v1_inbox_proto_depIdxs = []int32{
 	10, // 22: reliant.v1.InboxItem.secret_request:type_name -> reliant.v1.InboxSecretRequest
 	15, // 23: reliant.v1.InboxItem.admin_action_approval:type_name -> reliant.v1.InboxAdminActionApproval
 	8,  // 24: reliant.v1.InboxItem.machine_alert:type_name -> reliant.v1.InboxMachineAlert
-	2,  // 25: reliant.v1.InboxMachineAlert.kind:type_name -> reliant.v1.MachineAlertKind
-	43, // 26: reliant.v1.InboxSecretRequest.card:type_name -> reliant.v1.SecretRequestCard
-	44, // 27: reliant.v1.InboxConnectionGrantRequest.workflow:type_name -> reliant.v1.ConnectionGrantWorkflow
-	45, // 28: reliant.v1.InboxApproval.approval_type:type_name -> reliant.v1.ApprovalType
-	46, // 29: reliant.v1.InboxAutomationFailing.health:type_name -> reliant.v1.TriggerHealth
-	47, // 30: reliant.v1.InboxAutomationDefinitionBroken.definition:type_name -> reliant.v1.TriggerEventDefinition
-	23, // 31: reliant.v1.InboxAutomationDefinitionBroken.automations:type_name -> reliant.v1.InboxRefusedAutomation
-	48, // 32: reliant.v1.InboxAutomationNeedsSetup.issues:type_name -> reliant.v1.TriggerSetupIssue
-	31, // 33: reliant.v1.InboxStorage.held:type_name -> reliant.v1.HeldWorktree
-	49, // 34: reliant.v1.InboxStorage.volumes:type_name -> reliant.v1.DiskVolume
-	50, // 35: reliant.v1.InboxStorage.processes:type_name -> reliant.v1.ProcessReport
-	51, // 36: reliant.v1.InboxWorktreeReclaim.proposals:type_name -> reliant.v1.WorktreeReclaimProposal
-	42, // 37: reliant.v1.CleanupStorageResponse.results:type_name -> reliant.v1.CleanupStorageResult
-	3,  // 38: reliant.v1.CleanupStorageResult.outcome:type_name -> reliant.v1.CleanupStorageOutcome
-	4,  // 39: reliant.v1.InboxService.ListInbox:input_type -> reliant.v1.ListInboxRequest
-	40, // 40: reliant.v1.InboxService.CleanupStorage:input_type -> reliant.v1.CleanupStorageRequest
-	38, // 41: reliant.v1.InboxService.ForgetStorageWorktree:input_type -> reliant.v1.ForgetStorageWorktreeRequest
-	34, // 42: reliant.v1.InboxService.KeepMarkedWorktree:input_type -> reliant.v1.KeepMarkedWorktreeRequest
-	36, // 43: reliant.v1.InboxService.ReclaimMarkedWorktreeNow:input_type -> reliant.v1.ReclaimMarkedWorktreeNowRequest
-	26, // 44: reliant.v1.InboxService.DismissInboxItem:input_type -> reliant.v1.DismissInboxItemRequest
-	28, // 45: reliant.v1.InboxService.RestoreInboxItem:input_type -> reliant.v1.RestoreInboxItemRequest
-	5,  // 46: reliant.v1.InboxService.ListInbox:output_type -> reliant.v1.ListInboxResponse
-	41, // 47: reliant.v1.InboxService.CleanupStorage:output_type -> reliant.v1.CleanupStorageResponse
-	39, // 48: reliant.v1.InboxService.ForgetStorageWorktree:output_type -> reliant.v1.ForgetStorageWorktreeResponse
-	35, // 49: reliant.v1.InboxService.KeepMarkedWorktree:output_type -> reliant.v1.KeepMarkedWorktreeResponse
-	37, // 50: reliant.v1.InboxService.ReclaimMarkedWorktreeNow:output_type -> reliant.v1.ReclaimMarkedWorktreeNowResponse
-	27, // 51: reliant.v1.InboxService.DismissInboxItem:output_type -> reliant.v1.DismissInboxItemResponse
-	29, // 52: reliant.v1.InboxService.RestoreInboxItem:output_type -> reliant.v1.RestoreInboxItemResponse
-	46, // [46:53] is the sub-list for method output_type
-	39, // [39:46] is the sub-list for method input_type
-	39, // [39:39] is the sub-list for extension type_name
-	39, // [39:39] is the sub-list for extension extendee
-	0,  // [0:39] is the sub-list for field type_name
+	16, // 25: reliant.v1.InboxItem.gtm_review:type_name -> reliant.v1.InboxGtmReview
+	2,  // 26: reliant.v1.InboxMachineAlert.kind:type_name -> reliant.v1.MachineAlertKind
+	44, // 27: reliant.v1.InboxSecretRequest.card:type_name -> reliant.v1.SecretRequestCard
+	45, // 28: reliant.v1.InboxConnectionGrantRequest.workflow:type_name -> reliant.v1.ConnectionGrantWorkflow
+	46, // 29: reliant.v1.InboxApproval.approval_type:type_name -> reliant.v1.ApprovalType
+	47, // 30: reliant.v1.InboxAutomationFailing.health:type_name -> reliant.v1.TriggerHealth
+	48, // 31: reliant.v1.InboxAutomationDefinitionBroken.definition:type_name -> reliant.v1.TriggerEventDefinition
+	24, // 32: reliant.v1.InboxAutomationDefinitionBroken.automations:type_name -> reliant.v1.InboxRefusedAutomation
+	49, // 33: reliant.v1.InboxAutomationNeedsSetup.issues:type_name -> reliant.v1.TriggerSetupIssue
+	32, // 34: reliant.v1.InboxStorage.held:type_name -> reliant.v1.HeldWorktree
+	50, // 35: reliant.v1.InboxStorage.volumes:type_name -> reliant.v1.DiskVolume
+	51, // 36: reliant.v1.InboxStorage.processes:type_name -> reliant.v1.ProcessReport
+	52, // 37: reliant.v1.InboxWorktreeReclaim.proposals:type_name -> reliant.v1.WorktreeReclaimProposal
+	43, // 38: reliant.v1.CleanupStorageResponse.results:type_name -> reliant.v1.CleanupStorageResult
+	3,  // 39: reliant.v1.CleanupStorageResult.outcome:type_name -> reliant.v1.CleanupStorageOutcome
+	4,  // 40: reliant.v1.InboxService.ListInbox:input_type -> reliant.v1.ListInboxRequest
+	41, // 41: reliant.v1.InboxService.CleanupStorage:input_type -> reliant.v1.CleanupStorageRequest
+	39, // 42: reliant.v1.InboxService.ForgetStorageWorktree:input_type -> reliant.v1.ForgetStorageWorktreeRequest
+	35, // 43: reliant.v1.InboxService.KeepMarkedWorktree:input_type -> reliant.v1.KeepMarkedWorktreeRequest
+	37, // 44: reliant.v1.InboxService.ReclaimMarkedWorktreeNow:input_type -> reliant.v1.ReclaimMarkedWorktreeNowRequest
+	27, // 45: reliant.v1.InboxService.DismissInboxItem:input_type -> reliant.v1.DismissInboxItemRequest
+	29, // 46: reliant.v1.InboxService.RestoreInboxItem:input_type -> reliant.v1.RestoreInboxItemRequest
+	5,  // 47: reliant.v1.InboxService.ListInbox:output_type -> reliant.v1.ListInboxResponse
+	42, // 48: reliant.v1.InboxService.CleanupStorage:output_type -> reliant.v1.CleanupStorageResponse
+	40, // 49: reliant.v1.InboxService.ForgetStorageWorktree:output_type -> reliant.v1.ForgetStorageWorktreeResponse
+	36, // 50: reliant.v1.InboxService.KeepMarkedWorktree:output_type -> reliant.v1.KeepMarkedWorktreeResponse
+	38, // 51: reliant.v1.InboxService.ReclaimMarkedWorktreeNow:output_type -> reliant.v1.ReclaimMarkedWorktreeNowResponse
+	28, // 52: reliant.v1.InboxService.DismissInboxItem:output_type -> reliant.v1.DismissInboxItemResponse
+	30, // 53: reliant.v1.InboxService.RestoreInboxItem:output_type -> reliant.v1.RestoreInboxItemResponse
+	47, // [47:54] is the sub-list for method output_type
+	40, // [40:47] is the sub-list for method input_type
+	40, // [40:40] is the sub-list for extension type_name
+	40, // [40:40] is the sub-list for extension extendee
+	0,  // [0:40] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_inbox_proto_init() }
@@ -4479,16 +4570,17 @@ func file_reliant_v1_inbox_proto_init() {
 		(*InboxItem_SecretRequest)(nil),
 		(*InboxItem_AdminActionApproval)(nil),
 		(*InboxItem_MachineAlert)(nil),
+		(*InboxItem_GtmReview)(nil),
 	}
-	file_reliant_v1_inbox_proto_msgTypes[15].OneofWrappers = []any{}
-	file_reliant_v1_inbox_proto_msgTypes[17].OneofWrappers = []any{}
+	file_reliant_v1_inbox_proto_msgTypes[16].OneofWrappers = []any{}
+	file_reliant_v1_inbox_proto_msgTypes[18].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_inbox_proto_rawDesc), len(file_reliant_v1_inbox_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   39,
+			NumMessages:   40,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

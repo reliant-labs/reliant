@@ -39,6 +39,10 @@ type ToolsOptions struct {
 	// is its own decision, independent of the daemon-wide egress setting that
 	// also covers local model endpoints (see FetchNetwork).
 	FetchNetwork *FetchNetwork
+	// BraveSearchAPIKey is the Brave Search key websearch uses. Optional: empty
+	// leaves DuckDuckGo as its only provider (a daemon, which holds no
+	// deployment secret, and a self-hosted server without a key).
+	BraveSearchAPIKey string
 	// Repo is the database the tools read and write: forge's client rather
 	// than an orm.Context, because the catalog reads behind the tools' roles
 	// cache by its pool (catalogreads.DB). The factory is composition: it
@@ -616,7 +620,7 @@ func (f *ToolsFactory) Fetch() Tool {
 }
 
 func (f *ToolsFactory) WebSearch() Tool {
-	return NewWebSearchTool(f.netPolicy())
+	return NewWebSearchToolWithBrave(f.netPolicy(), f.opts.BraveSearchAPIKey)
 }
 
 // netPolicy is the dial policy for tools that reach the network from this
@@ -714,7 +718,7 @@ func (f *ToolsFactory) ListRuns() Tool {
 }
 
 func (f *ToolsFactory) ListInbox() Tool {
-	return NewListInboxTool(f.store())
+	return NewListInboxTool(f.store(), f.gtm())
 }
 
 // ReportBug files a Reliant or forge defect with engineering via Sentry.

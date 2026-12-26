@@ -27,6 +27,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/procledger"
+	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
 // The test binary is every daemon image of these tests: imageEnv names the
@@ -187,7 +188,7 @@ func middleImage() {
 }
 
 // fullScreen is a script that redraws on SIGWINCH and nothing else.
-const fullScreen = `trap 'echo size $(stty size)' WINCH; echo size $(stty size); while :; do sleep 0.05; done`
+var fullScreen = `trap 'echo size $(stty size)' WINCH; echo size $(stty size); ` + testcmd.Idle()
 
 // lastImage takes the sessions over and uses them.
 func lastImage() {

@@ -145,3 +145,22 @@ printf created > "$(dirname "$0")/receipt.sha256"`)
 		})
 	}
 }
+
+// A command with secrets is told the sandbox's version as every other command
+// with credentials is, and not what the daemon's own environment says.
+func TestSecretExec_KnowsTheSandboxVersion(t *testing.T) {
+	testkit.Slow(t, "starts commands in namespaces through the daemon's exec handler")
+	requireSecretContainment(t)
+	dir := filepath.Join(credHome(t), "project")
+	t.Setenv(credsandbox.SignalEnv, "7")
+	script := writeScript(t, dir, "version.sh", `echo "version=$`+credsandbox.SignalEnv+`"`)
+	for credentials, want := range map[string]string{"": "version=2\n", "none": "version=\n"} {
+		argv := []string{script}
+		prep := prepareExec(t, secretexec.PrepareRequest{Argv: argv, WorkingDir: dir, Keygen: true})
+		res := runExec(t, daemon.RunCommandRequest{Argv: argv, WorkingDir: dir, Credentials: credentials,
+			SecretEnv: sealedEnv(t, prep, testSecretVar, testSecretRef, testSecretValue)})
+		if res.ExitCode != 0 || !strings.HasPrefix(res.Stdout, want) {
+			t.Errorf("credentials %q: exit %d, %q, want %q", credentials, res.ExitCode, res.Combined, want)
+		}
+	}
+}

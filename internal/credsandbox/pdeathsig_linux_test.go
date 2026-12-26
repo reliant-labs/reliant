@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -52,7 +53,8 @@ func runTestStarter() {
 	}
 	Release(cmd)
 	fmt.Println(cmd.Process.Pid)
-	select {}
+	_, _ = io.Copy(io.Discard, os.Stdin) // it hangs up when the test is gone
+	os.Exit(0)
 }
 
 // procAlive reports whether pid is the process that started at ticks and has
@@ -118,6 +120,8 @@ func TestSandbox_InitDiesWithTheProcessThatStartedIt(t *testing.T) {
 	starter.Env = []string{testStarterEnv + "=1", "CREDSANDBOX_TEST_DIR=" + filepath.Dir(t.TempDir()),
 		"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")} //nolint:forbidigo // the test's own PATH for the command under test
 	stdout, err := starter.StdoutPipe()
+	require.NoError(t, err)
+	_, err = starter.StdinPipe()
 	require.NoError(t, err)
 	require.NoError(t, starter.Start())
 	t.Cleanup(func() { _ = starter.Process.Kill(); _ = starter.Wait() })

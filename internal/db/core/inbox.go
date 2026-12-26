@@ -57,6 +57,17 @@ const (
 	InboxPersonalFundingItemPrefix   = "personal_funding:"
 )
 
+// InboxGtmReviewItemPrefix is the prefix of an org's GTM item, which is no
+// pending row: it is counted (InboxGtmReviewItemID).
+const InboxGtmReviewItemPrefix = "gtm_review:"
+
+// InboxGtmReviewItemID is the Inbox item id of the GTM work of orgID waiting
+// on a person, the newest of which arrived at newest: something new is a new
+// item, and fewer waiting is the same one.
+func InboxGtmReviewItemID(orgID string, newest time.Time) string {
+	return InboxGtmReviewItemPrefix + orgID + "@" + newest.UTC().Format("20060102T150405.000000")
+}
+
 // ItemID is the pending row's Inbox item id; "" for a kind with no prefix.
 func (p *InboxPending) ItemID() string {
 	var prefix string

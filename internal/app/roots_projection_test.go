@@ -94,7 +94,7 @@ func TestKCLRootsDeployedCredentials(t *testing.T) {
 	// GTM's secrets are on ServerProcessConfig (GtmConfig, GtmAssetsConfig),
 	// read only by the api and the worker graphs: the gateway gets none.
 	gtm := []string{"GTM_ANALYTICS_TOKEN", "GTM_ASSETS_ACCESS_KEY_ID", "GTM_ASSETS_SECRET_ACCESS_KEY"}
-	integrations := []string{"RELIANT_VAULT_KEY", "RELIANT_SLACK_SIGNING_SECRET", "RELIANT_GITHUB_WEBHOOK_SECRET", "RELIANT_LINEAR_WEBHOOK_SECRET", "RELIANT_TEST_INTEGRATION_SECRET"}
+	integrations := []string{"RELIANT_VAULT_KEY", "RELIANT_SLACK_SIGNING_SECRET", "RELIANT_GITHUB_WEBHOOK_SECRET", "RELIANT_LINEAR_WEBHOOK_SECRET", "RELIANT_BRAVE_SEARCH_API_KEY", "RELIANT_TEST_INTEGRATION_SECRET"}
 	// GIT_USER_TOKEN_CALLER_SECRET: every server root reaches it (it is a
 	// ControlPlaneConfig field), but a deployment delivers it only to the
 	// workloads that opt in with config_secrets; only the api and worker sign.

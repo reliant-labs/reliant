@@ -41,6 +41,7 @@ READINESS_PATHS kind=string flag="" default="/ready,/readyz" required=false opti
 RELIANT_ALLOW_PRIVATE_EGRESS kind=bool flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_ANALYTICS_DISABLED kind=bool flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_API_BASE_URL kind=string flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
+RELIANT_BRAVE_SEARCH_API_KEY kind=string flag="" default="" required=false optional=true sensitive=true allowed=[] aliases=[]
 RELIANT_CLIENT_VERSION_ENFORCE kind=bool flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_CLIENT_VERSION_ENFORCE_LEGACY_UNIDENTIFIED kind=bool flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_CLIENT_VERSION_REFUSE_UNIDENTIFIED kind=bool flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]

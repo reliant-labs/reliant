@@ -682,9 +682,11 @@ type WorkerToolsFactoryDeps struct {
 	// CatalogPins is the process's workflow catalog pins (catalogpin).
 	CatalogPins catalogpin.Service
 	// Updates writes the plan, task and worktree refetches the tools announce.
-	Updates       chatupdates.Service
-	Backoff       providerbackoff.Service
-	Network       *configv1.NetworkConfig
+	Updates chatupdates.Service
+	Backoff providerbackoff.Service
+	Network *configv1.NetworkConfig
+	// Integrations holds websearch's Brave key.
+	Integrations  *configv1.IntegrationsConfig
 	Temporal      *TemporalClient
 	AgentRuns     *agentruns.Runs
 	Triggers      *WorkerTrigger
@@ -821,6 +823,7 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		Planning:           planner,
 		Refetch:            d.Updates,
 		AllowPrivateEgress: AllowPrivateEgress(d.Network),
+		BraveSearchAPIKey:  BraveSearchAPIKey(d.Integrations),
 		// The worker is where spawn_send actually executes (inside the
 		// ExecuteTools activity), so this is the wiring that matters most for
 		// agent-to-agent delivery.

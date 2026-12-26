@@ -125,6 +125,14 @@ func (k TriggerEventKind) IsInbound() bool {
 // test fails until it is classified.
 func (k TriggerEventKind) Unattended() bool { return eventKindUnattended[k] }
 
+// StartedByPerson reports whether a person starts a run of this kind in the
+// app: a chat's first send, the builder's Run, Run now. A command-line run is
+// attended but not one: a script, or an agent's shell, starts it too. False
+// for a kind it does not name.
+func (k TriggerEventKind) StartedByPerson() bool {
+	return k == TriggerEventKindChatStart || k == TriggerEventKindBuilderTest || k == TriggerEventKindManualRun
+}
+
 // UnattendedEventKinds lists, sorted, the kinds Unattended reports true for:
 // the same rule, for a query that has to apply it in SQL.
 func UnattendedEventKinds() []string {

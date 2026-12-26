@@ -14,7 +14,9 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/hostslot"
 	"github.com/reliant-labs/forge/pkg/testkit"
+
 	"github.com/reliant-labs/reliant/internal/heavyjob"
+	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
 // These tests drive the daemon's own exec paths (RunCommand, StartBackground)
@@ -62,7 +64,7 @@ func holdSlot(t *testing.T, c *LocalClient) (release func()) {
 	go func() {
 		defer close(done)
 		res, err := c.RunCommand(context.Background(), &RunCommandRequest{
-			Command:   ": > " + started + "; while [ ! -f " + flag + " ]; do sleep 0.02; done",
+			Command:   ": > " + started + "; " + testcmd.Until("[ -f "+flag+" ]"),
 			TimeoutMs: int(holderTimeout.Milliseconds()),
 			Heavy:     true,
 		})

@@ -207,7 +207,7 @@ const runWithSecretsDescription = `Run one command on this chat's machine with s
 How:
 1. Call list_secrets first to find the secret's exact <project>/<env>/<NAME>.
 2. Call run_with_secrets with the argv (no shell string: write a script for a pipeline), the working directory, secrets {ENV_VAR: "<project>/<env>/<NAME>"}, the hosts it will contact (destinations) and your reason.
-3. The person sees a card naming each secret and its version, the exact command, the machine, every file the command names with its sha256, the checkout's HEAD and any uncommitted diff, and approves Run once or denies. Each use needs its own approval; an unattended run cannot use this tool.
+3. The person sees a card naming each secret and its version, the exact command, the machine, every file the command names with its sha256, the checkout's HEAD and any uncommitted diff, and approves Run once or denies. Each use needs its own approval; an unattended run cannot use this tool. If their approvals setting is skip all and they prompted this turn themselves, that setting approves the use and no card is shown.
 
 You never see a value: it is injected into the command's environment only, and masked out of its output. The result is the exit code, the masked output and an "injected: NAME (project/env, vN)" line per secret. If the script changes after approval, the run is refused: approve again. credentials defaults to none, which withholds the person's other credentials from the command.
 
@@ -407,6 +407,7 @@ func (t *runWithSecretsTool) decode(call ToolCall) (RunWithSecretsParams, error)
 type secretUsePlan struct {
 	card    core.SecretUse
 	refs    []secretexec.SecretRef
+	orgs    []string // each secret's org id, in order
 	machine SecretExecMachine
 	prep    secretexec.PrepareResponse
 }
@@ -454,7 +455,7 @@ func (t *runWithSecretsTool) plan(ctx context.Context, userID string, r secretUs
 		return out, refuseSecretUse(fmt.Sprintf("update this machine's daemon to use run_with_secrets: daemon %s predates %s or has not reconnected since an upgrade; nothing ran", machine.DaemonID, secretexec.Capability), errors.New("daemon lacks capability"))
 	}
 	out.machine = machine
-	if out.card.Secrets, out.refs, err = resolveSecretUseSlots(ctx, t.catalog, userID, r.slots); err != nil {
+	if out.card.Secrets, out.refs, out.orgs, err = resolveSecretUseSlots(ctx, t.catalog, userID, r.slots); err != nil {
 		return out, err
 	}
 	prep, err := t.machines.Prepare(ctx, userID, machine.DaemonID, secretexec.PrepareRequest{Argv: r.argv, WorkingDir: r.workingDir, Keygen: keygen})
@@ -477,19 +478,22 @@ func (t *runWithSecretsTool) plan(ctx context.Context, userID string, r secretUs
 }
 
 // resolveSecretUseSlots resolves every slot against catalog, as userID: the
-// card's secrets and, in the same order, the refs the ticket binds.
-func resolveSecretUseSlots(ctx context.Context, catalog SecretUseCatalog, userID string, slots []secretUseSlot) ([]core.SecretUseRef, []secretexec.SecretRef, error) {
+// card's secrets and, in the same order, the refs the ticket binds and the
+// secrets' org ids.
+func resolveSecretUseSlots(ctx context.Context, catalog SecretUseCatalog, userID string, slots []secretUseSlot) ([]core.SecretUseRef, []secretexec.SecretRef, []string, error) {
 	var secrets []core.SecretUseRef
+	var orgs []string
 	var refs []secretexec.SecretRef
 	for _, slot := range slots {
-		ref, err := resolveSecretUseRef(ctx, catalog, userID, slot)
+		ref, org, err := resolveSecretUseRef(ctx, catalog, userID, slot)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
+		orgs = append(orgs, org)
 		secrets = append(secrets, ref)
 		refs = append(refs, secretexec.SecretRef{Environment: ref.EnvironmentID, Name: ref.Name})
 	}
-	return secrets, refs, nil
+	return secrets, refs, orgs, nil
 }
 
 // fillSecretUseCard fills everything on card but its secrets: the command,
@@ -549,7 +553,7 @@ func PlanSecretUseCard(ctx context.Context, catalog SecretUseCatalog, userID str
 	}
 	var card core.SecretUse
 	var refs []secretexec.SecretRef
-	if card.Secrets, refs, err = resolveSecretUseSlots(ctx, catalog, userID, r.slots); err != nil {
+	if card.Secrets, refs, _, err = resolveSecretUseSlots(ctx, catalog, userID, r.slots); err != nil {
 		return SecretUseCard{}, err
 	}
 	fillSecretUseCard(&card, r, machine, prep)
@@ -564,8 +568,8 @@ func SecretUseHash(card core.SecretUse) string { return secretUseHash(card) }
 func SecretUseRefusalLine(err error) string { return secretUseLine(err) }
 
 // resolveSecretUseRef finds the one secret slot asks for, and refuses what
-// cannot be used, naming the fix.
-func resolveSecretUseRef(ctx context.Context, catalog SecretUseCatalog, userID string, slot secretUseSlot) (core.SecretUseRef, error) {
+// cannot be used, naming the fix. It also returns the secret's org id.
+func resolveSecretUseRef(ctx context.Context, catalog SecretUseCatalog, userID string, slot secretUseSlot) (core.SecretUseRef, string, error) {
 	q := slot.query
 	found, err := catalog.FindSecrets(ctx, userID, q)
 
@@ -576,7 +580,7 @@ func resolveSecretUseRef(ctx context.Context, catalog SecretUseCatalog, userID s
 				line = "the stored secrets could not be listed: " + strings.TrimSuffix(flattenLine(ce.Message()), ".")
 			}
 		}
-		return core.SecretUseRef{}, refuseSecretUse(line, err)
+		return core.SecretUseRef{}, "", refuseSecretUse(line, err)
 	}
 	var exact []SecretUseCandidate
 	var others []string
@@ -603,26 +607,26 @@ func resolveSecretUseRef(ctx context.Context, catalog SecretUseCatalog, userID s
 			}
 			line += " (did you mean " + strings.Join(others, ", ") + "?)"
 		}
-		return core.SecretUseRef{}, refuseSecretUse(line+"; list_secrets shows the ones you can; nothing ran", errors.New("unknown secret"))
+		return core.SecretUseRef{}, "", refuseSecretUse(line+"; list_secrets shows the ones you can; nothing ran", errors.New("unknown secret"))
 	case len(exact) > 1:
 		orgs := make([]string, 0, len(exact))
 		for _, c := range exact {
 			orgs = append(orgs, orgLabel(c))
 		}
 		sort.Strings(orgs)
-		return core.SecretUseRef{}, refuseSecretUse(fmt.Sprintf("%s is ambiguous: it exists in orgs %s; name it by environment id (<environment id>/%s, from list_secrets); nothing ran", q.Label(), strings.Join(orgs, ", "), q.Name), errors.New("ambiguous secret"))
+		return core.SecretUseRef{}, "", refuseSecretUse(fmt.Sprintf("%s is ambiguous: it exists in orgs %s; name it by environment id (<environment id>/%s, from list_secrets); nothing ran", q.Label(), strings.Join(orgs, ", "), q.Name), errors.New("ambiguous secret"))
 	}
 	c := exact[0]
 	label := candidateLabel(c)
 	switch {
 	case c.Orphaned:
-		return core.SecretUseRef{}, refuseSecretUse(label+" is in a deleted environment and cannot be used; nothing ran", errors.New("orphaned"))
+		return core.SecretUseRef{}, "", refuseSecretUse(label+" is in a deleted environment and cannot be used; nothing ran", errors.New("orphaned"))
 	case c.Exec == SecretExecNeedsGrant:
-		return core.SecretUseRef{}, refuseSecretUse(fmt.Sprintf("an org admin can grant secret:use on %s/%s: ask one to, then try again; nothing ran", c.Project, c.Environment), errors.New("needs grant"))
+		return core.SecretUseRef{}, "", refuseSecretUse(fmt.Sprintf("an org admin can grant secret:use on %s/%s: ask one to, then try again; nothing ran", c.Project, c.Environment), errors.New("needs grant"))
 	case c.Exec == SecretExecUnsupportedKind:
-		return core.SecretUseRef{}, refuseSecretUse(label+" is not in a hosted environment's store, so run_with_secrets cannot use it; nothing ran", errors.New("unsupported kind"))
+		return core.SecretUseRef{}, "", refuseSecretUse(label+" is not in a hosted environment's store, so run_with_secrets cannot use it; nothing ran", errors.New("unsupported kind"))
 	case !c.IsSet:
-		return core.SecretUseRef{}, refuseSecretUse(label+" has no current value (it was deleted or never set); nothing ran", errors.New("not set"))
+		return core.SecretUseRef{}, "", refuseSecretUse(label+" has no current value (it was deleted or never set); nothing ran", errors.New("not set"))
 	}
 	return core.SecretUseRef{
 		EnvVar:        slot.envVar,
@@ -633,7 +637,7 @@ func resolveSecretUseRef(ctx context.Context, catalog SecretUseCatalog, userID s
 		Name:          c.Name,
 		Version:       c.Version,
 		Protected:     c.Protected,
-	}, nil
+	}, c.OrgID, nil
 }
 
 func candidateLabel(c SecretUseCandidate) string {
@@ -690,6 +694,7 @@ func (t *runWithSecretsTool) PrepareAutomation(ctx *rctx.ToolContext, call ToolC
 		Kind:         PreviewKindSecretUse,
 		SecretUse:    &card,
 		Body:         SecretUseMarkdown(card),
+		Orgs:         plan.orgs,
 	}, true, nil
 }
 

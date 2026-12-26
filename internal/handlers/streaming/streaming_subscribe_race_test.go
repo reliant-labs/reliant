@@ -183,7 +183,7 @@ func TestStreamChatUpdates_ChatUpdatePublishedDuringSnapshotIsNotLost(t *testing
 	t.Cleanup(func() { _ = chatHub.Close() })
 	userHub := streaming.NewNATSUpdateHub[db.UserUpdate](nc, "user.updates", "user-updates")
 	t.Cleanup(func() { _ = userHub.Close() })
-	deltaHub, err := streaming.NewNATSHub(natsutil.Endpoint{URL: natsURL})
+	deltaHub, err := streaming.NewNATSHub(t.Context(), natsutil.Endpoint{URL: natsURL})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = deltaHub.Close() })
 

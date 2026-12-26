@@ -23,7 +23,7 @@ func checkDeltaStreamLimitRollout(t *testing.T, ep natsutil.Endpoint) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	newHub := func() *NATSHub {
-		hub, err := NewNATSHub(ep)
+		hub, err := NewNATSHub(t.Context(), ep)
 		if err != nil {
 			t.Fatalf("NewNATSHub: %v", err)
 		}

@@ -131,6 +131,7 @@ func (m *memItems) installAuto(st *gtm.MockStore) {
 		}
 		return gtm.ErrNotFound
 	}
+	st.RecordArrivalFunc = func(context.Context, string, string, string, time.Time) error { return nil }
 	st.AutoHoldItemSendFunc = func(_ context.Context, orgID, id string, revision int32, hash string, at time.Time) error {
 		m.mu.Lock()
 		defer m.mu.Unlock()
