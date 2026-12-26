@@ -1,0 +1,39 @@
+import { createClient, type Transport } from "@connectrpc/connect";
+import type { DescService } from "@bufbuild/protobuf";
+
+/**
+ * Module-level transport. Each frontend constructs its own Transport
+ * (browser fetch in Next.js, custom fetch in React Native) and registers
+ * it once at startup via setApiTransport(). Hooks generated under
+ * src/generated/ resolve their connect clients lazily against whichever
+ * transport is registered when the hook fires.
+ *
+ * Keeping the transport in a module-level singleton (rather than a
+ * React Context) lets the hooks package stay framework-agnostic — no
+ * <Provider> wiring required from React Native, Next.js, Expo, etc.
+ */
+let _transport: Transport | null = null;
+
+export function setApiTransport(t: Transport) {
+  _transport = t;
+}
+
+export function getApiTransport(): Transport {
+  if (!_transport) {
+    throw new Error(
+      "ApiTransport not initialized — call setApiTransport(transport) " +
+        "from your frontend's connect.ts before rendering hooks.",
+    );
+  }
+  return _transport;
+}
+
+/**
+ * connectClient creates a typed Connect client against the currently-
+ * registered Transport. Mirrors the per-frontend connectClient() helper
+ * so generated hooks can call `connectClient(UserService)` exactly
+ * like they do in the non-workspace layout.
+ */
+export function connectClient<S extends DescService>(service: S) {
+  return createClient(service, getApiTransport());
+}

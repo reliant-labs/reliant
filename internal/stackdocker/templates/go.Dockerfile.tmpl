@@ -1,0 +1,52 @@
+# syntax=docker/dockerfile:1
+# Maintained by forge for {{.Label}}. Edit it freely once it is in your repository.
+
+# The build stage runs on the builder's own architecture and cross-compiles
+# (no emulation): Go targets any GOOS/GOARCH from one toolchain.
+FROM --platform=$BUILDPLATFORM golang:{{.GoVersion}}-alpine AS build
+# Let Go fetch the toolchain go.mod asks for when it is newer than the image's.
+ENV GOTOOLCHAIN=auto
+ARG TARGETOS
+ARG TARGETARCH
+WORKDIR /src
+
+{{if .CopyAll -}}
+# A local replace directive or vendor/ reads the source, so the module graph
+# is resolved from the whole context.
+COPY . .
+{{else -}}
+# Module files first: the download layer is rebuilt only when they change.
+COPY go.mod go.sum* ./
+RUN --mount=type=cache,target=/go/pkg/mod \
+    go mod download
+
+COPY . .
+{{end -}}
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags="-s -w" -o /out/server {{.Package}}
+
+FROM {{.Runtime}} AS runtime
+# A published base trails the fixes in its own package repository, and a deploy
+# is refused over a critical one, so take them here. A FORGE_DATE that differs
+# per build keeps docker from answering with an earlier build's upgrade; forge
+# passes it when it renders this file, a file of your own needs it in build_args.
+ARG FORGE_DATE=unknown
+RUN apk --no-cache upgrade \
+ && apk add --no-cache ca-certificates tzdata \
+ && adduser -D -u 10001 app
+WORKDIR /app
+COPY --from=build /out/server /usr/local/bin/server
+{{- range .RuntimeDirs}}
+COPY --from=build --chown=app:app /src/{{.}} ./{{.}}
+{{- end}}
+USER app
+
+ENV PORT={{.Port}}
+EXPOSE {{.Port}}
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD nc -z 127.0.0.1 "${PORT}" || exit 1
+
+CMD ["server"]

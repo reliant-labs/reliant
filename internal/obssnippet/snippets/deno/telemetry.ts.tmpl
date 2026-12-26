@@ -1,0 +1,209 @@
+// OpenTelemetry for Reliant from Deno, Deno Deploy and Supabase Edge Functions:
+// SERVER spans and log records over OTLP/HTTP (JSON), with fetch and nothing to
+// install, so the same file runs where Deno's built-in OpenTelemetry cannot be
+// pointed at your endpoint (Supabase Edge).
+//
+//   import { logError, serve } from "./telemetry.ts";   // Supabase: "../_shared/telemetry.ts"
+//
+//   Deno.serve(serve("/orders/:id", async (req) => {
+//     try {
+//       return await getOrder(req);
+//     } catch (err) {
+//       logError("order lookup failed", err, "orders.lookup");   // an ERROR record: an issue
+//       return new Response("internal error", { status: 500 });
+//     }
+//   }));
+//
+// serve() makes one SERVER span per request named "<METHOD> <route>" (forge's
+// endpoints key on it; pass the route template, never the raw path), joins the
+// caller's trace from its traceparent header, and logs anything the handler
+// throws at ERROR. Records are exported after the response: on Supabase through
+// EdgeRuntime.waitUntil, elsewhere within a second. A script calls
+// `await flush()` before it exits. console.* is not exported by this file; log
+// failures with logError. Use this file OR Deno's OTEL_DENO=true, not both, or
+// every request arrives twice.
+//
+// The endpoint and credentials come from the standard OTEL_EXPORTER_OTLP_*
+// variables that `forge obs init <env>` prints (on Supabase: `supabase secrets
+// set`); nothing secret belongs here. Needs --allow-env and --allow-net.
+
+import { AsyncLocalStorage } from "node:async_hooks";
+
+type Attr = string | number | boolean;
+type Attrs = Record<string, Attr | undefined>;
+type Active = { traceId: string; spanId: string; route: string };
+
+function env(key: string): string | undefined {
+  try {
+    return Deno.env.get(key) || undefined;
+  } catch {
+    return undefined; // no --allow-env
+  }
+}
+
+// "k=v,k2=v2", as OTEL_RESOURCE_ATTRIBUTES and OTEL_EXPORTER_OTLP_HEADERS are written.
+function pairs(raw: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of (raw ?? "").split(",")) {
+    const i = part.indexOf("=");
+    if (i > 0) out[decodeURIComponent(part.slice(0, i).trim())] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+
+export const resource: Record<string, string> = {
+  "telemetry.sdk.name": "forge-otlp-json",
+  "telemetry.sdk.language": "deno",
+  ...pairs(env("OTEL_RESOURCE_ATTRIBUTES")),
+  "service.name": env("OTEL_SERVICE_NAME") ?? "@@SERVICE@@",
+};
+// What you deploy: a git SHA or release tag, set by CI. Release health and
+// "first seen in" key on it.
+const version = env("SERVICE_VERSION") ?? env("GIT_SHA") ?? env("GITHUB_SHA");
+if (version) resource["service.version"] = version;
+// Must equal the forge env name given to `forge obs init`; when unset,
+// OTEL_RESOURCE_ATTRIBUTES (printed by `forge obs init`) supplies it.
+const environment = env("DEPLOYMENT_ENVIRONMENT");
+if (environment) resource["deployment.environment.name"] = environment;
+
+const endpoint = (env("OTEL_EXPORTER_OTLP_ENDPOINT") ?? "http://localhost:4318").replace(/\/+$/, "");
+const headers = { "content-type": "application/json", ...pairs(env("OTEL_EXPORTER_OTLP_HEADERS")) };
+
+const active = new AsyncLocalStorage<Active>();
+const spans: unknown[] = [];
+const logs: unknown[] = [];
+let timer: number | undefined;
+
+const kv = (o: Attrs) =>
+  Object.entries(o)
+    .filter(([, v]) => v !== undefined)
+    .map(([key, v]) => ({
+      key,
+      value: typeof v === "number"
+        ? (Number.isInteger(v) ? { intValue: String(v) } : { doubleValue: v })
+        : typeof v === "boolean"
+        ? { boolValue: v }
+        : { stringValue: String(v) },
+    }));
+const hex = (bytes: number) =>
+  Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+const nanos = (ms: number) => `${Math.round(ms)}000000`;
+const push = (queue: unknown[], item: unknown) => {
+  if (queue.length >= 1000) queue.shift(); // bounded: drop the oldest
+  queue.push(item);
+};
+
+/** A log record in the active request's trace. */
+export function log(severity: "INFO" | "WARN" | "ERROR", body: string, attrs: Attrs = {}) {
+  const span = active.getStore();
+  push(logs, {
+    timeUnixNano: nanos(Date.now()),
+    severityNumber: { INFO: 9, WARN: 13, ERROR: 17 }[severity],
+    severityText: severity,
+    body: { stringValue: body },
+    attributes: kv(attrs),
+    ...(span ? { traceId: span.traceId, spanId: span.spanId } : {}),
+  });
+  schedule();
+}
+
+/**
+ * An ERROR record Reliant makes an issue of. body is a template (ids go in
+ * attrs); group (any stable string, never an id) pins the issue. Without it
+ * the issue is the route, the body and the error's class.
+ */
+export function logError(body: string, err: unknown, group?: string, attrs: Attrs = {}) {
+  const e = err instanceof Error ? err : new Error(String(err));
+  log("ERROR", body, {
+    "code.function.name": active.getStore()?.route,
+    ...attrs,
+    "exception.type": e.name,
+    "exception.message": e.message,
+    "exception.stacktrace": e.stack,
+    "error.group": group,
+  });
+}
+
+/** A product event: event("order_placed", { items: 3 }) sends product.order_placed with product.items. */
+export function event(name: string, properties: Attrs = {}, attrs: Attrs = {}) {
+  const props: Attrs = {};
+  for (const [k, v] of Object.entries(properties)) props[`product.${k}`] = v;
+  log("INFO", name, { ...attrs, ...props, "event.name": `product.${name}` });
+}
+
+/** Wraps a Deno.serve handler: one SERVER span per request, named by route. */
+export function serve(
+  route: string,
+  handler: (req: Request, info?: unknown) => Response | Promise<Response>,
+): (req: Request, info?: unknown) => Promise<Response> {
+  return async (req, info) => {
+    const parent = /^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/.exec(req.headers.get("traceparent") ?? "");
+    const span: Active = { traceId: parent?.[1] ?? hex(16), spanId: hex(8), route };
+    const start = Date.now();
+    let status = 500;
+    try {
+      const res = await active.run(span, () => handler(req, info));
+      status = res.status;
+      return res;
+    } catch (err) {
+      active.run(span, () => logError(err instanceof Error ? err.message : String(err), err));
+      throw err;
+    } finally {
+      push(spans, {
+        traceId: span.traceId,
+        spanId: span.spanId,
+        ...(parent ? { parentSpanId: parent[2] } : {}),
+        name: `${req.method} ${route}`,
+        kind: 2, // SERVER
+        startTimeUnixNano: nanos(start),
+        endTimeUnixNano: nanos(Date.now()),
+        attributes: kv({
+          "http.request.method": req.method,
+          "http.route": route,
+          "url.path": new URL(req.url).pathname,
+          "http.response.status_code": status,
+        }),
+        status: { code: status >= 500 ? 2 : 0 }, // ERROR for a 5xx
+      });
+      schedule();
+    }
+  };
+}
+
+function schedule() {
+  const edge = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
+  if (edge) {
+    edge.waitUntil(flush()); // Supabase: export after the response, before the instance stops
+  } else if (timer === undefined) {
+    timer = setTimeout(() => {
+      timer = undefined;
+      flush();
+    }, 1000);
+    Deno.unrefTimer(timer); // never keeps a script alive
+  }
+}
+
+async function post(path: string, body: unknown) {
+  try {
+    const res = await fetch(`${endpoint}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+    await res.body?.cancel();
+  } catch {
+    // telemetry never fails the caller; this batch is lost
+  }
+}
+
+/** Sends everything queued. */
+export async function flush() {
+  const attributes = kv(resource);
+  const scope = { name: "app" };
+  const batch: Promise<void>[] = [];
+  if (spans.length) {
+    const s = spans.splice(0, spans.length);
+    batch.push(post("/v1/traces", { resourceSpans: [{ resource: { attributes }, scopeSpans: [{ scope, spans: s }] }] }));
+  }
+  if (logs.length) {
+    const l = logs.splice(0, logs.length);
+    batch.push(post("/v1/logs", { resourceLogs: [{ resource: { attributes }, scopeLogs: [{ scope, logRecords: l }] }] }));
+  }
+  await Promise.all(batch);
+}
