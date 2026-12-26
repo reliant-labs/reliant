@@ -55,6 +55,7 @@ func AnswerPendingQuestionOwingDelivery(ctx context.Context, db orm.Context, id 
 		Set("answer_delivery_after_run = ?", afterRunCol).
 		Where("id = ?", id).
 		Where("status = ?", int32(core.QuestionStatusPending)).
+		Where("answer_claim_token IS NULL").
 		Exec(ctx)
 	if err != nil {
 		return false, fmt.Errorf("failed to answer question %s: %w", id, err)

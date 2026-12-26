@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/reliant-labs/reliant/internal/rctx"
@@ -116,6 +117,12 @@ type TriggerSummary struct {
 	// DefinitionWarnings what about that the owner should act on.
 	Definition         string
 	DefinitionWarnings []string
+	// Schedule is when a schedule trigger runs; nil for other kinds.
+	// HasOwnSchedule marks an activation's own, set over the declared one,
+	// which DeclaredSchedule then holds.
+	Schedule         *TriggerSchedule
+	HasOwnSchedule   bool
+	DeclaredSchedule *TriggerSchedule
 	// Params are the activation's workflow inputs, for TriggerNodeOutput;
 	// not part of the agent-facing metadata.
 	Params map[string]any `json:"-"`
@@ -182,6 +189,50 @@ func listTriggersResponse(ctx context.Context, text string, page []TriggerSummar
 		out.Triggers = append(out.Triggers, triggerNodeOutput(t))
 	}
 	return WithResponseMetadata(response, out)
+}
+
+// TriggerSchedule is a schedule trigger's times. Timezone is an IANA zone, or
+// "owner" for the owner's time zone setting.
+type TriggerSchedule struct {
+	Cron     []string `json:"cron,omitempty"`
+	Interval string   `json:"interval,omitempty"`
+	Timezone string   `json:"timezone"`
+}
+
+// String is "cron 0 7 * * 1 (Europe/London)".
+func (s TriggerSchedule) String() string {
+	var parts []string
+	if len(s.Cron) > 0 {
+		parts = append(parts, "cron "+strings.Join(s.Cron, " | "))
+	}
+	if s.Interval != "" {
+		parts = append(parts, "every "+s.Interval)
+	}
+	return strings.Join(parts, ", ") + " (" + s.Timezone + ")"
+}
+
+// SetSchedule fills s's schedule fields from tr.
+func (s *TriggerSummary) SetSchedule(tr *reliantv1.Trigger) {
+	of := func(src *reliantv1.ScheduleSource) *TriggerSchedule {
+		if src == nil {
+			return nil
+		}
+		return &TriggerSchedule{Cron: src.GetCron(), Interval: src.GetInterval(), Timezone: src.GetTimezone()}
+	}
+	s.Schedule, s.DeclaredSchedule = of(tr.GetSchedule()), of(tr.GetDeclaredSchedule())
+	s.HasOwnSchedule = tr.GetOwnSchedule() != nil
+}
+
+// ScheduleLine says when a schedule activation runs and whose schedule that
+// is, in one phrase; "" for anything else.
+func (s TriggerSummary) ScheduleLine() string {
+	if s.Schedule == nil || s.WorkflowTrigger == "" {
+		return ""
+	}
+	if s.HasOwnSchedule && s.DeclaredSchedule != nil {
+		return fmt.Sprintf("own schedule %s (the workflow declares %s)", s.Schedule, s.DeclaredSchedule)
+	}
+	return fmt.Sprintf("schedule %s, as the workflow declares", s.Schedule)
 }
 
 // ActivationConcurrency is an activation's own caps over its workflow's
@@ -408,6 +459,9 @@ func (l *listTriggersTool) Execute(rctx *rctx.ToolContext, params ListTriggersPa
 			fmt.Fprintf(&b, "  concurrency: %s (its own capacity pool; the rest from the workflow's concurrency block)\n", c)
 		}
 		fmt.Fprintf(&b, "  fires on: %s\n", t.Source)
+		if t.HasOwnSchedule && t.DeclaredSchedule != nil {
+			fmt.Fprintf(&b, "  own schedule: set on this activation; the workflow declares %s (update_trigger_activation clear_own_schedule returns to it)\n", t.DeclaredSchedule)
+		}
 		if t.Definition != "" {
 			fmt.Fprintf(&b, "  definition: %s\n", t.Definition)
 		}

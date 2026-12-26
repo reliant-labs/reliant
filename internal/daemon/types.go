@@ -3,6 +3,7 @@ package daemon
 import (
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 )
 
@@ -237,6 +238,10 @@ type RunCommandRequest struct {
 	// own environment. It is a seatbelt for what Reliant hands out, not a
 	// sandbox: the daemon user's files stay readable.
 	Credentials string `json:"credentials,omitempty"`
+	// NoNetwork runs a credentials-none command with no network but its own
+	// loopback (daemonpolicy.NetworkNone). Only an in-process client can: the
+	// daemon wire does not carry it, and RemoteClient refuses it.
+	NoNetwork bool `json:"-"`
 	// WritableCheckouts are the shared project checkouts, or directories
 	// inside one, that a credentials-none command may write, and the
 	// hand-off directories inside the user's cache directory it writes for
@@ -428,6 +433,9 @@ type ProcessInfo struct {
 	// for a Commands-panel process.
 	ChatID   string `json:"chat_id,omitempty"`
 	ThreadID string `json:"thread_id,omitempty"`
+	// Credentials is the mode it was started with: "none", or "" for the
+	// daemon's own and from an older daemon.
+	Credentials string `json:"credentials,omitempty"`
 	// KeepAlive is RunCommandRequest.KeepAlive.
 	KeepAlive bool `json:"keep_alive,omitempty"`
 	// LastActive is when it last wrote output or an agent touched it (read
@@ -460,6 +468,13 @@ type ProcessChatState struct {
 // TouchProcessesRequest is the payload of exec.bg_touch.
 type TouchProcessesRequest struct {
 	ProcessIDs []string `json:"process_ids"`
+
+	Scope *daemonpolicy.ProcessScope `json:"process_scope,omitempty"`
+}
+
+// ListProcessesRequest is the payload of exec.bg_list.
+type ListProcessesRequest struct {
+	Scope *daemonpolicy.ProcessScope `json:"process_scope,omitempty"`
 }
 
 // ProcessStatusRequest is the payload of exec.bg_status: which background

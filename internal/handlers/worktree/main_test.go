@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/reliant-labs/reliant/internal/gitutil"
 )
 
 // TestMain gives the whole test binary a private HOME before any test runs.
@@ -17,6 +19,7 @@ import (
 // which forbids t.Parallel. It also keeps every test here off the
 // developer's own ~/.reliant and ~/.gitconfig.
 func TestMain(m *testing.M) {
+	gitutil.InstallRunner() // the tests serve the daemon side in this process
 	os.Exit(runWithPrivateHome(m))
 }
 

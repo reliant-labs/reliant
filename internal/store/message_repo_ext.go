@@ -60,10 +60,12 @@ func SaveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite
 // (message_order_counter_repo_ext.go): a counter is never behind a row. Run
 // it in the transaction that allocated the numbers, or in one of its own.
 func InsertMessage(ctx context.Context, db orm.Context, msg *core.Message) error {
-	if err := raiseMessageOrder(ctx, db, msg); err != nil {
-		return err
-	}
-	return CreateMessage(ctx, db, messageRow(msg))
+	return withAnswerFence(ctx, db, func(ctx context.Context) error {
+		if err := raiseMessageOrder(ctx, db, msg); err != nil {
+			return err
+		}
+		return CreateMessage(ctx, db, messageRow(msg))
+	})
 }
 
 // raiseMessageOrder raises msg's thread ordinal and chat seq counters to the
@@ -87,18 +89,20 @@ func raiseMessageOrder(ctx context.Context, db orm.Context, msg *core.Message) e
 // insert: a raise for a row the conflict then absorbed is harmless, the
 // numbers were the caller's to spend).
 func InsertMessageOnce(ctx context.Context, db orm.Context, msg *core.Message) (bool, error) {
-	if err := raiseMessageOrder(ctx, db, msg); err != nil {
-		return false, err
-	}
-	res, err := db.Bun().NewInsert().Model(messageRow(msg)).On("CONFLICT (id) DO NOTHING").Exec(ctx)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return false, err
-	}
-	return n > 0, nil
+	var inserted bool
+	err := withAnswerFence(ctx, db, func(ctx context.Context) error {
+		if err := raiseMessageOrder(ctx, db, msg); err != nil {
+			return err
+		}
+		res, err := db.Bun().NewInsert().Model(messageRow(msg)).On("CONFLICT (id) DO NOTHING").Exec(ctx)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		inserted = n > 0
+		return err
+	})
+	return inserted, err
 }
 
 // FindMessage reads one message by id, or nil when no row holds it.

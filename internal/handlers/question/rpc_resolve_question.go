@@ -65,8 +65,19 @@ func (s *Service) ResolveQuestion(
 	}
 
 	if question.Status != db.QuestionStatusPending {
+		// A node's on_answer: continue question answers for itself: the same
+		// answer again also sends it, while it is still owed (node_answer.go).
+		// An agent's async question has no debt (async_answer.go).
 		if repeatsNodeAnswer(chat, question, userID, req.Msg.GetResponseData()) {
 			return s.answerNodeAgain(ctx, chat, question)
+		}
+		// The same answer sent twice to an async question (a double click,
+		// a second device) finds it resolved with exactly that answer, which
+		// is what the sender asked for; nothing more is done.
+		if question.Async && !question.RecordAnswerOnly {
+			_, resp, err := s.finishedAsyncAnswer(question.Status, question.ResponseData, question.AnsweredBy,
+				question.WithdrawnReason, s.answeredBy(chat, userID), optionalResponse(req.Msg.GetResponseData()))
+			return resp, err
 		}
 		return nil, svcerr.FailedPrecondition("question already resolved")
 	}
@@ -259,4 +270,12 @@ func stringPtrToString(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// optionalResponse is a response as the question stores it: nil for none.
+func optionalResponse(response string) *string {
+	if response == "" {
+		return nil
+	}
+	return &response
 }

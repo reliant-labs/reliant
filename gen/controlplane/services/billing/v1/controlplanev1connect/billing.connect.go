@@ -146,6 +146,12 @@ const (
 	// BillingServiceGetFreeHostingStatusProcedure is the fully-qualified name of the BillingService's
 	// GetFreeHostingStatus RPC.
 	BillingServiceGetFreeHostingStatusProcedure = "/controlplane.v1.BillingService/GetFreeHostingStatus"
+	// BillingServiceGetSandboxTrialStatusProcedure is the fully-qualified name of the BillingService's
+	// GetSandboxTrialStatus RPC.
+	BillingServiceGetSandboxTrialStatusProcedure = "/controlplane.v1.BillingService/GetSandboxTrialStatus"
+	// BillingServiceClaimSandboxTrialProcedure is the fully-qualified name of the BillingService's
+	// ClaimSandboxTrial RPC.
+	BillingServiceClaimSandboxTrialProcedure = "/controlplane.v1.BillingService/ClaimSandboxTrial"
 	// BillingServiceGetCurrentUserWalletAutoRechargeProcedure is the fully-qualified name of the
 	// BillingService's GetCurrentUserWalletAutoRecharge RPC.
 	BillingServiceGetCurrentUserWalletAutoRechargeProcedure = "/controlplane.v1.BillingService/GetCurrentUserWalletAutoRecharge"
@@ -353,6 +359,21 @@ type BillingServiceClient interface {
 	// member of org_id may read it; only the founder learns which of their other
 	// organizations holds the allowance.
 	GetFreeHostingStatus(context.Context, *connect.Request[v1.GetFreeHostingStatusRequest]) (*connect.Response[v1.GetFreeHostingStatusResponse], error)
+	// The free sandbox trial (docs/design/free-sandbox-trial.md): 10 hours on
+	// one M sandbox, once per person, under platform-wide caps. It ships OFF; a
+	// client shows nothing while the status is UNAVAILABLE with reason OFF.
+	//
+	// GetSandboxTrialStatus reports what the trial is to the signed-in person.
+	// It takes no org: a claim lands in their default org, the one their
+	// machines are billed to.
+	// forge:custom
+	GetSandboxTrialStatus(context.Context, *connect.Request[v1.GetSandboxTrialStatusRequest]) (*connect.Response[v1.GetSandboxTrialStatusResponse], error)
+	// ClaimSandboxTrial takes the person's one trial. With a live trial already,
+	// it returns that trial. A refusal carries an x-forge-error-reason:
+	// sandbox_trial_off, sandbox_trial_already_used, email_unverified,
+	// sandbox_trial_all_in_use, sandbox_trial_daily_limit or
+	// sandbox_trial_has_compute.
+	ClaimSandboxTrial(context.Context, *connect.Request[v1.ClaimSandboxTrialRequest]) (*connect.Response[v1.ClaimSandboxTrialResponse], error)
 	// AI credit auto-recharge: refill the wallet from a saved card when the
 	// balance falls below a threshold, bounded by a MANDATORY monthly ceiling.
 	//
@@ -639,6 +660,19 @@ func NewBillingServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getSandboxTrialStatus: connect.NewClient[v1.GetSandboxTrialStatusRequest, v1.GetSandboxTrialStatusResponse](
+			httpClient,
+			baseURL+BillingServiceGetSandboxTrialStatusProcedure,
+			connect.WithSchema(billingServiceMethods.ByName("GetSandboxTrialStatus")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		claimSandboxTrial: connect.NewClient[v1.ClaimSandboxTrialRequest, v1.ClaimSandboxTrialResponse](
+			httpClient,
+			baseURL+BillingServiceClaimSandboxTrialProcedure,
+			connect.WithSchema(billingServiceMethods.ByName("ClaimSandboxTrial")),
+			connect.WithClientOptions(opts...),
+		),
 		getCurrentUserWalletAutoRecharge: connect.NewClient[v1.GetCurrentUserWalletAutoRechargeRequest, v1.GetCurrentUserWalletAutoRechargeResponse](
 			httpClient,
 			baseURL+BillingServiceGetCurrentUserWalletAutoRechargeProcedure,
@@ -746,6 +780,8 @@ type billingServiceClient struct {
 	listUsageBillingBudgetVersions             *connect.Client[v1.ListUsageBillingBudgetVersionsRequest, v1.ListUsageBillingBudgetVersionsResponse]
 	getOrgHostingUsageSummary                  *connect.Client[v1.GetOrgHostingUsageSummaryRequest, v1.GetOrgHostingUsageSummaryResponse]
 	getFreeHostingStatus                       *connect.Client[v1.GetFreeHostingStatusRequest, v1.GetFreeHostingStatusResponse]
+	getSandboxTrialStatus                      *connect.Client[v1.GetSandboxTrialStatusRequest, v1.GetSandboxTrialStatusResponse]
+	claimSandboxTrial                          *connect.Client[v1.ClaimSandboxTrialRequest, v1.ClaimSandboxTrialResponse]
 	getCurrentUserWalletAutoRecharge           *connect.Client[v1.GetCurrentUserWalletAutoRechargeRequest, v1.GetCurrentUserWalletAutoRechargeResponse]
 	setCurrentUserWalletAutoRecharge           *connect.Client[v1.SetCurrentUserWalletAutoRechargeRequest, v1.SetCurrentUserWalletAutoRechargeResponse]
 	createCurrentUserWalletPaymentMethodSetup  *connect.Client[v1.CreateCurrentUserWalletPaymentMethodSetupRequest, v1.CreateCurrentUserWalletPaymentMethodSetupResponse]
@@ -947,6 +983,16 @@ func (c *billingServiceClient) GetOrgHostingUsageSummary(ctx context.Context, re
 // GetFreeHostingStatus calls controlplane.v1.BillingService.GetFreeHostingStatus.
 func (c *billingServiceClient) GetFreeHostingStatus(ctx context.Context, req *connect.Request[v1.GetFreeHostingStatusRequest]) (*connect.Response[v1.GetFreeHostingStatusResponse], error) {
 	return c.getFreeHostingStatus.CallUnary(ctx, req)
+}
+
+// GetSandboxTrialStatus calls controlplane.v1.BillingService.GetSandboxTrialStatus.
+func (c *billingServiceClient) GetSandboxTrialStatus(ctx context.Context, req *connect.Request[v1.GetSandboxTrialStatusRequest]) (*connect.Response[v1.GetSandboxTrialStatusResponse], error) {
+	return c.getSandboxTrialStatus.CallUnary(ctx, req)
+}
+
+// ClaimSandboxTrial calls controlplane.v1.BillingService.ClaimSandboxTrial.
+func (c *billingServiceClient) ClaimSandboxTrial(ctx context.Context, req *connect.Request[v1.ClaimSandboxTrialRequest]) (*connect.Response[v1.ClaimSandboxTrialResponse], error) {
+	return c.claimSandboxTrial.CallUnary(ctx, req)
 }
 
 // GetCurrentUserWalletAutoRecharge calls
@@ -1179,6 +1225,21 @@ type BillingServiceHandler interface {
 	// member of org_id may read it; only the founder learns which of their other
 	// organizations holds the allowance.
 	GetFreeHostingStatus(context.Context, *connect.Request[v1.GetFreeHostingStatusRequest]) (*connect.Response[v1.GetFreeHostingStatusResponse], error)
+	// The free sandbox trial (docs/design/free-sandbox-trial.md): 10 hours on
+	// one M sandbox, once per person, under platform-wide caps. It ships OFF; a
+	// client shows nothing while the status is UNAVAILABLE with reason OFF.
+	//
+	// GetSandboxTrialStatus reports what the trial is to the signed-in person.
+	// It takes no org: a claim lands in their default org, the one their
+	// machines are billed to.
+	// forge:custom
+	GetSandboxTrialStatus(context.Context, *connect.Request[v1.GetSandboxTrialStatusRequest]) (*connect.Response[v1.GetSandboxTrialStatusResponse], error)
+	// ClaimSandboxTrial takes the person's one trial. With a live trial already,
+	// it returns that trial. A refusal carries an x-forge-error-reason:
+	// sandbox_trial_off, sandbox_trial_already_used, email_unverified,
+	// sandbox_trial_all_in_use, sandbox_trial_daily_limit or
+	// sandbox_trial_has_compute.
+	ClaimSandboxTrial(context.Context, *connect.Request[v1.ClaimSandboxTrialRequest]) (*connect.Response[v1.ClaimSandboxTrialResponse], error)
 	// AI credit auto-recharge: refill the wallet from a saved card when the
 	// balance falls below a threshold, bounded by a MANDATORY monthly ceiling.
 	//
@@ -1461,6 +1522,19 @@ func NewBillingServiceHandler(svc BillingServiceHandler, opts ...connect.Handler
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	billingServiceGetSandboxTrialStatusHandler := connect.NewUnaryHandler(
+		BillingServiceGetSandboxTrialStatusProcedure,
+		svc.GetSandboxTrialStatus,
+		connect.WithSchema(billingServiceMethods.ByName("GetSandboxTrialStatus")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	billingServiceClaimSandboxTrialHandler := connect.NewUnaryHandler(
+		BillingServiceClaimSandboxTrialProcedure,
+		svc.ClaimSandboxTrial,
+		connect.WithSchema(billingServiceMethods.ByName("ClaimSandboxTrial")),
+		connect.WithHandlerOptions(opts...),
+	)
 	billingServiceGetCurrentUserWalletAutoRechargeHandler := connect.NewUnaryHandler(
 		BillingServiceGetCurrentUserWalletAutoRechargeProcedure,
 		svc.GetCurrentUserWalletAutoRecharge,
@@ -1601,6 +1675,10 @@ func NewBillingServiceHandler(svc BillingServiceHandler, opts ...connect.Handler
 			billingServiceGetOrgHostingUsageSummaryHandler.ServeHTTP(w, r)
 		case BillingServiceGetFreeHostingStatusProcedure:
 			billingServiceGetFreeHostingStatusHandler.ServeHTTP(w, r)
+		case BillingServiceGetSandboxTrialStatusProcedure:
+			billingServiceGetSandboxTrialStatusHandler.ServeHTTP(w, r)
+		case BillingServiceClaimSandboxTrialProcedure:
+			billingServiceClaimSandboxTrialHandler.ServeHTTP(w, r)
 		case BillingServiceGetCurrentUserWalletAutoRechargeProcedure:
 			billingServiceGetCurrentUserWalletAutoRechargeHandler.ServeHTTP(w, r)
 		case BillingServiceSetCurrentUserWalletAutoRechargeProcedure:
@@ -1772,6 +1850,14 @@ func (UnimplementedBillingServiceHandler) GetOrgHostingUsageSummary(context.Cont
 
 func (UnimplementedBillingServiceHandler) GetFreeHostingStatus(context.Context, *connect.Request[v1.GetFreeHostingStatusRequest]) (*connect.Response[v1.GetFreeHostingStatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.BillingService.GetFreeHostingStatus is not implemented"))
+}
+
+func (UnimplementedBillingServiceHandler) GetSandboxTrialStatus(context.Context, *connect.Request[v1.GetSandboxTrialStatusRequest]) (*connect.Response[v1.GetSandboxTrialStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.BillingService.GetSandboxTrialStatus is not implemented"))
+}
+
+func (UnimplementedBillingServiceHandler) ClaimSandboxTrial(context.Context, *connect.Request[v1.ClaimSandboxTrialRequest]) (*connect.Response[v1.ClaimSandboxTrialResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.BillingService.ClaimSandboxTrial is not implemented"))
 }
 
 func (UnimplementedBillingServiceHandler) GetCurrentUserWalletAutoRecharge(context.Context, *connect.Request[v1.GetCurrentUserWalletAutoRechargeRequest]) (*connect.Response[v1.GetCurrentUserWalletAutoRechargeResponse], error) {

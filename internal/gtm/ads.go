@@ -210,6 +210,11 @@ func (s *service) adPress(row *store.GtmAdSpec, item *store.GtmItem, caps *store
 		default:
 			press.BlockedReason = "The ad's item is not in review: move it to review first."
 		}
+		// The press approves the item, and an email is only its reviewer's
+		// to approve (onlyReviewer).
+		if ItemFormat(item.Format) != FormatAd {
+			press.BlockedReason = "The ad's item is no longer an ad: change its format back to ad first."
+		}
 		if d, err := adDraft(row); err != nil {
 			press.BlockedReason = err.Error()
 		} else if _, err := adspec.Prepare(d, s.today()); err != nil {

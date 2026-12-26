@@ -161,6 +161,7 @@ func summarize(tr *reliantv1.Trigger) tools.TriggerSummary {
 		Params:             tools.TriggerParams(tr.GetParams()),
 	}
 	s.Kind, s.Source = describeSource(tr)
+	s.SetSchedule(tr)
 	return s
 }
 

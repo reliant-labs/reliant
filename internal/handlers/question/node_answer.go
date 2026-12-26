@@ -25,8 +25,13 @@ import (
 // chat: the answer is a message to its main thread, sent under
 // threadwake.WithRunContinuation, and the run that reads it acts on it
 // (chat_run_continuation.go). That run may read the question itself at once
-// (mode get), so the order is the reverse of an agent's async question
-// (async_answer.go):
+// (mode get), so it must already read answered when the message is written.
+//
+// That is why this is not how an agent's async question is answered
+// (async_answer.go), which CLAIMS the question, writes its message while the
+// question is still pending (fenced to the claim), and resolves it after. Here
+// the question is resolved first and the message is owed, so its send carries
+// no core.AnswerFence, and the question is never claimed:
 //
 //  1. ResolveQuestion's checks (access; a member's funding rule);
 //  2. one statement records the answer AND the debt to send it (with the
@@ -78,6 +83,13 @@ func nodeAnswerBody(q *db.Question, answer string) string {
 	return fmt.Sprintf("Answer to the question this workflow asked (ask_question, %s):\n\n%s", ids, answer)
 }
 
+// nodeAnswerRoute is the message that carries answer to chat's main thread,
+// named by its content, so every attempt at sending it names the same one.
+func nodeAnswerRoute(chat *db.Chat, q *db.Question, answer string) answerRoute {
+	thread, body := chat.MainThreadID(), nodeAnswerBody(q, answer)
+	return answerRoute{thread: thread, body: body, clientID: asyncAnswerMessageID(q.ID, thread, body)}
+}
+
 // resolveNodeContinueAnswer records userID's answer to a node's on_answer:
 // continue question and sends it to the chat.
 func (s *Service) resolveNodeContinueAnswer(
@@ -90,10 +102,7 @@ func (s *Service) resolveNodeContinueAnswer(
 	if responseData != "" {
 		stored = &responseData
 	}
-	answeredBy := ""
-	if !authz.IsChatOwner(userID, chat) {
-		answeredBy = userID
-	}
+	answeredBy := s.answeredBy(chat, userID)
 
 	// An answer with nothing in it (a bare "Continue") is recorded and sends
 	// nothing, so it owes nothing.
@@ -205,7 +214,7 @@ func (s *Service) sendNodeAnswer(ctx context.Context, chat *db.Chat, question *d
 	sendCtx, cancel := context.WithTimeout(ctx, nodeAnswerSendTimeout)
 	defer cancel()
 	sendCtx = threadwake.WithContinuationAfter(threadwake.WithRunContinuation(threadwake.WithoutQuestionYield(sendCtx)), afterRun)
-	err := s.sendToMainThread(sendCtx, chat, question.ID, nodeAnswerBody(question, answer))
+	err := s.sendToMainThread(sendCtx, chat, nodeAnswerRoute(chat, question, answer))
 
 	switch {
 	case err == nil:
@@ -239,8 +248,7 @@ func (s *Service) sendNodeAnswer(ctx context.Context, chat *db.Chat, question *d
 // message in chat. One that cannot be told counts as written: the answer stays
 // owed, rather than the question reopening beside a message that carries it.
 func (s *Service) answerWritten(ctx context.Context, chat *db.Chat, question *db.Question, answer string) bool {
-	id := asyncAnswerMessageID(question.ID, chat.MainThreadID(), nodeAnswerBody(question, answer))
-	written, err := s.deps.Messages.SendWritten(ctx, chat, id)
+	written, err := s.deps.Messages.SendWritten(ctx, chat, nodeAnswerRoute(chat, question, answer).clientID)
 	if err != nil {
 		logging.WarnContext(ctx, "[Question] Could not read whether a refused answer was written", "questionID", question.ID, "error", err)
 		return true

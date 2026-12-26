@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/internal/gitutil"
 	"github.com/reliant-labs/reliant/internal/idlereclaim"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
@@ -121,6 +122,7 @@ passes always make it.`,
 			if err != nil {
 				return err
 			}
+			gitutil.InstallRunner()
 			r, err := idlereclaim.NewReclaimer(idleReclaimConfig(cfg))
 			if err != nil {
 				return err

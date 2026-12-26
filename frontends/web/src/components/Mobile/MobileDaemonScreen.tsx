@@ -12,6 +12,7 @@
  * in either state produces a call that fails or duplicates work.
  */
 
+import { formatResumeError } from "@/lib/daemon-resume";
 import { MachineCost } from "@/components/Billing/MachineCost";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
@@ -81,7 +82,7 @@ function LifecycleActions({ daemon }: { daemon: DaemonInfo }) {
   // "[resource_exhausted] …" under it is the duplicate the desktop pill hit.
   const resume = useResumeDaemon({
     onError: (err) =>
-      setError(err instanceof Error ? err.message : "Failed to resume"),
+      setError(err instanceof Error ? formatResumeError(err) : "Failed to resume"),
   });
   const suspend = useSuspendDaemon({
     onError: (err) =>

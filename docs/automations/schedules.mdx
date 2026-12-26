@@ -26,6 +26,25 @@ triggers:
 
 `skip` records a skipped firing in the history instead of starting a second run on top of the first. A run that is still starting counts as going. A run that could not start does not hold the schedule up: the next fire runs in its place, and the one that failed to start is marked failed so it never runs late beside it. `allow` starts a concurrent run, which can pile up if each run takes longer than the gap between fires. The short catch-up window is deliberate: after an outage you get at most the last few minutes' runs, not a replay of everything you missed.
 
+## Changing when a declared schedule runs
+
+A workflow's declared schedule is what its automations run on until you set your own. You can change one automation's days, time or time zone without editing the workflow: open the automation and use **Change days or time**, or ask an agent ("move it to 7am", "Mondays only"), which uses `update_trigger_activation` with `own_schedule`.
+
+Your own schedule replaces the declared `cron`, `interval` and `timezone`; `overlap` and `catch-up` stay the workflow's. A later edit of the workflow's schedule does not move it. **Reset to the workflow's schedule** (`clear_own_schedule`) returns to the declaration. It is validated like a declared schedule, and applies only to an automation of a declared `schedule` trigger; a schedule you wrote yourself is edited directly.
+
+An agent's change of time or days needs no [approval card](/cli/workflows) by default. A change that makes it run more often than it does now *and* more than once a day does, because every run is a whole agent run on your billing.
+
+### Post-deploy verification and recovery
+
+Live Temporal scheduling and mixed-version convergence need an operator check; unit tests alone do not verify them. After deploying schedule overrides:
+
+1. Use a disposable activation of a declared schedule with a harmless workflow. Record its ID, declared schedule, time zone and next fire. Set an override with a near-future fire distinct from the declaration. Read the activation back to confirm `own_schedule` was saved and the effective schedule matches it; inspect its Temporal schedule to confirm the next fire matches the override in that time zone.
+2. Wait for that scheduled fire (not a manual **Run now**). Check the activation's firing history and resulting run: it should fire at the overridden time, without a duplicate or a fire at the replaced declaration's time. Record expected and actual timestamps and run IDs.
+3. Use **Reset to the workflow's schedule**. Read back the activation to confirm the override is absent, check Temporal's next fire against the declaration, and observe a scheduled run on the declared cadence.
+4. After all old API and worker instances have left the rollout, repeat override, scheduled firing and reset. Confirm the saved effective schedule and Temporal next fire remain aligned after reconciliation. Do not mark mixed-version convergence verified before this check: older instances may still apply the declaration or ignore override fields.
+
+If the next fire, actual firing or reset is wrong, pause affected activations first and confirm their Temporal schedules are paused. Pausing does not cancel runs already started; inspect those runs separately. Record the affected IDs and expected/actual times, then revert to the previous known-good release or clear the overrides with **Reset to the workflow's schedule** on an override-aware server. Reverting alone is not a reset: older versions may retain the saved override while scheduling the declaration. Keep affected activations paused until the intended schedule is confirmed in both the activation and Temporal; then resume one harmless activation, verify its next scheduled fire, and only then resume the others. Remove the disposable activation after verification.
+
 ## From the CLI
 
 ```bash

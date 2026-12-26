@@ -34,6 +34,13 @@ func IsActivationManagementTool(name string) bool {
 	return false
 }
 
+// ActivationScheduleParams is an activation's own schedule.
+type ActivationScheduleParams struct {
+	Cron     []string `json:"cron,omitempty" jsonschema:"description=5-field cron expressions (minute hour day-of-month month day-of-week); it runs whenever any of them matches. Weekdays at 7am is 0 7 * * 1-5; Mondays at 7am is 0 7 * * 1."`
+	Interval string   `json:"interval,omitempty" jsonschema:"description=Run every this long instead of (or besides) cron\\, as a Go duration (6h); at least 1m."`
+	Timezone string   `json:"timezone,omitempty" jsonschema:"description=IANA zone the cron is read in\\, or owner for the owner's time zone setting. Omit to keep the zone it runs in now."`
+}
+
 type ActivationParams struct {
 	TriggerID       string  `json:"trigger_id,omitempty" jsonschema:"description=Existing activation ID. Required except for create."`
 	Name            string  `json:"name,omitempty" jsonschema:"description=Activation display name. Required on create; omitted update fields are kept."`
@@ -55,14 +62,18 @@ type ActivationParams struct {
 	// TriggerDefinition.concurrency: this activation's own caps over its
 	// workflow's concurrency block. nil keeps the saved value, 0 clears it
 	// (back to the workflow's), above 0 sets it.
-	MaxRunning       *int              `json:"max_running,omitempty" jsonschema:"description=This activation's own cap on its running runs\\, over its workflow's concurrency.max_running. Setting any of max_running / max_running_per_key / per_member gives the activation its own capacity pool\\, separate from the workflow's shared one. 0 clears it back to the workflow's; omitted keeps the saved value."`
-	MaxRunningPerKey *int              `json:"max_running_per_key,omitempty" jsonschema:"description=This activation's own cap on the running runs of one concurrency key\\, over its workflow's concurrency.max_running_per_key. Needs the workflow's concurrency.key (ignored without one); with its cancel_running only 1 applies. 0 clears it; omitted keeps the saved value."`
-	PerMember        *int              `json:"per_member,omitempty" jsonschema:"description=This activation's own runs per member of its machine pool that can take work\\, over its workflow's concurrency.per_member (max_running then caps it). 0 clears it; omitted keeps the saved value."`
-	ConnectionID     *string           `json:"connection_id,omitempty" jsonschema:"description=Connection ID; empty selects the default connection."`
-	Params           map[string]any    `json:"params,omitempty" jsonschema:"description=Typed workflow inputs; replaces the params map when supplied."`
-	Presets          map[string]string `json:"presets,omitempty" jsonschema:"description=Workflow preset assignments."`
-	Message          *string           `json:"message,omitempty" jsonschema:"description=Seed prompt; omitted uses declaration prompt on create."`
-	ActingIdentity   *string           `json:"acting_identity,omitempty" jsonschema:"description=Who GitHub writes speak as: app (the Reliant GitHub bot) or owner. Defaults to app on create and to unchanged on update; choose owner only to write under the owner's own account."`
+	MaxRunning       *int `json:"max_running,omitempty" jsonschema:"description=This activation's own cap on its running runs\\, over its workflow's concurrency.max_running. Setting any of max_running / max_running_per_key / per_member gives the activation its own capacity pool\\, separate from the workflow's shared one. 0 clears it back to the workflow's; omitted keeps the saved value."`
+	MaxRunningPerKey *int `json:"max_running_per_key,omitempty" jsonschema:"description=This activation's own cap on the running runs of one concurrency key\\, over its workflow's concurrency.max_running_per_key. Needs the workflow's concurrency.key (ignored without one); with its cancel_running only 1 applies. 0 clears it; omitted keeps the saved value."`
+	PerMember        *int `json:"per_member,omitempty" jsonschema:"description=This activation's own runs per member of its machine pool that can take work\\, over its workflow's concurrency.per_member (max_running then caps it). 0 clears it; omitted keeps the saved value."`
+	// OwnSchedule and ClearOwnSchedule are TriggerDefinition.own_schedule and
+	// clear_own_schedule.
+	OwnSchedule      *ActivationScheduleParams `json:"own_schedule,omitempty" jsonschema:"description=When a schedule activation runs\\, in place of the schedule its workflow declares. Replaces the whole own schedule: give every cron expression (or the interval) it should have. A later edit of the workflow's schedule does not move it. Omitted keeps the saved value on update; only for a declared schedule trigger."`
+	ClearOwnSchedule bool                      `json:"clear_own_schedule,omitempty" jsonschema:"description=Remove the activation's own schedule so it runs on the workflow's declared one again. Not together with own_schedule."`
+	ConnectionID     *string                   `json:"connection_id,omitempty" jsonschema:"description=Connection ID; empty selects the default connection."`
+	Params           map[string]any            `json:"params,omitempty" jsonschema:"description=Typed workflow inputs; replaces the params map when supplied."`
+	Presets          map[string]string         `json:"presets,omitempty" jsonschema:"description=Workflow preset assignments."`
+	Message          *string                   `json:"message,omitempty" jsonschema:"description=Seed prompt; omitted uses declaration prompt on create."`
+	ActingIdentity   *string                   `json:"acting_identity,omitempty" jsonschema:"description=Who GitHub writes speak as: app (the Reliant GitHub bot) or owner. Defaults to app on create and to unchanged on update; choose owner only to write under the owner's own account."`
 }
 
 // ActivationPreview is a validated, immutable approval description, never a grant.
@@ -174,7 +185,7 @@ func (t *activationTypedTool) Description() string {
 	if t.outer.name == ToolDeleteTrigger {
 		return "Permanently delete a declared workflow trigger activation (delete_trigger): its schedule stops and the activation and its configuration history are removed, the same as `reliant trigger delete`. Accepts only trigger_id, from list_triggers; never guess IDs. Deleting cannot be undone, so it always needs the owner's approval card in an interactive chat, whatever their automation-approvals setting, and is refused in an unattended run. To stop an activation without losing it, use pause_trigger."
 	}
-	return "Manage a declared workflow trigger activation (" + t.outer.name + "). Uses the app's validation. The owner's automation-approvals setting decides whether a change needs their approval card: by default only a change that widens the activation's power (a new connection or scope, a different acting identity, a new machine, new secrets, or a production deploy step) does, and pausing never does. A change that needs a card is refused in an unattended run. Use machine_id to pin or re-point to a machine from list_triggers/project context, or machine_pool (a pool name) / machine_pool_id to run on one of the owner's machine pools (list_machines lists them) so machines can be swapped without editing the activation; never guess IDs. Re-pointing to the owner's own pool does not widen power; moving from a pool to one machine is a new machine. Every change is audit logged."
+	return "Manage a declared workflow trigger activation (" + t.outer.name + "). Uses the app's validation. The owner's automation-approvals setting decides whether a change needs their approval card: by default only a change that widens the activation's power (a new connection or scope, a different acting identity, a new machine, new secrets, or a production deploy step) does, and pausing never does. A change that needs a card is refused in an unattended run. Use machine_id to pin or re-point to a machine from list_triggers/project context, or machine_pool (a pool name) / machine_pool_id to run on one of the owner's machine pools (list_machines lists them) so machines can be swapped without editing the activation; never guess IDs. Re-pointing to the owner's own pool does not widen power; moving from a pool to one machine is a new machine. To change when a declared schedule activation runs, pass own_schedule (days and time), or clear_own_schedule to go back to the workflow's; a new time or different days needs no card, but running more often than now and more than once a day does. Every change is audit logged."
 }
 func (t *activationTypedTool) RequiresPermission(ActivationParams) (bool, error) { return true, nil }
 func NewActivationTool(repo runCallerStore, manager ActivationManager, name string) Tool {
@@ -315,7 +326,11 @@ func (t *activationTypedTool) Execute(ctx *rctx.ToolContext, p ActivationParams)
 	if o.name == ToolDeleteTrigger {
 		return WithResponseMetadata(NewTextResponse(fmt.Sprintf("%s: deleted activation %s (id %s) of project %s; its schedule and configuration history are gone", o.name, summary.Name, summary.ID, summary.ProjectID)), summary), nil
 	}
-	response := NewTextResponse(fmt.Sprintf("%s: %s (id %s), enabled=%t, %s, project=%s", o.name, summary.Name, summary.ID, summary.Enabled, summary.Placement(), summary.ProjectID))
+	text := fmt.Sprintf("%s: %s (id %s), enabled=%t, %s, project=%s", o.name, summary.Name, summary.ID, summary.Enabled, summary.Placement(), summary.ProjectID)
+	if when := summary.ScheduleLine(); when != "" {
+		text += ", " + when
+	}
+	response := NewTextResponse(text)
 	if isNodeCall(ctx.Context) {
 		return WithResponseMetadata(response, triggerNodeOutput(summary)), nil
 	}

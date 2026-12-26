@@ -96,8 +96,10 @@ func EnqueueAgentMessage(ctx context.Context, db orm.Context, msg *core.AgentMes
 	if err != nil {
 		return err
 	}
-	_, err = db.Bun().NewRaw(insertAgentMessageSQL, args...).Exec(ctx)
-	return err
+	return withAnswerFence(ctx, db, func(ctx context.Context) error {
+		_, err := db.Bun().NewRaw(insertAgentMessageSQL, args...).Exec(ctx)
+		return err
+	})
 }
 
 // EnqueueAgentMessageOnce queues msg unless a row already holds its id, and
@@ -109,12 +111,17 @@ func EnqueueAgentMessageOnce(ctx context.Context, db orm.Context, msg *core.Agen
 	if err != nil {
 		return false, err
 	}
-	res, err := db.Bun().NewRaw(insertAgentMessageSQL+"\nON CONFLICT (id) DO NOTHING", args...).Exec(ctx)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	return n > 0, err
+	var inserted bool
+	err = withAnswerFence(ctx, db, func(ctx context.Context) error {
+		res, err := db.Bun().NewRaw(insertAgentMessageSQL+"\nON CONFLICT (id) DO NOTHING", args...).Exec(ctx)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		inserted = n > 0
+		return err
+	})
+	return inserted, err
 }
 
 // EnqueueAgentMessageIfAbsent is the reconciler's PLACEHOLDER write for a
@@ -135,14 +142,19 @@ func EnqueueAgentMessageIfAbsent(ctx context.Context, db orm.Context, msg *core.
 	if err != nil {
 		return false, err
 	}
-	res, err := db.Bun().NewRaw(insertAgentMessageSQL+"\nON CONFLICT (chat_id, tool_call_id) WHERE kind IN (2, 3, 4) DO NOTHING", args...).Exec(ctx)
-	if err != nil {
-		return false, err
-	}
-	if n, err := res.RowsAffected(); err != nil || n > 0 {
-		return n > 0, err
-	}
-	return false, requireSlotHeldBySameSpawn(ctx, db, msg)
+	var inserted bool
+	err = withAnswerFence(ctx, db, func(ctx context.Context) error {
+		res, err := db.Bun().NewRaw(insertAgentMessageSQL+"\nON CONFLICT (chat_id, tool_call_id) WHERE kind IN (2, 3, 4) DO NOTHING", args...).Exec(ctx)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n > 0 {
+			inserted = n > 0
+			return err
+		}
+		return requireSlotHeldBySameSpawn(ctx, db, msg)
+	})
+	return inserted, err
 }
 
 // enqueueSpawnReportSQL writes a REAL terminal spawn report. Unlike the
@@ -197,7 +209,9 @@ func EnqueueSpawnReport(ctx context.Context, db orm.Context, msg *core.AgentMess
 		return 0, err
 	}
 	var inserted []bool
-	if err := db.Bun().NewRaw(enqueueSpawnReportSQL, args[:10]...).Scan(ctx, &inserted); err != nil {
+	if err := withAnswerFence(ctx, db, func(ctx context.Context) error {
+		return db.Bun().NewRaw(enqueueSpawnReportSQL, args[:10]...).Scan(ctx, &inserted)
+	}); err != nil {
 		return 0, err
 	}
 	switch {
