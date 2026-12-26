@@ -78,7 +78,8 @@ func TestTrialLimit_WhereACallResolves(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not included in the free trial's AI credit. Add credit")
 
-	// Earlier grants and preloads of a withheld tool are not offered.
+	// A withheld tool is not offered, though preloaded or granted earlier,
+	// and load_tool neither lists nor grants it.
 	offered := (&CallLLMActivity{}).getAvailableTools(context.Background(), entitlementChat(), "", "", nil, toolRequest{
 		Preloaded:  []string{tools.ToolFetch, tools.ToolGenerateImage},
 		Loadable:   []string{tools.LoadableWildcard},
@@ -88,6 +89,9 @@ func TestTrialLimit_WhereACallResolves(t *testing.T) {
 		Withheld:   res.WithheldTools,
 	}).Capabilities
 	assert.True(t, offered.Offers(tools.ToolFetch))
-	assert.False(t, offered.Offers(tools.ToolGenerateImage))
-	assert.False(t, offered.Offers(tools.ToolGenerateVideo))
+	for _, name := range res.WithheldTools {
+		assert.False(t, offered.Offers(name), name)
+		assert.False(t, offered.CanLoad(name), name)
+		assert.NotContains(t, offered.Deferred(), name)
+	}
 }
