@@ -1,0 +1,5 @@
+--- FAIL: TestSandbox_ManyCommandsCrossASwapTogether
+--- FAIL: TestCredentialsNoneBackgroundProcessCrossesASwap
+--- FAIL: TestCredentialsNoneBackgroundProcessCrossesARevert
+FAIL github.com/reliant-labs/reliant/internal/credsandbox
+FAIL github.com/reliant-labs/reliant/e2e/selfupdate
