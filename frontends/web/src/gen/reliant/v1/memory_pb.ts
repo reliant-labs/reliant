@@ -67,7 +67,7 @@ export const MemoryCitationSchema: GenMessage<MemoryCitation> = /*@__PURE__*/
  */
 export type MemorySource = Message<"reliant.v1.MemorySource"> & {
   /**
-   * chat, tool, brief, voice, consolidation, import_file, user_ui, api or
+   * chat, tool, workflow, voice, consolidation, import_file, user_ui, api or
    * review.
    *
    * @generated from field: string kind = 1;
@@ -969,7 +969,7 @@ export type ResolveReviewRequest = Message<"reliant.v1.ResolveReviewRequest"> & 
   newBody: string;
 
   /**
-   * The chat the decision was made in (the brief's), for provenance.
+   * The chat the decision was made in (a digest's, say), for provenance.
    *
    * @generated from field: string chat_id = 5;
    */
@@ -1250,7 +1250,7 @@ export type MemorySettings = Message<"reliant.v1.MemorySettings"> & {
   mode: MemoryMode;
 
   /**
-   * The weekly memory review in the daily brief.
+   * The weekly memory review a workflow shows.
    *
    * @generated from field: bool review_enabled = 2;
    */
@@ -1655,7 +1655,7 @@ export enum MemoryAuthorKind {
   AGENT = 2,
 
   /**
-   * The daily brief's consolidation step.
+   * A workflow's consolidation step, from the owner's past chats.
    *
    * @generated from enum value: MEMORY_AUTHOR_KIND_CONSOLIDATOR = 3;
    */
@@ -1884,7 +1884,7 @@ export const MemoryModeSchema: GenEnum<MemoryMode> = /*@__PURE__*/
  * MemoryService is what Reliant remembers, for the person it remembers it
  * for: the Memory page, voice and any client a person signs in to
  * (MEMORY_DESIGN.md §6.1). It mirrors internal/memory's contract; agents
- * reach the same store through their tools, and the daily brief in process,
+ * reach the same store through their tools, and a workflow's steps in process,
  * never through this service.
  *
  * Who may see what:

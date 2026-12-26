@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isTimelineCatchingUp } from "../timelineCatchUp";
+import { isTimelineCatchingUp, timelineCatchUpCovers } from "../timelineCatchUp";
 
 const cached = [{ id: "m1" }, { id: "m2" }];
 
@@ -92,5 +92,16 @@ describe("isTimelineCatchingUp for a side (spawn) thread", () => {
         connectionStatus: "disconnected",
       }),
     ).toBe(false);
+  });
+});
+
+describe("timelineCatchUpCovers", () => {
+  it("covers a cold open, and a side thread still showing the previous one", () => {
+    expect(timelineCatchUpCovers({ threadHistoryPending: false, messages: [] })).toBe(true);
+    expect(timelineCatchUpCovers({ threadHistoryPending: true, messages: cached })).toBe(true);
+  });
+
+  it("never covers the chat's own cached transcript", () => {
+    expect(timelineCatchUpCovers({ threadHistoryPending: false, messages: cached })).toBe(false);
   });
 });

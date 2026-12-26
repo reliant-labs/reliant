@@ -116,6 +116,11 @@ vi.mock("../../../lib/analytics", () => ({ trackEvent: vi.fn() }));
 vi.mock("../../../lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { error: toastError, success: vi.fn() } }));
 
+// The "connect an AI" prompt reads provider statuses; it has its own suite
+// (OnboardingFlow/__tests__/ConnectAiPrompt.test.tsx).
+vi.mock("../../OnboardingFlow/PendingProviderBanner", () => ({ ConnectAiPrompt: () => null }));
+
+import { useModalStore } from "../../../store/modalStore";
 import { NewChatView } from "../NewChatView";
 
 let settle: { resolve: (chat: { id: string }) => void; reject: (error: Error) => void };
@@ -164,5 +169,31 @@ describe("NewChatView while the chat is being created", () => {
       "Couldn't start the chat",
       expect.objectContaining({ description: expect.stringContaining("back in the box") }),
     );
+  });
+
+  it("hands the text back and opens the AI setup when the start is refused for want of one", async () => {
+    useModalStore.setState({ activeModal: null, data: undefined });
+    render(<NewChatView tabId="t1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByTestId("pending-first-message");
+
+    await act(async () =>
+      settle.reject(new Error("[invalid_argument] input 'model': no API keys configured - please add an API key in Settings")),
+    );
+
+    await waitFor(() => expect(screen.getByTestId("composer-prefill")).toHaveTextContent("refactor the parser"));
+    expect(useModalStore.getState().activeModal).toBe("api-key-setup");
+  });
+
+  it("opens no setup dialog for a start that failed for another reason", async () => {
+    useModalStore.setState({ activeModal: null, data: undefined });
+    render(<NewChatView tabId="t1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByTestId("pending-first-message");
+
+    await act(async () => settle.reject(new Error("no daemon available")));
+
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+    expect(useModalStore.getState().activeModal).toBeNull();
   });
 });

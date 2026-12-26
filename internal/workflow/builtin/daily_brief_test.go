@@ -65,6 +65,9 @@ func TestDailyBrief_IsAForkableWorkflowWithAWeekdaySchedule(t *testing.T) {
 	daily := triggers[0].(map[string]any)
 	assert.Equal(t, "daily", daily["name"])
 	assert.Equal(t, []any{"0 8 * * 1-5"}, mapAt(t, daily, "schedule")["cron"])
+	assert.Equal(t, "owner", mapAt(t, daily, "schedule")["timezone"], "08:00 where the person is")
+	assert.Equal(t, true, daily["enabled_by_default"], "on for everyone, by declaration alone")
+	assert.Equal(t, "owner", daily["acting_identity"], "its memory steps read the owner's memory")
 	assert.NotEmpty(t, daily["prompt"], "enabling needs no prompt of the user's")
 }
 

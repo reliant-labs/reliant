@@ -255,7 +255,6 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.SettingsService/UpdateSetting":                       AsOutsider,
 	"reliant.v1.TaskService/CreateTask":                              AsOutsider,
 	"reliant.v1.TaskService/ListReadyTasks":                          AsOutsider,
-	"reliant.v1.TriggerService/ChooseDailyBrief":                     AsOutsider,
 	"reliant.v1.TriggerService/DisableWorkflow":                      AsOutsider,
 	"reliant.v1.TriggerService/DraftAutomation":                      AsOutsider,
 	"reliant.v1.TriggerService/EnableWorkflow":                       AsOutsider,

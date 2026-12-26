@@ -522,8 +522,8 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		rtemporal.DeclareRecordedFailureType(triggers.FireRefusedErrorType)
 		w.RegisterActivityWithOptions(
 			triggers.NewFirer(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithRunCanceller(cfg.TriggerRunCanceller).
-				// A daily brief its owner cannot pay for is skipped with a notice.
-				WithBriefPreflight(drivers.LookupAvailableDrivers, store.NewInboxNoticeExtStore(cfg.Database)).Fire,
+				// A scheduled firing its owner cannot pay for is skipped with a notice.
+				WithPayabilityCheck(drivers.LookupAvailableDrivers, rowreads.New(cfg.Database), store.NewInboxNoticeExtStore(cfg.Database)).Fire,
 			activity.RegisterOptions{Name: triggers.FireActivityName},
 		)
 		eventFirer = triggers.NewEventFirer(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithChecks(checks).WithRunCanceller(cfg.TriggerRunCanceller)

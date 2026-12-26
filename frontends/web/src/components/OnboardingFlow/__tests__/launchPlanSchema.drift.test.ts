@@ -9,18 +9,17 @@
  * the typecheck CI step.
  *
  * What this file adds that types cannot: proof that the schema actually
- * PARSES a fully-populated plan. `z.infer` describes the schema's declared
- * shape, but the failure mode being guarded is a `.strict()` runtime rejection
- * (`unrecognized_keys`), and only executing `.parse()` demonstrates that a real
- * plan object survives the round trip.
+ * PARSES a fully-populated plan and keeps every field. The schema drops keys it
+ * does not declare, so only executing `.parse()` demonstrates that a real plan
+ * object survives the round trip through the URL.
  *
  * Regression: `computeAutoSkipped` was added to the LaunchPlan interface but
- * not to the Zod schema. That type-checked, passed every test, and then threw
- * at runtime the moment the field was written to the URL, taking down the
- * whole /onboarding route.
+ * not to the Zod schema, which was then `.strict()`. That type-checked, passed
+ * every test, and then threw at runtime the moment the field was written to the
+ * URL, taking down the whole /onboarding route.
  */
 import { describe, expect, it } from "vitest";
-import { launchPlanSchema } from "../../../routeSchemas";
+import { indexSearchSchema, launchPlanSchema, onboardingSearchSchema } from "../../../routeSchemas";
 import type { LaunchPlan } from "../types";
 
 /**
@@ -50,7 +49,6 @@ const FULLY_POPULATED_PLAN: Required<LaunchPlan> = {
   computeSettled: true,
   creditSettled: true,
   computeAutoSkipped: true,
-  brief: "on",
 };
 
 /**
@@ -79,7 +77,6 @@ const LAUNCH_PLAN_KEYS: (keyof LaunchPlan)[] = [
   "computeSettled",
   "creditSettled",
   "computeAutoSkipped",
-  "brief",
 ];
 
 describe("launchPlanSchema vs LaunchPlan", () => {
@@ -94,26 +91,27 @@ describe("launchPlanSchema vs LaunchPlan", () => {
     expect(parsed).toEqual(FULLY_POPULATED_PLAN);
   });
 
-  it("accepts every LaunchPlan key on its own", () => {
-    // The schema is `.strict()`, so an unknown key throws rather than being
-    // silently dropped. Submitting each key in isolation localises a failure
-    // to the exact field that drifted.
+  it("keeps every LaunchPlan key on its own", () => {
+    // A key the schema forgot is dropped silently, so compare what comes back.
+    // Submitting each key in isolation localises a failure to the exact field
+    // that drifted.
     const offenders: string[] = [];
     for (const [key, value] of Object.entries(FULLY_POPULATED_PLAN)) {
       const result = launchPlanSchema.safeParse({ [key]: value });
-      if (!result.success) offenders.push(key);
+      if (!result.success || !(key in result.data)) offenders.push(key);
     }
     expect(offenders).toEqual([]);
   });
 
-  it("still rejects a key that belongs to neither side", () => {
-    // Guards the guard: proves `.strict()` is in force, so the assertions
-    // above are actually capable of failing.
-    const result = launchPlanSchema.safeParse({
-      ...FULLY_POPULATED_PLAN,
-      totallyUnknownField: true,
-    });
-    expect(result.success).toBe(false);
+  it("drops a key it does not know rather than refusing the plan", () => {
+    // A plan in a bookmark or an open tab outlives a release: a field since
+    // removed (`brief`, the old daily brief step's answer) must not fail the
+    // route and send the person back to the first step.
+    const old = { compute: "local_daemon", modelProvider: "anthropic", brief: "off" };
+    expect(launchPlanSchema.parse(old)).toEqual({ compute: "local_daemon", modelProvider: "anthropic" });
+    for (const schema of [onboardingSearchSchema, indexSearchSchema]) {
+      expect(schema.parse({ plan: old }).plan).toEqual({ compute: "local_daemon", modelProvider: "anthropic" });
+    }
   });
 
   it("accepts a partial plan, since steps fill the plan in incrementally", () => {

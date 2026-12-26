@@ -28,6 +28,25 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
+// OwnerTimezone is the ScheduleConfig.Timezone that means the time zone of the
+// person whose trigger it is: their TimezoneSettingKey setting, else UTC. It is
+// stored as written and turned into a zone only by ResolveSchedule.
+const OwnerTimezone = "owner"
+
+// TimezoneSettingKey is the user-level setting holding a person's IANA time
+// zone.
+const TimezoneSettingKey = "timezone"
+
+// KnownTimezone reports whether name is an IANA zone a person can be in.
+// "Local" is the server's own zone, never a person's.
+func KnownTimezone(name string) bool {
+	if name == "" || name == "Local" || name == OwnerTimezone {
+		return false
+	}
+	_, err := time.LoadLocation(name)
+	return err == nil
+}
+
 // minScheduleInterval is the floor on ScheduleConfig.Interval.
 //
 // Every fire starts a whole agent run — a chat, a root workflow and an LLM
@@ -85,14 +104,23 @@ type ScheduleSpec struct {
 	CatchupWindow time.Duration
 }
 
-// ValidateSchedule checks cfg and applies its defaults.
+// ValidateSchedule checks cfg as it is declared and stored, where the zone may
+// be OwnerTimezone.
 //
 // Validation happens at the write boundary rather than being left to the
 // Temporal server: the server reports a cron problem as an opaque RPC error
 // long after the API has told the user their trigger was created, and by then
 // the row exists with no working schedule behind it.
-func ValidateSchedule(cfg core.ScheduleConfig) (*ScheduleSpec, error) {
-	loc, err := loadLocation(cfg.Timezone)
+func ValidateSchedule(cfg core.ScheduleConfig) error {
+	_, err := ResolveSchedule(cfg, "")
+	return err
+}
+
+// ResolveSchedule checks cfg and applies its defaults for one owner.
+// ownerTimezone is their TimezoneSettingKey setting, "" when they have none; it
+// is read only when cfg.Timezone is OwnerTimezone.
+func ResolveSchedule(cfg core.ScheduleConfig, ownerTimezone string) (*ScheduleSpec, error) {
+	loc, err := loadLocation(cfg.Timezone, ownerTimezone)
 	if err != nil {
 		return nil, err
 	}
@@ -149,8 +177,16 @@ func ValidateSchedule(cfg core.ScheduleConfig) (*ScheduleSpec, error) {
 	return spec, nil
 }
 
-// loadLocation resolves the configured IANA zone; empty means UTC.
-func loadLocation(name string) (*time.Location, error) {
+// loadLocation resolves the configured IANA zone; empty means UTC. The owner's
+// zone is a setting, not part of the config, so one that is missing or unknown
+// reads as UTC rather than breaking the schedule.
+func loadLocation(name, ownerTimezone string) (*time.Location, error) {
+	if name == OwnerTimezone {
+		name = ""
+		if KnownTimezone(ownerTimezone) {
+			name = ownerTimezone
+		}
+	}
 	if name == "" {
 		return time.UTC, nil
 	}

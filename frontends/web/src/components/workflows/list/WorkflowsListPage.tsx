@@ -31,6 +31,7 @@ import { useTriggers } from "@/hooks/trigger-queries";
 import { useIntegrationEventNaming } from "@/hooks/catalog-queries";
 import type { Trigger } from "@/hooks/trigger-model";
 import { automationCounts, automationUnits, unitsNeedingYou } from "@/lib/automationUnits";
+import { useOwnerTimeZone } from "@/hooks/useOwnerTimeZone";
 import { describeSchedule, describeTriggerSource } from "@/lib/cronText";
 import { describeDeclaredSource, type DeclaredTrigger } from "@/lib/declaredTriggers";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
@@ -369,13 +370,14 @@ function useListedWorkflows(scope: WorkflowsScope) {
 }
 
 /** One line for what starts a workflow, from its triggers in scope or, with none, what it declares. */
-function startsOnText(row: WorkflowListRow, naming: ReturnType<typeof useIntegrationEventNaming>): string {
+function startsOnText(row: WorkflowListRow, naming: ReturnType<typeof useIntegrationEventNaming>, ownerZone: string | undefined): string {
+  const describe = (schedule: Parameters<typeof describeSchedule>[0]) => describeSchedule(schedule, ownerZone);
   if (row.triggers.length === 0) {
     const declared = (row.workflow.triggers ?? []) as DeclaredTrigger[];
     if (declared.length === 0) return "";
-    return `Off · ${declared.map((d) => describeDeclaredSource(d, describeSchedule, naming)).join("; ")}`;
+    return `Off · ${declared.map((d) => describeDeclaredSource(d, describe, naming)).join("; ")}`;
   }
-  const lines = [...new Set(row.triggers.map((t) => describeTriggerSource(t.source, naming)))];
+  const lines = [...new Set(row.triggers.map((t) => describeTriggerSource(t.source, naming, ownerZone)))];
   if (row.triggers.length === 1) return lines[0]!;
   return lines.length === 1 ? `${lines[0]} · ${row.triggers.length} triggers` : `${row.triggers.length} triggers`;
 }
@@ -389,6 +391,7 @@ function WorkflowsBody() {
   // Several projects read every project's triggers (they are few) and keep theirs.
   const triggers = useTriggers(scope.projectId);
   const naming = useIntegrationEventNaming();
+  const ownerZone = useOwnerTimeZone();
   const { switchTriggers, isPending: switching } = useSwitchTriggers();
   // Run… and the definition actions work in a project: the row's own, or the current one.
   const [running, setRunning] = useState<{ ref: string; projectId: string } | null>(null);
@@ -562,7 +565,7 @@ function WorkflowsBody() {
       key: row.key,
       workflow: toItem(workflow),
       view: row,
-      startsOn: startsOnText(row, naming),
+      startsOn: startsOnText(row, naming, ownerZone),
       lastRun: lastRuns.data?.get(workflow.name),
       href: { workflowRef: workflow.name, project: row.projectId ?? search.project },
       onRun: runnable ? () => setRunning({ ref: workflow.name, projectId }) : undefined,
