@@ -12,6 +12,8 @@
  * (`migrateChecklistIds`), and `checklist_step_completed` fires once per item
  * when its signal is first met, with the item's stable id.
  *
+ * A new account finds the guide open, once: see `loadState`.
+ *
  * "add-api-key" specifically: like every other item here it is STICKY —
  * once earned it stays in `completedItems` even if the user later removes
  * their only key — consistent with the rest of the checklist (e.g.
@@ -31,9 +33,11 @@ import {
   readSetting,
   upsertStringSetting,
 } from "../lib/settingsPersistence";
+import { settingsSync } from "../services/settingsSync";
 import { CHECKLIST_SETTINGS_KEYS } from "../components/Onboarding/constants";
 import {
   activeChecklistItems,
+  finishedWorkflowGuide,
   isChecklistItemId,
   LEGACY_GUIDE_FINISHED,
   migrateChecklistIds,
@@ -54,9 +58,10 @@ import {
   providerStatusesKey,
 } from "../hooks/settings-queries";
 import { hashKey, partialMatchKey } from "@tanstack/react-query";
-import { getCachedWorkflows, workflowListFromProto } from "../hooks/workflow-queries";
-import { workflowServiceKeys } from "../hooks/workflow-service-hooks_gen";
-import type { ListWorkflowsResponse } from "../gen/reliant/v1/workflow_pb";
+import { domainKeys } from "../hooks/forge-domain-keys";
+import type { DomainsState } from "../hooks/forge-domain-queries";
+import type { ForgeDomain } from "../services/forge/domains";
+import { transport } from "../lib/connect";
 import type { GetProviderStatusesResponse } from "../gen/reliant/v1/settings_pb";
 import { queryClient } from "../lib/query-client";
 import { useAuthStore } from "./authStore";
@@ -244,10 +249,16 @@ function isPanelState(value: string | null): value is ChecklistPanelState {
 // ─── Signals ──────────────────────────────────────────────────────────────────
 // Each item's completion, read from what the app already caches.
 
-/** A chat that ran a workflow other than the default agent. */
-function chatsRanAWorkflow(chats: ReadonlyArray<{ workflowName?: string }>): boolean {
-  const isDefault = (name?: string) => !name || name === "agent" || name === "builtin://agent";
-  return chats.some((chat) => !isDefault(chat.workflowName));
+/** A domain the org brought itself (not a platform hostname), serving. */
+function hasLiveOwnDomain(domains: readonly ForgeDomain[]): boolean {
+  return domains.some((domain) => domain.origin === "external" && domain.state === "live");
+}
+
+/** Every domain list in the cache, whichever org's (the Domains pages' reads). */
+function cachedDomains(): ForgeDomain[] {
+  return queryClient
+    .getQueriesData<DomainsState>({ queryKey: domainKeys.all })
+    .flatMap(([, data]) => data?.domains ?? []);
 }
 
 /** Every project catalog (ListProjectsWithApps answer) in the cache, whichever org's. */
@@ -274,6 +285,10 @@ function journeyCompleted(record: JourneyRecord): boolean {
 // started for the previous user drops its answer instead of installing that
 // user's progress, and re-mirroring it, for the next one.
 let generation = 0;
+
+// The Domains pages fill the cache detection reads; someone who never opened
+// one (a domain added from the CLI) is found by one read per identity.
+let domainsRead = false;
 
 // ─── Store ────────────────────────────────────────────────────────────────────
 
@@ -336,25 +351,41 @@ export const useOnboardingChecklistStore = create<OnboardingChecklistState>(
       const completedItems = migrateChecklistIds(storedIds);
       const migrated = storedIds.some((id) => !isChecklistItemId(id));
 
-      // Someone who finished the old, chat-only guide saw it retire. The new
-      // one has items they never had, but it does not reappear on every page
-      // unasked: it stays put away, and Help › Show setup guide brings it back.
-      // Read from the system of record when it answered: once migrated it holds
-      // no old ids, so a stale mirror on another device cannot put a guide the
-      // person revived away again.
-      const finishedOldGuide = (ids: string[]) => LEGACY_GUIDE_FINISHED.every((id) => ids.includes(id));
-      let panelState = resolvePanelState(remotePanel, localPanel);
-      if (panelState !== "dismissed" && finishedOldGuide(remoteIds ?? localIds)) {
-        panelState = "dismissed";
-      }
-
       const welcomeShown =
         (welcomeRead.status === "found" && welcomeRead.value === "true") ||
         readLocal(LOCAL_KEYS.WELCOME_SHOWN) === "true";
 
+      // Someone who finished an earlier guide saw it retire. This one has items
+      // they never had, but it does not reappear on every page unasked: it stays
+      // put away, and Help › Show setup guide brings it back. Read from the
+      // system of record when it answered: once migrated it holds no old ids, so
+      // a stale mirror on another device cannot put a guide the person revived
+      // away again.
+      const previousIds = remoteIds ?? localIds;
+      const finishedOldGuide =
+        LEGACY_GUIDE_FINISHED.every((id) => previousIds.includes(id)) || finishedWorkflowGuide(previousIds);
+
+      // Whether the server really answered. readSetting also says "missing"
+      // when the settings load failed, and that must not pass for a new account.
+      const serverAnswered =
+        panelRead.status !== "error" &&
+        settingsSync.userSettingAtStartup(CHECKLIST_SETTINGS_KEYS.PANEL_STATE) !== null;
+      // A new account: every load stores a panel state, so having none anywhere,
+      // and no progress either, means no guide was ever loaded for them.
+      const isNew = serverAnswered && remotePanel === null && localPanel === null && !welcomeShown && storedIds.length === 0;
+
+      let panelState = resolvePanelState(remotePanel, localPanel);
+      if (finishedOldGuide) panelState = "dismissed";
+      else if (isNew) panelState = "expanded";
+
+      // With nothing stored and no answer (signed out, or a failed read) there
+      // is nothing to remember: writing the default down would make a new
+      // account look like a returning one on the next load.
+      const known = serverAnswered || remotePanel !== null || localPanel !== null || finishedOldGuide;
+
       // Re-mirror the resolved answer so the next boot is decidable offline and
       // so a dismissal made on another device is honored on this one.
-      writeLocal(LOCAL_KEYS.PANEL_STATE, panelState);
+      if (known) writeLocal(LOCAL_KEYS.PANEL_STATE, panelState);
       if (completedItems.size > 0 || migrated) {
         writeLocal(LOCAL_KEYS.COMPLETED_ITEMS, serializeItems(completedItems));
       }
@@ -369,7 +400,7 @@ export const useOnboardingChecklistStore = create<OnboardingChecklistState>(
       // Heal the backend when this device knows something it doesn't. Without
       // this a dismissal recorded during an outage would never reach the
       // server, and every other device would keep showing the guide.
-      if (remotePanel !== panelState) {
+      if (known && remotePanel !== panelState) {
         void upsertStringSetting(
           CHECKLIST_SETTINGS_KEYS.PANEL_STATE,
           panelState,
@@ -489,8 +520,19 @@ export const useOnboardingChecklistStore = create<OnboardingChecklistState>(
         found("deploy-app", catalogHasDeployedApp(response));
       }
 
-      // A workflow: a chat ran one, or the person has one of their own.
-      found("run-workflow", chatsRanAWorkflow(chats) || getCachedWorkflows().some((w) => w.source === "user"));
+      // A custom domain: the cached lists, else the one read.
+      found("add-domain", hasLiveOwnDomain(cachedDomains()));
+      if (!newItems.has("add-domain") && !domainsRead && orgMembershipAvailable && hasSession()) {
+        domainsRead = true;
+        try {
+          const scope = getOrgScope();
+          const { orgId } = scope.ready ? scope : await whenOrgScopeReady();
+          const { listDomains } = await import("../services/forge/domains");
+          found("add-domain", hasLiveOwnDomain(await listDomains(transport, orgId)));
+        } catch {
+          // Fail open (no domain registry, or a role that may not read it)
+        }
+      }
 
       // A teammate: the tab's org's seats, read once the org is known, while it
       // is outstanding (the Members page refreshes the cache entries the
@@ -559,22 +601,17 @@ export const useOnboardingChecklistStore = create<OnboardingChecklistState>(
           }
           const chats = getCachedChatList(useProjectStore.getState().currentProject?.id);
           if (!done("start-chat") && chats.length > 0) void get().markComplete("start-chat");
-          if (!done("run-workflow") && chatsRanAWorkflow(chats)) void get().markComplete("run-workflow");
         }),
       );
 
-      // "run-workflow" also derives from any workflow list the app reads (the
-      // ListWorkflows entries under workflowServiceKeys): a workflow of your own.
+      // "add-domain": any domain list the app reads (domainKeys), which the
+      // Domains pages re-read while a domain is still converging.
       unsubscribers.push(
         cache.subscribe((event) => {
-          if (done("run-workflow")) return;
-          if (!partialMatchKey(event.query.queryKey, workflowServiceKeys.all)) return;
-          const data = event.query.state.data as Partial<ListWorkflowsResponse> | undefined;
-          if (!Array.isArray(data?.workflows)) return;
-          const { workflows } = workflowListFromProto(data as ListWorkflowsResponse);
-          if (workflows.some((w) => w.source === "user")) {
-            void get().markComplete("run-workflow");
-          }
+          if (done("add-domain")) return;
+          if (!partialMatchKey(event.query.queryKey, domainKeys.all)) return;
+          const domains = (event.query.state.data as DomainsState | undefined)?.domains;
+          if (domains && hasLiveOwnDomain(domains)) void get().markComplete("add-domain");
         }),
       );
 
@@ -694,6 +731,7 @@ export const useOnboardingChecklistStore = create<OnboardingChecklistState>(
 
     reset: () => {
       generation++;
+      domainsRead = false;
       set({
         completedItems: new Set(),
         welcomeShown: false,

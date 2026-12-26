@@ -347,13 +347,14 @@ export type ChecklistItemId =
   | "add-api-key"
   | "start-chat"
   | "add-repo"
-  | "run-workflow"
   | "deploy-app"
+  | "add-domain"
   | "invite-teammate"
   | "take-product-tour";
 
 /** Ids the guide used to have: still in older settings rows (constants.ts maps them). */
 export type LegacyChecklistItemId =
+  | "run-workflow"
   | "use-custom-workflow"
   | "create-workflow"
   | "create-workspace"
@@ -361,8 +362,12 @@ export type LegacyChecklistItemId =
   | "install-mcp"
   | "read-docs";
 
+/** The guide's two parts, in order (checklistItems.ts CHECKLIST_GROUPS). */
+export type ChecklistGroupId = "setup" | "ship";
+
 export interface ChecklistItem {
   id: ChecklistItemId;
+  group: ChecklistGroupId;
   title: string;
   /** One line under the title: what doing it gets you. */
   description: string;

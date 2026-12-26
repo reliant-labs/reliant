@@ -155,6 +155,7 @@ vi.mock('../../../hooks/settings-queries', async (importOriginal) => ({
   useHiddenItems: () => hidden,
 }))
 
+import { useModalStore } from '@/store/modalStore'
 vi.mock('../../../lib/analytics', () => ({ trackEvent: vi.fn() }))
 
 // DaemonStatus: ACTIVE = 1, SUSPENDED = 5.
@@ -321,6 +322,19 @@ describe('MobileNewChat', () => {
     expect(await screen.findByText('no daemon available')).toBeInTheDocument()
     expect(input).toHaveValue('retry me')
     expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('opens the AI setup over the kept message when the start is refused for want of one', async () => {
+    useModalStore.setState({ activeModal: null, data: undefined })
+    startChat.mockRejectedValue(new Error('no API keys configured - please add an API key in Settings'))
+    render(<MobileNewChat />)
+
+    const input = screen.getByLabelText('Message')
+    await userEvent.type(input, 'retry me')
+    await userEvent.click(screen.getByLabelText('Send'))
+
+    await waitFor(() => expect(useModalStore.getState().activeModal).toBe('api-key-setup'))
+    expect(input).toHaveValue('retry me')
   })
 
   it('offers no attachment or params controls', () => {

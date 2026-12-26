@@ -404,6 +404,7 @@ export function OAuthHelperPanel({
                   that could unblock them. */}
               {showManualInstall && (
                 <ReliantDownloadOptions
+                  purpose="ai_sign_in"
                   size={compact ? "compact" : "default"}
                   // Inside the desktop app Reliant is by definition already
                   // downloaded, so leading with the download block buries the
