@@ -65,6 +65,9 @@ func (s *Service) startChat(
 		}
 		msg.ProjectId = projectID
 	}
+	if msg.GetLeastBusyMachine() && (msg.GetDaemonId() != "" || msg.GetNoMachine() || msg.GetChatId() != "") {
+		return nil, svcerr.InvalidArgument("least_busy_machine places a new chat; it cannot be combined with daemon_id, no_machine or chat_id")
+	}
 	// A start on a project group is a start on its primary with the others
 	// attached, resolved (and snapshotted) here, before anything reads
 	// project_id.
@@ -238,12 +241,30 @@ func (s *Service) startChat(
 			return nil, err
 		}
 	}
+	// A new chat that names no machine is placed here, once, so the machine
+	// woken below is the one the launcher stores. A repeat of a named start is
+	// about the chat the first attempt created, on the machine it was given.
+	if msg.GetChatId() == "" && chosen == "" && !spec.NoMachine {
+		if clientID != "" {
+			if existing, getErr := s.getChatForUser(ctx, newChatID, userID); getErr == nil {
+				wakeChat = existing
+			}
+		}
+		if wakeChat == nil {
+			//nolint:staticcheck // SA1019: deprecated for clients only (startOnGroup sets it)
+			attached := msg.GetAttachedProjectIds()
+			spec.NewChatMachine = s.machineForNewChat(ctx, eventKind, spec, attached, msg.GetLeastBusyMachine())
+		}
+	}
 	// A new chat has no row yet; the wake still has to target the machine the
 	// launcher will pin it to, so it is asked about the chat it will be. A run
 	// with no machine skips the wake outright rather than relying on the row.
 	if !spec.NoMachine {
 		if wakeChat == nil {
 			wakeChat = &db.Chat{UserID: userID, ProjectID: msg.ProjectId, WorktreeID: msg.WorktreeId}
+			if spec.NewChatMachine != "" {
+				wakeChat.ActiveDaemonID = &spec.NewChatMachine
+			}
 		}
 		s.wakeDaemonForAttendedTurn(ctx, userID, wakeChat)
 	}
