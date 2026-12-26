@@ -39,6 +39,7 @@ describe("run node diagnostics", () => {
   const total = screen.getByTestId("run-command-usage");
   expect(total).toHaveTextContent("Commands used 3m 5s CPU · 2.1 GB peak memory · 53 GB written");
   expect(total).toHaveTextContent("Processes that kept running after their command ended, and containers, are not counted");
+  expect(total).toHaveTextContent("also to files deleted before they reached the disk, so the disk may have written less");
   expect(total).toHaveTextContent("including files it had cached");
   expect(total).toHaveTextContent("Background commands count in this total once they end, not under a step");
   // A figure the machine did not give is left out, never shown as 0.

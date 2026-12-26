@@ -530,7 +530,9 @@ export type CommandUsage = Message<"reliant.v1.CommandUsage"> & {
   peakMemoryBytes?: bigint | undefined;
 
   /**
-   * Bytes written to files on disk, summed. A process that outlived its
+   * Bytes written to files on disk, summed. A file deleted before it reached
+   * the disk counts too, so the disk may have written far less (a build's
+   * temporary files). A process that outlived its
    * command, or that nothing waited for, is not in it, and nor is work handed
    * to another service (docker).
    *

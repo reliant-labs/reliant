@@ -25,7 +25,10 @@ type Usage struct {
 	// it had cached included.
 	PeakMemoryBytes *int64 `json:"peak_memory_bytes,omitempty"`
 	// WrittenBytes is what was written to files on disk, counted once however
-	// many drives mirror them. A process that outlived its command, or that
+	// many drives mirror them. A file deleted before the kernel wrote it back
+	// counts too: the exit accounting does not say what was cancelled, and on
+	// a build machine that made it 2 to 5 times what the disk wrote
+	// (2026-12-26). A process that outlived its command, or that
 	// nothing waited for, is not in it, and nor is work handed to another
 	// service (docker).
 	WrittenBytes *int64 `json:"written_bytes,omitempty"`

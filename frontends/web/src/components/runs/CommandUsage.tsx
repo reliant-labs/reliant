@@ -28,7 +28,7 @@ export function RunCommandUsage({ usage }: { usage: CommandUsage | undefined }) 
       <details className="text-xs text-muted-foreground">
         <summary className="cursor-pointer">What these figures cover</summary>
         <ul className="mt-1 list-disc space-y-0.5 pl-4">
-          <li>Written: bytes written to files. Processes that kept running after their command ended, and containers, are not counted.</li>
+          <li>Written: bytes written to files, also to files deleted before they reached the disk, so the disk may have written less. Processes that kept running after their command ended, and containers, are not counted.</li>
           <li>Peak memory: the most one command held at once, including files it had cached.</li>
           <li>Background commands count in this total once they end, not under a step.</li>
         </ul>

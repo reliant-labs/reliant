@@ -451,7 +451,9 @@ message CommandUsage {
   optional int64 cpu_ms = 1;
   // The most memory one command held at once, files it had cached included.
   optional int64 peak_memory_bytes = 2;
-  // Bytes written to files on disk, summed. A process that outlived its
+  // Bytes written to files on disk, summed. A file deleted before it reached
+  // the disk counts too, so the disk may have written far less (a build's
+  // temporary files). A process that outlived its
   // command, or that nothing waited for, is not in it, and nor is work handed
   // to another service (docker).
   optional int64 written_bytes = 3;

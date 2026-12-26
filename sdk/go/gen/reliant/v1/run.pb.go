@@ -987,7 +987,9 @@ type CommandUsage struct {
 	CpuMs *int64 `protobuf:"varint,1,opt,name=cpu_ms,json=cpuMs,proto3,oneof" json:"cpu_ms,omitempty"`
 	// The most memory one command held at once, files it had cached included.
 	PeakMemoryBytes *int64 `protobuf:"varint,2,opt,name=peak_memory_bytes,json=peakMemoryBytes,proto3,oneof" json:"peak_memory_bytes,omitempty"`
-	// Bytes written to files on disk, summed. A process that outlived its
+	// Bytes written to files on disk, summed. A file deleted before it reached
+	// the disk counts too, so the disk may have written far less (a build's
+	// temporary files). A process that outlived its
 	// command, or that nothing waited for, is not in it, and nor is work handed
 	// to another service (docker).
 	WrittenBytes  *int64 `protobuf:"varint,3,opt,name=written_bytes,json=writtenBytes,proto3,oneof" json:"written_bytes,omitempty"`

@@ -16,6 +16,7 @@ const rusageBlock = 512
 
 // writtenBytes is what the kernel charged the command, and every descendant
 // that was waited for, for the pages it dirtied and the direct writes it made.
+// Pages dropped before they were written back, as of a deleted file, stay in.
 func writtenBytes(state *os.ProcessState) *int64 {
 	ru, ok := state.SysUsage().(*syscall.Rusage)
 	if !ok || ru == nil {
