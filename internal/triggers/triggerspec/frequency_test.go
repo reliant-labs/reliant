@@ -32,6 +32,16 @@ func TestPeakRunsPerWeek(t *testing.T) {
 		{interval: "24h", want: 7},
 		{interval: "1m", want: 10080},
 		{interval: "1000h", want: 1},
+		{interval: "168h", want: 1},
+		{interval: "167h59m59.999999999s", want: 2},
+		{interval: "168h0m0.000000001s", want: 1},
+		// Maximum positive duration and its neighbor must still contribute a run.
+		{interval: "2562047h47m16.854775807s", want: 1},
+		{interval: "2562047h47m16.854775806s", want: 1},
+		// Keep the approval boundary exact when cron and a long interval combine.
+		{cron: []string{"0 9 * * 1-6"}, interval: "2562047h47m16.854775807s", want: 7},
+		{cron: []string{"0 9 * * *"}, interval: "2562047h47m16.854775807s", want: 8},
+		{cron: []string{"0 9 * * *"}, interval: "2562047h47m16.854775806s", want: 8},
 		{cron: []string{"0 9 * * 1"}, interval: "84h", want: 3},
 	} {
 		got, err := PeakRunsPerWeek(core.ScheduleConfig{Cron: tc.cron, Interval: tc.interval})

@@ -1212,6 +1212,8 @@ type RunNodeExecution struct {
 	NodePath   string                 `protobuf:"bytes,4,opt,name=node_path,json=nodePath,proto3" json:"node_path,omitempty"`
 	Activity   string                 `protobuf:"bytes,5,opt,name=activity,proto3" json:"activity,omitempty"`
 	// completed, failed, or skipped. These are persisted attempts, not live events.
+	// An action or invoke_tool node that reported is_error is failed, with what
+	// it reported as error, even when the run went on past it.
 	Status        string `protobuf:"bytes,6,opt,name=status,proto3" json:"status,omitempty"`
 	DurationMs    *int64 `protobuf:"varint,7,opt,name=duration_ms,json=durationMs,proto3,oneof" json:"duration_ms,omitempty"`
 	Error         string `protobuf:"bytes,8,opt,name=error,proto3" json:"error,omitempty"`

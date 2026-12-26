@@ -518,6 +518,14 @@ export type ScenarioRpcHandlers =
     "reliant.v1.ModelEndpointService/TestModelEndpoint"?: (req: import("@/gen/reliant/v1/model_endpoint_pb").TestModelEndpointRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/model_endpoint_pb").TestModelEndpointResponseSchema>>;
   }
 
+  // forge:section reliant.v1.NotificationService
+  // forge:hash=c4cc0e134e74ea2247da47a5daea77b725fc8f3d383184ab8096fef8988864fd
+  & {
+    "reliant.v1.NotificationService/GetNotificationSettings"?: (req: import("@/gen/reliant/v1/notification_pb").GetNotificationSettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/notification_pb").GetNotificationSettingsResponseSchema>>;
+    "reliant.v1.NotificationService/UpdateNotificationSettings"?: (req: import("@/gen/reliant/v1/notification_pb").UpdateNotificationSettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/notification_pb").UpdateNotificationSettingsResponseSchema>>;
+    "reliant.v1.NotificationService/SendTestNotification"?: (req: import("@/gen/reliant/v1/notification_pb").SendTestNotificationRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/notification_pb").SendTestNotificationResponseSchema>>;
+  }
+
   // forge:section reliant.v1.OrgPolicyImpactService
   // forge:hash=06ada6cb7220631ea45b913286c6d4bde076db65893427c6e4a6a00c96dab9b9
   & {

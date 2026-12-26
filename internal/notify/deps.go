@@ -38,7 +38,7 @@ type Items interface {
 // Messages are the messages handed to a channel.
 // store.NotificationMessageExtStore satisfies it.
 type Messages interface {
-	ClaimNotificationMessage(ctx context.Context, s *core.NotificationChannel, m *core.NotificationMessage, itemIDs []string) ([]string, error)
+	ClaimNotificationMessage(ctx context.Context, s *core.NotificationChannel, m *core.NotificationMessage, items []core.NotificationItem) ([]string, error)
 	SettleNotificationMessage(ctx context.Context, id string, outcome core.NotificationOutcome, problem string, now time.Time) error
 	SettleAbandonedNotificationMessages(ctx context.Context, before, now time.Time) (int, error)
 	NotificationHistories(ctx context.Context, userID, channel string) (map[string]core.NotificationHistory, error)

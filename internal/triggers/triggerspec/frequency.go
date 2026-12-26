@@ -70,7 +70,10 @@ func PeakRunsPerWeek(cfg core.ScheduleConfig) (int, error) {
 			return 0, &ConfigError{Field: "interval", Reason: "not a positive Go duration: " + cfg.Interval}
 		}
 		const week = 7 * 24 * time.Hour
-		peak += int((week + every - 1) / every)
+		peak += int(week / every)
+		if week%every != 0 {
+			peak++
+		}
 	}
 	return peak, nil
 }
