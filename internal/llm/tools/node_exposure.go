@@ -76,7 +76,9 @@ var nodeExposedTools = []NodeExposure{
 	// params comes from a model or from outside text. It acts as the run's
 	// owner, the new run is attended and starts from this run's machine,
 	// and start_run's own depth and concurrency caps and per-call dedupe
-	// (a retried node attaches to the run it started) apply unchanged.
+	// (a retried node attaches to the run it started) apply unchanged. A
+	// dedupe_key param makes it start once per chat, however many runs of
+	// the chat reach the node.
 	{Tool: ToolStartRun, OutputType: reflect.TypeOf(StartRunResponseMetadata{})},
 	// report_bug: "the platform, not the code, is at fault, so tell Reliant"
 	// is a step an automation draws when it classifies a failure itself

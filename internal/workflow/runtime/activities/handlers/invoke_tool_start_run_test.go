@@ -71,17 +71,23 @@ func TestInvokeTool_StartRunFreshEntriesAndResumes(t *testing.T) {
 		Store: catalogpintest.Repo(t, repo), Rows: workspaceRowsOf(repo), ToolCalls: toolCallsOf(repo),
 		ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(repo.ORM()),
 	})
-	run := func(runID, message string) {
+	var last reliantv1.InvokeToolOutput
+	run := func(runID, message string, extra ...string) {
 		t.Helper()
+		params := map[string]*structpb.Value{"workflow": structpb.NewStringValue("builtin://agent"), "message": structpb.NewStringValue(message)}
+		if len(extra) > 0 {
+			params["dedupe_key"] = structpb.NewStringValue(extra[0])
+		}
 		var out reliantv1.InvokeToolOutput
 		require.NoError(t, h.ExecuteActivity(a.Execute, ActivityInput{
 			Runtime: RuntimeContext{ChatID: chatID, Thread: chatID, WorkflowID: chatID, StepID: "launch", Telemetry: &activitytypes.RunTelemetry{RunID: runID}},
 			Node: &reliantv1.Node{Id: "launch", Type: "invoke_tool", Args: &reliantv1.Node_InvokeTool{InvokeTool: &reliantv1.InvokeToolArgs{
 				Tool:   &reliantv1.CelString{Value: &reliantv1.CelString_Literal{Literal: tools.StartRunToolName}},
-				Params: map[string]*structpb.Value{"workflow": structpb.NewStringValue("builtin://agent"), "message": structpb.NewStringValue(message)},
+				Params: params,
 			}}},
 		}, &out))
 		require.False(t, out.IsError, out.Content)
+		last.Data = out.Data
 	}
 	run("entry-1", "audit the repository")
 	run("entry-1", "audit the repository")   // activity retry
@@ -91,4 +97,14 @@ func TestInvokeTool_StartRunFreshEntriesAndResumes(t *testing.T) {
 	assert.Equal(t, "audit the repository", starter.requests[0].Message)
 	assert.Equal(t, "fix the audit findings", starter.requests[1].Message)
 	assert.NotEqual(t, starter.requests[0].DedupeKey, starter.requests[1].DedupeKey)
+
+	// A dedupe_key holds across the chat's runs: the next run's node attaches
+	// to the run the first started.
+	run("entry-3", "fix the flake", "fix:flake-12")
+	started := last.Data.AsMap()["chat_id"]
+	require.NotEmpty(t, started)
+	run("entry-4", "fix the flake again", "fix:flake-12")
+	require.Len(t, starter.requests, 3)
+	assert.Equal(t, started, last.Data.AsMap()["chat_id"])
+	assert.Equal(t, true, last.Data.AsMap()["already_started"])
 }

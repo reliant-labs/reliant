@@ -5875,6 +5875,7 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"start_run": {
 		Bindable: map[string]struct{}{
+			"dedupe_key": {},
 			"inputs":     {},
 			"machine_id": {},
 			"message":    {},
