@@ -51,6 +51,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/memories"
 	"github.com/reliant-labs/reliant/internal/handlers/message"
 	"github.com/reliant-labs/reliant/internal/handlers/model_endpoint"
+	"github.com/reliant-labs/reliant/internal/handlers/notification"
 	"github.com/reliant-labs/reliant/internal/handlers/org_policy_impact"
 	"github.com/reliant-labs/reliant/internal/handlers/org_provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/org_usage"
@@ -116,6 +117,7 @@ var userServices = []string{
 	enginev1connect.EngineUsageServiceName,
 	reliantv1connect.WaitServiceName,
 	reliantv1connect.MemoryServiceName,
+	reliantv1connect.NotificationServiceName,
 	reliantv1connect.LightToolServiceName,
 	reliantv1connect.PushServiceName,
 }
@@ -155,6 +157,7 @@ func testUserRoutes(t *testing.T, opts MountOptions) *UserRoutes {
 		EngineUsage:           &engine_usage.Service{},
 		Wait:                  &wait.Service{},
 		Memories:              &memories.Service{},
+		Notification:          &notification.Service{},
 		LightTool:             &light_tool.Service{},
 		Push:                  &push.Service{},
 	})

@@ -3,6 +3,7 @@ package tools
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -173,7 +174,13 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 	switch detail.Outcome {
 	case "":
 	case core.RunOutcomeFailureHandled:
-		sb.WriteString("Outcome: failure_handled: the run completed, but a node in it failed and its failure path ran. Look for the failed node below.\n")
+		// The read omits an oversized output whole, is_error with it, and
+		// lists only the newest attempts: don't point at a node not there.
+		where := "Look for the failed node below."
+		if !slices.ContainsFunc(detail.Nodes, func(n *pb.RunNodeExecution) bool { return n.Status == "failed" }) {
+			where = "No attempt listed below shows it: its output may be over the diagnostic read limit, or the attempt may not be listed."
+		}
+		fmt.Fprintf(&sb, "Outcome: failure_handled: the run completed, but a node in it failed and its failure path ran. %s\n", where)
 	case core.RunOutcomeSkipped:
 		sb.WriteString("Outcome: skipped: the run completed into a node that declares outcome: skipped. It chose not to do its work this time and will be asked again; it is not a failure.\n")
 	default:

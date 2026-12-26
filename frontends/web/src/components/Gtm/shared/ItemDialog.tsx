@@ -75,6 +75,7 @@ import {
   type GtmChannel,
   type GtmClaimFinding,
   type GtmItem,
+  type GtmItemCaller,
   type GtmUnfinishedMarker,
 } from "@/gen/reliant/v1/gtm_pb";
 import {
@@ -88,6 +89,7 @@ import {
   useResolveItemSend,
   useUpdateItem,
 } from "@/hooks/gtm-service-hooks_gen";
+import { orgMembershipAvailable } from "@/services/controlPlane/members";
 
 import { AssetPanel } from "./Assets";
 import { DeckPreview } from "./DeckPreview";
@@ -115,6 +117,7 @@ import {
 import { type MailtoPart, mailtoTarget } from "./mailto";
 import { ItemOutcome } from "./Outcome";
 import { EmailSendNote, PersonActionButton, PersonActionDialog, PersonOnlyTag } from "./PersonAction";
+import { AssignToMe, ItemReviewer, mayRelease } from "./Reviewer";
 import { SharePanel } from "./SharePanel";
 import { Fields, formatAndChannel, formatLabel, formatWhen, ITEM_FORMATS, ItemStatusBadge, OutboundLink } from "./ui";
 import { isRevisionConflict, useGtmWriteError } from "./writes";
@@ -173,7 +176,7 @@ function LiveItemDialog({ id, seed, onClose }: { id: string; seed: GtmItem | und
   }
   return (
     <ItemSavedContext.Provider value={onSaved}>
-      <OpenItemDialog item={item} readFailed={q.isError} onRetry={() => void q.refetch()} retrying={q.isFetching} onClose={onClose} />
+      <OpenItemDialog item={item} caller={q.isSuccess && !q.isFetching && q.data?.item && q.data.item.revision >= item.revision ? q.data.caller : undefined} readFailed={q.isError} onRetry={() => void q.refetch()} retrying={q.isFetching} onClose={onClose} />
     </ItemSavedContext.Provider>
   );
 }
@@ -190,12 +193,15 @@ const SELECT =
 
 function OpenItemDialog({
   item,
+  caller,
   readFailed,
   onRetry,
   retrying,
   onClose,
 }: {
   item: GtmItem;
+  /** An unsent email, as this person stands to it. */
+  caller: GtmItemCaller | undefined;
   readFailed: boolean;
   onRetry: () => void;
   retrying: boolean;
@@ -272,8 +278,10 @@ function OpenItemDialog({
             { label: "Channel", value: channel ? <ChannelValue channel={channel} /> : item.channelId ? "…" : "None yet" },
             { label: "Goes out", value: formatWhen(item.scheduledAt) },
             { label: "Campaign", value: campaign?.name ?? (item.campaignId ? "…" : "None") },
+            ...(orgMembershipAvailable ? [{ label: "Reviewer", value: <ItemReviewer item={item} disabled={editing} /> }] : []),
             ...(isEmail ? [{ label: "To", value: item.emailTo.length ? item.emailTo.join(", ") : "No recipients yet" }] : []),
             ...(isEmail ? [{ label: "Subject", value: item.emailSubject || "No subject yet" }] : []),
+            ...(caller && canEdit(item) && mayRelease(item, caller) ? [{ label: "Sends from", value: caller.sendsFrom || caller.sendsFromProblem }] : []),
             ...(item.sentBy ? [{ label: "Sent by", value: item.sentBy }] : []),
             ...(item.sentFrom ? [{ label: "Sent from", value: item.sentFrom }] : []),
             ...(item.publishedUrl
@@ -304,7 +312,9 @@ function OpenItemDialog({
             <ManualPostStep item={item} channel={channel} />
           ))}
 
-        {canSendFromMailApp(item) && <MailAppSendStep item={item} sendRevision={sendRevision} setSendRevision={setSendRevision} />}
+        {caller && canEdit(item) && !editing && !mayRelease(item, caller) && <AssignToMe item={item} caller={caller} />}
+
+        {canSendFromMailApp(item) && mayRelease(item, caller) && <MailAppSendStep item={item} sendRevision={sendRevision} setSendRevision={setSendRevision} />}
 
         {isEmail && item.status === GtmItemStatus.SENT && <ItemOutcome item={item} />}
 
@@ -359,7 +369,7 @@ function OpenItemDialog({
 
         {isEmail && item.status !== GtmItemStatus.SENT && <EmailSendNote />}
 
-        {!editing && <ItemActions item={item} />}
+        {!editing && <ItemActions item={item} mayApprove={mayRelease(item, caller)} />}
       </div>
     </Modal>
   );
@@ -948,7 +958,7 @@ export function ItemLinks({ item }: { item: GtmItem }) {
 }
 
 /** What a person may do with the item now (lifecycle.ts), each on the revision on screen. */
-function ItemActions({ item }: { item: GtmItem }) {
+function ItemActions({ item, mayApprove }: { item: GtmItem; mayApprove: boolean }) {
   const orgId = useGtmOrgId();
   const [approving, setApproving] = useState(false);
   const onError = useGtmWriteError();
@@ -976,7 +986,7 @@ function ItemActions({ item }: { item: GtmItem }) {
   const approved = item.status === GtmItemStatus.APPROVED || item.status === GtmItemStatus.SCHEDULED;
   return (
     <section aria-label="Actions" className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
-      {canApprove(item) && (
+      {canApprove(item) && mayApprove && (
         <>
           <PersonActionButton action="approve" subject={item.title} onClick={() => setApproving(true)} disabled={isUnfinished(item)} />
           <PersonActionDialog

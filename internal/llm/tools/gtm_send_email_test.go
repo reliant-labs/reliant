@@ -36,6 +36,8 @@ const sendOrg = "55949942-3ee9-4cfc-bb7c-817bdba75186"
 
 type sendChats struct{}
 
+var sendReviewer = "user-1"
+
 func (sendChats) GetChat(_ context.Context, id string) (*db.Chat, error) {
 	org := sendOrg
 	return &db.Chat{ID: id, UserID: "user-1", OrgID: &org}, nil
@@ -244,7 +246,7 @@ func newSendFixture(t *testing.T, connected bool, mutate ...func(*store.GtmItem)
 	row := &sendRow{row: store.GtmItem{
 		ID: "item-1", OrgID: sendOrg, Format: string(gtm.FormatEmail), Title: "Launch week email",
 		Status: string(gtm.ItemApproved), EmailTo: []string{"ann@example.com"}, EmailSubject: "Launch week",
-		BodyMd: "We shipped it.", Revision: 3,
+		BodyMd: "We shipped it.", Revision: 3, ReviewerUserID: &sendReviewer, ReviewerEnforced: true,
 	}}
 	for _, fn := range mutate {
 		fn(&row.row)
@@ -431,4 +433,44 @@ func TestSendGtmEmail_FailsClosedWithoutGmail(t *testing.T) {
 	resp := f.send(t, "call-1", approved("call-1", "whatever"))
 	assert.True(t, resp.IsError)
 	assert.Zero(t, f.mail.count())
+}
+
+// An email someone else reviews, or no one does, is not this chat's owner's
+// to send: no card, no send, no rule, and the agent reads what a person does.
+func TestSendGtmEmail_OnlyItsReviewers(t *testing.T) {
+	other := "user-2"
+	for name, tc := range map[string]struct {
+		reviewer *string
+		want     string
+	}{
+		"someone else's": {&other, "could not be checked"},
+		"no one's":       {nil, "Assign to me"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newSendFixture(t, true, func(r *store.GtmItem) { r.ReviewerUserID = tc.reviewer })
+			for _, unattended := range []bool{false, true} {
+				_, needs, err := f.card(t, unattended)
+				require.Error(t, err)
+				assert.False(t, needs)
+				assert.Contains(t, tools.ActivationRefusalReason(err), tc.want)
+			}
+			resp := f.send(t, "call-1", approved("call-1", "whatever"))
+			assert.True(t, resp.IsError)
+			assert.Contains(t, resp.Content, tc.want)
+			assert.NotContains(t, resp.Content, other)
+			assert.Zero(t, f.mail.count())
+		})
+	}
+
+	t.Run("reassigned after the card", func(t *testing.T) {
+		f := newSendFixture(t, true)
+		preview, _, err := f.card(t, false)
+		require.NoError(t, err)
+		f.row.mu.Lock()
+		f.row.row.ReviewerUserID = &other
+		f.row.mu.Unlock()
+		resp := f.send(t, "call-1", approved("call-1", preview.Hash))
+		assert.True(t, resp.IsError)
+		assert.Zero(t, f.mail.count())
+	})
 }
