@@ -232,8 +232,10 @@ func (s *Service) routeRunContinuation(
 			"chatID", chat.ID, "workflowID", workflowID)
 		return startRun()
 	}
+	// The run has been told, so the answer is delivered whether or not this
+	// is recorded: failing the send would only have it offered again.
 	if err := s.recordOffer(ctx, rung); err != nil {
-		return none, err
+		logging.WarnContext(ctx, "Could not record that a run was told of a question's answer", "chatID", chat.ID, "error", err)
 	}
 	return delivered(messageID, queued), nil
 }
