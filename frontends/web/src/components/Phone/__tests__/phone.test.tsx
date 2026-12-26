@@ -66,6 +66,8 @@ const { initialVoiceState } = await import("../../Voice/voiceSession");
 const { useActivityStore } = await import("../../../store/activityStore");
 const { resetSessionOwnerForTests, setSessionOwner } = await import("../../../lib/auth/sessionOwner");
 const { useActiveOrgStore } = await import("../../../store/activeOrgStore");
+const { useVoiceLimitStore } = await import("../../../store/voiceLimitStore");
+const { VoiceMicButton } = await import("../../Voice/VoiceMicButton");
 
 const start = vi.fn(async () => undefined);
 const SHOP = { id: "shop", name: "shop" };
@@ -255,4 +257,19 @@ it("phoneTime: a time today, then the day, then the date", () => {
   expect(at(2026, 10, 12, 1)).toBe("Nov 12");
   expect(at(2025, 10, 12, 1)).toBe("Nov 12, 2025");
   expect(phoneTime("", now)).toBe("");
+});
+
+describe("when the server says this person is not offered voice", () => {
+  it("has no row and no call-again button, and the page says why", () => {
+    useVoiceLimitStore.setState({ reason: "Voice is not included" });
+    onTestFinished(() => useVoiceLimitStore.setState({ reason: "" }));
+    world.openChat = { phoneChat: true };
+    row();
+    render(<VoiceMicButton chatId="c1" />);
+    page();
+    expect(screen.queryByTestId("nav-phone")).toBeNull();
+    expect(screen.queryByTestId("voice-mic-button")).toBeNull();
+    expect(screen.queryByTestId("phone-call")).toBeNull();
+    expect(screen.getByText("Voice is not included")).toBeInTheDocument();
+  });
 });
