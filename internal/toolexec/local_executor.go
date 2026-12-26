@@ -347,13 +347,13 @@ func fileScopeOf(tc *rctx.ToolContext, contextMap, input map[string]interface{})
 
 // processScopeOf is which background processes the call may use: its chat's
 // own, and those of the workspace it shares with other chats unless it has a
-// file scope, which only an agent bound to `credentials: none` has. nil for a
+// file scope, which limits it to its own thread/run. nil for a
 // call that belongs to no chat.
 func processScopeOf(tc *rctx.ToolContext) *daemonpolicy.ProcessScope {
 	if tc.ChatID == "" {
 		return nil
 	}
-	scope := &daemonpolicy.ProcessScope{ChatID: tc.ChatID, OwnOnly: daemonpolicy.FileScopeFromContext(tc.Context) != nil}
+	scope := &daemonpolicy.ProcessScope{ChatID: tc.ChatID, ThreadID: tc.Thread, OwnOnly: daemonpolicy.FileScopeFromContext(tc.Context) != nil}
 	// A group chat's commands start in its folder (rctx.GroupFolder), which
 	// is not under the project's checkout.
 	for _, dir := range []string{tc.WorkingDir(), tc.GroupFolder} {

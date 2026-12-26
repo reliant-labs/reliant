@@ -38,6 +38,7 @@ func TestWaitsOnlyReadGitHub(t *testing.T) {
 		reliantModule + "/internal/mergequeue/queuetoken":    "mints the Queue App's installation tokens",
 		reliantModule + "/internal/gitcredentialclient":      "mints installation tokens; reads use ghaccess.TokenSource",
 		"github.com/google/go-github":                        "a full GitHub client, writes included",
+		reliantModule + "/internal/controlplane":             "the control-plane client, writes included; releases are read through conditions.ReleaseReader",
 	}
 	repo := root(t)
 	for imp := range writesWith {

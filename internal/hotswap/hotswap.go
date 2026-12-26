@@ -28,6 +28,8 @@
 //     [Restore] re-wraps them. The pipe buffers what the command writes
 //     during the exec; a command that fills it blocks until the new image
 //     reads, as it does behind any slow reader.
+//   - A credential-sandbox init, which dies with the daemon, takes the exec for
+//     no death (inits.go). Its program must run under [Main].
 //   - Nothing is read and then dropped, and nothing is reaped too early:
 //     [Child] owns both, and [Child.Freeze] stops both at once.
 //
@@ -97,6 +99,8 @@ type Handoff struct {
 	// Kinds are the kinds of process the image that wrote it takes over, so
 	// a revert to it hands it no other.
 	Kinds []string
+	// inits is set when the exec keeps the sandbox inits alive.
+	inits *handoffInits
 }
 
 // Close closes every descriptor of h: nobody took it over.
@@ -120,6 +124,15 @@ type wireHandoff struct {
 
 	Processes []wireProcess `json:"processes,omitempty"`
 	Kinds     []string      `json:"kinds,omitempty"`
+	Inits     *wireInits    `json:"inits,omitempty"`
+}
+
+// wireInits is a handoffInits as the handoff stores it. Only an image whose
+// Kinds have kindSandboxInit is given one.
+type wireInits struct {
+	LivenessRead  int        `json:"liveness_read"`
+	LivenessWrite int        `json:"liveness_write"`
+	Processes     []initProc `json:"processes,omitempty"`
 }
 
 // Exec replaces this process's image with path, keeping the descriptors h
@@ -144,6 +157,18 @@ func Exec(path string, argv, env []string, h *Handoff) error {
 			keep = append(keep, fd)
 		}
 		w.Processes = append(w.Processes, wp)
+	}
+	if h.inits != nil {
+		r, err := rawFD(h.inits.r)
+		if err != nil {
+			return fmt.Errorf("hotswap: the liveness pipe: %w", err)
+		}
+		wr, err := rawFD(h.inits.w)
+		if err != nil {
+			return fmt.Errorf("hotswap: the liveness pipe: %w", err)
+		}
+		w.Inits = &wireInits{LivenessRead: r, LivenessWrite: wr, Processes: h.inits.procs}
+		keep = append(keep, r, wr)
 	}
 	w.FDs = keep
 	state, err := json.Marshal(w)
@@ -225,6 +250,12 @@ func Restore() (*Handoff, error) {
 			p.Files[name] = files[fd]
 		}
 		h.Processes = append(h.Processes, p)
+	}
+	if in := w.Inits; in != nil {
+		h.inits = &handoffInits{r: files[in.LivenessRead], w: files[in.LivenessWrite], procs: in.Processes}
+		if h.inits.r == nil || h.inits.w == nil {
+			return abandon(errors.New("hotswap: the liveness pipe was not handed over"))
+		}
 	}
 	return h, nil
 }

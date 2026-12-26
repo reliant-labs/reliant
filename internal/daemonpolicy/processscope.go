@@ -16,27 +16,32 @@ import (
 // No scope is a caller that is not an agent's tool: the app's own process
 // views, the server's reconciler.
 type ProcessScope struct {
-	// ChatID is the calling chat. What it started is always its own.
+	// ChatID is the calling chat.
 	ChatID string `json:"chat_id"`
+	// ThreadID is the calling agent's run/thread, not another run in its chat.
+	ThreadID string `json:"thread_id,omitempty"`
 	// Dirs are the directories of the chat's workspace. Chats that work in
 	// one workspace share the processes that run in it.
 	Dirs []string `json:"dirs,omitempty"`
-	// OwnOnly leaves the call its own chat's processes only: an agent whose
+	// OwnOnly leaves the call its own thread/run's processes only: an agent whose
 	// shell is bound to `credentials: none`, which the other processes of
 	// the workspace may not be.
 	OwnOnly bool `json:"own_only,omitempty"`
 }
 
-// Allows reports whether the process chatID started in dir is in s. One with
-// no known directory is its own chat's alone.
-func (s *ProcessScope) Allows(chatID, dir string) bool {
+// Allows reports whether the process chatID/threadID started in dir is in s.
+// OwnOnly fails closed when either the caller or process has no known thread.
+func (s *ProcessScope) Allows(chatID, threadID, dir string) bool {
 	if s == nil {
 		return true
+	}
+	if s.OwnOnly {
+		return s.ChatID != "" && chatID == s.ChatID && s.ThreadID != "" && threadID == s.ThreadID
 	}
 	if s.ChatID != "" && chatID == s.ChatID {
 		return true
 	}
-	if s.OwnOnly || dir == "" {
+	if dir == "" {
 		return false
 	}
 	for _, d := range s.Dirs {

@@ -18,13 +18,15 @@ set -e
 APP_DIR="/opt/Reliant"
 LINK_TARGET="/usr/bin/reliant"
 
-# Detect the architecture directory that ships with this package.
-if [ -x "$APP_DIR/resources/server/linux-arm64/reliant-backend" ]; then
-  BIN="$APP_DIR/resources/server/linux-arm64/reliant-backend"
-elif [ -x "$APP_DIR/resources/server/linux-amd64/reliant-backend" ]; then
-  BIN="$APP_DIR/resources/server/linux-amd64/reliant-backend"
-else
-  echo "reliant: warning — embedded backend binary not found under $APP_DIR/resources/server" >&2
+# The backend for this package's architecture. dpkg names it for maintainer
+# scripts (amd64 or arm64, as the directories are named). Never "whichever is
+# there": packages up to v1.90.0 shipped both, and the arm64 one was linked on
+# amd64 machines.
+ARCH="$DPKG_MAINTSCRIPT_ARCH"
+[ -n "$ARCH" ] || ARCH="$(dpkg --print-architecture)"
+BIN="$APP_DIR/resources/server/linux-$ARCH/reliant-backend"
+if [ ! -x "$BIN" ]; then
+  echo "reliant: warning — embedded backend binary not found at $BIN" >&2
   exit 0
 fi
 

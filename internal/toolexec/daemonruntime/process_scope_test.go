@@ -37,7 +37,7 @@ func TestProcessScope_LimitsEveryProcessCall(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			start := func(chat, dir string) string {
-				id, err := client.StartBackground(context.Background(), &daemon.RunCommandRequest{Command: "echo hi; exec sleep 60", WorkingDir: dir, ChatID: chat})
+				id, err := client.StartBackground(context.Background(), &daemon.RunCommandRequest{Command: "echo hi; exec sleep 60", WorkingDir: dir, ChatID: chat, ThreadID: "run-1"})
 				require.NoError(t, err)
 				t.Cleanup(func() { _ = shell.GetBackgroundManager().KillProcess(id) })
 				return id
@@ -52,7 +52,7 @@ func TestProcessScope_LimitsEveryProcessCall(t *testing.T) {
 				want  []string
 			}{
 				{"a chat of the workspace", &daemonpolicy.ProcessScope{ChatID: "chat-1", Dirs: []string{workspace}}, []string{mine, mineElsewhere, neighbour}},
-				{"an agent without credentials", &daemonpolicy.ProcessScope{ChatID: "chat-1", Dirs: []string{workspace}, OwnOnly: true}, []string{mine, mineElsewhere}},
+				{"an agent without credentials", &daemonpolicy.ProcessScope{ChatID: "chat-1", ThreadID: "run-1", Dirs: []string{workspace}, OwnOnly: true}, []string{mine, mineElsewhere}},
 				{"no agent", nil, all},
 			} {
 				t.Run(c.name, func(t *testing.T) {

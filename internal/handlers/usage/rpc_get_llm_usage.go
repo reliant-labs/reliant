@@ -55,7 +55,7 @@ func (s *Service) GetLLMUsage(
 	var purpose string
 	if msg.Purpose != nil {
 		if purpose, ok = purposeNames[msg.GetPurpose()]; !ok {
-			return nil, svcerr.Wrap(svcerr.InvalidArgument("purpose must be chat, compaction, title or draft_automation when set"))
+			return nil, svcerr.Wrap(svcerr.InvalidArgument("purpose must be chat, compaction, title, draft_automation or voice when set"))
 		}
 	}
 
@@ -273,6 +273,7 @@ var purposeNames = map[pb.LLMPurpose]string{
 	pb.LLMPurpose_LLM_PURPOSE_COMPACTION:       store.LLMPurposeCompaction,
 	pb.LLMPurpose_LLM_PURPOSE_TITLE:            store.LLMPurposeTitle,
 	pb.LLMPurpose_LLM_PURPOSE_DRAFT_AUTOMATION: store.LLMPurposeDraftAutomation,
+	pb.LLMPurpose_LLM_PURPOSE_VOICE:            store.LLMPurposeVoice,
 }
 
 func addRow(b *pb.LLMUsageBucket, r usageRow) {

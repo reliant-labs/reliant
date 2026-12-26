@@ -14,7 +14,7 @@ import (
 func TestProcessScope_Allows(t *testing.T) {
 	workspace, folder := filepath.FromSlash("/w/app"), filepath.FromSlash("/groups/chat-1")
 	shared := &daemonpolicy.ProcessScope{ChatID: "chat-1", Dirs: []string{workspace, folder}}
-	own := &daemonpolicy.ProcessScope{ChatID: "chat-1", Dirs: []string{workspace, folder}, OwnOnly: true}
+	own := &daemonpolicy.ProcessScope{ChatID: "chat-1", ThreadID: "run-1", Dirs: []string{workspace, folder}, OwnOnly: true}
 	for _, c := range []struct {
 		name, chat, dir string
 		shared, own     bool
@@ -31,10 +31,15 @@ func TestProcessScope_Allows(t *testing.T) {
 		{"nobody's with no known directory", "", "", false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			assert.Equal(t, c.shared, shared.Allows(c.chat, c.dir))
-			assert.Equal(t, c.own, own.Allows(c.chat, c.dir), "own only")
-			assert.True(t, (*daemonpolicy.ProcessScope)(nil).Allows(c.chat, c.dir), "no scope")
+			assert.Equal(t, c.shared, shared.Allows(c.chat, "run-1", c.dir))
+			assert.Equal(t, c.own, own.Allows(c.chat, "run-1", c.dir), "own only")
+			assert.True(t, (*daemonpolicy.ProcessScope)(nil).Allows(c.chat, "run-1", c.dir), "no scope")
+			for _, thread := range []string{"earlier-run", "credentialed-agent", ""} {
+				assert.False(t, own.Allows(c.chat, thread, c.dir), "other or unknown thread")
+				assert.Equal(t, c.shared, shared.Allows(c.chat, thread, c.dir), "unrestricted sharing")
+			}
 		})
 	}
-	assert.False(t, (&daemonpolicy.ProcessScope{}).Allows("", ""), "an empty scope owns nothing")
+	assert.False(t, (&daemonpolicy.ProcessScope{}).Allows("", "", ""), "an empty scope owns nothing")
+	assert.False(t, (&daemonpolicy.ProcessScope{ChatID: "chat-1", OwnOnly: true}).Allows("chat-1", "", workspace), "missing caller thread fails closed")
 }

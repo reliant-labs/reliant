@@ -76,6 +76,15 @@ type llmUsageCall struct {
 	Usage         llm.TokenUsage
 	Err           error
 	Interrupted   bool
+	// Outside identifies a request no activity made; nil for an activity's.
+	Outside *usageRequester
+}
+
+// usageRequester is who made a request outside an activity (a voice call's
+// reply): what the ledger keys the request on in place of the activity.
+type usageRequester struct {
+	WorkflowID string
+	RequestID  string
 }
 
 // recordLLMUsage writes the count-only service record of one model request. It
@@ -97,17 +106,24 @@ type llmUsageCall struct {
 // A failed write is logged and dropped; usage accounting never fails the work
 // it describes.
 func recordLLMUsage(ctx context.Context, c llmUsageCall) {
-	if c.Recorder == nil || !activity.IsActivity(ctx) {
+	if c.Recorder == nil || (c.Outside == nil && !activity.IsActivity(ctx)) {
 		return
 	}
-	info := activity.GetInfo(ctx)
+	var workflowID, runID, activityID string
+	attempt := int32(1)
+	if c.Outside != nil {
+		workflowID, activityID = c.Outside.WorkflowID, c.Outside.RequestID
+	} else {
+		info := activity.GetInfo(ctx)
+		workflowID, runID, activityID, attempt = info.WorkflowExecution.ID, info.WorkflowExecution.RunID, info.ActivityID, info.Attempt
+	}
 	// The run the call was part of (usageRunOf).
 	run := usageRunOf(ctx)
 	rec := db.LLMCallUsage{
-		ID:               llmUsageID(info.WorkflowExecution.ID, info.WorkflowExecution.RunID, info.ActivityID, c.Purpose, c.Ordinal, c.Request),
+		ID:               llmUsageID(workflowID, runID, activityID, c.Purpose, c.Ordinal, c.Request),
 		UserID:           c.UserID,
 		ChatID:           c.ChatID,
-		RunID:            info.WorkflowExecution.RunID,
+		RunID:            runID,
 		Provider:         c.Provider,
 		Model:            c.Model,
 		AccountID:        c.AccountID,
@@ -121,7 +137,7 @@ func recordLLMUsage(ctx context.Context, c llmUsageCall) {
 		CacheReadTokens:  nonNegative(firstNonZero(c.Usage.CacheReadInputTokens, c.Usage.CachedInputTokens)),
 		CacheWriteTokens: nonNegative(c.Usage.CacheCreationInputTokens),
 		LatencyMs:        nonNegative(c.LatencyMs),
-		Attempt:          info.Attempt,
+		Attempt:          attempt,
 		CreatedAt:        time.Now(),
 
 		WorkflowID:        run.WorkflowID,
@@ -380,6 +396,10 @@ type usageMeter struct {
 	projectID string
 	purpose   string
 	n         int
+	// outside is set for requests no activity makes (llmUsageCall.Outside).
+	outside *usageRequester
+	// observe, when set, is handed each event of a request as it arrives.
+	observe func(llm.DriverEvent)
 }
 
 // newUsageMeter meters one execution's requests for purpose. A nil recorder
@@ -403,7 +423,14 @@ func (m *usageMeter) streamAndAccumulate(ctx context.Context, resolved *resolved
 	m.n++
 	retries := newDriverRetries()
 	callStart := retries.start
-	resp, err := accumulator.StreamAndAccumulateObserving(retries.watch(ctx), resolved.Driver, prompts, messages, available, retries.observeEvent)
+	observe := retries.observeEvent
+	if m.observe != nil {
+		observe = func(ev llm.DriverEvent) {
+			retries.observeEvent(ev)
+			m.observe(ev)
+		}
+	}
+	resp, err := accumulator.StreamAndAccumulateObserving(retries.watch(ctx), resolved.Driver, prompts, messages, available, observe)
 	callLatencyMs := retries.finish().Sub(callStart).Milliseconds()
 	call := llmUsageCall{
 		Recorder: m.recorder, UserID: m.userID, ChatID: m.chatID, ProjectID: m.projectID,
@@ -412,6 +439,7 @@ func (m *usageMeter) streamAndAccumulate(ctx context.Context, resolved *resolved
 		AccountID: usageAccountID(resolved),
 		OrgID:     resolved.OrgID, Funding: usageFunding(resolved, usageProvider(resolved, resolved.Driver)),
 		FundingOrgID: usageFundingOrg(resolved),
+		Outside:      m.outside,
 	}
 	recordDriverRetries(ctx, call, retries)
 	call.LatencyMs = retries.finalLatencyMs(callLatencyMs)

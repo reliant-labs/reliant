@@ -6,8 +6,10 @@ package selfupdate
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -83,10 +85,19 @@ func requireCounterOutput(t *testing.T, out string) {
 // background starts c with run_in_background and returns its process id.
 func (c counter) background() string {
 	c.d.t.Helper()
-	r := c.d.result(c.d.tool(tools.ShellToolName, map[string]any{"command": c.command(), "run_in_background": true}, toolOpts{}), testkit.DefaultWaitTimeout)
+	return c.d.background(c.command(), nil)
+}
+
+// background starts command with run_in_background and input added to the
+// call, and returns its process id.
+func (d *daemon) background(command string, input map[string]any) string {
+	d.t.Helper()
+	call := map[string]any{"command": command, "run_in_background": true}
+	maps.Copy(call, input)
+	r := d.result(d.tool(tools.ShellToolName, call, toolOpts{}), testkit.DefaultWaitTimeout)
 	var out tools.BashBackgroundOutput
 	if err := json.Unmarshal([]byte(r.GetContent()), &out); err != nil || out.ProcessID == "" {
-		c.d.t.Fatalf("no background process: %v", r)
+		d.t.Fatalf("no background process: %v", r)
 	}
 	return out.ProcessID
 }
@@ -255,6 +266,109 @@ func TestAHungBuildIsReverted(t *testing.T) {
 	c.requireFinishes(process)
 }
 
+// credentialsNone is the input of a command that runs without the daemon's
+// credentials, in the credential sandbox.
+var credentialsNone = map[string]any{"credentials": "none"}
+
+// sandboxedCounter starts c as a credentials-none background process, which
+// checks that it cannot read the daemon's credential when it starts and again
+// when it ends, on stderr.
+func (c counter) sandboxedCounter() string {
+	c.d.t.Helper()
+	hidden := fmt.Sprintf(`if [ -e '%s' ]; then echo CREDENTIAL IN REACH >&2; exit 99; fi; `, filepath.Join(c.d.home, ".reliant", "daemon.json"))
+	return c.d.background(hidden+strings.Replace(c.command(), `echo "end`, hidden+`echo "end`, 1), credentialsNone)
+}
+
+// requireDiesWithTheDaemon SIGKILLs the daemon and checks its credentials-none
+// commands go with it. They ignore SIGTERM and write nothing, so only their
+// sandbox ends them. started are the ones started before the daemon's last
+// swap or revert; one more is started now.
+func (d *daemon) requireDiesWithTheDaemon(started ...string) {
+	d.t.Helper()
+	started = append(started, d.silent())
+	var procs []journaled
+	for _, id := range started {
+		j := d.journaled(id)
+		if !j.running() {
+			d.t.Fatalf("%s is not running: %+v", id, j)
+		}
+		procs = append(procs, j)
+	}
+	if err := d.run.process.Kill(); err != nil {
+		d.t.Fatal(err)
+	}
+	d.waitExit()
+	for i, j := range procs {
+		testkit.Eventually(d.t, started[i]+" ends with the daemon", func() bool { return !j.running() })
+	}
+}
+
+// silent is a credentials-none background process that never ends by itself.
+func (d *daemon) silent() string {
+	d.t.Helper()
+	id := d.background(`trap '' TERM; echo up; exec sleep 3600`, credentialsNone)
+	d.waitOutput(id, 1)
+	return id
+}
+
+// requireSandboxedCross runs several credentials-none background processes,
+// calls during, and checks each ran on in its own process and sandbox, and
+// that such processes still die with the daemon.
+func (d *daemon) requireSandboxedCross(during func()) {
+	d.t.Helper()
+	silent := d.silent()
+	type running struct {
+		counter
+		process string
+		child   journaled
+		lines   int
+	}
+	var all []running
+	for i := range 4 {
+		c := d.counter(fmt.Sprintf("none-%d", i))
+		all = append(all, running{counter: c, process: c.sandboxedCounter()})
+	}
+	for i := range all {
+		r := &all[i]
+		d.waitOutput(r.process, 5)
+		out, _ := d.output(r.process)
+		r.child, r.lines = d.journaled(r.process), lineCount(out)
+	}
+
+	during()
+	for _, r := range all {
+		if after := d.journaled(r.process); after != r.child || !after.running() {
+			d.t.Fatalf("the process was %+v and is %+v", r.child, after)
+		}
+		d.waitOutput(r.process, r.lines+20)
+		r.requireFinishes(r.process)
+	}
+	d.requireDiesWithTheDaemon(silent)
+}
+
+// Credentials-none background processes run on across a good swap in the same
+// sandbox, and still die with the daemon when it is killed.
+func TestCredentialsNoneBackgroundProcessCrossesASwap(t *testing.T) {
+	slow(t)
+	requireSandbox(t)
+	d := startDaemon(t, daemonOpts{})
+	d.requireSandboxedCross(d.swap)
+}
+
+// So it does across a swap that is reverted.
+func TestCredentialsNoneBackgroundProcessCrossesARevert(t *testing.T) {
+	slow(t)
+	requireSandbox(t)
+	d := startDaemon(t, daemonOpts{confirmWithin: 3 * time.Second})
+	d.requireSandboxedCross(func() {
+		d.publish(hang)
+		d.requireImage(2, oldVersion)
+		if !strings.Contains(d.logs(), newVersion+" did not confirm within its deadline") {
+			t.Fatal("the watchdog did not revert the new build")
+		}
+	})
+}
+
 // What a build that crashes at its start does. Nothing restarts an
 // unsupervised daemon, so it stays down, and the process it was handed ends at
 // its next line of output: a crash closes the pipes it writes to. Two starts
@@ -380,10 +494,27 @@ func requireSandbox(t *testing.T) {
 
 func TestCredentialsNoneCommandCrossesASwap(t *testing.T) {
 	slow(t)
-	notYet(t, "a credentials-none command dies with the daemon image that started it")
 	requireSandbox(t)
 	d := startDaemon(t, daemonOpts{})
-	d.counter("credentials-none").requireForeground(map[string]any{"credentials": "none"}, d.swap)
+	d.counter("credentials-none").requireForeground(credentialsNone, d.swap)
+}
+
+func TestCredentialsNoneCommandCrossesARevert(t *testing.T) {
+	slow(t)
+	requireSandbox(t)
+	d := startDaemon(t, daemonOpts{confirmWithin: 3 * time.Second})
+	d.counter("credentials-none-revert").requireForeground(credentialsNone, func() {
+		d.publish(hang)
+		d.requireImage(2, oldVersion)
+	})
+}
+
+// A terminal that an org's policy starts without credentials.
+func TestCredentialsNoneTerminalCrossesASwap(t *testing.T) {
+	slow(t)
+	requireSandbox(t)
+	d := startDaemon(t, daemonOpts{})
+	d.requireTerminalOf(map[string]any{"org_id": "org-selfupdate-e2e", "credentials": "none"}, d.swap, 2)
 }
 
 // A shell_wait goes on in the new image, and learns the exit code.
@@ -409,28 +540,37 @@ func TestShellWaitCrossesASwap(t *testing.T) {
 // The new image waits only what was left of a shell_wait's time.
 func TestShellWaitKeepsItsDeadlineAcrossASwap(t *testing.T) {
 	slow(t)
-	const budget = time.Minute
 	d := startDaemon(t, daemonOpts{})
 	process := d.counter("deadline").background()
+
+	// How long a swap takes is up to the machine, so several waits run, and the
+	// one judged is the first whose time is not up when the new image serves.
+	// The last outlasts swapWait: a swap that waited for the shell_waits to end
+	// would not come within it, and requireImage fails.
+	budgets := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, swapWait + time.Minute}
+	ids := make([]string, len(budgets))
 	sent := time.Now()
-	id := d.tool(tools.ShellWaitToolName, map[string]any{"process_id": process, "timeout_seconds": int(budget.Seconds())}, toolOpts{})
+	for i, budget := range budgets {
+		ids[i] = d.tool(tools.ShellWaitToolName, map[string]any{"process_id": process, "timeout_seconds": int(budget.Seconds())}, toolOpts{})
+	}
 
 	d.publish(good)
 	d.requireImage(2, newVersion)
-	if early := d.gateway.all(isResultOf(id)); len(early) > 0 && early[0].stream == 1 {
-		t.Fatal("the swap waited for the shell_wait to end")
-	}
 	registered := d.gateway.all(func(r received) bool { return r.stream == 2 })[0].at
-	if registered.Sub(sent) >= budget {
-		t.Skipf("the swap took %s, longer than the wait it should fall into", registered.Sub(sent))
+	judged := slices.IndexFunc(budgets, func(budget time.Duration) bool { return registered.Sub(sent) < budget })
+	if judged < 0 {
+		t.Fatalf("the new image registered %s after the waits began, longer than all of them", registered.Sub(sent))
 	}
-	r := d.wait("the shell_wait's result", 2*budget, isResultOf(id))
-	if meta := waitMetadata(t, r.msg.GetToolResponse()); !meta.TimedOut || meta.HasExited {
-		t.Fatalf("shell_wait answered %+v, want still running at its deadline", meta)
+	budget := budgets[judged]
+	r := d.wait(fmt.Sprintf("the result of the shell_wait of %s", budget), budget+time.Minute, isResultOf(ids[judged]))
+	if meta := waitMetadata(t, r.msg.GetToolResponse()); r.stream != 2 || !meta.TimedOut || meta.HasExited {
+		t.Fatalf("the shell_wait of %s answered %+v on stream %d, want still running at its deadline, on stream 2", budget, meta, r.stream)
 	}
-	// A wait started over in the new image would end budget after it.
-	if !r.at.Before(registered.Add(budget)) {
-		t.Fatalf("shell_wait answered %s after the new image registered: it started its %s over", r.at.Sub(registered), budget)
+	// A wait started over in the new image would end budget after the old one
+	// left the gateway, or later.
+	old := d.gateway.all(func(r received) bool { return r.stream == 1 })
+	if left := old[len(old)-1].at; !r.at.Before(left.Add(budget)) {
+		t.Fatalf("shell_wait answered %s after the old image left: it started its %s over", r.at.Sub(left), budget)
 	}
 }
 
@@ -453,11 +593,18 @@ func (d *daemon) terminalText(session string, n int) (all, on string) {
 // window size and exit intact.
 func (d *daemon) requireTerminal(during func(), n int) {
 	d.t.Helper()
+	d.requireTerminalOf(nil, during, n)
+}
+
+// requireTerminalOf is requireTerminal for a terminal under an org's policy:
+// one without credentials, unless it is nil.
+func (d *daemon) requireTerminalOf(policy map[string]any, during func(), n int) {
+	d.t.Helper()
 	var session struct {
 		ID  string `json:"session_id"`
 		PID int    `json:"pid"`
 	}
-	if err := json.Unmarshal(d.command("terminal.create", map[string]any{"working_dir": d.work}), &session); err != nil {
+	if err := json.Unmarshal(d.command("terminal.create", map[string]any{"working_dir": d.work, "org_policy": policy}), &session); err != nil {
 		d.t.Fatal(err)
 	}
 	d.terminalSubscribe(session.ID)
@@ -495,8 +642,13 @@ func (d *daemon) requireTerminal(during func(), n int) {
 	d.gateway.send(d.t, &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_TerminalResize{
 		TerminalResize: &reliantv1.TerminalResizeMessage{SessionId: session.ID, Cols: 101, Rows: 33},
 	}})
-	d.terminalInput(session.ID, "echo $KEPT $PWD pid-$$ $(stty size)\n")
-	printed(n, fmt.Sprintf("yes %s pid-%d 33 101\r\n", d.work, session.PID))
+	pid, want := "pid-$$", fmt.Sprintf("pid-%d", session.PID)
+	if policy != nil { // in a PID namespace of its own, and without the credential
+		pid = fmt.Sprintf(`ppid-$PPID-$([ -e '%s' ]; echo $?)`, filepath.Join(d.home, ".reliant", "daemon.json"))
+		want = "ppid-1-1"
+	}
+	d.terminalInput(session.ID, "echo $KEPT $PWD "+pid+" $(stty size)\n")
+	printed(n, fmt.Sprintf("yes %s %s 33 101\r\n", d.work, want))
 	d.terminalInput(session.ID, "exit 3\n")
 	event := d.wait("the terminal's end", testkit.DefaultWaitTimeout, func(r received) bool {
 		return r.msg.GetTerminalSessionEvent().GetSessionId() == session.ID

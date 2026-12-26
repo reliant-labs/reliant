@@ -22,9 +22,6 @@ import (
 // OrgResolver answers the org questions of these rpcs. *orgs.Resolver is
 // one; nil (or a nil *orgs.Resolver) is a deployment with no orgs.
 type OrgResolver interface {
-	Named(ctx context.Context, userID, requested string) (string, error)
-	DefaultOrg(ctx context.Context, userID string) (string, error)
-	ActingOrg(ctx context.Context, userID, requested string) (string, error)
 	ListScope(ctx context.Context, userID, requested string, stamp orgs.Backfill) (*core.OrgScope, error)
 }
 

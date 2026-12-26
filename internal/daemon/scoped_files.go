@@ -332,6 +332,12 @@ func (s *ScopedFiles) FindReplace(_ context.Context, pattern, replacement string
 	for _, path := range files {
 		f, _, err := s.openFile(path)
 		if err != nil {
+			// An allowed pathname can still be unsafe once opened (for
+			// example, a hard link). Do not partially rewrite the other
+			// matches when its contents could not be checked safely.
+			if !opts.Preview && errors.Is(err, credsandbox.ErrFileScope) && s.rules.CheckRead(path) == nil {
+				return nil, fmt.Errorf("nothing was replaced: %w", err)
+			}
 			continue // unreadable, or a credential file: not one it may match
 		}
 		data, err := io.ReadAll(f)

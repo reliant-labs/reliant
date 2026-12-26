@@ -10,10 +10,10 @@ import (
 	"os"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/osutil"
+	"github.com/reliant-labs/reliant/internal/proctree"
 )
 
 // Sessions across a self-update. The daemon execs the new binary in its own
@@ -37,16 +37,13 @@ type handoffMeta struct {
 	CreatedAt  time.Time `json:"created_at"`
 	LastActive time.Time `json:"last_active"`
 	Unsent     []byte    `json:"unsent,omitempty"`
+	Footprint  []string  `json:"footprint,omitempty"` // of a credentials-none session's sandbox
 }
 
 // SurvivesSelfUpdate reports whether the session goes on across this daemon
 // replacing itself in place.
 func (s *Session) SurvivesSelfUpdate() bool {
-	// CREDENTIALS-NONE TERMINALS END HERE. The shell runs under credsandbox's
-	// init, which dies at the exec (it watches a pipe the exec closes). Once
-	// an init can be handed over, hand it over with the session (HandOff,
-	// adopt) and drop this condition.
-	return stoppableReads && !credsandbox.IsInit(s.sandboxed)
+	return stoppableReads && hotswap.CanHandOver(s.Process().Pid)
 }
 
 // How long a handoff waits for a session that is just starting, whose shell may
@@ -171,7 +168,7 @@ func (s *Session) describe(ctx context.Context) (p hotswap.Process, err error) {
 	p = hotswap.Process{Kind: hotswap.KindTerminal, ID: s.ID, PID: s.Process().Pid, Start: id.Start,
 		Files: map[string]*os.File{fileMaster: master}}
 	p.Meta, err = json.Marshal(handoffMeta{UserID: s.UserID, WorkingDir: s.WorkingDir, CreatedAt: s.CreatedAt,
-		LastActive: s.lastActive(), Unsent: s.unsent})
+		LastActive: s.lastActive(), Unsent: s.unsent, Footprint: s.footprint})
 	return p, err
 }
 
@@ -231,6 +228,7 @@ func adopt(p hotswap.Process) (*Session, error) {
 	return &Session{
 		ID: p.ID, UserID: meta.UserID, WorkingDir: meta.WorkingDir, CreatedAt: meta.CreatedAt, LastActive: meta.LastActive,
 		adopted: shell, dev: dev, unsent: meta.Unsent, unclaimed: true,
+		footprint: meta.Footprint, forgetInit: proctree.ReaccountInit(p.PID, meta.Footprint),
 		done: make(chan struct{}), exited: make(chan struct{}), over: make(chan struct{}),
 	}, nil
 }

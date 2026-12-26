@@ -33,6 +33,7 @@ func TestBackgroundJournal_FinishedProcessSurvivesRestart(t *testing.T) {
 		Command:    "echo first; echo second; echo third >&2; exit 3",
 		WorkingDir: t.TempDir(),
 		ChatID:     "chat-1",
+		ThreadID:   "run-1",
 		GrantID:    "grant-1",
 	})
 	if err != nil {
@@ -58,7 +59,7 @@ func TestBackgroundJournal_FinishedProcessSurvivesRestart(t *testing.T) {
 		t.Fatalf("restored process not found: %v", err)
 	}
 	// Its chat still reaches it after the restart, and no other chat's agent.
-	if _, err := after.GetProcessFor(proc.ID, "", &daemonpolicy.ProcessScope{ChatID: "chat-1", OwnOnly: true}); err != nil {
+	if _, err := after.GetProcessFor(proc.ID, "", &daemonpolicy.ProcessScope{ChatID: "chat-1", ThreadID: "run-1", OwnOnly: true}); err != nil {
 		t.Errorf("restored process, for its own chat: %v", err)
 	}
 	if _, err := after.GetProcessFor(proc.ID, "", &daemonpolicy.ProcessScope{ChatID: "chat-2", OwnOnly: true}); err == nil {

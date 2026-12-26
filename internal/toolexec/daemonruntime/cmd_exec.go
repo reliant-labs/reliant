@@ -166,7 +166,11 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	// A heavy command runs under the slot wrapper, waiting for one of the
 	// machine's heavy slots first; its timeout counts the wait. On a nearly
 	// full disk a heavy command is refused instead.
-	heavy, err := heavyGateRef.Load().Prepare(cmd, heavyjob.Job{Command: req.Command, Argv: req.Argv, Declared: req.Heavy})
+	gate := heavyGateRef.Load()
+	job := heavyjob.Job{Command: req.Command, Argv: req.Argv, Declared: req.Heavy, Timeout: time.Duration(timeoutMs) * time.Millisecond}
+	var laneNote string
+	cmd.Env, laneNote = gate.HoldLane(cmd.Env, job)
+	heavy, err := gate.Prepare(cmd, job)
 	if err != nil {
 		// Refused (a nearly full disk): it never starts, and says why.
 		secretAudit.refuse(err.Error())
@@ -190,6 +194,7 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	defer credsandbox.Release(cmd)
 
 	var stdoutBuf, stderrBuf bytes.Buffer
+	stderrBuf.WriteString(laneNote)
 	// Output stamps activity, so if the command is detached into the
 	// background its idle time starts from its last output, not the detach.
 	activity := shell.NewOutputActivity(nil)
