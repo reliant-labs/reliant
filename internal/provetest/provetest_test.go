@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -36,6 +37,7 @@ var gitRepoTemplate struct {
 }
 
 func TestMain(m *testing.M) {
+	credsandbox.DispatchForTest()
 	code := m.Run()
 	if gitRepoTemplate.dir != "" {
 		_ = os.RemoveAll(gitRepoTemplate.dir)
@@ -650,6 +652,7 @@ func orphanSwap(t *testing.T, dir, rel string) {
 	require.NoError(t, err)
 	r, files, err := openRepo(ctx, files)
 	require.NoError(t, err)
+	defer r.close()
 	commit, err := r.resolveCommit(ctx, "HEAD")
 	require.NoError(t, err)
 	files[0].baseline, err = r.baselineState(ctx, commit, files[0].rel, "HEAD")
@@ -658,7 +661,7 @@ func orphanSwap(t *testing.T, dir, rel string) {
 	require.NoError(t, err)
 	defer held.release() // the OS drops a dead process's locks; this stands in for that
 
-	original, err := readState(files[0].abs)
+	original, err := r.readState(files[0].rel)
 	require.NoError(t, err)
 	p := &proof{repo: r, report: &Report{}, runID: "crashed", commit: commit}
 	did, err := p.swap(&target{file: files[0], original: original})

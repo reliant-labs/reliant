@@ -1232,7 +1232,7 @@ message ApprovalArgs {
 //
 // Output fields accessible via nodes.<id>.*:
 //   has_feedback, response; with async: true also question_id, status,
-//   answered_by, answered_at, selected
+//   answered_by, answered_at, selected, response_data, dismissed
 message AskQuestionArgs {
   option (node_meta) = {
     node_type: "ask_question"
@@ -2635,6 +2635,7 @@ message AskQuestionOutput {
   string answered_at = 6; // When it was answered or withdrawn, RFC 3339 ("" while pending)
   repeated string selected = 7; // The option labels the person picked, first question ("Continue" left out)
   string response_data = 8; // The stored answer verbatim: the form's {"answers":[{question, selected, freetext}]} JSON, or plain text ("" unless answered)
+  bool dismissed = 9; // Still pending, and the owner dismissed it from their Inbox without answering (false once it is answered or withdrawn)
 }
 
 // SkippedOutput is the output for nodes skipped due to conditions.
@@ -3135,6 +3136,12 @@ message WorkflowConcurrency {
   // firing carries a different one. A firing with no head (an issue comment, a
   // schedule) never cancels, and neither does one against a run whose firing
   // had no head: a head that did not move is no reason to stop.
+  // on_author_push: as on_new_head, but only when the firing is a push to the
+  // pull request (pull_request.synchronize) by a verified sender other than
+  // Reliant's own App. For a workflow whose runs push to the pull request
+  // themselves: a run's own push, or a label on the head it pushed, never
+  // cancels it. A push by an agent that uses a person's account is that
+  // person's.
   //
   // The cancel is the run lifecycle's own (the one a user's stop takes): the
   // run is cancelled cooperatively, so its finally: runs, and its firing
@@ -3156,7 +3163,8 @@ enum WorkflowConcurrencyWaiting {
 }
 
 // WorkflowConcurrencyCancelRunning is when a newer firing of a key cancels the
-// run holding the key's slot. In YAML: never, on_new_key_event or on_new_head.
+// run holding the key's slot. In YAML: never, on_new_key_event, on_new_head or
+// on_author_push.
 enum WorkflowConcurrencyCancelRunning {
   // UNSPECIFIED is NEVER.
   WORKFLOW_CONCURRENCY_CANCEL_RUNNING_UNSPECIFIED = 0;
@@ -3167,4 +3175,7 @@ enum WorkflowConcurrencyCancelRunning {
   // ON_NEW_HEAD: a newer firing whose pull request head differs from the
   // running run's firing cancels it.
   WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD = 3;
+  // ON_AUTHOR_PUSH: a newer push to the pull request, by anyone but Reliant's
+  // own App, whose head differs from the running run's firing's cancels it.
+  WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH = 4;
 }

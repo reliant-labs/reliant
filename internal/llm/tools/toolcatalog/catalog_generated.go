@@ -92,6 +92,15 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"attach_file": {
+		Bindable: map[string]struct{}{
+			"repo": {},
+		},
+		Unbindable: map[string]string{
+			"filename": "names one attachment, which is chosen per call; bound, every file would carry the same name",
+			"path":     "names the file to attach, which is chosen per call; bound, every call would attach the same file",
+		},
+	},
 	"attach_gtm_asset": {
 		Bindable: map[string]struct{}{
 			"attachment_id": {},
@@ -5107,6 +5116,7 @@ var generatedToolParams = map[string]ToolParams{
 			"max_members":           {},
 			"max_runs_per_member":   {},
 			"member_idle_timeout":   {},
+			"member_limits":         {},
 			"member_size":           {},
 			"min_members":           {},
 			"name":                  {},

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"go.temporal.io/sdk/activity"
@@ -83,6 +84,8 @@ type toolExecutionContext struct {
 	// (toolexec.ToolRequest.BoundParams), which can then tell them from the
 	// model's.
 	boundParams []string
+	// fileScope limits the call's file access (ExecuteToolsActivity.fileScope).
+	fileScope *daemonpolicy.FileScope
 
 	// cpuWeight is the cpu.weight the run declared (RuntimeContext.CPUWeight),
 	// for the cgroups of the commands the call starts; 0 for none.
@@ -286,6 +289,7 @@ func (tec *toolExecutionContext) buildToolRequest() *toolexec.ToolRequest {
 		DaemonSelector:   tec.daemonSelector,
 		Repos:            tec.repos,
 		BoundParams:      tec.boundParams,
+		FileScope:        tec.fileScope,
 		CPUWeight:        tec.cpuWeight,
 		CPUTier:          tec.cpuTier,
 	}
@@ -340,6 +344,7 @@ type ExecuteToolsActivity struct {
 	triggers     AttendanceTriggers
 	updates      UserRefetcher
 	preemption   MailboxPreempter
+	releases     WaitReleaseReader
 	rows         WorkspaceRows
 	toolCalls    ToolCalls
 	toolExecutor toolexec.ToolExecutor
@@ -468,6 +473,7 @@ func NewExecuteToolsActivityWithDeps(deps ExecuteToolsDeps) *ExecuteToolsActivit
 		rows:         deps.Rows,
 		toolCalls:    deps.ToolCalls,
 		preemption:   deps.Preemption,
+		releases:     deps.Releases,
 		toolExecutor: deps.ToolExecutor,
 	}
 }
@@ -608,9 +614,14 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	// chat's folder of its projects instead (callGroupFolder).
 	ctx = withBatchGroupFolder(ctx, workspace.groupFolder)
 
-	// Mail for the thread ends the batch's waits early; see
-	// execute_tools_preemption.go.
-	ctx = withBatchPreemption(ctx, newBatchPreemption(a.preemption, rtx.Thread, a.preemptionPoll))
+	// Mail for the thread, or a continue-as-new handoff waiting on this batch,
+	// ends the batch's waits early; see execute_tools_preemption.go.
+	preemption := newBatchPreemption(a.preemption, rtx.Thread, a.preemptionPoll)
+	if wait := firstWaitCall(resolvedToolCalls); wait != "" {
+		preemption = preemption.releasable(a.releases, rtx.ChatID,
+			types.WaitReleaseKey(workflowRunID, rtx.StepID, rtx.LoopIteration, wait))
+	}
+	ctx = withBatchPreemption(ctx, preemption)
 
 	// Each call's row in the tool usage ledger (tool_usage_record.go).
 	meter := newToolUsageMeter(a.usage, a.repo, rtx.ChatID, rtx.Thread)
@@ -1027,6 +1038,7 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 		return result
 	}
 	tec.dispatchInput = dispatchInput
+	tec.fileScope = a.fileScope(ctx, caps, tec)
 
 	// Daemon routing priority: explicit node/workflow selector > durable chat
 	// pin > the worktree's owner > default resolution, except that a chat pin
@@ -1136,7 +1148,7 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 func (a *ExecuteToolsActivity) runScope(ctx context.Context, chat *db.Chat) func() (drivers.Scope, drivers.RunFunding) {
 	return func() (drivers.Scope, drivers.RunFunding) {
 		who := chatAttendance(ctx, a.repo, a.triggers, chat)
-		scope := llmCallSpec{UserID: chat.UserID, OrgID: chatOrgID(chat), Attended: who.attended, UnattendedAnySource: who.anySource}.scope()
+		scope := llmCallSpec{UserID: chat.UserID, OrgID: chatOrgID(chat), Attended: who.attended, UnattendedAnySource: who.anySource, Collaborator: who.collaborator}.scope()
 		if scope.Personal() {
 			return scope, drivers.RunFunding{}
 		}
@@ -1157,7 +1169,9 @@ type runFundingOrderKey struct{}
 // (§11.3). A store that cannot answer is org_only: the person's own accounts
 // are never spent without their say.
 func runFunding(ctx context.Context, store RunFundingStore, chat *db.Chat, who attendance, runOrder string) drivers.RunFunding {
-	if store == nil {
+	if store == nil || who.collaborator {
+		// A chat member's message is the org's to fund (chat-collaboration
+		// §5.3): the owner's own accounts are not spent for it.
 		return drivers.RunFunding{OrgOnly: true}
 	}
 	orgID := chatOrgID(chat)
@@ -1334,12 +1348,12 @@ func (a *ExecuteToolsActivity) executeToolWithStatus(ctx context.Context, tec *t
 		// mail first). Starting it now would only race a stop the daemon may
 		// not yet know how to deliver, for a call with nothing to lose by
 		// not running.
-		execResult = preemptedOutcome(nil, nil)
+		execResult = batch.outcome(nil, nil)
 	case batch != nil && tools.IsPreemptable(toolName):
 		armedCtx, release := batch.arm(execCtx)
 		execResult, execErr = a.toolExecutor.ExecuteTool(armedCtx, tec.buildToolRequest())
 		if release() {
-			execResult, execErr = preemptedOutcome(execResult, execErr), nil
+			execResult, execErr = batch.outcome(execResult, execErr), nil
 		}
 	default:
 		execResult, execErr = a.toolExecutor.ExecuteTool(execCtx, tec.buildToolRequest())

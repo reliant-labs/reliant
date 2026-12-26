@@ -318,6 +318,13 @@ func (r *registeredSignal) wait() <-chan struct{} {
 	return r.ch
 }
 
+// hasFired reports whether fire has been called.
+func (r *registeredSignal) hasFired() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.fired
+}
+
 // fire closes wait's channel; later calls do nothing.
 func (r *registeredSignal) fire() {
 	r.mu.Lock()

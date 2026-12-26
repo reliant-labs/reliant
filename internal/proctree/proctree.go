@@ -280,6 +280,15 @@ func Default() *Limiter {
 	return defaultL
 }
 
+// CommandsCgroup is the cgroup every command's is in, whose memory.high bounds
+// them together; "" when there is none.
+func (l *Limiter) CommandsCgroup() string {
+	if l == nil || l.commands == l.root {
+		return ""
+	}
+	return l.commands
+}
+
 // String describes the limiter for a startup log line.
 func (l *Limiter) String() string {
 	if l == nil {
@@ -491,13 +500,13 @@ func (l *Limiter) Reattach(pid int, cgroup string, owner Owner) *Tree {
 // once, in a new cgroup. A missing program or working directory still fails:
 // the retry is made only when the cgroup itself is gone, and only once.
 func (t *Tree) Start(ctx context.Context, cmd *exec.Cmd) error {
-	err := cmd.Start()
+	err := credsandbox.Start(cmd)
 	switch {
 	case err == nil:
 	case t.cgroupVanished(err):
 		t.recreateCgroup(cmd, err)
 		renew(ctx, cmd)
-		err = cmd.Start()
+		err = credsandbox.Start(cmd)
 	case ctx.Err() == nil && t.cloneIntoCgroupFailed(cmd, err):
 		// A command entering namespaces that the kernel would not clone
 		// into its cgroup starts without one, bounded as it was before
@@ -505,7 +514,7 @@ func (t *Tree) Start(ctx context.Context, cmd *exec.Cmd) error {
 		cloneErr := err
 		t.dropCgroup(cmd)
 		renew(ctx, cmd)
-		err = cmd.Start()
+		err = credsandbox.Start(cmd)
 		if err == nil {
 			t.rememberCgroupRefusal(cloneErr)
 		}
@@ -631,9 +640,30 @@ func AccountInit(cmd *exec.Cmd) (forget func()) {
 	if !ok {
 		return none
 	}
-	p := record(cmd.Process.Pid, paths)
+	return ReaccountInit(cmd.Process.Pid, paths)
+}
+
+// InitFootprint is what a credsandbox init that cmd started outside a Tree
+// holds, for the image a self-update execs into to account it again
+// (ReaccountInit); nil for any other command. Call it when AccountInit is.
+func InitFootprint(cmd *exec.Cmd) []string {
+	if cmd == nil || !credsandbox.IsInit(cmd) {
+		return nil
+	}
+	paths, _ := accountedFootprint(cmd)
+	return paths
+}
+
+// ReaccountInit is AccountInit for an init the image before a self-update's
+// exec started, with the footprint that image had for it. An empty one is
+// entered nowhere: the init stays unaccounted, and holds a retirement.
+func ReaccountInit(pid int, footprint []string) (forget func()) {
+	if len(footprint) == 0 {
+		return func() {}
+	}
+	p := record(pid, footprint)
 	if p == nil {
-		return none
+		return func() {}
 	}
 	var once sync.Once
 	return func() { once.Do(func() { procledger.Forget(p.Pid, p.Start) }) }
@@ -685,8 +715,9 @@ func accountedFootprint(cmd *exec.Cmd) (paths []string, ok bool) {
 			continue
 		}
 		// Nor is any other anonymous pipe or socket, whatever its *os.File
-		// is called: credsandbox's liveness pipe, which every init gets, is
-		// "reliant-cred-sandbox-liveness". Read as a relative path, it left
+		// is called: credsandbox's liveness pipe, which every init gets, was
+		// "reliant-cred-sandbox-liveness", and takes another name in the image
+		// a self-update execs into. Read as a relative path, it left
 		// every sandboxed command's init unaccounted, so each one, while it
 		// ran, held every worktree reclaim on the machine as an undumpable
 		// process (2026-11-25: the "pid N (reliant, up 0s-3m)" blockers).
