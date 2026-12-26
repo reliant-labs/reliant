@@ -342,31 +342,34 @@ func (r *RemoteClient) StartBackground(ctx context.Context, req *RunCommandReque
 type getOutputRequest struct {
 	ProcessID string      `json:"process_id"`
 	Opts      *OutputOpts `json:"opts,omitempty"`
+
+	Scope *daemonpolicy.ProcessScope `json:"process_scope,omitempty"`
 }
 
 func (r *RemoteClient) GetProcessOutput(ctx context.Context, processID string, opts *OutputOpts) (*ProcessOutput, error) {
 	var resp ProcessOutput
-	if err := r.send(ctx, "exec.bg_output", getOutputRequest{ProcessID: processID, Opts: opts}, &resp, timeoutExecOut); err != nil {
+	if err := r.send(ctx, "exec.bg_output", getOutputRequest{ProcessID: processID, Opts: opts, Scope: daemonpolicy.ProcessScopeFromContext(ctx)}, &resp, timeoutExecOut); err != nil {
 		return nil, err
 	}
 	return &resp, nil
 }
 
 type killProcessRequest struct {
-	ProcessID string `json:"process_id"`
+	ProcessID string                     `json:"process_id"`
+	Scope     *daemonpolicy.ProcessScope `json:"process_scope,omitempty"`
 }
 
 func (r *RemoteClient) KillProcess(ctx context.Context, processID string) error {
-	return r.send(ctx, "exec.bg_kill", killProcessRequest{ProcessID: processID}, nil, timeoutExecBG)
+	return r.send(ctx, "exec.bg_kill", killProcessRequest{ProcessID: processID, Scope: daemonpolicy.ProcessScopeFromContext(ctx)}, nil, timeoutExecBG)
 }
 
 func (r *RemoteClient) TouchProcesses(ctx context.Context, processIDs []string) error {
-	return r.send(ctx, "exec.bg_touch", TouchProcessesRequest{ProcessIDs: processIDs}, nil, timeoutExecBG)
+	return r.send(ctx, "exec.bg_touch", TouchProcessesRequest{ProcessIDs: processIDs, Scope: daemonpolicy.ProcessScopeFromContext(ctx)}, nil, timeoutExecBG)
 }
 
 func (r *RemoteClient) ListProcesses(ctx context.Context) ([]*ProcessInfo, error) {
 	var resp []*ProcessInfo
-	if err := r.send(ctx, "exec.bg_list", struct{}{}, &resp, timeoutExecBGList); err != nil {
+	if err := r.send(ctx, "exec.bg_list", ListProcessesRequest{Scope: daemonpolicy.ProcessScopeFromContext(ctx)}, &resp, timeoutExecBGList); err != nil {
 		return nil, err
 	}
 	return resp, nil
