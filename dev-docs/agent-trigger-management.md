@@ -6,8 +6,19 @@ Creation names a workflow and one declared trigger, a project, an explicit
 `machine_id` (daemon ID) or `no_machine`, typed `params`, and a connection.
 Updates preserve omitted fields; a supplied params map replaces the map.
 Enable, pause and delete accept only `trigger_id`. Delete calls the same
-`DeleteTrigger` RPC as `reliant trigger delete` and always needs a card, whatever
-the owner's automation-approvals setting (`automationpolicy.OperationDelete`).
+`DeleteTrigger` RPC as `reliant trigger delete` and always needs an approval
+(`automationpolicy.OperationDelete`): a card, or under `skip_all` the owner's
+standing one.
+
+Under `skip_all`, the preview activity (`standingApproval`,
+activities/handlers/standing_approval.go) answers the cards of
+`delete_trigger`, `run_with_secrets`, workflow changes with secrets,
+`send_gtm_email` and `manage_change` from the setting, in an attended chat whose
+latest human turn is the owner's. `ApprovalCreate` records the approval as
+approved, decided by the owner, with `standing_approval` (setting, value, user)
+in its metadata, so execution still checks a recorded approval. Previews that set
+`AlwaysAsk` (a protected Forge Change, a workflow gaining `approvals:decide`),
+`propose_connection` and `reliant secret exec` always ask.
 
 The worker's existing tool factory and TriggerService perform the work. A
 preview activity uses the app's definition/setup/match/access validators and

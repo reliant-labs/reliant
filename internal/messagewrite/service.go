@@ -238,6 +238,7 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 		// set with the stamp and only with it.
 		if reliantv1.MessageRole(role) == reliantv1.MessageRole_MESSAGE_ROLE_USER {
 			msg.AuthorUserID, msg.AuthorName = core.AuthorColumns(ctx)
+			msg.OwnerVerified = core.OwnerVerifiedColumn(ctx)
 			if msg.AuthorUserID != nil || msg.AuthorName != nil {
 				sent := now
 				msg.SentAt = &sent

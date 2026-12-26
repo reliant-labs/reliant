@@ -114,6 +114,7 @@ func runSelfUpdating(start func() error, su selfUpdateExec) error {
 		if execErr == nil {
 			return err // only a stand-in exec returns
 		}
+		hotswap.ReleaseStashes() // the drain's; the exec may not have been reached
 		logging.Error("The update could not be installed; the daemon keeps running the version it has", "error", execErr)
 		su.Disable(execErr)
 	}

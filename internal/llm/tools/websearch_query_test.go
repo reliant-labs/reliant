@@ -120,7 +120,7 @@ func TestFormatWebSearchResultsZeroResults(t *testing.T) {
 		Count: 10,
 	}
 
-	result := formatWebSearchResults(nil, params)
+	result := formatWebSearchResults(nil, params, webSearchSourceDDG)
 	assert.Contains(t, result, "No results found")
 	assert.Contains(t, result, "test query")
 }

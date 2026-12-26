@@ -45,6 +45,12 @@ func AllowPrivateEgress(cfg *configv1.NetworkConfig) bool {
 	return cfg.GetAllowPrivateEgress()
 }
 
+// BraveSearchAPIKey is IntegrationsConfig.brave_search_api_key, trimmed: a
+// newline pasted into a secret store is not a legal header value.
+func BraveSearchAPIKey(cfg *configv1.IntegrationsConfig) string {
+	return strings.TrimSpace(cfg.GetBraveSearchApiKey())
+}
+
 // warnPrivateEgress is the startup notice that the process runs with its
 // user-steered dials open to the private network.
 func warnPrivateEgress(cfg *configv1.NetworkConfig, log *slog.Logger) {

@@ -4,6 +4,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -15,6 +16,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/gtm"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
@@ -55,12 +58,28 @@ var inboxKindNames = map[core.InboxPendingKind]string{
 	core.InboxPendingPersonalFunding:   "funding",
 }
 
-type listInboxTool struct {
-	repo listInboxStore
+// inboxKindGtmReview is the org's GTM work waiting on the person, one item
+// however many wait. The tool's description leaves it out: whoever has no GTM
+// is not told that it exists.
+const inboxKindGtmReview = "gtm_review"
+
+// listInboxGtmTimeout bounds counting the GTM work, which asks who is still a
+// member of the org: the rest of the list does not wait longer for it.
+const listInboxGtmTimeout = 3 * time.Second
+
+// inboxGtmReviews counts an org's GTM work waiting on a person (gtm.Service).
+type inboxGtmReviews interface {
+	GetReviewQueue(ctx context.Context, actor gtm.Actor, unowned bool) (gtm.ReviewQueue, error)
 }
 
-func NewListInboxTool(repo listInboxStore) Tool {
-	return NewToolWrapper[ListInboxParams, ToolResponse](&listInboxTool{repo: repo})
+type listInboxTool struct {
+	repo listInboxStore
+	// gtm is nil without the GTM domain: then no GTM item is listed.
+	gtm inboxGtmReviews
+}
+
+func NewListInboxTool(repo listInboxStore, gtmReviews inboxGtmReviews) Tool {
+	return NewToolWrapper[ListInboxParams, ToolResponse](&listInboxTool{repo: repo, gtm: gtmReviews})
 }
 
 func (l *listInboxTool) Name() string        { return ListInboxToolName }
@@ -77,7 +96,7 @@ type InboxEntry struct {
 	// dismissal records.
 	ItemID string `json:"item_id"`
 	// Kind is approval, question, waiting_for_machine, launch_failed,
-	// paused_run or funding.
+	// paused_run, funding or gtm_review.
 	Kind        string `json:"kind"`
 	ChatID      string `json:"chat_id"`
 	ChatTitle   string `json:"chat_title"`
@@ -128,7 +147,7 @@ func (l *listInboxTool) Execute(rctx *rctx.ToolContext, params ListInboxParams) 
 		limit = listInboxMaxLimit
 	}
 
-	entries, err := pendingInbox(rctx.Context, l.repo, caller)
+	entries, err := l.pendingInbox(rctx.Context, caller)
 	if err != nil {
 		return NewTextErrorResponse("Could not list the inbox: " + err.Error()), nil
 	}
@@ -144,8 +163,10 @@ func (l *listInboxTool) Execute(rctx *rctx.ToolContext, params ListInboxParams) 
 // already the owner's), then, as the Inbox's ListInbox decides them, the
 // items about a chat or project the owner may no longer read left out
 // (authz, through this run's credential and membership), those of another
-// org left out, and the dismissed ones left out. Newest first.
-func pendingInbox(ctx context.Context, repo listInboxStore, caller *runCaller) ([]InboxEntry, error) {
+// org left out, and the dismissed ones left out; and the org's GTM work
+// waiting on them (gtmReviewEntry). Newest first.
+func (l *listInboxTool) pendingInbox(ctx context.Context, caller *runCaller) ([]InboxEntry, error) {
+	repo := l.repo
 	scope, err := callerOrgScope(ctx, caller)
 	if err != nil {
 		return nil, err
@@ -167,6 +188,10 @@ func pendingInbox(ctx context.Context, repo listInboxStore, caller *runCaller) (
 		kept = append(kept, p)
 		ids = append(ids, p.ItemID())
 	}
+	gtmReview := l.gtmReviewEntry(ctx, caller, scope)
+	if gtmReview != nil {
+		ids = append(ids, gtmReview.ItemID)
+	}
 	dismissed, err := repo.ListDismissedInboxItemIDs(ctx, caller.userID, ids)
 	if err != nil {
 		return nil, err
@@ -178,6 +203,9 @@ func pendingInbox(ctx context.Context, repo listInboxStore, caller *runCaller) (
 		}
 		entries = append(entries, inboxEntry(p))
 	}
+	if gtmReview != nil && !dismissed[gtmReview.ItemID] {
+		entries = append(entries, *gtmReview)
+	}
 	sort.SliceStable(entries, func(i, j int) bool {
 		if entries[i].WaitingSince != entries[j].WaitingSince {
 			return entries[i].WaitingSince > entries[j].WaitingSince
@@ -185,6 +213,40 @@ func pendingInbox(ctx context.Context, repo listInboxStore, caller *runCaller) (
 		return entries[i].ItemID < entries[j].ItemID
 	})
 	return entries, nil
+}
+
+// gtmReviewEntry is the GTM work of the scope's org waiting on the caller, as
+// their Inbox counts it: what they review and, for the org's owners and
+// admins, what nobody does. nil when none waits, for a caller with no GTM,
+// and when it cannot be counted, which fails nothing else.
+func (l *listInboxTool) gtmReviewEntry(ctx context.Context, caller *runCaller, scope *core.OrgScope) *InboxEntry {
+	if l.gtm == nil || scope == nil || scope.OrgID == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, listInboxGtmTimeout)
+	defer cancel()
+	admin := authz.RequireOrgAdminRole(ctx, caller.userID, scope.OrgID) == nil
+	q, err := l.gtm.GetReviewQueue(ctx, gtm.Actor{Kind: gtm.ActorAgent, UserID: caller.userID, OrgID: scope.OrgID, ChatID: caller.chat.ID}, admin)
+	if err != nil {
+		if !errors.Is(err, gtm.ErrNotFound) {
+			logging.WarnContext(ctx, "list_inbox: failed to count the GTM work waiting on the caller", "org_id", scope.OrgID, "error", err)
+		}
+		return nil
+	}
+	if q.Count == 0 {
+		return nil
+	}
+	items := "items"
+	if q.Count == 1 {
+		items = "item"
+	}
+	return &InboxEntry{
+		ItemID:       core.InboxGtmReviewItemID(scope.OrgID, q.Newest),
+		Kind:         inboxKindGtmReview,
+		WaitingSince: q.Newest.UTC().Format(time.RFC3339),
+		Title:        fmt.Sprintf("%d GTM %s waiting for you", q.Count, items),
+		Options:      []string{},
+	}
 }
 
 // callerOrgScope is the org scope of the caller's Inbox in the calling
