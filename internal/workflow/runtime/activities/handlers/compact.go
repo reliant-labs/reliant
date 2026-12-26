@@ -230,11 +230,18 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 	}, nil
 }
 
+// compactionKey is the idempotency key of a compaction's summary. Temporal
+// numbers activities per run, so the bare activity id repeats across the runs
+// of a chat; a retry of one activity keeps all three parts.
+func compactionKey(info activity.Info) string {
+	return info.WorkflowExecution.ID + "-" + info.WorkflowExecution.RunID + "-" + info.ActivityID
+}
+
 // saveCompactionMessage saves the compaction summary as a system message with a new context sequence.
 // Uses threads.Service.SaveMessage with NewContextSequence=true to handle context window creation.
 func (a *CompactActivity) saveCompactionMessage(ctx context.Context, chatID, thread, summary string) error {
 	info := activity.GetInfo(ctx)
-	activityID := info.ActivityID
+	activityID := compactionKey(info)
 
 	// Use threads.Service.SaveMessage with NewContextSequence=true
 	// This handles: creating new context window, message, content blocks, chat_update, idempotency
