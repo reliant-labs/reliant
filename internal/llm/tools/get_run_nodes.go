@@ -19,12 +19,14 @@ const (
 	getRunDefaultAttempts = 10
 	// getRunMaxFailed bounds the failed attempts listed besides the page.
 	getRunMaxFailed = 10
-	// getRunPageBytes and getRunFailedBytes bound the two lists. Each holds
-	// several attempts whose texts are cut to getRunTextBytes, so a list is
-	// never empty for want of room.
+	// getRunPageBytes and getRunFailedBytes bound the two lists.
 	getRunPageBytes   = 7000
 	getRunFailedBytes = 5000
-	getRunTextBytes   = 1500
+	// getRunTextBytes and getRunFailedTextBytes bound the texts of one listed
+	// attempt together, so that long outputs leave room for several attempts.
+	// One that failed gets more: its texts are what the list is read for.
+	getRunTextBytes       = 450
+	getRunFailedTextBytes = 1200
 	// getRunWholeBytes bounds the texts of one attempt asked for whole. With
 	// the longest failure text beside it the answer still fits MaxOutputSize;
 	// the last message does not, so the text leaves that out then.
@@ -155,8 +157,8 @@ func runNodeName(n *pb.RunNodeExecution) string {
 }
 
 // formatRunNode is one attempt's lines, at index i of the attempts read. Its
-// error and output are cut to getRunTextBytes each, or when whole to
-// getRunWholeBytes together, the start of stdout first.
+// error and output are cut to getRunTextBytes, or getRunFailedTextBytes if it
+// failed, and when whole to getRunWholeBytes, the start of stdout first.
 func formatRunNode(n *pb.RunNodeExecution, i int, retryExpected, whole bool) string {
 	var sb strings.Builder
 	id := runNodeName(n)
@@ -184,9 +186,14 @@ func formatRunNode(n *pb.RunNodeExecution, i int, retryExpected, whole bool) str
 		stderr = tailBytes(stderr, getRunWholeBytes-len(errorText))
 		stdout = tailBytes(stdout, getRunWholeBytes-len(errorText)-len(stderr))
 	} else {
-		// An error starts with what went wrong; output ends with it.
-		errorText = headBytes(errorText, getRunTextBytes)
-		stdout, stderr = tailBytes(stdout, getRunTextBytes), tailBytes(stderr, getRunTextBytes)
+		limit := getRunTextBytes
+		if attemptFailed(n) {
+			limit = getRunFailedTextBytes
+		}
+		// An error starts with what went wrong; output ends with it. The
+		// error also gets the room the outputs leave.
+		stdout, stderr = tailBytes(stdout, limit/3), tailBytes(stderr, limit/3)
+		errorText = headBytes(errorText, limit-len(stdout)-len(stderr))
 	}
 	if errorText != "" {
 		fmt.Fprintf(&sb, "  Error: %s\n", errorText)

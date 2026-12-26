@@ -126,6 +126,24 @@ func TestGetRunCutsLongTextAndShowsItWholeOnRequest(t *testing.T) {
 	require.NotContains(t, whole, "Cut.")
 }
 
+// Commands that print a lot do not crowd the other attempts out of the list.
+func TestGetRunListsSeveralAttemptsWithLongOutput(t *testing.T) {
+	rows := attemptRows(200, "")
+	for i, row := range rows {
+		row.ActivityName, row.ExitCode = "ExecuteRunStep", ptr.Of(int64(i%2))
+		row.OutputJSON = ptr.Of(`{"stdout":"` + strings.Repeat("o", 3000) + `","stderr":"` + strings.Repeat("e", 3000) + `"}`)
+	}
+	page, failed, ok := strings.Cut(getRunListing(rows, 0, 0, false), "Older attempts that failed:\n")
+	require.True(t, ok)
+	require.GreaterOrEqual(t, len(listed(page)), 6)
+	require.GreaterOrEqual(t, len(listed(failed)), 3)
+
+	for _, row := range rows {
+		row.ExitCode = ptr.Of(int64(0))
+	}
+	require.Len(t, listed(getRunListing(rows, 0, 0, false)), getRunDefaultAttempts)
+}
+
 // A released attempt whose retry is on another page is not waiting for one.
 func TestGetRunRetryExpectedLooksAtEveryAttempt(t *testing.T) {
 	rows := attemptRows(3, "RunStepReleased, retryable: true", 2)
