@@ -140,6 +140,8 @@ func TestListInbox_ListsWhatTheOwnersInboxLists(t *testing.T) {
 	assert.Equal(t, "Ship it (Recommended)", question.Recommended)
 	assert.Equal(t, listInboxTitleRunes, utf8.RuneCountInString(question.Title), "cut to 600 characters")
 	assert.True(t, utf8.ValidString(question.Title), "cut on a character boundary")
+	assert.Equal(t, long, question.Text, "the whole of a text its title cuts")
+	assert.Empty(t, task.Text, "a title that is whole is not said twice")
 	assert.Equal(t, base.Format(time.RFC3339), question.WaitingSince)
 
 	assert.True(t, task.Task)

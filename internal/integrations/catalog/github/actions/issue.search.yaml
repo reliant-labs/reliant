@@ -1,12 +1,13 @@
 # yaml-language-server: $schema=../../../manifest/schema/action.schema.json
 id: issue.search
 display_name: Search issues and pull requests
-summary: Find issues and pull requests with GitHub search syntax, e.g. repo:acme/app is:open "marker".
+summary: Find issues or pull requests with GitHub search syntax, e.g. repo:acme/app is:issue is:open "marker".
 description: >-
-  Search issues and pull requests with GitHub's search syntax. Scope the
-  query with repo:owner/name (or org:, user:) and narrow it with is:issue,
-  is:pr, is:open, is:closed, label:"name", author:, in:title,body, or a
-  quoted phrase, for example repo:acme/app is:open "autopilot:marker".
+  Search issues or pull requests with GitHub's search syntax. Every query
+  needs is:issue or is:pr: GitHub refuses one that has neither, so search
+  twice to find both. Scope it with repo:owner/name (or org:, user:) and
+  narrow it with is:open, is:closed, label:"name", author:, in:title,body, or
+  a quoted phrase, for example repo:acme/app is:issue is:open "autopilot:marker".
   Each hit says whether it is a pull request. Returns one page; ask for the
   next with page. GitHub returns at most the first 1,000 matches, indexes
   new items with a short delay, and allows about thirty searches a minute.
@@ -25,7 +26,7 @@ params:
       minLength: 1
       maxLength: 256
       title: Search
-      description: Search terms plus GitHub qualifiers (repo:, is:, label:, author:, in:).
+      description: Search terms plus GitHub qualifiers (repo:, is:, label:, author:, in:). Must hold is:issue or is:pr.
       examples: ["repo:acme/app is:open is:issue label:bug"]
     sort:
       type: string

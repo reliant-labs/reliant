@@ -28,7 +28,7 @@ On a self-hosted deployment there is no control plane to mint tokens, so Reliant
 | `user.get` | The account the connection acts as | no |
 | `issue.create` | Open an issue with a title, body, labels and assignees | yes |
 | `issue.get` | Read an issue (or a pull request's conversation) | no |
-| `issue.search` | Find issues and pull requests with GitHub search syntax, such as `repo:acme/app is:open "marker"` | no |
+| `issue.search` | Find issues or pull requests with GitHub search syntax, such as `repo:acme/app is:issue is:open "marker"`. Every query needs `is:issue` or `is:pr` | no |
 | `issue.comment` | Comment on an issue or pull request | yes |
 | `issue.comment.update` | Edit a comment by id | yes |
 | `issue.comment.list` | The comments on an issue or pull request, with an optional `since` time; follows pagination | no |
