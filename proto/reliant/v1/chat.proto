@@ -858,6 +858,21 @@ message Chat {
   // and from a server that predates chat collaboration; a client then reads
   // viewer_access alone, as a read-only view.
   optional ChatAccessLevel access_level = 53;
+  // Why the run waits, set while activity is WAITING_FOR_USAGE_LIMIT and the
+  // server can name the reason with a code (chat-collaboration.md §5.3).
+  // Unset for any other wait and from a server that predates it. A member at
+  // reply or manage reads this, never usage_limit_provider or
+  // usage_limit_resumes_at (the owner's provider and its limits).
+  optional UsageLimitWaitReason usage_limit_wait_reason = 54;
+}
+
+// UsageLimitWaitReason is why a run waits in WAITING_FOR_USAGE_LIMIT, as a
+// closed code a client words itself (Chat.usage_limit_wait_reason).
+enum UsageLimitWaitReason {
+  USAGE_LIMIT_WAIT_REASON_UNSPECIFIED = 0;
+  // A chat member's turn waits for the organization's AI accounts: a
+  // collaborator's message never runs on the owner's personal account.
+  USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS = 1;
 }
 
 // ChatAccessLevel is how far a person who is not a chat's owner may act in
@@ -970,6 +985,18 @@ message Message {
   // requested one. Unset for a message no model wrote, a model that takes no
   // level, and a message saved before this was recorded.
   optional string thinking_level = 21;
+  // author_user_id is the person who wrote this human message when that is
+  // not the chat's owner: a reply or manage member of the chat
+  // (control-plane docs/design/chat-collaboration.md §6). Unset means the
+  // owner, and is always unset on a model, tool or agent message and on a
+  // message from a server that predates chat collaboration.
+  optional string author_user_id = 22;
+  // author_name is the human author's display name when the message was
+  // sent, the owner's included once recorded; a member who has since left
+  // keeps it. A display name only, never an email. Unset when none was
+  // recorded: the client then names the author from the org's roster by
+  // author_user_id, or the chat's owner by Chat.user_id.
+  optional string author_name = 23;
 }
 
 // MessageSender attributes a message to the agent thread that sent it.
@@ -1619,6 +1646,12 @@ message QueuedAgentMessage {
   // (HUMAN_MESSAGE) from one a peer agent sent (MESSAGE).
   AgentMessageKind sender_kind = 4;
   repeated string attachments = 5; // Attachment IDs
+  // The person who queued it when that is not the chat's owner, and their
+  // display name at send time: Message.author_user_id and author_name, as
+  // the transcript message it becomes will carry them. Unset for the
+  // owner's own and for an agent's.
+  optional string author_user_id = 6;
+  optional string author_name = 7;
 }
 
 // ListQueuedAgentMessagesResponse lists queued entries in send order.
