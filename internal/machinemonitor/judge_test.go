@@ -231,7 +231,9 @@ func TestJudgeAnotherOwnersAlert(t *testing.T) {
 	t.Parallel()
 	theirs := openAlert(core.MachineAlertDiskSaturated, 0.3)
 	theirs.UserID = "previous owner"
-	assert.Empty(t, Judge([]core.MachineReading{healthy("m")}, []core.MachineAlert{theirs}, t0, ids()))
+	gone := openAlert(core.MachineAlertDiskFull, 0.95)
+	gone.UserID, gone.Volume = "previous owner", "a volume this machine does not have"
+	assert.Empty(t, Judge([]core.MachineReading{healthy("m")}, []core.MachineAlert{theirs, gone}, t0, ids()))
 
 	stalled := healthy("m")
 	stalled.IOFull = 0.5

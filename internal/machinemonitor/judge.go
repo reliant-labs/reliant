@@ -136,7 +136,7 @@ func Judge(readings []core.MachineReading, current []core.MachineAlert, now time
 		// A volume that is gone from a machine that reports others, or a drive
 		// that is not in its report, has nothing wrong with it any more.
 		for _, a := range current {
-			if a.DaemonID != r.DaemonID || a.UserID != r.UserID {
+			if a.DaemonID != r.DaemonID {
 				continue
 			}
 			gone := a.Kind == core.MachineAlertDiskFull && len(disks) > 0 &&
