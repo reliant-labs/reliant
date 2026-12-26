@@ -248,6 +248,26 @@ func (s *Service) startChat(
 		s.wakeDaemonForAttendedTurn(ctx, userID, wakeChat)
 	}
 
+	// The first send in a chat that already has a transcript (a branch, a
+	// general chat continued in a project) is recorded as its sender's, as
+	// SendMessage records every later one. A chat member's message copied into
+	// that transcript is the chat's latest human turn until then
+	// (store.LatestHumanTurnAuthor); unstamped, this send would not end it,
+	// and the owner's own turn would be funded as the member's. Only the
+	// user message is stamped, and not one an agent sent (core.AuthorColumns).
+	launchCtx := ctx
+	if id := msg.GetChatId(); id != "" {
+		existing, getErr := s.getChatForUser(ctx, id, userID)
+		switch {
+		case getErr == nil:
+			launchCtx = db.WithMessageAuthor(ctx, s.sendAuthor(ctx, existing, userID))
+		case !errors.Is(getErr, core.ErrChatNotFound):
+			// Not started unstamped: that would hold the owner's turn.
+			return nil, svcerr.WrapOr(getErr, svcerr.Internal("failed to get chat"))
+		}
+		// A chat that is not theirs is the launcher's to refuse.
+	}
+
 	if clientID != "" {
 		// Attempts of one named start run one after another, so the second
 		// finds the first's launch finished and replays it. Without this the
@@ -259,7 +279,7 @@ func (s *Service) startChat(
 		defer s.runs.LockRunControl(ctx, chatID)()
 	}
 
-	result, err := s.launcher().Launch(ctx, event, spec)
+	result, err := s.launcher().Launch(launchCtx, event, spec)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to start chat"))
 	}
