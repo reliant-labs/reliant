@@ -146,6 +146,7 @@ func TestProbe_RunningOutOfTimeIsNotRemembered(t *testing.T) {
 	err := Available(selfPath(t))
 	require.ErrorIs(t, err, errProbeUnfinished)
 	assert.Contains(t, Refusal(err), "Run it again")
+	probeLimit = time.Minute // the next one gets the time it needs
 	testkit.Eventually(t, "the next command's own probe to succeed", func() bool { return Available(selfPath(t)) == nil })
 	asked := runs.Load()
 	require.NoError(t, Available(selfPath(t)))
@@ -169,8 +170,10 @@ func TestProbe_AMachinesRefusalIsRemembered(t *testing.T) {
 func TestProbe_NoSecondHelperWhileTheFirstCannotBeEnded(t *testing.T) {
 	var runs atomic.Int32
 	var release <-chan struct{}
+	started := make(chan struct{})
 	withProbe(t, time.Minute, 20*time.Millisecond, func(context.Context, string, string, *hostProbe) (error, error) {
 		if runs.Add(1) == 1 {
+			close(started)
 			<-release
 		}
 		return nil, nil
@@ -179,7 +182,9 @@ func TestProbe_NoSecondHelperWhileTheFirstCannotBeEnded(t *testing.T) {
 	for range 3 {
 		require.ErrorIs(t, Available(selfPath(t)), errProbeUnfinished)
 	}
+	testkit.Receive(t, "the first helper's start", started)
 	assert.EqualValues(t, 1, runs.Load())
+	probeLimit = time.Minute // the next one gets the time it needs
 	open()
 	testkit.Eventually(t, "a new probe once the first helper is gone", func() bool { return Available(selfPath(t)) == nil })
 }
@@ -237,6 +242,7 @@ func TestProbe_ACommandWaitsForOneOnly(t *testing.T) {
 	cmd := exec.Command("true")
 	cmd.Dir, cmd.Env = home, []string{"PATH=/usr/bin:/bin", "HOME=" + home}
 	assert.Contains(t, Wrap(cmd, "none", Writable{Paths: []string{"/etc"}}), "has not finished")
+	testkit.Receive(t, "the end of the helper", lastProbe.ended) // it may start after the limit
 	assert.EqualValues(t, 1, runs.Load())
 }
 
