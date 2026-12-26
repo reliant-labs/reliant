@@ -463,9 +463,11 @@ function MachineField({ id, projectId, daemonId, disabled, offerNoMachine, noMac
     () => buildDaemonChoices(daemons, installsQuery.data ?? [], projectId).filter((c) => c.eligible),
     [daemons, installsQuery.data, projectId],
   );
+  // What naming none means (GetNewChatMachine): their default, else the least busy.
+  const unnamedLabel = daemons.length > 1 && !daemons.some((d) => d.isDefault) ? "Automatic (least busy)" : "Default machine";
   // A prefilled machine (a re-run's original) stays selectable even when it no
   // longer qualifies, so the field shows what will be sent instead of reading
-  // "Default machine" over an id it still submits.
+  // the unnamed choice over an id it still submits.
   const storedUnlisted = daemonId && daemonId !== NO_MACHINE && ready && !choices.some((c) => c.daemonId === daemonId);
   const storedLabel = storedUnlisted
     ? `${daemonLabel(daemons.find((d) => d.daemonId === daemonId), daemonId)} (unavailable)`
@@ -484,7 +486,7 @@ function MachineField({ id, projectId, daemonId, disabled, offerNoMachine, noMac
         onChange={(e) => onChange(e.target.value || undefined)}
         aria-describedby={`${id}-hint`}
       >
-        {!noCheckout && <option value="">Default machine</option>}
+        {!noCheckout && <option value="">{unnamedLabel}</option>}
         {!noCheckout && storedLabel && <option value={daemonId}>{storedLabel}</option>}
         {!noCheckout && choices.map((choice) => (
           <option key={choice.daemonId} value={choice.daemonId}>

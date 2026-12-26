@@ -5,10 +5,11 @@
 // existing worktree or about a chat's files has to reach that machine: the
 // checkout exists nowhere else.
 //
-// It also decides where a chat that names no machine goes (PinTarget,
-// ProjectDefaultDaemonID) and records that decision (Pinner), so the answer
-// is made once instead of by default resolution on every tool call: see
-// research/CHAT_MACHINE_PLACEMENT.md.
+// It also decides where a chat that names no machine goes: a new one is spread
+// over the user's machines (PlaceNewChat), one from before pinning gets the
+// stable default (PinTarget, ProjectDefaultDaemonID) and the Pinner records
+// it. Either way the answer is made once instead of by default resolution on
+// every tool call: see research/CHAT_MACHINE_PLACEMENT.md.
 //
 //forge:exclude-contract: placement rules over chat, worktree and project-install rows; every read goes through an interface its caller passes (WorktreeReader, Installs, Machines, PinStore) and the only state is the Pinner's two handles
 package daemonplacement

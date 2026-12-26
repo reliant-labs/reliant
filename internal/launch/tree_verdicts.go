@@ -269,7 +269,7 @@ type treeVerdict struct {
 	// two different ways within the analysis (a sync landed mid-way): the
 	// verdict is not kept.
 	keepable bool
-	// lookupErr is the last child load that failed to read the store.
+	// lookupErr is the last child or preset load that failed to read the store.
 	lookupErr error
 	// result is every finding. Callers share it and must not change it.
 	result *validation.Result
@@ -332,6 +332,9 @@ func (v *treeVerdict) recordChild(ref string, wf *reliantv1.Workflow, err error)
 }
 
 func (v *treeVerdict) recordPreset(name string, params map[string]interface{}, err error) {
+	if readFailed(err) {
+		v.lookupErr = err
+	}
 	digest, ok := presetDigest(params, err)
 	v.record(v.presets, name, digest, ok && !readFailed(err))
 }

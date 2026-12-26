@@ -316,7 +316,7 @@ func preferHeld(pool Pool, members []Member, held map[string]bool, key string) (
 	if len(runnable) == 0 {
 		return Member{}, false
 	}
-	return leastLoaded(pool, runnable, key), true
+	return leastLoaded(runnable, key), true
 }
 
 // chatSlotGuard is SlotGuard for a placement of req's chat: under the pool's
