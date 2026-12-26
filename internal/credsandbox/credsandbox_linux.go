@@ -40,6 +40,21 @@ func Available(self string) error {
 	return p.err
 }
 
+// answeredWithin is Available for a caller that goes on without the answer: it
+// waits at most d, then reports errProbeUnfinished. The probe runs on, for the
+// commands after.
+func answeredWithin(self string, d time.Duration) error {
+	p := startProbe(self)
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-p.answered:
+		return p.err
+	case <-t.C:
+		return fmt.Errorf("%w within %s, at %s", errProbeUnfinished, d, p.at())
+	}
+}
+
 // StartProbe starts finding out, in the background, whether this machine allows
 // the sandbox, so that the first command rarely waits for it. For a program that
 // goes on to run commands, the daemon: any other leaves it to its first command.

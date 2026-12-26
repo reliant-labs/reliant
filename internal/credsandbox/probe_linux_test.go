@@ -240,6 +240,25 @@ func TestProbe_ACommandWaitsForOneOnly(t *testing.T) {
 	assert.EqualValues(t, 1, runs.Load())
 }
 
+// A credentialed command needs no sandbox: a probe that has not answered leaves
+// it without the signal, not waiting for the probe's limit.
+func TestProbe_ACredentialedCommandDoesNotWaitForIt(t *testing.T) {
+	home := wrapHome(t)
+	var release <-chan struct{}
+	withProbe(t, time.Minute, time.Hour, func(context.Context, string, string, *hostProbe) (error, error) {
+		<-release
+		return nil, nil
+	})
+	release, _ = gate(t)
+	saved := credentialedProbeWait
+	credentialedProbeWait = 20 * time.Millisecond
+	t.Cleanup(func() { credentialedProbeWait = saved })
+	cmd := exec.Command("true")
+	cmd.Dir, cmd.Env = home, []string{"PATH=/usr/bin:/bin", "HOME=" + home}
+	require.Empty(t, Wrap(cmd, "inherit", Writable{}))
+	assert.NotContains(t, cmd.Env, SignalEnv+"=2")
+}
+
 // The real helper's start and kill, with a program that never ends as the
 // helper.
 func TestProbe_KillsAHelperThatNeverEnds(t *testing.T) {

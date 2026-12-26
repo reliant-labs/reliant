@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"runtime"
 	"sync"
+	"time"
 
 	"github.com/reliant-labs/reliant/internal/logging"
 )
@@ -17,6 +18,9 @@ import (
 func Available(string) error {
 	return errors.New("the credentials sandbox is implemented for Linux only")
 }
+
+// answeredWithin has no probe to wait for here.
+func answeredWithin(self string, _ time.Duration) error { return Available(self) }
 
 // StartProbe has nothing to find out here.
 func StartProbe() {}

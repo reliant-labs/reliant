@@ -76,6 +76,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/credentials"
 
@@ -482,8 +483,12 @@ func wrap(cmd *exec.Cmd, credentials string, writable Writable, terminal bool) (
 		// scratch only credentialed commands can reach: it is made (and
 		// checked) only where the sandbox is in force, and without it there
 		// is no signal, so a step that needs one fails closed.
+		// It waits for the probe at most credentialedProbeWait: a credentialed
+		// command needs no sandbox, so a probe stuck on a busy machine leaves it
+		// without the signal rather than not started (main's gate, where every
+		// e2e/selfupdate daemon's first command outlived the test's 30s).
 		signal := false
-		if err == nil && Enabled() && Available(self) == nil {
+		if err == nil && Enabled() && answeredWithin(self, credentialedProbeWait) == nil {
 			if serr := ensureCredScratch(); errors.Is(serr, errScratchNotMade) {
 				// Expected in a process that is not a daemon (a test binary):
 				// the scratch there is the daemon's, and stays its.
@@ -579,6 +584,10 @@ var ErrUnavailable = errors.New("credentials: none needs a filesystem sandbox th
 // errProbeUnfinished is what Available returns while it is not known whether
 // this machine allows the sandbox.
 var errProbeUnfinished = errors.New("the check whether this machine allows the sandbox has not finished")
+
+// credentialedProbeWait is how long a credentialed command waits for that
+// check before it starts without SignalEnv. A variable for the tests.
+var credentialedProbeWait = 5 * time.Second
 
 // Refusal is what a command that could not start in the sandbox reports.
 func Refusal(cause error) string {
