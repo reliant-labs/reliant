@@ -44,6 +44,9 @@ func TestWithOrgFloorOnlyRaisesStrictness(t *testing.T) {
 		floor  controlplanev1.AutomationApprovalFloor
 		want   ApprovalMode
 	}{
+		{ApprovalSkipAll, onChange, ApprovalOnCapabilityChange},
+		{ApprovalSkipAll, always, ApprovalAlways},
+		{ApprovalSkipAll, none, ApprovalSkipAll},
 		{ApprovalNever, onChange, ApprovalOnCapabilityChange},
 		{ApprovalNever, always, ApprovalAlways},
 		{ApprovalOnCapabilityChange, always, ApprovalAlways},

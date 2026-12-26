@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -356,7 +357,9 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 	}
 	// Deleting, like pausing, needs ownership, not setup: an activation whose
 	// workflow was deleted or broke must still be removable. It cannot be
-	// undone, so it always needs a card (automationpolicy.Decide).
+	// undone, so it always needs an approval (automationpolicy.Decide): a
+	// card, or the owner's standing one under skip_all, which this
+	// activation's own project and org must allow too.
 	if operation == tools.ToolDeleteTrigger {
 		if hasEdits(p) {
 			return nil, tools.ActivationPreview{}, none, refused("delete_trigger only accepts trigger_id")
@@ -380,7 +383,7 @@ func (s *Service) prepareAgentActivationDecided(ctx context.Context, user, opera
 		// The saved row (with its revision) is in the hash: an activation
 		// edited after the card was raised needs a new one.
 		hash := sha256.Sum256(append([]byte(title), saved...))
-		return def, tools.ActivationPreview{Title: title, Hash: fmt.Sprintf("%x", hash), Revision: existing.UpdatedAt}, decision, nil
+		return def, tools.ActivationPreview{Title: title, Hash: fmt.Sprintf("%x", hash), Revision: existing.UpdatedAt, Projects: []string{existing.ProjectID}, Orgs: []string{ptr.From(existing.OrgID)}}, decision, nil
 	}
 	if operation == tools.ToolEnableTrigger && hasEdits(p) {
 		return nil, tools.ActivationPreview{}, none, refused("enable_trigger only accepts trigger_id; use update_trigger_activation to edit")

@@ -49,7 +49,7 @@ func TestBackgroundHandOffTakesAnAdoptedCommandTheJournalHangsOn(t *testing.T) {
 	}})
 	m.EnableHandOver()
 	gate := newFIFO(t, "gate")
-	proc, record, err := m.AdoptChild(runningForeground(t, "echo before; read _ < "+string(gate)+"; echo after"))
+	proc, record, err := m.AdoptChild(runningForeground(t, "echo before; "+gate.wait()+"; echo after"))
 	require.NoError(t, err)
 	testkit.Eventually(t, "its output", func() bool { return len(texts(t, m, proc.ID, 0)) == 1 })
 	recorded := make(chan struct{})
@@ -84,7 +84,7 @@ func TestBackgroundAdoptedCommandIsJournaledInOrder(t *testing.T) {
 	m, journal := newTestBGManager(), &journalLog{}
 	m.SetPersistenceCallback(journal.callback())
 	gate := newFIFO(t, "gate")
-	proc, record, err := m.AdoptChild(runningForeground(t, "read _ < "+string(gate)+"; echo one"))
+	proc, record, err := m.AdoptChild(runningForeground(t, gate.wait()+"; echo one"))
 	require.NoError(t, err)
 	gate.open(t)
 	_ = hotswap.WaitExited(proc.GetPID()) // an error is the exit too: it was reaped

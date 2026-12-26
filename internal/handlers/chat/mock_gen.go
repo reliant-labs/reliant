@@ -418,7 +418,7 @@ func (m *MockMessageWriter) SaveMessageToThreadOnceCalls() []MockMessageWriterSa
 var _ MessageWriter = (*MockMessageWriter)(nil)
 
 // forge:section MockMessages
-// forge:hash=48d80d2708c385872fcefa2f5d4338b13c3d734c249e400e706551859dc09508
+// forge:hash=897165085d4a8db7a472685669ad1bb8ef555b10a47469ca69a48c63e6891925
 
 // MockMessages is a test mock for the Messages interface.
 //
@@ -429,10 +429,20 @@ var _ MessageWriter = (*MockMessageWriter)(nil)
 // canonical "MockMessages.<Method>Func not set" error.
 type MockMessages struct {
 	contractkit.Recorder
+	RecordAnswerLaunchFunc  func(context.Context, string, string, string) error
 	FindMessageFunc         func(context.Context, string) (*core.Message, error)
 	LatestTurnInThreadFunc  func(context.Context, string) (*core.Message, error)
 	ClaimUserActivationFunc func(context.Context, string, string, string) (bool, error)
 	LatestHumanTurnFunc     func(context.Context, string) (string, time.Time, bool, error)
+}
+
+// RecordAnswerLaunch records the call and delegates to RecordAnswerLaunchFunc when set.
+func (m *MockMessages) RecordAnswerLaunch(ctx context.Context, id string, chatID string, runID string) error {
+	m.Recorder.Record("RecordAnswerLaunch", ctx, id, chatID, runID)
+	if m.RecordAnswerLaunchFunc != nil {
+		return m.RecordAnswerLaunchFunc(ctx, id, chatID, runID)
+	}
+	return contractkit.MockNotSet("MockMessages", "RecordAnswerLaunch")
 }
 
 // FindMessage records the call and delegates to FindMessageFunc when set.
@@ -469,6 +479,30 @@ func (m *MockMessages) LatestHumanTurn(ctx context.Context, chatID string) (stri
 		return m.LatestHumanTurnFunc(ctx, chatID)
 	}
 	return "", *new(time.Time), false, contractkit.MockNotSet("MockMessages", "LatestHumanTurn")
+}
+
+// MockMessagesRecordAnswerLaunchCall is one recorded call of MockMessages.RecordAnswerLaunch, one
+// field per parameter.
+type MockMessagesRecordAnswerLaunchCall struct {
+	Ctx    context.Context
+	ID     string
+	ChatID string
+	RunID  string
+}
+
+// RecordAnswerLaunchCalls returns every recorded RecordAnswerLaunch call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordAnswerLaunch").
+func (m *MockMessages) RecordAnswerLaunchCalls() []MockMessagesRecordAnswerLaunchCall {
+	var out []MockMessagesRecordAnswerLaunchCall
+	for _, c := range m.Recorder.Calls("RecordAnswerLaunch") {
+		var r MockMessagesRecordAnswerLaunchCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.ChatID, _ = c.Args[2].(string)
+		r.RunID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockMessagesFindMessageCall is one recorded call of MockMessages.FindMessage, one

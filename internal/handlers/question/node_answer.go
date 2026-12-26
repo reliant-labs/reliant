@@ -146,6 +146,11 @@ func (s *Service) resolveNodeContinueAnswer(
 
 	s.announceInbox(ctx, chat)
 	if owed != nil {
+		// Carry the recorded identity, not the pending row the request read.
+		accepted := *question
+		accepted.ResponseData = stored
+		accepted.AnsweredBy = &answeredBy
+		question = &accepted
 		// The answer is recorded: a client that hangs up now does not stop
 		// it being sent.
 		if err := s.sendForRequest(ctx, chat, question, answer, owed.AfterRun); err != nil {
@@ -257,12 +262,7 @@ func answererOf(chat *db.Chat, q *db.Question) string {
 // client hanging up does not stop it. An answer left owed is tried again soon.
 func (s *Service) sendForRequest(ctx context.Context, chat *db.Chat, question *db.Question, answer, afterRun string) error {
 	ctx = context.WithoutCancel(ctx)
-	sent, err := s.sendNodeAnswer(ctx, chat, question, answer, afterRun)
-	if err == nil && !sent {
-		if err := s.deps.Resolver.RetryAnswerDeliveryIn(ctx, question.ID, nodeAnswerRetry); err != nil {
-			logging.WarnContext(ctx, "[Question] Could not bring an owed answer's retry forward", "questionID", question.ID, "error", err)
-		}
-	}
+	_, err := s.sendNodeAnswer(ctx, chat, question, answer, afterRun)
 	return err
 }
 
@@ -272,10 +272,39 @@ func (s *Service) sendForRequest(ctx context.Context, chat *db.Chat, question *d
 // nothing, having put the question back to pending; any other failure leaves
 // the answer owed.
 func (s *Service) sendNodeAnswer(ctx context.Context, chat *db.Chat, question *db.Question, answer, afterRun string) (bool, error) {
+	// The distributed question lock covers the send, its unwritten check,
+	// reopening, settlement and retry scheduling. Never act on a snapshot
+	// taken before acquiring it: a previous attempt may have reopened it.
+	release, err := s.deps.Resolver.LockAsyncAnswer(ctx, question.ID)
+	if err != nil {
+		return false, svcerr.WrapOr(err, svcerr.Unavailable("another answer delivery is in progress"))
+	}
+	defer release()
+	current, err := s.deps.Repo.GetQuestionByID(ctx, question.ID)
+	if err != nil {
+		return false, err
+	}
+	if current == nil || !repeatsNodeAnswer(chat, current, answererOf(chat, question), deref(question.ResponseData)) {
+		return false, svcerr.FailedPrecondition("question answer changed before delivery")
+	}
+	owed, err := s.deps.Resolver.OwedAnswer(ctx, question.ID)
+	if err != nil || owed == nil {
+		return err == nil, err
+	}
+	question = current
+	afterRun = owed.AfterRun
+	// Reconstruct the accepted answer's authority from the locked row, not
+	// from an earlier sweep's (possibly replaced) debt.
+	ctx = context.WithValue(ctx, auth.UserIDContextKey, answererOf(chat, current))
+	if owed.ByPerson {
+		ctx = auth.WithCredential(ctx, auth.CredentialSession)
+	} else {
+		ctx = auth.WithCredential(ctx, auth.CredentialUnknown)
+	}
 	sendCtx, cancel := context.WithTimeout(ctx, nodeAnswerSendTimeout)
 	defer cancel()
 	sendCtx = threadwake.WithContinuationAfter(threadwake.WithRunContinuation(threadwake.WithoutQuestionYield(sendCtx)), afterRun)
-	err := s.sendToMainThread(sendCtx, chat, nodeAnswerRoute(chat, question, answer))
+	err = s.sendToMainThread(sendCtx, chat, nodeAnswerRoute(chat, question, answer))
 
 	switch {
 	case err == nil:
@@ -299,6 +328,9 @@ func (s *Service) sendNodeAnswer(ctx context.Context, chat *db.Chat, question *d
 		}
 		return false, err
 	default:
+		if retryErr := s.deps.Resolver.RetryAnswerDeliveryIn(ctx, question.ID, nodeAnswerRetry); retryErr != nil {
+			logging.WarnContext(ctx, "[Question] Could not schedule an owed answer's retry", "questionID", question.ID, "error", retryErr)
+		}
 		logging.WarnContext(ctx, "[Question] Could not send a recorded answer; the reconciler sends it",
 			"questionID", question.ID, "chatID", chat.ID, "error", err)
 		return false, nil
@@ -388,7 +420,7 @@ func (s *Service) deliverOwedAnswer(ctx context.Context, due store.DueAnswer) (b
 	}
 	answer := formatAsyncAnswer(question.Metadata, response)
 	if answer == "" {
-		return false, s.deps.Resolver.SettleAnswerDelivery(ctx, questionID)
+		return false, nil
 	}
 
 	answerer := answererOf(chat, question)

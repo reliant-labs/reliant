@@ -113,10 +113,9 @@ func TestRunContinuation_AStartThatFailedIsMadeByTheNextSend(t *testing.T) {
 	assert.Equal(t, 1, transcriptCount(t, f, continuationAnswer))
 }
 
-// The message is written and a run later than the one that was current when
-// the answer was recorded already exists, though it has ended with no turn
-// after the message: it had the answer, so no other run is started.
-func TestRunContinuation_NoSecondRunOnceALaterRunExists(t *testing.T) {
+// An unrelated run completed between sampling the run and writing the answer.
+// Its changed ID is not proof of delivery after the answer's own start fails.
+func TestRunContinuation_UnrelatedRunBeforeWriteDoesNotSettleDelivery(t *testing.T) {
 	t.Parallel()
 
 	f := newEndedRunFixture(t)
@@ -127,10 +126,17 @@ func TestRunContinuation_NoSecondRunOnceALaterRunExists(t *testing.T) {
 	require.Error(t, sendAnswerAfter(f.ctx, f.svc, req, "run-before"))
 	temporal.set(false, false)
 
-	// The fake's current run is "run-ended", later than "run-before".
+	// The fake's current run is "run-ended", later than "run-before",
+	// but it finished before this message was written.
+	require.NoError(t, sendAnswerAfter(f.ctx, f.svc, req, "run-before"))
+	// Even if the accepted run ends without a turn, its launch receipt is
+	// delivery-specific, so a further retry does not start another run.
+	f.temporal.mu.Lock()
+	f.temporal.status = enums.WORKFLOW_EXECUTION_STATUS_COMPLETED
+	f.temporal.mu.Unlock()
 	require.NoError(t, sendAnswerAfter(f.ctx, f.svc, req, "run-before"))
 
-	assert.Empty(t, f.temporal.runsStarted())
+	assert.Len(t, f.temporal.runsStarted(), 1)
 	assert.Equal(t, 1, transcriptCount(t, f, continuationAnswer))
 }
 

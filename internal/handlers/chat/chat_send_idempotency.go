@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
 )
 
 // A user's send names its message. The client mints client_message_id once per
@@ -233,10 +234,9 @@ func (s *Service) priorSendOrReplay(ctx context.Context, chat *db.Chat, id, user
 	if prior == nil {
 		return nil, nil, nil
 	}
-	// An answer sent again, its message already in the transcript and a later
-	// run started since it was recorded: that run reads it (continuedSince).
-	// A message still queued is read by nothing yet, so it is not this case.
-	if prior.history != nil && s.continuedSince(ctx, chat) {
+	// Only a receipt attached to this message proves a run was launched for
+	// this delivery. A changed chat run may have finished before the write.
+	if threadwake.ContinuesRun(ctx) && prior.history != nil && prior.history.RunID != nil && *prior.history.RunID != "" {
 		return prior, replayResponse(chat, prior), nil
 	}
 	if prior.undelivered {

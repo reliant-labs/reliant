@@ -295,19 +295,6 @@ func (s *Service) CurrentRunID(ctx context.Context, chat *db.Chat) string {
 	return state.RunID
 }
 
-// continuedSince reports whether chat has a later run than the one that was
-// current when the answer being sent was recorded
-// (threadwake.WithContinuationAfter). Such a run started after the answer was
-// stored, so it reads the question answered.
-func (s *Service) continuedSince(ctx context.Context, chat *db.Chat) bool {
-	after := threadwake.ContinuationAfter(ctx)
-	if after == "" {
-		return false
-	}
-	runID := s.CurrentRunID(ctx, chat)
-	return runID != "" && runID != after
-}
-
 // SendWritten reports whether a send under clientMessageID, by the person ctx
 // carries, left its message in chat: a SendMessage can fail after writing it.
 func (s *Service) SendWritten(ctx context.Context, chat *db.Chat, clientMessageID string) (bool, error) {

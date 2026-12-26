@@ -10,6 +10,7 @@ import (
 
 // Existing implementations must not need the separate bulk-read roles.
 var _ Messages = (interface {
+	RecordAnswerLaunch(context.Context, string, string, string) error
 	FindMessage(context.Context, string) (*core.Message, error)
 	LatestTurnInThread(context.Context, string) (*core.Message, error)
 	ClaimUserActivation(context.Context, string, string, string) (bool, error)

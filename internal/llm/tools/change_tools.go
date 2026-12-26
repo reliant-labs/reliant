@@ -120,6 +120,9 @@ type ChangeSummary struct {
 	Key             string `json:"key"`
 	EnvironmentID   string `json:"environment_id"`
 	EnvironmentName string `json:"environment_name,omitempty"`
+	// OrgID is the org the change belongs to, for its approval floor; the
+	// tools do not show it.
+	OrgID string `json:"-"`
 	// Project is the forge project (forge.yaml name) of the change's
 	// environment; "" for a project-less environment.
 	Project     string `json:"project,omitempty"`
@@ -769,7 +772,10 @@ func (t *changeTool) PrepareAutomation(ctx *rctx.ToolContext, call ToolCall, una
 	if !n.needsCard(c) {
 		return ActivationPreview{}, false, nil
 	}
-	return ActivationPreview{Title: n.cardTitle(c), Hash: n.hash(c), ChangeApproval: n.approvalCard(c)}, true, nil
+	return ActivationPreview{Title: n.cardTitle(c), Hash: n.hash(c), ChangeApproval: n.approvalCard(c), Orgs: []string{c.OrgID},
+		// The control plane takes only a person's own grant here, which
+		// approving the card in the Reliant app is what obtains.
+		AlwaysAsk: c.ApprovalRequired}, true, nil
 }
 
 // approvalCard is the action the Reliant app asks the control plane to grant

@@ -5,7 +5,6 @@ package shell
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -20,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/procledger"
+	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
 func init() { runtime.LockOSThread() } // as cmd/reliant's main does
@@ -43,7 +43,7 @@ func TestBackgroundCredentialsNoneSurvivesSelfUpdate(t *testing.T) {
 	work := t.TempDir()
 	first := survivingManager(t, dir)
 	proc, err := first.StartProcess(context.Background(), StartProcessOptions{
-		Command:     `echo before; while [ ! -e go ]; do sleep 0.02; done; echo after; exit 7`,
+		Command:     `echo before; ` + testcmd.Until("[ -e go ]") + `; echo after; exit 7`,
 		WorkingDir:  work,
 		Credentials: daemonpolicy.CredentialsNone,
 	})
@@ -82,7 +82,7 @@ func TestBackgroundStuckStartDoesNotBlockTheHandOff(t *testing.T) {
 	t.Cleanup(func() { startGateWait = old })
 	m := survivingManager(t, filepath.Join(t.TempDir(), "journal"))
 	release := make(chan struct{})
-	started := startBlockedBeforeRegistration(t, m, fmt.Sprintf("read _ < %s", newFIFO(t, "gate")), release)
+	started := startBlockedBeforeRegistration(t, m, newFIFO(t, "gate").wait(), release)
 	awaitReturn(t, "the handoff", func() error {
 		_, takeBack := m.HandOff(true)
 		takeBack()

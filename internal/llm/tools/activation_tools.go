@@ -103,6 +103,15 @@ type ActivationPreview struct {
 	// needs a person's approval: the action the Reliant app asks the control
 	// plane to grant before it approves the card.
 	ChangeApproval *core.ChangeApprovalCard `json:"change_approval,omitempty"`
+	// AlwaysAsk: this card is shown whatever the owner's approvals setting,
+	// skip_all included.
+	AlwaysAsk bool `json:"always_ask,omitempty"`
+	// Projects and Orgs are those of what the call acts on, when it may not
+	// be the calling chat's: their approvals setting and floor govern a
+	// standing approval as well as the chat's. An empty org is one that
+	// could not be told, so the card is shown.
+	Projects []string `json:"projects,omitempty"`
+	Orgs     []string `json:"orgs,omitempty"`
 }
 
 // ApprovalRequiredMessage is the refusal when a change needs a card and none
@@ -110,7 +119,7 @@ type ActivationPreview struct {
 const ApprovalRequiredMessage = "This activation change widens its power and needs the owner's approval card in an interactive chat. It was not run."
 
 // DeleteApprovalRequiredMessage is the refusal of a delete_trigger call with
-// no approved card: a delete always needs one.
+// no approval: a delete always needs one.
 const DeleteApprovalRequiredMessage = "Deleting an activation cannot be undone and needs the owner's approval card in an interactive chat. It was not deleted."
 
 // ActivationRefusal is a failure to prepare an activation whose Reason may be
@@ -183,7 +192,7 @@ type activationTypedTool struct{ outer *activationTool }
 func (t *activationTypedTool) Name() string { return t.outer.name }
 func (t *activationTypedTool) Description() string {
 	if t.outer.name == ToolDeleteTrigger {
-		return "Permanently delete a declared workflow trigger activation (delete_trigger): its schedule stops and the activation and its configuration history are removed, the same as `reliant trigger delete`. Accepts only trigger_id, from list_triggers; never guess IDs. Deleting cannot be undone, so it always needs the owner's approval card in an interactive chat, whatever their automation-approvals setting, and is refused in an unattended run. To stop an activation without losing it, use pause_trigger."
+		return "Permanently delete a declared workflow trigger activation (delete_trigger): its schedule stops and the activation and its configuration history are removed, the same as `reliant trigger delete`. Accepts only trigger_id, from list_triggers; never guess IDs. Deleting cannot be undone, so it needs the owner's approval card in an interactive chat, unless their automation-approvals setting is skip all, and is refused in an unattended run. To stop an activation without losing it, use pause_trigger."
 	}
 	return "Manage a declared workflow trigger activation (" + t.outer.name + "). Uses the app's validation. The owner's automation-approvals setting decides whether a change needs their approval card: by default only a change that widens the activation's power (a new connection or scope, a different acting identity, a new machine, new secrets, or a production deploy step) does, and pausing never does. A change that needs a card is refused in an unattended run. Use machine_id to pin or re-point to a machine from list_triggers/project context, or machine_pool (a pool name) / machine_pool_id to run on one of the owner's machine pools (list_machines lists them) so machines can be swapped without editing the activation; never guess IDs. Re-pointing to the owner's own pool does not widen power; moving from a pool to one machine is a new machine. To change when a declared schedule activation runs, pass own_schedule (days and time), or clear_own_schedule to go back to the workflow's; a new time or different days needs no card, but running more often than now and more than once a day does. Every change is audit logged."
 }

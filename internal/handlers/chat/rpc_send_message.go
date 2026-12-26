@@ -207,6 +207,7 @@ func (s *Service) queueIncomingMessage(
 	}
 	// The person it is from rides the row, for the drain to copy (§6.1).
 	msg.AuthorUserID, msg.AuthorName = db.AuthorColumns(ctx)
+	msg.OwnerVerified = db.OwnerVerifiedColumn(ctx)
 	// An agent sending through the human's path (send_to_run) queues as
 	// itself, so the drain attributes the message to it instead of to the
 	// human.
@@ -1329,6 +1330,11 @@ func (s *Service) SendMessage(
 	}
 
 	runID := workflowRun.GetRunID()
+	if threadwake.ContinuesRun(ctx) && savedMessageID != "" {
+		if err := s.deps.Messages.RecordAnswerLaunch(ctx, savedMessageID, chat.ID, runID); err != nil {
+			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to record answer launch"))
+		}
+	}
 	s.runs.RecordRun(ctx, req.Msg.ChatId, workflowID, runID)
 
 	workflowStatus := fmt.Sprintf("%d", db.Active())

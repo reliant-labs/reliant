@@ -71,6 +71,7 @@ type MessageWriter interface {
 // idempotency check asks whether a client message id is already taken and
 // whether anything answered it. store.MessageExtStore satisfies it.
 type Messages interface {
+	RecordAnswerLaunch(ctx context.Context, id, chatID, runID string) error
 	FindMessage(ctx context.Context, id string) (*core.Message, error)
 	LatestTurnInThread(ctx context.Context, threadID string) (*core.Message, error)
 	// ClaimUserActivation records a message as the user's activation (their
