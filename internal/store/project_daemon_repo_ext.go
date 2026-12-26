@@ -232,6 +232,66 @@ func ListProjectDaemonsForProject(ctx context.Context, db orm.Context, projectID
 	return projectDaemonsToCore(rows), nil
 }
 
+// ListMachineLoads reads, for each machine of daemonIDs that is userID's, what
+// placing a new chat of the project weighs: whether the machine can take one
+// now, every live run on it (machineLiveRunsSQL, the load a pool balances) and
+// its CPUs. LastChatAt looks at the owner's 200 newest chats only, which bounds
+// the read: it breaks ties between equally busy machines, nothing more.
+func ListMachineLoads(ctx context.Context, db orm.Context, userID, projectID string, daemonIDs []string) ([]core.MachineLoadRow, error) {
+	if len(daemonIDs) == 0 {
+		return nil, nil
+	}
+	var rows []struct {
+		DaemonID      string     `bun:"daemon_id"`
+		IsDefault     bool       `bun:"is_default"`
+		Connected     bool       `bun:"connected"`
+		Verified      bool       `bun:"verified"`
+		UpgradeState  string     `bun:"upgrade_state"`
+		HealthState   string     `bun:"health_state"`
+		ResourceStats string     `bun:"resource_stats"`
+		StorageState  string     `bun:"storage_state"`
+		LiveRuns      int        `bun:"live_runs"`
+		LastChatAt    *time.Time `bun:"last_chat_at"`
+	}
+	err := db.Bun().NewRaw(`
+WITH recent AS (
+    SELECT c.active_daemon_id AS daemon_id, max(c.created_at) AS last_chat_at FROM (
+        SELECT active_daemon_id, created_at FROM chats WHERE user_id = ?0 ORDER BY created_at DESC LIMIT 200
+    ) c WHERE c.active_daemon_id IS NOT NULL GROUP BY c.active_daemon_id
+)
+SELECT d.id AS daemon_id, d.is_default,
+    COALESCE(att.last_stream_activity > now() - interval '90 seconds', false) AS connected,
+    COALESCE(pd.verified_at >= att.attached_at, false) AS verified,
+    COALESCE(att.upgrade_state, '') AS upgrade_state,
+    COALESCE(att.health_state, '') AS health_state,
+    COALESCE(att.resource_stats, '') AS resource_stats,
+    COALESCE(d.storage_state, '') AS storage_state,
+    `+machineLiveRunsSQL("d.id")+` AS live_runs,
+    recent.last_chat_at
+FROM daemons d
+LEFT JOIN daemon_attachment att ON att.daemon_id = d.id AND att.user_id = d.user_id
+LEFT JOIN project_daemons pd ON pd.daemon_id = d.id AND pd.project_id = ?1
+LEFT JOIN recent ON recent.daemon_id = d.id
+WHERE d.user_id = ?0 AND d.id IN (?2)
+ORDER BY d.id`, userID, projectID, bun.List(daemonIDs)).Scan(ctx, &rows)
+	if err != nil {
+		return nil, fmt.Errorf("read the load of %d machines: %w", len(daemonIDs), err)
+	}
+	out := make([]core.MachineLoadRow, len(rows))
+	for i, r := range rows {
+		out[i] = core.MachineLoadRow{
+			DaemonID: r.DaemonID, IsDefault: r.IsDefault, Connected: r.Connected, Verified: r.Verified,
+			Restarting:   core.DaemonUpgrade{State: r.UpgradeState}.Restarting(),
+			Degraded:     core.MachineHealthState(r.HealthState) == core.MachineHealthDegraded,
+			StorageState: r.StorageState, LiveRuns: r.LiveRuns, CPUs: reportedCPUs(r.ResourceStats),
+		}
+		if r.LastChatAt != nil {
+			out[i].LastChatAt = *r.LastChatAt
+		}
+	}
+	return out, nil
+}
+
 // ListProjectDaemonsForProjects returns where every project in projectIDs is
 // (or is being) installed, in one read, by project and then oldest clone
 // first.

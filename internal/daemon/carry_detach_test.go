@@ -114,3 +114,27 @@ func TestAHandOffAndAMoveToTheBackgroundNeverShareACommand(t *testing.T) {
 		require.True(t, ResumeCarry(c.Started(), p).Close(), "the handoff has the command")
 	}
 }
+
+// A call cancelled just as its command is to move to the background keeps it,
+// and stops it: Stashes counts no file for a cancelled call.
+func TestACancelledCallDoesNotMoveToTheBackground(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ask := make(chan struct{})
+	ctx = WithBackgroundProbe(ctx, func() (string, bool) {
+		select {
+		case <-ask:
+			cancel() // after wait looked, before the move
+			return "toolu_1", true
+		default:
+			return "", false
+		}
+	})
+	c, _, out := startCarried(t, ctx, `touch "$STARTED"; `+untilGate, time.Hour)
+	require.Equal(t, 2, c.Stashes())
+	close(ask)
+	got := testkit.Receive(t, "the call", out)
+	require.NoError(t, got.err)
+	require.False(t, got.res.Backgrounded)
+	require.Zero(t, c.Stashes())
+}

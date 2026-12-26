@@ -231,6 +231,7 @@ export async function startChat(request: StartChatRequest & { builder_test?: boo
     worktreeId: request.worktree_id,
     daemonId: request.daemon_id || undefined,
     noMachine: request.no_machine || undefined,
+    leastBusyMachine: request.least_busy_machine || undefined,
     workflow: request.workflow,
     attachments: request.attachments || [],
     workflowParams: buildWorkflowParamsPayload(request.workflow_params),

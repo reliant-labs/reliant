@@ -4,7 +4,12 @@ import { describe, expect, it } from "vitest";
 import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { ProjectInstallState } from "@/gen/reliant/v1/project_pb";
 import {
+  automaticChoice,
   DEFAULT_MACHINE,
+  isAutomatic,
+  LEAST_BUSY_MACHINE,
+  machineOfChoice,
+  namedMachine,
   NO_MACHINE,
   chatMachineOptions,
   chatMoveTarget,
@@ -220,9 +225,43 @@ describe("chatMachineOptions", () => {
   });
 });
 
+describe("Automatic", () => {
+  const preview = { daemonId: "d-mine", automatic: false, leastBusyDaemonId: "d-idle", machineCount: 2 };
+
+  it("is offered only when the project is on several machines", () => {
+    expect(automaticChoice(preview)).toEqual({ daemonId: "d-idle", isDefault: false });
+    expect(automaticChoice({ ...preview, automatic: true })).toEqual({ daemonId: "d-idle", isDefault: true });
+    expect(automaticChoice({ ...preview, machineCount: 1 })).toBeUndefined();
+    // An older server, or not answered yet.
+    expect(automaticChoice(undefined)).toBeUndefined();
+  });
+
+  it("is what an unpicked machine means only without a default one", () => {
+    expect(isAutomatic(LEAST_BUSY_MACHINE, { isDefault: false })).toBe(true);
+    expect(isAutomatic(DEFAULT_MACHINE, { isDefault: true })).toBe(true);
+    expect(isAutomatic(DEFAULT_MACHINE, { isDefault: false })).toBe(false);
+    expect(isAutomatic("d1", { isDefault: true })).toBe(false);
+    expect(isAutomatic(LEAST_BUSY_MACHINE, undefined)).toBe(false);
+  });
+
+  it("runs where the server says, else where the web works out", () => {
+    expect(machineOfChoice(DEFAULT_MACHINE, preview, "d-web")).toBe("d-mine");
+    expect(machineOfChoice(LEAST_BUSY_MACHINE, preview, "d-web")).toBe("d-idle");
+    expect(machineOfChoice(DEFAULT_MACHINE, undefined, "d-web")).toBe("d-web");
+    expect(machineOfChoice("d1", preview, "d-web")).toBe("d1");
+    expect(machineOfChoice(NO_MACHINE, preview, "d-web")).toBeUndefined();
+  });
+
+  it("names no machine, so nothing treats it as an id", () => {
+    expect(namedMachine("d1")).toBe("d1");
+    for (const choice of [LEAST_BUSY_MACHINE, DEFAULT_MACHINE, NO_MACHINE, null]) expect(namedMachine(choice)).toBeUndefined();
+  });
+});
+
 describe("startOptionsForMachine", () => {
   it("sends no_machine and no daemon for No machine, nothing for the default, the daemon otherwise", () => {
     expect(startOptionsForMachine(NO_MACHINE)).toEqual({ no_machine: true });
+    expect(startOptionsForMachine(LEAST_BUSY_MACHINE)).toEqual({ least_busy_machine: true });
     expect(startOptionsForMachine(DEFAULT_MACHINE)).toEqual({});
     expect(startOptionsForMachine("d1")).toEqual({ daemon_id: "d1" });
   });

@@ -252,6 +252,25 @@ func (c *Carry) takeResume() *hotswap.Process {
 	return p
 }
 
+// Stashes is how many files HandOff would stash the call's output in now
+// (hotswap.ReserveStashes): its cases are HandOff's.
+func (c *Carry) Stashes() int {
+	if c == nil {
+		return 0
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch {
+	case c.settled || c.handed || c.cancelled():
+		return 0
+	case c.resume != nil: // running here by the time of the handoff, perhaps
+		return 2
+	case c.waiting || c.cmd == nil:
+		return 0
+	}
+	return 2 // stdout and stderr
+}
+
 // HandOff hands the call to the next image. ok is false when it cannot cross,
 // or is just ending here: this image answers it. p is its command, frozen, for
 // the caller to name; nil for a call that only waits.
@@ -437,6 +456,9 @@ func (r *carriedRun) detach(opts shell.AdoptChildOptions) (process *shell.Backgr
 	defer r.carry.mu.Unlock()
 	if r.carry.handed {
 		return nil, nil, hotswap.ErrFrozen
+	}
+	if r.carry.cancelled() { // since wait looked; Stashes counts on it staying here
+		return nil, nil, r.carry.ctx.Err()
 	}
 	opts.Child, opts.Cmd, opts.Tree = r.child, r.cmd, r.tree
 	opts.Stdout, opts.Stderr, opts.Activity, opts.StartTime = r.stdout, r.stderr, r.activity, r.meta.Start

@@ -13,11 +13,14 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/ctxkeys"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
+	"github.com/reliant-labs/reliant/internal/workflow/model"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 )
 
@@ -126,6 +129,40 @@ func (c workflowChange) holdsSecrets() bool {
 	return (c.Before.Unparsed && strings.Contains(c.OldDef, "ref")) || (c.After.Unparsed && strings.Contains(c.NewDef, "ref"))
 }
 
+// gainsApprovalsDecide reports whether the change lets the workflow, or one
+// it runs by ref, approve or deny requests when it could not before: by
+// declaring the permission, or with a step that targets ApprovalService. A
+// ref it adds that cannot be resolved may, so it counts. Its card is always
+// shown (automationpolicy.CapabilityApprovalsDecide).
+func (c workflowChange) gainsApprovalsDecide() bool {
+	if c.After.decides && !c.Before.decides {
+		return true
+	}
+	known := map[string]bool{}
+	for _, r := range c.Before.Refs {
+		known[r.Ref] = r.Unresolved != ""
+	}
+	for _, r := range c.After.Refs {
+		if r.Unresolved != "" && !known[r.Ref] {
+			return true
+		}
+	}
+	return false
+}
+
+// decidesApprovals reports whether wf itself may approve or deny requests.
+func decidesApprovals(wf *reliantv1.Workflow) bool {
+	if model.DeclaresPermission(wf, model.PermissionApprovalsDecide) {
+		return true
+	}
+	decides := false
+	closuredigest.WalkNodes(wf, func(_ string, node *reliantv1.Node) {
+		decides = decides || model.TargetsApprovalDecision(model.ActionURL(node.GetAction())) ||
+			model.TargetsApprovalDecision(model.CelStringRaw(model.GetRunArgs(node).GetCommand()))
+	})
+	return decides
+}
+
 // hash binds an approval to exactly this change.
 func (c workflowChange) hash() string {
 	b, _ := json.Marshal(c)
@@ -177,7 +214,7 @@ func prepareWorkflowChange(ctx *rctx.ToolContext, repo runCallerStore, call Tool
 	if err != nil {
 		return ActivationPreview{}, false, RefuseActivation(err.Error(), err)
 	}
-	return ActivationPreview{Title: title, Hash: change.hash()}, true, nil
+	return ActivationPreview{Title: title, Hash: change.hash(), AlwaysAsk: change.gainsApprovalsDecide()}, true, nil
 }
 
 // decodeWorkflowCall reads a call's input as the tool's execution will,

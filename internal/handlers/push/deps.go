@@ -32,6 +32,12 @@ type Channel interface {
 	SendToDevice(ctx context.Context, d *core.PushDevice, m notify.Message) webpush.Result
 }
 
+// Settings are people's notification settings. store.NotificationChannelExtStore
+// satisfies it.
+type Settings interface {
+	WakeNotificationChannel(ctx context.Context, userID, channel string, now time.Time) error
+}
+
 // Sessions describes a server-side sign-in session. *session.Manager is one.
 type Sessions interface {
 	Info(ctx context.Context, id string) (session.Info, error)

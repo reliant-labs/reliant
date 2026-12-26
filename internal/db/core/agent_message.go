@@ -161,6 +161,10 @@ type AgentMessage struct {
 	// collaborator and, once collaboration is on, for the owner; the drain
 	// copies it to messages.author_name. Never an email or an id.
 	AuthorName *string
+	// OwnerVerified is true when the send path checked that the chat's owner
+	// queued the message themselves; the drain copies it to
+	// messages.owner_verified.
+	OwnerVerified *bool
 }
 
 // SpawnReportOutcome is what EnqueueSpawnReport did with a real terminal report.
