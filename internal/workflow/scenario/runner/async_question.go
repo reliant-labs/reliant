@@ -66,6 +66,13 @@ func scenarioAsyncQuestionState(id, metadata string, mock map[string]interface{}
 		answeredBy = "scenario-user"
 	}
 	state["answered_by"] = answeredBy
+	// scenario-user is the owner; any other answered_by is a member unless
+	// the mock says otherwise.
+	byOwner, said := mock["answered_by_owner"].(bool)
+	if !said {
+		byOwner = answeredBy == "scenario-user"
+	}
+	state["answered_by_owner"] = byOwner
 	if responseData == "" {
 		// The labels picked, plus the response as typed text when it is not
 		// just those labels (parseQuestionResponse's response for an answer

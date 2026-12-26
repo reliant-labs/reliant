@@ -1232,7 +1232,8 @@ message ApprovalArgs {
 //
 // Output fields accessible via nodes.<id>.*:
 //   has_feedback, response; with async: true also question_id, status,
-//   answered_by, answered_at, selected, response_data, dismissed, questions
+//   answered_by, answered_at, selected, response_data, dismissed, questions,
+//   answered_by_owner
 message AskQuestionArgs {
   option (node_meta) = {
     node_type: "ask_question"
@@ -2650,6 +2651,10 @@ message AskQuestionOutput {
   // status: what the person was shown, which a run reading by key may not
   // have written itself. Empty when status is none.
   repeated AskQuestionOutputQuestion questions = 10;
+  // Answered, and by the question's owner rather than a chat member (false
+  // unless answered). answered_by alone cannot say: a workflow does not know
+  // its owner's user id.
+  bool answered_by_owner = 11;
 }
 
 // AskQuestionOutputQuestion is one question of a posted card.

@@ -223,6 +223,7 @@ Pause workflow execution to ask the user a question
 | `response_data` | string | - |
 | `dismissed` | boolean | - |
 | `questions` | array | - |
+| `answered_by_owner` | boolean | - |
 
 ---
 

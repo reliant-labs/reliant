@@ -80,7 +80,10 @@ type askQuestionAsyncState struct {
 	ResponseData string `json:"response_data"`
 	AnsweredBy   string `json:"answered_by"`
 	AnsweredAt   string `json:"answered_at"`
-	Dismissed    bool   `json:"dismissed"`
+	// AnsweredByOwner is false in a result recorded before the activity
+	// wrote it.
+	AnsweredByOwner bool `json:"answered_by_owner"`
+	Dismissed       bool `json:"dismissed"`
 	// Questions is the posted card, passed through as the activity wrote it.
 	Questions []interface{} `json:"questions"`
 }
@@ -121,16 +124,17 @@ func executeAskQuestionAsync(ctx workflow.Context, input askQuestionExecution) (
 // makes of the same answer; selected and response_data carry the rest of it.
 func asyncQuestionOutput(state askQuestionAsyncState) map[string]interface{} {
 	out := map[string]interface{}{
-		"has_feedback":  false,
-		"response":      "",
-		"question_id":   state.QuestionID,
-		"status":        state.Status,
-		"answered_by":   state.AnsweredBy,
-		"answered_at":   state.AnsweredAt,
-		"dismissed":     state.Dismissed,
-		"selected":      []interface{}{},
-		"response_data": "",
-		"questions":     []interface{}{},
+		"has_feedback":      false,
+		"response":          "",
+		"question_id":       state.QuestionID,
+		"status":            state.Status,
+		"answered_by":       state.AnsweredBy,
+		"answered_at":       state.AnsweredAt,
+		"answered_by_owner": state.Status == "answered" && state.AnsweredByOwner,
+		"dismissed":         state.Dismissed,
+		"selected":          []interface{}{},
+		"response_data":     "",
+		"questions":         []interface{}{},
 	}
 	if state.Questions != nil {
 		out["questions"] = state.Questions

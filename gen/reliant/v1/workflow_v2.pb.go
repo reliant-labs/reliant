@@ -3781,7 +3781,8 @@ func (x *ApprovalArgs) GetWhenUnattended() *CelString {
 // Output fields accessible via nodes.<id>.*:
 //
 //	has_feedback, response; with async: true also question_id, status,
-//	answered_by, answered_at, selected, response_data, dismissed, questions
+//	answered_by, answered_at, selected, response_data, dismissed, questions,
+//	answered_by_owner
 type AskQuestionArgs struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Metadata is a JSON string containing the question definition.
@@ -9133,9 +9134,13 @@ type AskQuestionOutput struct {
 	// The questions on the card as it was posted, in order, whatever the
 	// status: what the person was shown, which a run reading by key may not
 	// have written itself. Empty when status is none.
-	Questions     []*AskQuestionOutputQuestion `protobuf:"bytes,10,rep,name=questions,proto3" json:"questions,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Questions []*AskQuestionOutputQuestion `protobuf:"bytes,10,rep,name=questions,proto3" json:"questions,omitempty"`
+	// Answered, and by the question's owner rather than a chat member (false
+	// unless answered). answered_by alone cannot say: a workflow does not know
+	// its owner's user id.
+	AnsweredByOwner bool `protobuf:"varint,11,opt,name=answered_by_owner,json=answeredByOwner,proto3" json:"answered_by_owner,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *AskQuestionOutput) Reset() {
@@ -9236,6 +9241,13 @@ func (x *AskQuestionOutput) GetQuestions() []*AskQuestionOutputQuestion {
 		return x.Questions
 	}
 	return nil
+}
+
+func (x *AskQuestionOutput) GetAnsweredByOwner() bool {
+	if x != nil {
+		return x.AnsweredByOwner
+	}
+	return false
 }
 
 // AskQuestionOutputQuestion is one question of a posted card.
@@ -12022,7 +12034,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x06prompt\x18\x03 \x01(\tR\x06prompt\x12\x1c\n" +
 	"\treasoning\x18\x04 \x01(\tR\treasoning\x121\n" +
 	"\aoutputs\x18\x05 \x01(\v2\x17.google.protobuf.StructR\aoutputs\x12#\n" +
-	"\rselected_node\x18\x06 \x01(\tR\fselectedNode\"\xf1\x02\n" +
+	"\rselected_node\x18\x06 \x01(\tR\fselectedNode\"\x9d\x03\n" +
 	"\x11AskQuestionOutput\x12!\n" +
 	"\fhas_feedback\x18\x01 \x01(\bR\vhasFeedback\x12\x1a\n" +
 	"\bresponse\x18\x02 \x01(\tR\bresponse\x12\x1f\n" +
@@ -12037,7 +12049,8 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\rresponse_data\x18\b \x01(\tR\fresponseData\x12\x1c\n" +
 	"\tdismissed\x18\t \x01(\bR\tdismissed\x12C\n" +
 	"\tquestions\x18\n" +
-	" \x03(\v2%.reliant.v1.AskQuestionOutputQuestionR\tquestions\"\x9d\x01\n" +
+	" \x03(\v2%.reliant.v1.AskQuestionOutputQuestionR\tquestions\x12*\n" +
+	"\x11answered_by_owner\x18\v \x01(\bR\x0fansweredByOwner\"\x9d\x01\n" +
 	"\x19AskQuestionOutputQuestion\x12\x1a\n" +
 	"\bquestion\x18\x01 \x01(\tR\bquestion\x12=\n" +
 	"\aoptions\x18\x02 \x03(\v2#.reliant.v1.AskQuestionOutputOptionR\aoptions\x12%\n" +

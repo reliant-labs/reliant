@@ -198,7 +198,26 @@ func TestAsyncQuestionState_AnsweredByFallsBackToTheOwner(t *testing.T) {
 	owner := "owner-1"
 	at := time.Date(2026, 11, 29, 20, 0, 0, 0, time.UTC)
 	out := AsyncQuestionState(&db.Question{ID: "q", Status: db.QuestionStatusResolved, OwnerID: &owner, ResolvedAt: &at})
-	assert.Equal(t, QuestionAsyncOutput{QuestionID: "q", Status: AsyncQuestionStatusAnswered, AnsweredBy: owner, AnsweredAt: "2026-11-29T20:00:00Z"}, out)
+	assert.Equal(t, QuestionAsyncOutput{QuestionID: "q", Status: AsyncQuestionStatusAnswered, AnsweredBy: owner, AnsweredByOwner: true, AnsweredAt: "2026-11-29T20:00:00Z"}, out)
+}
+
+func TestAsyncQuestionState_AnsweredByOwner(t *testing.T) {
+	t.Parallel()
+	owner, sameOwner, member := "owner-1", "owner-1", "member-1"
+	for name, tc := range map[string]struct {
+		q    db.Question
+		want bool
+	}{
+		"the owner by fallback": {db.Question{Status: db.QuestionStatusResolved, OwnerID: &owner}, true},
+		"the owner by id":       {db.Question{Status: db.QuestionStatusResolved, OwnerID: &owner, AnsweredBy: &sameOwner}, true},
+		"a member":              {db.Question{Status: db.QuestionStatusResolved, OwnerID: &owner, AnsweredBy: &member}, false},
+		"no owner on the row":   {db.Question{Status: db.QuestionStatusResolved, AnsweredBy: &member}, false},
+		"nobody on the row":     {db.Question{Status: db.QuestionStatusResolved}, false},
+		"pending":               {db.Question{Status: db.QuestionStatusPending, OwnerID: &owner}, false},
+		"withdrawn":             {db.Question{Status: db.QuestionStatusResolved, OwnerID: &owner, WithdrawnReason: &member}, false},
+	} {
+		assert.Equal(t, tc.want, AsyncQuestionState(&tc.q).AnsweredByOwner, name)
+	}
 }
 
 // blindFirstLookup misses on its first by-key lookup, as an ask does that

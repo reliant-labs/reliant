@@ -32,6 +32,7 @@ nodes:
       has_feedback: "{{ nodes.ask.has_feedback }}"
       first: "{{ size(nodes.ask.selected) > 0 ? nodes.ask.selected[0] : '' }}"
       answered_by: "{{ nodes.ask.answered_by }}"
+      answered_by_owner: "{{ nodes.ask.answered_by_owner }}"
       response_data: "{{ nodes.ask.response_data }}"
       dismissed: "{{ nodes.ask.dismissed }}"
 edges:
@@ -46,15 +47,27 @@ func TestAsyncAskQuestion_ScenarioMocksTheAnswer(t *testing.T) {
 	}{
 		"an option with text": {
 			mock: map[string]interface{}{"selected": []interface{}{"Fix"}, "response": "rename the flag"},
-			want: map[string]interface{}{"status": "answered", "response": "rename the flag", "has_feedback": true, "first": "Fix", "answered_by": "scenario-user"},
+			want: map[string]interface{}{"status": "answered", "response": "rename the flag", "has_feedback": true, "first": "Fix", "answered_by": "scenario-user", "answered_by_owner": true},
 		},
 		"an option alone": {
 			mock: map[string]interface{}{"response": "Approve", "selected": []interface{}{"Approve"}},
 			want: map[string]interface{}{"status": "answered", "response": "Approve", "has_feedback": true, "first": "Approve"},
 		},
+		"a member's answer": {
+			mock: map[string]interface{}{"selected": []interface{}{"Fix"}, "answered_by": "member-1"},
+			want: map[string]interface{}{"answered_by": "member-1", "answered_by_owner": false},
+		},
+		"the owner by id": {
+			mock: map[string]interface{}{"selected": []interface{}{"Fix"}, "answered_by": "user-1", "answered_by_owner": true},
+			want: map[string]interface{}{"answered_by": "user-1", "answered_by_owner": true},
+		},
+		"answered, not by the owner": {
+			mock: map[string]interface{}{"selected": []interface{}{"Fix"}, "answered_by_owner": false},
+			want: map[string]interface{}{"answered_by": "scenario-user", "answered_by_owner": false},
+		},
 		"still pending": {
 			mock: map[string]interface{}{"status": "pending"},
-			want: map[string]interface{}{"status": "pending", "response": "", "has_feedback": false, "first": "", "answered_by": "", "response_data": "", "dismissed": false},
+			want: map[string]interface{}{"status": "pending", "response": "", "has_feedback": false, "first": "", "answered_by": "", "answered_by_owner": false, "response_data": "", "dismissed": false},
 		},
 		"dismissed, not answered": {
 			mock: map[string]interface{}{"status": "pending", "dismissed": true},

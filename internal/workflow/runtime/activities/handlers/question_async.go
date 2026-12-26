@@ -85,6 +85,9 @@ type QuestionAsyncOutput struct {
 	ResponseData string `json:"response_data,omitempty"`
 	AnsweredBy   string `json:"answered_by,omitempty"`
 	AnsweredAt   string `json:"answered_at,omitempty"`
+	// AnsweredByOwner: the question is answered, and by its owner rather than
+	// a chat member.
+	AnsweredByOwner bool `json:"answered_by_owner,omitempty"`
 	// Dismissed: the question is pending, and its owner dismissed it from their
 	// Inbox without answering. Never set with another status: a dismissed
 	// question can still be answered, and then reads answered.
@@ -390,8 +393,10 @@ func AsyncQuestionState(q *db.Question) QuestionAsyncOutput {
 	switch {
 	case q.AnsweredBy != nil:
 		out.AnsweredBy = *q.AnsweredBy
+		out.AnsweredByOwner = q.OwnerID != nil && *q.AnsweredBy == *q.OwnerID
 	case q.OwnerID != nil:
 		out.AnsweredBy = *q.OwnerID
+		out.AnsweredByOwner = true
 	}
 	return out
 }

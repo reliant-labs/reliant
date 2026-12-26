@@ -39,16 +39,18 @@ func asyncAskQuestionWorkflowBytes(t *testing.T) []byte {
 			}},
 		}},
 		Outputs: map[string]string{
-			"status":        "{{nodes.ask.status}}",
-			"question_id":   "{{nodes.ask.question_id}}",
-			"response":      "{{nodes.ask.response}}",
-			"has_feedback":  "{{nodes.ask.has_feedback}}",
-			"answered_by":   "{{nodes.ask.answered_by}}",
-			"answered_at":   "{{nodes.ask.answered_at}}",
-			"selected":      "{{nodes.ask.selected}}",
-			"dismissed":     "{{nodes.ask.dismissed}}",
-			"response_data": "{{nodes.ask.response_data}}",
-			"auto_resolved": "{{has(nodes.ask.auto_resolved) ? nodes.ask.auto_resolved : false}}",
+			"status":       "{{nodes.ask.status}}",
+			"question_id":  "{{nodes.ask.question_id}}",
+			"response":     "{{nodes.ask.response}}",
+			"has_feedback": "{{nodes.ask.has_feedback}}",
+			"answered_by":  "{{nodes.ask.answered_by}}",
+			"answered_at":  "{{nodes.ask.answered_at}}",
+			// Unguarded on purpose: the key is always written.
+			"answered_by_owner": "{{nodes.ask.answered_by_owner}}",
+			"selected":          "{{nodes.ask.selected}}",
+			"dismissed":         "{{nodes.ask.dismissed}}",
+			"response_data":     "{{nodes.ask.response_data}}",
+			"auto_resolved":     "{{has(nodes.ask.auto_resolved) ? nodes.ask.auto_resolved : false}}",
 		},
 	})
 	require.NoError(t, err)
@@ -132,7 +134,18 @@ func TestAsyncAskQuestion_UnattendedRunAsksAndReadsTheAnswer(t *testing.T) {
 	assert.Equal(t, answer, result.Outputs["response_data"])
 	assert.Equal(t, "user-1", result.Outputs["answered_by"])
 	assert.Equal(t, "2026-11-29T20:00:00Z", result.Outputs["answered_at"])
+	// This result has no answered_by_owner, as one recorded before the
+	// activity wrote it.
+	assert.Equal(t, false, result.Outputs["answered_by_owner"])
 	assert.Equal(t, false, result.Outputs["auto_resolved"])
+}
+
+func TestAsyncAskQuestion_AnsweredByOwner(t *testing.T) {
+	t.Parallel()
+	_, _, result := runAsyncAskQuestionWorkflow(t,
+		map[string]interface{}{"pr": "reliant-labs/forge#123", "mode": "get"},
+		map[string]interface{}{"question_id": "q-1", "status": "answered", "answered_by": "user-1", "answered_by_owner": true}, nil)
+	assert.Equal(t, true, result.Outputs["answered_by_owner"])
 }
 
 // A pending question reports pending with no answer.
@@ -147,6 +160,7 @@ func TestAsyncAskQuestion_PendingHasNoAnswer(t *testing.T) {
 	assert.Equal(t, "", result.Outputs["response_data"])
 	assert.Equal(t, []interface{}{}, result.Outputs["selected"])
 	assert.Equal(t, false, result.Outputs["dismissed"])
+	assert.Equal(t, false, result.Outputs["answered_by_owner"])
 }
 
 // A question its owner dismissed is still pending, and says so.
