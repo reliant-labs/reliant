@@ -77,6 +77,10 @@ type Messages interface {
 	// first typed message ever) once, durably, and reports whether this call
 	// did (user_first_message).
 	ClaimUserActivation(ctx context.Context, userID, chatID, messageID string) (bool, error)
+	// LatestHumanTurn is who took the chat's latest human turn and when, by
+	// the funding span's rule (store.LatestHumanTurnAuthor): "Continue without
+	// machine" starts a branch by itself only on the owner's turn.
+	LatestHumanTurn(ctx context.Context, chatID string) (author string, at time.Time, stamped bool, err error)
 }
 
 // ToolBlocks reads tool-call and tool-result content blocks by tool call id.
