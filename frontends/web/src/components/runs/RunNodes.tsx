@@ -4,6 +4,7 @@ import type { RunNodeExecution } from "@/gen/reliant/v1/run_pb";
 import { WorkflowState, WorkflowStopReason } from "@/gen/reliant/v1/chat_pb";
 import Button from "@/components/forge-ui/button";
 import { MissingConnectionLink } from "@/components/workflow/run/MissingConnectionLink";
+import { commandUsageText, RunCommandUsage } from "./CommandUsage";
 import { RunCarry } from "./RunCarry";
 
 /** Reads the same bounded projection get_run uses; never raw node inputs. */
@@ -31,6 +32,7 @@ export function RunNodes({ workflowId }: { workflowId: string }) {
               <pre className="mt-1 whitespace-pre-wrap break-words text-destructive">{failure}</pre>
               <MissingConnectionLink message={failure} className="mt-1 inline-block text-sm font-medium text-foreground underline-offset-2 hover:underline" />
             </div>}
+            <RunCommandUsage usage={query.data?.usage} />
             <RunNodeList nodes={query.data?.nodes ?? []} truncated={query.data?.nodesTruncated ?? false} failed={failure !== ""} />
             {query.data?.carry && <RunCarry carry={query.data.carry} />}
           </>}
@@ -50,6 +52,7 @@ export function RunNodeList({ nodes, truncated, failed = false }: { nodes: RunNo
             <span className={node.status === "failed" ? "text-destructive" : "text-muted-foreground"}>{node.status}</span>
             {node.durationMs !== undefined && <span className="ml-2 text-muted-foreground">{String(node.durationMs)} ms</span>}
             {node.exitCode !== undefined && <span className="ml-2 text-muted-foreground">exit {node.exitCode}</span>}
+            {commandUsageText(node.usage) && <span className="ml-2 text-muted-foreground">{commandUsageText(node.usage)}</span>}
           </summary>
           <p className="mt-1 break-all text-xs text-muted-foreground">Workflow {node.workflowId} · attempt {node.attempt}{node.loopIteration !== undefined ? ` · iteration ${node.loopIteration}` : ""}</p>
           {node.startedAt && <p className="text-xs text-muted-foreground">{node.startedAt} — {node.completedAt}</p>}

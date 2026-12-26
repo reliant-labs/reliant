@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/reliant-labs/reliant/internal/commandusage"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
@@ -32,6 +33,14 @@ func (r Reads) ListRunNodeExecutions(ctx context.Context, workflowID string, lim
 		return nil, ErrNoDatabase
 	}
 	return r.stepExecutions.ListRunNodeExecutions(ctx, workflowID, limit)
+}
+
+// SumRunCommandUsage is what the commands of one workflow subtree used together.
+func (r Reads) SumRunCommandUsage(ctx context.Context, workflowID string) (commandusage.Usage, error) {
+	if r.stepExecutions == nil {
+		return commandusage.Usage{}, ErrNoDatabase
+	}
+	return r.stepExecutions.SumRunCommandUsage(ctx, workflowID)
 }
 
 // GetBasicStepExecutionsForChat is a chat's step executions without their

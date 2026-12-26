@@ -12,10 +12,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/commandusage"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonactivity"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/ptr"
 )
 
 // fakeProcessDaemons stands in for the user's daemons. processes maps
@@ -109,7 +111,7 @@ func TestReconcile_ClosesBackgroundedCallsFromTheirProcessOutcome(t *testing.T) 
 
 	daemons := &fakeProcessDaemons{processes: map[string]map[string]daemon.ProcessStatusInfo{
 		"d-1": {
-			"p-exit0":   {Status: "completed", ExitCode: intp(0)},
+			"p-exit0":   {Status: "completed", ExitCode: intp(0), Usage: &commandusage.Usage{CPUMs: ptr.Of(int64(1500)), WrittenBytes: ptr.Of(int64(4096))}},
 			"p-exit2":   {Status: "failed", ExitCode: intp(2)},
 			"p-killed":  {Status: "killed"},
 			"p-running": {Status: "running"},
@@ -134,6 +136,11 @@ func TestReconcile_ClosesBackgroundedCallsFromTheirProcessOutcome(t *testing.T) 
 	for _, id := range []string{"tc-exit0", "tc-exit2", "tc-killed", "tc-forgotten"} {
 		require.NotNil(t, repo.toolCalls[id].CompletedAt, "%s is terminal and must say when it ended", id)
 	}
+	// What it used is written with its end; an older daemon says nothing.
+	assert.Equal(t, ptr.Of(int64(1500)), repo.toolCalls["tc-exit0"].CPUMs)
+	assert.Equal(t, ptr.Of(int64(4096)), repo.toolCalls["tc-exit0"].WrittenBytes)
+	assert.Nil(t, repo.toolCalls["tc-exit0"].PeakMemoryBytes)
+	assert.Nil(t, repo.toolCalls["tc-exit2"].CPUMs)
 	require.NotNil(t, repo.toolCalls["tc-exit2"].ErrorMessage)
 	assert.Contains(t, *repo.toolCalls["tc-exit2"].ErrorMessage, "code 2")
 

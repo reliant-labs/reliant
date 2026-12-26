@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/internal/commandusage"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonactivity"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -153,7 +154,7 @@ func (r *Reconciler) settleOwnedProcesses(ctx context.Context, stats *passStats,
 		// The daemon was deleted, and its processes with it.
 		closed := 0
 		for _, call := range calls {
-			if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage) {
+			if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage, nil) {
 				closed++
 			}
 		}
@@ -175,14 +176,14 @@ func (r *Reconciler) settleOwnedProcesses(ctx context.Context, stats *passStats,
 			continue
 		}
 		for _, call := range byProcess[processID] {
-			if r.closeBackgroundedCall(ctx, stats, call, status, message) {
+			if r.closeBackgroundedCall(ctx, stats, call, status, message, info.Usage) {
 				closed++
 			}
 		}
 	}
 	for _, processID := range unknown {
 		for _, call := range byProcess[processID] {
-			if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage) {
+			if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage, nil) {
 				closed++
 			}
 		}
@@ -196,7 +197,7 @@ func (r *Reconciler) settleOwnedProcesses(ctx context.Context, stats *passStats,
 	// one. The daemon is reachable, so it is up — but nothing addressable is
 	// left to ask about, and nothing will ever report for this call.
 	for _, call := range withoutProcess {
-		if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage) {
+		if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage, nil) {
 			closed++
 		}
 	}
@@ -238,14 +239,16 @@ func (r *Reconciler) settleUnattributedProcesses(ctx context.Context, stats *pas
 	closed := 0
 	for processID, owned := range byProcess {
 		status, message := core.ToolCallStatusCancelled, processGoneMessage
+		var used *commandusage.Usage
 		if info, tracked := running[processID]; tracked {
 			var ended bool
 			if status, message, ended = outcomeOfProcess(info); !ended {
 				continue
 			}
+			used = info.Usage
 		}
 		for _, call := range owned {
-			if r.closeBackgroundedCall(ctx, stats, call, status, message) {
+			if r.closeBackgroundedCall(ctx, stats, call, status, message, used) {
 				closed++
 			}
 		}
@@ -253,7 +256,7 @@ func (r *Reconciler) settleUnattributedProcesses(ctx context.Context, stats *pas
 	// No process id and no daemon: nothing names the process at all, and
 	// every daemon that could own it is reachable — nothing will ever report.
 	for _, call := range withoutProcess {
-		if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage) {
+		if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage, nil) {
 			closed++
 		}
 	}
@@ -357,7 +360,7 @@ func outcomeOfProcess(info *daemon.ProcessStatusInfo) (status core.ToolCallStatu
 // recorded (started_at, the process and daemon ids). A status event follows
 // the write: without it an open chat keeps showing the process as running
 // until reload.
-func (r *Reconciler) closeBackgroundedCall(ctx context.Context, stats *passStats, call *db.BackgroundedProcessCall, status core.ToolCallStatus, message string) bool {
+func (r *Reconciler) closeBackgroundedCall(ctx context.Context, stats *passStats, call *db.BackgroundedProcessCall, status core.ToolCallStatus, message string, used *commandusage.Usage) bool {
 	if existing, err := r.repo.GetToolCall(ctx, call.ToolCallID); err == nil && existing != nil &&
 		existing.Status != core.ToolCallStatusBackgrounded {
 		return false
@@ -374,6 +377,12 @@ func (r *Reconciler) closeBackgroundedCall(ctx context.Context, stats *passStats
 	}
 	if message != "" {
 		row.ErrorMessage = &message
+	}
+	if used != nil {
+		// Through Add: a negative figure is not one.
+		var u commandusage.Usage
+		u.Add(*used)
+		row.CPUMs, row.PeakMemoryBytes, row.WrittenBytes = u.CPUMs, u.PeakMemoryBytes, u.WrittenBytes
 	}
 	if err := db.UpsertToolCallStatus(ctx, r.repo, row); err != nil {
 		logging.ErrorContext(ctx, "[Reconciler] Failed to close backgrounded tool call",

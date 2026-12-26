@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
+	"github.com/reliant-labs/reliant/internal/commandusage"
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools/names"
@@ -170,6 +171,7 @@ func (e *RemoteRunExecutor) ExecuteCommand(
 	if err != nil {
 		return CommandResult{ExitCode: -1}, fmt.Errorf("tool execution failed: %w", err)
 	}
+	noteCommandUsage(ctx, names.ToolShell, result)
 	return commandResult(command, result)
 }
 
@@ -196,8 +198,18 @@ func (e *RemoteRunExecutor) ReattachCommand(ctx context.Context, requestID strin
 	if !attached {
 		return CommandResult{}, false, nil
 	}
+	noteCommandUsage(ctx, names.ToolShell, result)
 	res, err := commandResult("", result)
 	return res, true, err
+}
+
+// noteCommandUsage adds what a finished shell command used to the step that
+// ran it. Only the shell tool's metadata is Reliant's own: an MCP server's may
+// hold a "usage" of its own meaning.
+func noteCommandUsage(ctx context.Context, toolName string, result *toolexec.ToolResult) {
+	if toolName == names.ToolShell && result != nil {
+		commandusage.Note(ctx, commandusage.FromMetadata(result.Metadata))
+	}
 }
 
 // toolRequest is the shell tool request that runs command.
