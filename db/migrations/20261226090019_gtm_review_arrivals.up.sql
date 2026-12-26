@@ -1,7 +1,7 @@
 -- forge:backward-compatible — a new table only; the previous release never reads or writes it.
 
 -- Migration: gtm_review_arrivals
--- Created: 2026-12-26T08:11:04Z
+-- Created: 2026-12-26T09:00:19Z
 --
 -- When each item last started waiting on a reviewer ('' for none: it waits on
 -- the org's owners and admins): it entered REVIEW, someone gave it to them
