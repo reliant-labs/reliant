@@ -2640,8 +2640,9 @@ export type ServerHeartbeat = Message<"reliant.v1.ServerHeartbeat"> & {
   /**
    * Whether the machine's owner lets the daemon run its one read-only
    * smartctl command with sudo (DaemonRegistryService.SetMachineDriveSudo).
-   * Unset until the gateway has read the setting, and from a gateway that
-   * predates it; the daemon then uses no sudo.
+   * Unset while the gateway does not know the setting (not read yet, or it
+   * could not be read), and from a gateway that predates it; the daemon then
+   * uses no sudo, whatever it was told before.
    *
    * @generated from field: optional bool read_drives_with_sudo = 3;
    */
