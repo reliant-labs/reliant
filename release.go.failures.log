@@ -1,0 +1,18 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/4d0b326430a0.20261226T082423Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-4d0b326430a0.20261226T082423Z.go.ZPPb0t/test-go.log
+=== FAIL go TestSandbox_ForgesRecordsAreReadButNotChanged (test-go.log)
+--- FAIL: TestSandbox_ForgesRecordsAreReadButNotChanged (0.27s)
+    version2_linux_test.go:853: 
+        	Error Trace:	github.com/reliant-labs/reliant/internal/credsandbox/version2_linux_test.go:853
+        	Error:      	Not equal: 
+        	            	expected: "one\nread\n"
+        	            	actual  : "one\nread\nwarning: GOCOVERDIR not set, no coverage data emitted\n"
+        	            	
+        	            	Diff:
+        	            	--- Expected
+        	            	+++ Actual
+        	            	@@ -2,2 +2,3 @@
+        	            	 read
+        	            	+warning: GOCOVERDIR not set, no coverage data emitted
+        	            	 
+        	Test:       	TestSandbox_ForgesRecordsAreReadButNotChanged
+        	Messages:   	a lock file alone is not reported
