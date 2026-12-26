@@ -36982,6 +36982,7 @@ reliant workflow status <execution-id> [flags]
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--daemon-session` | `bool` | - | Use this server's existing signed-in daemon account without widening its permissions |
 | `--json` | `bool` | - | Output as JSON |
 
 ---
@@ -36996,8 +36997,14 @@ afterward (start a new run instead). Use 'workflow pause' to stop while
 preserving the ability to resume.
 
 ```
-reliant workflow terminate <execution-id>
+reliant workflow terminate <execution-id> [flags]
 ```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--daemon-session` | `bool` | - | Use this server's existing signed-in daemon account without widening its permissions |
 
 ---
 

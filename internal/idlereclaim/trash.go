@@ -72,6 +72,10 @@ func (releasedLease) Release()                    {}
 
 var trashSeq atomic.Int64
 
+// errNotAdmitted is underLease's refusal by the admission: daemon work is
+// running in the guard at that moment.
+var errNotAdmitted = errors.New("not admitted")
+
 // underLease runs remove under the admission lease over guard and a fresh
 // trash subdirectory of root, after the lease's process check passes, and
 // releases it after. A remove already running under guard's admission runs
@@ -86,10 +90,10 @@ func (r *Reclaimer) underLease(ctx context.Context, guard, root string, remove f
 	trash := filepath.Join(root, TrashDir, strconv.FormatInt(time.Now().UnixNano(), 36)+"-"+strconv.FormatInt(trashSeq.Add(1), 36))
 	lease, err := r.Acquire(ctx, []string{guard, trash})
 	if err != nil {
-		return fmt.Errorf("not admitted: %w", err)
+		return fmt.Errorf("%w: %w", errNotAdmitted, err)
 	}
 	if lease == nil {
-		return errors.New("not admitted")
+		return errNotAdmitted
 	}
 	a := &admission{r: r, guard: guard, trash: trash, lease: lease, acquired: time.Now()}
 	defer func() { a.lease.Release() }()

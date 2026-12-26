@@ -59,6 +59,7 @@ type (
 	CleanupStorageRequest                    = sdk.CleanupStorageRequest
 	CleanupStorageResponse                   = sdk.CleanupStorageResponse
 	CleanupStorageResult                     = sdk.CleanupStorageResult
+	CommandUsage                             = sdk.CommandUsage
 	CommitWorktreeRequest                    = sdk.CommitWorktreeRequest
 	CommitWorktreeResponse                   = sdk.CommitWorktreeResponse
 	CompactChatRequest                       = sdk.CompactChatRequest

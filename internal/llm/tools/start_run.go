@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -23,7 +24,11 @@ type StartRunParams struct {
 	Presets   map[string]string `json:"presets,omitempty" jsonschema:"description=Preset selections, keyed by preset slot."`
 	Title     string            `json:"title,omitempty" jsonschema:"description=Title for the new run: a few words naming its subject. When omitted it is '<workflow> · <first line of message>'."`
 	MachineID string            `json:"machine_id,omitempty" jsonschema:"description=Id of one of the user's machines to run on\\, from list_machines. Never guess one. The project must be on that machine. Defaults to the machine the run you are executing in is on."`
+	DedupeKey string            `json:"dedupe_key,omitempty" jsonschema:"description=Names this start\\, at most 200 characters. A later start_run from the same chat with the same key starts nothing: it returns the run the first one started\\, with already_started true\\, whatever else it asks for. Omit to start a new run on every call."`
 }
+
+// maxStartRunDedupeKeyLen bounds start_run's dedupe_key, in characters.
+const maxStartRunDedupeKeyLen = 200
 
 const (
 	StartRunToolName    = "start_run"
@@ -35,7 +40,7 @@ The run belongs to the user, who can see it in the sidebar and stop it. It is NO
 
 RETURNS the new chat id (also its run id for list_runs, get_run, control_run and send_to_run). The run is started, not finished — check on it with get_run.
 
-Calling this again with the same tool call (a retry) attaches to the run already started instead of starting a second one.
+Calling this again with the same tool call (a retry) attaches to the run already started instead of starting a second one. To attach across different calls, pass dedupe_key: every start_run from this chat with that key returns the first run it started (already_started: true) and changes nothing about it, for as long as that run's chat exists.
 
 MACHINE: the run executes on the machine you are executing on, unless machine_id names another of the user's machines (list_machines lists them).
 
@@ -93,16 +98,10 @@ func (s *startRunTool) Execute(rctx *rctx.ToolContext, params StartRunParams) (T
 		projectID = caller.chat.ProjectID
 	}
 
-	// The tool call id is the dedupe key's identity, so a retried
-	// ExecuteTools activity re-issuing the SAME call lands on the same
-	// trigger_events row. The calling chat is part of the key because tool
-	// call ids are minted by the model and only unique within a conversation.
-	toolCallID := currentToolCallID(rctx)
-	if toolCallID == "" {
-		// No stable identity to dedupe on; the launch still records lineage.
-		toolCallID = uuid.NewString()
+	dedupeKey, errResp := startRunDedupeKey(rctx, params.DedupeKey)
+	if errResp != nil {
+		return *errResp, nil
 	}
-	dedupeKey := rctx.ChatID + ":" + toolCallID
 
 	// A retry of a start that already happened is answered from the event
 	// row, BEFORE the caps: a retry must not be refused for the very run it
@@ -162,6 +161,29 @@ func (s *startRunTool) Execute(rctx *rctx.ToolContext, params StartRunParams) (T
 		return NewTextErrorResponse("Could not start the run: " + err.Error()), nil
 	}
 	return startedRunResponse(started), nil
+}
+
+// startRunDedupeKey is the identity of this start in trigger_events. Without
+// a caller's key it is the tool call id, so a retried ExecuteTools activity
+// re-issuing the SAME call lands on the same row. The calling chat is part of
+// both forms: tool call ids are minted by the model and unique only within a
+// conversation, and a caller's key names a start of that chat's. A chat id is
+// a UUID, so the "key:" prefix keeps the two apart whatever a key or a call id
+// says.
+func startRunDedupeKey(rctx *rctx.ToolContext, key string) (string, *ToolResponse) {
+	if key = strings.TrimSpace(key); key != "" {
+		if utf8.RuneCountInString(key) > maxStartRunDedupeKeyLen {
+			resp := NewTextErrorResponse(fmt.Sprintf("dedupe_key is too long: at most %d characters", maxStartRunDedupeKeyLen))
+			return "", &resp
+		}
+		return "key:" + rctx.ChatID + ":" + key, nil
+	}
+	toolCallID := currentToolCallID(rctx)
+	if toolCallID == "" {
+		// No stable identity to dedupe on; the launch still records lineage.
+		toolCallID = uuid.NewString()
+	}
+	return rctx.ChatID + ":" + toolCallID, nil
 }
 
 func startedRunResponse(run StartedRun) ToolResponse {

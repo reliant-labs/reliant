@@ -129,6 +129,15 @@ type ResumeInput struct {
 	// back while it waited on a provider (capacity_slot.go), so the successor
 	// takes it again before its first step. Carried by continue-as-new only.
 	CapacityParked bool `json:"capacity_parked,omitempty"`
+	// AnswerOwed: the predecessor held a question's answer no turn had read
+	// (ThreadWakeSignal.ContinuesRun), so the successor owes it one. Carried
+	// by continue-as-new only.
+	AnswerOwed bool `json:"answer_owed,omitempty"`
+	// RootMailboxOwed: the predecessor was continuing for a question's
+	// answer and could not move it from the root thread's mailbox into the
+	// transcript, so this run does before anything else
+	// (drainOwedRootMailbox). Carried by that continue-as-new only.
+	RootMailboxOwed bool `json:"root_mailbox_owed,omitempty"`
 	// ToolGrants are the predecessor's load_tool grants, per thread, so a tool
 	// an agent loaded before the boundary is still offered after it. Filled by
 	// a continue-as-new handoff (the in-memory record) and by the coarse
@@ -441,6 +450,13 @@ type ChildWorkflowTracker struct {
 	identityWakes          map[string]int
 	turnStartIdentityWakes map[string]int
 
+	// continuationWakes counts the wakes the run itself must act on
+	// (ThreadWakeSignal.ContinuesRun), a subset of threadWakes, and
+	// turnStartContinuationWakes is that count when the thread last began a
+	// turn. See unreadContinuationWake.
+	continuationWakes          map[string]int
+	turnStartContinuationWakes map[string]int
+
 	// ── Continue-as-new handoff (continue_as_new.go) ──────────────────────
 
 	// handoffCapable is true while a top-level loop that can emit
@@ -704,6 +720,12 @@ func (t *ChildWorkflowTracker) recordThreadWake(sig ThreadWakeSignal) {
 		}
 		t.identityWakes[sig.Thread]++
 	}
+	if sig.ContinuesRun {
+		if t.continuationWakes == nil {
+			t.continuationWakes = make(map[string]int)
+		}
+		t.continuationWakes[sig.Thread]++
+	}
 	if !sig.FromUser {
 		return
 	}
@@ -730,9 +752,21 @@ func (t *ChildWorkflowTracker) recordTurnStart(thread string) {
 	if t.turnStartWakes == nil {
 		t.turnStartWakes = make(map[string]int)
 		t.turnStartIdentityWakes = make(map[string]int)
+		t.turnStartContinuationWakes = make(map[string]int)
 	}
 	t.turnStartWakes[thread] = t.threadWakes[thread]
 	t.turnStartIdentityWakes[thread] = t.identityWakes[thread]
+	// Only a loop that calls the model reads an answer: any loop records
+	// its turns here, and one with no call_llm reads nothing.
+	if t.agentLoops[thread] != nil {
+		t.turnStartContinuationWakes[thread] = t.continuationWakes[thread]
+	}
+}
+
+// unreadContinuationWake reports whether thread holds input the run must act
+// on (ThreadWakeSignal.ContinuesRun) that no turn of this execution has read.
+func (t *ChildWorkflowTracker) unreadContinuationWake(thread string) bool {
+	return t != nil && t.continuationWakes[thread] > t.turnStartContinuationWakes[thread]
 }
 
 // wakeSinceLastTurn reports whether thread has been woken since it last began
@@ -1022,6 +1056,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// tool results (ToolGrantsFromDurableState).
 	if input.Resume != nil {
 		childTracker.seedToolGrants(input.Resume.ToolGrants)
+		if input.Resume.AnswerOwed && input.ExecContext != nil {
+			childTracker.recordThreadWake(ThreadWakeSignal{Thread: input.ExecContext.Thread, ContinuesRun: true})
+		}
 		for thread, excluded := range input.Resume.AmbientMemoryExcluded {
 			if excluded {
 				childTracker.excludeAmbientMemory(thread)
@@ -1247,6 +1284,19 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// while a panic unwinds is a second panic that buries the first (see
 	// capturedPanic).
 	defer caught.capture()
+
+	// An answer the predecessor could not read into the transcript. Before
+	// everything else the run does: whatever stopped the predecessor writing
+	// it (the database being away) would fail the load below, and a run that
+	// ends with it still queued leaves it unread.
+	if err := drainOwedRootMailbox(ctx, input, thread); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		notifyWorkflowError(ctx, input.ChatID, workflowID, input.WorkflowName, thread, "mailbox_delivery_error",
+			"Your answer was recorded but could not be added to the conversation, so this run stopped. Send it as a message to continue.")
+		return nil, fmt.Errorf("deliver the queued answer: %w", err)
+	}
 
 	// STEP 5: Load workflow definition (YAML and JSON)
 	rootPin := rootCatalogPin(input)

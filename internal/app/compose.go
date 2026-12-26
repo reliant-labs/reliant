@@ -1277,6 +1277,7 @@ func (g *Graph) newWorkflowReconciler() (*WorkflowReconciler, error) {
 		Runs:        g.RunLifecycle(),
 		Locks:       g.Locks(),
 		Publisher:   g.UpdatePublisher(),
+		Answers:     g.Question(),
 	})
 }
 

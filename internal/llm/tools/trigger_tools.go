@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"google.golang.org/protobuf/types/known/structpb"
+
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
@@ -121,6 +123,72 @@ type TriggerSummary struct {
 	Schedule         *TriggerSchedule
 	HasOwnSchedule   bool
 	DeclaredSchedule *TriggerSchedule
+	// Params are the activation's workflow inputs, for TriggerNodeOutput;
+	// not part of the agent-facing metadata.
+	Params map[string]any `json:"-"`
+}
+
+// TriggerNodeOutput is a trigger as an invoke_tool node reads it
+// (nodes.<id>.data): list_triggers' items, and what pause_trigger and
+// update_trigger_activation changed. Every key is written.
+type TriggerNodeOutput struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Workflow string `json:"workflow"`
+	// WorkflowTrigger is the declared trigger the activation activates, ""
+	// when its source is written on the trigger.
+	WorkflowTrigger string `json:"workflow_trigger"`
+	// Enabled is false when the activation is paused.
+	Enabled   bool   `json:"enabled"`
+	ProjectID string `json:"project_id"`
+	// Params are the activation's workflow inputs. update_trigger_activation
+	// REPLACES them, so merge a change into these.
+	Params map[string]any `json:"params"`
+}
+
+// ListTriggersNodeOutput is list_triggers' output on an invoke_tool node.
+type ListTriggersNodeOutput struct {
+	Triggers []TriggerNodeOutput `json:"triggers"`
+	// NextPageToken is "" on the last page, and always when the node passes
+	// no limit or page_token.
+	NextPageToken string `json:"next_page_token"`
+}
+
+// TriggerParams is a trigger's params as TriggerSummary.Params.
+func TriggerParams(params map[string]*structpb.Value) map[string]any {
+	out := make(map[string]any, len(params))
+	for name, value := range params {
+		out[name] = value.AsInterface()
+	}
+	return out
+}
+
+func triggerNodeOutput(t TriggerSummary) TriggerNodeOutput {
+	params := t.Params
+	if params == nil {
+		params = map[string]any{}
+	}
+	return TriggerNodeOutput{
+		ID: t.ID, Name: t.Name, Workflow: t.Workflow, WorkflowTrigger: t.WorkflowTrigger,
+		Enabled: t.Enabled, ProjectID: t.ProjectID, Params: params,
+	}
+}
+
+// listTriggersResponse is a list_triggers answer: the agent's metadata is the
+// page as a list, a node's is ListTriggersNodeOutput.
+func listTriggersResponse(ctx context.Context, text string, page []TriggerSummary, next string) ToolResponse {
+	response := NewTextResponse(text)
+	if !isNodeCall(ctx) {
+		if page == nil {
+			return response
+		}
+		return WithResponseMetadata(response, page)
+	}
+	out := ListTriggersNodeOutput{Triggers: make([]TriggerNodeOutput, 0, len(page)), NextPageToken: next}
+	for _, t := range page {
+		out.Triggers = append(out.Triggers, triggerNodeOutput(t))
+	}
+	return WithResponseMetadata(response, out)
 }
 
 // TriggerSchedule is a schedule trigger's times. Timezone is an IANA zone, or
@@ -314,9 +382,9 @@ func (l *listTriggersTool) Execute(rctx *rctx.ToolContext, params ListTriggersPa
 	}
 	if len(all) == 0 {
 		if params.Workflow != "" {
-			return NewTextResponse(fmt.Sprintf("Nothing runs %s on its own. If it declares triggers, the user turns them on in the app: Workflows -> the workflow -> Enable.", params.Workflow)), nil
+			return listTriggersResponse(rctx.Context, fmt.Sprintf("Nothing runs %s on its own. If it declares triggers, the user turns them on in the app: Workflows -> the workflow -> Enable.", params.Workflow), nil, ""), nil
 		}
-		return NewTextResponse("The user has no triggers."), nil
+		return listTriggersResponse(rctx.Context, "The user has no triggers.", nil, ""), nil
 	}
 	counts := map[string]int{}
 	list := make([]TriggerSummary, 0, len(all))
@@ -327,7 +395,7 @@ func (l *listTriggersTool) Execute(rctx *rctx.ToolContext, params ListTriggersPa
 		}
 	}
 	if len(list) == 0 {
-		return NewTextResponse(fmt.Sprintf("None of the %d trigger(s) is %s (%s).", len(all), health, triggerHealthCounts(counts))), nil
+		return listTriggersResponse(rctx.Context, fmt.Sprintf("None of the %d trigger(s) is %s (%s).", len(all), health, triggerHealthCounts(counts)), nil, ""), nil
 	}
 	// Unhealthy first, then by name; the id makes the order total, so a
 	// page_token names the same place on every call.
@@ -422,7 +490,7 @@ func (l *listTriggersTool) Execute(rctx *rctx.ToolContext, params ListTriggersPa
 	} else if !paged && total > listTriggersPage {
 		fmt.Fprintf(&b, "\nAll %d triggers are listed. To read fewer at a time, pass limit (then page_token), or narrow with health (UNHEALTHY) or workflow.\n", total)
 	}
-	return WithResponseMetadata(NewTextResponse(strings.TrimRight(b.String(), "\n")), page), nil
+	return listTriggersResponse(rctx.Context, strings.TrimRight(b.String(), "\n"), page, next), nil
 }
 
 // triggerHealthCounts is "2 BROKEN, 5 HEALTHY": every health present, in

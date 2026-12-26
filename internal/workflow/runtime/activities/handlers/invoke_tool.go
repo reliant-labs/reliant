@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/reliant-labs/reliant/internal/automationpolicy"
+
 	"go.temporal.io/sdk/activity"
 	structpb "google.golang.org/protobuf/types/known/structpb"
 
@@ -212,12 +214,22 @@ func (a *InvokeToolActivity) Execute(ctx context.Context, input ActivityInput) (
 		return nil, fmt.Errorf("invoke_tool node %s: %w", rtx.StepID, err)
 	}
 
+	// An activation change asks whether anyone is attending the run
+	// (ManageActivation), as an agent's call does in ExecuteTools. A node
+	// shows no card, so it carries no approval.
+	if tools.IsActivationManagementTool(toolName) {
+		ctx = automationpolicy.WithExecution(ctx, automationpolicy.Execution{Unattended: rtx.Unattended})
+	}
+	ctx = tools.WithNodeCall(ctx)
+
 	activityInfo := activity.GetInfo(ctx)
 	callScope := rtx.WorkflowID
-	if toolName == tools.StartRunToolName && rtx.Telemetry != nil && rtx.Telemetry.RunID != "" {
-		// A chat reuses its workflow ID for fresh follow-ups. The logical
-		// run ID distinguishes those entries, but is carried through both
-		// continue-as-new and checkpoint resumes (unlike the Temporal RunID).
+	if rtx.Telemetry != nil && rtx.Telemetry.RunID != "" {
+		// A chat reuses its workflow ID for fresh follow-ups, so without the
+		// logical run ID a later run's node would be answered with the
+		// earlier run's recorded result and never run. The ID is carried
+		// through both continue-as-new and checkpoint resumes (unlike the
+		// Temporal RunID), so a resumed run still does not repeat a call.
 		callScope += ":" + rtx.Telemetry.RunID
 	}
 	toolCallID := invokeToolCallID(callScope, rtx.StepID, rtx.LoopNodeID, rtx.LoopIteration)

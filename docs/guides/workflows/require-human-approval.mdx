@@ -124,7 +124,7 @@ An approval is a workflow node, so you can test every branch with scenarios befo
 
     While it waits, the run keeps its slot of the workflow's `concurrency.max_running`, so later firings queue behind it until the decision or the timeout. That is why `wait` needs a `timeout`: validation refuses `when_unattended: wait` without one, or with one over 168h. A run someone started by hand ignores `when_unattended`.
 
-    `ask_question` takes the same `when_unattended` and `timeout` (its `timeout` defaults to 24h). An unanswered question resolves with no answer: `has_feedback` is `false` and `response` is empty. An `async: true` question never waits, so it takes neither.
+    `ask_question` takes the same `when_unattended` and `timeout` (its `timeout` defaults to 24h). An unanswered question resolves with no answer: `has_feedback` is `false` and `response` is empty. An `async: true` question never waits, so it takes neither. It goes to the run owner's Inbox and, by default, its answer is only recorded for a later `mode: get`; with `on_answer: continue`, answering also sends the answer to the chat that asked, which starts a new run if the asking one has ended.
 
     To test the automation's path, a scenario sets `inputs: {unattended: true}` and mocks the approval's `status` as for any other run.
   </Step>

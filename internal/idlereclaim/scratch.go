@@ -3,6 +3,7 @@ package idlereclaim
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -130,8 +131,28 @@ func (r *Reclaimer) scratchDirWhole(ctx context.Context, dir string, s dirScan, 
 	if err != nil {
 		e = Entry{Path: dir, LastUse: e.LastUse, IdleHours: e.IdleHours, Action: ActionHeld, Reason: err.Error()}
 		r.stripUnits(ctx, dir, s, &e, false)
+		e.refused = errors.Is(err, errNotAdmitted) && len(e.Removed) == 0
 	}
 	return e
+}
+
+// retryRefused handles once more, at the end of a pass, each scratch directory
+// whose lease was refused: the work that held it may be one short command
+// (a file in it read, its parent listed), over long before the pass is.
+// Every check runs again.
+func (r *Reclaimer) retryRefused(ctx context.Context, entries []Entry) []Entry {
+	var out []Entry
+	for _, e := range entries {
+		if !e.refused || ctx.Err() != nil {
+			out = append(out, e)
+			continue
+		}
+		for _, again := range r.scratchDir(ctx, e.Path, false, filepath.Dir(e.Path) == filepath.Clean(r.ScratchRoot)) {
+			logEntry(ctx, "scratch", again)
+			out = append(out, again)
+		}
+	}
+	return out
 }
 
 // scratchVerdict reads whether the directory may be handled as a whole: kept
