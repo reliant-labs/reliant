@@ -62,11 +62,11 @@ func (s *Service) GetMachineHistory(
 	now := time.Now().UTC()
 	// On a whole step, so that reading again moves no point.
 	from := now.Add(-span).Truncate(step)
-	points, err := s.deps.Samples.MachineHistory(ctx, daemon.ID, from, now, step)
+	points, err := s.deps.Samples.MachineHistory(ctx, daemon.UserID, daemon.ID, from, now, step)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the machine's history"))
 	}
-	alerts, err := s.deps.Alerts.ListMachineAlerts(ctx, daemon.ID, from, maxHistoryAlerts)
+	alerts, err := s.deps.Alerts.ListMachineAlerts(ctx, daemon.UserID, daemon.ID, from, maxHistoryAlerts)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the machine's alerts"))
 	}
@@ -81,7 +81,7 @@ func (s *Service) GetMachineHistory(
 			windows = append(windows, w)
 		}
 	}
-	writers, err := s.deps.Samples.MachineWriters(ctx, userID, daemon.ID, windows, maxAlertWriters)
+	writers, err := s.deps.Samples.MachineWriters(ctx, daemon.UserID, daemon.ID, windows, maxAlertWriters)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read what wrote to the machine's disk"))
 	}

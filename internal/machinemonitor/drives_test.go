@@ -121,6 +121,18 @@ func TestJudgeDrivesApart(t *testing.T) {
 	assert.Equal(t, "old-nvme1n1", replaced[0].Alert.ID)
 	assert.NotNil(t, replaced[0].Alert.EndedAt)
 
+	removed := judge(withDrives(t), worn)
+	require.Len(t, removed, 1, "the last drive was taken out")
+	assert.NotNil(t, removed[0].Alert.EndedAt)
+
+	theirs := worn
+	theirs.UserID = "previous owner"
+	own := judge(withDrives(t, drive("nvme1n1", 92)), theirs)
+	require.Len(t, own, 1)
+	assert.Equal(t, "owner", own[0].Alert.UserID, "an alert of its own, not the previous owner's")
+	assert.NotEqual(t, theirs.ID, own[0].Alert.ID)
+	assert.Empty(t, judge(withDrives(t), theirs))
+
 	// Two drives' alerts end apart, though they ended moments ago.
 	a, b := ended(open(core.MachineAlertDriveErrors, "nvme0n1", 1), time.Minute), open(core.MachineAlertDriveErrors, "nvme1n1", 1)
 	bad := drive("nvme1n1", 80)

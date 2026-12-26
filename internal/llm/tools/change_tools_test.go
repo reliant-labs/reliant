@@ -29,7 +29,7 @@ type fakeChanges struct {
 
 func newFakeChanges() *fakeChanges {
 	return &fakeChanges{change: ChangeSummary{
-		ID: "chg-1", Key: "new-checkout", EnvironmentID: "env-prod", EnvironmentName: "prod", Project: "shop",
+		ID: "chg-1", OrgID: "org-1", Key: "new-checkout", EnvironmentID: "env-prod", EnvironmentName: "prod", Project: "shop",
 		Mode: "experiment", Unit: "user", PercentBP: 1000, Revision: 7, ApprovalRequired: true,
 		Run:         &ChangeRunSummary{ID: "r_abcdefgh", Kind: "experiment", StartedAt: time.Now().Add(-3 * time.Hour)},
 		Declaration: &ChangeDeclaration{Type: "bool", DefaultVariant: "control", Variants: []ChangeVariant{{Name: "control", ValueJSON: "false"}, {Name: "treatment", ValueJSON: "true"}}},
@@ -168,7 +168,15 @@ func TestManageChangeOutsideProtectedEnvironmentsTheApprovedCardIsEnough(t *test
 		require.NoError(t, err, input)
 		require.True(t, ask, input)
 		require.Nil(t, preview.ChangeApproval, input)
+		require.False(t, preview.AlwaysAsk, "skip_all may approve it")
+		require.Equal(t, []string{"org-1"}, preview.Orgs, "under the change's own org's floor")
 		require.NotContains(t, preview.Title, "protected environment", input)
+
+		f.change.ApprovalRequired = true
+		protected, _, err := prepareChange(t, tool, input, false)
+		require.NoError(t, err, input)
+		require.True(t, protected.AlwaysAsk, "a protected environment needs a person's own grant in every mode")
+		f.change.ApprovalRequired = false
 
 		resp := runChange(t, tool, input, automationpolicy.Execution{Approvals: map[string]string{"call": preview.Hash}})
 		require.False(t, resp.IsError, resp.Content)

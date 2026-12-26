@@ -32,7 +32,8 @@ type machineDriveState struct {
 // syncMachineDrives stores the drives' wear and health when hb carries a new
 // reading, and keeps the owner's sudo setting fresh for the gateway's
 // heartbeat, which tells the daemon (newServerHeartbeat). A setting that
-// cannot be read stays what it was, and unsaid until it was read once.
+// cannot be read is not said, and the daemon then uses no sudo: the owner may
+// have switched it off since.
 func (s *Service) syncMachineDrives(ctx context.Context, conn *daemonConnection, hb *reliantv1.DaemonHeartbeat, now time.Time) {
 	if s.deps.Drives == nil || hb == nil || conn.userID == "" {
 		return
@@ -42,6 +43,7 @@ func (s *Service) syncMachineDrives(ctx context.Context, conn *daemonConnection,
 		st.settingReadAt = now
 		kept, err := s.deps.Drives.GetMachineDrives(ctx, conn.userID, conn.daemonID)
 		if err != nil {
+			conn.readDrivesWithSudo.Store(nil)
 			logging.WarnContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Failed to read a machine's drive setting", "error", err, "daemonID", conn.daemonID)
 		} else {
 			conn.readDrivesWithSudo.Store(&kept.SudoAllowed)

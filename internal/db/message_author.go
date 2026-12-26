@@ -28,3 +28,7 @@ func MessageAuthorFrom(ctx context.Context) (MessageAuthor, bool) {
 // AuthorColumns is the author ctx carries as the nullable author columns
 // (core.AuthorColumns).
 func AuthorColumns(ctx context.Context) (userID, name *string) { return core.AuthorColumns(ctx) }
+
+// OwnerVerifiedColumn is whether ctx carries the chat's owner, checked, as
+// the nullable owner_verified column (core.OwnerVerifiedColumn).
+func OwnerVerifiedColumn(ctx context.Context) *bool { return core.OwnerVerifiedColumn(ctx) }

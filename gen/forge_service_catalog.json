@@ -50163,6 +50163,16 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.InboxGtmReview": [
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "count",
+              "kind": "int32"
+            }
+          ],
           "reliant.v1.InboxItem": [
             {
               "name": "kind",
@@ -50342,6 +50352,12 @@
               "name": "machine_alert",
               "kind": "message",
               "type_name": "reliant.v1.InboxMachineAlert",
+              "oneof": "payload"
+            },
+            {
+              "name": "gtm_review",
+              "kind": "message",
+              "type_name": "reliant.v1.InboxGtmReview",
               "oneof": "payload"
             }
           ],
@@ -51114,6 +51130,7 @@
           "reliant.v1.InboxAutomationRunPaused": "reliant/v1/inbox.proto",
           "reliant.v1.InboxAutomationsOnPersonalAccounts": "reliant/v1/inbox.proto",
           "reliant.v1.InboxConnectionGrantRequest": "reliant/v1/inbox.proto",
+          "reliant.v1.InboxGtmReview": "reliant/v1/inbox.proto",
           "reliant.v1.InboxItem": "reliant/v1/inbox.proto",
           "reliant.v1.InboxMachineAlert": "reliant/v1/inbox.proto",
           "reliant.v1.InboxMlRemediation": "reliant/v1/inbox.proto",
@@ -51190,7 +51207,8 @@
             "INBOX_ITEM_KIND_SECRET_REQUEST",
             "INBOX_ITEM_KIND_NOTICE",
             "INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL",
-            "INBOX_ITEM_KIND_MACHINE_ALERT"
+            "INBOX_ITEM_KIND_MACHINE_ALERT",
+            "INBOX_ITEM_KIND_GTM_REVIEW"
           ],
           "reliant.v1.MachineAlertKind": [
             "MACHINE_ALERT_KIND_UNSPECIFIED",
@@ -51268,7 +51286,8 @@
             21,
             20,
             22,
-            23
+            23,
+            24
           ],
           "reliant.v1.MachineAlertKind": [
             0,
@@ -102492,6 +102511,18 @@
     },
     {
       "consumer": "GtmDomain",
+      "field": "Inbox",
+      "interface": "github.com/reliant-labs/reliant/internal/gtm.InboxUpdates",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM",
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "GtmDomain",
       "field": "WorkflowDrafts",
       "interface": "github.com/reliant-labs/reliant/internal/workflowdrafts.Service",
       "methods": [],
@@ -102666,6 +102697,31 @@
       "candidates": [],
       "providers": [
         "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Inbox",
+      "field": "GtmOrgs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.GtmOrgs",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Inbox",
+      "field": "GtmReviews",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/inbox.GtmReviews",
+      "methods": [],
+      "candidates": [
+        "GtmDomain",
+        "WorkerGtmDomain"
+      ],
+      "providers": [
+        "GtmDomain"
       ],
       "resolution": "composition_expression"
     },
@@ -108111,6 +108167,18 @@
       ],
       "providers": [
         "FeatureGate"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkerGtmDomain",
+      "field": "Inbox",
+      "interface": "github.com/reliant-labs/reliant/internal/gtm.InboxUpdates",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },

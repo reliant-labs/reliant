@@ -25,6 +25,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -267,6 +268,20 @@ func TestRequestRaisesTheToolsCard(t *testing.T) {
 	assert.Equal(t, f.daemonID, resp.GetCard().GetDaemonId())
 	assert.Equal(t, uint32(7), resp.GetCard().GetSecrets()[0].GetVersion())
 	assert.Equal(t, reliantv1.SecretExecStatus_SECRET_EXEC_STATUS_PENDING, f.status(t, ctx, resp.GetApprovalId()))
+}
+
+// `reliant secret exec` asks in every approvals mode, skip_all included: the
+// request comes from a machine, and does not say who prompted it.
+func TestRequestAsksUnderSkipAll(t *testing.T) {
+	f := newFixture(t)
+	ctx := machineCtx(owner, f.daemonID)
+	require.NoError(t, rowreads.Of(f.repo).CreateSetting(ctx, &db.Setting{ID: uuid.NewString(), UserID: owner,
+		Key: automationpolicy.ApprovalSettingKey, Value: string(automationpolicy.ApprovalSkipAll), ValueType: "string"}))
+	resp, err := f.request(t, ctx, f.chatID)
+	require.NoError(t, err)
+	assert.Equal(t, reliantv1.SecretExecStatus_SECRET_EXEC_STATUS_PENDING, f.status(t, ctx, resp.GetApprovalId()))
+	_, _, _, err = f.resolve(ctx, resp.GetApprovalId(), f.prepare(t))
+	require.Error(t, err, "nothing resolves before the person decides")
 }
 
 func TestRequestRefusals(t *testing.T) {

@@ -41,18 +41,17 @@ type PoolQueues interface {
 	ListMachinePoolWaiters(ctx context.Context, poolID string) ([]core.MachinePoolWaiter, error)
 }
 
-// MachineSamples reads what a machine reported over time. It checks no owner:
-// the caller decides whose machine it is. store.MachineSampleExtStore satisfies
-// it.
+// MachineSamples reads what a machine reported over time as userID's.
+// store.MachineSampleExtStore satisfies it.
 type MachineSamples interface {
-	MachineHistory(ctx context.Context, daemonID string, from, to time.Time, step time.Duration) ([]core.MachineHistoryPoint, error)
+	MachineHistory(ctx context.Context, userID, daemonID string, from, to time.Time, step time.Duration) ([]core.MachineHistoryPoint, error)
 	MachineWriters(ctx context.Context, userID, daemonID string, windows []core.WriterWindow, limit int) (map[string][]core.DiskWriter, error)
 }
 
 // MachineAlerts reads what was wrong with a machine, on the same terms.
 // store.MachineAlertExtStore satisfies it.
 type MachineAlerts interface {
-	ListMachineAlerts(ctx context.Context, daemonID string, since time.Time, limit int) ([]core.MachineAlert, error)
+	ListMachineAlerts(ctx context.Context, userID, daemonID string, since time.Time, limit int) ([]core.MachineAlert, error)
 }
 
 // MachineDrives reads what is kept of a machine's drives, and sets whether its

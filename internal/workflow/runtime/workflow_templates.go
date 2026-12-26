@@ -48,6 +48,9 @@ import (
 //   - "nodes[*].save_message": Save message configs - resolved after step completion
 //     Uses: output.*, nodes.*, inputs.* (with step output context)
 //
+//   - "observe" and "nodes[*].observe": What a node records - evaluated after the node finishes
+//     Uses: output.*, node.*, item, inputs.* (wfcel.ObserveContext)
+//
 //   - "nodes[*].loop.inline.outputs": Inline loop outputs - resolved at each loop iteration
 //     Uses: nodes.* (scoped to inline loop body nodes)
 //
@@ -74,8 +77,9 @@ func ResolveWorkflowTemplates(raw map[string]interface{}, inputs map[string]inte
 	// check.repository and check.head_sha; check.output reads the ended run.
 	// Attention keys are evaluated once by the root launch runtime, never this
 	// generic resolver; placement.priority by the placement layer; carry when
-	// the run ends, over what it did and `previous`.
-	for _, key := range []string{"triggers", "on_failure", "finally", "concurrency", "check", "attention", "placement", "carry"} {
+	// the run ends, over what it did and `previous`; observe (the nodes'
+	// defaults) when each node finishes.
+	for _, key := range []string{"triggers", "on_failure", "finally", "concurrency", "check", "attention", "placement", "carry", "observe"} {
 		if wfyaml.IsRuntimeEvaluatedTopLevelKey(key) {
 			topLevelSkip[key] = true
 		}
@@ -87,6 +91,7 @@ func ResolveWorkflowTemplates(raw map[string]interface{}, inputs map[string]inte
 		"args":         true, // Node args reference nodes.*/inputs.*, evaluated at step execution
 		"with":         true, // Action node params reference nodes.*/inputs.*, evaluated when the node runs
 		"save_message": true, // Save message templates reference output.*, evaluated after step
+		"observe":      true, // What a node records when it finishes; `node` and `item` exist only there and are in no scope list rule 1 reads
 		"outputs":      true, // Outputs inside nodes (e.g., loop.inline.outputs) reference nodes.*, evaluated at runtime
 		"thread":       true, // Node thread config (inject.content, etc.) references iter.*, evaluated at runtime
 		"project":      true, // Project path may reference nodes.* for dynamic worktree paths

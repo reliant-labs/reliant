@@ -40,6 +40,7 @@ import { accountScenarioHandlers } from "./handlers/account";
 import { chatHandlers } from "./handlers/reliant/chats";
 import { gtmHandlers } from "./handlers/reliant/gtm";
 import { gtmAccess } from "./handlers/reliant/gtmAccess";
+import { inboxHandlers } from "./handlers/reliant/inbox";
 import { serve } from "./handlers/serve";
 import { settingsHandlers } from "./handlers/reliant/settings";
 import { chatStreamEvents, untilAborted } from "./handlers/reliant/streaming";
@@ -492,7 +493,7 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
    * The world without it shows only GA surfaces (the hosted preview, the demo); the screenshot
    * harness names it on every page, so the GTM surfaces stay covered.
    */
-  "early-access": () => defineFixturePack({ name: "early-access", scenario: serve(GtmService, { getGtmAccess: gtmAccess(true) }) }),
+  "early-access": () => defineFixturePack({ name: "early-access", scenario: { ...serve(GtmService, { getGtmAccess: gtmAccess(true) }), ...inboxHandlers({ gtm: true }) } }),
   /** The sidebar's chat list never answers: the harness proves settle() fails at its deadline. */
   [PENDING_LIST_CHATS]: () =>
     defineFixturePack({ name: PENDING_LIST_CHATS, routes: (router) => router.service(ChatService, { listChats: (_req, ctx) => pending(ctx.signal) }) }),

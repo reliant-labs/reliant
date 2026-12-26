@@ -183,7 +183,7 @@ func WithApprovedCard(ctx context.Context, toolCallID string) context.Context {
 type standingApprovalKey struct{}
 
 // WithStandingApproval records on ctx that the owner's own setting
-// (automationpolicy.ApprovalNever) approves the change ctx is about to make
+// (automationpolicy.ApprovalMode.AppliesWithoutCard) approves the change ctx is about to make
 // without a card. Only the tool that has read that setting for this very call
 // sets it; like WithApprovedCard, no edge does, so no request can carry it.
 func WithStandingApproval(ctx context.Context) context.Context {

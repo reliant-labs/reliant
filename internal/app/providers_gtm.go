@@ -154,6 +154,8 @@ type GtmDomainDeps struct {
 	WriteLedger writeledger.Service
 	// Orgs says who is still in an org, for an item's reviewer.
 	Orgs *orgs.Resolver
+	// Inbox tells a reviewer's open apps what waits on them changed.
+	Inbox gtmsvc.InboxUpdates
 }
 
 // NewGtmDomain builds the api-server's domain: no email sender and no
@@ -189,6 +191,7 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 		Ads:       gtmAdCalls(adResolver, d.WriteLedger, orDefaultLogger(nil)),
 		Admins:    gtmOrgAdmins{},
 		Members:   gtmLiveMembers{orgs: d.Orgs},
+		Inbox:     d.Inbox,
 		Mailboxes: email.NewMailboxes(email.NewConnectionAccounts(d.ConnectionVault)),
 	})}, nil
 }
@@ -268,6 +271,8 @@ type WorkerGtmDomainDeps struct {
 	Network *configv1.NetworkConfig
 	// Orgs says who is still in an org, for an item's reviewer.
 	Orgs *orgs.Resolver
+	// Inbox tells a reviewer's open apps what waits on them changed.
+	Inbox gtmsvc.InboxUpdates
 }
 
 // NewWorkerGtmDomain builds the worker's domain. Analytics is off without a
@@ -304,6 +309,7 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		Ads:       gtmWorkerAdCalls(d.Credentials, d.WriteLedger, log),
 		Admins:    gtmOrgAdmins{},
 		Members:   gtmLiveMembers{orgs: d.Orgs},
+		Inbox:     d.Inbox,
 		Mailboxes: email.NewMailboxes(accounts),
 	})
 	return &WorkerGtmDomain{

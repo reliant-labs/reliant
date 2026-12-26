@@ -57,7 +57,7 @@ func TestSyncMachineDrives(t *testing.T) {
 	assert.Equal(t, 3, reads)
 	readErr = errors.New("database away")
 	svc.syncMachineDrives(ctx, conn, beat, t0.Add(3*time.Minute))
-	assert.True(t, *told(), "a failed read changes nothing")
+	assert.Nil(t, told(), "an allowed sudo is not said again when it cannot be read")
 	assert.Empty(t, stored)
 
 	beat.Drives = &reliantv1.DriveReport{ReadAtMs: 7, Drives: []*reliantv1.DriveHealth{

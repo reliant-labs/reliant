@@ -5104,8 +5104,9 @@ type ServerHeartbeat struct {
 	AckedDaemonHeartbeat int64 `protobuf:"varint,2,opt,name=acked_daemon_heartbeat,json=ackedDaemonHeartbeat,proto3" json:"acked_daemon_heartbeat,omitempty"`
 	// Whether the machine's owner lets the daemon run its one read-only
 	// smartctl command with sudo (DaemonRegistryService.SetMachineDriveSudo).
-	// Unset until the gateway has read the setting, and from a gateway that
-	// predates it; the daemon then uses no sudo.
+	// Unset while the gateway does not know the setting (not read yet, or it
+	// could not be read), and from a gateway that predates it; the daemon then
+	// uses no sudo, whatever it was told before.
 	ReadDrivesWithSudo *bool `protobuf:"varint,3,opt,name=read_drives_with_sudo,json=readDrivesWithSudo,proto3,oneof" json:"read_drives_with_sudo,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
