@@ -483,6 +483,9 @@ func TestSandbox_InitDiesWithTheDaemonInEveryImage(t *testing.T) {
 // after an exec, and an init holds the read end of the liveness pipe only.
 func TestSandbox_NoDescriptorLeaksAcrossASwap(t *testing.T) {
 	testkit.Slow(t, "execs a stand-in daemon several times")
+	// What the shell above go test left open is not the daemon's: bash keeps
+	// 63 open in a loop that reads from <(...).
+	require.NoError(t, closeInheritedOnExec())
 	d := startStandIn(t)
 	d.start("start", "kept", "-", `echo up; exec sleep 600`)
 	d.waitOutput("kept", "up\n")
