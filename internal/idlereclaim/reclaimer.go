@@ -253,6 +253,7 @@ func (r *Reclaimer) Pass(ctx context.Context, dryRun bool, trigger string) (rep 
 		rep.Worktrees = r.worktreePass(ctx, dryRun)
 	}
 	if !dryRun {
+		rep.Scratch = r.retryRefused(ctx, rep.Scratch)
 		// A tree this pass could not put back is reported once, by the
 		// recovery that runs at the end; the next pass tries again.
 		parkedScratch, parkedWorktrees = r.recoverTrash(ctx, r.ScratchRoot), r.recoverTrash(ctx, r.WorktreeRoot)
