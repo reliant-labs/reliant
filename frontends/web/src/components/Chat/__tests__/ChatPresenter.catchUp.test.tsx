@@ -1,12 +1,13 @@
 /**
- * The timeline in view covers itself with a "Loading conversation…" overlay
- * — over the blurred, non-interactive stale transcript — until it has caught
- * up, keyed by the viewed (chat, thread):
+ * What the timeline in view shows until it has caught up, keyed by the viewed
+ * (chat, thread):
  *
- *  - a chat: its cached transcript renders at once, then the stream delivers
- *    what changed (a snapshot, or a replay) and ends with chat_caught_up;
- *  - a side (spawn) thread: its history is a thread-scoped read, and until
- *    it lands the timeline still shows the previous thread.
+ *  - a chat with a cached transcript: that transcript, readable, under a small
+ *    "Catching up…" indicator, until the stream has delivered what changed (a
+ *    snapshot, or a replay) and ended with chat_caught_up;
+ *  - a chat with nothing cached: the "Loading conversation…" overlay;
+ *  - a side (spawn) thread: that overlay, over the blurred, non-interactive
+ *    previous thread, until its own thread-scoped history read lands.
  *
  * It waits before appearing, so a quick catch-up shows nothing, and it never
  * holds a caught-up timeline: the render that catches up makes the timeline
@@ -205,6 +206,7 @@ function cacheThread(threadId: string, messages: Message[]) {
 }
 
 const overlay = () => screen.queryByTestId("timeline-catchup-overlay");
+const indicator = () => screen.queryByTestId("timeline-catching-up");
 const frame = () => screen.getByTestId("chat-messages");
 const status = () => screen.getByTestId("timeline-catchup-status");
 const shownIds = () => screen.getByTestId("timeline").getAttribute("data-ids");
@@ -248,21 +250,46 @@ describe("ChatPresenter timeline catch-up overlay — opening a chat", () => {
     expect(status()).toBeEmptyDOMElement();
   });
 
-  it("appears after the delay while catching up, over a blurred, inert transcript", async () => {
+  it("keeps a cached transcript readable while it catches up, under a small indicator", async () => {
     setChatSyncPending(true);
     setup();
-    expect(overlay()).not.toBeInTheDocument();
+    expect(indicator()).not.toBeInTheDocument();
 
     await advance(CATCH_UP_SHOW_DELAY_MS);
 
-    expect(overlay()).toBeInTheDocument();
-    expect(overlay()).toHaveClass("backdrop-blur-xs");
-    expect(frame()).toHaveAttribute("aria-busy", "true");
-    expect(status()).toHaveTextContent("Loading conversation…");
-    // The stale transcript stays rendered underneath, but out of reach.
-    expect(screen.getByTestId("timeline").closest("[inert]")).not.toBeNull();
-    // The composer is not covered.
-    expect(screen.getByTestId("chat-input").closest("[inert]")).toBeNull();
+    expect(indicator()).toBeInTheDocument();
+    expect(indicator()).toHaveClass("pointer-events-none");
+    expect(status()).toHaveTextContent("Catching up…");
+    expect(overlay()).not.toBeInTheDocument();
+    expect(frame()).not.toHaveAttribute("aria-busy");
+    expect(screen.getByTestId("timeline").closest("[inert]")).toBeNull();
+    expect(shownIds()).toBe("m1");
+  });
+
+  it("leaves the reader where they are when the catch-up continues what they were reading", async () => {
+    setChatSyncPending(true);
+    const { rerender } = setup();
+    await advance(CATCH_UP_SHOW_DELAY_MS);
+
+    rerender({ messages: [...cached, { id: "m2" } as Message] });
+    setChatSyncPending(false);
+    expect(indicator()).toHaveAttribute("data-leaving", "true");
+    expect(status()).toBeEmptyDOMElement();
+    await advance(CATCH_UP_EXIT_MS);
+
+    expect(indicator()).not.toBeInTheDocument();
+    expect(scrollTimelineToBottom).not.toHaveBeenCalled();
+  });
+
+  it("goes to the end when the snapshot replaced everything the reader had", async () => {
+    setChatSyncPending(true);
+    const { rerender } = setup();
+    await advance(CATCH_UP_SHOW_DELAY_MS);
+
+    rerender({ messages: [{ id: "m500" } as Message] });
+    setChatSyncPending(false);
+
+    expect(scrollTimelineToBottom).toHaveBeenCalledTimes(1);
   });
 
   it("shows only the indicator for a cold open with nothing to blur", async () => {
@@ -277,16 +304,17 @@ describe("ChatPresenter timeline catch-up overlay — opening a chat", () => {
 
   it("lifts the render it caught up in, fades out over the usable timeline, and lands at the bottom", async () => {
     setChatSyncPending(true);
-    setup();
+    const { rerender } = setup({ messages: [] });
     await advance(CATCH_UP_SHOW_DELAY_MS);
     expect(overlay()).toBeInTheDocument();
 
+    rerender({ messages: cached }); // the snapshot
     setChatSyncPending(false);
     // No hold: the timeline is usable at once, under an overlay that only fades.
     expect(overlay()).toHaveAttribute("data-leaving", "true");
     expect(overlay()).toHaveClass("pointer-events-none");
     expect(frame()).not.toHaveAttribute("aria-busy");
-    expect(screen.getByTestId("timeline").closest("[inert]")).toBeNull();
+    expect(frame().querySelector("[inert]")).toBeNull();
     expect(status()).toBeEmptyDOMElement();
     expect(scrollTimelineToBottom).toHaveBeenCalledTimes(1);
 
@@ -297,19 +325,19 @@ describe("ChatPresenter timeline catch-up overlay — opening a chat", () => {
 
   it("lifts even when it caught up just after appearing", async () => {
     setChatSyncPending(true);
-    setup();
+    setup({ messages: [] });
     await advance(CATCH_UP_SHOW_DELAY_MS);
 
     await advance(10);
     setChatSyncPending(false);
 
-    expect(screen.getByTestId("timeline").closest("[inert]")).toBeNull();
+    expect(frame().querySelector("[inert]")).toBeNull();
     expect(frame()).not.toHaveAttribute("aria-busy");
   });
 
   it("comes straight back, without a gap, when catch-up resumes while it fades", async () => {
     setChatSyncPending(true);
-    setup();
+    setup({ messages: [] });
     await advance(CATCH_UP_SHOW_DELAY_MS);
 
     setChatSyncPending(false);
@@ -345,7 +373,7 @@ describe("ChatPresenter timeline catch-up overlay — the chat.open it ends", ()
       beginChatOpen(CHAT);
       armChatOpen(CHAT);
       setChatSyncPending(true);
-      setup();
+      setup({ messages: [] });
       await advance(CATCH_UP_SHOW_DELAY_MS);
 
       setChatSyncPending(false);

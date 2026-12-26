@@ -76672,6 +76672,11 @@
               "Name": "skip_total",
               "ProtoType": "bool",
               "IsOptional": false
+            },
+            {
+              "Name": "snapshot_messages",
+              "ProtoType": "int32",
+              "IsOptional": false
             }
           ],
           "StreamOrgUpdatesRequest": [
@@ -77277,6 +77282,10 @@
             {
               "name": "skip_total",
               "kind": "bool"
+            },
+            {
+              "name": "snapshot_messages",
+              "kind": "int32"
             }
           ],
           "reliant.v1.StreamOrgUpdatesRequest": [

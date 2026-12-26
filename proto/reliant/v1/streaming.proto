@@ -228,6 +228,12 @@ message StreamChatUpdatesRequest {
   // clients that read it. A server older than this field ignores it and
   // counts as before.
   bool skip_total = 5;
+  // The most main-thread messages the snapshot carries: the newest ones. Older
+  // ones are paged with has_more and oldest_seq. 0 (unset), or
+  // more than the server's own window (200), is the server's window. A client
+  // on a slow link asks for fewer, so its transcript arrives sooner. A server
+  // older than this field ignores it and sends its own window.
+  int32 snapshot_messages = 6;
 }
 
 // ChatStreamEvent is one frame of a chat's detail stream.
