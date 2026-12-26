@@ -52,6 +52,8 @@ import (
 	"os"
 	"sort"
 	"strconv"
+
+	"github.com/reliant-labs/reliant/internal/hotswap/internal/stashwrite"
 )
 
 // StateEnv names the descriptor the new image reads its handoff from. Restore
@@ -318,7 +320,7 @@ func ReadStash(f *os.File) ([]byte, error) {
 
 // fill writes data to f, which it closes on failure.
 func fill(f *os.File, data []byte) (*os.File, error) {
-	if _, err := f.Write(data); err != nil {
+	if _, err := stashwrite.Write(f, data); err != nil {
 		_ = f.Close()
 		return nil, err
 	}

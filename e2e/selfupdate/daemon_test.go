@@ -165,7 +165,7 @@ func startDaemon(t *testing.T, opts daemonOpts) *daemon {
 
 func (d *daemon) crashFile() string { return filepath.Join(d.root, "crash") }
 
-// fullFile, while it exists, lets the daemon write no file from a handoff on.
+// fullFile, while it exists, lets the daemon write down nothing it hands over.
 func (d *daemon) fullFile() string { return filepath.Join(d.root, "full") }
 
 func copyExecutable(from, to string) error {

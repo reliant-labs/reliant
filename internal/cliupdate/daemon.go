@@ -64,8 +64,6 @@ type DaemonOptions struct {
 	Pending *selfupdate.Pending
 	// GOOS replaces runtime.GOOS (tests).
 	GOOS string
-	// Exec replaces hotswap.SwapExec (tests).
-	Exec selfupdate.ExecFunc
 	// Detect replaces selfupdate.Detect of the running binary (tests).
 	Detect func(managed func() (string, bool)) (selfupdate.Install, error)
 }
@@ -159,9 +157,6 @@ func NewDaemon(o DaemonOptions) (*Daemon, error) {
 		goos = runtime.GOOS
 	}
 	d := &Daemon{install: install, auto: o.AutoUpdate, goos: goos, pending: o.Pending, log: log, execBinary: hotswap.SwapExec}
-	if o.Exec != nil {
-		d.execBinary = o.Exec
-	}
 	if o.Pending == nil {
 		d.pending = &selfupdate.Pending{}
 	}

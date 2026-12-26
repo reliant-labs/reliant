@@ -266,7 +266,7 @@ func TestACommandWhoseOutputCannotBeStoredGoesOn(t *testing.T) {
 			t.Helper()
 			before := hotswaptest.OpenStashes()
 			c, req, out := startCarried(t, context.Background(), script+untilGate+`; echo end; echo end >&2; exit 7`, timeout)
-			lift := hotswaptest.LimitFileSize(t, limit)
+			lift := hotswaptest.LimitStash(t, limit)
 			p, ok := c.HandOff()
 			lift()
 			require.True(t, ok)

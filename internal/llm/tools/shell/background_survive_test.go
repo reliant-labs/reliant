@@ -352,7 +352,7 @@ func TestBackgroundProcessWhoseOutputCannotBeStoredGoesOn(t *testing.T) {
 	require.NoError(t, err)
 	ready.awaitSignal(t)
 
-	lift := hotswaptest.LimitFileSize(t, 20_000)
+	lift := hotswaptest.LimitStash(t, 20_000)
 	err = hotswap.SwapExec("/nonexistent/reliant", []string{"reliant"}, nil)
 	lift()
 	require.ErrorIs(t, err, hotswap.ErrNotHandedOver)

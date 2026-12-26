@@ -200,7 +200,7 @@ func TestAnUpdateThatCannotStoreOutputGivesTheCallsBack(t *testing.T) {
 			old.upgrade.exited = true // the runtime has stopped for the swap
 			old.upgrade.mu.Unlock()
 
-			lift := hotswaptest.LimitFileSize(t, limit)
+			lift := hotswaptest.LimitStash(t, limit)
 			err := hotswap.SwapExec("/nonexistent/reliant", []string{"reliant"}, nil)
 			lift()
 			require.ErrorIs(t, err, hotswap.ErrNotHandedOver)

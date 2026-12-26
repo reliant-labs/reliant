@@ -16,9 +16,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/observe"
 	"github.com/reliant-labs/forge/pkg/selfupdate"
-	"golang.org/x/sys/unix"
 
-	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/version"
 )
 
@@ -67,21 +65,6 @@ func e2eOptions(opts *DaemonOptions) error {
 		Base:    &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}},
 	})
 	opts.Verifier = unsignedE2ERelease{}
-	// The full variant: while this file exists, nothing can be written to a
-	// file from the handoff on.
-	opts.Exec = func(path string, argv, environ []string) error {
-		if _, err := os.Stat(env("FULL_FILE")); err == nil {
-			var was unix.Rlimit
-			if err := unix.Getrlimit(unix.RLIMIT_FSIZE, &was); err != nil {
-				return err
-			}
-			if err := unix.Setrlimit(unix.RLIMIT_FSIZE, &unix.Rlimit{Cur: 1, Max: was.Max}); err != nil {
-				return err
-			}
-			defer func() { _ = unix.Setrlimit(unix.RLIMIT_FSIZE, &was) }()
-		}
-		return hotswap.SwapExec(path, argv, environ)
-	}
 	return nil
 }
 

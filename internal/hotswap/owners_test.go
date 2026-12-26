@@ -126,7 +126,7 @@ func TestAnUpdateIsNotMadeWithoutTheOutput(t *testing.T) {
 			printed, next := &stashingOwner{output: make([]byte, 100_000)}, &fakeOwner{}
 			SetOwner(KindCall, printed)
 			SetOwner(KindBackground, next)
-			lift := hotswaptest.LimitFileSize(t, 20_000)
+			lift := hotswaptest.LimitStash(t, 20_000)
 			err := tc.exec("/nonexistent/reliant", []string{"reliant"}, nil)
 			lift()
 			require.ErrorIs(t, err, tc.want)
@@ -143,11 +143,11 @@ func TestAnUpdateIsNotMadeWithoutTheHandoff(t *testing.T) {
 	t.Cleanup(func() { inherited.handoff, owners.byKind = nil, nil })
 	o := &fakeOwner{}
 	SetOwner(KindBackground, o)
-	lift := hotswaptest.LimitFileSize(t, 1)
+	lift := hotswaptest.LimitStash(t, 1)
 	defer lift()
 	err := SwapExec("/nonexistent/reliant", []string{"reliant"}, nil)
 	require.ErrorIs(t, err, ErrNotHandedOver)
-	require.ErrorIs(t, err, unix.EFBIG)
+	require.ErrorIs(t, err, unix.ENOSPC)
 	require.Equal(t, 1, o.takenBack)
 
 	p := Process{Kind: KindCall, ID: "nobody's", Files: map[string]*os.File{}}
