@@ -737,8 +737,10 @@ the node, for as long as the started chat exists.
 ```
 
 - **`list_triggers`** takes `workflow`, `project_id`, `health`, `limit`, `page_token`. `data` is
-  `{triggers: [{id, name, workflow, workflow_trigger, enabled, project_id, params}], next_page_token}`; `enabled` false
+  `{triggers: [{id, name, workflow, workflow_trigger, enabled, project_id, params, schedule, has_own_schedule}], next_page_token}`; `enabled` false
   means paused, and no match is `triggers: []`.
+  `schedule` is `{cron, interval, timezone}` as it runs now (null for other triggers). `own_schedule` replaces all of it, so to
+  change the time alone, send its days again.
   `workflow.name` is the activation's workflow in the graph the trigger starts, but not inside a `workflow` node that refs another.
 - **`update_trigger_activation`** (`trigger_id` and what changes) and **`pause_trigger`** (`trigger_id`) return the
   activation in `data`, the same shape as one item. `params` REPLACES the activation's params: `merge` into the listed ones.

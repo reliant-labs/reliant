@@ -857,8 +857,10 @@ the node, for as long as the started chat exists.
 ` + "```" + `
 
 - **` + bt + `list_triggers` + bt + `** takes ` + bt + `workflow` + bt + `, ` + bt + `project_id` + bt + `, ` + bt + `health` + bt + `, ` + bt + `limit` + bt + `, ` + bt + `page_token` + bt + `. ` + bt + `data` + bt + ` is
-  ` + bt + `{triggers: [{id, name, workflow, workflow_trigger, enabled, project_id, params}], next_page_token}` + bt + `; ` + bt + `enabled` + bt + ` false
+  ` + bt + `{triggers: [{id, name, workflow, workflow_trigger, enabled, project_id, params, schedule, has_own_schedule}], next_page_token}` + bt + `; ` + bt + `enabled` + bt + ` false
   means paused, and no match is ` + bt + `triggers: []` + bt + `.
+  ` + bt + `schedule` + bt + ` is ` + bt + `{cron, interval, timezone}` + bt + ` as it runs now (null for other triggers). ` + bt + `own_schedule` + bt + ` replaces all of it, so to
+  change the time alone, send its days again.
   ` + bt + `workflow.name` + bt + ` is the activation's workflow in the graph the trigger starts, but not inside a ` + bt + `workflow` + bt + ` node that refs another.
 - **` + bt + `update_trigger_activation` + bt + `** (` + bt + `trigger_id` + bt + ` and what changes) and **` + bt + `pause_trigger` + bt + `** (` + bt + `trigger_id` + bt + `) return the
   activation in ` + bt + `data` + bt + `, the same shape as one item. ` + bt + `params` + bt + ` REPLACES the activation's params: ` + bt + `merge` + bt + ` into the listed ones.
