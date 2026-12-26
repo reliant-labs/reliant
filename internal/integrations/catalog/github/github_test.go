@@ -353,8 +353,6 @@ func TestIssueUpdateStateReasonNeedsState(t *testing.T) {
 	assert.Equal(t, map[string]any{"title": "New"}, f.only().Body)
 }
 
-// The action schemas double as agent tool input schemas, so they must be
-// plain object schemas: providers reject or rewrite top-level combinators.
 // GitHub refuses a search with neither is:issue nor is:pr. An agent learns that
 // from the action's own text or by failing, so both places it reads say it and
 // no example leaves it out.
@@ -372,6 +370,8 @@ func TestIssueSearchSaysEveryQueryNeedsAType(t *testing.T) {
 	}
 }
 
+// The action schemas double as agent tool input schemas, so they must be
+// plain object schemas: providers reject or rewrite top-level combinators.
 func TestParamSchemasArePlainObjects(t *testing.T) {
 	resolved, err := catalog.MustBuiltin().Resolve("github/user.get@1")
 	require.NoError(t, err)
