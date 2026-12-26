@@ -1919,7 +1919,7 @@ _Miscellaneous tools and utilities._
 | [`github__issue_get`](#github__issue_get) | integration | Return one issue: title, body, state, author, labels, assignees and timestamps. Pull requests are... |
 | [`github__issue_labels_add`](#github__issue_labels_add) | integration | Add a single label to an issue or pull request. This is one request that GitHub applies on its ow... |
 | [`github__issue_labels_remove`](#github__issue_labels_remove) | integration | Remove a single label from an issue or pull request. This is one request that GitHub applies on i... |
-| [`github__issue_search`](#github__issue_search) | integration | Search issues and pull requests with GitHub's search syntax. Scope the query with repo:owner/name... |
+| [`github__issue_search`](#github__issue_search) | integration | Search issues or pull requests with GitHub's search syntax. Every query needs is:issue or is:pr: ... |
 | [`github__issue_update`](#github__issue_update) | integration | Edit an issue (or a pull request's issue fields). Only the fields you pass change; pass at least ... |
 | [`github__labels_create`](#github__labels_create) | integration | Create a label in a repository with a name, a six-digit hex color and an optional description. It... |
 | [`github__labels_list`](#github__labels_list) | integration | List the labels defined in a repository (not the labels on one issue), following GitHub's paginat... |
@@ -2458,7 +2458,7 @@ Remove a single label from an issue or pull request. This is one request that Gi
 
 **Tags:** `integration`
 
-Search issues and pull requests with GitHub's search syntax. Scope the query with repo:owner/name (or org:, user:) and narrow it with is:issue, is:pr, is:open, is:closed, label:"name", author:, in:title,body, or a quoted phrase, for example repo:acme/app is:open "autopilot:marker". Each hit says whether it is a pull request. Returns one page; ask for the next with page. GitHub returns at most the first 1,000 matches, indexes new items with a short delay, and allows about thirty searches a minute.
+Search issues or pull requests with GitHub's search syntax. Every query needs is:issue or is:pr: GitHub refuses one that has neither, so search twice to find both. Scope it with repo:owner/name (or org:, user:) and narrow it with is:open, is:closed, label:"name", author:, in:title,body, or a quoted phrase, for example repo:acme/app is:issue is:open "autopilot:marker". Each hit says whether it is a pull request. Returns one page; ask for the next with page. GitHub returns at most the first 1,000 matches, indexes new items with a short delay, and allows about thirty searches a minute.
 
 ---
 

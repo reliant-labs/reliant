@@ -41,6 +41,8 @@ These are the user's own items only, the ones their Inbox shows in this run's or
 	listInboxMaxLimit     = 100
 	// listInboxTitleRunes caps an item's title.
 	listInboxTitleRunes = 600
+	// listInboxTextRunes caps the whole text of an item whose title is cut.
+	listInboxTextRunes = 4000
 )
 
 // The list_inbox kind of each pending row's kind.
@@ -89,6 +91,10 @@ type InboxEntry struct {
 	// Title is what the item is, by kind (the tool's description), cut to
 	// listInboxTitleRunes characters.
 	Title string `json:"title"`
+	// Text is the item's whole text, cut to listInboxTextRunes characters, when
+	// Title is cut; omitted otherwise. What a question asks for, or how it asks
+	// to be answered, is often said last.
+	Text string `json:"text,omitempty"`
 	// Options are a question's choices (its first question's); empty for
 	// every other kind.
 	Options []string `json:"options"`
@@ -282,7 +288,11 @@ func inboxEntry(p *core.InboxPending) InboxEntry {
 		}
 		e.Blocking = true
 	}
-	e.Title = truncateRunes(strings.TrimSpace(e.Title), listInboxTitleRunes)
+	text := strings.TrimSpace(e.Title)
+	e.Title = truncateRunes(text, listInboxTitleRunes)
+	if e.Title != text {
+		e.Text = truncateRunes(text, listInboxTextRunes)
+	}
 	return e
 }
 
