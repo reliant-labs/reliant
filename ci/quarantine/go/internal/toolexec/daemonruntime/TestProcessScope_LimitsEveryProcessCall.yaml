@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/reliant/internal/toolexec/daemonruntime
+test: TestProcessScope_LimitsEveryProcessCall
+issue: https://github.com/reliant-labs/reliant/issues/5353
+reason: failed, then passed on the same tree
+signature: ae35ef7ca3e7e475
+quarantined_at: 2026-12-27T04:37:37Z
+expires_at: 2026-12-29T04:37:37Z
+commit: a5fbbe0b7a282361bd193709f099c49a20224731
+run: https://github.com/reliant-labs/reliant/actions/runs/52054616789/attempts/1
