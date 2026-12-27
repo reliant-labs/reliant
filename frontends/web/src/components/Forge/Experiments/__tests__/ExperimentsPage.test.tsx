@@ -8,14 +8,14 @@
  * approval-code flow, a revision conflict, and Stop.
  */
 
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderHook, screen, waitFor, within } from "@testing-library/react";
+import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { renderWithQuery } from "@/test/renderWithQuery";
+import { createTestQueryClient } from "@/test/renderWithQuery";
 import { useRouteOrgScope } from "@/lib/routeOrg";
 
 import { ChangeDetail } from "../ChangeDetail";
@@ -117,12 +117,23 @@ function roster() {
   };
 }
 
+/**
+ * The declarations read sets its own retry, so a failed one is tried again
+ * whatever the test client says. No wait between tries: the real backoff (1s,
+ * then 2s) outlasts findBy's budget on a quiet machine.
+ */
+function renderNow(ui: ReactElement) {
+  const client = createTestQueryClient();
+  client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retryDelay: 0 } });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
 function renderPage(_service: FakeChangesService) {
-  return renderWithQuery(<ExperimentsPage />);
+  return renderNow(<ExperimentsPage />);
 }
 
 function renderDetail(_service: FakeChangesService) {
-  return renderWithQuery(<ChangeDetail changeId="chg-1" envs={ENVS} backHref="/forge/p/shop/experiments" />);
+  return renderNow(<ChangeDetail changeId="chg-1" envs={ENVS} backHref="/forge/p/shop/experiments" />);
 }
 
 beforeEach(() => {
@@ -405,7 +416,7 @@ describe("ChangeDetail", () => {
       }),
       ListChangeEvents: () => ({ events: [] }),
     });
-    renderWithQuery(
+    renderNow(
       <ChangeDetail
         changeId="chg-1"
         envs={ENVS}
