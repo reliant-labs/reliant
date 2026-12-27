@@ -66,6 +66,51 @@ func TestLateWakeCheck_WhoAnsweredDecidesWhetherTheNextRunIsAttended(t *testing.
 	}
 }
 
+// The run that continues for a message stays unattended unless a signal says
+// that the owner is there. One that says nothing, as an older sender's, leaves
+// it as it was.
+func TestLateWakeCheck_TheOwnersMessageMakesTheNextRunAttended(t *testing.T) {
+	t.Parallel()
+	var (
+		owners      = ThreadWakeSignal{Thread: "t", FromUser: true, OwnerPresent: true}
+		nobodys     = ThreadWakeSignal{Thread: "t", FromUser: true, LeavesUnattended: true}
+		older       = ThreadWakeSignal{Thread: "t", FromUser: true}
+		runsMessage = ThreadWakeSignal{Thread: "t", KeepsRunIdentity: true}
+		elsewhere   = ThreadWakeSignal{Thread: "sub", FromUser: true, OwnerPresent: true}
+	)
+	for _, tc := range []struct {
+		name         string
+		read, unread []ThreadWakeSignal
+		unattended   bool
+	}{
+		{name: "the owner's", unread: []ThreadWakeSignal{owners}},
+		{name: "someone else's", unread: []ThreadWakeSignal{nobodys}, unattended: true},
+		{name: "one from an older sender", unread: []ThreadWakeSignal{older}, unattended: true},
+		{name: "another run's", unread: []ThreadWakeSignal{runsMessage}, unattended: true},
+		{name: "someone else's and the owner's", unread: []ThreadWakeSignal{nobodys, owners}},
+		{name: "the owner's and another run's", unread: []ThreadWakeSignal{owners, runsMessage}},
+		{name: "someone else's, after the owner's was read", read: []ThreadWakeSignal{owners}, unread: []ThreadWakeSignal{nobodys}, unattended: true},
+		{name: "someone else's, and the owner's to a sub-agent", unread: []ThreadWakeSignal{nobodys, elsewhere}, unattended: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := runAnswerWakeCheck(t, func(_ workflow.Context, tracker *ChildWorkflowTracker) {
+				ranAgentLoopOnRoot(tracker, "t")
+				for _, sig := range tc.read {
+					tracker.recordThreadWake(sig)
+				}
+				tracker.recordTurnStart("t")
+				for _, sig := range tc.unread {
+					tracker.recordThreadWake(sig)
+				}
+			}, nil)
+			require.True(t, d.ContinuedAsNew)
+			require.Nil(t, d.Successor.Resume, "a message's run starts at graph entry")
+			require.Equal(t, tc.unattended, IsUnattended(d.Successor.Inputs), "unattended")
+		})
+	}
+}
+
 // Like the run started for an answer after the end, an unattended one holds no
 // session: not the one the run that ends had.
 func TestAnswerContinuationInput_AnUnattendedRunHoldsNoSession(t *testing.T) {

@@ -449,17 +449,21 @@ func (s *Service) notifyThreadWake(ctx context.Context, chat *db.Chat, threadID 
 	// automation's chat anyone else's input leaves the run unattended
 	// (withHandedSession).
 	ctx, unattended := s.withHandedSession(ctx, chat)
+	fromUser := threadwake.YieldsQuestions(ctx) && !sentByRun(ctx)
 	if err := s.deps.Temporal.SignalWorkflow(ctx, workflowID, "", v2.ThreadWakeSignalName, v2.ThreadWakeSignal{
 		Thread:   threadID,
 		Reason:   reason,
-		FromUser: threadwake.YieldsQuestions(ctx) && !sentByRun(ctx),
+		FromUser: fromUser,
 		// A wait's result (routeWaitResult), or another run's message:
 		// neither makes the run a person's.
 		KeepsRunIdentity: threadwake.KeepsRunIdentity(ctx) || sentByRun(ctx),
 		// A node question's answer only (routeRunContinuation).
 		ContinuesRun:     threadwake.ContinuesRun(ctx),
 		LeavesUnattended: unattended,
-		UserJWT:          auth.OwnerSession(ctx, chat.UserID),
+		// Not for a wait's result, which is nobody's. The answer to an async
+		// question is not a person's new input either, but it is a person's.
+		OwnerPresent: !unattended && (fromUser || auth.RequirePerson(ctx, "answer") == nil),
+		UserJWT:      auth.OwnerSession(ctx, chat.UserID),
 	}); err != nil {
 		logging.WarnContext(ctx, "Could not wake thread",
 			"error", err, "chatID", chat.ID, "threadID", threadID, "workflowID", workflowID, "reason", string(reason))
