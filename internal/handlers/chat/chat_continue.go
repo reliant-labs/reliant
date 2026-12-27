@@ -365,15 +365,16 @@ func (s *Service) inputsAfterClosedRun(ctx context.Context, chat *db.Chat, workf
 }
 
 // nudgeMachineWait asks the chat's run, if it is parked waiting for its
-// machine, to check the machine now rather than at its next recheck.
-// Best-effort: a run that misses it checks on its own timer.
-func (s *Service) nudgeMachineWait(ctx context.Context, chat *db.Chat) {
+// machine, to check the machine now rather than at its next recheck. reason is
+// the machinewait reason, diagnostic only. Best-effort: a run that misses it
+// checks on its own timer.
+func (s *Service) nudgeMachineWait(ctx context.Context, chat *db.Chat, reason string) {
 	workflowID := chat.MainThreadID()
 	if workflowID == "" || s.deps.Temporal == nil {
 		return
 	}
 	if err := s.deps.Temporal.SignalWorkflow(ctx, workflowID, "", machinewait.SignalName, machinewait.Signal{
-		Reason: machinewait.ReasonUserMessage,
+		Reason: reason,
 	}); err != nil {
 		logging.WarnContext(ctx, "Could not ask the chat's run to check its machine", "chatID", chat.ID, "workflowID", workflowID, "error", err)
 	}
