@@ -33,8 +33,10 @@ func TestResume_HandsTheRunOnlyTheOwnersSession(t *testing.T) {
 		_, err := svc.Resume(ctx, "chat-1", nil)
 		require.NoError(t, err)
 	}
-	_, err := svc.ResumeInterrupted(as(owner), "chat-1", nil)
-	require.NoError(t, err)
+	for _, ctx := range []context.Context{as(owner), context.Background()} {
+		_, err := svc.ResumeInterrupted(ctx, "chat-1", nil)
+		require.NoError(t, err)
+	}
 
-	assert.Equal(t, []string{ownerJWT, "", "", ownerJWT}, pause.resumeSessions)
+	assert.Equal(t, []string{ownerJWT, "", "", ownerJWT, ""}, pause.resumeSessions)
 }

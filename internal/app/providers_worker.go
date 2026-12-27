@@ -497,6 +497,7 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		// The worker delivers waits' results into their chats (DeliverWaitResult).
 		Waits:       store.NewWaitExtStore(d.DB),
 		PersonTurns: store.NewChatExtStore(d.DB),
+		Attendance:  handlers.Attendance{Store: rowreads.Publishing(d.DB, d.Publisher), Triggers: handlers.NewTriggerReads(d.DB)},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("chat service: %w", err)

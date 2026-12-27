@@ -433,6 +433,14 @@ func newTestChatDeps(cfg *testConfig) Deps {
 	if deps.Plans == nil {
 		deps.Plans = &MockPlans{}
 	}
+	// Attendance (ChatAttendance) gets the mock forge generates for it,
+	// MockChatAttendance. A test that reaches this dependency sets the methods it
+	// calls — WithChatDeps(Deps{Attendance: &MockChatAttendance{...}}) — or
+	// supplies a real implementation; an unset method returns
+	// contractkit.MockNotSet, never a nil error.
+	if deps.Attendance == nil {
+		deps.Attendance = &MockChatAttendance{}
+	}
 	return deps
 }
 

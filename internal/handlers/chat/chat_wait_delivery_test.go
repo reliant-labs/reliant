@@ -292,22 +292,6 @@ func TestDeliverWaitResult_ResumeCannotGainIdentity(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
-
-	t.Run("an unreadable person turn resumes as the owner", func(t *testing.T) {
-		t.Parallel()
-
-		f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
-		f.svc.deps.PersonTurns = nil
-		w := f.resolvedWait(t, botRun)
-
-		_, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
-
-		require.NoError(t, err)
-		started := f.temporal.runsStarted()
-		require.Len(t, started, 1)
-		assert.NotContains(t, started[0].input.Inputs, v2.InputKeyActingIdentity)
-		assert.False(t, v2.IsUnattended(started[0].input.Inputs))
-	})
 }
 
 // A thread parked on a blocking question gets the result in its mailbox and

@@ -71,6 +71,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	typedconfig "github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -485,6 +486,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		ContentBlockReads: store.NewMessageContentBlockExtStore(s.Repo.ORM()),
 		Senders:           store.NewThreadExtStore(s.Repo.ORM()),
 		Plans:             planningtest.New(t, s.Repo),
+		Attendance:        handlers.Attendance{Store: rowreads.WithRepo(s.Repo), Triggers: handlers.NewTriggerReads(s.Repo.ORM())},
 		Temporal:          s.Temporal,
 		Pause:             pause,
 	})

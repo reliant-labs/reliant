@@ -1602,6 +1602,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		// A run started for a wait's result acts as the run that waited.
 		Waits:       store.NewWaitExtStore(g.ORM()),
 		PersonTurns: store.NewChatExtStore(g.ORM()),
+		Attendance:  g.OrgPolicyAttendance(),
 		// A chat's reply members send only with chat_collaboration.enabled.
 		Collaboration: g.ApiServerConfig.GetChatCollaboration(),
 		Members:       g.OrgResolver(),

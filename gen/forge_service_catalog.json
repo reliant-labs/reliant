@@ -100920,6 +100920,19 @@
     },
     {
       "consumer": "Chat",
+      "field": "Attendance",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ChatAttendance",
+      "methods": [],
+      "candidates": [
+        "OrgPolicyAttendance"
+      ],
+      "providers": [
+        "OrgPolicyAttendance"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "Backoff",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Backoff",
       "methods": [],

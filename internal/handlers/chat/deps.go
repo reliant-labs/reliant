@@ -292,6 +292,14 @@ type PersonTurns interface {
 	ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error)
 }
 
+// ChatAttendance answers whether a chat's next run has nobody behind it, by
+// the rule every call made for the chat is judged with
+// (activities/handlers.Attendance, which satisfies it): one that cannot be
+// decided has nobody.
+type ChatAttendance interface {
+	ChatUnattended(ctx context.Context, chat *db.Chat) bool
+}
+
 // ChatRows reads a chat's own row from the chats table alone: its ownership
 // and plain columns. store.ChatExtStore satisfies it.
 type ChatRows interface {

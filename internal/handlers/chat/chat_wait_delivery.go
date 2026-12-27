@@ -73,6 +73,10 @@ const (
 // errNoWaits is DeliverWaitResult on a service built without a waits store.
 var errNoWaits = errors.New("chat: this service has no waits store")
 
+// errNoPersonTurns is delivering an automation's wait on a service that cannot
+// read whether a person spoke in the chat since.
+var errNoPersonTurns = errors.New("chat: this service cannot read person turns")
+
 // DeliverWaitResult brings a resolved wait's result into the chat that
 // waited, and records it delivered. It is the scanner's delivery step, and it
 // is idempotent: a call for a wait already delivered, or racing another
@@ -236,7 +240,11 @@ func (s *Service) routeWaitResult(ctx context.Context, chat *db.Chat, wait *core
 	ctx = threadwake.WithoutQuestionYield(ctx)
 	// A run woken in its end-of-run window continues as the run it was, as
 	// one started for the result does (restartForWait).
-	if s.waitResumeIdentity(ctx, wait).ActingIdentity != "" {
+	as, err := s.waitResumeIdentity(ctx, wait)
+	if err != nil {
+		return WaitNothingOwed, err
+	}
+	if as.ActingIdentity != "" {
 		ctx = threadwake.WithRunIdentity(ctx)
 	}
 	byThread, err := s.deps.Questions.PendingQuestionsByThread(ctx, chat.ID)
@@ -320,11 +328,16 @@ func (s *Service) routeWaitResult(ctx context.Context, chat *db.Chat, wait *core
 // completed one), as the run that registered the wait (waitResumeIdentity)
 // rather than as a person's reply.
 func (s *Service) restartForWait(ctx context.Context, chat *db.Chat, root *db.Workflow, wait *core.Wait, atCheckpoint bool) (string, error) {
-	return s.startAfterClosedRun(ctx, chat, root, s.waitResumeIdentity(ctx, wait), atCheckpoint)
+	as, err := s.waitResumeIdentity(ctx, wait)
+	if err != nil {
+		return "", err
+	}
+	return s.startAfterClosedRun(ctx, chat, root, as, atCheckpoint)
 }
 
 // runIdentity is who a run started for a chat acts as: the zero value is the
-// owner, attended — every run a person's message starts.
+// owner, attended — every run a person's message starts, unless the chat is
+// one nobody attends (startAfterClosedRun).
 type runIdentity struct {
 	ActingIdentity string
 	Automation     string
@@ -354,25 +367,24 @@ func (id runIdentity) apply(inputs map[string]interface{}) {
 // which the server wrote from that run's own context and never from model or
 // client input — unless a person has taken a turn in the chat since. A person
 // present acts as themselves, and their turn already left the identity
-// behind. A person turn that cannot be read resumes as the owner.
-func (s *Service) waitResumeIdentity(ctx context.Context, wait *core.Wait) runIdentity {
+// behind. A person turn that cannot be read is an error, never a guess: the
+// delivery is retried.
+func (s *Service) waitResumeIdentity(ctx context.Context, wait *core.Wait) (runIdentity, error) {
 	carried := waitIdentity(wait)
 	if carried == (runIdentity{}) {
-		return runIdentity{}
+		return runIdentity{}, nil
 	}
 	if s.deps.PersonTurns == nil {
-		return runIdentity{}
+		return runIdentity{}, errNoPersonTurns
 	}
 	at, err := s.deps.PersonTurns.ChatPersonTurnAt(ctx, wait.ChatID)
 	if err != nil {
-		logging.WarnContext(ctx, "[DeliverWaitResult] Could not read whether a person spoke in the chat; resuming as the owner",
-			"chatID", wait.ChatID, "waitID", wait.ID, "error", err)
-		return runIdentity{}
+		return runIdentity{}, fmt.Errorf("read whether a person spoke in chat %s since wait %s: %w", wait.ChatID, wait.ID, err)
 	}
 	if at != nil && !at.Before(wait.CreatedAt) {
-		return runIdentity{}
+		return runIdentity{}, nil
 	}
-	return carried
+	return carried, nil
 }
 
 // waitIdentity is the identity a wait recorded from the run that registered
@@ -391,33 +403,47 @@ func waitIdentity(wait *core.Wait) runIdentity {
 // that registered the waits whose results are all the thread holds unread
 // (waitResumeIdentity, which must agree across them). Anything else owed — a
 // person's message, queued or last in the thread — is answered as the owner.
-func (s *Service) queuedWaitIdentity(ctx context.Context, chatID, thread string) runIdentity {
+// What cannot be read is an error, never answered as somebody else.
+func (s *Service) queuedWaitIdentity(ctx context.Context, chatID, thread string) (runIdentity, error) {
 	if s.deps.Waits == nil {
-		return runIdentity{}
+		return runIdentity{}, nil
 	}
 	rows, err := s.deps.AgentMessages.ListQueuedAgentMessagesForThread(ctx, thread)
-	if err != nil || len(rows) == 0 {
-		return runIdentity{}
+	if err != nil {
+		return runIdentity{}, fmt.Errorf("list the queued messages of thread %s: %w", thread, err)
+	}
+	if len(rows) == 0 {
+		return runIdentity{}, nil
 	}
 	var carried *runIdentity
 	for _, m := range rows {
 		if m.Kind != core.AgentMessageKindWaitResult || m.ToolCallID == nil {
-			return runIdentity{}
+			return runIdentity{}, nil
 		}
 		wait, err := s.deps.Waits.GetWaitByToolCall(ctx, chatID, *m.ToolCallID)
-		if err != nil || wait == nil {
-			return runIdentity{}
+		if err != nil {
+			return runIdentity{}, fmt.Errorf("load the wait of tool call %s: %w", *m.ToolCallID, err)
 		}
-		id := s.waitResumeIdentity(ctx, wait)
+		if wait == nil {
+			return runIdentity{}, nil
+		}
+		id, err := s.waitResumeIdentity(ctx, wait)
+		if err != nil {
+			return runIdentity{}, err
+		}
 		if carried != nil && *carried != id {
-			return runIdentity{}
+			return runIdentity{}, nil
 		}
 		carried = &id
 	}
-	if awaits, err := s.deps.Repo.ThreadAwaitsReply(ctx, thread); err != nil || awaits {
-		return runIdentity{}
+	awaits, err := s.deps.Repo.ThreadAwaitsReply(ctx, thread)
+	if err != nil {
+		return runIdentity{}, fmt.Errorf("check whether thread %s awaits a reply: %w", thread, err)
 	}
-	return *carried
+	if awaits {
+		return runIdentity{}, nil
+	}
+	return *carried, nil
 }
 
 // waitResultSubject is the one-line summary the transcript shows a wait's

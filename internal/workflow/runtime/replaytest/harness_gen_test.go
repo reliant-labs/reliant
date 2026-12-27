@@ -69,6 +69,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	typedconfig "github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -416,6 +417,7 @@ func buildHarness(t *testing.T, llmScript *ScriptedLLM, executor toolexec.ToolEx
 		Temporal:          s.Temporal,
 		Pause:             pause,
 		Plans:             planningtest.New(t, s.Repo),
+		Attendance:        handlers.Attendance{Store: rowreads.WithRepo(s.Repo), Triggers: handlers.NewTriggerReads(s.Repo.ORM())},
 	}
 	if orgID != "" {
 		chatDeps.Collaboration = &configv1.ChatCollaborationConfig{Enabled: true}
