@@ -147,7 +147,7 @@ func (s *Service) startChat(
 		GenerateTitle:   !msg.GetPhoneChat() && eventKind != core.TriggerEventKindCLIRun && (eventKind != core.TriggerEventKindAgentStartRun || len(msg.Messages) > 0),
 		GreenfieldProbe: !msg.GetGeneralChat() && msg.GetChatId() == "",
 	}
-	if jwt, ok := auth.GetUserJWT(userID); ok {
+	if jwt, ok := auth.SessionFor(ctx, userID); ok {
 		spec.UserJWT = jwt
 	}
 	// A new chat's org is fixed here and never changes; an existing chat

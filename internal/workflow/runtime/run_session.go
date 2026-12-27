@@ -10,7 +10,7 @@ import (
 )
 
 // The run's session: the chat owner's sign-in its activities act as the user
-// with (RuntimeContext.UserJWT; workers hydrate auth.GetUserJWT from it).
+// with (RuntimeContext.UserJWT; activities read it with auth.SessionFor).
 //
 // A run captures the owner's JWT when it starts. A Supabase session lasts an
 // hour, a run can last all day, and tools that act as the user (manage_change,

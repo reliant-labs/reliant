@@ -19,6 +19,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/actingidentity"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	cfgpkg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonoffline"
@@ -529,9 +530,8 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	// The run's own funding order, which may only tighten what the person
 	// chose, for the run scope of its tool calls (runFunding).
 	ctx = context.WithValue(ctx, runFundingOrderKey{}, rtx.Failover.Funding)
-	// The user's session token, for the tools that act as the user (change
-	// and machine tools read auth.GetUserJWT). Hydrated per call once the
-	// chat names its user; see offerRunUserJWT.
+	// The run's user session token, for the tools that act as the user. Each
+	// call takes it up once the chat names its user; see withRunSession.
 	ctx = context.WithValue(ctx, runUserJWTKey{}, rtx.UserJWT)
 	// The run's CPU weight, for the cgroups of the commands its calls start.
 	ctx = context.WithValue(ctx, runCPUWeightKey{}, rtx.CPUWeight)
@@ -1005,7 +1005,8 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 		noteToolError(ctx, store.ToolErrorInternal)
 		return a.buildToolResult(toolCallID, toolName, errMsg, "", true, nil, nil)
 	}
-	offerRunUserJWT(ctx, tec.chat)
+	runJWT, _ := ctx.Value(runUserJWTKey{}).(string)
+	ctx = withRunSession(ctx, a.repo, a.triggers, tec.chat, runJWT)
 
 	// A run with no machine (research/DAEMONLESS_RUNS.md) was never offered a
 	// tool that needs one; a call to one anyway — named from history, or
@@ -1301,20 +1302,41 @@ func runCPUTierOf(ctx context.Context) string {
 // runUserJWTKey carries the batch's RuntimeContext.UserJWT to each call.
 type runUserJWTKey struct{}
 
-// offerRunUserJWT puts the run's user session token into this worker
-// process's auth.GetUserJWT map before a tool runs.
+// withRunSession returns ctx with the session chat's run may act with, jwt
+// being the token the run carries ("" for none). Code that acts as the user
+// reads it with auth.SessionFor.
 //
-// The map is per process. call_llm hydrates it on the worker that ran the
-// turn, but the batch's tool calls run on whichever worker picks up this
-// activity, so a tool that acts as the user (list_changes, manage_change,
-// manage_machine) answered "no live sign-in" whenever the two differed:
-// calls in one turn alternated between working and failing.
-func offerRunUserJWT(ctx context.Context, chat *db.Chat) {
-	jwt, _ := ctx.Value(runUserJWTKey{}).(string)
-	if jwt == "" || chat == nil {
-		return
+// An attended run shares its owner's session: jwt is offered to this
+// process's map, which is per process, so that a batch's tool calls have it on
+// whichever worker picks them up, not only on the one that ran the turn.
+//
+// An unattended run, or one whose attendance cannot be decided, gets jwt and
+// nothing else: never the session another run or request of the same owner
+// left in the process. Its token is not offered to them either.
+func withRunSession(ctx context.Context, store AttendanceStore, trig AttendanceTriggers, chat *db.Chat, jwt string) context.Context {
+	if chat == nil {
+		return auth.WithRunSession(ctx, "", "")
 	}
-	auth.OfferUserJWT(chat.UserID, jwt)
+	if chatAttended(ctx, store, trig, chat) != verdictAttended {
+		return auth.WithRunSession(ctx, chat.UserID, jwt)
+	}
+	if jwt != "" {
+		auth.OfferUserJWT(chat.UserID, jwt)
+	}
+	return ctx
+}
+
+// withWakeSession returns ctx with what chat's run may wake its machine with.
+// Only a run a stored trigger launched, of any kind, may use the delegated
+// automation token (automationcred.Allow); an unattended one never uses a
+// session another run left in this process, and once a person has written in
+// the chat it is theirs, and their session comes first (withRunSession).
+func withWakeSession(ctx context.Context, store AttendanceStore, launches LaunchEvents, chat *db.Chat) (_ context.Context, launchedUnattended bool) {
+	ctx = withRunSession(ctx, store, launches, chat, "")
+	if ev, err := launches.GetTriggerEventByChatID(ctx, chat.ID); err == nil && ev != nil && ev.Kind.Unattended() {
+		return automationcred.Allow(ctx), true
+	}
+	return ctx, false
 }
 
 // recordedGrantMetadata restores a replayed load_tool result's metadata from

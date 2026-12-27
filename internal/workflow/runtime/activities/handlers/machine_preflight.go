@@ -12,7 +12,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/daemonerr"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -99,9 +98,7 @@ func (a *MachinePreflightActivity) Execute(ctx context.Context, input MachinePre
 	if a.launches == nil {
 		return MachinePreflightOutput{}, fmt.Errorf("machine preflight: launch events are not configured")
 	}
-	if ev, evErr := a.launches.GetTriggerEventByChatID(ctx, input.ChatID); evErr == nil && ev != nil && ev.Kind.Unattended() {
-		ctx = automationcred.Allow(ctx)
-	}
+	ctx, _ = withWakeSession(ctx, a.repo, a.launches, chat)
 	selector := runMachineSelector(ctx, a.rows, chat, input.DaemonSelector)
 
 	out := MachinePreflightOutput{}

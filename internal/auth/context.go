@@ -94,6 +94,47 @@ func GetUserJWT(userID string) (string, bool) {
 	return token, ok
 }
 
+type runSessionKey struct{}
+
+// runSession is the one session a run may act with: its owner's, or none.
+type runSession struct{ ownerID, token string }
+
+// WithRunSession returns ctx acting for a run of ownerID's that may use only
+// the session it was given: token, or none when token is blank. SessionFor then
+// never answers with a session this process holds for the owner because of
+// another run or request. The token is dropped when its subject is somebody
+// else.
+func WithRunSession(ctx context.Context, ownerID, token string) context.Context {
+	token = strings.TrimSpace(token)
+	if sub := jwtSub(token); sub != "" && sub != ownerID {
+		token = ""
+	}
+	return context.WithValue(ctx, runSessionKey{}, runSession{ownerID: ownerID, token: token})
+}
+
+// HasRunSession reports whether ctx acts for a run held to its own session
+// (WithRunSession), whether or not it was given one.
+func HasRunSession(ctx context.Context) bool {
+	_, ok := ctx.Value(runSessionKey{}).(runSession)
+	return ok
+}
+
+// SessionFor is userID's live session token, as far as ctx may use it: on a
+// ctx WithRunSession marked, only the session that run was given; on any other,
+// the latest one this process holds (GetUserJWT). Code that acts as the user
+// reads the session here, never from GetUserJWT, which cannot tell whose work
+// it is asked for (internal/architecture's guard).
+func SessionFor(ctx context.Context, userID string) (string, bool) {
+	own, ok := ctx.Value(runSessionKey{}).(runSession)
+	if !ok {
+		return GetUserJWT(userID)
+	}
+	if own.token == "" || own.ownerID != userID || jwtExpired(own.token, time.Now()) {
+		return "", false
+	}
+	return own.token, true
+}
+
 // jwtExpired reports whether token is a JWT whose exp claim has passed. It
 // reads the claim without verifying the signature: it only decides whether a
 // token already accepted by the interceptor is still worth presenting. A value
@@ -167,7 +208,7 @@ func OwnerSession(ctx context.Context, ownerID string) string {
 	if !ok || caller == "" || caller != ownerID {
 		return ""
 	}
-	jwt, ok := GetUserJWT(caller)
+	jwt, ok := SessionFor(ctx, caller)
 	if !ok {
 		return ""
 	}

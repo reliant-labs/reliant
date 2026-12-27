@@ -518,7 +518,7 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 		Thread:       threadID,
 		ThreadMode:   model.ThreadModeNew,
 	}
-	if jwt, ok := auth.GetUserJWT(chat.UserID); ok {
+	if jwt, ok := auth.SessionFor(ctx, chat.UserID); ok {
 		execContext.UserJWT = jwt
 	}
 	run, err := s.startChatRun(ctx, s.newRunOptions(workflowID), v2.WorkflowInput{

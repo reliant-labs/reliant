@@ -114,6 +114,11 @@ func TestMachineControllerActsOnlyOnTheUsersMachinesAsTheUser(t *testing.T) {
 	require.Equal(t, []string{"resize cicd 2xl as owner-session", "suspend cicd as owner-session"}, actions.calls)
 	require.NoError(t, m.StartMachine(ctx, "machine-owner", "cicd", true))
 	require.Equal(t, []string{"cicd"}, waker.woke)
+
+	// A run held to its own session never acts with the owner's.
+	own := auth.WithRunSession(ctx, "machine-owner", "")
+	require.ErrorContains(t, m.StopMachine(own, "machine-owner", "cicd"), "no live sign-in")
+	require.Len(t, actions.calls, 2)
 }
 
 func TestMachineControllerActivationMachineIsTheUnattendedTriggersMachine(t *testing.T) {

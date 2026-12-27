@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"log/slog"
 	"strings"
 	"time"
@@ -38,7 +39,7 @@ func (f secretExecCatalogFactory) ForBearer(bearer string) tools.SecretUseCatalo
 	return tools.ListerCatalog{Lister: secretlisting.New(secretlisting.Deps{
 		ControlPlane: f.cp,
 		Client:       f.client,
-		Session:      func(string) (string, bool) { return bearer, bearer != "" },
+		Session:      func(context.Context, string) (string, bool) { return bearer, bearer != "" },
 	})}
 }
 

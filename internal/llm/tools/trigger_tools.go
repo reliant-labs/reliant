@@ -123,6 +123,8 @@ type TriggerSummary struct {
 	Schedule         *TriggerSchedule
 	HasOwnSchedule   bool
 	DeclaredSchedule *TriggerSchedule
+	// Notice is what a change leaves for the owner to do; "" for nothing.
+	Notice string `json:",omitempty"`
 	// Params are the activation's workflow inputs, for TriggerNodeOutput;
 	// not part of the agent-facing metadata.
 	Params map[string]any `json:"-"`

@@ -22,9 +22,9 @@ func KeyName(daemonID string) string { return keyNamePrefix + ":" + daemonID }
 type allowedKey struct{}
 
 // Allow marks ctx as belonging to an unattended run, one whose launch event
-// kind reports core.TriggerEventKind.Unattended. Only such a context may fall
-// back to the stored token: a run an agent started with start_run is attended
-// and must keep acting as the signed-in user.
+// kind reports core.TriggerEventKind.Unattended. Only such a context may use
+// the stored token: a run an agent started with start_run must keep acting as
+// the signed-in user.
 func Allow(ctx context.Context) context.Context { return context.WithValue(ctx, allowedKey{}, true) }
 
 func allowed(ctx context.Context) bool { v, _ := ctx.Value(allowedKey{}).(bool); return v }
@@ -37,9 +37,21 @@ func New(deps Deps) Service { return &resolver{keys: deps.Keys} }
 
 // BearerFor implements Service.
 func (r *resolver) BearerFor(ctx context.Context, userID, daemonID string) (string, error) {
-	if jwt, ok := auth.GetUserJWT(userID); ok && strings.TrimSpace(jwt) != "" {
+	jwt, _ := auth.SessionFor(ctx, userID)
+	jwt = strings.TrimSpace(jwt)
+	if jwt != "" && !auth.HasRunSession(ctx) {
 		return jwt, nil
 	}
+	stored, err := r.stored(ctx, userID, daemonID)
+	if err != nil || stored != "" {
+		return stored, err
+	}
+	return jwt, nil
+}
+
+// stored is the automation token held for exactly daemonID, "" when ctx may
+// not use one or there is none.
+func (r *resolver) stored(ctx context.Context, userID, daemonID string) (string, error) {
 	if !allowed(ctx) || r.keys == nil || daemonID == "" || userID == "" {
 		return "", nil
 	}

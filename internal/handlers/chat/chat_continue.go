@@ -316,7 +316,7 @@ func (s *Service) startAfterClosedRun(ctx context.Context, chat *db.Chat, root *
 		execContext.ThreadMode = model.ThreadModeInherit
 		resume = v2.ResumeInputFromDurableState(ctx, s.durable(), chat.ID, workflowID)
 	}
-	if jwt, ok := auth.GetUserJWT(chat.UserID); ok {
+	if jwt, ok := auth.SessionFor(ctx, chat.UserID); ok {
 		execContext.UserJWT = jwt
 	}
 	run, err := s.startChatRun(ctx, s.newRunOptions(workflowID), v2.WorkflowInput{

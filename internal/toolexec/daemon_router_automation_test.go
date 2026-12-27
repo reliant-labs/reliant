@@ -3,6 +3,7 @@ package toolexec
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -47,6 +48,22 @@ func TestRouterUsesAutomationTokenForThePinnedDaemonOnResume(t *testing.T) {
 	assert.Equal(t, "daemon-a", id)
 	assert.Equal(t, []resumeCall{{token: "rlat_daemon-a", daemonID: "daemon-a"}}, resumer.calls,
 		"exactly one resume, for the pinned daemon, with its bound token")
+}
+
+// A dead wake token says what it is and what replaces it, to an automation
+// only: a person's own expired sign-in is another matter.
+func TestRouterNamesADeadAutomationToken(t *testing.T) {
+	resumer := &fakeResumer{err: connect.NewError(connect.CodeUnauthenticated, errors.New("revoked"))}
+	router := newBindingRouter(resumer, boundTo("daemon-a"), "daemon-a")
+	sel := &DaemonSelector{ID: "daemon-a"}
+
+	_, err := router.EnsureAwake(auth.WithRunSession(context.Background(), "user-x", ""), "user-x", sel)
+	require.ErrorContains(t, err, "the token this automation wakes machine daemon-a with no longer works")
+	require.ErrorContains(t, err, "saving or enabling a trigger")
+
+	_, err = router.EnsureAwake(context.Background(), "user-x", sel)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "no longer works")
 }
 
 func TestRouterRefusesDaemonTheTokenIsNotBoundTo(t *testing.T) {

@@ -48,6 +48,30 @@ func (f *fakeLauncher) Launch(_ context.Context, ev launch.Event, spec launch.Sp
 	return f.res, f.err
 }
 
+// A run started by an unattended run gets that run's own session, never one
+// another run of the owner left in this process.
+func TestStartRun_CarriesOnlyTheCallersOwnSession(t *testing.T) {
+	owner := uuid.NewString()
+	auth.SetUserJWT(owner, "left-by-another-run")
+	t.Cleanup(func() { auth.SetUserJWT(owner, "") })
+	for name, tc := range map[string]struct {
+		ctx  context.Context
+		want string
+	}{
+		"unattended, none": {auth.WithRunSession(context.Background(), owner, ""), ""},
+		"unattended, own":  {auth.WithRunSession(context.Background(), owner, "its-own"), "its-own"},
+		"attended":         {context.Background(), "left-by-another-run"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			launcher := &fakeLauncher{res: &launch.Result{Chat: &db.Chat{ID: "new-chat"}, RunID: "run-1"}}
+			_, err := New(launcher, nil).StartRun(tc.ctx, tools.StartRunRequest{
+				OwnerUserID: owner, ProjectID: "proj", Workflow: "builtin://agent", Message: "do it", DedupeKey: "parent:toolu_s"})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, launcher.spec.UserJWT)
+		})
+	}
+}
+
 func TestStartRun_CarriesNoMachineIntoTheLaunch(t *testing.T) {
 	launcher := &fakeLauncher{res: &launch.Result{Chat: &db.Chat{ID: "new-chat"}, RunID: "run-1"}}
 	_, err := New(launcher, nil).StartRun(context.Background(), tools.StartRunRequest{

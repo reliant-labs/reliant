@@ -339,6 +339,9 @@ func (t *activationTypedTool) Execute(ctx *rctx.ToolContext, p ActivationParams)
 	if when := summary.ScheduleLine(); when != "" {
 		text += ", " + when
 	}
+	if summary.Notice != "" {
+		text += ". " + summary.Notice
+	}
 	response := NewTextResponse(text)
 	if isNodeCall(ctx.Context) {
 		return WithResponseMetadata(response, triggerNodeOutput(summary)), nil

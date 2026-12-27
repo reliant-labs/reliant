@@ -277,7 +277,7 @@ func (s *Service) startRunResumingStoppedAgent(ctx context.Context, userID strin
 		Thread:       workflowID,
 		ThreadMode:   model.ThreadModeInherit,
 	}
-	if jwt, ok := auth.GetUserJWT(userID); ok {
+	if jwt, ok := auth.SessionFor(ctx, userID); ok {
 		execContext.UserJWT = jwt
 	}
 	run, err := s.startChatRun(ctx, s.newRunOptions(workflowID), v2.WorkflowInput{

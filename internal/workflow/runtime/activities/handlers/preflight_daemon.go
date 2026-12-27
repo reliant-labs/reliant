@@ -13,7 +13,6 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"go.temporal.io/sdk/temporal"
 
-	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/errclass"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -169,17 +168,9 @@ func (a *PreflightDaemonCheckActivity) Execute(ctx context.Context, input Prefli
 		return PreflightDaemonCheckOutput{}, preflightVerdict(errors.New("daemon router not configured"))
 	}
 
-	// Only an unattended run — one a stored trigger launched, of any kind — may
-	// wake its daemon with the delegated automation token; an attended run
-	// (chat.start, agent start_run, builder test) acts as the signed-in user or
-	// not at all. The kind is the chat's launch event, the record of what
-	// started it.
-	attended := true
-	if ev, evErr := a.launches.GetTriggerEventByChatID(ctx, input.ChatID); evErr == nil && ev != nil &&
-		ev.Kind.Unattended() {
-		ctx = automationcred.Allow(ctx)
-		attended = false
-	}
+	// What started the chat is its launch event's kind.
+	ctx, triggered := withWakeSession(ctx, a.repo, a.launches, chat)
+	attended := !triggered
 
 	online, err := router.IsDaemonOnline(ctx, project.UserID, selector)
 	if err != nil {

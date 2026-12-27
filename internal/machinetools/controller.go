@@ -387,7 +387,7 @@ func (m *Controller) ownerSession(ctx context.Context, userID, daemonID string) 
 	if err := m.owned(ctx, userID, daemonID); err != nil {
 		return "", err
 	}
-	jwt, ok := auth.GetUserJWT(userID)
+	jwt, ok := auth.SessionFor(ctx, userID)
 	if !ok || strings.TrimSpace(jwt) == "" {
 		return "", svcerr.FailedPrecondition("no live sign-in to act as the user: they can do this in Settings -> Machines, or, signed in to Reliant, send a message in this chat or answer its question, which hands this run their current sign-in")
 	}

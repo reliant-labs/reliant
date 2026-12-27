@@ -8,6 +8,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
@@ -21,9 +22,26 @@ type AutomationApprovalActivity struct {
 	executor *ExecuteToolsActivity
 }
 
-func (a *AutomationApprovalActivity) WithExecutionStore(repo ExecuteToolsStore, rows WorkspaceRows) *AutomationApprovalActivity {
-	a.executor = NewExecuteToolsActivity(ExecuteToolsDeps{Store: repo, Rows: rows})
+// WithExecutionStore gives the preview what the call itself would run with:
+// its chat, its workspace, and who is behind the run (withRunSession).
+func (a *AutomationApprovalActivity) WithExecutionStore(repo ExecuteToolsStore, triggers AttendanceTriggers, rows WorkspaceRows) *AutomationApprovalActivity {
+	a.executor = NewExecuteToolsActivity(ExecuteToolsDeps{Store: repo, Triggers: triggers, Rows: rows})
 	return a
+}
+
+// withSession returns ctx with the session the call itself would act with.
+func (a *AutomationApprovalActivity) withSession(ctx context.Context, in types.AutomationApprovalInput) (context.Context, error) {
+	if a.executor == nil || a.executor.repo == nil {
+		if in.Unattended {
+			return auth.WithRunSession(ctx, "", ""), nil
+		}
+		return ctx, nil
+	}
+	chat, err := a.executor.repo.GetChat(ctx, in.ChatID)
+	if err != nil {
+		return nil, fmt.Errorf("read the chat for an approval preview: %w", err)
+	}
+	return withRunSession(ctx, a.executor.repo, a.executor.triggers, chat, in.UserJWT), nil
 }
 
 func NewAutomationApprovalActivity(f *tools.ToolsFactory) *AutomationApprovalActivity {
@@ -87,6 +105,10 @@ func (a *AutomationApprovalActivity) Execute(ctx context.Context, in types.Autom
 	}
 	if a.factory == nil {
 		return refuse(tools.RefuseActivation("activation management is unavailable on this server", fmt.Errorf("no tools factory")))
+	}
+	ctx, err := a.withSession(ctx, in)
+	if err != nil {
+		return types.AutomationApprovalPreview{}, err
 	}
 	caps := tools.CapabilitiesFromProto(in.Capabilities)
 	if caps.Binds(in.ToolName) {

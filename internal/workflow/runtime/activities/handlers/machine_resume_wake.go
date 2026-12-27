@@ -8,7 +8,6 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
 
-	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -143,9 +142,7 @@ func (a *MachineResumeWakeActivity) Execute(ctx context.Context, input MachineRe
 	if waker, ok := router.(toolexec.RunWaker); ok {
 		// Only used if the control plane predates the run-resume door and the
 		// wake falls back to a token: an unattended run's is its trigger's.
-		if ev, evErr := a.launches.GetTriggerEventByChatID(ctx, input.ChatID); evErr == nil && ev != nil && ev.Kind.Unattended() {
-			ctx = automationcred.Allow(ctx)
-		}
+		ctx, _ = withWakeSession(ctx, a.repo, a.launches, chat)
 		res, wakeErr := waker.WakeForRun(ctx, userID, selector)
 		switch {
 		case wakeErr == nil:

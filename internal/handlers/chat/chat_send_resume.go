@@ -252,7 +252,7 @@ func (s *Service) resurrectGhostWorkflow(
 		Thread:       targetThread,
 		ThreadMode:   model.ThreadModeInherit, // Inherit existing thread context
 	}
-	if jwt, ok := auth.GetUserJWT(userID); ok {
+	if jwt, ok := auth.SessionFor(ctx, userID); ok {
 		execContext.UserJWT = jwt
 	}
 

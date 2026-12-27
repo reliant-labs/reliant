@@ -9943,7 +9943,7 @@ func (m *MockProjectWorktreeReader) GetWorktreeCalls() []MockProjectWorktreeRead
 var _ ProjectWorktreeReader = (*MockProjectWorktreeReader)(nil)
 
 // forge:section MockMachineResumeWakeStore
-// forge:hash=017327bd8c46b74335ba3e834d7aa89435b61ff2df9804f15ce51ebedd1e1a2e
+// forge:hash=798701cf9783872aba89934e54a12499b70843a65a2990e3c70eaae0a9ea97fb
 
 // MockMachineResumeWakeStore is a test mock for the MachineResumeWakeStore interface.
 //
@@ -9954,7 +9954,10 @@ var _ ProjectWorktreeReader = (*MockProjectWorktreeReader)(nil)
 // canonical "MockMachineResumeWakeStore.<Method>Func not set" error.
 type MockMachineResumeWakeStore struct {
 	contractkit.Recorder
-	SetChatDaemonBlockedFunc func(context.Context, string, bool) error
+	SetChatDaemonBlockedFunc  func(context.Context, string, bool) error
+	GetChatFunc               func(context.Context, string) (*db.Chat, error)
+	ChatPersonTurnAtFunc      func(context.Context, string) (*time.Time, error)
+	LatestHumanTurnAuthorFunc func(context.Context, string) (string, bool, error)
 }
 
 // SetChatDaemonBlocked records the call and delegates to SetChatDaemonBlockedFunc when set.
@@ -9964,6 +9967,33 @@ func (m *MockMachineResumeWakeStore) SetChatDaemonBlocked(ctx context.Context, c
 		return m.SetChatDaemonBlockedFunc(ctx, chatID, blocked)
 	}
 	return contractkit.MockNotSet("MockMachineResumeWakeStore", "SetChatDaemonBlocked")
+}
+
+// GetChat records the call and delegates to GetChatFunc when set.
+func (m *MockMachineResumeWakeStore) GetChat(ctx context.Context, id string) (*db.Chat, error) {
+	m.Recorder.Record("GetChat", ctx, id)
+	if m.GetChatFunc != nil {
+		return m.GetChatFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockMachineResumeWakeStore", "GetChat")
+}
+
+// ChatPersonTurnAt records the call and delegates to ChatPersonTurnAtFunc when set.
+func (m *MockMachineResumeWakeStore) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
+	m.Recorder.Record("ChatPersonTurnAt", ctx, chatID)
+	if m.ChatPersonTurnAtFunc != nil {
+		return m.ChatPersonTurnAtFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockMachineResumeWakeStore", "ChatPersonTurnAt")
+}
+
+// LatestHumanTurnAuthor records the call and delegates to LatestHumanTurnAuthorFunc when set.
+func (m *MockMachineResumeWakeStore) LatestHumanTurnAuthor(ctx context.Context, chatID string) (string, bool, error) {
+	m.Recorder.Record("LatestHumanTurnAuthor", ctx, chatID)
+	if m.LatestHumanTurnAuthorFunc != nil {
+		return m.LatestHumanTurnAuthorFunc(ctx, chatID)
+	}
+	return "", false, contractkit.MockNotSet("MockMachineResumeWakeStore", "LatestHumanTurnAuthor")
 }
 
 // MockMachineResumeWakeStoreSetChatDaemonBlockedCall is one recorded call of MockMachineResumeWakeStore.SetChatDaemonBlocked, one
@@ -9988,11 +10018,71 @@ func (m *MockMachineResumeWakeStore) SetChatDaemonBlockedCalls() []MockMachineRe
 	return out
 }
 
+// MockMachineResumeWakeStoreGetChatCall is one recorded call of MockMachineResumeWakeStore.GetChat, one
+// field per parameter.
+type MockMachineResumeWakeStoreGetChatCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetChatCalls returns every recorded GetChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetChat").
+func (m *MockMachineResumeWakeStore) GetChatCalls() []MockMachineResumeWakeStoreGetChatCall {
+	var out []MockMachineResumeWakeStoreGetChatCall
+	for _, c := range m.Recorder.Calls("GetChat") {
+		var r MockMachineResumeWakeStoreGetChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMachineResumeWakeStoreChatPersonTurnAtCall is one recorded call of MockMachineResumeWakeStore.ChatPersonTurnAt, one
+// field per parameter.
+type MockMachineResumeWakeStoreChatPersonTurnAtCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ChatPersonTurnAtCalls returns every recorded ChatPersonTurnAt call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ChatPersonTurnAt").
+func (m *MockMachineResumeWakeStore) ChatPersonTurnAtCalls() []MockMachineResumeWakeStoreChatPersonTurnAtCall {
+	var out []MockMachineResumeWakeStoreChatPersonTurnAtCall
+	for _, c := range m.Recorder.Calls("ChatPersonTurnAt") {
+		var r MockMachineResumeWakeStoreChatPersonTurnAtCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMachineResumeWakeStoreLatestHumanTurnAuthorCall is one recorded call of MockMachineResumeWakeStore.LatestHumanTurnAuthor, one
+// field per parameter.
+type MockMachineResumeWakeStoreLatestHumanTurnAuthorCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// LatestHumanTurnAuthorCalls returns every recorded LatestHumanTurnAuthor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LatestHumanTurnAuthor").
+func (m *MockMachineResumeWakeStore) LatestHumanTurnAuthorCalls() []MockMachineResumeWakeStoreLatestHumanTurnAuthorCall {
+	var out []MockMachineResumeWakeStoreLatestHumanTurnAuthorCall
+	for _, c := range m.Recorder.Calls("LatestHumanTurnAuthor") {
+		var r MockMachineResumeWakeStoreLatestHumanTurnAuthorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // Compile-time check.
 var _ MachineResumeWakeStore = (*MockMachineResumeWakeStore)(nil)
 
 // forge:section MockPreflightDaemonCheckStore
-// forge:hash=755ffb8e7f87fcd27035eb8806a1c93aa24fbc5c7ed515b1e2b78af74daaf16b
+// forge:hash=bb2f69a8f9519f37fb00c34a5ccb20a7d07cd545857a80137f94a600727ecb80
 
 // MockPreflightDaemonCheckStore is a test mock for the PreflightDaemonCheckStore interface.
 //
@@ -10006,6 +10096,9 @@ type MockPreflightDaemonCheckStore struct {
 	QueueChatForMachineFunc     func(context.Context, string, *db.QueuedMachine) (bool, error)
 	SetChatQueuedForMachineFunc func(context.Context, string, bool) (bool, error)
 	SetChatDaemonBlockedFunc    func(context.Context, string, bool) error
+	GetChatFunc                 func(context.Context, string) (*db.Chat, error)
+	ChatPersonTurnAtFunc        func(context.Context, string) (*time.Time, error)
+	LatestHumanTurnAuthorFunc   func(context.Context, string) (string, bool, error)
 }
 
 // QueueChatForMachine records the call and delegates to QueueChatForMachineFunc when set.
@@ -10033,6 +10126,33 @@ func (m *MockPreflightDaemonCheckStore) SetChatDaemonBlocked(ctx context.Context
 		return m.SetChatDaemonBlockedFunc(ctx, chatID, blocked)
 	}
 	return contractkit.MockNotSet("MockPreflightDaemonCheckStore", "SetChatDaemonBlocked")
+}
+
+// GetChat records the call and delegates to GetChatFunc when set.
+func (m *MockPreflightDaemonCheckStore) GetChat(ctx context.Context, id string) (*db.Chat, error) {
+	m.Recorder.Record("GetChat", ctx, id)
+	if m.GetChatFunc != nil {
+		return m.GetChatFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockPreflightDaemonCheckStore", "GetChat")
+}
+
+// ChatPersonTurnAt records the call and delegates to ChatPersonTurnAtFunc when set.
+func (m *MockPreflightDaemonCheckStore) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
+	m.Recorder.Record("ChatPersonTurnAt", ctx, chatID)
+	if m.ChatPersonTurnAtFunc != nil {
+		return m.ChatPersonTurnAtFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockPreflightDaemonCheckStore", "ChatPersonTurnAt")
+}
+
+// LatestHumanTurnAuthor records the call and delegates to LatestHumanTurnAuthorFunc when set.
+func (m *MockPreflightDaemonCheckStore) LatestHumanTurnAuthor(ctx context.Context, chatID string) (string, bool, error) {
+	m.Recorder.Record("LatestHumanTurnAuthor", ctx, chatID)
+	if m.LatestHumanTurnAuthorFunc != nil {
+		return m.LatestHumanTurnAuthorFunc(ctx, chatID)
+	}
+	return "", false, contractkit.MockNotSet("MockPreflightDaemonCheckStore", "LatestHumanTurnAuthor")
 }
 
 // MockPreflightDaemonCheckStoreQueueChatForMachineCall is one recorded call of MockPreflightDaemonCheckStore.QueueChatForMachine, one
@@ -10096,6 +10216,66 @@ func (m *MockPreflightDaemonCheckStore) SetChatDaemonBlockedCalls() []MockPrefli
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		r.Blocked, _ = c.Args[2].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockPreflightDaemonCheckStoreGetChatCall is one recorded call of MockPreflightDaemonCheckStore.GetChat, one
+// field per parameter.
+type MockPreflightDaemonCheckStoreGetChatCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetChatCalls returns every recorded GetChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetChat").
+func (m *MockPreflightDaemonCheckStore) GetChatCalls() []MockPreflightDaemonCheckStoreGetChatCall {
+	var out []MockPreflightDaemonCheckStoreGetChatCall
+	for _, c := range m.Recorder.Calls("GetChat") {
+		var r MockPreflightDaemonCheckStoreGetChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockPreflightDaemonCheckStoreChatPersonTurnAtCall is one recorded call of MockPreflightDaemonCheckStore.ChatPersonTurnAt, one
+// field per parameter.
+type MockPreflightDaemonCheckStoreChatPersonTurnAtCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ChatPersonTurnAtCalls returns every recorded ChatPersonTurnAt call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ChatPersonTurnAt").
+func (m *MockPreflightDaemonCheckStore) ChatPersonTurnAtCalls() []MockPreflightDaemonCheckStoreChatPersonTurnAtCall {
+	var out []MockPreflightDaemonCheckStoreChatPersonTurnAtCall
+	for _, c := range m.Recorder.Calls("ChatPersonTurnAt") {
+		var r MockPreflightDaemonCheckStoreChatPersonTurnAtCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockPreflightDaemonCheckStoreLatestHumanTurnAuthorCall is one recorded call of MockPreflightDaemonCheckStore.LatestHumanTurnAuthor, one
+// field per parameter.
+type MockPreflightDaemonCheckStoreLatestHumanTurnAuthorCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// LatestHumanTurnAuthorCalls returns every recorded LatestHumanTurnAuthor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LatestHumanTurnAuthor").
+func (m *MockPreflightDaemonCheckStore) LatestHumanTurnAuthorCalls() []MockPreflightDaemonCheckStoreLatestHumanTurnAuthorCall {
+	var out []MockPreflightDaemonCheckStoreLatestHumanTurnAuthorCall
+	for _, c := range m.Recorder.Calls("LatestHumanTurnAuthor") {
+		var r MockPreflightDaemonCheckStoreLatestHumanTurnAuthorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -15200,7 +15380,7 @@ func (m *MockAttendanceTriggers) GetTriggerCalls() []MockAttendanceTriggersGetTr
 var _ AttendanceTriggers = (*MockAttendanceTriggers)(nil)
 
 // forge:section MockLaunchEvents
-// forge:hash=d394fa4e89a31d58d5adc6e8ac7765f6f93e2747c706b6c0786b5a9f7a32e6a3
+// forge:hash=485243b6e6df611586b6c6ecc1e54ff1619db11ab64795951447691d3d875112
 
 // MockLaunchEvents is a test mock for the LaunchEvents interface.
 //
@@ -15212,6 +15392,8 @@ var _ AttendanceTriggers = (*MockAttendanceTriggers)(nil)
 type MockLaunchEvents struct {
 	contractkit.Recorder
 	GetTriggerEventByChatIDFunc func(context.Context, string) (*core.TriggerEvent, error)
+	GetTriggerEventByChatFunc   func(context.Context, core.TriggerEventKind, string) (*core.TriggerEvent, error)
+	GetTriggerFunc              func(context.Context, string) (*core.Trigger, error)
 }
 
 // GetTriggerEventByChatID records the call and delegates to GetTriggerEventByChatIDFunc when set.
@@ -15221,6 +15403,24 @@ func (m *MockLaunchEvents) GetTriggerEventByChatID(ctx context.Context, chatID s
 		return m.GetTriggerEventByChatIDFunc(ctx, chatID)
 	}
 	return nil, contractkit.MockNotSet("MockLaunchEvents", "GetTriggerEventByChatID")
+}
+
+// GetTriggerEventByChat records the call and delegates to GetTriggerEventByChatFunc when set.
+func (m *MockLaunchEvents) GetTriggerEventByChat(ctx context.Context, kind core.TriggerEventKind, chatID string) (*core.TriggerEvent, error) {
+	m.Recorder.Record("GetTriggerEventByChat", ctx, kind, chatID)
+	if m.GetTriggerEventByChatFunc != nil {
+		return m.GetTriggerEventByChatFunc(ctx, kind, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockLaunchEvents", "GetTriggerEventByChat")
+}
+
+// GetTrigger records the call and delegates to GetTriggerFunc when set.
+func (m *MockLaunchEvents) GetTrigger(ctx context.Context, id string) (*core.Trigger, error) {
+	m.Recorder.Record("GetTrigger", ctx, id)
+	if m.GetTriggerFunc != nil {
+		return m.GetTriggerFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockLaunchEvents", "GetTrigger")
 }
 
 // MockLaunchEventsGetTriggerEventByChatIDCall is one recorded call of MockLaunchEvents.GetTriggerEventByChatID, one
@@ -15238,6 +15438,48 @@ func (m *MockLaunchEvents) GetTriggerEventByChatIDCalls() []MockLaunchEventsGetT
 		var r MockLaunchEventsGetTriggerEventByChatIDCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockLaunchEventsGetTriggerEventByChatCall is one recorded call of MockLaunchEvents.GetTriggerEventByChat, one
+// field per parameter.
+type MockLaunchEventsGetTriggerEventByChatCall struct {
+	Ctx    context.Context
+	Kind   core.TriggerEventKind
+	ChatID string
+}
+
+// GetTriggerEventByChatCalls returns every recorded GetTriggerEventByChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetTriggerEventByChat").
+func (m *MockLaunchEvents) GetTriggerEventByChatCalls() []MockLaunchEventsGetTriggerEventByChatCall {
+	var out []MockLaunchEventsGetTriggerEventByChatCall
+	for _, c := range m.Recorder.Calls("GetTriggerEventByChat") {
+		var r MockLaunchEventsGetTriggerEventByChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Kind, _ = c.Args[1].(core.TriggerEventKind)
+		r.ChatID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockLaunchEventsGetTriggerCall is one recorded call of MockLaunchEvents.GetTrigger, one
+// field per parameter.
+type MockLaunchEventsGetTriggerCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetTriggerCalls returns every recorded GetTrigger call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetTrigger").
+func (m *MockLaunchEvents) GetTriggerCalls() []MockLaunchEventsGetTriggerCall {
+	var out []MockLaunchEventsGetTriggerCall
+	for _, c := range m.Recorder.Calls("GetTrigger") {
+		var r MockLaunchEventsGetTriggerCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

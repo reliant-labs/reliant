@@ -1329,7 +1329,7 @@ func (s *Service) SendMessage(
 		Thread:       targetThread,
 		ThreadMode:   threadMode,
 	}
-	if jwt, ok := auth.GetUserJWT(runUser); ok {
+	if jwt, ok := auth.SessionFor(ctx, runUser); ok {
 		execContext.UserJWT = jwt
 	}
 	// A fresh run at graph entry, not a resume, is a person replying after

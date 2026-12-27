@@ -267,10 +267,9 @@ type RuntimeContext struct {
 	// Set from workflow-level or node-level daemon field. nil means use default resolution.
 	DaemonSelector *DaemonSelector `json:"daemon_selector,omitempty"`
 
-	// UserJWT carries the user's bearer token into the activity so workers in a
-	// separate process (where the gRPC auth interceptor never ran) can hydrate the
-	// in-memory JWT map and resolve the Reliant LLM driver. Token persists into
-	// workflow history; rely on its natural expiry as the security boundary.
+	// UserJWT carries the user's bearer token into the activity, for the tools
+	// that act as the user: a worker is a separate process, where the gRPC auth
+	// interceptor never ran. Token persists into workflow history; rely on its natural expiry as the security boundary.
 	UserJWT string `json:"user_jwt,omitempty"`
 
 	// Telemetry names the run this activity works for, for AI monitoring: the
