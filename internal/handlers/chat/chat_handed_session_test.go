@@ -132,7 +132,8 @@ func (f waitFixture) stoppedAgent(t *testing.T) string {
 // session in a chat nobody attends only when the owner did it, signed in as a
 // person: their first message there included. The CLI login and another run
 // hand it none, and a run started for them is unattended. A person's chat goes
-// on as before, whoever does it.
+// on as before, whoever does it. A run that has ended refuses another run's
+// message, and is handed nothing.
 func TestHandedSession_EveryWayToReachARun(t *testing.T) {
 	testkit.Slow(t, "every way to reach a run, for every caller, over pgtest's Postgres")
 	holdOwnersSession(t)
@@ -149,10 +150,13 @@ func TestHandedSession_EveryWayToReachARun(t *testing.T) {
 		name     string
 		root     db.WorkflowStatus
 		temporal enums.WorkflowExecutionStatus
+		setup    func(t *testing.T, f waitFixture)
 		do       func(t *testing.T, ctx context.Context, f waitFixture)
 		handed   func(t *testing.T, f waitFixture) handedToRun
+		// refusesRuns: another run's message is not delivered.
+		refusesRuns bool
 	}{
-		{name: "SendMessage to an ended run starts the next", root: db.Completed(), temporal: completed, do: sendsMessage, handed: handedByStart},
+		{name: "SendMessage to an ended run starts the next", root: db.Completed(), temporal: completed, do: sendsMessage, handed: handedByStart, refusesRuns: true},
 		{name: "SendMessage to a run that is working", root: db.Active(), temporal: running, do: sendsMessage, handed: handedByDoorbell},
 		{name: "SendMessage to a paused run", root: db.Paused(), temporal: running, do: sendsMessage, handed: func(t *testing.T, f waitFixture) handedToRun {
 			byResume := handedByResume(t, f)
@@ -162,23 +166,16 @@ func TestHandedSession_EveryWayToReachARun(t *testing.T) {
 			return byResume
 		}},
 		{name: "SendMessage to a failed run that still replays", root: db.Failed(), temporal: failed,
-			do: func(t *testing.T, ctx context.Context, f waitFixture) {
-				f.pause.replays = true
-				sendsMessage(t, ctx, f)
-			}, handed: handedByResume},
+			setup: func(_ *testing.T, f waitFixture) { f.pause.replays = true }, do: sendsMessage, handed: handedByResume, refusesRuns: true},
 		{name: "SendMessage to a run Temporal has lost", root: db.Active(), temporal: running,
-			do: func(t *testing.T, ctx context.Context, f waitFixture) {
-				f.temporal.gone = true
-				sendsMessage(t, ctx, f)
-			}, handed: handedByStart},
+			setup: func(_ *testing.T, f waitFixture) { f.temporal.gone = true }, do: sendsMessage, handed: handedByStart, refusesRuns: true},
 		{name: "SendMessage answers the question a failed run died on", root: db.Failed(), temporal: failed,
-			do: func(t *testing.T, ctx context.Context, f waitFixture) {
+			setup: func(t *testing.T, f waitFixture) {
 				require.NoError(t, questions.NewFromRepo(f.repo).CreateQuestion(f.ctx, &db.Question{
 					ID: uuid.NewString(), ChatID: f.chatID, WorkflowID: f.threadID, TemporalWorkflowID: f.threadID,
 					ThreadID: f.threadID, StepID: "execute_tools", Status: db.QuestionStatusPending, CreatedAt: time.Now().UTC(),
 				}))
-				sendsMessage(t, ctx, f)
-			}, handed: handedByAnswer},
+			}, do: sendsMessage, handed: handedByAnswer, refusesRuns: true},
 		{name: "SendAgentMessage to an ended run starts the next", root: db.Completed(), temporal: completed,
 			do: func(t *testing.T, ctx context.Context, f waitFixture) { queuesTo(t, ctx, f, f.threadID) }, handed: handedByStart},
 		{name: "SendAgentMessage to a run that is working", root: db.Active(), temporal: running,
@@ -216,8 +213,20 @@ func TestHandedSession_EveryWayToReachARun(t *testing.T) {
 				if who.automation {
 					launchByTrigger(t, f.ctx, f.repo, f.chatID)
 				}
+				if way.setup != nil {
+					way.setup(t, f)
+				}
+				ctx := who.as(f.ctx)
+				if way.refusesRuns && sentByRun(ctx) {
+					_, err := f.svc.SendMessage(ctx, sendMessageRequest(t, f.chatID, "one more thing"))
+					require.ErrorIs(t, err, core.ErrRunNotLive)
+					assert.Empty(t, f.temporal.runsStarted())
+					assert.Empty(t, f.pause.resumed)
+					assert.Empty(t, f.pause.answered)
+					return
+				}
 
-				way.do(t, who.as(f.ctx), f)
+				way.do(t, ctx, f)
 
 				got := way.handed(t, f)
 				want := ""

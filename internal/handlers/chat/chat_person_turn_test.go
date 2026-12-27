@@ -102,25 +102,19 @@ func launchByTrigger(t *testing.T, ctx context.Context, repo *db.TestDB, chatID 
 func TestSendMessage_PersonTurn(t *testing.T) {
 	testkit.Slow(t, "a DB-backed chat handler test with many round trips to pgtest's Postgres")
 	for _, tc := range []struct {
-		name    string
-		cred    auth.Credential
-		fromRun bool
-		want    bool
+		name string
+		cred auth.Credential
+		want bool
 	}{
 		{name: "a person", cred: auth.CredentialSession, want: true},
 		{name: "the CLI login", cred: auth.CredentialAccessToken},
-		{name: "another run", fromRun: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, cleanup := db.SetupTestDB(t)
 			t.Cleanup(cleanup)
 			ctx, fx := setupAbsorbFixture(t, repo, "test-user", db.Completed())
 			launchByTrigger(t, ctx, repo, fx.chatID)
-			if tc.fromRun {
-				ctx = db.WithMessageOrigin(ctx, db.MessageOrigin{ThreadID: "sender-run", Kind: core.AgentMessageKindRunMessage})
-			} else {
-				ctx = auth.WithCredential(ctx, tc.cred)
-			}
+			ctx = auth.WithCredential(ctx, tc.cred)
 			temporal := &inputCapturingTemporalClient{
 				absorbTestTemporalClient: absorbTestTemporalClient{exists: true, status: enums.WORKFLOW_EXECUTION_STATUS_COMPLETED},
 			}
@@ -133,4 +127,14 @@ func TestSendMessage_PersonTurn(t *testing.T) {
 			assert.Equal(t, tc.want, turn != nil)
 		})
 	}
+	// Only a run that is going accepts another run's message.
+	t.Run("another run", func(t *testing.T) {
+		sender := newWaitFixture(t, db.Active(), enums.WORKFLOW_EXECUTION_STATUS_RUNNING)
+		f := newWaitFixtureIn(t, sender.repo, db.Active(), enums.WORKFLOW_EXECUTION_STATUS_RUNNING)
+		launchByTrigger(t, f.ctx, f.repo, f.chatID)
+
+		sendsMessage(t, asRunOf(sender)(f.ctx), f)
+
+		assert.False(t, f.ownerTookATurn(t))
+	})
 }
