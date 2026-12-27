@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
 	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/temporal"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalkind"
@@ -172,7 +173,8 @@ func (a *ApprovalCreateActivity) Category() schema.ActivityCategory {
 // already raised it (idempotency), it returns that one. If it is already
 // resolved, AlreadyResolved=true is returned so the workflow can skip signal
 // waiting. An approval is only ever returned to the request it was raised for
-// (approvalMismatch); anything else gets a card of its own.
+// (approvalMismatch); anything else gets a card of its own, the same one on
+// every attempt.
 func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCreateInput) (ApprovalCreateOutput, error) {
 	logger := activity.GetLogger(ctx)
 
@@ -202,11 +204,23 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	}
 	if existingApproval != nil {
 		if field := approvalMismatch(existingApproval, input, runID); field != "" {
-			logger.Warn("[ApprovalCreate] Existing approval is for another request; raising a new one",
+			logger.Warn("[ApprovalCreate] Existing approval is for another request; using this request's own",
 				"approvalID", existingApproval.ID, "entityID", entityID, "mismatch", field)
-			existingApproval = nil
-			// entity_id is unique, so the new card needs a key of its own.
-			entityID += ":" + approvalID
+			// entity_id is unique, so this request's card needs another key:
+			// the same one on every attempt, or a retry would ask again.
+			entityID = replacementEntityID(entityID, input)
+			existingApproval, err = a.approvals.GetApprovalByEntityID(ctx, entityID)
+			if err != nil {
+				return ApprovalCreateOutput{}, fmt.Errorf("failed to look up the approval: %w", err)
+			}
+			if existingApproval != nil {
+				if field := approvalMismatch(existingApproval, input, runID); field != "" {
+					// Another attempt would find the same two rows.
+					return ApprovalCreateOutput{}, temporal.NewNonRetryableApplicationError(
+						fmt.Sprintf("approval %s holds this request's key but is for another request (%s)", existingApproval.ID, field),
+						"ApprovalKeyTaken", nil)
+				}
+			}
 		}
 	} else {
 		// A worker of the previous release keyed the row without the run id.
@@ -564,6 +578,14 @@ func approvalMismatch(existing *db.Approval, input ApprovalCreateInput, runID st
 		return ""
 	}
 	return "step"
+}
+
+// replacementEntityID is the key of input's card when another request's row
+// holds entityID, the key of the activity that asks: entityID and what
+// approvalMismatch tells requests of one run apart by.
+func replacementEntityID(entityID string, input ApprovalCreateInput) string {
+	request := fmt.Sprintf("%q %q %q", input.ChatID, input.ToolCallID, input.StepID)
+	return entityID + ":" + uuid.NewSHA1(uuid.NameSpaceOID, []byte(request)).String()
 }
 
 // The approval metadata keys of an input card, toolinput.ApprovalMetadata's.

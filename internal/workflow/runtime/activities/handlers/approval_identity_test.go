@@ -404,6 +404,46 @@ func TestApprovalCreate_AnExistingRowAnswersOnlyItsOwnRequest(t *testing.T) {
 			assert.Nil(t, seen)
 		}
 	})
+
+	// Another request's row holds the key: every attempt comes to the same
+	// card of its own, before and after it is answered.
+	t.Run("a retry finds the card it raised beside another request's", func(t *testing.T) {
+		_, err := h.DB().ExecContext(ctx, `DELETE FROM approvals`)
+		require.NoError(t, err)
+		other := plantApproval(t, h, key, chatID, chatID, "", map[string]any{"run_id": thisRun, "tool_call_id": "other"}, pending)
+		for i, ask := range []ApprovalCreateInput{call, step, unnamed} {
+			first := createInFreshEnv(t, h, ask)
+			assert.NotEqual(t, other, first.ApprovalID)
+			assert.False(t, first.AlreadyResolved)
+			assert.Equal(t, first, createInFreshEnv(t, h, ask))
+
+			_, err = h.DB().ExecContext(ctx, `UPDATE approvals SET status = $1, resolved_at = now() WHERE id = $2`, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED), first.ApprovalID)
+			require.NoError(t, err)
+			answered := createInFreshEnv(t, h, ask)
+			assert.Equal(t, first.ApprovalID, answered.ApprovalID, "the answer to it is not asked for again")
+			assert.True(t, answered.AlreadyResolved)
+			assert.Equal(t, "approved", answered.Status)
+			assert.Equal(t, i+2, countRows(t, h, chatID), "one card for each request")
+		}
+	})
+
+	t.Run("both keys held by other requests", func(t *testing.T) {
+		for _, ask := range []ApprovalCreateInput{call, step, unnamed} {
+			for status := range statuses {
+				_, err := h.DB().ExecContext(ctx, `DELETE FROM approvals`)
+				require.NoError(t, err)
+				for _, k := range []string{key, replacementEntityID(key, ask)} {
+					plantApproval(t, h, k, chatID, chatID, "", map[string]any{"run_id": thisRun, "tool_call_id": "other"}, status)
+				}
+
+				_, err = attemptCreate(t, h, ask)
+				var refused *temporal.ApplicationError
+				require.ErrorAs(t, err, &refused)
+				assert.True(t, refused.NonRetryable(), "another attempt finds the same rows")
+				assert.Equal(t, 2, countRows(t, h, chatID), "nor is a third card raised")
+			}
+		}
+	})
 }
 
 func always(reliantv1.ApprovalStatus) bool { return true }
@@ -411,15 +451,25 @@ func never(reliantv1.ApprovalStatus) bool  { return false }
 
 // createInFreshEnv raises in as activity "0" of the test environment's run,
 // as every attempt of one activity does.
-func createInFreshEnv(t *testing.T, h *IdempotencyTestHelper, in ApprovalCreateInput) (out ApprovalCreateOutput) {
+func createInFreshEnv(t *testing.T, h *IdempotencyTestHelper, in ApprovalCreateInput) ApprovalCreateOutput {
+	t.Helper()
+	out, err := attemptCreate(t, h, in)
+	require.NoError(t, err)
+	return out
+}
+
+// attemptCreate is createInFreshEnv for an attempt that may fail.
+func attemptCreate(t *testing.T, h *IdempotencyTestHelper, in ApprovalCreateInput) (out ApprovalCreateOutput, err error) {
 	t.Helper()
 	env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
 	act := NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo())))
 	env.RegisterActivity(act.Execute)
 	val, err := env.ExecuteActivity(act.Execute, in)
-	require.NoError(t, err)
+	if err != nil {
+		return out, err
+	}
 	require.NoError(t, val.Get(&out))
-	return out
+	return out, nil
 }
 
 func plantApproval(t *testing.T, h *IdempotencyTestHelper, entityID, chatID, threadID, title string, meta map[string]any, status reliantv1.ApprovalStatus) string {
