@@ -65,7 +65,21 @@ func e2eOptions(opts *DaemonOptions) error {
 		Base:    &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}},
 	})
 	opts.Verifier = unsignedE2ERelease{}
+	if p := opts.Pending; p != nil && p.Swapped {
+		go revertWhenAsked(p, env("REVERT_FILE"))
+	}
 	return nil
+}
+
+// revertWhenAsked does what the watchdog does when its time is over, at the
+// moment the test creates file.
+func revertWhenAsked(p *selfupdate.Pending, file string) {
+	for ; ; time.Sleep(50 * time.Millisecond) {
+		if _, err := os.Stat(file); err == nil {
+			_ = p.Revert("the test asked for it") // logged there
+			return
+		}
+	}
 }
 
 // unsignedE2ERelease stands in for the Sigstore verifier: the test's releases

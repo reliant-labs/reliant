@@ -259,6 +259,11 @@ type BackgroundManager struct {
 	// a test's hook between a process's spawn and its registration.
 	starts         startGate
 	beforeRegister func(*BackgroundProcess)
+
+	// killAllMu is held by the KillAllRunning in progress; ending is how many
+	// processes it is still stopping.
+	killAllMu sync.Mutex
+	ending    atomic.Int32
 }
 
 // portScanGate is the state of refreshPortsGated: mu is held while a scan
@@ -1863,7 +1868,12 @@ const shutdownStopNote = "[reliant] Stopped this background process: the daemon 
 // process, so a daemon holding a handful of dev servers stayed alive for tens of
 // seconds after it was told to stop, looking indistinguishable from wedged. The
 // processes are independent, so nothing is ordered here.
+//
+// A second call waits for the first and stops only what still runs: a stop that
+// takes long calls it early, beside the shutdown that ends with it.
 func (m *BackgroundManager) KillAllRunning() {
+	m.killAllMu.Lock()
+	defer m.killAllMu.Unlock()
 	m.mu.RLock()
 	candidates := make(map[string]*BackgroundProcess, len(m.processes))
 	for id, process := range m.processes {
@@ -1887,10 +1897,12 @@ func (m *BackgroundManager) KillAllRunning() {
 	logging.Info("Killing all running background processes during shutdown", "count", len(runningIDs))
 
 	var wg sync.WaitGroup
+	m.ending.Store(int32(len(runningIDs)))
 	for _, id := range runningIDs {
 		wg.Add(1)
 		go func(id string) {
 			defer wg.Done()
+			defer m.ending.Add(-1)
 			if err := m.StopProcess(id, shutdownStopNote); err != nil {
 				logging.Warn("Failed to kill background process during shutdown",
 					"id", id,
@@ -1899,6 +1911,23 @@ func (m *BackgroundManager) KillAllRunning() {
 		}(id)
 	}
 	wg.Wait()
+}
+
+// NotEnded is how many background processes a daemon that exits now leaves
+// behind: those KillAllRunning is still stopping, else those that run.
+func (m *BackgroundManager) NotEnded() int {
+	if n := int(m.ending.Load()); n > 0 {
+		return n
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	n := 0
+	for _, process := range m.processes {
+		if process.StatusSafe() == "running" {
+			n++
+		}
+	}
+	return n
 }
 
 // processTreeFromSnapshot walks a parent->children map to collect root and all

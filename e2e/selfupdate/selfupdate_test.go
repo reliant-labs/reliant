@@ -733,9 +733,9 @@ func TestABusyDaemonUpdatesWithoutWaiting(t *testing.T) {
 // has begun to listen for the signal, a tenth of a second after the exec, the
 // signal kills it, and what a crash leaves is left; at any other moment the
 // stop is a clean one. Unless the disk is slow: nothing interrupts the copying,
-// and a daemon that has not stopped after ten seconds ends itself with code 1.
-// It is still a stop, but the new build may not be in place yet; the next start
-// then installs it again.
+// and a daemon that has not stopped after ten seconds ends itself, its commands
+// ended and with code 0 as well. The new build may not be in place yet; the next
+// start then installs it again.
 func TestAStopDuringAnInstallIsKept(t *testing.T) {
 	const copying = "while the binary is copied"
 	for name, at := range map[string]func(*daemon) bool{
@@ -755,9 +755,9 @@ func TestAStopDuringAnInstallIsKept(t *testing.T) {
 			}
 			code := d.waitExit()
 			replaced := strings.Contains(d.logs(), "Replacing the daemon's image")
-			forced := name == copying && code == 1 && strings.Contains(d.logs(), "Graceful shutdown did not finish within 10s")
+			forced := name == copying && strings.Contains(d.logs(), "Graceful shutdown did not finish within 10s")
 			t.Logf("exit code %d, image replaced: %t, out of time: %t", code, replaced, forced)
-			if clean, killed := code == 0, code == -1 && replaced; !clean && !killed && !forced {
+			if clean, killed := code == 0, code == -1 && replaced; !clean && !killed {
 				t.Fatalf("the daemon exited %d", code)
 			}
 			if code == 0 {
@@ -767,9 +767,6 @@ func TestAStopDuringAnInstallIsKept(t *testing.T) {
 				if _, err := daemonstate.Read(d.dataDir); !errors.Is(err, fs.ErrNotExist) {
 					t.Fatalf("a stopped daemon left its runtime record (%v)", err)
 				}
-			}
-			if forced {
-				t.Logf("the background process runs on: %t", child.running())
 			}
 			d.requireStopped()
 			d.start()
