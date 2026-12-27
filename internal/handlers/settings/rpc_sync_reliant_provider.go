@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -18,6 +19,10 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/logging"
 )
+
+// errSignInNotTheirs is the logged cause when control-plane's account for the
+// sign-in held for a person is somebody else's, or nobody's.
+var errSignInNotTheirs = errors.New("the control-plane account of the sign-in is not the caller's")
 
 // SyncReliantProvider mints the user's LLM gateway key via control-plane and
 // persists it locally as the "reliant" provider credential.
@@ -90,8 +95,14 @@ func (s *Service) syncManagedKey(ctx context.Context, userID, jwt string) (rotat
 		// Control-plane makes an account on its first call with a person's
 		// sign-in, and mints for nobody it does not know. This is also where
 		// it refuses a sign-in that is no longer good.
-		if _, err := s.deps.ControlPlane.GetCurrentAccount(ctx, jwt); err != nil {
+		account, err := s.deps.ControlPlane.GetCurrentAccount(ctx, jwt)
+		if err != nil {
 			return false, mintFailed(err)
+		}
+		// The sign-in held for userID can be another person's
+		// (auth.OfferUserJWT), which proves nothing about userID.
+		if account == nil || account.ExternalID != userID {
+			return false, mintFailed(errSignInNotTheirs)
 		}
 		rotated, configured, err := drivers.SyncReliantKey(ctx, userID)
 		if err != nil {

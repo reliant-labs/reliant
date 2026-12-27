@@ -34,6 +34,7 @@ type fakeControlPlaneClient struct {
 	lastIssueJWT   string
 	lastDevice     string
 
+	account      *controlplane.Account
 	accountErr   error
 	accountCalls int
 	onAccount    func()
@@ -45,7 +46,7 @@ func (f *fakeControlPlaneClient) GetCurrentAccount(_ context.Context, jwt string
 	if f.onAccount != nil {
 		f.onAccount()
 	}
-	return &controlplane.Account{}, f.accountErr
+	return f.account, f.accountErr
 }
 
 func (f *fakeControlPlaneClient) MintLLMKey(_ context.Context, jwt, deviceName string) (controlplane.LLMKey, error) {
@@ -169,7 +170,10 @@ func TestSettingsService_SyncReliantProvider_TheServerMintsTheKey(t *testing.T) 
 	defer cleanup()
 	const userID = "test-user"
 	auth.SetUserJWT(userID, "test-jwt")
-	fake := &fakeControlPlaneClient{issueErr: errors.New("an account without an email gets no token of its own")}
+	fake := &fakeControlPlaneClient{
+		account:  &controlplane.Account{ID: "cp-1", ExternalID: userID},
+		issueErr: errors.New("an account without an email gets no token of its own"),
+	}
 	key := fat.Prefix + strings.Repeat("k", fat.TokenLen-len(fat.Prefix))
 	minter := &keyMinter{key: key}
 	drivers.SetReliantKeyHealer(drivers.NewReliantKeyHealer(db.TestAccounts(t, repo), locks.NewFromORM(repo.ORM()), minter))
@@ -218,6 +222,45 @@ func TestSettingsService_SyncReliantProvider_TheServerMintsTheKey(t *testing.T) 
 	assert.NotContains(t, logs.String(), key)
 }
 
+// The sign-in held for a person can be another's (auth.OfferUserJWT). Whoever
+// control-plane says it belongs to, no key is made on it, by neither way.
+func TestSettingsService_SyncReliantProvider_NoKeyOnSomebodyElsesSignIn(t *testing.T) {
+	const userID, stored = "test-user", "rlat_stored"
+	for name, account := range map[string]*controlplane.Account{
+		"somebody else's":                 {ID: "cp-2", ExternalID: "other-user"},
+		"control-plane's own id is no id": {ID: userID, ExternalID: "other-user"},
+		"no external id":                  {ID: "cp-1"},
+		"no account":                      nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, cleanup := db.SetupTestDB(t)
+			defer cleanup()
+			auth.SetUserJWT(userID, "test-jwt")
+			_, _, err := db.TestAccounts(t, repo).UpsertProviderAccount(context.Background(), core.AccountUpsert{
+				UserID: userID, Provider: "reliant", AuthKind: core.AuthKindManaged, IdentityKey: core.ManagedIdentityKey,
+				Secrets: core.AccountSecrets{Secret: stored},
+			})
+			require.NoError(t, err)
+			minter := &keyMinter{key: fat.Prefix + strings.Repeat("k", fat.TokenLen-len(fat.Prefix))}
+			drivers.SetReliantKeyHealer(drivers.NewReliantKeyHealer(db.TestAccounts(t, repo), locks.NewFromORM(repo.ORM()), minter))
+			t.Cleanup(func() { drivers.SetReliantKeyHealer(nil) })
+			fake := &fakeControlPlaneClient{account: account, issueKey: "rlat_somebody_elses"}
+			svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake})
+
+			_, err = svc.SyncReliantProvider(newSettingsServiceTestContext(), connect.NewRequest(&reliantv1.SyncReliantProviderRequest{}))
+			assert.Equal(t, connect.CodeInternal, svcerr.Code(err))
+			assert.ErrorIs(t, svcerr.Cause(err), errSignInNotTheirs)
+			for _, id := range []string{userID, "other-user", "cp-1", "cp-2"} {
+				assert.NotContains(t, err.Error(), id)
+			}
+			assert.Equal(t, 1, fake.accountCalls)
+			assert.Zero(t, minter.calls, "the server's way")
+			assert.Zero(t, fake.issueCallCount, "their sign-in's way")
+			assert.Equal(t, stored, managedKey(t, context.Background(), repo, userID))
+		})
+	}
+}
+
 // "Synced" is only said of a key that is stored: with the server's mint gone
 // after it was chosen, the key is minted with their sign-in.
 func TestSettingsService_SyncReliantProvider_NoServerMintIsNotASync(t *testing.T) {
@@ -229,6 +272,7 @@ func TestSettingsService_SyncReliantProvider_NoServerMintIsNotASync(t *testing.T
 	drivers.SetReliantKeyHealer(drivers.NewReliantKeyHealer(db.TestAccounts(t, repo), locks.NewFromORM(repo.ORM()), minter))
 	t.Cleanup(func() { drivers.SetReliantKeyHealer(nil) })
 	fake := &fakeControlPlaneClient{
+		account:   &controlplane.Account{ID: "cp-1", ExternalID: userID},
 		issueKey:  "rlat_theirs",
 		onAccount: func() { drivers.SetReliantKeyHealer(nil) },
 	}
