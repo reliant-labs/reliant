@@ -1542,7 +1542,15 @@ func (d *daemonClient) runSession(ctx context.Context) error {
 	// Scoped to this session: the goroutine exits when the session ends, so
 	// a reconnecting daemon does not accumulate one per session.
 	sessionOver := make(chan struct{})
+	closerDone := make(chan struct{})
+	// Waited for, so that the StopInput below never comes after the Resume of
+	// this process's next runtime (installTerminals).
+	stopCloser := func() {
+		close(sessionOver)
+		<-closerDone
+	}
 	go func() {
+		defer close(closerDone)
 		select {
 		case <-ctx.Done():
 			// The loop below may be typing into a program that does not
@@ -1596,7 +1604,7 @@ func (d *daemonClient) runSession(ctx context.Context) error {
 	}
 	stampBuildIdentity(register.GetRegister())
 	if err := sendRegistration(stream, register); err != nil {
-		close(sessionOver)
+		stopCloser()
 		return fmt.Errorf("sending daemon registration to %s: %w", baseURL, err)
 	}
 
@@ -1608,6 +1616,7 @@ func (d *daemonClient) runSession(ctx context.Context) error {
 	// Retiring a drained session is the same close the cancellation path
 	// uses: it unparks Receive without touching the send half.
 	s.retire = func() { _ = stream.CloseResponse() }
+	s.closeSend = stream.CloseRequest
 	go s.runSender(stream)
 
 	if err := d.sendProjectDiscovery(s); err != nil {
@@ -1648,7 +1657,7 @@ func (d *daemonClient) runSession(ctx context.Context) error {
 	end := func() {
 		stopLocalModels()
 		cancelHeartbeat()
-		close(sessionOver)
+		stopCloser()
 		s.drain(senderDrainTimeout)
 		d.sessionEnded(s)
 	}
@@ -1686,6 +1695,10 @@ func (d *daemonClient) receiveSession(
 	for {
 		msg, err := stream.Receive()
 		if err != nil {
+			s.goneOnce.Do(func() { close(s.gone) })
+			if s.finishing.Load() {
+				<-ctx.Done() // the runtime stops next (exitForSwap)
+			}
 			// A cancelled daemon closed its own read side to get here (see the
 			// CloseResponse goroutine above), so Receive reports a closed body
 			// rather than a cancellation. Report what actually happened:

@@ -2,6 +2,7 @@
 package daemonruntime
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -859,6 +860,11 @@ func (d *daemonClient) exitForSwap(ctx context.Context) {
 		case <-ticker.C:
 		}
 	}
+	if ctx.Err() != nil {
+		return
+	}
+	// The terminals go on in the next image from where their output was sent.
+	d.finishSessions(cmp.Or(u.outputWait, lastOutputWait))
 	if ctx.Err() != nil {
 		return
 	}
