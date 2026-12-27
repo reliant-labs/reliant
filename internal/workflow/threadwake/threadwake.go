@@ -93,11 +93,13 @@ const (
 // Empty for anyone else's input, an
 // agent's, and every signal from before the field existed. Never log it.
 //
-// KeepsRunIdentity marks the result of a wait (wait_for) the run's automation
-// registered, with no person's turn in the chat since: a run continued for
-// nothing else keeps the acting identity it had, instead of the owner's
-// (runtime late_wake.go). It names no identity, so it cannot give a run one.
-// A signal from before the field existed decodes as false.
+// KeepsRunIdentity marks input that is no person's: another run's message
+// (send_to_run), another agent's of the same chat (spawn_send), and the result
+// of a wait (wait_for) the run's automation registered, with no person's turn
+// in the chat since. A run continued for nothing else keeps the acting identity
+// it had, instead of the owner's (runtime late_wake.go). It names no identity,
+// so it cannot give a run one. A signal from before the field existed decodes
+// as false.
 //
 // ContinuesRun marks input the run itself must act on even when no agent of it
 // reads the thread: the answer to a question a workflow node asked with

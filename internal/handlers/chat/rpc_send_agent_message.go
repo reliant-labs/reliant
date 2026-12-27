@@ -447,8 +447,9 @@ func (s *Service) notifyThreadWake(ctx context.Context, chat *db.Chat, threadID 
 		Thread:   threadID,
 		Reason:   reason,
 		FromUser: threadwake.YieldsQuestions(ctx) && !sentByRun(ctx),
-		// A wait's result only (routeWaitResult).
-		KeepsRunIdentity: threadwake.KeepsRunIdentity(ctx),
+		// A wait's result (routeWaitResult), or another run's message:
+		// neither makes the run a person's.
+		KeepsRunIdentity: threadwake.KeepsRunIdentity(ctx) || sentByRun(ctx),
 		// A node question's answer only (routeRunContinuation).
 		ContinuesRun: threadwake.ContinuesRun(ctx),
 		UserJWT:      auth.OwnerSession(ctx, chat.UserID),

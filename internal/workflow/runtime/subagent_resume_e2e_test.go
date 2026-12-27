@@ -672,6 +672,60 @@ func (s *SubAgentResumeE2ESuite) TestMessageForAStoppedAgentAsTheRunEndsIsLeftTo
 	s.Require().Equal([]string{msg}, queued, "the message is the successor's agent's to read")
 }
 
+// The same successor acts as the run it continues while nobody but another
+// agent asked for it. A person's message at that moment, to the root or to a
+// stopped agent, makes it the owner's.
+func (s *SubAgentResumeE2ESuite) TestSuccessorForAStoppedAgentKeepsTheRunsIdentityUnlessAPersonWrote() {
+	for _, tc := range []struct {
+		name   string
+		person func(e *subAgentResumeEnv, agent string) // rings beside the agent's message
+		keeps  bool
+	}{
+		{name: "another agent's message", keeps: true},
+		{name: "a person writes to the chat too", person: func(e *subAgentResumeEnv, _ string) {
+			e.env.SignalWorkflow(ThreadWakeSignalName, ThreadWakeSignal{Thread: e.parentThread, Reason: threadwake.ReasonMailbox, FromUser: true})
+		}},
+		{name: "a person writes to the agent too", person: func(e *subAgentResumeEnv, agent string) {
+			e.env.SignalWorkflow(ThreadWakeSignalName, ThreadWakeSignal{Thread: agent, Reason: threadwake.ReasonMailbox, FromUser: true})
+		}},
+	} {
+		s.Run(tc.name, func() {
+			var ts temporaltest.WorkflowTestSuite
+			env := ts.NewTestWorkflowEnvironment()
+			e := newSubAgentResumeEnv(s.T(), env, false)
+			e.failingAgentWaitsFor[1] = milestoneParentTurnDelivered(2)
+			e.failTurns[1] = classifyError(stoppingFailureErr())
+			e.onRootFinishing = func(agent string) {
+				e.mailbox.enqueue(agent, "carry on")
+				env.SignalWorkflow(ThreadWakeSignalName, ThreadWakeSignal{Thread: agent, Reason: threadwake.ReasonMailbox, KeepsRunIdentity: true})
+				if tc.person != nil {
+					tc.person(e, agent)
+				}
+			}
+			input := spawnE2EWorkflowInput("chat-stopped-agent-identity")
+			input.Inputs[InputKeyActingIdentity] = "app"
+			input.Inputs[InputKeyAutomation] = "pr-shepherd"
+			input.Inputs[InputKeyUnattended] = true
+			e.parentThread = input.ExecContext.Thread
+			env.ExecuteWorkflow(DynamicWorkflow, input)
+
+			var contErr *workflow.ContinueAsNewError
+			s.Require().True(errors.As(env.GetWorkflowError(), &contErr), "got %v", env.GetWorkflowError())
+			var successor WorkflowInput
+			s.Require().NoError(converter.GetDefaultDataConverter().FromPayloads(contErr.Input, &successor))
+			s.Require().NotNil(successor.Resume)
+			s.Require().Len(successor.Resume.ResumeStopped, 1)
+			if !tc.keeps {
+				s.Require().NotContains(successor.Inputs, InputKeyActingIdentity)
+				s.Require().NotContains(successor.Inputs, InputKeyAutomation)
+				return
+			}
+			s.Require().Equal("app", successor.Inputs[InputKeyActingIdentity])
+			s.Require().Equal("pr-shepherd", successor.Inputs[InputKeyAutomation])
+		})
+	}
+}
+
 // The run a stopped agent's message starts — by SendAgentMessage for a chat
 // whose run had ended, or by the end-of-run check above: it resumes the agent
 // before anything else, and its root waits for the agent's report before its
