@@ -44,7 +44,7 @@ waiting events: each launch passes the policy it resolved now
 (`store.TriggerCapacityLimits`).
 
 The scope admits next the first waiting event in admission order, highest
-priority then oldest `capacity_order`, that its key's cap does not hold, while
+effective priority then oldest `capacity_order`, that its key's cap does not hold, while
 the scope has a free slot (`store.NextAdmissibleTriggerCapacityEvents`); the
 launch guard admits an event only if it is that one, under the scope's lock. An
 event whose key is at its cap is passed over, not blocking the queue behind it.
@@ -53,6 +53,15 @@ Without priority or a per-key cap this is exactly the old FIFO head. The
 redriver's per-scope head follows priority, but it cannot know the per-key cap,
 so a capped fire that declines hands the turn to the event the scope admits
 next (`capacityWake.wakeNext`), as a launch already did.
+
+The effective priority is `capacity_priority` plus one for every 15 minutes the
+event has waited (`core.PriorityAgingInterval`, counted from `created_at`), the
+rule a machine pool's queue uses. A stream of higher-priority firings used to
+starve a lower one for good (reliant#5176). Admission, the hand-off and the
+redriver share one spelling of the order (`store.capacityAdmissionOrderOf`). A
+firing that replaces a waiting one of its key (`waiting: latest`) also takes over
+the time that one had waited, kept in `capacity_checked_at` until it launches
+(`store.capacityWaitingSinceOf`); it still expires by its own age.
 
 Inside a scope there is one admission queue per placement target: the machine
 pool the event's trigger places its run on, read from the trigger as it is now

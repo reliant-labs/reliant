@@ -105,8 +105,8 @@ func (r *Redriver) RedriveOnce(ctx context.Context) error {
 		reconcileCapacityExecutions(ctx, r.repo, r.starter, occupied)
 	}
 	// Expire waiting capacity events before listing the heads. The listing
-	// returns one head per scope in admission order, so a low-priority event
-	// behind a stream of higher ones would never reach the expiry check below.
+	// returns one head per scope in admission order, so an event behind the
+	// head would not reach the expiry check below.
 	expired, err := r.repo.ExpirePendingTriggerCapacityEvents(ctx, capacityExpiredBefore(now), capacityExpiredDetail, redriveBatch)
 	if err != nil {
 		errs = append(errs, err)

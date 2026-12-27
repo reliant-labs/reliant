@@ -6516,9 +6516,11 @@ export type WorkflowConcurrency = Message<"reliant.v1.WorkflowConcurrency"> & {
   /**
    * Priority is a CEL expression over `trigger` (no {{ }}), evaluated once per
    * firing when it starts waiting, that yields an integer. Waiting firings
-   * are admitted highest priority first, then in arrival order. Unset, or a
-   * firing whose expression fails to evaluate: priority 0. A low-priority
-   * firing can wait behind higher ones until it expires (a day).
+   * are admitted highest priority first, then in arrival order. A waiting
+   * firing counts one priority higher for every 15 minutes it has waited, as
+   * in a machine pool's queue, so newer, higher ones never starve it. Unset,
+   * or a firing whose expression fails to evaluate: priority 0. A firing that
+   * is not admitted within a day expires.
    *
    * @generated from field: string priority = 5;
    */

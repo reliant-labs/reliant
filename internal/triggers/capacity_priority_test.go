@@ -79,6 +79,38 @@ func TestCapacityPriorityAdmitsHighestWaitingFiringFirst(t *testing.T) {
 	require.Equal(t, core.TriggerEventPending, f.eventOf(t, 3).Outcome)
 }
 
+// A low-priority firing that has waited long enough is ahead of a newer,
+// higher-priority one: the newer one's fire declines and hands it the turn.
+func TestCapacityWaitingRaisesALowPriorityFiring(t *testing.T) {
+	f, starter, wake := policyCapacityFixture(t, &reliantv1.WorkflowConcurrency{
+		MaxRunning: 1, Priority: "trigger.payload.scheduled_for.contains('-04T') ? 10 : 0",
+	})
+	ctx := context.Background()
+	first, err := f.firer.Fire(ctx, f.fireAt(2))
+	require.NoError(t, err)
+	for _, day := range []int{3, 4} {
+		out, err := f.firer.Fire(ctx, f.fireAt(day))
+		require.NoError(t, err)
+		require.Equal(t, string(core.TriggerEventPending), out.Outcome)
+	}
+	low := f.eventOf(t, 3)
+	_, err = f.repo.ORM().Bun().NewRaw(`UPDATE trigger_events SET created_at = created_at - make_interval(secs => ?) WHERE id = ?`,
+		(10 * core.PriorityAgingInterval).Seconds(), low.ID).Exec(ctx)
+	require.NoError(t, err)
+
+	starter.complete(first.ChatID)
+	before := len(wake.snapshot())
+	high, err := f.firer.Fire(ctx, f.fireAt(4))
+	require.NoError(t, err)
+	require.Equal(t, string(core.TriggerEventPending), high.Outcome, "ten intervals of waiting make up ten priorities")
+	starts := wake.snapshot()[before:]
+	require.Len(t, starts, 1)
+	require.True(t, strings.HasPrefix(starts[0].ID, "capacity-redrive:"+low.ID+":"), "woke %q", starts[0].ID)
+	out, err := f.firer.Fire(ctx, f.fireAt(3))
+	require.NoError(t, err)
+	require.Equal(t, string(core.TriggerEventLaunched), out.Outcome)
+}
+
 // max_running_per_key caps the running runs of one key, and a firing whose
 // key is at its cap does not hold back a firing of another key behind it.
 // Under FIFO the key supersedes nothing.

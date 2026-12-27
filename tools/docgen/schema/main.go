@@ -87,8 +87,10 @@ var toolHints = map[string]string{
 		"waiting on a provider gives back its max_running slot but keeps its key's.",
 	"priority": "A CEL expression over `trigger` (no `{{ }}`) yielding an integer, evaluated once when a firing " +
 		"starts waiting, e.g. `\"'main-red' in trigger.payload.labels ? 10 : 0\"`. Waiting firings are admitted highest " +
-		"priority first, then in arrival order; running runs are never preempted. Unset, or a firing whose expression " +
-		"fails: 0. A low-priority firing can wait behind higher ones until it expires, a day after it arrived.",
+		"priority first, then in arrival order; running runs are never preempted. A waiting firing counts one priority " +
+		"higher for every 15 minutes it has waited, so newer, higher-priority firings never starve it; one that replaces " +
+		"an older firing of its key (`waiting: latest`) takes over its waiting time. Unset, or a " +
+		"firing whose expression fails: 0. A firing that is not admitted expires a day after it arrived.",
 	"cancel_running": "Lets a newer firing of a key stop the run holding the key's slot instead of waiting behind it " +
 		"(requires `key` and `max_running_per_key: 1`). `never` (the default) leaves running runs alone; " +
 		"`on_new_key_event` cancels on every newer firing of the key; `on_new_head` cancels only when the firing carries " +
