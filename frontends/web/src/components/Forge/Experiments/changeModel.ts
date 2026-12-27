@@ -1,7 +1,8 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * The Experiments page's words and arithmetic, pure: what a change's mode is
+ * The Feature flags & experiments page's words and arithmetic, pure. A flag is
+ * a Forge Change (ChangesService); the reader sees "flag". What a change's mode is
  * called, who gets it in a phrase, percentages in basis points, what
  * moved between two revisions (the conflict notice), and whether a saved
  * revision reached the environment's apps (deliveryStateOf).
@@ -9,35 +10,67 @@
 
 import type { Change, ChangeDeclaration, ChangeDeliveryTarget, ChangeReadoutArm, ChangeMode, ChangeSplitArm, ChangesDeliveryStatus, ChangeUnit } from "@/services/controlPlane/changes/changesTypes";
 
-/** The three answers to "Who gets it?", in the page's words. */
-export type WhoGetsIt = "everyone" | "some" | "compare";
+/** The four answers to "Who gets it?", in the page's words. */
+export type WhoGetsIt = "off" | "everyone" | "some" | "compare";
 
 export const WHO_GETS_IT: { value: WhoGetsIt; label: string; hint: string }[] = [
-  { value: "everyone", label: "Everyone", hint: "One version for everybody: remote config you can change without a deploy." },
-  { value: "some", label: "Some people", hint: "A stable share of your users gets the new version, and you raise it as you gain confidence." },
+  { value: "off", label: "Off", hint: "Everyone gets the default." },
+  { value: "everyone", label: "On", hint: "Everyone gets the version you pick, without a deploy." },
+  { value: "some", label: "Percentage", hint: "A stable share of your users gets it. Raising the share only adds people." },
   { value: "compare", label: "Compare versions", hint: "A random split, measured against one success metric, so you can tell which version works better." },
 ];
 
 export const UNIT_LABELS: Record<ChangeUnit, { label: string; hint: string }> = {
-  user: { label: "User", hint: "Each signed-in user keeps the same version on every device." },
-  account: { label: "Account", hint: "Everyone in one account (organization) gets the same version." },
-  visitor: { label: "Visitor", hint: "An anonymous visitor keeps the same version in their browser." },
+  user: { label: "Users", hint: "Each signed-in user keeps the same answer on every device." },
+  account: { label: "Accounts", hint: "Everyone in one account (organization) gets the same answer." },
+  visitor: { label: "Visitors", hint: "An anonymous visitor keeps the same answer in their browser." },
 };
 
 export const MODE_LABELS: Record<ChangeMode, string> = {
   off: "Off",
-  preview: "Preview",
-  everyone: "Everyone",
-  rollout: "Rolling out",
-  experiment: "Experiment",
+  preview: "Preview only",
+  everyone: "On",
+  rollout: "Percentage",
+  experiment: "Comparing",
 };
 
-/** Which "Who gets it?" answer a change's live mode is. */
-export function whoGetsItOf(change: Pick<Change, "mode" | "currentRun">): WhoGetsIt {
+/**
+ * Nobody gets anything but the default and no run is open. A preview list with
+ * no one on it (what ending a run leaves behind) is off to the reader.
+ */
+export function isOff(change: Pick<Change, "mode" | "preview" | "currentRun">): boolean {
+  return !change.currentRun && (change.mode === "off" || (change.mode === "preview" && change.preview.length === 0));
+}
+
+type Declared = Pick<ChangeDeclaration, "type" | "defaultVariant" | "variants"> | null;
+
+export const boolValueOf = (declaration: Declared, variant: string) => (declaration?.type === "bool" ? declaration.variants.find((v) => v.name === variant)?.valueJson : undefined);
+
+/** A bool flag whose code default is true: stopping it leaves it on, so "off" is the wrong word for it. */
+export const defaultsOn = (declaration: Declared) => !!declaration && boolValueOf(declaration, declaration.defaultVariant) === "true";
+
+/** The stopped state, and the action that gets there: everyone gets the code's default. */
+export const offLabel = (declaration: Declared) => (defaultsOn(declaration) ? "Default (on)" : MODE_LABELS.off);
+export const stopLabel = (declaration: Declared) => (defaultsOn(declaration) ? "Return to default" : "Turn off");
+
+/** A flag's state in a word: what people get. A rollout says its share. */
+export function stateLabel(change: Pick<Change, "mode" | "percentBp" | "preview" | "currentRun" | "everyoneVariant" | "declaration">): string {
+  if (isOff(change)) return offLabel(change.declaration);
+  if (change.mode === "everyone" && boolValueOf(change.declaration, change.everyoneVariant) === "false") return MODE_LABELS.off;
+  return change.mode === "rollout" ? `${formatBp(change.percentBp)}%` : MODE_LABELS[change.mode];
+}
+
+/**
+ * Which "Who gets it?" answer a change opens on: what is live, and for one
+ * that is not running, "compare" only when a comparison was prepared (it has
+ * a success metric). A plain flag that is off opens on Off.
+ */
+export function whoGetsItOf(change: Pick<Change, "mode" | "currentRun" | "metric">): WhoGetsIt {
   if (change.mode === "everyone") return "everyone";
   if (change.mode === "rollout") return "some";
   if (change.mode === "experiment") return "compare";
-  return change.currentRun?.kind === "rollout" ? "some" : "compare";
+  if (change.currentRun?.kind === "rollout") return "some";
+  return change.currentRun || change.metric ? "compare" : "off";
 }
 
 /** Basis points as a percentage string: 2500 → "25", 50 → "0.5". */
@@ -59,6 +92,18 @@ function deliveryTargeting(change: Change): Pick<Change, "unit" | "audience"> {
   return (change.mode === "rollout" || change.mode === "experiment") && change.currentRun ? change.currentRun : change;
 }
 
+/**
+ * The version that means "on" for a plain switch: a bool flag with two
+ * versions whose default is false. "" for anything else, where the reader
+ * picks the version by name.
+ */
+export function onVariantOf(declaration: Pick<ChangeDeclaration, "type" | "defaultVariant" | "variants"> | null): string {
+  if (!declaration || declaration.type !== "bool" || declaration.variants.length !== 2) return "";
+  const fallback = declaration.variants.find((v) => v.name === declaration.defaultVariant);
+  const other = declaration.variants.find((v) => v.name !== declaration.defaultVariant);
+  return fallback?.valueJson === "false" && other?.valueJson === "true" ? other.name : "";
+}
+
 /** Who gets the change right now, in a phrase. */
 export function deliveryPhrase(change: Change): string {
   const { unit, audience } = deliveryTargeting(change);
@@ -67,6 +112,7 @@ export function deliveryPhrase(change: Change): string {
     case "off":
       return "Everyone gets the default";
     case "preview":
+      if (change.preview.length === 0) return "Everyone gets the default";
       return change.preview.length === 1 ? "1 teammate previews it" : `${change.preview.length} teammates preview it`;
     case "everyone":
       return `Everyone gets ${change.everyoneVariant || "the new version"}`;
@@ -239,9 +285,9 @@ export const CHANGE_KEY = /^[a-z][a-z0-9_.-]{0,63}$/;
  */
 export function changedFields(before: Change, after: Change): string[] {
   const lines: string[] = [];
-  if (before.mode !== after.mode) lines.push(`Mode: ${MODE_LABELS[before.mode]} → ${MODE_LABELS[after.mode]}`);
-  if (before.percentBp !== after.percentBp) lines.push(`Share: ${formatBp(before.percentBp)}% → ${formatBp(after.percentBp)}%`);
-  if (before.unit !== after.unit) lines.push(`What stays together: ${UNIT_LABELS[before.unit].label} → ${UNIT_LABELS[after.unit].label}`);
+  if (before.mode !== after.mode) lines.push(`State: ${MODE_LABELS[before.mode]} → ${MODE_LABELS[after.mode]}`);
+  if (before.percentBp !== after.percentBp) lines.push(`Percentage: ${formatBp(before.percentBp)}% → ${formatBp(after.percentBp)}%`);
+  if (before.unit !== after.unit) lines.push(`Percentage of: ${UNIT_LABELS[before.unit].label} → ${UNIT_LABELS[after.unit].label}`);
   const audience = (c: Change) => (c.audience ? `${c.audience.attribute} is ${c.audience.in.join(", ")}` : "everyone");
   if (audience(before) !== audience(after)) lines.push(`Eligible: ${audience(before)} → ${audience(after)}`);
   const split = (c: Change) => c.split.map((a) => `${a.variant} ${formatBp(a.weightBp)}%`).join(" / ") || "none";
@@ -266,6 +312,7 @@ export function diffValueText(field: string, value: unknown): string {
   if (field === "percent_bp" && typeof value === "number") return `${formatBp(value)}%`;
   if (field === "mode" && typeof value === "string") return MODE_LABELS[value as ChangeMode] ?? value;
   if (field === "unit" && typeof value === "string") return UNIT_LABELS[value as ChangeUnit]?.label ?? value;
+  if (typeof value === "boolean") return value ? "yes" : "no";
   if (Array.isArray(value)) {
     if (value.length === 0) return "none";
     if (field === "preview") return value.length === 1 ? "1 person" : `${value.length} people`;
@@ -281,4 +328,25 @@ export function diffValueText(field: string, value: unknown): string {
     if (field === "audience" && typeof value.attribute === "string" && Array.isArray(value.in)) return `${value.attribute} is ${value.in.join(", ")}`;
   }
   return typeof value === "string" ? value : JSON.stringify(value);
+}
+
+/** Why the platform turned a flag off by itself (the stop_undeclared event's `cause`). */
+function causeText(cause: Record<string, unknown>): string {
+  const release = typeof cause.release_version === "string" && cause.release_version ? `release ${cause.release_version}` : "the promoted release";
+  const variants = Array.isArray(cause.undeclared_variants) ? cause.undeclared_variants.join(", ") : "";
+  if (cause.reason !== "release_undeclared") return String(cause.reason ?? "unknown");
+  if (cause.key_undeclared === true || !variants) return `${release} doesn't declare this flag`;
+  return `${release} doesn't declare ${variants}`;
+}
+
+/**
+ * One entry of an audit event's diff. Most are a field's before and after;
+ * `reason` (what a person or Autopilot typed when stopping) and `cause` (why
+ * the platform stopped it) are notes with neither.
+ */
+export function diffEntryOf(field: string, entry: unknown): { note: string } | { from: string; to: string } {
+  if (field === "reason" && typeof entry === "string") return { note: entry };
+  if (field === "cause" && isRecord(entry)) return { note: causeText(entry) };
+  const change = isRecord(entry) ? entry : {};
+  return { from: diffValueText(field, change.from), to: diffValueText(field, change.to) };
 }

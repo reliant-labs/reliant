@@ -76,7 +76,7 @@ export function changeErrorMessage(error: unknown): string {
 export function describeChangeError(error: unknown): string {
   switch (changeErrorKind(error)) {
     case "not-available":
-      return "This control plane doesn't run Experiments yet.";
+      return "This control plane doesn't run feature flags yet.";
     case "approval-required":
       return "This environment needs a person's approval for that.";
     case "approval-unavailable":
@@ -86,11 +86,11 @@ export function describeChangeError(error: unknown): string {
     case "not-declared":
       return "The release running in this environment doesn't declare that. Add it to changes.yaml and deploy a release first.";
     case "exists":
-      return "That key already has a change in this environment.";
+      return "That key already has a flag in this environment.";
     case "denied":
       return `You can't do that here. ${changeErrorMessage(error)}`.trim();
     case "not-found":
-      return "This change no longer exists, or isn't in your organization.";
+      return "This flag no longer exists, or isn't in your organization.";
     case "invalid":
       return changeErrorMessage(error) || "The server didn't accept that.";
     default:

@@ -1,16 +1,12 @@
 /**
- * Whether the forge console lists Experiments (Forge Changes: remote config,
- * gradual rollouts and A/B tests) in its nav.
+ * Whether the forge console lists "Feature flags & experiments" (Forge
+ * Changes: on/off, percentage rollouts and A/B tests) in its nav.
  *
  * OFF BY DEFAULT, from the deployment's web config (`CHANGES_UI = "true"`,
- * web_config.proto). The page talks to the control plane's ChangesService,
- * which is not served yet; a nav row that opened onto "not available" would
- * be a promise the product cannot keep. The route itself stays mounted (a
- * URL still opens and says so), so turning this on is the only step once the
- * control plane ships.
- *
- * A deployment flag rather than a per-browser one: it
- * tracks what the deployment's control plane can do, not a person's taste.
+ * web_config.proto): it says whether this deployment's control plane serves
+ * ChangesService. A deployment on an older control plane, or none, leaves it
+ * unset, so no nav row opens onto "not available". The route itself stays
+ * mounted: a URL still opens and says so.
  */
 import { loadConfig } from "@/lib/config_gen";
 

@@ -48,17 +48,17 @@ const REASONS: Record<string, string> = {
 
 const END_REASONS: Record<string, string> = {
   now: "now",
-  left_experiment: "when the change stopped being an experiment",
+  left_experiment: "when the flag stopped comparing",
   run_ended: "when the run ended",
 };
 
 /** What the panel says when there is no readout to draw. */
 const REFUSALS: Record<Exclude<ReadoutErrorKind, "other">, string> = {
-  "not-deployed": "Results appear once the readout service ships. People are already being counted from the moment an experiment launches, so nothing is lost meanwhile.",
-  "no-experiment": "Results appear here once you launch an experiment.",
-  "not-experiment": "This run is a rollout, so there's nothing to compare. Launch an experiment to measure a difference.",
-  "no-metric": "This experiment was launched without a success metric, so there's nothing to measure. Pick one under \u201cWho gets it?\u201d and relaunch.",
-  "plan-invalid": "This experiment's split doesn't have a control and a new version to compare. Fix the split and relaunch.",
+  "not-deployed": "Results appear once the readout service ships. People are already being counted from the moment a comparison starts, so nothing is lost meanwhile.",
+  "no-experiment": "Results appear here once you start comparing versions.",
+  "not-experiment": "This run is a percentage rollout, so there's nothing to compare. Use Compare versions to measure a difference.",
+  "no-metric": "This comparison was started without a success metric, so there's nothing to measure. Pick one under \u201cWho gets it?\u201d and restart it.",
+  "plan-invalid": "This comparison's split doesn't have a control and a new version. Fix the split and restart it.",
   "no-observability": "Results need observability, which isn't set up for this organization yet or didn't answer. Try again in a moment.",
   denied: "You don't have access to results here. Reading them needs the obs:read permission.",
 };

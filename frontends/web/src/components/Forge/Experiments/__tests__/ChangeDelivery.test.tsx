@@ -164,8 +164,8 @@ describe("Delivery on the change's page", () => {
     renderWithQuery(<ChangeDetail changeId="chg-1" envs={[{ id: "env-prod", name: "prod" }]} backHref="/forge/p/shop/experiments" />);
 
     await waitFor(() => expect(screen.getByTestId("change-delivery")).toHaveTextContent("Revision 7 is saved and written to its one delivery target in prod"));
-    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Stop" }));
+    await userEvent.click(screen.getByRole("button", { name: "Turn off" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Turn off" }));
 
     await waitFor(() => expect(screen.getByTestId("change-delivery")).toHaveTextContent("Revision 8 is saved and written to its one delivery target in prod"));
     expect(service.of("GetChangesDeliveryStatus").length).toBeGreaterThanOrEqual(2);

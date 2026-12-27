@@ -205,7 +205,7 @@ func (t *stopChangeArmTool) judge(ctx context.Context, caller *runCaller, env st
 	switch {
 	case !c.AutopilotMayStop:
 		return c, ArmStopRefused, armWhyNotOptedIn, fmt.Sprintf(
-			"Change %s is not opted in to Autopilot stopping it (autopilot_may_stop is off, the default), so it was left running. A person can stop it, or turn the opt-in on for next time.", c.Key)
+			"Change %s is not opted in to Autopilot stopping it (autopilot_may_stop is off, the default), so it was left running. A person can stop it, or turn the opt-in on for next time: on the flag's page under Autopilot, or manage_change action=draft autopilot_may_stop=true when they ask for it.", c.Key)
 	case c.Mode != "experiment" && c.Mode != "rollout":
 		return c, ArmStopRefused, armWhyNotRunning, fmt.Sprintf(
 			"Change %s is %s, not running an experiment or a rollout, so it has no arm to stop. Nothing changed.", c.Key, describeDelivery(*c))

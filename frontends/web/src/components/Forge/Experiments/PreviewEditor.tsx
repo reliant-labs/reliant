@@ -19,6 +19,7 @@ import type { Change, ChangePreviewInput } from "@/services/controlPlane/changes
 
 import { FIELD } from "../controlStyles";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
+import { defaultsOn } from "./changeModel";
 import type { ChangeWrite } from "./WhoGetsIt";
 
 interface Row extends ChangePreviewInput {
@@ -72,7 +73,7 @@ export function PreviewEditor({ change, busy, onWrite }: { change: Change; busy:
         <h2 id={`${id}-title`} className="text-section text-ink">
           Preview
         </h2>
-        <p className="text-ui text-ink-muted">Teammates who see a version before anyone else. They're never counted in results, and turning the change off turns it off for them too.</p>
+        <p className="text-ui text-ink-muted">Teammates who see a version before anyone else. They're never counted in results, and {defaultsOn(change.declaration) ? "returning the flag to its default does the same for them." : "turning the flag off turns it off for them too."}</p>
       </div>
 
       {rows.length > 0 ? (
@@ -87,7 +88,7 @@ export function PreviewEditor({ change, busy, onWrite }: { change: Change; busy:
           ))}
         </ul>
       ) : (
-        <p className="text-ui text-ink-muted">No one previews this change.</p>
+        <p className="text-ui text-ink-muted">No one previews this flag.</p>
       )}
 
       {variants.length > 0 && (
