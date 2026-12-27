@@ -515,6 +515,31 @@ func TestTriggerCapacityReplacingFiringKeepsTheWaitingTime(t *testing.T) {
 	require.Equal(t, "newer", next())
 }
 
+// At the limit nothing rises further, so equals there go by who has waited
+// longest, the replaced firings' time included. By arrival, a key replaced
+// faster than the firings at the limit drain would lose every tie.
+func TestTriggerCapacityReplacingFiringIsNotStarvedAtTheLimit(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	scope := capacityScope()
+	limits := store.TriggerCapacityLimits{MaxRunning: 1, MaxAgedPriority: prio(3)}
+	var waiting, order []string
+	enroll := func(f capacityFiring) {
+		t.Helper()
+		require.NoError(t, store.EnqueueTriggerCapacity(ctx, env.ORM, f.event(""), scope))
+		waiting = append(waiting, f.id)
+	}
+	enroll(capacityFiring{id: "at-limit-0", priority: prio(3)})
+	for i := range 6 {
+		enroll(capacityFiring{id: fmt.Sprintf("low-%d", i), latest: "pr-1", priority: prio(0)})
+		enroll(capacityFiring{id: fmt.Sprintf("at-limit-%d", i+1), priority: prio(3)})
+		order = append(order, admitOne(t, ctx, env, scope, limits, waiting))
+		passTime(t, ctx, env, core.PriorityAgingInterval)
+	}
+	require.Equal(t, []string{"at-limit-0", "at-limit-1", "at-limit-2", "low-3"}, order[:4])
+}
+
 // Admission and the hand-off to the next firing name the same head at every
 // step: declared priority, then arrival, without max_aged_priority; the order a
 // machine pool's queue gives the same priorities and waiting times
@@ -568,7 +593,7 @@ func TestTriggerCapacityOrderIsOneOrder(t *testing.T) {
 	}{
 		{"no limit", nil, declared},
 		{"a limit nothing reaches", prio(math.MaxInt64), aged},
-		{"up to 5", prio(5), []string{"max", "high", "tie-with-mid", "below-a-step", "unset-old", "low-older", "mid", "from-the-future", "unset-new", "min"}},
+		{"up to 5", prio(5), []string{"max", "high", "tie-with-mid", "below-a-step", "low-older", "unset-old", "mid", "from-the-future", "unset-new", "min"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prefix := fmt.Sprintf("order-%d-", n)

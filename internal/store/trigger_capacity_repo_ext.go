@@ -407,10 +407,16 @@ WHERE event.user_id = ?0 AND event.capacity_project_id = ?1 AND event.capacity_w
 // declared above it keeps its own, and NULL ages nothing, so a higher-priority
 // firing always goes first. With no priority this is FIFO. The sum is numeric:
 // a priority may be any int64.
+//
+// With maxAged, equals go by who has waited longest before capacity_order: at
+// the limit nothing rises further, and a firing that keeps being replaced
+// (waiting: latest) gets a new capacity_order each time, so by that alone it
+// would lose every tie there.
 func capacityAdmissionOrderOf(alias, maxAged string) string {
 	declared := `COALESCE(` + alias + `.capacity_priority, 0)`
 	return fmt.Sprintf(`GREATEST(%[1]s, LEAST(COALESCE(%[2]s, %[1]s),
-  %[1]s + GREATEST(0, floor(extract(epoch FROM now() - %[3]s)::numeric / %[4]d)))) DESC, %[5]s.capacity_order`,
+  %[1]s + GREATEST(0, floor(extract(epoch FROM now() - %[3]s)::numeric / %[4]d)))) DESC,
+  CASE WHEN %[2]s IS NOT NULL THEN %[3]s END, %[5]s.capacity_order`,
 		declared, maxAged, capacityWaitingSinceOf(alias), int(core.PriorityAgingInterval.Seconds()), alias)
 }
 

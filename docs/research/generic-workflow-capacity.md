@@ -58,10 +58,11 @@ The effective priority is `capacity_priority`. With `max_aged_priority: N` it is
 raised by one for every 15 minutes the event has waited (the step of a machine
 pool's queue, `core.PriorityAgingInterval`), up to N and never below its own; so
 a stream of firings up to N cannot starve a lower one (reliant#5176), and one
-above N still goes first. Unset, waiting raises nothing. A firing that replaces a
-waiting one of its key (`waiting: latest`) takes over the time that one had
-waited, kept in `capacity_checked_at` until it launches
-(`store.capacityWaitingSinceOf`); it still expires by its own age.
+above N still goes first. Of equals the one that has waited longest goes first.
+Unset, waiting raises nothing. A firing that replaces a waiting one of its key
+(`waiting: latest`) takes over the time that one had waited, kept in
+`capacity_checked_at` until it launches (`store.capacityWaitingSinceOf`); it
+still expires by its own age.
 
 The redriver does not read the policy, so it nominates each queue's head by
 declared priority. When another firing is next, the nominee's fire hands it the

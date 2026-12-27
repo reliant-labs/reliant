@@ -10994,8 +10994,9 @@ type WorkflowConcurrency struct {
 	// priority higher for every 15 minutes it has waited, up to this, so newer,
 	// higher ones up to it cannot starve it; a firing of a higher priority still
 	// goes first however long others waited. A firing declared above it keeps its
-	// own priority. Under waiting: latest a firing takes over the waiting time
-	// of the one it replaces. Unset: waiting raises nothing.
+	// own priority. Of equals the one that has waited longest goes first. Under
+	// waiting: latest a firing takes over the waiting time of the one it replaces.
+	// Unset: waiting raises nothing.
 	MaxAgedPriority *int64 `protobuf:"varint,8,opt,name=max_aged_priority,json=maxAgedPriority,proto3,oneof" json:"max_aged_priority,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache

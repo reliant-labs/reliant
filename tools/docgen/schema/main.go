@@ -94,8 +94,8 @@ var toolHints = map[string]string{
 		"together with `priority`, e.g. `max_aged_priority: 9` beside priorities of 0 to 9 and an urgent 10. A waiting " +
 		"firing then counts one priority higher for every 15 minutes it has waited, up to this value, so a stream of " +
 		"newer firings up to it cannot starve it, and a firing of a higher priority still goes first however long " +
-		"others have waited. A firing whose own priority is above it keeps that. Under `waiting: latest` a firing takes " +
-		"over the waiting time of the one it replaces. Unset: waiting raises nothing. Needs reliant v1.95.0 or later: an " +
+		"others have waited. A firing whose own priority is above it keeps that. Of equals, the one that has " +
+		"waited longest goes first. Under `waiting: latest` a firing takes over the waiting time of the one it replaces. Unset: waiting raises nothing. Needs reliant v1.95.0 or later: an " +
 		"older server or CLI refuses the file with `unknown concurrency field \"max_aged_priority\"`, and an older " +
 		"server records the workflow's firings as failed with that reason.",
 	"cancel_running": "Lets a newer firing of a key stop the run holding the key's slot instead of waiting behind it " +
