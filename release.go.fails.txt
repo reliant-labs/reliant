@@ -1,0 +1,15 @@
+--- FAIL: TestRunStepIsInterruptedByARevertToAnOlderBuild
+--- FAIL: TestRunStepStartedInARevertedBuildGoesOn
+--- FAIL: TestTerminalCrossesASwap
+--- FAIL: TestAnUpdateThatWouldLoseOutputWaitsForARestart
+--- FAIL: TestForegroundCommandCrossesARevert
+--- FAIL: TestForegroundCommandCrossesASwap
+--- FAIL: TestRunStepCrossesASwap
+--- FAIL: TestRunStepCrossesARevert
+--- FAIL: TestShellWaitKeepsItsDeadlineAcrossASwap
+--- FAIL: TestAHungBuildIsReverted
+--- FAIL: TestTerminalComesBackAtARevert
+--- FAIL: TestShellWaitCrossesASwap
+--- FAIL: TestBackgroundProcessCrossesASwap
+--- FAIL: TestACrashingBuildTakesTheDaemonDown
+FAIL github.com/reliant-labs/reliant/e2e/selfupdate
