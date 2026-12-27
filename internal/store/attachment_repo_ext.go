@@ -38,11 +38,16 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/uptrace/bun"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -162,3 +167,84 @@ func attachmentToCore(row *Attachment) *core.Attachment {
 // bind or scan.
 type AttachmentExtra struct {
 }
+
+// GetAttachmentsForChat returns, by id, those of ids that a message of chatID
+// may hold. One it may not hold and one that does not exist are both absent, so
+// the two cannot be told apart. A chat may hold its owner's own
+// (authz.OwnAttachment), and one its stored messages already hold, its own or
+// inherited from a chat of the same owner it was branched from, unless it is
+// another user's. So a chat moved to another org keeps its files, and one
+// recorded with no owner stays with the chat that has it.
+// The attachments returned do not include their Content.
+//
+// The history is read once for all of ids, and only for those the owner check
+// does not settle.
+//
+// Every writer of an attachment block reads through this, never GetAttachment.
+func GetAttachmentsForChat(ctx context.Context, db orm.Context, chatID string, ids []string) (map[string]*core.Attachment, error) {
+	found, err := GetAttachmentsByIDs(ctx, db, ids)
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+	chat, err := GetChatRow(ctx, db, chatID)
+	if err != nil {
+		return nil, err
+	}
+	usable := make(map[string]*core.Attachment, len(found))
+	unsettled := map[string]*core.Attachment{}
+	for _, att := range found {
+		switch {
+		case authz.OwnAttachment(ctx, chat.UserID, chat.OrgID, att):
+			usable[att.ID] = att
+		case att.UserID == "" || att.UserID == chat.UserID:
+			unsettled[att.ID] = att
+		}
+	}
+	if len(unsettled) == 0 {
+		return usable, nil
+	}
+	var held []string
+	if err := db.Bun().NewRaw(chatHeldAttachmentsSQL, chatID, orm.Arg(slices.Sorted(maps.Keys(unsettled))),
+		int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE),
+		int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_DOCUMENT),
+		int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_FILE_REFERENCE),
+	).Scan(ctx, &held); err != nil {
+		return nil, fmt.Errorf("read the attachments chat %s holds: %w", chatID, err)
+	}
+	for _, id := range held {
+		usable[id] = unsettled[id]
+	}
+	return usable, nil
+}
+
+// chatHeldAttachmentsSQL returns those of the ids ?1 that an attachment block
+// (?2-?4) stored in the history of chat ?0 names: in the context windows of its
+// threads, and in those they were forked or compacted from, within one owner.
+//
+// It reads outward from those windows to their messages to their blocks, and
+// each OFFSET 0 holds that order. Nothing indexes block content, so a plan that
+// started from the blocks would read every chat's.
+const chatHeldAttachmentsSQL = `
+WITH RECURSIVE history_windows AS (
+    SELECT cw.id, cw.parent_context_window_id
+    FROM context_windows cw
+    JOIN threads t ON t.id = cw.thread_id
+    WHERE t.chat_id = ?0
+    UNION
+    SELECT parent.id, parent.parent_context_window_id
+    FROM context_windows parent
+    JOIN history_windows w ON w.parent_context_window_id = parent.id
+    JOIN threads pt ON pt.id = parent.thread_id
+    JOIN chats pc ON pc.id = pt.chat_id
+    WHERE pc.user_id = (SELECT user_id FROM chats WHERE id = ?0)
+)
+SELECT DISTINCT held.content
+FROM history_windows w
+CROSS JOIN LATERAL (
+    SELECT id FROM messages WHERE context_window_id = w.id OFFSET 0
+) m
+CROSS JOIN LATERAL (
+    SELECT content FROM message_content_blocks
+    WHERE message_id = m.id AND block_type IN (?2, ?3, ?4) AND content = ANY(?1::text[])
+    OFFSET 0
+) held`

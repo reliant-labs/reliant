@@ -10,6 +10,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
@@ -798,7 +799,7 @@ func TestSaveMessage_FileReference(t *testing.T) {
 }
 
 // An attachment id is not a capability. A user message keeps only the
-// attachments its chat may use (chatattach.UsableInChat): its owner's,
+// attachments its chat may hold (GetAttachmentsForChat): its owner's,
 // stamped with no org or the chat's. Any other id — another user's, another
 // org's, or one that does not exist — is replaced by the same note, and the
 // save succeeds, so a mailbox drain or workflow save step that carries one
@@ -836,7 +837,7 @@ func TestSaveMessage_KeepsOnlyAttachmentsTheChatMayUse(t *testing.T) {
 	for i, id := range []string{theirs.ID, otherOrg.ID, missing} {
 		block := blocks[i+2]
 		assert.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, block.BlockType, id)
-		assert.Equal(t, unavailableAttachmentNote(id), *block.Content, "%s: the same note whatever the reason", id)
+		assert.Equal(t, core.UnavailableAttachmentNote(id), *block.Content, "%s: the same note whatever the reason", id)
 	}
 }
 
