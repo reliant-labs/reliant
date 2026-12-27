@@ -118,7 +118,7 @@ Use `service_completed_successfully`: with a plain `depends_on`, `forge env up d
     npx -y @reliantlabs/forge@latest env deploy prod --claimable
     ```
 
-    An unclaimed deploy is one service at 125m CPU and 128 MiB, its migration job and one Postgres of 256 MiB of data. It gets no secret values and **no outbound internet** until someone opens the claim link, so a FastAPI app that calls an outside API at startup won't come up. It stays online for 72 hours. The test app idled at about 50 MiB under a 128 MiB limit with one uvicorn worker; each extra `--workers` process adds roughly that again. Inside Reliant you are signed in, so `--claimable` is refused: drop it. Details: [Deploy without an account](/forge/deploy-without-an-account).
+    An unclaimed deploy is one service at 125m CPU and 128 MiB, its migration job and one Postgres of 256 MiB of data. It gets no secret values and **no outbound internet** until someone claims it and sets up billing, so a FastAPI app that calls an outside API at startup won't come up. It stays online for 72 hours. The test app idled at about 50 MiB under a 128 MiB limit with one uvicorn worker; each extra `--workers` process adds roughly that again. Inside Reliant you are signed in, so `--claimable` is refused: drop it. Details: [Deploy without an account](/forge/deploy-without-an-account).
   </Step>
   <Step title="Verify">
     ```bash terminal
