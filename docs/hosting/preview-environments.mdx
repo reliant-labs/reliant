@@ -147,13 +147,25 @@ The database is created for that environment and the deploy runs your migrations
 
 ### Who can open a preview
 
-**A hosted preview's URL is public today.** Reliant Cloud puts no sign-in or password in front of a hosted deployment, and a preview is a deployment, so anyone who has the link can load it. The URL is generated and not listed anywhere, but it is not a secret: it appears in the pull request comment from the workflow above, in your CI logs and in the browser history of everyone who opens it. Access protection for hosted deployments is coming. Until it ships, a protection setting that a forge version lets you declare is recorded with the release but is not enforced.
+**A preview records an access gate by default.** From forge v1.38.0, each hosted URL in a preview gets one unless you declare otherwise. The gate names two ways in: members of your organization and bypass tokens. You can't create a bypass token in the web app or the CLI yet.
 
-The one sign-in gate Reliant Cloud does enforce today covers the ports of a cloud machine ([Preview a running app](/cli/previews)), not deployments, and a preview environment is not covered by it.
+Reliant Cloud does not promise this gate yet, but it may already apply it. If it does, a browser is sent to Reliant's sign-in. Any other request gets a `401`, including a CI job, a webhook or an uptime check. So don't count on the URL being private, and don't count on it being open. Treat a gate you declare yourself the same way. A hosted URL with no gate is public: anyone who has the link can open it.
 
-To keep a preview private now, put the access control in your app or in front of a cluster you run:
+The URL is generated and not listed anywhere, but it is not a secret. It appears in the pull request comment from the workflow above, in your CI logs and in the browser history of everyone who opens it.
 
-- **Sign-in inside your app.** Put the pages behind your app's own sign-in, using the frontend route guard, and leave `auth_required` on for every RPC that returns private data ([Forge auth](/forge/auth), [Add sign-in with passkeys](/guides/forge/add-sign-in-passkeys)). This protects what the preview returns, not the files it serves: a static site's HTML, scripts and assets are still delivered to anyone who requests them, and the route guard only decides what a signed-out visitor sees. So do not put anything in a static preview's bundle that you would not publish.
+To keep a preview open to anyone, turn the gate off in the environment your previews copy, `deploy/kcl/preview/` by default. Do this on each hosted binding that has a URL:
+
+```python
+runtime = forge.OnHosted {protection = forge.Protection {modes = []}}
+```
+
+Commit the change. A preview picks it up the next time you run `create` and `deploy` for it, and every new preview copies it.
+
+This gate is separate from the sign-in on the ports of a cloud machine ([Preview a running app](/cli/previews)).
+
+To keep a preview private, don't use the gate. Put the access control in your app or in front of a cluster you run:
+
+- **Sign-in inside your app.** Put the pages behind your app's own sign-in, using the frontend route guard, and leave `auth_required` on for every RPC that returns private data ([Forge auth](/forge/auth), [Add sign-in with passkeys](/guides/forge/add-sign-in-passkeys)). This protects what the preview returns, not the files it serves: your app's sign-in does not cover a static site's HTML, scripts and assets, and the route guard only decides what a signed-out visitor sees. So do not put anything in a static preview's bundle that you would not publish.
 - **A cluster you run, behind your own access proxy.** Bind the preview template to a cluster you operate ([Environments](/forge/deploy/environments#connecting-a-cluster-you-operate)) and put your identity-aware proxy, VPN or ingress authentication in front of it. Then the preview is only as public as that proxy lets it be.
 
 Secrets are per environment and are **not** copied from the template. Give each instance the secrets it needs with `reliant forge env secret set --env preview-pr-123 <NAME>` (see [Secrets](/hosting/secrets)), or keep previews on configuration that needs none.
