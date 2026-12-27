@@ -555,6 +555,28 @@ func TestGetRun_ReportsStateWorkflowAndLastAssistantMessage(t *testing.T) {
 	assert.NotEmpty(t, detail.LastActiveAt)
 }
 
+// The last message of a run that ended on unanswered input is marked as an
+// earlier one; a live run has yet to answer.
+func TestGetRun_MarksAMessageFromBeforeTheLastInput(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+	for _, tc := range []struct {
+		status db.WorkflowStatus
+		marked bool
+	}{{db.Completed(), true}, {db.Paused(), false}} {
+		target := uuid.NewString()
+		seedRun(t, repo, runSeed{id: target, user: runTestUser, status: tc.status})
+		seedMessage(t, repo, context.Background(), target, target, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, "an older answer")
+		seedMessage(t, repo, context.Background(), target, target, reliantv1.MessageRole_MESSAGE_ROLE_USER, "the next order")
+		resp := callRunTool(t, NewGetRunTool(WithChats(repo), store.NewWorkflowExtStore(repo.ORM())), callerRC(callerID, target), GetRunToolName, GetRunParams{RunID: target})
+		require.False(t, resp.IsError, resp.Content)
+		assert.Contains(t, resp.Content, "an older answer")
+		assert.Equal(t, tc.marked, strings.Contains(resp.Content, unansweredNote), resp.Content)
+	}
+}
+
 func TestListRuns_FiltersByStateAndReportsEachRunsRootState(t *testing.T) {
 	t.Parallel()
 	repo, cleanup := setupTestDB(t)

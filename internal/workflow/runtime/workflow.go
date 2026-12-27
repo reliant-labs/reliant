@@ -303,8 +303,8 @@ type ChildWorkflowTracker struct {
 	// chat's model picks) write. Its "model" is the chat's model: what a
 	// descendant falls back to on a bound chat (chatModel).
 	rootInputs map[string]interface{}
-	// providerUpdates, userResumes, durableResumes and lateCandidateChecks
-	// number the observations providerVersion asks about; providerVersions
+	// providerUpdates, userResumes, durableResumes, lateCandidateChecks and
+	// refusedAgents number the observations providerVersion asks about; providerVersions
 	// caches each category's first new-code answer.
 	providerUpdates     int
 	providerVersions    map[string]bool
@@ -312,6 +312,7 @@ type ChildWorkflowTracker struct {
 	userResumes         int
 	durableResumes      int
 	lateCandidateChecks int
+	refusedAgents       int
 	// durableLookupRunning and durableLookupAgain coalesce chat-wide stopped
 	// lookups (reviveDurableStoppedAsync).
 	durableLookupRunning bool
@@ -4191,6 +4192,9 @@ type spawnInlineResult struct {
 	// capacityStop is set on a failure capacity can fix (see
 	// SpawnHandoff.CapacityStop).
 	capacityStop bool
+	// refused is set when the model provider declined the agent's last turn
+	// (refused_agent.go).
+	refused bool
 }
 
 // toToolResult converts to the map format expected by the tool result pipeline.
@@ -4551,6 +4555,8 @@ func runSpawnInlineChild(
 	// result is the agent's answer, fetched as soon as its loop exits when the
 	// terminal status is deferred (see subAgentOwesLateMessageTurn).
 	var result *spawnInlineResult
+	// end is how the agent's last turn ended, by its workflow's outputs.
+	var end agentEnd
 	for attempt := 0; ; attempt++ {
 		// Create a fresh inline executor for each attempt.
 		// The executor is stateful, so we must re-create it after a transient error.
@@ -4595,14 +4601,16 @@ func runSpawnInlineChild(
 				WithMakeThreadInterrupt(makeThreadInterrupt)
 		}
 
-		_, execErr = inlineExecutor.Execute()
+		var outputs map[string]interface{}
+		outputs, execErr = inlineExecutor.Execute()
 		if execErr == nil {
+			end = childTracker.agentEnded(ctx, outputs)
 			if !deferTerminalStatus {
 				break // Success: terminal status first, then the result (below)
 			}
 			// The same activity, in the same place, as before: the loop
 			// exited, and nothing else runs before the result is fetched.
-			result = fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID)
+			result = fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID, end)
 			// A message that reached the agent after its loop-exit gate is
 			// owed a turn before the agent completes.
 			if subAgentOwesLateMessageTurn(ctx, childTracker, config.childThread, pauseCtrl) {
@@ -4709,7 +4717,7 @@ func runSpawnInlineChild(
 	if !deferTerminalStatus {
 		notifySpawnTerminal(ctx, chatID, config, prep, parentWorkflowID, "completed")
 		// Fetch the last message from the child's thread as the spawn result
-		result = fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID)
+		result = fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID, end)
 	} else {
 		result.terminalStatus = "completed"
 	}
@@ -4939,7 +4947,7 @@ func runDetachedSpawnChild(
 	// The failure a resumed agent stopped on again, word for word, is one its
 	// parent already has: it is not reported twice.
 	failure := ""
-	if result.IsError && !result.Cancelled {
+	if result.IsError && !result.Cancelled && !result.refused {
 		failure = failureReportDigest(result.Content)
 	}
 	reported := false
@@ -4975,8 +4983,9 @@ func runDetachedSpawnChild(
 
 	// An agent that stopped on a failure is not finished: remember it, so a
 	// message can resume it. Recorded before the completion is counted, so
-	// a parent woken by that count already finds the agent resumable.
-	stopped := result.IsError && !result.Cancelled
+	// a parent woken by that count already finds the agent resumable. One the
+	// provider refused is finished (refused_agent.go).
+	stopped := result.IsError && !result.Cancelled && !result.refused
 	if stopped {
 		// Only a report the parent has (or already had) is remembered as
 		// its last: one that never reached the mailbox is sent next time.
@@ -5184,12 +5193,16 @@ func fetchSpawnResult(
 	chatID string,
 	childThread string,
 	toolCallID string,
+	end agentEnd,
 ) *spawnInlineResult {
 	logger := workflow.GetLogger(ctx)
 
 	fetchInput := map[string]interface{}{
 		"chat_id": chatID,
 		"thread":  childThread,
+	}
+	if end.stopReason != "" {
+		fetchInput["stop_reason"] = end.stopReason
 	}
 
 	// Use short timeout for this lightweight activity
@@ -5213,6 +5226,7 @@ func fetchSpawnResult(
 			ToolCallID: toolCallID,
 			Content:    fmt.Sprintf("Spawned workflow completed but failed to fetch result: %v", err),
 			IsError:    true,
+			refused:    end.refused,
 		}
 	}
 
@@ -5220,10 +5234,14 @@ func fetchSpawnResult(
 	isError, _ := fetchResult["is_error"].(bool)
 	// Prefix the result with the thread path for future resumption
 	prefixedContent := fmt.Sprintf("<system>Use agent_id: %s for future resumption</system>\n\n%s", childThread, content)
+	if end.refused {
+		prefixedContent = fmt.Sprintf("<system>agent_id: %s</system>\n\n%s", childThread, content)
+	}
 	return &spawnInlineResult{
 		ToolCallID: toolCallID,
 		Content:    prefixedContent,
 		IsError:    isError,
+		refused:    end.refused,
 	}
 }
 

@@ -134,6 +134,7 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 	detail.WorkingThreads = chat.WorkingThreads
 
 	// A run that has not started has no thread to read.
+	lastMessageUnanswered := false
 	if rootThread := chat.MainThreadID(); rootThread != "" {
 		result, err := g.threads.LastAssistantMessage(rctx.Context, rootThread)
 		if err != nil {
@@ -141,6 +142,8 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 		}
 		if result.Found {
 			detail.LastMessage = excerpt(result.Content, getRunExcerptLimit)
+			// A run still going has yet to answer; one that ended did not.
+			lastMessageUnanswered = result.Unanswered && !runIsLive(detail.State)
 		}
 	}
 
@@ -232,6 +235,8 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 		detail.Workflow, detail.ProjectID, detail.CreatedAt, detail.LastActiveAt)
 	if detail.LastMessage != "" && params.Attempts == 1 && !detail.NodesOmitted {
 		sb.WriteString("\nLast assistant message: left out, to make room for the attempt. Call again without attempts to read it.\n")
+	} else if detail.LastMessage != "" && lastMessageUnanswered {
+		fmt.Fprintf(&sb, "\nLast assistant message (%s):\n%s\n", unansweredNote, detail.LastMessage)
 	} else if detail.LastMessage != "" {
 		fmt.Fprintf(&sb, "\nLast assistant message:\n%s\n", detail.LastMessage)
 	} else {
@@ -244,6 +249,10 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 	}
 	return WithResponseMetadata(NewTextResponse(sb.String()), detail), nil
 }
+
+// unansweredNote marks the last message of an agent or run that ended with
+// input after it: a message or a tool result it never answered.
+const unansweredNote = "written before the last input, so it is no answer to it"
 
 // runIsLive reports whether a run in state may still record node attempts.
 func runIsLive(state string) bool {
