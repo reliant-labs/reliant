@@ -1315,7 +1315,7 @@ type TriggerAlertingDeps struct {
 // are internal-service signed: the sweep runs with no caller, and a resumed
 // trigger's owner may have no live session.
 //
-//forge:root-only api
+// The worker has one too: there an agent's tools turn activations on and off.
 func NewTriggerAlerting(d TriggerAlertingDeps) (*triggers.Alerting, error) {
 	return wireTriggerAlerting(d.DB, d.Publisher, d.ControlPlane, d.Integrations.PublicURL, d.Vault, d.Locks)
 }
