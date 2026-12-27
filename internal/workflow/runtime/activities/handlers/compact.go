@@ -389,8 +389,11 @@ func (a *CompactActivity) saveCompactionMessage(ctx context.Context, chatID, thr
 		Content:            summary,
 		DisplayStyle:       parseDisplayStyle("info"),
 		NewContextSequence: true, // Creates new context window with incremented sequence
-		ActivityID:         &activityID,
-		AttemptNumber:      int32(info.Attempt),
+		// A retry gets the summary the first attempt saved, with its window,
+		// and goes on to link the two.
+		ActivityID:    &activityID,
+		AttemptNumber: int32(info.Attempt),
+		Kind:          "compaction summary",
 	})
 	if err != nil {
 		return fmt.Errorf("failed to save compaction message: %w", err)

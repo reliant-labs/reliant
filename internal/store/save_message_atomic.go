@@ -68,6 +68,10 @@ type AtomicMessageWrite struct {
 
 	Blocks []core.MessageContentBlock
 
+	// Replace, when set, makes this write take over the row MessageID already
+	// names instead of inserting one. See MessageReplacement.
+	Replace *MessageReplacement
+
 	// ChatUpdateData is the chat_update payload. It is built by the caller
 	// EXCEPT for ordinal and seq, which do not exist until this statement
 	// runs; BuildChatUpdateData patches them in from the RETURNING values.
@@ -75,6 +79,27 @@ type AtomicMessageWrite struct {
 	ChatUpdateType   reliantv1.ChatUpdateType
 	ChatUpdateEntity string
 }
+
+// MessageReplacement names the row an AtomicMessageWrite takes over.
+//
+// The row is rewritten in place: it keeps its id, so everything that points at
+// it (agent_messages.delivered_message_id, step rows, an open client) still
+// does. Its content blocks are replaced, its tool calls, none of which ran, are
+// removed, and it moves to the end of the thread, where a message
+// saved now belongs: the turn that produced the new content read whatever
+// arrived after the old one.
+type MessageReplacement struct {
+	// ActivityID is the idempotency key the row must still carry. A row under
+	// any other key is another writer's.
+	ActivityID string
+}
+
+// ErrMessageNotReplaceable reports that the row a MessageReplacement names
+// must stay as it is, and that nothing was written: it is gone or carries
+// another key, a tool call it made ran or has a result, or a thread was forked
+// from it. None of these is undone later, so the caller can store its message
+// as a row of its own.
+var ErrMessageNotReplaceable = errors.New("message cannot be replaced")
 
 // AtomicMessageResult reports the numbers the database assigned.
 type AtomicMessageResult struct {
@@ -134,17 +159,7 @@ type AtomicMessageResult struct {
 // parsed and planned on every save, where this text is prepared once per
 // connection and reused. On the hottest write path that difference measured
 // +40% per save (P1 benchmark, research/forge-migration/08-p5b-spike.md).
-const saveMessageAtomicSQL = `
-WITH
-` + messageOrderCTEs + `,
-upd AS (
-    INSERT INTO update_stream_counters (stream_kind, stream_id, last_assigned_seq, heads_through_seq)
-    VALUES ('chat', $2, 1, 1)
-    ON CONFLICT (stream_kind, stream_id) DO UPDATE
-    SET last_assigned_seq = update_stream_counters.last_assigned_seq + 1,
-        heads_through_seq = ` + advanceHeadsThroughSQL + `
-    RETURNING last_assigned_seq
-),
+const saveMessageAtomicSQL = saveMessageCountersSQL + `
 msg AS (
     INSERT INTO messages (
         id, chat_id, ordinal, seq, thread_id, context_window_id,
@@ -164,7 +179,24 @@ msg AS (
         $35, $36, $37, $38,
         $39
     FROM ord, sq
-),
+),` + saveMessageBlocksSQL
+
+// saveMessageCountersSQL and saveMessageBlocksSQL are the parts the insert and
+// the replacement (replaceMessageAtomicSQL) share; both bind the same
+// parameters.
+const saveMessageCountersSQL = `
+WITH
+` + messageOrderCTEs + `,
+upd AS (
+    INSERT INTO update_stream_counters (stream_kind, stream_id, last_assigned_seq, heads_through_seq)
+    VALUES ('chat', $2, 1, 1)
+    ON CONFLICT (stream_kind, stream_id) DO UPDATE
+    SET last_assigned_seq = update_stream_counters.last_assigned_seq + 1,
+        heads_through_seq = ` + advanceHeadsThroughSQL + `
+    RETURNING last_assigned_seq
+),`
+
+const saveMessageBlocksSQL = `
 blocks AS (
     INSERT INTO message_content_blocks (
         id, message_id, position, block_type, content,
@@ -197,6 +229,123 @@ SELECT ord.last_assigned, sq.last_assigned, upd.last_assigned_seq
 FROM ord, sq, upd
 `
 
+// replaceMessageAtomicSQL is saveMessageAtomicSQL for a message that takes
+// over the row its id already names: every column is written as the insert
+// writes it, the thread's next ordinal and the chat's next seq included.
+const replaceMessageAtomicSQL = saveMessageCountersSQL + `
+msg AS (
+    UPDATE messages SET
+        ordinal = ord.last_assigned, seq = sq.last_assigned, context_window_id = $4,
+        node_id = $5, node_path = $6, role = $7, display_style = $8, model = $9, agent = $10,
+        token_count = $11, cost = $12, workflow_id = $13, run_id = $14, activity_id = $15,
+        created_at = $16, updated_at = $16, provider_account_id = $31,
+        sender_thread_id = $32, sender_kind = $33, sender_subject = $34,
+        thinking_level = $35, author_user_id = $36, author_name = $37, sent_at = $38,
+        owner_verified = $39
+    FROM ord, sq
+    WHERE messages.id = $3 AND messages.chat_id = $2 AND messages.thread_id = $1
+),` + saveMessageBlocksSQL
+
+// lockMessageOrderSQL takes the counter rows every message writer of the chat
+// takes, in the order they take them (messageOrderCTEs). While they are held
+// no tool result can be saved as a message, so what replaceableMessageSQL
+// answers holds until the replacement commits.
+const lockMessageOrderSQL = `
+SELECT 1 FROM message_order_counters
+WHERE (counter_kind = 'ordinal' AND scope_id = $1) OR (counter_kind = 'seq' AND scope_id = $2)
+ORDER BY counter_kind
+FOR UPDATE
+`
+
+// lockReplacedMessageSQL locks the row to replace. The lock also keeps a fork
+// from starting at it: the foreign key needs a share lock on the row.
+const lockReplacedMessageSQL = `
+SELECT 1 FROM messages
+WHERE id = $1 AND chat_id = $2 AND thread_id = $3 AND activity_id = $4
+FOR UPDATE
+`
+
+// replacedCallsSQL is the ids of the tool calls message $1 of chat $2 made. $3
+// is the tool_call block type.
+const replacedCallsSQL = `
+    SELECT id FROM tool_calls WHERE chat_id = $2 AND message_id = $1
+    UNION
+    SELECT tool_call_id FROM message_content_blocks
+    WHERE message_id = $1 AND block_type = $3 AND COALESCE(tool_call_id, '') <> ''
+`
+
+// lockReplacedCallsSQL locks the calls the row made, so none can get a result
+// before the replacement commits: a tool_call_results row needs a share lock
+// on its call.
+const lockReplacedCallsSQL = `
+SELECT 1 FROM tool_calls WHERE chat_id = $2 AND id IN (` + replacedCallsSQL + `)
+ORDER BY id
+FOR UPDATE
+`
+
+// replaceableMessageSQL reports whether a locked row may be rewritten: no tool
+// call it made has run or has a result (a result is a tool_call_results row, a
+// tool_result block, or both), and no thread forks from it. $4 and $5 are the
+// statuses of a call that never ran, $6 the tool_result block type.
+const replaceableMessageSQL = `
+WITH calls AS (` + replacedCallsSQL + `)
+SELECT NOT EXISTS (
+    SELECT 1 FROM tool_calls tc
+    WHERE tc.chat_id = $2 AND tc.id IN (SELECT id FROM calls) AND (
+        tc.status NOT IN ($4, $5)
+        OR EXISTS (SELECT 1 FROM tool_call_results r WHERE r.tool_call_id = tc.id)
+    )
+)
+AND NOT EXISTS (
+    SELECT 1 FROM message_content_blocks b
+    JOIN messages m ON m.id = b.message_id
+    WHERE b.tool_call_id IN (SELECT id FROM calls) AND b.block_type = $6 AND m.chat_id = $2
+)
+AND NOT EXISTS (SELECT 1 FROM threads WHERE fork_at_message_id = $1)
+AND NOT EXISTS (SELECT 1 FROM context_windows WHERE fork_at_message_id = $1)
+`
+
+// clearReplacedMessage prepares the row w replaces: it locks the row, answers
+// ErrMessageNotReplaceable when it must stay, and removes its content blocks
+// and its tool calls, none of which ran.
+func clearReplacedMessage(ctx context.Context, db orm.Context, w AtomicMessageWrite) error {
+	if w.Replace.ActivityID == "" {
+		return errors.New("the replaced message's activity ID is required")
+	}
+	if _, err := db.Exec(ctx, lockMessageOrderSQL, w.ThreadID, w.ChatID); err != nil {
+		return fmt.Errorf("lock message order: %w", err)
+	}
+	var one int
+	err := db.QueryRow(ctx, lockReplacedMessageSQL, w.MessageID, w.ChatID, w.ThreadID, w.Replace.ActivityID).Scan(&one)
+	if isMissing(err) {
+		return ErrMessageNotReplaceable
+	}
+	if err != nil {
+		return fmt.Errorf("lock the message to replace: %w", err)
+	}
+	toolCall := int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL)
+	if _, err := db.Exec(ctx, lockReplacedCallsSQL, w.MessageID, w.ChatID, toolCall); err != nil {
+		return fmt.Errorf("lock the replaced message's tool calls: %w", err)
+	}
+	var replaceable bool
+	if err := db.QueryRow(ctx, replaceableMessageSQL, w.MessageID, w.ChatID, toolCall,
+		int32(core.ToolCallStatusPending), int32(core.ToolCallStatusCancelled),
+		int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT)).Scan(&replaceable); err != nil {
+		return fmt.Errorf("check the message to replace: %w", err)
+	}
+	if !replaceable {
+		return ErrMessageNotReplaceable
+	}
+	if _, err := db.Exec(ctx, `DELETE FROM tool_calls WHERE chat_id = $2 AND id IN (`+replacedCallsSQL+`)`,
+		w.MessageID, w.ChatID, toolCall); err != nil {
+		return fmt.Errorf("remove the replaced message's tool calls: %w", err)
+	}
+	if _, err := db.Exec(ctx, `DELETE FROM message_content_blocks WHERE message_id = $1`, w.MessageID); err != nil {
+		return fmt.Errorf("remove the replaced message's blocks: %w", err)
+	}
+	return nil
+}
+
 // saveMessageAtomic is SaveMessageAtomic (message_repo_ext.go).
 func saveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite) (*AtomicMessageResult, error) {
 	if w.MessageID == "" {
@@ -221,7 +370,14 @@ func saveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite
 				return err
 			}
 		}
-		err := db.QueryRow(txCtx, saveMessageAtomicSQL,
+		statement := saveMessageAtomicSQL
+		if w.Replace != nil {
+			if err := clearReplacedMessage(txCtx, db, w); err != nil {
+				return err
+			}
+			statement = replaceMessageAtomicSQL
+		}
+		err := db.QueryRow(txCtx, statement,
 			w.ThreadID,
 			w.ChatID,
 			w.MessageID,

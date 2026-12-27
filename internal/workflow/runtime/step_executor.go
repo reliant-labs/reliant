@@ -1095,6 +1095,7 @@ func (e *StepExecutor) startAction(
 	rtx.ServerActionFrom = e.serverActionFrom(evalResult)
 	rtx.AssistantMessageID = preallocatedMessageID
 	rtx.CutOffMessageID = e.takeCutOffTurn(node.GetId())
+	rtx.InterruptedTurn = e.takeInterruptedTurn(node.GetId())
 	rtx.SaveMessage = e.saveMessageRequest(node)
 	rtx.Observe = e.observeRequest(node)
 	input := types.ActivityInput{Runtime: rtx, Node: evalResult}
@@ -1310,8 +1311,7 @@ func (e *StepExecutor) activityOptionsWithSlack(node *reliantv1.Node, slack time
 	//     re-dispatch returns the recorded outcome rather than re-running
 	//     (checkPriorTerminalResult).
 	//   - call_llm persists its own partial turn the same way
-	//     (persistInterruptedTurn), keyed on its position in the graph
-	//     (callLLMIdempotencyKey) so the re-dispatch converges on one row.
+	//     (persistInterruptedTurn), and the re-dispatch goes on after it.
 	// The SDK discards a cancelled activity's late return in any case — it marks
 	// the future handled the moment cancellation is requested — so harvesting
 	// output from one was never something a waiting workflow could rely on.
@@ -1390,9 +1390,8 @@ func (e *StepExecutor) takeCutOffTurn(nodeID string) string {
 	return id
 }
 
-// callLLMIdempotencyKey identifies a call_llm turn by its position in the graph
-// — the same turn re-dispatched after an interrupt produces the same key, while
-// a different node or a later loop iteration produces a different one.
+// callLLMIdempotencyKey names a call_llm turn by its position in the graph.
+// Workers up to v1.93 key messages on it; see where it is set.
 //
 // Length-prefixed per component (as injectIdempotencyKey does) so that no two
 // different component triples can render to the same string.
@@ -1597,22 +1596,15 @@ func (e *StepExecutor) buildRuntimeContext(node *reliantv1.Node) types.RuntimeCo
 		rtx.LoopIteration = e.loopIteration
 	}
 
-	// A call_llm turn is identified by its POSITION in the graph, not by the
-	// attempt that happened to run it.
+	// Compatibility only: workers keyed the messages a call_llm saves itself on
+	// this position key up to v1.93. They now key them on the activity
+	// (types.ActivityMessageKey), because a chat's next run reaches the same
+	// position and took the earlier run's rows for its own. A worker of that
+	// release still needs the key while a rollout runs both.
 	//
-	// SaveMessage's default idempotency key is scoped to the Temporal ActivityID,
-	// which is minted fresh on every dispatch. That is right for most steps, but
-	// it means a call_llm re-dispatched after an interrupt writes a SECOND
-	// assistant message for the same turn instead of recognising its own earlier
-	// partial. Keying on (workflow, step, iteration) — all stable across a
-	// re-dispatch — makes the save converge on one row, which is what lets the
-	// activity persist its partial durably rather than handing it back through
-	// Temporal's cancellation payload.
-	//
-	// Gated on the same version as the pre-allocated message id: histories
-	// recorded before that gate replay with the old RunID-scoped key and are
-	// unaffected. Format mirrors injectIdempotencyKey — length-prefixed, so no
-	// combination of components can collide by concatenation.
+	// TODO(v1.95.0): stop sending it, with callLLMIdempotencyKey. v1.94.0 is the
+	// first release that does not read it. Keep the GetVersion call: recorded
+	// histories carry its marker.
 	if model.NodeType(node) == model.NodeTypeCallLLM &&
 		workflow.GetVersion(e.ctx, streamFinalizedVersionGate, workflow.DefaultVersion, 1) >= 1 {
 		rtx.MessageIdempotencyKey = callLLMIdempotencyKey(rtx.WorkflowID, rtx.StepID, e.loopNodeID, e.loopIteration)

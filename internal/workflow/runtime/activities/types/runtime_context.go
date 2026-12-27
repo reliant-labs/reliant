@@ -49,6 +49,9 @@ type RuntimeContext struct {
 	// RunID-scoped key cannot recognize the seed it already wrote and the child
 	// agent is told a second time to start work it had already started.
 	//
+	// A call_llm step sets it too, for workers up to v1.93 only: see
+	// runtime.callLLMIdempotencyKey.
+	//
 	// Callers that do NOT set this keep RunID scoping, which is what they want:
 	// an assistant or tool message belongs to the run that produced it.
 	MessageIdempotencyKey string `json:"message_idempotency_key,omitempty"`
@@ -235,8 +238,11 @@ type RuntimeContext struct {
 	// and answered as stopped by the user. So every tool call of the turn
 	// gets a tool_result, its save_message keeps the history valid, and the
 	// loop reaches the call_llm that delivers the thread's mailbox, instead
-	// of running the batch (and its approval previews) again. Set on
-	// execute_tools nodes only, for one dispatch.
+	// of running the batch (and its approval previews) again.
+	//
+	// On a call_llm step it says the same of the turn: the dispatch repeats one
+	// an interrupt cancelled, so a turn the harness asked to continue gets no
+	// second nudge. Set for one dispatch.
 	InterruptedTurn bool `json:"interrupted_turn,omitempty"`
 
 	// CatalogPin is the workflow catalog the run started with

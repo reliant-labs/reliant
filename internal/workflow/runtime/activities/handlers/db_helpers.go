@@ -4,6 +4,7 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -12,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/messageconv"
 	"go.temporal.io/sdk/temporal"
@@ -84,6 +86,12 @@ const CancelledByInterruptToolResultContent = threads.CancelledToolResultContent
 //   - messages: Converted messages in chronological order, ready for LLM
 //   - error: Any error that occurred
 func LoadMessagesForLLM(ctx context.Context, repo LLMHistoryStore, results ToolResultRecoveryStore, chatID string, thread string, explicitContextSeq *int) ([]message.Message, error) {
+	return loadMessagesForLLM(ctx, repo, results, chatID, thread, "")
+}
+
+// loadMessagesForLLM is LoadMessagesForLLM without the partial saved under
+// ownPartial, the key of the calling activity's own (see dropOwnPartial).
+func loadMessagesForLLM(ctx context.Context, repo LLMHistoryStore, results ToolResultRecoveryStore, chatID, thread, ownPartial string) ([]message.Message, error) {
 	if thread == "" {
 		return nil, fmt.Errorf("thread ID cannot be empty")
 	}
@@ -101,7 +109,7 @@ func LoadMessagesForLLM(ctx context.Context, repo LLMHistoryStore, results ToolR
 		return nil, fmt.Errorf("failed to load current messages: %w", err)
 	}
 
-	return convertAndRepairMessages(ctx, dbMessages, repo, results, chatID, thread)
+	return convertAndRepairMessages(ctx, dbMessages, repo, results, chatID, thread, ownPartial)
 }
 
 // ConvertAndRepairMessages converts DB messages to message.Message and
@@ -109,7 +117,7 @@ func LoadMessagesForLLM(ctx context.Context, repo LLMHistoryStore, results ToolR
 //
 // Use this function when you already have DB messages loaded.
 func ConvertAndRepairMessages(ctx context.Context, dbMessages []*db.Message, repo MessageRepairStore, results ToolResultRecoveryStore) ([]message.Message, error) {
-	return convertAndRepairMessages(ctx, dbMessages, repo, results, "", "")
+	return convertAndRepairMessages(ctx, dbMessages, repo, results, "", "", "")
 }
 
 // convertAndRepairMessages is the prompt-assembly boundary: the last point where
@@ -140,7 +148,7 @@ func ConvertAndRepairMessages(ctx context.Context, dbMessages []*db.Message, rep
 // inherited data, they are a bug in this package. Returning an error surfaces it
 // at the activity boundary (retried and reported) instead of shipping a request
 // the provider will reject with a far less actionable message.
-func convertAndRepairMessages(ctx context.Context, dbMessages []*db.Message, repo MessageRepairStore, results ToolResultRecoveryStore, chatID, thread string) ([]message.Message, error) {
+func convertAndRepairMessages(ctx context.Context, dbMessages []*db.Message, repo MessageRepairStore, results ToolResultRecoveryStore, chatID, thread, ownPartial string) ([]message.Message, error) {
 	// A TRANSCRIPT row (a voice call's spoken turns) is for people only and
 	// never reaches a model. It is dropped before anything else reads the
 	// history: it is written while the thread's run may be mid-turn, so it
@@ -194,6 +202,9 @@ func convertAndRepairMessages(ctx context.Context, dbMessages []*db.Message, rep
 	// never produced one.
 	msgs = recoverPersistedToolResults(ctx, results, msgs)
 
+	// Before repair answers its tool calls with placeholders.
+	msgs = dropOwnPartial(msgs, dbMessages, ownPartial)
+
 	msgs = repairMessageHistory(msgs)
 
 	// Drop assistant messages that carry nothing at all.
@@ -246,6 +257,36 @@ func convertAndRepairMessages(ctx context.Context, dbMessages []*db.Message, rep
 	msgs = message.LimitToolResultMedia(msgs, message.MaxReplayedToolMediaParts, message.MaxReplayedToolMediaBytes)
 
 	return msgs, nil
+}
+
+// dropOwnPartial returns msgs without the partial saved under key, the one the
+// calling activity's reply will take the place of. A partial whose tool calls
+// have a result stays: its row is not replaced either (threads.SaveMessage), so
+// the reply is saved after those results and must have read them.
+func dropOwnPartial(msgs []message.Message, rows []*db.Message, key string) []message.Message {
+	if key == "" {
+		return msgs
+	}
+	at := slices.IndexFunc(rows, func(m *db.Message) bool { return ptr.From(m.ActivityID) == key })
+	if at < 0 {
+		return msgs
+	}
+	partial := slices.IndexFunc(msgs, func(m message.Message) bool { return m.ID == rows[at].ID })
+	if partial < 0 {
+		return msgs
+	}
+	answered := make(map[string]bool)
+	for i := range msgs {
+		for _, result := range msgs[i].ToolResults() {
+			answered[result.ToolCallID] = true
+		}
+	}
+	for _, call := range msgs[partial].ToolCalls() {
+		if answered[call.ID] {
+			return msgs
+		}
+	}
+	return slices.Delete(slices.Clone(msgs), partial, partial+1)
 }
 
 // dropTranscriptOnly returns rows without the TRANSCRIPT ones

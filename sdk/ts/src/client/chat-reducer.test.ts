@@ -127,6 +127,32 @@ describe("streaming placeholder", () => {
     expect(t.finalizedStreamIds.has("m-9")).toBe(true);
   });
 
+  // A turn that was cut off saved its partial, and a retry finished it under
+  // the same stream id.
+  it("a finished reply saved over its partial shows once, where it was saved", () => {
+    let s = apply(fresh(), deltaData("content_block_start"), deltaData("content_block_delta", { delta: "Ha" }));
+    s = apply(s, messageData(1, "m-live", "Ha"), messageData(2, "m-user", "one more thing", 1));
+    s = apply(s, deltaData("message_start"), deltaData("content_block_start"), deltaData("content_block_delta", { delta: "Hal" }));
+    expect(s.streaming).toEqual({});
+    s = apply(s, messageData(3, "m-live", "Hallo"), finalizedData(4, "m-live", "completed"));
+    expect(texts(s)).toEqual(["one more thing", "Hallo"]);
+    expect(s.streaming).toEqual({});
+  });
+
+  it("a finished reply saved under another id than it streamed under shows once, beside the partial", () => {
+    let s = apply(fresh(), messageData(1, "m-live", "Ha"));
+    s = apply(s, deltaData("message_start"), deltaData("content_block_start"), deltaData("content_block_delta", { delta: "Hallo" }));
+    s = apply(s, messageData(3, "m-own", "Hallo"), finalizedData(4, "m-live", "completed"));
+    expect(texts(s)).toEqual(["Ha", "Hallo"]);
+    expect(s.streaming).toEqual({});
+
+    // A client that joined after the partial streamed the reply live.
+    let t = apply(fresh(), deltaData("message_start"), deltaData("content_block_start"), deltaData("content_block_delta", { delta: "Hal" }));
+    t = apply(t, messageData(3, "m-own", "Hallo"), finalizedData(4, "m-live", "completed"));
+    expect(texts(t)).toEqual(["Hallo"]);
+    expect(t.streaming).toEqual({});
+  });
+
   it("addresses blocks by block_index across batches, past a thinking block that takes no slot", () => {
     let s = apply(
       fresh(),

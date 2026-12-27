@@ -49,6 +49,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
 	"github.com/reliant-labs/reliant/internal/workflow/stopreason"
@@ -385,7 +386,7 @@ func (a *CallLLMActivity) Name() string {
 // history events, heartbeats and provider spend to the load that caused it;
 // the step ladders ran out and agents failed with "heartbeat RPC cancelled the
 // LLM stream". A stream outlasting a slow heartbeat costs nothing: its
-// message is keyed by runtime.callLLMIdempotencyKey, so a server-side
+// message is keyed on the activity and streams under one id, so a server-side
 // re-dispatch cannot double-record the turn.
 func (a *CallLLMActivity) OutlivesHeartbeatRPCFailure() bool {
 	return true
@@ -571,7 +572,7 @@ func (a *CallLLMActivity) executeCore(ctx context.Context, rtx RuntimeContext, a
 	a.drainAgentMailbox(ctx, rtx.ChatID, thread)
 
 	// Load conversation history
-	history, err := a.loadConversationHistory(ctx, rtx.ChatID, thread, rtx.ContextSequence)
+	history, err := a.loadConversationHistory(ctx, rtx.ChatID, thread)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load conversation history: %w", err)
 	}
@@ -687,8 +688,9 @@ func (a *CallLLMActivity) executeCore(ctx context.Context, rtx RuntimeContext, a
 	// There is no way to hand it back through Temporal: the workflow no longer
 	// waits for a cancelled activity (see activityOptions), and the SDK discards
 	// a cancelled activity's late return regardless. Writing the row here is what
-	// makes the turn survive, and the step's position-derived idempotency key is
-	// what stops the re-dispatch that follows from adding a second one.
+	// makes the turn survive. The re-dispatch that follows is another activity
+	// with a message of its own; a retry of this one finds the partial by its
+	// key (types.MessageKindPartial).
 	if ctx.Err() != nil {
 		a.persistInterruptedTurn(ctx, rtx, thread, output)
 	}
@@ -769,7 +771,7 @@ func (a *CallLLMActivity) persistInterruptedTurn(
 			Redacted:  t.GetRedacted(),
 		}
 	}
-	activityID := rtx.MessageIdempotencyKey
+	activityID := activityMessageKey(ctx, types.MessageKindPartial)
 
 	// The transcript shows the partial only of a reply the node's save_message
 	// had declared part of it. Keep the whole partial hidden if it includes
@@ -796,6 +798,7 @@ func (a *CallLLMActivity) persistInterruptedTurn(
 		WorkflowID:        workflowID,
 		StepID:            rtx.StepID,
 		ActivityID:        &activityID,
+		Kind:              types.MessageKindPartial,
 		MessageID:         output.GetMessageId(),
 		DisplayStyle:      int32(style),
 	}); err != nil {
@@ -853,11 +856,17 @@ func cutOffAssistantTail(history []message.Message) (message.Message, bool) {
 // id match keeps it exact: a tail that is any other assistant message, such as
 // a finished answer the dispatch never got past, still yields.
 func continuesCutOffTurn(rtx RuntimeContext, history []message.Message) bool {
-	tail, ok := cutOffAssistantTail(history)
-	if !ok {
+	if _, ok := cutOffAssistantTail(history); !ok {
 		return false
 	}
-	return rtx.ResumeTurn || (rtx.CutOffMessageID != "" && tail.ID == rtx.CutOffMessageID)
+	return rtx.ResumeTurn || endsWithCutOffTurn(rtx, history)
+}
+
+// endsWithCutOffTurn reports whether history ends with the partial of the
+// dispatch a pause cancelled (RuntimeContext.CutOffMessageID).
+func endsWithCutOffTurn(rtx RuntimeContext, history []message.Message) bool {
+	tail, ok := cutOffAssistantTail(history)
+	return ok && rtx.CutOffMessageID != "" && tail.ID == rtx.CutOffMessageID
 }
 
 // resumeCutOffTurn saves the hidden "continue" user message for a resumed
@@ -871,26 +880,17 @@ func continuesCutOffTurn(rtx RuntimeContext, history []message.Message) bool {
 // already had (reliant #2394: sub-agent ae9723c5, a thinking-only turn).
 //
 // Saved, not only sent, so the conversation stays well-formed for the turns
-// after this one. Keyed on the turn's position (MessageIdempotencyKey), so a
-// retry of this activity finds the row it already wrote. A failed save is
+// after this one. Keyed on this activity, so its retry finds the row it already
+// wrote, and a later pause or run writes its own. A failed save is
 // logged and the message still goes on this request: the turn proceeding
 // matters more than the row.
 func (a *CallLLMActivity) resumeCutOffTurn(ctx context.Context, rtx RuntimeContext, chatID, thread string) message.Message {
 	continued := message.Message{
-		Role:  message.User,
-		Parts: []message.ContentPart{message.TextContent{Text: resumeContinueText}},
+		Role:   message.User,
+		Hidden: true,
+		Parts:  []message.ContentPart{message.TextContent{Text: resumeContinueText}},
 	}
-	key := rtx.MessageIdempotencyKey
-	if key == "" && activity.IsActivity(ctx) {
-		info := activity.GetInfo(ctx)
-		key = info.WorkflowExecution.ID + "-" + info.ActivityID
-	}
-	key += "|resume-continue"
-	// Each pause can cut the same position's turn off again, and each cut-off
-	// partial needs its own continue message after it, not the first one's.
-	if rtx.CutOffMessageID != "" {
-		key += "|" + rtx.CutOffMessageID
-	}
+	key := activityMessageKey(ctx, types.MessageKindContinue)
 	var workflowID *string
 	if rtx.WorkflowID != "" {
 		workflowID = &rtx.WorkflowID
@@ -903,6 +903,7 @@ func (a *CallLLMActivity) resumeCutOffTurn(ctx context.Context, rtx RuntimeConte
 		WorkflowID:   workflowID,
 		StepID:       rtx.StepID,
 		ActivityID:   &key,
+		Kind:         types.MessageKindContinue,
 		DisplayStyle: int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN),
 	})
 	if err != nil {
@@ -1399,8 +1400,17 @@ func logAssistantTailYield(logger yieldLogger, speculative bool, chatID, thread 
 //   - Compaction boundary detection
 //   - DB-level orphan repair (Layer 2)
 //   - In-memory orphan repair (Layer 3)
-func (a *CallLLMActivity) loadConversationHistory(ctx context.Context, chatID string, thread string, explicitContextSeq *int) ([]message.Message, error) {
-	return LoadMessagesForLLM(ctx, a.repo, a.toolResults, chatID, thread, explicitContextSeq)
+//
+// A retry leaves out the partial an earlier attempt saved when it was cut off:
+// this attempt takes the turn again, from what that one read, and its reply
+// takes the partial's place. With the partial at the end of the history it
+// would find nothing to answer and leave half a reply as the agent's last word.
+func (a *CallLLMActivity) loadConversationHistory(ctx context.Context, chatID string, thread string) ([]message.Message, error) {
+	ownPartial := ""
+	if activity.IsActivity(ctx) && activity.GetInfo(ctx).Attempt > 1 {
+		ownPartial = activityMessageKey(ctx, types.MessageKindPartial)
+	}
+	return loadMessagesForLLM(ctx, a.repo, a.toolResults, chatID, thread, ownPartial)
 }
 
 // drainAgentMailbox folds any queued agent_messages for thread into its
@@ -1548,13 +1558,17 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// yield it as the agent's last word (resumeCutOffTurn). A turn the
 	// harness asked to continue (truncated, or a premature stop) carries its
 	// own hidden nudge instead (call_llm_continuation.go).
-	if continuation != "" {
+	// Dispatched again after a pause or an interrupt, that turn already has its
+	// nudge: a second one would count towards the cap on them.
+	switch {
+	case continuation != "" && !redispatchKeepsNudge(rtx, history):
 		nudge, err := a.continuationNudge(ctx, rtx, chat.ID, thread, continuation)
 		if err != nil {
 			return nil, err
 		}
 		history = appendContinuationNudge(history, nudge)
-	} else if !model.CelBoolValue(args.GetContinueTurn()) && continuesCutOffTurn(rtx, history) {
+	case continuation != "" && endsWithCutOffTurn(rtx, history),
+		continuation == "" && !model.CelBoolValue(args.GetContinueTurn()) && continuesCutOffTurn(rtx, history):
 		history = append(history, a.resumeCutOffTurn(ctx, rtx, chat.ID, thread))
 	}
 	// The request as the thread holds it, nudges and their Hidden flag

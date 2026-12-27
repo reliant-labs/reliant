@@ -66,6 +66,7 @@ type writtenMessage struct {
 	Args           *reliantv1.SaveMessageNodeArgs
 	IdempotencyKey string
 	Attempt        int32
+	Identity       types.MessageIdentity
 }
 
 // recordingMessageWriter is a MessageWriter that records every write and can
@@ -82,8 +83,7 @@ func (w *recordingMessageWriter) WriteMessage(
 	_ context.Context,
 	rtx types.RuntimeContext,
 	args *reliantv1.SaveMessageNodeArgs,
-	idempotencyKey string,
-	attempt int32,
+	identity types.MessageIdentity,
 ) (*reliantv1.SaveMessageOutput, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -91,7 +91,7 @@ func (w *recordingMessageWriter) WriteMessage(
 	if w.calls <= w.failures {
 		return nil, w.failErr
 	}
-	w.writes = append(w.writes, writtenMessage{Runtime: rtx, Args: args, IdempotencyKey: idempotencyKey, Attempt: attempt})
+	w.writes = append(w.writes, writtenMessage{Runtime: rtx, Args: args, IdempotencyKey: identity.Key, Attempt: identity.Attempt, Identity: identity})
 	return &reliantv1.SaveMessageOutput{
 		MessageId:        "msg-" + rtx.StepID,
 		Thread:           rtx.Thread,
@@ -124,8 +124,8 @@ func registerWrapped[I any, O any](
 }
 
 // messageWriterFunc adapts a function to MessageWriter.
-type messageWriterFunc func(ctx context.Context, rtx types.RuntimeContext, args *reliantv1.SaveMessageNodeArgs, key string, attempt int32) (*reliantv1.SaveMessageOutput, error)
+type messageWriterFunc func(ctx context.Context, rtx types.RuntimeContext, args *reliantv1.SaveMessageNodeArgs, identity types.MessageIdentity) (*reliantv1.SaveMessageOutput, error)
 
-func (f messageWriterFunc) WriteMessage(ctx context.Context, rtx types.RuntimeContext, args *reliantv1.SaveMessageNodeArgs, key string, attempt int32) (*reliantv1.SaveMessageOutput, error) {
-	return f(ctx, rtx, args, key, attempt)
+func (f messageWriterFunc) WriteMessage(ctx context.Context, rtx types.RuntimeContext, args *reliantv1.SaveMessageNodeArgs, identity types.MessageIdentity) (*reliantv1.SaveMessageOutput, error) {
+	return f(ctx, rtx, args, identity)
 }

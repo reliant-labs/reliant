@@ -8,6 +8,8 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"go.temporal.io/sdk/activity"
+
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/accountrouter"
 	"github.com/reliant-labs/reliant/internal/llm/models"
@@ -185,7 +187,7 @@ func postNotice(ctx context.Context, saver MessageSaver, chatID, thread, workflo
 	}
 	if key != "" {
 		opts.ActivityID = &key
-		opts.AttemptNumber = 1
+		opts.Kind = types.MessageKindNotice
 	}
 	if _, err := saver.SaveMessage(ctx, opts); err != nil {
 		logging.WarnContext(ctx, "[Failover] Could not save the provider notice; continuing",
@@ -193,12 +195,20 @@ func postNotice(ctx context.Context, saver MessageSaver, chatID, thread, workflo
 	}
 }
 
-// noticeStepKey keys a step's notices so a retried activity writes each once.
-func noticeStepKey(rtx types.RuntimeContext) string {
-	if rtx.MessageIdempotencyKey != "" {
-		return rtx.MessageIdempotencyKey
+// noticeKey keys a notice about what, so a retried activity writes it once and
+// a later run writes its own.
+func noticeKey(ctx context.Context, what string) string {
+	return activityMessageKey(ctx, types.MessageKindNotice+"-"+what)
+}
+
+// activityMessageKey is types.ActivityMessageKey for the activity running on
+// ctx, or "" outside one.
+func activityMessageKey(ctx context.Context, kind string) string {
+	if !activity.IsActivity(ctx) {
+		return ""
 	}
-	return rtx.WorkflowID + "-" + rtx.StepID
+	info := activity.GetInfo(ctx)
+	return types.ActivityMessageKey(info.WorkflowExecution.ID, info.WorkflowExecution.RunID, info.ActivityID, kind)
 }
 
 // announceRouting saves the notice a resolved call owes the transcript before
@@ -207,11 +217,11 @@ func (a *CallLLMActivity) announceRouting(ctx context.Context, chat *db.Chat, th
 	if resolved.Account != nil {
 		a.routing.announceAccountMove(ctx, func(text string) {
 			postNotice(ctx, a.threads, chat.ID, thread, rtx.WorkflowID,
-				noticeStepKey(rtx)+"-account-"+resolved.Account.Config.AccountID, text)
+				noticeKey(ctx, "account-"+resolved.Account.Config.AccountID), text)
 		}, chat.UserID, resolved.Account)
 	}
 	if resolved.FundingNotice != "" {
-		postNotice(ctx, a.threads, chat.ID, thread, rtx.WorkflowID, noticeStepKey(rtx)+"-funding", resolved.FundingNotice)
+		postNotice(ctx, a.threads, chat.ID, thread, rtx.WorkflowID, noticeKey(ctx, "funding"), resolved.FundingNotice)
 	}
 }
 
@@ -233,6 +243,6 @@ func (a *CallLLMActivity) announceReturn(ctx context.Context, chat *db.Chat, thr
 	if resolved.Definition != nil {
 		own = resolved.Definition.ID + "@" + resolved.ProviderDriver
 	}
-	postNotice(ctx, a.threads, chat.ID, thread, rtx.WorkflowID, noticeStepKey(rtx)+"-return",
+	postNotice(ctx, a.threads, chat.ID, thread, rtx.WorkflowID, noticeKey(ctx, "return"),
 		providerReturnNotice(ret.Provider, own))
 }
