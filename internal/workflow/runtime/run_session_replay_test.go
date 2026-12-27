@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/llm/tools/names"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/machinewait"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
@@ -183,4 +184,76 @@ func TestRunSessionGateCarriesTheResumesSession(t *testing.T) {
 	session, h := recordResumeSessionProbe(t, s, false, "resume-session-current", stale, map[string]interface{}{auth.SessionSignalKey: fresh})
 	require.Equal(t, fresh, session)
 	require.NoError(t, replayResumeSessionProbe(h))
+}
+
+// The machine checks carry the run's session in their input.
+
+const machineSessionProbeWorkflowName = "machine-session-probe"
+
+// machineSessionProbe waits for the run's machine before the run and wakes it
+// again later, each over two slices. legacy is the code before the change.
+func machineSessionProbe(legacy bool) func(workflow.Context, string) error {
+	return func(ctx workflow.Context, session string) error {
+		if !legacy {
+			ctx = withRunSession(ctx, &ExecutionContext{UserJWT: session})
+		}
+		if err := waitForDaemon(ctx, map[string]interface{}{"chat_id": "chat"}); err != nil {
+			return err
+		}
+		wakeMachineForResume(ctx, ctx, map[string]interface{}{"chat_id": "chat"}, nil, false)
+		return nil
+	}
+}
+
+// recordMachineSessionProbe runs the probe and returns the session each check
+// was handed, nil for an input without the field, and the recorded history.
+func recordMachineSessionProbe(t *testing.T, s *canProbeServer, legacy bool, queue, session string) ([]interface{}, *historypb.History) {
+	t.Helper()
+	w := worker.New(s.client, queue, temporaltest.WorkerOptions(worker.Options{}))
+	w.RegisterWorkflowWithOptions(machineSessionProbe(legacy), workflow.RegisterOptions{Name: machineSessionProbeWorkflowName})
+	var got []interface{}
+	check := func(done string) func(context.Context, map[string]interface{}) (map[string]interface{}, error) {
+		slices := 0
+		return func(_ context.Context, in map[string]interface{}) (map[string]interface{}, error) {
+			got = append(got, in["user_jwt"])
+			if slices++; slices < 2 {
+				return map[string]interface{}{"waiting": true}, nil
+			}
+			return map[string]interface{}{done: true}, nil
+		}
+	}
+	w.RegisterActivityWithOptions(check("daemon_available"), activity.RegisterOptions{Name: "PreflightDaemonCheck"})
+	w.RegisterActivityWithOptions(check("ready"), activity.RegisterOptions{Name: "MachineResumeWake"})
+	require.NoError(t, w.Start())
+	defer w.Stop()
+	run, err := s.client.ExecuteWorkflow(context.Background(), client.StartWorkflowOptions{
+		ID: queue, TaskQueue: queue, WorkflowExecutionTimeout: 2 * time.Minute,
+	}, machineSessionProbeWorkflowName, session)
+	require.NoError(t, err)
+	require.NoError(t, s.client.SignalWorkflow(context.Background(), run.GetID(), run.GetRunID(),
+		machinewait.SignalName, machinewait.Signal{Reason: machinewait.ReasonMachineConnected}))
+	require.NoError(t, run.Get(context.Background(), nil))
+	return got, s.history(run.GetID(), run.GetRunID())
+}
+
+func TestMachineChecksCarryTheRunsSessionAndReplay(t *testing.T) {
+	s := startCANProbeServer(t)
+	replay := func(h *historypb.History) error {
+		r := worker.NewWorkflowReplayer()
+		r.RegisterWorkflowWithOptions(machineSessionProbe(false), workflow.RegisterOptions{Name: machineSessionProbeWorkflowName})
+		return r.ReplayWorkflowHistory(tlog.NewStructuredLogger(slog.New(slog.NewTextHandler(io.Discard, nil))), h)
+	}
+	for _, tc := range []struct {
+		name, session string
+		legacy        bool
+		want          interface{}
+	}{
+		{"machine-session-legacy", "its-own", true, nil},
+		{"machine-session-none", "", false, nil},
+		{"machine-session-held", "its-own", false, "its-own"},
+	} {
+		got, h := recordMachineSessionProbe(t, s, tc.legacy, tc.name, tc.session)
+		require.Equal(t, []interface{}{tc.want, tc.want, tc.want, tc.want}, got, tc.name)
+		require.NoError(t, replay(h), tc.name)
+	}
 }

@@ -203,7 +203,7 @@ func (m *Controller) StartMachine(ctx context.Context, userID, daemonID string, 
 	if err == nil || toolexec.IsDaemonPending(err) {
 		return nil
 	}
-	if errors.Is(err, toolexec.ErrAutomationAccessNotGranted) {
+	if errors.Is(err, toolexec.ErrAutomationAccessNotGranted) || errors.Is(err, toolexec.ErrNoSessionToWake) {
 		return svcerr.FailedPrecondition("no live sign-in to act as the user: they can start it in Settings -> Machines, or, signed in to Reliant, send a message in this chat or answer its question, which hands this run their current sign-in")
 	}
 	return err

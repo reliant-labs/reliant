@@ -1330,9 +1330,10 @@ func withRunSession(ctx context.Context, store AttendanceStore, trig AttendanceT
 // Only a run a stored trigger launched, of any kind, may use the delegated
 // automation token (automationcred.Allow); an unattended one never uses a
 // session another run left in this process, and once a person has written in
-// the chat it is theirs, and their session comes first (withRunSession).
-func withWakeSession(ctx context.Context, store AttendanceStore, launches LaunchEvents, chat *db.Chat) (_ context.Context, launchedUnattended bool) {
-	ctx = withRunSession(ctx, store, launches, chat, "")
+// the chat it is theirs, and their session comes first (withRunSession). jwt is
+// the session the run holds, "" for none.
+func withWakeSession(ctx context.Context, store AttendanceStore, launches LaunchEvents, chat *db.Chat, jwt string) (_ context.Context, launchedUnattended bool) {
+	ctx = withRunSession(ctx, store, launches, chat, jwt)
 	if ev, err := launches.GetTriggerEventByChatID(ctx, chat.ID); err == nil && ev != nil && ev.Kind.Unattended() {
 		return automationcred.Allow(ctx), true
 	}

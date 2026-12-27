@@ -98,7 +98,10 @@ func (a *MachinePreflightActivity) Execute(ctx context.Context, input MachinePre
 	if a.launches == nil {
 		return MachinePreflightOutput{}, fmt.Errorf("machine preflight: launch events are not configured")
 	}
-	ctx, _ = withWakeSession(ctx, a.repo, a.launches, chat)
+	// This check asks a machine that is up and never wakes one, so it needs no
+	// session, not even the run's own: it is only kept from seeing one another
+	// run left in this process.
+	ctx, _ = withWakeSession(ctx, a.repo, a.launches, chat, "")
 	selector := runMachineSelector(ctx, a.rows, chat, input.DaemonSelector)
 
 	out := MachinePreflightOutput{}

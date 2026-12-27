@@ -27,7 +27,8 @@ type allowedKey struct{}
 // the signed-in user.
 func Allow(ctx context.Context) context.Context { return context.WithValue(ctx, allowedKey{}, true) }
 
-func allowed(ctx context.Context) bool { v, _ := ctx.Value(allowedKey{}).(bool); return v }
+// Allowed reports whether Allow marked ctx.
+func Allowed(ctx context.Context) bool { v, _ := ctx.Value(allowedKey{}).(bool); return v }
 
 // resolver is the Service.
 type resolver struct{ keys KeyStore }
@@ -52,7 +53,7 @@ func (r *resolver) BearerFor(ctx context.Context, userID, daemonID string) (stri
 // stored is the automation token held for exactly daemonID, "" when ctx may
 // not use one or there is none.
 func (r *resolver) stored(ctx context.Context, userID, daemonID string) (string, error) {
-	if !allowed(ctx) || r.keys == nil || daemonID == "" || userID == "" {
+	if !Allowed(ctx) || r.keys == nil || daemonID == "" || userID == "" {
 		return "", nil
 	}
 	token, err := r.keys.GetAutomationToken(ctx, userID, daemonID)

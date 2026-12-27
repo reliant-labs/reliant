@@ -47,8 +47,9 @@ func (w wakeTokens) GetAutomationToken(_ context.Context, _, daemonID string) (s
 }
 
 // What a run wakes its machine with, while another run of the same owner left
-// a session in this process: a trigger's run the token made for it, a run it
-// started nothing, and the owner's session only once the owner has written.
+// a session in this process: a trigger's run the token made for it, then the
+// session it holds; a run it started, or one started through the API, only the
+// session it holds; and the one in the process only once the owner has written.
 func TestWakeCredentialByWhoIsBehindTheRun(t *testing.T) {
 	scheduled := string(core.TriggerEventKindSchedule)
 	started := string(core.TriggerEventKindAgentStartRun)
@@ -56,16 +57,20 @@ func TestWakeCredentialByWhoIsBehindTheRun(t *testing.T) {
 	for name, tc := range map[string]struct {
 		kind      string
 		store     *attendanceStore
+		own       string // the session the run holds
 		want      string // on the machine a token is stored for
 		elsewhere string // on another
 		launched  bool
 	}{
-		"a trigger's run":                     {scheduled, &attendanceStore{}, "stored", "", true},
-		"a trigger's chat the owner wrote in": {scheduled, &attendanceStore{turns: written}, "left-by-another-run", "left-by-another-run", true},
+		"a trigger's run":                     {scheduled, &attendanceStore{}, "", "stored", "", true},
+		"a trigger's run with a session":      {scheduled, &attendanceStore{}, "its-own", "stored", "its-own", true},
+		"a trigger's chat the owner wrote in": {scheduled, &attendanceStore{turns: written}, "", "left-by-another-run", "left-by-another-run", true},
 		"a run a trigger's run started": {started, &attendanceStore{
 			chats: map[string]*db.Chat{"root": chatOf("root", scheduled, nil)}, parents: map[string]string{"c": "root"},
-		}, "", "", false},
-		"a person's chat": {string(core.TriggerEventKindChatStart), &attendanceStore{}, "left-by-another-run", "left-by-another-run", false},
+		}, "", "", "", false},
+		"a run started through the API":                {started, &attendanceStore{}, "", "", "", false},
+		"a run started through the API with a session": {started, &attendanceStore{}, "its-own", "its-own", "its-own", false},
+		"a person's chat":                              {string(core.TriggerEventKindChatStart), &attendanceStore{}, "", "left-by-another-run", "left-by-another-run", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			chat := chatOf("c", tc.kind, nil)
@@ -74,7 +79,7 @@ func TestWakeCredentialByWhoIsBehindTheRun(t *testing.T) {
 			t.Cleanup(func() { auth.SetUserJWT(chat.UserID, "") })
 			creds := automationcred.New(automationcred.Deps{Keys: wakeTokens{"d1": "stored"}})
 
-			ctx, launched := withWakeSession(context.Background(), tc.store, launchesOf{tc.store, tc.kind}, chat)
+			ctx, launched := withWakeSession(context.Background(), tc.store, launchesOf{tc.store, tc.kind}, chat, tc.own)
 			require.Equal(t, tc.launched, launched)
 			for daemon, want := range map[string]string{"d1": tc.want, "d2": tc.elsewhere} {
 				got, err := creds.BearerFor(ctx, chat.UserID, daemon)
@@ -195,8 +200,9 @@ func (r *sessionWakeRouter) SendDaemonCommandToDaemon(ctx context.Context, _, _,
 }
 
 // Every activity that reaches the machine before the run's own calls do is
-// held to the run's session too.
-func TestMachineActivitiesUseNoSessionLeftByAnotherRun(t *testing.T) {
+// held to the run's session too: a wake is made with it, and a check of a
+// machine that is up sees none at all.
+func TestMachineActivitiesUseOnlyTheRunsSession(t *testing.T) {
 	testkit.Slow(t, "runs activities against pgtest's Postgres")
 	f := newLeftSessionFixture(t)
 	repo := rowreads.WithRepo(f.h.Repo())
@@ -209,28 +215,34 @@ func TestMachineActivitiesUseNoSessionLeftByAnotherRun(t *testing.T) {
 		// credential is what is asserted.
 		_, _ = env.ExecuteActivity(execute, in)
 	}
-	for name, call := range map[string]func(*sessionWakeRouter){
-		"preflight": func(r *sessionWakeRouter) {
+	for name, call := range map[string]func(*sessionWakeRouter, string){
+		"preflight": func(r *sessionWakeRouter, own string) {
 			run(NewPreflightDaemonCheckActivity(repo, triggers, rows, toolexec.NewRemoteExecutor(r)).Execute,
-				PreflightDaemonCheckInput{ChatID: f.chatID, DaemonSelector: sel})
+				PreflightDaemonCheckInput{ChatID: f.chatID, DaemonSelector: sel, UserJWT: own})
 		},
-		"resume wake": func(r *sessionWakeRouter) {
+		"resume wake": func(r *sessionWakeRouter, own string) {
 			a := NewMachineResumeWakeActivity(repo, triggers, rows, toolexec.NewRemoteExecutor(r))
 			a.pollInterval = 5 * time.Millisecond
-			run(a.Execute, MachineResumeWakeInput{ChatID: f.chatID, DaemonSelector: sel, WaitSeconds: 5})
+			run(a.Execute, MachineResumeWakeInput{ChatID: f.chatID, DaemonSelector: sel, WaitSeconds: 5, UserJWT: own})
 		},
-		"machine preflight": func(r *sessionWakeRouter) {
+		"machine preflight": func(r *sessionWakeRouter, _ string) {
 			run(NewMachinePreflightActivity(repo, triggers, rows, r).Execute,
 				MachinePreflightInput{ChatID: f.chatID, DaemonSelector: sel, Spec: machinepreflight.Spec{}.WithDefaults()})
 		},
 	} {
-		t.Run(name, func(t *testing.T) {
-			r := &sessionWakeRouter{newRunWakeRouter(), &sessionSeen{user: f.user}}
-			call(r)
-			require.NotEmpty(t, r.seen, "the machine was reached")
-			for _, got := range r.seen {
-				require.Empty(t, got)
-			}
-		})
+		for _, own := range []string{"", "its-own"} {
+			t.Run(name+" holding "+own, func(t *testing.T) {
+				r := &sessionWakeRouter{newRunWakeRouter(), &sessionSeen{user: f.user}}
+				call(r, own)
+				want := own
+				if name == "machine preflight" {
+					want = ""
+				}
+				require.NotEmpty(t, r.seen, "the machine was reached")
+				for _, got := range r.seen {
+					require.Equal(t, want, got)
+				}
+			})
+		}
 	}
 }

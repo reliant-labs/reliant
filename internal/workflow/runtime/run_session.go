@@ -110,6 +110,16 @@ func (s *runSession) offerFromSignal(ctx workflow.Context, signalData map[string
 	s.offer(ctx, token)
 }
 
+// held is the session the run holds now, "" for none. What wakes or checks the
+// run's machine carries it in its own input ("user_jwt", left out when there is
+// none): those activities take no RuntimeContext.
+func (s *runSession) held() string {
+	if s == nil {
+		return ""
+	}
+	return s.root.UserJWT
+}
+
 // newest is the session an activity built now should carry, given the one
 // its execution context holds: the run's, when auth.NewerJWT prefers it.
 func (s *runSession) newest(held string) string {

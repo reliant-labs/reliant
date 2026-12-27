@@ -189,12 +189,20 @@ type continueFixture struct {
 // and closed in Temporal, with the user's message as its latest turn.
 func newContinueFixture(t *testing.T, replays bool) continueFixture {
 	t.Helper()
+	f := newMessagelessContinueFixture(t, replays)
+	_, err := messagewrite.Over(f.repo).SaveMessageToThread(f.ctx, f.chatID, f.threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER),
+		"fix the failing test", &f.threadID, nil, nil)
+	require.NoError(t, err)
+	return f
+}
+
+// newMessagelessContinueFixture is newContinueFixture for a run started
+// without a message.
+func newMessagelessContinueFixture(t *testing.T, replays bool) continueFixture {
+	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	ctx, fx := setupAbsorbFixture(t, repo, "test-user", db.Failed())
-	_, err := messagewrite.Over(repo).SaveMessageToThread(ctx, fx.chatID, fx.rootThreadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER),
-		"fix the failing test", &fx.rootThreadID, nil, nil)
-	require.NoError(t, err)
 
 	temporal := &endedRunTemporalClient{
 		status: enums.WORKFLOW_EXECUTION_STATUS_FAILED,
@@ -272,6 +280,26 @@ func TestContinueQueued_MessageQueuedForTheMachineIsDeliveredOnce(t *testing.T) 
 	require.NoError(t, err)
 	assert.False(t, again, "a later deliverer finds the run live")
 	assert.Equal(t, 1, f.pause.resetCount())
+}
+
+// A run started without a message (through the API, say) is queued for its
+// machine all the same: it starts again by itself, once, on either path.
+func TestContinueQueued_ARunWithoutAMessageStartsAgainOnce(t *testing.T) {
+	t.Parallel()
+
+	for name, replays := range map[string]bool{"resumed in place": true, "started afresh": false} {
+		t.Run(name, func(t *testing.T) {
+			f := newMessagelessContinueFixture(t, replays)
+			f.queueForMachine(t)
+
+			assert.Equal(t, 1, f.continueConcurrently(t, 5))
+			assert.Equal(t, 1, f.pause.resetCount()+len(f.temporal.runsStarted()))
+
+			again, err := f.svc.ContinueQueued(f.ctx, f.chatID)
+			require.NoError(t, err)
+			assert.False(t, again)
+		})
+	}
 }
 
 // Chat 97654413: the user's "continue" was saved, and the run that took it in
