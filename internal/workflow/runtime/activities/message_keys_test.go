@@ -2,6 +2,7 @@
 package activities
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -70,6 +71,7 @@ nodes:
 type msgTurn struct {
 	text      string
 	call      bool
+	callID    string        // the call's id, "call-1" when empty
 	after     chan struct{} // closed once the complete event was taken
 	hang      bool          // stream text, then never finish
 	truncated bool          // finish on the output cap
@@ -87,17 +89,29 @@ type msgModel struct {
 func (m *msgModel) take(msgs []message.Message) msgTurn {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	var h []string
-	for _, x := range msgs {
-		h = append(h, fmt.Sprintf("%s:%q", x.Role, clip(x.Content().Text)))
-	}
-	m.reads = append(m.reads, strings.Join(h, " | "))
+	m.reads = append(m.reads, readLine(msgs))
 	i := m.next
 	m.next++
 	if i < len(m.turns) {
 		return m.turns[i]
 	}
 	return msgTurn{text: "unscripted"}
+}
+
+// readLine is a history on one line, with the tool calls it makes and answers.
+func readLine(msgs []message.Message) string {
+	var h []string
+	for _, x := range msgs {
+		line := fmt.Sprintf("%s:%q", x.Role, clip(x.Content().Text))
+		for _, c := range x.ToolCalls() {
+			line += " calls " + c.ID
+		}
+		for _, res := range x.ToolResults() {
+			line += " answers " + res.ToolCallID
+		}
+		h = append(h, line)
+	}
+	return strings.Join(h, " | ")
 }
 func (m *msgModel) started() int { m.mu.Lock(); defer m.mu.Unlock(); return m.next }
 func (m *msgModel) StreamResponse(ctx context.Context, _ []string, msgs []message.Message, _ []tools.Tool) <-chan llm.DriverEvent {
@@ -107,7 +121,7 @@ func (m *msgModel) StreamResponse(ctx context.Context, _ []string, msgs []messag
 		defer close(ch)
 		ch <- llm.DriverEvent{Type: llm.EventContentDelta, Content: turn.text}
 		if turn.call {
-			tc := message.ToolCall{ID: "call-1", Name: "load_tool", Input: "{}", Type: "function", Finished: true}
+			tc := message.ToolCall{ID: cmp.Or(turn.callID, "call-1"), Name: "load_tool", Input: "{}", Type: "function", Finished: true}
 			ch <- llm.DriverEvent{Type: llm.EventToolUseStart, ToolCall: &tc}
 			ch <- llm.DriverEvent{Type: llm.EventToolUseStop, ToolCall: &tc}
 			ch <- llm.DriverEvent{Type: llm.EventComplete, Response: &llm.DriverResponse{Content: turn.text, ToolCalls: []message.ToolCall{tc}, FinishReason: message.FinishReasonToolUse, Usage: llm.TokenUsage{TokenCount: 1}}}
@@ -159,8 +173,9 @@ type msgRig struct {
 	interceptors []interceptor.WorkerInterceptor
 }
 
-// lostReport cancels CallLLM's attempt 1 when the script says so and then loses
-// its answer, as a worker that dies after the save does.
+// lostReport loses the answer of CallLLM's attempt 1, as a worker that dies
+// after the save does. With cancelAt it cancels the attempt first, when the
+// script says so.
 type lostReport struct {
 	interceptor.WorkerInterceptorBase
 	cancelAt chan struct{}
@@ -196,7 +211,9 @@ func (a *lostReportActivity) ExecuteActivity(ctx context.Context, in *intercepto
 	}
 	cut, cancel := context.WithCancel(ctx)
 	defer cancel()
-	go func() { <-a.root.cancelAt; cancel() }()
+	if a.root.cancelAt != nil {
+		go func() { <-a.root.cancelAt; cancel() }()
+	}
 	_, err := a.Next.ExecuteActivity(cut, in)
 	if a.root.between != nil {
 		a.root.between()
@@ -470,6 +487,151 @@ func TestCallLLMRetryReplacesItsOwnPartial(t *testing.T) {
 		})
 	}
 }
+
+// answeredTurn is an agent's turn whose reply the run hands on: to its tools,
+// and to whatever reads the run's output.
+const answeredTurn = `
+name: agent
+entry: [agent_loop]
+outputs:
+  answer: "{{nodes.agent_loop.answer}}"
+nodes:
+  - id: agent_loop
+    type: loop
+    while: outputs.tool_calls != null && size(outputs.tool_calls) > 0
+    inline:
+      outputs:
+        tool_calls: "{{nodes.call_llm.tool_calls}}"
+        answer: "{{nodes.call_llm.response_text}}"
+      entry: [call_llm]
+      nodes:
+        - id: call_llm
+          type: call_llm
+          save_message: {role: "{{output.message.role}}", content: "{{output.message.text}}", tool_calls: "{{output.tool_calls}}"}
+          args: {model: mock-model, tools_config: {preloaded_tools: ["view"], loadable_tools: ["*"], permission: mutating}}
+        - id: execute_tools
+          type: execute_tools
+          save_message: {role: tool, content: "", tool_results: "{{output.tool_results}}"}
+          args: {tool_calls: "{{nodes.call_llm.tool_calls}}"}
+      edges:
+        - from: call_llm
+          cases:
+            - to: execute_tools
+              condition: nodes.call_llm.tool_calls != null && size(nodes.call_llm.tool_calls) > 0
+`
+
+// answer waits for run to end and is its answer output.
+func (r *msgRig) answer(run client.WorkflowRun) string {
+	r.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	var result v2.WorkflowResult
+	require.NoError(r.t, run.Get(ctx, &result))
+	text, _ := result.Outputs["answer"].(string)
+	return text
+}
+
+// Attempt 1 finished and saved its reply, and its report was lost. Attempt 2
+// takes the turn again from what attempt 1 read, not from attempt 1's reply,
+// and what it answers is both what is stored and what the run goes on with.
+func TestCallLLMRetryAfterAFinishedReply(t *testing.T) {
+	testkit.Slow(t, "runs a Temporal dev server")
+
+	t.Run("text", func(t *testing.T) {
+		r := newMsgRigFrom(t, answeredTurn, []interceptor.WorkerInterceptor{&lostReport{}}, msgTurn{text: "attempt 1"}, msgTurn{text: "attempt 2"})
+		answer := r.answer(r.start())
+		assert.Equal(t, []string{"user search the repo", "assistant attempt 2"}, r.transcript())
+		assert.Equal(t, "attempt 2", answer)
+		require.Len(t, r.model.reads, 2)
+		assert.Equal(t, r.model.reads[0], r.model.reads[1])
+	})
+
+	t.Run("tool call", func(t *testing.T) {
+		r := newMsgRigFrom(t, answeredTurn, []interceptor.WorkerInterceptor{&lostReport{}},
+			msgTurn{text: "attempt 1", call: true, callID: "first"}, msgTurn{text: "attempt 2", call: true, callID: "second"}, msgTurn{text: "done"})
+		answer := r.answer(r.start())
+		assert.Equal(t, []string{"user search the repo", "assistant attempt 2", "tool (result)", "assistant done"}, r.transcript())
+		assert.Equal(t, "done", answer)
+		require.Len(t, r.model.reads, 3)
+		assert.Equal(t, r.model.reads[0], r.model.reads[1])
+		assert.Equal(t, `user:"search the repo" | assistant:"attempt 2" calls second | tool:"" answers second`, r.model.reads[2])
+	})
+
+	// Attempt 1's reply has to stay: someone forked the chat at it while it was
+	// the last message. Branching also gives an unanswered call a result, which
+	// attempt 2 then reads. Its own reply follows, and the run goes on with it.
+	// A call still unanswered at the end of the run gets its result there.
+	for name, c := range map[string]struct {
+		fork   bool
+		result bool
+		reads  string
+		want   []string
+	}{
+		"forked at the reply": {fork: true, reads: `user:"search the repo"`, want: []string{"assistant attempt 1", "assistant attempt 2"}},
+		"branched, which answered its call": {result: true, want: []string{"assistant attempt 1", "tool (result)", "assistant attempt 2"},
+			reads: `user:"search the repo" | assistant:"attempt 1" calls first | tool:"" answers first`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			lost := &lostReport{}
+			r := newMsgRigFrom(t, answeredTurn, []interceptor.WorkerInterceptor{lost},
+				msgTurn{text: "attempt 1", call: true, callID: "first"}, msgTurn{text: "attempt 2", call: true, callID: "second"}, msgTurn{text: "done"})
+			lost.between = func() {
+				if c.fork {
+					rows := r.rows()
+					_, err := rowreads.Of(r.repo).CreateThread(context.Background(), &db.Thread{ID: "fork-" + r.chat, ChatID: r.chat,
+						ParentThreadID: &r.chat, ForkAtMessageID: &rows[len(rows)-1].id})
+					assert.NoError(t, err)
+				}
+				if c.result {
+					_, err := r.thr.SaveMessage(context.Background(), threads.SaveMessageOpts{ChatID: r.chat, Thread: r.chat,
+						Role:        int32(reliantv1.MessageRole_MESSAGE_ROLE_TOOL),
+						ToolResults: []threads.ToolResult{{ToolCallID: "first", Name: "load_tool", Content: handlers.InterruptedToolResultContent, IsError: true}}})
+					assert.NoError(t, err)
+				}
+			}
+			assert.Equal(t, "done", r.answer(r.start()))
+			want := append(append([]string{"user search the repo"}, c.want...), "tool (result)", "assistant done")
+			if !c.result {
+				want = append(want, "tool (result)")
+			}
+			assert.Equal(t, want, r.transcript())
+			require.Len(t, r.model.reads, 3)
+			assert.Equal(t, c.reads, r.model.reads[1])
+			const both = `user:"search the repo" | assistant:"attempt 1" calls first | tool:"" answers first | assistant:"attempt 2" calls second | tool:"" answers second`
+			assert.Equal(t, both, r.model.reads[2])
+			history, err := handlers.LoadMessagesForLLM(context.Background(), rowreads.WithRepo(r.repo), store.NewToolCallResultExtStore(r.repo.ORM()), r.chat, r.chat, nil)
+			require.NoError(t, err)
+			assert.Equal(t, both+` | assistant:"done"`, readLine(history), "what the chat's next run reads")
+		})
+	}
+
+	// A sub-agent's reply is keyed on its own workflow id, not on that of the
+	// Temporal run it lives in.
+	t.Run("sub-agent", func(t *testing.T) {
+		r := newMsgRigFrom(t, oneSubagent, []interceptor.WorkerInterceptor{&lostReport{}}, msgTurn{text: "attempt 1"}, msgTurn{text: "attempt 2"})
+		assert.Equal(t, "attempt 2", r.answer(r.start()))
+		assert.Equal(t, []string{"user search the repo", "user the task", "assistant attempt 2"}, r.transcript())
+	})
+}
+
+const oneSubagent = `
+name: agent
+entry: [sub]
+outputs:
+  answer: "{{nodes.sub.answer}}"
+nodes:
+  - id: sub
+    type: workflow
+    thread: {mode: new, inject: {role: user, content: "the task"}}
+    inline:
+      entry: [call_llm]
+      outputs: {answer: "{{nodes.call_llm.response_text}}"}
+      nodes:
+        - id: call_llm
+          type: call_llm
+          save_message: {role: "{{output.message.role}}", content: "{{output.message.text}}"}
+          args: {model: mock-model}
+`
 
 // If the partial's tool call has a result by the time attempt 2 saves, the
 // partial stays and the complete reply follows that result. What the model

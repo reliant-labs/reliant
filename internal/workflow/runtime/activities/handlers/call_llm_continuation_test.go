@@ -330,7 +330,7 @@ func TestCallLLM_TruncatedTurnIsContinuedWithANudge(t *testing.T) {
 
 	// The nudge is in the thread, hidden, so the next turn is well-formed
 	// and counts it.
-	history, err := activityInstance.loadConversationHistory(ctx, chat.ID, chat.ID)
+	history, err := activityInstance.loadConversationHistory(ctx, RuntimeContext{ChatID: chat.ID}, chat.ID)
 	require.NoError(t, err)
 	kind, ok := isContinuationNudge(history[len(history)-1])
 	require.True(t, ok, "the saved nudge must read back as a hidden continuation nudge")

@@ -137,8 +137,9 @@ type SaveMessageOpts struct {
 	AttemptNumber int32
 	// ReplaceOnRetry says ActivityID names one activity of one run, so the row
 	// under it is this activity's own and an attempt after the first replaces
-	// it. Leave it false for a key another run can reach: the row may be that
-	// run's message.
+	// it, or, when that row has to stay, saves its message after it (see
+	// IsOwnMessageKey). Leave it false for a key another run can reach: the row
+	// may be that run's message.
 	ReplaceOnRetry bool
 	// PartialActivityID is the key under which the same activity saved the
 	// reply of a turn that was cut off. This save, the complete reply, takes
@@ -196,9 +197,9 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 	// Check for existing message (idempotency), before a new window is opened:
 	// a match writes nothing and would leave that window empty.
 	var replace *db.MessageReplacement
-	messageID := opts.MessageID
+	messageID, activityID := opts.MessageID, opts.ActivityID
 	if opts.ActivityID != nil && *opts.ActivityID != "" {
-		own, err := s.findOwnMessage(ctx, opts)
+		own, _, err := s.findOwnMessage(ctx, opts)
 		if err != nil {
 			return nil, err
 		}
@@ -206,8 +207,8 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 			if !opts.ReplaceOnRetry || opts.AttemptNumber <= 1 {
 				return s.keepExisting(ctx, opts, own)
 			}
-			messageID = own.ID
-			replace = &db.MessageReplacement{ActivityID: *opts.ActivityID}
+			messageID, activityID = own.ID, own.ActivityID
+			replace = &db.MessageReplacement{ActivityID: ptr.From(own.ActivityID)}
 		}
 	}
 
@@ -308,7 +309,7 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 	// insert per content block, then the chat_update), and the duration of
 	// that transaction — not the amount of work in it — was what produced the
 	// 40001 storms.
-	write := func(messageID string, replace *db.MessageReplacement) (*db.AtomicMessageResult, error) {
+	write := func() (*db.AtomicMessageResult, error) {
 		blocks, err := s.buildContentBlocks(ctx, messageID, opts, timestamp)
 		if err != nil {
 			return nil, err
@@ -336,7 +337,7 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 			Cost:              ptr.Float64IfPositive(opts.Cost),
 			WorkflowID:        opts.WorkflowID,
 			NodeID:            ptr.StringIfNotEmpty(opts.StepID),
-			ActivityID:        opts.ActivityID,
+			ActivityID:        activityID,
 			CreatedAt:         timestamp,
 			Blocks:            blocks,
 			Replace:           replace,
@@ -352,26 +353,35 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 		return s.repo.SaveMessageAtomic(ctx, message)
 	}
 
-	written, err := write(messageID, replace)
-	if errors.Is(err, store.ErrMessageNotReplaceable) {
-		// This activity's own message, and tools ran for it or a thread was
-		// forked from it (or another attempt saved it just now): the run went
-		// on from that row.
-		own, findErr := s.findOwnMessage(ctx, opts)
+	written, err := write()
+	for replace != nil && errors.Is(err, store.ErrMessageNotReplaceable) {
+		// The row has to stay as it is, or another attempt took it over just
+		// now. The run goes on with what this attempt answers, so that must be
+		// stored all the same.
+		own, freeKey, findErr := s.findOwnMessage(ctx, opts)
 		if findErr != nil {
 			return nil, findErr
 		}
 		if own != nil {
-			return s.keepExisting(ctx, opts, own)
+			keep, keepErr := s.standsForSave(ctx, opts, own)
+			if keepErr != nil {
+				return nil, keepErr
+			}
+			if keep {
+				return s.keepExisting(ctx, opts, own)
+			}
 		}
-		// The partial has to stay as it is, so the reply is a message of its
-		// own after it. It must not be lost.
-		slog.WarnContext(ctx, "SaveMessage: Cannot replace the saved message; saving this one beside it",
-			"kind", opts.Kind,
-			"messageID", messageID,
-			"attemptNumber", opts.AttemptNumber)
-		messageID = uuid.New().String()
-		written, err = write(messageID, nil)
+		if own != nil && ptr.From(own.ActivityID) != replace.ActivityID {
+			messageID, activityID = own.ID, own.ActivityID
+			replace = &db.MessageReplacement{ActivityID: ptr.From(own.ActivityID)}
+		} else {
+			slog.WarnContext(ctx, "SaveMessage: Cannot replace the saved message; saving this one after it",
+				"kind", opts.Kind,
+				"messageID", messageID,
+				"attemptNumber", opts.AttemptNumber)
+			messageID, activityID, replace = uuid.New().String(), &freeKey, nil
+		}
+		written, err = write()
 	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to save message: %w", err)
@@ -489,27 +499,62 @@ func validateSaveMessageOpts(opts SaveMessageOpts) error {
 	return nil
 }
 
-// findOwnMessage returns the message already saved under opts.ActivityID, or
-// nil.
-func (s *Service) findOwnMessage(ctx context.Context, opts SaveMessageOpts) (*db.Message, error) {
-	existing, err := s.messages.FindMessageByActivity(ctx, opts.ChatID, ptr.From(opts.WorkflowID), *opts.ActivityID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to check for existing message: %w", err)
+// afterKeptRow separates a message key from the number of rows under it that
+// had to stay when a later attempt saved its own message.
+const afterKeptRow = "|after-"
+
+// IsOwnMessageKey reports whether rowKey names a message saved under key: key
+// itself, or the key of a later attempt's message that stands after one which
+// had to stay.
+func IsOwnMessageKey(rowKey, key string) bool {
+	return key != "" && (rowKey == key || strings.HasPrefix(rowKey, key+afterKeptRow))
+}
+
+// findOwnMessage returns the last message saved under opts.ActivityID
+// (IsOwnMessageKey), or nil, and the first of its keys that is free. Every
+// attempt walks the same keys, so it finds what the ones before it saved.
+func (s *Service) findOwnMessage(ctx context.Context, opts SaveMessageOpts) (own *db.Message, freeKey string, err error) {
+	freeKey = ptr.From(opts.ActivityID)
+	for kept := 1; ; kept++ {
+		existing, err := s.messages.FindMessageByActivity(ctx, opts.ChatID, ptr.From(opts.WorkflowID), freeKey)
+		if err != nil {
+			return nil, "", fmt.Errorf("failed to check for existing message: %w", err)
+		}
+		if existing == nil {
+			return own, freeKey, nil
+		}
+		// Another thread's message is never this save's. The chat's unique index
+		// on the key would refuse the insert, so say why here.
+		if existing.ThreadID != opts.Thread {
+			return nil, "", fmt.Errorf("activity %s already saved message %s in thread %s, not in thread %s",
+				freeKey, existing.ID, existing.ThreadID, opts.Thread)
+		}
+		own = existing
+		if !opts.ReplaceOnRetry {
+			return own, "", nil
+		}
+		freeKey = fmt.Sprintf("%s%s%d", *opts.ActivityID, afterKeptRow, kept)
 	}
-	// Another thread's message is never this save's. The chat's unique index
-	// on the key would refuse the insert, so say why here.
-	if existing != nil && existing.ThreadID != opts.Thread {
-		return nil, fmt.Errorf("activity %s already saved message %s in thread %s, not in thread %s",
-			*opts.ActivityID, existing.ID, existing.ThreadID, opts.Thread)
+}
+
+// standsForSave reports whether own, a row that cannot be replaced, answers
+// this save: it says the same (a repeat of a write that went through), or this
+// is the first attempt, which never writes over another. So does any row of
+// tool results: a second one would answer the same calls twice.
+func (s *Service) standsForSave(ctx context.Context, opts SaveMessageOpts, own *db.Message) (bool, error) {
+	if opts.AttemptNumber <= 1 || reliantv1.MessageRole(opts.Role) == reliantv1.MessageRole_MESSAGE_ROLE_TOOL {
+		return true, nil
 	}
-	return existing, nil
+	differs, err := s.savedContentDiffers(ctx, opts, own.ID)
+	return !differs, err
 }
 
 // keepExisting answers a save with the row that is already there, and warns
 // when that row says something else: what this save carried is then not stored.
 func (s *Service) keepExisting(ctx context.Context, opts SaveMessageOpts, existing *db.Message) (*SaveMessageResult, error) {
 	log := slog.DebugContext
-	if s.savedContentDiffers(ctx, opts, existing.ID) {
+	// Only how loud the line is, so a failed read counts as no difference.
+	if differs, err := s.savedContentDiffers(ctx, opts, existing.ID); err == nil && differs {
 		log = slog.WarnContext
 	}
 	log(ctx, "SaveMessage: Keeping the message already saved",
@@ -533,35 +578,22 @@ func (s *Service) keepExisting(ctx context.Context, opts SaveMessageOpts, existi
 	}, nil
 }
 
-// savedContentDiffers reports whether message messageID has other text, tool
-// calls or tool results than opts. It decides only how loud a log line is, so
-// a failed read counts as no difference.
-func (s *Service) savedContentDiffers(ctx context.Context, opts SaveMessageOpts, messageID string) bool {
-	blocks, err := s.repo.ListContentBlocks(ctx, messageID)
+// savedContentDiffers reports whether message messageID holds other content
+// than this save would store.
+func (s *Service) savedContentDiffers(ctx context.Context, opts SaveMessageOpts, messageID string) (bool, error) {
+	saved, err := s.repo.ListContentBlocks(ctx, messageID)
 	if err != nil {
-		return false
+		return false, fmt.Errorf("read the saved message %s: %w", messageID, err)
 	}
-	var saved, incoming []string
-	for _, b := range blocks {
-		switch b.BlockType {
-		case reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT:
-			saved = append(saved, ptr.From(b.Content))
-		case reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL:
-			saved = append(saved, ptr.From(b.ToolCallID))
-		case reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT:
-			saved = append(saved, ptr.From(b.ToolCallID), ptr.From(b.Content))
-		}
+	incoming, err := s.buildContentBlocks(ctx, messageID, opts, now())
+	if err != nil {
+		return false, err
 	}
-	if opts.Content != "" {
-		incoming = append(incoming, opts.Content)
-	}
-	for _, c := range opts.ToolCalls {
-		incoming = append(incoming, c.ID)
-	}
-	for _, r := range opts.ToolResults {
-		incoming = append(incoming, r.ToolCallID, r.Content)
-	}
-	return !slices.Equal(saved, incoming)
+	stored := func(text *string) string { return store.StorableText(ptr.From(text)) }
+	return !slices.EqualFunc(saved, incoming, func(a *db.MessageContentBlock, b db.MessageContentBlock) bool {
+		return a.BlockType == b.BlockType && stored(a.Content) == stored(b.Content) && stored(a.ToolCallID) == stored(b.ToolCallID) &&
+			stored(a.ToolName) == stored(b.ToolName) && stored(a.ToolInput) == stored(b.ToolInput)
+	}), nil
 }
 
 // createContentBlocks creates the appropriate content blocks based on message role.

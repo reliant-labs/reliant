@@ -2,6 +2,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 
@@ -571,7 +572,7 @@ func (a *CallLLMActivity) executeCore(ctx context.Context, rtx RuntimeContext, a
 	a.drainAgentMailbox(ctx, rtx.ChatID, thread)
 
 	// Load conversation history
-	history, err := a.loadConversationHistory(ctx, rtx.ChatID, thread)
+	history, err := a.loadConversationHistory(ctx, rtx, thread)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load conversation history: %w", err)
 	}
@@ -1400,16 +1401,21 @@ func logAssistantTailYield(logger yieldLogger, speculative bool, chatID, thread 
 //   - DB-level orphan repair (Layer 2)
 //   - In-memory orphan repair (Layer 3)
 //
-// A retry leaves out the partial an earlier attempt saved when it was cut off:
-// this attempt takes the turn again, from what that one read, and its reply
-// takes the partial's place. With the partial at the end of the history it
-// would find nothing to answer and leave half a reply as the agent's last word.
-func (a *CallLLMActivity) loadConversationHistory(ctx context.Context, chatID string, thread string) ([]message.Message, error) {
-	ownPartial := ""
+// A retry leaves out what earlier attempts saved as this turn's reply, the
+// partial of one that was cut off and the whole reply of one whose report was
+// lost: this attempt takes the turn again, from what they read, and its reply
+// takes that one's place. With a reply at the end of the history it would find
+// nothing to answer, and the step would hand on an empty one.
+func (a *CallLLMActivity) loadConversationHistory(ctx context.Context, rtx RuntimeContext, thread string) ([]message.Message, error) {
+	var ownKeys []string
 	if activity.IsActivity(ctx) && activity.GetInfo(ctx).Attempt > 1 {
-		ownPartial = activityMessageKey(ctx, activitytypes.MessageKindPartial)
+		info := activity.GetInfo(ctx)
+		ownKeys = []string{
+			activityMessageKey(ctx, activitytypes.MessageKindPartial),
+			activitytypes.NodeMessageKey(cmp.Or(rtx.WorkflowID, info.WorkflowExecution.ID), info.WorkflowExecution.RunID, info.ActivityID),
+		}
 	}
-	return loadMessagesForLLM(ctx, a.repo, a.toolResults, chatID, thread, ownPartial)
+	return loadMessagesForLLM(ctx, a.repo, a.toolResults, rtx.ChatID, thread, ownKeys)
 }
 
 // drainAgentMailbox folds any queued agent_messages for thread into its

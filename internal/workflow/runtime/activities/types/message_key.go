@@ -25,6 +25,14 @@ func ActivityMessageKey(workflowID, runID, activityID, kind string) string {
 	return workflowID + "-" + runID + "-" + activityID + "|" + kind
 }
 
+// NodeMessageKey is the idempotency key of the message a node's save_message
+// writes for the activity that ran the node. workflowID is the node's own, a
+// sub-agent's inside its parent's Temporal run, where ActivityMessageKey takes
+// the Temporal run's.
+func NodeMessageKey(workflowID, runID, activityID string) string {
+	return workflowID + "-" + runID + "-" + activityID + "-save"
+}
+
 // MessageIdentity says which message a write is, for the retries of the
 // activity that writes it.
 type MessageIdentity struct {
@@ -33,8 +41,8 @@ type MessageIdentity struct {
 	// Attempt is the activity attempt that writes it.
 	Attempt int32
 	// ReplaceOnRetry says Key names one activity of one run, so a row under it
-	// is this activity's own and a later attempt may replace it. Never set it
-	// for a key that another run can reach.
+	// is this activity's own and a later attempt may replace it, or save its
+	// message after it. Never set it for a key that another run can reach.
 	ReplaceOnRetry bool
 	// PartialKey is the key under which the same activity saves the reply of a
 	// turn that was cut off; the complete reply takes that row's place.

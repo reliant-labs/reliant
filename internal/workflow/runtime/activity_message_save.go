@@ -217,7 +217,7 @@ func (w *ActivityWrapper[I, O]) saveActivityMessage(
 	// partial of a turn an earlier attempt was cut off in is one of those: this
 	// message, the finished one, takes its place.
 	identity := types.MessageIdentity{
-		Key:            workflowID + "-" + info.WorkflowExecution.RunID + "-" + info.ActivityID + "-save",
+		Key:            types.NodeMessageKey(workflowID, info.WorkflowExecution.RunID, info.ActivityID),
 		Attempt:        info.Attempt,
 		ReplaceOnRetry: true,
 		PartialKey: types.ActivityMessageKey(info.WorkflowExecution.ID, info.WorkflowExecution.RunID,
