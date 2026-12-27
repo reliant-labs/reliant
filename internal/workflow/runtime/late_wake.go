@@ -98,7 +98,7 @@ func continueAsNewForLateWake(ctx workflow.Context, input WorkflowInput, thread 
 			"chatID", input.ChatID,
 			"thread", thread,
 		)
-		successor := answerContinuationInput(input)
+		successor := answerContinuationInput(input, !tracker.unreadPersonWake(thread))
 		if !tracker.rootRanAgentLoop {
 			// No agent of this workflow reads the root thread's mailbox,
 			// so whatever waits there goes into the transcript now. When
@@ -168,11 +168,17 @@ const answerContinuesRunChangeID = "question-answer-continues-run"
 
 // answerContinuationInput is the run a node question's answer starts when the
 // run that was open for it ends: the run SendMessage starts for an answer that
-// arrives afterwards. It is a person's reply, so it is attended, and CEL sees
-// workflow.continuation.
-func answerContinuationInput(input WorkflowInput) WorkflowInput {
+// arrives afterwards. Like that one it is unattended, and holds no session,
+// when nothing it continues for is the owner's in person in an automation's
+// chat (ThreadWakeSignal.LeavesUnattended); otherwise it is attended. CEL sees
+// workflow.continuation. Only its input differs, no command, so replay needs
+// no version.
+func answerContinuationInput(input WorkflowInput, unattended bool) WorkflowInput {
 	successor := lateWakeSuccessorInput(input)
 	delete(successor.Inputs, InputKeyUnattended)
+	if unattended {
+		successor.Inputs[InputKeyUnattended] = true
+	}
 	successor.Resume = &ResumeInput{RecoveryOnly: true, ResumeAllStopped: true}
 	if successor.ExecContext != nil {
 		execCtx := successor.ExecContext.Clone()
@@ -182,6 +188,9 @@ func answerContinuationInput(input WorkflowInput) WorkflowInput {
 		execCtx.Telemetry = nil
 		execCtx.Continuation = true
 		execCtx.ThreadMode = model.ThreadModeNew
+		if unattended {
+			execCtx.UserJWT = ""
+		}
 		successor.ExecContext = execCtx
 	}
 	return successor

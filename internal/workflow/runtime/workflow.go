@@ -133,6 +133,11 @@ type ResumeInput struct {
 	// (ThreadWakeSignal.ContinuesRun), so the successor owes it one. Carried
 	// by continue-as-new only.
 	AnswerOwed bool `json:"answer_owed,omitempty"`
+	// AnswerLeavesUnattended: no input the predecessor had not read was the
+	// owner's in person, so a run that continues for the owed answer is
+	// unattended (ChildWorkflowTracker.unreadPersonWake). Set only with
+	// AnswerOwed.
+	AnswerLeavesUnattended bool `json:"answer_leaves_unattended,omitempty"`
 	// RootMailboxOwed: the predecessor was continuing for a question's
 	// answer and could not move it from the root thread's mailbox into the
 	// transcript, so this run does before anything else
@@ -464,6 +469,13 @@ type ChildWorkflowTracker struct {
 	continuationWakes          map[string]int
 	turnStartContinuationWakes map[string]int
 
+	// personWakes counts the wakes that make a run continued for an answer
+	// attended (ThreadWakeSignal.LeavesUnattended), a subset of threadWakes,
+	// and turnStartPersonWakes is that count when the thread last began a turn
+	// that reads. See unreadPersonWake.
+	personWakes          map[string]int
+	turnStartPersonWakes map[string]int
+
 	// ── Continue-as-new handoff (continue_as_new.go) ──────────────────────
 
 	// handoffCapable is true while a top-level loop that can emit
@@ -726,6 +738,11 @@ func (t *ChildWorkflowTracker) recordThreadWake(sig ThreadWakeSignal) {
 			t.identityWakes = make(map[string]int)
 		}
 		t.identityWakes[sig.Thread]++
+	} else if !sig.LeavesUnattended {
+		if t.personWakes == nil {
+			t.personWakes = make(map[string]int)
+		}
+		t.personWakes[sig.Thread]++
 	}
 	if sig.ContinuesRun {
 		if t.continuationWakes == nil {
@@ -760,6 +777,7 @@ func (t *ChildWorkflowTracker) recordTurnStart(thread string) {
 		t.turnStartWakes = make(map[string]int)
 		t.turnStartIdentityWakes = make(map[string]int)
 		t.turnStartContinuationWakes = make(map[string]int)
+		t.turnStartPersonWakes = make(map[string]int)
 	}
 	t.turnStartWakes[thread] = t.threadWakes[thread]
 	t.turnStartIdentityWakes[thread] = t.identityWakes[thread]
@@ -767,6 +785,7 @@ func (t *ChildWorkflowTracker) recordTurnStart(thread string) {
 	// its turns here, and one with no call_llm reads nothing.
 	if t.agentLoops[thread] != nil {
 		t.turnStartContinuationWakes[thread] = t.continuationWakes[thread]
+		t.turnStartPersonWakes[thread] = t.personWakes[thread]
 	}
 }
 
@@ -774,6 +793,13 @@ func (t *ChildWorkflowTracker) recordTurnStart(thread string) {
 // on (ThreadWakeSignal.ContinuesRun) that no turn of this execution has read.
 func (t *ChildWorkflowTracker) unreadContinuationWake(thread string) bool {
 	return t != nil && t.continuationWakes[thread] > t.turnStartContinuationWakes[thread]
+}
+
+// unreadPersonWake reports whether some input on thread that no turn of this
+// execution has read makes the run that continues for it attended: a person's,
+// not marked ThreadWakeSignal.LeavesUnattended.
+func (t *ChildWorkflowTracker) unreadPersonWake(thread string) bool {
+	return t.personWakes[thread] > t.turnStartPersonWakes[thread]
 }
 
 // wakeSinceLastTurn reports whether thread has been woken since it last began
@@ -1080,7 +1106,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	if input.Resume != nil {
 		childTracker.seedToolGrants(input.Resume.ToolGrants)
 		if input.Resume.AnswerOwed && input.ExecContext != nil {
-			childTracker.recordThreadWake(ThreadWakeSignal{Thread: input.ExecContext.Thread, ContinuesRun: true})
+			childTracker.recordThreadWake(ThreadWakeSignal{Thread: input.ExecContext.Thread, ContinuesRun: true, LeavesUnattended: input.Resume.AnswerLeavesUnattended})
 		}
 		for thread, excluded := range input.Resume.AmbientMemoryExcluded {
 			if excluded {

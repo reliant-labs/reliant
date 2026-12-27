@@ -701,7 +701,10 @@ back to act on it:
   when the question is posted, so set it on the node that asks. A run already going when the answer arrives can still
   `get` it. The answer is stored before its message is sent, so a run reading that message reads the question
   `answered`; a send that fails is made again by the server, and one the chat refuses leaves the question open, telling
-  whoever answered why.
+  whoever answered why. In an automation's chat that run is attended when the automation's owner answers in person in
+  the app. Answered by anyone else, from the command line or through the API, it stays unattended unless the owner has
+  written in the chat: tools withheld from unattended runs stay withheld, and an `approval` step needs
+  `when_unattended: wait` to wait for someone.
 - **`questions`** is the posted card, in every status but `none`: each `{question, allow_multiple, options: [{label,
   description, preview}]}`, every key present. An option's `preview` is shown under it verbatim (not as markdown): put
   there the exact text that choosing it stands for, such as the prompt a later node will run, and read it back with
