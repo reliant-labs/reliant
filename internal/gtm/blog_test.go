@@ -315,6 +315,26 @@ func TestUnpublishItemFromBlog(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "item", again.ExternalPostID)
 
+	t.Run("without the owner's email the post stays online, and the blog says so until a run repairs it", func(t *testing.T) {
+		host.failWith = ErrBlogNeedsEmail
+		_, pub, blog, err := f.svc.UnpublishItemFromBlog(ctx(), person, it.ID)
+		require.NoError(t, err, "the withdrawal stands")
+		assert.Equal(t, PublicationWithdrawn, pub.Status)
+		assert.True(t, blog.Stale)
+		assert.Equal(t, blogErrNeedsEmail, blog.LastPublishError)
+		assert.Contains(t, host.sites[orgA], "item/index.html", "still online")
+		run, err := f.svc.RunBlogPublisher(ctx(), agent)
+		require.NoError(t, err)
+		assert.False(t, run.Republished)
+		assert.Equal(t, blogErrNeedsEmail, run.PublishError)
+		host.failWith = nil
+		run, err = f.svc.RunBlogPublisher(ctx(), agent)
+		require.NoError(t, err)
+		assert.True(t, run.Republished)
+		assert.NotContains(t, host.sites[orgA], "item/index.html")
+		_, _, _, err = f.svc.PublishItemToBlog(ctx(), person, PublishItemToBlogInput{ItemID: it.ID})
+		require.NoError(t, err)
+	})
 	t.Run("a site that fails to republish leaves the blog stale, and the next run repairs it", func(t *testing.T) {
 		host.failWith = errors.New("platform down")
 		_, _, blog, err := f.svc.UnpublishItemFromBlog(ctx(), person, it.ID)

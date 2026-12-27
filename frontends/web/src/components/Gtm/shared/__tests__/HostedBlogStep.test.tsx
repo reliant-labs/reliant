@@ -129,6 +129,19 @@ describe("BlogSettings", () => {
     expect(saved).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, expectedRevision: 0, title: "Acme Notes", channelId: "ch-blog" }));
   });
 
+  it.each([
+    ["owner_email_required", /owner has no email address.*took a post off the blog, it is still online/, /plan|limits/],
+    ["hosting_held", /needs a plan, or room under its hosting limits/, /email/],
+    ["hosting_unavailable", /cannot host the blog right now/, /email/],
+    ["publish_failed", /did not go live; the next one tries again/, /email/],
+  ])("says why the last publish did not go live: %s", async (code, says, not) => {
+    const refused = create(GtmBlogSchema, { ...blog, stale: true, lastPublishError: code });
+    renderGtm(<BlogSettings />, { ...reads(), "GtmService.GetGtmBlog": { response: { available: true, blog: refused } } }, { path: "/gtm/settings" });
+    const status = await screen.findByTestId("gtm-blog-stale");
+    expect(status).toHaveTextContent(says);
+    expect(status).not.toHaveTextContent(not);
+  });
+
   it("says when the deployment cannot host a blog", async () => {
     renderGtm(<BlogSettings />, { ...reads(), "GtmService.GetGtmBlog": { response: { available: false } } }, { path: "/gtm/settings" });
     expect(await screen.findByTestId("gtm-blog-unavailable")).toHaveTextContent(/^Hosting a blog isn't available yet\. Publish posts through your own site instead/);

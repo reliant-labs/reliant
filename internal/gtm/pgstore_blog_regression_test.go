@@ -107,20 +107,27 @@ func TestPGGoLiveBookkeepingRollsBack(t *testing.T) {
 }
 
 func TestPGGoLiveHostingFailurePersistsOnlyFailure(t *testing.T) {
-	svc, st, host, blog := pgBlogFixture(t)
-	hold := pgBlogHold(t, st, blog)
-	host.failWith = ErrBlogHeld
-	require.ErrorIs(t, svc.goLive(ctx(), orgA, []*store.GtmPublication{hold}), ErrBlogHeld)
-	pubs, err := st.ListPublications(ctx(), orgA, hold.ItemID, 0)
-	require.NoError(t, err)
-	require.Len(t, pubs, 1)
-	assert.Equal(t, string(PublicationNotPublished), pubs[0].Status)
-	item, err := st.GetItem(ctx(), orgA, hold.ItemID)
-	require.NoError(t, err)
-	assert.Equal(t, string(ItemApproved), item.Status)
-	row, err := st.GetBlog(ctx(), orgA)
-	require.NoError(t, err)
-	assert.Equal(t, blogErrHeld, row.LastPublishError)
+	for code, refusal := range map[string]error{blogErrHeld: ErrBlogHeld, blogErrNeedsEmail: ErrBlogNeedsEmail} {
+		t.Run(code, func(t *testing.T) {
+			svc, st, host, blog := pgBlogFixture(t)
+			hold := pgBlogHold(t, st, blog)
+			due := time.Now().UTC()
+			hold.PublishAt = &due // a refusal ends a scheduled hold too
+			host.failWith = refusal
+			require.ErrorIs(t, svc.goLive(ctx(), orgA, []*store.GtmPublication{hold}), refusal)
+			pubs, err := st.ListPublications(ctx(), orgA, hold.ItemID, 0)
+			require.NoError(t, err)
+			require.Len(t, pubs, 1)
+			assert.Equal(t, string(PublicationNotPublished), pubs[0].Status)
+			assert.Equal(t, code, pubs[0].FailureCode)
+			item, err := st.GetItem(ctx(), orgA, hold.ItemID)
+			require.NoError(t, err)
+			assert.Equal(t, string(ItemApproved), item.Status)
+			row, err := st.GetBlog(ctx(), orgA)
+			require.NoError(t, err)
+			assert.Equal(t, code, row.LastPublishError)
+		})
+	}
 }
 
 func TestPGBlogPublishLockSettingsWaitsForGoLive(t *testing.T) {
