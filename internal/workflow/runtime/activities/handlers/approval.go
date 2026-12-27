@@ -540,7 +540,7 @@ func approvalMismatch(existing *db.Approval, input ApprovalCreateInput, runID st
 	case existing.ChatID != input.ChatID:
 		return "chat"
 	case runID == "" || meta.RunID != runID:
-		return "run"
+		return "run_id"
 	case meta.ToolCallID != input.ToolCallID:
 		return "tool_call"
 	case input.ToolCallID != "" || (meta.StepID != nil && *meta.StepID == input.StepID):
