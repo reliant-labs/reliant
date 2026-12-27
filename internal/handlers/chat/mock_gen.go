@@ -5250,7 +5250,7 @@ func (m *MockPersonTurns) ChatPersonTurnAtCalls() []MockPersonTurnsChatPersonTur
 var _ PersonTurns = (*MockPersonTurns)(nil)
 
 // forge:section MockChatAttendance
-// forge:hash=d05af9b37ac0c581d74564f09dff54f9d4c26687597703e11ec8cd847aba5be4
+// forge:hash=c2a4003a7607a250759ad9f30cdee83d7857f2b3f34fdbc5e67647179dcc7e21
 
 // MockChatAttendance is a test mock for the ChatAttendance interface.
 //
@@ -5261,8 +5261,9 @@ var _ PersonTurns = (*MockPersonTurns)(nil)
 // canonical "MockChatAttendance.<Method>Func not set" error.
 type MockChatAttendance struct {
 	contractkit.Recorder
-	ChatUnattendedFunc  func(context.Context, *db.Chat) bool
-	AutomationsChatFunc func(context.Context, *db.Chat) bool
+	ChatUnattendedFunc    func(context.Context, *db.Chat) bool
+	AutomationsChatFunc   func(context.Context, *db.Chat) bool
+	RunMayHandSessionFunc func(context.Context, *db.Chat) bool
 }
 
 // ChatUnattended records the call and delegates to ChatUnattendedFunc when set.
@@ -5279,6 +5280,15 @@ func (m *MockChatAttendance) AutomationsChat(ctx context.Context, chat *db.Chat)
 	m.Recorder.Record("AutomationsChat", ctx, chat)
 	if m.AutomationsChatFunc != nil {
 		return m.AutomationsChatFunc(ctx, chat)
+	}
+	return false
+}
+
+// RunMayHandSession records the call and delegates to RunMayHandSessionFunc when set.
+func (m *MockChatAttendance) RunMayHandSession(ctx context.Context, chat *db.Chat) bool {
+	m.Recorder.Record("RunMayHandSession", ctx, chat)
+	if m.RunMayHandSessionFunc != nil {
+		return m.RunMayHandSessionFunc(ctx, chat)
 	}
 	return false
 }
@@ -5316,6 +5326,26 @@ func (m *MockChatAttendance) AutomationsChatCalls() []MockChatAttendanceAutomati
 	var out []MockChatAttendanceAutomationsChatCall
 	for _, c := range m.Recorder.Calls("AutomationsChat") {
 		var r MockChatAttendanceAutomationsChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Chat, _ = c.Args[1].(*db.Chat)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatAttendanceRunMayHandSessionCall is one recorded call of MockChatAttendance.RunMayHandSession, one
+// field per parameter.
+type MockChatAttendanceRunMayHandSessionCall struct {
+	Ctx  context.Context
+	Chat *db.Chat
+}
+
+// RunMayHandSessionCalls returns every recorded RunMayHandSession call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RunMayHandSession").
+func (m *MockChatAttendance) RunMayHandSessionCalls() []MockChatAttendanceRunMayHandSessionCall {
+	var out []MockChatAttendanceRunMayHandSessionCall
+	for _, c := range m.Recorder.Calls("RunMayHandSession") {
+		var r MockChatAttendanceRunMayHandSessionCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Chat, _ = c.Args[1].(*db.Chat)
 		out = append(out, r)

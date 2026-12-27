@@ -10,6 +10,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/errreason"
+	"github.com/reliant-labs/reliant/internal/workflow/capacitywake"
 )
 
 // Another run's message (send_to_run) takes the path of a person's, SendMessage
@@ -26,6 +27,12 @@ import (
 func sentByRun(ctx context.Context) bool {
 	_, ok := db.MessageOriginFrom(ctx)
 	return ok
+}
+
+// askedByRun reports whether another run is asking: it sends the message
+// (sentByRun), or resumes the chat with control_run.
+func askedByRun(ctx context.Context) bool {
+	return sentByRun(ctx) || capacitywake.ResumedByRun(ctx)
 }
 
 // errRunNotLive refuses another run's message to a run that has ended.

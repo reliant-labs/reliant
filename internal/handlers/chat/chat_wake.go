@@ -29,6 +29,10 @@ const attendedWakeTimeout = 30 * time.Second
 // controlplane.v1.DaemonService/ResumeDaemon. It returns once the wake is under
 // way, not once the daemon is attached.
 //
+// Another run's message wakes it only with a session it may hand the chat's run
+// (withHandedSession). Otherwise the run, which is live, wakes its machine
+// itself before its next machine step.
+//
 // Best-effort: a failed wake is logged and the message is still accepted; the
 // tool call then reports ErrDaemonPending.
 func (s *Service) wakeDaemonForAttendedTurn(ctx context.Context, userID string, chat *db.Chat) {
@@ -40,6 +44,9 @@ func (s *Service) wakeDaemonForAttendedTurn(ctx context.Context, userID string, 
 	waker, ok := s.deps.Router.(toolexec.DaemonWaker)
 	if !ok {
 		return
+	}
+	if chat != nil && sentByRun(ctx) {
+		ctx, _ = s.withHandedSession(ctx, chat)
 	}
 	// A resume acts as the user: the control plane derives the owner from the
 	// forwarded JWT, so without one there is nothing to wake with.

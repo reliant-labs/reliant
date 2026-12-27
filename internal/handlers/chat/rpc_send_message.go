@@ -1455,8 +1455,9 @@ func (s *Service) SendMessage(
 // recordPersonTurn marks a chat a stored trigger or an agent launched as
 // attended from this send on (org-provider-accounts §11.1, I2): the person who
 // sent it is there to be asked, so its calls follow the chat rules rather than
-// an unattended run's org-funded-only sources. A chat a person started needs
-// no mark.
+// an unattended run's org-funded-only sources. A chat a person started in the
+// app needs no mark. One started from the command line is attended without it;
+// there the mark says that its owner is behind it (RunMayHandSession).
 //
 // Only the chat's owner, signed in as a person, takes a turn: a credential an
 // agent or a script can hold (the CLI login, an agent's access token) never
@@ -1466,8 +1467,7 @@ func (s *Service) SendMessage(
 // fails the send (retryable) rather than accepting it unattended.
 func (s *Service) recordPersonTurn(ctx context.Context, userID string, chat *db.Chat) error {
 	kind := core.TriggerEventKind(chat.LaunchKind)
-	launched := kind.Unattended() || kind == core.TriggerEventKindAgentStartRun
-	if !launched {
+	if kind == "" || kind.StartedByPerson() {
 		return nil
 	}
 	if userID != chat.UserID || auth.RequirePerson(ctx, "take a turn in the chat") != nil {
