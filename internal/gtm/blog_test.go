@@ -379,6 +379,86 @@ func TestTheReadsTellAPostThatIsStillOnline(t *testing.T) {
 	assert.NotContains(t, host.sites[orgA], "item/index.html")
 }
 
+// A post that was paused, or paused and edited, while it was live is still on
+// the site: taking it off leaves the blog behind until a publish without it.
+func TestAPostPausedWhileLiveComesOffTheBlog(t *testing.T) {
+	for name, status := range map[string]ItemStatus{"paused": ItemPaused, "paused, then edited": ItemDraft} {
+		for repair, publish := range map[string]func(*testing.T, *fixture){
+			"publisher": func(t *testing.T, f *fixture) {
+				run, err := f.svc.RunBlogPublisher(ctx(), agent)
+				require.NoError(t, err)
+				assert.True(t, run.Republished)
+			},
+			"save": func(t *testing.T, f *fixture) {
+				st, err := f.svc.GetBlog(ctx(), person)
+				require.NoError(t, err)
+				_, err = f.svc.SaveBlog(ctx(), person, SaveBlogInput{ExpectedRevision: st.Blog.Revision, Title: st.Blog.Title, ChannelID: st.Blog.ChannelID})
+				require.NoError(t, err)
+			},
+		} {
+			t.Run(name+"/"+repair, func(t *testing.T) {
+				f, host := blogFixture(t)
+				blog := setUpBlog(t, f, host)
+				it := f.post(t, FormatLongPost, "blog", ItemApproved)
+				live, pub, _, err := f.svc.PublishItemToBlog(ctx(), person, PublishItemToBlogInput{ItemID: it.ID})
+				require.NoError(t, err)
+				paused, err := f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it.ID, ExpectedRevision: live.Revision, Status: ptr(ItemPaused)})
+				require.NoError(t, err)
+				if status == ItemDraft {
+					_, err = f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it.ID, ExpectedRevision: paused.Revision, Status: ptr(ItemDraft), BodyMD: ptr("Another text")})
+					require.NoError(t, err)
+				}
+				// The settings were saved since, which publishes the post again.
+				f.advance(time.Hour)
+				_, err = f.svc.SaveBlog(ctx(), person, SaveBlogInput{ExpectedRevision: blog.Revision, Title: blog.Title, ChannelID: blog.ChannelID})
+				require.NoError(t, err)
+				require.Contains(t, host.sites[orgA], "item/index.html")
+
+				f.advance(time.Hour)
+				host.failWith = ErrBlogNeedsEmail
+				off, gone, behind, err := f.svc.UnpublishItemFromBlog(ctx(), person, it.ID)
+				require.NoError(t, err)
+				assert.Equal(t, status, off.Status)
+				assert.Empty(t, off.PublishedURL)
+				assert.Equal(t, PublicationWithdrawn, gone.Status)
+				assert.Contains(t, host.sites[orgA], "item/index.html", "still online")
+				// What the web app says "may still be online" by.
+				assert.True(t, behind.Stale)
+				assert.True(t, behind.LastPublishedAt.Before(off.UpdatedAt))
+				assert.Greater(t, off.Revision, pub.ItemRevision+2)
+
+				f.advance(time.Hour)
+				host.failWith = nil
+				publish(t, f)
+				assert.NotContains(t, host.sites[orgA], "item/index.html")
+				st, err := f.svc.GetBlog(ctx(), person)
+				require.NoError(t, err)
+				assert.False(t, st.Blog.Stale)
+			})
+		}
+	}
+}
+
+// A hold that never went live is on no page: cancelling it leaves the blog and
+// the item as they were.
+func TestCancellingAHoldDoesNotMarkTheBlog(t *testing.T) {
+	f, host := blogFixture(t)
+	setUpBlog(t, f, host)
+	_, err := f.svc.RunBlogPublisher(ctx(), agent)
+	require.NoError(t, err)
+	it := f.post(t, FormatLongPost, "blog", ItemApproved)
+	it, err = f.svc.UpdateItem(ctx(), person, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemScheduled), ScheduledAt: ptr(f.now.Add(24 * time.Hour))})
+	require.NoError(t, err)
+	_, held, _, err := f.svc.PublishItemToBlog(ctx(), person, PublishItemToBlogInput{ItemID: it.ID})
+	require.NoError(t, err)
+	require.Equal(t, PublicationHeld, held.Status)
+	host.failWith = ErrBlogNeedsEmail
+	off, _, blog, err := f.svc.UnpublishItemFromBlog(ctx(), person, it.ID)
+	require.NoError(t, err)
+	assert.False(t, blog.Stale)
+	assert.Equal(t, it.Revision, off.Revision)
+}
+
 func TestRunBlogPublisherListsPostsWaitingForAPress(t *testing.T) {
 	f, host := blogFixture(t)
 	_, err := f.svc.RunBlogPublisher(ctx(), agent)

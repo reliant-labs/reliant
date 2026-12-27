@@ -158,6 +158,17 @@ describe("HostedBlogStep", () => {
     expect(within(el).getByTestId("gtm-blog-still-online")).toHaveTextContent(/This post may still be online/);
   });
 
+  it("says a post paused while it was live may still be online", async () => {
+    // Approved at revision 3, live at 4, paused at 5, taken off at 6.
+    const paused = create(GtmItemSchema, { ...takenOff, status: GtmItemStatus.PAUSED, revision: 6 });
+    renderGtm(<ItemDialog item={paused} onClose={() => {}} />, {
+      ...reads(), "GtmService.GetItem": { response: { item: paused } }, "GtmService.GetGtmBlog": { response: { available: true, blog: behind } },
+    });
+    const said = await screen.findByTestId("gtm-blog-still-online");
+    expect(said).toHaveTextContent(/This post may still be online at brave-otter\.sites\.reliantlabs\.dev\/launch-post\/.*press Save in GTM settings/);
+    expect(within(screen.getByTestId("gtm-blog-step")).queryByRole("button", { name: "Publish to blog" })).not.toBeInTheDocument();
+  });
+
   it.each([
     ["hosting_held", /needs a plan.*Once that is solved, press Save/],
     ["publish_failed", /did not go live.*Press Save/],
