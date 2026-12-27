@@ -73,7 +73,9 @@ func TestUpsertToolCallStatus_AnEndBetweenReadAndWriteStays(t *testing.T) {
 			assert.True(t, call.CompletedAt.Equal(ended), "completed_at %s, want %s", call.CompletedAt, ended)
 			assert.Nil(t, call.ErrorMessage)
 			if !late.IsTerminal() {
-				assert.Equal(t, atEnd, call, "a write that is not an end brings nothing to a closed call")
+				want := *atEnd
+				want.BackgroundProcessID, want.DaemonID, want.UpdatedAt = ptr.Of("process-late"), ptr.Of("daemon-late"), call.UpdatedAt
+				assert.Equal(t, &want, call, "it brings a closed call its process, and nothing else")
 			}
 		})
 	}
@@ -121,7 +123,8 @@ func TestUpsertToolCallStatus_EveryStatusOverEveryOther(t *testing.T) {
 
 // What a write may still bring to a call that is over. A terminal one brings
 // every column but the outcome (status, completed_at, error_message); one that
-// is not terminal brings nothing.
+// is not terminal brings nothing, or, when it is the move to the background,
+// the process to follow with what else it knows.
 func TestUpsertToolCallStatus_WhatALateWriteBringsToAClosedCall(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
@@ -149,7 +152,8 @@ func TestUpsertToolCallStatus_WhatALateWriteBringsToAClosedCall(t *testing.T) {
 
 			got, err := rows.GetToolCall(ctx, seeded.ToolCallID)
 			require.NoError(t, err)
-			if !late.IsTerminal() {
+			assert.Equal(t, late == core.ToolCallStatusBackgrounded, followed(t, repo, seeded.ToolCallID) != nil)
+			if !late.IsTerminal() && late != core.ToolCallStatusBackgrounded {
 				assert.Equal(t, before, got)
 				return
 			}
@@ -277,4 +281,128 @@ func (s *readStore) GetToolCall(ctx context.Context, id string) (*core.ToolCall,
 	call, err := s.ToolCallStatusStore.GetToolCall(ctx, id)
 	s.read <- err
 	return call, err
+}
+
+// followed is the call as the reconciler's sweep lists it for its process,
+// though it is over; nil when its process is not followed.
+func followed(t *testing.T, repo *db.TestDB, id string) *core.BackgroundedProcessCall {
+	t.Helper()
+	calls, err := store.ListBackgroundedProcessToolCalls(context.Background(), repo.ORM())
+	require.NoError(t, err)
+	for _, call := range calls {
+		if call.ToolCallID == id && call.FollowedSince != nil {
+			return call
+		}
+	}
+	return nil
+}
+
+// The move to the background that finds its call over makes the reconciler
+// follow the process, by either statement. A write that does not say which
+// process on which daemon, or comes from another thread's call with the same
+// id, changes nothing.
+func TestToolCallStatus_AMoveToTheBackgroundOfAClosedCallIsFollowed(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	rows := rowreads.WithRepo(repo)
+	process, machine := ptr.Of("process-1"), ptr.Of("daemon-1")
+	for statement, write := range map[string]func(context.Context, *core.ToolCall) error{
+		"create": rows.CreateToolCallStatus, "update": rows.UpdateToolCallStatus,
+		"upsert": func(ctx context.Context, call *core.ToolCall) error { return db.UpsertToolCallStatus(ctx, rows, call) },
+	} {
+		for name, tc := range map[string]struct {
+			process, daemon *string
+			thread          func(seeded dbtest.ToolCall) *string
+			rowHasNoThread  bool
+			follows         bool
+		}{
+			"process and daemon":     {process: process, daemon: machine, follows: true},
+			"of the call's thread":   {process: process, daemon: machine, thread: func(s dbtest.ToolCall) *string { return &s.ThreadID }, follows: true},
+			"the row has no thread":  {process: process, daemon: machine, thread: func(s dbtest.ToolCall) *string { return &s.ThreadID }, rowHasNoThread: true, follows: true},
+			"neither has a thread":   {process: process, daemon: machine, rowHasNoThread: true, follows: true},
+			"of another thread":      {process: process, daemon: machine, thread: func(dbtest.ToolCall) *string { return ptr.Of("another-thread") }},
+			"no process":             {daemon: machine},
+			"a process, no daemon":   {process: process},
+			"neither (still moving)": {},
+		} {
+			t.Run(statement+"/"+name, func(t *testing.T) {
+				seeded := dbtest.SeedToolCall(t, ctx, repo, `{}`)
+				now := time.Now().UTC()
+				end := statusOf(seeded, core.ToolCallStatusCancelled, now)
+				if !tc.rowHasNoThread {
+					end.ThreadID, end.MessageID = &seeded.ThreadID, &seeded.MessageID
+				}
+				require.NoError(t, rows.CreateToolCallStatus(ctx, end))
+				before, err := rows.GetToolCall(ctx, seeded.ToolCallID)
+				require.NoError(t, err)
+
+				move := statusOf(seeded, core.ToolCallStatusBackgrounded, now.Add(time.Second))
+				move.BackgroundProcessID, move.DaemonID = tc.process, tc.daemon
+				if tc.thread != nil {
+					move.ThreadID = tc.thread(seeded)
+				}
+				require.NoError(t, write(ctx, move))
+
+				after, err := rows.GetToolCall(ctx, seeded.ToolCallID)
+				require.NoError(t, err)
+				call := followed(t, repo, seeded.ToolCallID)
+				if !tc.follows {
+					assert.Equal(t, before, after)
+					assert.Nil(t, call)
+					return
+				}
+				require.NotNil(t, call)
+				assert.Equal(t, process, call.BackgroundProcessID)
+				assert.Equal(t, machine, call.DaemonID)
+				assert.Equal(t, before.Status, after.Status)
+				assert.Equal(t, before.CompletedAt, after.CompletedAt)
+				assert.Equal(t, before.ErrorMessage, after.ErrorMessage)
+			})
+		}
+	}
+}
+
+// Following ends with the process that was asked about, and only that. Until
+// then a later end that names a machine but no process does not lose it.
+func TestStopFollowingProcess(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	rows := rowreads.WithRepo(repo)
+	seeded := dbtest.SeedToolCall(t, ctx, repo, `{}`)
+	now := time.Now().UTC()
+	move := func(process string) {
+		t.Helper()
+		call := statusOf(seeded, core.ToolCallStatusBackgrounded, now)
+		call.BackgroundProcessID, call.DaemonID = &process, ptr.Of("daemon-1")
+		require.NoError(t, db.UpsertToolCallStatus(ctx, rows, call))
+	}
+	require.NoError(t, db.UpsertToolCallStatus(ctx, rows, statusOf(seeded, core.ToolCallStatusFailed, now)))
+	move("process-1")
+
+	late := statusOf(seeded, core.ToolCallStatusCancelled, now)
+	late.DaemonID = ptr.Of("daemon-2")
+	require.NoError(t, db.UpsertToolCallStatus(ctx, rows, late))
+	call := followed(t, repo, seeded.ToolCallID)
+	require.NotNil(t, call)
+	assert.Equal(t, ptr.Of("process-1"), call.BackgroundProcessID)
+	assert.Equal(t, ptr.Of("daemon-1"), call.DaemonID)
+
+	move("process-2") // while the sweep asks about the first
+	require.NoError(t, store.StopFollowingProcess(ctx, repo.ORM(), seeded.ToolCallID, ptr.Of("process-1"), ptr.Of("daemon-1")))
+	require.NoError(t, store.StopFollowingProcess(ctx, repo.ORM(), seeded.ToolCallID, ptr.Of("process-2"), ptr.Of("daemon-2")))
+	require.NoError(t, store.StopFollowingProcess(ctx, repo.ORM(), seeded.ToolCallID, nil, nil))
+	call = followed(t, repo, seeded.ToolCallID)
+	require.NotNil(t, call, "the row names another process by now")
+	assert.Equal(t, ptr.Of("process-2"), call.BackgroundProcessID)
+
+	before, err := rows.GetToolCall(ctx, seeded.ToolCallID)
+	require.NoError(t, err)
+	require.NoError(t, store.StopFollowingProcess(ctx, repo.ORM(), seeded.ToolCallID, ptr.Of("process-2"), ptr.Of("daemon-1")))
+	assert.Nil(t, followed(t, repo, seeded.ToolCallID))
+	after, err := rows.GetToolCall(ctx, seeded.ToolCallID)
+	require.NoError(t, err)
+	before.UpdatedAt = after.UpdatedAt
+	assert.Equal(t, before, after, "nothing else changes")
 }

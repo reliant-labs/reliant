@@ -482,7 +482,7 @@ func (m *MockUsageLimitWaits) ListChatProviderBackoffCalls() []MockUsageLimitWai
 var _ UsageLimitWaits = (*MockUsageLimitWaits)(nil)
 
 // forge:section MockToolCallLists
-// forge:hash=80ea3b9c83c3cde23e5beb9efc15626da61c5139f6c2568851f547468cd15830
+// forge:hash=b9f92fac8cc419849f13e4ff30a4f6e9b20dd011a580d25711cb2f320f03f4c7
 
 // MockToolCallLists is a test mock for the ToolCallLists interface.
 //
@@ -496,6 +496,7 @@ type MockToolCallLists struct {
 	ListStrandedSpawnToolCallsFunc           func(context.Context) ([]*db.ToolCall, error)
 	ListStrandedBackgroundSpawnToolCallsFunc func(context.Context) ([]*db.StrandedBackgroundSpawn, error)
 	ListBackgroundedProcessToolCallsFunc     func(context.Context) ([]*db.BackgroundedProcessCall, error)
+	StopFollowingProcessFunc                 func(context.Context, string, *string, *string) error
 }
 
 // ListStrandedSpawnToolCalls records the call and delegates to ListStrandedSpawnToolCallsFunc when set.
@@ -523,6 +524,15 @@ func (m *MockToolCallLists) ListBackgroundedProcessToolCalls(ctx context.Context
 		return m.ListBackgroundedProcessToolCallsFunc(ctx)
 	}
 	return nil, contractkit.MockNotSet("MockToolCallLists", "ListBackgroundedProcessToolCalls")
+}
+
+// StopFollowingProcess records the call and delegates to StopFollowingProcessFunc when set.
+func (m *MockToolCallLists) StopFollowingProcess(ctx context.Context, toolCallID string, processID *string, daemonID *string) error {
+	m.Recorder.Record("StopFollowingProcess", ctx, toolCallID, processID, daemonID)
+	if m.StopFollowingProcessFunc != nil {
+		return m.StopFollowingProcessFunc(ctx, toolCallID, processID, daemonID)
+	}
+	return contractkit.MockNotSet("MockToolCallLists", "StopFollowingProcess")
 }
 
 // MockToolCallListsListStrandedSpawnToolCallsCall is one recorded call of MockToolCallLists.ListStrandedSpawnToolCalls, one
@@ -574,6 +584,30 @@ func (m *MockToolCallLists) ListBackgroundedProcessToolCallsCalls() []MockToolCa
 	for _, c := range m.Recorder.Calls("ListBackgroundedProcessToolCalls") {
 		var r MockToolCallListsListBackgroundedProcessToolCallsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockToolCallListsStopFollowingProcessCall is one recorded call of MockToolCallLists.StopFollowingProcess, one
+// field per parameter.
+type MockToolCallListsStopFollowingProcessCall struct {
+	Ctx        context.Context
+	ToolCallID string
+	ProcessID  *string
+	DaemonID   *string
+}
+
+// StopFollowingProcessCalls returns every recorded StopFollowingProcess call, oldest first, with
+// its arguments typed. It reads the same log as Calls("StopFollowingProcess").
+func (m *MockToolCallLists) StopFollowingProcessCalls() []MockToolCallListsStopFollowingProcessCall {
+	var out []MockToolCallListsStopFollowingProcessCall
+	for _, c := range m.Recorder.Calls("StopFollowingProcess") {
+		var r MockToolCallListsStopFollowingProcessCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ToolCallID, _ = c.Args[1].(string)
+		r.ProcessID, _ = c.Args[2].(*string)
+		r.DaemonID, _ = c.Args[3].(*string)
 		out = append(out, r)
 	}
 	return out

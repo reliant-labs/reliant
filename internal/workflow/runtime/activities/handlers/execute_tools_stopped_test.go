@@ -149,7 +149,24 @@ func TestStoppedAsItMoved_TheProcessIsEnded(t *testing.T) {
 	}
 }
 
-// Nobody asked for these commands to end.
+// assertFollowed asserts that the reconciler asks ci-box about the process of a
+// call, however the call ended.
+func (f *durableStatusFixture) assertFollowed(t *testing.T, id string) {
+	t.Helper()
+	calls, err := store.ListBackgroundedProcessToolCalls(context.Background(), f.h.Repo().ORM())
+	require.NoError(t, err)
+	for _, call := range calls {
+		if call.ToolCallID == id {
+			assert.Equal(t, ptr.Of(movedProcess), call.BackgroundProcessID)
+			assert.Equal(t, ptr.Of("ci-box"), call.DaemonID)
+			return
+		}
+	}
+	assert.Fail(t, "nothing follows the process")
+}
+
+// Nobody asked for these commands to end. The process runs on, so the
+// reconciler must still ask its machine about it.
 func TestMovedCall_TheProcessGoesOn(t *testing.T) {
 	t.Parallel()
 	f := setupDurableStatusFixture(t)
@@ -187,6 +204,8 @@ func TestMovedCall_TheProcessGoesOn(t *testing.T) {
 			assert.False(t, got.result.IsError)
 			assert.Equal(t, movedAnswer, got.result.Content)
 			assert.Equal(t, tc.status, f.row(t, id).Status)
+
+			f.assertFollowed(t, id)
 		})
 	}
 }
@@ -276,6 +295,24 @@ func TestMovedCall_AnUnreadableRowEndsNothing(t *testing.T) {
 	assert.Equal(t, core.ToolCallStatusBackgrounded, f.row(t, id).Status)
 }
 
+// A replay after an input pause runs under the row the pause closed. Its
+// command that moves to the background is followed as well.
+func TestMovedCall_AReplayUnderAClosedRowIsFollowed(t *testing.T) {
+	t.Parallel()
+	f := setupDurableStatusFixture(t)
+	defer f.h.Cleanup()
+	id := newToolCallID()
+	f.closeWith(t, id, core.ToolCallStatusFailed, "waits for input", "")
+	a := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(f.h.Repo()), Rows: workspaceRowsOf(f.h.Repo()), ToolCalls: toolCallsOf(f.h.Repo())})
+
+	ctx := toolinput.WithResumes(context.Background(), map[string]*toolinput.Resume{id: {}})
+	require.NoError(t, a.writeToolCall(ctx, &toolExecutionContext{chatID: f.chatID, thread: f.chatID, toolCallID: id, toolName: tools.ShellToolName},
+		core.ToolCallStatusBackgrounded, toolCallUpsertOpts{backgroundProcessID: movedProcess, daemonID: "ci-box"}))
+
+	assert.Equal(t, core.ToolCallStatusFailed, f.row(t, id).Status)
+	f.assertFollowed(t, id)
+}
+
 // A row that is another call's says nothing about this one, and neither does
 // the row of the pause a replay continues after.
 func TestMovedCall_ARowThatIsNotAboutThisRun(t *testing.T) {
@@ -342,6 +379,10 @@ func TestStoppedAsItMoved_SaysWhatIsKnownOfTheProcess(t *testing.T) {
 
 			assert.Equal(t, tc.want, got.result.Content)
 			assert.Equal(t, tc.want, getToolCallResult(t, f.h, id).Content)
+			// Whatever became of the kill, the machine is asked again.
+			if tc.daemon == "" && tc.metadata == "" {
+				f.assertFollowed(t, id)
+			}
 			if tc.want != ended {
 				assert.NotContains(t, got.result.Content, "no longer running")
 			}

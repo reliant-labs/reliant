@@ -63,6 +63,11 @@ const (
 	// calls one daemon owns.
 	bgStatusBatchSize = 500
 
+	// followUnreachableFor is how long the process of a call that is over is
+	// followed while its daemon cannot be reached. A person's own machine can
+	// be away for weeks.
+	followUnreachableFor = 30 * 24 * time.Hour
+
 	// processGoneMessage is recorded on a call whose daemon no longer tracks
 	// its process. Every way to get there ends the process: a daemon restart
 	// kills its children on the way down (KillAllRunning) and starts with an
@@ -97,6 +102,11 @@ const (
 //
 // A call without a process id is left alone while its chat has a run in
 // progress: the id may still be on its way (awaitsProcessID).
+//
+// A call that something closed while its command moved to the background is
+// asked about in the same way (FollowedSince), so its process is not orphaned.
+// Where another call would be closed, only the following ends. It also ends
+// while the daemon is unreachable, followUnreachableFor after it began.
 //
 // Rows from before daemon_id was recorded name no daemon. Those close only
 // when EVERY connected daemon of the user affirmatively does not know the
@@ -167,7 +177,14 @@ func (r *Reconciler) settleOwnedProcesses(ctx context.Context, stats *passStats,
 	withoutProcess, byProcess := splitByProcessID(calls)
 	statuses, unknown, ok := askDaemon(ctx, daemons, userID, daemonID, keys(byProcess), chatStates(byProcess))
 	if !ok {
-		return 0 // unreachable: ask again next pass
+		// Unreachable: ask again next pass, but not for ever about a call
+		// that is over.
+		for _, call := range calls {
+			if call.FollowedSince != nil && r.clock().Sub(*call.FollowedSince) > followUnreachableFor {
+				r.stopFollowing(ctx, call)
+			}
+		}
+		return 0
 	}
 
 	closed := 0
@@ -379,7 +396,14 @@ func outcomeOfProcess(info *daemon.ProcessStatusInfo) (status core.ToolCallStatu
 // recorded (started_at, the process and daemon ids). A status event follows
 // the write: without it an open chat keeps showing the process as running
 // until reload.
+//
+// A call that was over before its process (FollowedSince) keeps the end it has;
+// only the following of its process ends.
 func (r *Reconciler) closeBackgroundedCall(ctx context.Context, stats *passStats, call *db.BackgroundedProcessCall, status core.ToolCallStatus, message string, used *commandusage.Usage) bool {
+	if call.FollowedSince != nil {
+		r.stopFollowing(ctx, call)
+		return false
+	}
 	if existing, err := r.repo.GetToolCall(ctx, call.ToolCallID); err == nil && existing != nil &&
 		existing.Status != core.ToolCallStatusBackgrounded {
 		return false
@@ -423,6 +447,15 @@ func (r *Reconciler) closeBackgroundedCall(ctx context.Context, stats *passStats
 	}
 	r.recordAnomaly(stats, anomalyBackgroundedProcessClosed)
 	return true
+}
+
+// stopFollowing ends the following of a call's process. The call itself was
+// over before.
+func (r *Reconciler) stopFollowing(ctx context.Context, call *db.BackgroundedProcessCall) {
+	if err := r.toolCalls.StopFollowingProcess(ctx, call.ToolCallID, call.BackgroundProcessID, call.DaemonID); err != nil {
+		logging.ErrorContext(ctx, "[Reconciler] Failed to stop following a background process; the next pass tries again",
+			"toolCallID", call.ToolCallID, "error", err)
+	}
 }
 
 // toolCallStatusEventName is the chat_updates status string for a terminal

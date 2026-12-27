@@ -38,8 +38,8 @@ const (
 // what the agent is told. stopped is false for any other call.
 //
 // The stop reached the machine too late to end the command, and its row stays
-// cancelled (UpsertToolCallStatus), so the reconciler, which follows only
-// BACKGROUNDED rows, would never look at the process again.
+// cancelled (UpsertToolCallStatus). The reconciler follows the process, but it
+// only asks about it and never ends it.
 //
 // Only a stop the user asked for ends a process (callmachine.UserStop). A row
 // is also closed by the clean-ups and by another attempt of this activity, and

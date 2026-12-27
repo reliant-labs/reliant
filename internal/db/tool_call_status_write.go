@@ -33,7 +33,9 @@ type ToolCallStatusStore interface {
 // Terminal is a one-way door, and the first terminal write wins: a call that
 // has completed, failed or been cancelled keeps its outcome, whatever a writer
 // that still believes it is running says later. Such a write is not an error:
-// it is bookkeeping about a transition that has been overtaken by events.
+// it is bookkeeping about a transition that has been overtaken by events. If it
+// names the background process the call's command runs on as, the row takes
+// that, and the reconciler follows the process.
 //
 // Those rules are the statement's (store.UpdateToolCallStatus,
 // store.CreateToolCallStatus), not this function's, because two writers can
@@ -55,7 +57,7 @@ func UpsertToolCallStatus(ctx context.Context, repo ToolCallStatusStore, call *c
 	// An unreadable row is written like a missing one: the statement finds it.
 	write := repo.CreateToolCallStatus
 	if existing, err := repo.GetToolCall(ctx, call.ID); err == nil && existing != nil && existing.ChatID == call.ChatID {
-		if existing.Status.IsTerminal() && !call.Status.IsTerminal() {
+		if existing.Status.IsTerminal() && !call.Status.IsTerminal() && (call.BackgroundProcessID == nil || call.DaemonID == nil) {
 			return nil // a call that is over stays so: the statement would write nothing
 		}
 		write = repo.UpdateToolCallStatus

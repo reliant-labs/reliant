@@ -287,6 +287,7 @@ type mockRepo struct {
 	// Backgrounded-process sweep: the calls the query reports, the daemon
 	// rows that exist (absent = deleted), and the status events emitted.
 	backgroundedProcessCalls []*db.BackgroundedProcessCall
+	stoppedFollowing         []string // toolCallID|processID|daemonID
 	daemons                  map[string]bool
 	// heldChats are the chats ChatsHeldOnUsageLimit reports held, and
 	// heldSince the cutoff each call passed.
@@ -357,15 +358,22 @@ func (m *mockRepo) DeleteWorkflowCheckpoint(_ context.Context, workflowID string
 func (m *mockRepo) ListBackgroundedProcessToolCalls(_ context.Context) ([]*db.BackgroundedProcessCall, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	// Mirror the real query: only rows still at status 6.
+	// Mirror the real query: only rows still at status 6, or followed.
 	var out []*db.BackgroundedProcessCall
 	for _, call := range m.backgroundedProcessCalls {
-		if row, ok := m.toolCalls[call.ToolCallID]; ok && row.Status != core.ToolCallStatusBackgrounded {
+		if row, ok := m.toolCalls[call.ToolCallID]; ok && row.Status != core.ToolCallStatusBackgrounded && call.FollowedSince == nil {
 			continue
 		}
 		out = append(out, call)
 	}
 	return out, nil
+}
+
+func (m *mockRepo) StopFollowingProcess(_ context.Context, toolCallID string, processID, daemonID *string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.stoppedFollowing = append(m.stoppedFollowing, toolCallID+"|"+*processID+"|"+*daemonID)
+	return nil
 }
 
 func (m *mockRepo) ListChatsHeldOnUsageLimit(_ context.Context, chatIDs []string, since time.Time) ([]string, error) {
