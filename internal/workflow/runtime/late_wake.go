@@ -182,7 +182,9 @@ func answerContinuationInput(input WorkflowInput, unattended bool) WorkflowInput
 	successor := lateWakeSuccessorInput(input)
 	delete(successor.Inputs, InputKeyUnattended)
 	if unattended {
+		// Nobody's run but this one's continued, so it acts as this one did.
 		successor.Inputs[InputKeyUnattended] = true
+		propagateActingIdentity(input.Inputs, successor.Inputs)
 	}
 	successor.Resume = &ResumeInput{RecoveryOnly: true, ResumeAllStopped: true}
 	if successor.ExecContext != nil {

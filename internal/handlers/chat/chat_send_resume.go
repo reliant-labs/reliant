@@ -161,6 +161,9 @@ func (s *Service) resumeFailedQuestionWorkflow(
 //
 // This is a defensive recovery mechanism that ensures the system always strives toward
 // a working state, even after Temporal data loss or server restarts.
+//
+// answerAs is who the run acts as when it is started for a question's answer
+// (answerIdentity).
 func (s *Service) resurrectGhostWorkflow(
 	ctx context.Context,
 	req *connect.Request[reliantv1.SendMessageRequest],
@@ -168,6 +171,7 @@ func (s *Service) resurrectGhostWorkflow(
 	existingWorkflow *db.Workflow,
 	workflowID string,
 	userID string,
+	answerAs runIdentity,
 ) (*connect.Response[reliantv1.SendMessageResponse], error) {
 	// Restart the workflow the CHAT currently points at, not the (possibly
 	// stale) db.Workflow ROW name. After a transition_to handoff the row still
@@ -255,6 +259,7 @@ func (s *Service) resurrectGhostWorkflow(
 		ThreadMode:   model.ThreadModeInherit, // Inherit existing thread context
 	}
 	s.handSession(ctx, chat, execContext, initialData)
+	answerAs.keepIn(initialData)
 
 	// Note: Message was already saved above before ghost recovery
 
