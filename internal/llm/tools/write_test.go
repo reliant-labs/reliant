@@ -2,6 +2,7 @@
 package tools
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 // TestWriteTool_ExistingUnreadFile_SucceedsWithDiff verifies the softened
@@ -118,4 +121,59 @@ func TestWriteTool_ReadThenWrite_NoClobberNote(t *testing.T) {
 	assert.Contains(t, resp.Content, "File successfully written")
 	assert.NotContains(t, resp.Content, "Review the diff",
 		"a properly-read file overwrite should not carry the unread-clobber note")
+}
+
+// fileHistory is a FileHistory of fixed touches.
+type fileHistory []core.FileTouch
+
+func (h fileHistory) ListFileTouches(context.Context, string, string) ([]core.FileTouch, error) {
+	return h, nil
+}
+
+// The calls of one thread are answered by several workers, each with its own
+// memory of what the thread has read. The guard goes by the thread's last read,
+// whichever worker answered it.
+func TestWriteTool_ReadAnsweredByAnotherWorker(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	file := filepath.Join(dir, "sub", "shared.txt")
+	require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o755))
+	modified := time.Now().Add(time.Minute)
+	before, after := modified.Add(-30*time.Second), modified.Add(time.Second)
+
+	for name, tt := range map[string]struct {
+		readHere bool // this worker answered an earlier read, before the change
+		history  FileHistory
+		refused  bool
+	}{
+		"viewed there after the change":           {true, fileHistory{{Path: file, At: after}}, false},
+		"by a relative path":                      {true, fileHistory{{Path: "sub/shared.txt", At: after}}, false},
+		"by a relative path in a repo":            {true, fileHistory{{Path: "shared.txt", Repo: "sub", At: after}}, false},
+		"by a relative path, of which project?":   {true, fileHistory{{Path: "sub/shared.txt", SeveralProjects: true, At: after}}, true},
+		"viewed there before the change":          {true, fileHistory{{Path: file, At: before}}, true},
+		"another file viewed there":               {true, fileHistory{{Path: file + ".bak", At: after}}, true},
+		"only read there, and changed since":      {false, fileHistory{{Path: file, At: before}}, true},
+		"only read there, and not changed since":  {false, fileHistory{{Path: file, At: after}}, false},
+		"never read":                              {false, fileHistory{}, false},
+		"no history, changed since the read here": {true, nil, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.NoError(t, os.WriteFile(file, []byte("theirs\n"), 0o644))
+			require.NoError(t, os.Chtimes(file, modified, modified))
+			chatID := t.Name()
+			defer ClearFileRecordsForThread(chatID, "main")
+			if tt.readHere {
+				recordFileAwareness(chatID, "main", file)
+			}
+			tc := newTestToolContext(t, dir, chatID, "main")
+			tc.Repos = []*core.Repo{{Name: "sub", RelativePath: "sub"}}
+
+			resp, err := (&writeTool{history: tt.history}).Execute(tc, WriteParams{FilePath: file, Content: "mine\n"})
+			require.NoError(t, err)
+			assert.Equal(t, tt.refused, resp.IsError, resp.Content)
+			got, err := os.ReadFile(file)
+			require.NoError(t, err)
+			assert.Equal(t, map[bool]string{true: "theirs\n", false: "mine\n"}[tt.refused], string(got))
+		})
+	}
 }

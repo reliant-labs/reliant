@@ -439,3 +439,45 @@ func TestToolCallUpserts_RefuseIncompleteRows(t *testing.T) {
 		}
 	}
 }
+
+func TestListFileTouches(t *testing.T) {
+	t.Parallel()
+	f := newMsgFixture(t, "chat-file-touches")
+	ctx := context.Background()
+	add := func(id, tool, input string, thread *string, status core.ToolCallStatus, start, end int) {
+		t.Helper()
+		c := f.call(id, start, status, nil)
+		began, done := t0.Add(time.Duration(start)*time.Second), t0.Add(time.Duration(end)*time.Second)
+		c.ToolName, c.Input, c.ThreadID, c.StartedAt = tool, []byte(input), thread, &began
+		if status.IsTerminal() {
+			c.CompletedAt = &done
+		}
+		if err := store.UpsertToolCall(ctx, f.env.ORM, c); err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+	}
+	const done = core.ToolCallStatusCompleted
+	add("v1", "view", `{"file_path":"/w/a.go"}`, &f.main, done, 1, 2)
+	add("v2", "view", `{"file_path":"/w/a.go","offset":3}`, &f.main, done, 5, 9)
+	add("e1", "edit", `{"file_path":"b.go","repo":"api"}`, &f.main, done, 3, 4)
+	add("w1", "write", `{"file_path":"b.go"}`, &f.main, done, 10, 12)
+	add("m1", "move_code", `{"source_file":"/w/from.go","target_file":"/w/to.go","source_start":1}`, &f.main, done, 13, 14)
+	add("failed", "view", `{"file_path":"/w/failed.go"}`, &f.main, core.ToolCallStatusFailed, 20, 21)
+	add("running", "write", `{"file_path":"/w/a.go"}`, &f.main, core.ToolCallStatusExecuting, 22, 0)
+	add("other-tool", "shell", `{"file_path":"/w/a.go"}`, &f.main, done, 23, 24)
+	add("other-thread", "view", `{"file_path":"/w/a.go"}`, &f.node, done, 25, 26)
+
+	touches, err := store.NewToolCallExtStore(f.env.ORM).ListFileTouches(ctx, f.chat, f.main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, touch := range touches {
+		got[touch.Repo+":"+touch.Path] = fmt.Sprint(touch.At.Sub(t0), touch.SeveralProjects)
+	}
+	// A view counts from its start, a write or an edit from its end.
+	want := map[string]string{":/w/a.go": "5s false", "api:b.go": "4s false", ":b.go": "12s false", ":/w/from.go": "14s false", ":/w/to.go": "14s false"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("touches = %v, want %v", got, want)
+	}
+}
