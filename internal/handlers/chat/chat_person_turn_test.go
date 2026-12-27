@@ -36,6 +36,7 @@ func TestRecordPersonTurn(t *testing.T) {
 	person := auth.WithCredential(context.Background(), auth.CredentialSession)
 	cli := auth.WithCredential(context.Background(), auth.CredentialAccessToken)
 	triggered := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindSchedule), TriggerID: ptr.Of("t1")}
+	sentByRun := db.WithMessageOrigin(context.Background(), db.MessageOrigin{ThreadID: "sender-run", Kind: core.AgentMessageKindRunMessage})
 	spawned := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindAgentStartRun)}
 	started := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindChatStart)}
 
@@ -50,6 +51,7 @@ func TestRecordPersonTurn(t *testing.T) {
 		{"the owner's send into an agent-started chat", person, "alice", spawned, true},
 		{"a chat a person started needs no mark", person, "alice", started, false},
 		{"a credential software can hold is not a person", cli, "alice", triggered, false},
+		{"another run's message, sent as the owner, is not a person", sentByRun, "alice", triggered, false},
 		{"a sender other than the owner is not the person whose accounts it spends", person, "bob", triggered, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -96,23 +98,29 @@ func launchByTrigger(t *testing.T, ctx context.Context, repo *db.TestDB, chatID 
 
 // An accepted send by the owner, signed in as a person, records their turn in
 // the trigger's chat; the same send on a credential software can hold does
-// not.
+// not, nor does another run's message, which carries only the owner's id.
 func TestSendMessage_PersonTurn(t *testing.T) {
 	testkit.Slow(t, "a DB-backed chat handler test with many round trips to pgtest's Postgres")
 	for _, tc := range []struct {
-		name string
-		cred auth.Credential
-		want bool
+		name    string
+		cred    auth.Credential
+		fromRun bool
+		want    bool
 	}{
-		{"a person", auth.CredentialSession, true},
-		{"the CLI login", auth.CredentialAccessToken, false},
+		{name: "a person", cred: auth.CredentialSession, want: true},
+		{name: "the CLI login", cred: auth.CredentialAccessToken},
+		{name: "another run", fromRun: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, cleanup := db.SetupTestDB(t)
 			t.Cleanup(cleanup)
 			ctx, fx := setupAbsorbFixture(t, repo, "test-user", db.Completed())
 			launchByTrigger(t, ctx, repo, fx.chatID)
-			ctx = auth.WithCredential(ctx, tc.cred)
+			if tc.fromRun {
+				ctx = db.WithMessageOrigin(ctx, db.MessageOrigin{ThreadID: "sender-run", Kind: core.AgentMessageKindRunMessage})
+			} else {
+				ctx = auth.WithCredential(ctx, tc.cred)
+			}
 			temporal := &inputCapturingTemporalClient{
 				absorbTestTemporalClient: absorbTestTemporalClient{exists: true, status: enums.WORKFLOW_EXECUTION_STATUS_COMPLETED},
 			}

@@ -256,6 +256,8 @@ type fakeRunAPI struct {
 	signalHeader string
 	// originSeen is the message origin SignalRun was called under.
 	originSeen db.MessageOrigin
+	// personSeen is whether SignalRun would take its caller for a person.
+	personSeen bool
 	err        error
 }
 
@@ -285,6 +287,7 @@ func (f *fakeRunAPI) SignalRun(ctx context.Context, r *connect.Request[reliantv1
 	f.record(ctx, "signal:"+r.Msg.RunId)
 	f.signaled = r.Msg
 	f.originSeen, _ = db.MessageOriginFrom(ctx)
+	f.personSeen = auth.RequirePerson(ctx, "send this") == nil
 	resp := connect.NewResponse(f.signal)
 	if f.signalHeader != "" {
 		resp.Header().Set(errreason.NotDeliveredHeader, f.signalHeader)
@@ -340,6 +343,7 @@ func TestDeliverToRunUsesSignalRunSemantics(t *testing.T) {
 		Kind:     core.AgentMessageKindRunMessage,
 		Subject:  "status",
 	}, api.originSeen, "SignalRun saves the message as the sending run's, not the owner's")
+	assert.False(t, api.personSeen, "the message is not the owner's turn, so an automation's chat stays unattended")
 	require.Len(t, api.signaled.Messages, 1)
 	assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_USER, api.signaled.Messages[0].Role)
 	assert.Equal(t, "hello", api.signaled.Messages[0].Content)
