@@ -54,14 +54,20 @@ redriver's per-scope head follows priority, but it cannot know the per-key cap,
 so a capped fire that declines hands the turn to the event the scope admits
 next (`capacityWake.wakeNext`), as a launch already did.
 
-The effective priority is `capacity_priority` plus one for every 15 minutes the
-event has waited (`core.PriorityAgingInterval`, counted from `created_at`), the
-rule a machine pool's queue uses. A stream of higher-priority firings used to
-starve a lower one for good (reliant#5176). Admission, the hand-off and the
-redriver share one spelling of the order (`store.capacityAdmissionOrderOf`). A
-firing that replaces a waiting one of its key (`waiting: latest`) also takes over
-the time that one had waited, kept in `capacity_checked_at` until it launches
+The effective priority is `capacity_priority`. With `max_aged_priority: N` it is
+raised by one for every 15 minutes the event has waited (the step of a machine
+pool's queue, `core.PriorityAgingInterval`), up to N and never below its own; so
+a stream of firings up to N cannot starve a lower one (reliant#5176), and one
+above N still goes first. Unset, waiting raises nothing. A firing that replaces a
+waiting one of its key (`waiting: latest`) takes over the time that one had
+waited, kept in `capacity_checked_at` until it launches
 (`store.capacityWaitingSinceOf`); it still expires by its own age.
+
+The redriver does not read the policy, so it nominates each queue's head by
+declared priority. When another firing is next, the nominee's fire hands it the
+turn: `capacityWake.wakeNext` when the scope declines it, `keepPoolTurn` when its
+machine pool is full and declines it first. The second matters: only a firing
+that fired while it was next has a place in the pool's queue.
 
 Inside a scope there is one admission queue per placement target: the machine
 pool the event's trigger places its run on, read from the trigger as it is now

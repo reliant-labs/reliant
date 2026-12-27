@@ -93032,6 +93032,11 @@
               "name": "cancel_running",
               "kind": "enum",
               "type_name": "reliant.v1.WorkflowConcurrencyCancelRunning"
+            },
+            {
+              "name": "max_aged_priority",
+              "kind": "int64",
+              "optional": true
             }
           ],
           "reliant.v1.WorkflowEventSource": [

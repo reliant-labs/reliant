@@ -4,7 +4,9 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -20,6 +22,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -79,36 +82,97 @@ func TestCapacityPriorityAdmitsHighestWaitingFiringFirst(t *testing.T) {
 	require.Equal(t, core.TriggerEventPending, f.eventOf(t, 3).Outcome)
 }
 
-// A low-priority firing that has waited long enough is ahead of a newer,
-// higher-priority one: the newer one's fire declines and hands it the turn.
-func TestCapacityWaitingRaisesALowPriorityFiring(t *testing.T) {
-	f, starter, wake := policyCapacityFixture(t, &reliantv1.WorkflowConcurrency{
-		MaxRunning: 1, Priority: "trigger.payload.scheduled_for.contains('-04T') ? 10 : 0",
-	})
-	ctx := context.Background()
-	first, err := f.firer.Fire(ctx, f.fireAt(2))
-	require.NoError(t, err)
-	for _, day := range []int{3, 4} {
-		out, err := f.firer.Fire(ctx, f.fireAt(day))
-		require.NoError(t, err)
-		require.Equal(t, string(core.TriggerEventPending), out.Outcome)
-	}
-	low := f.eventOf(t, 3)
-	_, err = f.repo.ORM().Bun().NewRaw(`UPDATE trigger_events SET created_at = created_at - make_interval(secs => ?) WHERE id = ?`,
-		(10 * core.PriorityAgingInterval).Seconds(), low.ID).Exec(ctx)
-	require.NoError(t, err)
+// placerWithQueue is fullOrFreePlacer that keeps the pool's queue.
+type placerWithQueue struct {
+	*fullOrFreePlacer
+	queued map[string]bool
+}
 
-	starter.complete(first.ChatID)
-	before := len(wake.snapshot())
-	high, err := f.firer.Fire(ctx, f.fireAt(4))
-	require.NoError(t, err)
-	require.Equal(t, string(core.TriggerEventPending), high.Outcome, "ten intervals of waiting make up ten priorities")
-	starts := wake.snapshot()[before:]
-	require.Len(t, starts, 1)
-	require.True(t, strings.HasPrefix(starts[0].ID, "capacity-redrive:"+low.ID+":"), "woke %q", starts[0].ID)
-	out, err := f.firer.Fire(ctx, f.fireAt(3))
-	require.NoError(t, err)
-	require.Equal(t, string(core.TriggerEventLaunched), out.Outcome)
+func (p placerWithQueue) Enroll(_ context.Context, _ machinepool.Pool, _ string, ask machinepool.Ask) error {
+	p.queued[ask.TriggerEventID] = true
+	return nil
+}
+
+func (p placerWithQueue) Dequeue(_ context.Context, _ string, ask machinepool.Ask) error {
+	delete(p.queued, ask.TriggerEventID)
+	return nil
+}
+
+// reliant#5176: the redriver does not know concurrency.max_aged_priority, so it
+// nominates the firing of the highest declared priority, pass after pass. No
+// firing raised by waiting starves for that: the nominee's fire declines and
+// hands it the turn, whether the scope declines it or its machine pool is full
+// and declines it before the scope is asked. There the raised firing takes the
+// place in the pool's queue, which a freed member goes by.
+func TestRedriverNomineeHandsTheTurnOnToTheFiringWaitingRaised(t *testing.T) {
+	limit := int64(10)
+	for _, pooled := range []bool{false, true} {
+		t.Run(map[bool]string{false: "one machine", true: "full machine pool"}[pooled], func(t *testing.T) {
+			f, starter, wake := policyCapacityFixture(t, &reliantv1.WorkflowConcurrency{
+				MaxRunning: 1, MaxAgedPriority: &limit, Priority: "trigger.payload.scheduled_for.contains('-04T') ? 10 : 0",
+			})
+			ctx := context.Background()
+			first, err := f.firer.Fire(ctx, f.fireAt(2))
+			require.NoError(t, err)
+			require.Equal(t, string(core.TriggerEventLaunched), first.Outcome)
+
+			queued := map[string]bool{}
+			var placer placerWithQueue
+			poolID := ""
+			if pooled {
+				pool, err := store.PutMachinePool(ctx, f.repo.ORM(), &core.MachinePool{UserID: f.trigger.UserID, Name: "ovh", Selector: map[string]string{"pool": "ovh"}, MaxRunsPerMember: 1}, uuid.NewString(), time.Now().UTC())
+				require.NoError(t, err)
+				poolID = pool.ID
+				placer = placerWithQueue{&fullOrFreePlacer{full: map[string]bool{poolID: true}, member: machinepool.Member{DaemonID: f.trigger.DaemonID, Name: "member", Phase: "connected", Installed: true, Verified: true}}, queued}
+				f.firer = f.firer.WithPlacer(placer)
+				f.trigger.DaemonID, f.trigger.MachinePoolID = "", poolID
+				require.NoError(t, store.ReplaceTrigger(ctx, f.repo.ORM(), f.trigger))
+			}
+			for _, day := range []int{3, 4} {
+				out, err := f.firer.Fire(ctx, f.fireAt(day))
+				require.NoError(t, err)
+				require.Equal(t, string(core.TriggerEventPending), out.Outcome)
+			}
+			low, high := f.eventOf(t, 3), f.eventOf(t, 4)
+			for id, waited := range map[string]time.Duration{low.ID: 12 * core.PriorityAgingInterval, high.ID: 5 * time.Minute} {
+				_, err = f.repo.ORM().Bun().NewRaw(`UPDATE trigger_events SET created_at = created_at - make_interval(secs => ?) WHERE id = ?`, waited.Seconds(), id).Exec(ctx)
+				require.NoError(t, err)
+			}
+			starter.complete(first.ChatID)
+			woken := func(from *recordingStarter, since int) []string {
+				var ids []string
+				for _, s := range from.snapshot()[since:] {
+					ids = append(ids, strings.Split(s.ID, ":")[1])
+				}
+				return ids
+			}
+
+			redrives := &recordingStarter{}
+			require.NoError(t, NewRedriver(NewStores(f.repo), redrives, "test-queue").RedriveOnce(ctx))
+			require.Equal(t, []string{high.ID}, woken(redrives, 0), "the redriver nominates by declared priority")
+
+			before := len(wake.snapshot())
+			out, err := f.firer.Fire(ctx, f.fireAt(4))
+			require.NoError(t, err)
+			require.Equal(t, string(core.TriggerEventPending), out.Outcome, "ten intervals of waiting make up ten priorities")
+			require.Equal(t, pooled, isPoolWaiting(out.Reason), "%q", out.Reason)
+			require.Equal(t, []string{low.ID}, woken(wake, before), "the nominee hands the turn on")
+
+			if pooled {
+				before = len(wake.snapshot())
+				out, err = f.firer.Fire(ctx, f.fireAt(3))
+				require.NoError(t, err)
+				require.True(t, isPoolWaiting(out.Reason), "%q", out.Reason)
+				require.Empty(t, woken(wake, before), "the firing next in its scope wakes nothing: two waiters never wake each other in turn")
+				require.Equal(t, map[string]bool{low.ID: true}, queued, "it alone holds the scope's place in the pool's queue")
+				placer.setFull(poolID, false)
+			}
+			out, err = f.firer.Fire(ctx, f.fireAt(3))
+			require.NoError(t, err)
+			require.Equal(t, string(core.TriggerEventLaunched), out.Outcome, "%q", out.Reason)
+			require.Equal(t, core.TriggerEventPending, f.eventOf(t, 4).Outcome)
+		})
+	}
 }
 
 // max_running_per_key caps the running runs of one key, and a firing whose

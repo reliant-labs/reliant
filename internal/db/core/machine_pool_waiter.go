@@ -7,7 +7,8 @@ import "time"
 // cannot starve it: after W of waiting it is ahead of every newer arrival below
 // priority + W/PriorityAgingInterval. A machine pool's queue
 // (machinepool.EffectivePriority) and a workflow's own
-// (store.capacityAdmissionOrderOf) age alike.
+// (store.capacityAdmissionOrderOf, up to concurrency.max_aged_priority) age by
+// the same step.
 const PriorityAgingInterval = 15 * time.Minute
 
 // MachinePoolWaiter is one run waiting for a slot on a machine pool: a row of

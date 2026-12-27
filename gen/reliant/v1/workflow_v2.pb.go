@@ -10955,11 +10955,10 @@ type WorkflowConcurrency struct {
 	PerMember uint32 `protobuf:"varint,4,opt,name=per_member,json=perMember,proto3" json:"per_member,omitempty"`
 	// Priority is a CEL expression over `trigger` (no {{ }}), evaluated once per
 	// firing when it starts waiting, that yields an integer. Waiting firings
-	// are admitted highest priority first, then in arrival order. A waiting
-	// firing counts one priority higher for every 15 minutes it has waited, as
-	// in a machine pool's queue, so newer, higher ones never starve it. Unset,
-	// or a firing whose expression fails to evaluate: priority 0. A firing that
-	// is not admitted within a day expires.
+	// are admitted highest priority first, then in arrival order. Unset, or a
+	// firing whose expression fails to evaluate: priority 0. A low-priority
+	// firing can wait behind higher ones until it expires (a day), unless
+	// max_aged_priority is set.
 	Priority string `protobuf:"bytes,5,opt,name=priority,proto3" json:"priority,omitempty"`
 	// MaxRunningPerKey caps the running runs of one key (requires key), e.g. 1
 	// for one run per pull request. A waiting firing whose key is at its cap
@@ -10990,8 +10989,16 @@ type WorkflowConcurrency struct {
 	// <id>". The new firing then takes the slot under waiting. Unset or never:
 	// running runs are never touched.
 	CancelRunning WorkflowConcurrencyCancelRunning `protobuf:"varint,7,opt,name=cancel_running,json=cancelRunning,proto3,enum=reliant.v1.WorkflowConcurrencyCancelRunning" json:"cancel_running,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// MaxAgedPriority lets waiting raise a firing's priority, and is the highest
+	// it raises it to (requires priority). A waiting firing then counts one
+	// priority higher for every 15 minutes it has waited, up to this, so newer,
+	// higher ones up to it cannot starve it; a firing of a higher priority still
+	// goes first however long others waited. A firing declared above it keeps its
+	// own priority. Under waiting: latest a firing takes over the waiting time
+	// of the one it replaces. Unset: waiting raises nothing.
+	MaxAgedPriority *int64 `protobuf:"varint,8,opt,name=max_aged_priority,json=maxAgedPriority,proto3,oneof" json:"max_aged_priority,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *WorkflowConcurrency) Reset() {
@@ -11071,6 +11078,13 @@ func (x *WorkflowConcurrency) GetCancelRunning() WorkflowConcurrencyCancelRunnin
 		return x.CancelRunning
 	}
 	return WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_UNSPECIFIED
+}
+
+func (x *WorkflowConcurrency) GetMaxAgedPriority() int64 {
+	if x != nil && x.MaxAgedPriority != nil {
+		return *x.MaxAgedPriority
+	}
+	return 0
 }
 
 var File_reliant_v1_workflow_v2_proto protoreflect.FileDescriptor
@@ -12190,7 +12204,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x14WorkflowRequirements\x12\x14\n" +
 	"\x05tools\x18\x01 \x03(\tR\x05tools\x12\"\n" +
 	"\fintegrations\x18\x02 \x03(\tR\fintegrations\x12\x14\n" +
-	"\x05repos\x18\x03 \x03(\tR\x05reposJ\x04\b\x04\x10\x05R\tcli_login\"\xc9\x02\n" +
+	"\x05repos\x18\x03 \x03(\tR\x05reposJ\x04\b\x04\x10\x05R\tcli_login\"\x90\x03\n" +
 	"\x13WorkflowConcurrency\x12\x1f\n" +
 	"\vmax_running\x18\x01 \x01(\rR\n" +
 	"maxRunning\x12@\n" +
@@ -12200,7 +12214,9 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"per_member\x18\x04 \x01(\rR\tperMember\x12\x1a\n" +
 	"\bpriority\x18\x05 \x01(\tR\bpriority\x12-\n" +
 	"\x13max_running_per_key\x18\x06 \x01(\rR\x10maxRunningPerKey\x12S\n" +
-	"\x0ecancel_running\x18\a \x01(\x0e2,.reliant.v1.WorkflowConcurrencyCancelRunningR\rcancelRunning*\x9a\x01\n" +
+	"\x0ecancel_running\x18\a \x01(\x0e2,.reliant.v1.WorkflowConcurrencyCancelRunningR\rcancelRunning\x12/\n" +
+	"\x11max_aged_priority\x18\b \x01(\x03H\x00R\x0fmaxAgedPriority\x88\x01\x01B\x14\n" +
+	"\x12_max_aged_priority*\x9a\x01\n" +
 	"\x1aWorkflowConcurrencyWaiting\x12,\n" +
 	"(WORKFLOW_CONCURRENCY_WAITING_UNSPECIFIED\x10\x00\x12%\n" +
 	"!WORKFLOW_CONCURRENCY_WAITING_FIFO\x10\x01\x12'\n" +
@@ -12763,6 +12779,7 @@ func file_reliant_v1_workflow_v2_proto_init() {
 		(*BoundParam_Global)(nil),
 		(*BoundParam_OneOf)(nil),
 	}
+	file_reliant_v1_workflow_v2_proto_msgTypes[113].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

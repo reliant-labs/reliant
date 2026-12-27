@@ -87,10 +87,17 @@ var toolHints = map[string]string{
 		"waiting on a provider gives back its max_running slot but keeps its key's.",
 	"priority": "A CEL expression over `trigger` (no `{{ }}`) yielding an integer, evaluated once when a firing " +
 		"starts waiting, e.g. `\"'main-red' in trigger.payload.labels ? 10 : 0\"`. Waiting firings are admitted highest " +
-		"priority first, then in arrival order; running runs are never preempted. A waiting firing counts one priority " +
-		"higher for every 15 minutes it has waited, so newer, higher-priority firings never starve it; one that replaces " +
-		"an older firing of its key (`waiting: latest`) takes over its waiting time. Unset, or a " +
-		"firing whose expression fails: 0. A firing that is not admitted expires a day after it arrived.",
+		"priority first, then in arrival order; running runs are never preempted. Unset, or a firing whose expression " +
+		"fails: 0. A low-priority firing can wait behind higher ones until it expires, a day after it arrived, unless " +
+		"`max_aged_priority` is set.",
+	"max_aged_priority": "Lets waiting raise a firing's priority, and is the highest it raises it to: an integer, only " +
+		"together with `priority`, e.g. `max_aged_priority: 9` beside priorities of 0 to 9 and an urgent 10. A waiting " +
+		"firing then counts one priority higher for every 15 minutes it has waited, up to this value, so a stream of " +
+		"newer firings up to it cannot starve it, and a firing of a higher priority still goes first however long " +
+		"others have waited. A firing whose own priority is above it keeps that. Under `waiting: latest` a firing takes " +
+		"over the waiting time of the one it replaces. Unset: waiting raises nothing. Needs reliant v1.95.0 or later: an " +
+		"older server or CLI refuses the file with `unknown concurrency field \"max_aged_priority\"`, and an older " +
+		"server records the workflow's firings as failed with that reason.",
 	"cancel_running": "Lets a newer firing of a key stop the run holding the key's slot instead of waiting behind it " +
 		"(requires `key` and `max_running_per_key: 1`). `never` (the default) leaves running runs alone; " +
 		"`on_new_key_event` cancels on every newer firing of the key; `on_new_head` cancels only when the firing carries " +
@@ -248,7 +255,7 @@ func extractTypesFromProto() []TypeInfo {
 				"activation: one may override max_running, max_running_per_key and per_member for itself "+
 				"(`reliant trigger update <activation> --max-running 4`, or the API's TriggerConcurrency), which "+
 				"gives it its own pool, separate from the one the workflow's other activations share; key, waiting, "+
-				"priority and cancel_running stay the workflow's.", 4),
+				"priority, max_aged_priority and cancel_running stay the workflow's.", 4),
 		extractTypeFromMessage("WorkflowPlacement",
 			(&reliantv1.WorkflowPlacement{}).ProtoReflect().Descriptor(),
 			"How a workflow's runs queue for a machine pool (`placement:`), for a trigger bound to a pool or a "+
