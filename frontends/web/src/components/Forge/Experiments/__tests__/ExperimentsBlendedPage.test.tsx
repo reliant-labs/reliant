@@ -15,7 +15,10 @@ import { changeOf } from "@/services/controlPlane/changes/changesWire";
 
 vi.mock("@/hooks/apps-queries", async () => {
   const { blendSummaries } = await import("../../Security/__tests__/blendTestHarness");
-  return { useApps: () => ({ apps: blendSummaries, loading: false }) };
+  return { useApps: () => ({ apps: blendSummaries.map((app) => ({
+    ...app,
+    envs: [...app.envs, { ...app.envs[0]!, id: `${app.name}-preview`, name: "pr-42", preview: true }],
+  })), loading: false }) };
 });
 vi.mock("@/fixtures/scope", () => ({ AppScopeProvider: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock("../../../Layout/sidebar/shellProject", () => ({
@@ -106,6 +109,16 @@ describe("ExperimentsBlendedPage", () => {
     expect(row).toHaveTextContent("Off");
     expect(screen.queryByTestId("change-row-shop-comments")).toBeNull();
     expect(reads.declared.at(-1)?.slice().sort()).toEqual(["blog-prod", "shop-prod"]);
+  });
+
+  it("requests and lists a selected preview's never-created flags", async () => {
+    declarations.data = declaring({ blog: ["preview-comments"] }).map((env) => ({ ...env, environmentId: env.environmentId.replace("-prod", "-preview") }));
+    renderBlended(ExperimentsBlendedPage, { kind: "experiments" }, "/forge/p/shop/experiments?env=pr-42");
+    const row = await screen.findByTestId("change-row-blog-preview-comments");
+    expect(row).toHaveTextContent("Off");
+    expect(row).toHaveTextContent("pr-42");
+    expect(reads.declared.at(-1)).toEqual(expect.arrayContaining(["blog-preview", "shop-preview"]));
+    expect(screen.queryByText("No flags yet")).not.toBeInTheDocument();
   });
 
   it("narrows to one app with ?only=", async () => {

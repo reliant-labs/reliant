@@ -140,7 +140,8 @@ export function ChangeDetail({ changeId, envs, backHref, links }: { changeId: st
 
   const envName = envs.find((e) => e.id === change.environmentId)?.name ?? change.environmentId;
   const declaration = change.declaration;
-  const unreadable = !declaration && declarations.unreadable(change.environmentId);
+  const declared = declarations.declares(change.environmentId, change.key);
+  const unreadable = !declaration && declared === null && !declarations.loading;
   const sites = links?.sites ?? [];
   // Results are about comparing versions; a plain flag has none to show.
   const compares = change.mode === "experiment" || change.currentRun?.kind === "experiment" || !!change.metric;
@@ -215,7 +216,7 @@ export function ChangeDetail({ changeId, envs, backHref, links }: { changeId: st
           message={`What the release running in ${envName} declares couldn't be read, so this flag's versions aren't shown and nobody can be given one from here yet. Turn off still works and gives everyone the code's default.`}
         />
       )}
-      {!declaration && !unreadable && !declarations.loading && (
+      {!declaration && declared === false && !declarations.loading && (
         <AlertBanner
           variant="info"
           title="Not declared yet"

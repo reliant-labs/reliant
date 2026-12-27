@@ -67,10 +67,12 @@ export function ExperimentsBlendedPage(props: BlendedPageProps) {
     () => (list.data?.changes ?? []).filter((change) => appByName.has(change.project ?? "") && (scope.env === ENV_ALL || inScope.has(change.environmentId))),
     [list.data, appByName, scope.env, inScope]
   );
-  // The environments asked about are the long-lived ones, several apps' named "app env" in a note.
+  // Previews are asked about only when selected, just as on the single-app page.
   const declarationEnvs = useMemo(
-    () => (list.tooMany ? [] : scope.shown.flatMap((app) => liveEnvsOf(app).map((env) => ({ id: env.id, name: scope.shown.length > 1 ? `${app.name} ${env.name}` : env.name })))),
-    [scope.shown, list.tooMany]
+    () => (list.tooMany ? [] : scope.shown.flatMap((app) => (app.summary?.envs ?? [])
+      .filter((env) => !!env.id && (!env.preview || env.name === scope.env))
+      .map((env) => ({ id: env.id, name: scope.shown.length > 1 ? `${app.name} ${env.name}` : env.name })))),
+    [scope.shown, scope.env, list.tooMany]
   );
   const declarations = useDeclarations(declarationEnvs);
   const shownIds = useMemo(() => new Set(declarationEnvs.filter((env) => scope.env === ENV_ALL || inScope.has(env.id)).map((env) => env.id)), [declarationEnvs, scope.env, inScope]);
@@ -173,7 +175,7 @@ export function ExperimentsBlendedPage(props: BlendedPageProps) {
         <ChangeTable
           changes={changes}
           declared={{ flags: declared, actions, readOnly: lock.readOnly }}
-          unreadable={declarations.unreadable}
+          declares={declarations.declares}
           showEnv
           envNameById={envNameById}
           href={(change) => consolePath(change.project ?? "", { kind: "experiment", changeId: change.id })}

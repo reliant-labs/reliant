@@ -174,7 +174,7 @@ export function ExperimentsPage() {
       <ChangeTable
         changes={changes}
         declared={{ flags: declared, actions, readOnly: lock.readOnly }}
-        unreadable={declarations.unreadable}
+        declares={declarations.declares}
         showEnv={!scoped}
         envNameById={envNameById}
         href={(c) => href({ kind: "experiment", changeId: c.id })}
@@ -209,8 +209,8 @@ export interface ChangeTableProps {
   changes: readonly Change[];
   /** Declared flags nobody has created yet: off, one row each beside the changes. */
   declared?: { flags: readonly DeclaredFlag[]; actions: DeclaredFlagActions; readOnly: boolean };
-  /** The environment's release could not be read, so a missing declaration says nothing. */
-  unreadable?: (environmentId: string) => boolean;
+  /** Only a successful negative read establishes that a key is not declared. */
+  declares?: (environmentId: string, key: string) => boolean | null;
   showEnv: boolean;
   envNameById: ReadonlyMap<string, string>;
   href: (c: Change) => string;
@@ -224,7 +224,7 @@ type Row = { change: Change; flag?: never } | { flag: DeclaredFlag; change?: nev
 const at = (row: Row) => row.change ?? row.flag;
 
 /** The flags, by key then environment. A created flag's row opens it; a declared one's offers to turn it on. */
-export function ChangeTable({ changes, declared, unreadable, showEnv, envNameById, href, linksOf, app }: ChangeTableProps) {
+export function ChangeTable({ changes, declared, declares, showEnv, envNameById, href, linksOf, app }: ChangeTableProps) {
   const rows: Row[] = [...changes.map((change) => ({ change })), ...(declared?.flags ?? []).map((flag) => ({ flag }))];
   rows.sort(
     (a, b) =>
@@ -325,10 +325,12 @@ export function ChangeTable({ changes, declared, unreadable, showEnv, envNameByI
                 <td className="px-4 py-3 tabular-nums text-ink">{change?.currentRun ? ageOf(change.currentRun.startedAt) : "—"}</td>
                 <td className="px-4 py-3">
                   {change && !change.declaration ? (
-                    unreadable?.(environmentId) ? (
+                    declares?.(environmentId, key) == null ? (
                       <Tag title={`Couldn't read what the release running in ${envName} declares`}>Unknown</Tag>
-                    ) : (
+                    ) : declares?.(environmentId, key) === false ? (
                       <Tag title="The release running in this environment doesn't declare this key yet">Not declared yet</Tag>
+                    ) : (
+                      release || <span className="text-ink">Declared</span>
                     )
                   ) : (
                     release || <span className="text-ink">Declared</span>

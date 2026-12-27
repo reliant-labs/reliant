@@ -461,7 +461,7 @@ function flag(overrides: Record<string, unknown> = {}) {
   return wireChange({ declaration: BOOL_FLAG, split: [], metric: undefined, percentBp: 0, ...overrides });
 }
 
-function detail(change: Record<string, unknown>, handlers: Record<string, FakeHandler> = {}) {
+function detail(change: Record<string, unknown>, handlers: Record<string, FakeHandler | undefined> = {}) {
   const service = fakeService({ GetChange: () => ({ change }), ListChangeEvents: () => ({ events: [] }), ...handlers });
   renderDetail(service);
   return service;
@@ -848,6 +848,32 @@ describe("Flags a release declares that nobody has created", () => {
     detail(flag({ declaration: undefined }), { ListDeclaredChanges: () => ({ environments: [{ environmentId: "env-prod", unreadable: true }] }) });
     expect(await screen.findByText("Couldn't read the release")).toBeInTheDocument();
     expect(screen.queryByText("Not declared yet")).not.toBeInTheDocument();
+  });
+
+  const unknownReads: [string, FakeHandler | undefined][] = [
+    ["Unimplemented", undefined],
+    ["failed request", () => { throw new ConnectError("offline", Code.Unavailable); }],
+    ["omitted environment", () => ({ environments: [] })],
+  ];
+
+  it.each(unknownReads)("keeps an existing flag's table declaration unknown after %s", async (_name, read) => {
+    page([], { ListChanges: () => ({ changes: [wireChange({ declaration: undefined })] }), ListDeclaredChanges: read });
+    const row = await screen.findByTestId("change-row-new-checkout");
+    expect(within(row).getByText("Unknown")).toBeInTheDocument();
+    expect(row).not.toHaveTextContent("Not declared yet");
+    expect(screen.getByTestId("declaration-gaps")).toBeInTheDocument();
+  });
+
+  it.each(unknownReads)("keeps an existing flag's detail declaration unknown after %s", async (_name, read) => {
+    detail(flag({ declaration: undefined }), { ListDeclaredChanges: read });
+    expect(await screen.findByText("Couldn't read the release")).toBeInTheDocument();
+    expect(screen.queryByText("Not declared yet")).not.toBeInTheDocument();
+  });
+
+  it("confirms absence on the detail page only after a successful read", async () => {
+    detail(flag({ declaration: undefined }), { ListDeclaredChanges: () => ({ environments: [{ environmentId: "env-prod", changes: [] }] }) });
+    expect(await screen.findByText("Not declared yet")).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't read the release")).not.toBeInTheDocument();
   });
 
   it("asks for at most 100 environments at a time", async () => {

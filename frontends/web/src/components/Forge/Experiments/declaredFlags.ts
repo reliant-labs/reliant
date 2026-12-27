@@ -53,9 +53,9 @@ export function useDeclarations(envs: readonly DeclarationsEnv[]) {
   const declares = useCallback(
     (environmentId: string, key: string): boolean | null => {
       const env = byId.get(environmentId);
-      return !env || env.unreadable ? null : env.changes.some((change) => change.key === key);
+      return query.error || !env || env.unreadable ? null : env.changes.some((change) => change.key === key);
     },
-    [byId]
+    [byId, query.error]
   );
   const unreadable = useCallback((environmentId: string) => byId.get(environmentId)?.unreadable ?? false, [byId]);
 
