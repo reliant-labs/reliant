@@ -37,7 +37,7 @@ export function blogErrorText(code: string): string {
     case "hosting_held":
       return "The org's hosting did not take the blog: it needs a plan, or room under its hosting limits.";
     case "owner_email_required":
-      return "The blog can't change: the organization's owner has no email address on their account, and publishing needs one. If you took a post off the blog, it is still online. Once the owner has added an address, publish again.";
+      return "The organization's owner has no email address on their account, and publishing needs one.";
     case "hosting_unavailable":
       return "The platform cannot host the blog right now.";
     case "render_failed":
@@ -124,6 +124,8 @@ export function BlogSettings() {
           {(error || blog.stale) && (
             <p className="text-ink-muted" role="status" data-testid="gtm-blog-stale">
               {error || "The live blog is behind; the next publish brings it up to date."}
+              {blog.lastPublishError === "owner_email_required" &&
+                " Until there is one, the blog stays as it is, and a post taken off stays online. After that, press Save to bring the blog up to date. The Blog publisher workflow does that by itself, if somebody turned it on. A post that did not go live needs Publish to blog again."}
             </p>
           )}
         </div>

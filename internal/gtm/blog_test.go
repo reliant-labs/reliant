@@ -349,6 +349,36 @@ func TestUnpublishItemFromBlog(t *testing.T) {
 	})
 }
 
+// The web tells that a post taken off is still online from what the reads
+// answer (stillOnBlog, components/Gtm/shared/lifecycle.ts): going live and the
+// take-off write the item once each, and the blog's last publish is older than
+// the take-off until a publish without the post goes live. Saving the blog's
+// settings is such a publish.
+func TestTheReadsTellAPostThatIsStillOnline(t *testing.T) {
+	f, host := blogFixture(t)
+	blog := setUpBlog(t, f, host)
+	it := f.post(t, FormatLongPost, "blog", ItemApproved)
+	_, _, _, err := f.svc.PublishItemToBlog(ctx(), person, PublishItemToBlogInput{ItemID: it.ID})
+	require.NoError(t, err)
+	f.advance(time.Hour)
+	host.failWith = ErrBlogNeedsEmail
+	off, pub, behind, err := f.svc.UnpublishItemFromBlog(ctx(), person, it.ID)
+	require.NoError(t, err)
+	assert.Equal(t, pub.ItemRevision+2, off.Revision)
+	assert.NotNil(t, pub.PublishedAt)
+	assert.True(t, behind.Stale)
+	require.NotNil(t, behind.LastPublishedAt)
+	assert.True(t, behind.LastPublishedAt.Before(off.UpdatedAt))
+
+	f.advance(time.Hour)
+	host.failWith = nil
+	saved, err := f.svc.SaveBlog(ctx(), person, SaveBlogInput{ExpectedRevision: behind.Revision, Title: blog.Title, ChannelID: blog.ChannelID})
+	require.NoError(t, err)
+	assert.False(t, saved.Stale)
+	assert.False(t, saved.LastPublishedAt.Before(off.UpdatedAt))
+	assert.NotContains(t, host.sites[orgA], "item/index.html")
+}
+
 func TestRunBlogPublisherListsPostsWaitingForAPress(t *testing.T) {
 	f, host := blogFixture(t)
 	_, err := f.svc.RunBlogPublisher(ctx(), agent)
