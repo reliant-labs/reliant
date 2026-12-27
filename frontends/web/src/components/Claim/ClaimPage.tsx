@@ -12,7 +12,7 @@
  * lose the claim.
  */
 
-import { CircleCheck, Clock, Globe, TriangleAlert } from "lucide-react";
+import { CircleCheck, Clock, Globe, Server, TriangleAlert } from "lucide-react";
 
 import { AuthHeader, AuthLayout } from "@/components/AuthLayout";
 import Button from "@/components/forge-ui/button";
@@ -22,7 +22,7 @@ import type { ClaimSite } from "@/services/controlPlane/claim";
 
 import { isForgeAuth } from "@/lib/auth/forge-api";
 
-import { CLAIM_HINT_COPY, FINISH_DECLINED_COPY, REFUSAL_COPY, REPLACE_ANONYMOUS_COPY } from "./claimCopy";
+import { CLAIM_HINT_COPY, COMPUTE_COPY, FINISH_DECLINED_COPY, REFUSAL_COPY, REPLACE_ANONYMOUS_COPY } from "./claimCopy";
 import { ClaimIntoAccount } from "./ClaimIntoAccount";
 import { FreeSiteDialog } from "./FreeSiteDialog";
 import { ExistingAccount } from "./ExistingAccount";
@@ -171,7 +171,7 @@ function Ready({ site, situation, working, error, onClaim, onClaimIntoAccount }:
     <>
       <AuthHeader
         title="Claim this site"
-        description="An agent deployed this for you. Claim it to keep it, free, in your own Reliant account."
+        description={COMPUTE_COPY.description(site.hasCompute === true)}
       />
 
       <SitePreview site={site} />
@@ -245,8 +245,35 @@ function SitePreview({ site }: { site: ClaimSite }) {
       )}
 
       <Expiry site={site} />
+      <ComputeAfterClaim site={site} />
     </CardInset>
   );
+}
+
+/** What happens to a server or database after the claim, when the site has one and there is something to say. */
+function ComputeAfterClaim({ site }: { site: ClaimSite }) {
+  if (!site.hasCompute) return null;
+  const text =
+    site.state === "suspended"
+      ? COMPUTE_COPY.needsBilling
+      : site.computeFreeUntil
+        ? COMPUTE_COPY.freeUntil(formatAbsoluteTime(site.computeFreeUntil.toISOString()))
+        : null;
+  if (text === null) return null;
+  return (
+    <p className="flex items-start gap-2 text-xs text-muted-foreground" data-testid="claim-compute">
+      <Server className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>{text}</span>
+    </p>
+  );
+}
+
+/** The time left as a limit: "within 7 days", where formatRelativeTime says "in 7 days". */
+function claimWithin(deadline: string): string {
+  const left = formatRelativeTime(deadline);
+  if (left.startsWith("in ")) return `within ${left.slice(3)}`;
+  if (left === "next week") return "within a week";
+  return left === "tomorrow" ? "by tomorrow" : "now";
 }
 
 function Expiry({ site }: { site: ClaimSite }) {
@@ -257,7 +284,7 @@ function Expiry({ site }: { site: ClaimSite }) {
         <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span>
           Offline now.
-          {site.purgeAfter && ` Claim it ${formatRelativeTime(site.purgeAfter.toISOString())} or it is deleted (${formatAbsoluteTime(site.purgeAfter.toISOString())}).`}
+          {site.purgeAfter && ` Claim it ${claimWithin(site.purgeAfter.toISOString())} or it is deleted (${formatAbsoluteTime(site.purgeAfter.toISOString())}).`}
         </span>
       </p>
     );

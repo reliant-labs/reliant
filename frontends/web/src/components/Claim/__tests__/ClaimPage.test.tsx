@@ -90,6 +90,7 @@ import {
 import { create } from '@bufbuild/protobuf'
 import { captureClaimLinkFromUrl, readPendingClaim, resetClaimLinkMemoryForTests, updatePendingClaim } from '@/lib/claimLink'
 import { setTransport } from '@/lib/connect'
+import { formatAbsoluteTime } from '@/lib/relativeTime'
 import { mockTransport, type MockHandlers } from '@/lib/test-utils'
 import { ClaimPage } from '../ClaimPage'
 import { identityOf } from '@/lib/auth/identity'
@@ -167,6 +168,48 @@ describe('arriving', () => {
     arrive({ 'ClaimableService.GetClaim': { response: LIVE } })
     await screen.findByTestId('claim-site')
     expect(window.location.href).not.toContain('rcl_')
+  })
+
+  it('says until when servers and databases run free, and that a static site stays', async () => {
+    const until = new Date(Date.now() + 72 * 3600_000)
+    arrive({ 'ClaimableService.GetClaim': { response: { ...LIVE, hasCompute: true, computeFreeUntil: timestampFromDate(until) } } })
+    const line = await screen.findByTestId('claim-compute')
+    expect(line).toHaveTextContent(`run free until ${formatAbsoluteTime(until.toISOString())}`)
+    expect(line).toHaveTextContent('Your data is kept, and a static site stays online free.')
+    expect(screen.queryByText(/keep it, free/)).not.toBeInTheDocument()
+  })
+
+  it('gives no date while nothing pauses them, and does not call keeping them free', async () => {
+    arrive({ 'ClaimableService.GetClaim': { response: { ...LIVE, hasCompute: true } } })
+    await screen.findByTestId('claim-site')
+    expect(screen.queryByTestId('claim-compute')).not.toBeInTheDocument()
+    expect(screen.queryByText(/keep it, free/)).not.toBeInTheDocument()
+  })
+
+  it('says an offline site needs billing for its servers and databases, not for its static site', async () => {
+    arrive({ 'ClaimableService.GetClaim': { response: { ...LIVE, state: ClaimableState.SUSPENDED, hasCompute: true } } })
+    expect(await screen.findByTestId('claim-compute')).toHaveTextContent(
+      'Once you claim it, a static site is online again. Servers and databases need billing to run again.',
+    )
+  })
+
+  it.each([false, undefined])('says nothing about servers when has_compute is %s', async (hasCompute) => {
+    arrive({ 'ClaimableService.GetClaim': { response: { ...LIVE, hasCompute } } })
+    await screen.findByTestId('claim-site')
+    expect(screen.queryByTestId('claim-compute')).not.toBeInTheDocument()
+    expect(screen.getByText(/Claim it to keep it, free,/)).toBeInTheDocument()
+  })
+
+  it.each([
+    [160, 'within 7 days'],
+    [168.5, 'within a week'],
+    [30, 'by tomorrow'],
+    [5, 'within 5 hours'],
+    [-1, 'now'],
+  ])('names the time left before deletion as a limit (%s hours)', async (hours, limit) => {
+    const purgeAfter = timestampFromDate(new Date(Date.now() + hours * 3600_000 + 60_000))
+    arrive({ 'ClaimableService.GetClaim': { response: { ...LIVE, state: ClaimableState.SUSPENDED, purgeAfter } } })
+    expect(await screen.findByTestId('claim-expiry')).toHaveTextContent(`Offline now. Claim it ${limit} or it is deleted (`)
   })
 
   it('says a suspended site is offline, with its deletion date', async () => {

@@ -38,7 +38,10 @@ import { MoreHorizontal, Play, Square, Sunrise, Trash2 } from "lucide-react";
 import DropdownMenu from "@/components/forge-ui/dropdown_menu";
 import Modal from "@/components/forge-ui/modal";
 import Button from "@/components/forge-ui/button";
+import { useCheckDeployCapacity } from "@/hooks/controlplane/deploy-service-hooks_gen";
+import { DeployCapacityCode } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { useSetEnvironmentRunState, useWakeEnvironment } from "@/hooks/forge-queries";
+import { useOrgScope } from "@/lib/orgScope";
 import type { CloudEnvStatus } from "@/services/forge/cloudEnvs";
 
 import { useObsReadOnly } from "../Observability/obsReadOnly";
@@ -80,6 +83,7 @@ export function EnvLifecycleControls({
   const asleep = asleepWorkloads(workloads).some((w) => w.tier !== "database" || !waking.has(w.name ?? ""));
   const wakeBlocked = asleep ? wakeBlockedReason(workloads) : null;
   const startError = setRunState.isError && setRunState.variables === "running" ? setRunState.error : null;
+  const startNeedsBilling = useStartNeedsBilling(environmentId, workloads, stopOpen);
   const lock = useObsReadOnly();
   const authority = useOrgAuthority();
   const canDelete = authority !== "member";
@@ -207,6 +211,7 @@ export function EnvLifecycleControls({
       <StopEnvironmentDialog
         isOpen={stopOpen}
         envName={envName}
+        startNeedsBilling={startNeedsBilling}
         pending={setRunState.isPending}
         error={
           setRunState.isError && setRunState.variables === "suspended"
@@ -238,9 +243,26 @@ export function EnvLifecycleControls({
   );
 }
 
+/**
+ * Whether starting this environment again would be refused for want of billing:
+ * the control plane's own answer, from the gate a start goes through. A claimed
+ * app runs without billing until it is stopped. False while it is not known.
+ */
+function useStartNeedsBilling(environmentId: string, workloads: CloudEnvStatus["workloads"], ask: boolean): boolean {
+  const { orgId } = useOrgScope();
+  const databases = workloads.filter((w) => w.tier === "database").length;
+  const servers = workloads.filter((w) => w.tier !== "database" && w.tier !== "static").length;
+  const capacity = useCheckDeployCapacity(
+    { environmentId, orgId: orgId ?? undefined, demand: { workloads: servers, databases } },
+    { enabled: ask && !!orgId && servers + databases > 0, retry: false }
+  );
+  return capacity.data?.code === DeployCapacityCode.NO_COMPUTE_PLAN;
+}
+
 export function StopEnvironmentDialog({
   isOpen,
   envName,
+  startNeedsBilling = false,
   pending,
   error,
   onClose,
@@ -248,6 +270,8 @@ export function StopEnvironmentDialog({
 }: {
   isOpen: boolean;
   envName: string;
+  /** Starting it again needs billing the organization has not set up. */
+  startNeedsBilling?: boolean;
   pending: boolean;
   error: string | null;
   onClose: () => void;
@@ -258,17 +282,29 @@ export function StopEnvironmentDialog({
       <div className="space-y-4" data-testid="stop-environment-dialog">
         <p className="text-sm text-ink">
           Compute stops: workloads scale to zero, databases hibernate and static sites are unpublished. Data, URLs,
-          secrets and domains are kept. Start brings it back.
+          secrets and domains are kept.{!startNeedsBilling && " Start brings it back."}
         </p>
+        {startNeedsBilling && (
+          <p
+            className="rounded-md border border-warning-border bg-warning-surface px-3 py-2 text-sm text-ink"
+            data-testid="stop-environment-needs-billing"
+          >
+            This organization has no Reliant Cloud billing. Once stopped, its servers and databases stay off until billing
+            is set up.
+          </p>
+        )}
         {/* D16: Stop is not zero cost. No API reports one environment's
             storage cost on its own (GetProjectCost files database volumes
             under "databases" together with database compute), so this says
-            so instead of showing a derived number. */}
-        <p className="text-sm text-ink-muted" data-testid="stop-environment-storage-note">
-          Storage keeps billing while it is stopped: database volumes and the site&apos;s files are kept. Reliant
-          can&apos;t show that amount for one environment yet. Deleting the environment without keeping its data stops
-          its charges.
-        </p>
+            so instead of showing a derived number. Not said to an organization
+            without billing, which the note above just told it has none. */}
+        {!startNeedsBilling && (
+          <p className="text-sm text-ink-muted" data-testid="stop-environment-storage-note">
+            Storage keeps billing while it is stopped: database volumes and the site&apos;s files are kept. Reliant
+            can&apos;t show that amount for one environment yet. Deleting the environment without keeping its data stops
+            its charges.
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-xs text-ink" data-testid="stop-environment-error">
             {error}
