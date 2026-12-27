@@ -17,13 +17,10 @@ import { create } from "@bufbuild/protobuf";
 import { DaemonInfoSchema, DaemonStatus, type DaemonInfo } from "@/gen/reliant/v1/daemon_registry_pb";
 import { DiskGuardState, DiskReportSchema } from "@/gen/reliant/v1/tools_daemon_pb";
 
-const state = vi.hoisted(() => ({ daemons: [] as unknown[], activeId: "" }));
+const state = vi.hoisted(() => ({ daemons: [] as unknown[] }));
 
 vi.mock("@/hooks/useOnboardingQueries", () => ({
   useDaemonList: () => ({ data: state.daemons }),
-}));
-vi.mock("@/hooks/useDaemonStatus", () => ({
-  useDaemonStatus: () => ({ activeDaemon: state.activeId ? { daemonId: state.activeId } : undefined }),
 }));
 import { DiskPressureBanner } from "../DiskPressureBanner";
 import { ComposerStatusSlot, StatusSlotItem } from "../ComposerStatusSlot";
@@ -73,7 +70,6 @@ function mount(daemonId?: string, onlyIfStopped?: boolean) {
 beforeEach(() => {
   sessionStorage.clear();
   state.daemons = [];
-  state.activeId = "";
 });
 afterEach(cleanup);
 
@@ -83,7 +79,7 @@ describe("DiskPressureBanner", () => {
     mount("d-1");
     const banner = screen.getByTestId("disk-pressure-banner");
     expect(banner).toHaveAttribute("data-tone", "error");
-    expect(within(banner).getByText("Builds are paused: your machine's disk is almost full")).toBeInTheDocument();
+    expect(within(banner).getByText("Builds are paused: disk almost full on default")).toBeInTheDocument();
     const note = within(banner).getByTestId("disk-guard-note");
     expect(note).toHaveTextContent("New builds, test runs and codegen are paused");
     expect(note).toHaveTextContent("Freed 3.2 GB automatically (Go build cache 3.2 GB).");
@@ -94,7 +90,7 @@ describe("DiskPressureBanner", () => {
     mount("d-1");
     const banner = screen.getByTestId("disk-pressure-banner");
     expect(banner).toHaveAttribute("data-tone", "warning");
-    expect(within(banner).getByText("Your machine's disk is almost full")).toBeInTheDocument();
+    expect(within(banner).getByText("Disk almost full on default")).toBeInTheDocument();
     expect(within(banner).getByText(/build caches & docker: 38 GB of 40 GB used — Docker 18 GB · Build caches 15 GB/)).toBeInTheDocument();
     expect(within(banner).queryByText(/124 GB/)).not.toBeInTheDocument();
   });
@@ -104,7 +100,7 @@ describe("DiskPressureBanner", () => {
     mount("d-1");
     const banner = screen.getByRole("alert");
     expect(banner).toHaveAttribute("data-tone", "error");
-    expect(within(banner).getByText("Commands are failing: your machine's disk is full")).toBeInTheDocument();
+    expect(within(banner).getByText("Commands are failing: disk full on default")).toBeInTheDocument();
   });
 
   it("during a call keeps the warning for afterwards, and still says that work has stopped", () => {
@@ -128,11 +124,24 @@ describe("DiskPressureBanner", () => {
     expect(screen.queryByTestId("disk-pressure-banner")).not.toBeInTheDocument();
   });
 
-  it("follows the active machine when the chat names none", () => {
-    state.daemons = [machine()];
-    state.activeId = "d-1";
+  it("speaks of the chat's machine only, by its name, and of none while that is unknown (REL-49)", () => {
+    const laptop = { ...machine(), daemonId: "laptop", name: "", hostname: "Jo-MacBook.local" };
+    const mini = { ...machine({ pressure: false, freeBytes: 30_000_000_000n }), daemonId: "mini", name: "mac-mini" };
+    state.daemons = [laptop, mini];
+    mount("laptop");
+    expect(screen.getByTestId("disk-pressure-banner")).toHaveTextContent("Disk almost full on Jo-MacBook.local");
+    cleanup();
+    mount("mini");
+    expect(screen.queryByTestId("disk-pressure-banner")).not.toBeInTheDocument();
+    cleanup();
     mount();
-    expect(screen.getByTestId("disk-pressure-banner")).toBeInTheDocument();
+    expect(screen.queryByTestId("disk-pressure-banner")).not.toBeInTheDocument();
+  });
+
+  it("says nothing while the machine only started its own clean-up, at three quarters full", () => {
+    state.daemons = [machine({ freeBytes: 9_000_000_000n, guard: DiskGuardState.RECLAIMING })];
+    mount("d-1");
+    expect(screen.queryByTestId("disk-pressure-banner")).not.toBeInTheDocument();
   });
 
   it("stays dismissed for the same state, and comes back when commands start failing", async () => {
@@ -174,7 +183,7 @@ describe("DiskPressureBanner", () => {
       </QueryClientProvider>,
     );
     const line = screen.getByTestId("status-slot-line-disk");
-    expect(line).toHaveTextContent("Commands are failing: your machine's disk is full");
+    expect(line).toHaveTextContent("Commands are failing: disk full on default");
     expect(line.className).toContain("text-destructive-ink");
   });
 });
