@@ -104,6 +104,8 @@ Read `DATABASE_URL` (`new Pool({ connectionString: process.env.DATABASE_URL })`)
       ✓ the platform is taking anonymous deploys of this shape right now
     ```
 
+    Claiming alone does not open outbound internet: it opens once the deploy is claimed and billing is set up.
+
     `--plan-only` with `--claimable` uses no identity and creates nothing. `npx -y @reliantlabs/forge@latest env deploy prod --claimable` then publishes and prints the URL and a claim link, live for 72 hours. An unclaimed deploy gets **no secret values** (`--claimable` adoption says prod "delivers none of SESSION_SECRET until it is claimed") and no outbound internet, so code that needs either must degrade, not crash. The test app idled at about 28 MiB, well inside 128 MiB. Inside Reliant you are signed in and `--claimable` is refused (exit 1). See [Deploy without an account](/forge/deploy-without-an-account).
   </Step>
   <Step title="Verify">
