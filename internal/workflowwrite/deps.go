@@ -42,10 +42,11 @@ type Statuses interface {
 	CascadeTerminalStatusToThreadSubtree(ctx context.Context, workflowID string, reason core.WorkflowStopReason) error
 }
 
-// Mailboxes resolves a stopped subtree's still-queued mail.
+// Mailboxes resolves the still-queued mail of a stopped subtree or a thread.
 // store.AgentMessageExtStore satisfies it.
 type Mailboxes interface {
 	MarkQueuedAgentMessagesUndeliveredForWorkflowSubtree(ctx context.Context, workflowID string) (int64, error)
+	MarkQueuedAgentMessagesUndeliveredForThread(ctx context.Context, toThreadID string) (int64, error)
 }
 
 // Refetch tells a chat's open clients to re-read one kind of data

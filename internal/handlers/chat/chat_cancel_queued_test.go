@@ -17,6 +17,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -66,9 +67,22 @@ func TestTerminateChat_QueuedRunNeverStarts(t *testing.T) {
 	const why = "Your machine didn't come online. Your message is queued and will be sent as soon as your machine connects"
 	require.NoError(t, store.SetWorkflowFailureDetail(f.ctx, f.repo.ORM(), f.chatID, why))
 	f.queueForMachine(t)
+	now := time.Now().UTC()
+	_, err := rowreads.StatusesOf(f.repo).UpdateThreadStatus(f.ctx, f.threadID, db.ThreadStatusFailed, &now)
+	require.NoError(t, err)
+	require.NoError(t, store.EnqueueAgentMessage(f.ctx, f.repo.ORM(), &db.AgentMessage{
+		ID: "waiting", FromThreadID: f.threadID, ChatID: f.chatID, ToThreadID: f.threadID,
+		Kind: core.AgentMessageKindHumanMessage, Body: "and this", Status: core.AgentMessageStatusQueued, CreatedAt: now,
+	}))
 
 	require.NoError(t, f.cancel())
 
+	msg, err := store.GetAgentMessage(f.ctx, f.repo.ORM(), "waiting")
+	require.NoError(t, err)
+	assert.Equal(t, core.AgentMessageStatusUndelivered, msg.Status, "no run will read it")
+	orphaned, err := store.ListThreadsWithOrphanedAgentMessages(f.ctx, f.repo.ORM())
+	require.NoError(t, err)
+	assert.Empty(t, orphaned, "the reconciler finds no lost message to report")
 	assert.Equal(t, db.Cancelled(), f.rootStatus(t))
 	assert.Equal(t, reliantv1.ChatActivity_CHAT_ACTIVITY_IDLE, f.activity(t), "nothing is queued any more")
 	wf, err := store.LoadWorkflow(f.ctx, f.repo.ORM(), f.chatID)

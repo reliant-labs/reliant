@@ -21,7 +21,7 @@ func TestRepoAnswersTheWorkflowRows(t *testing.T) {
 	bare := reflect.ValueOf(&db.TestDB{})
 	wrapped := reflect.ValueOf(Repo{})
 	for _, name := range []string{"CreateWorkflow", "GetWorkflowByThread", "ListWorkflowsByChat", "ListChildWorkflows",
-		"ListRootWorkflows", "CancelStoppedSpawn", "AbandonFailedWorkflowStart", "ListStrandedWorkflowStarts",
+		"ListRootWorkflows", "CancelStoppedSpawn", "ResolveUnreadMail", "AbandonFailedWorkflowStart", "ListStrandedWorkflowStarts",
 		"PauseRunningWorkflowsByChat", "ResumeWorkflowsByChat", "ListWorkflowsByStatus",
 		"GetWorkflowCheckpoint", "DeleteWorkflowCheckpoint",
 		"CompareAndSwapWorkflowStatus", "MarkWorkflowStartFailed", "ClaimWorkflowStart", "UpdateWorkflowName"} {
@@ -160,6 +160,7 @@ func TestWorkflowRowsNoDatabase(t *testing.T) {
 	require.ErrorIs(t, w.CreateWorkflow(ctx, &db.Workflow{}), ErrNoDatabase)
 	_, err = w.CancelStoppedSpawn(ctx, "w")
 	require.ErrorIs(t, err, ErrNoDatabase)
+	require.ErrorIs(t, w.ResolveUnreadMail(ctx, "c", "th"), ErrNoDatabase)
 	require.ErrorIs(t, w.PauseRunningWorkflowsByChat(ctx, "c"), ErrNoDatabase)
 	_, err = w.CompareAndSwapWorkflowStatus(ctx, "w", db.Active(), db.Pending())
 	require.ErrorIs(t, err, ErrNoDatabase)

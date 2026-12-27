@@ -36,6 +36,9 @@ type Repository interface {
 	// SetChatQueuedForMachine sets or clears the chat's queued-for-machine
 	// marker and reports whether it changed.
 	SetChatQueuedForMachine(ctx context.Context, chatID string, queued bool) (bool, error)
+	// ResolveUnreadMail marks what is still queued for the thread undelivered:
+	// no run will read it.
+	ResolveUnreadMail(ctx context.Context, chatID, threadID string) error
 	CascadeTerminalStatusToDescendants(ctx context.Context, workflowID string, reason db.WorkflowStopReason) error
 	CascadeTerminalStatusToThreadSubtree(ctx context.Context, workflowID string, reason db.WorkflowStopReason) error
 	// RunTx runs f in one transaction; a terminal status and its cascade
