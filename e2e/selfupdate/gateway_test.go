@@ -49,9 +49,10 @@ type gateway struct {
 	mu       sync.Mutex
 	messages []received
 	streams  int
-	ended    map[int]time.Time // when each stream ended
-	current  *gatewayStream    // nil while no stream is open
-	refuse   string            // the version whose registrations are refused
+	ended    map[int]time.Time    // when each stream ended
+	current  *gatewayStream       // nil while no stream is open
+	refuse   string               // the version whose registrations are refused
+	accept   func(version string) // called, with mu held, before a registration is accepted
 	nextID   int
 	changed  chan struct{} // closed, and replaced, on every change
 }
@@ -101,6 +102,9 @@ func (g *gateway) ConnectDaemon(ctx context.Context, stream *connect.BidiStream[
 
 	s := &gatewayStream{send: make(chan *reliantv1.ServerMessage, 256), done: make(chan struct{})}
 	g.mu.Lock()
+	if accept := g.accept; accept != nil {
+		accept(register.GetVersion())
+	}
 	if g.refuse != "" && register.GetVersion() == g.refuse {
 		g.mu.Unlock()
 		return connect.NewError(connect.CodeUnavailable, errors.New("this gateway accepts no registration of this build"))

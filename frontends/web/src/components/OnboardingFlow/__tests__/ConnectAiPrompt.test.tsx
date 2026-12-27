@@ -51,7 +51,10 @@ describe("ConnectAiPrompt", () => {
   it("offers the setup dialog when nothing can answer, and tracks shown and clicked", async () => {
     render(<ConnectAiPrompt />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Connect Claude or another AI" }));
+    const connect = await screen.findByRole("button", { name: "Connect Claude or another AI" });
+    // Sent by an effect, which React runs after the button is there.
+    await waitFor(() => expect(mocks.trackEvent.mock.calls).toEqual([["connect_ai_prompt_shown"]]));
+    fireEvent.click(connect);
 
     expect(mocks.openModal).toHaveBeenCalledWith("api-key-setup");
     expect(mocks.trackEvent.mock.calls).toEqual([["connect_ai_prompt_shown"], ["connect_ai_prompt_clicked"]]);

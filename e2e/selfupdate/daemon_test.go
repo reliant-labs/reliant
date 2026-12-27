@@ -53,6 +53,9 @@ type daemonOpts struct {
 	// token gives the credential with --token, on stdin, instead of the
 	// stored one.
 	token bool
+	// oldTakesNoCalls makes oldVersion a build from before running tool calls
+	// crossed an update (#5119).
+	oldTakesNoCalls bool
 }
 
 // daemon is one daemon under test, across its swaps and restarts.
@@ -155,7 +158,11 @@ func startDaemon(t *testing.T, opts daemonOpts) *daemon {
 		"RELIANT_DAEMON_AUTO_UPDATE_SOAK=0s", "RELIANT_DAEMON_AUTO_UPDATE_WITHIN=" + opts.installWithin.String(),
 		"SELFUPDATE_E2E_MANIFEST_URL=" + d.releases.manifestURL(), "SELFUPDATE_E2E_CA_FILE=" + ca,
 		"SELFUPDATE_E2E_CRASH_FILE=" + d.crashFile(), "SELFUPDATE_E2E_FULL_FILE=" + d.fullFile(),
+		"SELFUPDATE_E2E_REVERT_FILE=" + d.revertFile(),
 		"SELFUPDATE_E2E_CONFIRM_WITHIN=" + opts.confirmWithin.String(),
+	}
+	if opts.oldTakesNoCalls {
+		d.env = append(d.env, "SELFUPDATE_E2E_NO_CALLS_VERSION="+oldVersion)
 	}
 	t.Cleanup(d.cleanup)
 	d.start()
@@ -167,6 +174,9 @@ func (d *daemon) crashFile() string { return filepath.Join(d.root, "crash") }
 
 // fullFile, while it exists, lets the daemon write down nothing it hands over.
 func (d *daemon) fullFile() string { return filepath.Join(d.root, "full") }
+
+// revertFile, once it exists, makes a build that is not confirmed revert.
+func (d *daemon) revertFile() string { return filepath.Join(d.root, "revert") }
 
 func copyExecutable(from, to string) error {
 	in, err := os.Open(from)

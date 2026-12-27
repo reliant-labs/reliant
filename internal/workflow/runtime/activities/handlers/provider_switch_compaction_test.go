@@ -64,27 +64,39 @@ func TestCompactionExplicitModel(t *testing.T) {
 }
 
 func TestCompactionExplicitModelWithoutRecordedTurn(t *testing.T) {
-	withAvailableDrivers(t, boundDrivers("", "anthropic"))
-	captured := &capturedDriverOptions{}
-	original := drivers.GetDriver
-	drivers.GetDriver = captureDriverOptionsResolver(captured)
-	t.Cleanup(func() { drivers.GetDriver = original })
-	h := NewIdempotencyTestHelper(t)
-	t.Cleanup(h.Cleanup)
-	ctx := context.Background()
-	project := h.CreateTestProject(ctx, "explicit-project", "u")
-	chat := h.CreateTestChat(ctx, "explicit-chat", project.ID, project.UserID)
-	w := &wireThread{t: t, h: h, chat: chat, thread: chat.ID}
-	w.user("retain the deployment plan")
-	a := newTestCompact(t, h, nil)
-	input := CompactInput{ChatID: chat.ID, Thread: chat.ID}.V3()
-	input.Node.GetCompact().Force = &reliantv1.CelBool{Value: &reliantv1.CelBool_Literal{Literal: true}}
-	input.Node.GetCompact().Model = turnOn(&reliantv1.ModelSelector{Id: "claude-4.5-haiku@anthropic"}).Args.Model
-	var out CompactOutput
-	require.NoError(t, h.ExecuteActivity(a.Execute, input, &out))
-	require.Empty(t, out.SkippedReason)
-	require.NotEmpty(t, captured.Preferences)
-	assert.Equal(t, "claude-4.5-haiku@anthropic", string(captured.Preferences[0].ModelID))
+	for _, fallback := range []string{"", "gpt-6.1-sol@codex"} {
+		t.Run("fallback="+fallback, func(t *testing.T) {
+			withAvailableDrivers(t, boundDrivers("", "anthropic", "codex"))
+			captured := &capturedDriverOptions{}
+			original := drivers.GetDriver
+			drivers.GetDriver = captureDriverOptionsResolver(captured)
+			t.Cleanup(func() { drivers.GetDriver = original })
+			h := NewIdempotencyTestHelper(t)
+			t.Cleanup(h.Cleanup)
+			ctx := context.Background()
+			project := h.CreateTestProject(ctx, "explicit-project", "u")
+			chat := h.CreateTestChat(ctx, "explicit-chat", project.ID, project.UserID)
+			w := &wireThread{t: t, h: h, chat: chat, thread: chat.ID}
+			w.user("retain the deployment plan")
+			a := newTestCompact(t, h, nil)
+			input := CompactInput{ChatID: chat.ID, Thread: chat.ID}.V3()
+			input.Node.GetCompact().Force = &reliantv1.CelBool{Value: &reliantv1.CelBool_Literal{Literal: true}}
+			const explicit = "claude-4.5-haiku@anthropic"
+			input.Node.GetCompact().Model = turnOn(&reliantv1.ModelSelector{Id: explicit}).Args.Model
+			input.Runtime.ManualFallback = fallback != ""
+			input.Runtime.FallbackModel = fallback
+			var out CompactOutput
+			require.NoError(t, h.ExecuteActivity(a.Execute, input, &out))
+			require.Empty(t, out.SkippedReason)
+			require.NotNil(t, out.Message)
+			require.NotEmpty(t, captured.Preferences)
+			want := explicit
+			if fallback != "" {
+				want = fallback
+			}
+			assert.Equal(t, want, string(captured.Preferences[0].ModelID))
+		})
+	}
 }
 
 func TestProviderSwitchCompaction(t *testing.T) {

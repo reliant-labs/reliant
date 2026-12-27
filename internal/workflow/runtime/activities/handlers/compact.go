@@ -177,7 +177,9 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 	selected := input.Node.GetCompact().GetModel() //nolint:staticcheck // SA1019: preserve existing workflow compact.model behavior.
 	if turn == nil && model.CelModelSelectorValue(selected) != nil {
 		// Legacy workflows could compact before request snapshots existed.
-		turn = &turnSnapshot{Args: &reliantv1.CallLLMArgs{}}
+		// Supply their selector as the base model even when a fallback lease
+		// takes precedence during request routing.
+		turn = &turnSnapshot{Args: &reliantv1.CallLLMArgs{Model: selected}}
 	}
 	if turn == nil {
 		logging.InfoContext(ctx, "[COMPACTION] No recorded turn to repeat; retaining original context", "chatID", rtx.ChatID, "thread", thread)
