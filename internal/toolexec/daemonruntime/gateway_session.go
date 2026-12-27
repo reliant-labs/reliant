@@ -624,6 +624,8 @@ type resultOutbox struct {
 	budget int
 	// clock is the outbox's time; nil is time.Now. Tests fix it.
 	clock func() time.Time
+	// touch replaces the store's touchRunning in tests.
+	touch func(requestID string, at time.Time) error
 }
 
 // later has f, which changes the store's files, run once o.mu is released
@@ -725,6 +727,42 @@ func (o *resultOutbox) start(requestID string) {
 func (o *resultOutbox) persistRunning(requestID string) {
 	o.store.markRunning(requestID)
 }
+
+// refreshMarkers sets the time of the running markers of ids to now, all at
+// once, and returns why for each it could not, or not within limit: the disk may
+// be what hangs, and the caller goes on without it.
+func (o *resultOutbox) refreshMarkers(ids []string, limit time.Duration) map[string]error {
+	touch, now := o.touch, o.now()
+	if touch == nil {
+		touch = o.store.touchRunning
+	}
+	type outcome struct {
+		id  string
+		err error
+	}
+	outcomes := make(chan outcome, len(ids))
+	failed := make(map[string]error, len(ids))
+	for _, id := range ids {
+		failed[id] = errMarkerTooSlow
+		go func() { outcomes <- outcome{id, touch(id, now)} }()
+	}
+	timeout := time.NewTimer(limit)
+	defer timeout.Stop()
+	for range ids {
+		select {
+		case o := <-outcomes:
+			if failed[o.id] = o.err; o.err == nil {
+				delete(failed, o.id)
+			}
+		case <-timeout.C:
+			return failed
+		}
+	}
+	return failed
+}
+
+// errMarkerTooSlow is a marker whose time was not set within the limit.
+var errMarkerTooSlow = errors.New("the disk did not answer in time")
 
 // hold keeps a finished call's result until it is acknowledged.
 //

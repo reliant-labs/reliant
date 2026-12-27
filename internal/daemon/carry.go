@@ -160,6 +160,17 @@ func (c *Carry) CanCross() bool {
 	return c.cmd != nil && c.cmd.deadline.Err() == nil && hotswap.CanHandOver(c.cmd.child.PID())
 }
 
+// Resuming reports whether the call has a command of a previous image that is
+// not taken over yet.
+func (c *Carry) Resuming() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.resume != nil
+}
+
 // Ending reports whether this image is about to answer the call.
 func (c *Carry) Ending() bool {
 	if c == nil {
@@ -466,6 +477,8 @@ func (c *LocalClient) resumeCommand(ctx context.Context, req *RunCommandRequest,
 	var oomSnap cgroupmem.OOMSnapshot
 	var deadline *ExecDeadline
 	var stopGrace func()
+	var running *openCommand
+	defer func() { running.End() }()
 	resumed, err = carry.takeOver(func(p *hotswap.Process) (*foreground, error) {
 		if err := json.Unmarshal(p.Meta, &run.meta); err != nil {
 			hotswap.Abandon(*p)
@@ -474,12 +487,16 @@ func (c *LocalClient) resumeCommand(ctx context.Context, req *RunCommandRequest,
 		// Never zero, which is no timeout at all.
 		left := max(run.meta.Start.Add(timeout).Sub(ExecWallClock()), time.Millisecond)
 		deadline = StartExecDeadline(ctx, left)
+		// One that a stop came before is taken over all the same: ctx is
+		// cancelled then, which ends it.
+		running, _ = openOn(ctx, deadline)
 		oomSnap = localMemReader.SnapshotOOMKills()
 		var err error
 		if stopGrace, err = run.adopt(deadline.Context(), p, treeOwner(req)); err != nil {
 			deadline.Release()
 			return nil, fmt.Errorf("taking over the running command after the daemon updated itself: %w", err)
 		}
+		running.Started(run.child.Process())
 		logging.InfoContext(ctx, "Took over a running command from the previous daemon image", "pid", p.PID, "time_left", left.Round(time.Second))
 		return run.foreground(ctx, deadline), nil
 	})

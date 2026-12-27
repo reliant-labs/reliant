@@ -100,6 +100,9 @@ type upgradeDrain struct {
 	// it refuses new tool requests, and new daemon commands that start work
 	// (drain_commands.go), until it exits.
 	draining bool
+	// stopping is set once the daemon is told to stop (stop_commands.go): from
+	// then on it admits no tool request and no command.
+	stopping bool
 	// sealed is set when the drain completes (seal): from then on no daemon
 	// command is admitted, so the exit cuts off none it let in.
 	sealed   bool

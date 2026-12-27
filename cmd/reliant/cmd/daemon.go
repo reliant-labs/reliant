@@ -1027,7 +1027,7 @@ func watchShutdownSignals(sigCh <-chan os.Signal, w io.Writer, s shutdownWatch) 
 				case <-endLimit:
 				}
 			}
-			fmt.Fprintf(w, "Graceful shutdown did not finish within %s — force-exiting (background commands not ended in time: %s)\n", s.grace, s.countNotEnded())
+			fmt.Fprintf(w, "Graceful shutdown did not finish within %s — force-exiting (commands not ended in time: %s)\n", s.grace, s.countNotEnded())
 			if s.clearRecord != nil {
 				within(500*time.Millisecond, func() struct{} { s.clearRecord(); return struct{}{} })
 			}
@@ -1173,7 +1173,7 @@ keeps running.
 			go watchShutdownSignals(hotswap.StopSignals(), cmd.ErrOrStderr(), shutdownWatch{
 				cancel: cancel, exit: os.Exit, grace: daemonShutdownGrace,
 				endAfter: daemonEndCommandsAfter, endCommands: endBackgroundCommands,
-				notEnded: func() int { return shell.GetBackgroundManager().NotEnded() },
+				notEnded: func() int { return shell.GetBackgroundManager().NotEnded() + daemonruntime.CommandsNotEnded() },
 				clearRecord: func() {
 					if dir := recordDir.Load(); dir != nil {
 						clearOwnRecord(*dir)

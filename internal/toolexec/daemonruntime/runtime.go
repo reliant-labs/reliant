@@ -138,6 +138,7 @@ type daemonClient struct {
 	// image of this process handed over, until resumeCalls runs them. takenMu
 	// guards takenCalls: a failed exec's takeBack can resume beside Start.
 	calls      openCalls
+	execs      execRuns // the exec.run commands (stop_commands.go)
 	takenMu    sync.Mutex
 	takenCalls []*toolCall
 	// chatCalls counts the running tool calls per chat, for the owner's
@@ -506,8 +507,10 @@ func Start(ctx context.Context, opts StartOptions) error {
 	// The runtime stops when the caller cancels — or when the workspace guard
 	// finds a managed workspace's volume gone, because exiting is the only
 	// thing that gets it re-attached. See workspace_guard.go.
+	caller := ctx
 	ctx, stopRuntime := context.WithCancel(ctx)
 	defer stopRuntime()
+	runningClient.Store(client)
 	client.armWorkspaceGuard(ctx, stopRuntime)
 	// And when its process table stays full even after the self-heal stopped
 	// its largest command (fork_heal.go).
@@ -563,6 +566,11 @@ func Start(ctx context.Context, opts StartOptions) error {
 			logging.WarnContext(ctx, logPrefix+" Failed to clear daemon runtime state", "error", clearErr)
 		}
 	}()
+
+	// A stop ends the commands of the calls in flight (stop_commands.go),
+	// before the record above says the daemon is gone.
+	commandsEnded := client.endCommandsAtStop(caller, ctx)
+	defer func() { stopRuntime(); <-commandsEnded }()
 
 	// Watch workspace memory (cgroup v2) for pressure telemetry. Returns
 	// immediately on hosts without cgroup accounting, so this is free for
@@ -2076,6 +2084,14 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 	}
 	defer releaseRecovery()
 
+	// Before its admission, so that a stop misses none that was admitted.
+	var end *daemon.CallEnd
+	if req.CommandType == "exec.run" {
+		run, done := d.execs.begin(ctx, cancel)
+		defer done()
+		end, ctx = run.end, daemon.WithCallEnd(ctx, run.end)
+	}
+
 	// Admission and the drain transition share a mutex: a command either
 	// contributes to the drain or is refused before it touches the machine.
 	if !d.upgrade.beginCommand(req.CommandType) {
@@ -2116,6 +2132,10 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 	if refusal := d.guard.commandVerdict(); refusal != nil {
 		// $HOME went away while this ran; its result describes the wrong disk.
 		resultPayload, err = nil, refusal
+	}
+	if !end.Settle() {
+		// Never the result of a command that was cut off.
+		resultPayload, err = nil, errEndedByStop
 	}
 
 	watchdog.Stop()
@@ -2463,7 +2483,7 @@ func commandDispatchContext(req *reliantv1.DaemonCommandRequest) context.Context
 func (d *daemonClient) prepareToolRequest(s *gatewaySession, req *reliantv1.ToolRequest) func() {
 	chatID := requestChatID(req)
 	d.upgrade.mu.Lock()
-	if d.upgrade.draining {
+	if d.upgrade.draining || d.upgrade.stopping {
 		d.upgrade.mu.Unlock()
 		d.refuseForUpgrade(s, req)
 		return nil
@@ -2556,6 +2576,12 @@ func (d *daemonClient) runCall(call *toolCall) {
 		}
 		if !call.carry.Settle() {
 			return // the next image answers
+		}
+		if !call.end.Settle() {
+			// A stop ended its command: the next start answers, from the
+			// running marker.
+			finished = interruptedResult(req.RequestId)
+			return
 		}
 		finished = result
 		d.sendToolResultFor(s, req, result)
