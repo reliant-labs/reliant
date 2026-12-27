@@ -78,6 +78,8 @@ Static sites are the exception. They run no process, just files behind the CDN, 
 
 A project that is only a qualifying free static site, such as a landing page, can therefore be published without paid hosting authorization. A hosted backend needs the independent usage agreement, even though its frontend is static.
 
+A server or database claimed from a [no-account deploy](/forge/deploy-without-an-account) runs free until that deploy's original expiry time, then pauses until billing is set up. Its data is kept.
+
 ## Queued deploys
 
 You do not have to set up billing before your first deploy. If required Reliant Cloud billing is not active, the deploy is **queued, not refused**. Reliant builds and records the release as usual, then holds it. Nothing is running yet, and nothing needs to be re-run: once billing is set up, the hold is released automatically and the deploy goes live. In the meantime:

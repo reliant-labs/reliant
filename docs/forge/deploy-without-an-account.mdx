@@ -4,7 +4,7 @@ sidebarTitle: "Deploy without an account"
 description: "Deploy a Vite or Next.js app, static site or Go API with no signup: forge env deploy prod --claimable returns a live URL, a claim link and exit codes."
 ---
 
-Any coding agent that can run a shell command can put a project online with no Reliant account, token or card. `forge env deploy prod --claimable` builds the project, publishes it to [Reliant Cloud](/hosting/overview) under a temporary anonymous identity, and prints a live URL and a **claim link**. The deploy stays online for 72 hours. If someone opens the claim link and signs up (free) in that time, the deploy becomes theirs.
+Any coding agent that can run a shell command can put a project online with no Reliant account, token or card. `forge env deploy prod --claimable` builds the project, publishes it to [Reliant Cloud](/hosting/overview) under a temporary anonymous identity, and prints a live URL and a **claim link**. The deploy stays online for 72 hours. If someone opens the claim link and signs up (free) in that time, the deploy becomes theirs. A static site stays online free. A server and its database run free until the original 72 hours are over, then pause until you set up billing. Your data is kept.
 
 It's meant for the moment someone says "deploy this", "give me a URL" or "put this online" in a project with no hosting yet. If you're already signed in to Reliant, deploy to your own account instead: see [Environments & deploys](/forge/environments-and-deploys).
 
@@ -102,13 +102,14 @@ forge env status prod --claimable   # print the URL and the claim link again
 
 To deploy again after a change, run the same command. You keep the same URL and the same claim link, and the expiry doesn't move.
 
-If you're an agent, give the user the URL and the claim link, and tell them when it expires. For example:
+If you're an agent, give the user the URL and the claim link, and tell them when it expires. If the app has a server or database, say too that they pause at that time without billing, even once it is claimed. For example:
 
 ```text
 It's live at <url>. This deploy isn't tied to any account yet: it goes offline
 at <expires_at> and is deleted 7 days later. To keep it, open this link and
-sign up (free): <claim_url>. Treat the link like a password: whoever opens it
-first owns the deploy.
+sign up (free): <claim_url>. Its server and database pause at that time too,
+until you set up billing; your data is kept. Treat the link like a password:
+whoever opens it first owns the deploy.
 ```
 
 Never put the claim link anywhere public: an issue, a pull request, a commit, a log or a README.
@@ -117,11 +118,12 @@ Never put the claim link anywhere public: an issue, a pull request, a commit, a 
 
 Opening the claim link signs you up for free, or signs you in, and moves the deploy into your account:
 
-- The deploy stops expiring. Later deploys run as you: `forge cloud login`, then `forge env deploy prod` without `--claimable`.
+- The deploy is no longer deleted. Later deploys run as you: `forge cloud login`, then `forge env deploy prod` without `--claimable`.
 - A static site stays free when it lands in your free hosting organization (one per person, any number of sites), under the [static free tier](/hosting/overview#billing).
-- A backend gets its outbound internet back. A service and its managed Postgres need [paid app hosting](/hosting/overview#billing) to keep running long term.
+- A service and its managed Postgres run free until the original expiry time. Then they pause until you set up [Reliant Cloud billing](/hosting/overview#billing). Your data is kept.
+- A service gets outbound internet once billing is set up. Claiming alone does not open it.
 
-For failed model calls, claim first, sign in with `forge cloud login`, keep the provider key in a backend [managed secret](/hosting/secrets), then redeploy without `--claimable` and verify an actual server-side model request. Never ship a provider key in a static site. Do not assume an unclaimed deploy can reach Reliant's gateway: its credentials may remain blank. [LLM provider & recovery](/forge/llm-provider) covers the tested configuration, the gateway's limitations and the final request you must verify.
+For failed model calls, claim first, set up billing, sign in with `forge cloud login`, keep the provider key in a backend [managed secret](/hosting/secrets), then redeploy without `--claimable` and verify an actual server-side model request. Never ship a provider key in a static site. Do not assume an unclaimed deploy can reach Reliant's gateway: its credentials may remain blank. [LLM provider & recovery](/forge/llm-provider) covers the tested configuration, the gateway's limitations and the final request you must verify.
 
 ## Limits
 
@@ -130,12 +132,12 @@ For failed model calls, claim first, sign in with `forge cloud login`, keep the 
 | Shape | One static site, or one service (1 replica, at most 125m CPU / 128 MiB) with its migration job and one managed Postgres (256 MiB of data on a 1 GiB volume, no backups), plus an optional static site |
 | Refused | Workers, cron jobs, a second service or database, custom domains, remote builds. `--plan-only` names each one and the KCL change that fixes it |
 | Not included | Object storage (`forge.Bucket`) |
-| Lifetime | Live for 72 hours, then suspended (offline, data kept), then deleted 7 days later unless claimed |
-| Outbound internet | **None for an unclaimed service.** It answers requests and uses its own database, but every call out of it fails: payments, webhooks, email, model APIs, package downloads, and DNS for any name outside the cluster. A static site isn't affected, because its requests come from the browser. The block ends when the deploy is claimed |
+| Lifetime | Live for 72 hours, then suspended (offline, data kept), then deleted 7 days later unless claimed. A claimed service and database pause at the 72 hours without billing |
+| Outbound internet | **None for an unclaimed service.** It answers requests and uses its own database, but every call out of it fails: payments, webhooks, email, model APIs, package downloads, and DNS for any name outside the cluster. A static site isn't affected, because its requests come from the browser. The block ends once the deploy is claimed and billing is set up |
 | Rate limits | A few starts per hour per network, a few live deploys per device, and a platform-wide cap |
 | What we record | The app's template kind (`vite`, `nextjs-static`, `dockerfile-app`, `forge-native` or `other`), its auth mode (`managed` or `none`) and, while forge telemetry is on, forge's random install ID, with the deploy's funnel events. [Privacy & security](/help/privacy#the-forge-command-line-tool) lists what forge sends and how to turn it off |
 
-The no-outbound-internet rule is the platform, not a bug in your app, so don't debug it or work around it. An app that calls an outside API at startup won't come up until the deploy is claimed.
+The no-outbound-internet rule is the platform, not a bug in your app, so don't debug it or work around it. An app that calls an outside API at startup won't come up until the deploy is claimed and billing is set up.
 
 ## When it's refused
 
