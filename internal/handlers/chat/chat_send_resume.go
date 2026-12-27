@@ -115,11 +115,13 @@ func (s *Service) resumeFailedQuestionWorkflow(
 	// Deliver the answer. The run service reset-replays the dead run (honoring
 	// the reset guard), re-sends the signal on the new run, and refreshes the
 	// chat's run id. The owner's current sign-in rides with the answer when
-	// the owner sent it (auth.OwnerSession): the run acts as the user with it.
+	// the owner sent it (auth.OwnerSession) and may hand it
+	// (withHandedSession): the run acts as the user with it.
 	signal := map[string]interface{}{
 		"status":        "resolved",
 		"response_data": responseData,
 	}
+	ctx, _ = s.withHandedSession(ctx, chat)
 	if session := auth.OwnerSession(ctx, chat.UserID); session != "" {
 		signal[auth.SessionSignalKey] = session
 	}
@@ -252,9 +254,7 @@ func (s *Service) resurrectGhostWorkflow(
 		Thread:       targetThread,
 		ThreadMode:   model.ThreadModeInherit, // Inherit existing thread context
 	}
-	if jwt, ok := auth.SessionFor(ctx, userID); ok {
-		execContext.UserJWT = jwt
-	}
+	s.handSession(ctx, chat, execContext, initialData)
 
 	// Note: Message was already saved above before ghost recovery
 

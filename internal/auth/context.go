@@ -196,6 +196,25 @@ func unverifiedClaims(token string) (sessionClaims, bool) {
 // field. A run that predates it ignores the key.
 const SessionSignalKey = "user_jwt"
 
+// WithHandedSession returns ctx limited to the session its request may hand a
+// run of a chat ownerID owns, and whether it may hand none. nobodyAttends says
+// that nobody attends the chat, or that it cannot be told.
+//
+// In a chat a person attends, ctx is returned as it is. In one nobody attends,
+// only the owner signed in as a person (RequirePerson) hands a run their
+// session: the CLI login, an API token, another member, another run and a call
+// with no caller hand it none (WithRunSession).
+//
+// Every place that gives a run a session, on a signal or at its start, calls
+// this first (internal/architecture's guard).
+func WithHandedSession(ctx context.Context, ownerID string, nobodyAttends bool) (_ context.Context, none bool) {
+	caller, _ := GetUserIDFromContext(ctx)
+	if !nobodyAttends || (caller != "" && caller == ownerID && isPerson(CredentialFromContext(ctx))) {
+		return ctx, false
+	}
+	return WithRunSession(ctx, ownerID, ""), true
+}
+
 // OwnerSession is the session token a request may hand to a run of a chat
 // owned by ownerID, so that the run's later activities act as the user with
 // it (RuntimeContext.UserJWT) rather than with the one captured when the run
@@ -203,6 +222,7 @@ const SessionSignalKey = "user_jwt"
 // only when the caller IS the owner: another person deciding or answering in
 // the chat (an org member, a Reliant Engine end user) never hands the run
 // their session, and nobody hands it the owner's. "" when there is none.
+// Which of the owner's credentials may hand it is WithHandedSession's to say.
 func OwnerSession(ctx context.Context, ownerID string) string {
 	caller, ok := GetUserIDFromContext(ctx)
 	if !ok || caller == "" || caller != ownerID {

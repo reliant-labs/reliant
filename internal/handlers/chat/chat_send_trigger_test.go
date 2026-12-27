@@ -96,7 +96,7 @@ func TestSendMessage_RestartOfCompletedChatCarriesLaunchTrigger(t *testing.T) {
 		runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: nil}),
 	}
 
-	_, err = service.SendMessage(ctx, sendMessageRequest(t, fx.chatID, "one more thing"))
+	_, err = service.SendMessage(auth.WithCredential(ctx, auth.CredentialSession), sendMessageRequest(t, fx.chatID, "one more thing"))
 	require.NoError(t, err)
 
 	require.Len(t, temporal.inputs, 1, "a completed chat restarts with one new root run")
@@ -233,7 +233,7 @@ func TestSendMessage_AdoptedScheduleChatStartsAttendedRootRun(t *testing.T) {
 				_, err := service.AdoptChat(ctx, connect.NewRequest(&reliantv1.AdoptChatRequest{ChatId: fx.chatID}))
 				require.NoError(t, err)
 			}
-			_, err := service.SendMessage(ctx, sendMessageRequest(t, fx.chatID, "carry on"))
+			_, err := service.SendMessage(auth.WithCredential(ctx, auth.CredentialSession), sendMessageRequest(t, fx.chatID, "carry on"))
 			require.NoError(t, err)
 
 			require.Len(t, temporal.inputs, 1)

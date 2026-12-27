@@ -147,7 +147,10 @@ func (s *Service) startChat(
 		GenerateTitle:   !msg.GetPhoneChat() && eventKind != core.TriggerEventKindCLIRun && (eventKind != core.TriggerEventKindAgentStartRun || len(msg.Messages) > 0),
 		GreenfieldProbe: !msg.GetGeneralChat() && msg.GetChatId() == "",
 	}
-	if jwt, ok := auth.SessionFor(ctx, userID); ok {
+	// Nobody attends a run started through the API without a message
+	// (StartWorkflow), so it gets a session only from its owner in person.
+	handed, _ := auth.WithHandedSession(ctx, userID, eventKind == core.TriggerEventKindAgentStartRun)
+	if jwt, ok := auth.SessionFor(handed, userID); ok {
 		spec.UserJWT = jwt
 	}
 	// A new chat's org is fixed here and never changes; an existing chat

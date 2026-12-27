@@ -25,3 +25,12 @@ type Attendance struct {
 func (a Attendance) ChatUnattended(ctx context.Context, chat *db.Chat) bool {
 	return chatAttended(ctx, a.Store, a.Triggers, chat) != verdictAttended
 }
+
+// AutomationsChat reports that chat, which nobody attends (ChatUnattended), is
+// an automation's: a stored trigger's, one an automation's run started, or one
+// that cannot be read. A run started there for nobody has no one to ask. A run
+// started through the API has (attendedFrom): whoever started it answers it.
+func (a Attendance) AutomationsChat(ctx context.Context, chat *db.Chat) bool {
+	verdict, root := attendedFrom(ctx, a.Store, a.Triggers, chat)
+	return verdict == verdictUnattended || verdict == verdictUnknown && root == nil
+}

@@ -158,7 +158,9 @@ func (s *Service) resolvePending(
 	}
 
 	// Signal the Temporal workflow, handing the run the owner's current
-	// sign-in when the owner answered (auth.OwnerSession).
+	// sign-in when the owner answered (auth.OwnerSession) and may hand it
+	// (auth.WithHandedSession).
+	ctx, _ = auth.WithHandedSession(ctx, chat.UserID, s.deps.Attendance.ChatUnattended(ctx, chat))
 	signal := map[string]interface{}{
 		"status":        "resolved",
 		"response_data": stringPtrToString(responseData),

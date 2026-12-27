@@ -47,3 +47,44 @@ func TestRunSessionIsTheOnlyOneItsContextReads(t *testing.T) {
 	got, _ := SessionFor(context.Background(), owner)
 	require.Equal(t, runSessionJWT(owner, hour), got)
 }
+
+// In a chat nobody attends only its owner, signed in as a person, hands a run
+// the session this process holds; in one a person attends every caller goes on
+// with what its context reads.
+func TestWithHandedSession(t *testing.T) {
+	owner, member := uuid.NewString(), uuid.NewString()
+	SetUserJWT(owner, "held")
+	t.Cleanup(func() { SetUserJWT(owner, "") })
+	as := func(user string, c Credential) context.Context {
+		return WithCredential(context.WithValue(context.Background(), UserIDContextKey, user), c)
+	}
+	for name, tc := range map[string]struct {
+		ctx   context.Context
+		hands bool
+	}{
+		"the owner in the app":         {as(owner, CredentialSession), true},
+		"the owner in the browser":     {as(owner, CredentialBrowserSession), true},
+		"the owner of a self-host":     {as(owner, CredentialSharedKey), true},
+		"the CLI login or a token":     {as(owner, CredentialAccessToken), false},
+		"an OAuth client":              {as(owner, CredentialOAuthClient), false},
+		"a service account's token":    {as(owner, CredentialIdentityToken), false},
+		"another run, with no request": {as(owner, CredentialUnknown), false},
+		"a member of the chat":         {as(member, CredentialSession), false},
+		"no caller":                    {context.Background(), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, none := WithHandedSession(tc.ctx, owner, true)
+			require.Equal(t, !tc.hands, none)
+			session, ok := SessionFor(ctx, owner)
+			require.Equal(t, tc.hands, ok)
+			require.Equal(t, map[bool]string{true: "held"}[tc.hands], session)
+
+			ctx, none = WithHandedSession(tc.ctx, owner, false)
+			require.False(t, none)
+			session, _ = SessionFor(ctx, owner)
+			require.Equal(t, "held", session, "a person's chat")
+		})
+	}
+	_, none := WithHandedSession(as("", CredentialSession), "", true)
+	require.True(t, none, "a chat without an owner has nobody to hand it one")
+}

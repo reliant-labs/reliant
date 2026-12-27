@@ -429,18 +429,19 @@ func buildHarness(t *testing.T, llmScript *ScriptedLLM, executor toolexec.ToolEx
 	chatSvc, err := chat.New(chatDeps)
 	require.NoError(t, err, "chat service")
 	questionSvc, err := question.New(question.Deps{
-		Writer:    messagewrite.Over(s.Repo),
-		Refetch:   chatupdates.Over(s.Repo),
-		Logger:    slog.Default(),
-		Config:    &typedconfig.Config{},
-		Repo:      rowreads.WithRepo(s.Repo),
-		ChatRows:  store.NewChatExtStore(s.Repo.ORM()),
-		ChatViews: store.NewChatsWithActivityExtStore(s.Repo.ORM()),
-		Resolver:  questions.NewFromRepo(s.Repo),
-		Questions: store.NewQuestionExtStore(s.Repo.ORM()),
-		Mailbox:   agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: chatupdates.Over(s.Repo)}),
-		Signals:   pause,
-		Messages:  chatSvc,
+		Attendance: handlers.Attendance{Store: rowreads.WithRepo(s.Repo), Triggers: handlers.NewTriggerReads(s.Repo.ORM())},
+		Writer:     messagewrite.Over(s.Repo),
+		Refetch:    chatupdates.Over(s.Repo),
+		Logger:     slog.Default(),
+		Config:     &typedconfig.Config{},
+		Repo:       rowreads.WithRepo(s.Repo),
+		ChatRows:   store.NewChatExtStore(s.Repo.ORM()),
+		ChatViews:  store.NewChatsWithActivityExtStore(s.Repo.ORM()),
+		Resolver:   questions.NewFromRepo(s.Repo),
+		Questions:  store.NewQuestionExtStore(s.Repo.ORM()),
+		Mailbox:    agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: chatupdates.Over(s.Repo)}),
+		Signals:    pause,
+		Messages:   chatSvc,
 	})
 	require.NoError(t, err, "question service")
 

@@ -82,6 +82,13 @@ func newWaitFixture(t *testing.T, rootStatus db.WorkflowStatus, temporalStatus e
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
+	return newWaitFixtureIn(t, repo, rootStatus, temporalStatus)
+}
+
+// newWaitFixtureIn is newWaitFixture in a database the caller shares between
+// chats.
+func newWaitFixtureIn(t *testing.T, repo *db.TestDB, rootStatus db.WorkflowStatus, temporalStatus enums.WorkflowExecutionStatus) waitFixture {
+	t.Helper()
 	ctx, fx := setupAbsorbFixture(t, repo, "test-user", rootStatus)
 	_, err := messagewrite.Over(repo).SaveMessageToThread(ctx, fx.chatID, fx.rootThreadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER),
 		"open the PR and tell me when it merges", &fx.rootThreadID, nil, nil)

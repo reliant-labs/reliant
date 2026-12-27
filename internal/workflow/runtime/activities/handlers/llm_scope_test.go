@@ -99,6 +99,7 @@ func chatOf(id, kind string, trigger *string) *db.Chat {
 }
 
 func TestChatAttendance(t *testing.T) {
+	const apiStarted = "a run started through the API names no parent and fails closed"
 	scheduled := string(core.TriggerEventKindSchedule)
 	started := string(core.TriggerEventKindAgentStartRun)
 	for _, tc := range []struct {
@@ -137,6 +138,8 @@ func TestChatAttendance(t *testing.T) {
 			}, verdictAttended},
 		{"an agent-started run with no launch event fails closed",
 			chatOf("child", started, nil), &attendanceStore{}, verdictUnknown},
+		{apiStarted,
+			chatOf("child", started, nil), &attendanceStore{parents: map[string]string{"child": ""}}, verdictUnknown},
 		{"an agent-started run whose parent is gone fails closed",
 			chatOf("child", started, nil), &attendanceStore{parents: map[string]string{"child": "gone"}}, verdictUnknown},
 		{"a lineage cycle fails closed",
@@ -157,6 +160,10 @@ func TestChatAttendance(t *testing.T) {
 			assert.Equal(t, tc.want, chatAttended(context.Background(), store, trig, tc.chat))
 			who := chatAttendance(context.Background(), store, trig, tc.chat)
 			assert.Equal(t, tc.want == verdictAttended, who.attended)
+			chats := Attendance{Store: store, Triggers: trig}
+			assert.Equal(t, tc.want != verdictAttended, chats.ChatUnattended(context.Background(), tc.chat))
+			assert.Equal(t, tc.want != verdictAttended && tc.name != apiStarted, chats.AutomationsChat(context.Background(), tc.chat),
+				"whoever started a run through the API can be asked; nobody else who attends no chat can")
 			// A deleted trigger has no stamp to read: the org's sources only.
 			triggerGone := tc.chat.TriggerID == nil && tc.chat.LaunchKind != string(core.TriggerEventKindAgentStartRun)
 			assert.Equal(t, tc.want == verdictUnattended && !triggerGone, who.anySource,

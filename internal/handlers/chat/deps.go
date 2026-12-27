@@ -298,6 +298,9 @@ type PersonTurns interface {
 // decided has nobody.
 type ChatAttendance interface {
 	ChatUnattended(ctx context.Context, chat *db.Chat) bool
+	// AutomationsChat reports, of a chat nobody attends, that a run started
+	// there has no one to ask; one started through the API has.
+	AutomationsChat(ctx context.Context, chat *db.Chat) bool
 }
 
 // ChatRows reads a chat's own row from the chats table alone: its ownership

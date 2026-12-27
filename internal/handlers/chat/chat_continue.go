@@ -298,8 +298,8 @@ func (s *Service) startAfterClosedRun(ctx context.Context, chat *db.Chat, root *
 		return "", fmt.Errorf("chat %s has no workflow", chat.ID)
 	}
 
-	if as.Unattended || s.attendance().ChatUnattended(ctx, chat) {
-		as.Unattended = true
+	ctx, unattended := s.withHandedSession(ctx, chat)
+	if as.Unattended = as.Unattended || unattended; as.Unattended {
 		ctx = auth.WithRunSession(ctx, chat.UserID, "")
 	}
 

@@ -52,11 +52,18 @@ type endedRunTemporalClient struct {
 	onStart    func()
 	// runID is the current run's id, "run-ended" until a test changes it.
 	runID string
+	// gone makes Temporal know no such run.
+	gone bool
+	// capacityWakes are the capacity wakes sent to the run.
+	capacityWakes []v2.CapacityWakeSignal
 }
 
 func (c *endedRunTemporalClient) DescribeWorkflowExecution(_ context.Context, workflowID, _ string) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.gone {
+		return nil, serviceerror.NewNotFound("workflow execution not found")
+	}
 	runID := c.runID
 	if runID == "" {
 		runID = "run-ended"
@@ -100,6 +107,9 @@ func (c *endedRunTemporalClient) SignalWorkflow(_ context.Context, _, _, name st
 	if s, ok := arg.(machinewait.Signal); ok && name == machinewait.SignalName {
 		c.signals = append(c.signals, s)
 	}
+	if s, ok := arg.(v2.CapacityWakeSignal); ok && name == v2.CapacityWakeSignalName {
+		c.capacityWakes = append(c.capacityWakes, s)
+	}
 	return nil
 }
 
@@ -120,13 +130,24 @@ type resetPause struct {
 
 	mu     sync.Mutex
 	resets int
+	// resumed are the sessions the resumes were marked with
+	// (workflow.ResumeSession), answered the payloads sent with
+	// SignalWithRecovery.
+	resumed  []string
+	answered []interface{}
 }
 
 func (p *resetPause) PauseWorkflow(context.Context, string, string, string) error { return nil }
-func (p *resetPause) ResumeWorkflow(context.Context, string, string, map[string]interface{}) error {
+func (p *resetPause) ResumeWorkflow(ctx context.Context, _, _ string, _ map[string]interface{}) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.resumed = append(p.resumed, workflow.ResumeSession(ctx))
 	return nil
 }
-func (p *resetPause) SignalWithRecovery(context.Context, string, string, interface{}, map[string]interface{}) error {
+func (p *resetPause) SignalWithRecovery(_ context.Context, _, _ string, data interface{}, _ map[string]interface{}) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.answered = append(p.answered, data)
 	return nil
 }
 
@@ -136,6 +157,7 @@ func (p *resetPause) ResumeInterruptedWorkflow(ctx context.Context, workflowID, 
 	}
 	p.mu.Lock()
 	p.resets++
+	p.resumed = append(p.resumed, workflow.ResumeSession(ctx))
 	p.mu.Unlock()
 	if p.onReset != nil {
 		p.onReset()

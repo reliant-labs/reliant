@@ -76,7 +76,7 @@ func (s *Service) resumePausedRun(
 	// dead-but-replayable one, and refreshes the chat's run id when a reset
 	// minted a new one — and whichever run wakes gets the input update first.
 	before, known := workflow.StatusBeforeWake(ctx, s.deps.Workflows, workflowID)
-	outcome, err := s.runs.Resume(ctx, chat.ID, inputUpdate)
+	outcome, err := s.runs.Resume(s.withResumeSession(ctx, chat), chat.ID, inputUpdate)
 	if err != nil || outcome.Kind != runs.OutcomeResumed {
 		return outcome, err
 	}
