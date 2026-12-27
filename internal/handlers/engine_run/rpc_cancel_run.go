@@ -12,7 +12,8 @@ import (
 // CancelRun hard-stops a run through reliant.v1's RunService
 // (Runs.CancelRun), after the same read GetRun makes (so a run the caller may
 // not see is NotFound here too). A run that has already ended is answered as
-// it is, and nothing is canceled.
+// it is, and nothing is canceled. A failed run queued for its machine has not
+// ended: it starts again when the machine connects, so it is canceled.
 func (s *Service) CancelRun(
 	ctx context.Context,
 	req *connect.Request[pb.CancelRunRequest],
@@ -24,11 +25,12 @@ func (s *Service) CancelRun(
 	if err := validate(req.Msg); err != nil {
 		return nil, err
 	}
-	run, err := s.readRun(ctx, orgID, req.Msg.GetRunId())
+	run, activity, err := s.readRunAndActivity(ctx, orgID, req.Msg.GetRunId())
 	if err != nil {
 		return nil, err
 	}
-	if isTerminal(run.GetStatus()) {
+	queued := run.GetStatus() == pb.RunStatus_RUN_STATUS_FAILED && activity == reliantv1.ChatActivity_CHAT_ACTIVITY_QUEUED_FOR_MACHINE
+	if isTerminal(run.GetStatus()) && !queued {
 		return connect.NewResponse(&pb.CancelRunResponse{Run: run}), nil
 	}
 	if _, err := s.deps.Runs.CancelRun(ctx, connect.NewRequest(&reliantv1.CancelRunRequest{RunId: run.GetId()})); err != nil {

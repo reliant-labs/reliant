@@ -106,7 +106,10 @@ type RunServiceClient interface {
 	// ResumeRun continues a paused run from its recorded position.
 	ResumeRun(context.Context, *connect.Request[v1.ResumeRunRequest]) (*connect.Response[v1.ResumeRunResponse], error)
 	// CancelRun hard-stops a run. Terminal by intent: the position checkpoint is
-	// dropped, so there is nothing to resume.
+	// dropped, so there is nothing to resume. A run that has already ended keeps
+	// how it ended, except a FAILED run queued for its machine (activity
+	// QUEUED_FOR_MACHINE): it becomes CANCELLED and does not start when the
+	// machine connects.
 	CancelRun(context.Context, *connect.Request[v1.CancelRunRequest]) (*connect.Response[v1.CancelRunResponse], error)
 	// InterruptRun stops what the run is doing now without ending it — the
 	// in-flight LLM call and any executing tools are cancelled, and the run
@@ -293,7 +296,10 @@ type RunServiceHandler interface {
 	// ResumeRun continues a paused run from its recorded position.
 	ResumeRun(context.Context, *connect.Request[v1.ResumeRunRequest]) (*connect.Response[v1.ResumeRunResponse], error)
 	// CancelRun hard-stops a run. Terminal by intent: the position checkpoint is
-	// dropped, so there is nothing to resume.
+	// dropped, so there is nothing to resume. A run that has already ended keeps
+	// how it ended, except a FAILED run queued for its machine (activity
+	// QUEUED_FOR_MACHINE): it becomes CANCELLED and does not start when the
+	// machine connects.
 	CancelRun(context.Context, *connect.Request[v1.CancelRunRequest]) (*connect.Response[v1.CancelRunResponse], error)
 	// InterruptRun stops what the run is doing now without ending it — the
 	// in-flight LLM call and any executing tools are cancelled, and the run

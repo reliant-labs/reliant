@@ -41,6 +41,16 @@ type fakeRepo struct {
 	questionErr         error
 	resolvedQuestionIDs []string
 	resolvedResponse    *string
+
+	// queued is the chat's queued-for-machine marker; queuedErr fails its
+	// clear.
+	queued    bool
+	queuedErr error
+	// locks counts the run-control locks taken, held those not yet released.
+	locks, held int
+	lockErr     error
+	// onLock runs as the lock is taken.
+	onLock func()
 }
 
 type workflowCASCall struct {
@@ -127,7 +137,24 @@ func (f *fakeRepo) ResolveQuestion(_ context.Context, id string, responseData *s
 }
 
 func (f *fakeRepo) LockChatRunControl(context.Context, string) (func(), error) {
-	return func() {}, nil
+	if f.lockErr != nil {
+		return nil, f.lockErr
+	}
+	if f.onLock != nil {
+		f.onLock()
+	}
+	f.locks++
+	f.held++
+	return func() { f.held-- }, nil
+}
+
+func (f *fakeRepo) SetChatQueuedForMachine(_ context.Context, _ string, queued bool) (bool, error) {
+	if f.queuedErr != nil {
+		return false, f.queuedErr
+	}
+	changed := f.queued != queued
+	f.queued = queued
+	return changed, nil
 }
 
 func (f *fakeRepo) ClearUsageLimitWait(_ context.Context, chatID, threadID string, _ time.Time) error {

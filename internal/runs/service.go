@@ -140,12 +140,99 @@ func (s *Service) Pause(ctx context.Context, chatID string) error {
 // method performs the durable cleanup the completion handler would have owned:
 // move the root row with a CAS and drain workflow/thread descendants. Either
 // way the checkpoint is dropped and open questions are voided first.
+//
+// A run that has already ended keeps how it ended, with one exception: a run
+// that failed waiting for its machine, and is queued to start again when the
+// machine connects, is cancelled like a live one (cancelQueuedRun).
 func (s *Service) Terminate(ctx context.Context, chatID string) error {
 	_, workflowID, err := s.chatRun(ctx, chatID)
 	if err != nil {
 		return err
 	}
 
+	if err := s.cancelQueuedRun(ctx, chatID, workflowID); err != nil {
+		return err
+	}
+	runID, err := s.stopRun(ctx, chatID, workflowID)
+	if err != nil {
+		return err
+	}
+	// The run may have given up on its machine, and been queued for it, while
+	// it was being stopped. Only that execution is meant: a message sent since
+	// may have started another.
+	if runID == "" || !s.hasFailed(ctx, workflowID) {
+		return nil
+	}
+	var queuedErr error
+	s.whileCurrent(ctx, stopTarget{chatID: chatID, workflowID: workflowID, runID: runID}, func() {
+		queuedErr = s.cancelIfQueued(ctx, chatID, workflowID)
+	})
+	return queuedErr
+}
+
+// cancelQueuedRun cancels the chat's run if it is queued for its machine: it
+// failed because the machine never came up, and ContinueQueued starts it again
+// once the machine connects.
+//
+// It holds the run-control lock, as ContinueQueued does from claiming the
+// queued message to recording the run it starts. So the cancel comes before the
+// delivery, which then finds a cancelled run and starts nothing, or after it,
+// and Terminate stops the run it started. Hence also the lock for a failed run
+// whose marker is clear: a delivery may just have claimed it. Without the lock
+// the cancel is refused, because it could not promise that nothing starts.
+func (s *Service) cancelQueuedRun(ctx context.Context, chatID, workflowID string) error {
+	if !s.hasFailed(ctx, workflowID) {
+		return nil
+	}
+	release, err := s.TryLockRunControl(ctx, chatID)
+	if err != nil {
+		return fmt.Errorf("lock chat %s to cancel its queued run: %w", chatID, err)
+	}
+	defer release()
+	return s.cancelIfQueued(ctx, chatID, workflowID)
+}
+
+// hasFailed reports that workflowID's row says failed; a row that cannot be
+// read does not.
+func (s *Service) hasFailed(ctx context.Context, workflowID string) bool {
+	wf, err := s.workflows.LoadWorkflow(ctx, workflowID)
+	return err == nil && wf != nil && wf.Status == db.Failed()
+}
+
+// cancelIfQueued moves workflowID from failed to cancelled, with its cascade,
+// if its chat is queued for its machine, and clears the marker, in one commit.
+// The caller holds the chat's run-control lock.
+func (s *Service) cancelIfQueued(ctx context.Context, chatID, workflowID string) error {
+	wf, err := s.workflows.LoadWorkflow(ctx, workflowID)
+	if err != nil {
+		return fmt.Errorf("load workflow %s to cancel it while queued: %w", workflowID, err)
+	}
+	if wf == nil || wf.Status != db.Failed() {
+		return nil
+	}
+	return terminaltx.Run(ctx, s.repo, workflowID, func(txCtx context.Context) error {
+		queued, err := s.repo.SetChatQueuedForMachine(txCtx, chatID, false)
+		if err != nil {
+			return fmt.Errorf("clear the queued-for-machine marker of chat %s: %w", chatID, err)
+		}
+		if !queued {
+			return nil
+		}
+		swapped, err := s.repo.CompareAndSwapWorkflowStatus(txCtx, workflowID, db.Cancelled(), db.Failed())
+		if err != nil {
+			return fmt.Errorf("mark queued workflow %s cancelled: %w", workflowID, err)
+		}
+		if !swapped {
+			return nil
+		}
+		return s.cascadeTerminal(txCtx, workflowID, db.StopReasonCancelled)
+	})
+}
+
+// stopRun stops the chat's run if it is executing, and makes its row agree if
+// it is not (Terminate). It returns the execution it found, "" when Temporal
+// has none or could not be read.
+func (s *Service) stopRun(ctx context.Context, chatID, workflowID string) (string, error) {
 	if err := s.repo.DeleteWorkflowCheckpoint(ctx, workflowID); err != nil {
 		logging.WarnContext(ctx, "[runs] Failed to clear workflow checkpoint while terminating",
 			"workflowID", workflowID, "error", err)
@@ -155,7 +242,7 @@ func (s *Service) Terminate(ctx context.Context, chatID string) error {
 	if stateErr == nil && (!state.Exists || !state.IsRunning) {
 		s.reconcileStoppedRun(ctx, workflowID, db.Cancelled())
 		s.clearUsageLimitWait(ctx, chatID)
-		return nil
+		return state.RunID, nil
 	}
 	if stateErr != nil {
 		logging.WarnContext(ctx, "[runs] Could not read Temporal state before terminating; terminating anyway",
@@ -168,12 +255,12 @@ func (s *Service) Terminate(ctx context.Context, chatID string) error {
 	// could not be read is terminated outright, as before.
 	if stateErr == nil && s.cancelCooperatively(ctx, stopTarget{chatID: chatID, workflowID: workflowID}) {
 		s.clearUsageLimitWait(ctx, chatID)
-		return nil
+		return state.RunID, nil
 	}
 
 	terminator, ok := s.temporal.(TemporalTerminator)
 	if !ok {
-		return fmt.Errorf("temporal client cannot terminate workflows")
+		return "", fmt.Errorf("temporal client cannot terminate workflows")
 	}
 	if err := terminator.TerminateWorkflow(ctx, workflowID, "", "Workflow terminated by operator"); err != nil {
 		logging.WarnContext(ctx, "[runs] Failed to terminate workflow in Temporal; continuing to reconcile DB",
@@ -181,10 +268,10 @@ func (s *Service) Terminate(ctx context.Context, chatID string) error {
 	}
 
 	if err := s.markTerminated(ctx, workflowID); err != nil {
-		return err
+		return "", err
 	}
 	s.clearUsageLimitWait(ctx, chatID)
-	return nil
+	return state.RunID, nil
 }
 
 // cancelGrace bounds how long Terminate waits for a cancelled run to

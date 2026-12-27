@@ -19,7 +19,7 @@ const (
 
 - pause: park the run at its next step boundary. It stays alive and resumable.
 - resume: continue a paused (or interrupted) run from where it stopped.
-- cancel: stop the run for good. Its in-flight steps are cancelled (a running command is stopped on its machine), then its workflow's finally: handler runs, so it releases what it holds. This is terminal — a cancelled run is not resumed; sending it a message starts a fresh run in the same chat.
+- cancel: stop the run for good. Its in-flight steps are cancelled (a running command is stopped on its machine), then its workflow's finally: handler runs, so it releases what it holds. This is terminal — a cancelled run is not resumed; sending it a message starts a fresh run in the same chat. A failed run that is queued for its machine can be cancelled too: it then does not start when the machine connects.
 
 THE RECEIPT IS HONEST: pause and cancel REQUEST the stop. A run in the middle of a long tool call stops when that call returns. Confirm with get_run.
 
@@ -104,12 +104,22 @@ func (c *controlRunTool) Execute(rctx *rctx.ToolContext, params ControlRunParams
 		return NewTextResponse(fmt.Sprintf("Run %s is resumed and executing again. Confirm with get_run.", chat.ID)), nil
 
 	default: // cancel
+		// A failed run queued for its machine starts again when the machine
+		// connects, so it has not finished.
+		queued := state == "failed" && queuedForMachine(chat)
 		switch state {
 		case "completed", "failed", "cancelled":
+			if queued {
+				break
+			}
 			return NewTextResponse(fmt.Sprintf("Run %s has already finished (%s); there was nothing to cancel.", chat.ID, state)), nil
 		}
 		if err := c.lifecycle.CancelRun(rctx.Context, caller.userID, chat.ID); err != nil {
 			return NewTextErrorResponse(fmt.Sprintf("Could not cancel run %s: %v", chat.ID, err)), nil
+		}
+		if queued {
+			return NewTextResponse(fmt.Sprintf(
+				"Run %s is cancelled. It was queued for its machine and will not start when the machine connects.", chat.ID)), nil
 		}
 		return NewTextResponse(fmt.Sprintf(
 			"Cancel REQUESTED for run %s. Its in-flight steps are stopped, its finally cleanup (if it declares one) runs, and it will not resume. Confirm with get_run.", chat.ID)), nil

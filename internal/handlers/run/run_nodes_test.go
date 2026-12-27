@@ -2,6 +2,7 @@ package run_test
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/ptr"
@@ -12,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
 	"github.com/reliant-labs/reliant/internal/rundiagnostics"
+	"github.com/reliant-labs/reliant/pkg/config"
 	"github.com/stretchr/testify/require"
 )
 
@@ -68,6 +70,40 @@ func TestGetRunProjectsBoundedNodesAfterOwnership(t *testing.T) {
 	require.Equal(t, int64(9), resp.Msg.Usage.GetCpuMs())
 	require.Nil(t, resp.Msg.Usage.WrittenBytes, "a figure that is not known is unset")
 	require.Equal(t, int64(4), resp.Msg.Nodes[0].Usage.GetCpuMs())
+}
+
+// A root run carries its chat's activity, which says what its state does not:
+// a failed run may be queued for its machine. A sub-run has no activity of its
+// own.
+func TestGetRunCarriesTheActivityOfARootRun(t *testing.T) {
+	workflows := &run.MockWorkflowLoader{
+		LoadWorkflowFunc: func(_ context.Context, id string) (*db.Workflow, error) {
+			wf := &db.Workflow{ID: id, ChatID: "chat", Status: db.Failed()}
+			if id == "child" {
+				wf.ParentID = ptr.Of("root")
+			}
+			return wf, nil
+		},
+	}
+	repo := &run.MockRepository{
+		SumRunCommandUsageFunc:    func(context.Context, string) (commandusage.Usage, error) { return commandusage.Usage{}, nil },
+		ListRunNodeExecutionsFunc: func(context.Context, string, int) ([]*db.StepExecution, error) { return nil, nil },
+	}
+	views := &run.MockChatViews{GetChatFunc: func(_ context.Context, id string) (*db.Chat, error) {
+		return &db.Chat{ID: id, UserID: "test-user", Activity: ptr.Of(int(pb.ChatActivity_CHAT_ACTIVITY_QUEUED_FOR_MACHINE))}, nil
+	}}
+	svc := run.NewTestRun(t, run.WithRunDeps(run.Deps{
+		Logger: slog.Default(), Config: &config.Config{}, Repo: repo, RunLists: &run.MockRunLists{},
+		Workflows: workflows, ChatRows: &run.MockChatRows{}, ChatViews: views, Chats: &run.MockChat{},
+	}))
+	for id, want := range map[string]pb.ChatActivity{
+		"root":  pb.ChatActivity_CHAT_ACTIVITY_QUEUED_FOR_MACHINE,
+		"child": pb.ChatActivity_CHAT_ACTIVITY_IDLE,
+	} {
+		resp, err := svc.GetRun(run.AuthedContext(t), connect.NewRequest(&pb.GetRunRequest{RunId: id}))
+		require.NoError(t, err)
+		require.Equal(t, want, resp.Msg.Run.GetActivity(), id)
+	}
 }
 
 // ownedChatViews reads every chat as the test user's.
