@@ -18,6 +18,7 @@ import type { MessageInitShape } from "@bufbuild/protobuf";
 import {
   ChangeUnit as WireUnit,
   type CreateChangeRequestSchema,
+  type EndChangeRunRequestSchema,
   type LaunchChangeRequestSchema,
   type ListChangeEventsRequestSchema,
   type ListChangesRequestSchema,
@@ -102,6 +103,7 @@ export function updateChangeDraftRequest(changeId: string, expectedRevision: num
     ...(edit.unit !== undefined ? { unit: UNITS[edit.unit] } : {}),
     ...(edit.audience === null ? { clearAudience: true } : edit.audience ? { audience: edit.audience } : {}),
     ...(edit.split !== undefined ? { split: { arms: edit.split } } : {}),
+    ...(edit.autopilotMayStop !== undefined ? { autopilotMayStop: edit.autopilotMayStop } : {}),
     ...(metric === null
       ? { clearMetric: true }
       : metric
@@ -147,6 +149,11 @@ export function rampChangeRequest(changeId: string, percentBp: number, write: Ga
 
 export function rollOutChangeRequest(changeId: string, input: RollOutInput): MessageInitShape<typeof RollOutChangeRequestSchema> {
   return { ...gated(changeId, input), variant: input.variant, ...(input.everyone ? { everyone: true } : { percentBp: input.percentBp }) };
+}
+
+/** Ends the open run without shipping a version: back to preview. Never needs approval. */
+export function endChangeRunRequest(changeId: string, expectedRevision: number): MessageInitShape<typeof EndChangeRunRequestSchema> {
+  return { changeId, expectedRevision: revision(expectedRevision) };
 }
 
 /** Never blocked: no approval, and no revision unless the caller names one. */

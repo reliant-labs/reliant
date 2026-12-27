@@ -138,8 +138,8 @@ describe("ChangeResults", () => {
   });
 
   it.each([
-    ["no_experiment_run", Code.FailedPrecondition, "results-no-experiment", "once you launch an experiment"],
-    ["run_not_experiment", Code.FailedPrecondition, "results-not-experiment", "This run is a rollout"],
+    ["no_experiment_run", Code.FailedPrecondition, "results-no-experiment", "once you start comparing versions"],
+    ["run_not_experiment", Code.FailedPrecondition, "results-not-experiment", "This run is a percentage rollout"],
     ["metric_missing", Code.FailedPrecondition, "results-no-metric", "without a success metric"],
     ["readout_plan_invalid", Code.FailedPrecondition, "results-plan-invalid", "doesn't have a control and a new version"],
     ["scope_missing", Code.PermissionDenied, "results-denied", "obs:read"],

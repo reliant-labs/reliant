@@ -120,7 +120,7 @@ func TestManageChangeWideningActionsNeedTheirOwnApproval(t *testing.T) {
 			require.True(t, ask)
 			require.Contains(t, preview.Title, tc.title)
 			require.Contains(t, preview.Title, "protected environment: approving this card in the Reliant app is your approval")
-			require.NotContains(t, preview.Title, "Experiments page")
+			require.NotContains(t, preview.Title, "Feature flags & experiments page")
 			// What the Reliant app asks the control plane to grant: exactly
 			// the call the card's hash binds.
 			require.NotNil(t, preview.ChangeApproval)
@@ -346,7 +346,7 @@ func TestManageChangeExplainsRefusals(t *testing.T) {
 	}{
 		{&ChangeAPIError{Code: "permission_denied", Reason: "approval_required"}, []string{"single use", "request_approval", "step_up_code"}},
 		{&ChangeAPIError{Code: "permission_denied", Reason: "agent_credential_required"}, []string{"Reliant app", "request_approval", "step_up_code"}},
-		{&ChangeAPIError{Code: "failed_precondition", Reason: "control_plane_too_old", Message: "this control plane is older than v1.55.0 and can't verify an in-app approval; upgrade it, or have a person act in the Experiments page"}, []string{"older than v1.55.0", "Experiments page", "do not retry"}},
+		{&ChangeAPIError{Code: "failed_precondition", Reason: "control_plane_too_old", Message: "this control plane is older than v1.55.0 and can't verify an in-app approval; upgrade it, or have a person act in the Feature flags & experiments page"}, []string{"older than v1.55.0", "Feature flags & experiments page", "do not retry"}},
 		{&ChangeAPIError{Code: "failed_precondition", Reason: "change_revision_conflict"}, []string{"get_change", "new revision"}},
 		{&ChangeAPIError{Code: "failed_precondition", Reason: "variant_not_declared"}, []string{"does not declare that variant"}},
 		{&ChangeAPIError{Code: "unimplemented"}, []string{"does not run Forge Changes yet"}},
@@ -395,4 +395,35 @@ func TestListChangesSummarizesEachChange(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, resp.IsError, resp.Content)
 	require.Contains(t, resp.Content, "new-checkout (id chg-1) in prod: experiment on 10% of users; run r_abcdefgh open 3h; revision 7")
+}
+
+// The Autopilot opt-in is a person's choice about who may stop a change: the
+// tool sets it in an attended run, and no unattended run (Autopilot is one)
+// can opt a change in for itself.
+func TestManageChangeSetsTheAutopilotOptInOnlyWhenAttended(t *testing.T) {
+	const input = `{"action":"draft","change_id":"chg-1","autopilot_may_stop":true}`
+	f := newFakeChanges()
+	tool := newTestChangeTool(f)
+
+	resp := runChange(t, tool, input, automationpolicy.Execution{})
+	require.False(t, resp.IsError, resp.Content)
+	require.Len(t, f.ops, 1)
+	require.Equal(t, "update_draft", f.ops[0].Action)
+	require.NotNil(t, f.ops[0].AutopilotMayStop)
+	require.True(t, *f.ops[0].AutopilotMayStop)
+	// The fake answers without the field, as a control plane that predates it does.
+	require.Contains(t, resp.Content, "autopilot_may_stop was not saved")
+
+	_, _, err := prepareChange(t, tool, input, true)
+	require.ErrorContains(t, err, "autopilot_may_stop")
+	for _, unattended := range []string{input, `{"action":"draft","key":"k","environment":"staging","autopilot_may_stop":true}`} {
+		resp = runChange(t, tool, unattended, automationpolicy.Execution{Unattended: true})
+		require.True(t, resp.IsError, resp.Content)
+	}
+	require.Len(t, f.ops, 1)
+	require.Empty(t, f.creates)
+
+	resp = runChange(t, tool, `{"action":"stop","change_id":"chg-1","autopilot_may_stop":true}`, automationpolicy.Execution{})
+	require.True(t, resp.IsError)
+	require.Contains(t, resp.Content, "does not apply to stop")
 }

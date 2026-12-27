@@ -185,7 +185,7 @@ func changeErrorOf(resp *http.Response, body []byte) error {
 func (c *Controller) asUserSession(userID string) (string, error) {
 	jwt, ok := c.session(userID)
 	if !ok || strings.TrimSpace(jwt) == "" {
-		return "", svcerr.FailedPrecondition("no live sign-in to act as the user: they can do this in the Experiments page of the Forge console, or, signed in to Reliant, send a message in this chat or answer its question, which hands this run their current sign-in")
+		return "", svcerr.FailedPrecondition("no live sign-in to act as the user: they can do this in the Feature flags & experiments page of the Forge console, or, signed in to Reliant, send a message in this chat or answer its question, which hands this run their current sign-in")
 	}
 	return strings.TrimSpace(jwt), nil
 }
@@ -531,7 +531,7 @@ func (c *Controller) controlPlaneVerifiesApproval(ctx context.Context, jwt strin
 	}
 	return &tools.ChangeAPIError{
 		Code: "failed_precondition", Reason: ReasonControlPlaneTooOld,
-		Message: "this control plane is older than v1.55.0 and can't verify an in-app approval; upgrade it, or have a person act in the Experiments page (asked whether it verifies one, " + answer + ")",
+		Message: "this control plane is older than v1.55.0 and can't verify an in-app approval; upgrade it, or have a person act in the Feature flags & experiments page (asked whether it verifies one, " + answer + ")",
 	}
 }
 
@@ -574,6 +574,11 @@ func changeOpRequest(op tools.ChangeOp) map[string]any {
 		}
 		if op.ClearMetric {
 			req["clearMetric"] = true
+		}
+		// A control plane that predates the opt-in drops the unknown field;
+		// the tool reads the answer back and says so.
+		if op.AutopilotMayStop != nil {
+			req["autopilotMayStop"] = *op.AutopilotMayStop
 		}
 	case "set_preview":
 		entries := make([]map[string]any, 0, len(op.Preview))

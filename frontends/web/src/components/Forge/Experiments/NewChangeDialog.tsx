@@ -1,16 +1,15 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * "New change": the short form that drafts a change in one environment.
+ * "New flag": the short form that creates a flag (a change) in one environment.
  *
  * The key comes from the project's changes.yaml. The keys this page already
  * knows a release declares are offered; any other key is accepted with a
  * note that it is not declared yet: it can be drafted and previewed now, and
- * launched once a release that declares it is deployed.
+ * turned on once a release that declares it is deployed.
  *
- * "Who gets it?" is asked here because it is the reader's intent, but a new
- * change always starts off: the answer only opens the change on the matching
- * controls. Nobody gets anything until someone decides to on the change.
+ * A new flag is always off. Who gets it (on, a percentage, or comparing
+ * versions) is decided on the flag's page, which opens next.
  */
 
 import { useEffect, useId, useState } from "react";
@@ -21,12 +20,10 @@ import Modal from "@/components/forge-ui/modal";
 import { useCreateChange } from "@/hooks/controlplane/changes-service-hooks_gen";
 import { NO_REFETCH, useRememberChange } from "@/hooks/changes-queries";
 import { createChangeRequest } from "@/services/controlPlane/changes/changesRequests";
-import type { ChangeUnit } from "@/services/controlPlane/changes/changesTypes";
 import { describeChangeError } from "@/services/controlPlane/changes/errors";
-import { withSearch } from "../Console/paths";
-import { FIELD, segmentTone, SEGMENTED } from "../controlStyles";
+import { FIELD } from "../controlStyles";
 
-import { CHANGE_KEY, UNIT_LABELS, WHO_GETS_IT, type WhoGetsIt } from "./changeModel";
+import { CHANGE_KEY } from "./changeModel";
 
 export interface NewChangeEnv {
   id: string;
@@ -50,8 +47,6 @@ export function NewChangeDialog({ open, onClose, envs, defaultEnvId, declaredKey
   const [envId, setEnvId] = useState(defaultEnvId);
   const [key, setKey] = useState("");
   const [description, setDescription] = useState("");
-  const [who, setWho] = useState<WhoGetsIt>("some");
-  const [unit, setUnit] = useState<ChangeUnit>("user");
 
   useEffect(() => {
     if (open) setEnvId((current) => (envs.some((e) => e.id === current) ? current : defaultEnvId));
@@ -64,10 +59,10 @@ export function NewChangeDialog({ open, onClose, envs, defaultEnvId, declaredKey
       onClose();
       setKey("");
       setDescription("");
-      void navigate({ href: withSearch(changeHref(change?.id ?? ""), { who }) });
+      void navigate({ href: changeHref(change?.id ?? "") });
     },
   });
-  const submit = () => create.mutate(createChangeRequest({ environmentId: envId, key: key.trim(), description: description.trim(), unit }));
+  const submit = () => create.mutate(createChangeRequest({ environmentId: envId, key: key.trim(), description: description.trim(), unit: "user" }));
 
   const trimmed = key.trim();
   const keyValid = CHANGE_KEY.test(trimmed);
@@ -78,15 +73,15 @@ export function NewChangeDialog({ open, onClose, envs, defaultEnvId, declaredKey
     <Modal
       open={open}
       onClose={onClose}
-      title="New change"
-      description="A change starts off. You decide who gets it on the next screen."
+      title="New flag"
+      description="A flag starts off. You decide who gets it on the next screen."
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
           <Button variant="primary" onClick={submit} disabled={!canSubmit} loading={create.isPending} data-testid="new-change-submit">
-            Create change
+            Create flag
           </Button>
         </>
       }
@@ -123,7 +118,7 @@ export function NewChangeDialog({ open, onClose, envs, defaultEnvId, declaredKey
             <p className="text-meta text-danger-ink">Use lowercase letters, digits, dots, dashes and underscores, starting with a letter.</p>
           ) : undeclared ? (
             <p className="text-meta text-ink-muted" data-testid="new-change-undeclared">
-              Not declared yet. You can draft and preview it now; launching it waits for a release whose changes.yaml declares <code className="font-mono">{trimmed}</code>.
+              Not declared yet. You can draft and preview it now; turning it on waits for a release whose changes.yaml declares <code className="font-mono">{trimmed}</code>.
             </p>
           ) : (
             <p className="text-meta text-ink-muted">The key your app reads, as changes.yaml declares it.</p>
@@ -157,41 +152,6 @@ export function NewChangeDialog({ open, onClose, envs, defaultEnvId, declaredKey
             className={`${FIELD} h-auto w-full py-1.5`}
           />
         </div>
-
-        <fieldset className="space-y-1.5">
-          <legend className="text-ui font-medium text-ink">Who gets it?</legend>
-          <div className={SEGMENTED} role="radiogroup" aria-label="Who gets it?">
-            {WHO_GETS_IT.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={who === option.value}
-                onClick={() => setWho(option.value)}
-                className={`rounded-md px-3 py-1 text-sm ${segmentTone(who === option.value)}`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-          <p className="text-meta text-ink-muted">{WHO_GETS_IT.find((option) => option.value === who)?.hint}</p>
-        </fieldset>
-
-        {who !== "everyone" && (
-          <div className="space-y-1.5">
-            <label htmlFor={`${id}-unit`} className="block text-ui font-medium text-ink">
-              What stays together
-            </label>
-            <select id={`${id}-unit`} value={unit} onChange={(event) => setUnit(event.target.value as ChangeUnit)} className={`${FIELD} w-full`}>
-              {(Object.keys(UNIT_LABELS) as ChangeUnit[]).map((u) => (
-                <option key={u} value={u}>
-                  {UNIT_LABELS[u].label}
-                </option>
-              ))}
-            </select>
-            <p className="text-meta text-ink-muted">{UNIT_LABELS[unit].hint}</p>
-          </div>
-        )}
 
         {create.error && (
           <p role="alert" className="text-meta text-danger-ink">
