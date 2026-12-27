@@ -4,15 +4,19 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"text/tabwriter"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/spf13/cobra"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
+	"github.com/reliant-labs/reliant/internal/errreason"
 )
 
 func newProjectCmd() *cobra.Command {
@@ -266,12 +270,89 @@ func resolveProjectIDOn(ctx context.Context, client projectResolverClient, absPa
 		return resp.Msg.GetProject().GetId(), nil
 	}
 	if connect.CodeOf(err) == connect.CodeAlreadyExists {
+		id, elsewhere := existingProject(err)
+		switch {
+		case elsewhere:
+			return "", &otherCheckoutError{path: absPath, projectID: id, cause: err}
+		case id != "":
+			return id, nil
+		}
 		if id, ferr := findProjectIDByPath(ctx, client, absPath); ferr == nil && id != "" {
 			return id, nil
 		}
-		return "", fmt.Errorf("project already exists at %s but could not be resolved to an ID: %w", absPath, err)
+		return "", fmt.Errorf("project already exists at %s but could not be resolved to an ID (pass --project-id, from 'reliant project list'): %w", absPath, err)
 	}
 	return "", fmt.Errorf("resolving project for path %s: %w", absPath, err)
+}
+
+// existingProject reads CreateProject's AlreadyExists: the project's id, ""
+// from a server that does not send it, and whether the project is on the
+// machine at another path than the one asked for.
+func existingProject(err error) (id string, elsewhere bool) {
+	var ce *connect.Error
+	if !errors.As(err, &ce) {
+		return "", false
+	}
+	id = ce.Meta().Get(errreason.ExistingProjectIDHeader)
+	return id, id != "" && ce.Meta().Get(svcerr.ReasonHeader) == errreason.ProjectCheckedOutElsewhere
+}
+
+// otherCheckoutError is a folder that is a checkout of a project the machine
+// has at another path: a linked git worktree, or a second clone. The project's
+// id alone would send a run to the project's own checkout, not to this folder,
+// so a caller either finds the workspace the folder is (workspaceAt) or stops.
+type otherCheckoutError struct {
+	path, projectID string
+	cause           error
+}
+
+func (e *otherCheckoutError) Error() string {
+	return fmt.Sprintf("%s is another checkout of project %s (%v); pass --project-id %s to use the project's own checkout",
+		e.path, e.projectID, e.cause, e.projectID)
+}
+
+func (e *otherCheckoutError) Unwrap() error { return e.cause }
+
+// resolveRunFolder is where `workflow run --project-path` runs: the project,
+// and the workspace when the folder is one of the project's worktrees rather
+// than its main checkout (nil then).
+func resolveRunFolder(ctx context.Context, projects projectResolverClient, worktrees worktreeClient, absPath, daemonID string) (string, *reliantv1.Worktree, error) {
+	id, err := resolveProjectIDOn(ctx, projects, absPath, daemonID)
+	var other *otherCheckoutError
+	if !errors.As(err, &other) {
+		return id, nil, err
+	}
+	wt, werr := workspaceAt(ctx, worktrees, other.projectID, absPath, daemonID)
+	if werr != nil {
+		return "", nil, fmt.Errorf("finding the workspace at %s: %w", absPath, werr)
+	}
+	if wt == nil {
+		return "", nil, fmt.Errorf("no workspace of the project is at this folder, so a run cannot use it: %w", err)
+	}
+	return other.projectID, wt, nil
+}
+
+// workspaceAt is the project's live workspace whose checkout is at absPath, on
+// the machine daemonID when one is named; nil when there is none.
+func workspaceAt(ctx context.Context, client worktreeClient, projectID, absPath, daemonID string) (*reliantv1.Worktree, error) {
+	list, err := listWorkspaces(ctx, client, projectID, false)
+	if err != nil {
+		return nil, err
+	}
+	paths := []string{filepath.Clean(absPath)}
+	if real, err := filepath.EvalSymlinks(absPath); err == nil {
+		paths = append(paths, real)
+	}
+	for _, wt := range list {
+		if wt.GetPath() == "" || !slices.Contains(paths, filepath.Clean(wt.GetPath())) {
+			continue
+		}
+		if daemonID != "" && wt.GetDaemonId() != "" && wt.GetDaemonId() != daemonID {
+			continue
+		}
+		return wt, nil
+	}
+	return nil, nil
 }
 
 // findProjectIDByPath returns the ID of the caller's project whose path exactly

@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonerr"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/gitref"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/ospath"
@@ -540,7 +541,11 @@ func (s *Service) findOrAttachOn(ctx context.Context, userID, daemonID, path str
 		if verr := s.verifyProjectDirectoryExists(ctx, userID, here.ID, path, daemonID); verr != nil {
 			return nil, verr
 		}
-		return nil, svcerr.AlreadyExists(fmt.Sprintf("a project already exists at this path: %q on %s%s", here.Name, s.machineName(ctx, daemonID), inOrg(here)))
+		// The project may have been created at another path, on another
+		// machine, so the caller is told its id.
+		return nil, svcerr.WithMetadata(
+			svcerr.AlreadyExists(fmt.Sprintf("a project already exists at this path: %q on %s%s", here.Name, s.machineName(ctx, daemonID), inOrg(here))),
+			errreason.ExistingProjectIDHeader, here.ID)
 	}
 	existing, err := s.deps.Lookups.GetProjectByPathAndUserInScope(ctx, path, userID, scope)
 	if err != nil || existing == nil {
@@ -652,8 +657,10 @@ func (s *Service) attachExisting(ctx context.Context, userID, daemonID string, e
 		return nil, err
 	}
 	if prior != nil {
-		return nil, svcerr.AlreadyExists(fmt.Sprintf("a project already exists for this folder: %q is on %s at %s",
-			existing.Name, s.machineName(ctx, daemonID), prior.Path))
+		return nil, svcerr.WithMetadata(svcerr.WithReason(
+			svcerr.AlreadyExists(fmt.Sprintf("a project already exists for this folder: %q is on %s at %s",
+				existing.Name, s.machineName(ctx, daemonID), prior.Path)),
+			errreason.ProjectCheckedOutElsewhere), errreason.ExistingProjectIDHeader, existing.ID)
 	}
 	if err := s.recordCheckout(ctx, userID, daemonID, existing, path, existing.DefaultBranch); err != nil {
 		return nil, err
