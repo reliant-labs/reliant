@@ -128,6 +128,10 @@ type RunDelivery struct {
 	// (errreason.RunNoListeningAgent: no agent is running in it). "" when it
 	// was delivered, or the run was not live.
 	NotDeliveredReason string
+	// StoppedSubAgents is how many of the run's sub-agents are stopped on a
+	// failure. The message resumed none of them. Set on a delivery only, and
+	// 0 when it could not be read.
+	StoppedSubAgents int
 }
 
 // Limits on agents starting agents. An agent that can start a run that can

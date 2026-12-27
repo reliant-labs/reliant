@@ -432,11 +432,13 @@ func (s *Service) notifyThreadWake(ctx context.Context, chat *db.Chat, threadID 
 	if chat.WorkflowID != nil && *chat.WorkflowID != "" {
 		workflowID = *chat.WorkflowID
 	}
-	// Every caller is delivering a person's input, so the doorbell says so:
-	// a thread waiting on the user's answer to a question yields to it. The
-	// one exception is an async question's answer (the question service,
-	// threadwake.WithoutQuestionYield): it answers a different question
-	// than the one its thread may be parked on, which must stay open.
+	// A person's input says so on the doorbell: a thread waiting on the
+	// user's answer to a question yields to it, and the chat's stopped
+	// sub-agents resume. Two kinds of input here are not a person's new
+	// input: an async question's answer and a wait's result
+	// (threadwake.WithoutQuestionYield), which must leave the question the
+	// thread may be parked on open; and another run's message (sentByRun),
+	// which also leaves the chat's stopped sub-agents stopped.
 	//
 	// When that person is the chat's owner, the doorbell also hands the run
 	// their current sign-in, so tools that act as the user keep working in a
@@ -444,7 +446,7 @@ func (s *Service) notifyThreadWake(ctx context.Context, chat *db.Chat, threadID 
 	if err := s.deps.Temporal.SignalWorkflow(ctx, workflowID, "", v2.ThreadWakeSignalName, v2.ThreadWakeSignal{
 		Thread:   threadID,
 		Reason:   reason,
-		FromUser: threadwake.YieldsQuestions(ctx),
+		FromUser: threadwake.YieldsQuestions(ctx) && !sentByRun(ctx),
 		// A wait's result only (routeWaitResult).
 		KeepsRunIdentity: threadwake.KeepsRunIdentity(ctx),
 		// A node question's answer only (routeRunContinuation).
