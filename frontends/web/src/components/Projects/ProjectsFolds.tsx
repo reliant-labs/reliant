@@ -88,7 +88,7 @@ export function RecentlyDeletedSection({ rows, open, onToggle }: RecentlyDeleted
       {open && (
         <div id={listId} className="flex flex-col gap-2">
           <p className="px-1 text-meta text-muted-foreground">
-            Stopped, and purged with their environments, data, domains and secrets after the date shown. Open one to cancel its deletion.
+            Stopped, and purged with their environments, data, domains and secrets after the date shown. Sign-in accounts of their users go too. Open one to cancel its deletion.
           </p>
           <ul className="divide-y divide-border-subtle overflow-hidden rounded-xl border border-border bg-card">
             {rows.map((row) => (

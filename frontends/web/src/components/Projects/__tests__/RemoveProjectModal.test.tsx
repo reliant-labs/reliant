@@ -68,6 +68,7 @@ describe("the remove dialog's apps", () => {
 
     render(<RemoveProjectModal isOpen onClose={() => {}} onConfirm={() => {}} project={doomed.project} />);
     expect(screen.getAllByTestId("remove-project-app").map((el) => el.textContent)).toEqual(["doomed-site"]);
+    expect(screen.getByTestId("remove-project-apps").textContent).toContain("If it has sign-in, its users' accounts go with it.");
     expect(screen.getByTestId("remove-project-apps-kept").textContent).toContain("shared-api");
     expect(screen.getByTestId("remove-project-confirm").textContent).toBe("Remove project and apps");
   });

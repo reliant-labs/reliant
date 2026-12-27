@@ -84,7 +84,10 @@ export function RemoveProjectModal({
                 {apps.going.length === 1 ? "Its hosted app is deleted too" : "Its hosted apps are deleted too"}
               </span>{" "}
               — stopped now and purged after 7 days. Restoring the project brings{" "}
-              {apps.going.length === 1 ? "it" : "them"} back until then.
+              {apps.going.length === 1 ? "it" : "them"} back until then.{" "}
+              {apps.going.length === 1
+                ? "If it has sign-in, its users' accounts go with it."
+                : "If they have sign-in, their users' accounts go with them."}
             </p>
             <ul className="flex flex-wrap gap-1.5">
               {apps.going.map((name) => (
