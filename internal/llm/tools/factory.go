@@ -1018,11 +1018,8 @@ func (f *ToolsFactory) GetToolByName(name string, runtime MCPRuntime) Tool {
 	}
 
 	// First check the static registry
-	registry := GetToolRegistry()
-	for _, def := range registry {
-		if def.Name == name {
-			return def.Factory(f)
-		}
+	if def, ok := toolDefinition(name); ok {
+		return def.Factory(f)
 	}
 
 	// If not found in registry, check MCP tools
@@ -1144,11 +1141,15 @@ The user can always answer in free text. List the option you recommend first, wi
 
 // ListAvailableToolsForPlacement returns tool names that can run at the given location.
 // Tools with PlacementAny or PlacementPreferDaemon are included for all
-// locations (Placement.RunsAt).
+// locations (Placement.RunsAt). No integration places an action on the daemon
+// (TestIntegrationsRunOnTheServer), so its list is made without their catalog.
 func (f *ToolsFactory) ListAvailableToolsForPlacement(location Placement) []string {
-	registry := GetToolRegistry()
+	registry := GetToolRegistry
+	if location == PlacementDaemon {
+		registry = builtinToolDefinitions
+	}
 	var names []string
-	for _, def := range registry {
+	for _, def := range registry() {
 		if location == "" || def.Placement.RunsAt(location) {
 			names = append(names, def.Name)
 		}

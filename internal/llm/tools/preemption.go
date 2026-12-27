@@ -11,16 +11,8 @@ import (
 // Unknown and MCP tools are not: a preemptable tool promises that ending a
 // call early loses nothing, and nobody has made that promise for them.
 func IsPreemptable(name string) bool {
-	name = strings.TrimSpace(name)
-	if strings.HasPrefix(name, MCPToolPrefix) {
-		return false
-	}
-	for _, def := range GetToolRegistry() {
-		if def.Name == name {
-			return def.Preemptable
-		}
-	}
-	return false
+	def, _ := toolDefinition(strings.TrimSpace(name))
+	return def.Preemptable
 }
 
 type preemptionContextKey struct{}
