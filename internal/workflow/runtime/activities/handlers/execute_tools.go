@@ -1438,8 +1438,13 @@ func (a *ExecuteToolsActivity) handleToolExecutionResult(
 		// that daemon is the only party that can say when it ends; without
 		// both ids on the row the reconciler has no one to ask, and the call
 		// reads as running forever (see reconcileBackgroundedProcesses).
-		if err := a.adoptBackgroundProcess(ctx, tec, execResult, startedAt); err != nil {
-			return a.buildToolResult(toolCallID, toolName, err.Error(), "", true, nil, nil)
+		a.upsertToolCall(ctx, tec, core.ToolCallStatusBackgrounded, toolCallUpsertOpts{
+			startedAt:           &startedAt,
+			backgroundProcessID: backgroundProcessIDFromMetadata(execResult.Metadata),
+			daemonID:            execResult.DaemonID,
+		})
+		if result, stopped := a.endStoppedProcess(ctx, tec, execResult); stopped {
+			return result
 		}
 		a.emitToolStatus(ctx, chatID, toolCallID, toolName, "backgrounded")
 		return a.buildToolResult(toolCallID, toolName, execResult.Content, execResult.Metadata, false, execResult.BinaryParts, attachmentIDsFromMetadata(execResult.Metadata))
@@ -1939,8 +1944,9 @@ func detachedForTerminalWrite(ctx context.Context) (context.Context, context.Can
 
 func (a *ExecuteToolsActivity) upsertToolCall(ctx context.Context, tec *toolExecutionContext, status core.ToolCallStatus, opts toolCallUpsertOpts) {
 	// Terminal statuses must be recorded even when the caller's context is
-	// already cancelled; see detachedForTerminalWrite.
-	if status.IsTerminal() {
+	// already cancelled; see detachedForTerminalWrite. So must BACKGROUNDED:
+	// without the process id on the row nothing follows the process.
+	if status.IsTerminal() || status == core.ToolCallStatusBackgrounded {
 		detached, cancel := detachedForTerminalWrite(ctx)
 		defer cancel()
 		ctx = detached

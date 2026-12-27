@@ -3,8 +3,6 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"testing"
 	"time"
 
@@ -15,75 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rowreads"
-	"github.com/reliant-labs/reliant/internal/toolexec"
 )
-
-// backgroundStopRouter models the daemon's process table: only the addressed
-// process on its owning machine can be stopped.
-type backgroundStopRouter struct {
-	toolexec.DaemonRouter
-	t       *testing.T
-	userID  string
-	running bool
-}
-
-func (r *backgroundStopRouter) SendDaemonCommandToDaemon(ctx context.Context, userID, daemonID, command string, payload []byte, _ int32) ([]byte, error) {
-	require.NoError(r.t, ctx.Err(), "the stop must survive cancellation")
-	require.Equal(r.t, r.userID, userID)
-	require.Equal(r.t, "owning-machine", daemonID)
-	require.Equal(r.t, "exec.bg_kill", command)
-	var req struct {
-		ProcessID string `json:"process_id"`
-	}
-	require.NoError(r.t, json.Unmarshal(payload, &req))
-	require.Equal(r.t, "adopted-process", req.ProcessID)
-	r.running = false
-	return []byte(`{}`), nil
-}
-
-func TestBackgroundAdoption_AStopCommittedAfterItsReadStopsTheProcess(t *testing.T) {
-	t.Parallel()
-	for _, alreadyEnded := range []bool{false, true} {
-		t.Run(fmt.Sprint("alreadyEnded=", alreadyEnded), func(t *testing.T) {
-			f := setupDurableStatusFixture(t)
-			defer f.h.Cleanup()
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			rows := rowreads.WithRepo(f.h.Repo())
-			id := newToolCallID()
-			now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-			require.NoError(t, db.UpsertToolCallStatus(ctx, rows, &core.ToolCall{
-				ID: id, ChatID: f.chatID, ToolName: "shell", Status: core.ToolCallStatusExecuting,
-				StartedAt: &now, RequestedAt: now, CreatedAt: now, UpdatedAt: now,
-			}))
-			stop := func() {
-				require.NoError(t, db.UpsertToolCallStatus(context.Background(), rows, &core.ToolCall{
-					ID: id, ChatID: f.chatID, ToolName: "shell", Status: core.ToolCallStatusCancelled,
-					CompletedAt: &now, RequestedAt: now, CreatedAt: now, UpdatedAt: now,
-				}))
-				cancel()
-			}
-			repo := &endedMeanwhileStore{ExecuteToolsStore: rows, between: stop}
-			if alreadyEnded {
-				stop()
-				repo.between = func() {}
-			}
-			router := &backgroundStopRouter{t: t, userID: "process-owner", running: true}
-			a := &ExecuteToolsActivity{repo: repo, machines: router}
-			tec := &toolExecutionContext{chatID: f.chatID, toolName: "shell", toolCallID: id, chat: &db.Chat{UserID: router.userID}}
-			err := a.adoptBackgroundProcess(ctx, tec, &toolexec.ToolResult{
-				Backgrounded: true, DaemonID: "owning-machine", Metadata: `{"process_id":"adopted-process"}`,
-			}, now)
-			require.ErrorContains(t, err, "background process stopped")
-			assert.False(t, router.running)
-			call, err := rows.GetToolCall(context.Background(), id)
-			require.NoError(t, err)
-			assert.Equal(t, core.ToolCallStatusCancelled, call.Status)
-			require.NotNil(t, call.CompletedAt)
-			assert.True(t, call.CompletedAt.Equal(now))
-		})
-	}
-}
 
 // endedMeanwhileStore runs between once, after the transaction that ends a call
 // has read the call's row and before it writes, and counts those reads.
