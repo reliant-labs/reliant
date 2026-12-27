@@ -981,7 +981,9 @@ func endBackgroundCommands() {
 // forever is exactly what makes "signal it and assume" look acceptable in the
 // tools that drive it. Bounding the whole path is cheaper and more durable than
 // proving every step inside it terminates. Ending the commands is bounded with
-// it: it runs on its own, and nothing waits for it.
+// it: it runs on its own, and the exit waits for it no longer than a second
+// after it began. That matters only to a process that was held up for seconds
+// and finds both times over; otherwise it began long before.
 func watchShutdownSignals(sigCh <-chan os.Signal, w io.Writer, s shutdownWatch) {
 	sig := <-sigCh
 	if s.describe != nil {
@@ -999,6 +1001,12 @@ func watchShutdownSignals(sigCh <-chan os.Signal, w io.Writer, s shutdownWatch) 
 	if graceOver == nil {
 		graceOver = time.After(s.grace)
 	}
+	var ended chan struct{}
+	var endLimit <-chan time.Time
+	end := func() {
+		ended, endLimit = make(chan struct{}), time.After(time.Second)
+		go func() { defer close(ended); s.endCommands() }()
+	}
 	for {
 		select {
 		case <-sigCh:
@@ -1006,8 +1014,19 @@ func watchShutdownSignals(sigCh <-chan os.Signal, w io.Writer, s shutdownWatch) 
 			s.exit(130)
 			return
 		case <-endCommands:
-			go s.endCommands()
+			end()
 		case <-graceOver:
+			select {
+			case <-endCommands: // due as well
+				end()
+			default:
+			}
+			if ended != nil {
+				select {
+				case <-ended:
+				case <-endLimit:
+				}
+			}
 			fmt.Fprintf(w, "Graceful shutdown did not finish within %s — force-exiting (background commands not ended in time: %s)\n", s.grace, s.countNotEnded())
 			if s.clearRecord != nil {
 				within(500*time.Millisecond, func() struct{} { s.clearRecord(); return struct{}{} })

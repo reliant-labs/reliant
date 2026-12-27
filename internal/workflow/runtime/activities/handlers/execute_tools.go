@@ -1434,16 +1434,14 @@ func (a *ExecuteToolsActivity) handleToolExecutionResult(
 
 	// Check if tool was backgrounded
 	if execResult.Backgrounded {
-		a.emitToolStatus(ctx, chatID, toolCallID, toolName, "backgrounded")
 		// Record WHERE the process runs. It lives in one daemon's memory, and
 		// that daemon is the only party that can say when it ends; without
 		// both ids on the row the reconciler has no one to ask, and the call
 		// reads as running forever (see reconcileBackgroundedProcesses).
-		a.upsertToolCall(ctx, tec, core.ToolCallStatusBackgrounded, toolCallUpsertOpts{
-			startedAt:           &startedAt,
-			backgroundProcessID: backgroundProcessIDFromMetadata(execResult.Metadata),
-			daemonID:            execResult.DaemonID,
-		})
+		if err := a.adoptBackgroundProcess(ctx, tec, execResult, startedAt); err != nil {
+			return a.buildToolResult(toolCallID, toolName, err.Error(), "", true, nil, nil)
+		}
+		a.emitToolStatus(ctx, chatID, toolCallID, toolName, "backgrounded")
 		return a.buildToolResult(toolCallID, toolName, execResult.Content, execResult.Metadata, false, execResult.BinaryParts, attachmentIDsFromMetadata(execResult.Metadata))
 	}
 
