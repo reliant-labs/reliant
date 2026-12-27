@@ -39,7 +39,7 @@ func (g *automationGrants) ensure(ctx context.Context, userID, daemonID string) 
 			"user_id", userID, "daemon_id", daemonID)
 		return
 	}
-	tok, err := g.client.MintDaemonResumeToken(ctx, jwt, daemonID, automationcred.KeyName)
+	tok, err := g.client.MintDaemonResumeToken(ctx, jwt, daemonID, automationcred.KeyName(daemonID))
 	if err != nil || strings.TrimSpace(tok.Plaintext) == "" {
 		logging.WarnContext(ctx, "automation access not granted: could not mint daemon:resume token",
 			"user_id", userID, "daemon_id", daemonID, "error", err)
