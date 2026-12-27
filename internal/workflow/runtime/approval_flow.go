@@ -169,18 +169,21 @@ func approvalExecutionFromNode(
 // and neither depends on a name this package builds:
 //
 //   - The approval record's idempotency key is
-//     "<temporal workflow id>:<temporal activity id>" (ApprovalCreateActivity),
-//     and Temporal assigns a fresh, deterministic activity id to every
-//     ExecuteActivity in a workflow execution — including ones issued from
-//     separate workflow.Go goroutines, as parallel loop iterations are. So a
-//     second iteration reaching the same node scheduling a second
+//     "<temporal workflow id>:<temporal run id>:<temporal activity id>"
+//     (ApprovalCreateActivity), and Temporal assigns a fresh, deterministic
+//     activity id to every ExecuteActivity in a run — including ones issued
+//     from separate workflow.Go goroutines, as parallel loop iterations are.
+//     So a second iteration reaching the same node scheduling a second
 //     ApprovalCreate gets a distinct entity id and therefore a distinct row.
+//     The ids start again in the next run, hence the run id; an existing row
+//     is also checked against the request before it is used.
 //   - The signal channel is named for the resulting approval id, a per-row
 //     UUID, so a signal for iteration 0 cannot wake iteration 1.
 //
-// Replay safety comes from the same key: on replay the activity id is
-// reproduced, the existing row is found, and a resolved one short-circuits the
-// wait instead of creating a duplicate.
+// Retry safety comes from the same key: a retried attempt has the same run and
+// activity id, so the existing row is found, and a resolved one short-circuits
+// the wait instead of creating a duplicate. A Temporal reset is a new run: if
+// it goes back to before ApprovalCreate completed, the person is asked again.
 func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (map[string]interface{}, error) {
 	// Unattended: never create the approval row, never wait. Nobody can act on
 	// it, so it would only be a gate that resolves "timeout" after an hour.
