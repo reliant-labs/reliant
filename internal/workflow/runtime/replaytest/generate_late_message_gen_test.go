@@ -175,6 +175,56 @@ func TestGenerateFixture_LateMessageForStoppedAgent(t *testing.T) {
 	h.exportEndedByWake(chatID, <-rings, "late_message_for_stopped_agent")
 }
 
+// TestGenerateFixture_ResumeByRunAtRunEnd is the same window with a resume
+// instead of a message: another run resumes the chat (control_run), and the run
+// continues as one that resumes its stopped agent.
+func TestGenerateFixture_ResumeByRunAtRunEnd(t *testing.T) {
+	spawnCall := ToolCall("call-spawn-1", "spawn", `{"preset":"general","prompt":"`+subAgentFailureMarker+` Implement the change."}`)
+	var h *Harness
+	chatIDs := make(chan string, 1)
+	parentWaiting := make(chan struct{})
+	rings := make(chan rung, 1)
+	script := NewScriptedLLM(
+		Turn{Text: "I'll delegate this to a sub-agent.", ToolCalls: []message.ToolCall{spawnCall}},
+		Turn{Text: "Waiting on the sub-agent.", During: func() { close(parentWaiting) }},
+		Turn{Text: "The sub-agent stopped."},
+		Turn{Text: "Closing.", During: func() { rings <- resumeAsRun(h, <-chatIDs) }},
+		// The successor's turns are the ones above.
+		Turn{Text: "Carrying on."},
+		Turn{Text: "Carrying on."},
+		Turn{Text: "The sub-agent finished after all."},
+		Turn{Text: "Closing again."},
+	)
+	// The agent's first request is refused, and only that one.
+	var refused atomic.Bool
+	script.FailWhen(func(msgs []message.Message) error {
+		if !conversationMentions(msgs, subAgentFailureMarker) || refused.Load() {
+			return nil
+		}
+		refused.Store(true)
+		<-parentWaiting
+		return stoppedAgentFailure()
+	})
+	h = newHarness(t, script)
+	chatID := startLateMessageRun(t, h, "Please delegate a task to a sub-agent")
+	chatIDs <- chatID
+	h.exportEndedByWake(chatID, <-rings, "resume_by_run_at_run_end")
+}
+
+// resumeAsRun sends the wake a resume another run asked for sends. The mark is
+// spelled as on the wire, so code from before it can record the history.
+func resumeAsRun(h *Harness, chatID string) rung {
+	desc, err := h.Stack.Temporal.DescribeWorkflowExecution(h.Ctx, chatID, "")
+	if err != nil {
+		return rung{err: err}
+	}
+	return rung{
+		runID: desc.GetWorkflowExecutionInfo().GetExecution().GetRunId(),
+		err: h.Stack.Temporal.SignalWorkflow(h.Ctx, chatID, "", wfruntime.CapacityWakeSignalName,
+			map[string]any{"all_stopped": true, "keeps_run_identity": true}),
+	}
+}
+
 // queueAgentMessage queues text for thread, as spawn_send does before it rings.
 func (h *Harness) queueAgentMessage(chatID, thread, text string) error {
 	return store.EnqueueAgentMessage(h.Ctx, h.Stack.Repo.ORM(), &core.AgentMessage{
