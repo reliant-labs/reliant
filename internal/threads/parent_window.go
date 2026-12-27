@@ -6,6 +6,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -14,11 +15,23 @@ import (
 // in the chat it was taken from: that chat has the same owner, or the walk
 // ends with an error rather than with a shorter history.
 //
+// A nil window with no error is the end of the chain: the chat the branch was
+// taken from has been deleted, its windows with it (store's chatPurgeSteps),
+// and the branch goes on with what is its own. Only the missing row says so. A
+// read that failed is an error, or a brief fault would cost a branch its
+// history without a word. So is a missing window under a compaction, whose
+// parent is in the same thread and goes only when the thread does.
+//
 // Compaction stays on the thread and reads nothing more. A fork costs one read
 // by key, and only one that crosses chats reads the two chats.
 func (s *Service) parentWindow(ctx context.Context, cw *db.ContextWindow) (*db.ContextWindow, error) {
 	parent, err := s.repo.GetContextWindow(ctx, *cw.ParentContextWindowID)
 	if err != nil {
+		if cw.CompactionSummaryMessageID == nil && isMissingRow(err) {
+			logging.InfoContext(ctx, "[Fork] The chat this thread was branched from is gone; its history starts at the branch",
+				"threadID", cw.ThreadID, "cwID", cw.ID, "parentContextWindowID", *cw.ParentContextWindowID)
+			return nil, nil
+		}
 		return nil, fmt.Errorf("failed to get parent CW %s: %w", *cw.ParentContextWindowID, err)
 	}
 	if parent.ThreadID == cw.ThreadID {

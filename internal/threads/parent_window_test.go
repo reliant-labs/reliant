@@ -2,6 +2,8 @@ package threads
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/google/uuid"
@@ -101,4 +103,103 @@ func TestInheritedHistory_WithinAChat(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, msgs, 1)
 	require.Zero(t, repo.chats)
+}
+
+// failingWindow answers the read of one context window with err.
+type failingWindow struct {
+	Repository
+	id  string
+	err error
+}
+
+func (r failingWindow) GetContextWindow(ctx context.Context, id string) (*db.ContextWindow, error) {
+	if id == r.id {
+		return nil, r.err
+	}
+	return r.Repository.GetContextWindow(ctx, id)
+}
+
+// A branch whose source chat was deleted goes on with its own messages, in
+// every reader; a read of the source that merely failed is an error in all of
+// them, never the shorter history.
+func TestInheritedHistory_EndsWhereTheSourceChatWasDeleted(t *testing.T) {
+	t.Parallel()
+	h := newTestHelper(t)
+	defer h.Close()
+	ctx := context.Background()
+	source, sourceCW := h.createThread(h.chatID, h.chatID)
+	h.addMessageWithID(uuid.NewString(), h.chatID, source.ID, sourceCW.ID, 0, 1)
+	branchChat := h.createChat("")
+	branch, branchCW := h.forkThread(branchChat, branchChat, source.ID, 0, sourceCW.ID)
+	first := h.addMessageWithID(uuid.NewString(), branchChat, branch.ID, branchCW.ID, 0, 1)
+	h.addMessageWithID(uuid.NewString(), branchChat, branch.ID, branchCW.ID, 1, 2)
+	// A branch of the branch reaches the deleted chat through a live one.
+	secondChat := h.createChat("")
+	second, _ := h.forkThread(secondChat, secondChat, branch.ID, 1, branchCW.ID)
+
+	reads := func(repo Repository) map[string]func(thread string) (int, error) {
+		svc := New(Deps{Repo: repo, Chats: nil, Messages: nil, Senders: nil, Signaler: nil, ToolCanceler: nil})
+		return map[string]func(thread string) (int, error){
+			"current":        func(id string) (int, error) { m, err := svc.LoadCurrentMessages(ctx, id); return len(m), err },
+			"display":        func(id string) (int, error) { m, err := svc.LoadDisplayMessages(ctx, id); return len(m), err },
+			"recent display": func(id string) (int, error) { m, err := svc.LoadRecentDisplayMessages(ctx, id, 50); return len(m), err },
+			"page": func(id string) (int, error) {
+				m, _, err := svc.LoadRecentMessagesBefore(ctx, id, 0, 50)
+				return len(m), err
+			},
+			"count": func(id string) (int, error) { return svc.CountDisplayMessages(ctx, id) },
+		}
+	}
+	expect := func(when string, want int) {
+		for name, read := range reads(rowreads.WithRepo(h.repo)) {
+			for _, thread := range []string{branch.ID, second.ID} {
+				n, err := read(thread)
+				require.NoError(t, err, "%s: %s", when, name)
+				require.Equal(t, want, n, "%s: %s", when, name)
+			}
+		}
+	}
+	expect("before", 3)
+	for _, fault := range []error{errors.New("connection reset by peer"), context.Canceled, context.DeadlineExceeded,
+		fmt.Errorf("%w: %w", context.Canceled, svcerr.NotFound("context window"))} {
+		for name, read := range reads(failingWindow{Repository: rowreads.WithRepo(h.repo), id: sourceCW.ID, err: fault}) {
+			n, err := read(branch.ID)
+			require.ErrorIs(t, err, fault, name)
+			require.Zero(t, n, name)
+		}
+	}
+
+	require.NoError(t, rowreads.Of(h.repo).DeleteChat(ctx, h.chatID))
+	expect("after", 2)
+
+	// Scrolling back ends at the branch's first message.
+	svc := New(Deps{Repo: rowreads.WithRepo(h.repo), Chats: nil, Messages: nil, Senders: nil, Signaler: nil, ToolCanceler: nil})
+	page, more, err := svc.LoadRecentMessagesBefore(ctx, branch.ID, 0, 1)
+	require.NoError(t, err)
+	require.True(t, more)
+	page, more, err = svc.LoadRecentMessagesBefore(ctx, branch.ID, page[0].Seq, 1)
+	require.NoError(t, err)
+	require.False(t, more)
+	require.Equal(t, first.ID, page[0].ID)
+	page, more, err = svc.LoadRecentMessagesBefore(ctx, branch.ID, first.Seq, 1)
+	require.NoError(t, err)
+	require.False(t, more)
+	require.Empty(t, page)
+}
+
+// The window a compaction continues from is the same thread's: it missing is
+// damage, not a deleted source chat.
+func TestInheritedHistory_AThreadMissingItsOwnWindowIsAnError(t *testing.T) {
+	t.Parallel()
+	h := newTestHelper(t)
+	defer h.Close()
+	ctx := context.Background()
+	thread, cw := h.createThread(h.chatID, h.chatID)
+	summary := h.addMessageWithID(uuid.NewString(), h.chatID, thread.ID, cw.ID, 0, 1)
+	h.compact(thread.ID, summary.ID)
+
+	svc := New(Deps{Repo: failingWindow{Repository: rowreads.WithRepo(h.repo), id: cw.ID, err: svcerr.NotFound("context window")},
+		Chats: nil, Messages: nil, Senders: nil, Signaler: nil, ToolCanceler: nil})
+	_, err := svc.LoadDisplayMessages(ctx, thread.ID)
+	require.True(t, svcerr.IsNotFound(err), "%v", err)
 }
