@@ -381,3 +381,53 @@ func TestCallLLM_AGroupChatsPromptWorksFromItsFolder(t *testing.T) {
 	assert.Contains(t, prompt, "- api: "+apiDir)
 	assert.NotContains(t, prompt, "group folder")
 }
+
+// Only calls that start in the folder need it: one that names its project,
+// the primary included, runs in that project's workspace whatever became of
+// the folder. The machine says it has none, or gives no answer.
+func TestGroupFolder_ACallThatNamesItsProjectDoesNotNeedTheFolder(t *testing.T) {
+	t.Parallel()
+	for name, failure := range map[string]error{
+		"no folder": toolexec.DaemonReportedFailure(groupworkspace.EnsureCommand, "batch ensure failed"),
+		"no answer": toolexec.ErrDaemonReconnecting,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f, router := groupChat(t)
+			router.respond = failingEnsure(failure)
+			named := func(project string) message.ToolCall {
+				return message.ToolCall{ID: "toolu_" + uuid.NewString(), Name: tools.ShellToolName, Input: `{"command":"ls","project":"` + project + `"}`}
+			}
+			executor := &daemonLikeExecutor{}
+			var clock fakeFolderClock
+			out := folderBatch(t, f, router, &clock, executor, shellCall(), named("Test Project"), named("api"))
+
+			assert.True(t, out.ToolResults[0].GetIsError(), "the call made for the folder is refused")
+			var ranIn []string
+			for i, result := range out.ToolResults[1:] {
+				assert.False(t, result.GetIsError(), "call %d: %s", i+1, result.GetContent())
+			}
+			for _, req := range executor.requests {
+				assert.Empty(t, req.GroupFolder)
+				ranIn = append(ranIn, req.WorktreePath)
+			}
+			assert.ElementsMatch(t, []string{f.primaryDir, f.apiDir}, ranIn)
+		})
+	}
+}
+
+// A workspace missing one of its nested checkouts is still where the chat
+// works, and its folder still links it: the turn states the folder, so the
+// batch must have it too, or every call of every turn is refused.
+func TestGroupFolder_AnIncompleteWorkspaceKeepsTheFolder(t *testing.T) {
+	t.Parallel()
+	f, router := groupChat(t)
+	executor := &daemonLikeExecutor{ensure: func(req toolexec.WorkspaceEnsureRequest) (*toolexec.WorkspaceEnsureResponse, error) {
+		return &toolexec.WorkspaceEnsureResponse{Status: toolexec.WorkspaceIncomplete, Path: req.Path, Detail: "a nested checkout is missing"}, nil
+	}}
+	var clock fakeFolderClock
+	out := folderBatch(t, f, router, &clock, executor, shellCall())
+	require.False(t, out.ToolResults[0].GetIsError(), out.ToolResults[0].GetContent())
+	require.Len(t, executor.requests, 1)
+	assert.Equal(t, router.folder, executor.requests[0].GroupFolder)
+}
