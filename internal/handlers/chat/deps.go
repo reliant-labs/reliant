@@ -188,6 +188,9 @@ type Repository interface {
 	ListTranscriptSiblingMessagesInRange(ctx context.Context, chatID, mainThreadID string, fromSeq int64, toSeq *int64, limit int) ([]*db.Message, error)
 	GetWorkflowByThread(ctx context.Context, chatID, thread string) (*db.Workflow, error)
 	ListWorkflowsByChat(ctx context.Context, chatID string) ([]*db.Workflow, error)
+	// StartCompaction records, before its Temporal start, that the chat's
+	// compaction is starting.
+	StartCompaction(ctx context.Context, workflow *db.Workflow) error
 
 	// Messages, their content blocks, tool calls and open questions.
 	ListMessages(ctx context.Context, chatID string, opts db.MessageListOptions) ([]*db.Message, error)

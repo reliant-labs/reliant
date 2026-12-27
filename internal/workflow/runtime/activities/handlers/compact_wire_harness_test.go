@@ -57,6 +57,8 @@ type wireThread struct {
 	onRequest func(n int)
 	// onResolve, when set, runs as a request's provider is resolved.
 	onResolve func(context.Context)
+	// stop, closed, cancels the compaction under way.
+	stop chan struct{}
 	// recorded replaces the store the thread's turns are recorded in.
 	recorded ThreadTurns
 }
@@ -291,14 +293,32 @@ func (w *wireThread) turn(input ActivityInput) *CallLLMOutput {
 // compact runs a compaction the user asked for, on a new worker.
 func (w *wireThread) compact(edit ...func(*RuntimeContext)) (*CompactOutput, error) {
 	w.t.Helper()
-	a := NewCompactActivity(CompactDeps{Store: catalogpintest.Repo(w.t, w.h.Repo()), Threads: w.threads(), Requests: w.callLLM()})
+	return w.compactOver(catalogpintest.Repo(w.t, w.h.Repo()), edit...)
+}
+
+// compactOver is compact over a store of the test's own. The activity's context
+// ends when w.stop is closed.
+func (w *wireThread) compactOver(repo CompactStore, edit ...func(*RuntimeContext)) (*CompactOutput, error) {
+	w.t.Helper()
+	a := NewCompactActivity(CompactDeps{Store: repo, Threads: w.threads(), Workflows: store.NewWorkflowExtStore(w.h.Repo().ORM()), Requests: w.callLLM()})
 	input := CompactInput{ChatID: w.chat.ID, Thread: w.thread}.V3()
 	input.Node.GetCompact().Force = &reliantv1.CelBool{Value: &reliantv1.CelBool_Literal{Literal: true}}
 	for _, e := range edit {
 		e(&input.Runtime)
 	}
 	var out CompactOutput
-	err := w.h.ExecuteActivity(a.Execute, input, &out)
+	err := w.h.ExecuteActivity(func(ctx context.Context, input ActivityInput) (CompactOutput, error) {
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		go func() {
+			select {
+			case <-w.stop:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+		return a.Execute(ctx, input)
+	}, input, &out)
 	return &out, err
 }
 

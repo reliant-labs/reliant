@@ -84,6 +84,20 @@ func (s *service) CreateWorkflow(ctx context.Context, workflow *core.Workflow) e
 	})
 }
 
+// StartCompaction records that a chat's compaction is starting (see
+// store.StartCompactionWorkflow) and announces the chat's activity.
+func (s *service) StartCompaction(ctx context.Context, workflow *core.Workflow) error {
+	if workflow == nil || workflow.ChatID == "" {
+		return fmt.Errorf("a compaction needs a workflow with a chat")
+	}
+	return s.deps.Tx.RunTx(ctx, statusWrite, func(txCtx context.Context) error {
+		if err := s.deps.Workflows.StartCompactionWorkflow(txCtx, workflow); err != nil {
+			return err
+		}
+		return s.deps.Activity.EmitChatActivityIfChanged(txCtx, workflow.ChatID)
+	})
+}
+
 // AbandonFailedWorkflowStart moves a PENDING workflow whose start failed to
 // STOPPED/FAILED, reporting whether it did (see
 // store.AbandonFailedWorkflowStart). Inside a caller's transaction it joins

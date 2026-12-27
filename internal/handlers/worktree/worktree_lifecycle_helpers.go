@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
@@ -60,6 +61,8 @@ func (s *Service) archiveWorktreeChat(ctx context.Context, chat *db.Chat) {
 	}
 	if workflowID := chat.MainThreadID(); workflowID != "" && s.deps.Temporal != nil {
 		_ = s.deps.Temporal.CancelWorkflow(ctx, workflowID, "")
+		// A compaction runs beside the chat's own run.
+		_ = s.deps.Temporal.CancelWorkflow(ctx, core.CompactionWorkflowID(chat.ID), "")
 	}
 }
 

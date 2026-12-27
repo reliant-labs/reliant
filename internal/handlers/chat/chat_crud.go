@@ -348,6 +348,7 @@ func (s *Service) archiveChat(ctx context.Context, chat *db.Chat, reason string)
 		return err
 	}
 	s.cancelArchivedChatWorkflow(ctx, chat)
+	s.cancelCompaction(ctx, chat.ID)
 	s.removeGroupFolder(ctx, chat)
 	return nil
 }

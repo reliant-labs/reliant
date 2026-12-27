@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 // Archiving a worktree archives its chats under each chat's run-control lock,
@@ -44,8 +44,8 @@ func TestArchiveWorktreeChat_WaitsForADeliveryHoldingTheRunControlLock(t *testin
 			return nil
 		},
 	}
-	temporal := &StubTemporal{CancelWorkflowFunc: func(context.Context, string, string) error {
-		record("cancel")
+	temporal := &StubTemporal{CancelWorkflowFunc: func(_ context.Context, workflowID, _ string) error {
+		record("cancel:" + workflowID)
 		return nil
 	}}
 	svc := NewTestWorktree(t, WithWorktreeDeps(WithReadRoles(Deps{Repo: repo, Locks: locks, Temporal: temporal})))
@@ -71,6 +71,7 @@ func TestArchiveWorktreeChat_WaitsForADeliveryHoldingTheRunControlLock(t *testin
 
 	mu.Lock()
 	defer mu.Unlock()
-	require.Len(t, events, 3)
-	assert.Equal(t, []string{"delivery started run", "archive:" + db.ChatStateArchived.String(), "cancel"}, events)
+	assert.Equal(t, []string{"delivery started run", "archive:" + db.ChatStateArchived.String(),
+		"cancel:" + workflowID, "cancel:" + core.CompactionWorkflowID("chat-1")}, events,
+		"the chat's run and the compaction beside it")
 }

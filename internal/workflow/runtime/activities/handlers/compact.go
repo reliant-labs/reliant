@@ -20,6 +20,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/drivererrors"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
@@ -70,8 +71,9 @@ type GenerateTitleOutput struct {
 // system prompts, the tools and the sampling are the turn's (turnSnapshot),
 // tools included though none may run.
 type CompactActivity struct {
-	repo    CompactStore
-	threads MessageSaver
+	repo      CompactStore
+	threads   MessageSaver
+	workflows WorkflowLoader
 	// requests assembles and routes the thread's request as its turns do.
 	requests *CallLLMActivity
 	// skips reports windows the activity declined to compact (see
@@ -83,10 +85,11 @@ type CompactActivity struct {
 // NewCompactActivity creates a new CompactActivity
 func NewCompactActivity(deps CompactDeps) *CompactActivity {
 	return &CompactActivity{
-		repo:     deps.Store,
-		threads:  deps.Threads,
-		requests: deps.Requests,
-		skips:    compactionSkips,
+		repo:      deps.Store,
+		threads:   deps.Threads,
+		workflows: deps.Workflows,
+		requests:  deps.Requests,
+		skips:     compactionSkips,
 	}
 }
 
@@ -113,6 +116,14 @@ func (a *CompactActivity) Category() schema.ActivityCategory {
 // errCompactionOverflow means the source cannot fit without loss, or the
 // provider refused it as too long. Compaction must leave the window intact.
 var errCompactionOverflow = errors.New("compaction skipped: the conversation does not fit its model's window; original context retained")
+
+// errThreadMovedOn means a message was saved to the thread after its history was
+// read: a summary saved now would leave it out of every later turn.
+var errThreadMovedOn = errors.New("a message arrived while the conversation was being summarized")
+
+// errCompactionStopped means the compaction was stopped while its summary was
+// written. The activity itself hears of that only with a later heartbeat.
+var errCompactionStopped = errors.New("it was stopped")
 
 // noTurnToRepeat is CompactOutput.skipped_reason for a thread with no recorded
 // turn: one that took none yet, or none since turns are recorded.
@@ -143,6 +154,13 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 	}
 	if err == nil && owner != nil && owner.ChatID != rtx.ChatID {
 		return CompactOutput{}, fmt.Errorf("thread %s not found in chat %s", thread, rtx.ChatID)
+	}
+
+	// Read before the history is: a message with a higher seq is one the summary
+	// may not cover.
+	highest, err := a.repo.HighestMessageSeqInThread(ctx, thread, "")
+	if err != nil {
+		return CompactOutput{}, fmt.Errorf("failed to read the thread's highest message seq: %w", err)
 	}
 
 	// Load conversation history (handles branching, DB repair, and in-memory repair)
@@ -207,6 +225,7 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 			a.emitThreadUpdate(ctx, rtx.ChatID, thread, "active", "")
 			return CompactOutput{SkippedReason: err.Error()}, nil
 		}
+		a.clearCompacting(ctx, rtx.ChatID, thread)
 		return CompactOutput{}, fmt.Errorf("failed to generate compaction summary: %w", err)
 	}
 
@@ -215,7 +234,21 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 
 	// Save the compaction summary message (creates a new context window automatically)
 	// as an info notification so the user can see the compaction in the timeline.
-	if err := a.saveCompactionMessage(ctx, rtx.ChatID, thread, summary); err != nil {
+	//
+	// A compaction a person asked for runs beside the chat's own run, so
+	// nothing orders the two: its summary is dropped when the thread has moved
+	// on, or when it was stopped. One the chat's run makes is part of that run.
+	var beside *besideRun
+	if rtx.WorkflowID == core.CompactionWorkflowID(rtx.ChatID) {
+		beside = &besideRun{workflowID: rtx.WorkflowID, covers: highest}
+	}
+	err = a.saveCompactionMessage(ctx, rtx.ChatID, thread, summary, beside)
+	if errors.Is(err, errThreadMovedOn) || errors.Is(err, errCompactionStopped) {
+		a.clearCompacting(ctx, rtx.ChatID, thread)
+		return CompactOutput{SkippedReason: err.Error()}, nil
+	}
+	if err != nil {
+		a.clearCompacting(ctx, rtx.ChatID, thread)
 		return CompactOutput{}, fmt.Errorf("failed to save compaction message: %w", err)
 	}
 
@@ -228,6 +261,14 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 			Text: summary,
 		},
 	}, nil
+}
+
+// clearCompacting takes "Summarizing conversation" back from the UI after a
+// compaction that did not happen, also when it was cancelled.
+func (a *CompactActivity) clearCompacting(ctx context.Context, chatID, thread string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	a.emitThreadUpdate(ctx, chatID, thread, "active", "")
 }
 
 // lastTurn is the thread's last served turn, nil when none is recorded. One
@@ -374,34 +415,74 @@ func compactionKey(info activity.Info) string {
 	return info.WorkflowExecution.ID + "-" + info.WorkflowExecution.RunID + "-" + info.ActivityID
 }
 
-// saveCompactionMessage saves the compaction summary as a system message with a new context sequence.
-// Uses threads.Service.SaveMessage with NewContextSequence=true to handle context window creation.
-func (a *CompactActivity) saveCompactionMessage(ctx context.Context, chatID, thread, summary string) error {
+// besideRun is what a compaction that runs beside the chat's own run checks
+// before its summary becomes the context.
+type besideRun struct {
+	workflowID string // the compaction's own
+	// covers is the thread's highest message seq when its history was read. A
+	// new message takes the chat's next seq, and so does one that replaces a
+	// turn's partial, which a count would miss.
+	covers int64
+}
+
+// saveCompactionMessage saves the compaction summary as a system message in a
+// new context window that names it, in one transaction: the thread's context is
+// the summary, or what it was. With beside, the summary is not saved when the
+// thread has moved on (errThreadMovedOn) or the compaction was stopped
+// (errCompactionStopped). nil saves it regardless.
+func (a *CompactActivity) saveCompactionMessage(ctx context.Context, chatID, thread, summary string, beside *besideRun) error {
 	info := activity.GetInfo(ctx)
 	activityID := compactionKey(info)
 
-	// Use threads.Service.SaveMessage with NewContextSequence=true
-	// This handles: creating new context window, message, content blocks, chat_update, idempotency
-	result, err := a.threads.SaveMessage(ctx, threads.SaveMessageOpts{
-		ChatID:             chatID,
-		Thread:             thread,
-		Role:               parseMessageRole("system"),
-		Content:            summary,
-		DisplayStyle:       parseDisplayStyle("info"),
-		NewContextSequence: true, // Creates new context window with incremented sequence
-		// A retry gets the summary the first attempt saved, with its window,
-		// and goes on to link the two.
-		ActivityID:    &activityID,
-		AttemptNumber: int32(info.Attempt),
-		Kind:          "compaction summary",
+	var result *threads.SaveMessageResult
+	saveTx := orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).
+		WithRetryOn(store.RetryTxAborted).WithRetryOn(store.RetryRacedInsert)
+	err := a.repo.RunTx(ctx, saveTx, func(txCtx context.Context) error {
+		// This handles: creating new context window, message, content blocks, chat_update, idempotency
+		var err error
+		result, err = a.threads.SaveMessage(txCtx, threads.SaveMessageOpts{
+			ChatID:             chatID,
+			Thread:             thread,
+			Role:               parseMessageRole("system"),
+			Content:            summary,
+			DisplayStyle:       parseDisplayStyle("info"),
+			NewContextSequence: true, // Creates new context window with incremented sequence
+			// A retry gets the summary the first attempt saved, with its window,
+			// and goes on to link the two.
+			ActivityID:    &activityID,
+			AttemptNumber: int32(info.Attempt),
+			Kind:          "compaction summary",
+		})
+		if err != nil {
+			return fmt.Errorf("failed to save compaction message: %w", err)
+		}
+		// Read after the save, which holds the thread's message counter to the
+		// commit: every message before the summary is committed and seen, and
+		// one after it lands in the new window.
+		if beside != nil && !result.WasExisting {
+			highest, err := a.repo.HighestMessageSeqInThread(txCtx, thread, result.MessageID)
+			if err != nil {
+				return fmt.Errorf("failed to read the thread's highest message seq: %w", err)
+			}
+			if highest > beside.covers {
+				return errThreadMovedOn
+			}
+			run, err := a.workflows.LoadWorkflow(txCtx, beside.workflowID)
+			if err != nil {
+				return fmt.Errorf("failed to read whether the compaction was stopped: %w", err)
+			}
+			if !run.Status.Executable() {
+				return errCompactionStopped
+			}
+		}
+		// Link the summary message to the context window
+		if _, err := a.repo.SetCompactionSummaryMessage(txCtx, result.ContextWindowID, result.MessageID); err != nil {
+			return fmt.Errorf("failed to link summary to context window: %w", err)
+		}
+		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("failed to save compaction message: %w", err)
-	}
-
-	// Link the summary message to the context window
-	if _, err := a.repo.SetCompactionSummaryMessage(ctx, result.ContextWindowID, result.MessageID); err != nil {
-		return fmt.Errorf("failed to link summary to context window: %w", err)
+		return err
 	}
 
 	activity.GetLogger(ctx).Info("[Compact] Saved compaction summary",

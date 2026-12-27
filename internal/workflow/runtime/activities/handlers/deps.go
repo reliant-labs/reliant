@@ -353,6 +353,7 @@ type CompactStore interface {
 	AttendanceStore
 	GetThread(ctx context.Context, id string) (*db.Thread, error)
 	SetCompactionSummaryMessage(ctx context.Context, cwID string, messageID string) (*db.ContextWindow, error)
+	HighestMessageSeqInThread(ctx context.Context, threadID, exceptID string) (int64, error)
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 	threads.Repository
 	LLMHistoryStore
@@ -800,6 +801,8 @@ type CompactDeps struct {
 	Store CompactStore
 	// Threads saves the compaction summary message.
 	Threads MessageSaver
+	// Workflows reads the compaction's own run, which may have been stopped.
+	Workflows WorkflowLoader
 	// Requests assembles, routes and meters the thread's request, as it does
 	// for the thread's turns.
 	Requests *CallLLMActivity

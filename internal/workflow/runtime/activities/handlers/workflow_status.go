@@ -900,7 +900,11 @@ func (a *WorkflowStatusActivity) trackWorkflow(ctx context.Context, input Workfl
 		if err := a.markWorkflowStarted(ctx, input); err != nil {
 			return err
 		}
-		a.reviveThreadForNewRun(ctx, input)
+		// A compaction summarizes its thread and does not run it: the
+		// thread stays as its own run left it.
+		if input.WorkflowName != core.CompactWorkflowName {
+			a.reviveThreadForNewRun(ctx, input)
+		}
 		return nil
 
 	case "completed":
@@ -1060,6 +1064,11 @@ func (a *WorkflowStatusActivity) markWorkflowStarted(ctx context.Context, input 
 		// Create workflow first, then update the thread's workflow_id
 		if err := a.repo.CreateWorkflow(ctx, workflow); err != nil {
 			return err
+		}
+		if input.WorkflowName == core.CompactWorkflowName {
+			// Owning the thread, the compaction's end would end it, and a
+			// message to it would ask whether the compaction is live.
+			return nil
 		}
 		if _, err := a.repo.UpdateThreadWorkflow(ctx, thread, input.WorkflowID); err != nil {
 			logging.WarnContext(ctx, "[WorkflowStatus] Failed to update thread workflow_id",

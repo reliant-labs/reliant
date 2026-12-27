@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=cbc1bf8c57120f635f1da89a198ac712fcbd44e67da3124a70c9ac11a0b4623a
+// forge:hash=c1edf2363606db1df75c7fe54ec58f82af1a8f33fefa86dca389bafb23761f11
 
 // MockService is a test mock for the Service interface.
 //
@@ -29,6 +29,7 @@ import (
 type MockService struct {
 	contractkit.Recorder
 	CreateWorkflowFunc               func(context.Context, *core.Workflow) error
+	StartCompactionFunc              func(context.Context, *core.Workflow) error
 	AbandonFailedWorkflowStartFunc   func(context.Context, string) (bool, error)
 	PauseRunningWorkflowsByChatFunc  func(context.Context, string) error
 	ResumeWorkflowsByChatFunc        func(context.Context, string) error
@@ -44,6 +45,15 @@ func (m *MockService) CreateWorkflow(ctx context.Context, workflow *core.Workflo
 		return m.CreateWorkflowFunc(ctx, workflow)
 	}
 	return contractkit.MockNotSet("MockService", "CreateWorkflow")
+}
+
+// StartCompaction records the call and delegates to StartCompactionFunc when set.
+func (m *MockService) StartCompaction(ctx context.Context, workflow *core.Workflow) error {
+	m.Recorder.Record("StartCompaction", ctx, workflow)
+	if m.StartCompactionFunc != nil {
+		return m.StartCompactionFunc(ctx, workflow)
+	}
+	return contractkit.MockNotSet("MockService", "StartCompaction")
 }
 
 // AbandonFailedWorkflowStart records the call and delegates to AbandonFailedWorkflowStartFunc when set.
@@ -113,6 +123,26 @@ func (m *MockService) CreateWorkflowCalls() []MockServiceCreateWorkflowCall {
 	var out []MockServiceCreateWorkflowCall
 	for _, c := range m.Recorder.Calls("CreateWorkflow") {
 		var r MockServiceCreateWorkflowCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Workflow, _ = c.Args[1].(*core.Workflow)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceStartCompactionCall is one recorded call of MockService.StartCompaction, one
+// field per parameter.
+type MockServiceStartCompactionCall struct {
+	Ctx      context.Context
+	Workflow *core.Workflow
+}
+
+// StartCompactionCalls returns every recorded StartCompaction call, oldest first, with
+// its arguments typed. It reads the same log as Calls("StartCompaction").
+func (m *MockService) StartCompactionCalls() []MockServiceStartCompactionCall {
+	var out []MockServiceStartCompactionCall
+	for _, c := range m.Recorder.Calls("StartCompaction") {
+		var r MockServiceStartCompactionCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Workflow, _ = c.Args[1].(*core.Workflow)
 		out = append(out, r)
@@ -299,7 +329,7 @@ func (m *MockTx) RunTxCalls() []MockTxRunTxCall {
 var _ Tx = (*MockTx)(nil)
 
 // forge:section MockWorkflows
-// forge:hash=24b9dabc2757908c28011b907474ab8c89e5653a0eff007b2836ff995b094bba
+// forge:hash=a7207ab0c2cbcba590f7158b7b84fc84f1d420df72b13774201a07e384ed9ea1
 
 // MockWorkflows is a test mock for the Workflows interface.
 //
@@ -311,6 +341,7 @@ var _ Tx = (*MockTx)(nil)
 type MockWorkflows struct {
 	contractkit.Recorder
 	InsertWorkflowIfAbsentFunc       func(context.Context, *core.Workflow) error
+	StartCompactionWorkflowFunc      func(context.Context, *core.Workflow) error
 	LoadWorkflowFunc                 func(context.Context, string) (*core.Workflow, error)
 	AbandonFailedWorkflowStartFunc   func(context.Context, string) (bool, error)
 	CompareAndSwapWorkflowStatusFunc func(context.Context, string, core.WorkflowStatus, core.WorkflowStatus) (bool, error)
@@ -325,6 +356,15 @@ func (m *MockWorkflows) InsertWorkflowIfAbsent(ctx context.Context, w *core.Work
 		return m.InsertWorkflowIfAbsentFunc(ctx, w)
 	}
 	return contractkit.MockNotSet("MockWorkflows", "InsertWorkflowIfAbsent")
+}
+
+// StartCompactionWorkflow records the call and delegates to StartCompactionWorkflowFunc when set.
+func (m *MockWorkflows) StartCompactionWorkflow(ctx context.Context, w *core.Workflow) error {
+	m.Recorder.Record("StartCompactionWorkflow", ctx, w)
+	if m.StartCompactionWorkflowFunc != nil {
+		return m.StartCompactionWorkflowFunc(ctx, w)
+	}
+	return contractkit.MockNotSet("MockWorkflows", "StartCompactionWorkflow")
 }
 
 // LoadWorkflow records the call and delegates to LoadWorkflowFunc when set.
@@ -385,6 +425,26 @@ func (m *MockWorkflows) InsertWorkflowIfAbsentCalls() []MockWorkflowsInsertWorkf
 	var out []MockWorkflowsInsertWorkflowIfAbsentCall
 	for _, c := range m.Recorder.Calls("InsertWorkflowIfAbsent") {
 		var r MockWorkflowsInsertWorkflowIfAbsentCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.W, _ = c.Args[1].(*core.Workflow)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWorkflowsStartCompactionWorkflowCall is one recorded call of MockWorkflows.StartCompactionWorkflow, one
+// field per parameter.
+type MockWorkflowsStartCompactionWorkflowCall struct {
+	Ctx context.Context
+	W   *core.Workflow
+}
+
+// StartCompactionWorkflowCalls returns every recorded StartCompactionWorkflow call, oldest first, with
+// its arguments typed. It reads the same log as Calls("StartCompactionWorkflow").
+func (m *MockWorkflows) StartCompactionWorkflowCalls() []MockWorkflowsStartCompactionWorkflowCall {
+	var out []MockWorkflowsStartCompactionWorkflowCall
+	for _, c := range m.Recorder.Calls("StartCompactionWorkflow") {
+		var r MockWorkflowsStartCompactionWorkflowCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.W, _ = c.Args[1].(*core.Workflow)
 		out = append(out, r)

@@ -1220,7 +1220,7 @@ func (m *MockLocks) LockUserOrgsSharedCalls() []MockLocksLockUserOrgsSharedCall 
 var _ Locks = (*MockLocks)(nil)
 
 // forge:section MockRepository
-// forge:hash=31c743e1e3e5cd4030d23ae8ee49fba6004aa21a899f6b1e0c866c2e18ed3197
+// forge:hash=5c2bf3d4d31d5ab00f4e696eb5afdf568dba4ae660bc30d1bcabfaaee0371b41
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -1248,6 +1248,7 @@ type MockRepository struct {
 	ListTranscriptSiblingMessagesInRangeFunc                 func(context.Context, string, string, int64, *int64, int) ([]*db.Message, error)
 	GetWorkflowByThreadFunc                                  func(context.Context, string, string) (*db.Workflow, error)
 	ListWorkflowsByChatFunc                                  func(context.Context, string) ([]*db.Workflow, error)
+	StartCompactionFunc                                      func(context.Context, *db.Workflow) error
 	ListMessagesFunc                                         func(context.Context, string, db.MessageListOptions) ([]*db.Message, error)
 	ListContentBlocksForMessagesFunc                         func(context.Context, []string) ([]*db.MessageContentBlock, error)
 	GetToolCallFunc                                          func(context.Context, string) (*db.ToolCall, error)
@@ -1493,6 +1494,15 @@ func (m *MockRepository) ListWorkflowsByChat(ctx context.Context, chatID string)
 		return m.ListWorkflowsByChatFunc(ctx, chatID)
 	}
 	return nil, contractkit.MockNotSet("MockRepository", "ListWorkflowsByChat")
+}
+
+// StartCompaction records the call and delegates to StartCompactionFunc when set.
+func (m *MockRepository) StartCompaction(ctx context.Context, workflow *db.Workflow) error {
+	m.Recorder.Record("StartCompaction", ctx, workflow)
+	if m.StartCompactionFunc != nil {
+		return m.StartCompactionFunc(ctx, workflow)
+	}
+	return contractkit.MockNotSet("MockRepository", "StartCompaction")
 }
 
 // ListMessages records the call and delegates to ListMessagesFunc when set.
@@ -2690,6 +2700,26 @@ func (m *MockRepository) ListWorkflowsByChatCalls() []MockRepositoryListWorkflow
 		var r MockRepositoryListWorkflowsByChatCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryStartCompactionCall is one recorded call of MockRepository.StartCompaction, one
+// field per parameter.
+type MockRepositoryStartCompactionCall struct {
+	Ctx      context.Context
+	Workflow *db.Workflow
+}
+
+// StartCompactionCalls returns every recorded StartCompaction call, oldest first, with
+// its arguments typed. It reads the same log as Calls("StartCompaction").
+func (m *MockRepository) StartCompactionCalls() []MockRepositoryStartCompactionCall {
+	var out []MockRepositoryStartCompactionCall
+	for _, c := range m.Recorder.Calls("StartCompaction") {
+		var r MockRepositoryStartCompactionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Workflow, _ = c.Args[1].(*db.Workflow)
 		out = append(out, r)
 	}
 	return out

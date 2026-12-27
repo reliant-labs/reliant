@@ -21,6 +21,7 @@ type Tx interface {
 // it.
 type Workflows interface {
 	InsertWorkflowIfAbsent(ctx context.Context, w *core.Workflow) error
+	StartCompactionWorkflow(ctx context.Context, w *core.Workflow) error
 	LoadWorkflow(ctx context.Context, id string) (*core.Workflow, error)
 	AbandonFailedWorkflowStart(ctx context.Context, id string) (bool, error)
 	CompareAndSwapWorkflowStatus(ctx context.Context, id string, newStatus, expected core.WorkflowStatus) (bool, error)

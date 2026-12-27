@@ -40,6 +40,7 @@ func (s *Service) DeleteChat(
 	if workflowID := chat.MainThreadID(); workflowID != "" {
 		_ = s.deps.Temporal.CancelWorkflow(ctx, workflowID, "")
 	}
+	s.cancelCompactionLocked(ctx, req.Msg.ChatId)
 
 	if err := s.deps.Repo.DeleteChat(ctx, req.Msg.ChatId); err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to permanently delete chat"))

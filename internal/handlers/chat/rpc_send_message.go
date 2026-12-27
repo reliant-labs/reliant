@@ -482,6 +482,12 @@ func (s *Service) SendMessage(
 		return replayResponse(chat, early), nil
 	}
 
+	// Before the writes below, which a refused send must not leave behind. It
+	// is asked again under the run-control lock, where the answer holds.
+	if err := s.refuseWhileCompacting(ctx, chat.ID); err != nil {
+		return nil, err
+	}
+
 	// Naming a phone chat asks a model paid for as the owner's turns are, so
 	// only the owner's own words start it; a member's reply does not.
 	if !member && !strings.HasPrefix(userContent, core.PhoneChatRequestPrefix) {
@@ -589,10 +595,14 @@ func (s *Service) SendMessage(
 		}
 	} else if member {
 		// Under the lock, so no two of a member's sends, here or through
-		// SendAgentMessage (queueMemberMessage), both pass it.
+		// SendAgentMessage (queueThreadMessage), both pass it.
 		if err := s.requireMemberQueueRoom(ctx, chat.ID, sender); err != nil {
 			return nil, err
 		}
+	}
+
+	if err := s.settleCompaction(ctx, chat); err != nil {
+		return nil, err
 	}
 
 	// Check workflow status to decide: resume paused, send to running, or start

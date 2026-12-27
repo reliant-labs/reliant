@@ -47,6 +47,9 @@ func (s *Service) PauseChat(
 	release := s.runs.LockRunControl(ctx, req.Msg.ChatId)
 	defer release()
 
+	// Stopping the chat stops its compaction, which the chat does not name.
+	s.cancelCompaction(ctx, req.Msg.ChatId)
+
 	// Kill the tools BEFORE freeing the workflow to re-dispatch. The pause
 	// signal below cancels the ExecuteTools activity at its next step
 	// boundary, which frees the workflow to move on -- if that happened

@@ -147,6 +147,15 @@ func (w Workflows) CreateWorkflow(ctx context.Context, workflow *core.Workflow) 
 	return svc.CreateWorkflow(ctx, workflow)
 }
 
+// StartCompaction records that a chat's compaction is starting.
+func (w Workflows) StartCompaction(ctx context.Context, workflow *core.Workflow) error {
+	svc, err := w.service()
+	if err != nil {
+		return err
+	}
+	return svc.StartCompaction(ctx, workflow)
+}
+
 // AbandonFailedWorkflowStart stops a PENDING root whose start is recorded as
 // failed; false means it is not stranded (any more).
 func (w Workflows) AbandonFailedWorkflowStart(ctx context.Context, id string) (bool, error) {

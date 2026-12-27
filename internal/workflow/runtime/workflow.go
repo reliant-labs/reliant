@@ -1286,6 +1286,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 					status, failureFor(failRec, retErr, runOutcome, runOutcomeNode))
 			}
 		}
+		reportCompactionEnd(ctx, input, workflowID, thread, retErr, failureNodeOutputs)
 		// Read at exit, off the final inputs map (ApplyDefaults replaces it).
 		launchRun := IsLaunchRun(input.Inputs)
 		// A root run woken after its last turn hands off to a fresh run
@@ -3182,6 +3183,13 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 					})
 					runningSteps = append(runningSteps, newRunning)
 					continue
+				}
+
+				// A compaction a person asked for neither waits nor pauses
+				// (compaction_run.go).
+				if stepEvent.RetryExhausted && endsOnStepFailure(ctx, input.WorkflowName) {
+					recordFailedNode(ctx, running.StepID, 1)
+					return nil, fmt.Errorf("step %s failed: %w", running.StepID, stepEvent.Error)
 				}
 
 				// A provider usage limit holds the step until the limit resets
@@ -6476,7 +6484,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 		logger.Info("[Workflow Runtime] Failing the run on a recovered panic", "workflowID", workflowID, "error", retErr)
 		finalizeOutstandingStreams(ctx, streamReasonAborted)
 		terminalDrainDetachedSpawns(cleanupCtx, chatID, childTracker)
-		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
+		runCleanupActivities(cleanupCtx, chatID, workflowID, workflowName, thread)
 		notifyWorkflowPanic(cleanupCtx, chatID, workflowID, workflowName, thread, panicErr)
 		_ = notifyWorkflowStatus(cleanupCtx, chatID, workflowID, workflowName, "failed", parentWorkflowID, thread,
 			&workflowStatusOpts{Error: failureText(retErr), LaunchRun: launchRun, RunStartedAtMs: childTracker.startedAtMs()})
@@ -6498,7 +6506,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 		// spawn still in flight is drained here instead.
 		terminalDrainDetachedSpawns(cleanupCtx, chatID, childTracker)
 		// Run cleanup activities (cancel pending approvals, etc.)
-		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
+		runCleanupActivities(cleanupCtx, chatID, workflowID, workflowName, thread)
 		// Notify UI that workflow was cancelled and update workflow record
 		if err := notifyWorkflowStatus(cleanupCtx, chatID, workflowID, workflowName, "cancelled", parentWorkflowID, thread,
 			&workflowStatusOpts{LaunchRun: launchRun, RunStartedAtMs: childTracker.startedAtMs()}); err != nil && attentionHandoff(ctx) != nil {
@@ -6538,7 +6546,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 		finalizeOutstandingStreams(ctx, streamReasonAborted)
 		terminalDrainDetachedSpawns(cleanupCtx, chatID, childTracker)
 		// Run cleanup activities for failed workflows
-		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
+		runCleanupActivities(cleanupCtx, chatID, workflowID, workflowName, thread)
 		// Notify UI that workflow failed and update workflow record
 		_ = notifyWorkflowStatus(cleanupCtx, chatID, workflowID, workflowName, "failed", parentWorkflowID, thread,
 			&workflowStatusOpts{Error: failureText(retErr), LaunchRun: launchRun, RunStartedAtMs: childTracker.startedAtMs()})
@@ -6571,7 +6579,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 	terminalDrainDetachedSpawns(cleanupCtx, chatID, childTracker)
 	// Only run cleanup for root workflows (not child workflows) to avoid cleaning up parent workflows' tool calls
 	if parentWorkflowID == "" {
-		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
+		runCleanupActivities(cleanupCtx, chatID, workflowID, workflowName, thread)
 	}
 	// Notify UI that the workflow finished and update the workflow record. The
 	// lifecycle status is "completed" — the Temporal execution really did finish
@@ -6644,7 +6652,10 @@ func terminalDrainDetachedSpawns(ctx workflow.Context, chatID string, childTrack
 
 // runCleanupActivities executes cleanup tasks such as cancelling pending approvals
 // Only cleans up tool calls from the specified workflow/thread to avoid race conditions
-func runCleanupActivities(ctx workflow.Context, chatID, workflowID, thread string) {
+func runCleanupActivities(ctx workflow.Context, chatID, workflowID, workflowName, thread string) {
+	if leavesChatAsItWas(ctx, workflowName) {
+		return
+	}
 	logger := workflow.GetLogger(ctx)
 
 	// Execute cleanup activity with short timeout
