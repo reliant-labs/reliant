@@ -149,7 +149,9 @@ The database is created for that environment and the deploy runs your migrations
 
 **A preview records an access gate by default.** From forge v1.38.0, each hosted URL in a preview gets one unless you declare otherwise. The gate names two ways in: members of your organization and bypass tokens. You can't create a bypass token in the web app or the CLI yet.
 
-Reliant Cloud does not promise this gate yet, but it may already apply it. If it does, a browser is sent to Reliant's sign-in. Any other request gets a `401`, including a CI job, a webhook or an uptime check. So don't count on the URL being private, and don't count on it being open. Treat a gate you declare yourself the same way. A hosted URL with no gate is public: anyone who has the link can open it.
+Don't count on the URL being private, and don't count on it being open. Reliant Cloud does not promise this gate yet, but it may already apply it. If it does, a browser is sent to Reliant's sign-in, and any other request gets a `401`. Treat a gate you declare yourself the same way. A hosted URL with no gate is public: anyone who has the link can open it.
+
+A check that requests the preview's URL, such as a smoke test or browser test in CI or an uptime check, can be stopped by the gate too, and then looks like a failed deploy. Turn the gate off for those previews, as shown below, or run the tests before you deploy.
 
 The URL is generated and not listed anywhere, but it is not a secret. It appears in the pull request comment from the workflow above, in your CI logs and in the browser history of everyone who opens it.
 

@@ -72,7 +72,7 @@ A preview is an ordinary forge environment with an expiry marker, so `env deploy
 
   <Step title="Check that the preview is live">
     ```bash terminal
-    curl -s -o /dev/null -w '%{http_code}\n' https://easy-cougar.sites.reliantlabs.dev/   # 401 if it asks for a sign-in
+    curl -s -o /dev/null -w '%{http_code}\n' https://easy-cougar.sites.reliantlabs.dev/
     reliant forge env status preview-pr-42 --json | jq -r '[.. | .url? // empty] | unique | join("\n")'
     reliant forge env list
     ```
@@ -86,6 +86,8 @@ A preview is an ordinary forge environment with an expiry marker, so `env deploy
     prod
     staging
     ```
+
+    A `401` instead of `200` means the preview asks for a sign-in, not that the deploy failed. It stops a smoke test or browser test in CI too, so turn the gate off for previews you test that way, or run the tests before the deploy ([Who can open a preview](/hosting/preview-environments#who-can-open-a-preview)).
 
     The URL stays the same when you redeploy the preview, so a link posted on the pull request keeps working.
   </Step>
