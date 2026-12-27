@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -73,6 +74,31 @@ func TestTriggerCreateMintsEachMachineItsOwnTokenName(t *testing.T) {
 	assert.Equal(t, []string{env.daemonID, second, env.daemonID}, []string{cp.mints[0].DaemonID, cp.mints[1].DaemonID, cp.mints[2].DaemonID})
 	assert.NotEqual(t, cp.mints[0].Name, cp.mints[1].Name)
 	assert.Equal(t, cp.mints[0].Name, cp.mints[2].Name)
+}
+
+// A self-hosted machine is never asleep and cannot be woken, so it gets no
+// token; one whose type is not known yet gets one.
+func TestTriggerCreateMintsOnlyForAMachineATokenCanWake(t *testing.T) {
+	for name, tc := range map[string]struct {
+		daemonType *string
+		mints      int
+	}{
+		"cloud":       {ptr.Of("managed"), 1},
+		"self-hosted": {ptr.Of("self_hosted"), 0},
+		"external":    {ptr.Of("external"), 0},
+		"unknown":     {nil, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := setupTriggerTest(t)
+			auth.SetUserJWT(env.userID, "jwt-1")
+			t.Cleanup(func() { auth.SetUserJWT(env.userID, "") })
+			cp := &fakeControlPlaneClient{}
+			env.configure(t, func(d *Deps) { d.ControlPlane = cp })
+			require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(env.ctx, &db.Daemon{ID: env.daemonID, UserID: env.userID, DaemonType: tc.daemonType}))
+			env.createNamed(t, "a")
+			assert.Len(t, cp.mints, tc.mints)
+		})
+	}
 }
 
 func TestTriggerCreateSelfHostedMintsNothing(t *testing.T) {
