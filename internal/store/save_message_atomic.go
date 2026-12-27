@@ -92,12 +92,15 @@ type MessageReplacement struct {
 	// ActivityID is the idempotency key the row must still carry. A row under
 	// any other key is another writer's.
 	ActivityID string
+	// Attempt is the activity attempt that replaces the row. A row that a newer
+	// attempt wrote (message_content_blocks.attempt_number) stays.
+	Attempt int32
 }
 
 // ErrMessageNotReplaceable reports that the row a MessageReplacement names
 // must stay as it is, and that nothing was written: it is gone or carries
-// another key, a tool call it made ran or has a result, or a thread was forked
-// from it. None of these is undone later, so the caller can store its message
+// another key, a newer attempt wrote it, a tool call it made ran or has a
+// result, or a thread was forked from it. None of these is undone later, so the caller can store its message
 // as a row of its own.
 var ErrMessageNotReplaceable = errors.New("message cannot be replaced")
 
@@ -285,8 +288,9 @@ FOR UPDATE
 
 // replaceableMessageSQL reports whether a locked row may be rewritten: no tool
 // call it made has run or has a result (a result is a tool_call_results row, a
-// tool_result block, or both), and no thread forks from it. $4 and $5 are the
-// statuses of a call that never ran, $6 the tool_result block type.
+// tool_result block, or both), no thread forks from it, and no newer attempt
+// wrote it. $4 and $5 are the statuses of a call that never ran, $6 the
+// tool_result block type, $7 the attempt that replaces it.
 const replaceableMessageSQL = `
 WITH calls AS (` + replacedCallsSQL + `)
 SELECT NOT EXISTS (
@@ -303,6 +307,7 @@ AND NOT EXISTS (
 )
 AND NOT EXISTS (SELECT 1 FROM threads WHERE fork_at_message_id = $1)
 AND NOT EXISTS (SELECT 1 FROM context_windows WHERE fork_at_message_id = $1)
+AND NOT EXISTS (SELECT 1 FROM message_content_blocks WHERE message_id = $1 AND attempt_number > $7)
 `
 
 // clearReplacedMessage prepares the row w replaces: it locks the row, answers
@@ -330,7 +335,7 @@ func clearReplacedMessage(ctx context.Context, db orm.Context, w AtomicMessageWr
 	var replaceable bool
 	if err := db.QueryRow(ctx, replaceableMessageSQL, w.MessageID, w.ChatID, toolCall,
 		int32(core.ToolCallStatusPending), int32(core.ToolCallStatusCancelled),
-		int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT)).Scan(&replaceable); err != nil {
+		int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT), w.Replace.Attempt).Scan(&replaceable); err != nil {
 		return fmt.Errorf("check the message to replace: %w", err)
 	}
 	if !replaceable {

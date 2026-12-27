@@ -798,6 +798,7 @@ func (a *CallLLMActivity) persistInterruptedTurn(
 		WorkflowID:        workflowID,
 		StepID:            rtx.StepID,
 		ActivityID:        &activityID,
+		AttemptNumber:     activityAttempt(ctx),
 		Kind:              activitytypes.MessageKindPartial,
 		MessageID:         output.GetMessageId(),
 		DisplayStyle:      int32(style),

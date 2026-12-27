@@ -254,6 +254,60 @@ func TestSaveMessage_RetryStandsAfterAFinishedReplyThatStays(t *testing.T) {
 	}
 }
 
+// Attempt 2 lost its heartbeat but still runs, and reaches its save after
+// attempt 3 saved and reported. The run went on with attempt 3's message, so
+// attempt 2 neither writes over it nor after it.
+func TestSaveMessage_LateAttemptLeavesANewerOnesMessage(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		before func(r *turnRig)
+		calls  bool
+		want   []string
+	}{
+		"text":            {want: []string{"question", "attempt 3"}},
+		"its calls ran":   {calls: true, want: []string{"question", "attempt 3", "result"}},
+		"after a partial": {before: func(r *turnRig) { r.partial("half") }, want: []string{"question", "attempt 3"}},
+		"beside attempt 1's reply": {before: func(r *turnRig) { r.forkAt(r.attempt(1, "attempt 1", turnPartialKey).MessageID) },
+			want: []string{"question", "attempt 1", "attempt 3"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newTurnRig(t)
+			if c.before != nil {
+				c.before(r)
+			}
+			call := "call-" + r.chatID
+			var calls []ToolCall
+			if c.calls {
+				calls = []ToolCall{toolCall(call)}
+			}
+			newer := r.attempt(3, "attempt 3", turnPartialKey, calls...)
+			if c.calls {
+				r.save(SaveMessageOpts{Role: int32(reliantv1.MessageRole_MESSAGE_ROLE_TOOL),
+					ToolResults: []ToolResult{{ToolCallID: call, Name: "bash", Content: "done"}}})
+			}
+
+			late := r.attempt(2, "attempt 2", turnPartialKey, toolCall("late-"+r.chatID))
+			assert.True(t, late.WasExisting)
+			assert.Equal(t, newer.MessageID, late.MessageID)
+			assert.Equal(t, c.want, r.texts())
+		})
+	}
+}
+
+// Attempt 3 was cut off and the run goes on from its partial, so the late
+// attempt 2 does not take that partial's place.
+func TestSaveMessage_LateAttemptLeavesANewerPartial(t *testing.T) {
+	t.Parallel()
+	r := newTurnRig(t)
+	r.save(SaveMessageOpts{Role: int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT), Content: "half of attempt 3",
+		MessageID: r.id, ActivityID: ptr.Of(turnPartialKey), AttemptNumber: 3})
+	assert.True(t, r.attempt(2, "attempt 2", turnPartialKey).WasExisting)
+	assert.Equal(t, []string{"question", "half of attempt 3"}, r.texts())
+	r.attempt(4, "attempt 4", turnPartialKey)
+	assert.Equal(t, []string{"question", "attempt 4"}, r.texts())
+}
+
 // A retried save of the same message finds the row that has to stay, also when
 // the row holds more than the text: a note for an attachment the chat cannot
 // use, or a character the database cannot store.

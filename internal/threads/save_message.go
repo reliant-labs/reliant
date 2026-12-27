@@ -208,7 +208,7 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 				return s.keepExisting(ctx, opts, own)
 			}
 			messageID, activityID = own.ID, own.ActivityID
-			replace = &db.MessageReplacement{ActivityID: ptr.From(own.ActivityID)}
+			replace = &db.MessageReplacement{ActivityID: ptr.From(own.ActivityID), Attempt: opts.AttemptNumber}
 		}
 	}
 
@@ -263,7 +263,7 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 			if opts.PartialActivityID == "" || ptr.From(existing.ActivityID) != opts.PartialActivityID {
 				return s.keepExisting(ctx, opts, existing)
 			}
-			replace = &db.MessageReplacement{ActivityID: opts.PartialActivityID}
+			replace = &db.MessageReplacement{ActivityID: opts.PartialActivityID, Attempt: opts.AttemptNumber}
 		}
 	}
 
@@ -315,6 +315,10 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 			return nil, err
 		}
 
+		for i := range blocks {
+			blocks[i].AttemptNumber = int(opts.AttemptNumber)
+		}
+
 		message := db.AtomicMessageWrite{
 			MessageID:         messageID,
 			ChatID:            opts.ChatID,
@@ -358,9 +362,20 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 		// The row has to stay as it is, or another attempt took it over just
 		// now. The run goes on with what this attempt answers, so that must be
 		// stored all the same.
+		//
+		// Unless a newer attempt wrote the row. This attempt then lost its
+		// heartbeat and nobody waits for its answer: the run goes on with the
+		// newer one's.
 		own, freeKey, findErr := s.findOwnMessage(ctx, opts)
 		if findErr != nil {
 			return nil, findErr
+		}
+		newer, findErr := s.newerAttemptsMessage(ctx, opts, own, messageID)
+		if findErr != nil {
+			return nil, findErr
+		}
+		if newer != nil {
+			return s.keepExisting(ctx, opts, newer)
 		}
 		if own != nil {
 			keep, keepErr := s.standsForSave(ctx, opts, own)
@@ -373,7 +388,7 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 		}
 		if own != nil && ptr.From(own.ActivityID) != replace.ActivityID {
 			messageID, activityID = own.ID, own.ActivityID
-			replace = &db.MessageReplacement{ActivityID: ptr.From(own.ActivityID)}
+			replace = &db.MessageReplacement{ActivityID: ptr.From(own.ActivityID), Attempt: opts.AttemptNumber}
 		} else {
 			slog.WarnContext(ctx, "SaveMessage: Cannot replace the saved message; saving this one after it",
 				"kind", opts.Kind,
@@ -535,6 +550,31 @@ func (s *Service) findOwnMessage(ctx context.Context, opts SaveMessageOpts) (own
 		}
 		freeKey = fmt.Sprintf("%s%s%d", *opts.ActivityID, afterKeptRow, kept)
 	}
+}
+
+// newerAttemptsMessage returns the message a newer attempt than this save's
+// wrote, or nil: own, or without one the row that was to be replaced.
+func (s *Service) newerAttemptsMessage(ctx context.Context, opts SaveMessageOpts, own *db.Message, replacedID string) (*db.Message, error) {
+	row := own
+	if row == nil {
+		var err error
+		if row, err = s.messages.FindMessage(ctx, replacedID); err != nil {
+			return nil, fmt.Errorf("failed to check for a newer attempt's message: %w", err)
+		}
+		if row == nil {
+			return nil, nil
+		}
+	}
+	blocks, err := s.repo.ListContentBlocks(ctx, row.ID)
+	if err != nil {
+		return nil, fmt.Errorf("read the saved message %s: %w", row.ID, err)
+	}
+	for _, block := range blocks {
+		if block.AttemptNumber > int(opts.AttemptNumber) {
+			return row, nil
+		}
+	}
+	return nil, nil
 }
 
 // standsForSave reports whether own, a row that cannot be replaced, answers
