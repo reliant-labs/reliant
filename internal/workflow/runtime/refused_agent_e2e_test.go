@@ -84,6 +84,7 @@ func TestARefusedAgentIsNotResumedByAMessage(t *testing.T) {
 			assert.Equal(t, tc.reason, (*stopReasons)[0])
 			require.NotEmpty(t, e.reportsFrom("tc1"))
 			assert.Equal(t, "4@tc1", e.reportsFrom("tc1")[0], "its parent is told it did not finish")
+			assert.Contains(t, e.childStatuses("tc1"), "completed", "stored as finished, so spawn_send to it fails and queues nothing")
 		})
 	}
 }
