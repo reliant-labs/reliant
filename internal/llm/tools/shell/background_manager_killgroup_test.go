@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/osutil"
@@ -184,4 +185,96 @@ func TestGroupWatchIgnoresAKilledUnreapedMember(t *testing.T) {
 	require.True(t, processGroupAlive(z.Process.Pid), "precondition: the group id still answers a signal")
 	require.False(t, w.alive(), "a zombie-only group counted as alive")
 	require.True(t, waitProcessGroupGone(w, nil, time.Second), "the wait spent its budget on a zombie")
+}
+
+// surviveSIGKILL makes SIGKILL end nothing, as for a process stuck in the
+// kernel, until the returned func is called. The kills after that have their
+// normal time again.
+func surviveSIGKILL(t *testing.T) (end func()) {
+	t.Helper()
+	group, leader, settle := forceKill, killLeader, killSettleTimeout
+	end = func() { forceKill, killLeader, killSettleTimeout = group, leader, settle }
+	forceKill = func(int) error { return nil }
+	killLeader = func(*os.Process) error { return nil }
+	killSettleTimeout = 200 * time.Millisecond // nothing settles; the wait only runs out
+	t.Cleanup(end)
+	return end
+}
+
+// A kill that ends nothing says so. It used to answer success, and whoever
+// asked was told that the command had ended. Here something the command
+// started survives.
+func TestKillProcessReportsAChildThatSurvivesSIGKILL(t *testing.T) {
+	m, process, grandchild := startGrandchildCommand(t, false)
+	end := surviveSIGKILL(t)
+
+	err := m.KillProcess(process.ID)
+
+	require.ErrorIs(t, err, ErrSurvivedKill)
+	require.NotContains(t, err.Error(), "is not running", "callers read that as ended")
+	require.False(t, gone(grandchild))
+	require.Equal(t, "killed", process.StatusSafe(), "the command itself ended")
+	require.ErrorIs(t, m.KillProcess(process.ID), ErrSurvivedKill, "nor does a second kill claim it")
+
+	end()
+	require.NoError(t, m.KillProcess(process.ID), "a later kill still reaches it")
+}
+
+// The command itself survives: it must stay listed as running, or nothing can
+// see it any more and a second kill says that it "is not running".
+func TestKillProcessKeepsACommandThatSurvivesSIGKILLListed(t *testing.T) {
+	m, process := adoptCommandIgnoringSIGTERM(t)
+	require.True(t, process.HoldsSelfUpdate(), "a restart would stop it")
+	end := surviveSIGKILL(t)
+
+	for range 2 {
+		err := m.StopProcess(process.ID, "why it was stopped")
+		require.ErrorIs(t, err, ErrSurvivedKill)
+		require.NotContains(t, err.Error(), "is not running", "callers read that as ended")
+		require.Equal(t, "running", process.StatusSafe())
+		require.Nil(t, process.Live().EndTime)
+		require.Equal(t, 1, m.NotEnded())
+		require.False(t, process.HoldsSelfUpdate(), "an update must not wait for what no stop ends")
+	}
+
+	end()
+	require.NoError(t, m.KillProcess(process.ID))
+	require.Equal(t, "killed", process.StatusSafe())
+	require.Contains(t, bufferTail(process.stderr), "why it was stopped")
+}
+
+// A command that ends after the kill gave up on it: the end is recorded as the
+// kill's.
+func TestKillProcessRecordsALateEndAsItsOwn(t *testing.T) {
+	m, process := adoptCommandIgnoringSIGTERM(t)
+	surviveSIGKILL(t)
+	require.ErrorIs(t, m.KillProcess(process.ID), ErrSurvivedKill)
+
+	require.NoError(t, syscall.Kill(-process.cmd.Process.Pid, syscall.SIGKILL))
+	testkit.Receive(t, "the command's end", process.done)
+	require.Equal(t, "killed", process.StatusSafe())
+	require.Zero(t, m.NotEnded())
+}
+
+// adoptCommandIgnoringSIGTERM is a command moved to the background, as
+// exec.run's are: no context of its own kills it. A kill gives it a short
+// grace.
+func adoptCommandIgnoringSIGTERM(t *testing.T) (*BackgroundManager, *BackgroundProcess) {
+	t.Helper()
+	grace := KillGraceTimeout
+	KillGraceTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { KillGraceTimeout = grace })
+	ready := filepath.Join(t.TempDir(), "ready")
+	cmd := exec.Command("sh", "-c", `trap "" TERM; : > "$0"; `+testcmd.Idle(), ready)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	require.NoError(t, cmd.Start())
+	t.Cleanup(func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) })
+	waitErr := make(chan error, 1)
+	go func() { waitErr <- cmd.Wait() }()
+	testkit.Eventually(t, "the command to ignore SIGTERM", func() bool { _, err := os.Stat(ready); return err == nil })
+
+	m := &BackgroundManager{processes: map[string]*BackgroundProcess{}}
+	process, err := m.AdoptRunningProcess(AdoptRunningProcessOptions{Cmd: cmd, Command: "stuck", StartTime: time.Now(), WaitErrCh: waitErr})
+	require.NoError(t, err)
+	return m, process
 }

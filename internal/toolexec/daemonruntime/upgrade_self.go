@@ -319,15 +319,15 @@ func (d *daemonClient) runningWork() int {
 }
 
 // backgroundRunning counts the background processes still alive that an
-// install would stop: one that survives the exec (SurvivesSelfUpdate) does
-// not count.
+// install would stop (HoldsSelfUpdate): one that survives the exec does not
+// count.
 func (d *daemonClient) backgroundRunning() int {
 	if d.upgrade.backgroundCount != nil {
 		return d.upgrade.backgroundCount()
 	}
 	n := 0
 	for _, p := range shell.GetBackgroundManager().GetAllProcesses() {
-		if p.StatusSafe() == "running" && !p.SurvivesSelfUpdate() {
+		if p.HoldsSelfUpdate() {
 			n++
 		}
 	}
