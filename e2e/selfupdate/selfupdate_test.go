@@ -22,7 +22,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/credsandbox/credsandboxtest"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/osutil"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -792,9 +792,7 @@ func TestForegroundCommandCrossesARevert(t *testing.T) {
 func requireSandbox(t *testing.T) {
 	t.Helper()
 	buildOnce(t)
-	if err := credsandbox.Available(built.old); err != nil {
-		t.Skipf("this machine refuses the credential sandbox: %v", err)
-	}
+	credsandboxtest.RequireOf(t, built.old)
 }
 
 func TestCredentialsNoneCommandCrossesASwap(t *testing.T) {
