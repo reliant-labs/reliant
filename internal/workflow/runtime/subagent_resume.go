@@ -67,6 +67,16 @@ import (
 // these and must replay the same.
 const resumeStoppedSubAgentChangeID = "message-resumes-stopped-subagent"
 
+// resumeStoppingSubAgentChangeID versions resuming a sub-agent that was told to
+// stop and has not stopped yet (awaitStoppingAgent). Histories recorded before
+// it refused the resumption as "already running", let it past the concurrency
+// caps, and ran a stopped agent's cancelled step again.
+const resumeStoppingSubAgentChangeID = "resume-stopping-subagent"
+
+// stoppingAgentWait is how long a resumption waits for the agent's stop to
+// land. Its step is cancelled first, so what is left is its report and status.
+const stoppingAgentWait = 30 * time.Second
+
 // durableStoppedSubAgentChangeID versions what reads a stopped agent from
 // durable state rather than this execution's memory: the database lookup a
 // doorbell for an unknown thread now makes, leaving a stopped agent stopped
@@ -608,12 +618,22 @@ func resumeStoppedSpawn(ctx workflow.Context, thread string, deps stoppedSpawnRe
 // second loop would interleave two conversations in one history. A message
 // can resume a stopped agent behind its parent's back, so a parent acting on
 // the failure report it got earlier can ask for exactly that.
-func refuseResumingLiveAgent(ctx workflow.Context, config *spawnChildWorkflowConfig, tracker *ChildWorkflowTracker) *spawnInlineResult {
-	if !config.isResumption || tracker.liveSpawnFor(config.childThread) == nil {
+//
+// An agent told to stop is not refused: its stop is made to land, and it is
+// resumed (awaitStoppingAgent).
+func refuseResumingLiveAgent(ctx workflow.Context, config *spawnChildWorkflowConfig, tracker *ChildWorkflowTracker, makeThreadInterrupt func(string) *ThreadInterrupt) *spawnInlineResult {
+	if !config.isResumption {
+		return nil
+	}
+	live := tracker.liveSpawnFor(config.childThread)
+	if live == nil {
 		return nil
 	}
 	if workflow.GetVersion(ctx, resumeStoppedSubAgentChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
 		return nil
+	}
+	if tracker.toldToStop(live) && workflow.GetVersion(ctx, resumeStoppingSubAgentChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+		return awaitStoppingAgent(ctx, config, tracker, makeThreadInterrupt)
 	}
 	return &spawnInlineResult{
 		ToolCallID: config.toolCallID,
@@ -623,6 +643,42 @@ func refuseResumingLiveAgent(ctx workflow.Context, config *spawnChildWorkflowCon
 				"Use spawn_send(agent_id=%q, ...) to give it new instructions, or spawn_status to check on it.",
 			config.childThread, config.childThread),
 	}
+}
+
+// awaitStoppingAgent makes the stop of config's agent land, so that it can be
+// resumed: nil once its loop has ended, or a refusal when it has not in
+// stoppingAgentWait.
+//
+// A stop is recorded at once, and spawn_status and spawn_send go by that
+// record, but the loop observes it only at its next step boundary. An agent
+// whose step hangs never gets there, so it was "already running" to spawn and
+// "already finished" to spawn_send, and nothing could reach it. Its parent has
+// asked for it to go on, so the step it is in is given up: cancelled as a
+// message interrupt cancels it, and not run again (the executors' cancel
+// handlers).
+func awaitStoppingAgent(ctx workflow.Context, config *spawnChildWorkflowConfig, tracker *ChildWorkflowTracker, makeThreadInterrupt func(string) *ThreadInterrupt) *spawnInlineResult {
+	resolveThreadInterrupt(makeThreadInterrupt, nil, config.childThread).Interrupt()
+	stopped, err := workflow.AwaitWithTimeout(ctx, stoppingAgentWait, func() bool {
+		return tracker.liveSpawnFor(config.childThread) == nil
+	})
+	if err == nil && stopped {
+		return nil
+	}
+	return &spawnInlineResult{
+		ToolCallID: config.toolCallID,
+		IsError:    true,
+		Content: fmt.Sprintf(
+			"Agent %q was told to stop and has not stopped yet, so it cannot be resumed right now. Nothing was started. "+
+				"Resume it again in a minute, or spawn a new agent for the rest of its work.",
+			config.childThread),
+	}
+}
+
+// stoppedMidStep reports whether a step that was just cancelled belongs to a
+// thread that was told to stop: it ends the thread instead of being run again.
+func stoppedMidStep(ctx workflow.Context, pauseCtrl *PauseController) bool {
+	return pauseCtrl.IsCancelled() &&
+		workflow.GetVersion(ctx, resumeStoppingSubAgentChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion
 }
 
 // retriesForUnreadMessage decides whether a sub-agent step that has just

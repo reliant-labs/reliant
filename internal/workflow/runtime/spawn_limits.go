@@ -89,12 +89,17 @@ func (t *ChildWorkflowTracker) stoppingSpawn(rec *detachedSpawnRecord) bool {
 	// Bounded: spawn depth is small, and a malformed parent chain must not
 	// loop forever.
 	for hops := 0; rec != nil && hops < 16; hops++ {
-		if t.spawnCancelled(rec.ToolCallID, rec.ChildThread) {
+		if t.toldToStop(rec) {
 			return true
 		}
 		rec = t.liveSpawnFor(rec.ParentThread)
 	}
 	return false
+}
+
+// toldToStop reports whether rec itself was told to stop.
+func (t *ChildWorkflowTracker) toldToStop(rec *detachedSpawnRecord) bool {
+	return t.spawnCancelled != nil && t.spawnCancelled(rec.ToolCallID, rec.ChildThread)
 }
 
 // reserveSpawn holds a concurrency slot for a spawn admitSpawns admitted,
@@ -125,7 +130,8 @@ func (t *ChildWorkflowTracker) settleSpawnReservation(toolCallID string) {
 // starts no thread.
 //
 // A resumption of an agent that is already running is admitted untouched:
-// refuseResumingLiveAgent answers it, and it starts nothing new.
+// refuseResumingLiveAgent answers it, and it starts nothing new. One that was
+// told to stop holds no slot any more and is started again, so it needs one.
 func (t *ChildWorkflowTracker) admitSpawns(ctx workflow.Context, parentThread string, configs []*spawnChildWorkflowConfig) (admitted []*spawnChildWorkflowConfig, refused []interface{}) {
 	if len(configs) == 0 {
 		return configs, nil
@@ -140,9 +146,13 @@ func (t *ChildWorkflowTracker) admitSpawns(ctx workflow.Context, parentThread st
 	}
 	gated := false
 	for _, cfg := range configs {
-		if cfg.isResumption && t.liveSpawnFor(cfg.childThread) != nil {
-			admitted = append(admitted, cfg)
-			continue
+		if cfg.isResumption {
+			live := t.liveSpawnFor(cfg.childThread)
+			if live != nil && !(t.toldToStop(live) &&
+				workflow.GetVersion(ctx, resumeStoppingSubAgentChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion) {
+				admitted = append(admitted, cfg)
+				continue
+			}
 		}
 		if mine >= limits.PerAgent || total >= limits.Total {
 			// Versioned only where a refusal would happen, so a batch under

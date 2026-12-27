@@ -4763,7 +4763,7 @@ func dispatchSpawnBackground(
 	// agent behind its parent's back (subagent_resume.go), so the parent may
 	// ask to resume one that is already running again; a second loop on the
 	// same thread would interleave two conversations in one history.
-	if refusal := refuseResumingLiveAgent(ctx, config, childTracker); refusal != nil {
+	if refusal := refuseResumingLiveAgent(ctx, config, childTracker, makeThreadInterrupt); refusal != nil {
 		return refusal
 	}
 	prep := prepareSpawnInline(ctx, config, projectPath, chatID, parentWorkflowID, parentThread, workflowInputs, makeThreadPauseCtrl)
