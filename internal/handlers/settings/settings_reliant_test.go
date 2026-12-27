@@ -36,11 +36,15 @@ type fakeControlPlaneClient struct {
 
 	accountErr   error
 	accountCalls int
+	onAccount    func()
 }
 
 func (f *fakeControlPlaneClient) GetCurrentAccount(_ context.Context, jwt string) (*controlplane.Account, error) {
 	f.accountCalls++
 	f.lastIssueJWT = jwt
+	if f.onAccount != nil {
+		f.onAccount()
+	}
 	return &controlplane.Account{}, f.accountErr
 }
 
@@ -212,6 +216,30 @@ func TestSettingsService_SyncReliantProvider_TheServerMintsTheKey(t *testing.T) 
 	require.Error(t, svcerr.Cause(err), "what the log of the failed call says")
 	assert.NotContains(t, svcerr.Cause(err).Error(), key)
 	assert.NotContains(t, logs.String(), key)
+}
+
+// "Synced" is only said of a key that is stored: with the server's mint gone
+// after it was chosen, the key is minted with their sign-in.
+func TestSettingsService_SyncReliantProvider_NoServerMintIsNotASync(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	const userID = "test-user"
+	auth.SetUserJWT(userID, "test-jwt")
+	minter := &keyMinter{}
+	drivers.SetReliantKeyHealer(drivers.NewReliantKeyHealer(db.TestAccounts(t, repo), locks.NewFromORM(repo.ORM()), minter))
+	t.Cleanup(func() { drivers.SetReliantKeyHealer(nil) })
+	fake := &fakeControlPlaneClient{
+		issueKey:  "rlat_theirs",
+		onAccount: func() { drivers.SetReliantKeyHealer(nil) },
+	}
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake})
+
+	resp, err := svc.SyncReliantProvider(newSettingsServiceTestContext(), connect.NewRequest(&reliantv1.SyncReliantProviderRequest{}))
+	require.NoError(t, err)
+	assert.True(t, resp.Msg.Synced)
+	assert.Zero(t, minter.calls)
+	assert.Equal(t, 1, fake.issueCallCount)
+	assert.Equal(t, "rlat_theirs", managedKey(t, context.Background(), repo, userID))
 }
 
 type keyMinter struct {

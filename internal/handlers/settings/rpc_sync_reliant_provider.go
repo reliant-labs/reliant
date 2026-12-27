@@ -93,11 +93,13 @@ func (s *Service) syncManagedKey(ctx context.Context, userID, jwt string) (rotat
 		if _, err := s.deps.ControlPlane.GetCurrentAccount(ctx, jwt); err != nil {
 			return false, mintFailed(err)
 		}
-		rotated, _, err := drivers.SyncReliantKey(ctx, userID)
+		rotated, configured, err := drivers.SyncReliantKey(ctx, userID)
 		if err != nil {
 			return false, mintFailed(err)
 		}
-		return rotated, nil
+		if configured {
+			return rotated, nil
+		}
 	}
 
 	key, err := s.deps.ControlPlane.MintLLMKey(ctx, jwt, controlplane.ReliantProviderKeyName)
