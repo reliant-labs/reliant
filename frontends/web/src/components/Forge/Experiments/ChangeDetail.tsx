@@ -212,7 +212,7 @@ export function ChangeDetail({ changeId, envs, backHref, links }: { changeId: st
         <AlertBanner
           variant="warning"
           title="Couldn't read the release"
-          message={`What the release running in ${envName} declares couldn't be read, so this flag's versions aren't shown and it can't be turned on from here yet. Turning it off still works.`}
+          message={`What the release running in ${envName} declares couldn't be read, so this flag's versions aren't shown and nobody can be given one from here yet. Turn off still works and gives everyone the code's default.`}
         />
       )}
       {!declaration && !unreadable && !declarations.loading && (

@@ -750,6 +750,22 @@ describe("Flags a release declares that nobody has created", () => {
     expect(service.of("RollOutChange")).toHaveLength(0);
   });
 
+  it("turns it on for everyone once that is confirmed", async () => {
+    const service = page([declaredIn("env-prod", "gift-notes", { approvalRequired: true })]);
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on gift-notes in prod" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByTestId("turn-on-confirm"));
+    await waitFor(() => expect(service.of("RollOutChange")).toHaveLength(1));
+    expect(service.of("RollOutChange")[0]!.body).toEqual({ changeId: "chg-new", expectedRevision: "1", variant: "on", everyone: true });
+  });
+
+  it("turns nothing on unasked when the environment came to need approval after the list was read", async () => {
+    // The list says prod needs none; the flag it creates says it does.
+    const service = page([declaredIn("env-prod", "gift-notes")]);
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on gift-notes in prod" }));
+    await waitFor(() => expect(state.navigate).toHaveBeenCalledWith({ href: "/forge/p/shop/experiments/chg-new" }));
+    expect(service.of("RollOutChange")).toHaveLength(0);
+  });
+
   it("does not turn on a flag someone else has just created", async () => {
     const service = page([declaredIn("env-staging", "gift-notes")], {
       CreateChange: () => {
@@ -781,6 +797,14 @@ describe("Flags a release declares that nobody has created", () => {
     expect(service.of("RollOutChange")).toHaveLength(0);
   });
 
+  it("lists a declared default-on flag as on by default, never off", async () => {
+    page([declaredIn("env-staging", "new-checkout-off-switch", {}, { ...BOOL_FLAG, defaultVariant: "on" })]);
+    const row = await screen.findByTestId("change-row-new-checkout-off-switch");
+    expect(within(row).getByText("Default (on)")).toBeInTheDocument();
+    expect(within(row).queryByText("Off")).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: /Turn on/ })).not.toBeInTheDocument();
+  });
+
   it("lists a created flag once, from its record", async () => {
     page([{ environmentId: "env-prod", changes: [{ key: "new-checkout", declaration: BOOL_FLAG, changeId: "chg-1" }] }], { ListChanges: () => ({ changes: [wireChange()] }) });
     await screen.findByTestId("change-row-new-checkout");
@@ -810,14 +834,14 @@ describe("Flags a release declares that nobody has created", () => {
     page([declaredIn("env-staging", "gift-notes")], { ListChanges: () => ({ changes: [wireChange()] }) });
     await screen.findByTestId("change-row-gift-notes");
     await userEvent.click(screen.getByRole("button", { name: /New flag/ }));
-    await userEvent.type(screen.getByTestId("new-change-key"), "gift-notes");
+    await userEvent.type(screen.getByTestId("new-change-key"), "pricing-page");
     // prod was left out of the answer: nothing is claimed about it.
     expect(screen.queryByTestId("new-change-undeclared")).not.toBeInTheDocument();
     await userEvent.selectOptions(screen.getByTestId("new-change-env"), "env-staging");
-    expect(screen.queryByTestId("new-change-undeclared")).not.toBeInTheDocument();
-    await userEvent.clear(screen.getByTestId("new-change-key"));
-    await userEvent.type(screen.getByTestId("new-change-key"), "pricing-page");
     expect(screen.getByTestId("new-change-undeclared")).toHaveTextContent("Not declared yet");
+    await userEvent.clear(screen.getByTestId("new-change-key"));
+    await userEvent.type(screen.getByTestId("new-change-key"), "gift-notes");
+    expect(screen.queryByTestId("new-change-undeclared")).not.toBeInTheDocument();
   });
 
   it("says on the flag's page that the release couldn't be read, not that it lacks the flag", async () => {

@@ -41,7 +41,7 @@ import { ENV_ALL } from "../Console/envScope";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
 import { ChangeDetail } from "./ChangeDetail";
 import { sitesOf, type ChangeLinks } from "./changeLinks";
-import { ageOf, deliveryPhrase, onVariantOf, stateLabel } from "./changeModel";
+import { ageOf, deliveryPhrase, offLabel, onVariantOf, stateLabel } from "./changeModel";
 import { undraftedFlags, useDeclarations, type DeclaredFlag } from "./declaredFlags";
 import { NewChangeDialog, type NewChangeEnv } from "./NewChangeDialog";
 import { declaredRowId, useDeclaredFlagActions, type DeclaredFlagActions } from "./useDeclaredFlagActions";
@@ -296,7 +296,7 @@ export function ChangeTable({ changes, declared, unreadable, showEnv, envNameByI
                     <Tag>{stateLabel(change)}</Tag>
                   ) : (
                     <span className="flex items-center gap-2 whitespace-nowrap">
-                      <Tag>Off</Tag>
+                      <Tag>{offLabel(flag.declaration)}</Tag>
                       {onVariantOf(flag.declaration) && (
                         <Button
                           variant="outline"

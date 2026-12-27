@@ -69,7 +69,10 @@ export function useDeclaredFlagActions({
   const rollOut = async (flag: DeclaredFlag) => {
     setBusy(declaredRowId(flag));
     const change = await create(flag);
-    if (change) {
+    if (change?.approvalRequired && !flag.approvalRequired) {
+      // It came to need approval after the list was read, so nothing has asked: the flag's page does.
+      void navigate({ href: hrefOf(flag, change.id, { who: "everyone" }) });
+    } else if (change) {
       try {
         const request = rollOutChangeRequest(change.id, { expectedRevision: change.revision, variant: onVariantOf(flag.declaration), everyone: true, percentBp: 0 });
         const reply = await writes.rollOutChange(request, NO_REFETCH);
