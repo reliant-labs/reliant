@@ -109,7 +109,7 @@ With `psycopg` (or `psycopg2`) in `requirements.txt`, the detector adds a manage
 
     The deploy builds the image, runs `migrate`, then rolls out `api`. Without Reliant Cloud billing it is queued and exits **7** with the billing link. The default size is 250m CPU and 1 GiB per workload; two gunicorn sync workers fit comfortably.
 
-    With no account, `npx -y @reliantlabs/forge@latest env deploy prod --claimable` publishes a 72-hour preview (adopt with `--kind app --claimable` first, and run `--plan-only` to check it fits). It is one service at 125m CPU and **128 MiB**, so run a single gunicorn worker (`--workers 1`); it gets no secret values until claimed, and no outbound internet until billing is set up too. A `SECRET_KEY` read with `os.environ[...]` therefore won't start unclaimed: claim first, or sign in. See [Deploy without an account](/forge/deploy-without-an-account).
+    With no account, `npx -y @reliantlabs/forge@latest env deploy prod --claimable` publishes a 72-hour preview (adopt with `--kind app --claimable` first, and run `--plan-only` to check it fits). It is one service at 125m CPU and **128 MiB**, so run a single gunicorn worker (`--workers 1`); it gets no secret values and no outbound internet until it is claimed and billing is set up. A `SECRET_KEY` read with `os.environ[...]` therefore won't start before that: claim it and set up billing, or sign in and deploy to your own account. See [Deploy without an account](/forge/deploy-without-an-account).
   </Step>
   <Step title="Verify">
     ```bash terminal

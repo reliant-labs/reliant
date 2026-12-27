@@ -137,7 +137,10 @@ describe('ForgeSignIn — methods follow GET /auth/options', () => {
     fireEvent.click(await screen.findByTestId('oauth-button-github'))
     await waitFor(() => expect(mocked.socialStart).toHaveBeenCalledWith('github', '/inbox'))
 
-    fireEvent.click(screen.getByTestId('oauth-button-google'))
+    // Both buttons stay disabled until GitHub's start has returned.
+    const google = screen.getByTestId('oauth-button-google')
+    await waitFor(() => expect(google).toBeEnabled())
+    fireEvent.click(google)
     await waitFor(() => expect(mocked.socialStart).toHaveBeenCalledWith('google', '/inbox'))
   })
 
