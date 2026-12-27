@@ -28,6 +28,7 @@ import (
 //   - a node that a router or a parallel branch never ran (nodes.<id> absent),
 //   - a condition-skipped node, whose output is only the skip marker
 //     (model.SkippedOutputMap / SkippedRunOutputMap),
+//   - a tolerated failure's outputs, when the node succeeded,
 //   - a response tool the LLM did not call (response_data.<tool> is null),
 //   - a response-tool field the schema does not require (absent when omitted).
 //
@@ -622,11 +623,19 @@ func classifyAccess(segs []string, scope *nodeOrderScope, typeCtx *WorkflowTypeC
 					risks = append(risks, r)
 				}
 			}
+			if f := typeCtx.NodeOutputs[nodeID][segs[2]]; f != nil && f.OnlyOnFailure {
+				risks = append(risks, onlyOnFailureRisk(nodeID, segs[:3]))
+			}
 			if segs[2] == "response_data" {
 				risks = append(risks, responseToolRisks(nodeID, segs[:3], segs[3:], typeCtx)...)
 			}
 		}
 	case string(wfcel.CELOutput):
+		if scope != nil {
+			if f := typeCtx.NodeOutputs[scope.outputNode][segs[1]]; f != nil && f.OnlyOnFailure {
+				risks = append(risks, onlyOnFailureRisk(scope.outputNode, segs[:2]))
+			}
+		}
 		if scope != nil && scope.outputNode != "" && segs[1] == "response_data" {
 			risks = append(risks, responseToolRisks(scope.outputNode, segs[:2], segs[2:], typeCtx)...)
 		}
@@ -693,6 +702,22 @@ func skippedFieldRisk(nodeID, nodeType, field, condition string) (accessRisk, bo
 			nodeID, condition, field, field),
 		suggestion: fmt.Sprintf("guard the access: has(nodes.%s.%s) ? nodes.%s.%s : <fallback> (or nodes.%s.?%s)", nodeID, field, nodeID, field, nodeID, field),
 	}, true
+}
+
+// onlyOnFailureRisk is a read of a tolerated failure's output (path), which
+// the node does not have when it succeeded.
+func onlyOnFailureRisk(nodeID string, path []string) accessRisk {
+	owner, field, fallback := pathKey(path[:len(path)-1]), path[len(path)-1], "''"
+	if field == "failed" {
+		fallback = "false"
+	}
+	return accessRisk{
+		path: path, kind: riskAbsent, severity: SeverityError, category: CategoryConditionalAccess,
+		message: fmt.Sprintf(
+			"%s.%s exists only when node '%s' failed (tolerate_failure); when it succeeded this read fails with \"no such key: %s\"",
+			owner, field, nodeID, field),
+		suggestion: fmt.Sprintf("read it as %s.?%s.orValue(%s)", owner, field, fallback),
+	}
 }
 
 // responseToolRisks classifies reads beneath <prefix> = …response_data of an
