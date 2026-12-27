@@ -13,8 +13,9 @@
  * and hands its answer to rememberChange. A revision conflict refetches the
  * change: the page then shows what moved.
  *
- * Three reads stay hand-written over the generated keys: the list, which
- * reads every page in one query; the readout, keyed by the change's open run
+ * Four reads stay hand-written over the generated keys: the list, which
+ * reads every page in one query; what the releases declare, which names more
+ * environments than one call takes; the readout, keyed by the change's open run
  * too (its request names no run: the server picks one); and the delivery
  * status, keyed by the change's revision too (useChangesDelivery).
  */
@@ -27,9 +28,11 @@ import {
   ChangesService,
   GetChangeResponseSchema,
   ListChangesResponseSchema,
+  ListDeclaredChangesResponseSchema,
   type Change as ChangeMessage,
   type GetChangeResponse,
   type ListChangesResponse,
+  type EnvironmentDeclaredChanges,
 } from "@/gen/controlplane/services/changes/v1/changes_pb";
 import { changesServiceKeys, changesServiceMutations, changesServiceQueries, useGetChange, useListChangeEvents } from "@/hooks/controlplane/changes-service-hooks_gen";
 import { connectClient } from "@/lib/connect";
@@ -38,7 +41,7 @@ import { useClient } from "@/lib/transportScope";
 import { currentOrgId } from "@/services/controlPlane/orgs";
 import { listChangeEventsRequest, listChangesRequest, type ListChangesInit } from "@/services/controlPlane/changes/changesRequests";
 import type { Change } from "@/services/controlPlane/changes/changesTypes";
-import { changeEventPageFrom, changeFrom, changeListFrom, deliveryStatusFrom, readoutFrom } from "@/services/controlPlane/changes/changesWire";
+import { changeEventPageFrom, changeFrom, changeListFrom, declaredEnvironmentsFrom, deliveryStatusFrom, readoutFrom } from "@/services/controlPlane/changes/changesWire";
 import { changeErrorKind, readoutErrorKind } from "@/services/controlPlane/changes/errors";
 
 /**
@@ -103,6 +106,35 @@ export function useChanges(orgId: string | null, project: string, environmentId:
     enabled: !!orgId,
     staleTime: 15_000,
     select: everyChange,
+  });
+}
+
+/** ListDeclaredChanges names at most this many environments in one call. */
+export const DECLARED_MAX_ENVS = 100;
+
+/**
+ * What each environment's current release declares, drafted or not
+ * (ListDeclaredChanges). An environment the caller may not read is left out
+ * of the answer. A control plane without the rpc answers Unimplemented once,
+ * never retried.
+ */
+export function useDeclaredChanges(environmentIds: readonly string[]) {
+  const ids = [...new Set(environmentIds)].sort();
+  const client = useClient(ChangesService, connectClient(ChangesService));
+  return useQuery({
+    queryKey: changesServiceKeys.listDeclaredChanges({ environmentIds: ids }),
+    queryFn: async ({ signal }) => {
+      const environments: EnvironmentDeclaredChanges[] = [];
+      for (let from = 0; from < ids.length; from += DECLARED_MAX_ENVS) {
+        const resp = await client.listDeclaredChanges({ environmentIds: ids.slice(from, from + DECLARED_MAX_ENVS) }, { signal });
+        environments.push(...resp.environments);
+      }
+      return create(ListDeclaredChangesResponseSchema, { environments });
+    },
+    enabled: ids.length > 0,
+    staleTime: 15_000,
+    retry: (failures, error) => changeErrorKind(error) !== "not-available" && failures < 2,
+    select: declaredEnvironmentsFrom,
   });
 }
 
@@ -180,11 +212,17 @@ export function useChangeWrites() {
   return useMemo(() => changesServiceMutations(queryClient), [queryClient]);
 }
 
+/** Read the flags again: the records, and which declared keys have one. */
+export function refreshFlagLists(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: changesServiceKeys.listChanges.all });
+  void queryClient.invalidateQueries({ queryKey: changesServiceKeys.listDeclaredChanges.all });
+}
+
 /** Record a mutation's answer: the change at its new revision; the list and trail refetch. */
 export function rememberChange(queryClient: QueryClient, change: ChangeMessage | undefined): void {
   if (!change) return;
   queryClient.setQueryData(changesServiceQueries.getChange({ changeId: change.id }).queryKey, create(GetChangeResponseSchema, { change }));
-  void queryClient.invalidateQueries({ queryKey: changesServiceKeys.listChanges.all });
+  refreshFlagLists(queryClient);
   void queryClient.invalidateQueries({ queryKey: changesServiceKeys.listChangeEvents(listChangeEventsRequest(change.id)) });
   void queryClient.invalidateQueries({ queryKey: changesServiceKeys.getChangesDeliveryStatus({ environmentId: change.environmentId }) });
 }

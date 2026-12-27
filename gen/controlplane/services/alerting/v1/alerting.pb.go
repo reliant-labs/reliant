@@ -2115,6 +2115,384 @@ func (x *MarkNotificationsReadResponse) GetMarked() int32 {
 	return 0
 }
 
+type BuiltinAlert struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The alertname, as in ListAlerts: NewIssue, ObservabilityQuotaOver100, ...
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// info | warning | critical
+	Severity string `protobuf:"bytes,2,opt,name=severity,proto3" json:"severity,omitempty"`
+	// Turned off by name. all_disabled turns it off whatever this says.
+	Disabled      bool `protobuf:"varint,3,opt,name=disabled,proto3" json:"disabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BuiltinAlert) Reset() {
+	*x = BuiltinAlert{}
+	mi := &file_services_alerting_v1_alerting_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BuiltinAlert) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BuiltinAlert) ProtoMessage() {}
+
+func (x *BuiltinAlert) ProtoReflect() protoreflect.Message {
+	mi := &file_services_alerting_v1_alerting_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BuiltinAlert.ProtoReflect.Descriptor instead.
+func (*BuiltinAlert) Descriptor() ([]byte, []int) {
+	return file_services_alerting_v1_alerting_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *BuiltinAlert) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *BuiltinAlert) GetSeverity() string {
+	if x != nil {
+		return x.Severity
+	}
+	return ""
+}
+
+func (x *BuiltinAlert) GetDisabled() bool {
+	if x != nil {
+		return x.Disabled
+	}
+	return false
+}
+
+type BuiltinAlertSettings struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	EnvId string                 `protobuf:"bytes,1,opt,name=env_id,json=envId,proto3" json:"env_id,omitempty"`
+	// Whether these settings apply: false once a deploy declares the
+	// environment, whose alerts are then its release's. alerts is empty then.
+	MonitoringOnly bool `protobuf:"varint,2,opt,name=monitoring_only,json=monitoringOnly,proto3" json:"monitoring_only,omitempty"`
+	// Every built-in is off, those added later included.
+	AllDisabled bool `protobuf:"varint,3,opt,name=all_disabled,json=allDisabled,proto3" json:"all_disabled,omitempty"`
+	// Every built-in such an environment can have.
+	Alerts []*BuiltinAlert `protobuf:"bytes,4,rep,name=alerts,proto3" json:"alerts,omitempty"`
+	Reason string          `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
+	// The user id of the person who last set it; empty when never set.
+	UpdatedBy     string                 `protobuf:"bytes,6,opt,name=updated_by,json=updatedBy,proto3" json:"updated_by,omitempty"`
+	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BuiltinAlertSettings) Reset() {
+	*x = BuiltinAlertSettings{}
+	mi := &file_services_alerting_v1_alerting_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BuiltinAlertSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BuiltinAlertSettings) ProtoMessage() {}
+
+func (x *BuiltinAlertSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_services_alerting_v1_alerting_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BuiltinAlertSettings.ProtoReflect.Descriptor instead.
+func (*BuiltinAlertSettings) Descriptor() ([]byte, []int) {
+	return file_services_alerting_v1_alerting_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *BuiltinAlertSettings) GetEnvId() string {
+	if x != nil {
+		return x.EnvId
+	}
+	return ""
+}
+
+func (x *BuiltinAlertSettings) GetMonitoringOnly() bool {
+	if x != nil {
+		return x.MonitoringOnly
+	}
+	return false
+}
+
+func (x *BuiltinAlertSettings) GetAllDisabled() bool {
+	if x != nil {
+		return x.AllDisabled
+	}
+	return false
+}
+
+func (x *BuiltinAlertSettings) GetAlerts() []*BuiltinAlert {
+	if x != nil {
+		return x.Alerts
+	}
+	return nil
+}
+
+func (x *BuiltinAlertSettings) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *BuiltinAlertSettings) GetUpdatedBy() string {
+	if x != nil {
+		return x.UpdatedBy
+	}
+	return ""
+}
+
+func (x *BuiltinAlertSettings) GetUpdatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return nil
+}
+
+type GetBuiltinAlertSettingsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	EnvId         string                 `protobuf:"bytes,2,opt,name=env_id,json=envId,proto3" json:"env_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetBuiltinAlertSettingsRequest) Reset() {
+	*x = GetBuiltinAlertSettingsRequest{}
+	mi := &file_services_alerting_v1_alerting_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetBuiltinAlertSettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetBuiltinAlertSettingsRequest) ProtoMessage() {}
+
+func (x *GetBuiltinAlertSettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_alerting_v1_alerting_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetBuiltinAlertSettingsRequest.ProtoReflect.Descriptor instead.
+func (*GetBuiltinAlertSettingsRequest) Descriptor() ([]byte, []int) {
+	return file_services_alerting_v1_alerting_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *GetBuiltinAlertSettingsRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *GetBuiltinAlertSettingsRequest) GetEnvId() string {
+	if x != nil {
+		return x.EnvId
+	}
+	return ""
+}
+
+type GetBuiltinAlertSettingsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Settings      *BuiltinAlertSettings  `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetBuiltinAlertSettingsResponse) Reset() {
+	*x = GetBuiltinAlertSettingsResponse{}
+	mi := &file_services_alerting_v1_alerting_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetBuiltinAlertSettingsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetBuiltinAlertSettingsResponse) ProtoMessage() {}
+
+func (x *GetBuiltinAlertSettingsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_alerting_v1_alerting_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetBuiltinAlertSettingsResponse.ProtoReflect.Descriptor instead.
+func (*GetBuiltinAlertSettingsResponse) Descriptor() ([]byte, []int) {
+	return file_services_alerting_v1_alerting_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *GetBuiltinAlertSettingsResponse) GetSettings() *BuiltinAlertSettings {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
+type SetBuiltinAlertSettingsRequest struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	OrgId       string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	EnvId       string                 `protobuf:"bytes,2,opt,name=env_id,json=envId,proto3" json:"env_id,omitempty"`
+	AllDisabled bool                   `protobuf:"varint,3,opt,name=all_disabled,json=allDisabled,proto3" json:"all_disabled,omitempty"`
+	// The alerts to turn off by name; every other one is on, unless all_disabled.
+	DisabledAlerts []string `protobuf:"bytes,4,rep,name=disabled_alerts,json=disabledAlerts,proto3" json:"disabled_alerts,omitempty"`
+	// Why, for the audit log and the next reader. Optional.
+	Reason        string `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetBuiltinAlertSettingsRequest) Reset() {
+	*x = SetBuiltinAlertSettingsRequest{}
+	mi := &file_services_alerting_v1_alerting_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetBuiltinAlertSettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetBuiltinAlertSettingsRequest) ProtoMessage() {}
+
+func (x *SetBuiltinAlertSettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_alerting_v1_alerting_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetBuiltinAlertSettingsRequest.ProtoReflect.Descriptor instead.
+func (*SetBuiltinAlertSettingsRequest) Descriptor() ([]byte, []int) {
+	return file_services_alerting_v1_alerting_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *SetBuiltinAlertSettingsRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+func (x *SetBuiltinAlertSettingsRequest) GetEnvId() string {
+	if x != nil {
+		return x.EnvId
+	}
+	return ""
+}
+
+func (x *SetBuiltinAlertSettingsRequest) GetAllDisabled() bool {
+	if x != nil {
+		return x.AllDisabled
+	}
+	return false
+}
+
+func (x *SetBuiltinAlertSettingsRequest) GetDisabledAlerts() []string {
+	if x != nil {
+		return x.DisabledAlerts
+	}
+	return nil
+}
+
+func (x *SetBuiltinAlertSettingsRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+type SetBuiltinAlertSettingsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Settings      *BuiltinAlertSettings  `protobuf:"bytes,1,opt,name=settings,proto3" json:"settings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetBuiltinAlertSettingsResponse) Reset() {
+	*x = SetBuiltinAlertSettingsResponse{}
+	mi := &file_services_alerting_v1_alerting_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetBuiltinAlertSettingsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetBuiltinAlertSettingsResponse) ProtoMessage() {}
+
+func (x *SetBuiltinAlertSettingsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_alerting_v1_alerting_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetBuiltinAlertSettingsResponse.ProtoReflect.Descriptor instead.
+func (*SetBuiltinAlertSettingsResponse) Descriptor() ([]byte, []int) {
+	return file_services_alerting_v1_alerting_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *SetBuiltinAlertSettingsResponse) GetSettings() *BuiltinAlertSettings {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
 var File_services_alerting_v1_alerting_proto protoreflect.FileDescriptor
 
 const file_services_alerting_v1_alerting_proto_rawDesc = "" +
@@ -2304,7 +2682,34 @@ const file_services_alerting_v1_alerting_proto_rawDesc = "" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x10\n" +
 	"\x03ids\x18\x02 \x03(\tR\x03ids\"7\n" +
 	"\x1dMarkNotificationsReadResponse\x12\x16\n" +
-	"\x06marked\x18\x01 \x01(\x05R\x06marked*\xd5\x01\n" +
+	"\x06marked\x18\x01 \x01(\x05R\x06marked\"Z\n" +
+	"\fBuiltinAlert\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
+	"\bseverity\x18\x02 \x01(\tR\bseverity\x12\x1a\n" +
+	"\bdisabled\x18\x03 \x01(\bR\bdisabled\"\xa2\x02\n" +
+	"\x14BuiltinAlertSettings\x12\x15\n" +
+	"\x06env_id\x18\x01 \x01(\tR\x05envId\x12'\n" +
+	"\x0fmonitoring_only\x18\x02 \x01(\bR\x0emonitoringOnly\x12!\n" +
+	"\fall_disabled\x18\x03 \x01(\bR\vallDisabled\x125\n" +
+	"\x06alerts\x18\x04 \x03(\v2\x1d.controlplane.v1.BuiltinAlertR\x06alerts\x12\x16\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x1d\n" +
+	"\n" +
+	"updated_by\x18\x06 \x01(\tR\tupdatedBy\x129\n" +
+	"\n" +
+	"updated_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"N\n" +
+	"\x1eGetBuiltinAlertSettingsRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x15\n" +
+	"\x06env_id\x18\x02 \x01(\tR\x05envId\"d\n" +
+	"\x1fGetBuiltinAlertSettingsResponse\x12A\n" +
+	"\bsettings\x18\x01 \x01(\v2%.controlplane.v1.BuiltinAlertSettingsR\bsettings\"\xb2\x01\n" +
+	"\x1eSetBuiltinAlertSettingsRequest\x12\x15\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x15\n" +
+	"\x06env_id\x18\x02 \x01(\tR\x05envId\x12!\n" +
+	"\fall_disabled\x18\x03 \x01(\bR\vallDisabled\x12'\n" +
+	"\x0fdisabled_alerts\x18\x04 \x03(\tR\x0edisabledAlerts\x12\x16\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\"d\n" +
+	"\x1fSetBuiltinAlertSettingsResponse\x12A\n" +
+	"\bsettings\x18\x01 \x01(\v2%.controlplane.v1.BuiltinAlertSettingsR\bsettings*\xd5\x01\n" +
 	"\fReceiverType\x12\x1d\n" +
 	"\x19RECEIVER_TYPE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13RECEIVER_TYPE_SLACK\x10\x01\x12\x19\n" +
@@ -2312,7 +2717,7 @@ const file_services_alerting_v1_alerting_proto_rawDesc = "" +
 	"\x13RECEIVER_TYPE_EMAIL\x10\x03\x12\x1b\n" +
 	"\x17RECEIVER_TYPE_PAGERDUTY\x10\x04\x12\x1f\n" +
 	"\x1bRECEIVER_TYPE_RELIANT_INAPP\x10\x05\x12\x1b\n" +
-	"\x17RECEIVER_TYPE_AUTOPILOT\x10\x062\xd1\t\n" +
+	"\x17RECEIVER_TYPE_AUTOPILOT\x10\x062\xd3\v\n" +
 	"\x0fAlertingService\x12c\n" +
 	"\rListReceivers\x12%.controlplane.v1.ListReceiversRequest\x1a&.controlplane.v1.ListReceiversResponse\"\x03\x90\x02\x01\x12a\n" +
 	"\x0eCreateReceiver\x12&.controlplane.v1.CreateReceiverRequest\x1a'.controlplane.v1.CreateReceiverResponse\x12a\n" +
@@ -2326,7 +2731,9 @@ const file_services_alerting_v1_alerting_proto_rawDesc = "" +
 	"ListAlerts\x12\".controlplane.v1.ListAlertsRequest\x1a#.controlplane.v1.ListAlertsResponse\"\x03\x90\x02\x01\x12l\n" +
 	"\x10ListAlertHistory\x12(.controlplane.v1.ListAlertHistoryRequest\x1a).controlplane.v1.ListAlertHistoryResponse\"\x03\x90\x02\x01\x12o\n" +
 	"\x11ListNotifications\x12).controlplane.v1.ListNotificationsRequest\x1a*.controlplane.v1.ListNotificationsResponse\"\x03\x90\x02\x01\x12v\n" +
-	"\x15MarkNotificationsRead\x12-.controlplane.v1.MarkNotificationsReadRequest\x1a..controlplane.v1.MarkNotificationsReadResponseB\xd7\x01\n" +
+	"\x15MarkNotificationsRead\x12-.controlplane.v1.MarkNotificationsReadRequest\x1a..controlplane.v1.MarkNotificationsReadResponse\x12\x81\x01\n" +
+	"\x17GetBuiltinAlertSettings\x12/.controlplane.v1.GetBuiltinAlertSettingsRequest\x1a0.controlplane.v1.GetBuiltinAlertSettingsResponse\"\x03\x90\x02\x01\x12|\n" +
+	"\x17SetBuiltinAlertSettings\x12/.controlplane.v1.SetBuiltinAlertSettingsRequest\x1a0.controlplane.v1.SetBuiltinAlertSettingsResponseB\xd7\x01\n" +
 	"\x13com.controlplane.v1B\rAlertingProtoP\x01ZTgithub.com/reliant-labs/reliant/gen/controlplane/services/alerting/v1;controlplanev1\xa2\x02\x03CXX\xaa\x02\x0fControlplane.V1\xca\x02\x0fControlplane\\V1\xe2\x02\x1bControlplane\\V1\\GPBMetadata\xea\x02\x10Controlplane::V1b\x06proto3"
 
 var (
@@ -2342,124 +2749,138 @@ func file_services_alerting_v1_alerting_proto_rawDescGZIP() []byte {
 }
 
 var file_services_alerting_v1_alerting_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_services_alerting_v1_alerting_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
+var file_services_alerting_v1_alerting_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
 var file_services_alerting_v1_alerting_proto_goTypes = []any{
-	(ReceiverType)(0),                     // 0: controlplane.v1.ReceiverType
-	(*Receiver)(nil),                      // 1: controlplane.v1.Receiver
-	(*ListReceiversRequest)(nil),          // 2: controlplane.v1.ListReceiversRequest
-	(*ListReceiversResponse)(nil),         // 3: controlplane.v1.ListReceiversResponse
-	(*CreateReceiverRequest)(nil),         // 4: controlplane.v1.CreateReceiverRequest
-	(*CreateReceiverResponse)(nil),        // 5: controlplane.v1.CreateReceiverResponse
-	(*UpdateReceiverRequest)(nil),         // 6: controlplane.v1.UpdateReceiverRequest
-	(*UpdateReceiverResponse)(nil),        // 7: controlplane.v1.UpdateReceiverResponse
-	(*DeleteReceiverRequest)(nil),         // 8: controlplane.v1.DeleteReceiverRequest
-	(*DeleteReceiverResponse)(nil),        // 9: controlplane.v1.DeleteReceiverResponse
-	(*TestReceiverRequest)(nil),           // 10: controlplane.v1.TestReceiverRequest
-	(*TestReceiverResponse)(nil),          // 11: controlplane.v1.TestReceiverResponse
-	(*Matcher)(nil),                       // 12: controlplane.v1.Matcher
-	(*Silence)(nil),                       // 13: controlplane.v1.Silence
-	(*CreateSilenceRequest)(nil),          // 14: controlplane.v1.CreateSilenceRequest
-	(*CreateSilenceResponse)(nil),         // 15: controlplane.v1.CreateSilenceResponse
-	(*ListSilencesRequest)(nil),           // 16: controlplane.v1.ListSilencesRequest
-	(*ListSilencesResponse)(nil),          // 17: controlplane.v1.ListSilencesResponse
-	(*ExpireSilenceRequest)(nil),          // 18: controlplane.v1.ExpireSilenceRequest
-	(*ExpireSilenceResponse)(nil),         // 19: controlplane.v1.ExpireSilenceResponse
-	(*AlertInstance)(nil),                 // 20: controlplane.v1.AlertInstance
-	(*ListAlertsRequest)(nil),             // 21: controlplane.v1.ListAlertsRequest
-	(*ListAlertsResponse)(nil),            // 22: controlplane.v1.ListAlertsResponse
-	(*AlertEvent)(nil),                    // 23: controlplane.v1.AlertEvent
-	(*ListAlertHistoryRequest)(nil),       // 24: controlplane.v1.ListAlertHistoryRequest
-	(*ListAlertHistoryResponse)(nil),      // 25: controlplane.v1.ListAlertHistoryResponse
-	(*Notification)(nil),                  // 26: controlplane.v1.Notification
-	(*NotificationAlert)(nil),             // 27: controlplane.v1.NotificationAlert
-	(*ListNotificationsRequest)(nil),      // 28: controlplane.v1.ListNotificationsRequest
-	(*ListNotificationsResponse)(nil),     // 29: controlplane.v1.ListNotificationsResponse
-	(*MarkNotificationsReadRequest)(nil),  // 30: controlplane.v1.MarkNotificationsReadRequest
-	(*MarkNotificationsReadResponse)(nil), // 31: controlplane.v1.MarkNotificationsReadResponse
-	nil,                                   // 32: controlplane.v1.Receiver.SettingsEntry
-	nil,                                   // 33: controlplane.v1.CreateReceiverRequest.SettingsEntry
-	nil,                                   // 34: controlplane.v1.UpdateReceiverRequest.SettingsEntry
-	nil,                                   // 35: controlplane.v1.AlertInstance.LabelsEntry
-	nil,                                   // 36: controlplane.v1.AlertInstance.AnnotationsEntry
-	nil,                                   // 37: controlplane.v1.AlertEvent.LabelsEntry
-	nil,                                   // 38: controlplane.v1.Notification.LabelsEntry
-	nil,                                   // 39: controlplane.v1.Notification.AnnotationsEntry
-	nil,                                   // 40: controlplane.v1.NotificationAlert.LabelsEntry
-	nil,                                   // 41: controlplane.v1.NotificationAlert.AnnotationsEntry
-	(*timestamppb.Timestamp)(nil),         // 42: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),           // 43: google.protobuf.Duration
+	(ReceiverType)(0),                       // 0: controlplane.v1.ReceiverType
+	(*Receiver)(nil),                        // 1: controlplane.v1.Receiver
+	(*ListReceiversRequest)(nil),            // 2: controlplane.v1.ListReceiversRequest
+	(*ListReceiversResponse)(nil),           // 3: controlplane.v1.ListReceiversResponse
+	(*CreateReceiverRequest)(nil),           // 4: controlplane.v1.CreateReceiverRequest
+	(*CreateReceiverResponse)(nil),          // 5: controlplane.v1.CreateReceiverResponse
+	(*UpdateReceiverRequest)(nil),           // 6: controlplane.v1.UpdateReceiverRequest
+	(*UpdateReceiverResponse)(nil),          // 7: controlplane.v1.UpdateReceiverResponse
+	(*DeleteReceiverRequest)(nil),           // 8: controlplane.v1.DeleteReceiverRequest
+	(*DeleteReceiverResponse)(nil),          // 9: controlplane.v1.DeleteReceiverResponse
+	(*TestReceiverRequest)(nil),             // 10: controlplane.v1.TestReceiverRequest
+	(*TestReceiverResponse)(nil),            // 11: controlplane.v1.TestReceiverResponse
+	(*Matcher)(nil),                         // 12: controlplane.v1.Matcher
+	(*Silence)(nil),                         // 13: controlplane.v1.Silence
+	(*CreateSilenceRequest)(nil),            // 14: controlplane.v1.CreateSilenceRequest
+	(*CreateSilenceResponse)(nil),           // 15: controlplane.v1.CreateSilenceResponse
+	(*ListSilencesRequest)(nil),             // 16: controlplane.v1.ListSilencesRequest
+	(*ListSilencesResponse)(nil),            // 17: controlplane.v1.ListSilencesResponse
+	(*ExpireSilenceRequest)(nil),            // 18: controlplane.v1.ExpireSilenceRequest
+	(*ExpireSilenceResponse)(nil),           // 19: controlplane.v1.ExpireSilenceResponse
+	(*AlertInstance)(nil),                   // 20: controlplane.v1.AlertInstance
+	(*ListAlertsRequest)(nil),               // 21: controlplane.v1.ListAlertsRequest
+	(*ListAlertsResponse)(nil),              // 22: controlplane.v1.ListAlertsResponse
+	(*AlertEvent)(nil),                      // 23: controlplane.v1.AlertEvent
+	(*ListAlertHistoryRequest)(nil),         // 24: controlplane.v1.ListAlertHistoryRequest
+	(*ListAlertHistoryResponse)(nil),        // 25: controlplane.v1.ListAlertHistoryResponse
+	(*Notification)(nil),                    // 26: controlplane.v1.Notification
+	(*NotificationAlert)(nil),               // 27: controlplane.v1.NotificationAlert
+	(*ListNotificationsRequest)(nil),        // 28: controlplane.v1.ListNotificationsRequest
+	(*ListNotificationsResponse)(nil),       // 29: controlplane.v1.ListNotificationsResponse
+	(*MarkNotificationsReadRequest)(nil),    // 30: controlplane.v1.MarkNotificationsReadRequest
+	(*MarkNotificationsReadResponse)(nil),   // 31: controlplane.v1.MarkNotificationsReadResponse
+	(*BuiltinAlert)(nil),                    // 32: controlplane.v1.BuiltinAlert
+	(*BuiltinAlertSettings)(nil),            // 33: controlplane.v1.BuiltinAlertSettings
+	(*GetBuiltinAlertSettingsRequest)(nil),  // 34: controlplane.v1.GetBuiltinAlertSettingsRequest
+	(*GetBuiltinAlertSettingsResponse)(nil), // 35: controlplane.v1.GetBuiltinAlertSettingsResponse
+	(*SetBuiltinAlertSettingsRequest)(nil),  // 36: controlplane.v1.SetBuiltinAlertSettingsRequest
+	(*SetBuiltinAlertSettingsResponse)(nil), // 37: controlplane.v1.SetBuiltinAlertSettingsResponse
+	nil,                                     // 38: controlplane.v1.Receiver.SettingsEntry
+	nil,                                     // 39: controlplane.v1.CreateReceiverRequest.SettingsEntry
+	nil,                                     // 40: controlplane.v1.UpdateReceiverRequest.SettingsEntry
+	nil,                                     // 41: controlplane.v1.AlertInstance.LabelsEntry
+	nil,                                     // 42: controlplane.v1.AlertInstance.AnnotationsEntry
+	nil,                                     // 43: controlplane.v1.AlertEvent.LabelsEntry
+	nil,                                     // 44: controlplane.v1.Notification.LabelsEntry
+	nil,                                     // 45: controlplane.v1.Notification.AnnotationsEntry
+	nil,                                     // 46: controlplane.v1.NotificationAlert.LabelsEntry
+	nil,                                     // 47: controlplane.v1.NotificationAlert.AnnotationsEntry
+	(*timestamppb.Timestamp)(nil),           // 48: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),             // 49: google.protobuf.Duration
 }
 var file_services_alerting_v1_alerting_proto_depIdxs = []int32{
 	0,  // 0: controlplane.v1.Receiver.type:type_name -> controlplane.v1.ReceiverType
-	32, // 1: controlplane.v1.Receiver.settings:type_name -> controlplane.v1.Receiver.SettingsEntry
-	42, // 2: controlplane.v1.Receiver.created_at:type_name -> google.protobuf.Timestamp
-	42, // 3: controlplane.v1.Receiver.updated_at:type_name -> google.protobuf.Timestamp
+	38, // 1: controlplane.v1.Receiver.settings:type_name -> controlplane.v1.Receiver.SettingsEntry
+	48, // 2: controlplane.v1.Receiver.created_at:type_name -> google.protobuf.Timestamp
+	48, // 3: controlplane.v1.Receiver.updated_at:type_name -> google.protobuf.Timestamp
 	1,  // 4: controlplane.v1.ListReceiversResponse.receivers:type_name -> controlplane.v1.Receiver
 	0,  // 5: controlplane.v1.CreateReceiverRequest.type:type_name -> controlplane.v1.ReceiverType
-	33, // 6: controlplane.v1.CreateReceiverRequest.settings:type_name -> controlplane.v1.CreateReceiverRequest.SettingsEntry
+	39, // 6: controlplane.v1.CreateReceiverRequest.settings:type_name -> controlplane.v1.CreateReceiverRequest.SettingsEntry
 	1,  // 7: controlplane.v1.CreateReceiverResponse.receiver:type_name -> controlplane.v1.Receiver
-	34, // 8: controlplane.v1.UpdateReceiverRequest.settings:type_name -> controlplane.v1.UpdateReceiverRequest.SettingsEntry
+	40, // 8: controlplane.v1.UpdateReceiverRequest.settings:type_name -> controlplane.v1.UpdateReceiverRequest.SettingsEntry
 	1,  // 9: controlplane.v1.UpdateReceiverResponse.receiver:type_name -> controlplane.v1.Receiver
 	12, // 10: controlplane.v1.Silence.matchers:type_name -> controlplane.v1.Matcher
-	42, // 11: controlplane.v1.Silence.starts_at:type_name -> google.protobuf.Timestamp
-	42, // 12: controlplane.v1.Silence.ends_at:type_name -> google.protobuf.Timestamp
+	48, // 11: controlplane.v1.Silence.starts_at:type_name -> google.protobuf.Timestamp
+	48, // 12: controlplane.v1.Silence.ends_at:type_name -> google.protobuf.Timestamp
 	12, // 13: controlplane.v1.CreateSilenceRequest.matchers:type_name -> controlplane.v1.Matcher
-	42, // 14: controlplane.v1.CreateSilenceRequest.starts_at:type_name -> google.protobuf.Timestamp
-	42, // 15: controlplane.v1.CreateSilenceRequest.ends_at:type_name -> google.protobuf.Timestamp
+	48, // 14: controlplane.v1.CreateSilenceRequest.starts_at:type_name -> google.protobuf.Timestamp
+	48, // 15: controlplane.v1.CreateSilenceRequest.ends_at:type_name -> google.protobuf.Timestamp
 	13, // 16: controlplane.v1.CreateSilenceResponse.silence:type_name -> controlplane.v1.Silence
 	13, // 17: controlplane.v1.ListSilencesResponse.silences:type_name -> controlplane.v1.Silence
-	35, // 18: controlplane.v1.AlertInstance.labels:type_name -> controlplane.v1.AlertInstance.LabelsEntry
-	36, // 19: controlplane.v1.AlertInstance.annotations:type_name -> controlplane.v1.AlertInstance.AnnotationsEntry
-	42, // 20: controlplane.v1.AlertInstance.active_at:type_name -> google.protobuf.Timestamp
-	42, // 21: controlplane.v1.AlertInstance.firing_at:type_name -> google.protobuf.Timestamp
-	42, // 22: controlplane.v1.AlertInstance.last_eval_at:type_name -> google.protobuf.Timestamp
+	41, // 18: controlplane.v1.AlertInstance.labels:type_name -> controlplane.v1.AlertInstance.LabelsEntry
+	42, // 19: controlplane.v1.AlertInstance.annotations:type_name -> controlplane.v1.AlertInstance.AnnotationsEntry
+	48, // 20: controlplane.v1.AlertInstance.active_at:type_name -> google.protobuf.Timestamp
+	48, // 21: controlplane.v1.AlertInstance.firing_at:type_name -> google.protobuf.Timestamp
+	48, // 22: controlplane.v1.AlertInstance.last_eval_at:type_name -> google.protobuf.Timestamp
 	20, // 23: controlplane.v1.ListAlertsResponse.alerts:type_name -> controlplane.v1.AlertInstance
-	37, // 24: controlplane.v1.AlertEvent.labels:type_name -> controlplane.v1.AlertEvent.LabelsEntry
-	42, // 25: controlplane.v1.AlertEvent.at:type_name -> google.protobuf.Timestamp
-	42, // 26: controlplane.v1.ListAlertHistoryRequest.since:type_name -> google.protobuf.Timestamp
-	43, // 27: controlplane.v1.ListAlertHistoryRequest.lookback:type_name -> google.protobuf.Duration
+	43, // 24: controlplane.v1.AlertEvent.labels:type_name -> controlplane.v1.AlertEvent.LabelsEntry
+	48, // 25: controlplane.v1.AlertEvent.at:type_name -> google.protobuf.Timestamp
+	48, // 26: controlplane.v1.ListAlertHistoryRequest.since:type_name -> google.protobuf.Timestamp
+	49, // 27: controlplane.v1.ListAlertHistoryRequest.lookback:type_name -> google.protobuf.Duration
 	23, // 28: controlplane.v1.ListAlertHistoryResponse.events:type_name -> controlplane.v1.AlertEvent
-	38, // 29: controlplane.v1.Notification.labels:type_name -> controlplane.v1.Notification.LabelsEntry
-	39, // 30: controlplane.v1.Notification.annotations:type_name -> controlplane.v1.Notification.AnnotationsEntry
-	42, // 31: controlplane.v1.Notification.starts_at:type_name -> google.protobuf.Timestamp
-	42, // 32: controlplane.v1.Notification.received_at:type_name -> google.protobuf.Timestamp
+	44, // 29: controlplane.v1.Notification.labels:type_name -> controlplane.v1.Notification.LabelsEntry
+	45, // 30: controlplane.v1.Notification.annotations:type_name -> controlplane.v1.Notification.AnnotationsEntry
+	48, // 31: controlplane.v1.Notification.starts_at:type_name -> google.protobuf.Timestamp
+	48, // 32: controlplane.v1.Notification.received_at:type_name -> google.protobuf.Timestamp
 	27, // 33: controlplane.v1.Notification.alerts:type_name -> controlplane.v1.NotificationAlert
-	42, // 34: controlplane.v1.Notification.first_received_at:type_name -> google.protobuf.Timestamp
-	42, // 35: controlplane.v1.Notification.ends_at:type_name -> google.protobuf.Timestamp
-	40, // 36: controlplane.v1.NotificationAlert.labels:type_name -> controlplane.v1.NotificationAlert.LabelsEntry
-	41, // 37: controlplane.v1.NotificationAlert.annotations:type_name -> controlplane.v1.NotificationAlert.AnnotationsEntry
-	42, // 38: controlplane.v1.NotificationAlert.starts_at:type_name -> google.protobuf.Timestamp
-	42, // 39: controlplane.v1.NotificationAlert.ends_at:type_name -> google.protobuf.Timestamp
+	48, // 34: controlplane.v1.Notification.first_received_at:type_name -> google.protobuf.Timestamp
+	48, // 35: controlplane.v1.Notification.ends_at:type_name -> google.protobuf.Timestamp
+	46, // 36: controlplane.v1.NotificationAlert.labels:type_name -> controlplane.v1.NotificationAlert.LabelsEntry
+	47, // 37: controlplane.v1.NotificationAlert.annotations:type_name -> controlplane.v1.NotificationAlert.AnnotationsEntry
+	48, // 38: controlplane.v1.NotificationAlert.starts_at:type_name -> google.protobuf.Timestamp
+	48, // 39: controlplane.v1.NotificationAlert.ends_at:type_name -> google.protobuf.Timestamp
 	26, // 40: controlplane.v1.ListNotificationsResponse.notifications:type_name -> controlplane.v1.Notification
-	2,  // 41: controlplane.v1.AlertingService.ListReceivers:input_type -> controlplane.v1.ListReceiversRequest
-	4,  // 42: controlplane.v1.AlertingService.CreateReceiver:input_type -> controlplane.v1.CreateReceiverRequest
-	6,  // 43: controlplane.v1.AlertingService.UpdateReceiver:input_type -> controlplane.v1.UpdateReceiverRequest
-	8,  // 44: controlplane.v1.AlertingService.DeleteReceiver:input_type -> controlplane.v1.DeleteReceiverRequest
-	10, // 45: controlplane.v1.AlertingService.TestReceiver:input_type -> controlplane.v1.TestReceiverRequest
-	14, // 46: controlplane.v1.AlertingService.CreateSilence:input_type -> controlplane.v1.CreateSilenceRequest
-	16, // 47: controlplane.v1.AlertingService.ListSilences:input_type -> controlplane.v1.ListSilencesRequest
-	18, // 48: controlplane.v1.AlertingService.ExpireSilence:input_type -> controlplane.v1.ExpireSilenceRequest
-	21, // 49: controlplane.v1.AlertingService.ListAlerts:input_type -> controlplane.v1.ListAlertsRequest
-	24, // 50: controlplane.v1.AlertingService.ListAlertHistory:input_type -> controlplane.v1.ListAlertHistoryRequest
-	28, // 51: controlplane.v1.AlertingService.ListNotifications:input_type -> controlplane.v1.ListNotificationsRequest
-	30, // 52: controlplane.v1.AlertingService.MarkNotificationsRead:input_type -> controlplane.v1.MarkNotificationsReadRequest
-	3,  // 53: controlplane.v1.AlertingService.ListReceivers:output_type -> controlplane.v1.ListReceiversResponse
-	5,  // 54: controlplane.v1.AlertingService.CreateReceiver:output_type -> controlplane.v1.CreateReceiverResponse
-	7,  // 55: controlplane.v1.AlertingService.UpdateReceiver:output_type -> controlplane.v1.UpdateReceiverResponse
-	9,  // 56: controlplane.v1.AlertingService.DeleteReceiver:output_type -> controlplane.v1.DeleteReceiverResponse
-	11, // 57: controlplane.v1.AlertingService.TestReceiver:output_type -> controlplane.v1.TestReceiverResponse
-	15, // 58: controlplane.v1.AlertingService.CreateSilence:output_type -> controlplane.v1.CreateSilenceResponse
-	17, // 59: controlplane.v1.AlertingService.ListSilences:output_type -> controlplane.v1.ListSilencesResponse
-	19, // 60: controlplane.v1.AlertingService.ExpireSilence:output_type -> controlplane.v1.ExpireSilenceResponse
-	22, // 61: controlplane.v1.AlertingService.ListAlerts:output_type -> controlplane.v1.ListAlertsResponse
-	25, // 62: controlplane.v1.AlertingService.ListAlertHistory:output_type -> controlplane.v1.ListAlertHistoryResponse
-	29, // 63: controlplane.v1.AlertingService.ListNotifications:output_type -> controlplane.v1.ListNotificationsResponse
-	31, // 64: controlplane.v1.AlertingService.MarkNotificationsRead:output_type -> controlplane.v1.MarkNotificationsReadResponse
-	53, // [53:65] is the sub-list for method output_type
-	41, // [41:53] is the sub-list for method input_type
-	41, // [41:41] is the sub-list for extension type_name
-	41, // [41:41] is the sub-list for extension extendee
-	0,  // [0:41] is the sub-list for field type_name
+	32, // 41: controlplane.v1.BuiltinAlertSettings.alerts:type_name -> controlplane.v1.BuiltinAlert
+	48, // 42: controlplane.v1.BuiltinAlertSettings.updated_at:type_name -> google.protobuf.Timestamp
+	33, // 43: controlplane.v1.GetBuiltinAlertSettingsResponse.settings:type_name -> controlplane.v1.BuiltinAlertSettings
+	33, // 44: controlplane.v1.SetBuiltinAlertSettingsResponse.settings:type_name -> controlplane.v1.BuiltinAlertSettings
+	2,  // 45: controlplane.v1.AlertingService.ListReceivers:input_type -> controlplane.v1.ListReceiversRequest
+	4,  // 46: controlplane.v1.AlertingService.CreateReceiver:input_type -> controlplane.v1.CreateReceiverRequest
+	6,  // 47: controlplane.v1.AlertingService.UpdateReceiver:input_type -> controlplane.v1.UpdateReceiverRequest
+	8,  // 48: controlplane.v1.AlertingService.DeleteReceiver:input_type -> controlplane.v1.DeleteReceiverRequest
+	10, // 49: controlplane.v1.AlertingService.TestReceiver:input_type -> controlplane.v1.TestReceiverRequest
+	14, // 50: controlplane.v1.AlertingService.CreateSilence:input_type -> controlplane.v1.CreateSilenceRequest
+	16, // 51: controlplane.v1.AlertingService.ListSilences:input_type -> controlplane.v1.ListSilencesRequest
+	18, // 52: controlplane.v1.AlertingService.ExpireSilence:input_type -> controlplane.v1.ExpireSilenceRequest
+	21, // 53: controlplane.v1.AlertingService.ListAlerts:input_type -> controlplane.v1.ListAlertsRequest
+	24, // 54: controlplane.v1.AlertingService.ListAlertHistory:input_type -> controlplane.v1.ListAlertHistoryRequest
+	28, // 55: controlplane.v1.AlertingService.ListNotifications:input_type -> controlplane.v1.ListNotificationsRequest
+	30, // 56: controlplane.v1.AlertingService.MarkNotificationsRead:input_type -> controlplane.v1.MarkNotificationsReadRequest
+	34, // 57: controlplane.v1.AlertingService.GetBuiltinAlertSettings:input_type -> controlplane.v1.GetBuiltinAlertSettingsRequest
+	36, // 58: controlplane.v1.AlertingService.SetBuiltinAlertSettings:input_type -> controlplane.v1.SetBuiltinAlertSettingsRequest
+	3,  // 59: controlplane.v1.AlertingService.ListReceivers:output_type -> controlplane.v1.ListReceiversResponse
+	5,  // 60: controlplane.v1.AlertingService.CreateReceiver:output_type -> controlplane.v1.CreateReceiverResponse
+	7,  // 61: controlplane.v1.AlertingService.UpdateReceiver:output_type -> controlplane.v1.UpdateReceiverResponse
+	9,  // 62: controlplane.v1.AlertingService.DeleteReceiver:output_type -> controlplane.v1.DeleteReceiverResponse
+	11, // 63: controlplane.v1.AlertingService.TestReceiver:output_type -> controlplane.v1.TestReceiverResponse
+	15, // 64: controlplane.v1.AlertingService.CreateSilence:output_type -> controlplane.v1.CreateSilenceResponse
+	17, // 65: controlplane.v1.AlertingService.ListSilences:output_type -> controlplane.v1.ListSilencesResponse
+	19, // 66: controlplane.v1.AlertingService.ExpireSilence:output_type -> controlplane.v1.ExpireSilenceResponse
+	22, // 67: controlplane.v1.AlertingService.ListAlerts:output_type -> controlplane.v1.ListAlertsResponse
+	25, // 68: controlplane.v1.AlertingService.ListAlertHistory:output_type -> controlplane.v1.ListAlertHistoryResponse
+	29, // 69: controlplane.v1.AlertingService.ListNotifications:output_type -> controlplane.v1.ListNotificationsResponse
+	31, // 70: controlplane.v1.AlertingService.MarkNotificationsRead:output_type -> controlplane.v1.MarkNotificationsReadResponse
+	35, // 71: controlplane.v1.AlertingService.GetBuiltinAlertSettings:output_type -> controlplane.v1.GetBuiltinAlertSettingsResponse
+	37, // 72: controlplane.v1.AlertingService.SetBuiltinAlertSettings:output_type -> controlplane.v1.SetBuiltinAlertSettingsResponse
+	59, // [59:73] is the sub-list for method output_type
+	45, // [45:59] is the sub-list for method input_type
+	45, // [45:45] is the sub-list for extension type_name
+	45, // [45:45] is the sub-list for extension extendee
+	0,  // [0:45] is the sub-list for field type_name
 }
 
 func init() { file_services_alerting_v1_alerting_proto_init() }
@@ -2477,7 +2898,7 @@ func file_services_alerting_v1_alerting_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_alerting_v1_alerting_proto_rawDesc), len(file_services_alerting_v1_alerting_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   41,
+			NumMessages:   47,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

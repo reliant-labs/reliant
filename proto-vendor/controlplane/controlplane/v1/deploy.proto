@@ -191,8 +191,10 @@ enum DeployReconcilePolicy {
 }
 
 // DeployPromotionKind is what a ledger entry records. There is one kind: a
-// promotion binds an environment to a release. Moving to an OLDER release is
-// still a promotion — recovery is roll forward, there is no rollback.
+// promotion binds an environment to a release. Rolling back is moving to an
+// OLDER release, and that is still a promotion (forge's plan labels it
+// `direction BEHIND`), admitted only down to the env's rollback floors. It
+// undoes nothing the newer release did: its migrations stay applied.
 //
 // Ledger rows written by the retired Rollback RPC still exist (the ledger is
 // append-only) and are reported as PROMOTE: they bound the env to their
@@ -1124,6 +1126,37 @@ message DeployArtifact {
   // The release whose image this artifact reuses because its declared inputs
   // were unchanged. Empty when this release's build produced the image.
   string carried_from = 12;
+
+  // WHERE THE RELEASE KEPT A COPY OF THIS FILE, so a rollback deploy from a
+  // checkout that never built the release gets its exact bytes. Kind "file"
+  // only; unset for every other kind, from a forge that does not send it, and
+  // on a release cut before the ledger stored it (forge then derives the
+  // repository itself).
+  //
+  // EVIDENCE, NOT IDENTITY, like the build evidence above: a retry carrying a
+  // different copy is still a retry and the release keeps the first cut's.
+  //
+  // A copy in the registry is LIVE ONLY WHILE THE RELEASE IS RETAINED: its
+  // manifest digest joins the registry retention keep set exactly as an image's
+  // does, so it is deleted when, and only when, the release stops being kept.
+  DeployFileCopy copy = 13;
+}
+
+// DeployFileCopy is where a release kept a copy of one file artifact, mirroring
+// forge's pkg/release.FileCopy. The store vocabulary is OPEN on read: a reader
+// tolerates a value it does not know.
+message DeployFileCopy {
+  // "registry": a one-layer OCI artifact (artifactType
+  // application/vnd.forge.file.v1) in the platform registry, named by ref.
+  // "machine": kept on the machine that cut the release, no ref.
+  // "none": deliberately not kept, with a reason, no ref.
+  string store = 1;
+  // `<repository>@sha256:<64 hex>`, the manifest the copy lives at. Set iff
+  // store = "registry". The layer IS the file, so its digest is the artifact's
+  // integrity.
+  string ref = 2;
+  // Why the file is not in the registry. Required when store = "none".
+  string reason = 3;
 }
 
 // DeploySource pins an artifact to source rather than to built bytes: a
@@ -1438,13 +1471,17 @@ message DeployMigrationSet {
 
 // DeployGate is one check's result, recorded against a promotion.
 //
-// EVIDENCE, NOT ENFORCEMENT, and the distinction is load-bearing rather than
-// decorative. RecordGate is authorized at `deploy:write` — deliberately BELOW
-// promote's admin, so a CI test job's token needs no promote authority — which
-// means a `deploy:write` token can record a `passed` gate for a check it never
-// ran. That is acceptable precisely because nothing enforces on this record.
-// When gates-as-policy arrives, enforcement MUST re-run or re-verify the
-// check; it must not trust a row here.
+// A CHECK'S RESULT IS EVIDENCE. RecordGate takes it from a `deploy:write`
+// token or an org member — deliberately BELOW promote's authority, so a CI
+// test job's token needs none of it — which means such a caller can record a
+// `passed` gate for a check it never ran. Enforcement built on a check MUST
+// re-run or re-verify it; it must not trust a row here.
+//
+// A DEPLOY'S OWN GATES are read as fact: "apply" and "cluster-rollout" say a
+// release went live (and the latter releases a mixed environment's hosted
+// part), "external_upload/<name>" that an irreversible upload completed.
+// Recording one takes what promoting to the promotion's environment takes:
+// deploy:write on that environment.
 message DeployGate {
   // "lint", "test", "smoke", "rollout", "qa-signoff".
   string name = 1;

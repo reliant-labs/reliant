@@ -8,6 +8,7 @@ syntax = "proto3";
 
 package controlplane.v1;
 
+import "forge/v1/forge.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -302,7 +303,8 @@ message User {
   string external_id = 2;
   string email = 3;
   string name = 4;
-  string avatar_url = 5;
+  // Never shown to an operator through an admin action.
+  string avatar_url = 5 [(forge.v1.admin_field) = {redact: true}];
   string role = 6;
   google.protobuf.Timestamp created_at = 7;
   google.protobuf.Timestamp updated_at = 8;
@@ -669,8 +671,10 @@ message Invoice {
   string status = 5;
   google.protobuf.Timestamp period_start = 6;
   google.protobuf.Timestamp period_end = 7;
-  string hosted_invoice_url = 8;
-  string pdf_url = 9;
+  // Stripe's hosted-invoice and PDF links are bearer URLs: anyone holding one
+  // reads the invoice. Never shown to an operator through an admin action.
+  string hosted_invoice_url = 8 [(forge.v1.admin_field) = {redact: true}];
+  string pdf_url = 9 [(forge.v1.admin_field) = {redact: true}];
   google.protobuf.Timestamp created_at = 10;
 }
 

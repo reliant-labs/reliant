@@ -565,6 +565,11 @@ message GetIssueResponse {
   // ids, and the issue's windowed counts and trend). The state alone is what a
   // triage write needs, so a spent quota never blocks triage.
   bool telemetry_omitted = 9;
+  // The latest event's exception type as its build's debug files name it,
+  // when they resolved its stack: a client app's (forge.ClientApp) R8 mapping
+  // renames classes, so issue.exception_type, as reported, can read `a.a`
+  // where this reads `com.example.shop.Cart`. Empty when nothing resolved it.
+  string symbolicated_exception_type = 10;
 }
 
 // IssueEvent is one occurrence of an issue.

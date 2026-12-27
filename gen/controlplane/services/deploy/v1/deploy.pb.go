@@ -970,6 +970,9 @@ type GetDeployCapabilitiesResponse struct {
 	//   vuln_gate policy against these findings inside the promotion
 	//   transaction (refusals vuln_gate_blocked, vuln_gate_unscanned), so forge
 	//   does not evaluate it itself for this environment.
+	//   "vuln-published-site-sbom": RecordReleaseSBOM records an SBOM of a
+	//   static site's published files (source "published-site") for the calling
+	//   org. forge makes one only where it sees this name.
 	VulnerabilityFeatures []string `protobuf:"bytes,7,rep,name=vulnerability_features,json=vulnerabilityFeatures,proto3" json:"vulnerability_features,omitempty"`
 	// The test-record semantics this server implements (TestsService), named
 	// only once the behaviour behind each is live, never merely because the
