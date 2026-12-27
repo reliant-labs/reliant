@@ -217,12 +217,13 @@ func TestApprovalCreateActivity_Idempotency(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	h.CreateTestWorkflow(ctx, workflowID, chatID)
 
-	// The entity ID is built as "<workflowExecID>:<activityID>".
-	// In the Temporal test environment, workflowExecID = "default-test-workflow-id"
-	// and activityID is an auto-incrementing counter. We pre-create a pending approval
+	// The entity ID is built as "<workflowExecID>:<runID>:<activityID>".
+	// In the Temporal test environment, workflowExecID = "default-test-workflow-id",
+	// runID = "default-test-run-id" and activityID is an auto-incrementing counter. We pre-create a pending approval
 	// with the entity ID that the next ExecuteActivity call will use.
 	// The first call to ExecuteActivity with a fresh env gets activityID "0".
-	entityID := "default-test-workflow-id:0"
+	entityID := "default-test-workflow-id:default-test-run-id:0"
+	metadata := `{"run_id":"default-test-run-id","step_id":"agent_loop"}`
 	existingApprovalID := uuid.New().String()
 	err := approvalwrite.NewFromRepo(h.Repo(), db.ChatActivity(h.Repo())).CreateApproval(ctx, &db.Approval{
 		ID:                 existingApprovalID,
@@ -231,6 +232,7 @@ func TestApprovalCreateActivity_Idempotency(t *testing.T) {
 		EntityID:           entityID,
 		Status:             int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING),
 		Title:              "Deploy to production?",
+		Metadata:           &metadata,
 		TemporalWorkflowID: workflowID,
 		CreatedAt:          time.Now().UTC(),
 	})
@@ -370,7 +372,8 @@ func TestApprovalCreateActivity_IdempotencyAlreadyResolved(t *testing.T) {
 	h.CreateTestWorkflow(ctx, workflowID, chatID)
 
 	// Pre-create an already-resolved approval with the entity ID the test env will use.
-	entityID := "default-test-workflow-id:0"
+	entityID := "default-test-workflow-id:default-test-run-id:0"
+	metadata := `{"run_id":"default-test-run-id","step_id":"agent_loop"}`
 	existingApprovalID := uuid.New().String()
 	actionTaken := "deploy"
 	err := approvalwrite.NewFromRepo(h.Repo(), db.ChatActivity(h.Repo())).CreateApproval(ctx, &db.Approval{
@@ -380,6 +383,7 @@ func TestApprovalCreateActivity_IdempotencyAlreadyResolved(t *testing.T) {
 		EntityID:           entityID,
 		Status:             int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING),
 		Title:              "Deploy to production?",
+		Metadata:           &metadata,
 		TemporalWorkflowID: workflowID,
 		CreatedAt:          time.Now().UTC(),
 	})

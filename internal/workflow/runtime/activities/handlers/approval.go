@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
 	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/temporal"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalkind"
@@ -168,10 +169,12 @@ func (a *ApprovalCreateActivity) Category() schema.ActivityCategory {
 	return schema.CategoryAgentic
 }
 
-// Execute creates the approval record. If an approval already exists for this
-// entity ID (idempotency), it returns the existing one. If the existing approval
-// is already resolved, AlreadyResolved=true is returned so the workflow can skip
-// signal waiting.
+// Execute creates the approval record. If an earlier attempt of this activity
+// already raised it (idempotency), it returns that one. If it is already
+// resolved, AlreadyResolved=true is returned so the workflow can skip signal
+// waiting. An approval is only ever returned to the request it was raised for
+// (approvalMismatch); anything else gets a card of its own, the same one on
+// every attempt.
 func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCreateInput) (ApprovalCreateOutput, error) {
 	logger := activity.GetLogger(ctx)
 
@@ -180,20 +183,65 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	activityID := activityInfo.ActivityID
 	workflowID := activityInfo.WorkflowExecution.ID
 
-	// Build a unique entity ID that includes the workflow ID to prevent cross-workflow collisions.
-	entityID := fmt.Sprintf("%s:%s", workflowID, activityID)
+	runID := activityInfo.WorkflowExecution.RunID
+
+	// The run id is part of the key: activity ids start again in every run of
+	// a workflow id (a new run of the chat, a continue-as-new).
+	entityID := fmt.Sprintf("%s:%s:%s", workflowID, runID, activityID)
 
 	logger.Debug("[ApprovalCreate] Creating approval record",
 		"chatID", input.ChatID,
 		"workflowID", workflowID,
 		"entityID", entityID)
 
-	// IDEMPOTENCY: Check if we already created this approval using the workflow-scoped entity ID.
+	// Generate approval ID and create record
+	approvalID := uuid.New().String()
+
+	// IDEMPOTENCY: Check if an earlier attempt already created this approval.
 	existingApproval, err := a.approvals.GetApprovalByEntityID(ctx, entityID)
-	if err == nil && existingApproval != nil {
+	if err != nil {
+		return ApprovalCreateOutput{}, fmt.Errorf("failed to look up the approval: %w", err)
+	}
+	if existingApproval != nil {
+		if field := approvalMismatch(existingApproval, input, runID); field != "" {
+			logger.Warn("[ApprovalCreate] Existing approval is for another request; using this request's own",
+				"approvalID", existingApproval.ID, "entityID", entityID, "mismatch", field)
+			// entity_id is unique, so this request's card needs another key:
+			// the same one on every attempt, or a retry would ask again.
+			entityID = replacementEntityID(entityID, input)
+			existingApproval, err = a.approvals.GetApprovalByEntityID(ctx, entityID)
+			if err != nil {
+				return ApprovalCreateOutput{}, fmt.Errorf("failed to look up the approval: %w", err)
+			}
+			if existingApproval != nil {
+				if field := approvalMismatch(existingApproval, input, runID); field != "" {
+					// Another attempt would find the same two rows.
+					return ApprovalCreateOutput{}, temporal.NewNonRetryableApplicationError(
+						fmt.Sprintf("approval %s holds this request's key but is for another request (%s)", existingApproval.ID, field),
+						"ApprovalKeyTaken", nil)
+				}
+			}
+		}
+	} else {
+		// A worker of the previous release keyed the row without the run id.
+		// Delete this lookup once no activity it started can still be retried.
+		legacyID := fmt.Sprintf("%s:%s", workflowID, activityID)
+		existingApproval, err = a.approvals.GetApprovalByEntityID(ctx, legacyID)
+		if err != nil {
+			return ApprovalCreateOutput{}, fmt.Errorf("failed to look up the approval: %w", err)
+		}
+		if existingApproval != nil {
+			if field := approvalMismatch(existingApproval, input, runID); field != "" {
+				logger.Warn("[ApprovalCreate] Existing approval is for another request; raising a new one",
+					"approvalID", existingApproval.ID, "entityID", legacyID, "mismatch", field)
+				existingApproval = nil
+			}
+		}
+	}
+	if existingApproval != nil {
 		logger.Debug("[ApprovalCreate] Found existing approval",
 			"approvalID", existingApproval.ID,
-			"entityID", entityID,
+			"entityID", existingApproval.EntityID,
 			"status", existingApproval.Status)
 
 		if existingApproval.Status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
@@ -220,17 +268,17 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 		}, nil
 	}
 
-	// Generate approval ID and create record
-	approvalID := uuid.New().String()
-
 	title := input.Title
 
 	// Build metadata with workflow context for signaling
 	metadata := map[string]interface{}{}
 	if workflowID != "" {
 		metadata["workflow_id"] = workflowID
-		metadata["run_id"] = activityInfo.WorkflowExecution.RunID
+		metadata["run_id"] = runID
 	}
+	// Recorded even when empty (a node of an inline body need not have an
+	// id): its absence marks a row of the previous release.
+	metadata["step_id"] = input.StepID
 	approvalType := reliantv1.ApprovalType_APPROVAL_TYPE_WORKFLOW_STEP
 	if input.ToolCallID != "" {
 		approvalType = reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL
@@ -499,6 +547,46 @@ func approvalCloseFor(why string) (int32, string) {
 // ============================================================================
 // HELPERS
 // ============================================================================
+
+// approvalMismatch names what sets existing apart from the request asking now,
+// or "" when it was raised for this very request: the same chat and run, and
+// the same tool call or, for an approval node, the same step. A person's
+// answer counts for the request they were shown and no other, so a row that
+// does not say what it was raised for does not match.
+func approvalMismatch(existing *db.Approval, input ApprovalCreateInput, runID string) string {
+	var meta struct {
+		RunID      string  `json:"run_id"`
+		ToolCallID string  `json:"tool_call_id"`
+		StepID     *string `json:"step_id"`
+	}
+	if existing.Metadata == nil || json.Unmarshal([]byte(*existing.Metadata), &meta) != nil {
+		return "metadata"
+	}
+	switch {
+	case existing.ChatID != input.ChatID:
+		return "chat"
+	case runID == "" || meta.RunID != runID:
+		return "run_id"
+	case meta.ToolCallID != input.ToolCallID:
+		return "tool_call"
+	case input.ToolCallID != "" || (meta.StepID != nil && *meta.StepID == input.StepID):
+		return ""
+	case meta.StepID == nil && existing.Title == input.Title &&
+		existing.Status == int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING):
+		// The previous release recorded no step. Its card still waiting in
+		// this run, under the same title, is this one.
+		return ""
+	}
+	return "step"
+}
+
+// replacementEntityID is the key of input's card when another request's row
+// holds entityID, the key of the activity that asks: entityID and what
+// approvalMismatch tells requests of one run apart by.
+func replacementEntityID(entityID string, input ApprovalCreateInput) string {
+	request := fmt.Sprintf("%q %q %q", input.ChatID, input.ToolCallID, input.StepID)
+	return entityID + ":" + uuid.NewSHA1(uuid.NameSpaceOID, []byte(request)).String()
+}
 
 // The approval metadata keys of an input card, toolinput.ApprovalMetadata's.
 const (
