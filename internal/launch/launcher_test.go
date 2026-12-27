@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
@@ -872,12 +874,25 @@ func TestLoadChatTriggerReturnsTheLaunchEvent(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	got := LoadChatTrigger(ctx, store.NewTriggerEventExtStore(repo.ORM()), result.Chat.ID)
+	got, err := LoadChatTrigger(ctx, store.NewTriggerEventExtStore(repo.ORM()), result.Chat.ID)
+	require.NoError(t, err)
 	assert.Equal(t, "chat.start", got.Kind)
 	assert.Equal(t, result.EventID, got.EventID)
 
-	legacy := LoadChatTrigger(ctx, store.NewTriggerEventExtStore(repo.ORM()), "no-such-chat")
+	legacy, err := LoadChatTrigger(ctx, store.NewTriggerEventExtStore(repo.ORM()), "no-such-chat")
+	require.NoError(t, err)
 	assert.Equal(t, "chat.start", legacy.Kind, "a chat with no event reads as an interactive start")
+
+	unread, err := LoadChatTrigger(ctx, failingLaunchRead{}, result.Chat.ID)
+	assert.Equal(t, connect.CodeUnavailable, svcerr.Code(err), "a failed read can be tried again")
+	assert.Nil(t, unread, "a failed read is no interactive start")
+}
+
+// failingLaunchRead fails every read of a chat's launch event.
+type failingLaunchRead struct{}
+
+func (failingLaunchRead) GetTriggerEventByChatID(context.Context, string) (*core.TriggerEvent, error) {
+	return nil, errors.New("connection reset by peer")
 }
 
 func TestPinnedLaunchTriggerInfoUsesOnlyTheMatchingSnapshot(t *testing.T) {

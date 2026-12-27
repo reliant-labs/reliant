@@ -172,6 +172,7 @@ func (s *Service) resurrectGhostWorkflow(
 	workflowID string,
 	userID string,
 	answerAs runIdentity,
+	trigger *v2.TriggerInfo,
 ) (*connect.Response[reliantv1.SendMessageResponse], error) {
 	// Restart the workflow the CHAT currently points at, not the (possibly
 	// stale) db.Workflow ROW name. After a transition_to handoff the row still
@@ -271,7 +272,7 @@ func (s *Service) resurrectGhostWorkflow(
 		WorkflowName: workflowName,
 		Inputs:       initialData,
 		ExecContext:  execContext,
-		Trigger:      launch.LoadChatTrigger(ctx, s.triggerReads(), req.Msg.ChatId),
+		Trigger:      trigger,
 		// A ghost (Temporal lost the running execution) is an infra failure,
 		// not user intent — the fresh execution resumes at position.
 		Resume: resumeWholeChatInput(v2.ResumeInputFromDurableState(ctx, s.durable(), req.Msg.ChatId, workflowID)),

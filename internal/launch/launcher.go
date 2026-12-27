@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -1777,15 +1778,19 @@ func pinnedLaunchTriggerInfo(row *core.TriggerEvent, pin string) *v2.TriggerInfo
 
 // LoadChatTrigger returns the launch event of an existing chat, for restarts
 // that rebuild its WorkflowInput. A chat that predates trigger events has none,
-// so it reads as an interactive start.
+// so it reads as an interactive start. A read that fails is an error, never
+// that: the caller starts nothing, and the restart can be tried again.
 func LoadChatTrigger(ctx context.Context, repo interface {
 	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
-}, chatID string) *v2.TriggerInfo {
+}, chatID string) (*v2.TriggerInfo, error) {
 	row, err := repo.GetTriggerEventByChatID(ctx, chatID)
-	if err != nil || row == nil {
-		return &v2.TriggerInfo{Kind: string(core.TriggerEventKindChatStart)}
+	if errors.Is(err, core.ErrTriggerEventNotFound) || (err == nil && row == nil) {
+		return &v2.TriggerInfo{Kind: string(core.TriggerEventKindChatStart)}, nil
 	}
-	return TriggerInfoFromEvent(row)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Unavailable("could not read what started this chat; try again"))
+	}
+	return TriggerInfoFromEvent(row), nil
 }
 
 // recordStartSelection makes a start's params the chat's selection, so the

@@ -250,14 +250,13 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	}
 	// The projects attached to a chat, which its tools can run in (a nil
 	// *orm.Client here would be a non-nil interface that panics).
-	// The trigger reads of the attendance rule, the machine wake and the run
-	// status write; nil without a database, which decides nothing (fail closed).
+	// The trigger reads of the attendance rule and the run status write; nil
+	// without a database, which decides nothing (fail closed).
 	var attendanceTriggers handlers.AttendanceTriggers
-	var launchEvents handlers.LaunchEvents
 	var statusTriggers handlers.StatusTriggers
 	if deps.Repo != nil {
 		reads := handlers.NewTriggerReads(deps.Repo)
-		attendanceTriggers, launchEvents, statusTriggers = reads, reads, reads
+		attendanceTriggers, statusTriggers = reads, reads
 	}
 	// The repos each thread works in, whose memory it carries in full; nil
 	// without a database, which reads them from each turn's history alone.
@@ -418,10 +417,10 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		chatRows = store.NewChatExtStore(deps.Repo)
 	}
 	v2.RegisterActivity(registry, handlers.NewLoadWorkflowActivity(repoRows, workspaceRows).WithEngineSwitch(deps.EngineSwitch).WithSources(runSources).WithChatRows(chatRows))
-	v2.RegisterActivity(registry, handlers.NewPreflightDaemonCheckActivity(repoRows, launchEvents, workspaceRows, deps.ToolExecutor))
+	v2.RegisterActivity(registry, handlers.NewPreflightDaemonCheckActivity(repoRows, attendanceTriggers, workspaceRows, deps.ToolExecutor))
 	v2.RegisterActivity(registry, handlers.NewPreflightRequirementsActivity(repoRows, workspaceRows, deps.ToolExecutor, deps.Connections).WithDaemonRouter(deps.DaemonRouter).WithMachineMarker(repoRows))
-	v2.RegisterActivity(registry, handlers.NewMachineResumeWakeActivity(repoRows, launchEvents, workspaceRows, deps.ToolExecutor))
-	v2.RegisterActivity(registry, handlers.NewMachinePreflightActivity(repoRows, launchEvents, workspaceRows, deps.DaemonRouter))
+	v2.RegisterActivity(registry, handlers.NewMachineResumeWakeActivity(repoRows, attendanceTriggers, workspaceRows, deps.ToolExecutor))
+	v2.RegisterActivity(registry, handlers.NewMachinePreflightActivity(repoRows, attendanceTriggers, workspaceRows, deps.DaemonRouter))
 	v2.RegisterActivity(registry, handlers.NewGreenfieldProbeActivity(repoRows, deps.DaemonRouter, deps.GreenfieldMessages))
 	v2.RegisterLifecycleActivity(registry, handlers.NewWorkflowStatusActivity(handlers.WorkflowStatusDeps{Repo: repoRows, Messages: deps.TransitionMessages, FailureMessages: deps.FailureMessages, MachinePause: machinePause, Triggers: statusTriggers, Updates: chatRefetcher(updates), Inbox: userRefetcher(updates), Runs: runRecords, Workflows: workflowRuns, Attention: attention, RunEvents: runEvents, Pauser: pauser, Sources: runSources}))
 	v2.RegisterLifecycleActivity(registry, handlers.NewThreadStatusActivity(handlers.ThreadStatusDeps{Store: repoRows, Mailbox: mailboxStore.resolver}))

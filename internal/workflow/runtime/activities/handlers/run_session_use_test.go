@@ -26,17 +26,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
-// launchesOf is attendanceStore with each chat's launch event, of its
-// LaunchKind.
-type launchesOf struct {
-	*attendanceStore
-	kind string
-}
-
-func (l launchesOf) GetTriggerEventByChatID(context.Context, string) (*core.TriggerEvent, error) {
-	return &core.TriggerEvent{Kind: core.TriggerEventKind(l.kind)}, nil
-}
-
 type wakeTokens map[string]string // by daemon
 
 func (w wakeTokens) GetAutomationToken(_ context.Context, _, daemonID string) (string, error) {
@@ -79,7 +68,7 @@ func TestWakeCredentialByWhoIsBehindTheRun(t *testing.T) {
 			t.Cleanup(func() { auth.SetUserJWT(chat.UserID, "") })
 			creds := automationcred.New(automationcred.Deps{Keys: wakeTokens{"d1": "stored"}})
 
-			ctx, launched := withWakeSession(context.Background(), tc.store, launchesOf{tc.store, tc.kind}, chat, tc.own)
+			ctx, launched := withWakeSession(context.Background(), tc.store, tc.store, chat, tc.own)
 			require.Equal(t, tc.launched, launched)
 			for daemon, want := range map[string]string{"d1": tc.want, "d2": tc.elsewhere} {
 				got, err := creds.BearerFor(ctx, chat.UserID, daemon)
