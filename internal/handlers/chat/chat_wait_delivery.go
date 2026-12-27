@@ -388,62 +388,56 @@ func (s *Service) waitResumeIdentity(ctx context.Context, wait *core.Wait) (runI
 }
 
 // waitIdentity is the identity a wait recorded from the run that registered
-// it, held to the launcher's rules (launch.Launcher): the bot is only ever an
-// unattended run's, and only a value the launcher writes.
+// it.
 func waitIdentity(wait *core.Wait) runIdentity {
-	id := runIdentity{Unattended: wait.Unattended}
-	if wait.Unattended && core.ActingIdentity(wait.ActingIdentity) == core.ActingIdentityApp {
-		id.ActingIdentity = wait.ActingIdentity
-		id.Automation = wait.Automation
+	return heldIdentity(wait.Unattended, wait.ActingIdentity, wait.Automation)
+}
+
+// heldIdentity is a recorded identity held to the launcher's rules
+// (launch.Launcher): the bot is only ever an unattended run's, and only a
+// value the launcher writes.
+func heldIdentity(unattended bool, actingIdentity, automation string) runIdentity {
+	id := runIdentity{Unattended: unattended}
+	if unattended && core.ActingIdentity(actingIdentity) == core.ActingIdentityApp {
+		id.ActingIdentity = actingIdentity
+		id.Automation = automation
 	}
 	return id
 }
 
-// queuedWaitIdentity is who ContinueQueued's run acts as for thread: the run
-// that registered the waits whose results are all the thread holds unread
-// (waitResumeIdentity, which must agree across them). Anything else owed — a
-// person's message, queued or last in the thread — is answered as the owner.
-// What cannot be read is an error, never answered as somebody else.
-func (s *Service) queuedWaitIdentity(ctx context.Context, chatID, thread string) (runIdentity, error) {
+// queuedWaitIdentity is the identity of the run that registered the waits
+// whose results rows are (waitResumeIdentity), and whether they name one: each
+// row's wait must still be there, and they must agree. What cannot be read is
+// an error, never answered as somebody else.
+func (s *Service) queuedWaitIdentity(ctx context.Context, chatID string, rows []*core.AgentMessage) (_ runIdentity, known bool, err error) {
 	if s.deps.Waits == nil {
-		return runIdentity{}, nil
-	}
-	rows, err := s.deps.AgentMessages.ListQueuedAgentMessagesForThread(ctx, thread)
-	if err != nil {
-		return runIdentity{}, fmt.Errorf("list the queued messages of thread %s: %w", thread, err)
-	}
-	if len(rows) == 0 {
-		return runIdentity{}, nil
+		return runIdentity{}, false, nil
 	}
 	var carried *runIdentity
 	for _, m := range rows {
-		if m.Kind != core.AgentMessageKindWaitResult || m.ToolCallID == nil {
-			return runIdentity{}, nil
+		if m.ToolCallID == nil {
+			return runIdentity{}, false, nil
 		}
 		wait, err := s.deps.Waits.GetWaitByToolCall(ctx, chatID, *m.ToolCallID)
 		if err != nil {
-			return runIdentity{}, fmt.Errorf("load the wait of tool call %s: %w", *m.ToolCallID, err)
+			return runIdentity{}, false, fmt.Errorf("load the wait of tool call %s: %w", *m.ToolCallID, err)
 		}
 		if wait == nil {
-			return runIdentity{}, nil
+			return runIdentity{}, false, nil
 		}
 		id, err := s.waitResumeIdentity(ctx, wait)
 		if err != nil {
-			return runIdentity{}, err
+			return runIdentity{}, false, err
 		}
 		if carried != nil && *carried != id {
-			return runIdentity{}, nil
+			return runIdentity{}, false, nil
 		}
 		carried = &id
 	}
-	awaits, err := s.deps.Repo.ThreadAwaitsReply(ctx, thread)
-	if err != nil {
-		return runIdentity{}, fmt.Errorf("check whether thread %s awaits a reply: %w", thread, err)
+	if carried == nil {
+		return runIdentity{}, false, nil
 	}
-	if awaits {
-		return runIdentity{}, nil
-	}
-	return *carried, nil
+	return *carried, true, nil
 }
 
 // waitResultSubject is the one-line summary the transcript shows a wait's

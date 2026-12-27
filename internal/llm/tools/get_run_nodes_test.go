@@ -33,7 +33,7 @@ func TestGetRunNodeOutput(t *testing.T) {
 }
 
 func TestGetRunDoesNotReadForeignNodes(t *testing.T) {
-	repo := &MockgetRunStore{}
+	repo := &MockgetRunStore{CountUnreadRunMessagesFunc: noUnreadRunMessages}
 	repo.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
 		user := "owner"
 		if id == "target" {
@@ -51,7 +51,7 @@ func TestGetRunDoesNotReadForeignNodes(t *testing.T) {
 
 func TestGetRunExecuteIncludesNodeMetadata(t *testing.T) {
 	root := "root"
-	repo := &MockgetRunStore{}
+	repo := &MockgetRunStore{CountUnreadRunMessagesFunc: noUnreadRunMessages}
 	repo.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
 		return &db.Chat{ID: id, UserID: "owner", WorkflowID: &root}, nil
 	}
@@ -80,7 +80,7 @@ func TestGetRunReportsAUsageLimitWait(t *testing.T) {
 	root := "root"
 	activity := int(pb.ChatActivity_CHAT_ACTIVITY_WAITING_FOR_USAGE_LIMIT)
 	resumes := time.Date(2026, 10, 28, 9, 0, 0, 0, time.UTC)
-	repo := &MockgetRunStore{}
+	repo := &MockgetRunStore{CountUnreadRunMessagesFunc: noUnreadRunMessages}
 	repo.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
 		return &db.Chat{ID: id, UserID: "owner", WorkflowID: &root, Activity: &activity,
 			UsageLimitProvider: "Claude subscription", UsageLimitResumesAt: &resumes,
@@ -108,7 +108,7 @@ func TestGetRunReportsAUsageLimitWait(t *testing.T) {
 func TestGetRunReportsWhyARunFailedBeforeItsFirstNode(t *testing.T) {
 	root := "root"
 	reason := "workflow input validation failed: validation failed with 1 error(s):\n  1. release-forge.inputs.asap: input 'asap' expects boolean, got string \"true\""
-	repo := &MockgetRunStore{}
+	repo := &MockgetRunStore{CountUnreadRunMessagesFunc: noUnreadRunMessages}
 	repo.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
 		return &db.Chat{ID: id, UserID: "owner", WorkflowID: &root,
 			RootStatus: db.WorkflowStatus{State: db.WorkflowStateStopped, StopReason: db.StopReasonFailed}}, nil
@@ -201,7 +201,7 @@ func TestGetRunShowsTheRetryOfAReleasedAttempt(t *testing.T) {
 func TestGetRunListsTheNodeBehindAHandledFailure(t *testing.T) {
 	root := "root"
 	outcome := core.RunOutcomeFailureHandled
-	repo := &MockgetRunStore{}
+	repo := &MockgetRunStore{CountUnreadRunMessagesFunc: noUnreadRunMessages}
 	repo.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
 		return &db.Chat{ID: id, UserID: "owner", WorkflowID: &root,
 			RootStatus: db.WorkflowStatus{State: db.WorkflowStateStopped, StopReason: db.StopReasonCompleted}}, nil
@@ -232,3 +232,6 @@ func TestGetRunListsTheNodeBehindAHandledFailure(t *testing.T) {
 	require.Contains(t, content, "No attempt listed below shows it")
 	require.NotContains(t, content, "Look for the failed node below")
 }
+
+// noUnreadRunMessages answers for a run no other run wrote to.
+func noUnreadRunMessages(context.Context, string) (int64, error) { return 0, nil }

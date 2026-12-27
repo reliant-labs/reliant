@@ -6183,7 +6183,7 @@ func (m *MocklistRunsStore) GetChatCalls() []MocklistRunsStoreGetChatCall {
 var _ listRunsStore = (*MocklistRunsStore)(nil)
 
 // forge:section MockgetRunStore
-// forge:hash=29036bc345ed53619257d538e2da67e8803d0522ccfab601f5375d4dad8f7c12
+// forge:hash=25b139685e47030ca935f24ea7a19fe8aa30ad6bedd2df889ab70867f84e107b
 
 // MockgetRunStore is a test mock for the getRunStore interface.
 //
@@ -6235,6 +6235,7 @@ type MockgetRunStore struct {
 	SeedSeqCounterForForkFunc                                func(context.Context, string, string) error
 	RunTxFunc                                                func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
 	ListRunNodeExecutionsFunc                                func(context.Context, string, int) ([]*db.StepExecution, error)
+	CountUnreadRunMessagesFunc                               func(context.Context, string) (int64, error)
 }
 
 // CreateThread records the call and delegates to CreateThreadFunc when set.
@@ -6604,6 +6605,15 @@ func (m *MockgetRunStore) ListRunNodeExecutions(ctx context.Context, workflowID 
 		return m.ListRunNodeExecutionsFunc(ctx, workflowID, limit)
 	}
 	return nil, contractkit.MockNotSet("MockgetRunStore", "ListRunNodeExecutions")
+}
+
+// CountUnreadRunMessages records the call and delegates to CountUnreadRunMessagesFunc when set.
+func (m *MockgetRunStore) CountUnreadRunMessages(ctx context.Context, threadID string) (int64, error) {
+	m.Recorder.Record("CountUnreadRunMessages", ctx, threadID)
+	if m.CountUnreadRunMessagesFunc != nil {
+		return m.CountUnreadRunMessagesFunc(ctx, threadID)
+	}
+	return 0, contractkit.MockNotSet("MockgetRunStore", "CountUnreadRunMessages")
 }
 
 // MockgetRunStoreCreateThreadCall is one recorded call of MockgetRunStore.CreateThread, one
@@ -7457,6 +7467,26 @@ func (m *MockgetRunStore) ListRunNodeExecutionsCalls() []MockgetRunStoreListRunN
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.WorkflowID, _ = c.Args[1].(string)
 		r.Limit, _ = c.Args[2].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockgetRunStoreCountUnreadRunMessagesCall is one recorded call of MockgetRunStore.CountUnreadRunMessages, one
+// field per parameter.
+type MockgetRunStoreCountUnreadRunMessagesCall struct {
+	Ctx      context.Context
+	ThreadID string
+}
+
+// CountUnreadRunMessagesCalls returns every recorded CountUnreadRunMessages call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CountUnreadRunMessages").
+func (m *MockgetRunStore) CountUnreadRunMessagesCalls() []MockgetRunStoreCountUnreadRunMessagesCall {
+	var out []MockgetRunStoreCountUnreadRunMessagesCall
+	for _, c := range m.Recorder.Calls("CountUnreadRunMessages") {
+		var r MockgetRunStoreCountUnreadRunMessagesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ThreadID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

@@ -3,6 +3,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -34,7 +35,9 @@ import (
 // without the new message: SendMessage's resume of an interrupted run —
 // reset-and-replay when the history still replays, otherwise a fresh run at
 // the last checkpoint (#672's path) — which reads the message on its first
-// turn, from history or by draining the mailbox.
+// turn, from history or by draining the mailbox. Who it acts as depends on who
+// the message is from (restartIdentity). Messages other runs sent start
+// nothing by themselves (settleUnreadRunMessages).
 //
 // It is idempotent and never delivers twice. It holds the chat's run-control
 // lock, as SendMessage does, so it and a send (or a second caller: the sweep,
@@ -92,11 +95,13 @@ func (s *Service) ContinueQueued(ctx context.Context, chatID string) (bool, erro
 			}
 		}
 	}
-	if !queued {
-		owed, err := s.awaitsDelivery(ctx, root.Thread)
-		if err != nil || !owed {
-			return false, err
-		}
+	owed, err := s.unreadInput(ctx, chat, root.Thread, queued)
+	if err != nil {
+		requeue(err)
+		return false, err
+	}
+	if owed.nothing() {
+		return false, nil
 	}
 
 	inspection, err := s.runs.Inspect(ctx, chatID)
@@ -109,6 +114,16 @@ func (s *Service) ContinueQueued(ctx context.Context, chatID string) (bool, erro
 		// run now would terminate a live one. The reconciler converges that
 		// state, and the next pass delivers.
 		requeue(fmt.Errorf("run %s is still running in Temporal", workflowID))
+		return false, nil
+	}
+
+	if owed.onlyRunMessages() {
+		// Another run's message starts no run (errRunNotLive), so neither
+		// does one that came just before the run ended.
+		if err := s.settleUnreadRunMessages(ctx, chatID, root, owed); err != nil {
+			requeue(err)
+			return false, err
+		}
 		return false, nil
 	}
 
@@ -131,10 +146,15 @@ func (s *Service) ContinueQueued(ctx context.Context, chatID string) (bool, erro
 		}
 	}
 
-	// A run that answers only wait results continues as the run that
-	// registered them (queuedWaitIdentity); for any other owed input it acts
-	// as the owner.
-	as, err := s.queuedWaitIdentity(ctx, chat.ID, root.Thread)
+	as, err := s.restartIdentity(ctx, chat, root, owed)
+	if errors.Is(err, errStartInputGone) {
+		// No later attempt could read it either, so the message is not queued
+		// again.
+		logging.WarnContext(ctx, "[ContinueQueued] Not starting an automation's run again: who it acted as can no longer be read",
+			"chatID", chatID, "workflowID", workflowID, "error", err)
+		s.noteOnce(ctx, chatID, root, "identity-gone:"+owed.lastID, identityGoneNote)
+		return false, nil
+	}
 	if err != nil {
 		requeue(err)
 		return false, err
@@ -238,19 +258,6 @@ func (s *Service) ResumePausedForMachine(ctx context.Context, chatID string) (bo
 	return true, nil
 }
 
-// awaitsDelivery reports whether a thread holds input that no turn has read:
-// a queued mailbox row, or a user message that is its latest turn.
-func (s *Service) awaitsDelivery(ctx context.Context, threadID string) (bool, error) {
-	queuedRows, err := s.deps.AgentMessages.CountQueuedAgentMessagesForThread(ctx, threadID)
-	if err != nil {
-		return false, fmt.Errorf("count queued mailbox rows for %s: %w", threadID, err)
-	}
-	if queuedRows > 0 {
-		return true, nil
-	}
-	return s.deps.Repo.ThreadAwaitsReply(ctx, threadID)
-}
-
 // dropQueuedMessage clears a queued-for-machine marker nothing will deliver
 // (see ContinueQueued). Best-effort.
 func (s *Service) dropQueuedMessage(ctx context.Context, chatID, why string) {
@@ -273,8 +280,7 @@ func (s *Service) dropQueuedMessage(ctx context.Context, chatID, why string) {
 // (inputsAfterClosedRun): presets plus the chat's stored selection, which is
 // what every send and param edit recorded. They are not read back from the
 // closed run — Temporal would replay its whole history to answer. as is who
-// the run acts as: the owner (the zero runIdentity) unless it continues a
-// wait's registering run (runIdentity.apply).
+// the run acts as (restartIdentity).
 func (s *Service) restartAtCheckpoint(ctx context.Context, chat *db.Chat, root *db.Workflow, as runIdentity) (string, error) {
 	return s.startAfterClosedRun(ctx, chat, root, as, true)
 }

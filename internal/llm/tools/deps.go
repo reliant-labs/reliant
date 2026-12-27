@@ -476,6 +476,9 @@ type getRunStore interface {
 	threads.Repository
 	runCallerStore
 	ListRunNodeExecutions(ctx context.Context, workflowID string, limit int) ([]*db.StepExecution, error)
+	// CountUnreadRunMessages counts the messages other runs sent to an ended
+	// run's thread that it never answered.
+	CountUnreadRunMessages(ctx context.Context, threadID string) (int64, error)
 }
 
 // RunWorkflows reads a run's root workflow, which carries why it failed
