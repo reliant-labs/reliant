@@ -26,7 +26,7 @@ Live availability of Reliant's services (the API, hosted deploys, static hosting
 | Database | One Postgres server at 125m CPU and 128 MiB memory, **256 MiB** of data (on a 1 GiB volume), 10 connections, **no backups** |
 | Static site | One site, **100 MiB** stored (the live copy, its archive and the previous release's archive each count), **2 GiB** of traffic per calendar month |
 | Image registry | 1 GiB for the pushed image |
-| Outbound internet | **None** for an unclaimed service: payments, webhooks, email, model APIs and DNS outside the cluster all fail. A static site is unaffected, because its requests come from the browser. Claiming ends the block |
+| Outbound internet | **None** for an unclaimed service: payments, webhooks, email, model APIs and DNS outside the cluster all fail. A static site is unaffected, because its requests come from the browser. The block ends once the deploy is claimed and billing is set up |
 | Starts | Per network (IPv4 /24, IPv6 /56): 3 an hour and 10 a day. Per device: 3 live deploys at once and 20 redeploys a day. Platform-wide: 30 starts an hour, 200 unclaimed deploys running compute at once. No coarse network may take more than 20% of an hour's starts. A start also carries a small proof of work that gets harder as the hour fills |
 
 A refusal is a non-zero exit with a stable `reason` in the `--json` document, and forge never retries on its own: the table of exit codes is in [Deploy without an account](/forge/deploy-without-an-account#when-its-refused).

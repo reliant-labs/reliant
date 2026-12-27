@@ -134,7 +134,7 @@ Traffic is metered exactly once per request. The origin counts the bytes of ever
 [`--claimable`](/forge/deploy-without-an-account) publishes with no account, so the platform treats an unclaimed deploy as untrusted:
 
 - It is served on a separate registered domain, `reliantpreview.dev`, which is on the Public Suffix List and sends `X-Robots-Tag: noindex`. An abuse report against one preview name can't reach customers' sites on `reliantlabs.dev`.
-- Its service has no outbound internet and its resolver answers only cluster names. Its database gets no backups. Claiming restores the normal network.
+- Its service has no outbound internet and its resolver answers only cluster names. Its database gets no backups. The normal network opens once the deploy is claimed and billing is set up.
 - Its artifacts are scanned before anything goes live, and only a clean result is admitted. Today the scan is static inspection: phishing-kit and crypto-miner heuristics, a refusal of any form field that collects a credential (a password, card number or one-time code), and a reputation lookup of the URLs the files contain. A refusal comes back as `claimable_content_refused`, and when the scanner can't run the deploy is refused, never admitted. Signature-based antivirus scanning is built but switched off in production.
 
 A claimed organization is never scanned: its deploys are attributable to an account.
