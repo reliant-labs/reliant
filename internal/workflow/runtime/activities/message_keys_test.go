@@ -224,7 +224,7 @@ func newMsgRigFrom(t *testing.T, source string, ic []interceptor.WorkerIntercept
 	hub := stopnudge.NewHub()
 	r.client = stopnudge.Wrap(srv.Client(), hubPublisher{hub}, wf.SignalPause, v2.InterruptThreadSignalName)
 	r.thr = threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()),
-		Chats: chataccess.NewFromORM(repo.ORM()), Signaler: r.client})
+		Chats: chataccess.NewFromORM(repo.ORM()), Signaler: r.client, ToolCanceler: nil})
 
 	def, err := wfyaml.ParseWorkflow([]byte(source))
 	require.NoError(t, err)

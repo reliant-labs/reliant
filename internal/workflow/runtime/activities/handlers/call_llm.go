@@ -49,7 +49,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
-	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
 	"github.com/reliant-labs/reliant/internal/workflow/stopreason"
@@ -690,7 +689,7 @@ func (a *CallLLMActivity) executeCore(ctx context.Context, rtx RuntimeContext, a
 	// a cancelled activity's late return regardless. Writing the row here is what
 	// makes the turn survive. The re-dispatch that follows is another activity
 	// with a message of its own; a retry of this one finds the partial by its
-	// key (types.MessageKindPartial).
+	// key (activitytypes.MessageKindPartial).
 	if ctx.Err() != nil {
 		a.persistInterruptedTurn(ctx, rtx, thread, output)
 	}
@@ -771,7 +770,7 @@ func (a *CallLLMActivity) persistInterruptedTurn(
 			Redacted:  t.GetRedacted(),
 		}
 	}
-	activityID := activityMessageKey(ctx, types.MessageKindPartial)
+	activityID := activityMessageKey(ctx, activitytypes.MessageKindPartial)
 
 	// The transcript shows the partial only of a reply the node's save_message
 	// had declared part of it. Keep the whole partial hidden if it includes
@@ -798,7 +797,7 @@ func (a *CallLLMActivity) persistInterruptedTurn(
 		WorkflowID:        workflowID,
 		StepID:            rtx.StepID,
 		ActivityID:        &activityID,
-		Kind:              types.MessageKindPartial,
+		Kind:              activitytypes.MessageKindPartial,
 		MessageID:         output.GetMessageId(),
 		DisplayStyle:      int32(style),
 	}); err != nil {
@@ -890,7 +889,7 @@ func (a *CallLLMActivity) resumeCutOffTurn(ctx context.Context, rtx RuntimeConte
 		Hidden: true,
 		Parts:  []message.ContentPart{message.TextContent{Text: resumeContinueText}},
 	}
-	key := activityMessageKey(ctx, types.MessageKindContinue)
+	key := activityMessageKey(ctx, activitytypes.MessageKindContinue)
 	var workflowID *string
 	if rtx.WorkflowID != "" {
 		workflowID = &rtx.WorkflowID
@@ -903,7 +902,7 @@ func (a *CallLLMActivity) resumeCutOffTurn(ctx context.Context, rtx RuntimeConte
 		WorkflowID:   workflowID,
 		StepID:       rtx.StepID,
 		ActivityID:   &key,
-		Kind:         types.MessageKindContinue,
+		Kind:         activitytypes.MessageKindContinue,
 		DisplayStyle: int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN),
 	})
 	if err != nil {
@@ -1408,7 +1407,7 @@ func logAssistantTailYield(logger yieldLogger, speculative bool, chatID, thread 
 func (a *CallLLMActivity) loadConversationHistory(ctx context.Context, chatID string, thread string) ([]message.Message, error) {
 	ownPartial := ""
 	if activity.IsActivity(ctx) && activity.GetInfo(ctx).Attempt > 1 {
-		ownPartial = activityMessageKey(ctx, types.MessageKindPartial)
+		ownPartial = activityMessageKey(ctx, activitytypes.MessageKindPartial)
 	}
 	return loadMessagesForLLM(ctx, a.repo, a.toolResults, chatID, thread, ownPartial)
 }
