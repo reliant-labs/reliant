@@ -268,7 +268,9 @@ const toolsUnavailable = "Tools are unavailable while this conversation is being
 // request before it wrote.
 func (a *CompactActivity) summarize(ctx context.Context, chat *db.Chat, thread string, live RuntimeContext, turn *turnSnapshot, history []message.Message, selected ...*reliantv1.CelModelSelector) (string, error) {
 	rtx, args := turn.forCompaction(live)
-	if len(selected) > 0 && model.CelModelSelectorValue(selected[0]) != nil {
+	// A fallback lease takes precedence over the workflow's selector, just as
+	// it does for ordinary turns (including the built-in agent's selector).
+	if !rtx.ManualFallback && len(selected) > 0 && model.CelModelSelectorValue(selected[0]) != nil {
 		logging.WarnContext(ctx, "[COMPACTION] compact.model is deprecated; honoring explicit summarization model; omit it to reuse the thread's model request")
 		args = proto.Clone(args).(*reliantv1.CallLLMArgs)
 		args.Model = selected[0]

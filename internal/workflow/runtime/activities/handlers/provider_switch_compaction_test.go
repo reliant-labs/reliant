@@ -91,10 +91,11 @@ func TestProviderSwitchCompaction(t *testing.T) {
 	const onAnthropic, onCodex = "claude-4.5-haiku@anthropic", "gpt-6.1-sol@codex"
 	exact := func(id string) *types.ModelChoice { return &types.ModelChoice{ID: id} }
 	for name, tc := range map[string]struct {
-		model *reliantv1.ModelSelector
-		turn  turnRuntime
-		live  RuntimeContext
-		want  string // "" is held
+		model    *reliantv1.ModelSelector
+		turn     turnRuntime
+		live     RuntimeContext
+		selected bool
+		want     string // "" is held
 	}{
 		"same binding: the turn's model, whatever the chat's is now": {
 			model: &reliantv1.ModelSelector{Id: onCodex}, turn: turnRuntime{ChatProvider: "codex"},
@@ -125,6 +126,9 @@ func TestProviderSwitchCompaction(t *testing.T) {
 		"the limit banner's fallback": {
 			model: &reliantv1.ModelSelector{Id: onAnthropic}, live: RuntimeContext{ManualFallback: true, FallbackModel: onCodex}, want: onCodex,
 		},
+		"the limit banner's fallback with the built-in explicit selector": {
+			model: &reliantv1.ModelSelector{Id: onAnthropic}, live: RuntimeContext{ManualFallback: true, FallbackModel: onCodex}, selected: true, want: onCodex,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			withAvailableDrivers(t, boundDrivers("", "anthropic", "codex", "openai"))
@@ -135,7 +139,12 @@ func TestProviderSwitchCompaction(t *testing.T) {
 
 			turn := turnOn(tc.model)
 			turn.Runtime = tc.turn
-			_, err := summarizeAfter(t, nil, &db.Chat{ID: "chat-1", UserID: "u"}, "thread-1", turn, tc.live)
+			var selected []*reliantv1.CelModelSelector
+			if tc.selected {
+				// The built-in agent passes inputs.model to compact.model.
+				selected = append(selected, turn.Args.Model)
+			}
+			_, err := summarizeAfter(t, nil, &db.Chat{ID: "chat-1", UserID: "u"}, "thread-1", turn, tc.live, selected...)
 			if tc.want == "" {
 				requireProviderSwitchHold(t, nil, err)
 				assert.Empty(t, captured.Preferences, "a held compaction must not have built any driver")

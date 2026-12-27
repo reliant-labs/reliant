@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/forge/pkg/testkit"
 )
 
 // startSleeper starts a background command that runs until it is killed and
@@ -118,5 +120,64 @@ func TestKillAllRunning_ShutdownNoteSurvivesRestart(t *testing.T) {
 	}
 	if _, stderr, _ := after.GetOutput(proc.ID); !strings.Contains(stderr, shutdownStopNote) {
 		t.Fatalf("restored stderr = %q, want the shutdown note", stderr)
+	}
+}
+
+// A daemon whose stop takes long ends the commands early, and its shutdown ends
+// them once more. The second call comes when the command's shell is gone and
+// what it started is still ending: it waits for that, and signals nothing again.
+func TestKillAllRunning_SecondCallWaitsForTheFirst(t *testing.T) {
+	grace := KillGraceTimeout
+	KillGraceTimeout = time.Minute // what the command started ends at the gate, not by SIGKILL
+	t.Cleanup(func() { KillGraceTimeout = grace })
+	m := newTestBGManager()
+	dir := t.TempDir()
+	terms, ready, gate := filepath.Join(dir, "terms"), filepath.Join(dir, "ready"), filepath.Join(dir, "gate")
+	// It holds none of the command's output, which would keep the command from
+	// being done, and gives up after about 30 seconds.
+	const wait = `for i in $(seq 600); do [ -e gate ] && break; sleep 0.05; done`
+	proc, err := m.StartProcess(context.Background(), StartProcessOptions{
+		Command:    `( trap 'echo term >> terms; ` + wait + `; exit' TERM; : > ready; ` + wait + ` ) >/dev/null 2>&1 & wait`,
+		WorkingDir: dir,
+		ChatID:     "chat-1",
+	})
+	if err != nil {
+		t.Fatalf("StartProcess: %v", err)
+	}
+	openGate := func() {
+		if err := os.WriteFile(gate, nil, 0o600); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(func() { openGate(); _ = m.KillProcess(proc.ID) })
+	testkit.Eventually(t, "the command runs", func() bool { _, err := os.Stat(ready); return err == nil })
+	if n := m.NotEnded(); n != 1 {
+		t.Fatalf("NotEnded = %d with one running, want 1", n)
+	}
+
+	killAll := func() <-chan struct{} {
+		done := make(chan struct{})
+		go func() { defer close(done); m.KillAllRunning() }()
+		return done
+	}
+	first := killAll()
+	testkit.Receive(t, "the end of the command's shell", proc.done)
+	if n := m.NotEnded(); n != 1 {
+		t.Errorf("NotEnded = %d while what the command started is still ending, want 1", n)
+	}
+	second := killAll()
+	select {
+	case <-second:
+		t.Error("the second call did not wait for the first")
+	case <-time.After(100 * time.Millisecond):
+	}
+	openGate()
+	testkit.Receive(t, "the first call's end", first)
+	testkit.Receive(t, "the second call's end", second)
+	if n := m.NotEnded(); n != 0 {
+		t.Errorf("NotEnded = %d after both calls, want 0", n)
+	}
+	if got, err := os.ReadFile(terms); err != nil || string(got) != "term\n" {
+		t.Errorf("SIGTERMs seen = %q (%v), want one", got, err)
 	}
 }
