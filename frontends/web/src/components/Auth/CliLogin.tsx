@@ -5,6 +5,8 @@ import { getControlPlaneURL } from "../../lib/constants";
 import Button from "@/components/forge-ui/button";
 import { logger } from "../../lib/logger";
 import { AuthorizeOrgPicker, useAuthorizeOrg } from "../Orgs/AuthorizeOrgPicker";
+import { askForAccountEmail } from "@/api/upgradeInterceptor";
+import { ACCOUNT_REQUIRED_REASON } from "@/lib/accountRequired";
 import { authPath, oauthCliPath } from "@/lib/paths";
 import { controlPlaneForgeBase, credentialedFetch, isForgeAuth } from "@/lib/auth/forge-api";
 import { getAuthIdentity } from "@/lib/auth/use-auth";
@@ -119,7 +121,7 @@ function redirectHost(raw: string | null): string {
 
 type Phase =
   | { kind: "loading" }
-  | { kind: "ready"; email: string }
+  | { kind: "ready"; email: string; refusal?: string }
   | { kind: "submitting"; email: string; decision: "approve" | "deny" }
   | { kind: "done"; target: string; granted: string[]; approved: boolean }
   | { kind: "error"; message: string };
@@ -254,10 +256,17 @@ export function CliLogin() {
           redirect_to?: string;
           scopes?: string[];
           org_id?: string;
+          error?: string;
           error_description?: string;
         };
         if (!response.ok || !data.redirect_to) {
           logger.error("[CliLogin] approve failed", { status: response.status, data });
+          if (data.error === ACCOUNT_REQUIRED_REASON && data.error_description) {
+            // Nothing was approved and the CLI still waits: back to the question.
+            askForAccountEmail(data.error_description);
+            setPhase({ kind: "ready", email: phase.email, refusal: data.error_description });
+            return;
+          }
           setPhase({ kind: "error", message: data.error_description ?? `Login failed (HTTP ${response.status}).` });
           return;
         }
@@ -336,19 +345,26 @@ export function CliLogin() {
   );
 
   const decisionButtons = (
-    <div className="flex gap-3">
-      <Button variant="secondary" className="flex-1" disabled={busy} onClick={() => void decide("deny")}>
-        Deny
-      </Button>
-      <Button
-        variant="primary"
-        className="flex-1"
-        disabled={busy || !orgReady}
-        loading={busy && phase.decision === "approve"}
-        onClick={() => void decide("approve")}
-      >
-        Approve
-      </Button>
+    <div className="space-y-3">
+      {phase.kind === "ready" && phase.refusal && (
+        <p role="alert" className="text-sm text-destructive-ink" data-testid="cli-login-refusal">
+          {phase.refusal}
+        </p>
+      )}
+      <div className="flex gap-3">
+        <Button variant="secondary" className="flex-1" disabled={busy} onClick={() => void decide("deny")}>
+          Deny
+        </Button>
+        <Button
+          variant="primary"
+          className="flex-1"
+          disabled={busy || !orgReady}
+          loading={busy && phase.decision === "approve"}
+          onClick={() => void decide("approve")}
+        >
+          Approve
+        </Button>
+      </div>
     </div>
   );
 

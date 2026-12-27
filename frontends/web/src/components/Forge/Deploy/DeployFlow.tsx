@@ -38,6 +38,9 @@ import {
   type ForgeDeployReport,
 } from "@/services/forge/deploy";
 import type { DeployPlanReport, PlanApproval } from "@/services/forge/deployPlan";
+import { askForAccountEmail } from "@/api/upgradeInterceptor";
+import { canAddAccountEmail } from "@/lib/anonymousSession";
+import { useAuthIdentity } from "@/lib/auth/use-auth";
 import { classifyDeployAuthzError } from "@/services/forge/deployAuthz";
 import type { ForgeOutcome } from "@/services/forge/topology";
 
@@ -143,6 +146,9 @@ export function DeployFlow({
     if (authz?.kind === "not-authorized") return <DeployNotAuthorized />;
     if (authz?.kind === "permission-denied") {
       return <DeployPermissionDenied permission={authz.permission} />;
+    }
+    if (authz?.kind === "account-required") {
+      return <DeployNeedsEmail message={authz.message} onReplan={onReplan} isReplanning={isPlanning} />;
     }
     return (
       <div
@@ -567,6 +573,36 @@ function DeployNotAuthorized() {
         If you are already signed in, your session may have expired. Signing in
         again refreshes it.
       </p>
+    </section>
+  );
+}
+
+/**
+ * THE ACCOUNT HAS NO EMAIL. The control plane's own text says whose is missing
+ * and what to do; the button is for the person who can add it here.
+ *
+ * A button and not the prompt by itself: the plan is a query, and it runs again
+ * whenever the window gets focus.
+ */
+function DeployNeedsEmail({ message, onReplan, isReplanning }: { message: string; onReplan: () => void; isReplanning: boolean }) {
+  const canAdd = canAddAccountEmail(useAuthIdentity());
+  return (
+    <section
+      data-testid="deploy-account-required"
+      className="space-y-2 rounded-lg border border-solid border-warning-border bg-warning-surface px-4 py-3"
+    >
+      <h3 className="text-sm font-medium text-warning-ink">This deploy needs an email address on the account</h3>
+      <p className="text-xs text-ink">{message}</p>
+      <div className="flex gap-2">
+        {canAdd && (
+          <Button variant="primary" size="xs" onClick={() => askForAccountEmail(message)}>
+            Add an email
+          </Button>
+        )}
+        <Button variant="secondary" size="xs" onClick={onReplan} disabled={isReplanning}>
+          {isReplanning ? "Re-planning…" : "Re-plan"}
+        </Button>
+      </div>
     </section>
   );
 }
