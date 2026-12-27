@@ -41,7 +41,11 @@ func TestRecordPersonTurn(t *testing.T) {
 	spawned := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindAgentStartRun)}
 	started := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindChatStart)}
 	commandLine := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindCLIRun)}
-	branch := &db.Chat{ID: "c1", UserID: "alice"}
+	branch := &db.Chat{ID: "c1", UserID: "alice", Origin: core.ChatOriginUser}
+	eventGone := &db.Chat{ID: "c1", UserID: "alice", Origin: core.ChatOriginAutomation}
+	laterKind := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: "added.later", Origin: core.ChatOriginAutomation}
+	runNow := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindManualRun)}
+	builderTest := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindBuilderTest)}
 
 	for _, tc := range []struct {
 		name   string
@@ -56,6 +60,10 @@ func TestRecordPersonTurn(t *testing.T) {
 		{"the CLI login's into a command-line chat", cli, "alice", commandLine, false},
 		{"a chat a person started needs no mark", person, "alice", started, false},
 		{"a branch needs no mark", person, "alice", branch, false},
+		{"Run now needs no mark", person, "alice", runNow, false},
+		{"the builder's Run needs no mark", person, "alice", builderTest, false},
+		{"the owner's send into an automation's chat whose launch event is gone", person, "alice", eventGone, true},
+		{"the owner's send into a chat of a kind this build does not know", person, "alice", laterKind, true},
 		{"a credential software can hold is not a person", cli, "alice", triggered, false},
 		{"another run's message, sent as the owner, is not a person", sentByRun, "alice", triggered, false},
 		{"a sender other than the owner is not the person whose accounts it spends", person, "bob", triggered, false},
@@ -143,4 +151,44 @@ func TestSendMessage_PersonTurn(t *testing.T) {
 
 		assert.False(t, f.ownerTookATurn(t))
 	})
+}
+
+// An automation's chat stays one when its launch event is gone, or is of a kind
+// this build does not know: the chat's stored origin says so.
+func TestSendMessage_AnAutomationsChatWithoutItsLaunchEvent(t *testing.T) {
+	testkit.Slow(t, "several chats over pgtest's Postgres")
+	holdOwnersSession(t)
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	// A later release's migration admits its new kind before this build is gone.
+	_, err := repo.ORM().Exec(context.Background(), `ALTER TABLE trigger_events DROP CONSTRAINT trigger_events_kind_check`)
+	require.NoError(t, err)
+	for name, change := range map[string]string{
+		"gone":            `DELETE FROM trigger_events WHERE chat_id = $1`,
+		"an unknown kind": `UPDATE trigger_events SET kind = 'added.later' WHERE chat_id = $1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newWaitFixtureIn(t, repo, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
+			launchByTrigger(t, f.ctx, repo, f.chatID)
+			_, err := repo.ORM().Exec(f.ctx, `UPDATE chats SET origin = 2 WHERE id = $1`, f.chatID)
+			require.NoError(t, err)
+			_, err = repo.ORM().Exec(f.ctx, change, f.chatID)
+			require.NoError(t, err)
+
+			sendsMessage(t, asCLILogin(f.ctx), f)
+			assert.Equal(t, handedToRun{started: true, unattended: true}, handedByStart(t, f))
+
+			chat, err := f.svc.getChatForUser(f.ctx, f.chatID, "test-user")
+			require.NoError(t, err)
+			alone, err := f.svc.automationAlone(f.ctx, chat)
+			require.NoError(t, err)
+			assert.True(t, alone)
+
+			_, err = f.svc.SendMessage(asPerson(f.ctx), sendMessageRequest(t, f.chatID, "and this"))
+			require.NoError(t, err)
+			at, err := store.NewChatExtStore(repo.ORM()).ChatPersonTurnAt(f.ctx, f.chatID)
+			require.NoError(t, err)
+			assert.NotNil(t, at, "the owner's message is their turn here too")
+		})
+	}
 }

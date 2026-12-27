@@ -1466,8 +1466,8 @@ func (s *Service) SendMessage(
 // a send that is refused or rolled back records nothing, and a failed write
 // fails the send (retryable) rather than accepting it unattended.
 func (s *Service) recordPersonTurn(ctx context.Context, userID string, chat *db.Chat) error {
-	kind := core.TriggerEventKind(chat.LaunchKind)
-	if kind == "" || kind.StartedByPerson() {
+	switch chat.LaunchOrigin() {
+	case core.ChatOriginUser, core.ChatOriginManualRun, core.ChatOriginBuilderTest:
 		return nil
 	}
 	if userID != chat.UserID || auth.RequirePerson(ctx, "take a turn in the chat") != nil {
