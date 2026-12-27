@@ -162,8 +162,10 @@ func (s *Service) signalThreadInterrupt(ctx context.Context, chat *db.ChatRow, t
 // CancelledToolResultContent is what a cancelled call reports as its result.
 // The LLM reads this, so it says plainly that the user stopped the tool and
 // that its effects are unknown -- a tool cancelled mid-flight may have done
-// some, all or none of its work.
-const CancelledToolResultContent = "Tool execution cancelled by user. The tool was stopped before it reported a result; its effects are unknown, so verify before re-running it."
+// some, all or none of its work. Nor does it say that a command ended: it is
+// written before the daemon is told, and a stop can miss a command that is just
+// moving to the background.
+const CancelledToolResultContent = "Tool execution cancelled by user before it reported a result. Its effects are unknown, so verify before re-running it. If it was a shell command, it may still be running: check for it (shell_list) first."
 
 // UndeliveredStopResultContent replaces CancelledToolResultContent when the
 // call's machine was not connected: nothing told the command to stop, so the

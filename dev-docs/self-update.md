@@ -365,8 +365,9 @@ first run started it.
   it loads the outbox, whose leftover markers otherwise read "interrupted by a
   restart", and before it dials the gateway.
 - **Not started twice**: a request that arrives again under the same id is
-  recognised as running. A command that could not be taken over is stopped and
-  answered as interrupted, outcome unknown, never run again.
+  recognised as running. A command that could not be taken over, or whose output
+  so far could not be stored, is stopped and answered as interrupted, outcome
+  unknown, never run again and never with a gap in its output.
 - **What the drain still waits for** (`blockingWork`): every other tool call,
   and daemon commands, `exec.run` among them. An
   `exec.run` is not a tool call: its caller waits on one gateway connection, so
@@ -398,6 +399,9 @@ list (`sandbox-init`), so a binary that does not is handed none. A previous
 binary that wrote no handoff reads none: it gets back the
 file-backed processes it started itself, through the journal, and commands the
 updated binary started are stopped.
+
+Taking back a release that self-updating machines already run is in
+control-plane's `docs/runbook.md`, "Taking a daemon change back".
 
 An updated binary whose start returns an error reverts at once
 (`swappedDaemon.revertOn`) instead of exiting and leaving the machine without a
@@ -467,7 +471,11 @@ stub gateway swaps to a second build that works, hangs, crashes or cannot be
 exec'd (`go test ./e2e/selfupdate/ -v`; `SELFUPDATE_E2E_ALL=1` also runs the
 scenarios the daemon does not pass yet). Its daemon is built with the
 `selfupdate_e2e` tag, the only build whose channel, verifier and waits can be
-changed (`selfupdate_e2e.go` in `internal/cliupdate` and in `daemonruntime`).
+changed (`selfupdate_e2e.go` in `internal/cliupdate`, `daemonruntime` and
+`hotswap`). The last one can also make a build take over no running tool calls,
+as the releases before #5119: building a real one took over four minutes. The
+first one can revert an unconfirmed build when the test asks, not when the
+watchdog's time is over.
 
 Without auto-update, a person's daemon behaves as it did before: on a
 RestartRequested it reports `AWAITING_OWNER` and keeps serving. When its
