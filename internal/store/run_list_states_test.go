@@ -273,8 +273,90 @@ func TestListRunsReadsOnlyTheRunsItsFiltersName(t *testing.T) {
 		if err := json.Unmarshal([]byte(strings.Join(lines, "\n")), &plan); err != nil {
 			t.Fatal(err)
 		}
-		if read := plan[0].Plan.read(); read == 0 || read > most {
+		read := plan[0].Plan.read()
+		t.Logf("%s runs: %.0f rows read", name, read)
+		if read == 0 || read > most {
 			t.Errorf("%s runs read %.0f rows, want at most %d. Plan:\n%s", name, read, most, strings.Join(lines, "\n"))
 		}
+	}
+}
+
+// The trigger and archived filters list exactly the runs whose own row carries
+// the trigger and the state, in the same order: what the plan starts from
+// (runTriggerChatsSQL, the live chats index) must never show.
+func TestListRunsTriggerAndArchivedFiltersListWhatTheRowsSay(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	mustExec(t, env, `INSERT INTO triggers (id, user_id, project_id, name, kind, workflow)
+		SELECT id, $1, $2, id, 'schedule', 'wf' FROM unnest(ARRAY['trg-a', 'trg-b', 'trg-skips', 'trg-none']) id`,
+		storetest.SeedUserID, storetest.SeedProjectID)
+	seedRuns(t, env, []runSeed{
+		{id: "a-done", status: core.Completed()}, {id: "a-archived", status: core.Completed(), archived: true},
+		{id: "a-failed", status: core.Failed()}, {id: "a-failed-archived", status: core.Failed(), archived: true},
+		{id: "a-running", status: core.Active()}, {id: "a-no-root", noRoot: true},
+		{id: "b-done", status: core.Completed()}, {id: "b-archived", status: core.Completed(), archived: true},
+		{id: "a-then-b", status: core.Completed()}, {id: "theirs", status: core.Completed(), user: "someone-else"},
+		{id: "typed", status: core.Completed()}, {id: "typed-archived", status: core.Completed(), archived: true},
+	})
+	event := func(id, trigger, user string, chat any, outcome string, after time.Duration) {
+		mustExec(t, env, `INSERT INTO trigger_events (id, trigger_id, user_id, kind, dedupe_key, occurred_at, created_at, outcome, chat_id)
+			VALUES ($1, $2, $3, 'schedule', $1, $4, $4, $5, $6)`, id, trigger, user, l2Base.Add(after), outcome, chat)
+	}
+	for _, id := range []string{"a-done", "a-archived", "a-failed", "a-failed-archived", "a-running", "a-no-root", "a-then-b"} {
+		event("e-"+id, "trg-a", storetest.SeedUserID, id, "launched", 0)
+	}
+	event("e-b-done", "trg-b", storetest.SeedUserID, "b-done", "launched", 0)
+	event("e-b-archived", "trg-b", storetest.SeedUserID, "b-archived", "launched", 0)
+	// A run is its first event's, whichever trigger names it later.
+	event("e-a-then-b-2", "trg-b", storetest.SeedUserID, "a-then-b", "launched", time.Hour)
+	event("e-theirs", "trg-a", "someone-else", "theirs", "launched", 0)
+	event("e-skipped", "trg-skips", storetest.SeedUserID, nil, "skipped", 0)
+
+	states := map[string][]core.RunDisplayState{
+		"any": nil, "completed": {core.RunDisplayCompleted}, "failed": {core.RunDisplayFailed},
+		"live": {core.RunDisplayQueued, core.RunDisplayRunning, core.RunDisplayNeedsInput, core.RunDisplayWaitingForMachine},
+	}
+	sizes := map[string]int{}
+	for _, byLastActive := range []bool{false, true} {
+		all, _, err := store.ListRuns(ctx, env.ORM, core.RunListFilters{UserID: storetest.SeedUserID, Limit: 50, IncludeArchived: true, ByLastActive: byLastActive})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(all) != 11 {
+			t.Fatalf("unfiltered = %v, want the owner's 11 runs", runIDs(all))
+		}
+		for _, trigger := range []string{"", "trg-a", "trg-b", "trg-skips", "trg-none", "trg-unknown"} {
+			for _, archived := range []bool{false, true} {
+				for name, displayed := range states {
+					filters := core.RunListFilters{UserID: storetest.SeedUserID, Limit: 50, IncludeArchived: archived, ByLastActive: byLastActive, DisplayStates: displayed}
+					if trigger != "" {
+						filters.TriggerID = ptr(trigger)
+					}
+					want := []string{}
+					for _, run := range all {
+						if (trigger == "" || run.TriggerID == trigger) && (archived || !run.Archived) &&
+							(displayed == nil || slices.Contains(displayed, run.DisplayState)) {
+							want = append(want, run.ChatID)
+						}
+					}
+					got, _, err := store.ListRuns(ctx, env.ORM, filters)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if !slices.Equal(runIDs(got), want) {
+						t.Errorf("trigger %q, archived %t, %s, by last active %t = %v, want %v", trigger, archived, name, byLastActive, runIDs(got), want)
+					}
+					if name == "any" && byLastActive {
+						sizes[fmt.Sprintf("%s/%t", trigger, archived)] = len(got)
+					}
+				}
+			}
+		}
+	}
+	want := map[string]int{"/false": 7, "/true": 11, "trg-a/false": 5, "trg-a/true": 7, "trg-b/false": 1, "trg-b/true": 2,
+		"trg-skips/false": 0, "trg-skips/true": 0, "trg-none/false": 0, "trg-none/true": 0, "trg-unknown/false": 0, "trg-unknown/true": 0}
+	if fmt.Sprint(sizes) != fmt.Sprint(want) {
+		t.Errorf("runs listed per trigger = %v, want %v", sizes, want)
 	}
 }
