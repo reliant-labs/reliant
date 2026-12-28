@@ -84,6 +84,25 @@ describe("session storage", () => {
     expect(store.sessionKey("http://a.test:8080")).toMatch(/^[A-Za-z0-9._-]+$/);
   });
 
+  it("isolates the cloud bearer from Forge and from other issuer/API pairs, and drops expired records", async () => {
+    const api = "https://api.test";
+    const issuer = "https://issuer.test";
+    const cloud = {
+      session: `rlat_${"a".repeat(32)}`,
+      expiresAt: "2099-01-01T00:00:00Z",
+      orgId: "org-a",
+    };
+    await store.saveSession(api, { session: SESSION, expiresAt: "" });
+    await store.saveCloudSession(api, issuer, cloud);
+    expect(await store.loadCloudSession(api, issuer)).toEqual(cloud);
+    expect(await store.loadCloudSession(api, "https://other-issuer.test")).toBeNull();
+    expect(await store.loadCloudSession("https://other-api.test", issuer)).toBeNull();
+    await store.saveCloudSession(api, issuer, { ...cloud, expiresAt: "2020-01-01T00:00:00Z" });
+    expect(await store.loadCloudSession(api, issuer)).toBeNull();
+    expect(mockKeychain.size).toBe(1);
+    expect((await store.loadSession(api))?.session).toBe(SESSION);
+  });
+
   it("never aliases ports, paths or escaped punctuation", async () => {
     const urls = [
       "https://api.test:8443",

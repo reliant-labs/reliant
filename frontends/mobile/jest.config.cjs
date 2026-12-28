@@ -28,6 +28,8 @@ module.exports = {
       "@reliantlabs/forge-web-runtime/interceptors",
     ),
     "^@bufbuild/protobuf/wire$": require.resolve("@bufbuild/protobuf/wire"),
+    // Generated TypeScript uses Node ESM specifiers, including inside gen/.
+    "^(\\.{1,2}/.*)\\.js$": "$1",
   },
   transformIgnorePatterns,
   testMatch: ["<rootDir>/tests/**/*.test.[jt]s?(x)"],

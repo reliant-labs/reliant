@@ -1,10 +1,11 @@
 import { createConnectTransport } from "@connectrpc/connect-web";
-import { Code, createClient, type Transport } from "@connectrpc/connect";
+import { Code, ConnectError, createClient, type Transport } from "@connectrpc/connect";
 import { fetch as expoFetch } from "expo/fetch";
 import { buildRuntimeInterceptors } from "@reliantlabs/forge-web-runtime/interceptors";
 import type { DescService } from "@bufbuild/protobuf";
 import { DEV_API_URL } from "./apiurl_gen";
-import { getSessionToken } from "./auth/session-token";
+import { CLOUD_API, CLOUD_PREVIEW } from "./auth/cloud";
+import { getIdentityEpoch, getSessionToken } from "./auth/session-token";
 import { emitAuthExpired } from "./events";
 
 // The API URL is read from the EXPO_PUBLIC_API_URL environment variable.
@@ -29,10 +30,8 @@ export const apiBaseUrl = baseUrl;
 // The bearer session the transport presents, read per call from
 // src/lib/auth/session-token (src/lib/auth/context.tsx sets it after sign-in
 // and clears it at sign-out), so a sign-in or sign-out takes effect on the
-// next request with nothing to invalidate. It is the opaque `fs_…` credential
-// of the login broker's handoff, never a token the identity provider issued.
-// setAuthTokenGetter replaces the source, for an app that signs in some other
-// way; the default is the handoff session.
+// next request with nothing to invalidate. It is an opaque `fs_…` local
+// session or an `rlat_…` read-only preview bearer, never an IdP credential.
 let _getToken: () => Promise<string | null> = async () => getSessionToken();
 
 export function setAuthTokenGetter(fn: () => Promise<string | null>) {
@@ -92,15 +91,33 @@ const interceptors = buildRuntimeInterceptors({
 // createTransport takes the fetch implementation as a parameter only so tests
 // can drive the real transport with a fake network; the app uses `transport`
 // below, which always gets expo/fetch.
-export function createTransport(fetchImpl: typeof globalThis.fetch = expoFetch): Transport {
+export function createTransport(
+  fetchImpl: typeof globalThis.fetch = expoFetch,
+  sessionIsCurrent?: () => boolean,
+): Transport {
   return createConnectTransport({
     baseUrl,
     interceptors,
-    fetch: fetchImpl,
+    fetch: sessionIsCurrent || CLOUD_PREVIEW
+      ? (input, init) => {
+          // Also checked after the async auth interceptor resolves, before bytes
+          // leave this device. An old chat's SDK retry cannot use a new account.
+          if (sessionIsCurrent && !sessionIsCurrent()) throw new ConnectError("Session changed", Code.Canceled);
+          if (!CLOUD_PREVIEW) return fetchImpl(input, init);
+          if (baseUrl.replace(/\/+$/, "") !== CLOUD_API) {
+            throw new ConnectError("Invalid Reliant Cloud API origin", Code.FailedPrecondition);
+          }
+          return fetchImpl(input, { ...init, credentials: "omit", redirect: "error" });
+        }
+      : fetchImpl,
   });
 }
 
 export const transport = createTransport();
+
+export function transportForIdentity(epoch = getIdentityEpoch()): Transport {
+  return createTransport(undefined, () => getIdentityEpoch() === epoch);
+}
 
 /**
  * connectClient creates a typed Connect client for a given service descriptor.
@@ -111,6 +128,6 @@ export const transport = createTransport();
  *   const client = connectClient(UserService);
  *   const user = await client.getUser({ id: "1" });
  */
-export function connectClient<S extends DescService>(service: S) {
-  return createClient(service, transport);
+export function connectClient<S extends DescService>(service: S, callTransport = transport) {
+  return createClient(service, callTransport);
 }

@@ -6,6 +6,7 @@
 // is the opaque `fs_…` credential and when it ends, nothing else — no token
 // the identity provider issued ever reaches this device.
 import * as SecureStore from "expo-secure-store";
+import { isCloudBearer, type CloudSession } from "./cloud";
 
 export interface StoredSession {
   session: string;
@@ -61,5 +62,54 @@ export async function clearSession(apiUrl: string): Promise<void> {
     await SecureStore.deleteItemAsync(sessionKey(apiUrl), OPTIONS);
   } catch {
     // Already gone, or the keychain is locked: the in-memory copy is wiped by the caller.
+  }
+}
+
+// Separate storage family: a Forge handoff session can never be loaded as an
+// OAuth access token, even if both providers use the same API address.
+const cloudKey = (apiUrl: string, issuer: string) =>
+  `reliant.mobile.${sessionKey(issuer)}.${sessionKey(apiUrl)}`;
+
+export async function loadCloudSession(
+  apiUrl: string,
+  issuer: string,
+): Promise<CloudSession | null> {
+  let raw: string | null;
+  try {
+    raw = await SecureStore.getItemAsync(cloudKey(apiUrl, issuer), OPTIONS);
+  } catch {
+    return null;
+  }
+  if (raw === null) return null;
+  try {
+    const v = JSON.parse(raw) as Partial<CloudSession>;
+    if (
+      isCloudBearer(v?.session) &&
+      typeof v.orgId === "string" &&
+      v.orgId.trim() &&
+      typeof v.expiresAt === "string" &&
+      Date.parse(v.expiresAt) > Date.now()
+    )
+      return { session: v.session, expiresAt: v.expiresAt, orgId: v.orgId };
+  } catch {
+    // Invalid JSON is cleared like an expired or unrecognized credential.
+  }
+  await clearCloudSession(apiUrl, issuer);
+  return null;
+}
+
+export async function saveCloudSession(
+  apiUrl: string,
+  issuer: string,
+  session: CloudSession,
+): Promise<void> {
+  await SecureStore.setItemAsync(cloudKey(apiUrl, issuer), JSON.stringify(session), OPTIONS);
+}
+
+export async function clearCloudSession(apiUrl: string, issuer: string): Promise<void> {
+  try {
+    await SecureStore.deleteItemAsync(cloudKey(apiUrl, issuer), OPTIONS);
+  } catch {
+    // A locked keychain must not prevent clearing in-memory authorization.
   }
 }

@@ -2,22 +2,36 @@ import { createAttemptIds, createReliantClient } from "@reliantlabs/sdk/client";
 import { randomUUID } from "expo-crypto";
 import { AppState } from "react-native";
 
+import { CatalogService } from "../gen/reliant/v1/catalog_pb";
 import { ChatService } from "../gen/reliant/v1/chat_pb";
+import { InboxService } from "../gen/reliant/v1/inbox_pb";
 import { ProjectService } from "../gen/reliant/v1/project_pb";
-import { transport } from "./connect";
+import { WorkflowService } from "../gen/reliant/v1/workflow_pb";
+import { WorktreeService } from "../gen/reliant/v1/worktree_pb";
+import { connectClient, transportForIdentity } from "./connect";
 
-const client = createReliantClient({
-  transport,
-  wake: {
-    isVisible: () => AppState.currentState === "active",
-    subscribe({ visibilityChange }) {
-      const listener = AppState.addEventListener("change", visibilityChange);
-      return () => listener.remove();
+function openClient() {
+  return createReliantClient({
+    transport: transportForIdentity(),
+    wake: {
+      isVisible: () => AppState.currentState === "active",
+      subscribe({ visibilityChange }) {
+        const listener = AppState.addEventListener("change", visibilityChange);
+        return () => listener.remove();
+      },
     },
-  },
-});
+  });
+}
 
-export const chats = client.service(ChatService);
-export const projects = client.service(ProjectService);
+export const catalog = connectClient(CatalogService);
+export const chats = connectClient(ChatService);
+export const projects = connectClient(ProjectService);
+export const workflows = connectClient(WorkflowService);
+export const worktrees = connectClient(WorktreeService);
+export const inbox = connectClient(InboxService);
 export const openConversation = (chatId: string) =>
-  client.chat({ chatId, toolBodies: "stub", attemptIds: createAttemptIds(randomUUID) });
+  openClient().chat({
+    chatId,
+    toolBodies: "stub",
+    attemptIds: createAttemptIds(randomUUID),
+  });

@@ -1,21 +1,68 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { FAILED_SEND_PREFIX } from "@reliantlabs/sdk/client";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
-import { ContentBlockType, MessageRole } from "../gen/reliant/v1/chat_pb";
-import { openConversation } from "../lib/chats";
+import { ApprovalService } from "../gen/reliant/v1/approval_pb";
+import { ChatActivity, ContentBlockType, MessageRole, type Chat } from "../gen/reliant/v1/chat_pb";
+import { activityLabel } from "../lib/agent-history";
+import { chats, openConversation } from "../lib/chats";
+import type { ReviewFocus } from "../lib/inbox-item";
+import { connectClient } from "../lib/connect";
+import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
+import { useAttachments } from "../lib/use-attachments";
+import { Action } from "./action";
+import { AttachmentControls, useAttachmentPicker } from "./attachment-controls";
+import { ChatActions } from "./chat-actions";
+import { NativeIconButton } from "./native-icon";
 
-export function Conversation({ chatId }: { chatId: string }) {
+// forge:lint-disable-next-line forgeconv-frontend-process-env: The trusted browser origin is fixed for this native build's environment.
+const webBaseUrl = process.env.EXPO_PUBLIC_RELIANT_WEB_URL;
+const approvals = connectClient(ApprovalService);
+
+export function Conversation({
+  chat,
+  review,
+  readOnly = false,
+}: {
+  chat: Chat;
+  review?: { focus: ReviewFocus };
+  readOnly?: boolean;
+}) {
+  const chatId = chat.id;
   const [session, setSession] = useState<ReturnType<typeof openConversation>>();
   useEffect(() => {
-    const next = openConversation(chatId).start();
-    setSession(next);
-    return () => next.close();
+    let cancelled = false;
+    let next: ReturnType<typeof openConversation> | undefined;
+    // A closed SDK session cannot restart. Let Strict Mode's probe clean up
+    // before starting a stream and exposing it to the transcript.
+    queueMicrotask(() => {
+      if (cancelled) return;
+      next = openConversation(chatId).start();
+      setSession(next);
+    });
+    return () => {
+      cancelled = true;
+      next?.close();
+    };
   }, [chatId]);
-  return session?.chatId === chatId ? <Transcript session={session} /> : null;
+  return session?.chatId === chatId ? (
+    <Transcript key={chatId} session={session} chat={chat} review={review} readOnly={readOnly} />
+  ) : null;
 }
 
-function Transcript({ session }: { session: ReturnType<typeof openConversation> }) {
+function Transcript({
+  session,
+  chat,
+  review,
+  readOnly,
+}: {
+  session: ReturnType<typeof openConversation>;
+  chat: Chat;
+  review?: { focus: ReviewFocus };
+  readOnly: boolean;
+}) {
   const colors = usePalette();
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const status = useSyncExternalStore(session.subscribe, session.getConnectionStatus);
@@ -23,6 +70,114 @@ function Transcript({ session }: { session: ReturnType<typeof openConversation> 
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
+  const sendInFlight = useRef(false);
+  const mounted = useRef(false);
+  const runInFlight = useRef<AbortController>(null);
+  const [runBusy, setRunBusy] = useState(false);
+  const [runError, setRunError] = useState("");
+  const [queued, setQueued] = useState(false);
+  const client = useQueryClient();
+  const key = useMemo(() => ["chat-detail", chat.id], [chat.id]);
+  const meta = useQuery({
+    queryKey: key,
+    queryFn: async ({ signal }) => {
+      const { chat: current } = await chats.getChat({ chatId: chat.id }, { signal });
+      if (!current || current.id !== chat.id) throw new Error("Chat unavailable");
+      return current;
+    },
+    placeholderData: chat,
+    refetchOnWindowFocus: "always",
+  });
+  const current = meta.data ?? chat;
+  const approvalKey = useMemo(() => ["chat-approvals", chat.id], [chat.id]);
+  const pendingApprovals = useQuery({
+    queryKey: approvalKey,
+    enabled: !readOnly && !current.viewerAccess && !meta.isError,
+    queryFn: ({ signal }) => approvals.listApprovalsByChat({ chatId: chat.id }, { signal }),
+    refetchOnWindowFocus: "always",
+  });
+  const control = runControl(current);
+  const activity = current.activity;
+  const statusTone =
+    activity === ChatActivity.RUNNING
+      ? colors.success
+      : activity === ChatActivity.AWAITING_INPUT
+        ? colors.attention
+        : activity === ChatActivity.ERROR
+          ? colors.danger
+          : colors.quiet;
+  const runNotice =
+    current.activity === ChatActivity.ERROR
+      ? state.errors.at(-1)?.error_summary || "The run stopped after an error."
+      : null;
+  const canWrite = !readOnly && !current.viewerAccess && !meta.isError;
+  const uploads = useAttachments(current.orgId);
+  const openAttachments = useAttachmentPicker(uploads);
+  const canSend =
+    canWrite &&
+    !sending &&
+    !runBusy &&
+    !uploads.isPending &&
+    !uploads.hasErrors &&
+    (!!text.trim() || uploads.attachmentIds.length > 0);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      runInFlight.current?.abort();
+    };
+  }, []);
+  useEffect(() => {
+    // Run transitions arrive on the stream; GetChat owns the state/reason pair.
+    if (status === "connected") void client.invalidateQueries({ queryKey: key });
+  }, [client, key, status, state.workflowStatus, state.metadata]);
+  useEffect(() => {
+    // The feed is a change signal; the authoritative list also covers a card
+    // still pending when the chat is reopened or the browser returns.
+    if (status === "connected") void client.invalidateQueries({ queryKey: approvalKey });
+  }, [client, approvalKey, state.approvals, status]);
+
+  function refreshMetadata() {
+    void client.invalidateQueries({ queryKey: ["recent-chats"] });
+    void client.invalidateQueries({ queryKey: ["chat-inbox"] });
+    return client.invalidateQueries({ queryKey: key });
+  }
+
+  async function changeRun() {
+    if (!control || !canWrite || runInFlight.current || sendInFlight.current) return;
+    const request = new AbortController();
+    runInFlight.current = request;
+    setRunBusy(true);
+    setRunError("");
+    try {
+      const args = { chatId: chat.id };
+      const options = { signal: request.signal };
+      const result =
+        control === "stop"
+          ? await chats.pauseChat(args, options)
+          : await chats.resumeChat(args, options);
+      if (request.signal.aborted) return;
+      if (!result.success) {
+        setRunError(
+          "needsRecovery" in result && result.needsRecovery
+            ? "This run can’t resume. Your history is saved; open the web chat for recovery options."
+            : result.message || "The run didn’t change. Try again.",
+        );
+      }
+    } catch {
+      if (!request.signal.aborted)
+        setRunError("Couldn’t change the run. Check its status and try again.");
+    } finally {
+      if (!request.signal.aborted) {
+        // Cancel any older metadata read, then wait for the post-mutation read.
+        await client.cancelQueries({ queryKey: key });
+        await refreshMetadata();
+      }
+      if (!request.signal.aborted) setRunBusy(false);
+      runInFlight.current = null;
+    }
+  }
 
   const messages = useMemo(() => {
     const saved = new Set(state.messages.map(({ id }) => id));
@@ -33,23 +188,38 @@ function Transcript({ session }: { session: ReturnType<typeof openConversation> 
           .filter(({ type }) => type === ContentBlockType.TEXT)
           .map(({ content }) => content ?? "")
           .join("\n\n");
-        return body ? [{ ...message, body }] : [];
+        const filenames = message.attachments.map(({ filename }) => filename || "Attachment");
+        const unconfirmed = message.id.startsWith(FAILED_SEND_PREFIX);
+        return body || filenames.length || unconfirmed
+          ? [{ ...message, body, filenames, unconfirmed }]
+          : [];
       })
       .reverse();
   }, [state.messages, state.streaming]);
 
   async function send() {
+    if (!canSend || sendInFlight.current || runInFlight.current) return;
     const body = text.trim();
-    if (!body || sending) return;
+    const ids = uploads.attachmentIds;
+    sendInFlight.current = true;
     setSending(true);
     setSendError("");
+    setQueued(false);
+    // Even an error can mean the server accepted the message before the reply was lost.
+    uploads.retain(ids);
     try {
-      await session.send(body);
-      setText((current) => (current.trim() === body ? "" : current));
+      const result = await session.send(body, { attachments: ids });
+      setText("");
+      uploads.clear();
+      setQueued(result.queued);
     } catch {
-      setSendError("Message not sent. Try again.");
+      setSendError(
+        "Couldn’t confirm the message was sent. Retry without editing to send it only once.",
+      );
     } finally {
+      sendInFlight.current = false;
       setSending(false);
+      if (mounted.current) void refreshMetadata();
     }
   }
 
@@ -62,6 +232,34 @@ function Transcript({ session }: { session: ReturnType<typeof openConversation> 
         >
           {error ?? (state.syncPending ? "Loading conversation…" : "Reconnecting…")}
         </Text>
+      ) : null}
+      {activityLabel[current.activity] || control ? (
+        <View style={styles.runStatus}>
+          <View style={styles.statusLead}>
+            <View style={[styles.statusDot, { backgroundColor: statusTone }]} />
+            <Text accessibilityLiveRegion="polite" style={[styles.runLabel, { color: statusTone }]}>
+              {activityLabel[activity] ?? "Run"}
+            </Text>
+          </View>
+          {control && !readOnly ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={runBusy || sending || !canWrite}
+              accessibilityState={{ disabled: runBusy || sending || !canWrite }}
+              onPress={() => void changeRun()}
+              style={styles.runButton}
+            >
+              <Text
+                style={[
+                  styles.runControl,
+                  { color: colors.action, opacity: runBusy || sending || !canWrite ? 0.5 : 1 },
+                ]}
+              >
+                {runBusy ? "Updating…" : control === "stop" ? "Pause" : "Resume"}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
       <FlatList
         inverted
@@ -91,43 +289,104 @@ function Transcript({ session }: { session: ReturnType<typeof openConversation> 
                 isYou ? { backgroundColor: colors.surface } : undefined,
               ]}
             >
-              <Text style={[styles.author, { color: colors.quiet }]}>{label}</Text>
-              <Text selectable style={[styles.body, { color: colors.ink }]}>
-                {item.body}
-              </Text>
+              {!isYou ? (
+                <Text style={[styles.author, { color: colors.quiet }]}>{label}</Text>
+              ) : null}
+              {item.body ? (
+                <Text selectable style={[styles.body, { color: colors.ink }]}>
+                  {item.body}
+                </Text>
+              ) : null}
+              {item.filenames.map((name, index) => (
+                <Text key={index} style={{ color: colors.ink }}>
+                  Attachment: {name}
+                </Text>
+              ))}
+              {item.unconfirmed ? (
+                <Text style={{ color: colors.danger }}>Send unconfirmed</Text>
+              ) : null}
             </View>
           );
         }}
       />
-      <View style={[styles.footer, { borderColor: colors.border }]}>
+      {!current.viewerAccess ? (
+        <ChatActions
+          chatId={chat.id}
+          compact
+          readOnly={readOnly}
+          state={state}
+          pendingApprovals={readOnly ? [] : pendingApprovals.data?.approvals}
+          review={review}
+          webBaseUrl={webBaseUrl}
+          onQuestionAnswered={() => void refreshMetadata()}
+        />
+      ) : null}
+      <View style={styles.footer}>
+        {meta.isError ? (
+          <Action
+            label="Retry loading chat status"
+            colors={colors}
+            onPress={() => void meta.refetch()}
+          />
+        ) : null}
+        {runError || runNotice ? (
+          <Text accessibilityRole="alert" style={[styles.footerItem, { color: colors.danger }]}>
+            {runError || runNotice}
+          </Text>
+        ) : null}
+        {queued ? (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[styles.footerItem, { color: colors.quiet }]}
+          >
+            Message queued for the agent.
+          </Text>
+        ) : null}
         {sendError ? (
-          <Text accessibilityRole="alert" style={{ color: colors.danger }}>
+          <Text accessibilityRole="alert" style={[styles.footerItem, { color: colors.danger }]}>
             {sendError}
           </Text>
         ) : null}
-        <View style={styles.composer}>
-          <TextInput
-            accessibilityLabel="Message"
-            placeholder="Message the agent"
-            placeholderTextColor={colors.quiet}
-            multiline
-            value={text}
-            onChangeText={setText}
-            style={[styles.input, { color: colors.ink, backgroundColor: colors.surface }]}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Send message"
-            disabled={!text.trim() || sending}
-            onPress={() => void send()}
-            style={[
-              styles.button,
-              { backgroundColor: colors.action, opacity: !text.trim() || sending ? 0.5 : 1 },
-            ]}
-          >
-            <Text style={styles.buttonText}>{sending ? "…" : "↑"}</Text>
-          </Pressable>
-        </View>
+        {readOnly || current.viewerAccess ? (
+          <Text style={[styles.footerItem, { color: colors.quiet }]}>
+            Read-only conversation. Open Reliant on the web to make changes.
+          </Text>
+        ) : (
+          <>
+            <AttachmentControls hidePicker state={uploads} disabled={sending || !canWrite} />
+            <View
+              style={[
+                styles.composer,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <NativeIconButton
+                name="plus"
+                label="Add attachment"
+                onPress={openAttachments}
+                disabled={sending || !canWrite}
+                tone="quiet"
+              />
+              <TextInput
+                accessibilityLabel="Message"
+                placeholder="Message"
+                placeholderTextColor={colors.quiet}
+                multiline
+                value={text}
+                editable={!sending && canWrite}
+                onChangeText={setText}
+                style={[styles.input, { color: colors.ink }]}
+              />
+              <NativeIconButton
+                name="arrow.up"
+                label="Send message"
+                disabled={!canSend}
+                onPress={() => void send()}
+                tone="accent"
+              />
+            </View>
+          </>
+        )}
       </View>
     </View>
   );
@@ -135,7 +394,31 @@ function Transcript({ session }: { session: ReturnType<typeof openConversation> 
 
 const styles = StyleSheet.create({
   conversation: { flex: 1 },
-  transcript: { padding: 16, gap: 14, width: "100%", maxWidth: 760, alignSelf: "center" },
+  transcript: {
+    flexGrow: 1,
+    justifyContent: "flex-end",
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+    gap: 24,
+    width: "100%",
+    maxWidth: 720,
+    alignSelf: "center",
+  },
+  runStatus: {
+    width: "100%",
+    maxWidth: 720,
+    alignSelf: "center",
+    paddingHorizontal: 20,
+    minHeight: 32,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  statusLead: { flex: 1, flexDirection: "row", alignItems: "center", gap: 7 },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  runButton: { minHeight: 44, minWidth: 44, alignItems: "flex-end", justifyContent: "center" },
+  runLabel: { flexShrink: 1, fontSize: 13, fontWeight: "600" },
+  runControl: { fontSize: 13, fontWeight: "600" },
   notice: { paddingHorizontal: 16, paddingVertical: 8, fontSize: 13 },
   empty: { transform: [{ scaleY: -1 }], textAlign: "center", padding: 24 },
   message: { paddingVertical: 4, maxWidth: "100%" },
@@ -148,22 +431,26 @@ const styles = StyleSheet.create({
   },
   author: { fontSize: 12, fontWeight: "600", marginBottom: 3 },
   body: { fontSize: 16, lineHeight: 24 },
-  footer: { borderTopWidth: StyleSheet.hairlineWidth, padding: 10, gap: 6 },
+  footer: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, gap: 6 },
+  footerItem: { width: "100%", maxWidth: 720, alignSelf: "center" },
   composer: {
     flexDirection: "row",
     alignItems: "flex-end",
-    gap: 8,
+    gap: 2,
     width: "100%",
-    maxWidth: 760,
+    maxWidth: 720,
     alignSelf: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 26,
+    padding: 3,
   },
-  input: { flex: 1, minHeight: 44, maxHeight: 136, padding: 11, borderRadius: 14, fontSize: 16 },
-  button: {
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 14,
+  input: {
+    flex: 1,
+    minHeight: 44,
+    maxHeight: 136,
+    paddingHorizontal: 4,
+    paddingVertical: 11,
+    fontSize: 16,
+    lineHeight: 22,
   },
-  buttonText: { color: "#fff", fontSize: 24, fontWeight: "600" },
 });

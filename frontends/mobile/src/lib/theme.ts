@@ -1,26 +1,36 @@
 import { useColorScheme } from "react-native";
 
-// Native equivalents of the Reliant web theme: one canvas, neutral surfaces,
-// and blue reserved for the selected chat and primary actions.
+// Neutral system-like surfaces; Reliant blue is reserved for explicit actions.
+// Keep state colors readable in both appearances.
 const light = {
-  background: "#ffffff",
-  ink: "#1c1c22",
-  quiet: "#606071",
-  border: "#dedee6",
-  surface: "#f2f2f6",
-  action: "#0864c3",
-  selected: "#eaf3ff",
-  danger: "#b12c28",
+  background: "#FDFDFF",
+  rail: "#F5F5FA",
+  ink: "#181920",
+  quiet: "#62646E",
+  border: "#E1E2E8",
+  surface: "#F0F0F5",
+  action: "#135CC5",
+  onAction: "#FDFDFF",
+  selected: "#E6EDFA",
+  attention: "#7C4A09",
+  attentionSurface: "#FBF2E4",
+  success: "#276745",
+  danger: "#AC3029",
 };
 const dark: typeof light = {
-  background: "#17171e",
-  ink: "#f3f3f7",
-  quiet: "#adadbf",
-  border: "#383843",
-  surface: "#24242e",
-  action: "#0864c3",
-  selected: "#1d3551",
-  danger: "#ffa29e",
+  background: "#191A20",
+  rail: "#202128",
+  ink: "#F4F2EF",
+  quiet: "#B6B7C2",
+  border: "#3C3D46",
+  surface: "#292A32",
+  action: "#8CBAFF",
+  onAction: "#101E35",
+  selected: "#263653",
+  attention: "#FFD088",
+  attentionSurface: "#42331F",
+  success: "#91D4AD",
+  danger: "#FFA49F",
 };
 export type Palette = typeof light;
 export const usePalette = () => (useColorScheme() === "dark" ? dark : light);

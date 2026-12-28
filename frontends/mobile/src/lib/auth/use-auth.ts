@@ -12,6 +12,8 @@ export interface Identity {
   email?: string;
   name?: string;
   subject?: string;
+  orgId?: string;
+  readOnly?: boolean;
 }
 
 export interface AuthContextValue {
@@ -22,11 +24,11 @@ export interface AuthContextValue {
   /** Re-ask the server who is signed in. */
   refresh: () => Promise<void>;
   /**
-   * Sign in through the system browser (the login broker's handoff). Resolves
-   * when signed in; rejects with a HandoffError (./handoff) that says why not.
+   * Sign in through the system browser. Rejects with a HandoffError (./handoff)
+   * if the attempt could not complete.
    */
   signIn: () => Promise<void>;
-  /** Ends this app's session on the server and in the browser, and wipes it here. */
+  /** Forgets the device credential and attempts to end its server session. */
   logout: () => Promise<void>;
 }
 

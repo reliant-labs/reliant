@@ -9,6 +9,7 @@ import { useAuth } from "../src/lib/auth/use-auth";
 
 import { setupQueryLifecycle } from "../src/lib/query-lifecycle";
 import { initNativeTelemetry } from "../src/lib/telemetry";
+import { startNotificationRouting } from "../src/lib/notification-routing";
 import { useEffect } from "react";
 
 // Dev only: forward console output and uncaught errors to Metro, which prints
@@ -41,6 +42,7 @@ export default function RootLayout() {
   const isDev = process.env.NODE_ENV === "development";
   // AppState -> focusManager, network state -> onlineManager (see query-lifecycle).
   useEffect(() => setupQueryLifecycle(queryClient), []);
+  useEffect(() => startNotificationRouting(), []);
 
   return (
     <QueryClientProvider client={queryClient}>

@@ -204,6 +204,7 @@ _mobile_frontend = forge.Frontend {
     type = "rn"
     dev_port_auto = True
     routes = ["none"]
+    env_vars = [forge.EnvVar {name = "EXPO_PUBLIC_RELIANT_WEB_URL", value = _web_origin}]
 }
 _on_host_frontend = lambda f: forge.Frontend -> forge.Frontend {
     f | {runtime = forge.OnHost {}}

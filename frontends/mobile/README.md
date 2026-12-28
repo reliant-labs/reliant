@@ -28,8 +28,8 @@ built simulator app's `Info.plist`, ad-hoc sign the app again, and reinstall it
 with `xcrun simctl install`. Do not check in simulator builds, credentials,
 or local ports. Stop only this checkout's stack with `task dev-down`.
 
-Use a local account to sign in. Starting a project chat also needs an
-available machine and a model provider for that local account. Check a
+Use a local account to sign in. Starting a chat needs a model available to
+that account, and a connected machine for projects with a checkout. Check a
 regular iPhone, iPhone Duo in both widths, and an iPad. The chat list and
 conversation are separate at compact widths and side by side when both panes
 fit, including when the window changes size. Verify that a selected chat stays
@@ -41,4 +41,61 @@ pnpm run typecheck
 pnpm exec jest --runInBand
 ```
 
+## Exercise questions, approvals, and notification taps
+
+Answer a question in the conversation and check that its card clears. Approval
+cards open the chat in the system browser, where the normal Reliant sign-in and
+approval checks still apply. For this dev stack, Forge supplies the local web
+origin as `EXPO_PUBLIC_RELIANT_WEB_URL` when Metro starts. The app does not give
+the browser its native session.
+
+In a debug iOS build, open **Inbox → Allow simulator notifications**. With the
+app in the background, send a simulator notification. Use an existing chat ID
+that the signed-in account can open:
+
+```sh
+printf '%s\n' '{"aps":{"alert":{"title":"Reliant test","body":"Open chat"}},"body":{"path":"/c/CHAT_ID"}}' |
+  xcrun simctl push booted com.reliant.mobile -
+```
+
+When more than one simulator is booted, use the target simulator's UDID in place
+of `booted`. Tap once with the app in the background and once after terminating
+it. An external URL in `body.path` must not navigate. This checks tap routing,
+not remote delivery: Reliant's current push service sends browser Web Push,
+not native iOS notifications.
+
 There is no production build or App Store submission in this dev loop.
+
+## Reliant Cloud sign-in preview (review only)
+
+The native preview is off by default. Local Forge sign-in continues to use
+`/auth/handoff/*`; pointing a local build at the production API is not enough.
+The preview uses the existing system-browser consent page with the public
+`reliant-mobile` OAuth client, S256 PKCE, and the exact callback
+`com.reliant.mobile:/auth/oauth/callback`. It does not require Associated
+Domains, a client secret, or a native identity-provider SDK.
+
+After a separately approved rollout, a native preview build needs
+`EXPO_PUBLIC_RELIANT_CLOUD_AUTH=true` and
+`EXPO_PUBLIC_API_URL=https://api.reliantapi.com`. The issuer is pinned to
+`https://admin.reliantapi.com`. Roll out the additive Forge scope and database
+constraint expansions before enabling the control-plane grant and the Reliant
+API/web consent changes. Older API builds need not recognize the mobile grant;
+keep the preview build off until all required services are in place.
+
+The credential only reads chats, their history and live updates, and projects
+visible to the signed-in person in the selected organization. The preview has
+no writes, Inbox, native approval decisions, or native push. It validates the
+session with the authority on restore, keeps the bearer in device-only secure
+storage, and signs out the app without signing out the system browser. The
+credential expires within 24 hours without refresh; offline sign-out removes
+it locally and server revocation is best effort.
+
+**First smoke test, only after approval and rollout:** install directly with
+Xcode on the designated iPhone (no App Store/TestFlight submission). Verify
+approve, deny and cancel in the real iOS system browser, including callback
+return and app relaunch. Read the owner's existing projects and chats in the
+chosen org (including history and a live update); check that switching orgs
+never shows cached data from the previous org. Confirm sign-out and that a
+revoked or expired grant cannot reopen chats. Use a designated test chat only
+if a later change separately enables writes.

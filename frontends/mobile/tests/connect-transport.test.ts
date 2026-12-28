@@ -4,7 +4,7 @@ import { createFileRegistry, fromJson, type DescService } from "@bufbuild/protob
 import { FileDescriptorProtoSchema } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { getEventBus, initEventBus } from "../src/lib/events";
-import { getSessionToken, setSessionToken } from "../src/lib/auth/session-token";
+import { getIdentityEpoch, getSessionToken, setSessionToken } from "../src/lib/auth/session-token";
 import { createTransport, setAuthTokenGetter, transport } from "../src/lib/connect";
 
 // The production default must be expo/fetch, not the global. The suite-wide
@@ -78,6 +78,24 @@ function fakeFetch(handler: (call: Call) => Promise<unknown>): typeof globalThis
     });
   return fn as unknown as typeof globalThis.fetch;
 }
+
+it("does not send a retry from an old chat using the next account's session", async () => {
+  setSessionToken("fs_first_account");
+  const epoch = getIdentityEpoch();
+  const fetch = jest.fn(async (_call: Call) => jsonResponse({ text: "ok" }));
+  const client = createClient(
+    service,
+    createTransport(fakeFetch(fetch), () => getIdentityEpoch() === epoch),
+  ) as unknown as Echo;
+  try {
+    await expect(client.say({ text: "first" })).resolves.toMatchObject({ text: "ok" });
+    setSessionToken("fs_next_account");
+    await expect(client.say({ text: "retry" })).rejects.toMatchObject({ code: Code.Canceled });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    setSessionToken(null);
+  }
+});
 
 function jsonResponse(value: unknown) {
   return {
