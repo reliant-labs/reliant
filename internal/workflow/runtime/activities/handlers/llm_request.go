@@ -339,9 +339,9 @@ func triggerMaySpendAnySource(ctx context.Context, trig AttendanceTriggers, root
 // whatever its parent's is. Only a run with no human turn of its own is what
 // its parent is: the walk goes to the parent, as attendedFrom's does.
 //
-// Fail closed: a read that fails, and a launch that names no parent, is a
-// member's span, so the call waits for an org account rather than risk
-// spending the owner's own. A chat in no org has no members, and is never in
+// Fail closed: a read that fails, and a launch that is gone or names no
+// parent, is a member's span, so the call waits for an org account rather than
+// risk spending the owner's own. A chat in no org has no members, and is never in
 // a span.
 func collaboratorSpan(ctx context.Context, store AttendanceStore, trig AttendanceTriggers, chat *db.Chat) bool {
 	for range maxAttendanceLineage {
@@ -357,7 +357,7 @@ func collaboratorSpan(ctx context.Context, store AttendanceStore, trig Attendanc
 			// "" is the owner's own message (author_user_id NULL).
 			return author != "" && !authz.IsChatOwner(author, chat)
 		}
-		if core.TriggerEventKind(chat.LaunchKind) != core.TriggerEventKindAgentStartRun {
+		if chat.LaunchOrigin() != core.ChatOriginAgent {
 			return false
 		}
 		if trig == nil {

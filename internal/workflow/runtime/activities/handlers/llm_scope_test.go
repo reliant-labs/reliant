@@ -251,6 +251,8 @@ func TestChatAttendance_CollaboratorSpan(t *testing.T) {
 			chatOf("child", started, nil), &attendanceStore{
 				parents: map[string]string{"child": ""},
 			}, true},
+		{"so does one whose launch event is gone", storedOrigin(chatOf("child", "", nil), core.ChatOriginAgent), &attendanceStore{}, true},
+		{"an automation's run whose launch event is gone is in no span", storedOrigin(chatOf("c", "", nil), core.ChatOriginAutomation), &attendanceStore{}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			who := chatAttendance(context.Background(), tc.store, tc.store, tc.chat)
