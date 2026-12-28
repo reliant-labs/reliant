@@ -7,6 +7,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/workflow"
+	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
 
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
@@ -21,6 +22,16 @@ func (s *Service) withHandedSession(ctx context.Context, chat *db.Chat) (_ conte
 		return auth.WithRunSession(ctx, chat.UserID, ""), false
 	}
 	return ctx, none && s.attendance().AutomationsChat(ctx, chat)
+}
+
+// ownerPresent reports whether an unattended run that continues for this
+// request, as it ends, is attended from then on (threadwake.Signal.OwnerPresent).
+// unattended is withHandedSession's. A wait's result is nobody's, nor is what
+// another run sends. The answer to an async question is not a person's new
+// input either, but it is a person's.
+func ownerPresent(ctx context.Context, unattended bool) bool {
+	fromUser := threadwake.YieldsQuestions(ctx) && !sentByRun(ctx)
+	return !unattended && (fromUser || auth.RequirePerson(ctx, "answer") == nil)
 }
 
 // handSession gives the run about to start in chat the session this request

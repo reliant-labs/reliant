@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/capacitywake"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
 )
@@ -197,4 +198,41 @@ func TestDoorbell_NobodyButTheOwnerIsPresent(t *testing.T) {
 	wakes := f.temporal.threadWakes()
 	require.Len(t, wakes, 1)
 	assert.False(t, wakes[0].OwnerPresent, "a wait's result")
+}
+
+// Resume says on its wake whether the owner is there, by the rule a message's
+// doorbell follows: for an open run the wake is all it gets.
+func TestResumeChat_TheWakeSaysWhetherTheOwnerIsThere(t *testing.T) {
+	testkit.Slow(t, "several chats over pgtest's Postgres")
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	for _, tc := range []struct {
+		name string
+		as   func(context.Context) context.Context
+		// adopted says the owner has written in the chat.
+		adopted, present bool
+	}{
+		{name: "the owner", as: asPerson, present: true},
+		{name: "the command-line login", as: asCLILogin},
+		{name: "another run", as: capacitywake.WithResumeByRun},
+		{name: "the owner, not for the first time", as: asPerson, adopted: true, present: true},
+		{name: "the command-line login after the owner", as: asCLILogin, adopted: true, present: true},
+		{name: "another run after the owner", as: capacitywake.WithResumeByRun, adopted: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newWaitFixtureIn(t, repo, db.Active(), enums.WORKFLOW_EXECUTION_STATUS_RUNNING)
+			launchByTrigger(t, f.ctx, repo, f.chatID)
+			if tc.adopted {
+				require.NoError(t, rowreads.Of(repo).RecordChatPersonTurn(f.ctx, f.chatID, "test-user"))
+			}
+			pressesResume(t, tc.as(f.ctx), f)
+			require.Len(t, f.temporal.capacityWakes, 1)
+			wake := f.temporal.capacityWakes[0]
+			assert.True(t, wake.AllStopped)
+			assert.Equal(t, tc.present, wake.OwnerPresent)
+
+			require.NoError(t, f.svc.wakeChat(asPerson(f.ctx), &db.Chat{ID: f.chatID, UserID: "test-user", WorkflowID: &f.chatID}, "", "test"))
+			assert.False(t, f.temporal.capacityWakes[1].OwnerPresent, "a wake for capacity asks nothing to go on that a person stopped")
+		})
+	}
 }
