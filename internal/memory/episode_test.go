@@ -186,6 +186,26 @@ func TestEpisodeReferencesPruneExcludedSubtrees(t *testing.T) {
 	}
 }
 
+// Refs come from a thread's newest messages: a long thread is not read whole.
+func TestEpisodeReferencesComeFromTheNewestMessages(t *testing.T) {
+	w := newWorld(t)
+	w.project("pl", "ada", "", false, "")
+	w.chat("cl", "ada", "pl", "", false)
+	w.talk("cl", "Fix checkout", "Check the payment mock", "Ship the fix")
+	w.toolCall("cl", "cl-t", "edit", map[string]any{"file_path": "old.go"}, "https://github.com/acme/api/pull/1", false, 5*time.Hour)
+	w.exec(`INSERT INTO messages (id, chat_id, ordinal, thread_id, context_window_id, role, created_at, updated_at, seq)
+		SELECT 'cl-fill-' || n, 'cl', 100000 + n, 'cl-t', 'cl-t-cw', 2, $1, $1, 100000 + n FROM generate_series(1, 1000) n`,
+		w.clock.now().Add(-4*time.Hour))
+	w.toolCall("cl", "cl-t", "edit", map[string]any{"file_path": "new.go"}, "https://github.com/acme/api/pull/2", false, 3*time.Hour)
+
+	b := w.prepare("ada")
+	require.Equal(t, []string{"cl-t"}, threadIDs(b))
+	require.Equal(t, []memory.EpisodeRef{
+		{Kind: memory.RefFile, Ref: "new.go"},
+		{Kind: memory.RefPR, Ref: "https://github.com/acme/api/pull/2"},
+	}, b.Threads[0].Episode.Refs)
+}
+
 func TestShortChatsGetAnEpisodeOnly(t *testing.T) {
 	w := newWorld(t)
 	w.project("ps", "ada", "", false, "")

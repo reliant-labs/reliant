@@ -226,3 +226,55 @@ func TestListRunsStateFilterReadsOnlyRunsInThoseStates(t *testing.T) {
 	finished(3001, 9000)
 	measure(9000)
 }
+
+// The runs of one automation, and the runs that are not archived, are read
+// without the account's other runs: list_runs asks for both, most recently
+// active first, so no page limit ends the walk early.
+func TestListRunsReadsOnlyTheRunsItsFiltersName(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	mustExec(t, env, `INSERT INTO triggers (id, user_id, project_id, name, kind, workflow)
+		SELECT 'trg-' || n, $1, $2, 'trg-' || n, 'schedule', 'wf' FROM generate_series(0, 1) n`, storetest.SeedUserID, storetest.SeedProjectID)
+	// Every 1000th run is trg-1's, and every 1000th from 500 on is not archived.
+	mustExec(t, env, `INSERT INTO chats (id, title, project_id, user_id, workflow_id, state, created_at, updated_at, last_active)
+		SELECT 'c-' || n, 'run', $1, $2, 'c-' || n, CASE WHEN n % 1000 = 500 THEN 2 ELSE 3 END,
+			now() - n * interval '1 minute', now(), now() - n * interval '1 minute' FROM generate_series(1, 6000) n`,
+		storetest.SeedProjectID, storetest.SeedUserID)
+	mustExec(t, env, `INSERT INTO workflows (id, chat_id, workflow_name, thread, created_at, completed_at, state, stop_reason)
+		SELECT 'c-' || n, 'c-' || n, 'wf', 'c-' || n, now(), now() - n * interval '1 minute', 3, 1 FROM generate_series(1, 6000) n`)
+	mustExec(t, env, `INSERT INTO trigger_events (id, trigger_id, user_id, kind, dedupe_key, occurred_at, outcome, chat_id)
+		SELECT 'e-' || n, CASE WHEN n % 1000 = 0 THEN 'trg-1' ELSE 'trg-0' END, $1, 'schedule', 'd-' || n,
+			now() - n * interval '1 minute', 'launched', 'c-' || n FROM generate_series(1, 6000) n`, storetest.SeedUserID)
+	mustExec(t, env, `ANALYZE chats, workflows, trigger_events, triggers`)
+
+	const most = 200 // a handful for each of six runs
+	for name, c := range map[string]struct {
+		filters core.RunListFilters
+		want    string
+	}{
+		"one automation's": {core.RunListFilters{TriggerID: ptr("trg-1"), IncludeArchived: true, DisplayStates: []core.RunDisplayState{core.RunDisplayCompleted}},
+			"[c-1000 c-2000 c-3000 c-4000 c-5000 c-6000]"},
+		"not archived": {core.RunListFilters{}, "[c-500 c-1500 c-2500 c-3500 c-4500 c-5500]"},
+	} {
+		c.filters.UserID, c.filters.Limit, c.filters.ByLastActive = storetest.SeedUserID, 20, true
+		got, _, err := store.ListRuns(ctx, env.ORM, c.filters)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ids := fmt.Sprint(runIDs(got)); ids != c.want {
+			t.Errorf("%s runs = %s, want %s", name, ids, c.want)
+		}
+		var lines []string
+		if err := env.ORM.Bun().NewRaw(`EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) ?`, store.ListRunsQuery(env.ORM, c.filters)).Scan(ctx, &lines); err != nil {
+			t.Fatal(err)
+		}
+		var plan []struct{ Plan planNode }
+		if err := json.Unmarshal([]byte(strings.Join(lines, "\n")), &plan); err != nil {
+			t.Fatal(err)
+		}
+		if read := plan[0].Plan.read(); read == 0 || read > most {
+			t.Errorf("%s runs read %.0f rows, want at most %d. Plan:\n%s", name, read, most, strings.Join(lines, "\n"))
+		}
+	}
+}
