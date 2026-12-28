@@ -140,6 +140,9 @@ _web = forge.Frontend {
     dev_runner = "pnpm"
     port = ports.web
     runtime = forge.OnHost {}
+    # This local opt-in renders into the running Vite server's config.js. The
+    # mobile handoff consent page needs the real broker, not Supabase.
+    runtime_config = {"AUTH_PROVIDER" = "forge"} if option("mobile_sign_in", type="bool", default=False, help="Use local Forge sign-in for the native app's browser handoff") else {}
     # The dev SERVER's environment, not the bundle's: vite.config.ts reads
     # these from process.env. What the browser reads is runtime config
     # (config.k, reliant_web_config), served as config.js.
@@ -194,6 +197,24 @@ _gateway = wl.daemon_gateway | _host_only | {
     runtime = _host(".air.gateway.toml", [ports.gateway, ports.gateway_health, ports.gateway_preview_tunnel])
 }
 _gateway = _gateway | {env = _env(_gateway)}
+
+_mobile_frontend = forge.Frontend {
+    name = "mobile"
+    path = "frontends/mobile"
+    type = "rn"
+    dev_port_auto = True
+    routes = ["none"]
+}
+_on_host_frontend = lambda f: forge.Frontend -> forge.Frontend {
+    f | {runtime = forge.OnHost {}}
+}
+_mobile_app = forge.ClientApp {
+    name = "reliant-mobile"
+    platform = "react-native"
+    app_id = "com.reliant.mobile"
+    frontend = "mobile"
+    sign_in = True
+}
 
 _bundle = forge.Bundle {
     project = "reliant"
@@ -288,6 +309,10 @@ _bundle = forge.Bundle {
     # redirect and login URIs, IdP base and broker token (forge.IdentityRef).
     # The shared API key (AUTH_MODE=apikey) keeps working beside it.
     identity = idn.for_env("dev", forge.IdentityOnHost {infra = "idp", mail = "mail"})
+    frontends += [
+        _on_host_frontend(_mobile_frontend)
+    ]
+    client_apps += [_mobile_app]
     secret_provider = forge.FileSecrets {
         path = "secrets/dev.yaml"
         generate = {

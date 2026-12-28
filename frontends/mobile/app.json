@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Reliant",
+    "slug": "reliant-mobile",
+    "version": "1.0.0",
+    "orientation": "default",
+    "scheme": "com.reliant.mobile",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.reliant.mobile"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#ffffff"
+      },
+      "package": "com.reliant.mobile"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": ["expo-router", "expo-secure-store", "expo-web-browser", "./plugins/with-forge-links"]
+  }
+}

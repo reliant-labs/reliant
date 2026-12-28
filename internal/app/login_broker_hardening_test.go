@@ -55,6 +55,50 @@ func TestSessionEndpointRefusesATokenInTheCookie(t *testing.T) {
 	}
 }
 
+func TestSessionEndpointAcceptsOnlyLiveHandoffBearer(t *testing.T) {
+	b := handoffBroker(t, true)
+	issue := func(subject string) string {
+		t.Helper()
+		expiry := time.Now().Add(time.Hour)
+		token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+			"sub": subject, "email": subject + "@example.com", "name": subject, "exp": expiry.Unix(),
+		}).SignedString([]byte("test-issuer"))
+		require.NoError(t, err)
+		issued, err := b.sessions.Create(t.Context(), session.Tokens{AccessToken: token, Expiry: expiry}, session.Meta{Subject: subject})
+		require.NoError(t, err)
+		return issued.ID
+	}
+	native, browser := issue("native"), issue("browser")
+	unknown, err := session.NewID()
+	require.NoError(t, err)
+
+	for _, tc := range []struct{ name, bearer, cookie, subject string }{
+		{"native bearer", native, "", "native"},
+		{"unknown bearer", unknown, "", ""},
+		{"other bearer", "not-a-session-id", "", ""},
+		{"browser cookie wins", native, browser, "browser"},
+		{"invalid cookie does not fall back", native, unknown, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/auth/session", nil)
+			req.Header.Set("Authorization", "Bearer "+tc.bearer)
+			if tc.cookie != "" {
+				req.AddCookie(&http.Cookie{Name: b.sessionCookie(), Value: tc.cookie})
+			}
+			rec := httptest.NewRecorder()
+			b.handleSession(rec, req)
+			require.Equal(t, http.StatusOK, rec.Code)
+			var got identity
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+			require.Equal(t, tc.subject != "", got.Authenticated)
+			require.Equal(t, tc.subject, got.Subject)
+			if tc.cookie == "" {
+				require.Empty(t, rec.Header().Get("Set-Cookie"))
+			}
+		})
+	}
+}
+
 // A flood of invented user ids cannot lock password resets out for
 // everyone: to admit a key it has not seen, the limiter evicts the oldest
 // unspent window, and the oldest spent one only when every window is spent.

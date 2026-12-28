@@ -734,13 +734,18 @@ func (b *loginBroker) handleRegister(w http.ResponseWriter, r *http.Request) {
 	writeAuthJSON(w, http.StatusOK, identityFrom(tokens.IDToken))
 }
 
-// handleSession reports whether this browser has a session, for rendering.
-//
-// It exists so the app can decide what to show without reading a cookie it
-// deliberately cannot read. The answer is an identity, never a token.
+// handleSession reports whether the client has a session, for rendering.
+// The answer is an identity, never a token. Browser cookies take precedence;
+// native clients may present their own opaque server-side handoff session.
 func (b *loginBroker) handleSession(w http.ResponseWriter, r *http.Request) {
 	token, err := b.accessToken(r)
-	if errors.Is(err, session.ErrNoSession) {
+	_, cookieErr := r.Cookie(b.sessionCookie())
+	if errors.Is(cookieErr, http.ErrNoCookie) && b.sessions != nil {
+		if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && session.IsID(bearer) {
+			token, err = b.sessions.AccessToken(r.Context(), bearer)
+		}
+	}
+	if cookieErr == nil && errors.Is(err, session.ErrNoSession) {
 		// The session ended (expired, revoked, signed out elsewhere): drop
 		// the cookie that names it.
 		b.clearSessionCookie(w)
