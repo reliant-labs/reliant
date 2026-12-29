@@ -1,10 +1,14 @@
 import { expect, it, jest } from "@jest/globals";
+import { create as createMessage } from "@bufbuild/protobuf";
 import { act, create } from "react-test-renderer";
 import { FlatList, Modal, TextInput, View } from "react-native";
 import { Conversation } from "../src/components/conversation";
 import { WorkActivityDetails, WorkActivityRow } from "../src/components/work-activity";
+import { ComposerOptions } from "../src/components/composer-options";
+import { NativeIconButton } from "../src/components/native-icon";
 import {
   ChatActivity,
+  ChatSelectionSchema,
   ContentBlockType,
   MessageRole,
   ToolCallStatus,
@@ -12,8 +16,12 @@ import {
 } from "../src/gen/reliant/v1/chat_pb";
 
 const mockChat = { id: "chat", activity: ChatActivity.IDLE } as Chat;
+let mockMeta: Chat | undefined = mockChat;
+let mockPlaceholder = false;
 const mockStarted = jest.fn();
 const mockClosed = jest.fn();
+const mockSend = jest.fn(async (_text: string, _options: unknown) => ({ queued: false }));
+const mockClear = jest.fn();
 const mockState = {
   chatId: "chat",
   streaming: {},
@@ -46,7 +54,13 @@ const mockState = {
 };
 jest.mock("@tanstack/react-query", () => {
   const client = { invalidateQueries: async () => {} };
-  return { useQuery: () => ({ data: undefined }), useQueryClient: () => client };
+  return {
+    useQuery: ({ queryKey }: { queryKey: string[] }) =>
+      queryKey[0] === "chat-detail"
+        ? { data: mockMeta, isPlaceholderData: mockPlaceholder }
+        : { data: undefined },
+    useQueryClient: () => client,
+  };
 });
 jest.mock("@reliantlabs/sdk/client", () => ({ FAILED_SEND_PREFIX: "failed:" }));
 jest.mock("../src/lib/connect", () => ({ connectClient: () => ({}) }));
@@ -58,6 +72,7 @@ jest.mock("../src/lib/chats", () => ({
       return {
         chatId: "chat",
         close: mockClosed,
+        send: mockSend,
         subscribe: () => () => {},
         getState: () => mockState,
         getConnectionStatus: () => "connected",
@@ -67,18 +82,119 @@ jest.mock("../src/lib/chats", () => ({
   }),
 }));
 jest.mock("../src/lib/use-attachments", () => ({
-  useAttachments: () => ({ attachmentIds: [], attachments: [] }),
+  useAttachments: () => ({
+    attachmentIds: ["attachment"],
+    attachments: [],
+    retain: jest.fn(),
+    clear: mockClear,
+  }),
 }));
 jest.mock("../src/components/attachment-controls", () => ({
   AttachmentControls: () => null,
   useAttachmentPicker: () => () => {},
 }));
 jest.mock("../src/components/chat-actions", () => ({ ChatActions: () => null }));
+jest.mock("../src/components/composer-options", () => ({ ComposerOptions: () => null }));
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
 }));
 
+it("sends the selected model with attachments and hides options for viewers", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} />);
+  });
+  await act(async () =>
+    tree.root
+      .findByType(ComposerOptions)
+      .props.onSelect({ path: ["model"], value: { id: "chosen" } }),
+  );
+  await act(async () => tree.root.findAllByType(TextInput)[0].props.onChangeText("Hello"));
+  await act(async () =>
+    tree.root
+      .findAllByType(NativeIconButton)
+      .find((node) => node.props.label === "Send message")!
+      .props.onPress(),
+  );
+  expect(mockSend).toHaveBeenCalledWith("Hello", {
+    attachments: ["attachment"],
+    workflowParams: { model: { id: "chosen" } },
+  });
+  await act(async () => tree.update(<Conversation chat={mockChat} readOnly />));
+  expect(tree.root.findAllByType(ComposerOptions)).toHaveLength(0);
+  mockMeta = { ...mockChat, viewerAccess: true } as Chat;
+  await act(async () => tree.update(<Conversation chat={mockMeta!} />));
+  expect(tree.root.findAllByType(ComposerOptions)).toHaveLength(0);
+  act(() => tree.unmount());
+  mockMeta = mockChat;
+});
+
+it("keeps the grouped payload unchanged when metadata refreshes after an ambiguous send", async () => {
+  mockSend.mockClear();
+  mockSend.mockRejectedValueOnce(new Error("response lost"));
+  mockMeta = {
+    ...mockChat,
+    selection: createMessage(ChatSelectionSchema, {
+      workflowName: "agent",
+      params: { agent: { mode: "plan" } },
+    }),
+  } as Chat;
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} />);
+  });
+  await act(async () =>
+    tree.root
+      .findByType(ComposerOptions)
+      .props.onSelect({ path: ["agent", "model"], value: { id: "chosen" } }),
+  );
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText("Hello"));
+  const send = () =>
+    tree.root
+      .findAllByType(NativeIconButton)
+      .find((node) => node.props.label === "Send message")!
+      .props.onPress();
+  await act(async () => send());
+  mockMeta = {
+    ...mockMeta,
+    selection: { ...mockMeta.selection!, params: { agent: { mode: "auto" } } },
+  } as Chat;
+  await act(async () => tree.update(<Conversation chat={mockChat} />));
+  mockSend.mockRejectedValueOnce(new Error("response lost again"));
+  await act(async () => send());
+  expect(mockSend).toHaveBeenCalledTimes(2);
+  expect(mockSend.mock.calls[0]).toEqual(mockSend.mock.calls[1]);
+  expect(mockSend.mock.calls[1][1]).toEqual({
+    attachments: ["attachment"],
+    workflowParams: { agent: { mode: "plan", model: { id: "chosen" } } },
+  });
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText("Edited"));
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText("Hello"));
+  await act(async () => send());
+  expect(mockSend.mock.calls[2][1]).toEqual({
+    attachments: ["attachment"],
+    workflowParams: { agent: { mode: "auto", model: { id: "chosen" } } },
+  });
+  act(() => tree.unmount());
+  mockMeta = mockChat;
+});
+
+it("disables configuration until authoritative metadata arrives", async () => {
+  mockPlaceholder = true;
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} />);
+  });
+  expect(tree.root.findByType(ComposerOptions).props.disabled).toBe(true);
+  mockPlaceholder = false;
+  await act(async () => tree.update(<Conversation chat={mockChat} />));
+  expect(tree.root.findByType(ComposerOptions).props.disabled).toBe(false);
+  act(() => tree.unmount());
+});
+
 it("opens work beneath its reply and moves sheet to side panel without losing the draft or session", async () => {
+  mockStarted.mockClear();
+  mockClosed.mockClear();
   let tree!: ReturnType<typeof create>;
   await act(async () => {
     tree = create(<Conversation chat={mockChat} />);

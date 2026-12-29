@@ -1,3 +1,4 @@
+import type { JsonValue } from "@bufbuild/protobuf";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FAILED_SEND_PREFIX } from "@reliantlabs/sdk/client";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -20,6 +21,7 @@ import { activityLabel } from "../lib/agent-history";
 import { chats, openConversation } from "../lib/chats";
 import type { ReviewFocus } from "../lib/inbox-item";
 import { connectClient } from "../lib/connect";
+import { modelOverride } from "../lib/composer-options";
 import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
 import { groupTurnWork } from "../lib/turn-work";
@@ -27,6 +29,7 @@ import { useAttachments } from "../lib/use-attachments";
 import { Action } from "./action";
 import { AttachmentControls, useAttachmentPicker } from "./attachment-controls";
 import { ChatActions } from "./chat-actions";
+import { ComposerOptions, type ModelSelection } from "./composer-options";
 import { NativeIconButton } from "./native-icon";
 import { WorkActivityDetails, WorkActivityRow } from "./work-activity";
 
@@ -92,11 +95,18 @@ function Transcript({
   const status = useSyncExternalStore(session.subscribe, session.getConnectionStatus);
   const error = useSyncExternalStore(session.subscribe, session.getError);
   const [text, setText] = useState("");
+  const [model, setModel] = useState<(ModelSelection & { workflow: string }) | null>(null);
   const [contentWidth, setContentWidth] = useState(0);
   const [selectedWorkId, setSelectedWorkId] = useState<string>();
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
   const sendInFlight = useRef(false);
+  // Preserve the exact payload after an ambiguous response. Server metadata may
+  // refresh before the next tap, but it must not change this logical send's id.
+  const pendingSend = useRef<{
+    draftKey: string;
+    workflowParams: Record<string, JsonValue> | undefined;
+  }>(null);
   const mounted = useRef(false);
   const runInFlight = useRef<AbortController>(null);
   const [runBusy, setRunBusy] = useState(false);
@@ -115,6 +125,8 @@ function Transcript({
     refetchOnWindowFocus: "always",
   });
   const current = meta.data ?? chat;
+  const workflowName = current.selection?.workflowName || current.workflowName || "";
+  const activeModel = model?.workflow === workflowName ? model : null;
   const approvalKey = useMemo(() => ["chat-approvals", chat.id], [chat.id]);
   const pendingApprovals = useQuery({
     queryKey: approvalKey,
@@ -137,6 +149,8 @@ function Transcript({
       ? state.errors.at(-1)?.error_summary || "The run stopped after an error."
       : null;
   const canWrite = !readOnly && !current.viewerAccess && !meta.isError;
+  // Placeholder chat metadata is not authoritative for access or selection.
+  const canConfigure = canWrite && !!meta.data && !meta.isPlaceholderData;
   const uploads = useAttachments(current.orgId);
   const openAttachments = useAttachmentPicker(uploads);
   const canSend =
@@ -239,6 +253,17 @@ function Transcript({
     if (!canSend || sendInFlight.current || runInFlight.current) return;
     const body = text.trim();
     const ids = uploads.attachmentIds;
+    const draftKey = JSON.stringify([body, ids, activeModel]);
+    if (pendingSend.current?.draftKey !== draftKey) {
+      const workflowParams = activeModel
+        ? modelOverride(activeModel.path, activeModel.value, current.selection?.params)
+        : undefined;
+      pendingSend.current = {
+        draftKey,
+        workflowParams: workflowParams ? JSON.parse(JSON.stringify(workflowParams)) : undefined,
+      };
+    }
+    const workflowParams = pendingSend.current.workflowParams;
     sendInFlight.current = true;
     setSending(true);
     setSendError("");
@@ -246,8 +271,13 @@ function Transcript({
     // Even an error can mean the server accepted the message before the reply was lost.
     uploads.retain(ids);
     try {
-      const result = await session.send(body, { attachments: ids });
+      const result = await session.send(body, {
+        attachments: ids,
+        workflowParams,
+      });
+      pendingSend.current = null;
       setText("");
+      setModel(null);
       uploads.clear();
       setQueued(result.queued);
     } catch {
@@ -429,7 +459,10 @@ function Transcript({
                   multiline
                   value={text}
                   editable={!sending && canWrite}
-                  onChangeText={setText}
+                  onChangeText={(next) => {
+                    if (next !== text) pendingSend.current = null;
+                    setText(next);
+                  }}
                   style={[styles.input, { color: colors.ink }]}
                 />
                 <View style={styles.composerActions}>
@@ -439,6 +472,15 @@ function Transcript({
                     onPress={openAttachments}
                     disabled={sending || !canWrite}
                     tone="quiet"
+                  />
+                  <ComposerOptions
+                    chat={current}
+                    disabled={sending || !canConfigure}
+                    selected={activeModel}
+                    onSelect={(selection) => {
+                      pendingSend.current = null;
+                      setModel({ ...selection, workflow: workflowName });
+                    }}
                   />
                   <View style={styles.composerSpacer} />
                   <NativeIconButton
