@@ -15,6 +15,8 @@ const (
 	ReapOrphanedThreadsSQL                  = reapOrphanedThreadsSQL
 	ListRunLogOrgsSQL                       = listRunLogOrgsSQL
 	ListBackgroundedProcessToolCallsSQL     = listBackgroundedProcessToolCallsSQL
+	MemoryRecentMessagesSQL                 = memoryRecentMessages + ` SELECT id FROM recent`
+	MemoryTouchedMessages                   = memoryTouchedMessages
 	ChatHeldAttachmentsSQL                  = chatHeldAttachmentsSQL
 )
 
