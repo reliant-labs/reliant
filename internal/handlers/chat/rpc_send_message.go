@@ -24,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/spokencontext"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/machinewait"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
 
@@ -494,7 +495,7 @@ func (s *Service) SendMessage(
 		// the run to check now instead: it clears the marker itself once the
 		// machine is up. A run held mid-turn does not listen, and its next
 		// tool call settles the marker the same way.
-		s.nudgeMachineWait(ctx, chat)
+		s.nudgeMachineWait(ctx, chat, machinewait.ReasonUserMessage)
 	} else if err := s.deps.Repo.SetChatDaemonBlocked(ctx, chat.ID, false); err != nil {
 		// An attended send wakes the machine, so a daemon-pending marker left
 		// by an earlier run no longer describes it. The next tool call re-sets

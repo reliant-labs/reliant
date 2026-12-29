@@ -737,6 +737,10 @@ func buildWorkflowTypeContext(wf *reliantv1.Workflow, loader WorkflowLoader, vt 
 		// Get output fields using the known output type for this node type
 		outputFields := getProtoNodeOutputFieldInfos(node, loader)
 		if outputFields != nil {
+			// A node with extended outputs accepts any field already.
+			if node.GetTolerateFailure() && !extendedOutputNodes[nodeID] {
+				addToleratedFailureOutputs(outputFields)
+			}
 			ctx.NodeOutputs[nodeID] = outputFields
 		}
 	}
@@ -749,6 +753,18 @@ func buildWorkflowTypeContext(wf *reliantv1.Workflow, loader WorkflowLoader, vt 
 	ctx.ResponseTools = buildResponseToolContext(wf)
 
 	return ctx
+}
+
+// addToleratedFailureOutputs declares what a node with tolerate_failure: true
+// publishes when it fails (runtime/tolerate_failure.go), beside its ordinary
+// outputs, so a later step can branch on it. An output the node itself declares
+// under the same name keeps its own type.
+func addToleratedFailureOutputs(fields map[string]*FieldInfo) {
+	for name, kind := range map[string]reflect.Kind{"failed": reflect.Bool, "error": reflect.String} {
+		if _, declared := fields[name]; !declared {
+			fields[name] = &FieldInfo{Name: name, Kind: kind, OnlyOnFailure: true}
+		}
+	}
 }
 
 // protoInputToFieldInfo converts a proto V2Input to FieldInfo.

@@ -8,6 +8,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -108,17 +109,41 @@ func TestGeneralAssistantOrchestrationPolicy(t *testing.T) {
 func TestAssistantBuiltinsDeclareLoadable(t *testing.T) {
 	t.Parallel()
 
-	for _, name := range []string{"agent.yaml", "structured-agent.yaml"} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			tc := findCallLLMToolsConfig(t, loadBuiltin(t, name))
-			require.NotNil(t, tc.GetLoadableTools(), "%s must declare loadable_tools", name)
-			if name == "agent.yaml" {
-				assert.Contains(t, tc.GetLoadableTools().GetExpr(), "['*']")
-			} else {
-				assert.Contains(t, model.CelStringListValue(tc.GetLoadableTools()), "*",
-					"%s is an assistant and must reach past its starting bundle", name)
-			}
-		})
-	}
+	tc := findCallLLMToolsConfig(t, loadBuiltin(t, "agent.yaml"))
+	require.NotNil(t, tc.GetLoadableTools(), "agent.yaml must declare loadable_tools")
+	assert.Contains(t, tc.GetLoadableTools().GetExpr(), "['*']")
+
+	access := structuredAgentAccess(t, map[string]any{"tools": []any{"view"}})
+	assert.True(t, access.LoadableAll, "structured-agent is an assistant and must reach past its starting bundle")
+}
+
+// A caller of structured-agent can hold it to exactly the tools it names, or
+// to a set of its own; one that says nothing keeps "*" (above).
+func TestStructuredAgentLoadableToolsAreTheCallers(t *testing.T) {
+	t.Parallel()
+
+	only := tools.ResolveCapabilities(tools.CapabilityInputs{Permission: tools.PermissionMutating,
+		Access: structuredAgentAccess(t, map[string]any{"tools": []any{"view"}, "loadable_tools": []any{}})})
+	assert.True(t, only.Offers("view"))
+	assert.False(t, only.Offers(tools.ToolLoadTool), "nothing is loadable, so load_tool is not offered")
+	assert.False(t, only.CanLoad(tools.ShellToolName))
+
+	some := tools.ResolveCapabilities(tools.CapabilityInputs{Permission: tools.PermissionMutating,
+		Access: structuredAgentAccess(t, map[string]any{"tools": []any{"view"}, "loadable_tools": []any{"edit"}})})
+	assert.True(t, some.CanLoad("edit"))
+	assert.False(t, some.CanLoad(tools.ShellToolName))
+}
+
+// structuredAgentAccess is the tool access of structured-agent's model call
+// for a caller's inputs, resolved as the runtime does: its defaults applied,
+// then the node's templates evaluated.
+func structuredAgentAccess(t *testing.T, inputs map[string]any) tools.ToolAccess {
+	t.Helper()
+	wf := loadBuiltin(t, "structured-agent.yaml")
+	node := &reliantv1.Node{Id: "call_llm", Type: model.NodeTypeCallLLM,
+		Args: &reliantv1.Node_CallLlm{CallLlm: &reliantv1.CallLLMArgs{ToolsConfig: findCallLLMToolsConfig(t, wf)}}}
+	resolved, err := runtime.EvaluateNodeConfig(node, nil, "wf", "structured-agent", runtime.ApplyDefaultsForRuntime(inputs, wf.GetInputs()), nil, nil, nil)
+	require.NoError(t, err)
+	tc := resolved.GetCallLlm().GetToolsConfig()
+	return tools.ResolveToolAccess(model.CelStringListValue(tc.GetPreloadedTools()), model.CelStringListValue(tc.GetLoadableTools()), nil)
 }

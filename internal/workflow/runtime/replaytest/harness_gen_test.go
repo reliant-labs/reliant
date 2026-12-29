@@ -386,6 +386,7 @@ func buildHarness(t *testing.T, llmScript *ScriptedLLM, executor toolexec.ToolEx
 		Locks:             locks.NewFromORM(s.Repo.ORM()),
 		ChatLists:         store.NewChatsWithActivityExtStore(s.Repo.ORM()),
 		StepExecutions:    store.NewStepExecutionExtStore(s.Repo.ORM()),
+		LastRequests:      store.NewThreadRequestSnapshotExtStore(s.Repo.ORM()),
 		Logger:            slog.Default(),
 		Config:            &typedconfig.Config{},
 		Repo:              catalogpin.WithRepo(s.Repo, pins),

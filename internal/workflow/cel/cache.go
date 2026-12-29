@@ -87,6 +87,52 @@ func Compile(config CELEnvConfig, expr string) (*CompiledExpr, *cel.Issues, erro
 	return compiled, nil, nil
 }
 
+// parseCacheSize bounds the parsed expressions one Parser keeps, and
+// parseCacheMaxLen the length of one it keeps. Users write them, and a tree
+// takes up to about 120 bytes per byte of text, so together they bound a
+// Parser to some 30 MB; at the usual 2 KB a tree it holds 2 MB.
+const (
+	parseCacheSize   = 1024
+	parseCacheMaxLen = 256
+)
+
+// Parser parses expressions, unchecked, in one environment and remembers the
+// trees. Validating a workflow asks for each of its expressions' trees several
+// times over (its syntax, the namespaces it names, the reads it guards), and
+// again for every workflow that refs it. Parsing was a third of that CPU.
+//
+// A tree is shared by everyone who asks for it: read it, never change it.
+type Parser struct {
+	env   func() (*cel.Env, error)
+	trees *lru[*cel.Ast]
+}
+
+// NewParser returns a Parser for the environment env builds. env is called
+// for every parse, so it must build once (sync.OnceValues).
+func NewParser(env func() (*cel.Env, error)) *Parser {
+	return &Parser{env: env, trees: newLRU[*cel.Ast](parseCacheSize)}
+}
+
+// Parse returns expr's syntax tree. A syntax error is returned as issues, and
+// not remembered; err is the environment's own failure to build.
+func (p *Parser) Parse(expr string) (*cel.Ast, *cel.Issues, error) {
+	if tree, ok := p.trees.get(expr); ok {
+		return tree, nil, nil
+	}
+	env, err := p.env()
+	if err != nil {
+		return nil, nil, err
+	}
+	tree, issues := env.Parse(expr)
+	if issues != nil && issues.Err() != nil {
+		return nil, issues, nil
+	}
+	if len(expr) <= parseCacheMaxLen {
+		p.trees.add(expr, tree)
+	}
+	return tree, nil, nil
+}
+
 // lru is a mutex-guarded least-recently-used map of bounded size.
 type lru[V any] struct {
 	mu    sync.Mutex

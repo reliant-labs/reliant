@@ -147,7 +147,7 @@ type RuntimeContext struct {
 	// provider(s) the user chose for the run. call_llm hands it to a model
 	// selector that names no provider of its own, so a sub-agent's tier
 	// resolves on the provider the user picked instead of whichever connected
-	// provider leads the tier. Set on call_llm nodes only.
+	// provider leads the tier. Set on call_llm and compact nodes.
 	ProviderPreference []string `json:"provider_preference,omitempty"`
 	// ChatProvider strictly binds the next model call to the provider the
 	// user selected chat-wide. Descendants keep their original semantic tags;
@@ -162,6 +162,8 @@ type RuntimeContext struct {
 	// descendant's model themselves (ThreadModelChosen): a preset's, a spawn
 	// argument's or a workflow's model is a default, not a user choice, and a
 	// default that the chat's provider cannot serve must not park the thread.
+	// A compact node has it for every thread, bound or not: a root thread
+	// whose chat moved to another provider since its last turn compacts on it.
 	ChatModel         *ModelChoice `json:"chat_model,omitempty"`
 	ThreadModelChosen bool         `json:"thread_model_chosen,omitempty"`
 
@@ -175,8 +177,8 @@ type RuntimeContext struct {
 	// deterministic because the comparison is made in the workflow. Set on
 	// call_llm and compact nodes.
 	FallbackModel string `json:"fallback_model,omitempty"`
-	// ManualFallback marks an active banner lease. Compaction uses its exact
-	// model directly instead of first resolving the old summarization selector.
+	// ManualFallback marks an active banner lease, whose model@driver replaces
+	// the chat's provider binding for this call.
 	ManualFallback bool `json:"manual_fallback,omitempty"`
 
 	// FallbackReturn is set on the first call_llm after a fallback lease

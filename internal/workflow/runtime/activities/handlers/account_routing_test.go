@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/temporal"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm"
@@ -482,11 +483,10 @@ func TestCompaction_FollowsTheChatsFallbackPolicy(t *testing.T) {
 	env := newRoutingEnv(t)
 	env.store.bench("a", time.Now().Add(2*time.Hour), "five_hour")
 	chat := &db.Chat{ID: "chat-1", UserID: "u1"}
-	activity := NewCompactActivity(CompactDeps{}).WithAccountRouting(env.routing)
 
 	failure := func(t *testing.T, policy types.FailoverPolicy) *types.UsageLimitFailure {
 		t.Helper()
-		_, err := activity.generateCompactionSummary(context.Background(), chat, "thread-1", "", policy, toolBearingConversation(), nil)
+		_, err := summarizeAfter(t, env.routing, chat, "thread-1", turnOn(&reliantv1.ModelSelector{Id: routeModel}), types.RuntimeContext{Failover: policy})
 		var f *types.UsageLimitFailure
 		require.ErrorAs(t, err, &f)
 		return f

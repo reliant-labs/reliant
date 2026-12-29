@@ -1563,17 +1563,21 @@ func (e *StepExecutor) buildRuntimeContext(node *reliantv1.Node) types.RuntimeCo
 		rtx.CatalogPin = catalogPinFrom(e.ctx)
 	}
 
-	// Compaction summarizes on the model the thread is on, so a chat on a
-	// fallback provider is not sent back to the limited one to compact. It is
-	// refused by the same limit call_llm is, so it decides the same way: it
-	// carries the chat's failover policy too.
+	// Compaction repeats the thread's last turn (handlers.turnSnapshot), on the
+	// provider the thread would use now: a chat on a fallback provider is not
+	// sent back to the limited one to compact, and one moved to another
+	// provider compacts on the chat's current model there. It is refused by the
+	// same limit call_llm is, so it decides the same way: it carries the chat's
+	// failover policy too.
 	if model.NodeType(node) == model.NodeTypeCompact {
 		rtx.ChatProvider = e.childTracker.chatProvider
 		rtx.Descendant = rtx.Thread != e.childTracker.rootThread
 		rtx.PresetModelTags = presetModelTags(e.workflowInputs)
-		if rtx.ChatProvider != "" && rtx.Descendant {
-			rtx.ChatModel = e.childTracker.chatModel()
-			rtx.ThreadModelChosen = e.childTracker.threadChoseModel(rtx.Thread)
+		rtx.ChatModel = e.childTracker.chatModel()
+		rtx.ThreadModelChosen = e.childTracker.threadChoseModel(rtx.Thread)
+		rtx.ProviderPreference = ProviderPreference(e.workflowInputs)
+		if rtx.ChatProvider != "" {
+			rtx.ProviderPreference = []string{rtx.ChatProvider}
 		}
 		rtx.FallbackModel = e.pauseCtrl.liveFallback(e.ctx, rtx.Thread)
 		rtx.Failover = failoverPolicy(e.workflowInputs)
