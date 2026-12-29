@@ -182,6 +182,15 @@ func TestHandedSession_EveryWayToReachARun(t *testing.T) {
 			do: func(t *testing.T, ctx context.Context, f waitFixture) { queuesTo(t, ctx, f, f.threadID) }, handed: handedByDoorbell},
 		{name: "SendAgentMessage to a stopped sub-agent of an ended run", root: db.Completed(), temporal: completed,
 			do: func(t *testing.T, ctx context.Context, f waitFixture) { queuesTo(t, ctx, f, f.stoppedAgent(t)) }, handed: handedByStart},
+		{name: "CompactChat of an ended run", root: db.Completed(), temporal: completed,
+			setup: func(t *testing.T, f waitFixture) {
+				f.svc.deps.LastRequests = store.NewThreadRequestSnapshotExtStore(f.repo.ORM())
+				require.NoError(t, store.PutThreadRequestSnapshot(f.ctx, f.repo.ORM(), f.threadID, "{}", time.Now()))
+			},
+			do: func(t *testing.T, ctx context.Context, f waitFixture) {
+				_, err := f.svc.CompactChat(ctx, connect.NewRequest(&reliantv1.CompactChatRequest{ChatId: f.chatID, ThreadId: f.threadID}))
+				require.NoError(t, err)
+			}, handed: handedByStart},
 		{name: "ResumeChat of a paused run", root: db.Paused(), temporal: running, do: pressesResume,
 			handed: func(t *testing.T, f waitFixture) handedToRun {
 				byResume := handedByResume(t, f)

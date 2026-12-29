@@ -100,6 +100,12 @@ type leftSessionFixture struct {
 func newLeftSessionFixture(t *testing.T) leftSessionFixture {
 	t.Helper()
 	h, chatID := newValidationChat(t)
+	return leaveSessionIn(t, h, chatID)
+}
+
+// leaveSessionIn makes h's chat such a chat.
+func leaveSessionIn(t *testing.T, h *IdempotencyTestHelper, chatID string) leftSessionFixture {
+	t.Helper()
 	ctx := context.Background()
 	chat, err := rowreads.WithRepo(h.Repo()).GetChat(ctx, chatID)
 	require.NoError(t, err)
@@ -169,6 +175,33 @@ func TestNodeCallAndApprovalPreviewUseTheRunsSession(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, got.Refusal)
 		require.Equal(t, []string{own}, manager.seen)
+	}
+}
+
+// A compaction resolves its provider as the turn it repeats does: with the
+// session the run doing it carries, and never the one the turn's run had.
+func TestTurnAndCompactionUseTheRunsSession(t *testing.T) {
+	testkit.Slow(t, "runs activities against pgtest's Postgres")
+	w := newWireThread(t, "run-session")
+	seen := &sessionSeen{user: leaveSessionIn(t, w.h, w.chat.ID).user}
+	w.onResolve = seen.note
+	for i, runs := range [][2]string{{"", ""}, {"its-own", "its-own"}, {"the-turns", ""}} {
+		seen.seen = nil
+		w.turn(w.turnInput(func(rtx *RuntimeContext, _ *reliantv1.CallLLMArgs) { rtx.UserJWT = runs[0] }))
+		require.NotEmpty(t, seen.seen)
+		for _, got := range seen.seen {
+			require.Equal(t, runs[0], got, "turn")
+		}
+
+		seen.seen = nil
+		_, err := w.compact(func(rtx *RuntimeContext) { rtx.UserJWT = runs[1] })
+		require.NoError(t, err)
+		require.Equal(t, i+1, w.windows())
+		require.NotEmpty(t, seen.seen)
+		for _, got := range seen.seen {
+			require.Equal(t, runs[1], got, "compaction")
+		}
+		w.user("go on")
 	}
 }
 
