@@ -49,11 +49,11 @@ it("offers first-party choices and submits credentials without retaining the pas
     tree = create(<SignIn />);
   });
   await act(async () => {
-    await button(tree, "Continue with Google").props.onPress();
+    await button(tree, "Sign in with Google").props.onPress();
   });
   expect(mockSignIn).toHaveBeenLastCalledWith({ kind: "oauth", provider: "google" });
   await act(async () => {
-    await button(tree, "Continue with GitHub").props.onPress();
+    await button(tree, "Sign in with GitHub").props.onPress();
   });
   expect(mockSignIn).toHaveBeenLastCalledWith({ kind: "oauth", provider: "github" });
   const inputs = tree.root.findAllByType(TextInput);

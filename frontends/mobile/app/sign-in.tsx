@@ -134,6 +134,7 @@ function SignInButton({
   loading = false,
   tone = "primary",
   icon,
+  showArrow = true,
 }: {
   label: string;
   onPress: () => void;
@@ -141,6 +142,7 @@ function SignInButton({
   loading?: boolean;
   tone?: "primary" | "outline" | "text";
   icon?: ReactNode;
+  showArrow?: boolean;
 }) {
   const c = usePalette();
   const fg = tone === "primary" ? c.onAction : tone === "text" ? c.action : c.ink;
@@ -173,7 +175,7 @@ function SignInButton({
         </View>
       ) : null}
       <Text style={[styles.buttonText, { color: fg }]}>{label}</Text>
-      {!loading && !icon && tone === "primary" ? (
+      {showArrow && !loading && !icon && tone === "primary" ? (
         <NativeIcon name="arrow.right" color={fg} size={17} />
       ) : null}
     </Pressable>
@@ -354,20 +356,17 @@ export default function SignIn() {
             </View>
             <SignInButton
               label="Sign in with email"
+              showArrow={false}
               disabled={!canSubmit}
               loading={busy === "password"}
               onPress={submitPassword}
             />
             {errorNote}
           </View>
-          <View style={styles.divider}>
-            <View style={[styles.line, { backgroundColor: c.border }]} />
-            <Text style={[styles.dividerText, { color: c.quiet }]}>or continue with</Text>
-            <View style={[styles.line, { backgroundColor: c.border }]} />
-          </View>
+          <View style={[styles.divider, { backgroundColor: c.border }]} />
           <View style={styles.providers}>
             <SignInButton
-              label="Continue with Google"
+              label="Sign in with Google"
               tone="outline"
               icon={
                 <Image
@@ -381,7 +380,7 @@ export default function SignIn() {
               onPress={() => authenticate({ kind: "oauth", provider: "google" })}
             />
             <SignInButton
-              label="Continue with GitHub"
+              label="Sign in with GitHub"
               tone="outline"
               icon={
                 <Image
@@ -490,9 +489,7 @@ const styles = StyleSheet.create({
     gap: 9,
   },
   buttonText: { flexShrink: 1, textAlign: "center", fontWeight: "600", fontSize: 16 },
-  divider: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 18 },
-  line: { flex: 1, height: StyleSheet.hairlineWidth },
-  dividerText: { fontSize: 13 },
+  divider: { height: StyleSheet.hairlineWidth, marginVertical: 18 },
   providers: { gap: 9 },
   notice: {
     flexDirection: "row",
