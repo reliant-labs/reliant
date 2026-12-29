@@ -686,6 +686,18 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 			}
 		}
 
+		// The caller resolved the end user before this transaction, and no
+		// foreign key ties the chat to them: hold their row, so a deletion
+		// falls wholly before the chat or wholly after it.
+		if spec.EndUserID != nil {
+			held, err := l.repo.HoldEndUser(txCtx, *spec.EndUserID)
+			if err != nil {
+				return fmt.Errorf("failed to check the end user: %w", err)
+			}
+			if !held {
+				return errEndUserDeleted
+			}
+		}
 		if err := l.repo.CreateChat(txCtx, chat); err != nil {
 			return fmt.Errorf("failed to create chat: %w", err)
 		}
@@ -751,6 +763,9 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		}
 		if errors.Is(err, ErrClientMessageReused) {
 			return nil, ErrClientMessageReused
+		}
+		if errors.Is(err, errEndUserDeleted) {
+			return nil, errEndUserDeleted
 		}
 		if errors.Is(err, db.ErrOrgChanged) {
 			return nil, &ValidationError{Kind: ValidationFailedPrecondition, Reason: "the project's organization changed while the chat was being started; try again"}
