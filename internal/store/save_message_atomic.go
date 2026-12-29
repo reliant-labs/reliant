@@ -213,8 +213,13 @@ msg AS (
 //     the message.
 //
 // SHARE, so that two saves to one thread do not wait for each other here. It
-// is taken before the order counters, as a compaction takes them. $40 skips the
-// check, for a caller that holds the lock and has looked (windowIsNewest).
+// is taken before the order counters, as a compaction takes them. A transaction
+// that saves and also needs this counter exclusively (it replaces a message,
+// opens a window or takes unread transcript lines) must take it so before its
+// first save, or it can deadlock with another save. messagewrite does not when
+// it saves to a thread that has no window yet and opens one, so whatever creates
+// a thread creates its first window with it. $40 skips the check, for a caller
+// that holds the lock and has looked (windowIsNewest).
 const saveMessageCountersSQL = `
 WITH
 win AS MATERIALIZED (

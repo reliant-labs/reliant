@@ -274,6 +274,34 @@ func TestSaveMessage_ACompactionWaitsForADrain(t *testing.T) {
 	assert.Equal(t, []string{"question", "said in the call", "summary"}, r.texts())
 }
 
+// A transaction that saves more than once keeps its share of the counter: its
+// next save does not queue behind a compaction that waits for the first, nor
+// behind another save that holds a share too.
+func TestSaveMessage_ACompactionWaitsForEverySaveOfATransaction(t *testing.T) {
+	t.Parallel()
+	r := newTurnRig(t)
+	compacted, other := make(chan error, 1), make(chan error, 1)
+	require.NoError(t, r.once(func(tx context.Context) error {
+		if _, err := r.svc.SaveMessage(tx, r.user("one")); err != nil {
+			return err
+		}
+		go func() {
+			other <- r.once(func(tx context.Context) error {
+				_, err := r.svc.SaveMessage(tx, r.user("other"))
+				return err
+			})
+		}()
+		r.waitForLocks(1)
+		go func() { compacted <- r.once(r.compact) }()
+		r.waitForLocks(2)
+		_, err := r.svc.SaveMessage(tx, r.user("two"))
+		return err
+	}))
+	require.NoError(t, <-other)
+	require.NoError(t, <-compacted)
+	assert.Equal(t, []string{"question", "one", "two", "other", "summary"}, r.texts())
+}
+
 // A message already stored stays in its window when it is saved again after a
 // compaction.
 func TestSaveMessage_ARepeatStaysInItsWindow(t *testing.T) {
