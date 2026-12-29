@@ -115,6 +115,7 @@ type updateTaskPlanning interface {
 // addDependencyPlanning is add_dependency's planning role.
 type addDependencyPlanning interface {
 	planByThread
+	planReader
 	taskReader
 	CreateTaskDependency(ctx context.Context, dep *db.TaskDependency) error
 	GetTaskByPosition(ctx context.Context, planID string, position int) (*db.Task, error)
@@ -122,6 +123,10 @@ type addDependencyPlanning interface {
 
 // removeDependencyPlanning is remove_dependency's planning role.
 type removeDependencyPlanning interface {
+	planByThread
+	planReader
+	taskReader
+	GetTaskByPosition(ctx context.Context, planID string, position int) (*db.Task, error)
 	DeleteTaskDependencyByPair(ctx context.Context, fromTaskID, toTaskID string, depType int32) error
 }
 
@@ -335,10 +340,12 @@ type createSubtaskStore interface {
 
 // addDependencyStore is add_dependency's store.
 type addDependencyStore interface {
+	threadReader
 }
 
 // removeDependencyStore is remove_dependency's store.
 type removeDependencyStore interface {
+	threadReader
 }
 
 // listReadyTasksStore is list_ready_tasks' store.

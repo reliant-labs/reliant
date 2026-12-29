@@ -63,7 +63,7 @@ _Tools for creating plans, managing tasks, and tracking progress._
 | [`get_plan`](#get_plan) | planning, readonly, coding:plan | Retrieve the current plan for this session. |
 | [`list_ready_tasks`](#list_ready_tasks) | planning, readonly, coding:plan | List tasks that are ready to work on — no unresolved blockers. |
 | [`list_tasks`](#list_tasks) | planning, readonly, coding:plan, coding:default | List all tasks for the current plan. |
-| [`remove_dependency`](#remove_dependency) | planning, coding:plan | Remove a dependency between two tasks. |
+| [`remove_dependency`](#remove_dependency) | planning, coding:plan | Remove a dependency between two tasks in the current plan. |
 | [`update_plan`](#update_plan) | planning, coding:plan | Update an existing plan's details or status. |
 | [`update_task`](#update_task) | planning, coding:plan, coding:default | Update a task's status, details, or metadata. |
 
@@ -72,6 +72,9 @@ _Tools for creating plans, managing tasks, and tracking progress._
 **Tags:** `planning`, `coding:plan`
 
 Create a dependency between two tasks in the current plan.
+
+Only the thread that owns a plan changes its dependencies. On a plan you were
+spawned from they are read-only, as with create_subtask.
 
 DEPENDENCY TYPES:
 - blocks: from_task must complete before to_task can start
@@ -325,9 +328,13 @@ update the status of a task assigned to you.
 
 **Tags:** `planning`, `coding:plan`
 
-Remove a dependency between two tasks.
+Remove a dependency between two tasks in the current plan.
 
-Specify from_task, to_task, and type to identify which dependency to remove.
+Specify from_task (task ID or position), to_task (task ID or position), and type
+to identify which dependency to remove.
+
+Only the thread that owns a plan changes its dependencies. On a plan you were
+spawned from they are read-only, as with create_subtask.
 
 ---
 
