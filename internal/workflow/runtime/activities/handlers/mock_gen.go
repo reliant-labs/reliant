@@ -3331,7 +3331,7 @@ func (m *MockGroupFolderStatements) RecentGroupFolderStatementsCalls() []MockGro
 var _ GroupFolderStatements = (*MockGroupFolderStatements)(nil)
 
 // forge:section MockCallLLMStore
-// forge:hash=e7236f77a0763f12240eea4ce8c1b52499aa68814559a342845e3edefaf1be8d
+// forge:hash=76dae3310635d25c3746226944a6f52e1d461d81b09e8605ba642c1d528803b8
 
 // MockCallLLMStore is a test mock for the CallLLMStore interface.
 //
@@ -3396,6 +3396,8 @@ type MockCallLLMStore struct {
 	RunTxFunc                                                func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
 	ListSettingsByKeyFunc                                    func(context.Context, string, string) ([]*db.Setting, error)
 	GetContentBlockByToolCallIDFunc                          func(context.Context, string) (*db.MessageContentBlock, error)
+	CreateToolCallStatusFunc                                 func(context.Context, *core.ToolCall) error
+	UpdateToolCallStatusFunc                                 func(context.Context, *core.ToolCall) error
 	ListProjectDaemonsForProjectFunc                         func(context.Context, string) ([]*core.ProjectDaemon, error)
 	ChatPersonTurnAtFunc                                     func(context.Context, string) (*time.Time, error)
 	LatestHumanTurnAuthorFunc                                func(context.Context, string) (string, bool, error)
@@ -3887,6 +3889,24 @@ func (m *MockCallLLMStore) GetContentBlockByToolCallID(ctx context.Context, tool
 		return m.GetContentBlockByToolCallIDFunc(ctx, toolCallID)
 	}
 	return nil, contractkit.MockNotSet("MockCallLLMStore", "GetContentBlockByToolCallID")
+}
+
+// CreateToolCallStatus records the call and delegates to CreateToolCallStatusFunc when set.
+func (m *MockCallLLMStore) CreateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
+	m.Recorder.Record("CreateToolCallStatus", ctx, call)
+	if m.CreateToolCallStatusFunc != nil {
+		return m.CreateToolCallStatusFunc(ctx, call)
+	}
+	return contractkit.MockNotSet("MockCallLLMStore", "CreateToolCallStatus")
+}
+
+// UpdateToolCallStatus records the call and delegates to UpdateToolCallStatusFunc when set.
+func (m *MockCallLLMStore) UpdateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
+	m.Recorder.Record("UpdateToolCallStatus", ctx, call)
+	if m.UpdateToolCallStatusFunc != nil {
+		return m.UpdateToolCallStatusFunc(ctx, call)
+	}
+	return contractkit.MockNotSet("MockCallLLMStore", "UpdateToolCallStatus")
 }
 
 // ListProjectDaemonsForProject records the call and delegates to ListProjectDaemonsForProjectFunc when set.
@@ -5060,6 +5080,46 @@ func (m *MockCallLLMStore) GetContentBlockByToolCallIDCalls() []MockCallLLMStore
 	return out
 }
 
+// MockCallLLMStoreCreateToolCallStatusCall is one recorded call of MockCallLLMStore.CreateToolCallStatus, one
+// field per parameter.
+type MockCallLLMStoreCreateToolCallStatusCall struct {
+	Ctx  context.Context
+	Call *core.ToolCall
+}
+
+// CreateToolCallStatusCalls returns every recorded CreateToolCallStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateToolCallStatus").
+func (m *MockCallLLMStore) CreateToolCallStatusCalls() []MockCallLLMStoreCreateToolCallStatusCall {
+	var out []MockCallLLMStoreCreateToolCallStatusCall
+	for _, c := range m.Recorder.Calls("CreateToolCallStatus") {
+		var r MockCallLLMStoreCreateToolCallStatusCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Call, _ = c.Args[1].(*core.ToolCall)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockCallLLMStoreUpdateToolCallStatusCall is one recorded call of MockCallLLMStore.UpdateToolCallStatus, one
+// field per parameter.
+type MockCallLLMStoreUpdateToolCallStatusCall struct {
+	Ctx  context.Context
+	Call *core.ToolCall
+}
+
+// UpdateToolCallStatusCalls returns every recorded UpdateToolCallStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateToolCallStatus").
+func (m *MockCallLLMStore) UpdateToolCallStatusCalls() []MockCallLLMStoreUpdateToolCallStatusCall {
+	var out []MockCallLLMStoreUpdateToolCallStatusCall
+	for _, c := range m.Recorder.Calls("UpdateToolCallStatus") {
+		var r MockCallLLMStoreUpdateToolCallStatusCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Call, _ = c.Args[1].(*core.ToolCall)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockCallLLMStoreListProjectDaemonsForProjectCall is one recorded call of MockCallLLMStore.ListProjectDaemonsForProject, one
 // field per parameter.
 type MockCallLLMStoreListProjectDaemonsForProjectCall struct {
@@ -5217,7 +5277,7 @@ func (m *MockToolResultFinder) FindToolBlockCalls() []MockToolResultFinderFindTo
 var _ ToolResultFinder = (*MockToolResultFinder)(nil)
 
 // forge:section MockCleanupStore
-// forge:hash=e49589aa3583d835c49fa92fa7108596c3f4e94a312b67d10a5ea5415a8cc06b
+// forge:hash=705421578f372c197f840e2a822ce95e09856849f94d898c5818efeeac724177
 
 // MockCleanupStore is a test mock for the CleanupStore interface.
 //
@@ -5239,7 +5299,8 @@ type MockCleanupStore struct {
 	GetToolCallFunc                 func(context.Context, string) (*core.ToolCall, error)
 	GetContentBlockByToolCallIDFunc func(context.Context, string) (*db.MessageContentBlock, error)
 	GetMessageFunc                  func(context.Context, string) (*db.Message, error)
-	UpsertToolCallFunc              func(context.Context, *core.ToolCall) error
+	CreateToolCallStatusFunc        func(context.Context, *core.ToolCall) error
+	UpdateToolCallStatusFunc        func(context.Context, *core.ToolCall) error
 }
 
 // RunTx records the call and delegates to RunTxFunc when set.
@@ -5341,13 +5402,22 @@ func (m *MockCleanupStore) GetMessage(ctx context.Context, id string) (*db.Messa
 	return nil, contractkit.MockNotSet("MockCleanupStore", "GetMessage")
 }
 
-// UpsertToolCall records the call and delegates to UpsertToolCallFunc when set.
-func (m *MockCleanupStore) UpsertToolCall(ctx context.Context, call *core.ToolCall) error {
-	m.Recorder.Record("UpsertToolCall", ctx, call)
-	if m.UpsertToolCallFunc != nil {
-		return m.UpsertToolCallFunc(ctx, call)
+// CreateToolCallStatus records the call and delegates to CreateToolCallStatusFunc when set.
+func (m *MockCleanupStore) CreateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
+	m.Recorder.Record("CreateToolCallStatus", ctx, call)
+	if m.CreateToolCallStatusFunc != nil {
+		return m.CreateToolCallStatusFunc(ctx, call)
 	}
-	return contractkit.MockNotSet("MockCleanupStore", "UpsertToolCall")
+	return contractkit.MockNotSet("MockCleanupStore", "CreateToolCallStatus")
+}
+
+// UpdateToolCallStatus records the call and delegates to UpdateToolCallStatusFunc when set.
+func (m *MockCleanupStore) UpdateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
+	m.Recorder.Record("UpdateToolCallStatus", ctx, call)
+	if m.UpdateToolCallStatusFunc != nil {
+		return m.UpdateToolCallStatusFunc(ctx, call)
+	}
+	return contractkit.MockNotSet("MockCleanupStore", "UpdateToolCallStatus")
 }
 
 // MockCleanupStoreRunTxCall is one recorded call of MockCleanupStore.RunTx, one
@@ -5580,19 +5650,39 @@ func (m *MockCleanupStore) GetMessageCalls() []MockCleanupStoreGetMessageCall {
 	return out
 }
 
-// MockCleanupStoreUpsertToolCallCall is one recorded call of MockCleanupStore.UpsertToolCall, one
+// MockCleanupStoreCreateToolCallStatusCall is one recorded call of MockCleanupStore.CreateToolCallStatus, one
 // field per parameter.
-type MockCleanupStoreUpsertToolCallCall struct {
+type MockCleanupStoreCreateToolCallStatusCall struct {
 	Ctx  context.Context
 	Call *core.ToolCall
 }
 
-// UpsertToolCallCalls returns every recorded UpsertToolCall call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UpsertToolCall").
-func (m *MockCleanupStore) UpsertToolCallCalls() []MockCleanupStoreUpsertToolCallCall {
-	var out []MockCleanupStoreUpsertToolCallCall
-	for _, c := range m.Recorder.Calls("UpsertToolCall") {
-		var r MockCleanupStoreUpsertToolCallCall
+// CreateToolCallStatusCalls returns every recorded CreateToolCallStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateToolCallStatus").
+func (m *MockCleanupStore) CreateToolCallStatusCalls() []MockCleanupStoreCreateToolCallStatusCall {
+	var out []MockCleanupStoreCreateToolCallStatusCall
+	for _, c := range m.Recorder.Calls("CreateToolCallStatus") {
+		var r MockCleanupStoreCreateToolCallStatusCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Call, _ = c.Args[1].(*core.ToolCall)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockCleanupStoreUpdateToolCallStatusCall is one recorded call of MockCleanupStore.UpdateToolCallStatus, one
+// field per parameter.
+type MockCleanupStoreUpdateToolCallStatusCall struct {
+	Ctx  context.Context
+	Call *core.ToolCall
+}
+
+// UpdateToolCallStatusCalls returns every recorded UpdateToolCallStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateToolCallStatus").
+func (m *MockCleanupStore) UpdateToolCallStatusCalls() []MockCleanupStoreUpdateToolCallStatusCall {
+	var out []MockCleanupStoreUpdateToolCallStatusCall
+	for _, c := range m.Recorder.Calls("UpdateToolCallStatus") {
+		var r MockCleanupStoreUpdateToolCallStatusCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Call, _ = c.Args[1].(*core.ToolCall)
 		out = append(out, r)
@@ -7848,7 +7938,7 @@ func (m *MockEmitStreamFinalizedStore) CreateChatUpdateCalls() []MockEmitStreamF
 var _ EmitStreamFinalizedStore = (*MockEmitStreamFinalizedStore)(nil)
 
 // forge:section MockEmitToolCallStatusStore
-// forge:hash=442f286a3565568ba68f43cc58ad5b7f7e2d0a23e0c417b1cb2737d3a494b7e9
+// forge:hash=26b70a5c586bfd593fb5d6bac4adbb20aab50637a90d232c0f820ff6a31a7463
 
 // MockEmitToolCallStatusStore is a test mock for the EmitToolCallStatusStore interface.
 //
@@ -7863,7 +7953,8 @@ type MockEmitToolCallStatusStore struct {
 	GetToolCallFunc                 func(context.Context, string) (*core.ToolCall, error)
 	GetContentBlockByToolCallIDFunc func(context.Context, string) (*db.MessageContentBlock, error)
 	GetMessageFunc                  func(context.Context, string) (*db.Message, error)
-	UpsertToolCallFunc              func(context.Context, *core.ToolCall) error
+	CreateToolCallStatusFunc        func(context.Context, *core.ToolCall) error
+	UpdateToolCallStatusFunc        func(context.Context, *core.ToolCall) error
 }
 
 // CreateChatUpdate records the call and delegates to CreateChatUpdateFunc when set.
@@ -7902,13 +7993,22 @@ func (m *MockEmitToolCallStatusStore) GetMessage(ctx context.Context, id string)
 	return nil, contractkit.MockNotSet("MockEmitToolCallStatusStore", "GetMessage")
 }
 
-// UpsertToolCall records the call and delegates to UpsertToolCallFunc when set.
-func (m *MockEmitToolCallStatusStore) UpsertToolCall(ctx context.Context, call *core.ToolCall) error {
-	m.Recorder.Record("UpsertToolCall", ctx, call)
-	if m.UpsertToolCallFunc != nil {
-		return m.UpsertToolCallFunc(ctx, call)
+// CreateToolCallStatus records the call and delegates to CreateToolCallStatusFunc when set.
+func (m *MockEmitToolCallStatusStore) CreateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
+	m.Recorder.Record("CreateToolCallStatus", ctx, call)
+	if m.CreateToolCallStatusFunc != nil {
+		return m.CreateToolCallStatusFunc(ctx, call)
 	}
-	return contractkit.MockNotSet("MockEmitToolCallStatusStore", "UpsertToolCall")
+	return contractkit.MockNotSet("MockEmitToolCallStatusStore", "CreateToolCallStatus")
+}
+
+// UpdateToolCallStatus records the call and delegates to UpdateToolCallStatusFunc when set.
+func (m *MockEmitToolCallStatusStore) UpdateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
+	m.Recorder.Record("UpdateToolCallStatus", ctx, call)
+	if m.UpdateToolCallStatusFunc != nil {
+		return m.UpdateToolCallStatusFunc(ctx, call)
+	}
+	return contractkit.MockNotSet("MockEmitToolCallStatusStore", "UpdateToolCallStatus")
 }
 
 // MockEmitToolCallStatusStoreCreateChatUpdateCall is one recorded call of MockEmitToolCallStatusStore.CreateChatUpdate, one
@@ -7997,19 +8097,39 @@ func (m *MockEmitToolCallStatusStore) GetMessageCalls() []MockEmitToolCallStatus
 	return out
 }
 
-// MockEmitToolCallStatusStoreUpsertToolCallCall is one recorded call of MockEmitToolCallStatusStore.UpsertToolCall, one
+// MockEmitToolCallStatusStoreCreateToolCallStatusCall is one recorded call of MockEmitToolCallStatusStore.CreateToolCallStatus, one
 // field per parameter.
-type MockEmitToolCallStatusStoreUpsertToolCallCall struct {
+type MockEmitToolCallStatusStoreCreateToolCallStatusCall struct {
 	Ctx  context.Context
 	Call *core.ToolCall
 }
 
-// UpsertToolCallCalls returns every recorded UpsertToolCall call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UpsertToolCall").
-func (m *MockEmitToolCallStatusStore) UpsertToolCallCalls() []MockEmitToolCallStatusStoreUpsertToolCallCall {
-	var out []MockEmitToolCallStatusStoreUpsertToolCallCall
-	for _, c := range m.Recorder.Calls("UpsertToolCall") {
-		var r MockEmitToolCallStatusStoreUpsertToolCallCall
+// CreateToolCallStatusCalls returns every recorded CreateToolCallStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateToolCallStatus").
+func (m *MockEmitToolCallStatusStore) CreateToolCallStatusCalls() []MockEmitToolCallStatusStoreCreateToolCallStatusCall {
+	var out []MockEmitToolCallStatusStoreCreateToolCallStatusCall
+	for _, c := range m.Recorder.Calls("CreateToolCallStatus") {
+		var r MockEmitToolCallStatusStoreCreateToolCallStatusCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Call, _ = c.Args[1].(*core.ToolCall)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockEmitToolCallStatusStoreUpdateToolCallStatusCall is one recorded call of MockEmitToolCallStatusStore.UpdateToolCallStatus, one
+// field per parameter.
+type MockEmitToolCallStatusStoreUpdateToolCallStatusCall struct {
+	Ctx  context.Context
+	Call *core.ToolCall
+}
+
+// UpdateToolCallStatusCalls returns every recorded UpdateToolCallStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateToolCallStatus").
+func (m *MockEmitToolCallStatusStore) UpdateToolCallStatusCalls() []MockEmitToolCallStatusStoreUpdateToolCallStatusCall {
+	var out []MockEmitToolCallStatusStoreUpdateToolCallStatusCall
+	for _, c := range m.Recorder.Calls("UpdateToolCallStatus") {
+		var r MockEmitToolCallStatusStoreUpdateToolCallStatusCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Call, _ = c.Args[1].(*core.ToolCall)
 		out = append(out, r)
@@ -8258,7 +8378,7 @@ func (m *MockWorktreeReviver) ReviveArchivedWorktreeCalls() []MockWorktreeRevive
 var _ WorktreeReviver = (*MockWorktreeReviver)(nil)
 
 // forge:section MockExecuteToolsStore
-// forge:hash=fc19327b1d4d8b5d159faf9ab1f383d2ce09dfc5525344c8c8d9cafbcfae962c
+// forge:hash=0b384f9a24fef5d21b76d0213e3beb8507487e4842d02c5ba5b6c7ef8ea1143e
 
 // MockExecuteToolsStore is a test mock for the ExecuteToolsStore interface.
 //
@@ -8279,7 +8399,8 @@ type MockExecuteToolsStore struct {
 	GetToolCallFunc                  func(context.Context, string) (*core.ToolCall, error)
 	GetContentBlockByToolCallIDFunc  func(context.Context, string) (*db.MessageContentBlock, error)
 	GetMessageFunc                   func(context.Context, string) (*db.Message, error)
-	UpsertToolCallFunc               func(context.Context, *core.ToolCall) error
+	CreateToolCallStatusFunc         func(context.Context, *core.ToolCall) error
+	UpdateToolCallStatusFunc         func(context.Context, *core.ToolCall) error
 	GetDaemonFunc                    func(context.Context, string) (*db.Daemon, error)
 	ListProjectDaemonsForProjectFunc func(context.Context, string) ([]*core.ProjectDaemon, error)
 	GetThreadFunc                    func(context.Context, string) (*db.Thread, error)
@@ -8379,13 +8500,22 @@ func (m *MockExecuteToolsStore) GetMessage(ctx context.Context, id string) (*db.
 	return nil, contractkit.MockNotSet("MockExecuteToolsStore", "GetMessage")
 }
 
-// UpsertToolCall records the call and delegates to UpsertToolCallFunc when set.
-func (m *MockExecuteToolsStore) UpsertToolCall(ctx context.Context, call *core.ToolCall) error {
-	m.Recorder.Record("UpsertToolCall", ctx, call)
-	if m.UpsertToolCallFunc != nil {
-		return m.UpsertToolCallFunc(ctx, call)
+// CreateToolCallStatus records the call and delegates to CreateToolCallStatusFunc when set.
+func (m *MockExecuteToolsStore) CreateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
+	m.Recorder.Record("CreateToolCallStatus", ctx, call)
+	if m.CreateToolCallStatusFunc != nil {
+		return m.CreateToolCallStatusFunc(ctx, call)
 	}
-	return contractkit.MockNotSet("MockExecuteToolsStore", "UpsertToolCall")
+	return contractkit.MockNotSet("MockExecuteToolsStore", "CreateToolCallStatus")
+}
+
+// UpdateToolCallStatus records the call and delegates to UpdateToolCallStatusFunc when set.
+func (m *MockExecuteToolsStore) UpdateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
+	m.Recorder.Record("UpdateToolCallStatus", ctx, call)
+	if m.UpdateToolCallStatusFunc != nil {
+		return m.UpdateToolCallStatusFunc(ctx, call)
+	}
+	return contractkit.MockNotSet("MockExecuteToolsStore", "UpdateToolCallStatus")
 }
 
 // GetDaemon records the call and delegates to GetDaemonFunc when set.
@@ -8665,19 +8795,39 @@ func (m *MockExecuteToolsStore) GetMessageCalls() []MockExecuteToolsStoreGetMess
 	return out
 }
 
-// MockExecuteToolsStoreUpsertToolCallCall is one recorded call of MockExecuteToolsStore.UpsertToolCall, one
+// MockExecuteToolsStoreCreateToolCallStatusCall is one recorded call of MockExecuteToolsStore.CreateToolCallStatus, one
 // field per parameter.
-type MockExecuteToolsStoreUpsertToolCallCall struct {
+type MockExecuteToolsStoreCreateToolCallStatusCall struct {
 	Ctx  context.Context
 	Call *core.ToolCall
 }
 
-// UpsertToolCallCalls returns every recorded UpsertToolCall call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UpsertToolCall").
-func (m *MockExecuteToolsStore) UpsertToolCallCalls() []MockExecuteToolsStoreUpsertToolCallCall {
-	var out []MockExecuteToolsStoreUpsertToolCallCall
-	for _, c := range m.Recorder.Calls("UpsertToolCall") {
-		var r MockExecuteToolsStoreUpsertToolCallCall
+// CreateToolCallStatusCalls returns every recorded CreateToolCallStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateToolCallStatus").
+func (m *MockExecuteToolsStore) CreateToolCallStatusCalls() []MockExecuteToolsStoreCreateToolCallStatusCall {
+	var out []MockExecuteToolsStoreCreateToolCallStatusCall
+	for _, c := range m.Recorder.Calls("CreateToolCallStatus") {
+		var r MockExecuteToolsStoreCreateToolCallStatusCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Call, _ = c.Args[1].(*core.ToolCall)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockExecuteToolsStoreUpdateToolCallStatusCall is one recorded call of MockExecuteToolsStore.UpdateToolCallStatus, one
+// field per parameter.
+type MockExecuteToolsStoreUpdateToolCallStatusCall struct {
+	Ctx  context.Context
+	Call *core.ToolCall
+}
+
+// UpdateToolCallStatusCalls returns every recorded UpdateToolCallStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateToolCallStatus").
+func (m *MockExecuteToolsStore) UpdateToolCallStatusCalls() []MockExecuteToolsStoreUpdateToolCallStatusCall {
+	var out []MockExecuteToolsStoreUpdateToolCallStatusCall
+	for _, c := range m.Recorder.Calls("UpdateToolCallStatus") {
+		var r MockExecuteToolsStoreUpdateToolCallStatusCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Call, _ = c.Args[1].(*core.ToolCall)
 		out = append(out, r)

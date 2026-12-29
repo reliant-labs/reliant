@@ -21,11 +21,13 @@ import (
 // machineCanceler records which machine each cancel names. A cancel for the
 // machine away is answered as the daemon router answers it.
 type machineCanceler struct {
-	away  string
-	asked []string
+	away    string
+	asked   []string
+	reasons []string
 }
 
-func (c *machineCanceler) SendToolExecutionCancel(ctx context.Context, _, _, _ string) error {
+func (c *machineCanceler) SendToolExecutionCancel(ctx context.Context, _, _, reason string) error {
+	c.reasons = append(c.reasons, reason)
 	machine := callmachine.FromContext(ctx)
 	c.asked = append(c.asked, machine)
 	if machine != "" && machine == c.away {
@@ -44,6 +46,8 @@ func TestCancelToolCalls_GoToTheMachineOfTheCallsRow(t *testing.T) {
 	t.Cleanup(cleanup)
 	ctx := context.Background()
 
+	// The daemon and execute_tools tell a user's stop by these texts.
+	reasons := map[string]string{"interrupt": "user interrupted the agent", "pause": "user paused the agent"}
 	for name, stop := range map[string]func(*Service, interruptFixture) (cancelOutcome, error){
 		"interrupt": func(s *Service, fx interruptFixture) (cancelOutcome, error) {
 			r, err := s.InterruptThread(ctx, InterruptThreadOpts{UserID: fx.userID, ChatID: fx.chatID, ThreadID: fx.rootThreadID})
@@ -82,6 +86,9 @@ func TestCancelToolCalls_GoToTheMachineOfTheCallsRow(t *testing.T) {
 			require.NoError(t, err)
 
 			assert.ElementsMatch(t, []string{"ci-box", "", "laptop"}, canceler.asked)
+			for _, reason := range canceler.reasons {
+				assert.Equal(t, reasons[name], reason)
+			}
 			assert.Equal(t, 2, result.CancelledToolCalls)
 			assert.ElementsMatch(t, away, result.UndeliverableToolCalls)
 
@@ -102,7 +109,7 @@ func TestCancelToolCalls_GoToTheMachineOfTheCallsRow(t *testing.T) {
 			}
 			for _, id := range []string{onCI, unnamed} {
 				row, result := texts(id)
-				assert.NotEqual(t, callmachine.NotConnectedMessage, row)
+				assert.Equal(t, reasons[name], row)
 				assert.Equal(t, CancelledToolResultContent, result)
 			}
 		})

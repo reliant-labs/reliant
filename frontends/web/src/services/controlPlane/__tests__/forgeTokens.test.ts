@@ -245,7 +245,9 @@ describe("what the token UI tells a person", () => {
     // never satisfies it. status:write (drafting) is offered here.
     // events:read and admin:read / admin:invoke are offered here, clipped to
     // the person's grants; admin invocation still requires its roles and policy.
-    const grantedElsewhere = ["ml:remediate", "secret:use", "status:publish"];
+    // reliant:mobile:read is issued only as a dedicated mobile credential
+    // with a client binding and expiry, never by this generic token form.
+    const grantedElsewhere = ["ml:remediate", "secret:use", "status:publish", "reliant:mobile:read"];
     const notMintable = [...bindingOnly, ...oauthClientOnly, ...grantedElsewhere];
     const offered = FORGE_TOKEN_SCOPES.map((s) => s.scope);
 

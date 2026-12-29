@@ -67,6 +67,9 @@ func TestForgeScopes_IsEveryControlPlaneCapability(t *testing.T) {
 		// and an agent's credential never publishes. status:write (drafting)
 		// rides a daemon and is requested.
 		fat.ScopeStatusPublish,
+		// A dedicated, client-bound personal mobile credential: never
+		// delegated to forge or bound to a daemon.
+		fat.ScopeReliantMobileRead,
 	)
 	requested, err := fat.NewSet(ForgeScopes())
 	if err != nil {

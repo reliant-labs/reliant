@@ -521,6 +521,7 @@ func handleForgePromoteApply(ctx context.Context, payload []byte) ([]byte, error
 		ProjectPath: req.ProjectPath,
 		Args:        applyArgs,
 	})
+	forgeWrites.Add(1) // failed too: it may have written first
 	if err != nil {
 		return nil, err
 	}

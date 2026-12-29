@@ -34,6 +34,14 @@ func TestAccessTokensScopesCheckMatchesForge(t *testing.T) {
 		  WHERE conname = 'access_tokens_scopes' AND conrelid = 'access_tokens'::regclass`).Scan(&validated))
 	require.True(t, validated, "access_tokens_scopes is NOT VALID after the migration chain: its VALIDATE migration did not run")
 
+	var declaration string
+	require.NoError(t, raw.QueryRow(
+		`SELECT obj_description(oid, 'pg_constraint') FROM pg_constraint
+		  WHERE conname = 'access_tokens_scopes' AND conrelid = 'access_tokens'::regclass`).Scan(&declaration))
+	require.Equal(t, "forge:closed-set accesstoken.AllScopes", declaration,
+		"replacing the CHECK must retain its closed-set declaration")
+
+	// Includes reliant:mobile:read and every scope accepted before the widening.
 	for _, scope := range accesstoken.AllScopes {
 		t.Run(string(scope), func(t *testing.T) {
 			_, err := raw.Exec(
