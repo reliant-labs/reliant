@@ -153,6 +153,11 @@ type BackgroundProcess struct {
 	// output when it ends (StopProcess); "" says nothing. Set before
 	// stopping, guarded by outputMu.
 	stopNote string
+	// tooLate is set, before the process is registered, when a handoff has
+	// stopped waiting for its start: it is stopped, never handed over
+	// (startGate). stopLate is that stop.
+	tooLate  atomic.Bool
+	stopLate sync.Once
 
 	// activity is when the process last wrote output or an agent touched
 	// it. Nil for a process recovered from the database, which the reaper
@@ -616,6 +621,9 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	// Journaled with the pid, so a later daemon can tell this process from a
 	// later holder of its pid (background_survive.go).
 	process.identity, _ = osutil.IdentifyProcess(cmd.Process.Pid)
+	if m.starts.started(process); process.tooLate.Load() {
+		_ = process.stopTooLate() // said below
+	}
 
 	// Steer the kernel OOM killer toward the workload (and its descendants,
 	// which inherit the score) rather than the daemon. No-op outside Linux;
@@ -648,6 +656,7 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	m.mu.Lock()
 	m.processes[processID] = process
 	m.mu.Unlock()
+	m.starts.registered(process)
 
 	logging.DebugContext(ctx, "Started background process",
 		"id", processID,
@@ -682,6 +691,12 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 		Ports:      process.Ports,
 	})
 
+	// The caller must not take it for a command that runs.
+	if process.tooLate.Load() {
+		if err := process.stopTooLate(); err != nil {
+			return nil, err
+		}
+	}
 	return process, nil
 }
 
