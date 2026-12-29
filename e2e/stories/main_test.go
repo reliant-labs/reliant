@@ -115,7 +115,7 @@ func TestMain(m *testing.M) {
 	// The stories' daemon runs in this process, and its sandbox is this binary
 	// re-executed: first, before anything else. On a host that does not allow
 	// the sandbox it is turned off, so the credentials-none stories still run
-	// (a secret exec story then skips: requireSecretContainment).
+	// (a secret exec story then skips: credsandboxtest.Require).
 	credsandbox.DispatchForTest()
 	setupQuietLogging()
 

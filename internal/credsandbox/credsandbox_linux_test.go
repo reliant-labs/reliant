@@ -31,17 +31,49 @@ func TestMain(m *testing.M) {
 	// A sandboxed script whose `cd` into its fixture failed once wrote its
 	// probes (a .bashrc, newtop) into this package's directory, and they were
 	// committed. Every write belongs under t.TempDir(): anything else left
-	// here fails the run. The one directory that belongs is the gate
-	// backend's subpackage.
+	// here fails the run.
 	if entries, err := os.ReadDir("."); err == nil {
 		for _, e := range entries {
-			if !strings.HasSuffix(e.Name(), ".go") && (!e.IsDir() || e.Name() != "gate") {
+			if !belongsInPackageDir(e) {
 				fmt.Fprintf(os.Stderr, "credsandbox tests left %s in the package directory; write fixtures under t.TempDir()\n", e.Name())
 				code = 1
 			}
 		}
 	}
 	os.Exit(code)
+}
+
+// belongsInPackageDir reports whether e is part of this package's directory: a
+// Go file, or one of its two subpackages, the gate backend's and
+// credsandboxtest.
+func belongsInPackageDir(e os.DirEntry) bool {
+	if e.IsDir() {
+		return e.Name() == "gate" || e.Name() == "credsandboxtest"
+	}
+	return strings.HasSuffix(e.Name(), ".go")
+}
+
+func TestOnlyGoFilesAndSubpackagesBelongInThePackageDir(t *testing.T) {
+	for kind, names := range map[string]map[string]bool{
+		"file":      {"a.go": true, "gate": false, "credsandboxtest": false, "newtop": false, ".bashrc": false},
+		"directory": {"gate": true, "credsandboxtest": true, "newtop": false, ".cache": false, "a.go": false},
+	} {
+		dir := t.TempDir()
+		for name := range names {
+			path := filepath.Join(dir, name)
+			if kind == "directory" {
+				require.NoError(t, os.Mkdir(path, 0o700))
+			} else {
+				require.NoError(t, os.WriteFile(path, nil, 0o600))
+			}
+		}
+		entries, err := os.ReadDir(dir)
+		require.NoError(t, err)
+		require.Len(t, entries, len(names))
+		for _, e := range entries {
+			assert.Equal(t, names[e.Name()], belongsInPackageDir(e), "a %s named %s", kind, e.Name())
+		}
+	}
 }
 
 // fixturePrefix starts the name of every fixture directory a test makes in
