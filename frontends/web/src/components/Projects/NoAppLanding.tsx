@@ -20,8 +20,8 @@ export function NoAppLanding({ projectId, name, app }: { projectId: string | nul
         <p className="mt-1 text-ui text-ink-muted">{name} · no app deployed yet</p>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-12 gap-y-8 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="forge-ui -mt-16 min-w-0" data-testid="project-home-deploy">
-          <AppSectionEmptyState page={{ kind: "overview" }} projectId={projectId} title={`${app ?? name} isn't deployed yet`} />
+        <div className="forge-ui min-w-0" data-testid="project-home-deploy">
+          <AppSectionEmptyState flush page={{ kind: "overview" }} projectId={projectId} title={`${app ?? name} isn't deployed yet`} />
         </div>
         {projectId && <ProjectChats projectId={projectId} name={name} />}
       </div>

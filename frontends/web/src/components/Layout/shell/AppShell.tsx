@@ -38,7 +38,6 @@ import { useNarrowViewport } from "@/hooks/useNarrowViewport";
 import { useShortcutHost } from "@/hooks/useShortcutHost";
 import { useSidebarOverlay } from "@/hooks/useSidebarOverlay";
 import { useTitleBarChrome, type UseTitleBarChromeResult } from "@/hooks/useTitleBarChrome";
-import { useWindowZoom } from "@/hooks/useWindowZoom";
 import { runsPath } from "@/lib/paths";
 import type { RunsSearch } from "@/routeSchemas";
 import { useSignedIn } from "@/lib/session";
@@ -250,21 +249,13 @@ function ShellSetupGuide({ guide: SetupGuide }: { guide: ComponentType<ShellGuid
   return <SetupGuide onNavigate={onNavigate} onOpenTours={onOpenTours} />;
 }
 
-/**
- * Where the strip's content starts, in screen points: past the traffic lights
- * (electron window-config.js puts them at x 12, about 54pt wide), with the
- * same clearance as the page header's (useTitleBarChrome `trafficLightPadding`).
- */
-const TRAFFIC_LIGHTS_INSET_PT = 80;
-
 /** The nav, wired to the router and the keyboard host. */
 function ShellNav({ nav: Nav, chrome }: { nav: ComponentType<ShellNavProps>; chrome: UseTitleBarChromeResult }) {
   const navigate = useNavigate();
   const shortcutHost = useShortcutHost();
   const location = useRouterState({ select: (s) => s.location });
-  const { dragRegionStyle, noDragRegionStyle } = chrome;
+  const { trafficLightPadding, dragRegionStyle, noDragRegionStyle } = chrome;
   const { navDocked, titleStrip } = useShellFrame();
-  const zoom = useWindowZoom();
   const toggleShortcut = useShortcutLabel("toggleSidebar");
 
   // A destination closes the narrow window's drawer, even one that is the page
@@ -287,13 +278,11 @@ function ShellNav({ nav: Nav, chrome }: { nav: ComponentType<ShellNavProps>; chr
     <>
       {/* macOS draws its traffic lights over the nav's top-left: a strip that
           moves the window, with the brand after the lights (sidebar/shellBrand.tsx)
-          and the way to hide the nav at its right. The lights are drawn in
-          screen points and do not zoom, so the brand's inset is divided by the
-          page's zoom: it clears them at every zoom level. */}
+          and the way to hide the nav at its right. */}
       {titleStrip && (
         <div
           className="flex h-[var(--shell-bar-h)] shrink-0 select-none items-center gap-2 pr-2"
-          style={{ ...dragRegionStyle, paddingLeft: `${TRAFFIC_LIGHTS_INSET_PT / zoom}px` }}
+          style={{ ...dragRegionStyle, paddingLeft: trafficLightPadding }}
           data-testid="shell-title-strip"
         >
           <div className="flex min-w-0 flex-1 items-center overflow-hidden">

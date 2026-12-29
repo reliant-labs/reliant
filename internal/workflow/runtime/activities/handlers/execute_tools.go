@@ -607,7 +607,7 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 			break
 		}
 		if advertised := call.GetAdvertisedGroupFolder(); advertised != "" && !samePath(advertised, workspace.groupFolder) {
-			workspace.blocked = "The group folder advertised for this turn is unavailable. No machine tools ran. Obtain a fresh turn with the current working directory before trying again; do not replay these relative-path calls against the primary checkout."
+			workspace.blocked, workspace.folderBlocked = groupFolderGoneRefusal, true
 			break
 		}
 	}
@@ -711,7 +711,7 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 					call := meteredToolCall{name: toolName, callID: toolCallID, location: location, response: responseToolSet[toolName], turnParent: turnTraceParent(rtx)}
 					result := meter.run(ctx, call, func(callCtx context.Context) message.ToolResult {
 						callCtx = workspace.callContext(callCtx, toolName)
-						return a.runToolCall(callCtx, rtx, toolCall, caps, refusedByWorkflow[toolCallID], responseToolSet[toolName], responseToolSchemas[toolName], workspace.refusalFor(toolName), activityID, workflowRunID, attemptNumber, workingPath)
+						return a.runToolCall(callCtx, rtx, toolCall, caps, refusedByWorkflow[toolCallID], responseToolSet[toolName], responseToolSchemas[toolName], workspace.refusalFor(toolCall), activityID, workflowRunID, attemptNumber, workingPath)
 					})
 
 					resultsChan <- toolCallResult{
