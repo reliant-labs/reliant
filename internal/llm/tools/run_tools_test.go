@@ -347,6 +347,35 @@ func TestControlRun_RefusesNonsenseTransitionsWithoutCallingTheLifecycle(t *test
 	}
 }
 
+// A run that failed waiting for its machine is queued and starts when the
+// machine connects, so there is something to cancel. A failed run that is not
+// queued has finished.
+func TestControlRun_CancelsAFailedRunOnlyWhileItIsQueuedForItsMachine(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+
+	queued, ended := uuid.NewString(), uuid.NewString()
+	seedRun(t, repo, runSeed{id: queued, user: runTestUser, status: db.Failed()})
+	seedRun(t, repo, runSeed{id: ended, user: runTestUser, status: db.Failed()})
+	_, err := rowreads.WithRepo(repo).SetChatQueuedForMachine(context.Background(), queued, true)
+	require.NoError(t, err)
+
+	ctl := &fakeRunController{}
+	resp := callRunTool(t, NewControlRunTool(WithChats(repo), ctl), callerRC(callerID, "tc"),
+		ControlRunToolName, ControlRunParams{RunID: ended, Action: "cancel"})
+	require.False(t, resp.IsError, resp.Content)
+	assert.Contains(t, resp.Content, "already finished (failed)")
+	assert.Empty(t, ctl.cancels)
+
+	resp = callRunTool(t, NewControlRunTool(WithChats(repo), ctl), callerRC(callerID, "tc2"),
+		ControlRunToolName, ControlRunParams{RunID: queued, Action: "cancel"})
+	require.False(t, resp.IsError, resp.Content)
+	assert.Contains(t, resp.Content, "will not start when the machine connects")
+	assert.Equal(t, []string{runTestUser + "/" + queued}, ctl.cancels)
+}
+
 func TestControlRun_ReportsALifecycleFailureInsteadOfClaimingSuccess(t *testing.T) {
 	t.Parallel()
 	repo, cleanup := setupTestDB(t)

@@ -221,6 +221,24 @@ func (s *service) CancelStoppedSpawn(ctx context.Context, workflowID string) (bo
 	return swapped, err
 }
 
+// ResolveUnreadMail marks what is still queued for threadID undelivered,
+// because its run was cancelled and no other will read it, and tells the
+// chat's open clients. It resolves this one thread, not the run's subtree: a
+// sub-agent that stopped on an error keeps its mail, since a message still
+// resumes it. Inside a caller's transaction it joins it.
+func (s *service) ResolveUnreadMail(ctx context.Context, chatID, threadID string) error {
+	return s.deps.Tx.RunTx(ctx, statusWrite, func(txCtx context.Context) error {
+		resolved, err := s.deps.Mailboxes.MarkQueuedAgentMessagesUndeliveredForThread(txCtx, threadID)
+		if err != nil {
+			return fmt.Errorf("resolve the unread mail of thread %s: %w", threadID, err)
+		}
+		if resolved > 0 {
+			s.announceAgentMailboxChanged(txCtx, chatID)
+		}
+		return nil
+	})
+}
+
 // announceAgentMailboxChanged tells the chat's open clients that one of its
 // threads changed its mailbox, so the pending-queue strip re-reads it instead
 // of polling. It is best-effort: the row is the source of truth and the client

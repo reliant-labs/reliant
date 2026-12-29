@@ -358,6 +358,31 @@ func TestEveryRPCGoesThroughTheSeam(t *testing.T) {
 	}
 }
 
+// A failed run queued for its machine starts again when the machine connects,
+// so a cancel still has something to cancel. Any other ended run is answered
+// as it is.
+func TestCancelRun_FailedRunOnlyWhileItIsQueuedForItsMachine(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, orgA, orgA)
+	for _, id := range []string{"ended", "queued"} {
+		f.seedRun(id, orgA, reliantv1.WorkflowState_WORKFLOW_STATE_STOPPED, core.RunLogRunStarted, core.RunLogRunFailed)
+		f.v1[id].StopReason = reliantv1.WorkflowStopReason_WORKFLOW_STOP_REASON_FAILED
+	}
+	f.v1["queued"].Activity = reliantv1.ChatActivity_CHAT_ACTIVITY_QUEUED_FOR_MACHINE
+	c := f.client(t)
+	ctx := engine_run.AuthedContext(t)
+
+	resp, err := c.CancelRun(ctx, connect.NewRequest(&pb.CancelRunRequest{RunId: "ended"}))
+	require.NoError(t, err)
+	require.Equal(t, pb.RunStatus_RUN_STATUS_FAILED, resp.Msg.GetRun().GetStatus())
+	require.Empty(t, f.runs.CancelRunCalls())
+
+	resp, err = c.CancelRun(ctx, connect.NewRequest(&pb.CancelRunRequest{RunId: "queued"}))
+	require.NoError(t, err)
+	require.Equal(t, pb.RunStatus_RUN_STATUS_CANCELED, resp.Msg.GetRun().GetStatus())
+	require.Len(t, f.runs.CancelRunCalls(), 1)
+}
+
 // An app key acting in org A never reaches a run Engine recorded in org B,
 // even one its seam would answer, and lists only org A's.
 func TestOrgIsolation(t *testing.T) {

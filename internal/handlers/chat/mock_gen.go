@@ -1189,7 +1189,7 @@ func (m *MockLocks) LockUserOrgsSharedCalls() []MockLocksLockUserOrgsSharedCall 
 var _ Locks = (*MockLocks)(nil)
 
 // forge:section MockRepository
-// forge:hash=3b8c34eb2c6a7d88db99b19d356f5e1bd02fb37796054110e38809ef4416e587
+// forge:hash=33512d15b06862498fc7c882696ca51f73bcc5c8de853a4a74c29c373e93a380
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -1280,6 +1280,7 @@ type MockRepository struct {
 	UpdateWorkflowStatusFunc                                 func(context.Context, string, db.WorkflowStatus) error
 	CompareAndSwapWorkflowStatusFunc                         func(context.Context, string, db.WorkflowStatus, db.WorkflowStatus) (bool, error)
 	DeleteWorkflowCheckpointFunc                             func(context.Context, string) error
+	ResolveUnreadMailFunc                                    func(context.Context, string, string) error
 	CascadeTerminalStatusToDescendantsFunc                   func(context.Context, string, db.WorkflowStopReason) error
 	CascadeTerminalStatusToThreadSubtreeFunc                 func(context.Context, string, db.WorkflowStopReason) error
 	ClaimWorkflowStartFunc                                   func(context.Context, string) (bool, error)
@@ -2028,6 +2029,15 @@ func (m *MockRepository) DeleteWorkflowCheckpoint(ctx context.Context, workflowI
 		return m.DeleteWorkflowCheckpointFunc(ctx, workflowID)
 	}
 	return contractkit.MockNotSet("MockRepository", "DeleteWorkflowCheckpoint")
+}
+
+// ResolveUnreadMail records the call and delegates to ResolveUnreadMailFunc when set.
+func (m *MockRepository) ResolveUnreadMail(ctx context.Context, chatID string, threadID string) error {
+	m.Recorder.Record("ResolveUnreadMail", ctx, chatID, threadID)
+	if m.ResolveUnreadMailFunc != nil {
+		return m.ResolveUnreadMailFunc(ctx, chatID, threadID)
+	}
+	return contractkit.MockNotSet("MockRepository", "ResolveUnreadMail")
 }
 
 // CascadeTerminalStatusToDescendants records the call and delegates to CascadeTerminalStatusToDescendantsFunc when set.
@@ -3969,6 +3979,28 @@ func (m *MockRepository) DeleteWorkflowCheckpointCalls() []MockRepositoryDeleteW
 		var r MockRepositoryDeleteWorkflowCheckpointCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.WorkflowID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryResolveUnreadMailCall is one recorded call of MockRepository.ResolveUnreadMail, one
+// field per parameter.
+type MockRepositoryResolveUnreadMailCall struct {
+	Ctx      context.Context
+	ChatID   string
+	ThreadID string
+}
+
+// ResolveUnreadMailCalls returns every recorded ResolveUnreadMail call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ResolveUnreadMail").
+func (m *MockRepository) ResolveUnreadMailCalls() []MockRepositoryResolveUnreadMailCall {
+	var out []MockRepositoryResolveUnreadMailCall
+	for _, c := range m.Recorder.Calls("ResolveUnreadMail") {
+		var r MockRepositoryResolveUnreadMailCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ThreadID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out

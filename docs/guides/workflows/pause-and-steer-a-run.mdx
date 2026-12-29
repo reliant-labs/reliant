@@ -93,7 +93,7 @@ A step of the main agent that fails after its retries pauses the run instead of 
 
 ## What this does not do
 
-- **Pausing is not stopping.** A paused run keeps its checkpoint and still counts against its workflow's `concurrency.max_running`. To end a run for good, run `reliant workflow terminate <execution-id>` or **Stop** on the run's page. A terminated run cannot be resumed.
+- **Pausing is not stopping.** A paused run keeps its checkpoint and still counts against its workflow's `concurrency.max_running`. To end a run for good, run `reliant workflow terminate <execution-id>` or **Stop** on the run's page. A terminated run cannot be resumed. The command also ends a run that is queued for its machine: it then doesn't start when the machine connects.
 - **A cancelled command is not rerun for you.** Pausing cancels the command in flight. After you resume, the agent decides whether to run it again, so say so in your message if you want it rerun.
 - **The CLI cannot message a run or change its parameters.** Use the app's composer for both, or a sub-agent's own message box to steer just that sub-agent ([Messaging a running workflow](/workflows/workflow-control#messaging-a-running-workflow)).
 

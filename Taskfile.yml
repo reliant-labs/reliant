@@ -411,8 +411,9 @@ tasks:
     # -timeout 300s per package (the retired Makefile's budget); P8 moves it
     # toward forge's 120s once the overruns are measured and gated. A package
     # that really needs more declares its own budget in
-    # scripts/go-test-budgets.txt (the release gate runs those under their
-    # largest -timeout, which a later -timeout after `--` overrides). It stops
+    # scripts/go-test-budgets.txt: a run scoped to it takes that budget
+    # (scripts/go-test-timeout.sh), as the release gate gives those packages
+    # their largest. A -timeout after `--` overrides either. It stops
     # nothing: other agents' environments are not this task's to touch.
     #
     # Recorded: the Go tests as lane `unit` of a forge test run (results and
@@ -421,7 +422,7 @@ tasks:
     # verdict is the tests' own; FORGE_TESTS=off records nothing.
     desc: Run Go unit tests (-race, cached) and the web and electron tests (excludes integration + e2e)
     cmds:
-      - '{{.SLOT}} ./scripts/test-capture.sh go {{.TEST_LANE}} {{.GO_TEST_VET}} {{.GOTESTRACE}} -timeout 300s {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}'
+      - '{{.SLOT}} ./scripts/test-capture.sh go {{.TEST_LANE}} {{.GO_TEST_VET}} {{.GOTESTRACE}} -timeout $(./scripts/go-test-timeout.sh {{.CLI_ARGS}}) {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}'
       - task: test:sdk:full
         if: '[ -z "{{.CLI_ARGS}}" ]'
       - task: test:web

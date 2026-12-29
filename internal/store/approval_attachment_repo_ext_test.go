@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"reflect"
 	"sort"
 	"testing"
 	"time"
@@ -192,6 +193,16 @@ func TestAttachmentQueries(t *testing.T) {
 	}
 	if g, w := sorted(byIDs), sorted(twinByIDs); len(g) != 2 || g[0] != "att-img" || g[1] != "att-ref" || len(w) != 2 {
 		t.Fatalf("GetAttachmentsByIDs = %v, twin %v; want [att-img att-ref]", g, w)
+	}
+	// It describes the files and leaves their bytes in the database.
+	one, err := store.GetAttachmentsByIDs(ctx, env.ORM, []string{"att-img"})
+	if err != nil || len(one) != 1 {
+		t.Fatalf("GetAttachmentsByIDs(att-img) = %v, %v", one, err)
+	}
+	want := *twin
+	want.Content = nil
+	if !reflect.DeepEqual(*one[0], want) {
+		t.Fatalf("GetAttachmentsByIDs(att-img) = %+v, want %+v: everything but the content", *one[0], want)
 	}
 	if one, err := store.GetAttachmentsByIDs(ctx, env.ORM, []string{"att-ref"}); err != nil || len(one) != 1 || one[0].ID != "att-ref" {
 		t.Fatalf("GetAttachmentsByIDs(one id) = %v, %v; want [att-ref]", sorted(one), err)

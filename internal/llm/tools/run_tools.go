@@ -174,6 +174,13 @@ func runWaitLabel(activity int) string {
 	return ""
 }
 
+// queuedForMachine reports a run that has not started because its machine is
+// down, and starts when the machine connects. Its root state reads "failed":
+// the attempt that waited for the machine did fail.
+func queuedForMachine(chat *db.Chat) bool {
+	return chat.Activity != nil && pb.ChatActivity(*chat.Activity) == pb.ChatActivity_CHAT_ACTIVITY_QUEUED_FOR_MACHINE
+}
+
 func formatRunTime(t time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
