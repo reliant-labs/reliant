@@ -60,7 +60,8 @@ type Blocks interface {
 
 // Attachments reads attachment metadata.
 type Attachments interface {
-	GetAttachment(context.Context, string) (*core.Attachment, error)
+	// GetAttachmentsForChat is the only read a block is built from.
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*core.Attachment, error)
 	GetAttachmentsByIDs(context.Context, []string) ([]*core.Attachment, error)
 }
 

@@ -1019,7 +1019,7 @@ func (m *MockBlocks) InsertContentBlockCalls() []MockBlocksInsertContentBlockCal
 var _ Blocks = (*MockBlocks)(nil)
 
 // forge:section MockAttachments
-// forge:hash=52c56ece3187f954be08bc2768581c42ea524eaf57211597ae200b0491a03dc4
+// forge:hash=3a425bec10351574823b9e19ba12e34d022866e67ddeeabd7d6062a50662fe05
 
 // MockAttachments is a test mock for the Attachments interface.
 //
@@ -1030,17 +1030,17 @@ var _ Blocks = (*MockBlocks)(nil)
 // canonical "MockAttachments.<Method>Func not set" error.
 type MockAttachments struct {
 	contractkit.Recorder
-	GetAttachmentFunc       func(context.Context, string) (*core.Attachment, error)
-	GetAttachmentsByIDsFunc func(context.Context, []string) ([]*core.Attachment, error)
+	GetAttachmentsForChatFunc func(context.Context, string, []string) (map[string]*core.Attachment, error)
+	GetAttachmentsByIDsFunc   func(context.Context, []string) ([]*core.Attachment, error)
 }
 
-// GetAttachment records the call and delegates to GetAttachmentFunc when set.
-func (m *MockAttachments) GetAttachment(p0 context.Context, p1 string) (*core.Attachment, error) {
-	m.Recorder.Record("GetAttachment", p0, p1)
-	if m.GetAttachmentFunc != nil {
-		return m.GetAttachmentFunc(p0, p1)
+// GetAttachmentsForChat records the call and delegates to GetAttachmentsForChatFunc when set.
+func (m *MockAttachments) GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*core.Attachment, error) {
+	m.Recorder.Record("GetAttachmentsForChat", ctx, chatID, ids)
+	if m.GetAttachmentsForChatFunc != nil {
+		return m.GetAttachmentsForChatFunc(ctx, chatID, ids)
 	}
-	return nil, contractkit.MockNotSet("MockAttachments", "GetAttachment")
+	return nil, contractkit.MockNotSet("MockAttachments", "GetAttachmentsForChat")
 }
 
 // GetAttachmentsByIDs records the call and delegates to GetAttachmentsByIDsFunc when set.
@@ -1052,21 +1052,23 @@ func (m *MockAttachments) GetAttachmentsByIDs(p0 context.Context, p1 []string) (
 	return nil, contractkit.MockNotSet("MockAttachments", "GetAttachmentsByIDs")
 }
 
-// MockAttachmentsGetAttachmentCall is one recorded call of MockAttachments.GetAttachment, one
+// MockAttachmentsGetAttachmentsForChatCall is one recorded call of MockAttachments.GetAttachmentsForChat, one
 // field per parameter.
-type MockAttachmentsGetAttachmentCall struct {
-	P0 context.Context
-	P1 string
+type MockAttachmentsGetAttachmentsForChatCall struct {
+	Ctx    context.Context
+	ChatID string
+	Ids    []string
 }
 
-// GetAttachmentCalls returns every recorded GetAttachment call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetAttachment").
-func (m *MockAttachments) GetAttachmentCalls() []MockAttachmentsGetAttachmentCall {
-	var out []MockAttachmentsGetAttachmentCall
-	for _, c := range m.Recorder.Calls("GetAttachment") {
-		var r MockAttachmentsGetAttachmentCall
-		r.P0, _ = c.Args[0].(context.Context)
-		r.P1, _ = c.Args[1].(string)
+// GetAttachmentsForChatCalls returns every recorded GetAttachmentsForChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAttachmentsForChat").
+func (m *MockAttachments) GetAttachmentsForChatCalls() []MockAttachmentsGetAttachmentsForChatCall {
+	var out []MockAttachmentsGetAttachmentsForChatCall
+	for _, c := range m.Recorder.Calls("GetAttachmentsForChat") {
+		var r MockAttachmentsGetAttachmentsForChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.Ids, _ = c.Args[2].([]string)
 		out = append(out, r)
 	}
 	return out

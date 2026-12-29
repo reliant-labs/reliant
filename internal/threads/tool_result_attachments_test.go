@@ -49,6 +49,22 @@ func (r *fakeBlockRepo) GetAttachment(ctx context.Context, id string) (*db.Attac
 	return r.attachments[id], nil
 }
 
+// GetAttachmentsForChat answers every row for every chat: who may hold what is
+// attachment_ownership_test.go's, on a real database.
+func (r *fakeBlockRepo) GetAttachmentsForChat(ctx context.Context, _ string, ids []string) (map[string]*db.Attachment, error) {
+	found := map[string]*db.Attachment{}
+	for _, id := range ids {
+		att, err := r.GetAttachment(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if att != nil {
+			found[id] = att
+		}
+	}
+	return found, nil
+}
+
 func (r *fakeBlockRepo) withImage(id string) *fakeBlockRepo {
 	r.attachments[id] = &db.Attachment{
 		ID:             id,

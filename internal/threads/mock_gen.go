@@ -199,7 +199,7 @@ func (m *MockAmbientMemory) ResolveThreadAmbientMemoryExclusionCalls() []MockAmb
 var _ AmbientMemory = (*MockAmbientMemory)(nil)
 
 // forge:section MockRepository
-// forge:hash=963b8a197d0ea2c529cc6cad71f7ccfe91758ff90dd305803fbce4edf8c22c24
+// forge:hash=43d3db122ee50c5ad26ca4c1bdb1baae5fdd089d267366f901884b00597a3303
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -245,6 +245,7 @@ type MockRepository struct {
 	FindToolCallResultFunc                                   func(context.Context, string) (*db.ToolCallResult, error)
 	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 	GetAttachmentFunc                                        func(context.Context, string) (*db.Attachment, error)
+	GetAttachmentsForChatFunc                                func(context.Context, string, []string) (map[string]*db.Attachment, error)
 	GetAttachmentsByIDsFunc                                  func(context.Context, []string) ([]*db.Attachment, error)
 	CreateChatUpdateFunc                                     func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
 	SaveMessageAtomicFunc                                    func(context.Context, db.AtomicMessageWrite) (*db.AtomicMessageResult, error)
@@ -565,6 +566,15 @@ func (m *MockRepository) GetAttachment(ctx context.Context, id string) (*db.Atta
 		return m.GetAttachmentFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockRepository", "GetAttachment")
+}
+
+// GetAttachmentsForChat records the call and delegates to GetAttachmentsForChatFunc when set.
+func (m *MockRepository) GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error) {
+	m.Recorder.Record("GetAttachmentsForChat", ctx, chatID, ids)
+	if m.GetAttachmentsForChatFunc != nil {
+		return m.GetAttachmentsForChatFunc(ctx, chatID, ids)
+	}
+	return nil, contractkit.MockNotSet("MockRepository", "GetAttachmentsForChat")
 }
 
 // GetAttachmentsByIDs records the call and delegates to GetAttachmentsByIDsFunc when set.
@@ -1331,6 +1341,28 @@ func (m *MockRepository) GetAttachmentCalls() []MockRepositoryGetAttachmentCall 
 		var r MockRepositoryGetAttachmentCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryGetAttachmentsForChatCall is one recorded call of MockRepository.GetAttachmentsForChat, one
+// field per parameter.
+type MockRepositoryGetAttachmentsForChatCall struct {
+	Ctx    context.Context
+	ChatID string
+	Ids    []string
+}
+
+// GetAttachmentsForChatCalls returns every recorded GetAttachmentsForChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAttachmentsForChat").
+func (m *MockRepository) GetAttachmentsForChatCalls() []MockRepositoryGetAttachmentsForChatCall {
+	var out []MockRepositoryGetAttachmentsForChatCall
+	for _, c := range m.Recorder.Calls("GetAttachmentsForChat") {
+		var r MockRepositoryGetAttachmentsForChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.Ids, _ = c.Args[2].([]string)
 		out = append(out, r)
 	}
 	return out

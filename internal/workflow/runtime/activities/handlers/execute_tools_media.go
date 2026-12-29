@@ -108,7 +108,7 @@ func (a *ExecuteToolsActivity) persistToolMedia(ctx context.Context, tec *toolEx
 		}
 		ids = append(ids, id)
 		// Only an image or a document replays to the model as its bytes
-		// (threads.buildToolAttachmentBlock, messageconv.foldToolResultMedia);
+		// (threads.toolAttachmentBlock, messageconv.foldToolResultMedia);
 		// a video or a reference with the same bytes does not stand for a part.
 		if replaysToModel(att.AttachmentType) && len(att.Content) > 0 {
 			hash := contentHash(att.Content)

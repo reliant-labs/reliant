@@ -153,22 +153,30 @@ func (s *Service) startChat(
 	if jwt, ok := auth.SessionFor(handed, userID); ok {
 		spec.UserJWT = jwt
 	}
+	// A branch's first send: likewise. A chat that is not theirs is the
+	// launcher's to refuse.
+	if id := msg.GetChatId(); id != "" && len(msg.Attachments) > 0 {
+		chat, getErr := s.getChatForUser(ctx, id, userID)
+		if getErr != nil && !errors.Is(getErr, core.ErrChatNotFound) {
+			return nil, svcerr.WrapOr(getErr, svcerr.Internal("failed to get chat"))
+		}
+		if getErr == nil {
+			if err := s.requireUsableAttachments(ctx, chat, msg.Attachments); err != nil {
+				return nil, err
+			}
+		}
+	}
 	// A new chat's org is fixed here and never changes; an existing chat
 	// keeps its own.
 	if msg.GetChatId() == "" {
 		if spec.OrgID, spec.DefaultOrgID, err = s.newChatOrgs(ctx, userID, msg.ProjectId, msg.GetOrgId()); err != nil {
 			return nil, err
 		}
-		// First turns use messagewrite, not the follow-up send's attachment
-		// admission. Check against the general chat's resolved org before the
-		// writer can put an attachment's bytes into model history.
-		if msg.GetGeneralChat() && len(msg.Attachments) > 0 {
-			org := spec.OrgID
-			if org == "" {
-				org = spec.DefaultOrgID
-			}
+		// A chat's first message checks its attachments like every later
+		// message, before anything is written for it.
+		if len(msg.Attachments) > 0 {
 			chat := &db.Chat{UserID: userID}
-			if org != "" {
+			if org := cmp.Or(spec.OrgID, spec.DefaultOrgID); org != "" {
 				chat.OrgID = &org
 			}
 			if err := s.requireUsableAttachments(ctx, chat, msg.Attachments); err != nil {

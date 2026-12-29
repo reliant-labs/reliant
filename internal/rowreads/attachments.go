@@ -30,6 +30,15 @@ func (r Reads) GetAttachment(ctx context.Context, id string) (*core.Attachment, 
 	return r.fileAttachments.GetAttachment(ctx, id)
 }
 
+// GetAttachmentsForChat reads those of ids a message of chatID may hold, by id
+// (store.GetAttachmentsForChat).
+func (r Reads) GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*core.Attachment, error) {
+	if r.fileAttachments == nil {
+		return nil, ErrNoDatabase
+	}
+	return r.fileAttachments.GetAttachmentsForChat(ctx, chatID, ids)
+}
+
 // GetAttachmentsByIDs reads the attachments among ids that exist.
 func (r Reads) GetAttachmentsByIDs(ctx context.Context, ids []string) ([]*core.Attachment, error) {
 	if r.fileAttachments == nil {
