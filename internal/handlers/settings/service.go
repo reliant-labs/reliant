@@ -21,10 +21,12 @@ import (
 )
 
 // LLMKeyMinter is the slice of the controlplane adapter SyncReliantProvider
-// uses: it mints the caller's LLM gateway key for one device, rotating that
-// device's previous key.
+// uses. MintLLMKey mints the caller's LLM gateway key for one device, rotating
+// that device's previous key; GetCurrentAccount makes sure they have an account
+// where the server mints it for them instead (syncManagedKey).
 type LLMKeyMinter interface {
 	MintLLMKey(ctx context.Context, jwt, deviceName string) (controlplane.LLMKey, error)
+	GetCurrentAccount(ctx context.Context, jwt string) (*controlplane.Account, error)
 }
 
 // Deps holds dependencies for the settings service. The composition graph

@@ -47,7 +47,8 @@ export interface UpgradeRequiredData {
   message: string;
   // Re-issue the request that was refused (api/upgradeInterceptor). After a
   // payment the modal offers it behind one explicit button; after an account
-  // link it runs on its own. Absent when the caller retries by itself (chat).
+  // link it runs on its own. Absent when the caller retries by itself (chat)
+  // and for account_required, whose request the person sends again.
   retry?: () => Promise<unknown>;
   // The button that runs `retry`, e.g. "Start my machine". Default "Try again".
   retryLabel?: string;

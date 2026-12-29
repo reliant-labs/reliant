@@ -9,6 +9,7 @@ import Input from "../forge-ui/input";
 import Button from "@/components/forge-ui/button";
 import { SettingsPageHeader } from "./SettingsPageHeader";
 import { CommandBlock } from "../CommandBlock";
+import { isAccountRequiredError } from "@/lib/accountRequired";
 
 // The permissions a daemon credential can carry. Mirrors the org-administration
 // half of forge/pkg/accesstoken plus daemon:connect, which every daemon token
@@ -62,7 +63,7 @@ export function TokenSettings() {
       setCreating(false);
     } catch (err) {
       console.error("Failed to create token:", err);
-      setError("Failed to create token.");
+      setError(isAccountRequiredError(err) ? err.rawMessage : "Failed to create token.");
     } finally {
       setSubmitting(false);
     }
@@ -132,7 +133,7 @@ export function TokenSettings() {
       cancelEdit();
     } catch (err) {
       console.error("Failed to update token:", err);
-      setError("Failed to update token.");
+      setError(isAccountRequiredError(err) ? err.rawMessage : "Failed to update token.");
     } finally {
       setSubmitting(false);
     }

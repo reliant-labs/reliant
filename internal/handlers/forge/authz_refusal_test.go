@@ -52,6 +52,23 @@ func TestForgeService_PlanDeploy_AuthzRefusalOnTheWire(t *testing.T) {
 				Reason: errreason.NoControlPlaneCredential,
 			},
 		},
+		{
+			// As forge v1.58.3 writes it for `env deploy prod --dry-run --json`.
+			name: "the owner's account has no email",
+			report: `{"env":"prod","ok":false,"exit_code":1,` +
+				`"error":"check deploy capacity: controlplane.v1.DeployService/CheckDeployCapacity failed (HTTP 400, failed_precondition) against https://cp.example.com\n  server said: Add an email address to your account before you publish.\n  reason: account_required",` +
+				`"error_code":"failed_precondition","error_reason":"account_required"}`,
+			want: wirecheck.Want{
+				Code:    connect.CodeFailedPrecondition,
+				Message: "Add an email address to your account before you publish.",
+				Reason:  errreason.AccountRequired,
+			},
+		},
+		{
+			name:   "the same, worded another way",
+			report: `{"env":"prod","ok":false,"exit_code":1,"error":"refused\nadd an email","error_reason":"account_required"}`,
+			want:   wirecheck.Want{Code: connect.CodeFailedPrecondition, Message: "refused | add an email", Reason: errreason.AccountRequired},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			router := &forgeTestRouter{reply: deployReply(t, tc.report, map[string]any{"exit_code": 1})}

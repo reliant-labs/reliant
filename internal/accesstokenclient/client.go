@@ -23,6 +23,7 @@ import (
 
 	controlplanev1 "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
@@ -641,6 +642,17 @@ func (c *Client) ResolveOrgPolicy(ctx context.Context, orgID string) (OrgPolicy,
 func IsNotFound(err error) bool {
 	var rpc *RPCError
 	return errors.As(err, &rpc) && rpc.Code == "not_found"
+}
+
+// AccountRequired is control-plane's refusal for want of an email
+// (errreason.AccountRequired), as the error an rpc answers with: its code, text
+// and reason are the person's to read and act on. nil for every other error.
+func AccountRequired(err error) error {
+	var rpc *RPCError
+	if !errors.As(err, &rpc) || rpc.Code != "failed_precondition" || rpc.Reason != errreason.AccountRequired {
+		return nil
+	}
+	return svcerr.WithReason(svcerr.WithCause(svcerr.FailedPrecondition(rpc.Message), err), errreason.AccountRequired)
 }
 
 // RPCError is a Connect error returned by control-plane.

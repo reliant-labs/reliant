@@ -24,7 +24,18 @@
  * resolves the send (ResolveItemSend). Nothing here publishes or sends.
  */
 
-import { GtmChannelMode, GtmItemFormat, GtmItemStatus, type GtmChannel, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
+import { timestampMs } from "@bufbuild/protobuf/wkt";
+
+import type { GtmBlog } from "@/gen/reliant/v1/gtm_blog_pb";
+import {
+  GtmChannelMode,
+  GtmItemFormat,
+  GtmItemStatus,
+  GtmPublicationSource,
+  GtmPublicationStatus,
+  type GtmChannel,
+  type GtmItem,
+} from "@/gen/reliant/v1/gtm_pb";
 
 import { isComposeNetwork, type ComposeNetwork } from "./compose";
 import { isEmailFormat, isManualChannel } from "./ui";
@@ -90,6 +101,22 @@ export const HOSTED_BLOG = "hosted_blog";
 
 /** The channel publishes to the org's hosted blog. */
 export const isHostedBlogChannel = (channel: GtmChannel | undefined) => channel?.mode === GtmChannelMode.INTEGRATED && channel.integrationKind === HOSTED_BLOG;
+
+/**
+ * Whether a post taken off the hosted blog is still on the live site, because
+ * the publish that should have removed it did not go live: the blog is behind,
+ * and was last published before the take-off. That is the item's last write,
+ * unless it was edited since: then a blog that is behind for another post
+ * looks the same, hence "maybe".
+ */
+export function stillOnBlog(item: GtmItem, blog: GtmBlog | undefined): "yes" | "maybe" | "no" {
+  const pub = item.latestPublication;
+  if (pub?.source !== GtmPublicationSource.HOSTED_BLOG || pub.status !== GtmPublicationStatus.WITHDRAWN) return "no";
+  if (!pub.publishedAt || !item.updatedAt || !blog?.stale) return "no";
+  if (blog.lastPublishedAt && timestampMs(blog.lastPublishedAt) >= timestampMs(item.updatedAt)) return "no";
+  // Going live and the take-off wrote the item once each.
+  return item.revision === pub.itemRevision + 2 ? "yes" : "maybe";
+}
 
 /** The hosted blog's step applies: a long post on a channel that publishes to the blog. */
 export const blogStepApplies = (item: GtmItem, channel: GtmChannel | undefined) => isHostedBlogChannel(channel) && item.format === GtmItemFormat.LONG_POST;
