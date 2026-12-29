@@ -326,7 +326,7 @@ Go to **Settings → Account → Delete account**, or email support@reliantlabs.
 | Data | Retention |
 | --- | --- |
 | Chats, messages, tool outputs, attachments | Until you delete them |
-| Workflow run history | 7 days after the run ends |
+| Workflow run history (each step's inputs and outputs) | 30 days after the run ends, for runs that completed or were cancelled. Until you delete the chat: the history of failed and paused runs, and the inputs and outputs of steps that run a shell command or an action, in every run |
 | Large stored workflow payloads | 30 days |
 | Credentials | Until you remove or disconnect them |
 | Record of what an agent did in a connected integration (what it wrote, and where) | 30 days |
