@@ -146,7 +146,7 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 	}
 
 	// Load conversation history (handles branching, DB repair, and in-memory repair)
-	currentContextMessages, err := a.requests.loadConversationHistory(ctx, rtx.ChatID, thread, nil)
+	currentContextMessages, err := a.requests.loadConversationHistory(ctx, rtx, thread)
 	if err != nil {
 		return CompactOutput{}, fmt.Errorf("failed to load conversation history: %w", err)
 	}

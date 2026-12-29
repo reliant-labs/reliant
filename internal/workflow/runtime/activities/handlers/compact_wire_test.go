@@ -330,7 +330,7 @@ func TestCompaction_RetainsUnabridgedToolResults(t *testing.T) {
 				assert.Contains(t, w.requests()[1].raw, fact)
 			}
 			// Reload through a new worker's normal history path after compaction.
-			history, err := w.callLLM().loadConversationHistory(context.Background(), w.chat.ID, w.thread, nil)
+			history, err := w.callLLM().loadConversationHistory(context.Background(), RuntimeContext{ChatID: w.chat.ID}, w.thread)
 			require.NoError(t, err)
 			var result string
 			for _, msg := range history {
