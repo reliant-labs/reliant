@@ -1,0 +1,52 @@
+{
+  "maintenance": {
+    "id": "sm_1",
+    "orgId": "org-1",
+    "environmentId": "env-prod",
+    "title": "Database upgrade",
+    "componentIds": [
+      "api",
+      "web"
+    ],
+    "startsAt": "2026-12-20T02:00:00Z",
+    "endsAt": "2026-12-20T04:00:00Z",
+    "status": "STATUS_MAINTENANCE_STATUS_CANCELLED",
+    "cancelledAt": "2026-12-17T10:00:00Z",
+    "publishedAt": "2026-12-17T09:05:00Z",
+    "public": true,
+    "updates": [
+      {
+        "id": "su_1",
+        "body": "The API is read-only during the upgrade.",
+        "state": "STATUS_UPDATE_STATE_PUBLISHED",
+        "authorKind": "agent",
+        "authorId": "u-1",
+        "authorEmail": "ops@example.com",
+        "createdAt": "2026-12-17T09:00:00Z",
+        "publishedAt": "2026-12-17T09:05:00Z",
+        "publishedBy": "u-2",
+        "maintenanceId": "sm_1",
+        "maintenanceStatus": "STATUS_MAINTENANCE_STATUS_SCHEDULED"
+      },
+      {
+        "id": "su_2",
+        "body": "Halfway there.",
+        "state": "STATUS_UPDATE_STATE_DRAFT",
+        "authorKind": "agent",
+        "authorId": "u-1",
+        "authorEmail": "ops@example.com",
+        "createdAt": "2026-12-17T09:30:00Z",
+        "maintenanceId": "sm_1",
+        "maintenanceStatus": "STATUS_MAINTENANCE_STATUS_IN_PROGRESS"
+      }
+    ],
+    "revision": "5",
+    "createdAt": "2026-12-17T09:00:00Z",
+    "updatedAt": "2026-12-17T09:30:00Z",
+    "createdByKind": "agent",
+    "createdBy": "u-1",
+    "silenceAlerts": true,
+    "silenceId": "sil-1",
+    "silenceError": "alert silencing is not configured here"
+  }
+}

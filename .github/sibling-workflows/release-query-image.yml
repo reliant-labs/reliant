@@ -1,0 +1,116 @@
+# Publishes the forge query component's image for a forge release:
+# ghcr.io/reliant-labs/forge-query:vX.Y.Z, multi-arch (linux/amd64,
+# linux/arm64), distroless static, non-root. It runs in customer clusters with
+# their database credentials mounted, so it ships as the ML remediation
+# executor's image does (release-ml-remediator.yml, whose header describes
+# each step): built from the tag, signed keyless with cosign, SLSA build
+# provenance attested, both verified before the digest is attached to the
+# release or pinned in kcl/base.k (FORGE_QUERY_IMAGE).
+#
+# Every step's logic is scripts/release-component-image.sh with
+# COMPONENT=forge-query, taken from this workflow's own commit and tested by
+# scripts/test-release-component-image.sh.
+name: Release forge-query image
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "forge release whose forge-query image to publish (vX.Y.Z; its tag must exist)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+  attestations: write
+  pull-requests: write
+
+concurrency:
+  group: release-query-image-${{ github.event.release.tag_name || inputs.version }}
+  cancel-in-progress: false
+
+env:
+  COMPONENT: forge-query
+  IMAGE: ghcr.io/reliant-labs/forge-query
+  SIGNER_IDENTITY: '^https://github\.com/reliant-labs/forge/\.github/workflows/release-query-image\.yml@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$'
+
+jobs:
+  image:
+    name: Build, sign and attest the forge-query image
+    runs-on: ubuntu-latest
+    steps:
+      # The release steps from this workflow's commit, before the tag's
+      # checkout replaces the workspace.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/release-component-image.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Install the release steps
+        run: install -m 0755 scripts/release-component-image.sh "$RUNNER_TEMP/release-component-image.sh"
+
+      - name: Resolve tag
+        id: tag
+        env:
+          RAW: ${{ github.event.release.tag_name || inputs.version }}
+        run: '"$RUNNER_TEMP/release-component-image.sh" tag "$RAW"'
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # Before the push step: a reused digest is verified there.
+      - uses: sigstore/cosign-installer@v4
+
+      # A reused digest's provenance is verified here with gh, which needs
+      # its own token: docker/login-action's does not authenticate gh.
+      - name: Build and push
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: '"$RUNNER_TEMP/release-component-image.sh" push "$TAG"'
+
+      - name: Sign
+        if: steps.push.outputs.built == 'true'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: '"$RUNNER_TEMP/release-component-image.sh" sign "$DIGEST"'
+
+      - name: Attest build provenance
+        if: steps.push.outputs.built == 'true'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      # Verifies the signature and provenance as a consumer would; only then
+      # attaches the digest to the release and, for a stable tag, opens the
+      # pin pull request (its push authenticates through a credential helper
+      # reading GH_TOKEN from the environment).
+      - name: Verify, attach and pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          REF: ${{ steps.push.outputs.ref }}
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+        run: '"$RUNNER_TEMP/release-component-image.sh" finish "$TAG" "$REF" "$PRERELEASE"'
