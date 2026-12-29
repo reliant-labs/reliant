@@ -1,116 +1,505 @@
-// Scaffolded by forge. Yours to own — forge will not overwrite this file.
-//
-// First-party sign-in offers provider and password choices; other modes use
-// the existing system-browser handoff.
-import { useState } from "react";
+import { useRef, useState, type ComponentRef, type ReactNode } from "react";
 import * as WebBrowser from "expo-web-browser";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  Image,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { NativeIcon } from "../src/components/native-icon";
 import { HandoffError } from "../src/lib/auth/handoff";
 import { PERSON_MODE, type PersonSignInMethod } from "../src/lib/auth/person";
-import { useAuth } from "../src/lib/auth/use-auth";
 import { SETUP_URL } from "../src/lib/auth/readiness";
+import { useAuth } from "../src/lib/auth/use-auth";
+import { usePalette } from "../src/lib/theme";
+
+const HERO = "#101A30";
+const HERO_COPY = "#BAC8E0";
 
 function messageFor(err: unknown): string | null {
-  if (err instanceof HandoffError) {
-    // Closing the browser is a choice, not an error.
-    if (err.code === "cancelled") return null;
-    return err.message;
-  }
+  if (err instanceof HandoffError) return err.code === "cancelled" ? null : err.message;
   return "Sign-in failed. Try again.";
+}
+
+function SignInFrame({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  children: ReactNode;
+}) {
+  const palette = usePalette();
+  const { top, bottom, left, right } = useSafeAreaInsets();
+  const { height, fontScale } = useWindowDimensions();
+  const compact = height < 760 || (height < 900 && fontScale > 1.15);
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: HERO }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+        automaticallyAdjustContentInsets={false}
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={styles.scroll}
+      >
+        <View
+          style={[
+            styles.hero,
+            {
+              paddingTop: top + (compact ? 16 : 26),
+              paddingLeft: left + 24,
+              paddingRight: right + 24,
+            },
+          ]}
+        >
+          <View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={styles.heroArt}
+          >
+            <View style={styles.orbitOuter} />
+            <View style={styles.orbitInner} />
+            <View style={styles.orbitPoint} />
+          </View>
+          <View
+            style={[styles.column, { gap: compact ? 18 : 26, paddingBottom: compact ? 29 : 39 }]}
+          >
+            <View accessible accessibilityLabel="Reliant" style={styles.brand}>
+              <Image
+                source={require("../assets/icons/reliant-mark.png")}
+                resizeMode="contain"
+                style={{ width: 33, height: 25 }}
+                accessible={false}
+              />
+              <Text style={styles.wordmark}>Reliant</Text>
+            </View>
+            <View style={styles.heroText}>
+              <Text
+                accessibilityRole="header"
+                style={[styles.title, compact && styles.compactTitle]}
+              >
+                {title}
+              </Text>
+              <Text style={styles.subtitle}>{subtitle}</Text>
+            </View>
+          </View>
+        </View>
+        <View
+          style={[
+            styles.panel,
+            {
+              backgroundColor: palette.background,
+              paddingLeft: left + 24,
+              paddingRight: right + 24,
+              paddingBottom: bottom + 16,
+            },
+          ]}
+        >
+          <View style={styles.column}>{children}</View>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+function SignInButton({
+  label,
+  onPress,
+  disabled = false,
+  loading = false,
+  tone = "primary",
+  icon,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+  tone?: "primary" | "outline" | "text";
+  icon?: ReactNode;
+}) {
+  const c = usePalette();
+  const fg = tone === "primary" ? c.onAction : tone === "text" ? c.action : c.ink;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled, busy: loading }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.button,
+        {
+          backgroundColor:
+            tone === "primary" ? c.action : tone === "outline" ? c.rail : "transparent",
+          borderColor: tone === "outline" ? c.border : "transparent",
+        },
+        { opacity: disabled && !loading ? 0.53 : pressed ? 0.76 : 1 },
+      ]}
+    >
+      {loading ? (
+        <ActivityIndicator color={fg} />
+      ) : icon ? (
+        <View
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {icon}
+        </View>
+      ) : null}
+      <Text style={[styles.buttonText, { color: fg }]}>{label}</Text>
+      {!loading && !icon && tone === "primary" ? (
+        <NativeIcon name="arrow.right" color={fg} size={17} />
+      ) : null}
+    </Pressable>
+  );
 }
 
 export default function SignIn() {
   const { signIn, readiness, refresh, logout } = useAuth();
-  const [busy, setBusy] = useState(false);
+  const c = usePalette();
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [revealed, setRevealed] = useState(false);
+  const [field, setField] = useState<"email" | "password" | null>(null);
+  const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const requestActive = useRef(false);
+  const submitting = busy !== null;
+  const canSubmit = !submitting && !!email.trim() && !!password;
 
-  const onPress = async (method?: PersonSignInMethod) => {
-    setBusy(true);
+  async function perform(key: string, request: () => Promise<void>, after?: () => void) {
+    if (requestActive.current) return;
+    requestActive.current = true;
+    setBusy(key);
     setError(null);
     try {
-      await signIn(method);
+      await request();
     } catch (err) {
       setError(messageFor(err));
     } finally {
-      if (method?.kind === "password") setPassword("");
-      setBusy(false);
+      after?.();
+      requestActive.current = false;
+      setBusy(null);
     }
+  }
+
+  const authenticate = (method?: PersonSignInMethod) => {
+    Keyboard.dismiss();
+    return perform(
+      method?.kind === "oauth" ? method.provider : (method?.kind ?? "browser"),
+      () => signIn(method),
+      () => {
+        if (method?.kind === "password") {
+          setPassword("");
+          setRevealed(false);
+        }
+      },
+    );
   };
+  const submitPassword = () =>
+    canSubmit ? authenticate({ kind: "password", email: email.trim(), password }) : undefined;
+  const errorNote = error ? (
+    <View style={[styles.notice, { backgroundColor: c.rail, borderColor: c.border }]}>
+      <NativeIcon name="exclamationmark.circle" color={c.danger} size={17} />
+      <Text
+        accessibilityRole="alert"
+        accessibilityLiveRegion="polite"
+        style={[styles.error, { color: c.danger }]}
+      >
+        {error}
+      </Text>
+    </View>
+  ) : null;
 
   if (readiness === "incomplete" || readiness === "unavailable") {
-    const retry = async () => {
-      setBusy(true);
-      try { await refresh(); } finally { setBusy(false); }
-    };
-    const setup = async () => {
-      setBusy(true);
-      try {
-        await WebBrowser.openBrowserAsync(SETUP_URL);
-        await refresh();
-      } finally { setBusy(false); }
-    };
+    const incomplete = readiness === "incomplete";
     return (
-      <View style={styles.container}>
-        <Text style={styles.title}>{readiness === "incomplete" ? "Finish setup" : "Setup unavailable"}</Text>
-        <Text style={styles.hint}>{readiness === "incomplete" ? "Finish setting up your account on the web, then return here." : "We couldn't check your setup. Try again."}</Text>
-        {readiness === "incomplete" ? <Pressable accessibilityRole="button" disabled={busy} onPress={setup} style={styles.button}><Text style={styles.buttonText}>Finish setup on web</Text></Pressable> : null}
-        <Pressable accessibilityRole="button" disabled={busy} onPress={retry} style={styles.button}><Text style={styles.buttonText}>Retry</Text></Pressable>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void logout()}><Text>Sign out</Text></Pressable>
-      </View>
+      <SignInFrame
+        title={incomplete ? "Finish setup" : "Setup unavailable"}
+        subtitle={
+          incomplete
+            ? "Finish setting up your account on the web, then come back to Reliant."
+            : "We couldn’t check your account setup right now. Try again in a moment."
+        }
+      >
+        <View style={styles.actions}>
+          {incomplete ? (
+            <SignInButton
+              label="Finish setup on web"
+              disabled={submitting}
+              loading={busy === "setup"}
+              onPress={() =>
+                perform("setup", async () => {
+                  await WebBrowser.openBrowserAsync(SETUP_URL);
+                  await refresh();
+                })
+              }
+            />
+          ) : null}
+          <SignInButton
+            label="Retry"
+            tone={incomplete ? "outline" : "primary"}
+            disabled={submitting}
+            loading={busy === "retry"}
+            onPress={() => perform("retry", refresh)}
+          />
+          <SignInButton
+            label="Sign out"
+            tone="text"
+            disabled={submitting}
+            loading={busy === "logout"}
+            onPress={() => perform("logout", logout)}
+          />
+          {errorNote}
+        </View>
+      </SignInFrame>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Sign in</Text>
+    <SignInFrame title="Sign in to Reliant" subtitle="Pick up where you left off, from your phone.">
       {PERSON_MODE ? (
         <>
-          <Text style={styles.hint}>Choose how to sign in.</Text>
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void onPress({ kind: "oauth", provider: "google" })} style={styles.button}>
-            <Text style={styles.buttonText}>Continue with Google</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void onPress({ kind: "oauth", provider: "github" })} style={styles.button}>
-            <Text style={styles.buttonText}>Continue with GitHub</Text>
-          </Pressable>
-          <TextInput accessibilityLabel="Email" autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" placeholder="Email" editable={!busy} value={email} onChangeText={setEmail} style={styles.input} />
-          <TextInput accessibilityLabel="Password" autoCapitalize="none" autoCorrect={false} autoComplete="current-password" secureTextEntry placeholder="Password" editable={!busy} value={password} onChangeText={setPassword} style={styles.input} />
-          <Pressable accessibilityRole="button" disabled={busy || !email.trim() || !password} onPress={() => void onPress({ kind: "password", email: email.trim(), password })} style={styles.button}>
-            {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Sign in with email</Text>}
-          </Pressable>
+          <View style={styles.form}>
+            <View style={styles.field}>
+              <Text style={[styles.label, { color: c.ink }]}>Email</Text>
+              <View
+                style={[
+                  styles.inputShell,
+                  { backgroundColor: c.rail, borderColor: field === "email" ? c.action : c.border },
+                ]}
+              >
+                <TextInput
+                  accessibilityLabel="Email"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="email"
+                  keyboardType="email-address"
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => passwordInput.current?.focus()}
+                  placeholder="you@example.com"
+                  placeholderTextColor={c.quiet}
+                  editable={!submitting}
+                  value={email}
+                  onFocus={() => setField("email")}
+                  onBlur={() => setField(null)}
+                  onChangeText={setEmail}
+                  style={[styles.input, { color: c.ink }]}
+                  selectionColor={c.action}
+                />
+              </View>
+            </View>
+            <View style={styles.field}>
+              <Text style={[styles.label, { color: c.ink }]}>Password</Text>
+              <View
+                style={[
+                  styles.inputShell,
+                  {
+                    backgroundColor: c.rail,
+                    borderColor: field === "password" ? c.action : c.border,
+                  },
+                ]}
+              >
+                <TextInput
+                  ref={passwordInput}
+                  accessibilityLabel="Password"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="current-password"
+                  secureTextEntry={!revealed}
+                  returnKeyType="go"
+                  onSubmitEditing={submitPassword}
+                  placeholder="Enter your password"
+                  placeholderTextColor={c.quiet}
+                  editable={!submitting}
+                  value={password}
+                  onFocus={() => setField("password")}
+                  onBlur={() => setField(null)}
+                  onChangeText={setPassword}
+                  style={[styles.input, { color: c.ink }]}
+                  selectionColor={c.action}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={revealed ? "Hide password" : "Show password"}
+                  disabled={submitting}
+                  onPress={() => setRevealed((show) => !show)}
+                  style={styles.reveal}
+                >
+                  <NativeIcon name={revealed ? "eye.slash" : "eye"} color={c.quiet} size={19} />
+                </Pressable>
+              </View>
+            </View>
+            <SignInButton
+              label="Sign in with email"
+              disabled={!canSubmit}
+              loading={busy === "password"}
+              onPress={submitPassword}
+            />
+            {errorNote}
+          </View>
+          <View style={styles.divider}>
+            <View style={[styles.line, { backgroundColor: c.border }]} />
+            <Text style={[styles.dividerText, { color: c.quiet }]}>or continue with</Text>
+            <View style={[styles.line, { backgroundColor: c.border }]} />
+          </View>
+          <View style={styles.providers}>
+            <SignInButton
+              label="Continue with Google"
+              tone="outline"
+              icon={
+                <Image
+                  source={require("../assets/icons/google-mark.png")}
+                  style={{ width: 18, height: 18 }}
+                  resizeMode="contain"
+                />
+              }
+              disabled={submitting}
+              loading={busy === "google"}
+              onPress={() => authenticate({ kind: "oauth", provider: "google" })}
+            />
+            <SignInButton
+              label="Continue with GitHub"
+              tone="outline"
+              icon={
+                <Image
+                  source={require("../assets/icons/github-mark.png")}
+                  style={{ width: 18, height: 18, tintColor: c.ink }}
+                  resizeMode="contain"
+                />
+              }
+              disabled={submitting}
+              loading={busy === "github"}
+              onPress={() => authenticate({ kind: "oauth", provider: "github" })}
+            />
+          </View>
+          <Text style={[styles.footer, { color: c.quiet }]}>
+            Use the same account as on web or desktop.
+          </Text>
         </>
       ) : (
-        <>
-          <Text style={styles.hint}>You will sign in in your browser and come back here.</Text>
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void onPress()} style={styles.button}>
-            {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Continue</Text>}
-          </Pressable>
-        </>
+        <View style={styles.actions}>
+          <Text style={[styles.body, { color: c.quiet }]}>
+            Sign in in your browser, then return to the app.
+          </Text>
+          <SignInButton
+            label="Continue"
+            disabled={submitting}
+            loading={busy === "browser"}
+            onPress={() => authenticate()}
+          />
+          {errorNote}
+        </View>
       )}
-      {error ? (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {error}
-        </Text>
-      ) : null}
-    </View>
+    </SignInFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
-  title: { fontSize: 28, fontWeight: "bold", marginBottom: 8 },
-  hint: { fontSize: 14, color: "#666", textAlign: "center", marginBottom: 24 },
-  button: {
-    minWidth: 200,
-    alignItems: "center",
-    paddingVertical: 14,
-    borderRadius: 8,
-    backgroundColor: "#111",
-    marginBottom: 12,
+  scroll: { flexGrow: 1 },
+  column: { width: "100%", maxWidth: 396, alignSelf: "center" },
+  hero: { overflow: "hidden", backgroundColor: HERO },
+  heroArt: { position: "absolute", top: -74, right: -62, width: 260, height: 252 },
+  orbitOuter: {
+    position: "absolute",
+    top: 20,
+    right: 12,
+    width: 244,
+    height: 210,
+    borderRadius: 140,
+    transform: [{ rotate: "-28deg" }],
+    borderWidth: 1,
+    borderColor: "#314E7C",
   },
-  input: { minWidth: 200, borderWidth: 1, borderColor: "#888", borderRadius: 8, padding: 12, marginBottom: 12 },
-  buttonText: { color: "#fff", fontWeight: "600", fontSize: 16 },
-  error: { marginTop: 16, color: "#b3261e", textAlign: "center" },
+  orbitInner: {
+    position: "absolute",
+    top: 52,
+    right: 27,
+    width: 193,
+    height: 141,
+    borderRadius: 120,
+    transform: [{ rotate: "-28deg" }],
+    borderWidth: 1,
+    borderColor: "#45447D",
+  },
+  orbitPoint: {
+    position: "absolute",
+    top: 159,
+    left: 27,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: "#57A9FF",
+  },
+  brand: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 9 },
+  wordmark: { color: "#F7FAFF", fontSize: 23, letterSpacing: -0.65, fontWeight: "700" },
+  heroText: { gap: 7 },
+  title: { color: "#F7FAFF", fontSize: 40, letterSpacing: -1.7, fontWeight: "700" },
+  compactTitle: { fontSize: 34, letterSpacing: -1.25 },
+  subtitle: { color: HERO_COPY, fontSize: 16, lineHeight: 23 },
+  panel: {
+    flexGrow: 1,
+    marginTop: -13,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingTop: 24,
+  },
+  form: { gap: 14 },
+  field: { gap: 7 },
+  label: { fontSize: 14, fontWeight: "600" },
+  inputShell: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 50,
+    borderWidth: 1,
+    borderRadius: 11,
+  },
+  input: { flex: 1, minHeight: 48, paddingHorizontal: 13, paddingVertical: 10, fontSize: 16 },
+  reveal: { width: 46, minHeight: 46, alignItems: "center", justifyContent: "center" },
+  button: {
+    minHeight: 49,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderRadius: 11,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 9,
+  },
+  buttonText: { flexShrink: 1, textAlign: "center", fontWeight: "600", fontSize: 16 },
+  divider: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 18 },
+  line: { flex: 1, height: StyleSheet.hairlineWidth },
+  dividerText: { fontSize: 13 },
+  providers: { gap: 9 },
+  footer: { textAlign: "center", fontSize: 13, marginTop: 17, lineHeight: 19 },
+  notice: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 10,
+  },
+  error: { flex: 1, fontSize: 14, lineHeight: 20 },
+  body: { fontSize: 16, lineHeight: 23 },
+  actions: { gap: 12 },
 });

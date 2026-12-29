@@ -13,3 +13,16 @@ for mode in light dark; do
     "PNG24:frontends/mobile/assets/icons/ios-$mode.png"
 done
 ```
+
+`reliant-mark.png` uses the same official mark, cropped to its visible bounds
+and exported with transparency for the native sign-in header:
+
+```sh
+magick -background none -density 144 frontends/web/public/favicon.svg \
+  -trim +repage -resize 360x PNG32:frontends/mobile/assets/icons/reliant-mark.png
+```
+
+The sign-in provider marks come from [Google Identity](https://developers.google.com/static/identity/images/g-logo.png)
+and [GitHub Primer Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg)
+(the latter under [MIT](https://github.com/primer/octicons/blob/main/LICENSE)).
+They are only used to identify the corresponding sign-in options.

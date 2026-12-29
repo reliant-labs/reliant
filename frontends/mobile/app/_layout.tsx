@@ -40,6 +40,7 @@ function AuthGate() {
 
 export default function RootLayout() {
   const isDev = process.env.NODE_ENV === "development";
+  const segments = useSegments();
   // AppState -> focusManager, network state -> onlineManager (see query-lifecycle).
   useEffect(() => setupQueryLifecycle(queryClient), []);
   useEffect(() => startNotificationRouting(), []);
@@ -50,11 +51,11 @@ export default function RootLayout() {
         <AuthContextProvider>
           <AuthGate />
           <Stack>
-            <Stack.Screen name="sign-in" options={{ title: "Sign in" }} />
+            <Stack.Screen name="sign-in" options={{ headerShown: false }} />
 
             <Stack.Screen name="index" options={{ headerShown: false }} />
           </Stack>
-          <StatusBar style="auto" />
+          <StatusBar style={segments[0] === "sign-in" ? "light" : "auto"} />
         </AuthContextProvider>
       </EventBusProvider>
     </QueryClientProvider>
