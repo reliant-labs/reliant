@@ -219,6 +219,45 @@ func TestSpawnStatus_SingleAgent_ReturnsLastAssistantMessage_NotFirstOrConcatena
 		"must return only the LAST assistant message, not an earlier one")
 }
 
+// The last message of an agent that ended on unanswered input is marked as an
+// earlier one; an agent still at work has yet to answer.
+func TestSpawnStatus_SingleAgent_MarksAMessageFromBeforeTheLastInput(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		status   db.ThreadStatus
+		answered bool
+		marked   bool
+	}{
+		"exited, unanswered": {db.ThreadStatusCompleted, false, true},
+		"exited, answered":   {db.ThreadStatusCompleted, true, false},
+		"running":            {db.ThreadStatusRunning, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repo, cleanup := setupTestDB(t)
+			defer cleanup()
+			ctx := context.Background()
+			chatID := uuid.New().String()
+			createTestChat(t, repo, chatID)
+			callerID, childID, _ := seedSpawnRelationship(t, repo, ctx, chatID, tc.status)
+			seedMessage(t, repo, ctx, chatID, childID, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, "an older answer")
+			seedMessage(t, repo, ctx, chatID, childID, reliantv1.MessageRole_MESSAGE_ROLE_USER, "the next order")
+			if tc.answered {
+				seedMessage(t, repo, ctx, chatID, childID, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, "the new answer")
+			}
+
+			tool := NewSpawnStatusTool(SpawnStatusDeps{Store: WithChats(repo), Backoff: providerbackofftest.New(t, repo), Questions: &MockSpawnQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) { return nil, nil }}, Tree: store.NewToolCallExtStore(repo.ORM())})
+			resp, _ := runSpawnStatus(t, tool, rctx.NewToolContext(ctx, chatID, callerID, nil, nil), SpawnStatusParams{AgentID: childID})
+			require.False(t, resp.IsError, "response: %+v", resp)
+			if tc.marked {
+				require.Contains(t, resp.Content, unansweredNote+"):\n\nan older answer")
+			} else {
+				require.NotContains(t, resp.Content, unansweredNote)
+			}
+		})
+	}
+}
+
 // --- wait mode (new) ---
 
 // A child that is already terminal at call time must return promptly with

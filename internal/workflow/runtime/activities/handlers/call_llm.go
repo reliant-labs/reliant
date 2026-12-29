@@ -1258,6 +1258,29 @@ func (a *CallLLMActivity) reportContentFreeTurn(
 	}
 }
 
+// reportRefusedTurn puts a turn the provider declined part-way on screen. What
+// it had produced (reasoning, some text) is kept as the turn's message, which
+// alone looks like an agent that simply stopped. A declined turn that called
+// tools goes on with their results and reports nothing.
+func (a *CallLLMActivity) reportRefusedTurn(ctx context.Context, chatID, thread string, rtx RuntimeContext) {
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), contentFreeTurnReportTimeout)
+	defer cancel()
+	if _, err := WriteWorkflowError(writeCtx, a.repo, WorkflowErrorInput{
+		ChatID:       chatID,
+		WorkflowID:   rtx.WorkflowID,
+		ErrorType:    "provider_refused_turn",
+		ErrorSummary: "The model declined this request before it finished",
+		ErrorMessage: fmt.Sprintf("The model's safety system stopped this turn before it finished (finish reason: %s). "+
+			"What it had produced until then is kept. Sending the same request again will probably be declined again.",
+			message.FinishReasonRefusal),
+		Thread: thread,
+	}); err != nil {
+		logging.ErrorContext(ctx, "[CallLLM] Could not report a refused turn to the chat — "+
+			"the run has stopped and the user has no indication why",
+			"chatID", chatID, "thread", thread, "error", err)
+	}
+}
+
 // contentFreeTurnReportTimeout bounds the detached write of the error that
 // explains a content-free turn. Short: one insert, with the turn already over.
 const contentFreeTurnReportTimeout = 5 * time.Second
@@ -2137,6 +2160,8 @@ streamLoop:
 	)
 	if contentFree {
 		a.reportContentFreeTurn(ctx, chat.ID, thread, rtx, streamState.finishReason, contentFreeExplanation)
+	} else if streamState.finishReason == message.FinishReasonRefusal && len(toolCalls) == 0 && !streamInterrupted {
+		a.reportRefusedTurn(ctx, chat.ID, thread, rtx)
 	}
 
 	protoCalls := messageToolCallsToProto(toolCalls)

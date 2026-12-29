@@ -40,9 +40,12 @@ import (
 // thread's doorbell, and the agent's next CallLLM drains the row.
 
 // subAgentResumeYAML is spawnBackgroundE2EYAML with call_llm reporting the
-// model it was dispatched with, through an arg the stub can read back.
+// model it was dispatched with, through an arg the stub can read back, and
+// saying why its last turn ended, as builtin://agent does.
 const subAgentResumeYAML = `
 name: agent
+outputs:
+  stop_reason: "{{nodes.agent_loop.stop_reason}}"
 entry: [agent_loop]
 nodes:
   - id: agent_loop
@@ -51,6 +54,7 @@ nodes:
     inline:
       outputs:
         tool_calls: "{{nodes.call_llm.tool_calls}}"
+        stop_reason: "{{has(nodes.call_llm.stop_reason) ? nodes.call_llm.stop_reason : ''}}"
       entry: [call_llm]
       nodes:
         - id: call_llm
