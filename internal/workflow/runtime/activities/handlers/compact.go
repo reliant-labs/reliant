@@ -456,9 +456,10 @@ func (a *CompactActivity) saveCompactionMessage(ctx context.Context, chatID, thr
 		if err != nil {
 			return fmt.Errorf("failed to save compaction message: %w", err)
 		}
-		// Read after the save, which holds the thread's message counter to the
-		// commit: every message before the summary is committed and seen, and
-		// one after it lands in the new window.
+		// Read after the save, which holds the thread's counters to the commit:
+		// every message before the summary is committed and seen, and one saved
+		// at the same time waits, then chooses its window again and lands in
+		// the new one (store.ErrContextWindowMoved).
 		if beside != nil && !result.WasExisting {
 			highest, err := a.repo.HighestMessageSeqInThread(txCtx, thread, result.MessageID)
 			if err != nil {

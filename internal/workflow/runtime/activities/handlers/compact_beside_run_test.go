@@ -241,7 +241,7 @@ func TestCompaction_ChangesNothingUnlessItSucceeds(t *testing.T) {
 		"provider-error": {reply: wireReply{status: http.StatusBadRequest, body: `{"type":"error","error":{"type":"invalid_request_error","message":"no"}}`}, fails: "failed to generate"},
 		"empty-summary":  {reply: wireReply{empty: true}, fails: "failed to generate"},
 		"too-long":       {reply: wireOverflow},
-		"cancelled":      {stop: true, fails: "cancel"},
+		"cancelled":      {reply: wireReply{hang: true}, stop: true, fails: "cancel"},
 		"link-fails": {reply: wireReply{text: "the summary"}, fails: broken.Error(),
 			store: func(s CompactStore) CompactStore { return &unlinkable{CompactStore: s, err: broken} }},
 	} {
@@ -254,7 +254,7 @@ func TestCompaction_ChangesNothingUnlessItSucceeds(t *testing.T) {
 			w.reply(tc.reply)
 			if tc.stop {
 				w.stop = make(chan struct{})
-				w.onRequest = func(int) { close(w.stop); time.Sleep(50 * time.Millisecond) }
+				w.onRequest = func(int) { close(w.stop) }
 			}
 
 			var repo CompactStore = catalogpintest.Repo(t, w.h.Repo())

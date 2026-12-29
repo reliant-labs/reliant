@@ -168,12 +168,33 @@ type SaveMessageResult struct {
 
 // SaveMessage saves a message to a thread with all content blocks.
 // This is the primary method for persisting messages in the threads system.
+//
+// A compaction can open a new context window while the message is saved. The
+// save then starts over from its first read, since all it reads depends on the
+// window or on what was saved meanwhile.
 func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveMessageResult, error) {
-	// Validate inputs
 	if err := validateSaveMessageOpts(opts); err != nil {
 		return nil, err
 	}
+	for range maxWindowChoices {
+		result, err := s.saveInNewestWindow(ctx, opts)
+		if !errors.Is(err, store.ErrContextWindowMoved) {
+			return result, err
+		}
+		slog.InfoContext(ctx, "SaveMessage: The thread was compacted meanwhile; saving into its new context window",
+			"kind", opts.Kind, "thread", opts.Thread)
+	}
+	return nil, fmt.Errorf("message not saved: thread %s got a new context window during each of %d tries", opts.Thread, maxWindowChoices)
+}
 
+// maxWindowChoices bounds how often one save chooses its context window. Each
+// further choice takes another compaction of the same thread within a few reads.
+const maxWindowChoices = 5
+
+// saveInNewestWindow is one try of SaveMessage. It fails with
+// store.ErrContextWindowMoved, having written nothing, when the window it chose
+// is no longer the newest.
+func (s *Service) saveInNewestWindow(ctx context.Context, opts SaveMessageOpts) (*SaveMessageResult, error) {
 	// Get context window for thread - thread must already exist
 	cw, err := s.GetLatestContextWindow(ctx, opts.Thread)
 	if err != nil {
@@ -211,24 +232,14 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 		}
 	}
 
-	// Resolve again inside the durable write, after its message-order lock.
-	// The earlier read validates the thread but can be stale by the time a
-	// concurrent compaction commits. Opening a compaction window belongs under
-	// that same lock, including its parent selection and sequence allocation.
-	resolveWindow := func(txCtx context.Context) (string, error) {
-		var err error
-		cw, err = s.GetLatestContextWindow(txCtx, opts.Thread)
-		if err != nil {
-			return "", err
-		}
-		if !opts.NewContextSequence {
-			return cw.ID, nil
-		}
+	// Handle new context sequence (for compaction)
+	// Creates a new context window with incremented sequence and links to parent CW
+	if opts.NewContextSequence {
 		parentCWID := cw.ID // Capture parent before reassigning cw
 		// From the thread's counter, never the latest window's sequence + 1.
-		newSeq, err := s.repo.AllocateContextWindowSequence(txCtx, opts.Thread)
+		newSeq, err := s.repo.AllocateContextWindowSequence(ctx, opts.Thread)
 		if err != nil {
-			return "", fmt.Errorf("failed to allocate context window sequence: %w", err)
+			return nil, fmt.Errorf("failed to allocate context window sequence: %w", err)
 		}
 		newCWID := contextWindowID(opts.ChatID, opts.Thread, newSeq)
 		newCW := &db.ContextWindow{
@@ -240,19 +251,18 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 			CreatedAt:             now(),
 		}
 		// Try to create - if it exists (idempotent retry), just use it
-		if _, err := s.repo.CreateContextWindow(txCtx, newCW); err != nil {
+		if _, err := s.repo.CreateContextWindow(ctx, newCW); err != nil {
 			if !strings.Contains(err.Error(), "UNIQUE constraint") {
-				return "", fmt.Errorf("failed to create new context window: %w", err)
+				return nil, fmt.Errorf("failed to create new context window: %w", err)
 			}
 			// Already exists - get it
-			existingCW, err := s.GetContextWindow(txCtx, newCWID)
+			existingCW, err := s.GetContextWindow(ctx, newCWID)
 			if err != nil {
-				return "", fmt.Errorf("failed to get existing context window: %w", err)
+				return nil, fmt.Errorf("failed to get existing context window: %w", err)
 			}
 			newCW = existingCW
 		}
 		cw = newCW
-		return cw.ID, nil
 	}
 
 	// Second check, on the PRE-ALLOCATED id: the row may have been written under
@@ -336,32 +346,31 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 		}
 
 		message := db.AtomicMessageWrite{
-			MessageID:            messageID,
-			ChatID:               opts.ChatID,
-			ThreadID:             opts.Thread,
-			ContextWindowID:      cw.ID,
-			ResolveContextWindow: resolveWindow,
-			Role:                 reliantv1.MessageRole(opts.Role),
-			DisplayStyle:         displayStylePtrIfNonZero(opts.DisplayStyle),
-			Model:                ptr.StringIfNotEmpty(opts.Model),
-			ThinkingLevel:        ptr.StringIfNotEmpty(opts.ThinkingLevel),
-			Agent:                ptr.StringIfNotEmpty(opts.Agent),
-			ProviderAccountID:    ptr.StringIfNotEmpty(opts.ProviderAccountID),
-			SenderThreadID:       ptr.StringIfNotEmpty(opts.SenderThreadID),
-			SenderKind:           senderKindPtrIfNonZero(opts.SenderKind),
-			SenderSubject:        ptr.StringIfNotEmpty(opts.SenderSubject),
-			AuthorUserID:         ptr.StringIfNotEmpty(opts.AuthorUserID),
-			AuthorName:           ptr.StringIfNotEmpty(opts.AuthorName),
-			SentAt:               authorSentAt(opts),
-			OwnerVerified:        opts.OwnerVerified,
-			TokenCount:           ptr.IntIfPositive(opts.TokenCount),
-			Cost:                 ptr.Float64IfPositive(opts.Cost),
-			WorkflowID:           opts.WorkflowID,
-			NodeID:               ptr.StringIfNotEmpty(opts.StepID),
-			ActivityID:           activityID,
-			CreatedAt:            timestamp,
-			Blocks:               blocks,
-			Replace:              replace,
+			MessageID:         messageID,
+			ChatID:            opts.ChatID,
+			ThreadID:          opts.Thread,
+			ContextWindowID:   cw.ID,
+			Role:              reliantv1.MessageRole(opts.Role),
+			DisplayStyle:      displayStylePtrIfNonZero(opts.DisplayStyle),
+			Model:             ptr.StringIfNotEmpty(opts.Model),
+			ThinkingLevel:     ptr.StringIfNotEmpty(opts.ThinkingLevel),
+			Agent:             ptr.StringIfNotEmpty(opts.Agent),
+			ProviderAccountID: ptr.StringIfNotEmpty(opts.ProviderAccountID),
+			SenderThreadID:    ptr.StringIfNotEmpty(opts.SenderThreadID),
+			SenderKind:        senderKindPtrIfNonZero(opts.SenderKind),
+			SenderSubject:     ptr.StringIfNotEmpty(opts.SenderSubject),
+			AuthorUserID:      ptr.StringIfNotEmpty(opts.AuthorUserID),
+			AuthorName:        ptr.StringIfNotEmpty(opts.AuthorName),
+			SentAt:            authorSentAt(opts),
+			OwnerVerified:     opts.OwnerVerified,
+			TokenCount:        ptr.IntIfPositive(opts.TokenCount),
+			Cost:              ptr.Float64IfPositive(opts.Cost),
+			WorkflowID:        opts.WorkflowID,
+			NodeID:            ptr.StringIfNotEmpty(opts.StepID),
+			ActivityID:        activityID,
+			CreatedAt:         timestamp,
+			Blocks:            blocks,
+			Replace:           replace,
 
 			ChatUpdateType:   db.UpdateTypeMessage,
 			ChatUpdateEntity: messageID,

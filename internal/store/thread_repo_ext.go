@@ -464,6 +464,8 @@ func NoteUnreadTranscript(ctx context.Context, db orm.Context, threadID string, 
 // It takes the thread's message counters first, in the order every message
 // write takes them (AllocateMessageOrder): a line being written commits
 // before the read and is included, or waits and is noted for the next take.
+// The context window's counter comes before them, as in a compaction: the save
+// that follows in this transaction needs it too (saveMessageCountersSQL).
 func TakeUnreadTranscript(ctx context.Context, db orm.Context, chatID, threadID string, limit int) (*core.UnreadTranscript, error) {
 	// The common answer, on the thread's own row and with no lock: no call
 	// was ever made, or everything said was given.
@@ -476,8 +478,8 @@ func TakeUnreadTranscript(ctx context.Context, db orm.Context, chatID, threadID 
 		return nil, nil
 	}
 	if _, err := db.Bun().NewRaw(`SELECT 1 FROM message_order_counters
-WHERE (counter_kind = ?0 AND scope_id = ?1) OR (counter_kind = ?2 AND scope_id = ?3)
-ORDER BY counter_kind FOR UPDATE`, CounterOrdinal, threadID, CounterSeq, chatID).Exec(ctx); err != nil {
+WHERE (counter_kind IN (?0, ?1) AND scope_id = ?2) OR (counter_kind = ?3 AND scope_id = ?4)
+ORDER BY counter_kind FOR UPDATE`, CounterContextWindow, CounterOrdinal, threadID, CounterSeq, chatID).Exec(ctx); err != nil {
 		return nil, fmt.Errorf("lock message counters: %w", err)
 	}
 	var from []int64

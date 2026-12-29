@@ -70,6 +70,7 @@ type wireReply struct {
 	signature string
 	calls     []message.ToolCall
 	empty     bool // no content at all
+	hang      bool // no answer until the client hangs up
 	// status and body answer with an HTTP error instead.
 	status int
 	body   string
@@ -152,6 +153,10 @@ func (w *wireThread) serve(conn net.Conn) {
 	answer := func(status int, contentType, body string) {
 		_, _ = fmt.Fprintf(conn, "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s",
 			status, http.StatusText(status), contentType, len(body), body)
+	}
+	if reply.hang {
+		_, _ = io.Copy(io.Discard, conn)
+		return
 	}
 	if reply.status != 0 {
 		answer(reply.status, "application/json", reply.body)
