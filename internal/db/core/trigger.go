@@ -700,7 +700,8 @@ type TriggerEvent struct {
 	CapacityRunningKey *string
 	// CapacityPriority is the evaluated concurrency.priority, fixed when the
 	// event enrolls: waiting events are admitted highest first, then by
-	// CapacityOrder. Nil is 0.
+	// CapacityOrder. Nil is 0. Waiting raises it in the order, never here,
+	// under concurrency.max_aged_priority.
 	CapacityPriority *int64
 	// PlacementPriority is the placement priority this firing was resolved
 	// to, once: a FireTrigger request's own at creation, else the

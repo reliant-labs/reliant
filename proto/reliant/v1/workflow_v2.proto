@@ -3154,7 +3154,8 @@ message WorkflowConcurrency {
   // firing when it starts waiting, that yields an integer. Waiting firings
   // are admitted highest priority first, then in arrival order. Unset, or a
   // firing whose expression fails to evaluate: priority 0. A low-priority
-  // firing can wait behind higher ones until it expires (a day).
+  // firing can wait behind higher ones until it expires (a day), unless
+  // max_aged_priority is set.
   string priority = 5;
   // MaxRunningPerKey caps the running runs of one key (requires key), e.g. 1
   // for one run per pull request. A waiting firing whose key is at its cap
@@ -3185,6 +3186,15 @@ message WorkflowConcurrency {
   // <id>". The new firing then takes the slot under waiting. Unset or never:
   // running runs are never touched.
   WorkflowConcurrencyCancelRunning cancel_running = 7;
+  // MaxAgedPriority lets waiting raise a firing's priority, and is the highest
+  // it raises it to (requires priority). A waiting firing then counts one
+  // priority higher for every 15 minutes it has waited, up to this, so newer,
+  // higher ones up to it cannot starve it; a firing of a higher priority still
+  // goes first however long others waited. A firing declared above it keeps its
+  // own priority. Of equals the one that has waited longest goes first. Under
+  // waiting: latest a firing takes over the waiting time of the one it replaces.
+  // Unset: waiting raises nothing.
+  optional int64 max_aged_priority = 8;
 }
 
 // WorkflowConcurrencyWaiting is how a capacity-bound workflow treats waiting
