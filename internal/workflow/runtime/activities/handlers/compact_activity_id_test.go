@@ -111,7 +111,7 @@ func TestCompact_SameActivityIDInAnotherRunSavesItsOwnSummary(t *testing.T) {
 
 // A retry of one compaction still finds the summary its first attempt saved,
 // so the thread keeps one.
-func TestCompact_RetryReplacesItsOwnSummary(t *testing.T) {
+func TestCompact_RetryKeepsItsOwnSummary(t *testing.T) {
 	testkit.Slow(t, "runs workflow activities against pgtest's Postgres")
 	t.Parallel()
 
