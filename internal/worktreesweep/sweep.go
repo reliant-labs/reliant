@@ -586,7 +586,7 @@ func (s *Sweeper) due(wt *core.Worktree, guardSince time.Time) bool {
 	if meta.Transient != "" && age < transientBackoff(meta) {
 		return false
 	}
-	if !guardSince.IsZero() && meta.CheckedAt.Before(guardSince) {
+	if askedBeforeEpisode(*meta.CheckedAt, guardSince) {
 		// The machine's disk guard is acting: every row it holds, live or
 		// archived, is asked again once per episode.
 		return true
@@ -601,6 +601,14 @@ func (s *Sweeper) due(wt *core.Worktree, guardSince time.Time) bool {
 		return true
 	}
 	return age >= holdBackoff(meta)
+}
+
+// askedBeforeEpisode reports whether an answer given at `at` may be older than
+// the disk-guard episode that began at guardSince (zero: there is none). The
+// start is kept in whole milliseconds, so an answer in that same millisecond
+// may have come before it.
+func askedBeforeEpisode(at, guardSince time.Time) bool {
+	return !guardSince.IsZero() && !at.Truncate(time.Millisecond).After(guardSince)
 }
 
 // holdBackoff grows with how long a worktree has stayed held: an hour at
