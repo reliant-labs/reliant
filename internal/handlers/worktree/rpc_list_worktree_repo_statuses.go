@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"connectrpc.com/connect"
@@ -58,14 +59,20 @@ func (s *Service) ListWorktreeRepoStatuses(
 		// The repos are independent reads of one machine: asked at once, the
 		// answer takes the slowest repo's time, not the sum.
 		var wg sync.WaitGroup
+		sendErrs := make([]error, len(repos))
 		for i, r := range repos {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				statuses[i] = s.repoStatus(ctx, userID, worktree, r)
+				statuses[i], sendErrs[i] = s.repoStatus(ctx, userID, worktree, r)
 			}()
 		}
 		wg.Wait()
+		if slices.ContainsFunc(sendErrs, unanswered) {
+			// The rows say so; asking about the directory would only wait
+			// for the same machine again.
+			return nil
+		}
 		for _, row := range statuses {
 			if row.Error != "" {
 				return errDirUnverified
@@ -83,8 +90,9 @@ func (s *Service) ListWorktreeRepoStatuses(
 }
 
 // repoStatus is one ListWorktreeRepoStatuses row: r's git status in worktree,
-// or the failure to read it.
-func (s *Service) repoStatus(ctx context.Context, userID string, worktree *db.Worktree, r *core.Repo) *reliantv1.WorktreeRepoStatus {
+// or the failure to read it. The error is the send's own, which the row also
+// reports.
+func (s *Service) repoStatus(ctx context.Context, userID string, worktree *db.Worktree, r *core.Repo) (*reliantv1.WorktreeRepoStatus, error) {
 	row := &reliantv1.WorktreeRepoStatus{
 		RepoId:           r.ID,
 		RepoName:         r.Name,
@@ -106,7 +114,7 @@ func (s *Service) repoStatus(ctx context.Context, userID string, worktree *db.Wo
 		"branch":        worktree.Branch,
 	}, &statusResp, worktreeReadCommandTimeoutMs); err != nil {
 		row.Error = err.Error()
-		return row
+		return row, err
 	}
 	row.CurrentBranch = statusResp.Branch
 	row.HasChanges = statusResp.HasChanges
@@ -116,5 +124,5 @@ func (s *Service) repoStatus(ctx context.Context, userID string, worktree *db.Wo
 	if statusResp.Error != "" {
 		row.Error = statusResp.Error
 	}
-	return row
+	return row, nil
 }

@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,11 +20,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	worktree "github.com/reliant-labs/reliant/internal/handlers/worktree"
+	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
-// The polled git reads send the worktree.validate_path probe beside the git
-// command, not before it (gitReadOnDisk): a read that answers stands without
-// the probe, and a read that fails reports a missing directory as before.
+// The polled git reads ask the machine about the directory
+// (worktree.validate_path) only when the git command failed (gitReadOnDisk): a
+// read that answers costs one round trip, and a read that fails reports a
+// missing directory as before.
 
 // readRouter answers worktree commands with fn, for both send paths.
 func readRouter(fn func(ctx context.Context, commandType string, payload []byte) ([]byte, error)) *worktree.StubRouter {
@@ -52,60 +54,114 @@ func singleRepoStore(t *testing.T) *worktree.MockRepository {
 	return store
 }
 
-func TestGitReadSendsTheDirectoryProbeBesideTheRead(t *testing.T) {
-	t.Parallel()
-	// Each command waits until the other has been sent: sent one after the
-	// other, neither ever answers.
-	var both sync.WaitGroup
-	both.Add(2)
-	router := readRouter(func(ctx context.Context, commandType string, _ []byte) ([]byte, error) {
-		switch commandType {
-		case "worktree.validate_path", "worktree.git_changes":
-			both.Done()
-		default:
-			return nil, fmt.Errorf("unexpected command %s", commandType)
-		}
-		done := make(chan struct{})
-		go func() { both.Wait(); close(done) }()
-		select {
-		case <-done:
-		case <-time.After(10 * time.Second):
-			return nil, errors.New("the commands were sent one after the other")
-		}
-		if commandType == "worktree.validate_path" {
-			return json.Marshal(map[string]any{"exists": true})
-		}
-		return json.Marshal(map[string]any{"branch": "feature", "total_files": 1})
-	})
-	resp, err := readService(t, singleRepoStore(t), router).GetWorktreeChanges(worktree.AuthedContext(t),
-		connect.NewRequest(&reliantv1.GetWorktreeChangesRequest{WorktreeId: ownWorktreeID}))
-	require.NoError(t, err)
-	assert.Equal(t, "feature", resp.Msg.GetBranch())
+// gitReads calls each read-only git rpc on one worktree, with an answer its
+// command gives for a checkout that is there.
+var gitReads = []struct {
+	command, answer string
+	call            func(*worktree.Service, context.Context) error
+}{
+	{"worktree.git_changes", `{"branch":"feature","total_files":1}`, func(s *worktree.Service, ctx context.Context) error {
+		_, err := s.GetWorktreeChanges(ctx, connect.NewRequest(&reliantv1.GetWorktreeChangesRequest{WorktreeId: ownWorktreeID}))
+		return err
+	}},
+	{"worktree.git_status", `{"branch":"feature","status":"clean"}`, func(s *worktree.Service, ctx context.Context) error {
+		_, err := s.GetWorktreeGitStatus(ctx, connect.NewRequest(&reliantv1.GetWorktreeGitStatusRequest{WorktreeId: ownWorktreeID}))
+		return err
+	}},
+	{"worktree.git_commits", `{"current_branch":"feature"}`, func(s *worktree.Service, ctx context.Context) error {
+		_, err := s.GetWorktreeCommits(ctx, connect.NewRequest(&reliantv1.GetWorktreeCommitsRequest{WorktreeId: ownWorktreeID}))
+		return err
+	}},
+	{"worktree.get_pr", `{"exists":false}`, func(s *worktree.Service, ctx context.Context) error {
+		_, err := s.GetWorktreePR(ctx, connect.NewRequest(&reliantv1.GetWorktreePRRequest{WorktreeId: ownWorktreeID}))
+		return err
+	}},
+	{"worktree.git_status", `{"branch":"feature","status":"clean"}`, func(s *worktree.Service, ctx context.Context) error {
+		_, err := s.ListWorktreeRepoStatuses(ctx, connect.NewRequest(&reliantv1.ListWorktreeRepoStatusesRequest{WorktreeId: ownWorktreeID}))
+		return err
+	}},
 }
 
-func TestGitReadThatAnswersDoesNotWaitForTheProbe(t *testing.T) {
-	t.Parallel()
-	var probeReturned atomic.Bool
-	router := readRouter(func(ctx context.Context, commandType string, _ []byte) ([]byte, error) {
-		switch commandType {
-		case "worktree.validate_path":
-			// A slow probe: it answers only once the request is over.
-			<-ctx.Done()
-			probeReturned.Store(true)
-			return nil, ctx.Err()
-		case "worktree.git_status":
-			return json.Marshal(map[string]any{"branch": "feature", "status": "clean"})
-		}
-		return nil, fmt.Errorf("unexpected command %s", commandType)
+// recordingRouter is readRouter that also returns the commands it was sent.
+func recordingRouter(fn func(commandType string) ([]byte, error)) (*worktree.StubRouter, func() []string) {
+	var mu sync.Mutex
+	var sent []string
+	router := readRouter(func(_ context.Context, commandType string, _ []byte) ([]byte, error) {
+		mu.Lock()
+		sent = append(sent, commandType)
+		mu.Unlock()
+		return fn(commandType)
 	})
-	ctx, cancel := context.WithTimeout(worktree.AuthedContext(t), 10*time.Second)
-	defer cancel()
-	resp, err := readService(t, singleRepoStore(t), router).GetWorktreeGitStatus(ctx,
-		connect.NewRequest(&reliantv1.GetWorktreeGitStatusRequest{WorktreeId: ownWorktreeID}))
-	require.NoError(t, err)
-	assert.True(t, resp.Msg.GetClean())
-	require.NoError(t, ctx.Err(), "the read waited for the probe")
-	assert.True(t, probeReturned.Load(), "the probe outlived the rpc")
+	return router, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(sent)
+	}
+}
+
+func TestGitReadThatAnswersIsOneRoundTrip(t *testing.T) {
+	t.Parallel()
+	for _, read := range gitReads {
+		router, sent := recordingRouter(func(string) ([]byte, error) { return []byte(read.answer), nil })
+		require.NoError(t, read.call(readService(t, singleRepoStore(t), router), worktree.AuthedContext(t)), read.command)
+		assert.Equal(t, []string{read.command}, sent())
+	}
+}
+
+// A machine that let the read time out is not asked a second time, which
+// would wait out a second budget.
+func TestGitReadAsksASilentMachineOnce(t *testing.T) {
+	t.Parallel()
+	for _, read := range gitReads {
+		router, sent := recordingRouter(func(commandType string) ([]byte, error) {
+			return nil, fmt.Errorf("daemon command %q timed out: %w", commandType, toolexec.ErrDaemonTimeout)
+		})
+		// GetWorktreeCommits and ListWorktreeRepoStatuses answer without the
+		// machine: what counts here is what it was asked.
+		_ = read.call(readService(t, singleRepoStore(t), router), worktree.AuthedContext(t))
+		assert.Equal(t, []string{read.command}, sent())
+	}
+}
+
+// Every read of a directory that is gone says so, however its command answers
+// for one.
+func TestEveryGitReadOfAMissingDirectoryReportsTheDirectory(t *testing.T) {
+	t.Parallel()
+	answers := map[string]string{
+		"worktree.validate_path": `{"exists":false,"error":"not_found"}`,
+		"worktree.git_changes":   `{"error":"failed to get git status"}`,
+		"worktree.git_status":    `{"status":"clean","error":"failed to get git status"}`,
+		"worktree.git_commits":   `{"commits":null}`,
+		"worktree.get_pr":        `{"exists":false,"error":"failed to resolve current branch"}`,
+	}
+	for _, read := range gitReads {
+		router, _ := recordingRouter(func(commandType string) ([]byte, error) { return []byte(answers[commandType]), nil })
+		err := read.call(readService(t, singleRepoStore(t), router), worktree.AuthedContext(t))
+		require.Error(t, err, read.command)
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "%s: err = %v", read.command, err)
+		assert.Contains(t, svcerr.ToConnect(err).Message(), "worktree directory does not exist", read.command)
+	}
+}
+
+// A worktree with no directory recorded reaches no machine: git given an empty
+// directory runs in the daemon's own.
+func TestGitReadOfAWorktreeWithoutAPathSendsNothing(t *testing.T) {
+	t.Parallel()
+	for _, read := range gitReads {
+		store := singleRepoStore(t)
+		get := store.GetWorktreeFunc
+		store.GetWorktreeFunc = func(ctx context.Context, id string) (*db.Worktree, error) {
+			w, err := get(ctx, id)
+			if w != nil {
+				w.Path = ""
+			}
+			return w, err
+		}
+		router, sent := recordingRouter(func(string) ([]byte, error) { return []byte(read.answer), nil })
+		err := read.call(readService(t, store, router), worktree.AuthedContext(t))
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "%s: err = %v", read.command, err)
+		assert.Empty(t, sent(), read.command)
+	}
 }
 
 func TestGitReadOfAMissingDirectoryReportsTheDirectory(t *testing.T) {
