@@ -430,8 +430,9 @@ func TestOrgFunding_LiveLeaseEndsWhenAnOrgKeyIsResumed(t *testing.T) {
 	assert.Equal(t, []string{mine.ID, mine.ID, team.ID}, w.builtFor)
 	assert.Nil(t, w.question(), "the answer is over")
 	notices := w.notices()
-	require.NotEmpty(t, notices)
-	assert.Contains(t, notices[len(notices)-1], "Team Anthropic", "the chat says it is back on the org's key")
+	require.Len(t, notices, 3, "the person's account, once, then the move back")
+	assert.Contains(t, notices[1], "Team Anthropic", "the chat says it is back on the org's key")
+	assert.Equal(t, "Using your organization's AI accounts again.", notices[2])
 }
 
 // notices are the chat's system notices, in order.
