@@ -1,0 +1,4 @@
+Exception in thread "main" java.lang.RuntimeException: purchase failed
+	at com.example.shop.Store.main(SourceFile:7)
+Caused by: java.lang.IllegalStateException: discount larger than the cart
+	at com.example.shop.Store.main(SourceFile:6)

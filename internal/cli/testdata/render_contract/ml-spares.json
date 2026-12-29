@@ -1,0 +1,276 @@
+{
+  "output": {
+    "applier": null,
+    "cluster_target": {
+      "cluster": "gke_acme_h100",
+      "connected_cluster": null,
+      "domain": null,
+      "image_pull_secrets": [],
+      "namespace": "acme-prod",
+      "platform": "amd64"
+    },
+    "clusters": [],
+    "config_maps": [],
+    "connected_clusters": null,
+    "control_plane_secrets": [],
+    "databases": [],
+    "env": "prod",
+    "external_secrets_operators": [],
+    "frontends": [],
+    "gateways": [],
+    "grpc_routes": [],
+    "helm_charts": [],
+    "http_routes": [],
+    "image_tag": "stable",
+    "infra": [],
+    "kubeconfig_secrets": [],
+    "lifecycle": null,
+    "manifest_owners": [],
+    "manifests": [
+      {
+        "apiVersion": "v1",
+        "kind": "Namespace",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/managed-by": "forge",
+            "forge.dev/cluster": "gke_acme_h100",
+            "forge.dev/env": "prod",
+            "pod-security.kubernetes.io/audit": "restricted",
+            "pod-security.kubernetes.io/enforce": "restricted",
+            "pod-security.kubernetes.io/warn": "restricted"
+          },
+          "name": "acme-prod"
+        }
+      },
+      {
+        "apiVersion": "v1",
+        "kind": "Namespace",
+        "metadata": {
+          "annotations": {
+            "kustomize.toolkit.fluxcd.io/prune": "disabled"
+          },
+          "labels": {
+            "app.kubernetes.io/managed-by": "forge",
+            "forge.dev/cluster": "gke_acme_h100",
+            "forge.dev/component-owner": "acme.prod",
+            "forge.dev/env": "prod"
+          },
+          "name": "research"
+        }
+      },
+      {
+        "apiVersion": "kueue.x-k8s.io/v1beta2",
+        "description": "forge hot spare placeholders: admitted only in quota no run needs",
+        "kind": "WorkloadPriorityClass",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/managed-by": "forge",
+            "app.kubernetes.io/part-of": "acme",
+            "forge.dev/cluster": "gke_acme_h100",
+            "forge.dev/component": "ml-spare",
+            "forge.dev/component-owner": "acme.prod",
+            "forge.dev/env": "prod"
+          },
+          "name": "forge-ml-spare"
+        },
+        "value": -1000000
+      },
+      {
+        "apiVersion": "scheduling.k8s.io/v1",
+        "description": "forge hot spare placeholders: preempted by any run's pod",
+        "globalDefault": false,
+        "kind": "PriorityClass",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/managed-by": "forge",
+            "app.kubernetes.io/part-of": "acme",
+            "forge.dev/cluster": "gke_acme_h100",
+            "forge.dev/component": "ml-spare",
+            "forge.dev/component-owner": "acme.prod",
+            "forge.dev/env": "prod"
+          },
+          "name": "forge-ml-spare"
+        },
+        "preemptionPolicy": "Never",
+        "value": -1000000
+      },
+      {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {
+          "labels": {
+            "app.kubernetes.io/managed-by": "forge",
+            "app.kubernetes.io/name": "forge-ml-spare-h100-research",
+            "app.kubernetes.io/part-of": "acme",
+            "forge.dev/cluster": "gke_acme_h100",
+            "forge.dev/component": "ml-spare",
+            "forge.dev/component-owner": "acme.prod",
+            "forge.dev/env": "prod",
+            "forge.dev/spare": "true",
+            "kueue.x-k8s.io/priority-class": "forge-ml-spare",
+            "kueue.x-k8s.io/queue-name": "h100-research"
+          },
+          "name": "forge-ml-spare-h100-research",
+          "namespace": "research"
+        },
+        "spec": {
+          "replicas": 2,
+          "selector": {
+            "matchLabels": {
+              "app.kubernetes.io/name": "forge-ml-spare-h100-research",
+              "forge.dev/spare": "true"
+            }
+          },
+          "strategy": {
+            "type": "Recreate"
+          },
+          "template": {
+            "metadata": {
+              "labels": {
+                "app.kubernetes.io/name": "forge-ml-spare-h100-research",
+                "forge.dev/env": "prod",
+                "forge.dev/spare": "true",
+                "kueue.x-k8s.io/priority-class": "forge-ml-spare",
+                "kueue.x-k8s.io/queue-name": "h100-research"
+              }
+            },
+            "spec": {
+              "affinity": {
+                "podAntiAffinity": {
+                  "requiredDuringSchedulingIgnoredDuringExecution": [
+                    {
+                      "labelSelector": {
+                        "matchLabels": {
+                          "app.kubernetes.io/name": "forge-ml-spare-h100-research",
+                          "forge.dev/spare": "true"
+                        }
+                      },
+                      "topologyKey": "kubernetes.io/hostname"
+                    }
+                  ]
+                }
+              },
+              "automountServiceAccountToken": false,
+              "containers": [
+                {
+                  "image": "registry.k8s.io/pause:3.10",
+                  "name": "pause",
+                  "resources": {
+                    "limits": {
+                      "nvidia.com/gpu": "8"
+                    },
+                    "requests": {
+                      "nvidia.com/gpu": "8"
+                    }
+                  },
+                  "securityContext": {
+                    "allowPrivilegeEscalation": false,
+                    "capabilities": {
+                      "drop": [
+                        "ALL"
+                      ]
+                    },
+                    "runAsNonRoot": true,
+                    "runAsUser": 65535,
+                    "seccompProfile": {
+                      "type": "RuntimeDefault"
+                    }
+                  },
+                  "volumeMounts": [
+                    {
+                      "mountPath": "/prepull",
+                      "name": "prepull",
+                      "readOnly": true
+                    }
+                  ]
+                }
+              ],
+              "nodeSelector": {
+                "cloud.google.com/gke-accelerator": "nvidia-h100-80gb"
+              },
+              "priorityClassName": "forge-ml-spare",
+              "terminationGracePeriodSeconds": 0,
+              "volumes": [
+                {
+                  "image": {
+                    "pullPolicy": "IfNotPresent",
+                    "reference": "us-docker.pkg.dev/acme/train/train@sha256:0d8f3bb3c5b9e5a1c1b3a0f4c2d6e8f0a1b2c3d4e5f60718293a4b5c6d7e8f90"
+                  },
+                  "name": "prepull"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "ml_spares": [
+      {
+        "cluster": "gke_acme_h100",
+        "image": "us-docker.pkg.dev/acme/train/train@sha256:0d8f3bb3c5b9e5a1c1b3a0f4c2d6e8f0a1b2c3d4e5f60718293a4b5c6d7e8f90",
+        "kind": "kueue",
+        "namespace": "research",
+        "nodes": 2,
+        "prepull": true,
+        "queue": "h100-research",
+        "selector": {}
+      },
+      {
+        "cluster": "gke_acme_h100",
+        "image": "",
+        "kind": "standby",
+        "namespace": "",
+        "nodes": 1,
+        "prepull": false,
+        "queue": "",
+        "selector": {
+          "acme.dev/pool": "h100-standby"
+        }
+      }
+    ],
+    "ml_stacks": [
+      {
+        "accelerators": [
+          {
+            "node_selector": {
+              "cloud.google.com/gke-accelerator": "nvidia-h100-80gb"
+            },
+            "resource": "nvidia.com/gpu",
+            "vendor": "nvidia"
+          }
+        ],
+        "cluster": "gke_acme_h100",
+        "components": [
+          {
+            "allow": [],
+            "chart": "",
+            "kind": "kueue",
+            "mode": "adopt",
+            "namespace": "kueue-system",
+            "note": "",
+            "port": 0,
+            "reason": "",
+            "selector": {},
+            "service_name": "",
+            "slot": "queue",
+            "vendor": "",
+            "version": ""
+          }
+        ],
+        "decisions": [],
+        "namespace": "acme-prod",
+        "observed": [],
+        "observed_at": ""
+      }
+    ],
+    "network_policy": null,
+    "overrides": {},
+    "project": "acme",
+    "release_manifest_consumers": [],
+    "rendered_secrets": [],
+    "required_dns": [],
+    "required_secrets": [],
+    "runtime_classes": [],
+    "workloads": []
+  }
+}

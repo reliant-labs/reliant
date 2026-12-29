@@ -1,0 +1,5 @@
+-keep class com.example.shop.Main { public static void main(java.lang.String[]); }
+-keep,allowobfuscation class com.example.shop.Store { *; }
+-keep,allowobfuscation class com.example.shop.Cart { *; }
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
