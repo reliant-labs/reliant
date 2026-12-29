@@ -59,6 +59,10 @@ type FieldInfo struct {
 
 	// AdditionalPropertiesAllowed indicates whether undefined properties are allowed.
 	AdditionalPropertiesAllowed bool
+
+	// OnlyOnFailure marks an output a node has only when it failed and
+	// tolerates failure (addToleratedFailureOutputs): absent on success.
+	OnlyOnFailure bool
 }
 
 // =============================================================================
