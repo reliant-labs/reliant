@@ -2035,6 +2035,9 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 						if e.ctx.Err() != nil {
 							return nil, e.ctx.Err()
 						}
+						if stoppedMidStep(e.ctx, e.pauseCtrl) {
+							return nil, ErrThreadCancelled
+						}
 						// Yield so replay does not trip deadlock detection.
 						_ = workflow.Sleep(e.ctx, 0)
 						// The user may have changed the model (or mode, tools)
