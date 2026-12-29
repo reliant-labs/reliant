@@ -99,7 +99,7 @@ Every pull request merged since v1.93.0, grouped by its conventional-commit type
 - **chat: resolve a run's thread within its own chat** [#5321](https://github.com/reliant-labs/reliant/pull/5321)
 - **runs: what a background command used is not erased by a write that did not know it** [#5324](https://github.com/reliant-labs/reliant/pull/5324)
 - **compaction: a summary is keyed by its run, so a later run saves its own** [#5327](https://github.com/reliant-labs/reliant/pull/5327)
-- **daemon: a daemon told to stop stays stopped when it runs out of time** [#5333](https://github.com/reliant-labs/reliant/pull/5333)
+- **daemon: a daemon told to stop stays stopped when it runs out of time** [#5333](https://github.com/reliant-labs/reliant/pull/5333). With `Restart=on-failure` in systemd, a daemon that you stop with `reliant daemon stop` now stays stopped, also when stopping takes longer than ten seconds.
 - **threads: pause and interrupt keep a finished call's result, and say when a stop was not delivered** [#5329](https://github.com/reliant-labs/reliant/pull/5329)
 - **daemon: a stop that was held up still ends the background commands before it exits** [#5334](https://github.com/reliant-labs/reliant/pull/5334)
 - **threads: a stopped call's result no longer says that its command ended** [#5337](https://github.com/reliant-labs/reliant/pull/5337)

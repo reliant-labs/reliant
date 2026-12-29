@@ -156,7 +156,7 @@ sections:
       - title: "compaction: a summary is keyed by its run, so a later run saves its own"
         description: "[#5327](https://github.com/reliant-labs/reliant/pull/5327)"
       - title: "daemon: a daemon told to stop stays stopped when it runs out of time"
-        description: "[#5333](https://github.com/reliant-labs/reliant/pull/5333)"
+        description: "[#5333](https://github.com/reliant-labs/reliant/pull/5333). With `Restart=on-failure` in systemd, a daemon that you stop with `reliant daemon stop` now stays stopped, also when stopping takes longer than ten seconds."
       - title: "threads: pause and interrupt keep a finished call's result, and say when a stop was not delivered"
         description: "[#5329](https://github.com/reliant-labs/reliant/pull/5329)"
       - title: "daemon: a stop that was held up still ends the background commands before it exits"
