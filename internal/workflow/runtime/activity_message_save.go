@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
+	"github.com/reliant-labs/reliant/internal/workflow/stopreason"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -138,6 +139,65 @@ func activityResultMap(result interface{}) (map[string]interface{}, error) {
 	return out, nil
 }
 
+// MessageSaveAfterStop is how long after its activity was stopped a node's
+// message may still be saved. It fits into the time a stopping worker gives its
+// activities to report (workersetup's WorkerStopTimeout, 10s), with the rest
+// left for the report itself.
+const MessageSaveAfterStop = 5 * time.Second
+
+// toldToStop reports whether an attempt was told to stop: by a pause, an
+// interrupt or a cancel. The run does not wait for its answer then; if it goes
+// on, it dispatches the step again. When only the worker is stopping, or a
+// heartbeat RPC failed, the run does take the answer of an attempt that
+// returns one: Temporal accepts it, whatever ended the attempt's context.
+func toldToStop(ctx context.Context, workerStopCh <-chan struct{}) bool {
+	if !errors.Is(ctx.Err(), context.Canceled) {
+		return false
+	}
+	cause := context.Cause(ctx)
+	if temporal.IsCanceledError(cause) || attemptUnknownToServer(cause) {
+		return true
+	}
+	// No distinguishing cause: a real stop, as in spuriousHeartbeatCancel,
+	// unless the worker is stopping.
+	return errors.Is(cause, context.Canceled) && !workerStopped(workerStopCh)
+}
+
+// outliveStop returns ctx's values on a context that goes on for grace after
+// ctx was cancelled. ctx's deadline still ends it.
+func outliveStop(ctx context.Context, grace time.Duration) (context.Context, context.CancelFunc) {
+	base, stopDeadline := context.WithoutCancel(ctx), context.CancelFunc(func() {})
+	if deadline, ok := ctx.Deadline(); ok {
+		base, stopDeadline = context.WithDeadline(base, deadline)
+	}
+	out, cancel := context.WithCancel(base)
+	unwatch := context.AfterFunc(ctx, func() {
+		timer := time.AfterFunc(grace, cancel)
+		context.AfterFunc(out, func() { timer.Stop() })
+	})
+	return out, func() {
+		unwatch()
+		cancel()
+		stopDeadline()
+	}
+}
+
+// savedByActivity reports whether the activity saved its message itself:
+// CallLLM's reply that was cut off mid-stream (persistInterruptedTurn).
+func savedByActivity(result interface{}) bool {
+	reply, ok := result.(*reliantv1.CallLLMOutput)
+	return ok && reply.GetStopReason() == stopreason.Interrupted
+}
+
+// redispatchReads reports whether the step, dispatched again after a stop,
+// finds this message in its history and goes on after it: a call_llm's reply in
+// its own thread, under the id the re-dispatch is told
+// (RuntimeContext.CutOffMessageID). Every other step does its work or returns
+// its recorded answer again, and that dispatch saves the message.
+func redispatchReads(activityType, ownThread string, in *types.SaveMessageInput) bool {
+	return activityType == "CallLLM" && in.AssistantMessageID != "" && in.Thread == ownThread
+}
+
 // protoMessageOf returns result as a proto.Message, whether the activity
 // returns a message pointer or a message value (the converter accepts both).
 func protoMessageOf(result interface{}) proto.Message {
@@ -151,10 +211,17 @@ func protoMessageOf(result interface{}) proto.Message {
 // activity: resolve it against the result as the workflow will see it, write
 // it, and record the "<node>-save" step row the UI keys on.
 //
+// This is the one place that decides what a stop does to a message that is not
+// saved yet. If the run takes the answer, the message is saved. If the step was
+// told to stop, only a reply the re-dispatch reads is saved: any other message
+// would be stored twice. ctx is the activity's own context; saveCtx outlives
+// its stop (outliveStop), so a save that has begun is finished.
+//
 // Returns an error only when the message should have been written and was
 // not; the caller fails the activity so Temporal retries it.
 func (w *ActivityWrapper[I, O]) saveActivityMessage(
-	ctx context.Context,
+	ctx, saveCtx context.Context,
+	workerStopCh <-chan struct{},
 	input I,
 	inputInfo activityInputInfo,
 	info activity.Info,
@@ -169,6 +236,14 @@ func (w *ActivityWrapper[I, O]) saveActivityMessage(
 	}
 	activityType := info.ActivityType.Name
 	stepID := inputInfo.StepID
+	leftOut := func(why string) error {
+		logging.InfoContext(ctx, "[ActivityWrapper] Activity stopped; not saving the node's message",
+			"activityType", activityType, "activityID", info.ActivityID, "stepID", stepID, "why", why)
+		return nil
+	}
+	if savedByActivity(result) && toldToStop(ctx, workerStopCh) {
+		return leftOut("the activity saved the part of its reply that had arrived")
+	}
 
 	output, err := activityResultMap(resultForSave(result))
 	if err != nil {
@@ -207,6 +282,20 @@ func (w *ActivityWrapper[I, O]) saveActivityMessage(
 		saveInput.LoopIteration = inputInfo.LoopIteration
 	}
 
+	if !redispatchReads(activityType, extractThread(input), saveInput) {
+		if toldToStop(ctx, workerStopCh) {
+			return leftOut("the step's next dispatch saves it")
+		}
+		var cancel context.CancelFunc
+		saveCtx, cancel = context.WithCancel(saveCtx)
+		defer cancel()
+		defer context.AfterFunc(ctx, func() {
+			if toldToStop(ctx, workerStopCh) {
+				cancel()
+			}
+		})()
+	}
+
 	writer := w.writer()
 	if writer == nil {
 		return fmt.Errorf("save_message for %s: no message writer registered", stepID)
@@ -227,7 +316,7 @@ func (w *ActivityWrapper[I, O]) saveActivityMessage(
 	args := buildSaveMessageNode(saveInput).GetSaveMessageNode()
 
 	start := time.Now()
-	saveOutput, err := writeMessageWithRetry(ctx, w.messageWriteRetry, w.dbOutage, writer, rtx, args, identity)
+	saveOutput, err := writeMessageWithRetry(saveCtx, w.messageWriteRetry, w.dbOutage, writer, rtx, args, identity)
 	if err != nil {
 		return fmt.Errorf("save_message for %s: %w", stepID, err)
 	}
