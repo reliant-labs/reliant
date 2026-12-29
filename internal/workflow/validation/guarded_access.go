@@ -495,15 +495,14 @@ var guardParseEnv = sync.OnceValues(func() (*cel.Env, error) {
 	return cel.NewCustomEnv(opts...)
 })
 
+// guardParser parses in guardParseEnv.
+var guardParser = wfcel.NewParser(guardParseEnv)
+
 // analyzeGuardedAccess parses expr and returns every unguarded risky read.
 func analyzeGuardedAccess(expr string, gate factSet, classify func([]string) []accessRisk) []accessRisk {
-	env, err := guardParseEnv()
-	if err != nil {
-		return nil
-	}
-	parsed, issues := env.Parse(expr)
-	if issues != nil && issues.Err() != nil {
-		return nil // reported by the compile pass
+	parsed, issues, err := guardParser.Parse(expr)
+	if err != nil || issues != nil {
+		return nil // a syntax error is reported by the compile pass
 	}
 	w := &guardWalker{classify: classify, seen: map[string]bool{}}
 	w.check(parsed.NativeRep().Expr(), gate)
@@ -515,12 +514,8 @@ func provenByCondition(condition string) factSet {
 	if strings.TrimSpace(condition) == "" {
 		return newFactSet()
 	}
-	env, err := guardParseEnv()
-	if err != nil {
-		return newFactSet()
-	}
-	parsed, issues := env.Parse(condition)
-	if issues != nil && issues.Err() != nil {
+	parsed, issues, err := guardParser.Parse(condition)
+	if err != nil || issues != nil {
 		return newFactSet()
 	}
 	return proven(parsed.NativeRep().Expr(), true)
