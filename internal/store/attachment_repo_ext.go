@@ -41,6 +41,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/uptrace/bun"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -106,13 +107,16 @@ func GetAttachmentForUserInOrg(ctx context.Context, db orm.Context, userID, orgI
 }
 
 // GetAttachmentsByIDs returns the attachments among ids that exist, in no
-// particular order.
+// particular order and without their Content: its callers describe the files a
+// message names, and loading the files themselves was most of a slow transcript
+// read. GetAttachment reads one with its Content.
 func GetAttachmentsByIDs(ctx context.Context, db orm.Context, ids []string) ([]*core.Attachment, error) {
 	if len(ids) == 0 {
 		return []*core.Attachment{}, nil
 	}
-	rows, err := ListAttachment(ctx, db, orm.WhereIn(AttachmentFieldID, ids))
-	if err != nil {
+	var rows []*Attachment
+	if err := db.Bun().NewSelect().Model(&rows).ExcludeColumn(AttachmentFieldContent).
+		Where("id IN (?)", bun.List(ids)).Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]*core.Attachment, len(rows))
