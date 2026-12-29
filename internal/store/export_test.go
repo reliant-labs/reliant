@@ -15,6 +15,8 @@ const (
 	ReapOrphanedThreadsSQL                  = reapOrphanedThreadsSQL
 	ListRunLogOrgsSQL                       = listRunLogOrgsSQL
 	ListBackgroundedProcessToolCallsSQL     = listBackgroundedProcessToolCallsSQL
+	MemoryRecentMessagesSQL                 = memoryRecentMessages + ` SELECT id FROM recent`
+	MemoryTouchedMessages                   = memoryTouchedMessages
 )
 
 func MemberLiveRunsSQL(daemonExpr, poolExpr string) string {

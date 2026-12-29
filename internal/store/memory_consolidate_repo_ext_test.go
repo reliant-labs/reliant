@@ -3,6 +3,8 @@ package store_test
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -78,4 +80,55 @@ func TestSweepMemoryNearDuplicates(t *testing.T) {
 	dup, err := store.FindMemoryNearDuplicate(ctx, env.ORM, ada, a, 0.7)
 	require.NoError(t, err)
 	require.Equal(t, b, dup)
+}
+
+// The newest messages of a thread with a huge history and many small
+// sub-agents are found without reading the history: each thread is read from
+// the end of idx_messages_thread_seq.
+func TestMemoryRecentMessagesDoNotReadTheHistory(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	mustExec(t, env, `INSERT INTO chats (id, title, project_id, user_id, created_at, updated_at, last_active)
+		VALUES ('c', 'c', $1, $2, now(), now(), now())`, storetest.SeedProjectID, storetest.SeedUserID)
+	mustExec(t, env, `INSERT INTO threads (id, chat_id, origin, created_at) VALUES ('t-0', 'c', 'main', now())`)
+	mustExec(t, env, `INSERT INTO threads (id, chat_id, origin, parent_thread_id, created_at)
+		SELECT 't-' || n, 'c', 'spawn', 't-0', now() FROM generate_series(1, 60) n`)
+	mustExec(t, env, `INSERT INTO context_windows (id, thread_id, sequence, created_at) SELECT id || '-cw', id, 1, now() FROM threads WHERE chat_id = 'c'`)
+	// Every 25th message is one of the sub-agents' (20 each), the rest t-0's.
+	mustExec(t, env, `INSERT INTO messages (id, chat_id, ordinal, thread_id, context_window_id, role, created_at, updated_at, seq)
+		SELECT 'm-' || s, 'c', s, th, th || '-cw', 2, now() - (30000 - s) * interval '1 second', now(), s
+		FROM (SELECT s, CASE WHEN s % 25 = 0 THEN 't-' || (s / 25) % 60 + 1 ELSE 't-0' END AS th FROM generate_series(1, 30000) s) x`)
+	// The test server commits asynchronously, and VACUUM marks no page visible
+	// whose commit is not flushed. ANALYZE's synchronous commit flushes it, so
+	// the index alone answers here as it does in production.
+	tx, err := env.SQL.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.Exec(`SET LOCAL synchronous_commit = on`)
+	require.NoError(t, err)
+	_, err = tx.Exec(`ANALYZE chats, threads, messages`)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit())
+	mustExec(t, env, `VACUUM messages`)
+
+	var lines []string
+	require.NoError(t, env.ORM.Bun().NewRaw(`EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) `+store.MemoryRecentMessagesSQL,
+		"t-0", "c", storetest.SeedUserID, time.Now().Add(time.Hour), store.MemoryTouchedMessages).Scan(ctx, &lines))
+	text := strings.Join(lines, "\n")
+	var plan []struct{ Plan planNode }
+	require.NoError(t, json.Unmarshal([]byte(text), &plan))
+	require.Contains(t, text, "idx_messages_thread_seq")
+	require.Contains(t, text, "messages_chat_seq_key")
+	// From the index 1000 of t-0 and all 1200 of the sub-agents, then the rows of
+	// 1000, and the threads.
+	read := plan[0].Plan.read()
+	t.Logf("%.0f rows read", read)
+	require.Greater(t, read, 1000.0)
+	require.Less(t, read, 4000.0, text)
+
+	var got []string
+	require.NoError(t, env.ORM.Bun().NewRaw(store.MemoryRecentMessagesSQL, "t-0", "c", storetest.SeedUserID, time.Now().Add(time.Hour), store.MemoryTouchedMessages).Scan(ctx, &got))
+	require.Len(t, got, store.MemoryTouchedMessages)
+	require.Equal(t, 0, memCount(t, env, `SELECT count(*) FROM unnest($1::text[]) id JOIN messages m USING (id) WHERE m.seq <= 29000`, "{"+strings.Join(got, ",")+"}"))
 }

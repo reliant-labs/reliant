@@ -290,12 +290,23 @@ const memoryThreadTree = `WITH RECURSIVE tree(id, depth) AS (
 const memoryTouchedMessages = 1000
 
 // memoryRecentMessages is memoryThreadTree and, as a CTE named recent, the
-// newest ?4 messages of its threads up to ?3. MATERIALIZED, so the bound
-// applies before any block is read.
+// newest ?4 messages of its threads, without those saved after ?3. The threads
+// are all of one chat, whose seq numbers its messages in the order they were
+// saved, so idx_messages_thread_seq alone says which are the newest, at most ?4
+// of each thread, and only their rows are read: a long thread's history is not.
+// The rows are looked up by messages_chat_seq_key and nothing else (OFFSET 0):
+// given the thread too, Postgres can read the whole thread for each row. A
+// message's time is taken just before its seq, so two saved at the same moment
+// can disagree; what reads recent orders by the time. MATERIALIZED, so the
+// bound applies before any block is read.
 const memoryRecentMessages = memoryThreadTree + `, recent AS MATERIALIZED (
-    SELECT m.id, m.created_at FROM messages m
-    WHERE m.chat_id = ?1 AND m.thread_id IN (SELECT tree.id FROM tree) AND m.created_at <= ?3
-    ORDER BY m.created_at DESC, m.seq DESC LIMIT ?4)`
+    SELECT m.id, m.created_at FROM (
+      SELECT tree.id AS thread_id, s.seq FROM tree CROSS JOIN LATERAL (
+        SELECT x.seq FROM messages x WHERE x.thread_id = tree.id ORDER BY x.seq DESC LIMIT ?4) s
+      ORDER BY s.seq DESC LIMIT ?4) n
+    CROSS JOIN LATERAL (
+      SELECT x.id, x.thread_id, x.created_at FROM messages x WHERE x.chat_id = ?1 AND x.seq = n.seq OFFSET 0) m
+    WHERE m.thread_id = n.thread_id AND m.created_at <= ?3)`
 
 // ListMemoryThreadTouches reads what threadID of chatID (a chat the scope's
 // owner owns) and its sub-agents touched up to cut, in their newest
