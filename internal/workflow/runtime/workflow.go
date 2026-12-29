@@ -789,6 +789,22 @@ func (t *ChildWorkflowTracker) unreadWakesKeepIdentity(thread string) bool {
 	return unread > 0 && unread == t.identityWakes[thread]-t.turnStartIdentityWakes[thread]
 }
 
+// allUnreadWakesKeepIdentity is unreadWakesKeepIdentity for every thread that
+// has unread wakes: whoever a successor resumes, no person asked for it.
+func (t *ChildWorkflowTracker) allUnreadWakesKeepIdentity() bool {
+	unread := false
+	for thread := range t.threadWakes {
+		if !t.wakeSinceLastTurn(thread) {
+			continue
+		}
+		if !t.unreadWakesKeepIdentity(thread) {
+			return false
+		}
+		unread = true
+	}
+	return unread
+}
+
 // listLiveDetachedSpawns returns every background spawn currently in flight,
 // across all parent threads. Used by the terminal drain (spec §6.7) to find
 // what to cancel on an abnormal termination path — there is no single

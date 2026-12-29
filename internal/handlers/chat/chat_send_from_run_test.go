@@ -110,6 +110,7 @@ func TestSendMessage_FromAnotherRunIsNotAPersonsInput(t *testing.T) {
 			require.True(t, ok)
 			assert.Equal(t, fx.rootThreadID, sig.Thread)
 			assert.Equal(t, tc.wantFromUser, sig.FromUser)
+			assert.Equal(t, tc.fromRun, sig.KeepsRunIdentity, "a run woken at its end stays an automation's unless a person wrote")
 			assert.Equal(t, tc.wantWholeChat, capacityWakes(temporal.signals), "only a person's message resumes the whole chat")
 
 			root, err := store.NewWorkflowExtStore(repo.ORM()).LoadWorkflow(ctx, fx.rootThreadID)

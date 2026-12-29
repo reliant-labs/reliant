@@ -303,6 +303,10 @@ func stoppedAgentsSuccessorInput(input WorkflowInput, awaiting []SpawnHandoff, t
 			successor.Inputs[k] = v
 		}
 	}
+	if tracker.allUnreadWakesKeepIdentity() {
+		// As in continueAsNewForLateWake: no person asked for this run.
+		propagateActingIdentity(input.Inputs, successor.Inputs)
+	}
 	resuming := make(map[string]bool, len(awaiting))
 	for _, h := range awaiting {
 		resuming[h.ChildThread] = true
