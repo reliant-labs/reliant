@@ -49,7 +49,7 @@ type RuntimeContext struct {
 	// RunID-scoped key cannot recognize the seed it already wrote and the child
 	// agent is told a second time to start work it had already started.
 	//
-	// A call_llm step sets it too, for workers up to v1.93 only: see
+	// A call_llm step sets it too, for workers up to v1.94 only: see
 	// runtime.callLLMIdempotencyKey.
 	//
 	// Callers that do NOT set this keep RunID scoping, which is what they want:

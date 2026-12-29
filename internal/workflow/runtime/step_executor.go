@@ -1391,7 +1391,7 @@ func (e *StepExecutor) takeCutOffTurn(nodeID string) string {
 }
 
 // callLLMIdempotencyKey names a call_llm turn by its position in the graph.
-// Workers up to v1.93 key messages on it; see where it is set.
+// Workers up to v1.94 key messages on it; see where it is set.
 //
 // Length-prefixed per component (as injectIdempotencyKey does) so that no two
 // different component triples can render to the same string.
@@ -1597,12 +1597,12 @@ func (e *StepExecutor) buildRuntimeContext(node *reliantv1.Node) types.RuntimeCo
 	}
 
 	// Compatibility only: workers keyed the messages a call_llm saves itself on
-	// this position key up to v1.93. They now key them on the activity
+	// this position key up to v1.94. They now key them on the activity
 	// (types.ActivityMessageKey), because a chat's next run reaches the same
 	// position and took the earlier run's rows for its own. A worker of that
 	// release still needs the key while a rollout runs both.
 	//
-	// TODO(v1.95.0): stop sending it, with callLLMIdempotencyKey. v1.94.0 is the
+	// TODO(v1.96.0): stop sending it, with callLLMIdempotencyKey. v1.95.0 is the
 	// first release that does not read it. Keep the GetVersion call: recorded
 	// histories carry its marker.
 	if model.NodeType(node) == model.NodeTypeCallLLM &&
