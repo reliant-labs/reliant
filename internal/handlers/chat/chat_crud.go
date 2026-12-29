@@ -176,6 +176,9 @@ func (s *Service) startChat(
 		// message, before anything is written for it.
 		if len(msg.Attachments) > 0 {
 			chat := &db.Chat{UserID: userID}
+			if endUserID, ok := runstart.EndUserFrom(ctx); ok {
+				chat.EndUserID = &endUserID
+			}
 			if org := cmp.Or(spec.OrgID, spec.DefaultOrgID); org != "" {
 				chat.OrgID = &org
 			}

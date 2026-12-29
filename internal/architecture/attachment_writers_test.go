@@ -1,0 +1,106 @@
+// Copyright (c) 2026 Reliant Labs
+
+package architecture
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// ─── every attachment a run makes is stamped from its chat ───────────────
+//
+// An attachment belongs to the end user its run acts for. chatattach.Stamp
+// records that, with the chat's owner and org, and authz compares it wherever
+// a chat asks for a file by id. A new writer that fills those columns itself
+// (or not at all) would store a run's file as no end user's.
+//
+// So a function that builds an attachment row calls Stamp, or is listed here
+// with why it is not a run's write.
+
+var attachmentBuilders = map[string]string{
+	"internal/handlers/attachment/rpc_upload_attachment.go":     "a signed-in caller's upload; no run and no chat",
+	"internal/handlers/attachment/rpc_create_file_reference.go": "a signed-in caller's file reference; no run and no chat",
+	"internal/store/attachment_repo_ext.go":                     "maps between a row and core.Attachment",
+}
+
+// attachmentTypes are the packages whose Attachment is the stored row.
+var attachmentTypes = []string{"db", "core", "store"}
+
+func TestAttachmentsARunMakesAreStamped(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..", "..")
+	unstamped := map[string]bool{}
+	stamped := 0
+	for _, dir := range []string{"internal", "pkg"} {
+		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") ||
+				strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, "_gen.go") {
+				return err
+			}
+			file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+			if err != nil {
+				return err
+			}
+			rel := filepath.ToSlash(strings.TrimPrefix(path, root+string(filepath.Separator)))
+			for _, decl := range file.Decls {
+				builds, stamps := attachmentUse(file.Name.Name, decl)
+				switch {
+				case builds && stamps:
+					stamped++
+				case builds:
+					unstamped[rel] = true
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for file := range unstamped {
+		if attachmentBuilders[file] == "" {
+			t.Errorf("%s builds an attachment without chatattach.Stamp: stamp it from the run's chat, or list it in attachmentBuilders with why it is not a run's write", file)
+		}
+	}
+	for file := range attachmentBuilders {
+		if !unstamped[file] {
+			t.Errorf("%s no longer builds an attachment: remove it from attachmentBuilders", file)
+		}
+	}
+	if stamped == 0 {
+		t.Error("found no stamped writer: the guard is not reading what it guards")
+	}
+}
+
+// attachmentUse reports whether decl builds an attachment row and whether it
+// calls chatattach.Stamp.
+func attachmentUse(pkg string, decl ast.Decl) (builds, stamps bool) {
+	ast.Inspect(decl, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.CompositeLit:
+			switch typ := n.Type.(type) {
+			case *ast.SelectorExpr:
+				x, ok := typ.X.(*ast.Ident)
+				builds = builds || (ok && typ.Sel.Name == "Attachment" && slices.Contains(attachmentTypes, x.Name))
+			case *ast.Ident:
+				builds = builds || (typ.Name == "Attachment" && slices.Contains(attachmentTypes, pkg))
+			}
+		case *ast.CallExpr:
+			switch fun := n.Fun.(type) {
+			case *ast.SelectorExpr:
+				x, ok := fun.X.(*ast.Ident)
+				stamps = stamps || (ok && x.Name == "chatattach" && fun.Sel.Name == "Stamp")
+			case *ast.Ident:
+				stamps = stamps || (pkg == "chatattach" && fun.Name == "Stamp")
+			}
+		}
+		return true
+	})
+	return builds, stamps
+}

@@ -124,6 +124,11 @@
 // a short allowlist (interceptors.endUserProcedures); this rule is what holds
 // when one of those reads a row.
 //
+// An attachment also records the end user its run acts for, and a chat takes
+// one by id only when the two name the same end user, or neither names one
+// (SameEndUser, attachments.go). The worker binds no context, so that
+// comparison of rows is what holds in a run.
+//
 // Personal resources (attachments, scenarios, integration connections,
 // connector grants, video jobs) are their owner's alone by design and never
 // become org-visible through this package: CanAccessPersonal is the one
@@ -763,6 +768,14 @@ func SameChatOwner[C chatRecord](a, b C) bool {
 	aUser, aEndUser := chatOwner(a)
 	bUser, bEndUser := chatOwner(b)
 	return aUser != "" && aUser == bUser && aEndUser == bEndUser
+}
+
+// ChatEndUser is the Engine end user chat's runs act for, "" for none (and for
+// a nil chat). It is what a run's chat says, not what a context is bound to
+// (WithEndUser): the worker binds none.
+func ChatEndUser[C chatRecord](chat C) string {
+	_, endUser := chatOwner(chat)
+	return endUser
 }
 
 func chatOwner[C chatRecord](chat C) (userID, endUserID string) {

@@ -65,6 +65,7 @@ func InsertAttachment(ctx context.Context, db orm.Context, a *core.Attachment) e
 		AttachmentType: a.AttachmentType,
 		Content:        a.Content,
 		OrgID:          a.OrgID,
+		EndUserID:      a.EndUserID,
 	}
 	if err := CreateAttachment(ctx, db, row); err != nil {
 		return err
@@ -151,6 +152,7 @@ func attachmentToCore(row *Attachment) *core.Attachment {
 		AttachmentType: row.AttachmentType,
 		Content:        row.Content,
 		OrgID:          row.OrgID,
+		EndUserID:      row.EndUserID,
 		CreatedAt:      row.CreatedAt,
 		UpdatedAt:      row.UpdatedAt,
 	}
@@ -170,11 +172,11 @@ type AttachmentExtra struct {
 
 // GetAttachmentsForChat returns, by id, those of ids that a message of chatID
 // may hold. One it may not hold and one that does not exist are both absent, so
-// the two cannot be told apart. A chat may hold its owner's own
-// (authz.OwnAttachment), and one its stored messages already hold, its own or
-// inherited from a chat of the same owner it was branched from, unless it is
-// another user's. So a chat moved to another org keeps its files, and one
-// recorded with no owner stays with the chat that has it.
+// the two cannot be told apart. A chat may hold its owner's own made for the
+// end user its runs act for (authz.OwnAttachment), and one its stored messages
+// already hold, its own or inherited from a chat of the same owner it was
+// branched from (authz.HeldAttachment). So a chat moved to another org keeps
+// its files, and one recorded with no owner stays with the chat that has it.
 // The attachments returned do not include their Content.
 //
 // The history is read once for all of ids, and only for those the owner check
@@ -194,9 +196,9 @@ func GetAttachmentsForChat(ctx context.Context, db orm.Context, chatID string, i
 	unsettled := map[string]*core.Attachment{}
 	for _, att := range found {
 		switch {
-		case authz.OwnAttachment(ctx, chat.UserID, chat.OrgID, att):
+		case authz.OwnAttachment(ctx, chat, att):
 			usable[att.ID] = att
-		case att.UserID == "" || att.UserID == chat.UserID:
+		case authz.HeldAttachment(chat, att):
 			unsettled[att.ID] = att
 		}
 	}

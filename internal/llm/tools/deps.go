@@ -356,15 +356,17 @@ type listReadyTasksStore interface {
 // --- attachment and media tools -------------------------------------------
 
 // readAttachmentStore is read_attachment's store: the attachment, and the
-// calling chat it is authorized against.
+// calling chat it is authorized against (chatattach.Get).
 type readAttachmentStore interface {
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error)
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
 // saveAttachmentStore is save_attachment's store.
 type saveAttachmentStore interface {
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error)
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
@@ -384,6 +386,7 @@ type generateImageStore interface {
 type generateVideoStore interface {
 	CreateAttachment(ctx context.Context, attachment *db.Attachment) error
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error)
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 

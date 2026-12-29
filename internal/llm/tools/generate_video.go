@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/videogen"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -211,6 +212,12 @@ func (t *generateVideoTool) Execute(tc *rctx.ToolContext, params GenerateVideoPa
 		}
 	}
 
+	// The clip is stored for the chat, so with none to read nothing new is
+	// submitted.
+	if _, err := storingChat(tc.Context, t.repo, tc.ChatID); err != nil {
+		return NewTextErrorResponse(fmt.Sprintf("Could not generate a video: %v", err)), nil
+	}
+
 	choice, err := chooseMedia(videoKind, params.Model, params.Quality)
 	if err != nil {
 		return NewTextErrorResponse(err.Error()), nil
@@ -218,7 +225,7 @@ func (t *generateVideoTool) Execute(tc *rctx.ToolContext, params GenerateVideoPa
 	var edit *videojobs.Job
 	if params.EditFrom != "" {
 		var errResp *ToolResponse
-		edit, errResp = t.lookupEdit(tc.Context, userID, params.EditFrom)
+		edit, errResp = t.lookupEdit(tc.Context, userID, tc.ChatID, params.EditFrom)
 		if errResp != nil {
 			return *errResp, nil
 		}
@@ -249,7 +256,7 @@ func (t *generateVideoTool) Execute(tc *rctx.ToolContext, params GenerateVideoPa
 		return NewTextErrorResponse(msg), nil
 	}
 
-	request, errMsg := t.buildRequest(tc.Context, userID, params, edit, info)
+	request, errMsg := t.buildRequest(tc.Context, tc.ChatID, params, edit, info)
 	if errMsg != "" {
 		return NewTextErrorResponse(errMsg), nil
 	}
@@ -402,7 +409,7 @@ func (t *generateVideoTool) await(tc *rctx.ToolContext, generator VideoGenerator
 	}
 
 	filename := generatedVideoFilename(response.MIMEType)
-	attachmentID, err := t.storeAttachment(tc.Context, job.UserID, chatOrgID(tc.Context, t.repo, job.ChatID, job.UserID), filename, response)
+	attachmentID, err := t.storeAttachment(tc.Context, job.ChatID, filename, response)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Generated the video but could not store it: %v (provider job %s is still available at the provider for about 2 days)", err, providerJob.ID)), nil
 	}
@@ -513,11 +520,16 @@ func videoErrorMessage(prefix string, err error) string {
 }
 
 // lookupEdit resolves an edit handle to the completed job that produced it,
-// refusing anything the caller does not own.
-func (t *generateVideoTool) lookupEdit(ctx context.Context, userID, handle string) (*videojobs.Job, *ToolResponse) {
+// refusing anything the caller does not own, or whose clip the chat may not
+// take by id.
+func (t *generateVideoTool) lookupEdit(ctx context.Context, userID, chatID, handle string) (*videojobs.Job, *ToolResponse) {
 	const unavailable = "Edit handle unavailable; regenerate with a full prompt instead."
 	prior, err := t.jobs.GetByAttachment(ctx, handle)
 	if err != nil || prior == nil || !authz.CanAccessPersonal(ctx, userID, prior.UserID) || prior.State != videojobs.StateCompleted {
+		resp := NewTextErrorResponse(unavailable)
+		return nil, &resp
+	}
+	if usable, err := t.repo.GetAttachmentsForChat(ctx, chatID, []string{handle}); err != nil || usable[handle] == nil {
 		resp := NewTextErrorResponse(unavailable)
 		return nil, &resp
 	}
@@ -527,7 +539,7 @@ func (t *generateVideoTool) lookupEdit(ctx context.Context, userID, handle strin
 // buildRequest validates against the model's declared capabilities and loads
 // the input images. It returns a user-facing message instead of a request when
 // the call cannot be made.
-func (t *generateVideoTool) buildRequest(ctx context.Context, userID string, params GenerateVideoParams, edit *videojobs.Job, info videogen.ModelInfo) (videogen.Request, string) {
+func (t *generateVideoTool) buildRequest(ctx context.Context, chatID string, params GenerateVideoParams, edit *videojobs.Job, info videogen.ModelInfo) (videogen.Request, string) {
 	request := videogen.Request{
 		Prompt:          params.Prompt,
 		DurationSeconds: params.DurationSeconds,
@@ -548,17 +560,17 @@ func (t *generateVideoTool) buildRequest(ctx context.Context, userID string, par
 
 	var err error
 	if params.StartFrame != "" {
-		if request.StartFrame, err = t.loadImage(ctx, userID, params.StartFrame); err != nil {
+		if request.StartFrame, err = t.loadImage(ctx, chatID, params.StartFrame); err != nil {
 			return request, err.Error()
 		}
 	}
 	if params.EndFrame != "" {
-		if request.EndFrame, err = t.loadImage(ctx, userID, params.EndFrame); err != nil {
+		if request.EndFrame, err = t.loadImage(ctx, chatID, params.EndFrame); err != nil {
 			return request, err.Error()
 		}
 	}
 	for _, id := range params.ReferenceImages {
-		image, err := t.loadImage(ctx, userID, id)
+		image, err := t.loadImage(ctx, chatID, id)
 		if err != nil {
 			return request, err.Error()
 		}
@@ -602,9 +614,9 @@ func tierOf(registry *models.ModelRegistry, modelID string) string {
 	return ""
 }
 
-func (t *generateVideoTool) loadImage(ctx context.Context, userID, attachmentID string) (*videogen.Image, error) {
-	att, err := t.repo.GetAttachment(ctx, attachmentID)
-	if err != nil || att == nil || !authz.CanAccessPersonal(ctx, userID, att.UserID) {
+func (t *generateVideoTool) loadImage(ctx context.Context, chatID, attachmentID string) (*videogen.Image, error) {
+	att, err := chatattach.Get(ctx, t.repo, chatID, attachmentID)
+	if err != nil || att == nil {
 		return nil, fmt.Errorf("attachment %s was not found", attachmentID)
 	}
 	if att.AttachmentType != string(attachment.TypeImage) || len(att.Content) == 0 {
@@ -629,15 +641,22 @@ func (t *generateVideoTool) userID(tc *rctx.ToolContext) string {
 
 // storeAttachment persists the clip in the database, the one substrate every
 // process can read in distributed mode.
-func (t *generateVideoTool) storeAttachment(ctx context.Context, userID string, orgID *string, filename string, response *videogen.Response) (string, error) {
+func (t *generateVideoTool) storeAttachment(ctx context.Context, chatID, filename string, response *videogen.Response) (string, error) {
+	chat, err := storingChat(ctx, t.repo, chatID)
+	if err != nil {
+		return "", err
+	}
 	attachmentID := uuid.New().String()
 	hash := sha256.Sum256(response.Bytes)
 	fileHash := hex.EncodeToString(hash[:])
 	now := time.Now().UTC()
 	att := &db.Attachment{
-		ID: attachmentID, UserID: userID, Filename: filename, Size: int64(len(response.Bytes)),
-		MimeType: response.MIMEType, FileHash: &fileHash, FilePath: filepath.Join(userID, filename),
-		AttachmentType: string(attachment.TypeVideo), Content: response.Bytes, OrgID: orgID, CreatedAt: now, UpdatedAt: now,
+		ID: attachmentID, Filename: filename, Size: int64(len(response.Bytes)),
+		MimeType: response.MIMEType, FileHash: &fileHash, FilePath: filepath.Join(chat.UserID, filename),
+		AttachmentType: string(attachment.TypeVideo), Content: response.Bytes, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := chatattach.Stamp(ctx, chat, att); err != nil {
+		return "", err
 	}
 	if err := t.repo.CreateAttachment(ctx, att); err != nil {
 		return "", err

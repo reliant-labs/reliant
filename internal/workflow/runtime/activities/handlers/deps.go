@@ -449,6 +449,9 @@ type ExecuteToolsStore interface {
 	// CreateAttachment is persistToolMedia's: a tool result's images and PDFs
 	// reach the model as attachment rows.
 	CreateAttachment(ctx context.Context, attachment *db.Attachment) error
+	// GetAttachmentsForChat and GetChat are what chatattach.Get decides a
+	// tool-reported id by.
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error)
 	// GetAttachment is persistToolMedia's too: an attachment id a tool reports
 	// in its metadata joins the result only if the chat's user owns it.
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)

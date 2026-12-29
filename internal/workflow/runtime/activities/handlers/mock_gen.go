@@ -8474,7 +8474,7 @@ func (m *MockWorktreeReviver) ReviveArchivedWorktreeCalls() []MockWorktreeRevive
 var _ WorktreeReviver = (*MockWorktreeReviver)(nil)
 
 // forge:section MockExecuteToolsStore
-// forge:hash=0b384f9a24fef5d21b76d0213e3beb8507487e4842d02c5ba5b6c7ef8ea1143e
+// forge:hash=8a12fb80afc7cac3523f1557d2faaa6116fb7ee694e467f0999b95f21240050b
 
 // MockExecuteToolsStore is a test mock for the ExecuteToolsStore interface.
 //
@@ -8489,6 +8489,7 @@ type MockExecuteToolsStore struct {
 	GetContextUsageFunc              func(context.Context, string, string) (*db.ContextUsage, error)
 	SetChatDaemonBlockedFunc         func(context.Context, string, bool) error
 	CreateAttachmentFunc             func(context.Context, *db.Attachment) error
+	GetAttachmentsForChatFunc        func(context.Context, string, []string) (map[string]*db.Attachment, error)
 	GetAttachmentFunc                func(context.Context, string) (*db.Attachment, error)
 	CreateChatUpdateFunc             func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
 	ListSettingsByKeyFunc            func(context.Context, string, string) ([]*db.Setting, error)
@@ -8540,6 +8541,15 @@ func (m *MockExecuteToolsStore) CreateAttachment(ctx context.Context, attachment
 		return m.CreateAttachmentFunc(ctx, attachment)
 	}
 	return contractkit.MockNotSet("MockExecuteToolsStore", "CreateAttachment")
+}
+
+// GetAttachmentsForChat records the call and delegates to GetAttachmentsForChatFunc when set.
+func (m *MockExecuteToolsStore) GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error) {
+	m.Recorder.Record("GetAttachmentsForChat", ctx, chatID, ids)
+	if m.GetAttachmentsForChatFunc != nil {
+		return m.GetAttachmentsForChatFunc(ctx, chatID, ids)
+	}
+	return nil, contractkit.MockNotSet("MockExecuteToolsStore", "GetAttachmentsForChat")
 }
 
 // GetAttachment records the call and delegates to GetAttachmentFunc when set.
@@ -8758,6 +8768,28 @@ func (m *MockExecuteToolsStore) CreateAttachmentCalls() []MockExecuteToolsStoreC
 		var r MockExecuteToolsStoreCreateAttachmentCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Attachment, _ = c.Args[1].(*db.Attachment)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockExecuteToolsStoreGetAttachmentsForChatCall is one recorded call of MockExecuteToolsStore.GetAttachmentsForChat, one
+// field per parameter.
+type MockExecuteToolsStoreGetAttachmentsForChatCall struct {
+	Ctx    context.Context
+	ChatID string
+	Ids    []string
+}
+
+// GetAttachmentsForChatCalls returns every recorded GetAttachmentsForChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAttachmentsForChat").
+func (m *MockExecuteToolsStore) GetAttachmentsForChatCalls() []MockExecuteToolsStoreGetAttachmentsForChatCall {
+	var out []MockExecuteToolsStoreGetAttachmentsForChatCall
+	for _, c := range m.Recorder.Calls("GetAttachmentsForChat") {
+		var r MockExecuteToolsStoreGetAttachmentsForChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.Ids, _ = c.Args[2].([]string)
 		out = append(out, r)
 	}
 	return out

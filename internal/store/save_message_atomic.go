@@ -71,6 +71,10 @@ type AtomicMessageWrite struct {
 	// Replace, when set, makes this write take over the row MessageID already
 	// names instead of inserting one. See MessageReplacement.
 	Replace *MessageReplacement
+	// Rewrite, for a Replace, builds the blocks to write from the attachment
+	// ids the replaced row holds, read under its lock in the write's
+	// transaction. It runs again if the transaction does. Nil writes Blocks.
+	Rewrite func(ctx context.Context, held []string) ([]core.MessageContentBlock, error)
 
 	// ChatUpdateData is the chat_update payload. It is built by the caller
 	// EXCEPT for ordinal and seq, which do not exist until this statement
@@ -335,46 +339,57 @@ AND NOT EXISTS (SELECT 1 FROM message_content_blocks WHERE message_id = $1 AND a
 
 // clearReplacedMessage prepares the row w replaces: it locks the row, answers
 // ErrMessageNotReplaceable when it must stay, and removes its content blocks
-// and its tool calls, none of which ran.
-func clearReplacedMessage(ctx context.Context, db orm.Context, w AtomicMessageWrite) error {
+// and its tool calls, none of which ran. held is the attachment ids its blocks
+// named, read under the lock.
+func clearReplacedMessage(ctx context.Context, db orm.Context, w AtomicMessageWrite) (held []string, err error) {
 	if w.Replace.ActivityID == "" {
-		return errors.New("the replaced message's activity ID is required")
+		return nil, errors.New("the replaced message's activity ID is required")
 	}
 	if _, err := db.Exec(ctx, lockMessageOrderSQL, w.ThreadID, w.ChatID); err != nil {
-		return fmt.Errorf("lock message order: %w", err)
+		return nil, fmt.Errorf("lock message order: %w", err)
 	}
 	var one int
-	err := db.QueryRow(ctx, lockReplacedMessageSQL, w.MessageID, w.ChatID, w.ThreadID, w.Replace.ActivityID).Scan(&one)
+	err = db.QueryRow(ctx, lockReplacedMessageSQL, w.MessageID, w.ChatID, w.ThreadID, w.Replace.ActivityID).Scan(&one)
 	if isMissing(err) {
-		return ErrMessageNotReplaceable
+		return nil, ErrMessageNotReplaceable
 	}
 	if err != nil {
-		return fmt.Errorf("lock the message to replace: %w", err)
+		return nil, fmt.Errorf("lock the message to replace: %w", err)
 	}
 	if _, err := db.Exec(ctx, lockForkPointsSQL, w.MessageID, w.ThreadID); err != nil {
-		return fmt.Errorf("lock the messages a fork can start at: %w", err)
+		return nil, fmt.Errorf("lock the messages a fork can start at: %w", err)
 	}
 	toolCall := int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL)
 	if _, err := db.Exec(ctx, lockReplacedCallsSQL, w.MessageID, w.ChatID, toolCall); err != nil {
-		return fmt.Errorf("lock the replaced message's tool calls: %w", err)
+		return nil, fmt.Errorf("lock the replaced message's tool calls: %w", err)
 	}
 	var replaceable bool
 	if err := db.QueryRow(ctx, replaceableMessageSQL, w.MessageID, w.ChatID, toolCall,
 		int32(core.ToolCallStatusPending), int32(core.ToolCallStatusCancelled),
 		int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT), w.Replace.Attempt).Scan(&replaceable); err != nil {
-		return fmt.Errorf("check the message to replace: %w", err)
+		return nil, fmt.Errorf("check the message to replace: %w", err)
 	}
 	if !replaceable {
-		return ErrMessageNotReplaceable
+		return nil, ErrMessageNotReplaceable
 	}
 	if _, err := db.Exec(ctx, `DELETE FROM tool_calls WHERE chat_id = $2 AND id IN (`+replacedCallsSQL+`)`,
 		w.MessageID, w.ChatID, toolCall); err != nil {
-		return fmt.Errorf("remove the replaced message's tool calls: %w", err)
+		return nil, fmt.Errorf("remove the replaced message's tool calls: %w", err)
+	}
+	if w.Rewrite != nil {
+		if err := db.Bun().NewRaw(`SELECT content FROM message_content_blocks
+			WHERE message_id = ? AND block_type IN (?, ?, ?) AND content <> ''`, w.MessageID,
+			int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE),
+			int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_DOCUMENT),
+			int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_FILE_REFERENCE),
+		).Scan(ctx, &held); err != nil {
+			return nil, fmt.Errorf("read the replaced message's attachments: %w", err)
+		}
 	}
 	if _, err := db.Exec(ctx, `DELETE FROM message_content_blocks WHERE message_id = $1`, w.MessageID); err != nil {
-		return fmt.Errorf("remove the replaced message's blocks: %w", err)
+		return nil, fmt.Errorf("remove the replaced message's blocks: %w", err)
 	}
-	return nil
+	return held, nil
 }
 
 // saveMessageAtomic is SaveMessageAtomic (message_repo_ext.go).
@@ -388,11 +403,6 @@ func saveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite
 	if w.ThreadID == "" {
 		return nil, errors.New("thread ID is required")
 	}
-	for i := range w.Blocks {
-		NormalizeContentBlock(&w.Blocks[i])
-	}
-	cols := newBlockColumns(w.Blocks)
-
 	var result AtomicMessageResult
 	err := db.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
 		result = AtomicMessageResult{}
@@ -402,12 +412,25 @@ func saveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite
 			}
 		}
 		statement := saveMessageAtomicSQL
+		blocks := w.Blocks
 		if w.Replace != nil {
-			if err := clearReplacedMessage(txCtx, db, w); err != nil {
+			held, err := clearReplacedMessage(txCtx, db, w)
+			if err != nil {
 				return err
 			}
 			statement = replaceMessageAtomicSQL
+			if w.Rewrite != nil {
+				if blocks, err = w.Rewrite(txCtx, held); err != nil {
+					return fmt.Errorf("rebuild the replaced message's blocks: %w", err)
+				}
+			}
 		}
+		for i := range blocks {
+			NormalizeContentBlock(&blocks[i])
+		}
+		cols := newBlockColumns(blocks)
+		written := w
+		written.Blocks = blocks
 		err := db.QueryRow(txCtx, statement,
 			w.ThreadID,
 			w.ChatID,
@@ -466,7 +489,7 @@ func saveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite
 			return err
 		}
 		// And the run event log, from the write itself: no parse.
-		if err := projectSavedMessage(txCtx, db, w, update); err != nil {
+		if err := projectSavedMessage(txCtx, db, written, update); err != nil {
 			return err
 		}
 		result.ChatUpdate = core.ChatUpdate{

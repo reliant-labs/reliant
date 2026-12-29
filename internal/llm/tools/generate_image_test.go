@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/attachment"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/imagegen"
@@ -132,8 +133,22 @@ var (
 	_ saveAttachmentStore = (*fakeAttachmentRepo)(nil)
 )
 
+// newFakeAttachmentRepo answers a chat of the test user's, which a run's
+// attachments are stamped from; a test sets chat for another.
 func newFakeAttachmentRepo() *fakeAttachmentRepo {
-	return &fakeAttachmentRepo{stored: map[string]*db.Attachment{}}
+	return &fakeAttachmentRepo{stored: map[string]*db.Attachment{}, chat: &db.Chat{ID: "chat-1", UserID: "test-user"}}
+}
+
+// GetAttachmentsForChat is store.GetAttachmentsForChat for a chat with no
+// history: what the chat may take from anywhere.
+func (r *fakeAttachmentRepo) GetAttachmentsForChat(ctx context.Context, _ string, ids []string) (map[string]*db.Attachment, error) {
+	usable := map[string]*db.Attachment{}
+	for _, id := range ids {
+		if att := r.stored[id]; authz.OwnAttachment(ctx, r.chat, att) {
+			usable[id] = att
+		}
+	}
+	return usable, nil
 }
 
 func (r *fakeAttachmentRepo) CreateAttachment(ctx context.Context, att *db.Attachment) error {

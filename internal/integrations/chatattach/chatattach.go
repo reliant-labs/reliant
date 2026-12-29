@@ -120,20 +120,25 @@ func (a *chatAttachments) Open(ctx context.Context, id string, maxBytes int64) (
 // (store.GetAttachmentForUserInOrg). Likewise a personal chat sends only
 // attachments of no org, never an org's file.
 //
-// It is stricter than read_attachment, which checks no owner at all: an
+// It is made for the end user the chat's runs act for, or for none when they
+// act for none (authz.SameEndUser).
+//
+// It is stricter than what a chat may hold (UsableInChat, its history): an
 // attachment that leaves Reliant (an email to a third party) needs more than
 // the id the model happened to see.
 func Readable(ctx context.Context, chat *db.Chat, att *db.Attachment) bool {
 	if chat == nil || att == nil || len(att.Content) == 0 {
 		return false
 	}
-	return authz.CanAccessPersonal(ctx, chat.UserID, att.UserID) &&
+	return authz.SameEndUser(chat, att) &&
+		authz.CanAccessPersonal(ctx, chat.UserID, att.UserID) &&
 		authz.CanReadOwn(ctx, chat.UserID, att.OrgID) &&
 		orgKey(att.OrgID) == orgKey(chat.OrgID)
 }
 
 // UsableInChat reports whether att is chat's to take (authz.OwnAttachment):
-// the chat's owner owns it, and it is stamped with no org or with the chat's.
+// the chat's owner owns it, it was made for the end user the chat's runs act
+// for, and it is stamped with no org or with the chat's.
 //
 // It is looser than Readable, which governs files leaving Reliant: a row
 // stamped with no org (uploaded before attachments recorded one, or pasted
@@ -141,7 +146,51 @@ func Readable(ctx context.Context, chat *db.Chat, att *db.Attachment) bool {
 // org chats, and a file reference, which stores no bytes of its own, counts.
 // A nil chat or attachment is never usable.
 func UsableInChat(ctx context.Context, chat *db.Chat, att *db.Attachment) bool {
-	return chat != nil && authz.OwnAttachment(ctx, chat.UserID, chat.OrgID, att)
+	return authz.OwnAttachment(ctx, chat, att)
+}
+
+// chatReader is what Get needs of the database.
+type chatReader interface {
+	GetChat(ctx context.Context, id string) (*db.Chat, error)
+	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error)
+}
+
+// Get is attachment id, with its content, as a run of chatID may take it by id
+// (store.GetAttachmentsForChat), or (nil, nil) when it may not or there is
+// none: the caller says the same of both. A chat that cannot be read is an
+// error, whatever the id, so the error says nothing about the id either.
+func Get(ctx context.Context, store chatReader, chatID, id string) (*db.Attachment, error) {
+	if strings.TrimSpace(chatID) == "" {
+		return nil, errNoOwner
+	}
+	chat, err := store.GetChat(ctx, chatID)
+	if err != nil {
+		return nil, fmt.Errorf("read chat %s: %w", chatID, err)
+	}
+	if chat == nil {
+		return nil, errNoOwner
+	}
+	usable, err := store.GetAttachmentsForChat(ctx, chatID, []string{id})
+	if err != nil || usable[id] == nil {
+		return nil, err
+	}
+	return store.GetAttachment(ctx, id)
+}
+
+// Stamp records on att whose it is when a run of chat stores it: the chat's
+// owner, the org (Org) and the end user the run acts for. Every attachment a
+// run makes is stamped by it (internal/architecture attachment_writers_test);
+// one made for a chat that cannot be read is not stored.
+//
+// Reliant Engine's start request takes no file today. A field that adds one
+// has to record the end user the same way.
+func Stamp(ctx context.Context, chat *db.Chat, att *db.Attachment) error {
+	if chat == nil || chat.UserID == "" {
+		return errNoOwner
+	}
+	att.UserID, att.OrgID, att.EndUserID = chat.UserID, Org(ctx, chat.UserID, chat), chat.EndUserID
+	return nil
 }
 
 // orgKey is an org reference as a comparable value: "" for none.
@@ -152,9 +201,8 @@ func orgKey(org *string) string {
 	return *org
 }
 
-// Save stores f as a new attachment owned by the chat's owner and stamped
-// with the chat's org (Org), so it opens again in the same chat, and returns
-// its id. Empty content and content over MaxSaveBytes are refused before
+// Save stores f as a new attachment stamped with the chat's owner, org and end
+// user (Stamp), so it opens again in the same chat, and returns its id. Empty content and content over MaxSaveBytes are refused before
 // anything is stored.
 func (a *chatAttachments) Save(ctx context.Context, f httpaction.AttachmentFile) (string, error) {
 	if len(f.Content) == 0 {
@@ -167,7 +215,6 @@ func (a *chatAttachments) Save(ctx context.Context, f httpaction.AttachmentFile)
 	if err != nil {
 		return "", err
 	}
-	owner := chat.UserID
 	filename := cleanFilename(f.Filename)
 	mimeType := strings.TrimSpace(f.MimeType)
 	if mimeType == "" {
@@ -179,17 +226,18 @@ func (a *chatAttachments) Save(ctx context.Context, f httpaction.AttachmentFile)
 	now := time.Now().UTC()
 	att := &db.Attachment{
 		ID:             id,
-		UserID:         owner,
 		Filename:       filename,
 		Size:           int64(len(f.Content)),
 		MimeType:       mimeType,
 		FileHash:       &fileHash,
-		FilePath:       filepath.Join(owner, id, filename),
+		FilePath:       filepath.Join(chat.UserID, id, filename),
 		AttachmentType: string(storedType(filename)),
 		Content:        f.Content,
-		OrgID:          Org(ctx, owner, chat),
 		CreatedAt:      now,
 		UpdatedAt:      now,
+	}
+	if err := Stamp(ctx, chat, att); err != nil {
+		return "", err
 	}
 	if err := a.store.CreateAttachment(ctx, att); err != nil {
 		return "", fmt.Errorf("store attachment %s: %w", filename, err)

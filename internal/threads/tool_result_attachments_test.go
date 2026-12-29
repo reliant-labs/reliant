@@ -94,7 +94,7 @@ func TestToolResultAttachments_MaterializeImageBlocks(t *testing.T) {
 			Content:       "Generated generated-abc123.png.\nAttachment id: att-image-1",
 			AttachmentIDs: []string{"att-image-1"},
 		}},
-	}, timestamp)
+	}, timestamp, nil)
 	require.NoError(t, err)
 
 	require.Len(t, blocks, 2, "expected the tool_result block plus a sibling image block")
@@ -131,7 +131,7 @@ func TestToolResultAttachments_PositionsInterleaveWithResults(t *testing.T) {
 			{ToolCallID: "toolu_2", Name: "bash", Content: "no attachments here"},
 			{ToolCallID: "toolu_3", Name: "generate_image", Content: "two", AttachmentIDs: []string{"att-b"}},
 		},
-	}, time.Now().UTC())
+	}, time.Now().UTC(), nil)
 	require.NoError(t, err)
 
 	require.Len(t, blocks, 5)
@@ -166,7 +166,7 @@ func TestToolResultAttachments_NoAttachmentsIsUnchanged(t *testing.T) {
 
 	blocks, err := svc.buildToolContentBlocks(context.Background(), "msg-3", SaveMessageOpts{
 		ToolResults: []ToolResult{{ToolCallID: "toolu_1", Name: "bash", Content: "hello"}},
-	}, time.Now().UTC())
+	}, time.Now().UTC(), nil)
 	require.NoError(t, err)
 
 	require.Len(t, blocks, 1)
@@ -216,7 +216,7 @@ func TestToolResultAttachments_UnusableAttachmentIsSkippedNotFatal(t *testing.T)
 					Content:       "generated",
 					AttachmentIDs: []string{"att-x"},
 				}},
-			}, time.Now().UTC())
+			}, time.Now().UTC(), nil)
 			require.NoError(t, err, "an unusable attachment must not discard a completed turn")
 
 			require.Len(t, blocks, 1, "only the tool_result block should be built")
@@ -240,7 +240,7 @@ func TestToolResultAttachments_DocumentBecomesADocumentBlock(t *testing.T) {
 	svc := New(Deps{Repo: repo})
 	blocks, err := svc.buildToolContentBlocks(context.Background(), "msg-1", SaveMessageOpts{
 		ToolResults: []ToolResult{{ToolCallID: "toolu_1", Name: "view", Content: "PDF file: report.pdf", AttachmentIDs: []string{"att-pdf-1"}}},
-	}, time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC))
+	}, time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC), nil)
 	require.NoError(t, err)
 	require.Len(t, blocks, 2)
 	assert.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_DOCUMENT, blocks[1].BlockType)
@@ -262,7 +262,7 @@ func TestToolResultAttachments_VideoBecomesABlock(t *testing.T) {
 	svc := New(Deps{Repo: repo})
 	blocks, err := svc.buildToolContentBlocks(context.Background(), "msg-1", SaveMessageOpts{
 		ToolResults: []ToolResult{{ToolCallID: "toolu_1", Name: "generate_video", Content: "ok", AttachmentIDs: []string{"att-video-1"}}},
-	}, time.Now().UTC())
+	}, time.Now().UTC(), nil)
 	require.NoError(t, err)
 	require.Len(t, blocks, 2)
 	assert.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE, blocks[1].BlockType)

@@ -263,10 +263,10 @@ func convertToolResults(results []message.ToolResult) []threads.ToolResult {
 }
 
 // createInjectFileAttachment creates a DB attachment from inject file data and
-// returns the attachment ID. It is the chat's owner's, stamped with the org an
-// attachment made in the chat gets (chatattach.Org), like every attachment a
-// run makes: the message it is saved in keeps only attachments its chat may
-// use (chatattach.UsableInChat), and an ownerless one is no one's.
+// returns the attachment ID. It is stamped from the chat (chatattach.Stamp),
+// like every attachment a run makes: the message it is saved in keeps only
+// attachments its chat may use (chatattach.UsableInChat), and an ownerless one
+// is no one's.
 func (a *SaveMessageActivity) createInjectFileAttachment(ctx context.Context, chat *db.Chat, f *reliantv1.InjectFileMsg) (string, error) {
 	if chat == nil || chat.UserID == "" {
 		return "", fmt.Errorf("the chat has no owner for %s", f.GetFilename())
@@ -282,8 +282,6 @@ func (a *SaveMessageActivity) createInjectFileAttachment(ctx context.Context, ch
 
 	att := &db.Attachment{
 		ID:             attID,
-		UserID:         chat.UserID,
-		OrgID:          chatattach.Org(ctx, chat.UserID, chat),
 		Filename:       f.GetFilename(),
 		Size:           int64(len(f.GetData())),
 		MimeType:       f.GetMimeType(),
@@ -291,6 +289,9 @@ func (a *SaveMessageActivity) createInjectFileAttachment(ctx context.Context, ch
 		Content:        f.GetData(),
 		CreatedAt:      now,
 		UpdatedAt:      now,
+	}
+	if err := chatattach.Stamp(ctx, chat, att); err != nil {
+		return "", err
 	}
 	if err := a.repo.CreateAttachment(ctx, att); err != nil {
 		return "", fmt.Errorf("failed to create attachment for %s: %w", f.GetFilename(), err)

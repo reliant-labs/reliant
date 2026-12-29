@@ -1,3 +1,4 @@
+// Copyright (c) 2025 Reliant Labs
 package authz
 
 import (
@@ -6,21 +7,57 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
-// OwnAttachment reports whether att is one a chat of chatUserID, in chatOrgID
-// (nil: none), takes from anywhere: that user's own (CanAccessPersonal),
-// stamped with no org or with the chat's, and in an org they may still see
-// (CanReadOwn). A nil attachment never is.
+// An attachment belongs to the end user its run acts for. It records that end
+// user when the run stores it (attachments.end_user_id, chatattach.Stamp), and
+// this file is where it is compared with the chat that asks for it. A run of a
+// chat with no end user has none, and a file of none is not an end user's.
 //
-// A chat may also go on using what its own stored messages already hold,
-// unless it is another user's (store.GetAttachmentsForChat). Nothing else: an
-// attachment id is not a capability, and who may view a chat says nothing
-// about whose its files are.
-func OwnAttachment(ctx context.Context, chatUserID string, chatOrgID *string, att *core.Attachment) bool {
-	if att == nil {
+// The mark outlives the end user on purpose: deleting one clears the chat's
+// end_user_id and keeps the file's, so the file is then no chat's to take.
+
+// SameEndUser reports whether chat's runs act for the end user att was made
+// for, or neither names one. A nil chat or attachment never does.
+func SameEndUser[C chatRecord](chat C, att *core.Attachment) bool {
+	return chat != nil && att != nil && ChatEndUser(chat) == orgOf(att.EndUserID)
+}
+
+// OwnAttachment reports whether att is one chat takes from anywhere: its
+// owner's own (CanAccessPersonal), made for the end user its runs act for
+// (SameEndUser), stamped with no org or with the chat's, and in an org they
+// may still see (CanReadOwn).
+//
+// A chat may also go on using what its own stored messages already hold
+// (HeldAttachment). Nothing else: an attachment id is not a capability, and
+// who may view a chat says nothing about whose its files are.
+func OwnAttachment[C chatRecord](ctx context.Context, chat C, att *core.Attachment) bool {
+	if !SameEndUser(chat, att) {
 		return false
 	}
-	if att.OrgID != nil && orgOf(att.OrgID) != orgOf(chatOrgID) {
+	userID, _ := chatOwner(chat)
+	var chatOrg *string
+	switch c := any(chat).(type) {
+	case *core.Chat:
+		chatOrg = c.OrgID
+	case *core.ChatRow:
+		chatOrg = c.OrgID
+	}
+	if att.OrgID != nil && orgOf(att.OrgID) != orgOf(chatOrg) {
 		return false
 	}
-	return CanAccessPersonal(ctx, chatUserID, att.UserID) && CanReadOwn(ctx, chatUserID, att.OrgID)
+	return CanAccessPersonal(ctx, userID, att.UserID) && CanReadOwn(ctx, userID, att.OrgID)
+}
+
+// HeldAttachment reports whether chat may take att on the strength of its own
+// history holding it: a file OwnAttachment does not settle, one stamped with
+// another org or with no owner. Never another user's, and never one made for
+// an end user chat's runs do not act for.
+func HeldAttachment[C chatRecord](chat C, att *core.Attachment) bool {
+	if chat == nil || att == nil {
+		return false
+	}
+	userID, endUser := chatOwner(chat)
+	if att.UserID != "" && att.UserID != userID {
+		return false
+	}
+	return att.EndUserID == nil || *att.EndUserID == endUser
 }
