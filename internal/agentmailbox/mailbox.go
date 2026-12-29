@@ -12,7 +12,8 @@
 // Leaving the mailbox needs no announcement from here. A drain already
 // publishes AGENT_MESSAGES_DRAINED in its own transaction, a user claim or
 // cancel is client-initiated and applied locally, and a thread going terminal
-// is read once on the client's running-to-idle edge.
+// is read once on the client's running-to-idle edge. MarkUndelivered is the
+// exception: it runs after that edge.
 //
 // Built by hand (agentmailbox.New(Deps)): never a node compose.go constructs.
 //
@@ -157,4 +158,18 @@ func (m *Mailbox) EnqueueSpawnReport(ctx context.Context, msg *db.AgentMessage) 
 		m.announce(ctx, msg.ChatID)
 	}
 	return outcome, nil
+}
+
+// MarkUndelivered marks the messages ids, still queued for threadID, as ones no
+// run will read, and reports how many it marked. The mail of a thread waiting
+// on a question is left alone: the answer resumes its run, which reads it.
+func (m *Mailbox) MarkUndelivered(ctx context.Context, chatID, threadID string, ids []string) (int64, error) {
+	marked, err := m.store.MarkAgentMessagesUndelivered(ctx, threadID, ids)
+	if err != nil {
+		return 0, err
+	}
+	if marked > 0 {
+		m.announce(ctx, chatID)
+	}
+	return marked, nil
 }

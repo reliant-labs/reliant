@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { TokenKind } from "../../../gen/reliant/v1/token_pb";
 import { mockTransport, renderWithTransport } from "@/lib/test-utils";
 import { serviceHandlers } from "@/test/serviceTransport";
@@ -46,6 +47,30 @@ describe("TokenSettings — permissions and editing", () => {
     updateToken.mockReset().mockResolvedValue({
       info: { ...daemonToken, name: "renamed" },
     });
+  });
+
+  const TEXT = "Add an email address to your account before you create a token.";
+  const refusal = (reason: string) => new ConnectError(TEXT, Code.FailedPrecondition, { "x-forge-error-reason": reason });
+
+  it.each([
+    ["account_required", TEXT, TEXT],
+    ["org_changed", "Failed to create token.", "Failed to update token."],
+  ])("shows what the account is missing, and its own words for another refusal: %s", async (reason, created, updated) => {
+    createToken.mockRejectedValue(refusal(reason));
+    updateToken.mockRejectedValue(refusal(reason));
+    renderTokens();
+    await screen.findByText("build-box");
+
+    fireEvent.click(screen.getByText("New token"));
+    fireEvent.change(screen.getByPlaceholderText("Token name (e.g. my-server)"), { target: { value: "laptop" } });
+    fireEvent.click(screen.getByText("Create"));
+    expect(await screen.findByText(created)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Token name (e.g. my-server)")).toHaveValue("laptop");
+    fireEvent.click(screen.getByText("Cancel"));
+
+    fireEvent.click(screen.getByText("Edit"));
+    fireEvent.click(screen.getByText("Save"));
+    expect(await screen.findByText(updated)).toBeInTheDocument();
   });
 
   it("shows the permissions a token carries", async () => {

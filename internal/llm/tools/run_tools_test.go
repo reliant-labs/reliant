@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/errreason"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -605,6 +607,48 @@ func TestGetRun_MarksAMessageFromBeforeTheLastInput(t *testing.T) {
 		require.False(t, resp.IsError, resp.Content)
 		assert.Contains(t, resp.Content, "an older answer")
 		assert.Equal(t, tc.marked, strings.Contains(resp.Content, unansweredNote), resp.Content)
+	}
+}
+
+// The run that sent a message to a run that ended without reading it learns so
+// here. While the run is live it may still read it.
+func TestGetRun_ReportsMessagesFromOtherRunsLeftUnread(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+
+	for _, tc := range []struct {
+		name   string
+		status db.WorkflowStatus
+		sent   int
+		want   int64
+	}{
+		{name: "failed", status: db.Failed(), sent: 2, want: 2},
+		{name: "completed", status: db.Completed(), sent: 1, want: 1},
+		{name: "running", status: db.Active(), sent: 1},
+		{name: "failed, none sent", status: db.Failed()},
+	} {
+		target := uuid.NewString()
+		seedRun(t, repo, runSeed{id: target, user: runTestUser, title: tc.name, status: tc.status})
+		fromRun := core.WithMessageOrigin(context.Background(), core.MessageOrigin{ThreadID: callerID, Kind: core.AgentMessageKindRunMessage})
+		for range tc.sent {
+			_, err := messagewrite.Over(repo).SaveMessageToThread(fromRun, target, target, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "status?", nil, nil, nil)
+			require.NoError(t, err, tc.name)
+		}
+
+		resp := callRunTool(t, NewGetRunTool(WithChats(repo), store.NewWorkflowExtStore(repo.ORM())), callerRC(callerID, "tc"), GetRunToolName, GetRunParams{RunID: target})
+		require.False(t, resp.IsError, resp.Content)
+
+		var detail RunDetail
+		require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &detail))
+		assert.Equal(t, tc.want, detail.UnreadRunMessages, tc.name)
+		line := fmt.Sprintf("Unread messages from other runs: %d.", tc.want)
+		if tc.want > 0 {
+			assert.Contains(t, resp.Content, line, tc.name)
+		} else {
+			assert.NotContains(t, resp.Content, "Unread messages", tc.name)
+		}
 	}
 }
 

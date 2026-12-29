@@ -9,6 +9,7 @@ import (
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/controlplane"
+	"github.com/reliant-labs/reliant/internal/errreason"
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 )
 
@@ -62,8 +63,8 @@ func blogSiteOf(s controlplane.OrgSite) gtmsvc.BlogSite {
 }
 
 // blogHostErr maps the control plane's answers onto the domain's: the org's
-// hosting holding the site, the platform unable to host it, a site never
-// published. Anything else is an outage, kept as the cause.
+// hosting holding the site, its owner without an email, the platform unable to
+// host it, a site never published. Anything else is an outage, kept as the cause.
 func blogHostErr(err error) error {
 	if errors.Is(err, controlplane.ErrOrgSiteUnsupported) {
 		return gtmsvc.ErrBlogUnavailable
@@ -72,6 +73,9 @@ func blogHostErr(err error) error {
 	if errors.As(err, &cpErr) {
 		switch cpErr.Code {
 		case "failed_precondition":
+			if cpErr.Reason == errreason.AccountRequired {
+				return gtmsvc.ErrBlogNeedsEmail
+			}
 			return fmt.Errorf("%w (%s)", gtmsvc.ErrBlogHeld, cpErr.Message)
 		case "not_found":
 			return gtmsvc.ErrNotFound

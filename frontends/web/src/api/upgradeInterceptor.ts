@@ -15,8 +15,12 @@
  *      session's — so the fix is the one account prompt. UpgradeRequiredModal
  *      renders LinkIdentityModal for it and re-runs the request on its own
  *      once the account has an email.
+ *   3. No email on the account that publishes or makes a lasting token
+ *      (Code.FailedPrecondition, reason account_required): the same prompt,
+ *      without `retry`. These requests deploy, create and issue, so after the
+ *      link the person presses the button again (askForAccountEmail).
  *
- * Both carry `retry`: the refused request, re-issued. A unary request is
+ * The first two carry `retry`: the refused request, re-issued. A unary request is
  * self-contained, so sending it again is exactly "do what the user asked,
  * now that the refusal is fixed". It runs only behind an explicit click after
  * a payment (the request may be billable); after an account link it runs by
@@ -47,6 +51,8 @@
 
 import { ConnectError, Code } from "@connectrpc/connect";
 import type { Interceptor } from "@connectrpc/connect";
+import { MethodOptions_IdempotencyLevel } from "@bufbuild/protobuf/wkt";
+import { ACCOUNT_REQUIRED_REASON, isAccountRequiredError } from "../lib/accountRequired";
 import { ENTITLEMENT_REASONS, errorReason, hasErrorReason } from "../lib/errorReasons";
 import { logger } from "../lib/logger";
 
@@ -85,9 +91,45 @@ export const upgradeInterceptor: Interceptor = (next) => async (req) => {
       throw error;
     }
 
+    if (isAccountRequiredError(error) && !asksForEmailItself(req.method)) {
+      askForAccountEmail(error.rawMessage || error.message);
+    }
+
     throw error;
   }
 };
+
+/**
+ * Open the add-an-email prompt for a refusal with reason account_required, for
+ * a person it can help (canAddAccountEmail). Anyone else has the refusal's text
+ * where they pressed. For the refusals that do not arrive through a transport:
+ * the CLI-login and device approvals, and a deploy plan's button.
+ */
+export function askForAccountEmail(message: string): void {
+  if (_backendModalInFlight) return;
+  openModalOnce({ reason: ACCOUNT_REQUIRED_REASON, message }, async () => {
+    // Lazy for the same cycle as the modal store: the auth store sits on it.
+    const [{ canAddAccountEmail }, { getAuthIdentity }] = await Promise.all([
+      import("../lib/anonymousSession"),
+      import("../lib/auth/use-auth"),
+    ]);
+    return canAddAccountEmail(getAuthIdentity());
+  });
+}
+
+/**
+ * Calls whose account_required is not answered here: the two that ask in place
+ * (useAccountGate), and every read, which also runs with nobody pressing
+ * anything. PlanDeploy is the read that meets it, and re-runs when the window
+ * gets focus; the deploy dialog offers the prompt as a button.
+ */
+function asksForEmailItself(method: Req["method"]): boolean {
+  return (
+    method.name === "CreateDaemon" ||
+    method.name === "RedeemCoupon" ||
+    method.idempotency === MethodOptions_IdempotencyLevel.NO_SIDE_EFFECTS
+  );
+}
 
 /** The checkout surfaces' intent RPCs, which handle the account ask themselves. */
 function isCheckoutIntent(method: string | undefined): boolean {
@@ -118,11 +160,16 @@ function openModalOnce(
   // without creating an eager dependency cycle (modalStore -> components
   // -> transport -> interceptor -> modalStore).
   data: unknown,
+  wanted?: () => Promise<boolean>,
 ): void {
   const id = UPGRADE_MODAL;
   _backendModalInFlight = true;
   void (async () => {
     try {
+      if (wanted && !(await wanted())) {
+        _backendModalInFlight = false;
+        return;
+      }
       const { useModalStore } = await import("../store/modalStore");
        
       useModalStore.getState().openModal(id, data as any);

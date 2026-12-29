@@ -1590,6 +1590,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Senders:           store.NewThreadExtStore(g.ORM()),
 		Backoff:           g.Providerbackoff(),
 		Temporal:          g.TemporalClient().Client,
+		DataConverter:     g.TemporalClient().DataConverter,
 		Pause:             g.PauseService(),
 		Router:            g.APIDaemonRouter().NATSDaemonRouter,
 		LocalModels:       local.NewRepoDirectory(rowreads.Of(g.ORM()), store.NewModelEndpointExtStore(g.ORM())),

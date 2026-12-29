@@ -22,6 +22,8 @@
 import { trackEvent } from "@/lib/analytics";
 import { supabase } from "@/lib/supabase";
 import { getControlPlaneURL } from "@/lib/constants";
+import { askForAccountEmail } from "@/api/upgradeInterceptor";
+import { ACCOUNT_REQUIRED_REASON } from "@/lib/accountRequired";
 import { controlPlaneForgeBase, credentialedFetch, isForgeAuth } from "@/lib/auth/forge-api";
 import { PairingError, formatPairingCode, normalizePairingCode } from "./pairingCode";
 
@@ -73,12 +75,13 @@ async function post<T>(path: string, body: unknown): Promise<T> {
       body: JSON.stringify(body),
     });
   }
-  const data = (await response.json().catch(() => ({}))) as T & { error_description?: string };
+  const data = (await response.json().catch(() => ({}))) as T & { error?: string; error_description?: string };
   if (!response.ok) {
-    throw new PairingError(
-      data.error_description ?? `The control plane refused the request (HTTP ${response.status}).`,
-      response.status === 404,
-    );
+    const message = data.error_description ?? `The control plane refused the request (HTTP ${response.status}).`;
+    // Nothing was approved: the code still waits for the same answer.
+    const accountRequired = data.error === ACCOUNT_REQUIRED_REASON;
+    if (accountRequired) askForAccountEmail(message);
+    throw new PairingError(message, response.status === 404, accountRequired);
   }
   return data;
 }

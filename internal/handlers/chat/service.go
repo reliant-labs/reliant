@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
 
@@ -108,6 +109,12 @@ type Deps struct {
 	Senders Senders
 	// Temporal starts, queries, signals and cancels chat runs.
 	Temporal Temporal
+	// DataConverter decodes the start input of an ended run, which holds who
+	// it acted as: the Temporal client's own converter, claim-check store
+	// included. nil: a converter with no store, which fails on an input above
+	// the claim-check threshold.
+	// forge:optional-dep
+	DataConverter DataConverter
 	// Pause pauses and resumes runs. runs.Service drives it; the handlers
 	// never call it themselves.
 	Pause runs.PauseController
@@ -175,13 +182,15 @@ type Deps struct {
 	// Waits reads the waits whose results DeliverWaitResult brings into
 	// their chats, and records each delivery (WaitDeliveries, deps.go).
 	// Nil delivers nothing: DeliverWaitResult refuses, and a run
-	// ContinueQueued starts for a wait's result runs as the owner, as for
-	// any other message.
+	// ContinueQueued starts for a wait's result runs as the one that ended
+	// (restartIdentity).
 	// forge:optional-dep
 	Waits WaitDeliveries
 	// PersonTurns reads when a person last spoke in a chat (PersonTurns,
 	// deps.go). Nil cannot tell, so an automation's wait result is not
-	// delivered: DeliverWaitResult fails, and is retried.
+	// delivered, nor its run started again. DeliverWaitResult fails, and is
+	// retried. So does ContinueQueued, which is called again only for a chat
+	// queued for its machine; any other is told to send a message.
 	// forge:optional-dep
 	PersonTurns PersonTurns
 	// Attendance tells an automation's chat from a person's
@@ -200,6 +209,8 @@ type Temporal interface {
 	SignalWorkflow(ctx context.Context, workflowID string, runID string, signalName string, arg interface{}) error
 	CancelWorkflow(ctx context.Context, workflowID string, runID string) error
 	DescribeWorkflowExecution(ctx context.Context, workflowID, runID string) (*workflowservice.DescribeWorkflowExecutionResponse, error)
+	// GetWorkflowHistory reads the start event of an ended run.
+	GetWorkflowHistory(ctx context.Context, workflowID, runID string, isLongPoll bool, filterType enums.HistoryEventFilterType) client.HistoryEventIterator
 }
 
 // Router is the slice of the daemon router the chat handlers use: it cancels

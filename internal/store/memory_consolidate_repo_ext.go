@@ -292,8 +292,11 @@ const memoryTouchedMessages = 1000
 // memoryRecentMessages is memoryThreadTree and, as a CTE named recent, the
 // newest ?4 messages of its threads, without those saved after ?3. The threads
 // are all of one chat, whose seq numbers its messages in the order they were
-// saved, so idx_messages_thread_seq alone says which are the newest, at most ?4
-// of each thread, and only their rows are read: a long thread's history is not.
+// saved, so idx_messages_thread_seq finds the newest eligible messages, at most
+// ?4 of each thread. The cutoff is checked before either limit, so messages
+// saved after the cut cannot evict the batch's references. The scalar SELECT
+// in the per-thread limit keeps the planner from choosing a bitmap scan and
+// sorting the entire history of smaller sub-agent threads to check the cutoff.
 // The rows are looked up by messages_chat_seq_key and nothing else (OFFSET 0):
 // given the thread too, Postgres can read the whole thread for each row. A
 // message's time is taken just before its seq, so two saved at the same moment
@@ -302,7 +305,8 @@ const memoryTouchedMessages = 1000
 const memoryRecentMessages = memoryThreadTree + `, recent AS MATERIALIZED (
     SELECT m.id, m.created_at FROM (
       SELECT tree.id AS thread_id, s.seq FROM tree CROSS JOIN LATERAL (
-        SELECT x.seq FROM messages x WHERE x.thread_id = tree.id ORDER BY x.seq DESC LIMIT ?4) s
+        SELECT x.seq FROM messages x WHERE x.thread_id = tree.id AND x.created_at <= ?3
+        ORDER BY x.seq DESC LIMIT (SELECT ?4)) s
       ORDER BY s.seq DESC LIMIT ?4) n
     CROSS JOIN LATERAL (
       SELECT x.id, x.thread_id, x.created_at FROM messages x WHERE x.chat_id = ?1 AND x.seq = n.seq OFFSET 0) m

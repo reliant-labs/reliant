@@ -118,6 +118,34 @@ func (h *ReliantKeyHealer) Heal(ctx context.Context, userID string) (key string,
 		return stored, false, err
 	}
 
+	fresh, _, err := h.replaceKey(ctx, userID)
+	if err != nil {
+		return "", false, err
+	}
+	logging.InfoContext(ctx, "Healed legacy reliant provider key", "user_id", userID)
+	return fresh, true, nil
+}
+
+// Sync mints userID's org-less reliant key whatever is stored, and stores it:
+// what a person asks for with SyncReliantProvider. rotated reports whether
+// control-plane replaced a key of theirs. Like Heal it works without their
+// sign-in, so the caller has checked that it is they who ask.
+func (h *ReliantKeyHealer) Sync(ctx context.Context, userID string) (rotated bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, healTimeout)
+	defer cancel()
+
+	release, err := h.store.LockProviderKey(ctx, userID, "reliant")
+	if err != nil {
+		return false, fmt.Errorf("could not lock the key for replacement: %w", err)
+	}
+	defer release()
+	_, rotated, err = h.replaceKey(ctx, userID)
+	return rotated, err
+}
+
+// replaceKey mints userID's org-less key in their default org and stores it.
+// The caller holds the provider-key lock.
+func (h *ReliantKeyHealer) replaceKey(ctx context.Context, userID string) (key string, rotated bool, err error) {
 	minted, err := h.minter.MintForUser(ctx, accesstokenclient.MintRequest{
 		UserID: userID,
 		Name:   controlplane.ReliantProviderKeyName,
@@ -137,8 +165,7 @@ func (h *ReliantKeyHealer) Heal(ctx context.Context, userID string) (key string,
 	}); err != nil {
 		return "", false, fmt.Errorf("could not store the replacement key: %w", err)
 	}
-	logging.InfoContext(ctx, "Healed legacy reliant provider key", "user_id", userID)
-	return fresh, true, nil
+	return fresh, minted.Rotated, nil
 }
 
 // readKey is the user's org-less reliant key: the one a person syncs, and the
@@ -526,6 +553,18 @@ func HealReliantKey(ctx context.Context, userID string) (key string, configured 
 	}
 	key, _, err = h.Heal(ctx, userID)
 	return key, true, err
+}
+
+// SyncReliantKey syncs userID's key through the installed healer (Sync).
+// configured is false when no healer is installed: a deployment with no
+// internal-service secret, which can mint only with the person's own sign-in.
+func SyncReliantKey(ctx context.Context, userID string) (rotated, configured bool, err error) {
+	h := currentReliantKeyHealer()
+	if h == nil {
+		return false, false, nil
+	}
+	rotated, err = h.Sync(ctx, userID)
+	return rotated, true, err
 }
 
 // RunReliantKeySweeps sweeps once immediately and then every interval until ctx ends.

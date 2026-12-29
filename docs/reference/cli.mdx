@@ -2344,7 +2344,8 @@ without sending it. forge sends no report unless someone runs this command
 (its anonymous usage events are another matter: forge telemetry --help).
 
 When you are logged in (forge login), the report carries your user id so
-the team can follow up; --anonymous leaves it off.
+the team can follow up; --anonymous leaves it off. A token in
+FORGE_CONTROL_PLANE_TOKEN is never sent: it may belong to another control plane.
 
 Exit status is non-zero when the report could not be filed.
 
@@ -2867,7 +2868,7 @@ Serve go's GOCACHEPROG protocol: read the trusted tier, then the overlay; write 
 The GOCACHEPROG helper. go starts it once per command and speaks JSON on its stdin and
 stdout; it is not meant to be run by hand.
 
---overlay defaults to $GOCACHE (go sets it for the helper). --trusted defaults to $FORGE_GO_TRUSTED_CACHE,
+--overlay defaults to go's own GOCACHE, also where the variable is unset. --trusted defaults to $FORGE_GO_TRUSTED_CACHE,
 else /var/cache/workspace/go-build-trusted when it exists. A trusted tier that is missing or unreadable
 is not an error: the build runs on the overlay alone. An overlay that is the trusted tier is refused.
 
@@ -2881,7 +2882,7 @@ reliant forge cache prog [--trusted DIR] [--overlay DIR] [flags]
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--overlay` | `string` | - | the tier this build writes (default $GOCACHE) |
+| `--overlay` | `string` | - | the tier this build writes (default: go's GOCACHE) |
 | `--trusted` | `string` | - | the trusted tier, read-only (default $FORGE_GO_TRUSTED_CACHE, else /var/cache/workspace/go-build-trusted if it exists) |
 
 ---
@@ -29845,7 +29846,8 @@ without sending it. forge sends no report unless someone runs this command
 (its anonymous usage events are another matter: forge telemetry --help).
 
 When you are logged in (forge login), the report carries your user id so
-the team can follow up; --anonymous leaves it off.
+the team can follow up; --anonymous leaves it off. A token in
+FORGE_CONTROL_PLANE_TOKEN is never sent: it may belong to another control plane.
 
 Exit status is non-zero when the report could not be filed.
 

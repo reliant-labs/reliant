@@ -29,6 +29,12 @@ vi.mock("@/lib/auth/forge-api", async (importOriginal) => ({
   isForgeAuth: () => forge.on,
 }));
 
+const askForAccountEmail = vi.hoisted(() => vi.fn());
+vi.mock("@/api/upgradeInterceptor", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/upgradeInterceptor")>()),
+  askForAccountEmail,
+}));
+
 import { renderWithQuery } from "@/test/renderWithQuery";
 import { forgeUserOf } from "@/lib/auth/forge-session";
 import { CliLogin } from "../CliLogin";
@@ -72,6 +78,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   forge.on = false;
+  askForAccountEmail.mockClear();
   useAuthStore.setState({ initialized: false });
   vi.restoreAllMocks();
 });
@@ -167,7 +174,27 @@ describe("CliLogin", () => {
     renderWithQuery(<CliLogin />);
     await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
     expect((await screen.findByTestId("cli-login-error")).textContent).toBe("bad redirect");
+    expect(askForAccountEmail).not.toHaveBeenCalled();
     expect(href).toBe("");
+  });
+
+  it("returns to the question with the text when the account needs an email, and the next press can succeed", async () => {
+    const text = "Add an email address to your account before you create a token.";
+    getSession.mockResolvedValue({ data: { session: { access_token: "jwt-1", user: { email: "" } } } });
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: "account_required", error_description: text }), { status: 403 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ redirect_to: "http://127.0.0.1:5000/callback?code=c1" }), { status: 200 }));
+    renderWithQuery(<CliLogin />);
+    await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
+
+    expect(await screen.findByTestId("cli-login-refusal")).toHaveTextContent(text);
+    expect(askForAccountEmail).toHaveBeenCalledExactlyOnceWith(text);
+    expect(screen.queryByTestId("cli-login-error")).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(href).toContain("code=c1"));
   });
 
   it("lets the person pick which org the login acts in, and sends that choice", async () => {

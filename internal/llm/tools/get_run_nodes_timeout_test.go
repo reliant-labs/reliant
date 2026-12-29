@@ -20,6 +20,7 @@ import (
 // nodes. Everything else about the run can be read.
 func getRunWithNodes(status db.WorkflowStatus, wf db.Workflow, nodes func(context.Context) ([]*db.StepExecution, error)) *getRunTool {
 	repo := &MockgetRunStore{
+		CountUnreadRunMessagesFunc: noUnreadRunMessages,
 		GetChatFunc: func(_ context.Context, id string) (*db.Chat, error) {
 			return &db.Chat{ID: id, UserID: "owner", WorkflowID: ptr.Of("root"), RootStatus: status}, nil
 		},

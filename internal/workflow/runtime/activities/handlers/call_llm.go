@@ -691,7 +691,10 @@ func (a *CallLLMActivity) executeCore(ctx context.Context, rtx RuntimeContext, a
 	// makes the turn survive. The re-dispatch that follows is another activity
 	// with a message of its own; a retry of this one finds the partial by its
 	// key (activitytypes.MessageKindPartial).
-	if ctx.Err() != nil {
+	//
+	// A reply that had finished when the stop came is the wrapper's to save,
+	// like any other.
+	if output.GetStopReason() == stopreason.Interrupted {
 		a.persistInterruptedTurn(ctx, rtx, thread, output)
 	}
 	return output, nil

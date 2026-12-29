@@ -214,6 +214,47 @@ func TestEpisodeReferencesComeFromTheNewestMessages(t *testing.T) {
 	}, b.Threads[0].Episode.Refs)
 }
 
+func TestEpisodeReferencesSurvivePostCutMessages(t *testing.T) {
+	for _, writes := range []string{"parent", "subagent", "both"} {
+		t.Run(writes, func(t *testing.T) {
+			w := newWorld(t)
+			w.clock.t = time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+			w.project("pc", "ada", "", false, "")
+			w.chat("cc", "ada", "pc", "", false)
+			w.talk("cc", "Fix checkout", "Check the payment mock", "Ship the fix")
+			w.exec(`INSERT INTO threads (id, chat_id, origin, parent_thread_id, created_at)
+				VALUES ('cc-sub', 'cc', 'spawn', 'cc-t', now())`)
+			w.toolCall("cc", "cc-t", "edit", map[string]any{"file_path": "checkout.go"}, "ok", false, time.Hour)
+			w.toolCall("cc", "cc-sub", "edit", map[string]any{"file_path": "checkout_test.go"},
+				"https://github.com/acme/api/pull/12", false, 30*time.Minute)
+			b := w.prepare("ada")
+			require.Equal(t, []string{"cc-t"}, threadIDs(b))
+			want := []memory.EpisodeRef{
+				{Kind: memory.RefFile, Ref: "checkout_test.go"},
+				{Kind: memory.RefFile, Ref: "checkout.go"},
+				{Kind: memory.RefPR, Ref: "https://github.com/acme/api/pull/12"},
+			}
+			require.Equal(t, want, b.Threads[0].Episode.Refs)
+			w.clock.advance(time.Hour)
+			if writes != "subagent" {
+				w.fill("cc", "cc-t", 1001, 0)
+			}
+			if writes != "parent" {
+				w.fill("cc", "cc-sub", 1001, 0)
+			}
+			w.toolCall("cc", "cc-sub", "edit", map[string]any{"file_path": "post-cut.go"},
+				"https://github.com/acme/api/pull/13", false, 0)
+			rep := w.apply("ada", memory.ApplyConsolidationRequest{BatchID: b.BatchID, Results: []memory.ThreadResult{{
+				ThreadID: "cc-t", Episode: memory.EpisodeDigest{Title: "Checkout fix", Summary: "Fixed checkout", Outcome: "done"},
+			}}})
+			require.Equal(t, 1, rep.Episodes)
+			got := w.episodes("ada", "checkout")
+			require.Len(t, got, 1)
+			require.Equal(t, want, got[0].Refs)
+		})
+	}
+}
+
 // The newest messages are taken across a thread and its sub-agents by time,
 // whichever thread holds them.
 func TestEpisodeReferencesOfInterleavedThreads(t *testing.T) {

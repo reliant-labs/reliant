@@ -315,6 +315,26 @@ func TestUnpublishItemFromBlog(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "item", again.ExternalPostID)
 
+	t.Run("without the owner's email the post stays online, and the blog says so until a run repairs it", func(t *testing.T) {
+		host.failWith = ErrBlogNeedsEmail
+		_, pub, blog, err := f.svc.UnpublishItemFromBlog(ctx(), person, it.ID)
+		require.NoError(t, err, "the withdrawal stands")
+		assert.Equal(t, PublicationWithdrawn, pub.Status)
+		assert.True(t, blog.Stale)
+		assert.Equal(t, blogErrNeedsEmail, blog.LastPublishError)
+		assert.Contains(t, host.sites[orgA], "item/index.html", "still online")
+		run, err := f.svc.RunBlogPublisher(ctx(), agent)
+		require.NoError(t, err)
+		assert.False(t, run.Republished)
+		assert.Equal(t, blogErrNeedsEmail, run.PublishError)
+		host.failWith = nil
+		run, err = f.svc.RunBlogPublisher(ctx(), agent)
+		require.NoError(t, err)
+		assert.True(t, run.Republished)
+		assert.NotContains(t, host.sites[orgA], "item/index.html")
+		_, _, _, err = f.svc.PublishItemToBlog(ctx(), person, PublishItemToBlogInput{ItemID: it.ID})
+		require.NoError(t, err)
+	})
 	t.Run("a site that fails to republish leaves the blog stale, and the next run repairs it", func(t *testing.T) {
 		host.failWith = errors.New("platform down")
 		_, _, blog, err := f.svc.UnpublishItemFromBlog(ctx(), person, it.ID)
@@ -327,6 +347,36 @@ func TestUnpublishItemFromBlog(t *testing.T) {
 		assert.True(t, run.Republished)
 		assert.NotContains(t, host.sites[orgA], "item/index.html")
 	})
+}
+
+// The web tells that a post taken off is still online from what the reads
+// answer (stillOnBlog, components/Gtm/shared/lifecycle.ts): going live and the
+// take-off write the item once each, and the blog's last publish is older than
+// the take-off until a publish without the post goes live. Saving the blog's
+// settings is such a publish.
+func TestTheReadsTellAPostThatIsStillOnline(t *testing.T) {
+	f, host := blogFixture(t)
+	blog := setUpBlog(t, f, host)
+	it := f.post(t, FormatLongPost, "blog", ItemApproved)
+	_, _, _, err := f.svc.PublishItemToBlog(ctx(), person, PublishItemToBlogInput{ItemID: it.ID})
+	require.NoError(t, err)
+	f.advance(time.Hour)
+	host.failWith = ErrBlogNeedsEmail
+	off, pub, behind, err := f.svc.UnpublishItemFromBlog(ctx(), person, it.ID)
+	require.NoError(t, err)
+	assert.Equal(t, pub.ItemRevision+2, off.Revision)
+	assert.NotNil(t, pub.PublishedAt)
+	assert.True(t, behind.Stale)
+	require.NotNil(t, behind.LastPublishedAt)
+	assert.True(t, behind.LastPublishedAt.Before(off.UpdatedAt))
+
+	f.advance(time.Hour)
+	host.failWith = nil
+	saved, err := f.svc.SaveBlog(ctx(), person, SaveBlogInput{ExpectedRevision: behind.Revision, Title: blog.Title, ChannelID: blog.ChannelID})
+	require.NoError(t, err)
+	assert.False(t, saved.Stale)
+	assert.False(t, saved.LastPublishedAt.Before(off.UpdatedAt))
+	assert.NotContains(t, host.sites[orgA], "item/index.html")
 }
 
 func TestRunBlogPublisherListsPostsWaitingForAPress(t *testing.T) {

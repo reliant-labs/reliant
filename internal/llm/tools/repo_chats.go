@@ -78,6 +78,12 @@ func (r RepoWithChats) ResolveThreadAmbientMemoryExclusion(ctx context.Context, 
 	return chatviews.AmbientMemory(r.Client)(ctx, chatID, threadID, requested)
 }
 
+// CountUnreadRunMessages counts the messages other runs sent to an ended run's
+// thread that it never answered (store.CountUnreadRunMessages), for get_run.
+func (r RepoWithChats) CountUnreadRunMessages(ctx context.Context, threadID string) (int64, error) {
+	return store.CountUnreadRunMessages(ctx, r.Client, threadID)
+}
+
 // ListInboxPending lists everything pending on userID across their chats
 // (store.ListInboxPending), for list_inbox.
 func (r RepoWithChats) ListInboxPending(ctx context.Context, userID string) ([]*core.InboxPending, error) {

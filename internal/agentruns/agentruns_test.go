@@ -30,6 +30,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/capacitywake"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
@@ -256,6 +257,8 @@ type fakeRunAPI struct {
 	signalHeader string
 	// originSeen is the message origin SignalRun was called under.
 	originSeen db.MessageOrigin
+	// byRunSeen is whether the last call was marked as a run's resume.
+	byRunSeen bool
 	// personSeen is whether SignalRun would take its caller for a person.
 	personSeen bool
 	err        error
@@ -266,6 +269,7 @@ func (f *fakeRunAPI) record(ctx context.Context, call string) {
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, call)
 	f.userSeen, _ = auth.GetUserIDFromContext(ctx)
+	f.byRunSeen = capacitywake.ResumedByRun(ctx)
 }
 
 func (f *fakeRunAPI) PauseRun(ctx context.Context, r *connect.Request[reliantv1.PauseRunRequest]) (*connect.Response[reliantv1.PauseRunResponse], error) {
@@ -301,15 +305,18 @@ func TestLifecycleCallsRunServiceAsTheOwner(t *testing.T) {
 	ctx := context.Background()
 
 	require.NoError(t, runs.PauseRun(ctx, "owner-1", "chat-a"))
+	assert.False(t, api.byRunSeen)
 	assert.Equal(t, "owner-1", api.userSeen, "RunService authorizes from the context, so the call must carry the owner")
 
 	result, err := runs.ResumeRun(ctx, "owner-2", "chat-b")
 	require.NoError(t, err)
 	assert.Equal(t, tools.RunResumeResult{Resumed: true, Detail: "ok"}, result)
 	assert.Equal(t, "owner-2", api.userSeen)
+	assert.True(t, api.byRunSeen, "the resume says a run asked, not a person")
 
 	require.NoError(t, runs.CancelRun(ctx, "owner-3", "chat-c"))
 	assert.Equal(t, "owner-3", api.userSeen)
+	assert.False(t, api.byRunSeen)
 
 	assert.Equal(t, []string{"pause:chat-a", "resume:chat-b", "cancel:chat-c"}, api.calls)
 }

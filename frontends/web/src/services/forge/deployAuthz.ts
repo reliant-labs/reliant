@@ -1,11 +1,11 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * WHY A DEPLOY WAS BLOCKED BEFORE IT PLANNED — and the two answers that are not
+ * WHY A DEPLOY WAS BLOCKED BEFORE IT PLANNED — and the answers that are not
  * the same problem.
  *
  * A hosted deploy authenticates to the control plane before it can produce a
- * plan, so both of these arrive as a FAILED PLAN CALL rather than as a plan
+ * plan, so these arrive as a FAILED PLAN CALL rather than as a plan
  * document with blockers in it. That is why they are classified here from the
  * error rather than read off a report: at this point there is no report.
  *
@@ -14,6 +14,8 @@
  *   permission-denied   forge authenticated fine; the acting user's ORG
  *                       PERMISSIONS do not include what the deploy needs. No
  *                       amount of signing in changes this.
+ *   account-required    the org's owner has no email on their account, which
+ *                       publishing needs.
  *
  * Collapsing them loses the only thing that matters — who can unblock it. And
  * the previous copy ("could not reach your daemon") was worse than vague: the
@@ -23,13 +25,14 @@
  * ── READ BY REASON ─────────────────────────────────────────────────────
  *
  * The plan call's error names which with a reason (lib/errorReasons.ts):
- * `scope_missing`, with the scopes in `x-forge-error-scopes`, or
- * `no_control_plane_credential` (reliant's ForgeService carries forge's
- * reason onto the rpc error). It FAILS OPEN: anything without one of those
- * reasons stays a transport error, so a real unreachable daemon is never
- * relabelled as a permissions problem.
+ * `scope_missing`, with the scopes in `x-forge-error-scopes`,
+ * `no_control_plane_credential`, or `account_required` (reliant's ForgeService
+ * carries forge's reason onto the rpc error). It FAILS OPEN: anything without
+ * one of those reasons stays a transport error, so a real unreachable daemon is
+ * never relabelled as a permissions problem.
  */
 
+import { isAccountRequiredError } from "@/lib/accountRequired";
 import { errorScopes, hasErrorReason } from "@/lib/errorReasons";
 
 /** How a pre-plan failure should be presented. */
@@ -41,7 +44,9 @@ export type DeployAuthzBlock =
    * is the scope when forge/control-plane named one — it usually does, and
    * naming it is what lets the user ask for the right grant.
    */
-  | { kind: "permission-denied"; permission: string };
+  | { kind: "permission-denied"; permission: string }
+  /** The org's owner has no email on their account; the text says what to do. */
+  | { kind: "account-required"; message: string };
 
 /**
  * classifyDeployAuthzError inspects a failed plan call.
@@ -64,6 +69,10 @@ export function classifyDeployAuthzError(
 
   if (hasErrorReason(error, "no_control_plane_credential")) {
     return { kind: "not-authorized" };
+  }
+
+  if (isAccountRequiredError(error)) {
+    return { kind: "account-required", message: error.rawMessage };
   }
 
   return null;
