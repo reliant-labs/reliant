@@ -1213,7 +1213,8 @@ func workerStopKilledStream(ctx context.Context) bool {
 	}
 }
 
-// reportContentFreeTurn puts the content-free turn on screen as an error.
+// reportContentFreeTurn puts the content-free turn on screen as an error, and
+// logs why the provider ended it: no other log line of an empty turn says.
 //
 // Best-effort by construction: the turn is over either way, and a chat that
 // stops without explanation is the failure being fixed — it must not be traded
@@ -1228,6 +1229,9 @@ func (a *CallLLMActivity) reportContentFreeTurn(
 	reason message.FinishReason,
 	explanation string,
 ) {
+	logging.WarnContext(ctx, "[CallLLM] The provider ended a turn with no content",
+		"chatID", chatID, "thread", thread, "finishReason", string(reason))
+
 	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), contentFreeTurnReportTimeout)
 	defer cancel()
 
