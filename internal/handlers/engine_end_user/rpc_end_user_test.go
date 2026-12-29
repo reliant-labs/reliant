@@ -273,7 +273,7 @@ func TestSessionTokenExpires(t *testing.T) {
 }
 
 // DeleteEndUser revokes the end user's session tokens, destroys its sealed
-// data, then deletes it: its chats and runs stay, unattributed.
+// data, then deletes it: its chats and runs stay, and stay an end user's.
 func TestDeleteEndUser(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, nil)
@@ -310,10 +310,15 @@ func TestDeleteEndUser(t *testing.T) {
 
 	chat, err := store.GetChatRow(ctx, f.env.ORM, "chat-eu")
 	require.NoError(t, err)
-	require.Nil(t, chat.EndUserID, "the chat's attribution is nulled")
+	require.Equal(t, &eu.ID, chat.EndUserID, "the chat keeps the id")
 	run, err := store.LoadWorkflow(ctx, f.env.ORM, "run-eu")
 	require.NoError(t, err)
-	require.Nil(t, run.EndUserID, "the run's attribution is nulled")
+	require.Equal(t, &eu.ID, run.EndUserID, "the run keeps the id")
+
+	// The same external id is a new end user, with another id.
+	again, err := f.users.Resolve(ctx, "acme", "cust-1")
+	require.NoError(t, err)
+	require.NotEqual(t, eu.ID, again.ID)
 
 	_, err = f.svc.DeleteEndUser(app, connect.NewRequest(&pb.DeleteEndUserRequest{EndUser: &pb.DeleteEndUserRequest_EndUserId{EndUserId: eu.ID}}))
 	requireCode(t, err, connect.CodeNotFound, "")
