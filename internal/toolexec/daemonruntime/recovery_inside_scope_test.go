@@ -100,6 +100,39 @@ func TestReadsAndSingleEntryWritesAreAdmittedAboveAFinalizingWorktree(t *testing
 	}
 }
 
+// An agent's MCP commands are refused only while the project they name is
+// finalized, not while any worktree on the machine is: each refusal left a
+// turn without a live tool list. A command that names no absolute project
+// stays unknown, and so do the ones that change the MCP setup.
+func TestMCPCommandsAreScopedToTheirProject(t *testing.T) {
+	root := t.TempDir()
+	project := filepath.Join(root, "project")
+	leased := filepath.Join(project, ".worktrees", "old")
+	gate := newTestRecoveryGate()
+	lease, err := gate.acquire([]string{leased})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Release()
+
+	for _, name := range []string{"mcp.ensure_loaded", "mcp.server_status", "mcp.list_tools", "mcp.call_tool"} {
+		for _, p := range []string{filepath.Join(root, "elsewhere"), project, " " + project + " "} {
+			release, err := beginCommand(gate, name, pathPayload("project_path", p))
+			wantAdmitted(t, name+" for "+p, release, err)
+		}
+		for _, p := range []string{leased, filepath.Join(leased, "nested"), "", "project"} {
+			release, err := beginCommand(gate, name, pathPayload("project_path", p))
+			wantRefused(t, name+" for "+p, release, err)
+		}
+		release, err := beginCommand(gate, name, []byte("not json"))
+		wantRefused(t, name+" with a payload that does not parse", release, err)
+	}
+	for _, name := range []string{"mcp.manage_server", "mcp.write_config"} {
+		release, err := beginCommand(gate, name, pathPayload("project_path", project))
+		wantRefused(t, name, release, err)
+	}
+}
+
 // A group chat's folder is links the daemon keeps under its home. Making or
 // removing it is refused only while a worktree it links to is finalized, not
 // while any worktree on the machine is: every refusal moved the chat's prompt
