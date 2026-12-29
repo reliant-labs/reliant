@@ -314,9 +314,11 @@ type ChildWorkflowTracker struct {
 	lateCandidateChecks int
 	refusedAgents       int
 	// durableLookupRunning and durableLookupAgain coalesce chat-wide stopped
-	// lookups (reviveDurableStoppedAsync).
-	durableLookupRunning bool
-	durableLookupAgain   bool
+	// lookups (reviveDurableStoppedAsync); durableLookupKeepsIdentity is
+	// whether every call waiting for the next one was another run's.
+	durableLookupRunning       bool
+	durableLookupAgain         bool
+	durableLookupKeepsIdentity bool
 	// resumeWholeChat resumes every unfinished thread for a user's message;
 	// switchProvider re-routes them after a binding change; retryWaits only
 	// retries every usage-limit wait and provider-switch hold now. Set by the
@@ -1989,7 +1991,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	childTracker.resumeWholeChat = func(wakeCtx workflow.Context) {
 		usageLimitWaiter.retryEpoch++
 		wakeBlockedThreads(wakeCtx, pauser, childTracker, workflowID, true)
-		childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID)
+		childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID, false)
 	}
 	// A binding change also drops every fallback lease: a stay on another
 	// provider is exactly what the switched (or unbound) chat replaces.
@@ -2011,7 +2013,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		usageLimitWaiter.listenFromStart(func(wakeCtx workflow.Context, sig CapacityWakeSignal) {
 			wakeBlockedThreads(wakeCtx, pauser, childTracker, workflowID, sig.AllStopped)
 			if sig.AllStopped {
-				childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID)
+				childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID, sig.KeepsRunIdentity)
 			}
 		})
 	}
@@ -2250,7 +2252,8 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	}
 
 	if input.Resume != nil && input.Resume.ResumeAllStopped {
-		childTracker.reviveDurableStopped(ctx, input.ChatID)
+		// Who this run acts as was settled when it was started.
+		childTracker.reviveDurableStopped(ctx, input.ChatID, true)
 	}
 
 	// STEP 9: Main workflow loop
@@ -6895,7 +6898,7 @@ func waitForDaemon(ctx workflow.Context, preflightInput map[string]interface{}) 
 		RetryPolicy:         preflightRetryPolicy(),
 	})
 	waitStart := workflow.Now(ctx)
-	in := preflightSliceInput(preflightInput, preflightWaitSlice, preflightMachineWaitCap, false)
+	in := preflightSliceInput(ctx, preflightInput, preflightWaitSlice, preflightMachineWaitCap, false)
 	var result map[string]interface{}
 	if err := workflow.ExecuteActivity(actCtx, "PreflightDaemonCheck", in).Get(ctx, &result); err != nil {
 		return err
@@ -6967,7 +6970,7 @@ func waitForMachine(ctx, actCtx workflow.Context, preflightInput map[string]inte
 		if final {
 			slice = preflightWaitSlice
 		}
-		in := preflightSliceInput(preflightInput, slice, preflightMachineWaitCap, final)
+		in := preflightSliceInput(ctx, preflightInput, slice, preflightMachineWaitCap, final)
 		if failedSince != nil {
 			in["failed_since"] = failedSince
 		}
@@ -7048,15 +7051,19 @@ func awaitMachineChange(ctx workflow.Context, signals workflow.ReceiveChannel, r
 
 // preflightSliceInput is one PreflightDaemonCheck's input: the run's
 // preflight input plus how long this execution may wait, the workflow's whole
-// budget (for the terminal message) and whether it is the last check.
-func preflightSliceInput(preflightInput map[string]interface{}, slice, budget time.Duration, final bool) map[string]interface{} {
-	in := make(map[string]interface{}, len(preflightInput)+3)
+// budget (for the terminal message), whether it is the last check, and the
+// session the run holds now, which the check may have to wake the machine with.
+func preflightSliceInput(ctx workflow.Context, preflightInput map[string]interface{}, slice, budget time.Duration, final bool) map[string]interface{} {
+	in := make(map[string]interface{}, len(preflightInput)+4)
 	for k, v := range preflightInput {
 		in[k] = v
 	}
 	in["wait_seconds"] = int(slice / time.Second)
 	in["wait_budget_seconds"] = int(budget / time.Second)
 	in["final"] = final
+	if session := runSessionFrom(ctx).held(); session != "" {
+		in["user_jwt"] = session
+	}
 	return in
 }
 

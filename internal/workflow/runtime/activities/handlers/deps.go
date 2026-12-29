@@ -540,12 +540,18 @@ type ProjectWorktreeReader interface {
 
 // MachineResumeWakeStore is what MachineResumeWakeActivity reads and writes.
 type MachineResumeWakeStore interface {
+	// AttendanceStore decides whose session may wake the run's machine
+	// (withWakeSession).
+	AttendanceStore
 	SetChatDaemonBlocked(ctx context.Context, chatID string, blocked bool) error
 }
 
 // PreflightDaemonCheckStore is what PreflightDaemonCheckActivity reads and
 // writes.
 type PreflightDaemonCheckStore interface {
+	// AttendanceStore decides whose session may wake the run's machine
+	// (withWakeSession).
+	AttendanceStore
 	QueueChatForMachine(ctx context.Context, chatID string, machine *db.QueuedMachine) (bool, error)
 	SetChatQueuedForMachine(ctx context.Context, chatID string, queued bool) (bool, error)
 	SetChatDaemonBlocked(ctx context.Context, chatID string, blocked bool) error
@@ -908,8 +914,10 @@ type AttendanceTriggers interface {
 }
 
 // LaunchEvents reads the launch event of a chat: what started a run decides
-// whether its machine may be woken with the automation token.
+// whether its machine may be woken with the automation token, and with the
+// attendance rule, whether with its owner's session (withWakeSession).
 type LaunchEvents interface {
+	AttendanceTriggers
 	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
 }
 

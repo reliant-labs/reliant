@@ -45,8 +45,10 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -406,6 +408,53 @@ func SetAgentMessagesDeliveredMessageID(ctx context.Context, db orm.Context, ids
 	return err
 }
 
+// ListAgentMessagesDeliveredInto lists the rows delivered under any of
+// messageIDs, the messages that opened a delivery (delivered_message_id).
+func ListAgentMessagesDeliveredInto(ctx context.Context, db orm.Context, messageIDs []string) ([]*core.AgentMessage, error) {
+	if len(messageIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := ListAgentMessage(ctx, db,
+		orm.WhereIn(AgentMessageFieldDeliveredMessageID, messageIDs),
+		orm.WithOrderBy(AgentMessageFieldCreatedAt, orm.Asc))
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the messages of a delivery: %w", err)
+	}
+	out := make([]*core.AgentMessage, len(rows))
+	for i, row := range rows {
+		out[i] = agentMessageFromRow(row)
+	}
+	return out, nil
+}
+
+// countUnreadRunMessagesSQL counts the messages other runs sent to thread ?0
+// that its agent never answered: those marked undelivered, and those in its
+// history that no reply follows. ?1 is the run message kind, ?2 the
+// undelivered status, ?3 and ?4 the roles of a reply.
+const countUnreadRunMessagesSQL = `
+SELECT (SELECT count(*) FROM agent_messages
+        WHERE to_thread_id = ?0 AND kind = ?1 AND status = ?2)
+     + (SELECT count(*) FROM messages
+        WHERE thread_id = ?0 AND sender_kind = ?1
+          AND seq > COALESCE((SELECT r.seq FROM messages r
+                              WHERE r.thread_id = ?0 AND r.role IN (?3, ?4)
+                              ORDER BY r.seq DESC LIMIT 1), -1))`
+
+// CountUnreadRunMessages counts the messages other runs sent to an ended run's
+// thread that it ended without answering. A live run may still answer one that
+// is in its history.
+func CountUnreadRunMessages(ctx context.Context, db orm.Context, threadID string) (int64, error) {
+	if threadID == "" {
+		return 0, fmt.Errorf("thread ID cannot be empty")
+	}
+	var n int64
+	if err := db.Bun().NewRaw(countUnreadRunMessagesSQL, threadID, core.AgentMessageKindRunMessage,
+		core.AgentMessageStatusUndelivered, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, reliantv1.MessageRole_MESSAGE_ROLE_TOOL).Scan(ctx, &n); err != nil {
+		return 0, fmt.Errorf("failed to count the thread's unread run messages: %w", err)
+	}
+	return n, nil
+}
+
 // CancelQueuedAgentMessage deletes the mailbox row (id, chatID) only if it is
 // still queued, and reports whether it did. The caller and the agent's own
 // drain race for the same row, so the deletion is conditioned on status in
@@ -483,6 +532,29 @@ func MarkQueuedAgentMessagesUndeliveredForThread(ctx context.Context, db orm.Con
 	}
 	res, err := db.Bun().NewUpdate().Model((*AgentMessage)(nil)).
 		Set("status = ?", core.AgentMessageStatusUndelivered).
+		Where("to_thread_id = ?", toThreadID).
+		Where("status = ?", core.AgentMessageStatusQueued).
+		Where(threadHasNoPendingBlockingQuestion, toThreadID).
+		Exec(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// MarkAgentMessagesUndelivered is MarkQueuedAgentMessagesUndeliveredForThread
+// for the rows ids alone: a message queued since the caller read the mailbox
+// is not touched.
+func MarkAgentMessagesUndelivered(ctx context.Context, db orm.Context, toThreadID string, ids []string) (int64, error) {
+	if toThreadID == "" {
+		return 0, fmt.Errorf("to thread ID cannot be empty")
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	res, err := db.Bun().NewUpdate().Model((*AgentMessage)(nil)).
+		Set("status = ?", core.AgentMessageStatusUndelivered).
+		Where("id IN (?)", bun.List(ids)).
 		Where("to_thread_id = ?", toThreadID).
 		Where("status = ?", core.AgentMessageStatusQueued).
 		Where(threadHasNoPendingBlockingQuestion, toThreadID).

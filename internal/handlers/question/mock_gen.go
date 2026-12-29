@@ -251,6 +251,53 @@ func (m *MockChatViews) GetChatCalls() []MockChatViewsGetChatCall {
 // Compile-time check.
 var _ ChatViews = (*MockChatViews)(nil)
 
+// forge:section MockChatAttendance
+// forge:hash=fcc21c3c3e9f8541344ef5bb7694c3cc28077f8ea283140017b0ce4fdbf97121
+
+// MockChatAttendance is a test mock for the ChatAttendance interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockChatAttendance.<Method>Func not set" error.
+type MockChatAttendance struct {
+	contractkit.Recorder
+	ChatUnattendedFunc func(context.Context, *db.Chat) bool
+}
+
+// ChatUnattended records the call and delegates to ChatUnattendedFunc when set.
+func (m *MockChatAttendance) ChatUnattended(ctx context.Context, chat *db.Chat) bool {
+	m.Recorder.Record("ChatUnattended", ctx, chat)
+	if m.ChatUnattendedFunc != nil {
+		return m.ChatUnattendedFunc(ctx, chat)
+	}
+	return false
+}
+
+// MockChatAttendanceChatUnattendedCall is one recorded call of MockChatAttendance.ChatUnattended, one
+// field per parameter.
+type MockChatAttendanceChatUnattendedCall struct {
+	Ctx  context.Context
+	Chat *db.Chat
+}
+
+// ChatUnattendedCalls returns every recorded ChatUnattended call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ChatUnattended").
+func (m *MockChatAttendance) ChatUnattendedCalls() []MockChatAttendanceChatUnattendedCall {
+	var out []MockChatAttendanceChatUnattendedCall
+	for _, c := range m.Recorder.Calls("ChatUnattended") {
+		var r MockChatAttendanceChatUnattendedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Chat, _ = c.Args[1].(*db.Chat)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ChatAttendance = (*MockChatAttendance)(nil)
+
 // forge:section MockRepository
 // forge:hash=e614200b9424b03528af9ec5bfdc035ac9515c420adedb542366f8c7813bcdcb
 

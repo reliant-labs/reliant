@@ -55,6 +55,8 @@ type wireThread struct {
 	replies []wireReply
 	// onRequest, when set, runs as a request arrives, before its reply.
 	onRequest func(n int)
+	// onResolve, when set, runs as a request's provider is resolved.
+	onResolve func(context.Context)
 	// recorded replaces the store the thread's turns are recorded in.
 	recorded ThreadTurns
 }
@@ -223,7 +225,10 @@ type wireRequest struct {
 }
 
 func (w *wireThread) resolver() drivers.DriverResolver {
-	return func(_ context.Context, userID string, _ models.Preferences, opts ...llm.DriverOption) (llm.Driver, error) {
+	return func(ctx context.Context, userID string, _ models.Preferences, opts ...llm.DriverOption) (llm.Driver, error) {
+		if w.onResolve != nil {
+			w.onResolve(ctx)
+		}
 		opts = append([]llm.DriverOption{llm.WithMaxTokens(w.model.DefaultMaxTokens)}, opts...)
 		return drivers.GetDriverForModel(w.model, "claude", append(opts,
 			llm.WithAPIKey("sk-ant-oat-test"), llm.WithBaseURL("http://"+w.ln.Addr().String()),
@@ -250,6 +255,7 @@ func (w *wireThread) callLLM() *CallLLMActivity {
 		ConfigProvider: ambientConfigProvider{w.cfg}, DriverResolver: w.resolver(),
 		MemoryRepos: store.NewThreadExtStore(repo.ORM()), ThreadCache: store.NewThreadExtStore(repo.ORM()),
 		GroupFolders: store.NewStepExecutionExtStore(repo.ORM()), Turns: w.turns(),
+		Triggers: NewTriggerReads(repo.ORM()),
 	}).WithChatProjects(store.NewChatProjectExtStore(repo.ORM())).WithUsageRecorder(llmusagetest.New(w.t, repo))
 	if w.router != nil {
 		a = a.WithDaemonRouter(w.router)

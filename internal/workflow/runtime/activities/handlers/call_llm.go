@@ -698,7 +698,8 @@ func (a *CallLLMActivity) executeCore(ctx context.Context, rtx RuntimeContext, a
 }
 
 // threadContext is ctx and rtx as every request over chat's thread needs them:
-// its machine, its owner's credentials and its memory policy.
+// its machine, its owner's credentials, the session it may act with and its
+// memory policy.
 func (a *CallLLMActivity) threadContext(ctx context.Context, chat *db.Chat, rtx RuntimeContext, args *reliantv1.CallLLMArgs) (context.Context, RuntimeContext, error) {
 	// A running workflow may predate launch-time pinning. Its inputs are a
 	// snapshot, but the chat's durable pin must still keep this turn on disk.
@@ -724,13 +725,10 @@ func (a *CallLLMActivity) threadContext(ctx context.Context, chat *db.Chat, rtx 
 	}
 	rtx.ExcludeAmbientMemory = excluded
 
-	// Hydrate the user's JWT into the in-memory auth map so the Reliant LLM
-	// driver can be resolved on workers that didn't see the originating gRPC
-	// request. The JWT travels through workflow inputs; see RuntimeContext.
-	if rtx.UserJWT != "" {
-		auth.OfferUserJWT(chat.UserID, rtx.UserJWT)
-	}
-	return ctx, rtx, nil
+	// The session this request may act with: the token travels through workflow
+	// inputs (RuntimeContext), as this worker may not have seen the request it
+	// came from.
+	return withRunSession(ctx, a.repo, a.triggers, chat, rtx.UserJWT), rtx, nil
 }
 
 // persistInterruptedTurn saves the partial assistant message of a turn whose

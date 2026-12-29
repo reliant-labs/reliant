@@ -38,11 +38,10 @@ func checkOwnerHydration(t *testing.T, chat *db.Chat, hydrate func(string)) {
 	}
 }
 
-func TestOfferRunUserJWTMovesToOwner(t *testing.T) {
+func TestRunSessionMovesToOwner(t *testing.T) {
 	chat := &db.Chat{UserID: uuid.NewString()}
 	checkOwnerHydration(t, chat, func(token string) {
-		ctx := context.WithValue(context.Background(), runUserJWTKey{}, token)
-		offerRunUserJWT(ctx, chat)
+		withRunSession(context.Background(), nil, nil, chat, token)
 	})
 }
 

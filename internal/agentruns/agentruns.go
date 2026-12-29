@@ -34,6 +34,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/workflow/capacitywake"
 )
 
 // Launcher is the one launch call start_run makes.
@@ -161,7 +162,7 @@ func (r *Runs) StartRun(ctx context.Context, req tools.StartRunRequest) (tools.S
 	// JWT. The tool runs on the worker, where there is no request to take it
 	// from, so use the process's cached copy when it has one; without it the
 	// run still starts and works against a local daemon.
-	if jwt, ok := auth.GetUserJWT(req.OwnerUserID); ok {
+	if jwt, ok := auth.SessionFor(ctx, req.OwnerUserID); ok {
 		spec.UserJWT = jwt
 	}
 
@@ -196,7 +197,10 @@ func (r *Runs) ResumeRun(ctx context.Context, userID, chatID string) (tools.RunR
 	if r.api == nil {
 		return tools.RunResumeResult{}, errors.New("no run service is configured")
 	}
-	resp, err := r.api.ResumeRun(asOwner(ctx, userID), connect.NewRequest(&reliantv1.ResumeRunRequest{RunId: chatID}))
+	// ResumeRun is the human's Resume. The mark on the context says a run asked
+	// instead, for the one thing that differs: who a run that is just ending
+	// goes on as (handlers/chat resumeWholeChat).
+	resp, err := r.api.ResumeRun(capacitywake.WithResumeByRun(asOwner(ctx, userID)), connect.NewRequest(&reliantv1.ResumeRunRequest{RunId: chatID}))
 	if err != nil {
 		return tools.RunResumeResult{}, err
 	}

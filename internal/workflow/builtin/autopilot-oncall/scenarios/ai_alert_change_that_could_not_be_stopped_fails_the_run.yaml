@@ -1,0 +1,47 @@
+name: ai_alert_change_that_could_not_be_stopped_fails_the_run
+description: >-
+  The breakdown pins the regression on arm v4 of an opted-in change, but the stop fails: the issue is filed, and
+  the run ends FAILED naming the change, because a person has to stop it.
+inputs: {"service_repos": {"support": "acme/helpdesk"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "3333333333333333", "labels": {"alertname": "AIToolErrorRateHigh", "service": "support", "severity": "warning", "reliant_org_id": "org-1", "reliant_env_id": "env-1", "tool": "search"}, "annotations": {"summary": "support fails 0.34 of its model and tool calls", "reliant_env_name": "prod", "reliant_project": "helpdesk"}, "startsAt": "2026-12-12T20:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}]}
+events:
+  - node: classify.search
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+  - node: file.labels
+    black_box: true
+    output: {}
+  - node: file.created
+    output: {"is_error": false, "data": {"number": 930}}
+  - node: file.lease
+    black_box: true
+    output: {"status": "acquired", "lease_id": 81, "started_at": "2026-12-12T20:01:00Z", "expires": "x", "takeover_from": "", "holder": "", "detail": "ACQUIRE"}
+  - node: file.dir
+    output: {"exit_code": 0, "stdout": "/r/helpdesk"}
+  - node: file.runbooks
+    output: {"exit_code": 1, "stdout": "", "stderr": "no runbooks"}
+  - node: file.ai_evidence
+    output: {"exit_code": 0, "stdout": "{\"schema\": \"forge.obs.query/v1\", \"columns\": [{\"name\": \"change_key\", \"type\": \"String\"}, {\"name\": \"variant\", \"type\": \"String\"}, {\"name\": \"calls\", \"type\": \"String\"}, {\"name\": \"value\", \"type\": \"String\"}, {\"name\": \"run\", \"type\": \"String\"}], \"rows\": [[\"support-system-prompt\", \"v3\", \"240\", \"0\", \"r_7\"], [\"support-system-prompt\", \"v4\", \"160\", \"0.3375\", \"r_7\"]]}\n\n@@ai-section-end@@\n{\"schema\": \"forge.obs.query/v1\", \"columns\": [{\"name\": \"trace_id\", \"type\": \"String\"}, {\"name\": \"change_key\", \"type\": \"String\"}, {\"name\": \"variant\", \"type\": \"String\"}, {\"name\": \"score\", \"type\": \"String\"}], \"rows\": [[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"support-system-prompt\", \"v3\", \"1\"], [\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\", \"support-system-prompt\", \"v4\", \"1\"], [\"cccccccccccccccccccccccccccccccc\", \"support-system-prompt\", \"v4\", \"1\"]]}\n\n@@ai-section-end@@\n"}
+  - node: file.ai_transcripts
+    output: {"exit_code": 0, "stdout": "{\"schema\": \"forge.obs.trace/v1\", \"transcript\": {\"content\": \"capture_off\", \"note\": \"n\", \"steps\": [{\"kind\": \"model\", \"label\": \"chat claude-sonnet-5\", \"failed\": true, \"error_type\": \"invalid_request\"}]}}\n\n@@ai-section-end@@\n{\"schema\": \"forge.obs.trace/v1\", \"transcript\": {\"content\": \"capture_off\", \"note\": \"n\", \"steps\": [{\"kind\": \"model\", \"label\": \"chat claude-sonnet-5\", \"failed\": true, \"error_type\": \"invalid_request\"}]}}\n\n@@ai-section-end@@\n"}
+  - node: file.arm_stop
+    output: {"is_error": true, "content": "Change support-system-prompt was NOT stopped", "data": {"status": "failed", "why": "error", "detail": "Change support-system-prompt was NOT stopped: a person has to stop it. no live sign-in to act as the user.", "change_key": "support-system-prompt", "variant": "v4"}}
+  - node: file.agent
+    black_box: true
+    output: {"completed": true, "response": {"severity": "high", "summary": "prompt v4 breaks tool calls", "evidence": "e", "suspected_cause": "c", "proposed_fix": "f", "confidence": "medium", "runbooks": []}, "model": "m"}
+  - node: file.publish
+    output: {"is_error": false, "data": {"number": 930}}
+  - node: file.release
+    black_box: true
+    output: {"recheck_found": 0, "other_live_lease": false}
+expect:
+  outcome: failed
+  completed: ["file.arm_stop", "file.agent", "file.publish", "file.release", "problems", "ended_failed"]
+  # The findings are filed as usual, but the run is FAILED: the blamed change may still be running.
+  on_failure:
+    ran: true
+    node_id: ended_failed
+    error_code: outcome
+  messages:
+    file.done: {"content_contains": ["could NOT stop change support-system-prompt, a person has to check it and stop it"], "content_not_contains": ["stopped change"]}
+    on_failure.recorded:
+      count: 1
+      content_contains: ["Autopilot could not stop change support-system-prompt"]

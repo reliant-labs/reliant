@@ -5,6 +5,8 @@ import (
 	"context"
 	"strings"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -54,7 +56,7 @@ func (g *automationGrants) ensure(ctx context.Context, userID, daemonID string) 
 	if g == nil || g.client == nil || daemonID == "" || !g.wakes(ctx, daemonID) {
 		return
 	}
-	jwt, ok := auth.GetUserJWT(userID)
+	jwt, ok := auth.SessionFor(ctx, userID)
 	if !ok || strings.TrimSpace(jwt) == "" {
 		logging.WarnContext(ctx, "automation access not granted: no signed-in session to mint a daemon:resume token",
 			"user_id", userID, "daemon_id", daemonID)
@@ -72,6 +74,50 @@ func (g *automationGrants) ensure(ctx context.Context, userID, daemonID string) 
 	}
 }
 
+// used reports whether an enabled trigger of the user's, other than except,
+// may still wake daemonID.
+func (g *automationGrants) used(ctx context.Context, userID, daemonID, except string) (bool, error) {
+	all, err := g.triggers.ListTriggersForUser(ctx, core.TriggerFilters{UserID: userID})
+	if err != nil {
+		return false, err
+	}
+	for _, t := range all {
+		if !t.Enabled || t.ID == except {
+			continue
+		}
+		// A pool trigger may wake any member: keep the grant of a machine
+		// that might be one. Over-keeping a token is safe; revoking one a pool
+		// still needs strands its sleeping member.
+		if t.DaemonID == daemonID || t.MachinePoolID != "" {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// beyondSession reports whether ctx acts for a run held to its own session
+// (auth.WithRunSession) that has none for userID, so that no token can be
+// minted or revoked for it.
+func (g *automationGrants) beyondSession(ctx context.Context, userID string) bool {
+	if g == nil || g.client == nil || !auth.HasRunSession(ctx) {
+		return false
+	}
+	_, ok := auth.SessionFor(ctx, userID)
+	return !ok
+}
+
+// held reports whether a token is stored for daemonID.
+func (g *automationGrants) held(ctx context.Context, userID, daemonID string) (bool, error) {
+	if daemonID == "" {
+		return false, nil
+	}
+	token, err := g.keys.GetAutomationToken(ctx, userID, daemonID)
+	if svcerr.IsNotFound(err) {
+		return false, nil
+	}
+	return token != "", err
+}
+
 // releaseIfUnused revokes and forgets the token for (userID, daemonID) unless
 // an enabled trigger of that user still names the daemon.
 func (g *automationGrants) releaseIfUnused(ctx context.Context, userID, daemonID string) {
@@ -81,24 +127,16 @@ func (g *automationGrants) releaseIfUnused(ctx context.Context, userID, daemonID
 	if g == nil || g.client == nil || daemonID == "" {
 		return
 	}
-	all, err := g.triggers.ListTriggersForUser(ctx, core.TriggerFilters{UserID: userID})
+	used, err := g.used(ctx, userID, daemonID, "")
 	if err != nil {
 		logging.WarnContext(ctx, "could not check remaining triggers before revoking automation token",
 			"user_id", userID, "daemon_id", daemonID, "error", err)
 		return
 	}
-	for _, t := range all {
-		if t.Enabled && t.DaemonID == daemonID {
-			return
-		}
-		// A pool trigger may wake any member: keep the grant of a machine
-		// that might be one. Over-keeping a token is safe; revoking one a pool
-		// still needs strands its sleeping member.
-		if t.Enabled && t.MachinePoolID != "" {
-			return
-		}
+	if used {
+		return
 	}
-	if jwt, ok := auth.GetUserJWT(userID); ok && strings.TrimSpace(jwt) != "" {
+	if jwt, ok := auth.SessionFor(ctx, userID); ok && strings.TrimSpace(jwt) != "" {
 		if err := g.client.RevokeDaemonResumeTokens(ctx, jwt, daemonID); err != nil {
 			logging.WarnContext(ctx, "could not revoke daemon:resume token at the control plane",
 				"user_id", userID, "daemon_id", daemonID, "error", err)

@@ -98406,7 +98406,7 @@
       "id": "OrgPolicyAttendance",
       "name": "OrgPolicyAttendance",
       "kind": "provider",
-      "type": "github.com/reliant-labs/reliant/internal/handlers/org_policy_impact.ChatAttendance",
+      "type": "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers.Attendance",
       "source": {
         "path": "internal/app/providers_api.go",
         "symbol": "NewOrgPolicyAttendance"
@@ -100920,6 +100920,19 @@
     },
     {
       "consumer": "Chat",
+      "field": "Attendance",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ChatAttendance",
+      "methods": [],
+      "candidates": [
+        "OrgPolicyAttendance"
+      ],
+      "providers": [
+        "OrgPolicyAttendance"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "Backoff",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Backoff",
       "methods": [],
@@ -100994,6 +101007,17 @@
       "candidates": [],
       "providers": [
         "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "DataConverter",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.DataConverter",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "TemporalClient"
       ],
       "resolution": "composition_expression"
     },
@@ -105101,6 +105125,19 @@
       "candidates": [],
       "providers": [
         "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Question",
+      "field": "Attendance",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/question.ChatAttendance",
+      "methods": [],
+      "candidates": [
+        "OrgPolicyAttendance"
+      ],
+      "providers": [
+        "OrgPolicyAttendance"
       ],
       "resolution": "composition_expression"
     },

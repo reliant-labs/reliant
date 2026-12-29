@@ -1724,7 +1724,7 @@ func (m *MockPools) GetMachinePoolByNameCalls() []MockPoolsGetMachinePoolByNameC
 var _ Pools = (*MockPools)(nil)
 
 // forge:section MockAutomationKeyStore
-// forge:hash=beb9a36f2a29d74da864d87261d58a1dceee59905d4eb0f96f86f1b1d44c44f3
+// forge:hash=439569c1397dd4e519111b76098b8d5a35225fec796cec8b02f574556d1073fa
 
 // MockAutomationKeyStore is a test mock for the AutomationKeyStore interface.
 //
@@ -1735,8 +1735,18 @@ var _ Pools = (*MockPools)(nil)
 // canonical "MockAutomationKeyStore.<Method>Func not set" error.
 type MockAutomationKeyStore struct {
 	contractkit.Recorder
+	GetAutomationTokenFunc    func(context.Context, string, string) (string, error)
 	SetAutomationTokenFunc    func(context.Context, string, string, string) error
 	DeleteAutomationTokenFunc func(context.Context, string, string) error
+}
+
+// GetAutomationToken records the call and delegates to GetAutomationTokenFunc when set.
+func (m *MockAutomationKeyStore) GetAutomationToken(ctx context.Context, userID string, daemonID string) (string, error) {
+	m.Recorder.Record("GetAutomationToken", ctx, userID, daemonID)
+	if m.GetAutomationTokenFunc != nil {
+		return m.GetAutomationTokenFunc(ctx, userID, daemonID)
+	}
+	return "", contractkit.MockNotSet("MockAutomationKeyStore", "GetAutomationToken")
 }
 
 // SetAutomationToken records the call and delegates to SetAutomationTokenFunc when set.
@@ -1755,6 +1765,28 @@ func (m *MockAutomationKeyStore) DeleteAutomationToken(ctx context.Context, user
 		return m.DeleteAutomationTokenFunc(ctx, userID, daemonID)
 	}
 	return contractkit.MockNotSet("MockAutomationKeyStore", "DeleteAutomationToken")
+}
+
+// MockAutomationKeyStoreGetAutomationTokenCall is one recorded call of MockAutomationKeyStore.GetAutomationToken, one
+// field per parameter.
+type MockAutomationKeyStoreGetAutomationTokenCall struct {
+	Ctx      context.Context
+	UserID   string
+	DaemonID string
+}
+
+// GetAutomationTokenCalls returns every recorded GetAutomationToken call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAutomationToken").
+func (m *MockAutomationKeyStore) GetAutomationTokenCalls() []MockAutomationKeyStoreGetAutomationTokenCall {
+	var out []MockAutomationKeyStoreGetAutomationTokenCall
+	for _, c := range m.Recorder.Calls("GetAutomationToken") {
+		var r MockAutomationKeyStoreGetAutomationTokenCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.DaemonID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockAutomationKeyStoreSetAutomationTokenCall is one recorded call of MockAutomationKeyStore.SetAutomationToken, one

@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/stretchr/testify/require"
@@ -14,12 +15,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/planning"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -106,6 +109,38 @@ func init() {
 		}
 		return &MockTriggerReads{}
 	}
+}
+
+// A fixture that builds a Service without naming Deps.Attendance judges a chat
+// from its own repository's rows, as the binaries do. Over a mock repository it
+// cannot tell. A test that needs another answer names the role.
+func init() {
+	fixtureAttendance = func(repo Repository, attendance ChatAttendance) ChatAttendance {
+		if mock, ok := attendance.(*MockChatAttendance); attendance != nil && (!ok || mock.ChatUnattendedFunc != nil) {
+			return attendance
+		}
+		client := ormOf(repo)
+		if client == nil {
+			return handlers.Attendance{}
+		}
+		return handlers.Attendance{Store: attendanceRows{client}, Triggers: handlers.NewTriggerReads(client)}
+	}
+}
+
+// attendanceRows is what the attendance rule reads of chats, over a fixture's
+// database.
+type attendanceRows struct{ db orm.Context }
+
+func (r attendanceRows) GetChat(ctx context.Context, id string) (*db.Chat, error) {
+	return chatviews.Over(r.db).GetChat(ctx, id)
+}
+
+func (r attendanceRows) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
+	return chatviews.PersonTurnAt(ctx, r.db, chatID)
+}
+
+func (r attendanceRows) LatestHumanTurnAuthor(ctx context.Context, chatID string) (string, bool, error) {
+	return chatviews.LatestHumanTurnAuthor(ctx, r.db, chatID)
 }
 
 // A fixture that builds a Service without naming Deps.Plans lists and copies

@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	secretstorev1 "github.com/reliant-labs/reliant/gen/controlplane/services/secret_store/v1"
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/rctx"
@@ -30,7 +31,7 @@ func TestListSecretsToolCallsAsTheRunOwner(t *testing.T) {
 		"": {Secrets: []*secretstorev1.UsableSecret{{Name: "CLOUDFLARE_API_TOKEN", Project: "shop", Environment: "prod"}}},
 	}}
 	var asked []string
-	lister := New(Deps{Client: client, Session: func(u string) (string, bool) {
+	lister := New(Deps{Client: client, Session: func(_ context.Context, u string) (string, bool) {
 		asked = append(asked, u)
 		return map[string]string{"owner-1": "owner-1-session"}[u], u == "owner-1"
 	}})
@@ -67,7 +68,7 @@ func TestControllerListsAsTheOwnersSession(t *testing.T) {
 		"2": {Secrets: []*secretstorev1.UsableSecret{{Name: "B", Project: "shop", Environment: "prod"}}, NextPageToken: "2"},
 	}}
 	sessions := map[string]string{"owner": "owner-jwt"}
-	c := New(Deps{Client: client, Session: func(u string) (string, bool) { s, ok := sessions[u]; return s, ok }})
+	c := New(Deps{Client: client, Session: func(_ context.Context, u string) (string, bool) { s, ok := sessions[u]; return s, ok }})
 
 	listing, err := c.ListUsableSecrets(context.Background(), "owner", tools.SecretFilter{})
 	require.NoError(t, err)
@@ -77,6 +78,22 @@ func TestControllerListsAsTheOwnersSession(t *testing.T) {
 	_, err = c.ListUsableSecrets(context.Background(), "stranger", tools.SecretFilter{})
 	require.True(t, svcerr.IsFailedPrecondition(err), "no live sign-in is the user's to fix: %v", err)
 	require.Len(t, client.auth, 2, "nothing is sent without the owner's session")
+}
+
+// A run held to its own session lists with that one, or not at all.
+func TestControllerListsWithTheRunsOwnSession(t *testing.T) {
+	client := &fakeClient{pages: map[string]*secretstorev1.ListUsableSecretsResponse{"": {}}}
+	c := New(Deps{Client: client})
+	auth.SetUserJWT("own-session-owner", "left-by-another-run")
+	t.Cleanup(func() { auth.SetUserJWT("own-session-owner", "") })
+
+	_, err := c.ListUsableSecrets(auth.WithRunSession(context.Background(), "own-session-owner", ""), "own-session-owner", tools.SecretFilter{})
+	require.True(t, svcerr.IsFailedPrecondition(err), "%v", err)
+	require.Empty(t, client.auth)
+
+	_, err = c.ListUsableSecrets(auth.WithRunSession(context.Background(), "own-session-owner", "its-own"), "own-session-owner", tools.SecretFilter{})
+	require.NoError(t, err)
+	require.Equal(t, []string{"Bearer its-own"}, client.auth)
 }
 
 func TestFromProtoSetsMetadataOnlyWhenSent(t *testing.T) {

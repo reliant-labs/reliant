@@ -185,8 +185,9 @@ const durableLookupKey = "__chat_resume_all"
 //
 // It runs the lookup inline: for a run's start (ResumeInput.ResumeAllStopped),
 // whose root waits on the agents it resumes before its first turn. A signal
-// handler uses reviveDurableStoppedAsync instead.
-func (t *ChildWorkflowTracker) reviveDurableStopped(ctx workflow.Context, chatID string) {
+// handler uses reviveDurableStoppedAsync instead, except in a history from
+// before that one. keepsIdentity is as there.
+func (t *ChildWorkflowTracker) reviveDurableStopped(ctx workflow.Context, chatID string, keepsIdentity bool) {
 	if chatID == "" {
 		return
 	}
@@ -200,7 +201,7 @@ func (t *ChildWorkflowTracker) reviveDurableStopped(ctx workflow.Context, chatID
 	}
 	t.beginStoppedLookup(durableLookupKey)
 	defer t.endStoppedLookup(durableLookupKey)
-	t.lookupAndResumeStopped(ctx, chatID, participated)
+	t.lookupAndResumeStopped(ctx, chatID, keepsIdentity, participated)
 }
 
 // reviveDurableStoppedAsync is reviveDurableStopped off the caller's
@@ -210,9 +211,13 @@ func (t *ChildWorkflowTracker) reviveDurableStopped(ctx workflow.Context, chatID
 // it, never a second lookup at once, so a burst of messages costs at most two
 // reads and resumes nothing twice. A failed read is logged and is retried by
 // the user's next message, Resume or switch.
-func (t *ChildWorkflowTracker) reviveDurableStoppedAsync(ctx workflow.Context, chatID string) {
+//
+// keepsIdentity says another run asked, not a person (CapacityWakeSignal.
+// KeepsRunIdentity). Coalesced calls keep it only when all of them had it: one
+// person among them, and what is resumed is resumed for them.
+func (t *ChildWorkflowTracker) reviveDurableStoppedAsync(ctx workflow.Context, chatID string, keepsIdentity bool) {
 	if workflow.GetVersion(ctx, providerSwitchChangeID+"/async-stopped-lookup", workflow.DefaultVersion, 1) == workflow.DefaultVersion {
-		t.reviveDurableStopped(ctx, chatID)
+		t.reviveDurableStopped(ctx, chatID, keepsIdentity)
 		return
 	}
 	if chatID == "" {
@@ -223,6 +228,7 @@ func (t *ChildWorkflowTracker) reviveDurableStoppedAsync(ctx workflow.Context, c
 		return
 	}
 	if t.durableLookupRunning {
+		t.durableLookupKeepsIdentity = keepsIdentity && (t.durableLookupKeepsIdentity || !t.durableLookupAgain)
 		t.durableLookupAgain = true
 		return
 	}
@@ -242,10 +248,11 @@ func (t *ChildWorkflowTracker) reviveDurableStoppedAsync(ctx workflow.Context, c
 		}()
 		for {
 			t.durableLookupAgain = false
-			t.lookupAndResumeStopped(gCtx, chatID, participated)
+			t.lookupAndResumeStopped(gCtx, chatID, keepsIdentity, participated)
 			if !t.durableLookupAgain || gCtx.Err() != nil {
 				return
 			}
+			keepsIdentity = t.durableLookupKeepsIdentity
 		}
 	})
 }
@@ -253,11 +260,15 @@ func (t *ChildWorkflowTracker) reviveDurableStoppedAsync(ctx workflow.Context, c
 // lookupAndResumeStopped reads the chat's stopped descendants from durable
 // state, adopts the ones this execution does not know, and resumes every
 // stopped descendant it holds, parents before children. One that cannot start
-// because the run is ending is woken instead, so the run's successor resumes it.
-func (t *ChildWorkflowTracker) lookupAndResumeStopped(ctx workflow.Context, chatID string, skip ...map[string]bool) {
+// because the run is ending is woken instead, so the run's successor resumes it;
+// keepsIdentity says that wake is no person's (ThreadWakeSignal.KeepsRunIdentity).
+func (t *ChildWorkflowTracker) lookupAndResumeStopped(ctx workflow.Context, chatID string, keepsIdentity bool, skip ...map[string]bool) {
 	participated := map[string]bool{}
 	if len(skip) > 0 {
 		participated = skip[0]
+	}
+	if !keepsIdentity {
+		t.stoppedWakesAreAPersons()
 	}
 	var out struct {
 		Agents []*core.StoppedSpawnAgent `json:"agents"`
@@ -275,13 +286,24 @@ func (t *ChildWorkflowTracker) lookupAndResumeStopped(ctx workflow.Context, chat
 		if t.adoptStoppedSpawn(&h) {
 			// If the root is already ending, its successor must carry the
 			// request rather than dropping the discovered agent.
-			t.notifyThreadWake(h.ChildThread)
+			t.recordThreadWake(ThreadWakeSignal{Thread: h.ChildThread, KeepsRunIdentity: keepsIdentity})
 		}
 	}
 	for _, thread := range t.stoppedThreadsToWake(true) {
 		if !participated[thread] && t.resumeStopped != nil {
 			participated[thread] = true
 			t.resumeStopped(ctx, thread)
+		}
+	}
+}
+
+// stoppedWakesAreAPersons makes the unread wakes of every agent still stopped a
+// person's: they resume the whole chat, so those agents are resumed for them,
+// also the ones another run's resume rang first.
+func (t *ChildWorkflowTracker) stoppedWakesAreAPersons() {
+	for _, rec := range t.stoppedSpawns {
+		if thread := rec.handoff.ChildThread; t.unreadWakesKeepIdentity(thread) {
+			t.identityWakes[thread]--
 		}
 	}
 }

@@ -1168,7 +1168,7 @@ func (s *Service) SendMessage(
 					if err := s.offerAnswer(ctx, workflowID); err != nil {
 						return nil, err
 					}
-					outcome, resumeErr := s.runs.ResumeInterrupted(ctx, req.Msg.ChatId, inputUpdate)
+					outcome, resumeErr := s.runs.ResumeInterrupted(s.withResumeSession(ctx, chat), req.Msg.ChatId, inputUpdate)
 					if resumeErr != nil {
 						return nil, svcerr.WrapOr(resumeErr, svcerr.Internal("failed to resume the interrupted run"))
 					}
@@ -1329,9 +1329,7 @@ func (s *Service) SendMessage(
 		Thread:       targetThread,
 		ThreadMode:   threadMode,
 	}
-	if jwt, ok := auth.GetUserJWT(runUser); ok {
-		execContext.UserJWT = jwt
-	}
+	s.handSession(ctx, chat, execContext, initialData)
 	// A fresh run at graph entry, not a resume, is a person replying after
 	// the chat's previous run closed (completed or cancelled, or a run that
 	// ended before a queued message could wake it): workflow.continuation.

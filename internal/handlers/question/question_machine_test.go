@@ -23,15 +23,18 @@ import (
 // blocking question in a chat the test user owns, recording what it reads
 // and resolves.
 type pendingQuestionFixture struct {
-	svc      *question.Service
-	repo     *question.MockRepository
-	resolver *question.MockResolver
-	signals  *question.MockSignaler
+	svc *question.Service
+	// attendance says whether nobody attends the chat; a person does.
+	attendance *question.MockChatAttendance
+	repo       *question.MockRepository
+	resolver   *question.MockResolver
+	signals    *question.MockSignaler
 }
 
 func newPendingQuestionFixture(t *testing.T) *pendingQuestionFixture {
 	t.Helper()
 	f := &pendingQuestionFixture{
+		attendance: &question.MockChatAttendance{ChatUnattendedFunc: func(context.Context, *db.Chat) bool { return false }},
 		repo: &question.MockRepository{GetQuestionByIDFunc: func(_ context.Context, id string) (*db.Question, error) {
 			return &db.Question{ID: id, ChatID: "chat-1", ThreadID: "chat-1", WorkflowID: "chat-1",
 				TemporalWorkflowID: "chat-1", Status: db.QuestionStatusPending}, nil
@@ -45,7 +48,8 @@ func newPendingQuestionFixture(t *testing.T) *pendingQuestionFixture {
 		return &db.Chat{ID: id, UserID: "test-user"}, nil
 	}}
 	f.svc = question.NewTestQuestion(t, question.WithQuestionDeps(question.Deps{
-		Logger: slog.Default(), Config: &config.Config{},
+		Attendance: f.attendance,
+		Logger:     slog.Default(), Config: &config.Config{},
 		Writer: &question.MockMessageWriter{}, Mailbox: &question.MockMailbox{},
 		Repo: f.repo, ChatViews: chats, Resolver: f.resolver, Signals: f.signals,
 		Refetch: &question.MockUserRefetch{}, ChatRows: &question.MockChatRows{},
@@ -124,6 +128,42 @@ func TestResolveQuestion_APersonsOwnCredentialStillAnswers(t *testing.T) {
 			require.True(t, resp.Msg.GetSuccess())
 			require.Equal(t, 1, f.resolver.CallCount("ResolveQuestion"))
 			require.Equal(t, 1, f.signals.CallCount("SignalWithRecovery"))
+		})
+	}
+}
+
+// Answering a question hands the waiting run the owner's session. In a chat
+// nobody attends the CLI login's answer still arrives, without one; the
+// owner's own, in the app, brings theirs.
+func TestResolveQuestion_WhichAnswerHandsTheRunASession(t *testing.T) {
+	auth.SetUserJWT("test-user", "held")
+	t.Cleanup(func() { auth.SetUserJWT("test-user", "") })
+	app := auth.WithCredential(auth.WithUser(context.Background(), "test-user", "authenticated", ""), auth.CredentialSession)
+	cli := asAccessToken(&fat.Principal{TokenID: "t", ActingUserID: "test-user", Scopes: fat.SetOf(fat.ScopeReliantAPI, fat.ScopeQuestionsAnswer)})
+	for _, tc := range []struct {
+		name       string
+		ctx        context.Context
+		unattended bool
+		want       any
+	}{
+		{name: "the owner, in a chat nobody attends", ctx: app, unattended: true, want: "held"},
+		{name: "the CLI login, in a chat nobody attends", ctx: cli, unattended: true},
+		{name: "the CLI login, in a person's chat", ctx: cli, want: "held"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPendingQuestionFixture(t)
+			f.attendance.ChatUnattendedFunc = func(context.Context, *db.Chat) bool { return tc.unattended }
+
+			resp, err := f.resolve(tc.ctx)
+
+			require.NoError(t, err)
+			require.True(t, resp.Msg.GetSuccess())
+			calls := f.signals.SignalWithRecoveryCalls()
+			require.Len(t, calls, 1)
+			signal, ok := calls[0].SignalData.(map[string]interface{})
+			require.True(t, ok)
+			require.Equal(t, "resolved", signal["status"])
+			require.Equal(t, tc.want, signal[auth.SessionSignalKey])
 		})
 	}
 }
