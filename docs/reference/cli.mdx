@@ -2344,7 +2344,8 @@ without sending it. forge sends no report unless someone runs this command
 (its anonymous usage events are another matter: forge telemetry --help).
 
 When you are logged in (forge login), the report carries your user id so
-the team can follow up; --anonymous leaves it off.
+the team can follow up; --anonymous leaves it off. A token in
+FORGE_CONTROL_PLANE_TOKEN is never sent: it may belong to another control plane.
 
 Exit status is non-zero when the report could not be filed.
 
@@ -29845,7 +29846,8 @@ without sending it. forge sends no report unless someone runs this command
 (its anonymous usage events are another matter: forge telemetry --help).
 
 When you are logged in (forge login), the report carries your user id so
-the team can follow up; --anonymous leaves it off.
+the team can follow up; --anonymous leaves it off. A token in
+FORGE_CONTROL_PLANE_TOKEN is never sent: it may belong to another control plane.
 
 Exit status is non-zero when the report could not be filed.
 
