@@ -15,6 +15,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/llm/drivers/imagegen"
+	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/videojobs"
 )
 
 // An attachment belongs to the end user its run acts for. Every file here is
@@ -174,6 +177,74 @@ func TestGenerateVideoEditsTheRunsEndUsersClips(t *testing.T) {
 			requireAsMissing(t, resp, made.EditHandle, missing, missingID)
 		})
 	}
+}
+
+type deletingImageGenerator struct {
+	ImageGenerator
+	deleteEndUser func()
+}
+
+func (g deletingImageGenerator) GenerateImage(ctx context.Context, req imagegen.Request) (*imagegen.Response, error) {
+	g.deleteEndUser()
+	return g.ImageGenerator.GenerateImage(ctx, req)
+}
+
+func TestGenerationRetainsDeletedEndUser(t *testing.T) {
+	t.Parallel()
+	t.Run("image", func(t *testing.T) {
+		repo := newFakeAttachmentRepo()
+		repo.chat = chatForEndUser("a")
+		generator := deletingImageGenerator{ImageGenerator: okGenerator(), deleteEndUser: func() { repo.chat.EndUserID = nil }}
+		tool := &generateImageTool{repo: repo, resolve: resolverFor(generator)}
+		resp, err := tool.Execute(createTestContext(t, "chat-1"), GenerateImageParams{Prompt: "a bicycle"})
+		require.NoError(t, err)
+		require.False(t, resp.IsError, resp.Content)
+		require.Len(t, repo.stored, 1)
+		for _, att := range repo.stored {
+			require.Equal(t, ptr.Of("a"), att.EndUserID)
+		}
+	})
+	for _, resumed := range []bool{false, true} {
+		name := "video"
+		if resumed {
+			name = "resumed video"
+		}
+		t.Run(name, func(t *testing.T) {
+			repo, jobs := newFakeAttachmentRepo(), newFakeVideoJobs()
+			repo.chat = chatForEndUser("a")
+			if resumed {
+				require.NoError(t, jobs.Create(context.Background(), &videojobs.Job{
+					ToolCallID: "tc-delete", UserID: "test-user", ChatID: "chat-1", EndUserID: ptr.Of("a"),
+					Driver: "gemini", ModelID: "veo-3.1-generate", ProviderJob: "operations/prior", State: videojobs.StateSubmitted,
+				}))
+				// The deletion can precede the worker restart as well as Poll.
+				repo.chat.EndUserID = nil
+			}
+			generator := &fakeVideoGenerator{caps: veoCaps(), onFirstPoll: func() { repo.chat.EndUserID = nil }}
+			resp, err := newVideoTool(repo, jobs, generator).Execute(videoCtx(t, "tc-delete"), GenerateVideoParams{Prompt: "x"})
+			require.NoError(t, err)
+			require.False(t, resp.IsError, resp.Content)
+			require.Equal(t, ptr.Of("a"), jobs.jobs["tc-delete"].EndUserID)
+			require.Len(t, repo.stored, 1)
+			for _, att := range repo.stored {
+				require.Equal(t, ptr.Of("a"), att.EndUserID)
+			}
+		})
+	}
+}
+
+func TestGenerateVideoRefusesUnmarkedLegacyResult(t *testing.T) {
+	t.Parallel()
+	repo, jobs := newFakeAttachmentRepo(), newFakeVideoJobs()
+	require.NoError(t, jobs.Create(context.Background(), &videojobs.Job{
+		ToolCallID: "tc-legacy", UserID: "test-user", ChatID: "chat-1", Driver: "gemini",
+		ModelID: "veo-3.1-generate", ProviderJob: "operations/old", State: videojobs.StateSubmitted,
+	}))
+	resp, err := newVideoTool(repo, jobs, &fakeVideoGenerator{caps: veoCaps()}).Execute(videoCtx(t, "tc-legacy"), GenerateVideoParams{Prompt: "x"})
+	require.NoError(t, err)
+	require.True(t, resp.IsError, resp.Content)
+	require.Contains(t, resp.Content, "originating end-user identity")
+	require.Empty(t, repo.stored)
 }
 
 // Every tool that makes a file records the end user its run acts for, and

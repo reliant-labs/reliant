@@ -214,8 +214,13 @@ func (t *generateVideoTool) Execute(tc *rctx.ToolContext, params GenerateVideoPa
 
 	// The clip is stored for the chat, so with none to read nothing new is
 	// submitted.
-	if _, err := storingChat(tc.Context, t.repo, tc.ChatID); err != nil {
+	chat, err := storingChat(tc.Context, t.repo, tc.ChatID)
+	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Could not generate a video: %v", err)), nil
+	}
+	endUserID := ""
+	if chat.EndUserID != nil {
+		endUserID = *chat.EndUserID
 	}
 
 	choice, err := chooseMedia(videoKind, params.Model, params.Quality)
@@ -266,7 +271,7 @@ func (t *generateVideoTool) Execute(tc *rctx.ToolContext, params GenerateVideoPa
 		return NewTextErrorResponse(videoErrorMessage("Video generation could not be started", err)), nil
 	}
 	job := &videojobs.Job{
-		ToolCallID: toolCallID, UserID: userID, ChatID: tc.ChatID,
+		ToolCallID: toolCallID, UserID: userID, ChatID: tc.ChatID, EndUserID: &endUserID,
 		Driver: info.Driver, ModelID: info.ModelID, APIModel: info.APIModel,
 		ProviderJob: submitted.ID, State: videojobs.StateSubmitted,
 	}
@@ -409,7 +414,7 @@ func (t *generateVideoTool) await(tc *rctx.ToolContext, generator VideoGenerator
 	}
 
 	filename := generatedVideoFilename(response.MIMEType)
-	attachmentID, err := t.storeAttachment(tc.Context, job.ChatID, filename, response)
+	attachmentID, err := t.storeAttachment(tc.Context, job, filename, response)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Generated the video but could not store it: %v (provider job %s is still available at the provider for about 2 days)", err, providerJob.ID)), nil
 	}
@@ -641,11 +646,20 @@ func (t *generateVideoTool) userID(tc *rctx.ToolContext) string {
 
 // storeAttachment persists the clip in the database, the one substrate every
 // process can read in distributed mode.
-func (t *generateVideoTool) storeAttachment(ctx context.Context, chatID, filename string, response *videogen.Response) (string, error) {
-	chat, err := storingChat(ctx, t.repo, chatID)
+func (t *generateVideoTool) storeAttachment(ctx context.Context, job *videojobs.Job, filename string, response *videogen.Response) (string, error) {
+	if job.EndUserID == nil {
+		return "", fmt.Errorf("the originating end-user identity of this older render is unknown; start a new render")
+	}
+	chat, err := storingChat(ctx, t.repo, job.ChatID)
 	if err != nil {
 		return "", err
 	}
+	origin := *chat
+	origin.EndUserID = nil
+	if *job.EndUserID != "" {
+		origin.EndUserID = job.EndUserID
+	}
+	chat = &origin
 	attachmentID := uuid.New().String()
 	hash := sha256.Sum256(response.Bytes)
 	fileHash := hex.EncodeToString(hash[:])

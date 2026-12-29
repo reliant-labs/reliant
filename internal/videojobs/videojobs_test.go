@@ -12,6 +12,23 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 )
 
+func TestSQLStore_OriginatingEndUser(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	store := NewSQLStore(repo.ORM())
+	endUser, noEndUser := "deleted-end-user", ""
+	for name, identity := range map[string]*string{"end-user": &endUser, "no-end-user": &noEndUser, "legacy": nil} {
+		job := &Job{ToolCallID: name, UserID: "u1", ChatID: "c1", EndUserID: identity,
+			Driver: "gemini", ModelID: "m", APIModel: "m", ProviderJob: "operations/1"}
+		require.NoError(t, store.Create(ctx, job))
+		got, err := store.GetByToolCall(ctx, name)
+		require.NoError(t, err)
+		require.NotNil(t, got)
+		require.Equal(t, identity, got.EndUserID)
+	}
+}
+
 func TestSQLStore_RoundTripAndResumeLookup(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()

@@ -190,9 +190,13 @@ func (t *generateImageTool) Execute(tc *rctx.ToolContext, params GenerateImagePa
 
 	// The image is stored for the chat, so a call with none to read is refused
 	// before anything is generated.
-	if _, err := storingChat(tc.Context, t.repo, tc.ChatID); err != nil {
+	chat, err := storingChat(tc.Context, t.repo, tc.ChatID)
+	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Could not generate an image: %v", err)), nil
 	}
+	// Snapshot the originating chat before the provider call. Deletion may
+	// clear the live chat's end user while generation is running.
+	origin := *chat
 
 	generator, err := t.resolve(tc.Context, userID, choice.Selector)
 	if err != nil {
@@ -233,7 +237,7 @@ func (t *generateImageTool) Execute(tc *rctx.ToolContext, params GenerateImagePa
 	}
 
 	filename := generatedImageFilename(image.MIMEType)
-	attachmentID, err := t.storeAttachment(tc.Context, tc.ChatID, filename, image)
+	attachmentID, err := t.storeAttachment(tc.Context, &origin, filename, image)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Generated the image but could not store it: %v", err)), nil
 	}
@@ -333,11 +337,7 @@ func (t *generateImageTool) userID(tc *rctx.ToolContext) string {
 // substrate, not the filesystem: in distributed mode neither the api server nor
 // the worker can see the user's disk, so a file path would be unreadable by the
 // process that has to serve /api/attachments/{id}.
-func (t *generateImageTool) storeAttachment(ctx context.Context, chatID, filename string, image imagegen.Image) (string, error) {
-	chat, err := storingChat(ctx, t.repo, chatID)
-	if err != nil {
-		return "", err
-	}
+func (t *generateImageTool) storeAttachment(ctx context.Context, chat *db.Chat, filename string, image imagegen.Image) (string, error) {
 	attachmentID := uuid.New().String()
 	hash := sha256.Sum256(image.Bytes)
 	fileHash := hex.EncodeToString(hash[:])

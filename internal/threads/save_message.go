@@ -669,7 +669,15 @@ func saveNames(opts SaveMessageOpts, id string) bool {
 
 // namedBy reports whether one of blocks is id's.
 func namedBy(blocks []db.MessageContentBlock, id string) bool {
-	return slices.ContainsFunc(blocks, func(b db.MessageContentBlock) bool { return ptr.From(b.Content) == id })
+	return slices.ContainsFunc(blocks, func(b db.MessageContentBlock) bool {
+		switch b.BlockType {
+		case reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE,
+			reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_DOCUMENT,
+			reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_FILE_REFERENCE:
+			return ptr.From(b.Content) == id
+		}
+		return false
+	})
 }
 
 // attachmentIDsIn is the attachment ids blocks name.
