@@ -85,7 +85,7 @@ export function BlogSettings() {
   if (!q.data?.available) {
     return (
       <p className="text-sm text-ink-muted" data-testid="gtm-blog-unavailable">
-        This deployment cannot host a blog. Publish posts through your own site instead (the blog publisher workflow can open pull requests on it).
+        Hosting a blog isn&apos;t available yet. Publish posts through your own site instead (the blog publisher workflow can open pull requests on it).
       </p>
     );
   }

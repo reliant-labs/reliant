@@ -287,6 +287,7 @@ type mockRepo struct {
 	// Backgrounded-process sweep: the calls the query reports, the daemon
 	// rows that exist (absent = deleted), and the status events emitted.
 	backgroundedProcessCalls []*db.BackgroundedProcessCall
+	stoppedFollowing         []string // toolCallID|processID|daemonID
 	daemons                  map[string]bool
 	// heldChats are the chats ChatsHeldOnUsageLimit reports held, and
 	// heldSince the cutoff each call passed.
@@ -357,15 +358,22 @@ func (m *mockRepo) DeleteWorkflowCheckpoint(_ context.Context, workflowID string
 func (m *mockRepo) ListBackgroundedProcessToolCalls(_ context.Context) ([]*db.BackgroundedProcessCall, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	// Mirror the real query: only rows still at status 6.
+	// Mirror the real query: only rows still at status 6, or followed.
 	var out []*db.BackgroundedProcessCall
 	for _, call := range m.backgroundedProcessCalls {
-		if row, ok := m.toolCalls[call.ToolCallID]; ok && row.Status != core.ToolCallStatusBackgrounded {
+		if row, ok := m.toolCalls[call.ToolCallID]; ok && row.Status != core.ToolCallStatusBackgrounded && call.FollowedSince == nil {
 			continue
 		}
 		out = append(out, call)
 	}
 	return out, nil
+}
+
+func (m *mockRepo) StopFollowingProcess(_ context.Context, toolCallID string, processID, daemonID *string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.stoppedFollowing = append(m.stoppedFollowing, toolCallID+"|"+*processID+"|"+*daemonID)
+	return nil
 }
 
 func (m *mockRepo) ListChatsHeldOnUsageLimit(_ context.Context, chatIDs []string, since time.Time) ([]string, error) {
@@ -620,10 +628,10 @@ func (m *mockRepo) GetThread(_ context.Context, id string) (*db.Thread, error) {
 	return nil, fmt.Errorf("thread %s not found", id)
 }
 
-// GetToolCall / UpsertToolCall back db.UpsertToolCallStatus, which the repair
-// uses to move a stranded call off status 6 (backgrounded). Together they make
-// the mock's tool_calls map behave like the real upsert for the one property
-// the repair depends on: the persisted status after the write.
+// GetToolCall and the two status writes back db.UpsertToolCallStatus, which the
+// repair uses to move a stranded call off status 6 (backgrounded). Together they
+// make the mock's tool_calls map behave like the real statements for the one
+// property the repair depends on: the persisted status after the write.
 func (m *mockRepo) GetToolCall(_ context.Context, id string) (*db.ToolCall, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -633,7 +641,15 @@ func (m *mockRepo) GetToolCall(_ context.Context, id string) (*db.ToolCall, erro
 	return nil, fmt.Errorf("tool call %s not found", id)
 }
 
-func (m *mockRepo) UpsertToolCall(_ context.Context, call *db.ToolCall) error {
+func (m *mockRepo) CreateToolCallStatus(_ context.Context, call *db.ToolCall) error {
+	return m.writeToolCallStatus(call)
+}
+
+func (m *mockRepo) UpdateToolCallStatus(_ context.Context, call *db.ToolCall) error {
+	return m.writeToolCallStatus(call)
+}
+
+func (m *mockRepo) writeToolCallStatus(call *db.ToolCall) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.upsertToolCallErr != nil {

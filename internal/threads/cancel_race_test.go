@@ -172,7 +172,7 @@ func TestInterruptThread_AnUndeliveredStopLeavesARealAnswerAlone(t *testing.T) {
 	assert.Equal(t, before, call)
 	assert.Equal(t, core.ToolCallStatusCancelled, call.Status)
 	require.NotNil(t, call.ErrorMessage)
-	assert.Equal(t, interruptToolCancelReason, *call.ErrorMessage)
+	assert.Equal(t, "user interrupted the agent", *call.ErrorMessage)
 	require.NotNil(t, got)
 	assert.Equal(t, "the real output", got.Content)
 	assert.Equal(t, []string{id}, result.UndeliverableToolCalls)

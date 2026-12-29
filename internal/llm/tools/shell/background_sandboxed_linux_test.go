@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/credsandbox/credsandboxtest"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/procledger"
@@ -36,9 +37,7 @@ func TestMain(m *testing.M) {
 // unaccounted one holds every worktree reclaim on the machine.
 func TestBackgroundCredentialsNoneSurvivesSelfUpdate(t *testing.T) {
 	testkit.Slow(t, "starts a command in the credential sandbox")
-	if !credsandbox.Enabled() {
-		t.Skip("this host does not allow the sandbox")
-	}
+	credsandboxtest.Require(t)
 	dir := filepath.Join(t.TempDir(), "journal")
 	work := t.TempDir()
 	first := survivingManager(t, dir)

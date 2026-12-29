@@ -71,6 +71,13 @@ func unmarshalWorkflowConcurrency(node *yaml.Node) (*reliantv1.WorkflowConcurren
 				return nil, fmt.Errorf("concurrency.priority must be a non-empty CEL expression over trigger, e.g. \"'main-red' in trigger.payload.labels ? 10 : 0\"")
 			}
 			policy.Priority = value.Value
+		case "max_aged_priority":
+			// Any integer: priorities may be negative.
+			n, err := strconv.ParseInt(value.Value, 10, 64)
+			if value.Kind != yaml.ScalarNode || value.Tag != "!!int" || err != nil {
+				return nil, fmt.Errorf("concurrency.max_aged_priority must be an integer, the highest priority waiting raises a firing to")
+			}
+			policy.MaxAgedPriority = &n
 		case "cancel_running":
 			cancel, ok := concurrencyCancelRunning[value.Value]
 			if value.Kind != yaml.ScalarNode || !ok {
@@ -78,7 +85,7 @@ func unmarshalWorkflowConcurrency(node *yaml.Node) (*reliantv1.WorkflowConcurren
 			}
 			policy.CancelRunning = cancel
 		default:
-			return nil, fmt.Errorf("unknown concurrency field %q (max_running, per_member, max_running_per_key, waiting, key, priority, cancel_running)", name)
+			return nil, fmt.Errorf("unknown concurrency field %q (max_running, per_member, max_running_per_key, waiting, key, priority, max_aged_priority, cancel_running)", name)
 		}
 	}
 	if !seen["max_running"] && !seen["per_member"] && !seen["max_running_per_key"] {
@@ -89,6 +96,9 @@ func unmarshalWorkflowConcurrency(node *yaml.Node) (*reliantv1.WorkflowConcurren
 	}
 	if policy.Key != "" && policy.Waiting != reliantv1.WorkflowConcurrencyWaiting_WORKFLOW_CONCURRENCY_WAITING_LATEST && policy.MaxRunningPerKey == 0 {
 		return nil, fmt.Errorf("concurrency.key needs waiting: latest (it groups the waiting firings that replace each other) or max_running_per_key (it groups the running runs that are capped)")
+	}
+	if policy.MaxAgedPriority != nil && policy.Priority == "" {
+		return nil, fmt.Errorf("concurrency.max_aged_priority needs priority: without one firings wait in arrival order already")
 	}
 	if cancelsRunning(policy) && (policy.Key == "" || policy.MaxRunningPerKey != 1) {
 		return nil, fmt.Errorf("concurrency.cancel_running needs key and max_running_per_key: 1: it cancels the one run holding a key's slot, " +
@@ -135,6 +145,9 @@ func marshalWorkflowConcurrency(policy *reliantv1.WorkflowConcurrency) (*yaml.No
 	}
 	if policy.Priority != "" {
 		node.Content = append(node.Content, scalarNode("priority", ""), scalarNode(policy.Priority, "!!str"))
+	}
+	if policy.MaxAgedPriority != nil {
+		node.Content = append(node.Content, scalarNode("max_aged_priority", ""), scalarNode(strconv.FormatInt(policy.GetMaxAgedPriority(), 10), "!!int"))
 	}
 	for spelling, cancel := range concurrencyCancelRunning {
 		if policy.CancelRunning == cancel {

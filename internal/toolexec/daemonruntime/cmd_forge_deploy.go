@@ -1551,6 +1551,7 @@ func startForgeDeployJob(job *forgeDeployJob, args []string) {
 			dir = job.projectPath
 		}
 		res, err := run(ctx, dir, args)
+		forgeWrites.Add(1) // before the job reads as finished
 
 		report := bytes.TrimSpace(res.Stdout)
 		hasReport := len(report) > 0 && json.Valid(report)

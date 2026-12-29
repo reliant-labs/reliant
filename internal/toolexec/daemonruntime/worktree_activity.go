@@ -632,9 +632,10 @@ func settlesOwnWorkspaceCommand(name string) bool {
 }
 
 // insideOnlyCommand names the commands that read what is at or under the
-// path they name, or write the single entry at it, and so conflict only with
-// a lease at or above that path, not with a lease on a worktree inside it
-// (admissionScope.inside). A read loses no data: at worst a walk lists a
+// path they name, write the single entry at it, or run in it (an MCP server's
+// start or tool call), and so conflict only with a lease at or above that
+// path, not with a lease on a worktree inside it (admissionScope.inside). A
+// read loses no data: at worst a walk lists a
 // directory mid-removal, and an open descriptor it holds at a Check makes
 // the finalization keep the worktree. A write to one file or one directory
 // entry cannot reach a worktree below it. Scoped by overlap like a deletion,
@@ -654,6 +655,7 @@ func insideOnlyCommand(name string) bool {
 		daemon.ArchiveReleaseCommand,
 		"fs.write_file", "fs.write_binary_file", "fs.create_binary_file", "fs.patch_file", "fs.mkdir",
 		"skills.read_file", "skills.read_skill_assets",
+		"mcp.ensure_loaded", "mcp.server_status", "mcp.list_tools", "mcp.call_tool",
 		groupworkspace.EnsureCommand, groupworkspace.RemoveCommand:
 		return true
 	default:
@@ -856,6 +858,22 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 				p = req.SkillDir
 			}
 			if filepath.IsAbs(p) {
+				paths = []string{p}
+			}
+		}
+	case "mcp.ensure_loaded", "mcp.server_status", "mcp.list_tools", "mcp.call_tool":
+		// What an agent's turn asks of the project's MCP servers. They read
+		// the MCP config of the project and of the repositories nested in
+		// it, and start or ask servers, which run like a command does: a
+		// server working elsewhere is seen by process inspection, not here
+		// (admissionScope.inside). Unscoped, an agent's tool list failed to
+		// load for as long as the reclaim sweep finalized ANY worktree on
+		// the machine. No absolute project: unknown.
+		var req struct {
+			ProjectPath string `json:"project_path"`
+		}
+		if json.Unmarshal(payload, &req) == nil {
+			if p := strings.TrimSpace(req.ProjectPath); filepath.IsAbs(p) {
 				paths = []string{p}
 			}
 		}

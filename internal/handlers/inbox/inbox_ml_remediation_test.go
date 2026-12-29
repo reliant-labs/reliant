@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -179,6 +180,32 @@ func TestListInbox_MlRemediationDenialDoesNotSuppressOtherMembers(t *testing.T) 
 	got = listKinds(t, svc, ctx, "session-jwt", reliantv1.InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION)
 	require.Len(t, got, 1, "the other member still sees the org's proposals")
 	assert.Equal(t, 3, ml.CallCount("ListPendingMlRemediations"))
+}
+
+// An org without the "ml" feature is refused whoever asks, so it is asked once
+// within mlOffTTL. A denial for any other reason is asked again every time.
+func TestListInbox_MlRemediationNotEntitledIsAskedOnce(t *testing.T) {
+	var mu sync.Mutex
+	calls := map[string]int{}
+	svc, _, _ := mlEnv(t, []string{"no-ml", "denied"}, func(_ context.Context, org string) ([]controlplane.MlRemediation, error) {
+		mu.Lock()
+		calls[org]++
+		mu.Unlock()
+		err := connect.NewError(connect.CodePermissionDenied, errors.New("refused"))
+		if org == "no-ml" {
+			err.Meta().Set(svcerr.ReasonHeader, reasonFeatureNotEntitled)
+		} else {
+			err.Meta().Set(svcerr.ReasonHeader, "human_only")
+		}
+		return nil, err
+	})
+	for range 2 {
+		got, _ := listML(t, svc, &reliantv1.ListInboxRequest{})
+		require.Empty(t, got)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, map[string]int{"no-ml": 1, "denied": 2}, calls)
 }
 
 func TestListInbox_MlRemediationIsPersonOnly(t *testing.T) {

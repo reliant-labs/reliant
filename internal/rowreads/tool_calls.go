@@ -48,6 +48,22 @@ func (r Reads) UpsertToolCall(ctx context.Context, call *core.ToolCall) error {
 	return r.toolCalls.UpsertToolCall(ctx, call)
 }
 
+// CreateToolCallStatus and UpdateToolCallStatus are db.UpsertToolCallStatus's
+// two writes (store.CreateToolCallStatus, store.UpdateToolCallStatus).
+func (r Reads) CreateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
+	if r.toolCalls == nil {
+		return ErrNoDatabase
+	}
+	return r.toolCalls.CreateToolCallStatus(ctx, call)
+}
+
+func (r Reads) UpdateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
+	if r.toolCalls == nil {
+		return ErrNoDatabase
+	}
+	return r.toolCalls.UpdateToolCallStatus(ctx, call)
+}
+
 // UpsertToolCallResult writes a result for chatID's call
 // (store.UpsertToolCallResult: fails with core.ErrToolCallIDInAnotherChat
 // unless the call exists and is chatID's).

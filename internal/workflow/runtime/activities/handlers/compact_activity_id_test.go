@@ -20,8 +20,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
-	"github.com/reliant-labs/reliant/internal/threads"
-	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // failingLinkStore fails the first links of a summary to its window.
@@ -40,12 +38,14 @@ func (s *failingLinkStore) SetCompactionSummaryMessage(ctx context.Context, cwID
 
 func compactOver(t *testing.T, h *IdempotencyTestHelper, linkFailures int) *CompactActivity {
 	t.Helper()
-	return NewCompactActivity(CompactDeps{
-		ToolResults:    toolCallsOf(h.Repo()),
-		Store:          &failingLinkStore{CompactStore: catalogpintest.Repo(t, h.Repo()), failures: linkFailures},
-		Threads:        threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Chats: nil, Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM()), Signaler: nil, ToolCanceler: nil}),
-		DriverResolver: (&countingSummaryDriver{}).resolver(),
-	})
+	raw, err := turnOn(&reliantv1.ModelSelector{Id: "mock-model"}).encode()
+	require.NoError(t, err)
+	compact := newTestCompact(t, h, (&countingSummaryDriver{}).resolver())
+	compact.repo = &failingLinkStore{CompactStore: compact.repo, failures: linkFailures}
+	compact.requests.turns = &MockThreadTurns{GetThreadRequestSnapshotFunc: func(context.Context, string) (string, bool, error) {
+		return raw, true, nil
+	}}
+	return compact
 }
 
 // compactInRun compacts thread as the first activity of a run of its own, so

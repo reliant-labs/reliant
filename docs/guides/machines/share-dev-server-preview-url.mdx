@@ -53,7 +53,7 @@ What works today depends on what you want to share:
 
     ```text terminal
     https://18517-<machine-id>.workspaces.reliantapi.com
-    access: openable by the workspace owner (authenticated); to share it beyond the owner: reliant preview access set <machine> 18517 public
+    access: openable by the workspace owner (authenticated); to share it beyond the owner, make port 18517 public in the web app: the Detected ports menu, or Settings -> Machines -> Port Access
     ```
 
     The URL is built on the machine and the command makes no network call. `--require-listening` makes the command exit `1` while nothing is listening yet, which is useful as a readiness check in a script ([Preview a running app](/cli/previews)).
@@ -95,7 +95,7 @@ What works today depends on what you want to share:
 ## What this does not do
 
 - **It is not hosting.** The link works only while the machine is awake and the server is running. A suspended machine keeps its files but not its processes ([Waking and suspending](/machines/cloud#waking-and-suspending)). To publish an app that stays up, deploy it ([App hosting](/hosting/overview)).
-- **You can't change access from a terminal yet.** `reliant preview-url` suggests `reliant preview access set`, and the [CLI reference](/reference/cli#reliant-preview-access) lists it. Today that command fails with `unauthenticated: missing owner`, even after `reliant auth login`. Use the app.
+- **You can't change access from a terminal.** Who can open a port is decided by you, signed in to the app. `reliant preview access list <machine>` shows the rules. `set`, `remove` and `default` are refused to every CLI login and access token.
 - **It does not reach a computer you connected yourself, yet.** Only cloud machines have a working preview link. See [what to do instead](#from-a-computer-you-connected-yourself).
 
 How the machine reaches Reliant without opening inbound ports is explained in [how a tool call reaches your machine](/deep-dives/how-tool-calls-reach-your-machine). What runs on the machine and what leaves it is in the [daemon security model](/deep-dives/daemon-security-model).

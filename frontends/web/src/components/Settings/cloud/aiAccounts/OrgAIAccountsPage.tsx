@@ -78,7 +78,7 @@ function OrgAIAccounts({ org }: { org: MyOrg }) {
 
       {isAdmin && q.data && !addingEnabled && (
         <p role="note" className="rounded-md border border-border/60 bg-background px-3 py-2 text-sm text-muted-foreground" data-testid="org-accounts-disabled">
-          Adding organization AI accounts isn't enabled on this deployment yet. Existing keys and workspaces can still be paused, rotated, removed
+          Adding organization AI accounts isn't available yet. Existing keys and workspaces can still be paused, rotated, removed
           and unbound.
         </p>
       )}

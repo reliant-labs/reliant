@@ -203,14 +203,14 @@ export function ChatMembersPanel({ chatId, orgId, open, onClose, sharedWithOrg }
               <p className="mt-1 max-w-sm text-meta text-muted-foreground">
                 {data.grantsEnabled
                   ? "Add a person from your organization. They start with View, and you choose whether they can do more."
-                  : "Adding people to a chat is not turned on for this deployment yet."}
+                  : "Adding people to a chat isn't available yet."}
               </p>
             </div>
           )}
 
           {data && admin && !data.grantsEnabled && memberCount > 0 && (
             <p className="text-meta text-muted-foreground" data-testid="chat-members-grants-off">
-              Adding people is turned off on this deployment. You can still remove anyone&apos;s access.
+              Adding people isn&apos;t available right now. You can still remove anyone&apos;s access.
             </p>
           )}
 

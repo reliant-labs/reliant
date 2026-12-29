@@ -50,8 +50,9 @@
 // command declared heavy, and any command started in the background, however
 // narrow — scope does not bound how long it runs (a chain of scoped test runs
 // held an express slot for 39 minutes), and nothing is blocked on it. A
-// FORGE_SLOT_LANE the command's environment already names is kept, whichever
-// lane this would have picked; one set for the daemon reaches every command
+// FORGE_SLOT_LANE the command's environment already names, or its own line
+// (`FORGE_SLOT_LANE=express go test …`), is kept, whichever lane this would
+// have picked; one set for the daemon reaches every command
 // that inherits its environment, and then a command's own request for express
 // stands only when it is short (HoldLane). A forge without lanes ignores the
 // variable, and the command queues as before.
@@ -275,7 +276,7 @@ func New(cfg Config) (*Gate, error) {
 		bgAdmission: cfg.BackgroundAdmission,
 		dir:         hostslot.Options{Env: cfg.Env}.BaseDir(),
 		capacity:    capy,
-		lane:        machineLane(cfg.Env),
+		lane:        namedLane(cfg.Env),
 		boundsEnv:   boundsEnv(cfg.CPUWeight, cfg.MemoryHigh),
 	}
 	if _, ok := lookup(cfg.Env, hostslot.SlotsEnv(hostslot.Heavy)); ok {
@@ -441,7 +442,7 @@ func (g *Gate) Prepare(cmd *exec.Cmd, job Job) (heavy bool, err error) {
 // TimeoutNote is appended to a heavy command's output when its timeout fired
 // after it had waited for a slot: the timeout counted the wait, which is not
 // obvious from a command that "only" needed a minute.
-const TimeoutNote = "This heavy command waited for a machine-wide heavy slot before it ran, and its timeout counted the wait (see the ⏳ lines). Run long builds and test suites with run_in_background, or with a longer timeout."
+const TimeoutNote = "This heavy command waited for a machine-wide heavy slot before it ran, and its timeout counted the wait (see the ⏳ lines). Run long builds and test suites with run_in_background, or with a longer timeout. A command that needs under 5 minutes can start with FORGE_SLOT_LANE=express, with a timeout of at most 5 minutes, to wait in the faster express lane."
 
 // WaitedFor reports whether output shows the wrapper waited for a slot.
 func WaitedFor(output string) bool {

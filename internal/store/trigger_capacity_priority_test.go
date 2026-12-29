@@ -3,12 +3,14 @@ package store_test
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/stretchr/testify/require"
@@ -362,4 +364,272 @@ func TestTriggerCapacityExpiredEventBehindHigherPriorityHead(t *testing.T) {
 	settled, err = store.ExpirePendingTriggerCapacityEvents(ctx, env.ORM, cutoff, "too old", 10)
 	require.NoError(t, err)
 	require.Empty(t, settled, "the sweep is idempotent")
+}
+
+// passTime makes every waiting firing d older, which is what waiting d does.
+func passTime(t *testing.T, ctx context.Context, env *storetest.Env, d time.Duration) {
+	t.Helper()
+	_, err := env.SQL.ExecContext(ctx, `UPDATE trigger_events SET created_at = created_at - make_interval(secs => $1),
+  capacity_checked_at = capacity_checked_at - make_interval(secs => $1) WHERE outcome = 'pending'`, d.Seconds())
+	require.NoError(t, err)
+}
+
+// admitOne admits the one firing a free slot takes, proves every other waiting
+// one is refused (drainCapacity), frees the slot again and names the firing.
+func admitOne(t *testing.T, ctx context.Context, env *storetest.Env, scope store.TriggerCapacityScope, limits store.TriggerCapacityLimits, waiting []string) string {
+	t.Helper()
+	admitted := drainCapacity(t, ctx, env, scope, limits, "", waiting)
+	require.Len(t, admitted, 1, "one slot is free, so one firing is admitted")
+	releaseCapacity(t, ctx, env, admitted[0])
+	return admitted[0]
+}
+
+// reliant#5176: one slot, one low-priority firing, and a newer, higher-priority
+// firing each time the slot frees. Under concurrency.max_aged_priority the low
+// one is admitted once waiting has made up the difference, and a firing above
+// the limit still goes first however long the low one has waited.
+func TestTriggerCapacityLowPriorityFiringIsNotStarved(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	scope := capacityScope()
+	limits := store.TriggerCapacityLimits{MaxRunning: 1, MaxAgedPriority: prio(5)}
+	var waiting []string
+	enroll := func(id string, priority int64) {
+		t.Helper()
+		require.NoError(t, store.EnqueueTriggerCapacity(ctx, env.ORM, capacityFiring{id: id, priority: prio(priority)}.event(""), scope))
+		waiting = append(waiting, id)
+	}
+
+	enroll("low", 0)
+	var order []string
+	for i := range 5 {
+		enroll(fmt.Sprintf("high-%d", i), 3)
+		order = append(order, admitOne(t, ctx, env, scope, limits, waiting))
+		passTime(t, ctx, env, core.PriorityAgingInterval)
+	}
+	require.Equal(t, []string{"high-0", "high-1", "high-2", "low", "high-3"}, order,
+		"three intervals of waiting make up three priorities, and the older of equals goes first")
+
+	enroll("low-2", 0)
+	passTime(t, ctx, env, 80*core.PriorityAgingInterval)
+	enroll("urgent", 6)
+	require.Equal(t, "urgent", admitOne(t, ctx, env, scope, limits, waiting), "above the limit: first, however long others waited")
+	enroll("at-the-limit", 5)
+	require.NotEqual(t, "at-the-limit", admitOne(t, ctx, env, scope, limits, waiting), "waiting raises a firing to the limit itself")
+}
+
+// Without max_aged_priority the order is what it always was: declared
+// priority, then arrival, however long a firing has waited.
+func TestTriggerCapacityWaitingRaisesNothingWithoutALimit(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	scope := capacityScope()
+	limits := store.TriggerCapacityLimits{MaxRunning: 1}
+	var waiting []string
+	for _, f := range []capacityFiring{{id: "low"}, {id: "low-2", priority: prio(0)}, {id: "high", priority: prio(1)}, {id: "high-2", priority: prio(1)}} {
+		require.NoError(t, store.EnqueueTriggerCapacity(ctx, env.ORM, f.event(""), scope))
+		waiting = append(waiting, f.id)
+		passTime(t, ctx, env, 10*core.PriorityAgingInterval)
+	}
+	var order []string
+	for range waiting {
+		order = append(order, admitOne(t, ctx, env, scope, limits, waiting))
+	}
+	require.Equal(t, []string{"high", "high-2", "low", "low-2"}, order)
+}
+
+// max_aged_priority bounds what waiting adds, never what a firing declared: one
+// above the limit keeps its own priority, and its order among the others there.
+func TestTriggerCapacityLimitDoesNotLowerADeclaredPriority(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	scope := capacityScope()
+	limits := store.TriggerCapacityLimits{MaxRunning: 1, MaxAgedPriority: prio(5)}
+	var waiting []string
+	for _, f := range []capacityFiring{{id: "low", priority: prio(0)}, {id: "eight", priority: prio(8)}, {id: "ten", priority: prio(10)}} {
+		require.NoError(t, store.EnqueueTriggerCapacity(ctx, env.ORM, f.event(""), scope))
+		waiting = append(waiting, f.id)
+	}
+	passTime(t, ctx, env, 20*core.PriorityAgingInterval)
+	var order []string
+	for range waiting {
+		order = append(order, admitOne(t, ctx, env, scope, limits, waiting))
+	}
+	require.Equal(t, []string{"ten", "eight", "low"}, order)
+}
+
+// A key whose waiting firing is replaced more often than one aging interval
+// (waiting: latest) keeps the time its first one began to wait, so it gets its
+// turn too. The newest firing keeps its own priority and expires by its own age.
+func TestTriggerCapacityReplacingFiringKeepsTheWaitingTime(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	scope := capacityScope()
+	limits := store.TriggerCapacityLimits{MaxRunning: 1, MaxAgedPriority: prio(9)}
+	enroll := func(f capacityFiring) {
+		t.Helper()
+		require.NoError(t, store.EnqueueTriggerCapacity(ctx, env.ORM, f.event(""), scope))
+	}
+	next := func() string {
+		t.Helper()
+		ev, err := store.NextAdmissibleTriggerCapacityEvent(ctx, env.ORM, scope, limits)
+		require.NoError(t, err)
+		return ev.ID
+	}
+
+	const step = core.PriorityAgingInterval / 3
+	for i := range 6 {
+		enroll(capacityFiring{id: fmt.Sprintf("low-%d", i), latest: "pr-1", priority: prio(0)})
+		passTime(t, ctx, env, step)
+	}
+	enroll(capacityFiring{id: "above", priority: prio(3)})
+	require.Equal(t, "above", next(), "two intervals of waiting do not make up three priorities")
+	passTime(t, ctx, env, 2*step)
+	enroll(capacityFiring{id: "newer", priority: prio(2)})
+	require.Equal(t, "above", next())
+	claimed, err := claimWithin(ctx, env, "above", scope, limits)
+	require.NoError(t, err)
+	require.True(t, claimed)
+	releaseCapacity(t, ctx, env, "above")
+	require.Equal(t, "low-5", next(), "the replaced firings' waiting time counts for the newest")
+
+	// A retried enrollment changes nothing, and expiry goes by the newest
+	// firing's own age.
+	enroll(capacityFiring{id: "low-5", latest: "pr-1", priority: prio(0)})
+	limits.ExpiredBefore = time.Now().Add(-4 * step)
+	require.Equal(t, "low-5", next())
+	expired, err := store.ExpirePendingTriggerCapacityEvents(ctx, env.ORM, limits.ExpiredBefore, "too old", 10)
+	require.NoError(t, err)
+	require.Empty(t, expired)
+
+	// Once it has had its turn, the key's next firing starts from nothing.
+	claimed, err = claimWithin(ctx, env, "low-5", scope, limits)
+	require.NoError(t, err)
+	require.True(t, claimed)
+	releaseCapacity(t, ctx, env, "low-5")
+	enroll(capacityFiring{id: "low-6", latest: "pr-1", priority: prio(0)})
+	require.Equal(t, "newer", next())
+}
+
+// At the limit nothing rises further, so equals there go by who has waited
+// longest, the replaced firings' time included. By arrival, a key replaced
+// faster than the firings at the limit drain would lose every tie.
+func TestTriggerCapacityReplacingFiringIsNotStarvedAtTheLimit(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	scope := capacityScope()
+	limits := store.TriggerCapacityLimits{MaxRunning: 1, MaxAgedPriority: prio(3)}
+	var waiting, order []string
+	enroll := func(f capacityFiring) {
+		t.Helper()
+		require.NoError(t, store.EnqueueTriggerCapacity(ctx, env.ORM, f.event(""), scope))
+		waiting = append(waiting, f.id)
+	}
+	enroll(capacityFiring{id: "at-limit-0", priority: prio(3)})
+	for i := range 6 {
+		enroll(capacityFiring{id: fmt.Sprintf("low-%d", i), latest: "pr-1", priority: prio(0)})
+		enroll(capacityFiring{id: fmt.Sprintf("at-limit-%d", i+1), priority: prio(3)})
+		order = append(order, admitOne(t, ctx, env, scope, limits, waiting))
+		passTime(t, ctx, env, core.PriorityAgingInterval)
+	}
+	require.Equal(t, []string{"at-limit-0", "at-limit-1", "at-limit-2", "low-3"}, order[:4])
+}
+
+// Admission and the hand-off to the next firing name the same head at every
+// step: declared priority, then arrival, without max_aged_priority; the order a
+// machine pool's queue gives the same priorities and waiting times
+// (machinepool.Ordered) with a limit nothing reaches; and in between, that
+// order up to the limit. The redriver knows no limit and nominates by declared
+// priority: the same head without one, and with one a firing whose fire hands
+// the turn to the head (triggers.TestRedriverNomineeHandsTheTurnOn...).
+func TestTriggerCapacityOrderIsOneOrder(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	const interval = core.PriorityAgingInterval
+	now := time.Now().UTC()
+	firings := []struct {
+		id       string
+		priority *int64
+		waited   time.Duration
+	}{
+		{"unset-old", nil, 6*interval + time.Minute},
+		{"low-older", prio(-2), 9*interval + time.Minute},
+		{"mid", prio(5), 2*interval + time.Minute},
+		{"tie-with-mid", prio(7), time.Minute},
+		{"below-a-step", prio(6), interval - 2*time.Minute},
+		{"high", prio(10), time.Minute},
+		{"unset-new", nil, time.Minute},
+		{"from-the-future", prio(1), -time.Hour},
+		// Any int64 is a priority: raising one must not overflow.
+		{"max", prio(math.MaxInt64), interval + time.Minute},
+		{"min", prio(math.MinInt64), interval + time.Minute},
+	}
+	declared := []string{"max", "high", "tie-with-mid", "below-a-step", "mid", "from-the-future", "unset-old", "unset-new", "low-older", "min"}
+	aged := []string{"max", "high", "low-older", "mid", "tie-with-mid", "unset-old", "below-a-step", "from-the-future", "unset-new", "min"}
+	var waiters []machinepool.Waiter
+	for i, f := range firings[:len(firings)-2] {
+		w := machinepool.Waiter{Key: f.id, Seq: int64(i), EnqueuedAt: now.Add(-f.waited)}
+		if f.priority != nil {
+			w.Priority = int(*f.priority)
+		}
+		waiters = append(waiters, w)
+	}
+	pool := []string{"max"}
+	for _, w := range machinepool.Ordered(waiters, now) {
+		pool = append(pool, w.Key)
+	}
+	require.Equal(t, append(pool, "min"), aged, "the machine pool's order")
+
+	for n, tc := range []struct {
+		name  string
+		limit *int64
+		want  []string
+	}{
+		{"no limit", nil, declared},
+		{"a limit nothing reaches", prio(math.MaxInt64), aged},
+		{"up to 5", prio(5), []string{"max", "high", "tie-with-mid", "below-a-step", "low-older", "unset-old", "mid", "from-the-future", "unset-new", "min"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prefix := fmt.Sprintf("order-%d-", n)
+			scope := capacityScope()
+			scope.WorkflowRef = "project://" + prefix
+			limits := store.TriggerCapacityLimits{MaxRunning: 1, MaxAgedPriority: tc.limit}
+			var ids []string
+			for _, f := range firings {
+				ev := capacityFiring{id: f.id, priority: f.priority}.event(prefix)
+				ev.CreatedAt = now.Add(-f.waited)
+				require.NoError(t, store.EnqueueTriggerCapacity(ctx, env.ORM, ev, scope))
+				ids = append(ids, f.id)
+			}
+			waiting := func(order []string) string {
+				for _, id := range order {
+					if outcome, _ := outcomeOf(t, env, prefix+id); outcome == core.TriggerEventPending {
+						return prefix + id
+					}
+				}
+				return ""
+			}
+			for _, id := range tc.want {
+				heads, err := store.NextAdmissibleTriggerCapacityEvents(ctx, env.ORM, scope, limits)
+				require.NoError(t, err)
+				require.Equal(t, []string{prefix + id}, eventIDs(heads), "the hand-off")
+
+				_, err = env.SQL.ExecContext(ctx, `UPDATE trigger_events SET capacity_redriven_at = NULL`)
+				require.NoError(t, err)
+				nominated, err := store.ListStalePendingTriggerEvents(ctx, env.ORM, now.Add(2*time.Hour), 10)
+				require.NoError(t, err)
+				require.Equal(t, []string{waiting(declared)}, eventIDs(nominated), "the redriver")
+
+				// drainCapacity also proves every other waiting firing is refused.
+				require.Equal(t, []string{id}, drainCapacity(t, ctx, env, scope, limits, prefix, ids), "admission")
+				releaseCapacity(t, ctx, env, prefix+id)
+			}
+		})
+	}
 }

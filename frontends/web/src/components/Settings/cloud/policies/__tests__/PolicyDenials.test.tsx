@@ -83,7 +83,7 @@ describe("PolicyDenials", () => {
 
   it("says denial counts are not available on a control plane without the rpc", async () => {
     setup({ error: new ConnectError("unimplemented", Code.Unimplemented) });
-    expect(await screen.findByTestId("policy-denials-unavailable")).toBeInTheDocument();
+    expect(await screen.findByTestId("policy-denials-unavailable")).toHaveTextContent(/^Denial counts aren't available yet\.$/);
     expect(screen.queryByRole("alert")).toBeNull();
   });
 

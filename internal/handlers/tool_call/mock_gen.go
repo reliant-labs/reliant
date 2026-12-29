@@ -18,7 +18,7 @@ import (
 )
 
 // forge:section MockRepository
-// forge:hash=d466e9c50dd7137191efcb9ab58f64b53f076c2954ba4169ea5fa9cd9e91b3f3
+// forge:hash=57babc61e891049126f7b98d0c2c937d468138afd24109ef9ef746f01641170b
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -34,7 +34,8 @@ type MockRepository struct {
 	CancelStoppedSpawnFunc          func(context.Context, string) (bool, error)
 	GetToolCallFunc                 func(context.Context, string) (*db.ToolCall, error)
 	ListToolCallsByIDsFunc          func(context.Context, []string) ([]*db.ToolCall, error)
-	UpsertToolCallFunc              func(context.Context, *db.ToolCall) error
+	CreateToolCallStatusFunc        func(context.Context, *db.ToolCall) error
+	UpdateToolCallStatusFunc        func(context.Context, *db.ToolCall) error
 	CreateChatUpdateFunc            func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
 }
 
@@ -83,13 +84,22 @@ func (m *MockRepository) ListToolCallsByIDs(ctx context.Context, toolCallIDs []s
 	return nil, contractkit.MockNotSet("MockRepository", "ListToolCallsByIDs")
 }
 
-// UpsertToolCall records the call and delegates to UpsertToolCallFunc when set.
-func (m *MockRepository) UpsertToolCall(ctx context.Context, call *db.ToolCall) error {
-	m.Recorder.Record("UpsertToolCall", ctx, call)
-	if m.UpsertToolCallFunc != nil {
-		return m.UpsertToolCallFunc(ctx, call)
+// CreateToolCallStatus records the call and delegates to CreateToolCallStatusFunc when set.
+func (m *MockRepository) CreateToolCallStatus(ctx context.Context, call *db.ToolCall) error {
+	m.Recorder.Record("CreateToolCallStatus", ctx, call)
+	if m.CreateToolCallStatusFunc != nil {
+		return m.CreateToolCallStatusFunc(ctx, call)
 	}
-	return contractkit.MockNotSet("MockRepository", "UpsertToolCall")
+	return contractkit.MockNotSet("MockRepository", "CreateToolCallStatus")
+}
+
+// UpdateToolCallStatus records the call and delegates to UpdateToolCallStatusFunc when set.
+func (m *MockRepository) UpdateToolCallStatus(ctx context.Context, call *db.ToolCall) error {
+	m.Recorder.Record("UpdateToolCallStatus", ctx, call)
+	if m.UpdateToolCallStatusFunc != nil {
+		return m.UpdateToolCallStatusFunc(ctx, call)
+	}
+	return contractkit.MockNotSet("MockRepository", "UpdateToolCallStatus")
 }
 
 // CreateChatUpdate records the call and delegates to CreateChatUpdateFunc when set.
@@ -201,19 +211,39 @@ func (m *MockRepository) ListToolCallsByIDsCalls() []MockRepositoryListToolCalls
 	return out
 }
 
-// MockRepositoryUpsertToolCallCall is one recorded call of MockRepository.UpsertToolCall, one
+// MockRepositoryCreateToolCallStatusCall is one recorded call of MockRepository.CreateToolCallStatus, one
 // field per parameter.
-type MockRepositoryUpsertToolCallCall struct {
+type MockRepositoryCreateToolCallStatusCall struct {
 	Ctx  context.Context
 	Call *db.ToolCall
 }
 
-// UpsertToolCallCalls returns every recorded UpsertToolCall call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UpsertToolCall").
-func (m *MockRepository) UpsertToolCallCalls() []MockRepositoryUpsertToolCallCall {
-	var out []MockRepositoryUpsertToolCallCall
-	for _, c := range m.Recorder.Calls("UpsertToolCall") {
-		var r MockRepositoryUpsertToolCallCall
+// CreateToolCallStatusCalls returns every recorded CreateToolCallStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateToolCallStatus").
+func (m *MockRepository) CreateToolCallStatusCalls() []MockRepositoryCreateToolCallStatusCall {
+	var out []MockRepositoryCreateToolCallStatusCall
+	for _, c := range m.Recorder.Calls("CreateToolCallStatus") {
+		var r MockRepositoryCreateToolCallStatusCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Call, _ = c.Args[1].(*db.ToolCall)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryUpdateToolCallStatusCall is one recorded call of MockRepository.UpdateToolCallStatus, one
+// field per parameter.
+type MockRepositoryUpdateToolCallStatusCall struct {
+	Ctx  context.Context
+	Call *db.ToolCall
+}
+
+// UpdateToolCallStatusCalls returns every recorded UpdateToolCallStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateToolCallStatus").
+func (m *MockRepository) UpdateToolCallStatusCalls() []MockRepositoryUpdateToolCallStatusCall {
+	var out []MockRepositoryUpdateToolCallStatusCall
+	for _, c := range m.Recorder.Calls("UpdateToolCallStatus") {
+		var r MockRepositoryUpdateToolCallStatusCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Call, _ = c.Args[1].(*db.ToolCall)
 		out = append(out, r)

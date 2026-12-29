@@ -27,18 +27,19 @@ import { defaultMachineDaemon } from "./chatMachine";
 import {
   MACHINE_ASLEEP,
   MACHINE_ASLEEP_STARTING,
-  MACHINE_FAILED_TO_START,
   MACHINE_NOUN,
   MACHINE_SLEPT_DURING_RUN_WAIT,
   MACHINE_SLEPT_DURING_USAGE_LIMIT,
   MACHINE_WAKES_ON_RESUME,
-  RECONNECTING_MACHINE_FOR_MESSAGE,
-  RECONNECTING_MACHINE_FOR_RUN,
   RESTARTING_MACHINE_FOR_MESSAGE,
   RESTARTING_MACHINE_FOR_RUN,
   WAKING_MACHINE_FOR_MESSAGE,
   WAKING_MACHINE_FOR_RUN,
+  failedToStart,
+  reconnectingForMessage,
+  reconnectingForRun,
 } from "./daemon-wait";
+import { machineDisplayName } from "./machineName";
 import { WAKE_SUSPENDED_GRACE_MS } from "./machineWake";
 import { machineRestart, restartBackByDetail } from "./machineRestart";
 
@@ -138,7 +139,7 @@ export function chatMachineNotice({
       return {
         ...base,
         kind: "failed",
-        title: MACHINE_FAILED_TO_START,
+        title: failedToStart(machineDisplayName(daemon)),
         detail:
           controlPlaneSays(daemon) ??
           `It stopped before it finished starting up. Try again, and ${
@@ -158,7 +159,7 @@ export function chatMachineNotice({
       return {
         ...base,
         kind: "reconnecting",
-        title: messageUnanswered ? RECONNECTING_MACHINE_FOR_MESSAGE : RECONNECTING_MACHINE_FOR_RUN,
+        title: (messageUnanswered ? reconnectingForMessage : reconnectingForRun)(machineDisplayName(daemon)),
         detail: controlPlaneSays(daemon),
         since,
       };
