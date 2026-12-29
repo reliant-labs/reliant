@@ -2867,7 +2867,7 @@ Serve go's GOCACHEPROG protocol: read the trusted tier, then the overlay; write 
 The GOCACHEPROG helper. go starts it once per command and speaks JSON on its stdin and
 stdout; it is not meant to be run by hand.
 
---overlay defaults to $GOCACHE (go sets it for the helper). --trusted defaults to $FORGE_GO_TRUSTED_CACHE,
+--overlay defaults to go's own GOCACHE, also where the variable is unset. --trusted defaults to $FORGE_GO_TRUSTED_CACHE,
 else /var/cache/workspace/go-build-trusted when it exists. A trusted tier that is missing or unreadable
 is not an error: the build runs on the overlay alone. An overlay that is the trusted tier is refused.
 
@@ -2881,7 +2881,7 @@ reliant forge cache prog [--trusted DIR] [--overlay DIR] [flags]
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
-| `--overlay` | `string` | - | the tier this build writes (default $GOCACHE) |
+| `--overlay` | `string` | - | the tier this build writes (default: go's GOCACHE) |
 | `--trusted` | `string` | - | the trusted tier, read-only (default $FORGE_GO_TRUSTED_CACHE, else /var/cache/workspace/go-build-trusted if it exists) |
 
 ---
