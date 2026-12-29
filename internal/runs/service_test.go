@@ -41,6 +41,19 @@ type fakeRepo struct {
 	questionErr         error
 	resolvedQuestionIDs []string
 	resolvedResponse    *string
+
+	// queued is the chat's queued-for-machine marker; queuedErr fails its
+	// clear.
+	queued    bool
+	queuedErr error
+	// unreadMail is the threads whose mail was resolved, "chat|thread".
+	unreadMail []string
+	mailErr    error
+	// locks counts the run-control locks taken, held those not yet released.
+	locks, held int
+	lockErr     error
+	// onLock runs as the lock is taken.
+	onLock func()
 }
 
 type workflowCASCall struct {
@@ -127,7 +140,24 @@ func (f *fakeRepo) ResolveQuestion(_ context.Context, id string, responseData *s
 }
 
 func (f *fakeRepo) LockChatRunControl(context.Context, string) (func(), error) {
-	return func() {}, nil
+	if f.lockErr != nil {
+		return nil, f.lockErr
+	}
+	if f.onLock != nil {
+		f.onLock()
+	}
+	f.locks++
+	f.held++
+	return func() { f.held-- }, nil
+}
+
+func (f *fakeRepo) SetChatQueuedForMachine(_ context.Context, _ string, queued bool) (bool, error) {
+	if f.queuedErr != nil {
+		return false, f.queuedErr
+	}
+	changed := f.queued != queued
+	f.queued = queued
+	return changed, nil
 }
 
 func (f *fakeRepo) ClearUsageLimitWait(_ context.Context, chatID, threadID string, _ time.Time) error {
@@ -135,9 +165,30 @@ func (f *fakeRepo) ClearUsageLimitWait(_ context.Context, chatID, threadID strin
 	return nil
 }
 
-// RunTx runs f inline; the fake has no transactions.
+// RunTx runs f inline. An error undoes what these tests read back: the
+// marker, the status and the mail.
 func (f *fakeRepo) RunTx(ctx context.Context, _ orm.TxPolicy, fn func(context.Context) error) error {
-	return fn(ctx)
+	queued, mail := f.queued, len(f.unreadMail)
+	var status db.WorkflowStatus
+	if f.workflow != nil {
+		status = f.workflow.Status
+	}
+	err := fn(ctx)
+	if err != nil {
+		f.queued, f.unreadMail = queued, f.unreadMail[:mail]
+		if f.workflow != nil {
+			f.workflow.Status = status
+		}
+	}
+	return err
+}
+
+func (f *fakeRepo) ResolveUnreadMail(_ context.Context, chatID, threadID string) error {
+	if f.mailErr != nil {
+		return f.mailErr
+	}
+	f.unreadMail = append(f.unreadMail, chatID+"|"+threadID)
+	return nil
 }
 
 type fakeTemporal struct {

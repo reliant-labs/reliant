@@ -216,6 +216,16 @@ func (w Workflows) UpdateWorkflowName(ctx context.Context, id string, workflowNa
 	return w.workflows.RenamePendingWorkflow(ctx, id, workflowName)
 }
 
+// ResolveUnreadMail marks what is still queued for a cancelled run's thread
+// undelivered and tells the chat's clients.
+func (w Workflows) ResolveUnreadMail(ctx context.Context, chatID, threadID string) error {
+	svc, err := w.service()
+	if err != nil {
+		return err
+	}
+	return svc.ResolveUnreadMail(ctx, chatID, threadID)
+}
+
 // CancelStoppedSpawn cancels a stopped spawn's workflow with its subtree in
 // one commit, reporting whether the row moved.
 func (w Workflows) CancelStoppedSpawn(ctx context.Context, workflowID string) (bool, error) {
