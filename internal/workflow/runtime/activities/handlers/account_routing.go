@@ -36,17 +36,6 @@ import (
 // is not the same as a user who has none.
 var lookupAvailableDrivers = drivers.LookupAvailableDrivers
 
-// getAvailableDrivers is lookupAvailableDrivers for best-effort callers: a failed
-// read is logged and reads as no providers.
-func getAvailableDrivers(ctx context.Context, scope drivers.Scope) models.AvailableDrivers {
-	avail, err := lookupAvailableDrivers(ctx, scope)
-	if err != nil {
-		logging.ErrorContext(ctx, "Failed to build available drivers from settings", "error", err, "userID", scope.UserID, "orgID", scope.OrgID)
-		return models.AvailableDrivers{Drivers: make(map[models.DriverID]models.DriverConfig)}
-	}
-	return avail
-}
-
 // DriverForAccountFunc builds a driver that talks as one specific account
 // (drivers.GetDriverForAccount).
 type DriverForAccountFunc func(ctx context.Context, userID string, cfg models.DriverConfig, model models.Model, opts ...llm.DriverOption) (llm.Driver, error)

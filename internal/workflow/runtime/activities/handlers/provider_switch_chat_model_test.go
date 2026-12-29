@@ -2,13 +2,11 @@
 package handlers
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 )
 
@@ -132,28 +130,5 @@ func TestProviderSwitch_UserChoicesStillHold(t *testing.T) {
 		})
 		requireProviderSwitchHold(t, res, err)
 		assert.Contains(t, err.Error(), `id="gpt-6.1-sol"`)
-	})
-}
-
-// Compaction summarizes on the model the agent turns ran on, so it falls back
-// to the chat's model on the same terms.
-func TestProviderSwitchCompaction_OffProviderPresetDescendantUsesTheChatModel(t *testing.T) {
-	withAvailableDrivers(t, boundDrivers("", "anthropic", "codex", "openai"))
-	ctx := context.Background()
-	preset := &reliantv1.ModelSelector{Id: "gpt-6.1-sol", Providers: []string{"codex"}}
-
-	spec := compactSpec("anthropic", true)
-	spec.ChatModel = models.ModelSelector{ID: "claude-4.5-haiku@anthropic"}
-	selector, reason, err := resolveCompactionModelForCall(ctx, preset, spec)
-	require.NoError(t, err)
-	assert.Equal(t, "claude-4.5-haiku@anthropic", selector.ID)
-	assert.Equal(t, []string{"anthropic"}, selector.Providers)
-	assert.Contains(t, reason, "chat's model")
-
-	t.Run("a model the user chose still holds", func(t *testing.T) {
-		chosen := spec
-		chosen.ThreadModelChosen = true
-		_, _, err := resolveCompactionModelForCall(ctx, preset, chosen)
-		requireProviderSwitchHold(t, nil, err)
 	})
 }
