@@ -42,8 +42,12 @@ function SignInFrame({
 }) {
   const palette = usePalette();
   const { top, bottom, left, right } = useSafeAreaInsets();
-  const { height, fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const compact = height < 760 || (height < 900 && fontScale > 1.15);
+  // Keep the column centered on the display, not between asymmetric insets
+  // such as the Duo's trailing status bar. Still clear the larger inset.
+  const gutter = Math.max(left, right) + 24;
+  const wide = width - 2 * gutter >= 560;
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: HERO }}
@@ -62,8 +66,7 @@ function SignInFrame({
             !title && styles.brandOnlyHero,
             {
               paddingTop: top + (compact ? 16 : 26),
-              paddingLeft: left + 24,
-              paddingRight: right + 24,
+              paddingHorizontal: gutter,
             },
           ]}
         >
@@ -84,7 +87,7 @@ function SignInFrame({
               accessible
               accessibilityRole={title ? undefined : "header"}
               accessibilityLabel="Reliant"
-              style={styles.brand}
+              style={[styles.brand, wide && !title && styles.centerBrand]}
             >
               <Image
                 source={require("../assets/icons/reliant-mark.png")}
@@ -112,8 +115,7 @@ function SignInFrame({
             styles.panel,
             {
               backgroundColor: palette.background,
-              paddingLeft: left + 24,
-              paddingRight: right + 24,
+              paddingHorizontal: gutter,
               paddingBottom: bottom + 16,
             },
           ]}
@@ -452,6 +454,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#57A9FF",
   },
   brand: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 9 },
+  centerBrand: { alignSelf: "center" },
   wordmark: { color: "#F7FAFF", fontSize: 23, letterSpacing: -0.65, fontWeight: "700" },
   largeWordmark: { fontSize: 38, letterSpacing: -1.1 },
   heroText: { gap: 7 },

@@ -1,13 +1,18 @@
 import { beforeEach, expect, it, jest } from "@jest/globals";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { TextInput } from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
 import SignIn from "../app/sign-in";
 
 const mockSignIn = jest.fn<(...args: unknown[]) => Promise<void>>();
 let mockPersonMode = true;
 let mockReadiness: string | null = null;
+let mockInsets = { top: 59, right: 0, bottom: 34, left: 0 };
+let mockWidth = 390;
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+  default: () => ({ width: mockWidth, height: 680, fontScale: 1, scale: 3 }),
+}));
 jest.mock("react-native-safe-area-context", () => ({
-  useSafeAreaInsets: () => ({ top: 59, right: 0, bottom: 34, left: 0 }),
+  useSafeAreaInsets: () => mockInsets,
 }));
 jest.mock("../src/lib/auth/person", () => ({
   get PERSON_MODE() {
@@ -26,6 +31,8 @@ jest.mock("../src/lib/auth/use-auth", () => ({
 beforeEach(() => {
   mockPersonMode = true;
   mockReadiness = null;
+  mockInsets = { top: 59, right: 0, bottom: 34, left: 0 };
+  mockWidth = 390;
   mockSignIn.mockReset().mockResolvedValue(undefined);
 });
 
@@ -91,6 +98,26 @@ it("offers first-party choices and submits credentials without retaining the pas
     password: "secret",
   });
   expect(tree.root.findAllByType(TextInput)[1].props.value).toBe("");
+  act(() => tree.unmount());
+});
+
+it("centers the wide sign-in over the display despite a trailing safe-area inset", async () => {
+  mockWidth = 950;
+  mockInsets = { top: 0, right: 84, bottom: 20, left: 0 };
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(<SignIn />);
+  });
+  const views = tree.root.findAllByType(View);
+  const brand = views.find((view) => view.props.accessibilityLabel === "Reliant");
+  expect(StyleSheet.flatten(brand?.props.style).alignSelf).toBe("center");
+  const padded = views
+    .map((view) => StyleSheet.flatten(view.props.style))
+    .filter((style) => style?.paddingHorizontal === 108);
+  expect(padded).toHaveLength(2);
+  expect(padded.every((style) => style.paddingLeft == null && style.paddingRight == null)).toBe(
+    true,
+  );
   act(() => tree.unmount());
 });
 
