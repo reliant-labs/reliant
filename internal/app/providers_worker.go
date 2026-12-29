@@ -556,7 +556,7 @@ type AgentRunsDeps struct {
 //
 //forge:root-only worker
 func NewAgentRuns(d AgentRunsDeps) (*agentruns.Runs, error) {
-	return agentruns.New(d.Launcher, d.Runs.Service).WithMachines(rowreads.Publishing(d.DB, d.Publisher)), nil
+	return agentruns.New(d.Launcher, d.Runs.Service).WithMachines(rowreads.Publishing(d.DB, d.Publisher)).WithStoppedAgents(store.NewToolCallExtStore(d.DB)), nil
 }
 
 // WorkerTrigger is the trigger service as list_triggers reaches it on the
@@ -907,6 +907,9 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// have reached it.
 		Memory:            d.Memory,
 		MemoryToolHistory: store.NewToolCallExtStore(repo),
+		// write and move_code check a file against the thread's last read of
+		// it, which another worker may have answered.
+		FileHistory: store.NewToolCallExtStore(repo),
 		// request_credential files a control-plane credential request as the
 		// chat's owner; an owner or admin of the org decides it, as a person.
 		SecretRequester: toolSecretRequester(workerSecretRequests(repo, d.Publisher, d.CatalogPins, d.ControlPlane, routerControlPlane(d.Router))),

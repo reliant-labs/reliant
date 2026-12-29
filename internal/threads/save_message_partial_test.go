@@ -254,6 +254,44 @@ func TestSaveMessage_RetryStandsAfterAFinishedReplyThatStays(t *testing.T) {
 	}
 }
 
+// A fork at a later user message inherits the earlier reply too. Retrying
+// that reply must neither change its content nor move it past the fork cut.
+func TestSaveMessage_RetryKeepsAForksInheritedPrefix(t *testing.T) {
+	t.Parallel()
+	for _, partial := range []bool{false, true} {
+		t.Run(map[bool]string{false: "finished", true: "partial"}[partial], func(t *testing.T) {
+			t.Parallel()
+			r := newTurnRig(t)
+			if partial {
+				r.partial("attempt 1")
+			} else {
+				r.attempt(1, "attempt 1", turnPartialKey)
+			}
+			later := r.save(SaveMessageOpts{Role: int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), Content: "follow up"})
+			ctx := context.Background()
+			boundary, err := store.FindMessage(ctx, r.repo.ORM(), later.MessageID)
+			require.NoError(t, err)
+			_, cw := r.forkThread("fork-"+r.chatID, r.chatID, r.thread, boundary.Ordinal, boundary.ContextWindowID)
+			original, err := store.FindMessage(ctx, r.repo.ORM(), r.id)
+			require.NoError(t, err)
+
+			second := r.attempt(2, "attempt 2", turnPartialKey)
+			assert.NotEqual(t, r.id, second.MessageID)
+			assert.Equal(t, []string{"question", "attempt 1", "follow up", "attempt 2"}, r.texts())
+			saved, err := store.FindMessage(ctx, r.repo.ORM(), r.id)
+			require.NoError(t, err)
+			assert.Equal(t, original.Seq, saved.Seq)
+			inherited, err := r.svc.ResolveMessagesFromCW(ctx, cw.ID)
+			require.NoError(t, err)
+			var texts []string
+			for _, m := range inherited {
+				texts = append(texts, r.text(m.ID))
+			}
+			assert.Equal(t, []string{"question", "attempt 1", "follow up"}, texts)
+		})
+	}
+}
+
 // Attempt 2 lost its heartbeat but still runs, and reaches its save after
 // attempt 3 saved and reported. The run went on with attempt 3's message, so
 // attempt 2 neither writes over it nor after it.

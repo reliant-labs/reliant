@@ -80,10 +80,13 @@ func (s *Service) resumePausedRun(
 	if err != nil || outcome.Kind != runs.OutcomeResumed {
 		return outcome, err
 	}
-	// A message that resumes the chat resumes all of it: every sub-agent a
-	// provider stopped goes on too, without a message of its own.
-	if err := s.resumeWholeChat(ctx, chat); err != nil {
-		logging.WarnContext(ctx, "Could not wake every unfinished thread after a message resumed the chat", "chatID", chat.ID, "error", err)
+	// A person's message that resumes the chat resumes all of it: every
+	// sub-agent a provider stopped goes on too, without a message of its own.
+	// Another run's message resumes the paused run and no stopped agent.
+	if !sentByRun(ctx) {
+		if err := s.resumeWholeChat(ctx, chat); err != nil {
+			logging.WarnContext(ctx, "Could not wake every unfinished thread after a message resumed the chat", "chatID", chat.ID, "error", err)
+		}
 	}
 
 	// Told only now: the run that has the moved models is awake. A fresh run

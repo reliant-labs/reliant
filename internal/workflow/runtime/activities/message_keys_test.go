@@ -113,6 +113,12 @@ func readLine(msgs []message.Message) string {
 	}
 	return strings.Join(h, " | ")
 }
+func (m *msgModel) readHistory() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.reads...)
+}
+
 func (m *msgModel) started() int { m.mu.Lock(); defer m.mu.Unlock(); return m.next }
 func (m *msgModel) StreamResponse(ctx context.Context, _ []string, msgs []message.Message, _ []tools.Tool) <-chan llm.DriverEvent {
 	turn := m.take(msgs)
@@ -297,7 +303,7 @@ func (r *msgRig) start() client.WorkflowRun {
 }
 
 func (r *msgRig) turnStarted(n int) {
-	require.Eventually(r.t, func() bool { return r.model.started() >= n }, 40*time.Second, 50*time.Millisecond, "turn %d never started; reads %v", n, r.model.reads)
+	require.Eventually(r.t, func() bool { return r.model.started() >= n }, 40*time.Second, 50*time.Millisecond, "turn %d never started; reads %v", n, r.model.readHistory())
 	time.Sleep(700 * time.Millisecond) // let the activity take the delta in
 }
 
@@ -482,8 +488,8 @@ func TestCallLLMRetryReplacesItsOwnPartial(t *testing.T) {
 			}
 			r.complete(run)
 			require.Equal(t, []string{"user search the repo", "assistant the whole reply"}, r.transcript())
-			require.Len(t, r.model.reads, 2)
-			require.Equal(t, r.model.reads[0], r.model.reads[1])
+			require.Len(t, r.model.readHistory(), 2)
+			require.Equal(t, r.model.readHistory()[0], r.model.readHistory()[1])
 		})
 	}
 }
@@ -542,8 +548,8 @@ func TestCallLLMRetryAfterAFinishedReply(t *testing.T) {
 		answer := r.answer(r.start())
 		assert.Equal(t, []string{"user search the repo", "assistant attempt 2"}, r.transcript())
 		assert.Equal(t, "attempt 2", answer)
-		require.Len(t, r.model.reads, 2)
-		assert.Equal(t, r.model.reads[0], r.model.reads[1])
+		require.Len(t, r.model.readHistory(), 2)
+		assert.Equal(t, r.model.readHistory()[0], r.model.readHistory()[1])
 	})
 
 	t.Run("tool call", func(t *testing.T) {
@@ -552,9 +558,9 @@ func TestCallLLMRetryAfterAFinishedReply(t *testing.T) {
 		answer := r.answer(r.start())
 		assert.Equal(t, []string{"user search the repo", "assistant attempt 2", "tool (result)", "assistant done"}, r.transcript())
 		assert.Equal(t, "done", answer)
-		require.Len(t, r.model.reads, 3)
-		assert.Equal(t, r.model.reads[0], r.model.reads[1])
-		assert.Equal(t, `user:"search the repo" | assistant:"attempt 2" calls second | tool:"" answers second`, r.model.reads[2])
+		require.Len(t, r.model.readHistory(), 3)
+		assert.Equal(t, r.model.readHistory()[0], r.model.readHistory()[1])
+		assert.Equal(t, `user:"search the repo" | assistant:"attempt 2" calls second | tool:"" answers second`, r.model.readHistory()[2])
 	})
 
 	// Attempt 1's reply has to stay: someone forked the chat at it while it was
@@ -595,10 +601,10 @@ func TestCallLLMRetryAfterAFinishedReply(t *testing.T) {
 				want = append(want, "tool (result)")
 			}
 			assert.Equal(t, want, r.transcript())
-			require.Len(t, r.model.reads, 3)
-			assert.Equal(t, c.reads, r.model.reads[1])
+			require.Len(t, r.model.readHistory(), 3)
+			assert.Equal(t, c.reads, r.model.readHistory()[1])
 			const both = `user:"search the repo" | assistant:"attempt 1" calls first | tool:"" answers first | assistant:"attempt 2" calls second | tool:"" answers second`
-			assert.Equal(t, both, r.model.reads[2])
+			assert.Equal(t, both, r.model.readHistory()[2])
 			history, err := handlers.LoadMessagesForLLM(context.Background(), rowreads.WithRepo(r.repo), store.NewToolCallResultExtStore(r.repo.ORM()), r.chat, r.chat, nil)
 			require.NoError(t, err)
 			assert.Equal(t, both+` | assistant:"done"`, readLine(history), "what the chat's next run reads")

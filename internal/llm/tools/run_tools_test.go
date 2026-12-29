@@ -69,6 +69,7 @@ type fakeRunController struct {
 	deliveries               []string
 	threads                  []string
 	notDeliveredReason       string
+	stoppedSubAgents         int
 	senders                  []RunSender
 	resumeResult             RunResumeResult
 	delivered                bool
@@ -97,7 +98,7 @@ func (f *fakeRunController) DeliverToRun(_ context.Context, userID, chatID, thre
 	if !f.delivered {
 		return RunDelivery{NotDeliveredReason: f.notDeliveredReason}, f.err
 	}
-	return RunDelivery{Delivered: f.delivered, MessageID: "msg-1"}, f.err
+	return RunDelivery{Delivered: f.delivered, MessageID: "msg-1", StoppedSubAgents: f.stoppedSubAgents}, f.err
 }
 
 // --- fixtures ---
@@ -486,6 +487,36 @@ func TestSendToRun_LiveRunIsDeliveredThroughTheMessenger(t *testing.T) {
 			assert.Contains(t, resp.Content, "NOT necessarily read", "the receipt must not overclaim")
 		})
 	}
+}
+
+// The receipt says so when the run has sub-agents the message did not resume,
+// and a refusal for a named thread says a stopped one was not resumed.
+func TestSendToRun_SaysAStoppedSubAgentWasNotResumed(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+	target := uuid.NewString()
+	seedRun(t, repo, runSeed{id: target, user: runTestUser, status: db.Paused()})
+	send := func(ctl *fakeRunController, thread string) (string, SendToRunResponseMetadata) {
+		resp := callRunTool(t, NewSendToRunTool(WithChats(repo), ctl), callerRC(callerID, "tc"),
+			SendToRunToolName, SendToRunParams{RunID: target, Thread: thread, Message: "status?"})
+		require.False(t, resp.IsError, resp.Content)
+		var meta SendToRunResponseMetadata
+		require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &meta))
+		return resp.Content, meta
+	}
+
+	content, meta := send(&fakeRunController{delivered: true, stoppedSubAgents: 2}, "")
+	assert.Contains(t, content, "NOT resumed: 2 of its sub-agents")
+	assert.Equal(t, 2, meta.StoppedSubAgents)
+
+	content, _ = send(&fakeRunController{delivered: true}, "")
+	assert.NotContains(t, content, "NOT resumed")
+
+	content, meta = send(&fakeRunController{notDeliveredReason: errreason.RunNoListeningAgent}, "agent-thread")
+	assert.Contains(t, content, "it was NOT resumed")
+	assert.False(t, meta.Delivered)
 }
 
 func TestSendToRun_SubjectTravelsWithTheMessage(t *testing.T) {

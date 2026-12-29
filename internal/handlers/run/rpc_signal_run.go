@@ -77,6 +77,11 @@ func (s *Service) SignalRun(
 			out.Header().Set(errreason.NotDeliveredHeader, errreason.RunNoListeningAgent)
 			return out, nil
 		}
+		// The run ended between the check above and the send, and the message
+		// is another run's, which never starts one.
+		if errors.Is(err, core.ErrRunNotLive) {
+			return connect.NewResponse(&reliantv1.SignalRunResponse{Delivered: false}), nil
+		}
 		return nil, err
 	}
 

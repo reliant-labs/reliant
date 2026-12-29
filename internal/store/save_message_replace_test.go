@@ -7,11 +7,61 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 )
+
+// A fork may be committed while a retry is trying to replace an earlier
+// message. Both kinds of fork boundary must serialize with the replacement.
+func TestSaveMessageAtomic_ReplacementWaitsForALaterFork(t *testing.T) {
+	for _, kind := range []string{"thread", "context window"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			f := newMsgFixture(t, "chat-replace-fork")
+			ctx := context.Background()
+			first := atomicWrite(f, "first", 1)
+			first.ActivityID = sp("first-key")
+			_, err := store.SaveMessageAtomic(ctx, f.env.ORM, first)
+			require.NoError(t, err)
+			_, err = store.SaveMessageAtomic(ctx, f.env.ORM, atomicWrite(f, "later", 1))
+			require.NoError(t, err)
+			reply := atomicWrite(f, "first", 1)
+			reply.Replace = &store.MessageReplacement{ActivityID: "first-key"}
+			replaced := make(chan error, 1)
+			err = f.env.ORM.RunTx(ctx, orm.ReadCommitted, func(txCtx context.Context) error {
+				var err error
+				if kind == "thread" {
+					_, err = f.env.ORM.Exec(txCtx, `INSERT INTO threads (id, chat_id, parent_thread_id, fork_at_message_id, created_at, origin) VALUES ('fork', $1, $2, 'later', $3, $4)`, f.chat, f.main, t0, core.ThreadOriginFork)
+				} else {
+					_, err = f.env.ORM.Exec(txCtx, `INSERT INTO context_windows (id, thread_id, sequence, parent_context_window_id, fork_at_message_id, created_at) VALUES ('fork', $1, 2, $2, 'later', $3)`, f.main, first.ContextWindowID, t0)
+				}
+				if err != nil {
+					return err
+				}
+				go func() {
+					_, err := store.SaveMessageAtomic(ctx, f.env.ORM, reply)
+					replaced <- err
+				}()
+				select {
+				case err := <-replaced:
+					return errors.Join(errors.New("replacement did not wait for the fork"), err)
+				case <-time.After(300 * time.Millisecond):
+					return nil
+				}
+			})
+			require.NoError(t, err)
+			select {
+			case err := <-replaced:
+				require.ErrorIs(t, err, store.ErrMessageNotReplaceable)
+			case <-time.After(5 * time.Second):
+				t.Fatal("replacement did not finish after the fork committed")
+			}
+		})
+	}
+}
 
 // A tool result being saved while the message that made the call is replaced:
 // the replacement waits for it, sees it, and leaves the message alone.

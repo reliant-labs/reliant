@@ -439,3 +439,61 @@ func TestToolCallUpserts_RefuseIncompleteRows(t *testing.T) {
 		}
 	}
 }
+
+func TestListFileTouches(t *testing.T) {
+	t.Parallel()
+	f := newMsgFixture(t, "chat-file-touches")
+	ctx := context.Background()
+	add := func(id, tool, input string, thread *string, status core.ToolCallStatus, start, end int) {
+		t.Helper()
+		c := f.call(id, start, status, nil)
+		began, done := t0.Add(time.Duration(start)*time.Second), t0.Add(time.Duration(end)*time.Second)
+		c.ToolName, c.Input, c.ThreadID, c.StartedAt = tool, []byte(input), thread, &began
+		if status.IsTerminal() {
+			c.CompletedAt = &done
+		}
+		if err := store.UpsertToolCall(ctx, f.env.ORM, c); err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+	}
+	const done = core.ToolCallStatusCompleted
+	add("v1", "view", `{"file_path":"/w/a.go"}`, &f.main, done, 1, 2)
+	add("v2", "view", `{"file_path":"/w/a.go","offset":3}`, &f.main, done, 5, 9)
+	add("e1", "edit", `{"file_path":"b.go","repo":"api"}`, &f.main, done, 3, 4)
+	add("w1", "write", `{"file_path":"b.go"}`, &f.main, done, 10, 12)
+	add("m1", "move_code", `{"source_file":"/w/from.go","target_file":"/w/to.go","source_start":1}`, &f.main, done, 13, 14)
+	add("copy", "move_code", `{"source_file":"/w/copy-from.go","target_file":"/w/copy-to.go","source_start":1,"operation":"copy"}`, &f.main, done, 15, 18)
+	add("failed", "view", `{"file_path":"/w/failed.go"}`, &f.main, core.ToolCallStatusFailed, 20, 21)
+	add("running", "write", `{"file_path":"/w/a.go"}`, &f.main, core.ToolCallStatusExecuting, 22, 0)
+	add("other-tool", "shell", `{"file_path":"/w/a.go"}`, &f.main, done, 23, 24)
+	add("other-thread", "view", `{"file_path":"/w/a.go"}`, &f.node, done, 25, 26)
+
+	touches, err := store.NewToolCallExtStore(f.env.ORM).ListFileTouches(ctx, f.chat, f.main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Model another agent modifying each file after the file operation but
+	// before durable completion. Even the unchanged source of a copy must not
+	// acknowledge that unseen modification on another worker's next write.
+	modified := map[string]time.Duration{
+		"api:b.go":         3500 * time.Millisecond,
+		":b.go":            11 * time.Second,
+		":/w/from.go":      13500 * time.Millisecond,
+		":/w/to.go":        13500 * time.Millisecond,
+		":/w/copy-from.go": 17 * time.Second,
+		":/w/copy-to.go":   17 * time.Second,
+	}
+	got := map[string]string{}
+	for _, touch := range touches {
+		key := touch.Repo + ":" + touch.Path
+		got[key] = fmt.Sprint(touch.At.Sub(t0), touch.SeveralProjects)
+		if at, ok := modified[key]; ok && !t0.Add(at).After(touch.At) {
+			t.Errorf("%s: unseen modification at %v would pass the overwrite guard with awareness %v", key, at, touch.At.Sub(t0))
+		}
+	}
+	// Every file tool counts from its start, never from durable completion.
+	want := map[string]string{":/w/a.go": "5s false", "api:b.go": "3s false", ":b.go": "10s false", ":/w/from.go": "13s false", ":/w/to.go": "13s false", ":/w/copy-from.go": "15s false", ":/w/copy-to.go": "15s false"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("touches = %v, want %v", got, want)
+	}
+}
