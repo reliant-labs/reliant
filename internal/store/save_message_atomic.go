@@ -100,8 +100,9 @@ type MessageReplacement struct {
 // ErrMessageNotReplaceable reports that the row a MessageReplacement names
 // must stay as it is, and that nothing was written: it is gone or carries
 // another key, a newer attempt wrote it, a tool call it made ran or has a
-// result, or a fork inherits it. None of these is undone later, so the caller can store its message
-// as a row of its own.
+// result, or a thread was forked at it or at a later message of its thread and
+// so inherited it. None of these is undone later, so the caller can store its
+// message as a row of its own.
 var ErrMessageNotReplaceable = errors.New("message cannot be replaced")
 
 // AtomicMessageResult reports the numbers the database assigned.
@@ -267,14 +268,14 @@ WHERE id = $1 AND chat_id = $2 AND thread_id = $3 AND activity_id = $4
 FOR UPDATE
 `
 
-// Lock every possible fork boundary that could inherit the replaced row.
-// Fork creation's foreign key takes a share lock on its boundary message, so
-// it cannot commit between the eligibility check and the replacement. The
-// message order locks prevent new boundary messages being inserted meanwhile.
-const lockReplacementBoundariesSQL = `
+// lockForkPointsSQL locks the replaced row and every later message of its
+// thread: the fork points whose thread inherits the row. A fork's foreign key
+// needs a share lock on its message, so a fork being created is waited for and
+// then seen, and a later one starts from the thread as the replacement left it.
+const lockForkPointsSQL = `
 SELECT 1 FROM messages
-WHERE chat_id = $2 AND seq >= (SELECT seq FROM messages WHERE id = $1)
-ORDER BY id
+WHERE thread_id = $2 AND seq >= (SELECT seq FROM messages WHERE id = $1)
+ORDER BY seq
 FOR UPDATE
 `
 
@@ -298,9 +299,11 @@ FOR UPDATE
 
 // replaceableMessageSQL reports whether a locked row may be rewritten: no tool
 // call it made has run or has a result (a result is a tool_call_results row, a
-// tool_result block, or both), no fork inherits it, and no newer attempt
-// wrote it. $4 and $5 are the statuses of a call that never ran, $6 the
-// tool_result block type, $7 the attempt that replaces it.
+// tool_result block, or both), no thread inherited it, and no newer attempt
+// wrote it. A thread forked at a message inherits what its parent thread held
+// up to there, earlier context windows included. $4 and $5 are the statuses of
+// a call that never ran, $6 the tool_result block type, $7 the attempt that
+// replaces it.
 const replaceableMessageSQL = `
 WITH calls AS (` + replacedCallsSQL + `)
 SELECT NOT EXISTS (
@@ -316,18 +319,16 @@ AND NOT EXISTS (
     WHERE b.tool_call_id IN (SELECT id FROM calls) AND b.block_type = $6 AND m.chat_id = $2
 )
 AND NOT EXISTS (
-    SELECT 1 FROM threads t
-    JOIN messages boundary ON boundary.id = t.fork_at_message_id
-    JOIN messages original ON original.id = $1
-    WHERE boundary.id = original.id
-       OR (t.parent_thread_id = original.thread_id AND boundary.seq >= original.seq)
+    SELECT 1 FROM messages replaced
+    JOIN messages point ON point.thread_id = replaced.thread_id AND point.seq >= replaced.seq
+    JOIN threads fork ON fork.fork_at_message_id = point.id
+    WHERE replaced.id = $1
 )
 AND NOT EXISTS (
-    SELECT 1 FROM context_windows cw
-    JOIN messages boundary ON boundary.id = cw.fork_at_message_id
-    JOIN messages original ON original.id = $1
-    WHERE boundary.id = original.id
-       OR (cw.parent_context_window_id = original.context_window_id AND boundary.seq >= original.seq)
+    SELECT 1 FROM messages replaced
+    JOIN messages point ON point.thread_id = replaced.thread_id AND point.seq >= replaced.seq
+    JOIN context_windows fork ON fork.fork_at_message_id = point.id
+    WHERE replaced.id = $1
 )
 AND NOT EXISTS (SELECT 1 FROM message_content_blocks WHERE message_id = $1 AND attempt_number > $7)
 `
@@ -350,8 +351,8 @@ func clearReplacedMessage(ctx context.Context, db orm.Context, w AtomicMessageWr
 	if err != nil {
 		return fmt.Errorf("lock the message to replace: %w", err)
 	}
-	if _, err := db.Exec(ctx, lockReplacementBoundariesSQL, w.MessageID, w.ChatID); err != nil {
-		return fmt.Errorf("lock replacement fork boundaries: %w", err)
+	if _, err := db.Exec(ctx, lockForkPointsSQL, w.MessageID, w.ThreadID); err != nil {
+		return fmt.Errorf("lock the messages a fork can start at: %w", err)
 	}
 	toolCall := int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL)
 	if _, err := db.Exec(ctx, lockReplacedCallsSQL, w.MessageID, w.ChatID, toolCall); err != nil {
