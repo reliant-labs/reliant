@@ -657,10 +657,11 @@ func (s *Service) attachExisting(ctx context.Context, userID, daemonID string, e
 		return nil, err
 	}
 	if prior != nil {
-		return nil, svcerr.WithMetadata(svcerr.WithReason(
+		return nil, svcerr.WithMetadata(svcerr.WithMetadata(svcerr.WithReason(
 			svcerr.AlreadyExists(fmt.Sprintf("a project already exists for this folder: %q is on %s at %s",
 				existing.Name, s.machineName(ctx, daemonID), prior.Path)),
-			errreason.ProjectCheckedOutElsewhere), errreason.ExistingProjectIDHeader, existing.ID)
+			errreason.ProjectCheckedOutElsewhere), errreason.ExistingProjectIDHeader, existing.ID),
+			errreason.ResolvedDaemonIDHeader, daemonID)
 	}
 	if err := s.recordCheckout(ctx, userID, daemonID, existing, path, existing.DefaultBranch); err != nil {
 		return nil, err

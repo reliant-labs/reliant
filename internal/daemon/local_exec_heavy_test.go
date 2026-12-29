@@ -413,3 +413,31 @@ func TestRunCommand_RefusedHeavyCommandNeverStartsAndSaysWhy(t *testing.T) {
 		t.Fatalf("heavy command after recovery: err %v, result %+v", err, res)
 	}
 }
+
+// The lane a command names in its own line reaches the slot wrapper, for a
+// caller that cannot set the command's environment (prove_test).
+func TestRunCommand_LaneNamedInTheCommandLine(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(hostslot.EnvHeld, "")
+	t.Setenv("FORGE_SLOT_LANE", "bulk") // the daemon's, as commands inherit it
+	g, err := heavyjob.New(heavyjob.Config{
+		Env:  []string{"FORGE_SLOTS_DIR=" + t.TempDir(), "FORGE_HEAVY_SLOTS=1", "FORGE_SLOT_LANE=bulk"},
+		Self: []string{exe, heavyjob.WrapperArg},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := NewLocalClient().WithHeavyGate(g)
+	// Classified as a scoped go test, which the shell never runs. The lane it
+	// prints is the one the wrapper waited in.
+	const command = `echo "LANE=[$FORGE_SLOT_LANE]"; true || FORGE_SLOT_LANE=express go test ./internal/a/`
+	for timeoutMs, want := range map[int]string{300_000: "LANE=[express]", 480_000: "LANE=[bulk]"} {
+		res, err := c.RunCommand(context.Background(), &RunCommandRequest{Command: command, TimeoutMs: timeoutMs})
+		if err != nil || !strings.Contains(res.Stdout, want) {
+			t.Errorf("timeout %dms: want %s, got err %v, result %+v", timeoutMs, want, err, res)
+		}
+	}
+}

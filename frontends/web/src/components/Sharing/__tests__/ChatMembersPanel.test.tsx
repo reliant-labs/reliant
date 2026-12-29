@@ -168,9 +168,16 @@ describe("ChatMembersPanel", () => {
     renderPanel();
     expect(screen.queryByTestId("chat-members-add")).not.toBeInTheDocument();
     expect(screen.queryByTestId("chat-member-change-dana")).not.toBeInTheDocument();
-    expect(screen.getByTestId("chat-members-grants-off")).toHaveTextContent("You can still remove anyone's access");
+    expect(screen.getByTestId("chat-members-grants-off")).toHaveTextContent("Adding people isn't available right now. You can still remove anyone's access.");
     fireEvent.click(screen.getByTestId("chat-member-remove-dana"));
     await waitFor(() => expect(mocks.revoke).toHaveBeenCalledWith("c1", "dana"));
+  });
+
+  it("tells the owner of an unshared chat that adding isn't available, without naming a deployment", () => {
+    answer({ grantsEnabled: false });
+    renderPanel();
+    expect(screen.getByTestId("chat-members-empty")).toHaveTextContent("Adding people to a chat isn't available yet.");
+    expect(screen.getByTestId("chat-members-empty")).not.toHaveTextContent(/deployment/i);
   });
 
   it("stops adding at 25 members", () => {

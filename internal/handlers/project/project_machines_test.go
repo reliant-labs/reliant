@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -347,22 +348,33 @@ func TestCreateProject_NamedMachine_ProjectAlreadyThereIsAlreadyExists(t *testin
 // A linked git worktree (or a second clone) of a project the machine already
 // has: refused, saying which project it is and that it is at another path, so
 // a client neither guesses by path nor runs in the wrong checkout.
-func TestCreateProject_NamedMachine_AnotherCheckoutOfAProjectThereNamesIt(t *testing.T) {
-	f := newMachinesFixture(t)
-	remote := "https://github.com/acme/linked-" + uuid.NewString() + ".git"
-	existing := f.project(t, "linked", "/home/workspace/linked-"+uuid.NewString(), f.cloud, &remote)
-	linked := "/home/workspace/linked-wt-" + uuid.NewString()
-	f.disk.folder(f.cloud, linked, remote)
+func TestCreateProject_AnotherCheckoutOfAProjectThereNamesIt(t *testing.T) {
+	for _, named := range []bool{true, false} {
+		t.Run(fmt.Sprintf("named=%t", named), func(t *testing.T) {
+			f := newMachinesFixture(t)
+			machine := f.laptop
+			var requested *string
+			if named {
+				machine = f.cloud
+				requested = &machine
+			}
+			remote := "https://github.com/acme/linked-" + uuid.NewString() + ".git"
+			existing := f.project(t, "linked", "/home/workspace/linked-"+uuid.NewString(), machine, &remote)
+			linked := "/home/workspace/linked-wt-" + uuid.NewString()
+			f.disk.folder(machine, linked, remote)
 
-	_, err := f.svc.CreateProject(f.ctx, connect.NewRequest(&reliantv1.CreateProjectRequest{
-		Name: "linked", Path: linked, DaemonId: &f.cloud,
-	}))
-	require.Error(t, err)
-	assert.Equal(t, connect.CodeAlreadyExists, codeOf(err))
-	meta := svcerr.ToConnect(err).Meta()
-	assert.Equal(t, existing.ID, meta.Get(errreason.ExistingProjectIDHeader))
-	assert.Equal(t, errreason.ProjectCheckedOutElsewhere, meta.Get(svcerr.ReasonHeader))
-	assert.Equal(t, map[string]string{f.cloud: existing.Path}, f.rows(t, existing.ID))
+			_, err := f.svc.CreateProject(f.ctx, connect.NewRequest(&reliantv1.CreateProjectRequest{
+				Name: "linked", Path: linked, DaemonId: requested,
+			}))
+			require.Error(t, err)
+			assert.Equal(t, connect.CodeAlreadyExists, codeOf(err))
+			meta := svcerr.ToConnect(err).Meta()
+			assert.Equal(t, existing.ID, meta.Get(errreason.ExistingProjectIDHeader))
+			assert.Equal(t, machine, meta.Get(errreason.ResolvedDaemonIDHeader))
+			assert.Equal(t, errreason.ProjectCheckedOutElsewhere, meta.Get(svcerr.ReasonHeader))
+			assert.Equal(t, map[string]string{machine: existing.Path}, f.rows(t, existing.ID))
+		})
+	}
 }
 
 func TestCreateProject_NamedMachine_RefusesAnotherUsersMachineAndAnOfflineOne(t *testing.T) {

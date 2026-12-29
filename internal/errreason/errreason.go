@@ -206,6 +206,10 @@ const SubAgentChatHeader = "X-Reliant-Sub-Agent-Chat-Id"
 // project's id, which the caller cannot always find by the path it asked for.
 const ExistingProjectIDHeader = "X-Reliant-Existing-Project-Id"
 
+// ResolvedDaemonIDHeader identifies the machine CreateProject examined when
+// returning ProjectCheckedOutElsewhere, including when no daemon was requested.
+const ResolvedDaemonIDHeader = "X-Reliant-Resolved-Daemon-Id"
+
 // OriginalRunIDHeader is the error metadata an IdempotencyKeyReused refusal
 // carries: the id of the run the key is bound to.
 const OriginalRunIDHeader = "X-Reliant-Original-Run-Id"

@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 // Deliver the clipboard value as one operation, never a flag consumed by a
 // later paste. The composer cancels this event to insert without conversion;
@@ -156,6 +156,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   maximizeWindow: () => ipcRenderer.invoke('maximize-window'),
   closeWindow: () => ipcRenderer.invoke('close-window'),
   getFullscreenStatus: () => ipcRenderer.invoke('get-fullscreen-status'),
+  // View > Zoom In / Zoom Out: 1 unzoomed, 2 at 200%. Synchronous, so the page
+  // can place itself clear of the macOS window buttons, which do not zoom, in
+  // the frame it lays out (useWindowZoom).
+  getZoomFactor: () => webFrame.getZoomFactor(),
   toggleFullscreen: () => ipcRenderer.invoke('toggle-fullscreen'),
 
   // Auto-updater

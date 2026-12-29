@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
@@ -254,9 +255,10 @@ func (k knownProjects) ListProjects(context.Context, *connect.Request[reliantv1.
 // project's main checkout.
 func TestWorkflowRunProjectPathInAnotherCheckout(t *testing.T) {
 	folder := t.TempDir()
-	elsewhere := svcerr.WithMetadata(
+	legacy := svcerr.WithMetadata(
 		svcerr.WithReason(svcerr.AlreadyExists("it is on box at /code/app"), errreason.ProjectCheckedOutElsewhere),
 		errreason.ExistingProjectIDHeader, "p-app")
+	elsewhere := svcerr.WithMetadata(legacy, errreason.ResolvedDaemonIDHeader, "box")
 	main := &reliantv1.Worktree{Id: "w-main", Name: "main", IsMain: true, Path: "/code/app"}
 	run := func(t *testing.T, projects knownProjects, worktrees ...*reliantv1.Worktree) (*reliantv1.StartChatRequest, string, *fakeWorkspaces, error) {
 		workspaces := &fakeWorkspaces{pages: [][]*reliantv1.Worktree{{main}, worktrees}}
@@ -269,7 +271,9 @@ func TestWorkflowRunProjectPathInAnotherCheckout(t *testing.T) {
 
 	t.Run("a workspace runs there", func(t *testing.T) {
 		got, out, workspaces, err := run(t, knownProjects{err: elsewhere},
-			&reliantv1.Worktree{Id: "w-feat", Name: "fix-login", Path: folder + string(filepath.Separator)})
+			&reliantv1.Worktree{Id: "w-wrong-machine", Path: folder, DaemonId: proto.String("other-box")},
+			&reliantv1.Worktree{Id: "w-unknown-machine", Path: folder},
+			&reliantv1.Worktree{Id: "w-feat", Name: "fix-login", Path: folder + string(filepath.Separator), DaemonId: proto.String("box")})
 		require.NoError(t, err)
 		require.NotNil(t, got)
 		assert.Equal(t, "p-app", got.GetProjectId())
@@ -278,8 +282,17 @@ func TestWorkflowRunProjectPathInAnotherCheckout(t *testing.T) {
 		assert.Equal(t, []string{"p-app", "p-app"}, workspaces.listedIn, "both pages of that project's workspaces")
 	})
 
+	t.Run("an older server without a machine cannot select a workspace", func(t *testing.T) {
+		got, _, workspaces, err := run(t, knownProjects{err: legacy},
+			&reliantv1.Worktree{Id: "w-wrong-machine", Path: folder, DaemonId: proto.String("other-box")})
+		require.Error(t, err)
+		assert.Nil(t, got)
+		assert.Empty(t, workspaces.listedIn)
+		assert.ErrorContains(t, err, "retry with --daemon")
+	})
+
 	t.Run("any other checkout is refused and names the project", func(t *testing.T) {
-		got, _, _, err := run(t, knownProjects{err: elsewhere}, &reliantv1.Worktree{Id: "w-feat", Name: "fix-login", Path: "/wt/other"})
+		got, _, _, err := run(t, knownProjects{err: elsewhere}, &reliantv1.Worktree{Id: "w-feat", Name: "fix-login", Path: "/wt/other", DaemonId: proto.String("box")})
 		require.Error(t, err)
 		assert.Nil(t, got, "nothing started")
 		assert.ErrorContains(t, err, "no workspace of the project is at this folder")

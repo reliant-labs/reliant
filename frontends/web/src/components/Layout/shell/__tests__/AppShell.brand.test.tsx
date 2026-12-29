@@ -28,6 +28,7 @@ import { useWorkspaceStateStore } from "@/store/workspaceStateStore";
 const probe = vi.hoisted(() => ({
   org: null as { id: string; name: string } | null,
   fullscreen: false,
+  zoom: 1,
   onFullscreen: null as ((fullscreen: boolean) => void) | null,
 }));
 
@@ -106,6 +107,7 @@ function onPlatform(platform: Platform) {
   (window as { electronAPI?: unknown }).electronAPI = {
     platform,
     getFullscreenStatus: async () => probe.fullscreen,
+    getZoomFactor: () => probe.zoom,
     onFullscreenChanged: (callback: (fullscreen: boolean) => void) => {
       probe.onFullscreen = callback;
       return () => {
@@ -154,6 +156,7 @@ beforeEach(() => {
   );
   probe.org = { id: "org-a", name: "Acme" };
   probe.fullscreen = false;
+  probe.zoom = 1;
   probe.onFullscreen = null;
   setWidths(1400, 1400);
   useWorkspaceStateStore.getState().setLeftSidebarExpandedGlobal(true);
@@ -235,15 +238,26 @@ describe("the shell's brand", () => {
     expect(strip.style.paddingLeft).toBe("80px");
 
     act(() => {
-      setWidths(1400, 700); // 200%
+      probe.zoom = 2;
       window.dispatchEvent(new Event("resize"));
     });
     expect(strip.style.paddingLeft).toBe("40px");
 
     act(() => {
-      setWidths(700, 1400); // 50%
+      probe.zoom = 0.5;
       window.dispatchEvent(new Event("resize"));
     });
     expect(strip.style.paddingLeft).toBe("160px");
+  });
+
+  it("keeps clear of the window buttons while the window is resized, when its two widths can disagree (REL-50)", async () => {
+    onPlatform("darwin");
+    renderShell();
+    const strip = await screen.findByTestId("shell-title-strip");
+    act(() => {
+      setWidths(1600, 1000);
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(strip.style.paddingLeft).toBe("80px");
   });
 });

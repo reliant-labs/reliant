@@ -270,10 +270,10 @@ func resolveProjectIDOn(ctx context.Context, client projectResolverClient, absPa
 		return resp.Msg.GetProject().GetId(), nil
 	}
 	if connect.CodeOf(err) == connect.CodeAlreadyExists {
-		id, elsewhere := existingProject(err)
+		id, machine, elsewhere := existingProject(err)
 		switch {
 		case elsewhere:
-			return "", &otherCheckoutError{path: absPath, projectID: id, cause: err}
+			return "", &otherCheckoutError{path: absPath, projectID: id, daemonID: machine, cause: err}
 		case id != "":
 			return id, nil
 		}
@@ -285,16 +285,17 @@ func resolveProjectIDOn(ctx context.Context, client projectResolverClient, absPa
 	return "", fmt.Errorf("resolving project for path %s: %w", absPath, err)
 }
 
-// existingProject reads CreateProject's AlreadyExists: the project's id, ""
-// from a server that does not send it, and whether the project is on the
-// machine at another path than the one asked for.
-func existingProject(err error) (id string, elsewhere bool) {
+// existingProject reads CreateProject's AlreadyExists: the project's id, the
+// machine examined (empty from older servers), and whether the project is on
+// that machine at another path than the one asked for.
+func existingProject(err error) (id, daemonID string, elsewhere bool) {
 	var ce *connect.Error
 	if !errors.As(err, &ce) {
-		return "", false
+		return "", "", false
 	}
 	id = ce.Meta().Get(errreason.ExistingProjectIDHeader)
-	return id, id != "" && ce.Meta().Get(svcerr.ReasonHeader) == errreason.ProjectCheckedOutElsewhere
+	daemonID = ce.Meta().Get(errreason.ResolvedDaemonIDHeader)
+	return id, daemonID, id != "" && ce.Meta().Get(svcerr.ReasonHeader) == errreason.ProjectCheckedOutElsewhere
 }
 
 // otherCheckoutError is a folder that is a checkout of a project the machine
@@ -302,8 +303,8 @@ func existingProject(err error) (id string, elsewhere bool) {
 // id alone would send a run to the project's own checkout, not to this folder,
 // so a caller either finds the workspace the folder is (workspaceAt) or stops.
 type otherCheckoutError struct {
-	path, projectID string
-	cause           error
+	path, projectID, daemonID string
+	cause                     error
 }
 
 func (e *otherCheckoutError) Error() string {
@@ -322,6 +323,12 @@ func resolveRunFolder(ctx context.Context, projects projectResolverClient, workt
 	if !errors.As(err, &other) {
 		return id, nil, err
 	}
+	if other.daemonID != "" {
+		daemonID = other.daemonID
+	}
+	if daemonID == "" {
+		return "", nil, fmt.Errorf("the server did not identify the machine for this folder; retry with --daemon: %w", err)
+	}
 	wt, werr := workspaceAt(ctx, worktrees, other.projectID, absPath, daemonID)
 	if werr != nil {
 		return "", nil, fmt.Errorf("finding the workspace at %s: %w", absPath, werr)
@@ -333,7 +340,7 @@ func resolveRunFolder(ctx context.Context, projects projectResolverClient, workt
 }
 
 // workspaceAt is the project's live workspace whose checkout is at absPath, on
-// the machine daemonID when one is named; nil when there is none.
+// the resolved machine daemonID; nil when there is none.
 func workspaceAt(ctx context.Context, client worktreeClient, projectID, absPath, daemonID string) (*reliantv1.Worktree, error) {
 	list, err := listWorkspaces(ctx, client, projectID, false)
 	if err != nil {
@@ -347,7 +354,7 @@ func workspaceAt(ctx context.Context, client worktreeClient, projectID, absPath,
 		if wt.GetPath() == "" || !slices.Contains(paths, filepath.Clean(wt.GetPath())) {
 			continue
 		}
-		if daemonID != "" && wt.GetDaemonId() != "" && wt.GetDaemonId() != daemonID {
+		if daemonID == "" || wt.GetDaemonId() != daemonID {
 			continue
 		}
 		return wt, nil

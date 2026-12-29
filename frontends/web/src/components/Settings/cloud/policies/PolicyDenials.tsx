@@ -113,7 +113,7 @@ export function PolicyDenials({ orgId, nameOf }: { orgId: string; nameOf: (userI
   } else if (denials.isError) {
     body = isRpcNotDeployed(denials.error) ? (
       <p className="px-4 py-3 text-sm text-muted-foreground" data-testid="policy-denials-unavailable">
-        Denial counts are not available on this deployment yet.
+        Denial counts aren't available yet.
       </p>
     ) : (
       <div className="flex items-center gap-3 px-4 py-3" role="alert">
