@@ -59,6 +59,7 @@ function SignInFrame({
         <View
           style={[
             styles.hero,
+            !title && styles.brandOnlyHero,
             {
               paddingTop: top + (compact ? 16 : 26),
               paddingLeft: left + 24,
@@ -415,6 +416,9 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1 },
   column: { width: "100%", maxWidth: 396, alignSelf: "center" },
   hero: { overflow: "hidden", backgroundColor: HERO },
+  // Keep the Duo cover display's status cluster on the dark header even
+  // when the brand is the only content there.
+  brandOnlyHero: { minHeight: 168, justifyContent: "center" },
   heroArt: { position: "absolute", top: -74, right: -62, width: 260, height: 252 },
   orbitOuter: {
     position: "absolute",
