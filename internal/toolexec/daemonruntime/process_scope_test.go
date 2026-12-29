@@ -53,6 +53,7 @@ func TestProcessScope_LimitsEveryProcessCall(t *testing.T) {
 			}{
 				{"a chat of the workspace", &daemonpolicy.ProcessScope{ChatID: "chat-1", Dirs: []string{workspace}}, []string{mine, mineElsewhere, neighbour}},
 				{"an agent without credentials", &daemonpolicy.ProcessScope{ChatID: "chat-1", ThreadID: "thread-1", Dirs: []string{workspace}, OwnOnly: true}, nil},
+				{"the server, ending a stopped call's process", &daemonpolicy.ProcessScope{ChatID: "chat-1"}, []string{mine, mineElsewhere}},
 				{"no agent", nil, all},
 			} {
 				t.Run(c.name, func(t *testing.T) {

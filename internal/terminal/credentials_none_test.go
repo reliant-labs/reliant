@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/credsandbox/credsandboxtest"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 )
 
@@ -112,9 +113,10 @@ func TestCreateSessionWith_CredentialsNone(t *testing.T) {
 	// Where the sandbox is in force the shell is in a PID namespace of its
 	// own, the sandbox's init its parent (pid 1): it answered, so it runs in
 	// the terminal's foreground rather than stopped on SIGTTIN.
-	if self, err := os.Executable(); err == nil && credsandbox.Enabled() && credsandbox.Available(self) == nil {
+	t.Run("sandboxed", func(t *testing.T) {
+		credsandboxtest.Require(t)
 		runInShell(t, SessionOptions{CredentialsNone: true}, `echo "PPID=[$PPID]"`, "PPID=[1]")
-	}
+	})
 
 	today := runInShell(t, SessionOptions{}, line, "MARK=[ghp_terminal_test_token_value]-42")
 	if !strings.Contains(today, "MARK=[ghp_terminal_test_token_value]-42") {

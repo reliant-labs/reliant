@@ -17,7 +17,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonactivity"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // fakeProcessDaemons stands in for the user's daemons. processes maps
@@ -29,15 +32,17 @@ type fakeProcessDaemons struct {
 	processes map[string]map[string]daemon.ProcessStatusInfo
 	connected map[string][]string // userID -> daemon ids
 	asked     []string            // daemon ids, in call order
+	askedAs   []string            // userID|daemonID, in call order
 	// chats is the word on each process's chat the daemons were told,
 	// by daemon id.
 	chats map[string][]daemon.ProcessChatState
 }
 
-func (f *fakeProcessDaemons) SendDaemonCommandToDaemon(_ context.Context, _, daemonID, commandType string, payload []byte, _ int32) ([]byte, error) {
+func (f *fakeProcessDaemons) SendDaemonCommandToDaemon(_ context.Context, userID, daemonID, commandType string, payload []byte, _ int32) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asked = append(f.asked, daemonID)
+	f.askedAs = append(f.askedAs, userID+"|"+daemonID)
 	if commandType != "exec.bg_status" {
 		return nil, errors.New("unexpected command " + commandType)
 	}
@@ -304,9 +309,9 @@ func TestReconcile_LeavesACallWithoutAProcessIDAloneWhileItsChatRuns(t *testing.
 }
 
 // A call some other writer settled between the list and the close is never
-// overwritten. UpsertToolCallStatus allows terminal-to-terminal corrections,
-// so the sweep itself must only ever move a row OFF backgrounded: a user's
-// cancel that raced it stays a cancel.
+// overwritten. UpsertToolCallStatus keeps the first terminal outcome, and the
+// sweep itself only ever moves a row OFF backgrounded: a user's cancel that
+// raced it stays a cancel.
 func TestReconcile_BackgroundedSweepNeverOverwritesASettledCall(t *testing.T) {
 	repo := newMockRepo()
 	repo.daemons = map[string]bool{"d-1": true}
@@ -326,6 +331,173 @@ func TestReconcile_BackgroundedSweepNeverOverwritesASettledCall(t *testing.T) {
 	assert.Equal(t, core.ToolCallStatusCancelled, repo.toolCalls["tc-1"].Status,
 		"the user's cancel must survive the sweep's later view of the process")
 	assert.Empty(t, repo.emittedToolCallUpdates)
+}
+
+// A call that ended before its process did: the sweep asks about the process
+// and tells its daemon about the chat. It stops asking once the process has
+// ended, its daemon does not know it or is deleted, or cannot be reached and the
+// call was over 30 days ago. The call stays as it ended, and nothing is
+// announced or counted.
+func TestReconcile_FollowsTheProcessOfACallThatIsOver(t *testing.T) {
+	now := time.Date(2027, 2, 1, 12, 0, 0, 0, time.UTC)
+	const month = 30 * 24 * time.Hour
+	repo := newMockRepo()
+	repo.daemons = map[string]bool{"d-1": true, "d-away": true}
+	stops := map[string]bool{}
+	for _, tc := range []struct {
+		id, daemon string
+		since      time.Duration
+		stops      bool
+	}{
+		{"running", "d-1", time.Hour, false},
+		{"running for long", "d-1", 10 * month, false},
+		{"exited", "d-1", time.Hour, true},
+		{"killed", "d-1", time.Hour, true},
+		{"unknown", "d-1", time.Hour, true},
+		{"deleted", "d-deleted", time.Hour, true},
+		{"away", "d-away", time.Hour, false},
+		{"away for 30 days", "d-away", month, false},
+		{"away for longer", "d-away", month + time.Second, true},
+	} {
+		repo.seedBackgroundedCall(tc.id, "u-1", strp("p-"+tc.id), strp(tc.daemon))
+		repo.toolCalls[tc.id].Status = core.ToolCallStatusCancelled
+		repo.backgroundedProcessCalls[len(repo.backgroundedProcessCalls)-1].FollowedSince = ptr.Of(now.Add(-tc.since))
+		if tc.stops {
+			stops[tc.id+"|p-"+tc.id+"|"+tc.daemon] = true
+		}
+	}
+	// A call that still runs in the background is never given up for that.
+	repo.seedBackgroundedCall("open", "u-1", strp("p-open"), strp("d-away"))
+	repo.backgroundedProcessCalls[len(repo.backgroundedProcessCalls)-1].RequestedAt = now.Add(-10 * month)
+
+	daemons := &fakeProcessDaemons{processes: map[string]map[string]daemon.ProcessStatusInfo{"d-1": {
+		"p-running": {Status: "running"}, "p-running for long": {Status: "running"},
+		"p-exited": {Status: "completed", ExitCode: intp(0)}, "p-killed": {Status: "killed"},
+	}}}
+	reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: &mockReconcilerTemporalClient{}, Config: DefaultConfig(), Mailbox: repo, Orphans: repo})
+	reconciler.clock = func() time.Time { return now }
+	reconciler.SetBackgroundProcessDaemons(daemons)
+
+	stats := &passStats{}
+	closed, err := reconciler.reconcileBackgroundedProcesses(context.Background(), stats)
+	require.NoError(t, err)
+
+	assert.Zero(t, closed)
+	assert.Empty(t, stats.counts)
+	stopped := map[string]bool{}
+	for _, s := range repo.stoppedFollowing {
+		stopped[s] = true
+	}
+	assert.Equal(t, stops, stopped)
+	for id, call := range repo.toolCalls {
+		want := core.ToolCallStatusCancelled
+		if id == "open" {
+			want = core.ToolCallStatusBackgrounded
+		}
+		assert.Equal(t, &db.ToolCall{ID: id, ChatID: "chat-1", ToolName: "shell", Status: want}, call)
+	}
+	assert.Empty(t, repo.emittedToolCallUpdates)
+	assert.Contains(t, daemons.chats["d-1"], daemon.ProcessChatState{ProcessID: "p-running"}, "the idle reaper needs the word on its chat")
+}
+
+// Another org's calls are its own: each daemon is asked as the user whose chat
+// the call is in, only about that user's process, and an answer about one
+// changes nothing of the other. The other org's process has the same id here.
+func TestReconcile_FollowsEachOrgsProcessOnItsOwnDaemon(t *testing.T) {
+	repo := newMockRepo()
+	repo.daemons = map[string]bool{"d-ours": true, "d-theirs": true}
+	since := time.Now()
+	for _, c := range [][3]string{{"tc-ours", "u-ours", "d-ours"}, {"tc-theirs", "u-theirs", "d-theirs"}} {
+		repo.seedBackgroundedCall(c[0], c[1], strp("p-1"), strp(c[2]))
+		repo.toolCalls[c[0]].Status = core.ToolCallStatusCancelled
+		repo.backgroundedProcessCalls[len(repo.backgroundedProcessCalls)-1].FollowedSince = &since
+	}
+	daemons := &fakeProcessDaemons{processes: map[string]map[string]daemon.ProcessStatusInfo{
+		"d-ours": {"p-1": {Status: "completed", ExitCode: intp(0)}}, "d-theirs": {"p-1": {Status: "running"}},
+	}}
+	reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: &mockReconcilerTemporalClient{}, Config: DefaultConfig(), Mailbox: repo, Orphans: repo})
+	reconciler.SetBackgroundProcessDaemons(daemons)
+
+	_, err := reconciler.reconcileBackgroundedProcesses(context.Background(), &passStats{})
+	require.NoError(t, err)
+
+	assert.ElementsMatch(t, []string{"u-ours|d-ours", "u-theirs|d-theirs"}, daemons.askedAs)
+	assert.Equal(t, []string{"tc-ours|p-1|d-ours"}, repo.stoppedFollowing)
+}
+
+// The same against the database: something other than the user closes a call
+// while its machine answers that the command runs in the background. The
+// reconciler asks about the process while it runs, and no longer once it has
+// ended. Nobody ends it.
+func TestReconcile_AsksAboutAProcessWhoseCallWasClosedAsItMoved(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	rows := rowreads.WithRepo(repo)
+	for name, end := range map[string]*db.ToolCall{
+		"a clean-up":                   {Status: core.ToolCallStatusCancelled, ErrorMessage: strp("run ended")},
+		"another attempt":              {Status: core.ToolCallStatusFailed, ErrorMessage: strp("interrupted")},
+		"an old API server, no reason": {Status: core.ToolCallStatusCancelled},
+	} {
+		t.Run(name, func(t *testing.T) {
+			seeded := dbtest.SeedToolCall(t, ctx, repo, `{}`)
+			daemonID, now := "d-"+seeded.ToolCallID, time.Now().UTC()
+			require.NoError(t, rows.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: "test-user"}))
+			write := func(call *db.ToolCall) *db.ToolCall {
+				call.ID, call.ChatID, call.ToolName = seeded.ToolCallID, seeded.ChatID, "shell"
+				call.RequestedAt, call.CreatedAt, call.UpdatedAt = now, now, now
+				return call
+			}
+			require.NoError(t, db.UpsertToolCallStatus(ctx, rows, write(&db.ToolCall{Status: core.ToolCallStatusExecuting})))
+			end.CompletedAt = &now
+			closing := &closedBeforeTheWrite{ToolCallStatusStore: rows, end: func() {
+				require.NoError(t, db.UpsertToolCallStatus(ctx, rows, write(end)))
+			}}
+			require.NoError(t, db.UpsertToolCallStatus(ctx, closing, write(&db.ToolCall{
+				Status: core.ToolCallStatusBackgrounded, BackgroundProcessID: strp("p-1"), DaemonID: &daemonID,
+			})))
+			closed, err := rows.GetToolCall(ctx, seeded.ToolCallID)
+			require.NoError(t, err)
+			require.Equal(t, end.Status, closed.Status)
+
+			// It fails any command but exec.bg_status, so a kill would show.
+			daemons := &fakeProcessDaemons{processes: map[string]map[string]daemon.ProcessStatusInfo{daemonID: {"p-1": {Status: "running"}}}}
+			fake := newMockRepo()
+			reconciler := New(Deps{Store: fake, Messages: fake, RunEvents: fake, Chats: fake, PendingApprovals: fake, ToolCalls: store.NewToolCallExtStore(repo.ORM()), Workflows: fake, Daemons: store.NewDaemonExtStore(repo.ORM()), Questions: fake, Temporal: &mockReconcilerTemporalClient{}, Config: DefaultConfig(), Mailbox: fake, Orphans: fake})
+			reconciler.SetBackgroundProcessDaemons(daemons)
+			pass := func() int {
+				t.Helper()
+				daemons.asked = nil
+				n, err := reconciler.reconcileBackgroundedProcesses(ctx, &passStats{})
+				require.NoError(t, err)
+				assert.Zero(t, n)
+				return len(daemons.asked)
+			}
+
+			assert.Equal(t, 1, pass())
+			assert.Equal(t, 1, pass(), "it still runs")
+			daemons.processes[daemonID]["p-1"] = daemon.ProcessStatusInfo{Status: "completed", ExitCode: intp(0)}
+			assert.Equal(t, 1, pass(), "this pass learns that it ended")
+			assert.Zero(t, pass(), "nothing is left to ask")
+
+			after, err := rows.GetToolCall(ctx, seeded.ToolCallID)
+			require.NoError(t, err)
+			closed.UpdatedAt = after.UpdatedAt
+			assert.Equal(t, closed, after, "the call stays as it ended")
+		})
+	}
+}
+
+// closedBeforeTheWrite ends a call after a status write has read it.
+type closedBeforeTheWrite struct {
+	db.ToolCallStatusStore
+	end func()
+}
+
+func (s *closedBeforeTheWrite) GetToolCall(ctx context.Context, id string) (*db.ToolCall, error) {
+	call, err := s.ToolCallStatusStore.GetToolCall(ctx, id)
+	s.end()
+	return call, err
 }
 
 // fakeActivity records what the reconciler publishes as machine activity.

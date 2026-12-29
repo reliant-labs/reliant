@@ -14,3 +14,8 @@ var (
 	// the sender named none of them. The run never guesses.
 	ErrRunRecipientAmbiguous = errors.New("several agents are running in this run")
 )
+
+// ErrRunNotLive: the run ended before a message from another run could reach
+// it. Such a message never starts or restarts a run, so nothing will read it
+// and nothing of it is kept.
+var ErrRunNotLive = errors.New("the run is not live")

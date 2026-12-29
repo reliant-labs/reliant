@@ -58,6 +58,9 @@ type Deps struct {
 	ChatLists ChatLists
 	// StepExecutions reads a workflow node's step execution records.
 	StepExecutions StepExecutions
+	// LastRequests says whether a thread has a turn to compact with
+	// (LastRequests, deps.go).
+	LastRequests LastRequests
 	// QuestionResolver resolves a question when a chat resumes past it.
 	QuestionResolver QuestionResolver
 	// Backoff reads and releases the provider-backoff markers of the chats' runs.
@@ -253,6 +256,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.StepExecutions == nil {
 		return fmt.Errorf("chat: Deps.StepExecutions is required")
+	}
+	if d.LastRequests == nil {
+		return fmt.Errorf("chat: Deps.LastRequests is required")
 	}
 	if d.QuestionResolver == nil {
 		return fmt.Errorf("chat: Deps.QuestionResolver is required")

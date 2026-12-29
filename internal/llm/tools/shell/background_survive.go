@@ -52,6 +52,13 @@ func (p *BackgroundProcess) SurvivesSelfUpdate() bool {
 	return (p.crosses || p.fileOut != nil) && p.StatusSafe() == "running"
 }
 
+// HoldsSelfUpdate reports whether a self-update waits for the process: it runs,
+// and the restart would stop it. One that survived its SIGKILL does not: no
+// stop ends it, and a wait for it may never end.
+func (p *BackgroundProcess) HoldsSelfUpdate() bool {
+	return p.StatusSafe() == "running" && !p.SurvivesSelfUpdate() && !p.survivedKill.Load()
+}
+
 // attachOutput gives cmd its output: pipes hotswap.Child reads when the
 // process is to survive a self-update, returned for the caller to watch or
 // close, else the pipes os/exec makes and copies from.

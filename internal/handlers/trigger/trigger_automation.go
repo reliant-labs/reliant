@@ -7,6 +7,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/automationcred"
+	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
@@ -23,14 +24,34 @@ type automationGrants struct {
 	client   AutomationTokens
 	keys     AutomationKeyStore
 	triggers TriggerLister
+	machines daemonReader
 }
 
-// ensure mints and stores the token for (userID, daemonID).
+// daemonReader reads a machine's record. Repository satisfies it.
+type daemonReader interface {
+	GetDaemon(ctx context.Context, id string) (*db.Daemon, error)
+}
+
+// wakes reports whether daemonID is a machine a token could wake: any but one
+// known to be self-hosted, which nothing suspends and the control plane
+// refuses to resume. Its token would do nothing, and would outlive the
+// machine: only a cloud machine's tokens are revoked when it is deleted.
+func (g *automationGrants) wakes(ctx context.Context, daemonID string) bool {
+	d, err := g.machines.GetDaemon(ctx, daemonID)
+	if err != nil || d == nil || d.DaemonType == nil {
+		return true
+	}
+	// "external" is the control plane's word for it.
+	return *d.DaemonType != "self_hosted" && *d.DaemonType != "external"
+}
+
+// ensure mints and stores the token for (userID, daemonID), when the machine
+// is one a token could wake.
 func (g *automationGrants) ensure(ctx context.Context, userID, daemonID string) {
 	if deferActivationEffect(ctx, func(ctx context.Context) error { g.ensure(ctx, userID, daemonID); return nil }) {
 		return
 	}
-	if g == nil || g.client == nil || daemonID == "" {
+	if g == nil || g.client == nil || daemonID == "" || !g.wakes(ctx, daemonID) {
 		return
 	}
 	jwt, ok := auth.GetUserJWT(userID)
@@ -39,7 +60,7 @@ func (g *automationGrants) ensure(ctx context.Context, userID, daemonID string) 
 			"user_id", userID, "daemon_id", daemonID)
 		return
 	}
-	tok, err := g.client.MintDaemonResumeToken(ctx, jwt, daemonID, automationcred.KeyName)
+	tok, err := g.client.MintDaemonResumeToken(ctx, jwt, daemonID, automationcred.KeyName(daemonID))
 	if err != nil || strings.TrimSpace(tok.Plaintext) == "" {
 		logging.WarnContext(ctx, "automation access not granted: could not mint daemon:resume token",
 			"user_id", userID, "daemon_id", daemonID, "error", err)

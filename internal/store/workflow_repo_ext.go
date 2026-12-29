@@ -251,10 +251,12 @@ func setWorkflowStatus(q *bun.UpdateQuery, status core.WorkflowStatus) *bun.Upda
     END`, status.State, status.StopReason).
 		// A row that is live again belongs to a new run of the chat (its
 		// root workflow id is reused), which has not failed: the last run's
-		// reason must not read as this one's.
-		Set(`failure_detail = CASE WHEN ?0 IN (1, 2) THEN NULL ELSE failure_detail END`, status.State).
-		// Nor its outcome: the new run has not ended.
-		Set(`run_outcome = CASE WHEN ?0 IN (1, 2) THEN NULL ELSE run_outcome END`, status.State)
+		// reason must not read as this one's. Nor is a failed run that is then
+		// cancelled a failure any more.
+		Set(`failure_detail = CASE WHEN ?0 IN (1, 2) OR ?1 = 4 THEN NULL ELSE failure_detail END`, status.State, status.StopReason).
+		// Nor its outcome: the new run has not ended, and a cancelled one has
+		// none.
+		Set(`run_outcome = CASE WHEN ?0 IN (1, 2) OR ?1 = 4 THEN NULL ELSE run_outcome END`, status.State, status.StopReason)
 }
 
 // UpdateWorkflowStatus moves a workflow to status. A missing workflow is
@@ -427,8 +429,8 @@ func SetWorkflowRunOutcome(ctx context.Context, db orm.Context, id, outcome stri
 
 // SetWorkflowFailureDetail records why the run failed, on the run (see
 // core.Workflow.FailureDetail). It is written in the transaction that writes
-// the FAILED status; the next status that makes the row live again clears it
-// (setWorkflowStatus). A missing workflow is svcerr.NotFound.
+// the FAILED status; the next status that makes the row live again, or cancels
+// it, clears it (setWorkflowStatus). A missing workflow is svcerr.NotFound.
 func SetWorkflowFailureDetail(ctx context.Context, db orm.Context, id, detail string) error {
 	var stored *string
 	if detail != "" {

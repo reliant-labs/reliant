@@ -12,11 +12,14 @@
  * existing SetChatDaemon (chatStore.connectChatToMachine), the same write the
  * machine picker makes; nothing is moved automatically.
  *
- * Renders nothing when there is nothing to offer, so a surface can always
- * mount it beside its other exits.
+ * As a `link` (the composer), a chat that cannot move while another machine is
+ * connected says why instead, and for a project missing there links to where
+ * it is added. Otherwise it renders nothing when there is nothing to offer, so
+ * a surface can always mount it beside its other exits.
  */
 
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { ArrowRightLeft } from "lucide-react";
 import { toast } from "sonner";
 
@@ -24,10 +27,43 @@ import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { useDaemonList } from "@/hooks/useOnboardingQueries";
 import { useProjectDaemonInstalls } from "@/hooks/project-queries";
 import { useWorktreeById } from "@/hooks/worktree-queries";
-import { chatMoveTarget, installedDaemonIds } from "@/lib/chatMachine";
-import { machineDisplayName } from "@/lib/machineName";
+import { chatMoveBlock, chatMoveTarget, installedDaemonIds, type ChatMoveBlock } from "@/lib/chatMachine";
+import { machineDisplayName, machineDisplayNameOr, type NameableMachine } from "@/lib/machineName";
+import { projectPath } from "@/lib/paths";
 import { useChatStore } from "@/store/chatStore";
 import { cn } from "@/lib/utils";
+
+const MOVED = "Its terminal, files and next turn run there.";
+const MOVED_DETAIL = {
+  held: "Your waiting message should run there within a few minutes.",
+  queued: "Send any message to continue there: the queued one still waits for the old machine.",
+};
+
+function MoveBlockedNote({ block, projectId }: { block: ChatMoveBlock<NameableMachine>; projectId: string | undefined }) {
+  if (block.reason === "workspace") {
+    return (
+      <span data-testid="move-chat-blocked">
+        This chat can&apos;t move: its workspace is only on {machineDisplayNameOr(block.owner, "another machine")}.
+      </span>
+    );
+  }
+  const [only, ...others] = block.connected;
+  return (
+    <span data-testid="move-chat-blocked">
+      {only && others.length === 0
+        ? `${machineDisplayName(only)} is connected but doesn't have this project.`
+        : "None of your connected machines has this project."}
+      {projectId && (
+        <>
+          {" "}
+          <Link to={projectPath(projectId, "settings")} className="font-medium text-primary-ink hover:underline">
+            Add it
+          </Link>
+        </>
+      )}
+    </span>
+  );
+}
 
 interface MoveChatToMachineButtonProps {
   chatId: string;
@@ -36,6 +72,13 @@ interface MoveChatToMachineButtonProps {
   worktreeId?: string;
   /** The offline machine the chat is on. */
   fromDaemonId: string | undefined;
+  /**
+   * The chat's unanswered message is waiting for the offline machine: `held`
+   * by a live run, which reads the chat's machine again at its next check, or
+   * `queued` after its run ended, for the machine that run waited for. A
+   * queued one does not follow the chat; any new message picks it up.
+   */
+  waitingMessage?: "held" | "queued";
   /** Called once the chat is on the new machine, e.g. to retry what failed. */
   onMoved?: () => void;
   /** `button` on a card of its own (the terminal); `link` in a line of text exits (the composer). */
@@ -47,6 +90,7 @@ export function MoveChatToMachineButton({
   projectId,
   worktreeId,
   fromDaemonId,
+  waitingMessage,
   onMoved,
   variant = "button",
 }: MoveChatToMachineButtonProps) {
@@ -61,13 +105,13 @@ export function MoveChatToMachineButton({
   const workspace = useWorktreeById(fromOffline ? worktreeId : undefined);
   const [moving, setMoving] = useState(false);
   if (worktreeId && !workspace) return null;
-  const target = chatMoveTarget(
-    daemons ?? [],
-    fromDaemonId,
-    installedDaemonIds(installs.data ?? [], projectId),
-    workspace && !workspace.is_main ? workspace.daemon_id : undefined,
-  );
-  if (!target) return null;
+  const installedOn = installedDaemonIds(installs.data ?? [], projectId);
+  const owner = workspace && !workspace.is_main ? workspace.daemon_id : undefined;
+  const target = chatMoveTarget(daemons ?? [], fromDaemonId, installedOn, owner);
+  if (!target) {
+    const block = variant === "link" ? chatMoveBlock(daemons ?? [], fromDaemonId, installedOn, owner) : undefined;
+    return block ? <MoveBlockedNote block={block} projectId={projectId} /> : null;
+  }
   const name = machineDisplayName(target);
 
   const move = async () => {
@@ -75,7 +119,7 @@ export function MoveChatToMachineButton({
     try {
       await useChatStore.getState().connectChatToMachine(chatId, target.daemonId);
       toast.success(`Moved this chat to ${name}`, {
-        description: "Its terminal, files and next turn run there.",
+        description: waitingMessage ? MOVED_DETAIL[waitingMessage] : MOVED,
       });
       onMoved?.();
     } catch (err) {

@@ -16,7 +16,6 @@ func newDispatchTestClient(t *testing.T) (*daemonClient, chan *reliantv1.DaemonM
 	t.Helper()
 	d := newTestDaemonClient("d-hol", "u-hol")
 	d.bootCfg.DataDir = t.TempDir()
-	d.fsWatchersByPr = make(map[string]context.CancelFunc)
 	useTestSession(d, 256)
 	t.Cleanup(d.session.Load().end)
 	return d, d.testSendCh()

@@ -232,9 +232,10 @@ describe("what the token UI tells a person", () => {
     // ml:ledger is a training workload credential requiring one environment;
     // this page supplies neither an environment binding nor workload credentials.
     const bindingOnly = ["proxy:port", "mcp:connector", "daemon:resume", "ml:ledger"];
-    // accesstoken.OAuthClientScopes: an authorization server issues these to
-    // an MCP client, each as a token's only scope; a person never mints one.
-    const oauthClientOnly = ["mcp:oauth", "mcp:forge"];
+    // An authorization server issues these to their dedicated clients, each
+    // as a token's only scope; a person never mints one on this page.
+    // reliant:mobile:read requires the reliant-mobile client and an expiry.
+    const oauthClientOnly = ["mcp:oauth", "mcp:forge", "reliant:mobile:read"];
     // obs:content:read is a separate personal grant, not an environment-bound
     // workload credential, so it remains in the offered catalog. ml:ledger
     // requires an environment binding and is excluded by bindingOnly above.

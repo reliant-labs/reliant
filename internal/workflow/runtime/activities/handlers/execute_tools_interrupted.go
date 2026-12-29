@@ -7,13 +7,10 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"go.temporal.io/sdk/activity"
 
+	"github.com/reliant-labs/reliant/internal/callmachine"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/models/message"
 )
-
-// interruptedTurnReason is the error message recorded on a call settled
-// because the user interrupted its turn.
-const interruptedTurnReason = "user interrupted the agent"
 
 // settleInterruptedCall answers one call of a batch the user interrupted
 // (RuntimeContext.InterruptedTurn) without running it.
@@ -83,7 +80,7 @@ func (a *ExecuteToolsActivity) settleInterruptedCall(ctx context.Context, rtx Ru
 		toolCallID: call.ID,
 	}, core.ToolCallStatusCancelled, toolCallUpsertOpts{
 		completedAt:  &completedAt,
-		errorMessage: interruptedTurnReason,
+		errorMessage: callmachine.UserInterruptedAgent,
 	}, &toolCallResultWrite{content: content, isError: true})
 	a.emitToolStatus(ctx, rtx.ChatID, call.ID, call.Name, toolStatusEvent(core.ToolCallStatusCancelled))
 	return a.buildToolResult(call.ID, call.Name, content, "", true, nil, nil)

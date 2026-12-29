@@ -803,6 +803,10 @@ func validUTF8Ptr(text *string) *string {
 	return &v
 }
 
+// StorableText is text as a message save stores it (validUTF8), for comparing
+// a message with its saved row.
+func StorableText(text string) string { return validUTF8(text) }
+
 // storableText reports whether PostgreSQL text accepts text as it is.
 func storableText(text string) bool {
 	return utf8.ValidString(text) && strings.IndexByte(text, 0) < 0

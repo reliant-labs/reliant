@@ -92,7 +92,12 @@ func TestWorkflowConcurrencyRejectsInvalidPriorityAndPerKey(t *testing.T) {
 		"{max_running: 2, max_running_per_key: x, key: '{{ trigger.kind }}'}",
 		"{max_running: 2, priority: ''}",
 		"{max_running: 2, priority: [1]}",
-		"{priority: 1}", // priority alone bounds nothing
+		"{priority: 1}",                          // priority alone bounds nothing
+		"{max_running: 2, max_aged_priority: 5}", // nothing for waiting to raise
+		"{max_running: 2, priority: 1, max_aged_priority: '5'}",
+		"{max_running: 2, priority: 1, max_aged_priority: 5.5}",
+		"{max_running: 2, priority: 1, max_aged_priority: high}",
+		"{max_running: 2, priority: 1, max_aged_priority: 9223372036854775808}",
 	} {
 		t.Run(policy, func(t *testing.T) {
 			_, err := ParseWorkflow([]byte("name: bounded\nconcurrency: " + policy + "\nentry: [a]\nnodes: [{id: a, type: compact}]\n"))
@@ -160,6 +165,29 @@ func TestWorkflowConcurrencyCancelRunningNeedsOneRunPerKey(t *testing.T) {
 			_, err := ParseWorkflow([]byte("name: bounded\nconcurrency: " + policy + "\nentry: [a]\nnodes: [{id: a, type: compact}]\n"))
 			require.Error(t, err)
 			require.Contains(t, err.Error(), "cancel_running")
+		})
+	}
+}
+
+// max_aged_priority is any integer, 0 and below included, and unset stays unset:
+// 0 is a limit, unset is none.
+func TestWorkflowConcurrencyMaxAgedPriorityRoundTrip(t *testing.T) {
+	limit := func(n int64) *int64 { return &n }
+	for policy, want := range map[string]*int64{
+		"{max_running: 2, priority: 1}":                        nil,
+		"{max_running: 2, priority: 1, max_aged_priority: 9}":  limit(9),
+		"{max_running: 2, priority: 1, max_aged_priority: 0}":  limit(0),
+		"{max_running: 2, priority: 1, max_aged_priority: -3}": limit(-3),
+	} {
+		t.Run(policy, func(t *testing.T) {
+			wf, err := ParseWorkflow([]byte("name: bounded\nconcurrency: " + policy + "\nentry: [a]\nnodes: [{id: a, type: compact}]\n"))
+			require.NoError(t, err)
+			require.Equal(t, want, wf.GetConcurrency().MaxAgedPriority)
+			encoded, err := MarshalWorkflow(wf)
+			require.NoError(t, err)
+			again, err := ParseWorkflow(encoded)
+			require.NoError(t, err)
+			require.Equal(t, want, again.GetConcurrency().MaxAgedPriority)
 		})
 	}
 }

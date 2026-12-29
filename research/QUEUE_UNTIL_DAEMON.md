@@ -195,7 +195,9 @@ checks once (a 15s poll) when the timer fires or when its machine signals
 (`machinewait.SignalName`). The api-server sends that signal to every run of a
 user parked waiting (`chats.daemon_blocked_at` on a running root) when one of
 their machines connects (`internal/queueddelivery`, a durable consumer on
-`daemon.v1.events.connected`). The wait ends:
+`daemon.v1.events.connected`), and to a chat's own waiting run when the user
+sends another message or moves the chat to another machine (`SetChatDaemon`):
+each check reads the chat's machine again. The wait ends:
 
 - machine attached — the run proceeds;
 - machine FAILED (unattached, mirrored lifecycle `failed`) or REMOVED (no

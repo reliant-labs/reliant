@@ -90,7 +90,7 @@ func (s *Sweeper) answeredAbsent(wt *core.Worktree, daemonID string, sessions ma
 	return connected && session.Equal(a.Session) &&
 		a.Generation == wt.ActivityGeneration &&
 		a.Owner == ptrString(wt.DaemonID) &&
-		!a.At.Before(guardSince)
+		!askedBeforeEpisode(a.At, guardSince)
 }
 
 // noteAbsent remembers that t's daemon, asked about the live row seen,

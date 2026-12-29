@@ -41,11 +41,15 @@ vi.mock("@/store/chatStore", () => ({
   useChatStore: Object.assign(vi.fn(), { getState: () => store }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  Link: ({ to, children }: { to: string; children: React.ReactNode }) => <a href={to}>{children}</a>,
+}));
 vi.mock("@/hooks/useDaemonWaitSpeaker", () => ({
   useDaemonWaitSpeaker: ({ onRetry }: { onRetry?: () => void }) => ({ speaks: true, ref: () => {}, retry: onRetry }),
 }));
 
+const { toast } = await import("sonner");
 const { MoveChatToMachineButton } = await import("../MoveChatToMachineButton");
 
 const OLD = { daemonId: "46e3682b", hostname: "seans-mbp-2.lan", status: DaemonStatus.DISCONNECTED, daemonType: "self_hosted" };
@@ -68,6 +72,7 @@ const disconnected: WaitState = {
 
 beforeEach(() => {
   store.connectChatToMachine.mockClear();
+  vi.mocked(toast.success).mockClear();
   state.daemons = [OLD, NEW];
   state.installs = [installed(OLD.daemonId), installed(NEW.daemonId)];
   state.workspaces = [
@@ -147,5 +152,58 @@ describe("MoveChatToMachineButton in the terminal's waiting overlay", () => {
     await waitFor(() => expect(store.connectChatToMachine).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByTestId("move-chat-to-machine").hasAttribute("disabled")).toBe(false));
     expect(onRetry).not.toHaveBeenCalled();
+  });
+});
+
+// REL-49: a chat started on a laptop, opened on another connected computer.
+// With no move to offer, the composer said nothing about why.
+describe("MoveChatToMachineButton in the composer", () => {
+  const renderLink = (props: Partial<React.ComponentProps<typeof MoveChatToMachineButton>> = {}) =>
+    render(<MoveChatToMachineButton chatId="chat-1" projectId="proj-blank" fromDaemonId={OLD.daemonId} variant="link" {...props} />);
+
+  it("says the connected machine lacks the project, and links to where it is added", () => {
+    state.installs = [installed(OLD.daemonId)];
+    renderLink();
+    expect(screen.getByTestId("move-chat-blocked")).toHaveTextContent(
+      "Seans-MacBook-Pro-2.local is connected but doesn't have this project. Add it",
+    );
+    expect(screen.getByRole("link", { name: "Add it" })).toHaveAttribute("href", expect.stringContaining("/projects/proj-blank/settings"));
+    expect(screen.queryByTestId("move-chat-to-machine")).toBeNull();
+  });
+
+  it("names none of several connected machines without the project", () => {
+    state.installs = [installed(OLD.daemonId)];
+    state.daemons = [OLD, NEW, { ...NEW, daemonId: "third", hostname: "box" }];
+    renderLink();
+    expect(screen.getByTestId("move-chat-blocked")).toHaveTextContent("None of your connected machines has this project.");
+  });
+
+  it("says a branch workspace is only on its own machine, with nothing to add", () => {
+    renderLink({ worktreeId: "branch-worktree" });
+    expect(screen.getByTestId("move-chat-blocked")).toHaveTextContent(
+      "This chat can't move: its workspace is only on seans-mbp-2.lan.",
+    );
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("says nothing when no other machine is connected, or the installs are unknown", () => {
+    state.daemons = [OLD, { ...NEW, status: DaemonStatus.SUSPENDED }];
+    const { container, unmount } = renderLink();
+    expect(container).toBeEmptyDOMElement();
+    unmount();
+    state.daemons = [OLD, NEW];
+    state.installs = [];
+    expect(renderLink().container).toBeEmptyDOMElement();
+  });
+
+  it.each([
+    [undefined, "Its terminal, files and next turn run there."],
+    ["held", "Your waiting message should run there within a few minutes."],
+    ["queued", "Send any message to continue there: the queued one still waits for the old machine."],
+  ] as const)("never moves by itself, and then says what becomes of a %s message", async (waitingMessage, description) => {
+    renderLink({ waitingMessage });
+    expect(store.connectChatToMachine).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("move-chat-to-machine"));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Moved this chat to Seans-MacBook-Pro-2.local", { description }));
   });
 });

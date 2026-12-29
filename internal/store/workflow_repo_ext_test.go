@@ -298,6 +298,12 @@ func TestWorkflowWrites(t *testing.T) {
 		{name: "cancel stamps completed_at", from: core.Active(), completedBefore: nil,
 			write:  func(id string) error { return store.UpdateWorkflowStatus(ctx, env.ORM, id, core.Cancelled()) },
 			status: core.Cancelled(), completed: now},
+		{name: "cancel after a failure restamps", from: core.Failed(), completedBefore: &earlier,
+			write: func(id string) error {
+				_, err := store.CompareAndSwapWorkflowStatus(ctx, env.ORM, id, core.Cancelled(), core.Failed())
+				return err
+			},
+			status: core.Cancelled(), completed: now},
 		{name: "pause keeps completed_at", from: core.Active(), completedBefore: &earlier,
 			write:  func(id string) error { return store.UpdateWorkflowStatus(ctx, env.ORM, id, core.Paused()) },
 			status: core.Paused(), completed: keep},
@@ -828,4 +834,41 @@ func TestReviveSubtreeLiveAt(t *testing.T) {
 			t.Fatalf("revive = %d, %d, %v; want 0, 0", wf, th, err)
 		}
 	})
+}
+
+// What a failed run recorded about its failure goes when the run is cancelled
+// or starts again, and stays when it fails or pauses.
+func TestWorkflowStatus_FailureRecordGoesWithTheFailure(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	seedChat(t, env, "chat-f")
+	for i, tc := range []struct {
+		to   core.WorkflowStatus
+		keep bool
+	}{
+		{core.Cancelled(), false}, {core.Active(), false}, {core.Pending(), false},
+		{core.Failed(), true}, {core.Paused(), true}, {core.Completed(), true},
+	} {
+		id := fmt.Sprintf("f-%d", i)
+		if err := store.InsertWorkflowIfAbsent(ctx, env.ORM, newWorkflow(id, "chat-f", nil, core.Failed(), l2Base)); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SetWorkflowFailureDetail(ctx, env.ORM, id, "no machine"); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SetWorkflowRunOutcome(ctx, env.ORM, id, core.RunOutcomeFailed); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.UpdateWorkflowStatus(ctx, env.ORM, id, tc.to); err != nil {
+			t.Fatal(err)
+		}
+		wf, err := store.LoadWorkflow(ctx, env.ORM, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (wf.FailureDetail != nil) != tc.keep || (wf.RunOutcome != nil) != tc.keep {
+			t.Errorf("%s: failure %v, outcome %v; kept = %v wanted", tc.to.Label(), wf.FailureDetail, wf.RunOutcome, tc.keep)
+		}
+	}
 }

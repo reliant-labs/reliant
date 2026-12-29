@@ -287,7 +287,8 @@ type Run struct {
 	// DaemonId is the machine the run's tools execute on. Empty when none is
 	// attached.
 	DaemonId string `protobuf:"bytes,18,opt,name=daemon_id,json=daemonId,proto3" json:"daemon_id,omitempty"`
-	// Activity is the run's live activity (running, awaiting input, ...).
+	// Activity is the run's live activity (running, awaiting input, ...). GetRun
+	// fills it for a root run too.
 	Activity ChatActivity `protobuf:"varint,19,opt,name=activity,proto3,enum=reliant.v1.ChatActivity" json:"activity,omitempty"`
 	// DisplayState is the one state a user reads, derived from state,
 	// stop_reason and activity. See RunDisplayState.

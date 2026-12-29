@@ -10,8 +10,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 )
 
-// KeyName is the device name the token is minted under.
-const KeyName = "reliant-automation"
+// keyNamePrefix starts the name every automation token is minted under.
+const keyNamePrefix = "reliant-automation"
+
+// KeyName is the name daemonID's token is minted under. It names the machine:
+// minting rotates, and the control plane then revokes the user's other tokens
+// of the same name and scopes whichever machine they are bound to, so one
+// shared name would leave only the machine minted for last with a live token.
+func KeyName(daemonID string) string { return keyNamePrefix + ":" + daemonID }
 
 type allowedKey struct{}
 

@@ -65,8 +65,10 @@ func (n *AgentMessageNotifier) NotifyAgentMessageQueued(ctx context.Context, cha
 		}
 	}
 
+	// Every sender here is an agent of the chat's own run (spawn_send), so a
+	// run this wakes at its very end goes on as who it was.
 	if err := n.client.SignalWorkflow(ctx, workflowID, "", threadwake.SignalName,
-		threadwake.Signal{Thread: toThreadID, Reason: threadwake.ReasonMailbox}); err != nil {
+		threadwake.Signal{Thread: toThreadID, Reason: threadwake.ReasonMailbox, KeepsRunIdentity: true}); err != nil {
 		logging.WarnContext(ctx, "Could not notify workflow of queued agent message; it will be delivered at the next loop boundary",
 			"error", err, "chatID", chatID, "threadID", toThreadID, "workflowID", workflowID)
 		return

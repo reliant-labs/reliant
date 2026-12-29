@@ -156,6 +156,20 @@ export function activityText(e: ActivityEvent): ActivityText {
         facts: durationFacts(d),
       };
     }
+    // The platform's own restart of a database, with its reason: "Reliant
+    // restarted the database notes in production to turn on its backups".
+    // Every other restart is worded by SIMPLE.
+    case "restart":
+      if (restartedForBackups(e)) {
+        return {
+          ...base,
+          action: SIMPLE.restart!,
+          object: `the database ${object}`,
+          tail: `${e.env?.name ? `in ${e.env.name} ` : ""}to turn on its backups`,
+          facts: [],
+        };
+      }
+      return { ...base, action: SIMPLE.restart!, tail: "", facts: [] };
     default:
       return { ...base, action: SIMPLE[e.verb] ?? words(e.verb), tail: "", facts: [] };
   }
@@ -165,7 +179,16 @@ export function activityText(e: ActivityEvent): ActivityText {
  * Verbs whose sentence already names the environment ("queried prod DB",
  * database and bucket actions), so the row does not add "in prod".
  */
-export const ENV_IN_SENTENCE: ReadonlySet<string> = new Set(["query_database", "describe_database", "browse_table", "open_bucket", "download_object"]);
+const ENV_IN_SENTENCE: ReadonlySet<string> = new Set(["query_database", "describe_database", "browse_table", "open_bucket", "download_object"]);
+
+/** Whether the event's sentence already names the environment: by its verb, or by its reason. */
+export function envInSentence(e: ActivityEvent): boolean {
+  return ENV_IN_SENTENCE.has(e.verb) || restartedForBackups(e);
+}
+
+function restartedForBackups(e: ActivityEvent): boolean {
+  return e.verb === "restart" && e.target.kind === "managed_database" && e.detail.reason === "backups_turned_on";
+}
 
 function onEnv(e: ActivityEvent): string {
   return e.env?.name ? ` on ${e.env.name}` : "";
@@ -225,7 +248,7 @@ export function viaLabel(via: string): string {
 export function activitySentence(e: ActivityEvent): string {
   const t = activityText(e);
   const tail = t.tail ? (t.tail.startsWith(":") ? t.tail : ` ${t.tail}`) : "";
-  const where = e.env?.name && !ENV_IN_SENTENCE.has(e.verb) ? ` in ${e.env.name}` : "";
+  const where = e.env?.name && !envInSentence(e) ? ` in ${e.env.name}` : "";
   return `${t.actor} ${t.action} ${t.object}${tail}${where}${t.via ? ` ${t.via}` : ""}`;
 }
 

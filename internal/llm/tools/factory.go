@@ -179,6 +179,10 @@ type ToolsOptions struct {
 	// nil treats every thread as having read outside text, so every fact an
 	// agent writes is unconfirmed until a person approves it.
 	MemoryToolHistory MemoryToolHistory
+	// FileHistory tells write and move_code which files the calling thread
+	// has read or written, whichever worker answered (store.ToolCallExtStore).
+	// Optional: nil leaves them what this process answered itself.
+	FileHistory FileHistory
 	// ConnectionProposer checks a propose_connection call (the chat's org,
 	// the person's org role, an identical proposal already waiting) and reads
 	// back the connection the person made. Optional: nil means the tool
@@ -378,6 +382,14 @@ func (f *ToolsFactory) memoryToolHistory() MemoryToolHistory {
 	return f.opts.MemoryToolHistory
 }
 
+// fileHistory is FileHistory, a nil interface when there is none.
+func (f *ToolsFactory) fileHistory() FileHistory {
+	if f.opts == nil || f.opts.FileHistory == nil {
+		return nil
+	}
+	return f.opts.FileHistory
+}
+
 // inboxNotices is InboxNotices, a nil interface when there is none.
 func (f *ToolsFactory) inboxNotices() InboxNoticeWriter {
 	if f.opts == nil || f.opts.InboxNotices == nil {
@@ -570,7 +582,7 @@ func (f *ToolsFactory) AttachFile() Tool {
 }
 
 func (f *ToolsFactory) Write() Tool {
-	return NewWriteTool()
+	return NewWriteTool(f.fileHistory())
 }
 
 func (f *ToolsFactory) Edit() Tool {
@@ -882,7 +894,7 @@ func (f *ToolsFactory) LoadTool() Tool {
 
 // Code manipulation tools
 func (f *ToolsFactory) MoveCode() Tool {
-	return NewMoveCodeTool()
+	return NewMoveCodeTool(f.fileHistory())
 }
 
 // Workflow editing tools

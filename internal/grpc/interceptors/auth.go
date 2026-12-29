@@ -19,6 +19,7 @@ import (
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 	"github.com/reliant-labs/forge/pkg/authn"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/analytics"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
@@ -360,6 +361,64 @@ func (i *AuthInterceptor) WrapStreamingHandler(next connect.StreamingHandlerFunc
 
 		i.trackSession(ctx, claims)
 
-		return credentialMismatch(ctx, next(ctx, conn))
+		p, mobile := auth.MachineTokenFromContext(ctx)
+		if procedure != reliantv1connect.StreamingServiceStreamChatUpdatesProcedure || !mobile || !p.IsReliantMobile() {
+			return credentialMismatch(ctx, next(ctx, conn))
+		}
+		// Keep the bearer only in this stream's closure, never in a context or
+		// a process-wide cache. Reuse the same authenticated admission path.
+		token, channel := i.authenticator.CredentialFrom(conn.RequestHeader())
+		return guardMobileStream(ctx, *p.ExpiresAt, 15*time.Second, func(checkCtx context.Context) error {
+			// A control-plane outage must not keep an already authorized
+			// connection receiving chat data indefinitely.
+			checkCtx, cancel := context.WithTimeout(checkCtx, 5*time.Second)
+			defer cancel()
+			return i.revalidateMobileStream(checkCtx, procedure, token, channel, p)
+		}, func(streamCtx context.Context) error {
+			return credentialMismatch(streamCtx, next(streamCtx, conn))
+		})
 	}
+}
+
+func (i *AuthInterceptor) revalidateMobileStream(ctx context.Context, procedure, token string, channel authn.Channel, original *fat.Principal) error {
+	checked, _, err := i.authenticateCredential(ctx, procedure, token, channel)
+	if err != nil {
+		return err
+	}
+	current, ok := auth.MachineTokenFromContext(checked)
+	if !ok || !current.IsReliantMobile() || current.TokenID != original.TokenID || current.OrgID != original.OrgID || current.ActingUserID != original.ActingUserID || !current.ExpiresAt.Equal(*original.ExpiresAt) {
+		return svcerr.ToConnect(svcerr.Unauthenticated("mobile credential changed"))
+	}
+	return nil
+}
+
+// guardMobileStream ends a live stream at expiry or when revalidation fails.
+// The interval exceeds the introspector's five-second positive cache TTL.
+func guardMobileStream(ctx context.Context, expiry time.Time, interval time.Duration, check func(context.Context) error, run func(context.Context) error) error {
+	deadlineCtx, stopDeadline := context.WithDeadlineCause(ctx, expiry, svcerr.ToConnect(svcerr.Unauthenticated("mobile credential expired")))
+	defer stopDeadline()
+	ctx, cancel := context.WithCancelCause(deadlineCtx)
+	defer cancel(nil)
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if err := check(ctx); err != nil {
+					if ctx.Err() == nil {
+						cancel(err)
+					}
+					return
+				}
+			}
+		}
+	}()
+	err := run(ctx)
+	if cause := context.Cause(ctx); cause != nil && cause != context.Canceled && cause != context.DeadlineExceeded {
+		return cause
+	}
+	return err
 }

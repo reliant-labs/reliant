@@ -37,16 +37,15 @@ import (
 // the handlers or threads packages), so a message written by the wrapper and
 // one written by the SaveMessage activity go through the same code.
 //
-// idempotencyKey and attempt carry the same retry semantics as the activity:
-// attempt 1 converges on an existing row with that key, a later attempt
-// replaces it.
+// identity carries the same retry semantics as the activity: attempt 1
+// converges on an existing row with its key, and a later attempt replaces that
+// row when identity allows it.
 type MessageWriter interface {
 	WriteMessage(
 		ctx context.Context,
 		rtx types.RuntimeContext,
 		args *reliantv1.SaveMessageNodeArgs,
-		idempotencyKey string,
-		attempt int32,
+		identity types.MessageIdentity,
 	) (*reliantv1.SaveMessageOutput, error)
 }
 
@@ -214,16 +213,21 @@ func (w *ActivityWrapper[I, O]) saveActivityMessage(
 	}
 
 	// Same key shape as the SaveMessage activity's RunID-scoped key, suffixed
-	// so it can never collide with the producing activity's own writes (and
-	// deliberately NOT callLLMIdempotencyKey: an interrupted turn's partial is
-	// persisted under that key, and converging onto the partial would drop
-	// the completed turn's content).
-	idempotencyKey := workflowID + "-" + info.WorkflowExecution.RunID + "-" + info.ActivityID + "-save"
+	// so it can never collide with the producing activity's own writes. The
+	// partial of a turn an earlier attempt was cut off in is one of those: this
+	// message, the finished one, takes its place.
+	identity := types.MessageIdentity{
+		Key:            types.NodeMessageKey(workflowID, info.WorkflowExecution.RunID, info.ActivityID),
+		Attempt:        info.Attempt,
+		ReplaceOnRetry: true,
+		PartialKey: types.ActivityMessageKey(info.WorkflowExecution.ID, info.WorkflowExecution.RunID,
+			info.ActivityID, types.MessageKindPartial),
+	}
 	rtx := saveMessageRuntimeContext(saveInput)
 	args := buildSaveMessageNode(saveInput).GetSaveMessageNode()
 
 	start := time.Now()
-	saveOutput, err := writeMessageWithRetry(ctx, w.messageWriteRetry, w.dbOutage, writer, rtx, args, idempotencyKey, info.Attempt)
+	saveOutput, err := writeMessageWithRetry(ctx, w.messageWriteRetry, w.dbOutage, writer, rtx, args, identity)
 	if err != nil {
 		return fmt.Errorf("save_message for %s: %w", stepID, err)
 	}
@@ -344,8 +348,7 @@ func writeMessageWithRetry(
 	writer MessageWriter,
 	rtx types.RuntimeContext,
 	args *reliantv1.SaveMessageNodeArgs,
-	idempotencyKey string,
-	attempt int32,
+	identity types.MessageIdentity,
 ) (*reliantv1.SaveMessageOutput, error) {
 	clock := outage.clock
 	deadline := clock.Now().Add(retry.budget)
@@ -353,7 +356,7 @@ func writeMessageWithRetry(
 	var outageSince time.Time
 	outageTries := 0
 	for try := 1; ; try++ {
-		out, err := writer.WriteMessage(ctx, rtx, args, idempotencyKey, attempt)
+		out, err := writer.WriteMessage(ctx, rtx, args, identity)
 		if err == nil {
 			if !outageSince.IsZero() {
 				logging.InfoContext(ctx, "[ActivityWrapper] Database answering again; message written",

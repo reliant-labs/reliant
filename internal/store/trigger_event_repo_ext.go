@@ -476,10 +476,12 @@ func ListStalePendingTriggerEvents(ctx context.Context, db orm.Context, olderTha
 	// left to recover, and redriving it forever would starve the heads. A
 	// scope keeps one queue per placement target (capacityTargetOf), so each
 	// target's head is redriven: a head whose machine pool is full never hides
-	// the head of another pool's queue (bug 91fc4fc4). A head is in admission
-	// order (priority, then arrival); a head held back by its key's running
-	// cap hands its turn on when its fire declines
-	// (triggers.capacityWake.wakeNext), as the redriver does not know the cap.
+	// the head of another pool's queue (bug 91fc4fc4). A head is the first
+	// by declared priority, then arrival: a nominee, not the verdict. The
+	// redriver knows neither the per-key cap nor concurrency.max_aged_priority,
+	// so the firing the scope admits next can be another one. The nominee's
+	// fire then declines and hands it the turn (triggers.capacityWake.wakeNext,
+	// and keepPoolTurn when its machine pool is full).
 	//
 	// A head is due when its scope has changed since it was last redriven:
 	// it was never redriven (a new head), or a run of its scope released its
@@ -499,7 +501,7 @@ func ListStalePendingTriggerEvents(ctx context.Context, db orm.Context, olderTha
   event.id,event.user_id,event.capacity_project_id,event.capacity_workflow_ref,event.capacity_redriven_at,event.created_at
  FROM trigger_events event WHERE event.capacity_order IS NOT NULL AND event.created_at < ?0
  AND event.outcome = 'pending'
- ORDER BY event.user_id,event.capacity_project_id,event.capacity_workflow_ref,`+capacityTargetOf("event")+`,COALESCE(event.capacity_priority,0) DESC,event.capacity_order
+ ORDER BY event.user_id,event.capacity_project_id,event.capacity_workflow_ref,`+capacityTargetOf("event")+`,`+capacityAdmissionOrderOf("event", "NULL::bigint")+`
 ), due AS (
  SELECT h.id,h.capacity_redriven_at,h.created_at FROM heads h
  WHERE h.capacity_redriven_at IS NULL

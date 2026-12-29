@@ -6,7 +6,6 @@ package daemon
 import (
 	"context"
 	"net"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,16 +14,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/credsandbox/credsandboxtest"
 )
 
 // NoNetwork reaches the sandbox from both of the in-process client's paths.
 func TestLocalClient_NoNetwork(t *testing.T) {
-	self, err := os.Executable()
-	require.NoError(t, err)
-	if err := credsandbox.Available(self); err != nil {
-		t.Skipf("this host does not allow the sandbox: %v", err)
-	}
+	credsandboxtest.Require(t)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = ln.Close() })

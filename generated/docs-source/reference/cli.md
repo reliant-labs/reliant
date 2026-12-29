@@ -739,17 +739,17 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant github token`](#reliant-github-token) | Print a GitHub token: the Reliant bot's for one repository (--as app), or yours (--as user) |
 | [`reliant integrations`](#reliant-integrations) | Show the integration connections your steps and automations act through |
 | [`reliant integrations list`](#reliant-integrations-list) | List your integration connections |
-| [`reliant machine`](#reliant-machine) | Create, list, start, stop, resize, rename, delete and label your machines, and manage machine pools |
-| [`reliant machine create`](#reliant-machine-create) | Create a cloud machine |
-| [`reliant machine delete`](#reliant-machine-delete) | Delete a machine and its workspace |
-| [`reliant machine grow-disk`](#reliant-machine-grow-disk) | Grow a cloud machine's disk |
+| [`reliant machine`](#reliant-machine) | List, start, stop, resize and label your machines, and manage machine pools |
+| [`reliant machine create`](#reliant-machine-create) | Create a cloud machine (refused: use the web app) |
+| [`reliant machine delete`](#reliant-machine-delete) | Delete a machine and its workspace (refused: use the web app) |
+| [`reliant machine grow-disk`](#reliant-machine-grow-disk) | Grow a cloud machine's disk (refused: use the web app) |
 | [`reliant machine label`](#reliant-machine-label) | Set a machine's durable labels (which decide its machine pools) |
 | [`reliant machine list`](#reliant-machine-list) | List your machines |
 | [`reliant machine pool`](#reliant-machine-pool) | List, define and delete machine pools |
 | [`reliant machine pool ls`](#reliant-machine-pool-ls) | List your machine pools and their members |
 | [`reliant machine pool put`](#reliant-machine-pool-put) | Define a machine pool, or change one |
 | [`reliant machine pool rm`](#reliant-machine-pool-rm) | Delete a machine pool (its machines and their labels are untouched) |
-| [`reliant machine rename`](#reliant-machine-rename) | Rename a machine |
+| [`reliant machine rename`](#reliant-machine-rename) | Rename a machine (refused: use the web app) |
 | [`reliant machine resize`](#reliant-machine-resize) | Change a suspended machine's size |
 | [`reliant machine start`](#reliant-machine-start) | Start (wake) a suspended machine |
 | [`reliant machine stop`](#reliant-machine-stop) | Stop (suspend) a running machine |
@@ -768,12 +768,12 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant pipeline mode`](#reliant-pipeline-mode) | Set how far the pipeline acts on an enrolled repository |
 | [`reliant pipeline queue`](#reliant-pipeline-queue) | List an enrolled repository's merge queue and its current batch |
 | [`reliant pipeline status`](#reliant-pipeline-status) | Show an enrolled repository's mode, its PRs by pipeline state, its newest batches and main's health |
-| [`reliant preview`](#reliant-preview) | Control who may open your cloud machines' preview URLs |
-| [`reliant preview access`](#reliant-preview-access) | List and change who may open a machine's preview URLs |
-| [`reliant preview access default`](#reliant-preview-access-default) | Set who may open the ports that have no rule of their own |
+| [`reliant preview`](#reliant-preview) | Show who may open your cloud machines' preview URLs |
+| [`reliant preview access`](#reliant-preview-access) | List who may open a machine's preview URLs |
+| [`reliant preview access default`](#reliant-preview-access-default) | Set who may open the ports with no rule of their own (refused: use the web app) |
 | [`reliant preview access list`](#reliant-preview-access-list) | List a machine's port access rules and its default |
-| [`reliant preview access remove`](#reliant-preview-access-remove) | Remove one port's rule, so it follows the machine's default |
-| [`reliant preview access set`](#reliant-preview-access-set) | Set who may open one port's preview URL |
+| [`reliant preview access remove`](#reliant-preview-access-remove) | Remove one port's rule (refused: use the web app) |
+| [`reliant preview access set`](#reliant-preview-access-set) | Set who may open one port's preview URL (refused: use the web app) |
 | [`reliant preview-url`](#reliant-preview-url) | Print the shareable preview URL for a local port |
 | [`reliant project`](#reliant-project) | Manage Reliant projects |
 | [`reliant project create`](#reliant-project-create) | Create a project and print its ID |
@@ -9499,8 +9499,9 @@ command from a shell outside it.
 The per-environment form removes only its recorded, ownership-verified Docker
 Compose containers, preserving all volumes. Shared compose infrastructure is
 left running. Kubernetes workloads/clusters and Docker Desktop are not stopped.
-The per-environment form also stops declared host infrastructure servers while
-preserving their data.
+The per-environment form also stops declared host infrastructure servers, and
+any this checkout started at a data_dir only that run's -D options named,
+while preserving their data.
 
 This command never touches a HOSTED environment (one the control plane runs):
 suspend/resume it with `forge env stop` / `forge env start`, tear it down with
@@ -10617,7 +10618,9 @@ A `forge env build <env> --release <version>` writes a cut journal to the regist
 its last push and before its ledger record. If the cut is interrupted between the two,
 the version's image tags exist (and are immutable) while the ledger has no release.
 Re-running the same cut from the same clean commit, with the same forge, resumes it:
-it records the release over the images already pushed and rebuilds nothing.
+it records the release over the images already pushed and rebuilds none of them.
+A cut that stopped while it pushed its hosted static sites is resumed too: the
+resume builds and pushes those sites first.
 
 This answers, without building or writing anything, whether such a journal exists
 and whether this checkout can resume it: the commit and tree, the forge version,
@@ -12133,7 +12136,9 @@ Lifecycle (what happens after host services + frontends start):
 A holding run (a TTY, or --watch) owns its children from the moment the
 first one starts: SIGINT, SIGTERM or SIGHUP — even one that arrives while
 the stack is still starting — and a failed readiness or cluster gate stop
-them, so nothing it started outlives it.
+them, so no process it started outlives it. Data services are the exception:
+HostInfra servers (postgres, the dev IdP, ...) and compose containers stay up
+until `forge env down <env>`.
 
 Either way the long-running children are tracked under
 ~/.cache/forge/up/<project-id>/; stop a detached / non-TTY stack with
@@ -29205,7 +29210,9 @@ A `forge env build <env> --release <version>` writes a cut journal to the regist
 its last push and before its ledger record. If the cut is interrupted between the two,
 the version's image tags exist (and are immutable) while the ledger has no release.
 Re-running the same cut from the same clean commit, with the same forge, resumes it:
-it records the release over the images already pushed and rebuilds nothing.
+it records the release over the images already pushed and rebuilds none of them.
+A cut that stopped while it pushed its hosted static sites is resumed too: the
+resume builds and pushes those sites first.
 
 This answers, without building or writing anything, whether such a journal exists
 and whether this checkout can resume it: the commit and tree, the forge version,
@@ -34504,23 +34511,24 @@ reliant integrations list [flags]
 
 ## reliant machine
 
-Create, list, start, stop, resize, rename, delete and label your machines, and manage machine pools
+List, start, stop, resize and label your machines, and manage machine pools
 
-Manage your own machines, exactly as Settings -> Machines does.
+Manage your own machines, as Settings -> Machines does.
 
 A machine is billed while it runs. start wakes a suspended machine; stop
 suspends a running one; resize changes a SUSPENDED machine's size (s1, s2,
 m, l, xl, 2xl, 3xl), which takes effect when it next starts. To resize a
-running machine: stop, resize, start. rename changes what a machine is
-called, and nothing else. create makes a cloud machine, delete removes one
-(its disk too: --yes), and grow-disk grows a cloud machine's disk.
+running machine: stop, resize, start.
+
+create, delete, rename and grow-disk are refused to every CLI login and access
+token: do those in the web app, Settings -> Machines.
 
 label sets a machine's durable labels, and pool defines machine pools: a
 pool is the set of your machines whose labels contain its selector, and a
 trigger or workflow that targets the pool runs on one of them. A machine can
 also declare its own labels when it starts ('reliant daemon start --label').
 
-start, stop, resize and rename need a login made by this release ('reliant
+list, start, stop and resize need a login made by this release ('reliant
 auth login'): it carries the daemon:manage permission, which only a person's
 login can hold. An agent's shell is refused create, delete, start, stop,
 resize, grow-disk, label and the pool changes.
@@ -34538,13 +34546,13 @@ reliant machine
 
 | Command | Description |
 |---------|-------------|
-| [`create`](#reliant-machine-create) | Create a cloud machine |
-| [`delete`](#reliant-machine-delete) | Delete a machine and its workspace |
-| [`grow-disk`](#reliant-machine-grow-disk) | Grow a cloud machine's disk |
+| [`create`](#reliant-machine-create) | Create a cloud machine (refused: use the web app) |
+| [`delete`](#reliant-machine-delete) | Delete a machine and its workspace (refused: use the web app) |
+| [`grow-disk`](#reliant-machine-grow-disk) | Grow a cloud machine's disk (refused: use the web app) |
 | [`label`](#reliant-machine-label) | Set a machine's durable labels (which decide its machine pools) |
 | [`list`](#reliant-machine-list) | List your machines |
 | [`pool`](#reliant-machine-pool) | List, define and delete machine pools |
-| [`rename`](#reliant-machine-rename) | Rename a machine |
+| [`rename`](#reliant-machine-rename) | Rename a machine (refused: use the web app) |
 | [`resize`](#reliant-machine-resize) | Change a suspended machine's size |
 | [`start`](#reliant-machine-start) | Start (wake) a suspended machine |
 | [`stop`](#reliant-machine-stop) | Stop (suspend) a running machine |
@@ -34560,13 +34568,16 @@ reliant machine
 
 ### reliant machine create
 
-Create a cloud machine
+Create a cloud machine (refused: use the web app)
 
 Create a Reliant cloud machine (a managed machine) of the given size, as
 Settings -> Machines -> Add machine does. It is billed while it runs, and starts
 at once. --idle-timeout suspends it after that long with nothing to do.
 
 To connect a computer of your own instead, run 'reliant daemon start' on it.
+
+The control plane refuses this to every CLI login and access token. Do it in
+the web app: Settings -> Machines.
 
 ```
 reliant machine create <name> [flags]
@@ -34583,7 +34594,7 @@ reliant machine create <name> [flags]
 
 ### reliant machine delete
 
-Delete a machine and its workspace
+Delete a machine and its workspace (refused: use the web app)
 
 Delete one of your machines. A cloud machine's disk is deleted with it: every
 checkout, branch workspace and file on it, including work that was never
@@ -34591,6 +34602,9 @@ pushed: push it, or copy it off, first. A computer of your own is only
 disconnected from your account; nothing on it is deleted.
 
 It needs --yes: there is no undo.
+
+The control plane refuses this to every CLI login and access token. Do it in
+the web app: Settings -> Machines.
 
 ```
 reliant machine delete <name|id> [flags]
@@ -34607,12 +34621,15 @@ reliant machine delete <name|id> [flags]
 
 ### reliant machine grow-disk
 
-Grow a cloud machine's disk
+Grow a cloud machine's disk (refused: use the web app)
 
 Grow a cloud machine's disk to the given size in GiB (a multiple of 10, larger
 than it is now). Disks only grow. A running machine uses the space after its
 next restart ('reliant machine stop', then 'start'). Disk above your plan's
 allowance is billed as storage, and your plan caps the size.
+
+The control plane refuses this to every CLI login and access token. Do it in
+the web app: Settings -> Machines.
 
 ```
 reliant machine grow-disk <name|id> <GiB>
@@ -34765,7 +34782,7 @@ reliant machine pool rm <name>
 
 ### reliant machine rename
 
-Rename a machine
+Rename a machine (refused: use the web app)
 
 Rename one of your machines, cloud or self-hosted, running or not. The name
 is a label only: the machine's id and its workspace do not change, so chats,
@@ -34773,6 +34790,9 @@ automations and links that point at it keep working.
 
 A name is 1-63 lowercase letters, digits or hyphens, starting and ending with
 a letter or digit, and no two of your machines share one.
+
+The control plane refuses this to every CLI login and access token. Do it in
+the web app: Settings -> Machines.
 
 ```
 reliant machine rename <name|id> <new-name>
@@ -35175,11 +35195,12 @@ reliant pipeline status <owner/repo> [flags]
 
 ## reliant preview
 
-Control who may open your cloud machines' preview URLs
+Show who may open your cloud machines' preview URLs
 
 A cloud machine serves each listening port at a preview URL ('reliant
 preview-url <port>' prints it). By default only you, signed in, may open one.
-'reliant preview access' changes that, per port or for the whole machine.
+'reliant preview access list' shows what a machine's owner changed, per port or
+for the whole machine. Change it in the web app.
 
 ```
 reliant preview
@@ -35189,7 +35210,7 @@ reliant preview
 
 | Command | Description |
 |---------|-------------|
-| [`access`](#reliant-preview-access) | List and change who may open a machine's preview URLs |
+| [`access`](#reliant-preview-access) | List who may open a machine's preview URLs |
 
 **Flags:**
 
@@ -35202,17 +35223,22 @@ reliant preview
 
 ### reliant preview access
 
-List and change who may open a machine's preview URLs
+List who may open a machine's preview URLs
 
 Who may open a cloud machine's preview URLs, per port:
 
   authenticated  you, signed in to Reliant (the default)
   public         anyone with the URL
 
-A port shared by bearer token is set up in the app (the machine's Ports
-panel), which shows the token once; list shows such a port as token. A port
-with no rule of its own follows the machine's default, which is
-authenticated or public ('reliant preview access default').
+  token          anyone who presents the token the app showed once
+
+A port with no rule of its own follows the machine's default, which is
+authenticated or public.
+
+list works with a login made by 'reliant auth login'. set, remove and default
+are refused to every CLI login and access token: who may open a port is
+decided by a person signed in to the web app, in the Detected ports menu or in
+Settings -> Machines -> Port Access.
 
 ```
 reliant preview access
@@ -35222,19 +35248,22 @@ reliant preview access
 
 | Command | Description |
 |---------|-------------|
-| [`default`](#reliant-preview-access-default) | Set who may open the ports that have no rule of their own |
+| [`default`](#reliant-preview-access-default) | Set who may open the ports with no rule of their own (refused: use the web app) |
 | [`list`](#reliant-preview-access-list) | List a machine's port access rules and its default |
-| [`remove`](#reliant-preview-access-remove) | Remove one port's rule, so it follows the machine's default |
-| [`set`](#reliant-preview-access-set) | Set who may open one port's preview URL |
+| [`remove`](#reliant-preview-access-remove) | Remove one port's rule (refused: use the web app) |
+| [`set`](#reliant-preview-access-set) | Set who may open one port's preview URL (refused: use the web app) |
 
 ---
 
 #### reliant preview access default
 
-Set who may open the ports that have no rule of their own
+Set who may open the ports with no rule of their own (refused: use the web app)
 
 Set the machine's default: who may open a port that has no rule of its own.
 public makes every such listening port reachable by anyone with its URL.
+
+The control plane refuses this to every CLI login and access token. Do it in
+the web app: the Detected ports menu, or Settings -> Machines -> Port Access.
 
 ```
 reliant preview access default <machine> <authenticated|public>
@@ -35254,7 +35283,12 @@ reliant preview access list <machine>
 
 #### reliant preview access remove
 
-Remove one port's rule, so it follows the machine's default
+Remove one port's rule (refused: use the web app)
+
+Remove one port's rule, so it follows the machine's default.
+
+The control plane refuses this to every CLI login and access token. Do it in
+the web app: the Detected ports menu, or Settings -> Machines -> Port Access.
 
 ```
 reliant preview access remove <machine> <port>
@@ -35264,7 +35298,12 @@ reliant preview access remove <machine> <port>
 
 #### reliant preview access set
 
-Set who may open one port's preview URL
+Set who may open one port's preview URL (refused: use the web app)
+
+Set who may open one port's preview URL.
+
+The control plane refuses this to every CLI login and access token. Do it in
+the web app: the Detected ports menu, or Settings -> Machines -> Port Access.
 
 ```
 reliant preview access set <machine> <port> <public|authenticated>
@@ -35286,7 +35325,8 @@ falls back to the loopback URL for the port.
 The port is checked against the daemon's listening sockets; if it is not up yet
 the URL is still printed (a warning goes to stderr) unless --require-listening
 is set. The URL is openable by the workspace OWNER under the authenticated
-default; sharing it beyond the owner requires the port to be made public.
+default. To share it beyond the owner, make the port public in the web app:
+the Detected ports menu, or Settings -> Machines -> Port Access.
 
 With --json, emits {built, run_command, port, url, listening, access_level} —
 the deliverable shape a handoff node can post.
@@ -36795,7 +36835,9 @@ that server. Either way it is an rlat_ access token.
 A run executes against a project. Supply it by ID (--project-id) or by path
 (--project-path); with --project-path the project is resolved by its path —
 reused if one already exists there, or created on the fly — so no manual
-project setup is needed. A project new to the server has no workflows until
+project setup is needed. A folder that is one of a project's workspaces (a
+worktree Reliant made) runs in that workspace; any other second checkout of a
+project is refused, naming the project's ID. A project new to the server has no workflows until
 its machine syncs them, so the run waits for that, up to --sync-wait.
 --project-id takes precedence when both are given.
 

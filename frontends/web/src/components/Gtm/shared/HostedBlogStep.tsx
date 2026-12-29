@@ -42,7 +42,7 @@ export function HostedBlogStep({ item }: { item: GtmItem }) {
 
   let body;
   if (!blogQ.data?.available) {
-    body = <p className="text-ink-muted">This deployment cannot host a blog.</p>;
+    body = <p className="text-ink-muted">Hosting a blog isn&apos;t available yet.</p>;
   } else if (!blog) {
     body = (
       <p className="text-ink-muted">

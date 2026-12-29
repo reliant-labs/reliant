@@ -155,6 +155,13 @@ func (h *ThreadInterrupt) Epoch() int64 {
 	return h.coordinator.epoch(h.thread)
 }
 
+// Interrupt cancels the thread's running step, as an interrupt signal does.
+func (h *ThreadInterrupt) Interrupt() {
+	if h != nil {
+		h.coordinator.interrupt(h.thread, 0)
+	}
+}
+
 func (h *ThreadInterrupt) InterruptedSince(epoch int64) bool {
 	return h.Epoch() > epoch
 }

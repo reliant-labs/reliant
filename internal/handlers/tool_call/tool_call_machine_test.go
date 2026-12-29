@@ -92,6 +92,57 @@ func TestCancelToolCall_SaysThatTheCallsMachineIsNotConnected(t *testing.T) {
 	assert.Equal(t, resp.Msg.Message, *call.ErrorMessage)
 }
 
+// The daemon and execute_tools tell a user's stop by this text.
+func TestCancelToolCall_SaysThatTheUserStoppedIt(t *testing.T) {
+	router := &toolexectest.Recorder{}
+	ctx, svc, repo, f := runningCallOn(t, nil, router)
+
+	_, err := svc.CancelToolCall(ctx, connect.NewRequest(&reliantv1.CancelToolCallRequest{ToolCallId: f.ToolCallID}))
+	require.NoError(t, err)
+
+	require.Len(t, router.CancelCalls, 1)
+	assert.Equal(t, "user cancelled tool call", router.CancelCalls[0].Reason)
+	call, err := rowreads.Of(repo).GetToolCall(ctx, f.ToolCallID)
+	require.NoError(t, err)
+	require.NotNil(t, call.ErrorMessage)
+	assert.Equal(t, "user cancelled tool call", *call.ErrorMessage)
+}
+
+// commandRecorder records the generic commands sent to a daemon.
+type commandRecorder struct {
+	toolexectest.Recorder
+	commands []string
+}
+
+func (r *commandRecorder) SendDaemonCommand(_ context.Context, _, command string, _ []byte, _ int32) ([]byte, error) {
+	r.commands = append(r.commands, command)
+	return nil, nil
+}
+
+func (r *commandRecorder) SendDaemonCommandToDaemon(ctx context.Context, userID, _, command string, payload []byte, timeoutMs int32) ([]byte, error) {
+	return r.SendDaemonCommand(ctx, userID, command, payload, timeoutMs)
+}
+
+// A move to the background of a call the user has stopped asks for the move
+// and ends nothing: it does not know which process is the call's.
+func TestConvertToBackground_EndsNoProcess(t *testing.T) {
+	ctx, svc, repo, f := runningCallOn(t, nil, &toolexectest.Recorder{})
+	router := &commandRecorder{}
+	svc.deps.Router = router
+	_, err := svc.CancelToolCall(ctx, connect.NewRequest(&reliantv1.CancelToolCallRequest{ToolCallId: f.ToolCallID}))
+	require.NoError(t, err)
+	router.CancelCalls = nil
+
+	_, err = svc.ConvertToBackground(ctx, connect.NewRequest(&reliantv1.ConvertToBackgroundRequest{ToolCallId: f.ToolCallID}))
+	require.NoError(t, err)
+
+	assert.Empty(t, router.CancelCalls)
+	assert.Empty(t, router.commands)
+	call, err := rowreads.Of(repo).GetToolCall(ctx, f.ToolCallID)
+	require.NoError(t, err)
+	assert.Equal(t, core.ToolCallStatusCancelled, call.Status)
+}
+
 func TestConvertToBackground_RefusesWhenTheCallsMachineIsNotConnected(t *testing.T) {
 	ciBox := "ci-box"
 	ctx, svc, repo, f := runningCallOn(t, &ciBox, &toolexectest.Recorder{BackgroundErr: notConnected(t)})
