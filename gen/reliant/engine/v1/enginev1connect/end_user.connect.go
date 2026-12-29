@@ -69,9 +69,9 @@ type EngineEndUserServiceClient interface {
 	// forge:custom — pages the app key's organization's end users by external id
 	ListEndUsers(context.Context, *connect.Request[v1.ListEndUsersRequest]) (*connect.Response[v1.ListEndUsersResponse], error)
 	// DeleteEndUser deletes an end user: its session tokens stop working at
-	// once, its chats and runs keep running as the app's but no longer name it,
-	// and its stored data is destroyed. A missing end user is NOT_FOUND.
-	// forge:custom — revokes the end user's session tokens, then deletes it and its attribution
+	// once, its chats and runs keep running, limited as that end user's, and
+	// its stored data is destroyed. A missing end user is NOT_FOUND.
+	// forge:custom — revokes the end user's session tokens, then deletes it
 	DeleteEndUser(context.Context, *connect.Request[v1.DeleteEndUserRequest]) (*connect.Response[v1.DeleteEndUserResponse], error)
 	// CreateSessionToken mints an END-USER SESSION TOKEN: an `rlat_` access
 	// token bound to one end user of the key's organization, for at most an
@@ -184,9 +184,9 @@ type EngineEndUserServiceHandler interface {
 	// forge:custom — pages the app key's organization's end users by external id
 	ListEndUsers(context.Context, *connect.Request[v1.ListEndUsersRequest]) (*connect.Response[v1.ListEndUsersResponse], error)
 	// DeleteEndUser deletes an end user: its session tokens stop working at
-	// once, its chats and runs keep running as the app's but no longer name it,
-	// and its stored data is destroyed. A missing end user is NOT_FOUND.
-	// forge:custom — revokes the end user's session tokens, then deletes it and its attribution
+	// once, its chats and runs keep running, limited as that end user's, and
+	// its stored data is destroyed. A missing end user is NOT_FOUND.
+	// forge:custom — revokes the end user's session tokens, then deletes it
 	DeleteEndUser(context.Context, *connect.Request[v1.DeleteEndUserRequest]) (*connect.Response[v1.DeleteEndUserResponse], error)
 	// CreateSessionToken mints an END-USER SESSION TOKEN: an `rlat_` access
 	// token bound to one end user of the key's organization, for at most an

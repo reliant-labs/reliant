@@ -8,6 +8,9 @@
 -- column, so it is written when the chat is created and never cleared. The id
 -- is minted by the server and never used again.
 --
+-- It comes after 20261229225341_workflows_end_user_no_fk, never before it: see
+-- there.
+--
 -- With no key, a new chat for an end user holds that end user's row
 -- (FOR KEY SHARE, internal/launch) in the transaction that creates it, and is
 -- refused when the row is gone.
