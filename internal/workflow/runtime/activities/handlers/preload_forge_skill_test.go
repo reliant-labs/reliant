@@ -127,7 +127,7 @@ func TestOffersFileWrites(t *testing.T) {
 	require.False(t, offersFileWrites(nil))
 	require.False(t, offersFileWrites([]tools.Tool{tools.NewViewTool()}), "a read-only agent writes nothing")
 	require.True(t, offersFileWrites([]tools.Tool{tools.NewViewTool(), tools.NewEditTool()}))
-	require.True(t, offersFileWrites([]tools.Tool{tools.NewWriteTool()}))
+	require.True(t, offersFileWrites([]tools.Tool{tools.NewWriteTool(nil)}))
 }
 
 // Reliant's catalog has TWO skills named "forge": the synthesized namespace

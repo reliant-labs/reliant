@@ -28,7 +28,9 @@ type MoveCodeResponseMetadata struct {
 	LinesMoved int    `json:"lines_moved"`
 }
 
-type moveCodeTool struct{}
+type moveCodeTool struct {
+	history FileHistory
+}
 
 const (
 	MoveCodeToolName    = "move_code"
@@ -96,8 +98,10 @@ BEST PRACTICES:
 - Check for any imports/dependencies that might need to be added to target file`
 )
 
-func NewMoveCodeTool() Tool {
-	tool := &moveCodeTool{}
+// NewMoveCodeTool creates the move_code tool; history (nil for none) is
+// lastAwareness's.
+func NewMoveCodeTool(history FileHistory) Tool {
+	tool := &moveCodeTool{history: history}
 	return NewToolWrapper[MoveCodeParams, ToolResponse](tool)
 }
 
@@ -196,7 +200,7 @@ func (m *moveCodeTool) moveLocked(rctx *rctx.ToolContext, params MoveCodeParams,
 	}
 
 	// Check if source file was modified after last read
-	sourceAwareness := getLastAwarenessTime(chatID, thread, sourceFile)
+	sourceAwareness := lastAwareness(rctx, m.history, thread, sourceFile, sourceStat.ModTime)
 	if !sourceAwareness.IsZero() && sourceStat.ModTime.After(sourceAwareness) {
 		return NewTextErrorResponse(fmt.Sprintf("source file %s has been modified since last read. Please re-read it.", sourceFile)), nil
 	}
@@ -243,7 +247,7 @@ func (m *moveCodeTool) moveLocked(rctx *rctx.ToolContext, params MoveCodeParams,
 		}
 
 		// Check if target file was modified after last read
-		targetAwareness := getLastAwarenessTime(chatID, thread, targetFile)
+		targetAwareness := lastAwareness(rctx, m.history, thread, targetFile, targetStat.ModTime)
 		if !targetAwareness.IsZero() && targetStat.ModTime.After(targetAwareness) {
 			return NewTextErrorResponse(fmt.Sprintf("target file %s has been modified since last read. Please re-read it.", targetFile)), nil
 		}

@@ -179,3 +179,17 @@ type BackgroundedProcessCall struct {
 	ChatRunning       bool
 	WorkspaceArchived bool
 }
+
+// FileTouch is the last time a thread's file tools read or wrote one path, as
+// their calls named it.
+type FileTouch struct {
+	// Path is the call's file_path, and Repo the repo a relative one is in.
+	Path string
+	Repo string
+	// SeveralProjects says the chat works in more than one project, where a
+	// relative path does not tell which project's file it names.
+	SeveralProjects bool
+	// At conservatively records when the thread knew the file's contents:
+	// the start of the last successful file tool call, not its completion.
+	At time.Time
+}
