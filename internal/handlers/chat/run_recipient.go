@@ -43,7 +43,8 @@ import (
 //
 // When the run cannot say — a worker from before the query, Temporal
 // unreachable — the message goes where it always went: the target, else the
-// root thread.
+// root thread. Except another run's message to a sub-agent that has ended,
+// which is refused all the same: its doorbell would resume the agent.
 
 // agentLoopThreadsQueryTimeout bounds asking a run which threads its agents
 // read. The same bound as the params query (paramsChangeQueryTimeout), for
@@ -76,6 +77,11 @@ func (s *Service) resolveRunRecipient(ctx context.Context, chat *db.Chat, workfl
 		if requested != "" {
 			if err := s.requireThreadInChat(ctx, chat.ID, requested); err != nil {
 				return runRecipient{}, err
+			}
+			if sentByRun(ctx) {
+				if err := s.refuseStoppedSubAgent(ctx, requested); err != nil {
+					return runRecipient{}, err
+				}
 			}
 			target = requested
 		}

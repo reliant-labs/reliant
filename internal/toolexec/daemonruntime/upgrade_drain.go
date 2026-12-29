@@ -133,6 +133,7 @@ type upgradeDrain struct {
 	restartWait time.Duration
 	poll        time.Duration
 	backstop    time.Duration
+	outputWait  time.Duration // lastOutputWait
 	// onPoll runs at each pass of the drain's wait loop, and onReturn when
 	// runUpgradeDrain returns, so a test can wait on the drain having
 	// looked rather than on elapsed time. Set before the drain starts.

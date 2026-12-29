@@ -2006,7 +2006,7 @@
               "TargetKind": "run",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CancelRun hard-stops a run. Terminal by intent: a canceled run cannot be\nresumed. Canceling a run that has already ended changes nothing and\nanswers with the run as it is."
+            "Description": "CancelRun hard-stops a run. Terminal by intent: a canceled run cannot be\nresumed. Canceling a run that has already ended changes nothing and\nanswers with the run as it is, with one exception: a run that failed\nbecause its machine was not available starts again when the machine\nconnects. Canceling it then prevents that, and its status becomes canceled."
           },
           {
             "Name": "StreamRunEvents",
@@ -69906,7 +69906,7 @@
               "TargetKind": "run",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CancelRun hard-stops a run. Terminal by intent: the position checkpoint is\ndropped, so there is nothing to resume."
+            "Description": "CancelRun hard-stops a run. Terminal by intent: the position checkpoint is\ndropped, so there is nothing to resume. A run that has already ended keeps\nhow it ended, except a FAILED run queued for its machine (activity\nQUEUED_FOR_MACHINE): it becomes CANCELLED and does not start when the\nmachine connects."
           },
           {
             "Name": "InterruptRun",
@@ -93032,6 +93032,11 @@
               "name": "cancel_running",
               "kind": "enum",
               "type_name": "reliant.v1.WorkflowConcurrencyCancelRunning"
+            },
+            {
+              "name": "max_aged_priority",
+              "kind": "int64",
+              "optional": true
             }
           ],
           "reliant.v1.WorkflowEventSource": [
@@ -101011,6 +101016,17 @@
       "candidates": [],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "Chat",
+      "field": "LastRequests",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.LastRequests",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "Chat",

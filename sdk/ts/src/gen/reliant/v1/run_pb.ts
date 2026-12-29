@@ -169,7 +169,8 @@ export type Run = Message<"reliant.v1.Run"> & {
   daemonId: string;
 
   /**
-   * Activity is the run's live activity (running, awaiting input, ...).
+   * Activity is the run's live activity (running, awaiting input, ...). GetRun
+   * fills it for a root run too.
    *
    * @generated from field: reliant.v1.ChatActivity activity = 19;
    */
@@ -735,7 +736,10 @@ export const RunService: GenService<{
   },
   /**
    * CancelRun hard-stops a run. Terminal by intent: the position checkpoint is
-   * dropped, so there is nothing to resume.
+   * dropped, so there is nothing to resume. A run that has already ended keeps
+   * how it ended, except a FAILED run queued for its machine (activity
+   * QUEUED_FOR_MACHINE): it becomes CANCELLED and does not start when the
+   * machine connects.
    *
    * @generated from rpc reliant.v1.RunService.CancelRun
    */

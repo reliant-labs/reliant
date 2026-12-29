@@ -94,6 +94,10 @@ func TestPreviewURLCmdPrintsURL(t *testing.T) {
 	if got := strings.TrimSpace(out.String()); got != "https://3000-abc.workspaces.reliantapi.com" {
 		t.Errorf("stdout = %q, want the substituted URL", got)
 	}
+	// Only the web app can change who may open the port.
+	if got := errBuf.String(); !strings.Contains(got, "make port 3000 public in the web app") || strings.Contains(got, "preview access") {
+		t.Errorf("stderr = %q, want it to name the web app", got)
+	}
 }
 
 // `reliant preview-url` reads the template the workspace operator injects

@@ -1189,7 +1189,7 @@ func (m *MockLocks) LockUserOrgsSharedCalls() []MockLocksLockUserOrgsSharedCall 
 var _ Locks = (*MockLocks)(nil)
 
 // forge:section MockRepository
-// forge:hash=3b8c34eb2c6a7d88db99b19d356f5e1bd02fb37796054110e38809ef4416e587
+// forge:hash=33512d15b06862498fc7c882696ca51f73bcc5c8de853a4a74c29c373e93a380
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -1280,6 +1280,7 @@ type MockRepository struct {
 	UpdateWorkflowStatusFunc                                 func(context.Context, string, db.WorkflowStatus) error
 	CompareAndSwapWorkflowStatusFunc                         func(context.Context, string, db.WorkflowStatus, db.WorkflowStatus) (bool, error)
 	DeleteWorkflowCheckpointFunc                             func(context.Context, string) error
+	ResolveUnreadMailFunc                                    func(context.Context, string, string) error
 	CascadeTerminalStatusToDescendantsFunc                   func(context.Context, string, db.WorkflowStopReason) error
 	CascadeTerminalStatusToThreadSubtreeFunc                 func(context.Context, string, db.WorkflowStopReason) error
 	ClaimWorkflowStartFunc                                   func(context.Context, string) (bool, error)
@@ -2028,6 +2029,15 @@ func (m *MockRepository) DeleteWorkflowCheckpoint(ctx context.Context, workflowI
 		return m.DeleteWorkflowCheckpointFunc(ctx, workflowID)
 	}
 	return contractkit.MockNotSet("MockRepository", "DeleteWorkflowCheckpoint")
+}
+
+// ResolveUnreadMail records the call and delegates to ResolveUnreadMailFunc when set.
+func (m *MockRepository) ResolveUnreadMail(ctx context.Context, chatID string, threadID string) error {
+	m.Recorder.Record("ResolveUnreadMail", ctx, chatID, threadID)
+	if m.ResolveUnreadMailFunc != nil {
+		return m.ResolveUnreadMailFunc(ctx, chatID, threadID)
+	}
+	return contractkit.MockNotSet("MockRepository", "ResolveUnreadMail")
 }
 
 // CascadeTerminalStatusToDescendants records the call and delegates to CascadeTerminalStatusToDescendantsFunc when set.
@@ -3974,6 +3984,28 @@ func (m *MockRepository) DeleteWorkflowCheckpointCalls() []MockRepositoryDeleteW
 	return out
 }
 
+// MockRepositoryResolveUnreadMailCall is one recorded call of MockRepository.ResolveUnreadMail, one
+// field per parameter.
+type MockRepositoryResolveUnreadMailCall struct {
+	Ctx      context.Context
+	ChatID   string
+	ThreadID string
+}
+
+// ResolveUnreadMailCalls returns every recorded ResolveUnreadMail call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ResolveUnreadMail").
+func (m *MockRepository) ResolveUnreadMailCalls() []MockRepositoryResolveUnreadMailCall {
+	var out []MockRepositoryResolveUnreadMailCall
+	for _, c := range m.Recorder.Calls("ResolveUnreadMail") {
+		var r MockRepositoryResolveUnreadMailCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ThreadID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockRepositoryCascadeTerminalStatusToDescendantsCall is one recorded call of MockRepository.CascadeTerminalStatusToDescendants, one
 // field per parameter.
 type MockRepositoryCascadeTerminalStatusToDescendantsCall struct {
@@ -5505,6 +5537,53 @@ func (m *MockChatLists) ListArchivedChatsCalls() []MockChatListsListArchivedChat
 
 // Compile-time check.
 var _ ChatLists = (*MockChatLists)(nil)
+
+// forge:section MockLastRequests
+// forge:hash=6f04932f14834bf020764c251070fcf358a2eb4e5144ca53c29ee748f7272f6a
+
+// MockLastRequests is a test mock for the LastRequests interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockLastRequests.<Method>Func not set" error.
+type MockLastRequests struct {
+	contractkit.Recorder
+	GetThreadRequestSnapshotFunc func(context.Context, string) (string, bool, error)
+}
+
+// GetThreadRequestSnapshot records the call and delegates to GetThreadRequestSnapshotFunc when set.
+func (m *MockLastRequests) GetThreadRequestSnapshot(ctx context.Context, threadID string) (string, bool, error) {
+	m.Recorder.Record("GetThreadRequestSnapshot", ctx, threadID)
+	if m.GetThreadRequestSnapshotFunc != nil {
+		return m.GetThreadRequestSnapshotFunc(ctx, threadID)
+	}
+	return "", false, contractkit.MockNotSet("MockLastRequests", "GetThreadRequestSnapshot")
+}
+
+// MockLastRequestsGetThreadRequestSnapshotCall is one recorded call of MockLastRequests.GetThreadRequestSnapshot, one
+// field per parameter.
+type MockLastRequestsGetThreadRequestSnapshotCall struct {
+	Ctx      context.Context
+	ThreadID string
+}
+
+// GetThreadRequestSnapshotCalls returns every recorded GetThreadRequestSnapshot call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetThreadRequestSnapshot").
+func (m *MockLastRequests) GetThreadRequestSnapshotCalls() []MockLastRequestsGetThreadRequestSnapshotCall {
+	var out []MockLastRequestsGetThreadRequestSnapshotCall
+	for _, c := range m.Recorder.Calls("GetThreadRequestSnapshot") {
+		var r MockLastRequestsGetThreadRequestSnapshotCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ThreadID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ LastRequests = (*MockLastRequests)(nil)
 
 // forge:section MockStepExecutions
 // forge:hash=cfe4a3a300c11053e19c9ebab72a867a544b4691be8496049e9de6d7f0e91977

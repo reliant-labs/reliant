@@ -22,6 +22,10 @@ func validateConcurrency(wf *reliantv1.Workflow, result *Result) {
 		result.AddErrorWithSuggestion(CategoryStructure, nil, "concurrency.priority", err.Error(),
 			"priority is a CEL expression over `trigger` yielding an integer, e.g. 'main-red' in trigger.payload.labels ? 10 : 0")
 	}
+	if policy.MaxAgedPriority != nil && policy.GetPriority() == "" {
+		result.AddErrorWithSuggestion(CategoryStructure, nil, "concurrency.max_aged_priority", "max_aged_priority needs priority",
+			"add priority, or remove max_aged_priority: without a priority firings wait in arrival order already")
+	}
 	validateCancelRunning(wf, result)
 	if policy.GetMaxRunningPerKey() > 0 && policy.GetKey() == "" {
 		result.AddErrorWithSuggestion(CategoryStructure, nil, "concurrency.max_running_per_key", "max_running_per_key needs key",

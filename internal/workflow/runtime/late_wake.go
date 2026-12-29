@@ -152,9 +152,10 @@ func continueAsNewForLateWake(ctx workflow.Context, input WorkflowInput, thread 
 	)
 	successor := lateWakeSuccessorInput(input)
 	if tracker.unreadWakesKeepIdentity(thread) {
-		// Woken only by the result of a wait this automation registered: no
-		// person started the successor, so it acts as this run did. Only the
-		// successor's input differs, no command, so replay needs no version.
+		// Woken only by another run or agent, or by the result of a wait
+		// this automation registered: no person started the successor, so it
+		// acts as this run did. Only the successor's input differs, no
+		// command, so replay needs no version.
 		propagateActingIdentity(input.Inputs, successor.Inputs)
 	}
 	return workflow.NewContinueAsNewError(ctx, DynamicWorkflow, successor)
@@ -280,10 +281,10 @@ func subAgentOwesLateMessageTurn(ctx workflow.Context, tracker *ChildWorkflowTra
 // so the launch marker does not cross — the run that did the launch work has
 // already reported its own finish — and neither does the activation carry
 // the launch run read: a later turn sees an empty `previous` and saves
-// nothing (activation_carry.go). The acting identity does not cross either;
-// continueAsNewForLateWake puts it back when only a wait's result woke the
-// run. A continuation of the same logical run
-// (stoppedAgentsSuccessorInput, continue-as-new) keeps both.
+// nothing (activation_carry.go). The acting identity does not cross either.
+// A continuation of the same logical run (stoppedAgentsSuccessorInput) puts the
+// carry back, and both it and continueAsNewForLateWake put the identity back
+// when no person woke the run.
 func lateWakeSuccessorInput(input WorkflowInput) WorkflowInput {
 	inputs := maps.Clone(input.Inputs)
 	delete(inputs, InputKeyLaunchRun)

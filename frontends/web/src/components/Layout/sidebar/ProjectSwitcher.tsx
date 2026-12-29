@@ -110,7 +110,7 @@ export function ShellScopeHeaderRow({
   return (
     <SidebarOrgRow>
       <div className="flex min-w-0 flex-1 items-center gap-0.5" data-testid="shell-scope-header">
-        {active && brandSpot === "scope-row" && <ShellBrandLogo className="px-1.5" data-testid="shell-scope-brand" />}
+        {active && brandSpot === "scope-row" && <ShellBrandLogo className="pl-1.5" data-testid="shell-scope-brand" />}
         <OrgSwitcher
           variant="sidebar-scope"
           onSwitched={onOrgSwitched}
@@ -166,9 +166,11 @@ export function ProjectSwitcherRow({
             data-mode={shell.mode}
             data-scope-kind={kind}
             aria-label={`Scope: ${label}. Switch scope`}
+            // Tight in the chip: beside the mark and the org, "All projects" just fits the
+            // nav's default width (e2e/shell-header.spec.ts).
             // 36px, or the host's row height where that is taller: the
             // phone's drawer sets 44px rows, and this was its one 38px target.
-            className={inline ? cn(SIDEBAR_ORG_TRIGGER, "h-[max(2.25rem,var(--row-h))] gap-2 px-1.5") : SIDEBAR_PROJECT_TRIGGER}
+            className={inline ? cn(SIDEBAR_ORG_TRIGGER, "h-[max(2.25rem,var(--row-h))] gap-1.5 pl-1.5 pr-1") : SIDEBAR_PROJECT_TRIGGER}
           >
             {kind === "group" ? (
               <GroupMark />
@@ -185,7 +187,7 @@ export function ProjectSwitcherRow({
               {label}
             </span>
             {word ? <span className={cn("ml-auto shrink-0 text-meta text-muted-foreground")}>{word}</span> : null}
-            <ChevronsUpDown className={cn("size-4 shrink-0 text-muted-foreground", !word && "ml-auto")} aria-hidden="true" />
+            <ChevronsUpDown className={cn("shrink-0 text-muted-foreground", inline ? "size-3.5" : "size-4", !word && "ml-auto")} aria-hidden="true" />
           </button>
         )}
       >

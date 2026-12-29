@@ -7,18 +7,14 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/forge/pkg/testkit"
-	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/credsandbox/credsandboxtest"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/stretchr/testify/require"
 )
 
 func TestScopedGit_SmudgeCannotReadCredentials(t *testing.T) {
 	testkit.Slow(t, "starts sandboxed git subprocesses")
-	self, err := os.Executable()
-	require.NoError(t, err)
-	if err := credsandbox.Available(self); err != nil {
-		t.Skipf("credential sandbox unavailable: %v", err)
-	}
+	credsandboxtest.Require(t)
 	dir := gitRepo(t)
 	home := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".ssh"), 0700))

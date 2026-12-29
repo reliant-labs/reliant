@@ -214,7 +214,11 @@ func newSpawnE2EEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment, script
 		defer e.mu.Unlock()
 		if name, ok := e.milestoneOf[info.ActivityID]; ok {
 			delete(e.milestoneOf, info.ActivityID)
-			close(e.milestone(name))
+			select {
+			case <-e.milestone(name): // reached before: a resumed agent reports again
+			default:
+				close(e.milestone(name))
+			}
 		}
 	})
 

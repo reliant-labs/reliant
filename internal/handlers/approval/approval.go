@@ -20,6 +20,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
+// afterDecisionTimeout bounds what a request still does once its decision is
+// saved: signalling every run it decided for, above all. The Temporal client
+// tries again until then when the server is briefly away. It is below the web
+// app's 10s for a call (DEFAULT_GRPC_TIMEOUT_MS), so a late signal does not
+// make a saved decision look failed. A var so a test can shrink it.
+var afterDecisionTimeout = 8 * time.Second
+
 // chatBelongsToUser verifies the chat exists and is owned by the caller.
 // Approvals gate tool execution, so acting on one is acting on the chat —
 // ownership is transitive through Approval.ChatID. A foreign chat is
@@ -392,6 +399,11 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			"These %d requests were already resolved (decided, expired, or their run ended); nothing changed.", len(skipped))),
 			ReasonApprovalNotPending)
 	}
+
+	// The decision is saved. What follows takes it to the run that waits for
+	// it, so it does not stop with a client that hangs up now.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), afterDecisionTimeout)
+	defer cancel()
 
 	// One denial message for the chat, unless every denied approval is
 	// answered by its own run.

@@ -1227,6 +1227,9 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 						if e.ctx.Err() != nil {
 							return nil, e.ctx.Err()
 						}
+						if stoppedMidStep(e.ctx, e.pauseCtrl) {
+							return nil, ErrThreadCancelled
+						}
 						// Yield so replay does not trip deadlock detection.
 						_ = workflow.Sleep(e.ctx, 0)
 						// A call_llm the pause cut off continues its partial;

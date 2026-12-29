@@ -2,16 +2,22 @@ package daemonruntime
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/filetree"
 )
 
@@ -194,6 +200,130 @@ func TestHashGitFileTree_NonGitDirReturnsError(t *testing.T) {
 
 	_, err := hashGitFileTree(context.Background(), dir)
 	require.Error(t, err, "non-git directory should produce an error from git commands")
+}
+
+// A pull or a branch switch can leave a clean status and the same file names.
+func TestHashGitFileTree_DetectsAnotherCommit(t *testing.T) {
+	t.Parallel()
+	dir := initGitRepo(t)
+	target := filepath.Join(dir, "a.txt")
+	writeFile(t, target, "original")
+	gitAdd(t, dir, ".")
+	gitCommit(t, dir, "init")
+
+	h1, err := hashGitFileTree(context.Background(), dir)
+	require.NoError(t, err)
+
+	writeFile(t, target, "changed upstream")
+	gitAdd(t, dir, ".")
+	gitCommit(t, dir, "second")
+
+	h2, err := hashGitFileTree(context.Background(), dir)
+	require.NoError(t, err)
+
+	assert.NotEqual(t, h1, h2, "a new commit with a clean status should change the hash")
+}
+
+// The poll must not write the index of a checkout somebody else uses git in.
+func TestHashGitFileTree_LeavesTheIndexAlone(t *testing.T) {
+	t.Parallel()
+	dir := initGitRepo(t)
+	target := filepath.Join(dir, "a.txt")
+	writeFile(t, target, "original")
+	gitAdd(t, dir, ".")
+	gitCommit(t, dir, "init")
+	index := func() string {
+		b, err := os.ReadFile(filepath.Join(dir, ".git", "index"))
+		require.NoError(t, err)
+		return string(b)
+	}
+	before := index()
+
+	// The same content under another modification time is what a plain git
+	// status records in the index.
+	old := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(target, old, old))
+	_, err := hashGitFileTree(context.Background(), dir)
+	require.NoError(t, err)
+
+	assert.True(t, index() == before, "the poll rewrote the index")
+}
+
+// ---------------------------------------------------------------------------
+// runFileTreeWatcher
+// ---------------------------------------------------------------------------
+
+// A checkout is polled fast only while somebody looks at its file tree, and
+// never on a fixed beat. The tree here changes every second, so each poll
+// sends a message and the messages show when it polled.
+func TestFileTreeWatcher_PollsFastOnlyWhileTheTreeIsViewed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := newTestDaemonClient("d-watch", "u-watch")
+		useTestSession(d, 4096)
+		defer d.session.Load().end()
+		dir := normalizePath(t.TempDir())
+		d.startFileTreeWatcher(t.Context(), dir)
+		defer d.stopAllFileTreeWatchers()
+
+		size := 0
+		polls := func(during time.Duration) (gaps []time.Duration) {
+			t.Helper()
+			var last int64
+			for range int(during / time.Second) {
+				size++
+				writeFile(t, filepath.Join(dir, "a.txt"), strings.Repeat("x", size))
+				time.Sleep(time.Second)
+				synctest.Wait()
+				for msg := drainFileSystemChanged(d); msg != nil; msg = drainFileSystemChanged(d) {
+					if last != 0 {
+						gaps = append(gaps, time.Duration(msg.TimestampUnixMs-last)*time.Millisecond)
+					}
+					last = msg.TimestampUnixMs
+				}
+			}
+			return gaps
+		}
+		stopLooking := func() {
+			time.Sleep(fileTreeViewedFor)
+			synctest.Wait()
+			drainFileSystemChanged(d)
+		}
+		view := func(path string) {
+			t.Helper()
+			payload, err := json.Marshal(fsGetTreeRequest{Path: path, Depth: 1})
+			require.NoError(t, err)
+			d.handleDaemonCommand(nil, &reliantv1.DaemonCommandRequest{RequestId: "view", CommandType: "fs.get_tree", Payload: payload})
+		}
+		between := func(gaps []time.Duration, lo, hi time.Duration, when string) {
+			t.Helper()
+			require.NotEmpty(t, gaps, when)
+			assert.GreaterOrEqual(t, slices.Min(gaps), lo, when)
+			assert.LessOrEqual(t, slices.Max(gaps), hi, when)
+			assert.Greater(t, slices.Max(gaps)-slices.Min(gaps), hi/20, "%s: polls keep a fixed beat", when)
+		}
+		const (
+			fastMin, fastMax = 3 * time.Second, 7 * time.Second
+			idleMin, idleMax = 22 * time.Second, 38 * time.Second
+		)
+
+		between(polls(5*time.Minute), fastMin, fastMax, "just started")
+		stopLooking()
+		between(polls(10*time.Minute), idleMin, idleMax, "nobody looks")
+
+		// Listing another directory is not looking at this checkout.
+		view(t.TempDir())
+		between(polls(10*time.Minute), idleMin, idleMax, "another tree viewed")
+
+		// An expanded folder is. The next poll does not sit out the idle wait.
+		require.NoError(t, os.MkdirAll(filepath.Join(dir, "sub"), 0o755))
+		viewed := time.Now()
+		view(filepath.Join(dir, "sub"))
+		polls(8 * time.Second)
+		between(polls(5*time.Minute), fastMin, fastMax, "viewed")
+		assert.Less(t, time.Since(viewed), fileTreeViewedFor)
+		stopLooking()
+		between(polls(10*time.Minute), idleMin, idleMax, "no longer viewed")
+	})
 }
 
 // ---------------------------------------------------------------------------

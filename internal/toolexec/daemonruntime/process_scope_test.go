@@ -5,11 +5,14 @@ package daemonruntime
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/forge/pkg/testkit"
 
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
@@ -40,6 +43,12 @@ func TestProcessScope_LimitsEveryProcessCall(t *testing.T) {
 				id, err := client.StartBackground(context.Background(), &daemon.RunCommandRequest{Command: "echo hi; exec sleep 60", WorkingDir: dir, ChatID: chat, ThreadID: "thread-1"})
 				require.NoError(t, err)
 				t.Cleanup(func() { _ = shell.GetBackgroundManager().KillProcess(id) })
+				// Output is activity too, recorded before it can be read: once
+				// the line is there, only a call moves lastActive.
+				testkit.Eventually(t, "the process's output", func() bool {
+					out, err := client.GetProcessOutput(context.Background(), id, nil)
+					return err == nil && strings.Contains(out.Output, "hi")
+				})
 				return id
 			}
 			mine, mineElsewhere := start("chat-1", workspace), start("chat-1", elsewhere)
@@ -53,6 +62,7 @@ func TestProcessScope_LimitsEveryProcessCall(t *testing.T) {
 			}{
 				{"a chat of the workspace", &daemonpolicy.ProcessScope{ChatID: "chat-1", Dirs: []string{workspace}}, []string{mine, mineElsewhere, neighbour}},
 				{"an agent without credentials", &daemonpolicy.ProcessScope{ChatID: "chat-1", ThreadID: "thread-1", Dirs: []string{workspace}, OwnOnly: true}, nil},
+				{"the server, ending a stopped call's process", &daemonpolicy.ProcessScope{ChatID: "chat-1"}, []string{mine, mineElsewhere}},
 				{"no agent", nil, all},
 			} {
 				t.Run(c.name, func(t *testing.T) {

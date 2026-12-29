@@ -18,6 +18,12 @@
  *
  * The page's own trail (Releases › v1.18.0) follows the levels. Every move is
  * scope/scopeActions.ts's, so the switcher and this bar agree.
+ *
+ * At phone width only the current level keeps its name: the levels above it
+ * are their icons (named for assistive technology), and the placeholders and
+ * the page's trail go. Inside a group or tag All projects goes too: the
+ * group's icon leads up to it. The nav's drawer lists what a placeholder does
+ * (ScopeNavSection), and the page carries its own title.
  */
 
 import React, { useMemo, useRef, useState } from "react";
@@ -96,10 +102,15 @@ export function scopeLevels({
 const SEGMENT =
   "inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-ui text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
 const CURRENT = "font-medium text-foreground";
+/** A level above the current one, at phone width: its icon, with its label for assistive technology only. */
+const ABOVE = "max-sm:shrink-0";
+const ABOVE_LABEL = "max-sm:sr-only";
 
-function Slash() {
+const isPlaceholder = (level: ScopeLevel) => level.kind === "pick-project" || level.kind === "pick-service";
+
+function Slash({ className }: { className?: string }) {
   return (
-    <span aria-hidden="true" className="select-none px-0.5 text-muted-foreground/60">
+    <span aria-hidden="true" className={cn("select-none px-0.5 text-muted-foreground/60", className)}>
       /
     </span>
   );
@@ -113,6 +124,8 @@ export function ScopeBreadcrumb({ app, page, crumbs, across, pathname }: Console
   // A workload's own crumbs ("Overview › api") are the levels already.
   const pageCrumbs = page.kind === "workload" || page.kind === "service" ? [] : crumbs;
   const actions = useScopeActions(pathname);
+  // Inside a group or tag there is one level more: at phone width All projects gives its room to the names.
+  const inLens = levels.some((level) => level.kind === "lens" && !level.current);
   // The scope's projects, so a project's mark here is the one the nav draws (ProjectMark.tsx).
   const markPeers = useScopeMarkPeers();
 
@@ -120,12 +133,12 @@ export function ScopeBreadcrumb({ app, page, crumbs, across, pathname }: Console
     <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-0.5" data-testid="scope-breadcrumb">
       {levels.map((level, i) => (
         <React.Fragment key={`${level.kind}:${i}`}>
-          {i > 0 ? <Slash /> : null}
-          <LevelSegment level={level} pathname={pathname} actions={actions} />
+          {i > 0 ? <Slash className={isPlaceholder(level) || (inLens && i === 1) ? "max-sm:hidden" : undefined} /> : null}
+          <LevelSegment level={level} pathname={pathname} actions={actions} inLens={inLens} />
         </React.Fragment>
       ))}
       {pageCrumbs.map((crumb, index) => (
-        <span key={`${crumb.label}:${index}`} className="flex min-w-0 items-center gap-0.5 max-sm:hidden max-sm:last:inline-flex">
+        <span key={`${crumb.label}:${index}`} className="flex min-w-0 items-center gap-0.5 max-sm:hidden">
           <span aria-hidden="true" className="px-0.5 text-muted-foreground/60">
             ›
           </span>
@@ -147,16 +160,16 @@ export function ScopeBreadcrumb({ app, page, crumbs, across, pathname }: Console
 
 type Actions = ReturnType<typeof useScopeActions>;
 
-function LevelSegment({ level, pathname, actions }: { level: ScopeLevel; pathname: string; actions: Actions }) {
+function LevelSegment({ level, pathname, actions, inLens }: { level: ScopeLevel; pathname: string; actions: Actions; inLens: boolean }) {
   const now = useScopeNow();
   const { groups } = useScopeGroups();
   const { catalog: full } = useSelectorCatalog(undefined);
   switch (level.kind) {
     case "all":
       return (
-        <button type="button" className={cn(SEGMENT, level.current && CURRENT)} aria-current={level.current ? "page" : undefined} onClick={actions.goAll} data-testid="scope-crumb-all">
+        <button type="button" className={cn(SEGMENT, "shrink-0", level.current && CURRENT, inLens && "max-sm:hidden")} aria-current={level.current ? "page" : undefined} onClick={actions.goAll} data-testid="scope-crumb-all">
           <LayoutGrid className="size-4 shrink-0" aria-hidden="true" />
-          All projects
+          <span className={level.current ? undefined : ABOVE_LABEL}>All projects</span>
         </button>
       );
     case "several":
@@ -171,9 +184,9 @@ function LevelSegment({ level, pathname, actions }: { level: ScopeLevel; pathnam
       const mark = level.lens.kind === "group" ? <GroupMark className="size-4 rounded" /> : <TagMark className="size-4 rounded border-0" />;
       if (!level.current) {
         return (
-          <button type="button" className={SEGMENT} onClick={() => navigateWithLens(level.lens)} data-testid="scope-crumb-lens">
+          <button type="button" className={cn(SEGMENT, ABOVE)} onClick={() => navigateWithLens(level.lens)} data-testid="scope-crumb-lens">
             {mark}
-            <span className="truncate">{label}</span>
+            <span className={cn("truncate", ABOVE_LABEL)}>{label}</span>
           </button>
         );
       }
@@ -197,7 +210,7 @@ function LevelSegment({ level, pathname, actions }: { level: ScopeLevel; pathnam
         return (
           <button
             type="button"
-            className={SEGMENT}
+            className={cn(SEGMENT, ABOVE)}
             onClick={() => {
               if (row?.kind === "project") actions.zoomInto(row, consolePath(level.app, { kind: "overview" }));
               else navigateWithShellScope(undefined, { to: consolePath(level.app, { kind: "overview" }) });
@@ -205,7 +218,7 @@ function LevelSegment({ level, pathname, actions }: { level: ScopeLevel; pathnam
             data-testid="scope-crumb-project"
           >
             {mark}
-            <span className="truncate">{name}</span>
+            <span className={cn("truncate", ABOVE_LABEL)}>{name}</span>
           </button>
         );
       }
@@ -264,7 +277,7 @@ function CrumbMenu({
           type="button"
           data-testid={testId}
           aria-current={current ? "page" : undefined}
-          className={cn(SEGMENT, current && CURRENT, placeholder && "bg-foreground/[0.06] text-muted-foreground", open && "bg-foreground/10")}
+          className={cn(SEGMENT, current && CURRENT, placeholder && "bg-foreground/[0.06] text-muted-foreground max-sm:hidden", open && "bg-foreground/10")}
         >
           {icon}
           <span className="truncate">{label}</span>

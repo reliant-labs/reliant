@@ -65,6 +65,8 @@ preloaded_tools: ["view", "tag:shell"]
 loadable_tools: []
 ```
 
+`builtin://structured-agent` takes both lists as inputs: `tools` is what the agent starts with, and `loadable_tools` what it may load, any tool by default. Pass `loadable_tools: []` to hold it to exactly the tools in `tools`.
+
 Entries can be tool names, tags (`tag:coding:default`, `tag:shell`, `tag:web`), globs (`mcp__github__*`) and exclusions (`!tag:shell`). The [Tools reference](/reference/tools) lists every tool and its tags.
 
 ## System Messages

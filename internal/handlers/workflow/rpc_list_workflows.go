@@ -12,6 +12,9 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -188,6 +191,11 @@ func (s *Service) ListWorkflows(
 		validationLoader := func(self *reliantv1.Workflow) v2.WorkflowLoader {
 			return resolvingToSelf(self, validationRefs)
 		}
+		// Validation is CPU, not queries: the span names time a trace
+		// otherwise shows only as a gap after the last read.
+		_, span := otel.Tracer("reliant.workflow").Start(ctx, "workflow.validateSaved",
+			trace.WithAttributes(attribute.Int("workflow.saved", len(drafts))))
+		defer span.End()
 		for _, draft := range drafts {
 			if !scope.Includes(draft.OrgID) {
 				continue
@@ -219,6 +227,7 @@ func (s *Service) ListWorkflows(
 			// Use draft.Slug directly as the map key - this is the stable runtime identifier.
 			workflowsBySlug[draft.Slug] = item
 		}
+		span.End()
 	}
 
 	// Visibility state for builtin workflows (read above, 2 queries instead of 2×N)
@@ -285,9 +294,12 @@ func (s *Service) ListWorkflows(
 // userWorkflowListItem renders a stored workflow for list responses, with its
 // lifecycle status and the validation findings computed for it now.
 func userWorkflowListItem(draft *db.WorkflowDraft, check workflowCheck) (*reliantv1.WorkflowListItem, error) {
-	protoWf, err := parseWorkflowYAML([]byte(draft.Definition))
-	if err != nil {
-		return nil, err
+	protoWf := check.workflow
+	if protoWf == nil {
+		var err error
+		if protoWf, err = parseWorkflowYAML([]byte(draft.Definition)); err != nil {
+			return nil, err
+		}
 	}
 	draftID := draft.ID // Copy for pointer
 	item := &reliantv1.WorkflowListItem{

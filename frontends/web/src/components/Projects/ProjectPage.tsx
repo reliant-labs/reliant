@@ -289,9 +289,8 @@ function ProjectOverview({ row, hostedAppsState }: { row: ProjectCatalogRow; hos
       <div className="flex min-w-0 flex-col gap-4">
         {/* Nothing is deployed (a deployed app's project lands on its Overview): the way to deploy it, for the owner. */}
         {!row.shared && (
-          // The empty state brings a page's padding (py-16); here it heads a column, so most of it goes.
-          <div className="-mb-12 -mt-16 min-w-0" data-testid="project-deploy">
-            <AppSectionEmptyState page={{ kind: "overview" }} projectId={row.key} title={`${sectionsAppOf(row) ?? row.name} isn't deployed yet`} />
+          <div className="min-w-0" data-testid="project-deploy">
+            <AppSectionEmptyState flush page={{ kind: "overview" }} projectId={row.key} title={`${sectionsAppOf(row) ?? row.name} isn't deployed yet`} />
           </div>
         )}
         {row.apps.length > 0 && <AppsPanel row={row} hostedAppsState={hostedAppsState} />}

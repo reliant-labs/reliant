@@ -66,6 +66,12 @@ describe("lifecycle", () => {
 });
 
 describe("HostedBlogStep", () => {
+  it("says a blog cannot be hosted yet, without naming a deployment", async () => {
+    renderGtm(<ItemDialog item={post} onClose={() => {}} />, { ...reads(), "GtmService.GetGtmBlog": { response: { available: false } } });
+    const step = await screen.findByTestId("gtm-blog-step");
+    expect(await within(step).findByText("Hosting a blog isn't available yet.")).toBeInTheDocument();
+  });
+
   it("publishes an approved post with one press, on the revision on screen", async () => {
     const published = vi.fn(() => ({
       item: { ...post, status: GtmItemStatus.PUBLISHED, publishedUrl: "https://brave-otter.sites.reliantlabs.dev/launch-post/", revision: 4 },
@@ -125,6 +131,6 @@ describe("BlogSettings", () => {
 
   it("says when the deployment cannot host a blog", async () => {
     renderGtm(<BlogSettings />, { ...reads(), "GtmService.GetGtmBlog": { response: { available: false } } }, { path: "/gtm/settings" });
-    expect(await screen.findByTestId("gtm-blog-unavailable")).toBeInTheDocument();
+    expect(await screen.findByTestId("gtm-blog-unavailable")).toHaveTextContent(/^Hosting a blog isn't available yet\. Publish posts through your own site instead/);
   });
 });

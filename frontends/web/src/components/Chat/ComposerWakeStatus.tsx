@@ -106,9 +106,13 @@ export function ComposerWakeStatus({
   return <UnpinnedWaitLine continueWithoutMachine={continueWithoutMachine} />;
 }
 
-/** Only the way out: the transcript's footer already says what the machine is doing. */
+/**
+ * Only the ways out: the transcript's footer already says what the machine is
+ * doing. Collapsed to a line, it names neither: there may be a move to another
+ * machine beside "Continue without machine".
+ */
 function MachineExitLine({ continueWithoutMachine }: { continueWithoutMachine: ReactNode }) {
-  useStatusSlotSummary({ label: "Continue without machine" });
+  useStatusSlotSummary({ label: "Machine options" });
   return (
     <StatusBandColumn
       data-testid="composer-machine-exit"

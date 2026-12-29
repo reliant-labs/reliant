@@ -21,7 +21,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/credsandbox/credsandboxtest"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/hotswap/hotswaptest"
@@ -307,9 +307,7 @@ func TestACallWithoutItsOutputSoFarIsInterrupted(t *testing.T) {
 // forced one stops it, and if the exec then fails its call is answered.
 func TestASandboxedCallThatCannotCrossIsAnswered(t *testing.T) {
 	testkit.Slow(t, "starts a command in the credential sandbox")
-	if !credsandbox.Enabled() {
-		t.Skip("this host does not allow the sandbox")
-	}
+	credsandboxtest.Require(t)
 	dir := t.TempDir()
 	d := carryingDaemon(t, t.TempDir())
 	command, started, _ := gatedCommand(dir, "call")

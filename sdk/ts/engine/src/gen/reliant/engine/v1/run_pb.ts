@@ -661,7 +661,9 @@ export const EngineRunService: GenService<{
   /**
    * CancelRun hard-stops a run. Terminal by intent: a canceled run cannot be
    * resumed. Canceling a run that has already ended changes nothing and
-   * answers with the run as it is.
+   * answers with the run as it is, with one exception: a run that failed
+   * because its machine was not available starts again when the machine
+   * connects. Canceling it then prevents that, and its status becomes canceled.
    *
    * @generated from rpc reliant.engine.v1.EngineRunService.CancelRun
    */

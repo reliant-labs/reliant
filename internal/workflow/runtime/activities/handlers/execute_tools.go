@@ -607,7 +607,7 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 			break
 		}
 		if advertised := call.GetAdvertisedGroupFolder(); advertised != "" && !samePath(advertised, workspace.groupFolder) {
-			workspace.blocked = "The group folder advertised for this turn is unavailable. No machine tools ran. Obtain a fresh turn with the current working directory before trying again; do not replay these relative-path calls against the primary checkout."
+			workspace.blocked, workspace.folderBlocked = groupFolderGoneRefusal, true
 			break
 		}
 	}
@@ -711,7 +711,7 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 					call := meteredToolCall{name: toolName, callID: toolCallID, location: location, response: responseToolSet[toolName], turnParent: turnTraceParent(rtx)}
 					result := meter.run(ctx, call, func(callCtx context.Context) message.ToolResult {
 						callCtx = workspace.callContext(callCtx, toolName)
-						return a.runToolCall(callCtx, rtx, toolCall, caps, refusedByWorkflow[toolCallID], responseToolSet[toolName], responseToolSchemas[toolName], workspace.refusalFor(toolName), activityID, workflowRunID, attemptNumber, workingPath)
+						return a.runToolCall(callCtx, rtx, toolCall, caps, refusedByWorkflow[toolCallID], responseToolSet[toolName], responseToolSchemas[toolName], workspace.refusalFor(toolCall), activityID, workflowRunID, attemptNumber, workingPath)
 					})
 
 					resultsChan <- toolCallResult{
@@ -1434,7 +1434,6 @@ func (a *ExecuteToolsActivity) handleToolExecutionResult(
 
 	// Check if tool was backgrounded
 	if execResult.Backgrounded {
-		a.emitToolStatus(ctx, chatID, toolCallID, toolName, "backgrounded")
 		// Record WHERE the process runs. It lives in one daemon's memory, and
 		// that daemon is the only party that can say when it ends; without
 		// both ids on the row the reconciler has no one to ask, and the call
@@ -1444,6 +1443,10 @@ func (a *ExecuteToolsActivity) handleToolExecutionResult(
 			backgroundProcessID: backgroundProcessIDFromMetadata(execResult.Metadata),
 			daemonID:            execResult.DaemonID,
 		})
+		if result, stopped := a.endStoppedProcess(ctx, tec, execResult); stopped {
+			return result
+		}
+		a.emitToolStatus(ctx, chatID, toolCallID, toolName, "backgrounded")
 		return a.buildToolResult(toolCallID, toolName, execResult.Content, execResult.Metadata, false, execResult.BinaryParts, attachmentIDsFromMetadata(execResult.Metadata))
 	}
 
@@ -1941,8 +1944,9 @@ func detachedForTerminalWrite(ctx context.Context) (context.Context, context.Can
 
 func (a *ExecuteToolsActivity) upsertToolCall(ctx context.Context, tec *toolExecutionContext, status core.ToolCallStatus, opts toolCallUpsertOpts) {
 	// Terminal statuses must be recorded even when the caller's context is
-	// already cancelled; see detachedForTerminalWrite.
-	if status.IsTerminal() {
+	// already cancelled; see detachedForTerminalWrite. So must BACKGROUNDED:
+	// without the process id on the row nothing follows the process.
+	if status.IsTerminal() || status == core.ToolCallStatusBackgrounded {
 		detached, cancel := detachedForTerminalWrite(ctx)
 		defer cancel()
 		ctx = detached

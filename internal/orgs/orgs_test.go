@@ -287,6 +287,27 @@ func TestListScope(t *testing.T) {
 	}
 }
 
+func TestListScopeMobileDoesNotBackfill(t *testing.T) {
+	r, _ := newResolver(newFake())
+	expiry := time.Now().Add(time.Hour)
+	p := &fat.Principal{OrgID: "home", ActingUserID: "alice", ClientID: fat.ReliantMobileClientID, Scopes: fat.SetOf(fat.ScopeReliantMobileRead), ExpiresAt: &expiry}
+	if !p.IsReliantMobile() {
+		t.Fatal("test credential must be mobile")
+	}
+	calls := 0
+	stamp := func(context.Context, string, string) error { calls++; return nil }
+	ctx := auth.WithMachineToken(context.Background(), p)
+	scope, err := r.ListScope(ctx, "alice", "", stamp)
+	if err != nil || scope == nil || scope.OrgID != "home" || !scope.IncludeUnassigned || calls != 0 {
+		t.Fatalf("mobile scope = %+v, error = %v, stamps = %d", scope, err, calls)
+	}
+	// Skipping mobile must not consume the backfill interval for other callers.
+	scope, err = r.ListScope(context.Background(), "alice", "home", stamp)
+	if err != nil || scope == nil || !scope.IncludeUnassigned || calls != 1 {
+		t.Fatalf("interactive scope = %+v, error = %v, stamps = %d", scope, err, calls)
+	}
+}
+
 // A failed stamp is retried by the next list, not remembered as done.
 func TestListScopeRetriesAFailedStamp(t *testing.T) {
 	ctx := context.Background()

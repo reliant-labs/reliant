@@ -22,7 +22,9 @@ type WritePermissionsParams struct {
 	Diff     string `json:"diff"`
 }
 
-type writeTool struct{}
+type writeTool struct {
+	history FileHistory
+}
 
 type WriteResponseMetadata struct {
 	Diff      string `json:"diff"`
@@ -53,8 +55,9 @@ BATCHING — this is the main cost:
   That one waits for it.`
 )
 
-func NewWriteTool() Tool {
-	tool := &writeTool{}
+// NewWriteTool creates the write tool; history (nil for none) is lastAwareness's.
+func NewWriteTool(history FileHistory) Tool {
+	tool := &writeTool{history: history}
 	return NewToolWrapper[WriteParams, ToolResponse](tool)
 }
 
@@ -134,15 +137,15 @@ func (w *writeTool) writeLocked(rctx *rctx.ToolContext, params WriteParams, file
 		}
 
 		modTime := stat.ModTime
-		lastAwareness := getLastAwarenessTime(chatID, thread, filePath)
+		lastAware := lastAwareness(rctx, w.history, thread, filePath, modTime)
 
 		// Concurrent-modification guard (multi-agent data-loss protection): if the
 		// file changed on disk AFTER we last saw it, hard-error. This stays strict.
 		// Only meaningful when we hold a prior awareness timestamp — an unread file
 		// (zero awareness) is handled by the soft path below.
-		if !lastAwareness.IsZero() && modTime.After(lastAwareness) {
+		if !lastAware.IsZero() && modTime.After(lastAware) {
 			return NewTextErrorResponse(fmt.Sprintf("file %s has been modified since it was last read (mod time: %s, last aware: %s). Multiple agents or humans may be making edits simultaneously — re-read the file before editing to avoid overwriting their changes.",
-				filePath, modTime.Format(time.RFC3339), lastAwareness.Format(time.RFC3339))), nil
+				filePath, modTime.Format(time.RFC3339), lastAware.Format(time.RFC3339))), nil
 		}
 
 		// Read-before-write: the file exists but was never read in this thread.
@@ -151,7 +154,7 @@ func (w *writeTool) writeLocked(rctx *rctx.ToolContext, params WriteParams, file
 		// can repair a mistaken clobber with a follow-up Edit. Record awareness so
 		// subsequent writes in this thread are covered by the concurrent-mod guard
 		// above.
-		if lastAwareness.IsZero() {
+		if lastAware.IsZero() {
 			recordFileAwareness(chatID, thread, filePath)
 			unreadOverwrite = true
 		}

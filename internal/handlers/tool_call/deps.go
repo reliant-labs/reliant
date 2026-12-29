@@ -20,7 +20,8 @@ type Repository interface {
 	CancelStoppedSpawn(ctx context.Context, workflowID string) (bool, error)
 	GetToolCall(ctx context.Context, id string) (*db.ToolCall, error)
 	ListToolCallsByIDs(ctx context.Context, toolCallIDs []string) ([]*db.ToolCall, error)
-	UpsertToolCall(ctx context.Context, call *db.ToolCall) error
+	CreateToolCallStatus(ctx context.Context, call *db.ToolCall) error
+	UpdateToolCallStatus(ctx context.Context, call *db.ToolCall) error
 	// CreateChatUpdate is where the cancelled and backgrounded status
 	// updates go (db.EmitToolCallCancelledUpdate,
 	// db.EmitToolCallBackgroundedUpdate).

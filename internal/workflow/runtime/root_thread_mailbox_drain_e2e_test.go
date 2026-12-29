@@ -128,7 +128,7 @@ func newRootDrainEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment, turns
 	)
 
 	registry := NewActivityRegistry(ActivityRegistryDeps{Store: &wrapperTestRepo{}, Workflows: &wrapperTestRepo{}})
-	registry.SetMessageWriter(messageWriterFunc(func(_ context.Context, rtx types.RuntimeContext, args *reliantv1.SaveMessageNodeArgs, _ string, _ int32) (*reliantv1.SaveMessageOutput, error) {
+	registry.SetMessageWriter(messageWriterFunc(func(_ context.Context, rtx types.RuntimeContext, args *reliantv1.SaveMessageNodeArgs, _ types.MessageIdentity) (*reliantv1.SaveMessageOutput, error) {
 		record(args, rtx.Thread)
 		return &reliantv1.SaveMessageOutput{MessageId: "msg-save"}, nil
 	}))

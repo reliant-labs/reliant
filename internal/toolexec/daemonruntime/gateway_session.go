@@ -85,6 +85,15 @@ type gatewaySession struct {
 	// cannot be ended early (the gateway-dials-daemon server mode).
 	retire     func()
 	retireOnce sync.Once
+
+	// closeSend ends the daemon's half of the stream, once the writer has
+	// stopped. Nil where finish does not apply (server mode).
+	closeSend func() error
+	// finishing is set by finish: the end of the stream is then the end of
+	// this runtime, not a reason to redial.
+	finishing atomic.Bool
+	gone      chan struct{} // closed when Receive failed: the stream is over
+	goneOnce  sync.Once
 }
 
 // sessionSendBuffer is how many messages may queue for one session's writer.
@@ -97,6 +106,7 @@ func newGatewaySession() *gatewaySession {
 		outputCh:   make(chan terminalChunk),
 		done:       make(chan struct{}),
 		sendDone:   make(chan struct{}),
+		gone:       make(chan struct{}),
 	}
 }
 
@@ -301,6 +311,51 @@ func (s *gatewaySession) drain(timeout time.Duration) bool {
 			"timeout", timeout.String())
 		return false
 	}
+}
+
+// lastOutputWait bounds how long the exit for a swap waits for the gateway to
+// have read what was sent.
+const lastOutputWait = 2 * time.Second
+
+// finish ends the session with everything it sent read by the gateway, or
+// gives up after timeout. A Send returns when the transport has the message,
+// and cancelling the stream drops what the gateway has not read yet: terminal
+// output lost that way was read from the terminal for good. So the daemon ends
+// its half and waits for the gateway to end the other, which it does on
+// reading the end of the stream, after everything before it.
+func (s *gatewaySession) finish(timeout time.Duration) {
+	if s.closeSend == nil || !s.open() {
+		return
+	}
+	s.finishing.Store(true)
+	deadline := time.Now().Add(timeout)
+	if !s.drain(timeout) {
+		return
+	}
+	_ = s.closeSend()
+	select {
+	case <-s.gone:
+	case <-time.After(time.Until(deadline)):
+		logging.Warn(logPrefix+" The gateway did not confirm the last output in time", "timeout", timeout.String())
+	}
+}
+
+// finishSessions finishes every open stream, a draining one included.
+func (d *daemonClient) finishSessions(timeout time.Duration) {
+	d.drainingMu.Lock()
+	sessions := make(map[*gatewaySession]struct{}, len(d.drainingSessions)+1)
+	for s := range d.drainingSessions {
+		sessions[s] = struct{}{}
+	}
+	d.drainingMu.Unlock()
+	if s := d.session.Load(); s != nil {
+		sessions[s] = struct{}{}
+	}
+	var wg sync.WaitGroup
+	for s := range sessions {
+		wg.Go(func() { s.finish(timeout) })
+	}
+	wg.Wait()
 }
 
 // retireNow ends the stream from this side, once.

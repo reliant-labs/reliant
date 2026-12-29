@@ -69,6 +69,7 @@ type fakeRunController struct {
 	deliveries               []string
 	threads                  []string
 	notDeliveredReason       string
+	stoppedSubAgents         int
 	senders                  []RunSender
 	resumeResult             RunResumeResult
 	delivered                bool
@@ -97,7 +98,7 @@ func (f *fakeRunController) DeliverToRun(_ context.Context, userID, chatID, thre
 	if !f.delivered {
 		return RunDelivery{NotDeliveredReason: f.notDeliveredReason}, f.err
 	}
-	return RunDelivery{Delivered: f.delivered, MessageID: "msg-1"}, f.err
+	return RunDelivery{Delivered: f.delivered, MessageID: "msg-1", StoppedSubAgents: f.stoppedSubAgents}, f.err
 }
 
 // --- fixtures ---
@@ -347,6 +348,35 @@ func TestControlRun_RefusesNonsenseTransitionsWithoutCallingTheLifecycle(t *test
 	}
 }
 
+// A run that failed waiting for its machine is queued and starts when the
+// machine connects, so there is something to cancel. A failed run that is not
+// queued has finished.
+func TestControlRun_CancelsAFailedRunOnlyWhileItIsQueuedForItsMachine(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+
+	queued, ended := uuid.NewString(), uuid.NewString()
+	seedRun(t, repo, runSeed{id: queued, user: runTestUser, status: db.Failed()})
+	seedRun(t, repo, runSeed{id: ended, user: runTestUser, status: db.Failed()})
+	_, err := rowreads.WithRepo(repo).SetChatQueuedForMachine(context.Background(), queued, true)
+	require.NoError(t, err)
+
+	ctl := &fakeRunController{}
+	resp := callRunTool(t, NewControlRunTool(WithChats(repo), ctl), callerRC(callerID, "tc"),
+		ControlRunToolName, ControlRunParams{RunID: ended, Action: "cancel"})
+	require.False(t, resp.IsError, resp.Content)
+	assert.Contains(t, resp.Content, "already finished (failed)")
+	assert.Empty(t, ctl.cancels)
+
+	resp = callRunTool(t, NewControlRunTool(WithChats(repo), ctl), callerRC(callerID, "tc2"),
+		ControlRunToolName, ControlRunParams{RunID: queued, Action: "cancel"})
+	require.False(t, resp.IsError, resp.Content)
+	assert.Contains(t, resp.Content, "will not start when the machine connects")
+	assert.Equal(t, []string{runTestUser + "/" + queued}, ctl.cancels)
+}
+
 func TestControlRun_ReportsALifecycleFailureInsteadOfClaimingSuccess(t *testing.T) {
 	t.Parallel()
 	repo, cleanup := setupTestDB(t)
@@ -459,6 +489,36 @@ func TestSendToRun_LiveRunIsDeliveredThroughTheMessenger(t *testing.T) {
 	}
 }
 
+// The receipt says so when the run has sub-agents the message did not resume,
+// and a refusal for a named thread says a stopped one was not resumed.
+func TestSendToRun_SaysAStoppedSubAgentWasNotResumed(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+	target := uuid.NewString()
+	seedRun(t, repo, runSeed{id: target, user: runTestUser, status: db.Paused()})
+	send := func(ctl *fakeRunController, thread string) (string, SendToRunResponseMetadata) {
+		resp := callRunTool(t, NewSendToRunTool(WithChats(repo), ctl), callerRC(callerID, "tc"),
+			SendToRunToolName, SendToRunParams{RunID: target, Thread: thread, Message: "status?"})
+		require.False(t, resp.IsError, resp.Content)
+		var meta SendToRunResponseMetadata
+		require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &meta))
+		return resp.Content, meta
+	}
+
+	content, meta := send(&fakeRunController{delivered: true, stoppedSubAgents: 2}, "")
+	assert.Contains(t, content, "NOT resumed: 2 of its sub-agents")
+	assert.Equal(t, 2, meta.StoppedSubAgents)
+
+	content, _ = send(&fakeRunController{delivered: true}, "")
+	assert.NotContains(t, content, "NOT resumed")
+
+	content, meta = send(&fakeRunController{notDeliveredReason: errreason.RunNoListeningAgent}, "agent-thread")
+	assert.Contains(t, content, "it was NOT resumed")
+	assert.False(t, meta.Delivered)
+}
+
 func TestSendToRun_SubjectTravelsWithTheMessage(t *testing.T) {
 	t.Parallel()
 	repo, cleanup := setupTestDB(t)
@@ -524,6 +584,28 @@ func TestGetRun_ReportsStateWorkflowAndLastAssistantMessage(t *testing.T) {
 	assert.Equal(t, "found 3 issues", detail.LastMessage, "the LAST assistant message, not the first")
 	assert.NotEmpty(t, detail.CreatedAt)
 	assert.NotEmpty(t, detail.LastActiveAt)
+}
+
+// The last message of a run that ended on unanswered input is marked as an
+// earlier one; a live run has yet to answer.
+func TestGetRun_MarksAMessageFromBeforeTheLastInput(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+	for _, tc := range []struct {
+		status db.WorkflowStatus
+		marked bool
+	}{{db.Completed(), true}, {db.Paused(), false}} {
+		target := uuid.NewString()
+		seedRun(t, repo, runSeed{id: target, user: runTestUser, status: tc.status})
+		seedMessage(t, repo, context.Background(), target, target, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, "an older answer")
+		seedMessage(t, repo, context.Background(), target, target, reliantv1.MessageRole_MESSAGE_ROLE_USER, "the next order")
+		resp := callRunTool(t, NewGetRunTool(WithChats(repo), store.NewWorkflowExtStore(repo.ORM())), callerRC(callerID, target), GetRunToolName, GetRunParams{RunID: target})
+		require.False(t, resp.IsError, resp.Content)
+		assert.Contains(t, resp.Content, "an older answer")
+		assert.Equal(t, tc.marked, strings.Contains(resp.Content, unansweredNote), resp.Content)
+	}
 }
 
 func TestListRuns_FiltersByStateAndReportsEachRunsRootState(t *testing.T) {

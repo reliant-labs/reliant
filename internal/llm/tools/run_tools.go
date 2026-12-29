@@ -128,6 +128,10 @@ type RunDelivery struct {
 	// (errreason.RunNoListeningAgent: no agent is running in it). "" when it
 	// was delivered, or the run was not live.
 	NotDeliveredReason string
+	// StoppedSubAgents is how many of the run's sub-agents are stopped on a
+	// failure. The message resumed none of them. Set on a delivery only, and
+	// 0 when it could not be read.
+	StoppedSubAgents int
 }
 
 // Limits on agents starting agents. An agent that can start a run that can
@@ -172,6 +176,13 @@ func runWaitLabel(activity int) string {
 		return "needs input"
 	}
 	return ""
+}
+
+// queuedForMachine reports a run that has not started because its machine is
+// down, and starts when the machine connects. Its root state reads "failed":
+// the attempt that waited for the machine did fail.
+func queuedForMachine(chat *db.Chat) bool {
+	return chat.Activity != nil && pb.ChatActivity(*chat.Activity) == pb.ChatActivity_CHAT_ACTIVITY_QUEUED_FOR_MACHINE
 }
 
 func formatRunTime(t time.Time) string {

@@ -69,7 +69,9 @@ vi.mock("../../Sharing/ProjectSharingSection", () => ({
 // The shell's chats card and its deploy empty state have their own tests: here, where they show.
 vi.mock("../ProjectChats", () => ({ ProjectChats: ({ projectId }: { projectId: string }) => <div data-testid="project-landing-chats" data-project={projectId} /> }));
 vi.mock("../../Forge/Console/AppSectionEmptyState", () => ({
-  AppSectionEmptyState: ({ title, projectId }: { title: string; projectId: string }) => <div data-testid="app-section-empty" data-project={projectId}>{title}</div>,
+  AppSectionEmptyState: ({ title, projectId, flush }: { title: string; projectId: string; flush?: boolean }) => (
+    <div data-testid="app-section-empty" data-project={projectId} data-flush={flush}>{title}</div>
+  ),
 }));
 
 import { ProjectPageBody } from "../ProjectPage";
@@ -141,6 +143,9 @@ describe("a project's page", () => {
     render(<ProjectPageBody tab="overview" />);
     expect(screen.getByTestId("app-section-empty")).toHaveTextContent("isn't deployed yet");
     expect(screen.getByTestId("app-section-empty")).toHaveAttribute("data-project", "shop");
+    // Under the tabs: its padding, or a negative margin around it, would lie over them (REL-51).
+    expect(screen.getByTestId("app-section-empty")).toHaveAttribute("data-flush", "true");
+    expect(screen.getByTestId("project-deploy").className).not.toMatch(/(^|\s)-m/);
     expect(screen.getByTestId("project-landing-chats")).toHaveAttribute("data-project", "shop");
     fireEvent.click(screen.getByTestId("project-new-chat"));
     expect(state.openNewChat).toHaveBeenCalledWith({ projectId: "shop" });
