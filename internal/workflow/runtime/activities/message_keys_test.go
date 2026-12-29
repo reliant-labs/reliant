@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -72,8 +73,8 @@ type msgTurn struct {
 	text      string
 	call      bool
 	callID    string        // the call's id, "call-1" when empty
-	after     chan struct{} // closed once the complete event was taken
-	hang      bool          // stream text, then never finish
+	hang      bool          // stream the text and the call, then never finish
+	taken     chan struct{} // closed once a hanging turn's events were all processed
 	truncated bool          // finish on the output cap
 	release   chan struct{} // finish only once closed
 }
@@ -131,12 +132,17 @@ func (m *msgModel) StreamResponse(ctx context.Context, _ []string, msgs []messag
 			ch <- llm.DriverEvent{Type: llm.EventToolUseStart, ToolCall: &tc}
 			ch <- llm.DriverEvent{Type: llm.EventToolUseStop, ToolCall: &tc}
 			ch <- llm.DriverEvent{Type: llm.EventComplete, Response: &llm.DriverResponse{Content: turn.text, ToolCalls: []message.ToolCall{tc}, FinishReason: message.FinishReasonToolUse, Usage: llm.TokenUsage{TokenCount: 1}}}
-			if turn.after != nil {
-				close(turn.after)
+			if !turn.hang {
+				return
 			}
-			return
 		}
 		if turn.hang {
+			if turn.taken != nil {
+				// An event nothing reads: whoever takes it has processed the
+				// ones before it.
+				ch <- llm.DriverEvent{Type: llm.EventToolUseDelta}
+				close(turn.taken)
+			}
 			<-ctx.Done()
 			return
 		}
@@ -177,7 +183,27 @@ type msgRig struct {
 	thr    *threads.Service
 
 	interceptors []interceptor.WorkerInterceptor
+	worker       worker.Worker        // the one newMsgRigFrom started
+	newWorker    func() worker.Worker // another on the same queue, not started
+	// saving, when set, replaces the write of a node's message.
+	saving func(ctx context.Context, attempt int32, write func(context.Context) (*reliantv1.SaveMessageOutput, error)) (*reliantv1.SaveMessageOutput, error)
+	// turnCtx is the context of the newest model call's activity.
+	turnCtx atomic.Value
 }
+
+// WriteMessage writes a node's message as production does.
+func (r *msgRig) WriteMessage(ctx context.Context, rtx types.RuntimeContext, args *reliantv1.SaveMessageNodeArgs, identity types.MessageIdentity) (*reliantv1.SaveMessageOutput, error) {
+	write := func(ctx context.Context) (*reliantv1.SaveMessageOutput, error) {
+		return handlers.NewSaveMessageActivity(handlers.SaveMessageDeps{Store: rowreads.WithRepo(r.repo), Threads: r.thr}).WriteMessage(ctx, rtx, args, identity)
+	}
+	if r.saving == nil {
+		return write(ctx)
+	}
+	return r.saving(ctx, identity.Attempt, write)
+}
+
+// untilStopped waits for the stop to reach the activity whose reply is being saved.
+func (r *msgRig) untilStopped() { <-r.turnCtx.Load().(context.Context).Done() }
 
 // lostReport loses the answer of CallLLM's attempt 1, as a worker that dies
 // after the save does. With cancelAt it cancels the attempt first, when the
@@ -259,11 +285,21 @@ func newMsgRigFrom(t *testing.T, source string, ic []interceptor.WorkerIntercept
 		Repo: repo.ORM(), CatalogPins: catalogpintest.New(t, repo),
 		Threads: r.thr, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo.ORM()}),
 		ToolExecutor: newGrantsExecutor(repo), ConfigProvider: emptyConfigProvider{},
-		DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
+		DriverResolver: func(ctx context.Context, _ string, _ models.Preferences, _ ...llm.DriverOption) (llm.Driver, error) {
+			r.turnCtx.Store(ctx)
 			return r.model, nil
 		},
 	})
-	w := worker.New(srv.Client(), "message-keys", temporaltest.WorkerOptions(worker.Options{Interceptors: r.interceptors}))
+	reg.SetMessageWriter(r)
+	r.newWorker = func() worker.Worker { return newMsgWorker(t, r, srv.Client(), reg, raw) }
+	r.worker = r.newWorker()
+	require.NoError(t, r.worker.Start())
+	t.Cleanup(r.worker.Stop)
+	return r
+}
+
+func newMsgWorker(t *testing.T, r *msgRig, c client.Client, reg *v2.ActivityRegistry, raw []byte) worker.Worker {
+	w := worker.New(c, "message-keys", temporaltest.WorkerOptions(worker.Options{Interceptors: r.interceptors, WorkerStopTimeout: 10 * time.Second}))
 	w.RegisterWorkflowWithOptions(func(ctx workflow.Context, chatID string) error {
 		ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute})
 		return workflow.ExecuteActivity(ctx, "UsageLimitWait", handlers.UsageLimitWaitInput{
@@ -291,9 +327,7 @@ func newMsgRigFrom(t *testing.T, source string, ic []interceptor.WorkerIntercept
 	for name, fn := range stub {
 		w.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
 	}
-	require.NoError(t, w.Start())
-	t.Cleanup(w.Stop)
-	return r
+	return w
 }
 
 func (r *msgRig) start() client.WorkflowRun {
@@ -476,20 +510,90 @@ func TestCallLLMRetryReplacesItsOwnPartial(t *testing.T) {
 	for _, call := range []bool{false, true} {
 		t.Run(fmt.Sprintf("tool call in the partial=%v", call), func(t *testing.T) {
 			lost := &lostReport{cancelAt: make(chan struct{})}
-			cut := msgTurn{text: "half", hang: true}
-			if call {
-				cut = msgTurn{text: "half", call: true, after: lost.cancelAt}
-			}
-			r := newMsgRigWith(t, []interceptor.WorkerInterceptor{lost}, cut, msgTurn{text: "the whole reply"})
-			run := r.start()
-			if !call {
-				r.turnStarted(1)
-				close(lost.cancelAt)
-			}
-			r.complete(run)
+			r := newMsgRigWith(t, []interceptor.WorkerInterceptor{lost},
+				msgTurn{text: "half", call: call, hang: true, taken: lost.cancelAt}, msgTurn{text: "the whole reply"})
+			r.complete(r.start())
 			require.Equal(t, []string{"user search the repo", "assistant the whole reply"}, r.transcript())
 			require.Len(t, r.model.readHistory(), 2)
 			require.Equal(t, r.model.readHistory()[0], r.model.readHistory()[1])
+		})
+	}
+}
+
+// A pause that lands while a finished reply is being saved does not lose it, and
+// the resumed run goes on after it.
+func TestCallLLMReplyFinishedAsThePauseLands(t *testing.T) {
+	testkit.Slow(t, "runs a Temporal dev server")
+	r := newMsgRig(t, msgTurn{text: "the whole reply"}, msgTurn{text: "the rest"})
+	paused := make(chan struct{})
+	r.saving = func(ctx context.Context, _ int32, write func(context.Context) (*reliantv1.SaveMessageOutput, error)) (*reliantv1.SaveMessageOutput, error) {
+		if r.model.started() == 1 {
+			r.signal(wf.SignalPause)
+			r.untilStopped()
+			close(paused)
+		}
+		return write(ctx)
+	}
+	run := r.start()
+	testkit.Receive(t, "the pause to reach the save", paused)
+	r.waitText("the whole reply")
+	r.signal(wf.SignalResume)
+	r.complete(run)
+	require.Equal(t, []string{"user search the repo", "assistant the whole reply", "user (continue)", "assistant the rest"}, r.transcript())
+	require.Zero(t, r.errorEvents(), "a pause is not an error")
+}
+
+// errorEvents counts the errors the chat shows.
+func (r *msgRig) errorEvents() (n int) {
+	require.NoError(r.t, r.repo.ORM().QueryRow(context.Background(), `SELECT count(*) FROM chat_updates WHERE chat_id = $1 AND update_type = $2`, r.chat, int32(db.UpdateTypeError)).Scan(&n))
+	return n
+}
+
+// A worker that stops while a finished reply is being saved finishes the save.
+// If it cannot, the step does not count as done: another worker takes the turn
+// again, and what of the first save still arrives late changes nothing.
+func TestCallLLMReplyFinishedAsTheWorkerStops(t *testing.T) {
+	testkit.Slow(t, "runs a Temporal dev server and stops a worker")
+	for _, tc := range []struct {
+		name   string
+		stuck  bool
+		answer string
+	}{
+		{"the save finishes", false, "attempt 1"},
+		{"the save does not finish", true, "attempt 2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newMsgRigFrom(t, answeredTurn, nil, msgTurn{text: "attempt 1"}, msgTurn{text: "attempt 2"})
+			second := r.newWorker()
+			saved, late := make(chan struct{}), make(chan error, 1)
+			r.saving = func(ctx context.Context, attempt int32, write func(context.Context) (*reliantv1.SaveMessageOutput, error)) (*reliantv1.SaveMessageOutput, error) {
+				if attempt > 1 {
+					defer close(saved)
+					return write(ctx)
+				}
+				go r.worker.Stop()
+				r.untilStopped()
+				if !tc.stuck {
+					return write(ctx)
+				}
+				<-ctx.Done()
+				go func() {
+					<-saved
+					_, err := write(context.WithoutCancel(ctx))
+					late <- err
+				}()
+				return nil, ctx.Err()
+			}
+			run := r.start()
+			testkit.Eventually(t, "the first worker has the reply", func() bool { return r.model.started() == 1 })
+			require.NoError(t, second.Start())
+			t.Cleanup(second.Stop)
+			assert.Equal(t, tc.answer, r.answer(run), "what the run goes on with")
+			if tc.stuck {
+				require.NoError(t, testkit.Receive(t, "the late save", late))
+			}
+			assert.Equal(t, []string{"user search the repo", "assistant " + tc.answer}, r.transcript(), "is what is stored, once")
+			assert.Zero(t, r.errorEvents())
 		})
 	}
 }
@@ -645,7 +749,7 @@ nodes:
 func TestCallLLMRetryKeepsAnAnsweredPartial(t *testing.T) {
 	testkit.Slow(t, "runs a Temporal dev server")
 	lost := &lostReport{cancelAt: make(chan struct{})}
-	r := newMsgRigWith(t, []interceptor.WorkerInterceptor{lost}, msgTurn{text: "half", call: true, after: lost.cancelAt}, msgTurn{text: "the whole reply"})
+	r := newMsgRigWith(t, []interceptor.WorkerInterceptor{lost}, msgTurn{text: "half", call: true, hang: true, taken: lost.cancelAt}, msgTurn{text: "the whole reply"})
 	lost.between = func() {
 		_, err := r.thr.SaveMessage(context.Background(), threads.SaveMessageOpts{ChatID: r.chat, Thread: r.chat,
 			Role: int32(reliantv1.MessageRole_MESSAGE_ROLE_TOOL), ToolResults: []threads.ToolResult{{ToolCallID: "call-1", Name: "load_tool", Content: "the real result"}}})
