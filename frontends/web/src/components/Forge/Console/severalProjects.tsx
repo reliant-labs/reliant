@@ -240,7 +240,7 @@ export function ShowAllApps({ scope }: { scope: SeveralScope | null }) {
       className="inline-flex h-8 items-center rounded-md px-2 text-ui text-ink-muted transition-colors hover:bg-ink/5 hover:text-ink"
       data-testid="show-all-apps"
     >
-      Show all {scope.apps.length} apps
+      Show all<span className="max-sm:sr-only">&nbsp;{scope.apps.length} apps</span>
     </button>
   );
 }
