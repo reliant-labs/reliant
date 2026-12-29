@@ -2,7 +2,7 @@ import { fromJson } from "@bufbuild/protobuf";
 import { ValueSchema } from "@bufbuild/protobuf/wkt";
 import { useQuery } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import {
   Alert,
   Modal,
@@ -25,12 +25,18 @@ import { Action } from "./action";
 import { AttachmentControls, useAttachmentPicker } from "./attachment-controls";
 import { NativeIcon, NativeIconButton } from "./native-icon";
 
+export type NewChatHandle = {
+  changeProject: (id: string, onAccepted?: () => void) => void;
+};
+
 export function NewChat({
   onStart,
   initialProjectId = "",
+  ref,
 }: {
   onStart: (chat: Chat) => void;
   initialProjectId?: string;
+  ref?: Ref<NewChatHandle>;
 }) {
   const colors = usePalette();
   const list = useQuery({
@@ -53,6 +59,33 @@ export function NewChat({
   useEffect(() => () => inFlight.current?.abort(), []);
   const uploads = useAttachments(project?.orgId);
   const openAttachments = useAttachmentPicker(uploads);
+  function changeProject(id: string, onAccepted?: () => void) {
+    if (inFlight.current) return;
+    if (id === projectId) {
+      onAccepted?.();
+      return;
+    }
+    if (id && !ownedProjects.some((item) => item.id === id)) return;
+    const select = () => {
+      if (inFlight.current) return;
+      uploads.discard();
+      setProjectId(id);
+      setWorktreeId("");
+      setWorkflow("");
+      setModelKey("");
+      setError("");
+      attempt.current = null;
+      setSection(null);
+      onAccepted?.();
+    };
+    if (uploads.attachments.length) {
+      Alert.alert("Change project?", "Attachments will be removed from this draft.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Change project", style: "destructive", onPress: select },
+      ]);
+    } else select();
+  }
+  useImperativeHandle(ref, () => ({ changeProject }));
   const workspaceList = useQuery({
     queryKey: ["chat-worktrees", projectId],
     enabled: !!project && !project.noCheckout,
@@ -60,7 +93,7 @@ export function NewChat({
   });
   const agentList = useQuery({
     queryKey: ["chat-agents", projectId, worktreeId, project?.orgId],
-    enabled: !!projectId,
+    enabled: !!project,
     queryFn: ({ signal }) =>
       workflows.listWorkflows(
         { projectId, worktreeId: worktreeId || undefined, orgId: project?.orgId },
@@ -243,32 +276,7 @@ export function NewChat({
               {setting("project", "Project", project?.name || "Required")}
               {!project || section === "project"
                 ? ownedProjects.map((item) =>
-                    choice(
-                      item.name,
-                      item.id === projectId,
-                      () => {
-                        if (item.id === projectId) return;
-                        const select = () => {
-                          uploads.discard();
-                          setProjectId(item.id);
-                          setWorktreeId("");
-                          setWorkflow("");
-                          setModelKey("");
-                          setSection(null);
-                        };
-                        if (uploads.attachments.length) {
-                          Alert.alert(
-                            "Change project?",
-                            "Attachments will be removed from this draft.",
-                            [
-                              { text: "Cancel", style: "cancel" },
-                              { text: "Change project", style: "destructive", onPress: select },
-                            ],
-                          );
-                        } else select();
-                      },
-                      item.id,
-                    ),
+                    choice(item.name, item.id === projectId, () => changeProject(item.id), item.id),
                   )
                 : null}
             </View>

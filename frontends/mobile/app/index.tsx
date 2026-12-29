@@ -22,7 +22,7 @@ import { ChatSearch } from "../src/components/chat-search";
 import { Conversation } from "../src/components/conversation";
 import { ChatInbox, useChatInbox } from "../src/components/inbox";
 import { NativeIconButton } from "../src/components/native-icon";
-import { NewChat } from "../src/components/new-chat";
+import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 import { ReadOnlyLanding } from "../src/components/read-only-landing";
 import { ProjectPicker, RunsPanel, WorkspaceSettings } from "../src/components/workspace-panels";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
@@ -87,6 +87,7 @@ function Agents({
   const [selected, setSelected] = useState<Chat>();
   const [review, setReview] = useState<{ focus: ReviewFocus }>();
   const [newForm, setNewForm] = useState(0);
+  const newChat = useRef<NewChatHandle>(null);
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState<string>();
   const intent = useRef(0);
@@ -270,8 +271,12 @@ function Agents({
         onRetry={() => void projectList.refetch()}
         onCancel={() => setPickingProject(false)}
         onPick={(id) => {
-          setProjectId(id);
-          setPickingProject(false);
+          const accept = () => {
+            setProjectId(id);
+            setPickingProject(false);
+          };
+          if (!readOnly) newChat.current?.changeProject(id ?? "", accept);
+          else accept();
         }}
       />
     ) : (
@@ -472,7 +477,12 @@ function Agents({
               {readOnly ? (
                 <ReadOnlyLanding />
               ) : (
-                <NewChat key={newForm} onStart={started} initialProjectId={projectId} />
+                <NewChat
+                  key={newForm}
+                  ref={newChat}
+                  onStart={started}
+                  initialProjectId={projectId}
+                />
               )}
             </View>
             {selected ? (
