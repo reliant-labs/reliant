@@ -1,0 +1,4 @@
+Error: discount larger than the cart
+    at o.checkout (src/cart.ts:11:13)
+    at buy (src/main.ts:6:15)
+    at Object.<anonymous> (src/main.ts:10:15)

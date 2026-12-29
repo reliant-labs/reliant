@@ -1,0 +1,28 @@
+# Subflow: (re)launch the Debug build, which loads its bundle from the
+# project's Metro (the host and port are baked in or preset by the driver).
+# Env: APP_ID.
+appId: ${APP_ID}
+---
+- stopApp
+# A browser sheet left over from a failed run outlives its app (iOS).
+- tapOn:
+    id: "Close"
+    optional: true
+- launchApp
+# iOS asks 'Open in "<app>"?' when the Expo CLI opened its URL after the build.
+# The alert hides the app from the accessibility tree until it is answered, and
+# a tap that lands while it is still animating in does nothing: tap until the
+# Sign in screen shows.
+- retry:
+    maxRetries: 4
+    commands:
+      - tapOn:
+          text: "Open"
+          optional: true
+      # An Android ANR dialog on a slow runner ("... isn't responding").
+      - tapOn:
+          text: "Wait"
+          optional: true
+      - extendedWaitUntil:
+          visible: "Sign in|Signed in as.*"
+          timeout: 30000

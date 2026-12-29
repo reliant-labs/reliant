@@ -1,0 +1,170 @@
+{
+  "output": {
+    "admin_actions": {
+      "actions": {},
+      "bulk_max_rows": 100,
+      "enabled": true,
+      "impersonation": true,
+      "key_generation": 1,
+      "port": 9444,
+      "rate_per_minute": 30,
+      "roles": {}
+    },
+    "applier": null,
+    "clusters": [],
+    "config_maps": [],
+    "connected_clusters": null,
+    "control_plane": {
+      "endpoint": "https://admin.reliantapi.com",
+      "registry_host": "registry.reliantapi.com",
+      "token_env": "FORGE_CONTROL_PLANE_TOKEN",
+      "type": "control_plane"
+    },
+    "control_plane_secrets": [],
+    "databases": [],
+    "env": "prod",
+    "external_secrets_operators": [],
+    "frontends": [],
+    "gateways": [],
+    "grpc_routes": [],
+    "helm_charts": [],
+    "http_routes": [],
+    "image_tag": "stable",
+    "infra": [],
+    "kubeconfig_secrets": [],
+    "lifecycle": null,
+    "manifest_owners": [],
+    "manifests": [],
+    "network_policy": null,
+    "overrides": {},
+    "project": "acme",
+    "release_manifest_consumers": [],
+    "rendered_secrets": [],
+    "required_dns": [],
+    "required_secrets": [],
+    "runtime_classes": [],
+    "secret_provider": {
+      "type": "hosted"
+    },
+    "uptime_checks": [
+      {
+        "expect_status": [
+          "2xx",
+          "3xx",
+          "4xx"
+        ],
+        "interval_seconds": 60,
+        "method": "GET",
+        "name": "api",
+        "source": "default",
+        "target": "api",
+        "timeout_seconds": 10
+      }
+    ],
+    "workloads": [
+      {
+        "build": {
+          "cmd": "./cmd/acme",
+          "env": {},
+          "flags": [],
+          "goarch": null,
+          "goos": null,
+          "inputs_file": null,
+          "ldflags": [],
+          "output_name": "acme",
+          "tags": [],
+          "type": "go",
+          "unit": null
+        },
+        "build_image": "ghcr.io/acme/acme",
+        "image": "ghcr.io/acme/acme",
+        "kind": "service",
+        "name": "api",
+        "release_inputs": {},
+        "runtime": {
+          "platform": "amd64",
+          "type": "hosted"
+        },
+        "spec": {
+          "args": [
+            "server"
+          ],
+          "env": [
+            {
+              "name": "OTEL_SERVICE_NAME",
+              "value": "api"
+            },
+            {
+              "name": "OTEL_RESOURCE_ATTRIBUTES",
+              "value": "deployment.environment.name=prod,service.namespace=acme"
+            },
+            {
+              "name": "FORGE_ADMIN_ADDR",
+              "value": ":9444"
+            },
+            {
+              "name": "FORGE_ADMIN_IMPERSONATION",
+              "value": "true"
+            },
+            {
+              "managedSecret": {
+                "name": "RELIANT_ADMIN_JWKS",
+                "optional": true
+              },
+              "name": "FORGE_ADMIN_JWKS"
+            },
+            {
+              "managedSecret": {
+                "name": "RELIANT_ADMIN_ISSUER",
+                "optional": true
+              },
+              "name": "FORGE_ADMIN_ISSUER"
+            },
+            {
+              "managedSecret": {
+                "name": "RELIANT_ADMIN_AUDIENCE",
+                "optional": true
+              },
+              "name": "FORGE_ADMIN_AUDIENCE"
+            },
+            {
+              "name": "GOMEMLIMIT",
+              "value": "921MiB"
+            }
+          ],
+          "image": "ghcr.io/acme/acme",
+          "kind": "service",
+          "ports": [
+            {
+              "expose": true,
+              "name": "http",
+              "port": 8080,
+              "protocol": "tcp"
+            },
+            {
+              "appProtocol": "h2c",
+              "name": "forge-admin",
+              "port": 9444,
+              "protocol": "tcp"
+            }
+          ],
+          "probes": {
+            "failureThreshold": 3,
+            "initialDelaySeconds": 0,
+            "livenessPath": "/healthz",
+            "periodSeconds": 5,
+            "port": 8080,
+            "readinessPath": "/readyz",
+            "startupPath": "/readyz",
+            "timeoutSeconds": 3
+          },
+          "replicas": 1,
+          "resources": {
+            "cpuRequestMillicores": 250,
+            "memoryRequestBytes": 1073741824
+          }
+        }
+      }
+    ]
+  }
+}

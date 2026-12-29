@@ -1,0 +1,94 @@
+// Package observability wires OpenTelemetry traces and logs to OTLP for Reliant.
+//
+// Call Setup once from main and defer the returned shutdown. Log failures with
+// LogError: it writes an ERROR record carrying exception.type,
+// exception.message, code.function.name and the active trace_id (pass the
+// request context), which is what Reliant groups into issues.
+//
+// The endpoint and credentials come from the standard OTEL_EXPORTER_OTLP_*
+// variables that `forge obs init <env>` prints; nothing secret belongs here.
+package observability
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"runtime"
+
+	"go.opentelemetry.io/contrib/bridges/otelslog"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	otellog "go.opentelemetry.io/otel/log/global"
+	sdklog "go.opentelemetry.io/otel/sdk/log"
+	"go.opentelemetry.io/otel/sdk/resource"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+)
+
+func firstEnv(keys ...string) string {
+	for _, k := range keys {
+		if v := os.Getenv(k); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// Setup starts the trace and log exporters and makes slog's default logger
+// export through the OpenTelemetry log bridge.
+func Setup(ctx context.Context) (shutdown func(context.Context) error, err error) {
+	var attrs []attribute.KeyValue
+	if os.Getenv("OTEL_SERVICE_NAME") == "" {
+		attrs = append(attrs, attribute.String("service.name", "@@SERVICE@@"))
+	}
+	// What you deploy: a git SHA or release tag, set by CI. Release health and
+	// "first seen in" key on it.
+	if v := firstEnv("SERVICE_VERSION", "GIT_SHA", "GITHUB_SHA"); v != "" {
+		attrs = append(attrs, attribute.String("service.version", v))
+	}
+	// Must equal the forge env name given to `forge obs init`; when unset,
+	// OTEL_RESOURCE_ATTRIBUTES (printed by `forge obs init`) supplies it.
+	if v := os.Getenv("DEPLOYMENT_ENVIRONMENT"); v != "" {
+		attrs = append(attrs, attribute.String("deployment.environment.name", v))
+	}
+	res, err := resource.New(ctx, resource.WithFromEnv(), resource.WithAttributes(attrs...))
+	if err != nil {
+		return nil, err
+	}
+
+	traceExporter, err := otlptracehttp.New(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tp := sdktrace.NewTracerProvider(sdktrace.WithBatcher(traceExporter), sdktrace.WithResource(res))
+	otel.SetTracerProvider(tp)
+
+	logExporter, err := otlploghttp.New(ctx)
+	if err != nil {
+		return nil, err
+	}
+	lp := sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewBatchProcessor(logExporter)), sdklog.WithResource(res))
+	otellog.SetLoggerProvider(lp)
+	slog.SetDefault(slog.New(otelslog.NewHandler("app", otelslog.WithLoggerProvider(lp))))
+
+	return func(ctx context.Context) error {
+		return errors.Join(lp.Shutdown(ctx), tp.Shutdown(ctx))
+	}, nil
+}
+
+// LogError records err as an ERROR log with the attributes issues group on.
+func LogError(ctx context.Context, msg string, err error, attrs ...any) {
+	function := "unknown"
+	if pc, _, _, ok := runtime.Caller(1); ok {
+		function = runtime.FuncForPC(pc).Name()
+	}
+	attrs = append(attrs,
+		slog.String("exception.type", fmt.Sprintf("%T", err)),
+		slog.String("exception.message", err.Error()),
+		slog.String("code.function.name", function),
+	)
+	slog.ErrorContext(ctx, msg, attrs...)
+}

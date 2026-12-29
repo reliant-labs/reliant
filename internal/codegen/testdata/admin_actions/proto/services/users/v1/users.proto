@@ -1,0 +1,24 @@
+syntax = "proto3";
+package users.v1;
+import "forge/v1/forge.proto";
+option go_package = "example.com/x/gen/services/users/v1;usersv1";
+
+// ResetMFARequest names the user whose second factor is removed.
+message ResetMFARequest {
+  // The user's id.
+  string user_id = 1 [(forge.v1.admin_field) = {from_row: "id", hidden: true}];
+}
+
+// ResetMFAResponse is empty: the user enrolls again at their next sign-in.
+message ResetMFAResponse {}
+
+service UserService {
+  option (forge.v1.service) = {audience: "operator"};
+
+  // Removes a user's second factor so they can enroll a new device.
+  rpc ResetMFA(ResetMFARequest) returns (ResetMFAResponse) {
+    option (forge.v1.method) = {
+      admin: {roles: ["support"], subject: "users", impersonate: true, dangerous: true}
+    };
+  }
+}
