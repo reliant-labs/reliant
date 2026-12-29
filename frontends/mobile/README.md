@@ -88,21 +88,18 @@ Local Forge handoff remains the default when neither flag is set.
 
 Google sign-in opens the system browser and exchanges the returned code using
 S256 PKCE. The Supabase project's redirect allowlist must separately include the
-exact `com.reliant.mobile:/auth/oauth/callback` URI; registration and live
-project configuration are external prerequisites and are not changed here. The
+exact `com.reliant.mobile://auth/oauth/callback` URI (two slashes, unlike the
+read-only broker callback). Registration is managed in Supabase. The
 refresh token is held in device-only secure storage, isolated from Forge and
 read-only preview sessions. Refresh rotates credentials, and sign-out removes
 local state immediately with bounded best-effort server logout. Browser cookies
 are not signed out. The app sends the person access token to the pinned Reliant
 API; it does not grant access to arbitrary personal access tokens.
 
-This is a sign-in-only prototype, not a companion-readiness gate. Google OAuth
-may create a new Supabase user; it does not ensure that the person has completed
-Reliant onboarding. A future product decision can check the existing control
-plane `UserService/GetCurrentUser` response's `user.onboarding_completed`,
-treating network errors as retryable; no such gate is implemented here.
-The flow has not been validated against live credentials or a device and this
-prototype alone is not an installable full-branch build.
+Google OAuth can create an identity even when Reliant setup is incomplete.
+Mobile checks the control plane's existing onboarding status before opening the
+workspace. Incomplete users finish setup on the web; unavailable checks can be
+retried. No active machine is required to sign in.
 
 ## Reliant Cloud sign-in preview (review only)
 

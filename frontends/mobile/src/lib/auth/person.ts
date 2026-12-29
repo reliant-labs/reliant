@@ -1,5 +1,8 @@
 import { HandoffError, type HandoffDeps } from "./handoff";
-import { MOBILE_REDIRECT } from "./cloud";
+
+// Supabase's dashboard requires an authority in this custom-scheme URL.
+// The read-only broker keeps its separately registered single-slash callback.
+export const PERSON_REDIRECT = "com.reliant.mobile://auth/oauth/callback";
 
 // This mode is deliberately independent of the read-only OAuth preview.
 // forge:lint-disable-next-line forgeconv-frontend-process-env: This is an explicit native build selection.
@@ -45,9 +48,9 @@ export function personConfig(): PersonConfig {
 }
 
 function parseCallback(url: string): string {
-  if (!url.startsWith(`${MOBILE_REDIRECT}?`) || url.includes("#"))
+  if (!url.startsWith(`${PERSON_REDIRECT}?`) || url.includes("#"))
     throw new HandoffError("invalid", "Invalid sign-in callback.");
-  const params = new URLSearchParams(url.slice(MOBILE_REDIRECT.length + 1));
+  const params = new URLSearchParams(url.slice(PERSON_REDIRECT.length + 1));
   // Never accept tokens in a redirect or ambiguous duplicate parameters.
   const keys = Array.from(params.keys());
   if (new Set(keys).size !== keys.length || keys.some((k) => k !== "code") || !params.get("code"))
@@ -97,13 +100,13 @@ export async function signInPerson(config: PersonConfig, deps: Deps): Promise<Pe
   const { verifier, challenge } = await deps.newPkce();
   const query = new URLSearchParams({
     provider: "google",
-    redirect_to: MOBILE_REDIRECT,
+    redirect_to: PERSON_REDIRECT,
     code_challenge: challenge,
     code_challenge_method: "s256",
   });
   const result = await deps.openAuthSession(
     `${config.issuer}/auth/v1/authorize?${query}`,
-    MOBILE_REDIRECT,
+    PERSON_REDIRECT,
   );
   if (result.type !== "success" || !result.url)
     throw new HandoffError("cancelled", "Sign-in was cancelled.");

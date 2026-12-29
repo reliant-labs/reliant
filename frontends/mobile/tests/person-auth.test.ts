@@ -1,5 +1,10 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { personIdentity, refreshPerson, signInPerson } from "../src/lib/auth/person";
+import {
+  PERSON_REDIRECT,
+  personIdentity,
+  refreshPerson,
+  signInPerson,
+} from "../src/lib/auth/person";
 import { MOBILE_REDIRECT } from "../src/lib/auth/cloud";
 
 type TestFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -21,7 +26,7 @@ describe("first-party person session", () => {
       );
     const openAuthSession = jest.fn(async (_url: string, _redirect: string) => ({
       type: "success",
-      url: `${MOBILE_REDIRECT}?code=auth-code`,
+      url: `${PERSON_REDIRECT}?code=auth-code`,
     }));
     const result = await signInPerson(config, {
       fetch,
@@ -29,7 +34,11 @@ describe("first-party person session", () => {
       newPkce: async () => ({ verifier: "verifier", challenge: "challenge" }),
     });
     expect(openAuthSession.mock.calls[0][0]).toContain("code_challenge=challenge");
-    expect(openAuthSession.mock.calls[0][1]).toBe(MOBILE_REDIRECT);
+    expect(PERSON_REDIRECT).toBe("com.reliant.mobile://auth/oauth/callback");
+    expect(new URL(openAuthSession.mock.calls[0][0]).searchParams.get("redirect_to")).toBe(
+      PERSON_REDIRECT,
+    );
+    expect(openAuthSession.mock.calls[0][1]).toBe(PERSON_REDIRECT);
     expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toEqual({
       auth_code: "auth-code",
       code_verifier: "verifier",
@@ -37,10 +46,11 @@ describe("first-party person session", () => {
     expect(result.refreshToken).toBe("refresh-secret");
   });
   it.each([
-    `${MOBILE_REDIRECT}?code=a&access_token=secret`,
-    `${MOBILE_REDIRECT}?code=a&code=b`,
-    `${MOBILE_REDIRECT}?code=a#access_token=secret`,
-    `com.reliant.mobile:/auth/oauth/callback-evil?code=a`,
+    `${PERSON_REDIRECT}?code=a&access_token=secret`,
+    `${PERSON_REDIRECT}?code=a&code=b`,
+    `${PERSON_REDIRECT}?code=a#access_token=secret`,
+    `${PERSON_REDIRECT}-evil?code=a`,
+    `${MOBILE_REDIRECT}?code=a`,
   ])("rejects unsafe callback %s", async (url) => {
     const fetch = jest.fn<TestFetch>();
     await expect(
