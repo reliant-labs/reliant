@@ -476,6 +476,8 @@ type spawnStopStore interface {
 type startRunStore interface {
 	runCallerStore
 	GetTriggerEventByDedupe(ctx context.Context, kind core.TriggerEventKind, dedupeKey string) (*core.TriggerEvent, error)
+	// GetChatRow reads the columns the chat view leaves out (engine_app_id).
+	GetChatRow(ctx context.Context, id string) (*core.ChatRow, error)
 }
 
 // listRunsStore is list_runs' store.

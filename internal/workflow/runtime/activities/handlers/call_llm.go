@@ -20,6 +20,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/analytics"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
 	cfgpkg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -2548,6 +2549,7 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		NoControlPlane: !a.toolsFactory.HasControlPlane(),
 		// A thread that excludes ambient memory gets no memory tools (D7).
 		ExcludeAmbientMemory: req.ExcludeAmbientMemory,
+		EndUserRun:           authz.ChatEndUser(chat) != "",
 		TrialWithheld:        req.Withheld,
 	})
 

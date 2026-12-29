@@ -56,7 +56,7 @@ func ServerActions(svc Service) map[string]serveraction.Handler {
 			return result(rep, applySummary(rep))
 		}),
 		serveraction.MemoryRecall: serveraction.HandlerFunc(func(ctx context.Context, req *serveraction.Request) (*serveraction.Result, error) {
-			if err := authorizeStep(req); err != nil {
+			if err := authorizeStep(ctx, svc, req); err != nil {
 				return nil, err
 			}
 			var in recallParams
@@ -95,7 +95,7 @@ func ServerActions(svc Service) map[string]serveraction.Handler {
 			return result(out, fmt.Sprintf("Memory: %d facts recalled", len(out.Facts)))
 		}),
 		serveraction.MemoryRemember: serveraction.HandlerFunc(func(ctx context.Context, req *serveraction.Request) (*serveraction.Result, error) {
-			if err := authorizeStep(req); err != nil {
+			if err := authorizeStep(ctx, svc, req); err != nil {
 				return nil, err
 			}
 			var in rememberParams
@@ -135,14 +135,29 @@ func ServerActions(svc Service) map[string]serveraction.Handler {
 
 // authorizeStep is the generic memory actions' gate: a trusted root trigger,
 // as consolidation's, and the run's chat, whose visibility ScopeFor reads.
-func authorizeStep(req *serveraction.Request) error {
+func authorizeStep(ctx context.Context, svc Service, req *serveraction.Request) error {
 	if err := trustedRun(req); err != nil {
 		return err
 	}
 	if req.Invocation.ChatID == "" {
 		return serveraction.Errorf(serveraction.CodeFailedPrecondition, "%s needs the run's chat", req.Name)
 	}
-	return nil
+	_, err := stepScope(ctx, svc, req)
+	return err
+}
+
+// stepScope is the run's memory scope. A memory step in an end user's run
+// fails with the reason rather than answering with no facts.
+func stepScope(ctx context.Context, svc Service, req *serveraction.Request) (ReadScope, error) {
+	scope, err := svc.ScopeFor(ctx, ScopeRequest{ActorUserID: req.Principal.UserID, ChatID: req.Invocation.ChatID})
+	if err != nil {
+		return ReadScope{}, actionError(err)
+	}
+	if scope.EndUser() {
+		return ReadScope{}, serveraction.Errorf(serveraction.CodePermissionDenied,
+			"%s is not available in an end user's run: it has no shared memory", req.Name)
+	}
+	return scope, nil
 }
 
 // unattendedRun is a run no person is behind (a schedule): what it keeps is
@@ -224,9 +239,9 @@ func authorizeConsolidation(ctx context.Context, svc Service, req *serveraction.
 	if req.Principal.ActingIdentity != "" || req.Invocation.ChatID == "" {
 		return serveraction.Errorf(serveraction.CodePermissionDenied, "memory consolidation requires an owner-private chat")
 	}
-	scope, err := svc.ScopeFor(ctx, ScopeRequest{ActorUserID: req.Principal.UserID, ChatID: req.Invocation.ChatID})
+	scope, err := stepScope(ctx, svc, req)
 	if err != nil {
-		return actionError(err)
+		return err
 	}
 	if scope.Check() != nil || !scope.Personal() {
 		return serveraction.Errorf(serveraction.CodePermissionDenied, "memory consolidation requires an owner-private chat")
