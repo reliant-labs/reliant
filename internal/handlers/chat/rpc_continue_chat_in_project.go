@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/daemonchoice"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -31,6 +32,10 @@ func (s *Service) ContinueChatInProject(ctx context.Context, req *connect.Reques
 	source, err := s.chats().GetChatWithUserCheck(ctx, req.Msg.GetChatId(), userID)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
+	}
+	// A continuation is a person's own project chat: it acts for no end user.
+	if authz.ChatEndUser(source) != "" {
+		return nil, svcerr.FailedPrecondition("Continuing a chat in a project is not available for a chat that acts for an end user.")
 	}
 	if !source.GeneralChat {
 		return nil, svcerr.FailedPrecondition("only a general chat can be continued in a project")
