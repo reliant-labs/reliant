@@ -99,7 +99,7 @@ test('the renderer is handed the app version and, where needed, the title bar mo
 
 test('macOS 27 uses an OS-owned drag surface on both window types', () => {
   for (const variant of ['inset', 'hidden']) {
-    assert.deepStrictEqual(windowConfig.getTitleBarOptions(variant, 'darwin', '27.3.0'), {
+    assert.deepStrictEqual(windowConfig.getTitleBarOptions(variant, 'darwin', '27.0'), {
       frame: true,
       titleBarStyle: 'default',
     });

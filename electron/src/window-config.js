@@ -1,5 +1,4 @@
 const { app } = require('electron');
-const os = require('node:os');
 const path = require('path');
 
 /**
@@ -51,8 +50,9 @@ const NATIVE_TITLE_BAR_ARG = '--reliant-native-title-bar';
 // On macOS 27, Electron's custom drag region can swallow the mouse-down
 // without moving the window, and subsequent keys may not reach the page.
 // Use AppKit's own title bar rather than recreating window drags in JS.
-function usesNativeTitleBar(platform = process.platform, release = os.release()) {
-  return platform === 'darwin' && Number(release.split('.')[0]) >= 27;
+// Electron returns the macOS product version; os.release() is the Darwin kernel.
+function usesNativeTitleBar(platform = process.platform, systemVersion = process.getSystemVersion?.()) {
+  return platform === 'darwin' && Number(systemVersion?.split('.')[0]) >= 27;
 }
 
 /**
@@ -87,8 +87,8 @@ function getCommonWindowOptions(variant = 'hidden') {
   };
 }
 
-function getTitleBarOptions(variant, platform = process.platform, release = os.release()) {
-  if (usesNativeTitleBar(platform, release)) {
+function getTitleBarOptions(variant, platform = process.platform, systemVersion = process.getSystemVersion?.()) {
+  if (usesNativeTitleBar(platform, systemVersion)) {
     return { frame: true, titleBarStyle: 'default' };
   }
   return {
