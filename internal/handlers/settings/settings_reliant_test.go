@@ -58,6 +58,13 @@ func (f *fakeControlPlaneClient) MintLLMKey(_ context.Context, jwt, deviceName s
 	return controlplane.LLMKey{Plaintext: f.issueKey, Rotated: f.issueRotated}, nil
 }
 
+// newSyncService builds the service a Reliant key sync runs on; the harness
+// fills in what a sync does not use (newTestService).
+func newSyncService(t *testing.T, repo *db.TestDB, minter LLMKeyMinter, waker ChatWaker) *Service {
+	t.Helper()
+	return newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: minter, ChatWaker: waker})
+}
+
 func TestSettingsService_SyncReliantProvider_PersistsKeyAndEmitsRefetch(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
@@ -68,7 +75,7 @@ func TestSettingsService_SyncReliantProvider_PersistsKeyAndEmitsRefetch(t *testi
 
 	fake := &fakeControlPlaneClient{issueKey: "rlat_abcdef0123456789abcdef0123456789"}
 	wakes := &chatWakes{}
-	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake, ChatWaker: wakes})
+	svc := newSyncService(t, repo, fake, wakes)
 
 	ctx := newSettingsServiceTestContext()
 
@@ -111,7 +118,7 @@ func TestSettingsService_SyncReliantProvider_RotationComesFromControlPlane(t *te
 	require.NoError(t, err)
 
 	fake := &fakeControlPlaneClient{issueKey: "rlat_next000000000000000000000000000000", issueRotated: true}
-	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake})
+	svc := newSyncService(t, repo, fake, nil)
 	resp, err := svc.SyncReliantProvider(newSettingsServiceTestContext(), connect.NewRequest(&reliantv1.SyncReliantProviderRequest{}))
 	require.NoError(t, err)
 	assert.True(t, resp.Msg.RotatedKey)
@@ -137,7 +144,7 @@ func TestSettingsService_SyncReliantProvider_MissingJWTUnauthenticated(t *testin
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "user-without-jwt")
 
 	fake := &fakeControlPlaneClient{issueKey: "rlat_should_not_be_used"}
-	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake})
+	svc := newSyncService(t, repo, fake, nil)
 
 	_, err := svc.SyncReliantProvider(ctx, connect.NewRequest(&reliantv1.SyncReliantProviderRequest{}))
 	require.Error(t, err)
@@ -154,7 +161,7 @@ func TestSettingsService_SyncReliantProvider_ControlPlaneErrorPropagates(t *test
 
 	fake := &fakeControlPlaneClient{issueErr: errors.New("boom")}
 	wakes := &chatWakes{}
-	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake, ChatWaker: wakes})
+	svc := newSyncService(t, repo, fake, wakes)
 
 	_, err := svc.SyncReliantProvider(newSettingsServiceTestContext(), connect.NewRequest(&reliantv1.SyncReliantProviderRequest{}))
 	require.Error(t, err)
@@ -182,7 +189,7 @@ func TestSettingsService_SyncReliantProvider_TheServerMintsTheKey(t *testing.T) 
 	was := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	t.Cleanup(func() { slog.SetDefault(was) })
-	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake})
+	svc := newSyncService(t, repo, fake, nil)
 	sync := func(ctx context.Context) (*connect.Response[reliantv1.SyncReliantProviderResponse], error) {
 		return svc.SyncReliantProvider(ctx, connect.NewRequest(&reliantv1.SyncReliantProviderRequest{}))
 	}
@@ -245,7 +252,7 @@ func TestSettingsService_SyncReliantProvider_NoKeyOnSomebodyElsesSignIn(t *testi
 			drivers.SetReliantKeyHealer(drivers.NewReliantKeyHealer(db.TestAccounts(t, repo), locks.NewFromORM(repo.ORM()), minter))
 			t.Cleanup(func() { drivers.SetReliantKeyHealer(nil) })
 			fake := &fakeControlPlaneClient{account: account, issueKey: "rlat_somebody_elses"}
-			svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake})
+			svc := newSyncService(t, repo, fake, nil)
 
 			_, err = svc.SyncReliantProvider(newSettingsServiceTestContext(), connect.NewRequest(&reliantv1.SyncReliantProviderRequest{}))
 			assert.Equal(t, connect.CodeInternal, svcerr.Code(err))
@@ -276,7 +283,7 @@ func TestSettingsService_SyncReliantProvider_NoServerMintIsNotASync(t *testing.T
 		issueKey:  "rlat_theirs",
 		onAccount: func() { drivers.SetReliantKeyHealer(nil) },
 	}
-	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake})
+	svc := newSyncService(t, repo, fake, nil)
 
 	resp, err := svc.SyncReliantProvider(newSettingsServiceTestContext(), connect.NewRequest(&reliantv1.SyncReliantProviderRequest{}))
 	require.NoError(t, err)
