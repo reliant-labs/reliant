@@ -22,7 +22,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
 	core "github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
 	repopkg "github.com/reliant-labs/reliant/internal/repo"
 	"github.com/reliant-labs/reliant/internal/spokencontext"
@@ -266,6 +265,16 @@ type ThreadMemoryRepos interface {
 type ThreadCacheStore interface {
 	GetThreadCacheState(ctx context.Context, chatID, threadID string, providers []string, since time.Time) (store.ThreadCacheState, error)
 	MarkThreadExtendedCache(ctx context.Context, chatID, threadID string, at time.Time) error
+}
+
+// ThreadTurns keeps the request each thread's last served turn made
+// (turnSnapshot, as JSON). store.ThreadRequestSnapshotExtStore satisfies it.
+type ThreadTurns interface {
+	// GetThreadRequestSnapshot returns found false for a thread with none.
+	GetThreadRequestSnapshot(ctx context.Context, threadID string) (snapshot string, found bool, err error)
+	// PutThreadRequestSnapshot records the turn dispatched at turnAt, unless
+	// a later one is recorded.
+	PutThreadRequestSnapshot(ctx context.Context, threadID, snapshot string, turnAt time.Time) error
 }
 
 // GroupFolderStatements reads what the recent turns recorded under workflowID
@@ -531,12 +540,18 @@ type ProjectWorktreeReader interface {
 
 // MachineResumeWakeStore is what MachineResumeWakeActivity reads and writes.
 type MachineResumeWakeStore interface {
+	// AttendanceStore decides whose session may wake the run's machine
+	// (withWakeSession).
+	AttendanceStore
 	SetChatDaemonBlocked(ctx context.Context, chatID string, blocked bool) error
 }
 
 // PreflightDaemonCheckStore is what PreflightDaemonCheckActivity reads and
 // writes.
 type PreflightDaemonCheckStore interface {
+	// AttendanceStore decides whose session may wake the run's machine
+	// (withWakeSession).
+	AttendanceStore
 	QueueChatForMachine(ctx context.Context, chatID string, machine *db.QueuedMachine) (bool, error)
 	SetChatQueuedForMachine(ctx context.Context, chatID string, queued bool) (bool, error)
 	SetChatDaemonBlocked(ctx context.Context, chatID string, blocked bool) error
@@ -775,16 +790,11 @@ type SaveMessageDeps struct {
 type CompactDeps struct {
 	// Store is what the activity reads and writes.
 	Store CompactStore
-	// Triggers reads the trigger side of the attendance rule (chatAttendance):
-	// NewTriggerReads. Nil decides nothing, so the run is unattended and
-	// spends the org's sources only.
-	Triggers AttendanceTriggers
 	// Threads saves the compaction summary message.
 	Threads MessageSaver
-	// ToolResults recovers the tool results the history lost.
-	ToolResults ToolResultRecoveryStore
-	// DriverResolver picks the model driver that writes the summary.
-	DriverResolver drivers.DriverResolver
+	// Requests assembles, routes and meters the thread's request, as it does
+	// for the thread's turns.
+	Requests *CallLLMActivity
 }
 
 // UsageLimitWaitDeps is what a UsageLimitWaitActivity is built from.
@@ -904,8 +914,10 @@ type AttendanceTriggers interface {
 }
 
 // LaunchEvents reads the launch event of a chat: what started a run decides
-// whether its machine may be woken with the automation token.
+// whether its machine may be woken with the automation token, and with the
+// attendance rule, whether with its owner's session (withWakeSession).
 type LaunchEvents interface {
+	AttendanceTriggers
 	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
 }
 

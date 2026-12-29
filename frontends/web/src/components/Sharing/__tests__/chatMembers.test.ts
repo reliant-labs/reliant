@@ -60,7 +60,7 @@ describe("chat members", () => {
   it("names each refusal, and falls back to the server's words", () => {
     expect(memberErrorMessage(refusal("chat_members_full"), "x")).toMatch(/25 people/);
     expect(memberErrorMessage(refusal("not_org_member"), "x")).toMatch(/not a member/);
-    expect(memberErrorMessage(refusal("chat_collaboration_disabled"), "x")).toMatch(/not turned on/);
+    expect(memberErrorMessage(refusal("chat_collaboration_disabled"), "x")).toBe("Adding people to a chat isn't available yet.");
     expect(memberErrorMessage(refusal("something_new", "the server said no"), "x")).toBe("the server said no");
     expect(memberErrorMessage("??", "fallback")).toBe("fallback");
   });

@@ -4,8 +4,10 @@ package threads
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,10 +19,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/authortag"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // ToolCall is an alias for the canonical message.ToolCall type.
@@ -128,9 +130,23 @@ type SaveMessageOpts struct {
 	// Used for compaction - the summary message starts fresh context.
 	NewContextSequence bool
 
-	// Idempotency (for Temporal activity retries)
+	// Idempotency (for Temporal activity retries). A save that finds a row
+	// under ActivityID returns that row; ReplaceOnRetry is the one exception.
 	ActivityID    *string
 	AttemptNumber int32
+	// ReplaceOnRetry says ActivityID names one activity of one run, so the row
+	// under it is this activity's own and an attempt after the first replaces
+	// it, or, when that row has to stay, saves its message after it (see
+	// IsOwnMessageKey). Leave it false for a key another run can reach: the row
+	// may be that run's message.
+	ReplaceOnRetry bool
+	// PartialActivityID is the key under which the same activity saved the
+	// reply of a turn that was cut off. This save, the complete reply, takes
+	// the place of the row at MessageID if it is under exactly that key. A
+	// partial's own save leaves it empty, so it never replaces anything.
+	PartialActivityID string
+	// Kind names the write in logs.
+	Kind string
 
 	// MessageID, when non-empty, is the pre-allocated id to persist the
 	// message under (delta identity protocol — streamed deltas were stamped
@@ -179,13 +195,19 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 
 	// Check for existing message (idempotency), before a new window is opened:
 	// a match writes nothing and would leave that window empty.
+	var replace *db.MessageReplacement
+	messageID, activityID := opts.MessageID, opts.ActivityID
 	if opts.ActivityID != nil && *opts.ActivityID != "" {
-		existing, err := s.checkExistingMessage(ctx, opts)
+		own, _, err := s.findOwnMessage(ctx, opts)
 		if err != nil {
 			return nil, err
 		}
-		if existing != nil {
-			return existing, nil
+		if own != nil {
+			if !opts.ReplaceOnRetry || opts.AttemptNumber <= 1 {
+				return s.keepExisting(ctx, opts, own)
+			}
+			messageID, activityID = own.ID, own.ActivityID
+			replace = &db.MessageReplacement{ActivityID: ptr.From(own.ActivityID), Attempt: opts.AttemptNumber}
 		}
 	}
 
@@ -222,34 +244,25 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 		cw = newCW
 	}
 
-	// Second idempotency check, keyed on the PRE-ALLOCATED id rather than the
-	// activity id. Both are needed, because a turn can reach this function
-	// twice under two different activity ids:
+	// Second check, on the PRE-ALLOCATED id: the row may have been written under
+	// another key, and the insert would collide on messages_pkey, the same way on
+	// every retry. Two writers share the id:
 	//
-	//   1. CallLLM persists an interrupted turn's partial itself, keyed on the
-	//      stable callLLMIdempotencyKey (workflow, step, loop iteration).
-	//   2. The workflow re-dispatches the save_message node for that same turn,
-	//      whose RuntimeContext carries no MessageIdempotencyKey, so it falls
-	//      back to a Temporal-minted <workflow>-<run>-<activity> key.
+	//   1. CallLLM persists the partial of a turn that was cut off.
+	//   2. A later attempt of the same activity finishes the turn. Its reply
+	//      takes the partial's place, known by the partial's exact key.
 	//
-	// The keys differ, so the activity-id check above sees nothing and decides
-	// this is a fresh write — but both writes carry the SAME pre-allocated
-	// MessageID, so the insert collides on messages_pkey. The collision is
-	// deterministic, so every retry fails identically: five failed attempts, an
-	// error banner per attempt, and a thread that cannot advance because the
-	// surviving partial is now its tail.
-	//
-	// The pre-allocated id is the real uniqueness constraint here, so it is
-	// what convergence has to key on. Reconciling on it also gets the delta
-	// identity protocol right by construction: streamed deltas were stamped
-	// with this id, so the one persisted row must be the one they name.
-	if opts.MessageID != "" {
-		existing, err := s.checkExistingMessageByID(ctx, opts, cw)
+	// Any other row under the id is a finished message and stays.
+	if replace == nil && opts.MessageID != "" {
+		existing, err := s.messages.FindMessage(ctx, opts.MessageID)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("failed to check for existing message by id: %w", err)
 		}
 		if existing != nil {
-			return existing, nil
+			if opts.PartialActivityID == "" || ptr.From(existing.ActivityID) != opts.PartialActivityID {
+				return s.keepExisting(ctx, opts, existing)
+			}
+			replace = &db.MessageReplacement{ActivityID: opts.PartialActivityID, Attempt: opts.AttemptNumber}
 		}
 	}
 
@@ -281,9 +294,8 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 	}
 
 	timestamp := now()
-	messageID := uuid.New().String()
-	if opts.MessageID != "" {
-		messageID = opts.MessageID
+	if messageID == "" {
+		messageID = uuid.New().String()
 	}
 
 	// Build everything the write needs BEFORE opening the transaction.
@@ -296,47 +308,95 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 	// insert per content block, then the chat_update), and the duration of
 	// that transaction — not the amount of work in it — was what produced the
 	// 40001 storms.
-	blocks, err := s.buildContentBlocks(ctx, messageID, opts, timestamp)
-	if err != nil {
-		return nil, err
+	write := func() (*db.AtomicMessageResult, error) {
+		blocks, err := s.buildContentBlocks(ctx, messageID, opts, timestamp)
+		if err != nil {
+			return nil, err
+		}
+
+		for i := range blocks {
+			blocks[i].AttemptNumber = int(opts.AttemptNumber)
+		}
+
+		message := db.AtomicMessageWrite{
+			MessageID:         messageID,
+			ChatID:            opts.ChatID,
+			ThreadID:          opts.Thread,
+			ContextWindowID:   cw.ID,
+			Role:              reliantv1.MessageRole(opts.Role),
+			DisplayStyle:      displayStylePtrIfNonZero(opts.DisplayStyle),
+			Model:             ptr.StringIfNotEmpty(opts.Model),
+			ThinkingLevel:     ptr.StringIfNotEmpty(opts.ThinkingLevel),
+			Agent:             ptr.StringIfNotEmpty(opts.Agent),
+			ProviderAccountID: ptr.StringIfNotEmpty(opts.ProviderAccountID),
+			SenderThreadID:    ptr.StringIfNotEmpty(opts.SenderThreadID),
+			SenderKind:        senderKindPtrIfNonZero(opts.SenderKind),
+			SenderSubject:     ptr.StringIfNotEmpty(opts.SenderSubject),
+			AuthorUserID:      ptr.StringIfNotEmpty(opts.AuthorUserID),
+			AuthorName:        ptr.StringIfNotEmpty(opts.AuthorName),
+			SentAt:            authorSentAt(opts),
+			OwnerVerified:     opts.OwnerVerified,
+			TokenCount:        ptr.IntIfPositive(opts.TokenCount),
+			Cost:              ptr.Float64IfPositive(opts.Cost),
+			WorkflowID:        opts.WorkflowID,
+			NodeID:            ptr.StringIfNotEmpty(opts.StepID),
+			ActivityID:        activityID,
+			CreatedAt:         timestamp,
+			Blocks:            blocks,
+			Replace:           replace,
+
+			ChatUpdateType:   db.UpdateTypeMessage,
+			ChatUpdateEntity: messageID,
+			// ordinal and seq are not known until the statement allocates them,
+			// so the payload is rendered from the RETURNING values.
+			ChatUpdateData: func(ordinal, seq, _ int64) (string, error) {
+				return s.buildChatUpdateData(ctx, opts, messageID, blocks, ordinal, seq, cw.Sequence, threadTokenCount, compactionThreshold, timestamp)
+			},
+		}
+		return s.repo.SaveMessageAtomic(ctx, message)
 	}
 
-	write := db.AtomicMessageWrite{
-		MessageID:         messageID,
-		ChatID:            opts.ChatID,
-		ThreadID:          opts.Thread,
-		ContextWindowID:   cw.ID,
-		Role:              reliantv1.MessageRole(opts.Role),
-		DisplayStyle:      displayStylePtrIfNonZero(opts.DisplayStyle),
-		Model:             ptr.StringIfNotEmpty(opts.Model),
-		ThinkingLevel:     ptr.StringIfNotEmpty(opts.ThinkingLevel),
-		Agent:             ptr.StringIfNotEmpty(opts.Agent),
-		ProviderAccountID: ptr.StringIfNotEmpty(opts.ProviderAccountID),
-		SenderThreadID:    ptr.StringIfNotEmpty(opts.SenderThreadID),
-		SenderKind:        senderKindPtrIfNonZero(opts.SenderKind),
-		SenderSubject:     ptr.StringIfNotEmpty(opts.SenderSubject),
-		AuthorUserID:      ptr.StringIfNotEmpty(opts.AuthorUserID),
-		AuthorName:        ptr.StringIfNotEmpty(opts.AuthorName),
-		SentAt:            authorSentAt(opts),
-		OwnerVerified:     opts.OwnerVerified,
-		TokenCount:        ptr.IntIfPositive(opts.TokenCount),
-		Cost:              ptr.Float64IfPositive(opts.Cost),
-		WorkflowID:        opts.WorkflowID,
-		NodeID:            ptr.StringIfNotEmpty(opts.StepID),
-		ActivityID:        opts.ActivityID,
-		CreatedAt:         timestamp,
-		Blocks:            blocks,
-
-		ChatUpdateType:   db.UpdateTypeMessage,
-		ChatUpdateEntity: messageID,
-		// ordinal and seq are not known until the statement allocates them,
-		// so the payload is rendered from the RETURNING values.
-		ChatUpdateData: func(ordinal, seq, _ int64) (string, error) {
-			return s.buildChatUpdateData(ctx, opts, messageID, blocks, ordinal, seq, cw.Sequence, threadTokenCount, compactionThreshold, timestamp)
-		},
+	written, err := write()
+	for replace != nil && errors.Is(err, store.ErrMessageNotReplaceable) {
+		// The row has to stay as it is, or another attempt took it over just
+		// now. The run goes on with what this attempt answers, so that must be
+		// stored all the same.
+		//
+		// Unless a newer attempt wrote the row. This attempt then lost its
+		// heartbeat and nobody waits for its answer: the run goes on with the
+		// newer one's.
+		own, freeKey, findErr := s.findOwnMessage(ctx, opts)
+		if findErr != nil {
+			return nil, findErr
+		}
+		newer, findErr := s.newerAttemptsMessage(ctx, opts, own, messageID)
+		if findErr != nil {
+			return nil, findErr
+		}
+		if newer != nil {
+			return s.keepExisting(ctx, opts, newer)
+		}
+		if own != nil {
+			keep, keepErr := s.standsForSave(ctx, opts, own)
+			if keepErr != nil {
+				return nil, keepErr
+			}
+			if keep {
+				return s.keepExisting(ctx, opts, own)
+			}
+		}
+		if own != nil && ptr.From(own.ActivityID) != replace.ActivityID {
+			messageID, activityID = own.ID, own.ActivityID
+			replace = &db.MessageReplacement{ActivityID: ptr.From(own.ActivityID), Attempt: opts.AttemptNumber}
+		} else {
+			slog.WarnContext(ctx, "SaveMessage: Cannot replace the saved message; saving this one after it",
+				"kind", opts.Kind,
+				"messageID", messageID,
+				"attemptNumber", opts.AttemptNumber)
+			messageID, activityID, replace = uuid.New().String(), &freeKey, nil
+		}
+		written, err = write()
 	}
-
-	written, err := s.repo.SaveMessageAtomic(ctx, write)
 	if err != nil {
 		return nil, fmt.Errorf("failed to save message: %w", err)
 	}
@@ -453,110 +513,126 @@ func validateSaveMessageOpts(opts SaveMessageOpts) error {
 	return nil
 }
 
-// checkExistingMessage checks for an existing message by activity ID (idempotency).
-func (s *Service) checkExistingMessage(ctx context.Context, opts SaveMessageOpts) (*SaveMessageResult, error) {
-	var existingMsg *db.Message
-	var err error
+// afterKeptRow separates a message key from the number of rows under it that
+// had to stay when a later attempt saved its own message.
+const afterKeptRow = "|after-"
 
-	if opts.WorkflowID != nil && *opts.WorkflowID != "" {
-		existingMsg, err = s.messages.FindMessageByActivity(ctx, opts.ChatID, *opts.WorkflowID, *opts.ActivityID)
-	} else {
-		existingMsg, err = s.messages.FindMessageByActivity(ctx, opts.ChatID, "", *opts.ActivityID)
+// IsOwnMessageKey reports whether rowKey names a message saved under key: key
+// itself, or the key of a later attempt's message that stands after one which
+// had to stay.
+func IsOwnMessageKey(rowKey, key string) bool {
+	return key != "" && (rowKey == key || strings.HasPrefix(rowKey, key+afterKeptRow))
+}
+
+// findOwnMessage returns the last message saved under opts.ActivityID
+// (IsOwnMessageKey), or nil, and the first of its keys that is free. Every
+// attempt walks the same keys, so it finds what the ones before it saved.
+func (s *Service) findOwnMessage(ctx context.Context, opts SaveMessageOpts) (own *db.Message, freeKey string, err error) {
+	freeKey = ptr.From(opts.ActivityID)
+	for kept := 1; ; kept++ {
+		existing, err := s.messages.FindMessageByActivity(ctx, opts.ChatID, ptr.From(opts.WorkflowID), freeKey)
+		if err != nil {
+			return nil, "", fmt.Errorf("failed to check for existing message: %w", err)
+		}
+		if existing == nil {
+			return own, freeKey, nil
+		}
+		// Another thread's message is never this save's. The chat's unique index
+		// on the key would refuse the insert, so say why here.
+		if existing.ThreadID != opts.Thread {
+			return nil, "", fmt.Errorf("activity %s already saved message %s in thread %s, not in thread %s",
+				freeKey, existing.ID, existing.ThreadID, opts.Thread)
+		}
+		own = existing
+		if !opts.ReplaceOnRetry {
+			return own, "", nil
+		}
+		freeKey = fmt.Sprintf("%s%s%d", *opts.ActivityID, afterKeptRow, kept)
 	}
+}
+
+// newerAttemptsMessage returns the message a newer attempt than this save's
+// wrote, or nil: own, or without one the row that was to be replaced.
+func (s *Service) newerAttemptsMessage(ctx context.Context, opts SaveMessageOpts, own *db.Message, replacedID string) (*db.Message, error) {
+	row := own
+	if row == nil {
+		var err error
+		if row, err = s.messages.FindMessage(ctx, replacedID); err != nil {
+			return nil, fmt.Errorf("failed to check for a newer attempt's message: %w", err)
+		}
+		if row == nil {
+			return nil, nil
+		}
+	}
+	blocks, err := s.repo.ListContentBlocks(ctx, row.ID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to check for existing message: %w", err)
+		return nil, fmt.Errorf("read the saved message %s: %w", row.ID, err)
 	}
-	// Another thread's message is never this save's. The chat's unique index
-	// on the key would refuse the insert, so say why here.
-	if existingMsg != nil && existingMsg.ThreadID != opts.Thread {
-		return nil, fmt.Errorf("activity %s already saved message %s in thread %s, not in thread %s",
-			*opts.ActivityID, existingMsg.ID, existingMsg.ThreadID, opts.Thread)
-	}
-
-	if existingMsg != nil {
-		// On first attempt, return existing message
-		if opts.AttemptNumber == 1 {
-			slog.DebugContext(ctx, "SaveMessage: Found existing message from same attempt",
-				"messageID", existingMsg.ID,
-				"attemptNumber", opts.AttemptNumber)
-
-			messageCount, err := s.repo.GetEffectiveMessageCount(ctx, opts.ChatID, opts.Thread)
-			if err != nil {
-				return nil, fmt.Errorf("failed to get effective message count: %w", err)
-			}
-
-			return &SaveMessageResult{
-				MessageID:        existingMsg.ID,
-				Ordinal:          existingMsg.Ordinal,
-				ContextWindowID:  existingMsg.ContextWindowID,
-				ThreadTokenCount: opts.TokenCount,
-				MessageCount:     messageCount + 1,
-				ToolCalls:        opts.ToolCalls,
-				ToolResults:      opts.ToolResults,
-				WasExisting:      true,
-			}, nil
-		}
-
-		// On retry, delete incomplete message and recreate
-		slog.WarnContext(ctx, "SaveMessage: Deleting incomplete message from failed attempt",
-			"messageID", existingMsg.ID,
-			"attemptNumber", opts.AttemptNumber)
-		if err := s.repo.DeleteMessage(ctx, existingMsg.ID); err != nil {
-			return nil, fmt.Errorf("failed to delete incomplete message: %w", err)
+	for _, block := range blocks {
+		if block.AttemptNumber > int(opts.AttemptNumber) {
+			return row, nil
 		}
 	}
-
 	return nil, nil
 }
 
-// checkExistingMessageByID reconciles against a row already written under the
-// caller's pre-allocated message id, whatever activity wrote it.
-//
-// Convergence, not replacement: the existing row wins and is returned as-is.
-// The alternative — delete and re-insert with this call's content — is wrong
-// here in a way that matters. The two writers are not retries of one write;
-// they are two views of the same turn, and the FIRST one is the one that
-// observed the stream. CallLLM persists exactly what it received before
-// unwinding, whereas the re-dispatched save_message node runs after the turn
-// yielded and can carry less (an interrupted turn's node re-evaluation has no
-// stream to read). Deleting the richer row to write the poorer one loses the
-// partial the interrupt was trying to save. It would also cascade the existing
-// row's content blocks and tool_calls away, and any agent_messages row
-// pointing at it via delivered_message_id would have that reference nulled.
-//
-// The retry ladder is unaffected: a genuine Temporal retry of ONE writer still
-// matches on activity id in checkExistingMessage above, which keeps its
-// delete-and-recreate behavior for a half-written attempt.
-func (s *Service) checkExistingMessageByID(ctx context.Context, opts SaveMessageOpts, cw *db.ContextWindow) (*SaveMessageResult, error) {
-	existing, err := s.messages.FindMessage(ctx, opts.MessageID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to check for existing message by id: %w", err)
+// standsForSave reports whether own, a row that cannot be replaced, answers
+// this save: it says the same (a repeat of a write that went through), or this
+// is the first attempt, which never writes over another. So does any row of
+// tool results: a second one would answer the same calls twice.
+func (s *Service) standsForSave(ctx context.Context, opts SaveMessageOpts, own *db.Message) (bool, error) {
+	if opts.AttemptNumber <= 1 || reliantv1.MessageRole(opts.Role) == reliantv1.MessageRole_MESSAGE_ROLE_TOOL {
+		return true, nil
 	}
-	if existing == nil {
-		return nil, nil
-	}
+	differs, err := s.savedContentDiffers(ctx, opts, own.ID)
+	return !differs, err
+}
 
-	slog.DebugContext(ctx, "SaveMessage: Converging on the row already written under this pre-allocated id",
+// keepExisting answers a save with the row that is already there, and warns
+// when that row says something else: what this save carried is then not stored.
+func (s *Service) keepExisting(ctx context.Context, opts SaveMessageOpts, existing *db.Message) (*SaveMessageResult, error) {
+	log := slog.DebugContext
+	// Only how loud the line is, so a failed read counts as no difference.
+	if differs, err := s.savedContentDiffers(ctx, opts, existing.ID); err == nil && differs {
+		log = slog.WarnContext
+	}
+	log(ctx, "SaveMessage: Keeping the message already saved",
+		"kind", opts.Kind,
 		"messageID", existing.ID,
-		"existingActivityID", ptr.From(existing.ActivityID),
-		"incomingActivityID", ptr.From(opts.ActivityID),
 		"attemptNumber", opts.AttemptNumber)
 
 	messageCount, err := s.repo.GetEffectiveMessageCount(ctx, opts.ChatID, opts.Thread)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get effective message count: %w", err)
 	}
-
 	return &SaveMessageResult{
 		MessageID:        existing.ID,
 		Ordinal:          existing.Ordinal,
-		ContextWindowID:  cw.ID,
+		ContextWindowID:  existing.ContextWindowID,
 		ThreadTokenCount: opts.TokenCount,
 		MessageCount:     messageCount,
 		ToolCalls:        opts.ToolCalls,
 		ToolResults:      opts.ToolResults,
 		WasExisting:      true,
 	}, nil
+}
+
+// savedContentDiffers reports whether message messageID holds other content
+// than this save would store.
+func (s *Service) savedContentDiffers(ctx context.Context, opts SaveMessageOpts, messageID string) (bool, error) {
+	saved, err := s.repo.ListContentBlocks(ctx, messageID)
+	if err != nil {
+		return false, fmt.Errorf("read the saved message %s: %w", messageID, err)
+	}
+	incoming, err := s.buildContentBlocks(ctx, messageID, opts, now())
+	if err != nil {
+		return false, err
+	}
+	stored := func(text *string) string { return store.StorableText(ptr.From(text)) }
+	return !slices.EqualFunc(saved, incoming, func(a *db.MessageContentBlock, b db.MessageContentBlock) bool {
+		return a.BlockType == b.BlockType && stored(a.Content) == stored(b.Content) && stored(a.ToolCallID) == stored(b.ToolCallID) &&
+			stored(a.ToolName) == stored(b.ToolName) && stored(a.ToolInput) == stored(b.ToolInput)
+	}), nil
 }
 
 // createContentBlocks creates the appropriate content blocks based on message role.
@@ -600,28 +676,21 @@ func (s *Service) buildUserContentBlocks(ctx context.Context, messageID string, 
 	}
 
 	// Create attachment blocks. Each id must name an attachment the chat may
-	// use (chatattach.UsableInChat): ids arrive from requests and from model
-	// output, and an id is not a capability. One that is missing or not
-	// usable here becomes a note in its place, the same for both so the
-	// message never says which, rather than failing the save: a mailbox
-	// drain or a workflow's save step that failed on it would retry the same
-	// ids forever and wedge the thread.
-	var chat *db.Chat
-	if len(opts.Attachments) > 0 {
-		var err error
-		if chat, err = s.repo.GetChat(ctx, opts.ChatID); err != nil {
-			return nil, fmt.Errorf("failed to read chat %s for its message's attachments: %w", opts.ChatID, err)
-		}
+	// hold (GetAttachmentsForChat). One that is missing or not usable here
+	// becomes a note in its place, the same for both so the message never
+	// says which, rather than failing the save: a mailbox drain or a
+	// workflow's save step that failed on it would retry the same ids forever
+	// and wedge the thread.
+	usable, err := s.repo.GetAttachmentsForChat(ctx, opts.ChatID, opts.Attachments)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the message's attachments: %w", err)
 	}
 	for _, attachmentID := range opts.Attachments {
-		att, err := s.repo.GetAttachment(ctx, attachmentID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to get attachment metadata for %s: %w", attachmentID, err)
-		}
-		if !chatattach.UsableInChat(ctx, chat, att) {
+		att := usable[attachmentID]
+		if att == nil {
 			slog.WarnContext(ctx, "SaveMessage: attachment withheld from the message: missing, or not usable in this chat",
 				"attachment_id", attachmentID, "chat_id", opts.ChatID)
-			note := unavailableAttachmentNote(attachmentID)
+			note := core.UnavailableAttachmentNote(attachmentID)
 			blocks = append(blocks, db.MessageContentBlock{
 				ID:        uuid.New().String(),
 				MessageID: messageID,
@@ -663,13 +732,6 @@ func (s *Service) buildUserContentBlocks(ctx context.Context, messageID string, 
 	}
 
 	return blocks, nil
-}
-
-// unavailableAttachmentNote stands in a user message for an attachment id the
-// chat cannot use. It reads the same whether the id is missing or someone
-// else's.
-func unavailableAttachmentNote(attachmentID string) string {
-	return fmt.Sprintf("[Attachment %s is not available in this chat and was not attached.]", attachmentID)
 }
 
 // createAssistantContentBlocks creates content blocks for assistant messages.
@@ -804,6 +866,22 @@ func (s *Service) buildAssistantContentBlocks(messageID string, opts SaveMessage
 func (s *Service) buildToolContentBlocks(ctx context.Context, messageID string, opts SaveMessageOpts, timestamp time.Time) ([]db.MessageContentBlock, error) {
 	blocks := make([]db.MessageContentBlock, 0, len(opts.ToolResults))
 	position := 0
+
+	// One read for every result's attachments. A failed one costs the media
+	// blocks and not the save (toolAttachmentBlock).
+	var attachmentIDs []string
+	for _, result := range opts.ToolResults {
+		attachmentIDs = append(attachmentIDs, result.AttachmentIDs...)
+	}
+	var usable map[string]*db.Attachment
+	var readErr error
+	if len(attachmentIDs) > 0 {
+		if usable, readErr = s.repo.GetAttachmentsForChat(ctx, opts.ChatID, attachmentIDs); readErr != nil {
+			slog.WarnContext(ctx, "[SaveMessage] Failed to load tool result attachments; skipping their content blocks",
+				"error", readErr, "message_id", messageID)
+		}
+	}
+
 	for _, result := range opts.ToolResults {
 		blocks = append(blocks, db.MessageContentBlock{
 			ID:         uuid.New().String(),
@@ -820,8 +898,23 @@ func (s *Service) buildToolContentBlocks(ctx context.Context, messageID string, 
 		})
 		position++
 
+		resultAt := len(blocks) - 1
+		content := result.Content
 		for _, attachmentID := range result.AttachmentIDs {
-			block, ok := s.buildToolAttachmentBlock(ctx, messageID, attachmentID, position, timestamp)
+			if attachmentID == "" || readErr != nil {
+				continue
+			}
+			att := usable[attachmentID]
+			if att == nil {
+				slog.WarnContext(ctx, "[SaveMessage] Tool result attachment withheld: missing, or not usable in this chat",
+					"attachment_id", attachmentID, "chat_id", opts.ChatID, "message_id", messageID)
+				// In the result's own text: a tool message holds nothing but
+				// results and their media.
+				content += "\n\n" + core.UnavailableAttachmentNote(attachmentID)
+				blocks[resultAt].Content = &content
+				continue
+			}
+			block, ok := toolAttachmentBlock(ctx, messageID, att, position, timestamp)
 			if !ok {
 				continue
 			}
@@ -832,38 +925,19 @@ func (s *Service) buildToolContentBlocks(ctx context.Context, messageID string, 
 	return blocks, nil
 }
 
-// buildToolAttachmentBlock materializes one attachment id as a content block
-// on a tool message, reporting whether there is a block to append.
+// toolAttachmentBlock is one attachment as a content block on a tool message,
+// reporting whether there is a block to append.
 //
-// A missing or non-image attachment is skipped rather than failing the save.
-// That is the opposite of the user-upload path, and deliberately so: there, the
-// ids come from a request the user just made and a bad one is a bug worth
-// surfacing, whereas here the message also carries the tool's textual result
-// and the model's own view of the image. Failing the whole save would discard a
-// completed turn — including work that cost money — over a thumbnail.
+// An attachment the chat may not hold (GetAttachmentsForChat) never gets here:
+// the caller says so in the result's text. It, an unreadable one and a
+// non-image never fail the save: the message also carries the tool's textual
+// result and the model's own view of the image, and failing the whole save
+// would discard a completed turn — including work that cost money — over a
+// thumbnail.
 //
 // It BUILDS rather than writes (it used to end in CreateContentBlock), because
-// every block for a message is now inserted by one atomic statement. The skip
-// semantics above are what let the return be a plain (block, ok) rather than an
-// error: every failure mode here is already "log it and carry on", so there is
-// no error left for a caller to handle.
-func (s *Service) buildToolAttachmentBlock(ctx context.Context, messageID, attachmentID string, position int, timestamp time.Time) (db.MessageContentBlock, bool) {
-	if attachmentID == "" {
-		return db.MessageContentBlock{}, false
-	}
-
-	att, err := s.repo.GetAttachment(ctx, attachmentID)
-	if err != nil {
-		slog.WarnContext(ctx, "[SaveMessage] Failed to load tool result attachment; skipping its content block",
-			"error", err, "attachment_id", attachmentID, "message_id", messageID)
-		return db.MessageContentBlock{}, false
-	}
-	if att == nil {
-		slog.WarnContext(ctx, "[SaveMessage] Tool result attachment not found; skipping its content block",
-			"attachment_id", attachmentID, "message_id", messageID)
-		return db.MessageContentBlock{}, false
-	}
-
+// every block for a message is now inserted by one atomic statement.
+func toolAttachmentBlock(ctx context.Context, messageID string, att *db.Attachment, position int, timestamp time.Time) (db.MessageContentBlock, bool) {
 	// A generated video rides in an IMAGE-typed block like an image does: the
 	// block type only says "render this attachment", and the UI splits the two
 	// by MIME. Replay to the model drops it (see messageconv.ContentBlockToPart).
@@ -879,11 +953,11 @@ func (s *Service) buildToolAttachmentBlock(ctx context.Context, messageID, attac
 		blockType = reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_DOCUMENT
 	default:
 		slog.WarnContext(ctx, "[SaveMessage] Tool result attachment is not an image, video or document; skipping its content block",
-			"attachment_id", attachmentID, "attachment_type", att.AttachmentType, "message_id", messageID)
+			"attachment_id", att.ID, "attachment_type", att.AttachmentType, "message_id", messageID)
 		return db.MessageContentBlock{}, false
 	}
 
-	attachmentRef := attachmentID
+	attachmentRef := att.ID
 	return db.MessageContentBlock{
 		ID:        uuid.New().String(),
 		MessageID: messageID,

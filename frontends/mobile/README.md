@@ -7,6 +7,11 @@ does not require a web build or a separate SDK release.
 
 ## Run on an iOS simulator
 
+**Known limitation:** the current server's `/auth/session` accepts browser
+cookies, not the native handoff bearer. Local Forge sign-in cannot currently
+restore or validate a native session; the steps below do not resolve that server
+limitation. The separately opt-in cloud preview uses a different authority.
+
 From the Reliant checkout, with Xcode and CocoaPods installed:
 
 ```sh
@@ -49,9 +54,12 @@ approval checks still apply. For this dev stack, Forge supplies the local web
 origin as `EXPO_PUBLIC_RELIANT_WEB_URL` when Metro starts. The app does not give
 the browser its native session.
 
-In a debug iOS build, open **Inbox → Allow simulator notifications**. With the
-app in the background, send a simulator notification. Use an existing chat ID
-that the signed-in account can open:
+The no-push pilot disables iOS remote notification entitlements. To exercise
+simulator notification taps in a separate local test build, enable remote
+notifications in the Expo plugin configuration first; do not use that override
+for the pilot. In that debug build, open **Inbox → Allow simulator
+notifications** and send a simulator notification while the app is in the
+background. Use an existing chat ID that the signed-in account can open:
 
 ```sh
 printf '%s\n' '{"aps":{"alert":{"title":"Reliant test","body":"Open chat"}},"body":{"path":"/c/CHAT_ID"}}' |

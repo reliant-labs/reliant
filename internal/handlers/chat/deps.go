@@ -13,6 +13,8 @@ import (
 	"context"
 	"time"
 
+	common "go.temporal.io/api/common/v1"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
@@ -73,6 +75,9 @@ type MessageWriter interface {
 type Messages interface {
 	FindMessage(ctx context.Context, id string) (*core.Message, error)
 	LatestTurnInThread(ctx context.Context, threadID string) (*core.Message, error)
+	// ListUnansweredTurns lists the user-role messages no reply has followed,
+	// and whether the thread has a reply at all.
+	ListUnansweredTurns(ctx context.Context, threadID string) (turns []*core.Message, replied bool, err error)
 	// ClaimUserActivation records a message as the user's activation (their
 	// first typed message ever) once, durably, and reports whether this call
 	// did (user_first_message).
@@ -179,7 +184,6 @@ type Repository interface {
 	ListThreadsByConversation(ctx context.Context, chatID string) ([]*db.Thread, error)
 	ReviveThread(ctx context.Context, threadID string) (int64, error)
 	ListForkedThreadIDs(ctx context.Context, threadIDs []string) ([]string, error)
-	ThreadAwaitsReply(ctx context.Context, threadID string) (bool, error)
 	CountMessagesInThread(ctx context.Context, threadID string) (int, error)
 	ListTranscriptSiblingMessagesInRange(ctx context.Context, chatID, mainThreadID string, fromSeq int64, toSeq *int64, limit int) ([]*db.Message, error)
 	GetWorkflowByThread(ctx context.Context, chatID, thread string) (*db.Workflow, error)
@@ -255,6 +259,8 @@ type Senders interface {
 type Mailbox interface {
 	EnqueueAgentMessage(ctx context.Context, msg *db.AgentMessage) error
 	EnqueueAgentMessageOnce(ctx context.Context, msg *db.AgentMessage) (inserted bool, err error)
+	// MarkUndelivered marks queued messages no run will read.
+	MarkUndelivered(ctx context.Context, chatID, threadID string, ids []string) (marked int64, err error)
 }
 
 // AgentMessages reads and removes mailbox rows: the idempotency checks of a
@@ -266,6 +272,9 @@ type AgentMessages interface {
 	DeleteUndeliveredAgentMessage(ctx context.Context, id, chatID string) (deleted bool, err error)
 	CountQueuedAgentMessagesForThread(ctx context.Context, toThreadID string) (int64, error)
 	ListQueuedAgentMessagesForThread(ctx context.Context, toThreadID string) ([]*db.AgentMessage, error)
+	// ListAgentMessagesDeliveredInto lists the rows of the deliveries that
+	// messageIDs opened.
+	ListAgentMessagesDeliveredInto(ctx context.Context, messageIDs []string) ([]*db.AgentMessage, error)
 	// CountQueuedHumanMessagesByAuthor counts a chat member's undelivered
 	// queued messages in a chat: the per-author queue cap.
 	CountQueuedHumanMessagesByAuthor(ctx context.Context, chatID, authorUserID string) (int64, error)
@@ -290,6 +299,17 @@ type WaitDeliveries interface {
 // satisfies it.
 type PersonTurns interface {
 	ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error)
+}
+
+// ChatAttendance answers whether a chat's next run has nobody behind it, by
+// the rule every call made for the chat is judged with
+// (activities/handlers.Attendance, which satisfies it): one that cannot be
+// decided has nobody.
+type ChatAttendance interface {
+	ChatUnattended(ctx context.Context, chat *db.Chat) bool
+	// AutomationsChat reports, of a chat nobody attends, that a run started
+	// there has no one to ask; one started through the API has.
+	AutomationsChat(ctx context.Context, chat *db.Chat) bool
 }
 
 // ChatRows reads a chat's own row from the chats table alone: its ownership
@@ -326,6 +346,13 @@ type ChatLists interface {
 	ListArchivedChats(ctx context.Context, userID string, org *core.OrgScope, page db.ArchivedChatPage) ([]*db.ArchivedChatInfo, bool, error)
 }
 
+// LastRequests reads what each thread's last served turn asked its provider
+// for, which a compaction repeats. store.ThreadRequestSnapshotExtStore
+// satisfies it.
+type LastRequests interface {
+	GetThreadRequestSnapshot(ctx context.Context, threadID string) (snapshot string, found bool, err error)
+}
+
 // StepExecutions reads the step execution records a workflow node ran.
 // store.StepExecutionExtStore satisfies it.
 type StepExecutions interface {
@@ -355,4 +382,10 @@ type PersonPicks interface {
 // satisfies it.
 type SettingsReader interface {
 	GetSettingValue(ctx context.Context, userID, key string) (string, bool)
+}
+
+// DataConverter decodes what Temporal stores: a run's start input. The SDK's
+// converter.DataConverter satisfies it.
+type DataConverter interface {
+	FromPayloads(payloads *common.Payloads, valuePtrs ...any) error
 }

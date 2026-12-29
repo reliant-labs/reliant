@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
@@ -98,6 +99,7 @@ func chatOf(id, kind string, trigger *string) *db.Chat {
 }
 
 func TestChatAttendance(t *testing.T) {
+	const apiStarted = "a run started through the API names no parent and fails closed"
 	scheduled := string(core.TriggerEventKindSchedule)
 	started := string(core.TriggerEventKindAgentStartRun)
 	for _, tc := range []struct {
@@ -136,6 +138,8 @@ func TestChatAttendance(t *testing.T) {
 			}, verdictAttended},
 		{"an agent-started run with no launch event fails closed",
 			chatOf("child", started, nil), &attendanceStore{}, verdictUnknown},
+		{apiStarted,
+			chatOf("child", started, nil), &attendanceStore{parents: map[string]string{"child": ""}}, verdictUnknown},
 		{"an agent-started run whose parent is gone fails closed",
 			chatOf("child", started, nil), &attendanceStore{parents: map[string]string{"child": "gone"}}, verdictUnknown},
 		{"a lineage cycle fails closed",
@@ -156,6 +160,10 @@ func TestChatAttendance(t *testing.T) {
 			assert.Equal(t, tc.want, chatAttended(context.Background(), store, trig, tc.chat))
 			who := chatAttendance(context.Background(), store, trig, tc.chat)
 			assert.Equal(t, tc.want == verdictAttended, who.attended)
+			chats := Attendance{Store: store, Triggers: trig}
+			assert.Equal(t, tc.want != verdictAttended, chats.ChatUnattended(context.Background(), tc.chat))
+			assert.Equal(t, tc.want != verdictAttended && tc.name != apiStarted, chats.AutomationsChat(context.Background(), tc.chat),
+				"whoever started a run through the API can be asked; nobody else who attends no chat can")
 			// A deleted trigger has no stamp to read: the org's sources only.
 			triggerGone := tc.chat.TriggerID == nil && tc.chat.LaunchKind != string(core.TriggerEventKindAgentStartRun)
 			assert.Equal(t, tc.want == verdictUnattended && !triggerGone, who.anySource,
@@ -307,13 +315,15 @@ func TestResolveLLMCall_EveryAccountReadTakesTheSpecsScope(t *testing.T) {
 	assert.Equal(t, want, captured.Scope, "the default-account fallback reads the same scope")
 }
 
-// Compaction picks its summarizer from the thread's scope.
-func TestResolveCompactionModel_ReadsTheSpecsScope(t *testing.T) {
-	lookups := recordLookups(t, driversWith(apiKeyAccount("a", "alice@acme.com", 0)))
-	chat := &db.Chat{UserID: "u1", OrgID: strPtr("o1"), LaunchKind: string(core.TriggerEventKindSchedule), TriggerID: strPtr("t1")}
-	_, _, _ = resolveCompactionModelForCall(context.Background(), nil, llmCallSpec{UserID: chat.UserID, OrgID: chatOrgID(chat),
-		Attended: chatAttendance(context.Background(), &attendanceStore{}, &attendanceStore{}, chat).attended})
-	assert.Equal(t, []drivers.Scope{{UserID: "u1", OrgID: "o1", Attended: false}}, lookups.all())
+// Compaction is served in the chat's scope, as its turns are.
+func TestCompaction_ReadsTheChatsScope(t *testing.T) {
+	lookups := recordLookups(t, driversWith(claudeAccount("a", "alice@acme.com", 0)))
+	chat := &db.Chat{ID: "chat-1", UserID: "u1", OrgID: strPtr("o1"), LaunchKind: string(core.TriggerEventKindSchedule), TriggerID: strPtr("t1")}
+	_, _ = summarizeAfter(t, newRoutingEnv(t).routing, chat, "thread-1", turnOn(&reliantv1.ModelSelector{Id: routeModel}), RuntimeContext{})
+	require.NotEmpty(t, lookups.all())
+	for _, s := range lookups.all() {
+		assert.Equal(t, drivers.Scope{UserID: "u1", OrgID: "o1", Attended: false}, s)
+	}
 }
 
 // A chat's title is resolved in the chat's scope; a title for no chat in the

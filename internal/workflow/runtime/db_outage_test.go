@@ -119,8 +119,7 @@ func (d *outageDatabase) WriteMessage(
 	_ context.Context,
 	rtx types.RuntimeContext,
 	args *reliantv1.SaveMessageNodeArgs,
-	idempotencyKey string,
-	attempt int32,
+	identity types.MessageIdentity,
 ) (*reliantv1.SaveMessageOutput, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -130,13 +129,13 @@ func (d *outageDatabase) WriteMessage(
 	}
 	// Upsert on the idempotency key, as threads.SaveMessage does: a retry of
 	// the same write converges on its own row.
-	d.rows[idempotencyKey] = writtenMessage{Runtime: rtx, Args: args, IdempotencyKey: idempotencyKey, Attempt: attempt}
+	d.rows[identity.Key] = writtenMessage{Runtime: rtx, Args: args, IdempotencyKey: identity.Key, Attempt: identity.Attempt, Identity: identity}
 	if d.commitThenDrop > 0 {
 		d.downUntil = d.clock.Now().Add(d.commitThenDrop)
 		d.commitThenDrop = 0
 		return nil, incidentError(rtx.Thread)
 	}
-	return &reliantv1.SaveMessageOutput{MessageId: "msg-" + idempotencyKey, Thread: rtx.Thread}, nil
+	return &reliantv1.SaveMessageOutput{MessageId: "msg-" + identity.Key, Thread: rtx.Thread}, nil
 }
 
 func (d *outageDatabase) messages() []writtenMessage {

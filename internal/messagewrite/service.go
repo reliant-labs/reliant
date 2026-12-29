@@ -3,6 +3,7 @@
 package messagewrite
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"time"
@@ -290,12 +291,32 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 		type attachmentBlockDescriptor struct {
 			id        string
 			blockType reliantv1.ContentBlockType
+			// note stands in the message for a withheld attachment.
+			note string
 		}
 		attachmentBlocks := make([]attachmentBlockDescriptor, 0, len(attachmentIDs))
+		usable, err := s.deps.Attachments.GetAttachmentsForChat(txCtx, chatID, attachmentIDs)
+		if err != nil {
+			return fmt.Errorf("failed to read the message's attachments: %w", err)
+		}
 		for _, attachmentID := range attachmentIDs {
-			att, err := s.deps.Attachments.GetAttachment(txCtx, attachmentID)
-			if err != nil {
-				return fmt.Errorf("failed to get attachment metadata for %s: %w", attachmentID, err)
+			att := usable[attachmentID]
+			if att == nil {
+				logging.WarnContext(txCtx, "attachment withheld from the message: missing, or not usable in this chat",
+					"attachment_id", attachmentID, "chat_id", chatID)
+				note := core.UnavailableAttachmentNote(attachmentID)
+				if err := s.deps.Blocks.InsertContentBlock(txCtx, &core.MessageContentBlock{
+					ID:        uuid.New().String(),
+					MessageID: msgID,
+					Position:  position,
+					BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
+					Content:   &note,
+				}); err != nil {
+					return fmt.Errorf("failed to create attachment content block: %w", err)
+				}
+				attachmentBlocks = append(attachmentBlocks, attachmentBlockDescriptor{blockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, note: note})
+				position++
+				continue
 			}
 
 			// Duplicate of the switch in threads/save_message.go
@@ -350,8 +371,12 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 				"id":      uuid.New().String(),
 				"type":    block.blockType,
 				"index":   blockIndex,
-				"content": block.id,
+				"content": cmp.Or(block.note, block.id),
 			})
+			if block.note != "" {
+				blockIndex++
+				continue
+			}
 			attachmentIDsForMetadata = append(attachmentIDsForMetadata, block.id)
 			attachmentBlockTypeByID[block.id] = block.blockType
 			blockIndex++

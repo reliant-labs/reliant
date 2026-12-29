@@ -33,6 +33,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/workflow/capacitywake"
 )
 
 // Launcher is the one launch call start_run makes.
@@ -58,7 +60,16 @@ type Runs struct {
 	// machines checks a machine start_run names (machine_id): nil refuses
 	// every such choice, never skips the check.
 	machines daemonchoice.Reader
-	now      func() time.Time
+	// stopped lists a run's stopped sub-agents, for a delivery's receipt. Nil
+	// leaves them out of it.
+	stopped StoppedAgents
+	now     func() time.Time
+}
+
+// StoppedAgents lists the sub-agents of a chat that stopped on a failure.
+// store.ToolCallExtStore satisfies it.
+type StoppedAgents interface {
+	ListStoppedSpawnAgents(ctx context.Context, chatID string) ([]*core.StoppedSpawnAgent, error)
 }
 
 var (
@@ -78,6 +89,13 @@ func New(launcher Launcher, api RunAPI) *Runs {
 // checking it the way StartChat checks a chosen daemon (daemonchoice).
 func (r *Runs) WithMachines(machines daemonchoice.Reader) *Runs {
 	r.machines = machines
+	return r
+}
+
+// WithStoppedAgents lets a delivery's receipt say how many of the run's
+// sub-agents are stopped and stay so.
+func (r *Runs) WithStoppedAgents(stopped StoppedAgents) *Runs {
+	r.stopped = stopped
 	return r
 }
 
@@ -144,7 +162,7 @@ func (r *Runs) StartRun(ctx context.Context, req tools.StartRunRequest) (tools.S
 	// JWT. The tool runs on the worker, where there is no request to take it
 	// from, so use the process's cached copy when it has one; without it the
 	// run still starts and works against a local daemon.
-	if jwt, ok := auth.GetUserJWT(req.OwnerUserID); ok {
+	if jwt, ok := auth.SessionFor(ctx, req.OwnerUserID); ok {
 		spec.UserJWT = jwt
 	}
 
@@ -179,7 +197,10 @@ func (r *Runs) ResumeRun(ctx context.Context, userID, chatID string) (tools.RunR
 	if r.api == nil {
 		return tools.RunResumeResult{}, errors.New("no run service is configured")
 	}
-	resp, err := r.api.ResumeRun(asOwner(ctx, userID), connect.NewRequest(&reliantv1.ResumeRunRequest{RunId: chatID}))
+	// ResumeRun is the human's Resume. The mark on the context says a run asked
+	// instead, for the one thing that differs: who a run that is just ending
+	// goes on as (handlers/chat resumeWholeChat).
+	resp, err := r.api.ResumeRun(capacitywake.WithResumeByRun(asOwner(ctx, userID)), connect.NewRequest(&reliantv1.ResumeRunRequest{RunId: chatID}))
 	if err != nil {
 		return tools.RunResumeResult{}, err
 	}
@@ -207,8 +228,9 @@ func (r *Runs) DeliverToRun(ctx context.Context, userID, chatID, thread, message
 		return tools.RunDelivery{}, errors.New("no run service is configured")
 	}
 	// SignalRun is the human's send path. The origin on the context makes the
-	// message the sending run's wherever that path saves or queues it; a
-	// context value, not a request field, so no client can claim to be a run.
+	// message the sending run's wherever that path saves, queues or acts on it
+	// (handlers/chat chat_send_from_run.go); a context value, not a request
+	// field, so no client can claim to be a run.
 	ctx = db.WithMessageOrigin(asOwner(ctx, userID), db.MessageOrigin{
 		ThreadID: from.ThreadID,
 		Kind:     core.AgentMessageKindRunMessage,
@@ -236,6 +258,14 @@ func (r *Runs) DeliverToRun(ctx context.Context, userID, chatID, thread, message
 	}
 	if len(resp.Msg.MessageIds) > 0 {
 		delivery.MessageID = resp.Msg.MessageIds[0]
+	}
+	if delivery.Delivered && r.stopped != nil {
+		stopped, err := r.stopped.ListStoppedSpawnAgents(ctx, chatID)
+		if err != nil {
+			// The message is delivered; only this part of the receipt is not.
+			logging.WarnContext(ctx, "Could not read a messaged run's stopped sub-agents", "chatID", chatID, "error", err)
+		}
+		delivery.StoppedSubAgents = len(stopped)
 	}
 	return delivery, nil
 }

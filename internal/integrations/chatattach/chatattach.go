@@ -132,12 +132,8 @@ func Readable(ctx context.Context, chat *db.Chat, att *db.Attachment) bool {
 		orgKey(att.OrgID) == orgKey(chat.OrgID)
 }
 
-// UsableInChat reports whether att may be put in front of chat's model, as an
-// attachment of one of its messages: the chat's owner owns it
-// (authz.CanAccessPersonal), and it is stamped with no org or with the
-// chat's. An attachment id is not a capability: it reaches a message from a
-// request or from model output (spawn_send, a workflow's save_message), and
-// knowing another user's id must not put their file in front of your model.
+// UsableInChat reports whether att is chat's to take (authz.OwnAttachment):
+// the chat's owner owns it, and it is stamped with no org or with the chat's.
 //
 // It is looser than Readable, which governs files leaving Reliant: a row
 // stamped with no org (uploaded before attachments recorded one, or pasted
@@ -145,13 +141,7 @@ func Readable(ctx context.Context, chat *db.Chat, att *db.Attachment) bool {
 // org chats, and a file reference, which stores no bytes of its own, counts.
 // A nil chat or attachment is never usable.
 func UsableInChat(ctx context.Context, chat *db.Chat, att *db.Attachment) bool {
-	if chat == nil || att == nil {
-		return false
-	}
-	if att.OrgID != nil && orgKey(att.OrgID) != orgKey(chat.OrgID) {
-		return false
-	}
-	return authz.CanAccessPersonal(ctx, chat.UserID, att.UserID) && authz.CanReadOwn(ctx, chat.UserID, att.OrgID)
+	return chat != nil && authz.OwnAttachment(ctx, chat.UserID, chat.OrgID, att)
 }
 
 // orgKey is an org reference as a comparable value: "" for none.
@@ -211,7 +201,7 @@ func (a *chatAttachments) Save(ctx context.Context, f httpaction.AttachmentFile)
 // (attachment.GetAttachmentType), so the row means what an uploaded file of
 // that name means. A name no upload accepts (an archive, a spreadsheet, no
 // extension) is a file reference with bytes: the one type no path renders or
-// replays to a model as media (threads.buildToolAttachmentBlock skips it), so
+// replays to a model as media (threads.toolAttachmentBlock skips it), so
 // such a file is reachable only by its id, which is all Save promises.
 func storedType(filename string) attachment.AttachmentType {
 	if t := attachment.GetAttachmentType(filename); t != attachment.TypeUnsupported {

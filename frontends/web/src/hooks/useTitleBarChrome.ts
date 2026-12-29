@@ -1,5 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 
+import { useWindowZoom } from "./useWindowZoom";
+
 /**
  * Shared chrome logic for the three Electron-aware app headers
  * (`Layout/Header`, `Settings/SettingsHeader`, `workflow/WorkflowHeader`).
@@ -11,7 +13,9 @@ import { useEffect, useState, type CSSProperties } from "react";
  *     that don't emit `onFullscreenChanged`. All three callers previously did
  *     the same thing inline; the older `useFullscreen` hook in this folder is
  *     missing the resize listener and is currently unused.)
- *   - macOS traffic-light padding (80px when Electron + macOS + not fullscreen)
+ *   - macOS traffic-light padding (80 screen points when Electron + macOS + not
+ *     fullscreen: the lights do not zoom with the page, so it is divided by the
+ *     page's zoom)
  *   - Drag-region style objects for the bar / non-drag children
  *
  * Does NOT own header JSX, button handlers, theme, or unrelated state.
@@ -52,6 +56,12 @@ const DRAG_REGION: CSSProperties = Object.freeze({
 const NO_DRAG_REGION: CSSProperties = Object.freeze({ WebkitAppRegion: "no-drag" } as CSSProperties);
 const NO_REGION: CSSProperties = Object.freeze({});
 
+/**
+ * Where content beside the macOS traffic lights starts, in screen points: past
+ * the lights (electron window-config.js puts them at x 12, up to 60pt wide).
+ */
+const TRAFFIC_LIGHTS_INSET_PT = 80;
+
 export function useTitleBarChrome(
   options: UseTitleBarChromeOptions = {},
 ): UseTitleBarChromeResult {
@@ -60,6 +70,7 @@ export function useTitleBarChrome(
   const isElectron = Boolean(window.electronAPI);
   const isMac = window.electronAPI?.platform === "darwin";
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const zoom = useWindowZoom();
 
   useEffect(() => {
     if (!window.electronAPI) return;
@@ -90,7 +101,7 @@ export function useTitleBarChrome(
   }, []);
 
   const trafficLightPadding =
-    !isFullscreen && isMac && alignedToWindowEdge ? "80px" : collapsedPadding;
+    !isFullscreen && isMac && alignedToWindowEdge ? `${TRAFFIC_LIGHTS_INSET_PT / zoom}px` : collapsedPadding;
 
   const dragRegionStyle = isElectron ? DRAG_REGION : NO_REGION;
   const noDragRegionStyle = isElectron ? NO_DRAG_REGION : NO_REGION;

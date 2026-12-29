@@ -316,6 +316,41 @@ func LatestTurnInThread(ctx context.Context, db orm.Context, threadID string) (*
 		orm.WithLimit(1)))
 }
 
+// ListUnansweredTurns lists, oldest first, the user-role messages of threadID
+// that no reply has followed: those after its newest assistant or tool
+// message. Like LatestTurnInThread it leaves out system notes and a voice
+// call's spoken turns, and it is empty exactly when the latest turn is a reply.
+// replied says that the thread has a reply at all; without one the first turn
+// is what started the thread.
+func ListUnansweredTurns(ctx context.Context, db orm.Context, threadID string) (turns []*core.Message, replied bool, err error) {
+	if threadID == "" {
+		return nil, false, fmt.Errorf("thread ID cannot be empty")
+	}
+	opts := []orm.QueryOption{
+		orm.WhereEq(MessageFieldThreadID, threadID),
+		orm.WhereEq(MessageFieldRole, reliantv1.MessageRole_MESSAGE_ROLE_USER),
+		notTranscriptOnly,
+		orm.WithOrderBy(MessageFieldSeq, orm.Asc),
+	}
+	reply, err := firstMessage(ListMessage(ctx, db,
+		orm.WhereEq(MessageFieldThreadID, threadID),
+		orm.WhereIn(MessageFieldRole, []reliantv1.MessageRole{reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, reliantv1.MessageRole_MESSAGE_ROLE_TOOL}),
+		notTranscriptOnly,
+		orm.WithOrderBy(MessageFieldSeq, orm.Desc),
+		orm.WithLimit(1)))
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to find the thread's latest reply: %w", err)
+	}
+	if reply != nil {
+		opts = append(opts, orm.WhereGt(MessageFieldSeq, reply.Seq))
+	}
+	rows, err := ListMessage(ctx, db, opts...)
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to list the thread's unanswered turns: %w", err)
+	}
+	return messagesFromRows(rows), reply != nil, nil
+}
+
 // FirstAssistantMessageInWindow is the first assistant message (lowest seq)
 // of threadID in chatID created in [from, to], or nil: the reply one LLM
 // call produced, found from its span's time window. A non-empty runID or
@@ -802,6 +837,10 @@ func validUTF8Ptr(text *string) *string {
 	v := validUTF8(*text)
 	return &v
 }
+
+// StorableText is text as a message save stores it (validUTF8), for comparing
+// a message with its saved row.
+func StorableText(text string) string { return validUTF8(text) }
 
 // storableText reports whether PostgreSQL text accepts text as it is.
 func storableText(text string) bool {

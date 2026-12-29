@@ -11,9 +11,17 @@ describe("Expo app configuration", () => {
     expect(app.expo.plugins).toContain("expo-router");
   });
 
+  it("does not request remote notification entitlements for the pilot", () => {
+    expect(app.expo.plugins).toContainEqual([
+      "expo-notifications",
+      { enableRemoteNotifications: false },
+    ]);
+  });
+
   it("declares native identifiers and a valid deep-link scheme", () => {
     expect(app.expo.scheme).toMatch(/^[a-z][a-z0-9+.-]*$/i);
     expect(app.expo.ios.bundleIdentifier).toMatch(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i);
+    expect(app.expo.ios.appleTeamId).toBe("23P64LQTZD");
     expect(app.expo.android.package).toMatch(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/i);
   });
 });

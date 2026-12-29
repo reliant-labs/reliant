@@ -5,8 +5,6 @@ import (
 	"context"
 	"fmt"
 	"time"
-
-	"go.temporal.io/sdk/activity"
 )
 
 // UsageLimitWaitInput is the input for the UsageLimitWait activity.
@@ -66,11 +64,7 @@ func (a *UsageLimitWaitActivity) Name() string {
 func (a *UsageLimitWaitActivity) Execute(ctx context.Context, input UsageLimitWaitInput) (UsageLimitWaitOutput, error) {
 	if input.Notice == "switch_provider" {
 		until, _ := time.Parse(time.RFC3339, input.ResumeAt)
-		key := ""
-		if activity.IsActivity(ctx) {
-			key = "provider-switch-" + activity.GetInfo(ctx).ActivityID + "-" + input.Thread
-		}
-		postNotice(ctx, a.threads, input.ChatID, input.Thread, input.WorkflowID, key,
+		postNotice(ctx, a.threads, input.ChatID, input.Thread, input.WorkflowID, noticeKey(ctx, "provider-switch"),
 			providerSwitchNotice(input.Provider, input.Model, until, input.Probing))
 		return UsageLimitWaitOutput{Success: true}, nil
 	}

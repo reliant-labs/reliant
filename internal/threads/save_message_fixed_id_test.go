@@ -59,7 +59,7 @@ func TestSaveMessage_FixedMessageID(t *testing.T) {
 		}
 	})
 
-	t.Run("retry delete-recreate keeps the fixed id", func(t *testing.T) {
+	t.Run("a retry replaces its message under the fixed id", func(t *testing.T) {
 		fixedID := "preallocated-message-id-retry"
 		activityID := "fixed-id-retry-activity"
 
@@ -79,8 +79,8 @@ func TestSaveMessage_FixedMessageID(t *testing.T) {
 			t.Fatalf("attempt 1 MessageID = %q, want %q", result1.MessageID, fixedID)
 		}
 
-		// Retry (attempt > 1) deletes the incomplete message and recreates it
-		// — under the SAME pre-allocated id.
+		// A retry that owns the key replaces the message, under the SAME
+		// pre-allocated id.
 		result2, err := h.svc.SaveMessage(ctx, SaveMessageOpts{
 			ChatID:        h.chatID,
 			Thread:        thread.ID,
@@ -89,12 +89,14 @@ func TestSaveMessage_FixedMessageID(t *testing.T) {
 			MessageID:     fixedID,
 			ActivityID:    &activityID,
 			AttemptNumber: 2,
+
+			ReplaceOnRetry: true,
 		})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if result2.WasExisting {
-			t.Error("retry should recreate, not return existing")
+			t.Error("retry should replace, not return existing")
 		}
 		if result2.MessageID != fixedID {
 			t.Errorf("retry MessageID = %q, want fixed id %q", result2.MessageID, fixedID)

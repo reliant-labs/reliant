@@ -69,7 +69,7 @@ func (s *Service) ResumeChat(
 		}), nil
 	}
 
-	outcome, err := s.runs.Resume(ctx, req.Msg.ChatId, nil)
+	outcome, err := s.runs.Resume(s.withResumeSession(ctx, chat), req.Msg.ChatId, nil)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resume workflow"))
 	}

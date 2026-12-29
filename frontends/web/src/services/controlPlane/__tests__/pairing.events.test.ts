@@ -8,7 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { trackEvent, session } = vi.hoisted(() => ({ trackEvent: vi.fn(), session: { current: { access_token: "t" } as unknown } }));
 vi.mock("@/lib/analytics", () => ({ trackEvent }));
 vi.mock("@/lib/supabase", () => ({ supabase: { auth: { getSession: async () => ({ data: { session: session.current } }) } } }));
-vi.mock("@/lib/constants", () => ({ getControlPlaneURL: () => "https://cp.example.test" }));
+vi.mock("@/lib/constants", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/constants")>()),
+  getControlPlaneURL: () => "https://cp.example.test",
+}));
 vi.mock("@/lib/auth/forge-api", () => ({ isForgeAuth: () => false, controlPlaneForgeBase: () => "", credentialedFetch: vi.fn() }));
 
 import { decidePendingMachine, lookupPendingMachine } from "../pairing";

@@ -181,7 +181,13 @@ func recordPlacementPriority(ctx context.Context, placer Placer, eventID string,
 //
 //   - a capped firing (the workflow's concurrency) keeps one only while its
 //     own scope admits it next (NextAdmissibleTriggerCapacityEvent): a firing
-//     held by its workflow's cap must never hold back other workflows' runs;
+//     held by its workflow's cap must never hold back other workflows' runs.
+//     One that is not next under concurrency.max_aged_priority hands the turn
+//     to the one that is (capacityWake.wakeNext): the redriver nominates by
+//     declared priority, and a full pool declines its nominee before the
+//     scope is asked, so a firing raised by waiting would otherwise never get
+//     its place in the pool's queue. The firing woken is next, so it wakes
+//     nothing in turn;
 //   - a firing the queue turned away (turn.gated) hands the turn on: it fires
 //     the firings now owed a slot (handPoolTurn), as capacityWake does for
 //     a workflow's scope.
@@ -211,6 +217,9 @@ func keepPoolTurn(ctx context.Context, placer Placer, wake *capacityWake, queue 
 	if err != nil {
 		slog.WarnContext(ctx, "machine pool: could not keep the waiting firing's place in the pool's queue",
 			"trigger_id", t.ID, "event_id", eventID, "pool", turn.pool.Name, "error", err)
+	}
+	if !keep && limits.MaxAgedPriority != nil {
+		wake.wakeNext(ctx, queue, t, limits, "", "")
 	}
 	if turn.gated {
 		handPoolTurn(ctx, placer, wake, queue, t, eventID)

@@ -68,11 +68,14 @@ func (f *fakeMachineRegistry) ListMachinePoolMembers(_ context.Context, p *core.
 	return f.members[p.ID], nil
 }
 
-type fakeWaker struct{ woke []string }
+type fakeWaker struct {
+	woke []string
+	err  error
+}
 
 func (f *fakeWaker) Wake(_ context.Context, _ string, s *toolexec.DaemonSelector) (toolexec.WakeResult, error) {
 	f.woke = append(f.woke, s.ID)
-	return toolexec.WakeResult{DaemonID: s.ID, Resumed: true}, nil
+	return toolexec.WakeResult{DaemonID: s.ID, Resumed: true}, f.err
 }
 
 type fakeMachineActions struct{ calls []string }
@@ -114,6 +117,21 @@ func TestMachineControllerActsOnlyOnTheUsersMachinesAsTheUser(t *testing.T) {
 	require.Equal(t, []string{"resize cicd 2xl as owner-session", "suspend cicd as owner-session"}, actions.calls)
 	require.NoError(t, m.StartMachine(ctx, "machine-owner", "cicd", true))
 	require.Equal(t, []string{"cicd"}, waker.woke)
+
+	// A run held to its own session never acts with the owner's.
+	own := auth.WithRunSession(ctx, "machine-owner", "")
+	require.ErrorContains(t, m.StopMachine(own, "machine-owner", "cicd"), "no live sign-in")
+	require.Len(t, actions.calls, 2)
+}
+
+// A run with nothing to wake a machine with is told how it gets a sign-in,
+// whether or not a trigger launched it.
+func TestMachineControllerStartWithoutASignInSaysHowToGetOne(t *testing.T) {
+	repo := &fakeMachineRegistry{daemons: map[string]*db.Daemon{"cicd": {ID: "cicd", UserID: "machine-owner", Name: "cicd"}}}
+	for _, wakeErr := range []error{toolexec.ErrAutomationAccessNotGranted, toolexec.ErrNoSessionToWake} {
+		m := New(Deps{Registry: repo, PoolRows: repo, Waker: &fakeWaker{err: wakeErr}, Actions: &fakeMachineActions{}, Pools: &daemon_registry.Service{}})
+		require.ErrorContains(t, m.StartMachine(context.Background(), "machine-owner", "cicd", false), "no live sign-in to act as the user")
+	}
 }
 
 func TestMachineControllerActivationMachineIsTheUnattendedTriggersMachine(t *testing.T) {

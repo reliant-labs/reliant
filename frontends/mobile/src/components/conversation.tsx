@@ -1,7 +1,18 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FAILED_SEND_PREFIX } from "@reliantlabs/sdk/client";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  FlatList,
+  Keyboard,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApprovalService } from "../gen/reliant/v1/approval_pb";
 import { ChatActivity, ContentBlockType, MessageRole, type Chat } from "../gen/reliant/v1/chat_pb";
@@ -11,11 +22,13 @@ import type { ReviewFocus } from "../lib/inbox-item";
 import { connectClient } from "../lib/connect";
 import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
+import { groupTurnWork } from "../lib/turn-work";
 import { useAttachments } from "../lib/use-attachments";
 import { Action } from "./action";
 import { AttachmentControls, useAttachmentPicker } from "./attachment-controls";
 import { ChatActions } from "./chat-actions";
 import { NativeIconButton } from "./native-icon";
+import { WorkActivityDetails, WorkActivityRow } from "./work-activity";
 
 // forge:lint-disable-next-line forgeconv-frontend-process-env: The trusted browser origin is fixed for this native build's environment.
 const webBaseUrl = process.env.EXPO_PUBLIC_RELIANT_WEB_URL;
@@ -25,10 +38,12 @@ export function Conversation({
   chat,
   review,
   readOnly = false,
+  active = true,
 }: {
   chat: Chat;
   review?: { focus: ReviewFocus };
   readOnly?: boolean;
+  active?: boolean;
 }) {
   const chatId = chat.id;
   const [session, setSession] = useState<ReturnType<typeof openConversation>>();
@@ -48,7 +63,14 @@ export function Conversation({
     };
   }, [chatId]);
   return session?.chatId === chatId ? (
-    <Transcript key={chatId} session={session} chat={chat} review={review} readOnly={readOnly} />
+    <Transcript
+      key={chatId}
+      session={session}
+      chat={chat}
+      review={review}
+      readOnly={readOnly}
+      active={active}
+    />
   ) : null;
 }
 
@@ -57,17 +79,21 @@ function Transcript({
   chat,
   review,
   readOnly,
+  active,
 }: {
   session: ReturnType<typeof openConversation>;
   chat: Chat;
   review?: { focus: ReviewFocus };
   readOnly: boolean;
+  active: boolean;
 }) {
   const colors = usePalette();
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const status = useSyncExternalStore(session.subscribe, session.getConnectionStatus);
   const error = useSyncExternalStore(session.subscribe, session.getError);
   const [text, setText] = useState("");
+  const [contentWidth, setContentWidth] = useState(0);
+  const [selectedWorkId, setSelectedWorkId] = useState<string>();
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
   const sendInFlight = useRef(false);
@@ -179,6 +205,17 @@ function Transcript({
     }
   }
 
+  const { byMessage } = useMemo(
+    () => (current.viewerAccess ? { byMessage: undefined } : groupTurnWork(state)),
+    [current.viewerAccess, state],
+  );
+  const selectedWork =
+    active && selectedWorkId && byMessage
+      ? [...byMessage.values()].find(({ id }) => id === selectedWorkId)
+      : undefined;
+  // Keep a usable ~360-point transcript. The navigation sidebar already takes
+  // its space out of this measurement, so a third pane is never forced on Duo.
+  const workBesideChat = contentWidth >= 620;
   const messages = useMemo(() => {
     const saved = new Set(state.messages.map(({ id }) => id));
     return [...state.messages, ...Object.values(state.streaming).filter(({ id }) => !saved.has(id))]
@@ -190,12 +227,13 @@ function Transcript({
           .join("\n\n");
         const filenames = message.attachments.map(({ filename }) => filename || "Attachment");
         const unconfirmed = message.id.startsWith(FAILED_SEND_PREFIX);
-        return body || filenames.length || unconfirmed
-          ? [{ ...message, body, filenames, unconfirmed }]
+        const work = byMessage?.get(message.id);
+        return body || filenames.length || unconfirmed || work
+          ? [{ ...message, body, filenames, unconfirmed, work }]
           : [];
       })
       .reverse();
-  }, [state.messages, state.streaming]);
+  }, [byMessage, state.messages, state.streaming]);
 
   async function send() {
     if (!canSend || sendInFlight.current || runInFlight.current) return;
@@ -223,177 +261,235 @@ function Transcript({
     }
   }
 
+  const closeWork = () => setSelectedWorkId(undefined);
+  const workDetails = selectedWork ? (
+    <WorkActivityDetails work={selectedWork} onClose={closeWork} />
+  ) : null;
   return (
-    <View style={styles.conversation}>
-      {status !== "connected" || error ? (
-        <Text
-          accessibilityLiveRegion="polite"
-          style={[styles.notice, { color: error ? colors.danger : colors.quiet }]}
-        >
-          {error ?? (state.syncPending ? "Loading conversation…" : "Reconnecting…")}
-        </Text>
-      ) : null}
-      {activityLabel[current.activity] || control ? (
-        <View style={styles.runStatus}>
-          <View style={styles.statusLead}>
-            <View style={[styles.statusDot, { backgroundColor: statusTone }]} />
-            <Text accessibilityLiveRegion="polite" style={[styles.runLabel, { color: statusTone }]}>
-              {activityLabel[activity] ?? "Run"}
-            </Text>
-          </View>
-          {control && !readOnly ? (
-            <Pressable
-              accessibilityRole="button"
-              disabled={runBusy || sending || !canWrite}
-              accessibilityState={{ disabled: runBusy || sending || !canWrite }}
-              onPress={() => void changeRun()}
-              style={styles.runButton}
-            >
-              <Text
-                style={[
-                  styles.runControl,
-                  { color: colors.action, opacity: runBusy || sending || !canWrite ? 0.5 : 1 },
-                ]}
-              >
-                {runBusy ? "Updating…" : control === "stop" ? "Pause" : "Resume"}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
-      <FlatList
-        inverted
-        data={messages}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.transcript}
-        keyboardShouldPersistTaps="handled"
-        onEndReached={() => {
-          void session.loadOlder().catch(() => undefined);
-        }}
-        ListEmptyComponent={
-          !state.syncPending ? (
-            <Text style={[styles.empty, { color: colors.quiet }]}>No messages yet.</Text>
-          ) : undefined
-        }
-        renderItem={({ item }) => {
-          const isYou = item.role === MessageRole.USER && !item.sender && !item.authorUserId;
-          const label =
-            item.sender?.title ||
-            item.authorName ||
-            (isYou ? "You" : item.role === MessageRole.ASSISTANT ? "Agent" : "Participant");
-          return (
-            <View
-              style={[
-                styles.message,
-                isYou && styles.yours,
-                isYou ? { backgroundColor: colors.surface } : undefined,
-              ]}
-            >
-              {!isYou ? (
-                <Text style={[styles.author, { color: colors.quiet }]}>{label}</Text>
-              ) : null}
-              {item.body ? (
-                <Text selectable style={[styles.body, { color: colors.ink }]}>
-                  {item.body}
-                </Text>
-              ) : null}
-              {item.filenames.map((name, index) => (
-                <Text key={index} style={{ color: colors.ink }}>
-                  Attachment: {name}
-                </Text>
-              ))}
-              {item.unconfirmed ? (
-                <Text style={{ color: colors.danger }}>Send unconfirmed</Text>
-              ) : null}
-            </View>
-          );
-        }}
-      />
-      {!current.viewerAccess ? (
-        <ChatActions
-          chatId={chat.id}
-          compact
-          readOnly={readOnly}
-          state={state}
-          pendingApprovals={readOnly ? [] : pendingApprovals.data?.approvals}
-          review={review}
-          webBaseUrl={webBaseUrl}
-          onQuestionAnswered={() => void refreshMetadata()}
-        />
-      ) : null}
-      <View style={styles.footer}>
-        {meta.isError ? (
-          <Action
-            label="Retry loading chat status"
-            colors={colors}
-            onPress={() => void meta.refetch()}
-          />
-        ) : null}
-        {runError || runNotice ? (
-          <Text accessibilityRole="alert" style={[styles.footerItem, { color: colors.danger }]}>
-            {runError || runNotice}
-          </Text>
-        ) : null}
-        {queued ? (
+    <View
+      style={styles.workspace}
+      onLayout={({ nativeEvent }) => setContentWidth(nativeEvent.layout.width)}
+    >
+      <View
+        style={styles.conversation}
+        accessibilityElementsHidden={!!selectedWork && !workBesideChat}
+        importantForAccessibility={selectedWork && !workBesideChat ? "no-hide-descendants" : "auto"}
+      >
+        {status !== "connected" || error ? (
           <Text
             accessibilityLiveRegion="polite"
-            style={[styles.footerItem, { color: colors.quiet }]}
+            style={[styles.notice, { color: error ? colors.danger : colors.quiet }]}
           >
-            Message queued for the agent.
+            {error ?? (state.syncPending ? "Loading conversation…" : "Reconnecting…")}
           </Text>
         ) : null}
-        {sendError ? (
-          <Text accessibilityRole="alert" style={[styles.footerItem, { color: colors.danger }]}>
-            {sendError}
-          </Text>
-        ) : null}
-        {readOnly || current.viewerAccess ? (
-          <Text style={[styles.footerItem, { color: colors.quiet }]}>
-            Read-only conversation. Open Reliant on the web to make changes.
-          </Text>
-        ) : (
-          <>
-            <AttachmentControls hidePicker state={uploads} disabled={sending || !canWrite} />
-            <View
-              style={[
-                styles.composer,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-            >
-              <NativeIconButton
-                name="plus"
-                label="Add attachment"
-                onPress={openAttachments}
-                disabled={sending || !canWrite}
-                tone="quiet"
-              />
-              <TextInput
-                accessibilityLabel="Message"
-                placeholder="Message"
-                placeholderTextColor={colors.quiet}
-                multiline
-                value={text}
-                editable={!sending && canWrite}
-                onChangeText={setText}
-                style={[styles.input, { color: colors.ink }]}
-              />
-              <NativeIconButton
-                name="arrow.up"
-                label="Send message"
-                disabled={!canSend}
-                onPress={() => void send()}
-                tone="accent"
-              />
+        {activityLabel[current.activity] || control ? (
+          <View style={styles.runStatus}>
+            <View style={styles.statusLead}>
+              <View style={[styles.statusDot, { backgroundColor: statusTone }]} />
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[styles.runLabel, { color: statusTone }]}
+              >
+                {activityLabel[activity] ?? "Run"}
+              </Text>
             </View>
-          </>
-        )}
+            {control && !readOnly ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={runBusy || sending || !canWrite}
+                accessibilityState={{ disabled: runBusy || sending || !canWrite }}
+                onPress={() => void changeRun()}
+                style={styles.runButton}
+              >
+                <Text
+                  style={[
+                    styles.runControl,
+                    { color: colors.action, opacity: runBusy || sending || !canWrite ? 0.5 : 1 },
+                  ]}
+                >
+                  {runBusy ? "Updating…" : control === "stop" ? "Pause" : "Resume"}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+        <FlatList
+          inverted
+          data={messages}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.transcript}
+          keyboardShouldPersistTaps="handled"
+          onEndReached={() => {
+            void session.loadOlder().catch(() => undefined);
+          }}
+          ListEmptyComponent={
+            !state.syncPending ? (
+              <Text style={[styles.empty, { color: colors.quiet }]}>No messages yet.</Text>
+            ) : undefined
+          }
+          renderItem={({ item }) => {
+            const isYou = item.role === MessageRole.USER && !item.sender && !item.authorUserId;
+            const label =
+              item.sender?.title ||
+              item.authorName ||
+              (isYou ? "You" : item.role === MessageRole.ASSISTANT ? "Agent" : "Participant");
+            return (
+              <View
+                style={[
+                  styles.message,
+                  isYou && styles.yours,
+                  isYou ? { backgroundColor: colors.surface } : undefined,
+                ]}
+              >
+                {!isYou && (item.body || item.filenames.length > 0) ? (
+                  <Text style={[styles.author, { color: colors.quiet }]}>{label}</Text>
+                ) : null}
+                {item.body ? (
+                  <Text selectable style={[styles.body, { color: colors.ink }]}>
+                    {item.body}
+                  </Text>
+                ) : null}
+                {item.filenames.map((name, index) => (
+                  <Text key={index} style={{ color: colors.ink }}>
+                    Attachment: {name}
+                  </Text>
+                ))}
+                {item.unconfirmed ? (
+                  <Text style={{ color: colors.danger }}>Send unconfirmed</Text>
+                ) : null}
+                {item.work ? (
+                  <WorkActivityRow
+                    work={item.work}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setSelectedWorkId(item.work?.id);
+                    }}
+                  />
+                ) : null}
+              </View>
+            );
+          }}
+        />
+        {!current.viewerAccess ? (
+          <ChatActions
+            chatId={chat.id}
+            compact
+            readOnly={readOnly}
+            state={state}
+            pendingApprovals={readOnly ? [] : pendingApprovals.data?.approvals}
+            review={review}
+            webBaseUrl={webBaseUrl}
+            onQuestionAnswered={() => void refreshMetadata()}
+          />
+        ) : null}
+        <View style={styles.footer}>
+          {meta.isError ? (
+            <Action
+              label="Retry loading chat status"
+              colors={colors}
+              onPress={() => void meta.refetch()}
+            />
+          ) : null}
+          {runError || runNotice ? (
+            <Text accessibilityRole="alert" style={[styles.footerItem, { color: colors.danger }]}>
+              {runError || runNotice}
+            </Text>
+          ) : null}
+          {queued ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[styles.footerItem, { color: colors.quiet }]}
+            >
+              Message queued for the agent.
+            </Text>
+          ) : null}
+          {sendError ? (
+            <Text accessibilityRole="alert" style={[styles.footerItem, { color: colors.danger }]}>
+              {sendError}
+            </Text>
+          ) : null}
+          {readOnly || current.viewerAccess ? (
+            <Text style={[styles.footerItem, { color: colors.quiet }]}>
+              Read-only conversation. Open Reliant on the web to make changes.
+            </Text>
+          ) : (
+            <>
+              <AttachmentControls hidePicker state={uploads} disabled={sending || !canWrite} />
+              <View
+                style={[
+                  styles.composer,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
+              >
+                <TextInput
+                  accessibilityLabel="Message"
+                  placeholder="Message Reliant…"
+                  placeholderTextColor={colors.quiet}
+                  multiline
+                  value={text}
+                  editable={!sending && canWrite}
+                  onChangeText={setText}
+                  style={[styles.input, { color: colors.ink }]}
+                />
+                <View style={styles.composerActions}>
+                  <NativeIconButton
+                    name="plus"
+                    label="Add attachment"
+                    onPress={openAttachments}
+                    disabled={sending || !canWrite}
+                    tone="quiet"
+                  />
+                  <View style={styles.composerSpacer} />
+                  <NativeIconButton
+                    name="arrow.up"
+                    label="Send message"
+                    disabled={!canSend}
+                    onPress={() => void send()}
+                    tone="accent"
+                  />
+                </View>
+              </View>
+            </>
+          )}
+        </View>
       </View>
+      {workDetails ? (
+        workBesideChat ? (
+          <View
+            testID="work-activity-panel"
+            style={[
+              styles.workPanel,
+              { backgroundColor: colors.background, borderColor: colors.border },
+            ]}
+          >
+            {workDetails}
+          </View>
+        ) : (
+          <Modal
+            animationType={Platform.OS === "ios" ? "slide" : "fade"}
+            presentationStyle="pageSheet"
+            allowSwipeDismissal
+            onRequestClose={closeWork}
+          >
+            <SafeAreaView
+              testID="work-activity-sheet"
+              style={[styles.workSheet, { backgroundColor: colors.background }]}
+            >
+              {workDetails}
+            </SafeAreaView>
+          </Modal>
+        )
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  conversation: { flex: 1 },
+  workspace: { flex: 1, minHeight: 0, flexDirection: "row" },
+  conversation: { flex: 1, minWidth: 0 },
+  workPanel: { width: 256, borderLeftWidth: StyleSheet.hairlineWidth },
+  workSheet: { flex: 1 },
   transcript: {
     flexGrow: 1,
     justifyContent: "flex-end",
@@ -434,22 +530,20 @@ const styles = StyleSheet.create({
   footer: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, gap: 6 },
   footerItem: { width: "100%", maxWidth: 720, alignSelf: "center" },
   composer: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 2,
     width: "100%",
     maxWidth: 720,
     alignSelf: "center",
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 26,
+    borderRadius: 22,
     padding: 3,
   },
+  composerActions: { flexDirection: "row", alignItems: "center" },
+  composerSpacer: { flex: 1 },
   input: {
-    flex: 1,
     minHeight: 44,
     maxHeight: 136,
-    paddingHorizontal: 4,
-    paddingVertical: 11,
+    paddingHorizontal: 12,
+    paddingTop: 11,
     fontSize: 16,
     lineHeight: 22,
   },

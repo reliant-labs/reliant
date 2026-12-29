@@ -303,8 +303,8 @@ type ChildWorkflowTracker struct {
 	// chat's model picks) write. Its "model" is the chat's model: what a
 	// descendant falls back to on a bound chat (chatModel).
 	rootInputs map[string]interface{}
-	// providerUpdates, userResumes, durableResumes and lateCandidateChecks
-	// number the observations providerVersion asks about; providerVersions
+	// providerUpdates, userResumes, durableResumes, lateCandidateChecks and
+	// refusedAgents number the observations providerVersion asks about; providerVersions
 	// caches each category's first new-code answer.
 	providerUpdates     int
 	providerVersions    map[string]bool
@@ -312,10 +312,13 @@ type ChildWorkflowTracker struct {
 	userResumes         int
 	durableResumes      int
 	lateCandidateChecks int
+	refusedAgents       int
 	// durableLookupRunning and durableLookupAgain coalesce chat-wide stopped
-	// lookups (reviveDurableStoppedAsync).
-	durableLookupRunning bool
-	durableLookupAgain   bool
+	// lookups (reviveDurableStoppedAsync); durableLookupKeepsIdentity is
+	// whether every call waiting for the next one was another run's.
+	durableLookupRunning       bool
+	durableLookupAgain         bool
+	durableLookupKeepsIdentity bool
 	// resumeWholeChat resumes every unfinished thread for a user's message;
 	// switchProvider re-routes them after a binding change; retryWaits only
 	// retries every usage-limit wait and provider-switch hold now. Set by the
@@ -355,6 +358,10 @@ type ChildWorkflowTracker struct {
 	// (spec §6.7) both read: the former asks "does MY thread have any live
 	// entries", the latter walks every entry to cancel and status them.
 	liveDetachedSpawns map[string]*detachedSpawnRecord
+
+	// resumingThreads holds a child thread from before waiting for its old
+	// loop to stop until its replacement is registered (or dispatch fails).
+	resumingThreads map[string]bool
 
 	// detachedCompletions counts, per parent thread, how many of that
 	// thread's background spawns have finished (successfully, cancelled, or
@@ -782,6 +789,22 @@ func (t *ChildWorkflowTracker) wakeSinceLastTurn(thread string) bool {
 func (t *ChildWorkflowTracker) unreadWakesKeepIdentity(thread string) bool {
 	unread := t.threadWakes[thread] - t.turnStartWakes[thread]
 	return unread > 0 && unread == t.identityWakes[thread]-t.turnStartIdentityWakes[thread]
+}
+
+// allUnreadWakesKeepIdentity is unreadWakesKeepIdentity for every thread that
+// has unread wakes: whoever a successor resumes, no person asked for it.
+func (t *ChildWorkflowTracker) allUnreadWakesKeepIdentity() bool {
+	unread := false
+	for thread := range t.threadWakes {
+		if !t.wakeSinceLastTurn(thread) {
+			continue
+		}
+		if !t.unreadWakesKeepIdentity(thread) {
+			return false
+		}
+		unread = true
+	}
+	return unread
 }
 
 // listLiveDetachedSpawns returns every background spawn currently in flight,
@@ -1968,7 +1991,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	childTracker.resumeWholeChat = func(wakeCtx workflow.Context) {
 		usageLimitWaiter.retryEpoch++
 		wakeBlockedThreads(wakeCtx, pauser, childTracker, workflowID, true)
-		childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID)
+		childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID, false)
 	}
 	// A binding change also drops every fallback lease: a stay on another
 	// provider is exactly what the switched (or unbound) chat replaces.
@@ -1990,7 +2013,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		usageLimitWaiter.listenFromStart(func(wakeCtx workflow.Context, sig CapacityWakeSignal) {
 			wakeBlockedThreads(wakeCtx, pauser, childTracker, workflowID, sig.AllStopped)
 			if sig.AllStopped {
-				childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID)
+				childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID, sig.KeepsRunIdentity)
 			}
 		})
 	}
@@ -2229,7 +2252,8 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	}
 
 	if input.Resume != nil && input.Resume.ResumeAllStopped {
-		childTracker.reviveDurableStopped(ctx, input.ChatID)
+		// Who this run acts as was settled when it was started.
+		childTracker.reviveDurableStopped(ctx, input.ChatID, true)
 	}
 
 	// STEP 9: Main workflow loop
@@ -4187,6 +4211,9 @@ type spawnInlineResult struct {
 	// capacityStop is set on a failure capacity can fix (see
 	// SpawnHandoff.CapacityStop).
 	capacityStop bool
+	// refused is set when the model provider declined the agent's last turn
+	// (refused_agent.go).
+	refused bool
 }
 
 // toToolResult converts to the map format expected by the tool result pipeline.
@@ -4547,6 +4574,8 @@ func runSpawnInlineChild(
 	// result is the agent's answer, fetched as soon as its loop exits when the
 	// terminal status is deferred (see subAgentOwesLateMessageTurn).
 	var result *spawnInlineResult
+	// end is how the agent's last turn ended, by its workflow's outputs.
+	var end agentEnd
 	for attempt := 0; ; attempt++ {
 		// Create a fresh inline executor for each attempt.
 		// The executor is stateful, so we must re-create it after a transient error.
@@ -4591,14 +4620,16 @@ func runSpawnInlineChild(
 				WithMakeThreadInterrupt(makeThreadInterrupt)
 		}
 
-		_, execErr = inlineExecutor.Execute()
+		var outputs map[string]interface{}
+		outputs, execErr = inlineExecutor.Execute()
 		if execErr == nil {
+			end = childTracker.agentEnded(ctx, outputs)
 			if !deferTerminalStatus {
 				break // Success: terminal status first, then the result (below)
 			}
 			// The same activity, in the same place, as before: the loop
 			// exited, and nothing else runs before the result is fetched.
-			result = fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID)
+			result = fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID, end)
 			// A message that reached the agent after its loop-exit gate is
 			// owed a turn before the agent completes.
 			if subAgentOwesLateMessageTurn(ctx, childTracker, config.childThread, pauseCtrl) {
@@ -4705,7 +4736,7 @@ func runSpawnInlineChild(
 	if !deferTerminalStatus {
 		notifySpawnTerminal(ctx, chatID, config, prep, parentWorkflowID, "completed")
 		// Fetch the last message from the child's thread as the spawn result
-		result = fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID)
+		result = fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID, end)
 	} else {
 		result.terminalStatus = "completed"
 	}
@@ -4759,11 +4790,25 @@ func dispatchSpawnBackground(
 	// The slot admitSpawns reserved is held until this returns: by then the
 	// spawn is registered live, or it never started (spawn_limits.go).
 	defer childTracker.settleSpawnReservation(config.toolCallID)
+	if config.isResumption && workflow.GetVersion(ctx, "claim-spawn-resumption-thread", workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+		if childTracker.resumingThreads[config.childThread] {
+			return &spawnInlineResult{
+				ToolCallID: config.toolCallID,
+				IsError:    true,
+				Content:    fmt.Sprintf("Agent %q is already being resumed. Nothing was started. Use spawn_status to check on it.", config.childThread),
+			}
+		}
+		if childTracker.resumingThreads == nil {
+			childTracker.resumingThreads = make(map[string]bool)
+		}
+		childTracker.resumingThreads[config.childThread] = true
+		defer delete(childTracker.resumingThreads, config.childThread)
+	}
 	// An agent is one loop on one thread. A message can resume a stopped
 	// agent behind its parent's back (subagent_resume.go), so the parent may
 	// ask to resume one that is already running again; a second loop on the
 	// same thread would interleave two conversations in one history.
-	if refusal := refuseResumingLiveAgent(ctx, config, childTracker); refusal != nil {
+	if refusal := refuseResumingLiveAgent(ctx, config, childTracker, makeThreadInterrupt); refusal != nil {
 		return refusal
 	}
 	prep := prepareSpawnInline(ctx, config, projectPath, chatID, parentWorkflowID, parentThread, workflowInputs, makeThreadPauseCtrl)
@@ -4921,7 +4966,7 @@ func runDetachedSpawnChild(
 	// The failure a resumed agent stopped on again, word for word, is one its
 	// parent already has: it is not reported twice.
 	failure := ""
-	if result.IsError && !result.Cancelled {
+	if result.IsError && !result.Cancelled && !result.refused {
 		failure = failureReportDigest(result.Content)
 	}
 	reported := false
@@ -4957,8 +5002,9 @@ func runDetachedSpawnChild(
 
 	// An agent that stopped on a failure is not finished: remember it, so a
 	// message can resume it. Recorded before the completion is counted, so
-	// a parent woken by that count already finds the agent resumable.
-	stopped := result.IsError && !result.Cancelled
+	// a parent woken by that count already finds the agent resumable. One the
+	// provider refused is finished (refused_agent.go).
+	stopped := result.IsError && !result.Cancelled && !result.refused
 	if stopped {
 		// Only a report the parent has (or already had) is remembered as
 		// its last: one that never reached the mailbox is sent next time.
@@ -5166,12 +5212,16 @@ func fetchSpawnResult(
 	chatID string,
 	childThread string,
 	toolCallID string,
+	end agentEnd,
 ) *spawnInlineResult {
 	logger := workflow.GetLogger(ctx)
 
 	fetchInput := map[string]interface{}{
 		"chat_id": chatID,
 		"thread":  childThread,
+	}
+	if end.stopReason != "" {
+		fetchInput["stop_reason"] = end.stopReason
 	}
 
 	// Use short timeout for this lightweight activity
@@ -5195,6 +5245,7 @@ func fetchSpawnResult(
 			ToolCallID: toolCallID,
 			Content:    fmt.Sprintf("Spawned workflow completed but failed to fetch result: %v", err),
 			IsError:    true,
+			refused:    end.refused,
 		}
 	}
 
@@ -5202,10 +5253,14 @@ func fetchSpawnResult(
 	isError, _ := fetchResult["is_error"].(bool)
 	// Prefix the result with the thread path for future resumption
 	prefixedContent := fmt.Sprintf("<system>Use agent_id: %s for future resumption</system>\n\n%s", childThread, content)
+	if end.refused {
+		prefixedContent = fmt.Sprintf("<system>agent_id: %s</system>\n\n%s", childThread, content)
+	}
 	return &spawnInlineResult{
 		ToolCallID: toolCallID,
 		Content:    prefixedContent,
 		IsError:    isError,
+		refused:    end.refused,
 	}
 }
 
@@ -6843,7 +6898,7 @@ func waitForDaemon(ctx workflow.Context, preflightInput map[string]interface{}) 
 		RetryPolicy:         preflightRetryPolicy(),
 	})
 	waitStart := workflow.Now(ctx)
-	in := preflightSliceInput(preflightInput, preflightWaitSlice, preflightMachineWaitCap, false)
+	in := preflightSliceInput(ctx, preflightInput, preflightWaitSlice, preflightMachineWaitCap, false)
 	var result map[string]interface{}
 	if err := workflow.ExecuteActivity(actCtx, "PreflightDaemonCheck", in).Get(ctx, &result); err != nil {
 		return err
@@ -6915,7 +6970,7 @@ func waitForMachine(ctx, actCtx workflow.Context, preflightInput map[string]inte
 		if final {
 			slice = preflightWaitSlice
 		}
-		in := preflightSliceInput(preflightInput, slice, preflightMachineWaitCap, final)
+		in := preflightSliceInput(ctx, preflightInput, slice, preflightMachineWaitCap, final)
 		if failedSince != nil {
 			in["failed_since"] = failedSince
 		}
@@ -6996,15 +7051,19 @@ func awaitMachineChange(ctx workflow.Context, signals workflow.ReceiveChannel, r
 
 // preflightSliceInput is one PreflightDaemonCheck's input: the run's
 // preflight input plus how long this execution may wait, the workflow's whole
-// budget (for the terminal message) and whether it is the last check.
-func preflightSliceInput(preflightInput map[string]interface{}, slice, budget time.Duration, final bool) map[string]interface{} {
-	in := make(map[string]interface{}, len(preflightInput)+3)
+// budget (for the terminal message), whether it is the last check, and the
+// session the run holds now, which the check may have to wake the machine with.
+func preflightSliceInput(ctx workflow.Context, preflightInput map[string]interface{}, slice, budget time.Duration, final bool) map[string]interface{} {
+	in := make(map[string]interface{}, len(preflightInput)+4)
 	for k, v := range preflightInput {
 		in[k] = v
 	}
 	in["wait_seconds"] = int(slice / time.Second)
 	in["wait_budget_seconds"] = int(budget / time.Second)
 	in["final"] = final
+	if session := runSessionFrom(ctx).held(); session != "" {
+		in["user_jwt"] = session
+	}
 	return in
 }
 

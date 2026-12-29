@@ -52,20 +52,11 @@ const (
 	edgeCaseType      protoreflect.FullName = "reliant.v1.EdgeCase"
 )
 
-var (
-	parseEnvOnce sync.Once
-	parseEnv     *cel.Env
-	parseEnvErr  error
-)
-
-// celParseEnv parses with the workflow environment so every macro and the
+// syntaxParser parses with the workflow environment so every macro and the
 // optional-field syntax are known; only syntax is checked here.
-func celParseEnv() (*cel.Env, error) {
-	parseEnvOnce.Do(func() {
-		parseEnv, parseEnvErr = wfcel.NewEnv(wfcel.EdgeConditionCELEnvConfig())
-	})
-	return parseEnv, parseEnvErr
-}
+var syntaxParser = wfcel.NewParser(sync.OnceValues(func() (*cel.Env, error) {
+	return wfcel.NewEnv(wfcel.EdgeConditionCELEnvConfig())
+}))
 
 // isCELSyntaxIssue reports whether a CEL issue is a parse error, which
 // validateTemplateSyntax has already reported with a position.
@@ -75,18 +66,16 @@ func isCELSyntaxIssue(message string) bool {
 
 type templateSyntaxWalker struct {
 	result *Result
-	env    *cel.Env
 }
 
 // validateTemplateSyntax checks the template syntax of a whole workflow,
 // inline bodies included.
 func validateTemplateSyntax(wf *reliantv1.Workflow, result *Result) {
-	env, err := celParseEnv()
-	if err != nil {
+	if _, _, err := syntaxParser.Parse("true"); err != nil {
 		result.AddError(CategoryCELSyntax, nil, "", fmt.Sprintf("cannot build the CEL parser: %v", err))
 		return
 	}
-	w := &templateSyntaxWalker{result: result, env: env}
+	w := &templateSyntaxWalker{result: result}
 	w.workflow(wf.ProtoReflect(), []string{wf.GetName()})
 }
 
@@ -295,8 +284,8 @@ func (w *templateSyntaxWalker) rawCEL(expr string, path []string) {
 
 // parse reports a syntax error in expr, which starts at exprStart within value.
 func (w *templateSyntaxWalker) parse(expr, value string, exprStart int, path []string) {
-	_, issues := w.env.Parse(expr)
-	if issues == nil || issues.Err() == nil {
+	_, issues, _ := syntaxParser.Parse(expr)
+	if issues == nil {
 		return
 	}
 	for _, issue := range issues.Errors() {

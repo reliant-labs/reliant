@@ -1,16 +1,32 @@
 import { beforeEach, expect, it, jest } from "@jest/globals";
+import { Stack } from "expo-router";
 import { act, create } from "react-test-renderer";
 import HomeScreen from "../app/index";
 import { KeyboardAvoidingView, TextInput } from "react-native";
+import { ChatSearch } from "../src/components/chat-search";
 
 let mockWidth = 466;
 let mockSideInset = 0;
 let mockReadOnly = false;
+let mockBarEdge: "leading" | "trailing" | null = null;
 let mockOrgId = "org-a";
 const mockLoad = jest.fn<(...args: string[]) => Promise<string>>(() => Promise.resolve("chat-1"));
 const mockChat = { id: "chat-1", title: "Review the launch" };
 const mockOpen = jest.fn();
 const mockInbox = jest.fn();
+const mockQueries = jest.fn<(key: string[], enabled?: boolean) => void>();
+
+jest.mock("expo-status-bar", () => ({ useVerticalBarEdgeIOS: () => mockBarEdge }));
+jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
+jest.mock("expo-router", () => {
+  const { Pressable } = jest.requireActual<typeof import("react-native")>("react-native");
+  const Toolbar = Object.assign(({ children }: { children: React.ReactNode }) => children, {
+    Button: (props: { accessibilityLabel: string; onPress: () => void }) => (
+      <Pressable {...props} />
+    ),
+  });
+  return { Stack: { Screen: () => null, Toolbar } };
+});
 
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
   default: () => ({ width: mockWidth }),
@@ -37,10 +53,12 @@ jest.mock("../src/lib/notification-routing", () => ({
   subscribeNotificationTarget: () => jest.fn(),
 }));
 jest.mock("@tanstack/react-query", () => ({
-  useQuery: () => ({ data: { chats: [mockChat] } }),
+  useQuery: (options: { queryKey: string[]; enabled?: boolean }) => {
+    mockQueries(options.queryKey, options.enabled);
+    return { data: { chats: [mockChat], projects: [] } };
+  },
   useQueryClient: () => ({}),
 }));
-jest.mock("../src/components/agent-history", () => ({ AgentHistory: () => null }));
 jest.mock("../src/components/inbox", () => ({
   useChatInbox: (enabled: boolean) => {
     mockInbox(enabled);
@@ -85,7 +103,9 @@ beforeEach(() => {
   mockSideInset = 0;
   mockOpen.mockClear();
   mockLoad.mockClear();
+  mockQueries.mockClear();
   mockReadOnly = false;
+  mockBarEdge = null;
   mockOrgId = "org-a";
 });
 
@@ -105,6 +125,42 @@ it("isolates read-only organizations and hides new chat", async () => {
   });
   expect(mockLoad).toHaveBeenCalledWith(JSON.stringify(["user", "org-b"]));
   expect(mockOpen).toHaveBeenCalledTimes(2);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  expect(tree.root.findAllByProps({ accessibilityLabel: "Runs" })).toHaveLength(0);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Search chats" }).props.onPress(),
+  );
+  await act(async () => tree.root.findByType(ChatSearch).props.onChange("launch"));
+  expect(tree.root.findByType(ChatSearch).props.chats).toEqual([mockChat]);
+  expect(tree.root.findByType(ChatSearch).props.scopeLabel).toBe("Recent chats only");
+  expect(
+    mockQueries.mock.calls
+      .filter(([key]) => key[0] === "search-chats")
+      .every(([, enabled]) => !enabled),
+  ).toBe(true);
+  act(() => tree.unmount());
+});
+
+it("uses the native rail only while iOS exposes one", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen />);
+  });
+  const toolbarActions = () =>
+    tree.root.findAllByType(Stack.Toolbar.Button).map((node) => node.props.accessibilityLabel);
+  expect(toolbarActions()).toEqual(["Open sidebar"]);
+  mockBarEdge = "trailing";
+  await act(async () => {
+    tree.update(<HomeScreen />);
+  });
+  expect(toolbarActions()).toEqual(["Open sidebar", "Search chats", "New chat"]);
+  mockBarEdge = null;
+  await act(async () => {
+    tree.update(<HomeScreen />);
+  });
+  expect(toolbarActions()).toEqual(["Open sidebar"]);
   act(() => tree.unmount());
 });
 
@@ -117,10 +173,8 @@ it("keeps the same mounted conversation and draft as Duo crosses the split break
     tree.root
       .findAllByType(TextInput)
       .find((node) => node.props.accessibilityLabel === "Agent draft")!;
-  const rail = () => tree.root.findByType(KeyboardAvoidingView).props.children[0];
-  expect(
-    rail().props.style.some((style: object | false | null) => style && "display" in style),
-  ).toBe(true);
+  const rail = () => tree.root.findByType(KeyboardAvoidingView).props.children.props.children[0];
+  expect(rail()).toBeNull();
   await act(async () => {
     draft().props.onChangeText("Keep this draft");
   });
@@ -152,7 +206,7 @@ it("toggles the wide sidebar without losing a draft, including after folding dow
   const railHidden = () =>
     tree.root
       .findByType(KeyboardAvoidingView)
-      .props.children[0].props.style.some(
+      .props.children.props.children[0].props.style.some(
         (style: { display?: string } | false | null) => style && style.display === "none",
       );
   const draft = () =>
@@ -170,18 +224,19 @@ it("toggles the wide sidebar without losing a draft, including after folding dow
   });
   await tap("Hide sidebar");
   expect(railHidden()).toBe(true);
-  expect(
-    tree.root.findByProps({ accessibilityLabel: "Show sidebar" }).props.accessibilityState.expanded,
-  ).toBe(false);
+  expect(tree.root.findByProps({ accessibilityLabel: "Show sidebar" }).props.onPress).toEqual(
+    expect.any(Function),
+  );
 
   mockWidth = 466;
   await act(async () => {
     tree.update(<HomeScreen />);
   });
-  await tap("History and Inbox");
-  expect(railHidden()).toBe(false);
-  await tap("Back to conversation");
-  expect(railHidden()).toBe(true);
+  await tap("Open sidebar");
+  expect(tree.root.findAllByProps({ testID: "workspace-drawer" }).length).toBeGreaterThan(0);
+  expect(tree.root.findAllByProps({ accessibilityLabel: "Close sidebar" })).toHaveLength(0);
+  await tap("Hide sidebar");
+  expect(tree.root.findAllByProps({ testID: "workspace-drawer" })).toHaveLength(0);
 
   mockWidth = 669;
   await act(async () => {

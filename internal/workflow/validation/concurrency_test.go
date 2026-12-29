@@ -6,6 +6,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestWorkflowConcurrencyRequiresPositiveLimit(t *testing.T) {
@@ -58,6 +59,8 @@ func TestWorkflowConcurrencyPriorityAndPerKeyCapForProtoCallers(t *testing.T) {
 		{"priority not numeric", &reliantv1.WorkflowConcurrency{MaxRunning: 2, Priority: "'high'"}, "concurrency.priority"},
 		{"priority does not compile", &reliantv1.WorkflowConcurrency{MaxRunning: 2, Priority: "trigger.payload."}, "concurrency.priority"},
 		{"priority as template", &reliantv1.WorkflowConcurrency{MaxRunning: 2, Priority: "{{ 1 }}"}, "concurrency.priority"},
+		{"max aged priority", &reliantv1.WorkflowConcurrency{MaxRunning: 2, Priority: "5", MaxAgedPriority: proto.Int64(9)}, ""},
+		{"max aged priority without priority", &reliantv1.WorkflowConcurrency{MaxRunning: 2, MaxAgedPriority: proto.Int64(9)}, "concurrency.max_aged_priority"},
 		{"per-key fifo", &reliantv1.WorkflowConcurrency{MaxRunning: 4, MaxRunningPerKey: 1, Key: pr}, ""},
 		{"per-key latest", &reliantv1.WorkflowConcurrency{MaxRunning: 4, MaxRunningPerKey: 1, Key: pr, Waiting: latest}, ""},
 		{"per-key alone", &reliantv1.WorkflowConcurrency{MaxRunningPerKey: 1, Key: pr}, ""},

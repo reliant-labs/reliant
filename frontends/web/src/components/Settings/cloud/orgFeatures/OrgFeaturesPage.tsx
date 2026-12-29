@@ -79,7 +79,7 @@ function GtmCard({ org }: { org: MyOrg }) {
   if (sw.loading) note = "Loading…";
   else if (sw.error) note = `Could not load this setting. ${describeError(sw.error)}`;
   else if (onByDeployment) note = `GTM is on for ${org.name} by Reliant, so it cannot be turned off here.`;
-  else if (!sw.selfServe) note = "This deployment does not let an organization turn GTM on itself.";
+  else if (!sw.selfServe) note = "Organizations can't turn GTM on themselves yet.";
   else if (!isAdmin) note = `Only an owner or admin of ${org.name} can change this.`;
   else if (changed) note = `${e?.enabled ? "Turned on" : "Turned off"} ${changed}.`;
 

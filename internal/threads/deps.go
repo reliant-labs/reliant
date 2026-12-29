@@ -144,10 +144,13 @@ type Repository interface {
 	GetToolCall(ctx context.Context, id string) (*db.ToolCall, error)
 	FindToolCallResult(ctx context.Context, toolCallID string) (*db.ToolCallResult, error)
 
-	// Attachment operations. GetChat reads the chat a user message's
-	// attachments are authorized against (chatattach.UsableInChat).
+	// GetChat reads the chats of a parent window's two sides.
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
+
+	// Attachment operations. A message's attachment blocks are built only from
+	// GetAttachmentsForChat; GetAttachment serves the other rowreads roles.
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error)
 	GetAttachmentsByIDs(ctx context.Context, ids []string) ([]*db.Attachment, error)
 
 	// Chat update operations

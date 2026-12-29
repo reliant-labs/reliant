@@ -319,7 +319,7 @@ func New(deps Deps) (*Service, error) {
 		s.publicURL = strings.TrimSpace(deps.Integrations.GetPublicUrl())
 	}
 	if deps.ControlPlane != nil {
-		s.grants = &automationGrants{client: deps.ControlPlane, keys: deps.AutomationKeys, triggers: deps.Triggers}
+		s.grants = &automationGrants{client: deps.ControlPlane, keys: deps.AutomationKeys, triggers: deps.Triggers, machines: deps.Repo}
 	}
 	return s, nil
 }

@@ -215,6 +215,34 @@ export function chatMoveTarget<
     .sort((a, b) => rank(a) - rank(b) || daemonLabel(a, a.daemonId).localeCompare(daemonLabel(b, b.daemonId)))[0];
 }
 
+/**
+ * Why a chat whose machine is offline cannot move although another of the
+ * user's machines is connected. Undefined when it can (chatMoveTarget), when
+ * no other machine is connected, and when nothing is known to stop it.
+ *
+ *   - `workspace`: its branch workspace is on `owner` alone.
+ *   - `not_installed`: the project is on none of the `connected` machines.
+ */
+export type ChatMoveBlock<T> = { reason: "workspace"; owner: T | undefined } | { reason: "not_installed"; connected: T[] };
+
+export function chatMoveBlock<
+  T extends Pick<DaemonInfo, "status" | "daemonId" | "hostname"> &
+    Partial<Pick<DaemonInfo, "daemonType" | "isDefault" | "name">>,
+>(
+  daemons: ReadonlyArray<T>,
+  fromDaemonId: string | undefined,
+  installedOn: ReadonlySet<string> | undefined,
+  workspaceOwner?: string,
+): ChatMoveBlock<T> | undefined {
+  const from = daemons.find((d) => d.daemonId === fromDaemonId);
+  if (!from || (from.status !== DaemonStatus.DISCONNECTED && from.status !== DaemonStatus.FAILED)) return undefined;
+  const connected = daemons.filter((d) => d.daemonId !== fromDaemonId && isAwakeMachine(d));
+  if (connected.length === 0 || chatMoveTarget(daemons, fromDaemonId, installedOn, workspaceOwner)) return undefined;
+  if (workspaceOwner) return { reason: "workspace", owner: daemons.find((d) => d.daemonId === workspaceOwner) };
+  // Installed nowhere on record: not known to be missing from these.
+  return installedOn ? { reason: "not_installed", connected } : undefined;
+}
+
 export interface DefaultChatMachineInput {
   daemons: ReadonlyArray<Pick<DaemonInfo, "status">>;
   /** The daemon list has not loaded yet. */

@@ -2,8 +2,10 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -165,6 +167,39 @@ func TestReportContentFreeTurn_WritesTheErrorToTheChat(t *testing.T) {
 
 	detail, _ := payload["error_message"].(string)
 	assert.Contains(t, detail, string(message.FinishReasonRefusal), "the detail pane has to name the provider's reason")
+}
+
+// The log names the reason, once, so a declined turn can be told from another
+// empty one without the chat's error card.
+// Serial: it reads the process's log.
+func TestReportContentFreeTurn_LogsTheFinishReason(t *testing.T) {
+	var logs syncBuffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	repo := setupTestRepo(t)
+	chatID := createTestChat(t, repo)
+	a := &CallLLMActivity{repo: catalogpintest.Repo(t, repo)}
+
+	for _, reason := range []message.FinishReason{message.FinishReasonRefusal, message.FinishReasonEndTurn} {
+		a.reportContentFreeTurn(context.Background(), chatID, "thread-1",
+			RuntimeContext{ChatID: chatID, Thread: "thread-1", WorkflowID: "workflow-1"}, reason, contentFreeTurnText(reason))
+	}
+
+	logs.mu.Lock()
+	defer logs.mu.Unlock()
+	var got []map[string]any
+	for dec := json.NewDecoder(bytes.NewReader(logs.buf.Bytes())); dec.More(); {
+		var line map[string]any
+		require.NoError(t, dec.Decode(&line))
+		if line["chatID"] == chatID && line["finishReason"] != nil {
+			got = append(got, map[string]any{"level": line["level"], "thread": line["thread"], "finishReason": line["finishReason"]})
+		}
+	}
+	assert.Equal(t, []map[string]any{
+		{"level": "WARN", "thread": "thread-1", "finishReason": string(message.FinishReasonRefusal)},
+		{"level": "WARN", "thread": "thread-1", "finishReason": string(message.FinishReasonEndTurn)},
+	}, got)
 }
 
 // pause_turn is the one reason in Anthropic's vocabulary that means the model

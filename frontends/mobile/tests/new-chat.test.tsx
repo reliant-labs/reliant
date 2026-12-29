@@ -1,4 +1,5 @@
 import { expect, it, jest } from "@jest/globals";
+import { TextInput } from "react-native";
 import { act, create } from "react-test-renderer";
 import { NewChat } from "../src/components/new-chat";
 
@@ -81,5 +82,28 @@ it("requires a project and edits context in a sheet", async () => {
     tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress();
   });
   expect(sheet.props.visible).toBe(false);
+  act(() => tree.unmount());
+});
+
+it("keeps the draft and initial project when context is opened and the prop changes", async () => {
+  let tree!: ReturnType<typeof create>;
+  const onStart = jest.fn();
+  await act(async () => {
+    tree = create(<NewChat onStart={onStart} initialProjectId="p" />);
+  });
+  const input = tree.root.findByType(TextInput);
+  await act(async () => input.props.onChangeText("A draft"));
+  const context = () =>
+    tree.root.findByProps({
+      accessibilityLabel: "Change chat context, Project, No machine, Default agent, Default model",
+    });
+  await act(async () => context().props.onPress());
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress());
+  await act(async () => tree.update(<NewChat onStart={onStart} initialProjectId="other" />));
+  expect(tree.root.findByType(TextInput).props.value).toBe("A draft");
+  expect(context()).toBeDefined();
+  expect(
+    tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.accessibilityState.disabled,
+  ).toBe(false);
   act(() => tree.unmount());
 });

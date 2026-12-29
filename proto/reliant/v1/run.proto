@@ -129,7 +129,10 @@ service RunService {
   }
 
   // CancelRun hard-stops a run. Terminal by intent: the position checkpoint is
-  // dropped, so there is nothing to resume.
+  // dropped, so there is nothing to resume. A run that has already ended keeps
+  // how it ended, except a FAILED run queued for its machine (activity
+  // QUEUED_FOR_MACHINE): it becomes CANCELLED and does not start when the
+  // machine connects.
   rpc CancelRun(CancelRunRequest) returns (CancelRunResponse) {
     option (forge.v1.method) = {
       activity: {
@@ -229,7 +232,8 @@ message Run {
   // attached.
   string daemon_id = 18;
 
-  // Activity is the run's live activity (running, awaiting input, ...).
+  // Activity is the run's live activity (running, awaiting input, ...). GetRun
+  // fills it for a root run too.
   ChatActivity activity = 19;
 
   // DisplayState is the one state a user reads, derived from state,

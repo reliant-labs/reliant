@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Zap } from "lucide-react";
 
@@ -13,9 +13,13 @@ import { InlineCreditTopup } from "./Billing/InlineCreditTopup";
 import { deriveMachineOptions, oneRowPerPlan } from "./Billing/machineOptions";
 import { isPurchasableComputePlan, sortPlansForDisplay } from "./Settings/cloud/billingUtils";
 import {
+  ACCOUNT_REQUIRED_COPY,
   ACCOUNT_REQUIRED_MACHINE_COPY,
   ACCOUNT_REQUIRED_REASON,
 } from "@/lib/accountRequired";
+import { syncLinkedEmail } from "@/lib/linkedEmail";
+import { logger } from "@/lib/logger";
+import { toast } from "@/lib/toast-manager";
 
 export interface UpgradeRequiredModalProps {
   isOpen: boolean;
@@ -86,9 +90,6 @@ const GENERIC_COPY = {
  */
 const COMPUTE_REASONS = new Set(["no_compute_subscription", "compute_budget_exhausted", "daemon_size_denied", "daemon_storage_denied"]);
 
-/** The reasons an email on the account fixes: one prompt for both. */
-const IDENTITY_REASONS = new Set<string>([ACCOUNT_REQUIRED_REASON, "billing_email_missing"]);
-
 /**
  * A plan limit, a spent budget or an empty wallet stopped what the user was
  * doing. The fix happens HERE, over their work:
@@ -98,7 +99,8 @@ const IDENTITY_REASONS = new Set<string>([ACCOUNT_REQUIRED_REASON, "billing_emai
  * - credit exhaustion mounts the credit top-up;
  * - a missing email opens the one account prompt, and the call that needed
  *   it is re-run automatically once the account has one — that call
- *   (creating a checkout intent, or similar) charges nothing by itself.
+ *   (creating a checkout intent, or similar) charges nothing by itself. What
+ *   account_required refused is never re-run (AccountEmailPrompt).
  *
  * After a PAYMENT nothing re-runs on its own. The modal shows one button that
  * repeats the blocked action (`data.retry`, from the interceptor), because the
@@ -137,7 +139,11 @@ export function UpgradeRequiredModal({
     }
   }, [data, onClose, qc]);
 
-  if (IDENTITY_REASONS.has(data.reason)) {
+  if (data.reason === ACCOUNT_REQUIRED_REASON) {
+    return <AccountEmailPrompt message={data.message} onClose={onClose} />;
+  }
+
+  if (data.reason === "billing_email_missing") {
     return (
       <LinkIdentityModal
         intro={ACCOUNT_REQUIRED_MACHINE_COPY}
@@ -204,6 +210,54 @@ export function UpgradeRequiredModal({
         )}
       </div>
     </Modal>
+  );
+}
+
+/**
+ * The email ask for publishing and lasting tokens. Nothing is sent again: the
+ * page is as the person left it, and they press its button once more.
+ */
+function AccountEmailPrompt({ message, onClose }: { message: string; onClose: () => void }) {
+  const [finishing, setFinishing] = useState(false);
+  // Closed while finishing: another modal may be up by the time it is done.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const linked = async () => {
+    setFinishing(true);
+    try {
+      await syncLinkedEmail();
+      toast.success("Email added. Nothing was sent again: try once more.");
+    } catch (err) {
+      logger.warn("[UpgradeRequiredModal] the added email is not known everywhere yet", err);
+      toast.success("Email added. If it is still refused, reload the page and try once more.");
+    }
+    if (mounted.current) onClose();
+  };
+
+  if (finishing) {
+    return (
+      <Modal open onClose={onClose} title="Finish setting up your account" size="md">
+        <p className="text-sm text-muted-foreground" role="status">
+          Finishing…
+        </p>
+      </Modal>
+    );
+  }
+  const { pathname, search, hash } = window.location;
+  return (
+    <LinkIdentityModal
+      intro={ACCOUNT_REQUIRED_COPY}
+      message={message}
+      returnTo={`${pathname}${search}${hash}`}
+      onLinked={() => void linked()}
+      onDismiss={onClose}
+    />
   );
 }
 

@@ -74,6 +74,7 @@ export function MachineDiskCard({
             <VolumeRow
               key={v.label + v.paths.join()}
               v={v}
+              machineLabel={machineLabel}
               onFree={() => setFreeing(v)}
               canFree={v.pressure}
               onGrow={v.pressure ? onGrowDisk : undefined}
@@ -98,12 +99,14 @@ export function MachineDiskCard({
 
 function VolumeRow({
   v,
+  machineLabel,
   onFree,
   canFree,
   onGrow,
   growDisabled,
 }: {
   v: DiskVolume;
+  machineLabel: string;
   onFree: () => void;
   canFree: boolean;
   /** Offered beside "Free up space" on a volume under pressure. */
@@ -111,7 +114,7 @@ function VolumeRow({
   growDisabled: boolean;
 }) {
   const pct = Math.round(usedFraction(v) * 100);
-  const notice = v.pressure ? diskNotice(v, Date.now()) : null;
+  const notice = v.pressure ? diskNotice(v, Date.now(), machineLabel) : null;
   const groups = consumerGroups(v);
   return (
     <li className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0" data-testid="machine-disk-volume">

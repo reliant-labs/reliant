@@ -29,6 +29,12 @@ inputs:
     type: tools
     default: ["tag:coding:default"]
     description: Available tools for the agent
+  loadable_tools:
+    type: tools
+    default: ["*"]
+    description: |
+      What load_tool may add to `tools` during the run. The default is any tool.
+      Set it to [] to hold the agent to exactly the tools in `tools`.
   system_prompt:
     type: string
     default: ""
@@ -175,9 +181,11 @@ nodes:
             # filter. Same pattern as auditing-agent.yaml.
             tools_config:
               preloaded_tools: "{{inputs.tools}}"
-              # An assistant: starts with a focused bundle, reaches for the rest
-              # on demand via load_tool.
-              loadable_tools: ["*"]
+              # An assistant by default ("*"): starts with a focused bundle,
+              # reaches for the rest on demand via load_tool. A caller that
+              # needs `tools` to be a limit passes []. has(): a run started
+              # before the input existed carries inputs without it.
+              loadable_tools: "{{has(inputs.loadable_tools) ? inputs.loadable_tools : ['*']}}"
               spawn: "{{[spawn(workflow.name, inputs.spawn_presets)]}}"
               permission: mutating
             response_tool:

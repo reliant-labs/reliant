@@ -340,6 +340,11 @@ func walkSecretsMessage(m protoreflect.Message, path []string, result *Result) {
 // checkSecretsString reports a read of `secrets` in s, a field that may not read
 // one. A template is read for its {{ }} holes; a raw CEL field is read whole.
 func checkSecretsString(s string, rawCEL bool, path []string, result *Result) {
+	// CEL has no other way to spell an identifier, so a string without the
+	// word reads none, and need not be parsed to say so.
+	if !strings.Contains(s, string(secretsNamespace)) {
+		return
+	}
 	var hit bool
 	var err error
 	switch {

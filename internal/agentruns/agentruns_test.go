@@ -30,6 +30,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/capacitywake"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
@@ -46,6 +47,30 @@ type fakeLauncher struct {
 func (f *fakeLauncher) Launch(_ context.Context, ev launch.Event, spec launch.Spec) (*launch.Result, error) {
 	f.event, f.spec = ev, spec
 	return f.res, f.err
+}
+
+// A run started by an unattended run gets that run's own session, never one
+// another run of the owner left in this process.
+func TestStartRun_CarriesOnlyTheCallersOwnSession(t *testing.T) {
+	owner := uuid.NewString()
+	auth.SetUserJWT(owner, "left-by-another-run")
+	t.Cleanup(func() { auth.SetUserJWT(owner, "") })
+	for name, tc := range map[string]struct {
+		ctx  context.Context
+		want string
+	}{
+		"unattended, none": {auth.WithRunSession(context.Background(), owner, ""), ""},
+		"unattended, own":  {auth.WithRunSession(context.Background(), owner, "its-own"), "its-own"},
+		"attended":         {context.Background(), "left-by-another-run"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			launcher := &fakeLauncher{res: &launch.Result{Chat: &db.Chat{ID: "new-chat"}, RunID: "run-1"}}
+			_, err := New(launcher, nil).StartRun(tc.ctx, tools.StartRunRequest{
+				OwnerUserID: owner, ProjectID: "proj", Workflow: "builtin://agent", Message: "do it", DedupeKey: "parent:toolu_s"})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, launcher.spec.UserJWT)
+		})
+	}
 }
 
 func TestStartRun_CarriesNoMachineIntoTheLaunch(t *testing.T) {
@@ -232,6 +257,10 @@ type fakeRunAPI struct {
 	signalHeader string
 	// originSeen is the message origin SignalRun was called under.
 	originSeen db.MessageOrigin
+	// byRunSeen is whether the last call was marked as a run's resume.
+	byRunSeen bool
+	// personSeen is whether SignalRun would take its caller for a person.
+	personSeen bool
 	err        error
 }
 
@@ -240,6 +269,7 @@ func (f *fakeRunAPI) record(ctx context.Context, call string) {
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, call)
 	f.userSeen, _ = auth.GetUserIDFromContext(ctx)
+	f.byRunSeen = capacitywake.ResumedByRun(ctx)
 }
 
 func (f *fakeRunAPI) PauseRun(ctx context.Context, r *connect.Request[reliantv1.PauseRunRequest]) (*connect.Response[reliantv1.PauseRunResponse], error) {
@@ -261,6 +291,7 @@ func (f *fakeRunAPI) SignalRun(ctx context.Context, r *connect.Request[reliantv1
 	f.record(ctx, "signal:"+r.Msg.RunId)
 	f.signaled = r.Msg
 	f.originSeen, _ = db.MessageOriginFrom(ctx)
+	f.personSeen = auth.RequirePerson(ctx, "send this") == nil
 	resp := connect.NewResponse(f.signal)
 	if f.signalHeader != "" {
 		resp.Header().Set(errreason.NotDeliveredHeader, f.signalHeader)
@@ -274,15 +305,18 @@ func TestLifecycleCallsRunServiceAsTheOwner(t *testing.T) {
 	ctx := context.Background()
 
 	require.NoError(t, runs.PauseRun(ctx, "owner-1", "chat-a"))
+	assert.False(t, api.byRunSeen)
 	assert.Equal(t, "owner-1", api.userSeen, "RunService authorizes from the context, so the call must carry the owner")
 
 	result, err := runs.ResumeRun(ctx, "owner-2", "chat-b")
 	require.NoError(t, err)
 	assert.Equal(t, tools.RunResumeResult{Resumed: true, Detail: "ok"}, result)
 	assert.Equal(t, "owner-2", api.userSeen)
+	assert.True(t, api.byRunSeen, "the resume says a run asked, not a person")
 
 	require.NoError(t, runs.CancelRun(ctx, "owner-3", "chat-c"))
 	assert.Equal(t, "owner-3", api.userSeen)
+	assert.False(t, api.byRunSeen)
 
 	assert.Equal(t, []string{"pause:chat-a", "resume:chat-b", "cancel:chat-c"}, api.calls)
 }
@@ -316,6 +350,7 @@ func TestDeliverToRunUsesSignalRunSemantics(t *testing.T) {
 		Kind:     core.AgentMessageKindRunMessage,
 		Subject:  "status",
 	}, api.originSeen, "SignalRun saves the message as the sending run's, not the owner's")
+	assert.False(t, api.personSeen, "the message is not the owner's turn, so an automation's chat stays unattended")
 	require.Len(t, api.signaled.Messages, 1)
 	assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_USER, api.signaled.Messages[0].Role)
 	assert.Equal(t, "hello", api.signaled.Messages[0].Content)
@@ -325,6 +360,37 @@ func TestDeliverToRunUsesSignalRunSemantics(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, delivery.Delivered, "SignalRun reports a non-live run as delivered=false, never an error")
 	assert.Empty(t, delivery.NotDeliveredReason, "a run that was not live carries no reason")
+}
+
+type stoppedAgentsFunc func(ctx context.Context, chatID string) ([]*core.StoppedSpawnAgent, error)
+
+func (f stoppedAgentsFunc) ListStoppedSpawnAgents(ctx context.Context, chatID string) ([]*core.StoppedSpawnAgent, error) {
+	return f(ctx, chatID)
+}
+
+// The receipt counts the sub-agents the message left stopped. A read that
+// fails does not turn a delivery into a failure.
+func TestDeliverToRunCountsTheStoppedSubAgents(t *testing.T) {
+	api := &fakeRunAPI{signal: &reliantv1.SignalRunResponse{Delivered: true}}
+	deliver := func(stopped stoppedAgentsFunc) tools.RunDelivery {
+		delivery, err := New(nil, api).WithStoppedAgents(stopped).DeliverToRun(context.Background(), "owner", "chat-x", "", "hello", tools.RunSender{ThreadID: "sender-run"})
+		require.NoError(t, err)
+		return delivery
+	}
+	two := func(_ context.Context, chatID string) ([]*core.StoppedSpawnAgent, error) {
+		assert.Equal(t, "chat-x", chatID)
+		return []*core.StoppedSpawnAgent{{}, {}}, nil
+	}
+	assert.Equal(t, 2, deliver(two).StoppedSubAgents)
+
+	failed := deliver(func(context.Context, string) ([]*core.StoppedSpawnAgent, error) {
+		return nil, errors.New("database away")
+	})
+	assert.True(t, failed.Delivered)
+	assert.Zero(t, failed.StoppedSubAgents)
+
+	api.signal = &reliantv1.SignalRunResponse{Delivered: false}
+	assert.Zero(t, deliver(two).StoppedSubAgents, "nothing was delivered, so there is no receipt to add to")
 }
 
 // The target thread reaches SignalRun, and a live run with no agent running

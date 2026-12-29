@@ -94,6 +94,47 @@ func GetUserJWT(userID string) (string, bool) {
 	return token, ok
 }
 
+type runSessionKey struct{}
+
+// runSession is the one session a run may act with: its owner's, or none.
+type runSession struct{ ownerID, token string }
+
+// WithRunSession returns ctx acting for a run of ownerID's that may use only
+// the session it was given: token, or none when token is blank. SessionFor then
+// never answers with a session this process holds for the owner because of
+// another run or request. The token is dropped when its subject is somebody
+// else.
+func WithRunSession(ctx context.Context, ownerID, token string) context.Context {
+	token = strings.TrimSpace(token)
+	if sub := jwtSub(token); sub != "" && sub != ownerID {
+		token = ""
+	}
+	return context.WithValue(ctx, runSessionKey{}, runSession{ownerID: ownerID, token: token})
+}
+
+// HasRunSession reports whether ctx acts for a run held to its own session
+// (WithRunSession), whether or not it was given one.
+func HasRunSession(ctx context.Context) bool {
+	_, ok := ctx.Value(runSessionKey{}).(runSession)
+	return ok
+}
+
+// SessionFor is userID's live session token, as far as ctx may use it: on a
+// ctx WithRunSession marked, only the session that run was given; on any other,
+// the latest one this process holds (GetUserJWT). Code that acts as the user
+// reads the session here, never from GetUserJWT, which cannot tell whose work
+// it is asked for (internal/architecture's guard).
+func SessionFor(ctx context.Context, userID string) (string, bool) {
+	own, ok := ctx.Value(runSessionKey{}).(runSession)
+	if !ok {
+		return GetUserJWT(userID)
+	}
+	if own.token == "" || own.ownerID != userID || jwtExpired(own.token, time.Now()) {
+		return "", false
+	}
+	return own.token, true
+}
+
 // jwtExpired reports whether token is a JWT whose exp claim has passed. It
 // reads the claim without verifying the signature: it only decides whether a
 // token already accepted by the interceptor is still worth presenting. A value
@@ -155,6 +196,25 @@ func unverifiedClaims(token string) (sessionClaims, bool) {
 // field. A run that predates it ignores the key.
 const SessionSignalKey = "user_jwt"
 
+// WithHandedSession returns ctx limited to the session its request may hand a
+// run of a chat ownerID owns, and whether it may hand none. nobodyAttends says
+// that nobody attends the chat, or that it cannot be told.
+//
+// In a chat a person attends, ctx is returned as it is. In one nobody attends,
+// only the owner signed in as a person (RequirePerson) hands a run their
+// session: the CLI login, an API token, another member, another run and a call
+// with no caller hand it none (WithRunSession).
+//
+// Every place that gives a run a session, on a signal or at its start, calls
+// this first (internal/architecture's guard).
+func WithHandedSession(ctx context.Context, ownerID string, nobodyAttends bool) (_ context.Context, none bool) {
+	caller, _ := GetUserIDFromContext(ctx)
+	if !nobodyAttends || (caller != "" && caller == ownerID && isPerson(CredentialFromContext(ctx))) {
+		return ctx, false
+	}
+	return WithRunSession(ctx, ownerID, ""), true
+}
+
 // OwnerSession is the session token a request may hand to a run of a chat
 // owned by ownerID, so that the run's later activities act as the user with
 // it (RuntimeContext.UserJWT) rather than with the one captured when the run
@@ -162,12 +222,13 @@ const SessionSignalKey = "user_jwt"
 // only when the caller IS the owner: another person deciding or answering in
 // the chat (an org member, a Reliant Engine end user) never hands the run
 // their session, and nobody hands it the owner's. "" when there is none.
+// Which of the owner's credentials may hand it is WithHandedSession's to say.
 func OwnerSession(ctx context.Context, ownerID string) string {
 	caller, ok := GetUserIDFromContext(ctx)
 	if !ok || caller == "" || caller != ownerID {
 		return ""
 	}
-	jwt, ok := GetUserJWT(caller)
+	jwt, ok := SessionFor(ctx, caller)
 	if !ok {
 		return ""
 	}

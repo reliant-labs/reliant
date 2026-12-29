@@ -46,7 +46,8 @@ func newAnswerFixture(t *testing.T) *answerFixture {
 	f.key, err = tokenauthority.MintMemoryServiceAccountKey(f.authority, "acme", "svc-acme", fat.ScopeRunsStart, fat.ScopeRunsRead)
 	require.NoError(t, err)
 	f.svc = NewTestQuestion(t, WithQuestionDeps(Deps{
-		Logger: slog.Default(), Config: &config.Config{},
+		Attendance: &MockChatAttendance{},
+		Logger:     slog.Default(), Config: &config.Config{},
 		Writer: &MockMessageWriter{}, Refetch: &MockUserRefetch{}, ChatRows: &MockChatRows{},
 		Questions: &MockQuestions{}, Mailbox: &MockMailbox{}, Messages: &MockMessenger{},
 		Repo: &MockRepository{GetQuestionByIDFunc: func(_ context.Context, id string) (*db.Question, error) {

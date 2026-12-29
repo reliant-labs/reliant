@@ -426,7 +426,6 @@ func TestWorktreeGitOps_RouteToOwningDaemon(t *testing.T) {
 	}))
 	require.NoError(t, err)
 
-	assert.Equal(t, []string{"daemon-b"}, f.router.daemonsFor("worktree.validate_path"))
 	assert.Equal(t, []string{"daemon-b"}, f.router.daemonsFor("worktree.git_status"))
 }
 

@@ -158,9 +158,9 @@ type Deps struct {
 	// builds no Controller when self-hosted). Unused when Client is set.
 	// forge:optional-dep
 	ControlPlane *configv1.ControlPlaneConfig
-	// Session is the user's live session token; nil means auth.GetUserJWT.
+	// Session is the user's live session token; nil means auth.SessionFor.
 	// forge:optional-dep
-	Session func(userID string) (string, bool)
+	Session func(ctx context.Context, userID string) (string, bool)
 	// Client overrides the rpc client (tests); nil builds one for
 	// ControlPlane.
 	// forge:optional-dep
@@ -168,12 +168,12 @@ type Deps struct {
 }
 
 // Controller is tools.SecretLister for the worker: ListUsableSecrets as the
-// run's owner, with the session the run carries (auth.GetUserJWT, as the
+// run's owner, with the session the run carries (auth.SessionFor, as the
 // machine and change tools present it), so the control plane applies to the
 // agent exactly the authorization the person gets.
 type Controller struct {
 	client  Client
-	session func(userID string) (string, bool)
+	session func(ctx context.Context, userID string) (string, bool)
 }
 
 var _ tools.SecretLister = (*Controller)(nil)
@@ -187,14 +187,14 @@ func New(d Deps) *Controller {
 	}
 	session := d.Session
 	if session == nil {
-		session = auth.GetUserJWT
+		session = auth.SessionFor
 	}
 	return &Controller{client: client, session: session}
 }
 
 // ListUsableSecrets implements tools.SecretLister.
 func (c *Controller) ListUsableSecrets(ctx context.Context, userID string, f tools.SecretFilter) (tools.SecretListing, error) {
-	jwt, ok := c.session(userID)
+	jwt, ok := c.session(ctx, userID)
 	if !ok || strings.TrimSpace(jwt) == "" {
 		// The user's state to fix, not a fault of ours: logged at INFO.
 		return tools.SecretListing{}, svcerr.FailedPrecondition("no live sign-in to act as the user: they can run `reliant secret list` or open the Secrets page, or, signed in to Reliant, send a message in this chat or answer its question, which hands this run their current sign-in")

@@ -10,7 +10,7 @@ import (
 )
 
 // The run's session: the chat owner's sign-in its activities act as the user
-// with (RuntimeContext.UserJWT; workers hydrate auth.GetUserJWT from it).
+// with (RuntimeContext.UserJWT; activities read it with auth.SessionFor).
 //
 // A run captures the owner's JWT when it starts. A Supabase session lasts an
 // hour, a run can last all day, and tools that act as the user (manage_change,
@@ -108,6 +108,16 @@ func (s *runSession) offer(ctx workflow.Context, token string) {
 func (s *runSession) offerFromSignal(ctx workflow.Context, signalData map[string]interface{}) {
 	token, _ := signalData[auth.SessionSignalKey].(string)
 	s.offer(ctx, token)
+}
+
+// held is the session the run holds now, "" for none. What wakes or checks the
+// run's machine carries it in its own input ("user_jwt", left out when there is
+// none): those activities take no RuntimeContext.
+func (s *runSession) held() string {
+	if s == nil {
+		return ""
+	}
+	return s.root.UserJWT
 }
 
 // newest is the session an activity built now should carry, given the one

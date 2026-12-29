@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/config"
-	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/credsandbox/credsandboxtest"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -149,9 +149,10 @@ func TestFileScope_CodeContextCommands(t *testing.T) {
 
 	got := look(&daemonpolicy.FileScope{Dir: f.worktree, ChatID: "chat-1"})
 	assert.NotContains(t, got, "TOKEN")
-	if credsandbox.Enabled() {
+	t.Run("sandboxed", func(t *testing.T) {
+		credsandboxtest.Require(t)
 		assert.NotContains(t, got, "SECRET")
-	}
+	})
 	got = look(nil)
 	assert.Contains(t, got, "token=TOKEN", "without a scope, as before")
 	assert.Contains(t, got, "SECRET", "without a scope, as before")

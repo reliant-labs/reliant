@@ -3,6 +3,7 @@ package tools_daemon
 import (
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"time"
 
@@ -390,5 +391,11 @@ func (s *Service) ConnectDaemon(
 	defer s.handOverOnDrain(ctx, conn)()
 
 	// Handle incoming messages (blocking)
-	return s.handleIncoming(ctx, conn)
+	err = s.handleIncoming(ctx, conn)
+	if errors.Is(err, io.EOF) {
+		// The daemon ended its half: it stops for a self-update, and waits
+		// for this return to know that everything it sent was read.
+		return nil
+	}
+	return err
 }

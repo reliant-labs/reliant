@@ -44,7 +44,7 @@ waiting events: each launch passes the policy it resolved now
 (`store.TriggerCapacityLimits`).
 
 The scope admits next the first waiting event in admission order, highest
-priority then oldest `capacity_order`, that its key's cap does not hold, while
+effective priority then oldest `capacity_order`, that its key's cap does not hold, while
 the scope has a free slot (`store.NextAdmissibleTriggerCapacityEvents`); the
 launch guard admits an event only if it is that one, under the scope's lock. An
 event whose key is at its cap is passed over, not blocking the queue behind it.
@@ -53,6 +53,22 @@ Without priority or a per-key cap this is exactly the old FIFO head. The
 redriver's per-scope head follows priority, but it cannot know the per-key cap,
 so a capped fire that declines hands the turn to the event the scope admits
 next (`capacityWake.wakeNext`), as a launch already did.
+
+The effective priority is `capacity_priority`. With `max_aged_priority: N` it is
+raised by one for every 15 minutes the event has waited (the step of a machine
+pool's queue, `core.PriorityAgingInterval`), up to N and never below its own; so
+a stream of firings up to N cannot starve a lower one (reliant#5176), and one
+above N still goes first. Of equals the one that has waited longest goes first.
+Unset, waiting raises nothing. A firing that replaces a waiting one of its key
+(`waiting: latest`) takes over the time that one had waited, kept in
+`capacity_checked_at` until it launches (`store.capacityWaitingSinceOf`); it
+still expires by its own age.
+
+The redriver does not read the policy, so it nominates each queue's head by
+declared priority. When another firing is next, the nominee's fire hands it the
+turn: `capacityWake.wakeNext` when the scope declines it, `keepPoolTurn` when its
+machine pool is full and declines it first. The second matters: only a firing
+that fired while it was next has a place in the pool's queue.
 
 Inside a scope there is one admission queue per placement target: the machine
 pool the event's trigger places its run on, read from the trigger as it is now

@@ -25,13 +25,19 @@ import { Action } from "./action";
 import { AttachmentControls, useAttachmentPicker } from "./attachment-controls";
 import { NativeIcon, NativeIconButton } from "./native-icon";
 
-export function NewChat({ onStart }: { onStart: (chat: Chat) => void }) {
+export function NewChat({
+  onStart,
+  initialProjectId = "",
+}: {
+  onStart: (chat: Chat) => void;
+  initialProjectId?: string;
+}) {
   const colors = usePalette();
   const list = useQuery({
     queryKey: ["projects"],
     queryFn: ({ signal }) => projects.listProjects({ limit: 50 }, { signal }),
   });
-  const [projectId, setProjectId] = useState("");
+  const [projectId, setProjectId] = useState(initialProjectId);
   const ownedProjects = list.data?.projects.filter((item) => !item.viewerAccess) ?? [];
   const project = ownedProjects.find(({ id }) => id === projectId);
   const [worktreeId, setWorktreeId] = useState("");
@@ -188,9 +194,29 @@ export function NewChat({ onStart }: { onStart: (chat: Chat) => void }) {
   return (
     <View style={styles.root}>
       <View style={styles.canvas}>
+        <View accessible={false} style={[styles.brand, { backgroundColor: colors.ink }]}>
+          <Text style={[styles.brandLetter, { color: colors.background }]}>R</Text>
+        </View>
         <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-          What can I help with?
+          What are we working on?
         </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            project
+              ? `Change chat context, ${project.name}, ${workspaceName}, ${agentName}, ${modelName}`
+              : "Choose a project, required"
+          }
+          accessibilityState={{ disabled: busy }}
+          disabled={busy}
+          onPress={() => setShowContext(true)}
+          style={[styles.context, { backgroundColor: colors.surface, borderColor: colors.border }]}
+        >
+          <Text numberOfLines={1} style={[styles.contextValue, { color: colors.ink }]}>
+            {project ? `${project.name} · ${workspaceName}` : "Choose a project to start"}
+          </Text>
+          <NativeIcon name="chevron.down" size={12} color={colors.quiet} />
+        </Pressable>
       </View>
       <Modal
         visible={showContext}
@@ -367,23 +393,6 @@ export function NewChat({ onStart }: { onStart: (chat: Chat) => void }) {
         </View>
       </Modal>
       <View style={[styles.composerWrap, { backgroundColor: colors.background }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            project
-              ? `Change chat context, ${project.name}, ${workspaceName}, ${agent?.title || agent?.name || workflow || "Default agent"}, ${selectedModel?.label || (modelKey ? "Selected model unavailable" : "Default model")}`
-              : "Choose a project, required"
-          }
-          accessibilityState={{ disabled: busy }}
-          disabled={busy}
-          onPress={() => setShowContext(true)}
-          style={[styles.context, { backgroundColor: colors.surface, borderColor: colors.border }]}
-        >
-          <Text numberOfLines={1} style={[styles.contextValue, { color: colors.ink }]}>
-            {project ? `${project.name} · ${workspaceName}` : "Choose a project to start"}
-          </Text>
-          <NativeIcon name="chevron.down" size={12} color={colors.quiet} />
-        </Pressable>
         {project ? <AttachmentControls hidePicker state={uploads} disabled={busy} /> : null}
         {error ? (
           <Text accessibilityRole="alert" style={{ color: colors.danger }}>
@@ -393,30 +402,33 @@ export function NewChat({ onStart }: { onStart: (chat: Chat) => void }) {
         <View
           style={[styles.composer, { backgroundColor: colors.surface, borderColor: colors.border }]}
         >
-          <NativeIconButton
-            name="plus"
-            label="Add attachment"
-            tone="quiet"
-            disabled={busy || !project}
-            onPress={openAttachments}
-          />
           <TextInput
             accessibilityLabel="First message"
             multiline
             value={text}
             onChangeText={setText}
             editable={!busy}
-            placeholder="Message"
+            placeholder="Message Reliant…"
             placeholderTextColor={colors.quiet}
             style={[styles.draft, { color: colors.ink }]}
           />
-          <NativeIconButton
-            name="arrow.up"
-            label={busy ? "Starting chat" : "Start chat"}
-            tone="accent"
-            disabled={disabled}
-            onPress={() => void start()}
-          />
+          <View style={styles.composerActions}>
+            <NativeIconButton
+              name="plus"
+              label="Add attachment"
+              tone="quiet"
+              disabled={busy || !project}
+              onPress={openAttachments}
+            />
+            <View style={styles.composerSpacer} />
+            <NativeIconButton
+              name="arrow.up"
+              label={busy ? "Starting chat" : "Start chat"}
+              tone="accent"
+              disabled={disabled}
+              onPress={() => void start()}
+            />
+          </View>
         </View>
       </View>
     </View>
@@ -425,7 +437,21 @@ export function NewChat({ onStart }: { onStart: (chat: Chat) => void }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, width: "100%", maxWidth: 640, alignSelf: "center" },
-  canvas: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 24 },
+  canvas: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 24,
+    gap: 18,
+  },
+  brand: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  brandLetter: { fontSize: 25, fontWeight: "700" },
   title: {
     fontSize: 28,
     lineHeight: 34,
@@ -436,17 +462,20 @@ const styles = StyleSheet.create({
   context: {
     flexDirection: "row",
     alignItems: "center",
-    alignSelf: "flex-start",
+    alignSelf: "center",
     gap: 7,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 18,
     paddingHorizontal: 12,
-    minHeight: 34,
+    minHeight: 44,
     maxWidth: "100%",
   },
   contextValue: { flexShrink: 1, fontSize: 13, fontWeight: "600" },
   sheet: { flex: 1 },
   sheetHeader: {
+    width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
     minHeight: 56,
     flexDirection: "row",
     alignItems: "center",
@@ -455,7 +484,14 @@ const styles = StyleSheet.create({
   },
   sheetTitle: { fontSize: 17, fontWeight: "600" },
   done: { fontSize: 17, fontWeight: "600" },
-  settings: { paddingHorizontal: 20, paddingBottom: 32, gap: 8 },
+  settings: {
+    width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
+    paddingHorizontal: 20,
+    paddingBottom: 32,
+    gap: 8,
+  },
   setting: {
     minHeight: 50,
     flexDirection: "row",
@@ -478,19 +514,17 @@ const styles = StyleSheet.create({
   option: { fontSize: 16, flexShrink: 1 },
   composerWrap: { paddingHorizontal: 16, paddingBottom: 12, paddingTop: 6, gap: 8 },
   composer: {
-    flexDirection: "row",
-    alignItems: "flex-end",
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 25,
+    borderRadius: 22,
     padding: 3,
-    gap: 2,
   },
+  composerActions: { flexDirection: "row", alignItems: "center" },
+  composerSpacer: { flex: 1 },
   draft: {
-    flex: 1,
     minHeight: 44,
     maxHeight: 140,
-    paddingVertical: 11,
-    paddingHorizontal: 2,
+    paddingTop: 11,
+    paddingHorizontal: 12,
     fontSize: 16,
   },
 });

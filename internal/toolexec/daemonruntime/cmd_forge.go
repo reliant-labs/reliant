@@ -13,6 +13,9 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/reliant-labs/reliant/internal/version"
 )
 
@@ -492,6 +495,8 @@ type forgeTopologyRequest struct {
 // same run function, so this is a rename and not a behaviour change. `--verify`
 // survives unchanged — it is defined only for the all-envs view, which is the
 // one this command asks for.
+//
+// Identical requests waiting at the same time share one run (topologyFlights).
 func handleForgeTopology(ctx context.Context, payload []byte) ([]byte, error) {
 	var req forgeTopologyRequest
 	if err := json.Unmarshal(payload, &req); err != nil {
@@ -512,7 +517,16 @@ func handleForgeTopology(ctx context.Context, payload []byte) ([]byte, error) {
 		}
 	}
 
-	return invokeForgeReport(ctx, forgeInvocation{ProjectPath: req.ProjectPath, Args: args})
+	inv := forgeInvocation{ProjectPath: req.ProjectPath, Args: args}
+	reply, joined, err := topologyFlights.do(ctx, forgeFlightKey(ctx, inv), func(ctx context.Context) ([]byte, error) {
+		return invokeForgeReport(ctx, inv)
+	})
+	trace.SpanFromContext(ctx).SetAttributes(attribute.Bool("reliant.forge.run_joined", joined))
+	if ctxErr := ctx.Err(); ctxErr != nil && errors.Is(err, ctxErr) {
+		// This caller's own deadline, as invokeForgeReport reports it.
+		return nil, fmt.Errorf("%s: run forge: %v", forgeCommandTimedOutPrefix, ctxErr)
+	}
+	return reply, err
 }
 
 // --- forge.env_verify ---

@@ -702,6 +702,11 @@ func (s *spawnStatusTool) lastMessageSnapshot(rctx *rctx.ToolContext, params Spa
 	if content == "" {
 		content = "(no text response)"
 	}
+	// An agent that is still at work has yet to answer; one that has exited
+	// never will, and its last message is no answer.
+	if metadata.HasExited && result.Unanswered {
+		sb.WriteString("It ended without answering the input it was last given (" + unansweredNote + "):\n\n")
+	}
 	sb.WriteString(content)
 
 	output := sb.String()

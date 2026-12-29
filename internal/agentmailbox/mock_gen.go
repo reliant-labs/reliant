@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockStore
-// forge:hash=304e1a0a6ceb17349bda0320c11073fcfbb6fc386d30a23169b6d42e26dfbca0
+// forge:hash=3ce7939d5de85291d8d7438f011f2f5b39b5e372f85476ba29a0600597bd4333
 
 // MockStore is a test mock for the Store interface.
 //
@@ -27,10 +27,11 @@ import (
 // canonical "MockStore.<Method>Func not set" error.
 type MockStore struct {
 	contractkit.Recorder
-	EnqueueAgentMessageFunc         func(context.Context, *db.AgentMessage) error
-	EnqueueAgentMessageOnceFunc     func(context.Context, *db.AgentMessage) (bool, error)
-	EnqueueAgentMessageIfAbsentFunc func(context.Context, *db.AgentMessage) (bool, error)
-	EnqueueSpawnReportFunc          func(context.Context, *db.AgentMessage) (db.SpawnReportOutcome, error)
+	EnqueueAgentMessageFunc          func(context.Context, *db.AgentMessage) error
+	EnqueueAgentMessageOnceFunc      func(context.Context, *db.AgentMessage) (bool, error)
+	EnqueueAgentMessageIfAbsentFunc  func(context.Context, *db.AgentMessage) (bool, error)
+	EnqueueSpawnReportFunc           func(context.Context, *db.AgentMessage) (db.SpawnReportOutcome, error)
+	MarkAgentMessagesUndeliveredFunc func(context.Context, string, []string) (int64, error)
 }
 
 // EnqueueAgentMessage records the call and delegates to EnqueueAgentMessageFunc when set.
@@ -67,6 +68,15 @@ func (m *MockStore) EnqueueSpawnReport(ctx context.Context, msg *db.AgentMessage
 		return m.EnqueueSpawnReportFunc(ctx, msg)
 	}
 	return *new(db.SpawnReportOutcome), contractkit.MockNotSet("MockStore", "EnqueueSpawnReport")
+}
+
+// MarkAgentMessagesUndelivered records the call and delegates to MarkAgentMessagesUndeliveredFunc when set.
+func (m *MockStore) MarkAgentMessagesUndelivered(ctx context.Context, toThreadID string, ids []string) (int64, error) {
+	m.Recorder.Record("MarkAgentMessagesUndelivered", ctx, toThreadID, ids)
+	if m.MarkAgentMessagesUndeliveredFunc != nil {
+		return m.MarkAgentMessagesUndeliveredFunc(ctx, toThreadID, ids)
+	}
+	return 0, contractkit.MockNotSet("MockStore", "MarkAgentMessagesUndelivered")
 }
 
 // MockStoreEnqueueAgentMessageCall is one recorded call of MockStore.EnqueueAgentMessage, one
@@ -144,6 +154,28 @@ func (m *MockStore) EnqueueSpawnReportCalls() []MockStoreEnqueueSpawnReportCall 
 		var r MockStoreEnqueueSpawnReportCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Msg, _ = c.Args[1].(*db.AgentMessage)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreMarkAgentMessagesUndeliveredCall is one recorded call of MockStore.MarkAgentMessagesUndelivered, one
+// field per parameter.
+type MockStoreMarkAgentMessagesUndeliveredCall struct {
+	Ctx        context.Context
+	ToThreadID string
+	Ids        []string
+}
+
+// MarkAgentMessagesUndeliveredCalls returns every recorded MarkAgentMessagesUndelivered call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkAgentMessagesUndelivered").
+func (m *MockStore) MarkAgentMessagesUndeliveredCalls() []MockStoreMarkAgentMessagesUndeliveredCall {
+	var out []MockStoreMarkAgentMessagesUndeliveredCall
+	for _, c := range m.Recorder.Calls("MarkAgentMessagesUndelivered") {
+		var r MockStoreMarkAgentMessagesUndeliveredCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ToThreadID, _ = c.Args[1].(string)
+		r.Ids, _ = c.Args[2].([]string)
 		out = append(out, r)
 	}
 	return out

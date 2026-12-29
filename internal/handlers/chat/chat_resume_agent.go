@@ -9,7 +9,6 @@ import (
 	"connectrpc.com/connect"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
@@ -277,9 +276,7 @@ func (s *Service) startRunResumingStoppedAgent(ctx context.Context, userID strin
 		Thread:       workflowID,
 		ThreadMode:   model.ThreadModeInherit,
 	}
-	if jwt, ok := auth.GetUserJWT(userID); ok {
-		execContext.UserJWT = jwt
-	}
+	s.handSession(ctx, chat, execContext, inputs)
 	run, err := s.startChatRun(ctx, s.newRunOptions(workflowID), v2.WorkflowInput{
 		ChatID:       chat.ID,
 		WorkflowName: workflowName,

@@ -400,6 +400,9 @@ type usageMeter struct {
 	outside *usageRequester
 	// observe, when set, is handed each event of a request as it arrives.
 	observe func(llm.DriverEvent)
+	// prepared sends each request exactly as given: the caller has already
+	// fitted it to the model's window (llmRequest.prepare).
+	prepared bool
 }
 
 // newUsageMeter meters one execution's requests for purpose. A nil recorder
@@ -430,7 +433,11 @@ func (m *usageMeter) streamAndAccumulate(ctx context.Context, resolved *resolved
 			m.observe(ev)
 		}
 	}
-	resp, err := accumulator.StreamAndAccumulateObserving(retries.watch(ctx), resolved.Driver, prompts, messages, available, observe)
+	stream := accumulator.StreamAndAccumulateObserving
+	if m.prepared {
+		stream = accumulator.StreamPreparedAndAccumulate
+	}
+	resp, err := stream(retries.watch(ctx), resolved.Driver, prompts, messages, available, observe)
 	callLatencyMs := retries.finish().Sub(callStart).Milliseconds()
 	call := llmUsageCall{
 		Recorder: m.recorder, UserID: m.userID, ChatID: m.chatID, ProjectID: m.projectID,

@@ -175,23 +175,6 @@ func (r Reads) GetLatestMessageInThread(ctx context.Context, threadID string) (*
 	return r.messages.LatestMessageInThread(ctx, threadID)
 }
 
-// ThreadAwaitsReply reports whether a thread's latest turn — its newest
-// message that is not a system note — is a user message no reply has
-// followed.
-func (r Reads) ThreadAwaitsReply(ctx context.Context, threadID string) (bool, error) {
-	if r.messages == nil {
-		return false, ErrNoDatabase
-	}
-	if threadID == "" {
-		return false, fmt.Errorf("thread ID cannot be empty")
-	}
-	turn, err := r.messages.LatestTurnInThread(ctx, threadID)
-	if err != nil {
-		return false, fmt.Errorf("failed to get latest turn: %w", err)
-	}
-	return turn != nil && turn.Role == reliantv1.MessageRole_MESSAGE_ROLE_USER, nil
-}
-
 // GetLatestMessageWithTokensInThread reads the thread's newest message that
 // carries token data in its context window at contextSequence, or nil.
 func (r Reads) GetLatestMessageWithTokensInThread(ctx context.Context, threadID string, contextSequence int) (*core.Message, error) {

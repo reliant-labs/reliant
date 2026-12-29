@@ -2,8 +2,9 @@
 
 // Package callmachine carries the machine a running tool call was sent to
 // through a context, from the process that reads the call's row to the daemon
-// router that signals the machine. It is a package of its own because
-// internal/threads sends such signals too, and internal/toolexec imports it.
+// router that signals the machine, and holds the reasons a user's stop gives.
+// It is a package of its own because internal/threads sends such signals too,
+// and internal/toolexec imports it.
 //
 //forge:exclude-contract: pure context marker carrying a daemon id through a context.Context; no I/O, state or time
 package callmachine
@@ -49,6 +50,27 @@ func IsNotConnected(err error) bool {
 	return errors.Is(err, ErrNotConnected)
 }
 
+// The reasons of a stop the user asked for. Each goes to the machine with the
+// cancel and onto the call's row as its error message. Servers of older
+// releases send the same texts, so they must not change.
+const (
+	UserCancelledCall    = "user cancelled tool call"
+	UserInterruptedAgent = "user interrupted the agent"
+	UserPausedAgent      = "user paused the agent"
+)
+
+// UserStop reports whether reason is that of a stop the user asked for. Any
+// other text, an empty or unknown one included, is not: a call is also
+// cancelled by clean-ups, and by a wait that ended.
+func UserStop(reason string) bool {
+	switch reason {
+	case UserCancelledCall, UserInterruptedAgent, UserPausedAgent:
+		return true
+	}
+	return false
+}
+
 // NotConnectedMessage is what a cancel says, in its answer and on the call's
-// row, when the call's machine could not be told to stop the command.
+// row, when the call's machine could not be told to stop the command. Only a
+// user's stop writes it.
 const NotConnectedMessage = "This call's machine is not connected, so the stop could not be delivered. The command may still be running there."

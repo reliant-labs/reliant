@@ -18,6 +18,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/callmachine"
 	"github.com/reliant-labs/reliant/internal/daemonliveness"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
@@ -164,17 +165,26 @@ func WithDaemonResumer(resumer DaemonResumer) NATSRouterOption {
 // ControlPlaneCredentials supplies the token for a control-plane resume made
 // on a user's behalf. Declared here, at the consumer.
 //
-// BearerFor returns the user's JWT when there is one; otherwise, ONLY when
-// daemonID is non-empty, the delegated token bound to exactly that daemon;
-// otherwise "".
+// BearerFor returns the user's session or, for an unattended run and only when
+// daemonID is non-empty, the delegated token bound to exactly that daemon
+// (automationcred.Service has the order); "" when there is neither.
 type ControlPlaneCredentials interface {
 	BearerFor(ctx context.Context, userID, daemonID string) (string, error)
 }
 
-// ErrAutomationAccessNotGranted: no user JWT and no delegated token for the
-// pinned daemon, so the control plane cannot be asked to wake it.
+// ErrAutomationAccessNotGranted: a trigger's run has neither a delegated token
+// for the pinned daemon nor a user JWT, so the control plane cannot be asked to
+// wake it.
 var ErrAutomationAccessNotGranted = errors.New(
 	"automation access not granted for this machine: sign in to reliant to re-enable the trigger")
+
+// ErrNoSessionToWake is the same for a run no trigger launched: there is no
+// trigger to re-enable, only a sign-in the run does not have. It does not say
+// to start the run again: a run that failed on it is queued for its machine and
+// starts again by itself, so a second one would do its work twice.
+var ErrNoSessionToWake = svcerr.WithClass(
+	errors.New("This run's machine is asleep and could not be woken for it. Wake it on the machines page"), //nolint:staticcheck // ST1005: shown to the user verbatim, as a sentence.
+	svcerr.ClassUser)
 
 // errNoResumeCredential: no user JWT to wake the machine with. The api-server's
 // attended path checks for one before asking, so this is a backstop.
@@ -859,7 +869,7 @@ func (r *NATSDaemonRouter) EnsureAwake(ctx context.Context, userID string, selec
 // daemon is attached yet — tool calls in the meantime get ErrDaemonPending
 // until it is.
 //
-// The token is the user's JWT, or, for a ctx marked by automationcred.Allow,
+// The token is the user's session or, for a ctx marked by automationcred.Allow,
 // the delegated token bound to the selector's PINNED daemon.
 func (r *NATSDaemonRouter) Wake(ctx context.Context, userID string, selector *DaemonSelector) (WakeResult, error) {
 	if nomachine.Is(ctx) {
@@ -919,13 +929,22 @@ func (r *NATSDaemonRouter) resume(ctx context.Context, userID string, selector *
 				"user_id", userID, "daemon_id", daemonID, "error", err)
 			return false, nil
 		}
+		if svcerr.Code(err) == connect.CodeUnauthenticated && r.credentials != nil && auth.HasRunSession(ctx) {
+			if !automationcred.Allowed(ctx) {
+				// Not a trigger's run: what was refused is the run's session.
+				logging.InfoContext(ctx, "[DaemonRouter] control plane refused the run's session; the machine stays asleep",
+					"user_id", userID, "daemon_id", daemonID, "error", err)
+				return false, ErrNoSessionToWake
+			}
+			return false, fmt.Errorf("the token this automation wakes machine %s with no longer works; its owner can replace it by saving or enabling a trigger on that machine while signed in: %w", daemonID, err)
+		}
 		return false, fmt.Errorf("control plane ResumeDaemon(%s): %w", daemonID, err)
 	}
 	return true, nil
 }
 
 // resumeToken picks the credential a resume is sent with. The credentials
-// source (worker only) may fall back to a trigger's delegated token, and it is
+// source (worker only) may answer with a trigger's delegated token, and it is
 // asked for the PINNED daemon — never whichever daemon default resolution
 // chose — so an unattended run can wake only the daemon its trigger names.
 func (r *NATSDaemonRouter) resumeToken(ctx context.Context, userID, pinnedDaemonID string) (string, error) {
@@ -935,11 +954,14 @@ func (r *NATSDaemonRouter) resumeToken(ctx context.Context, userID, pinnedDaemon
 			return "", fmt.Errorf("loading control-plane credential: %w", err)
 		}
 		if token == "" {
-			return "", ErrAutomationAccessNotGranted
+			if automationcred.Allowed(ctx) {
+				return "", ErrAutomationAccessNotGranted
+			}
+			return "", ErrNoSessionToWake
 		}
 		return token, nil
 	}
-	if jwt, ok := auth.GetUserJWT(userID); ok && jwt != "" {
+	if jwt, ok := auth.SessionFor(ctx, userID); ok && jwt != "" {
 		return jwt, nil
 	}
 	return "", errNoResumeCredential

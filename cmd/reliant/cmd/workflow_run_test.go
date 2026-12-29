@@ -6,15 +6,19 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
+	"github.com/reliant-labs/reliant/internal/errreason"
 )
 
 type fakeRunChatService struct {
@@ -228,4 +232,103 @@ func TestWorkflowRun_BuiltinInputTypesWithoutTheServer(t *testing.T) {
 func TestWorkflowRun_KeepsAnExplicitTitle(t *testing.T) {
 	req, _ := runWorkflowRunCmd(t, "cicd-probe", "--title", "probe: kube access")
 	assert.Equal(t, "probe: kube access", req.GetTitle())
+}
+
+// knownProjects is a server on which every folder already belongs to a
+// project: CreateProject refuses it with err.
+type knownProjects struct {
+	reliantv1connect.UnimplementedProjectServiceHandler
+	err  error
+	list []*reliantv1.Project
+}
+
+func (k knownProjects) CreateProject(context.Context, *connect.Request[reliantv1.CreateProjectRequest]) (*connect.Response[reliantv1.CreateProjectResponse], error) {
+	return nil, svcerr.ToConnect(k.err)
+}
+
+func (k knownProjects) ListProjects(context.Context, *connect.Request[reliantv1.ListProjectsRequest]) (*connect.Response[reliantv1.ListProjectsResponse], error) {
+	return connect.NewResponse(&reliantv1.ListProjectsResponse{Projects: k.list}), nil
+}
+
+// `workflow run --project-path` in a second checkout of a project the machine
+// has elsewhere runs in the workspace that folder is, and never quietly in the
+// project's main checkout.
+func TestWorkflowRunProjectPathInAnotherCheckout(t *testing.T) {
+	folder := t.TempDir()
+	legacy := svcerr.WithMetadata(
+		svcerr.WithReason(svcerr.AlreadyExists("it is on box at /code/app"), errreason.ProjectCheckedOutElsewhere),
+		errreason.ExistingProjectIDHeader, "p-app")
+	elsewhere := svcerr.WithMetadata(legacy, errreason.ResolvedDaemonIDHeader, "box")
+	main := &reliantv1.Worktree{Id: "w-main", Name: "main", IsMain: true, Path: "/code/app"}
+	run := func(t *testing.T, projects knownProjects, worktrees ...*reliantv1.Worktree) (*reliantv1.StartChatRequest, string, *fakeWorkspaces, error) {
+		workspaces := &fakeWorkspaces{pages: [][]*reliantv1.Worktree{{main}, worktrees}}
+		got, out, err := execWorkflowRunCmd(t, func(mux *http.ServeMux) {
+			mux.Handle(reliantv1connect.NewProjectServiceHandler(projects))
+			mux.Handle(reliantv1connect.NewWorktreeServiceHandler(workspaces))
+		}, "builtin://agent", "--project-path", folder, "-m", "hi")
+		return got, out, workspaces, err
+	}
+
+	t.Run("a workspace runs there", func(t *testing.T) {
+		got, out, workspaces, err := run(t, knownProjects{err: elsewhere},
+			&reliantv1.Worktree{Id: "w-wrong-machine", Path: folder, DaemonId: proto.String("other-box")},
+			&reliantv1.Worktree{Id: "w-unknown-machine", Path: folder},
+			&reliantv1.Worktree{Id: "w-feat", Name: "fix-login", Path: folder + string(filepath.Separator), DaemonId: proto.String("box")})
+		require.NoError(t, err)
+		require.NotNil(t, got)
+		assert.Equal(t, "p-app", got.GetProjectId())
+		assert.Equal(t, "w-feat", got.GetWorktreeId())
+		assert.Contains(t, out, "fix-login (w-feat)")
+		assert.Equal(t, []string{"p-app", "p-app"}, workspaces.listedIn, "both pages of that project's workspaces")
+	})
+
+	t.Run("an older server without a machine cannot select a workspace", func(t *testing.T) {
+		got, _, workspaces, err := run(t, knownProjects{err: legacy},
+			&reliantv1.Worktree{Id: "w-wrong-machine", Path: folder, DaemonId: proto.String("other-box")})
+		require.Error(t, err)
+		assert.Nil(t, got)
+		assert.Empty(t, workspaces.listedIn)
+		assert.ErrorContains(t, err, "retry with --daemon")
+	})
+
+	t.Run("any other checkout is refused and names the project", func(t *testing.T) {
+		got, _, _, err := run(t, knownProjects{err: elsewhere}, &reliantv1.Worktree{Id: "w-feat", Name: "fix-login", Path: "/wt/other", DaemonId: proto.String("box")})
+		require.Error(t, err)
+		assert.Nil(t, got, "nothing started")
+		assert.ErrorContains(t, err, "no workspace of the project is at this folder")
+		assert.ErrorContains(t, err, "--project-id p-app")
+	})
+
+	t.Run("the project's own checkout runs in no workspace", func(t *testing.T) {
+		got, _, workspaces, err := run(t, knownProjects{err: svcerr.WithMetadata(
+			svcerr.AlreadyExists("a project already exists at this path"), errreason.ExistingProjectIDHeader, "p-app")})
+		require.NoError(t, err)
+		require.NotNil(t, got)
+		assert.Equal(t, "p-app", got.GetProjectId())
+		assert.Nil(t, got.WorktreeId)
+		assert.Empty(t, workspaces.listedIn)
+	})
+
+	t.Run("a server that does not name the project is asked by path", func(t *testing.T) {
+		older := svcerr.AlreadyExists("a project already exists for this folder")
+		got, _, _, err := run(t, knownProjects{err: older, list: []*reliantv1.Project{proj("p-app", folder)}})
+		require.NoError(t, err)
+		require.NotNil(t, got)
+		assert.Equal(t, "p-app", got.GetProjectId())
+
+		_, _, _, err = run(t, knownProjects{err: older, list: []*reliantv1.Project{proj("p-app", "/code/app")}})
+		assert.ErrorContains(t, err, "pass --project-id")
+	})
+}
+
+// A command with no notion of a workspace says which project the folder is,
+// and does not take the project's id for the folder.
+func TestResolveProjectIDInAnotherCheckoutNamesTheProject(t *testing.T) {
+	client := &fakeProjectClient{createErr: svcerr.ToConnect(svcerr.WithMetadata(
+		svcerr.WithReason(svcerr.AlreadyExists("it is on box at /code/app"), errreason.ProjectCheckedOutElsewhere),
+		errreason.ExistingProjectIDHeader, "p-app"))}
+	id, err := resolveProjectID(context.Background(), client, "/wt/fix-login")
+	assert.Empty(t, id)
+	assert.ErrorContains(t, err, "/wt/fix-login is another checkout of project p-app")
+	assert.ErrorContains(t, err, "--project-id p-app")
 }

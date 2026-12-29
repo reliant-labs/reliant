@@ -244,28 +244,7 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 			"entityID", existingApproval.EntityID,
 			"status", existingApproval.Status)
 
-		if existingApproval.Status != int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
-			// Already resolved — return status so workflow can skip signal waiting
-			status := approvalStatusString(existingApproval.Status)
-			actionTaken := ""
-			if existingApproval.ActionTaken != nil {
-				actionTaken = *existingApproval.ActionTaken
-			}
-			return ApprovalCreateOutput{
-				ApprovalID:            existingApproval.ID,
-				AlreadyResolved:       true,
-				Status:                status,
-				ActionTaken:           actionTaken,
-				ConnectionID:          existingApproval.ApprovedConnectionID(),
-				ChangeApprovalGrantID: existingApproval.ChangeApprovalGrantID(),
-			}, nil
-		}
-
-		// Still pending — return approval ID so workflow waits on signal
-		return ApprovalCreateOutput{
-			ApprovalID:      existingApproval.ID,
-			AlreadyResolved: false,
-		}, nil
+		return approvalOutput(existingApproval), nil
 	}
 
 	title := input.Title
@@ -365,6 +344,7 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 		return a.recordStanding(ctx, approval, input.StandingApproval)
 	}
 
+	var stored *db.Approval
 	// Dual-write: create approval record + chat_update + mark chat unread atomically.
 	//
 	// READ COMMITTED, because every write here contends on rows a chat's
@@ -379,7 +359,8 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	// level, so the level is chosen here. It is correct without snapshot
 	// isolation because nothing here depends on it:
 	//   - the idempotency read is outside the transaction, and entity_id is
-	//     UNIQUE (approvals_entity_id_key), so a duplicate insert fails;
+	//     UNIQUE (approvals_entity_id_key), so a duplicate insert does
+	//     nothing and the read after it finds the row that is there;
 	//   - each counter allocation is one UPDATE whose row lock orders the
 	//     sequence numbers by commit (chatupdates.Service.CreateChatUpdate);
 	//   - unread=true is an idempotent UPDATE that writes (and row-locks)
@@ -398,6 +379,20 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	err = a.repo.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := a.writes.CreateApproval(txCtx, approval); err != nil {
 			return fmt.Errorf("failed to create approval: %w", err)
+		}
+		// An attempt that timed out can still commit its card after the lookup
+		// above. The insert then does nothing, and that card is the one the
+		// person sees: it is already announced, and the run waits on it.
+		var err error
+		stored, err = a.approvals.GetApprovalByEntityID(txCtx, entityID)
+		if err != nil {
+			return fmt.Errorf("failed to read the approval back: %w", err)
+		}
+		if stored == nil {
+			return fmt.Errorf("the approval was not recorded")
+		}
+		if stored.ID != approvalID {
+			return nil
 		}
 
 		// Mark chat as unread so UI shows notification badge
@@ -467,6 +462,15 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	})
 	if err != nil {
 		return ApprovalCreateOutput{}, err
+	}
+	if stored.ID != approvalID {
+		if field := approvalMismatch(stored, input, runID); field != "" {
+			// The next attempt's lookup finds the row and takes another key.
+			return ApprovalCreateOutput{}, fmt.Errorf("approval %s was raised for another request under this one's key (%s)", stored.ID, field)
+		}
+		logger.Info("[ApprovalCreate] An earlier attempt had raised the approval",
+			"approvalID", stored.ID, "entityID", entityID)
+		return approvalOutput(stored), nil
 	}
 
 	logger.Info("[ApprovalCreate] Approval created successfully",
@@ -547,6 +551,25 @@ func approvalCloseFor(why string) (int32, string) {
 // ============================================================================
 // HELPERS
 // ============================================================================
+
+// approvalOutput is what a request whose card is a gets: its id to wait on
+// while it is pending, else how it was resolved, so the workflow does not wait.
+func approvalOutput(a *db.Approval) ApprovalCreateOutput {
+	if a.Status == int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING) {
+		return ApprovalCreateOutput{ApprovalID: a.ID}
+	}
+	out := ApprovalCreateOutput{
+		ApprovalID:            a.ID,
+		AlreadyResolved:       true,
+		Status:                approvalStatusString(a.Status),
+		ConnectionID:          a.ApprovedConnectionID(),
+		ChangeApprovalGrantID: a.ChangeApprovalGrantID(),
+	}
+	if a.ActionTaken != nil {
+		out.ActionTaken = *a.ActionTaken
+	}
+	return out
+}
 
 // approvalMismatch names what sets existing apart from the request asking now,
 // or "" when it was raised for this very request: the same chat and run, and

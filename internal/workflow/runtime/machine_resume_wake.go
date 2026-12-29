@@ -211,7 +211,7 @@ func wakeMachineForResume(callerCtx, actCtx workflow.Context, target map[string]
 	var failedSince interface{}
 	for {
 		final := workflow.Now(callerCtx).Sub(start)+machineResumeWakeSlice >= machineResumeWakeCap
-		in := make(map[string]interface{}, len(target)+5)
+		in := make(map[string]interface{}, len(target)+6)
 		for k, v := range target {
 			in[k] = v
 		}
@@ -223,6 +223,9 @@ func wakeMachineForResume(callerCtx, actCtx workflow.Context, target map[string]
 		}
 		if failedSince != nil {
 			in["failed_since"] = failedSince
+		}
+		if session := runSessionFrom(callerCtx).held(); session != "" {
+			in["user_jwt"] = session
 		}
 		var result map[string]interface{}
 		if err := workflow.ExecuteActivity(ctx, "MachineResumeWake", in).Get(callerCtx, &result); err != nil {

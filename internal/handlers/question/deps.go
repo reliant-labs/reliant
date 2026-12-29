@@ -37,6 +37,13 @@ type ChatViews interface {
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
+// ChatAttendance answers whether nobody attends a chat
+// (activities/handlers.Attendance, which satisfies it): one that cannot be
+// decided has nobody.
+type ChatAttendance interface {
+	ChatUnattended(ctx context.Context, chat *db.Chat) bool
+}
+
 // Repository is the slice of rowreads.Repo the question handlers use.
 type Repository interface {
 	GetQuestionByID(ctx context.Context, id string) (*db.Question, error)

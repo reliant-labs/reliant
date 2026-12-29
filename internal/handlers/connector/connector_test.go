@@ -3,6 +3,7 @@ package connector
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -14,10 +15,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
+	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
+	"github.com/reliant-labs/reliant/internal/wirecheck"
 )
 
 // stubStore is an in-memory grant store. The SQL store has its own Postgres
@@ -150,6 +154,45 @@ func TestCreateConnectorReturnsCredentialOnce(t *testing.T) {
 	// The listed form carries the prefix but no credential material.
 	require.Equal(t, stored.TokenPrefix, res.Msg.GetConnector().GetTokenPrefix())
 	require.Equal(t, "user-1", stored.UserID)
+}
+
+// A connector whose credential is refused is revoked again, whatever the
+// reason. The person reads only a refusal that is theirs to act on.
+func TestCreateConnectorCredentialRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want wirecheck.Want
+	}{
+		{"no email", &accesstokenclient.RPCError{Code: "failed_precondition", Message: "Add an email address.", Reason: errreason.AccountRequired},
+			wirecheck.Want{Code: connect.CodeFailedPrecondition, Message: "Add an email address.", Reason: errreason.AccountRequired}},
+		{"another precondition", &accesstokenclient.RPCError{Code: "failed_precondition", Message: "closed", Reason: "org_closed"},
+			wirecheck.Want{Code: connect.CodeInternal, Message: "failed to create connector"}},
+		{"an outage", errors.New("control plane down"),
+			wirecheck.Want{Code: connect.CodeInternal, Message: "failed to create connector"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tokens := &StubTokens{MintForUserFunc: func(context.Context, tokenauthority.MintRequest) (tokenauthority.Minted, error) {
+				return tokenauthority.Minted{}, tc.err
+			}}
+			create := func(store *stubStore) error {
+				_, err := newConnectorService(t, store, tokens, "").CreateConnector(connectorCtx("user-1"), connect.NewRequest(validCreateRequest()))
+				return err
+			}
+			consent := func(store *stubStore) error {
+				_, err := newConnectorService(t, store, tokens, "").AuthorizeClient(connectorCtx("user-1"),
+					connect.NewRequest(&reliantv1.AuthorizeClientRequest{ClientId: "c", NewConnector: validCreateRequest()}))
+				return err
+			}
+			for _, call := range []func(*stubStore) error{create, consent} {
+				store := newStubStore()
+				wirecheck.Assert(t, call(store), tc.want)
+				require.Len(t, store.created, 1)
+				require.Equal(t, store.created[0].ID, store.revokedID)
+				require.Empty(t, store.bindings)
+			}
+		})
+	}
 }
 
 func TestCreateConnectorRequiresAuth(t *testing.T) {

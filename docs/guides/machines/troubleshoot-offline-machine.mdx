@@ -115,6 +115,11 @@ Every machine runs a daemon that dials out to Reliant and holds one stream open.
   </Accordion>
   <Accordion title="Your machine didn't come online within …">
     The run waited for its machine when it started, and the machine never connected. In a chat the message ends `Your message is queued and will be sent as soon as your machine connects`, so start the machine and the message is delivered.
+
+    A run started another way, such as from the API, the command line or **Run now**, ends `This run starts again by itself as soon as your machine connects, so don't start it a second time`. Start the machine and the run goes on. If you start the workflow again as well, its work is done twice.
+  </Accordion>
+  <Accordion title="This run's machine is asleep and could not be woken for it">
+    The run found its cloud machine asleep and had no current sign-in of yours to wake it with. Wake the machine in **Settings → Machines**. The run then starts again by itself, so don't start it a second time.
   </Accordion>
   <Accordion title="refusing to start: daemon PID … already runs in data directory …">
     A daemon for this workspace is already running. Use it, or run `reliant daemon stop` first. To run a second daemon on purpose, give it its own `--data-dir`.

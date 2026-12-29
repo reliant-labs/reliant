@@ -518,6 +518,10 @@ a lane of its own, because a commit's merged coverage grows with its lanes
 control plane's same-tree flake signal on `unit`. The global budget never moves for one package. A budget is not a
 fix: its entry names the measurement and the work making the package fast.
 
+`task test -- <packages>` honours the file as well: `scripts/go-test-timeout.sh`
+gives the run the largest budget of the packages it names, and a `-timeout`
+after `--` still wins. An unscoped `task test` keeps 300s.
+
 The merge gate's Go lane honours the same file (2026-12-15): every listed
 package the plan selects, a FULL lane's `./...` included, runs in a
 `go test -short` step of its own under `-timeout <s>s`, recorded as lane

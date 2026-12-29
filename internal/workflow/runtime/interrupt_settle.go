@@ -60,12 +60,23 @@ func (e *StepExecutor) noteCancelled(running *RunningStep) {
 // its re-dispatch settles the batch (takeInterruptedTurn). The version gate is
 // asked here, on the one path where the two shapes differ.
 func (e *StepExecutor) noteInterruptedTurn(running *RunningStep) {
-	if model.NodeType(running.Node) != model.NodeTypeExecuteTools {
+	switch model.NodeType(running.Node) {
+	case model.NodeTypeExecuteTools:
+	case model.NodeTypeCallLLM:
+		// Only a fact for the re-dispatched activity, which is the same
+		// command either way: no version gate.
+		e.markInterruptedTurn(running)
+		return
+	default:
 		return
 	}
 	if workflow.GetVersion(e.ctx, interruptSettlesToolStepChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
 		return
 	}
+	e.markInterruptedTurn(running)
+}
+
+func (e *StepExecutor) markInterruptedTurn(running *RunningStep) {
 	if e.interruptedTurns == nil {
 		e.interruptedTurns = make(map[string]bool)
 	}

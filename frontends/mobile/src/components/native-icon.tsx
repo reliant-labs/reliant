@@ -22,6 +22,8 @@ const fallback: Partial<Record<SFSymbol, string>> = {
   checkmark: "✓",
   bell: "○",
   tray: "▱",
+  folder: "▰",
+  gearshape: "⚙",
   "text.bubble": "▢",
   paperclip: "↪",
   clock: "◷",
