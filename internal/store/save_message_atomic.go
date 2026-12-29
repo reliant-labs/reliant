@@ -26,18 +26,22 @@ type AtomicMessageWrite struct {
 	ChatID          string
 	ThreadID        string
 	ContextWindowID string
-	Role            reliantv1.MessageRole
-	DisplayStyle    *reliantv1.DisplayStyle
-	Model           *string
-	Agent           *string
-	TokenCount      *int
-	Cost            *float64
-	WorkflowID      *string
-	RunID           *string
-	NodeID          *string
-	NodePath        *string
-	ActivityID      *string
-	CreatedAt       time.Time
+	// ResolveContextWindow selects the current window after taking the message
+	// order locks, using the write's transaction. Nil keeps the explicit window
+	// (for callers writing historical material rather than a new turn).
+	ResolveContextWindow func(context.Context) (string, error)
+	Role                 reliantv1.MessageRole
+	DisplayStyle         *reliantv1.DisplayStyle
+	Model                *string
+	Agent                *string
+	TokenCount           *int
+	Cost                 *float64
+	WorkflowID           *string
+	RunID                *string
+	NodeID               *string
+	NodePath             *string
+	ActivityID           *string
+	CreatedAt            time.Time
 
 	// ProviderAccountID is the provider account that served an assistant
 	// message (messages.provider_account_id); nil for every other message.
@@ -410,6 +414,23 @@ func saveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite
 			if err := holdAnswerFence(txCtx, db, fence); err != nil {
 				return err
 			}
+		}
+		if w.ResolveContextWindow != nil {
+			// A separate statement is essential: a SELECT in the counter CTE's
+			// statement would still use the snapshot from before its lock wait.
+			// Upserts also lock a thread/chat with no message counter yet, without
+			// consuming a number (the first allocation remains zero).
+			if err := raiseCounter(txCtx, db, CounterOrdinal, w.ThreadID, -1); err != nil {
+				return err
+			}
+			if err := raiseCounter(txCtx, db, CounterSeq, w.ChatID, -1); err != nil {
+				return err
+			}
+			windowID, err := w.ResolveContextWindow(txCtx)
+			if err != nil {
+				return fmt.Errorf("resolve message context window: %w", err)
+			}
+			w.ContextWindowID = windowID
 		}
 		statement := saveMessageAtomicSQL
 		blocks := w.Blocks

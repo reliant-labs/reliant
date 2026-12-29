@@ -3,6 +3,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -82,6 +84,93 @@ func TestCompaction_AMessageMeanwhile(t *testing.T) {
 			require.NoError(t, err)
 			assert.Empty(t, out.GetSkippedReason())
 			assert.Equal(t, 1, w.windows())
+		})
+	}
+}
+
+// windowReadPause lets a writer select the old window, then holds it until
+// compaction has committed. Its second (locked) lookup must see the new one.
+type windowReadPause struct {
+	threads.Repository
+	read   chan struct{}
+	resume chan struct{}
+	paused bool
+}
+
+func (r *windowReadPause) GetLatestContextWindow(ctx context.Context, thread string) (*db.ContextWindow, error) {
+	cw, err := r.Repository.GetLatestContextWindow(ctx, thread)
+	if !r.paused {
+		r.paused = true
+		close(r.read)
+		select {
+		case <-r.resume:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return cw, err
+}
+
+func TestCompaction_WriterSelectedOldWindow(t *testing.T) {
+	t.Parallel()
+	for _, replacement := range []bool{false, true} {
+		t.Run(map[bool]string{false: "insert", true: "replace partial"}[replacement], func(t *testing.T) {
+			t.Parallel()
+			w := newWireThread(t, "stale-window")
+			w.turn(w.turnInput())
+			opts := threads.SaveMessageOpts{ChatID: w.chat.ID, Thread: w.thread,
+				Role: int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), Content: "one more thing"}
+			if replacement {
+				w.save(threads.SaveMessageOpts{Role: int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT),
+					MessageID: "partial", Content: "half", ActivityID: ptr.Of("partial-key"), AttemptNumber: 1})
+				opts.Role = int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT)
+				opts.MessageID, opts.PartialActivityID = "partial", "partial-key"
+				opts.ActivityID, opts.AttemptNumber = ptr.Of("finished-key"), 2
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			repo := &windowReadPause{Repository: rowreads.WithRepo(w.h.Repo()), read: make(chan struct{}), resume: make(chan struct{})}
+			writer := threads.New(threads.Deps{
+				Repo: repo, Messages: store.NewMessageExtStore(w.h.Repo().ORM()), Senders: store.NewThreadExtStore(w.h.Repo().ORM()),
+				// This writer only saves messages; it never pauses or interrupts a thread.
+				Chats: nil, Signaler: nil, ToolCanceler: nil,
+			})
+			done := make(chan error, 1)
+			w.reply(wireReply{text: "the summary"})
+			w.onRequest = func(int) {
+				go func() {
+					_, err := writer.SaveMessage(ctx, opts)
+					done <- err
+				}()
+				select {
+				case <-repo.read:
+				case <-ctx.Done():
+					t.Fatal(ctx.Err())
+				}
+			}
+			out, err := w.compact(w.askedFor)
+			close(repo.resume)
+			require.NoError(t, err)
+			require.Empty(t, out.GetSkippedReason())
+			select {
+			case err := <-done:
+				require.NoError(t, err)
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			history := w.context()
+			require.Len(t, history, 2, "the next request keeps the summary and the later message")
+			assert.Contains(t, history[0].Content().Text, "the summary")
+			assert.Contains(t, history[1].Content().Text, opts.Content)
+			cw, err := w.threads().GetLatestContextWindow(ctx, w.thread)
+			require.NoError(t, err)
+			var update struct {
+				ContextSequence int `json:"context_sequence"`
+			}
+			var data string
+			require.NoError(t, w.h.Repo().ORM().QueryRow(ctx, `SELECT data FROM chat_updates WHERE chat_id = $1 AND entity_id = (SELECT id FROM messages WHERE thread_id = $2 ORDER BY seq DESC LIMIT 1) ORDER BY sequence_number DESC LIMIT 1`, w.chat.ID, w.thread).Scan(&data))
+			require.NoError(t, json.Unmarshal([]byte(data), &update))
+			assert.Equal(t, cw.Sequence, update.ContextSequence)
 		})
 	}
 }
