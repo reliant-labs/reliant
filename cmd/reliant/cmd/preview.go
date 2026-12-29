@@ -63,7 +63,8 @@ falls back to the loopback URL for the port.
 The port is checked against the daemon's listening sockets; if it is not up yet
 the URL is still printed (a warning goes to stderr) unless --require-listening
 is set. The URL is openable by the workspace OWNER under the authenticated
-default; sharing it beyond the owner requires the port to be made public.
+default. To share it beyond the owner, make the port public in the web app:
+the Detected ports menu, or Settings -> Machines -> Port Access.
 
 With --json, emits {built, run_command, port, url, listening, access_level} —
 the deliverable shape a handoff node can post.`,
@@ -117,7 +118,7 @@ the deliverable shape a handoff node can post.`,
 			// Human/agent path: URL on stdout (easy to capture), notes on stderr.
 			fmt.Fprintln(cmd.OutOrStdout(), url)
 			if remote {
-				fmt.Fprintf(cmd.ErrOrStderr(), "access: openable by the workspace owner (authenticated); to share it beyond the owner: reliant preview access set <machine> %d public\n", port)
+				fmt.Fprintf(cmd.ErrOrStderr(), "access: openable by the workspace owner (authenticated); to share it beyond the owner, make port %d public in the web app: the Detected ports menu, or Settings -> Machines -> Port Access\n", port)
 			}
 			return nil
 		},

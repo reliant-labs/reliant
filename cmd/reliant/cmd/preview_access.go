@@ -19,13 +19,12 @@ import (
 // `reliant preview access` decides who may open a cloud machine's preview
 // URLs, as the machine's Ports panel in the app does (DaemonService
 // SetPortAccess, RemovePortAccess, ListPortAccessRules, SetDefaultPortAccess).
-// `reliant preview-url` told the user to "make the port public", and nothing in
-// the CLI could.
 //
-// Who can reach a machine's ports is the owner's call: an agent's shell is
-// refused the writes, and may list.
+// Who can reach a machine's ports is the owner's call, made signed in to the
+// web app: the control plane lets a CLI login list the rules and refuses it,
+// and every access token, the writes. An agent's shell is refused them here.
 
-var errAgentCannotChangePortAccess = errors.New("an agent cannot change who may open a machine's preview URLs from its shell: ask the user to run 'reliant preview access' or change it in the machine's Ports panel")
+var errAgentCannotChangePortAccess = errors.New("an agent cannot change who may open a machine's preview URLs from its shell: ask the user to change it in the web app (the Detected ports menu, or Settings -> Machines -> Port Access)")
 
 func refusePortAccessFromAgentShell(*cobra.Command, []string) error {
 	if inAgentShell() {
@@ -33,6 +32,12 @@ func refusePortAccessFromAgentShell(*cobra.Command, []string) error {
 	}
 	return nil
 }
+
+// portAccessInWebApp ends the help of the verbs the control plane refuses.
+const portAccessInWebApp = `
+
+The control plane refuses this to every CLI login and access token. Do it in
+the web app: the Detected ports menu, or Settings -> Machines -> Port Access.`
 
 // portAccessModes maps the CLI's names to the control plane's modes.
 var portAccessModes = map[string]controlplanev1.PortAccessMode{
@@ -71,10 +76,11 @@ func parsePort(s string) (int32, error) {
 func newPreviewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "preview",
-		Short: "Control who may open your cloud machines' preview URLs",
+		Short: "Show who may open your cloud machines' preview URLs",
 		Long: `A cloud machine serves each listening port at a preview URL ('reliant
 preview-url <port>' prints it). By default only you, signed in, may open one.
-'reliant preview access' changes that, per port or for the whole machine.`,
+'reliant preview access list' shows what a machine's owner changed, per port or
+for the whole machine. Change it in the web app.`,
 	}
 	cmd.AddCommand(newPreviewAccessCmd())
 	return cmd
@@ -83,20 +89,22 @@ preview-url <port>' prints it). By default only you, signed in, may open one.
 func newPreviewAccessCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "access",
-		Short: "List and change who may open a machine's preview URLs",
+		Short: "List who may open a machine's preview URLs",
 		Long: `Who may open a cloud machine's preview URLs, per port:
 
   authenticated  you, signed in to Reliant (the default)
   public         anyone with the URL
 
-A port shared by bearer token is set up in the app (the machine's Ports
-panel), which shows the token once; list shows such a port as token. A port
-with no rule of its own follows the machine's default, which is
-authenticated or public ('reliant preview access default').`,
-		Example: `  reliant preview access list build-box
-  reliant preview access set build-box 5173 public
-  reliant preview access remove build-box 5173
-  reliant preview access default build-box authenticated`,
+  token          anyone who presents the token the app showed once
+
+A port with no rule of its own follows the machine's default, which is
+authenticated or public.
+
+list works with a login made by 'reliant auth login'. set, remove and default
+are refused to every CLI login and access token: who may open a port is
+decided by a person signed in to the web app, in the Detected ports menu or in
+Settings -> Machines -> Port Access.`,
+		Example: `  reliant preview access list build-box`,
 	}
 	cmd.AddCommand(newPreviewAccessListCmd(), newPreviewAccessSetCmd(), newPreviewAccessRemoveCmd(), newPreviewAccessDefaultCmd())
 	return cmd
@@ -147,7 +155,8 @@ func printPortAccess(out io.Writer, d *controlplanev1.Daemon, rules []*controlpl
 func newPreviewAccessSetCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "set <machine> <port> <public|authenticated>",
-		Short:   "Set who may open one port's preview URL",
+		Short:   "Set who may open one port's preview URL (refused: use the web app)",
+		Long:    "Set who may open one port's preview URL." + portAccessInWebApp,
 		Args:    cobra.ExactArgs(3),
 		PreRunE: refusePortAccessFromAgentShell,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -173,7 +182,7 @@ func newPreviewAccessSetCmd() *cobra.Command {
 			if _, err := client.SetPortAccess(cmd.Context(), connect.NewRequest(&daemonv1.SetPortAccessRequest{
 				DaemonId: d.GetId(), Port: port, AccessMode: mode,
 			})); err != nil {
-				return explainMachineErr(err)
+				return explainWebAppOnlyErr(err)
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Port %d on %s is now %s.\n", port, d.GetName(), portAccessModeName(mode))
 			return err
@@ -185,7 +194,8 @@ func newPreviewAccessRemoveCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "remove <machine> <port>",
 		Aliases: []string{"rm"},
-		Short:   "Remove one port's rule, so it follows the machine's default",
+		Short:   "Remove one port's rule (refused: use the web app)",
+		Long:    "Remove one port's rule, so it follows the machine's default." + portAccessInWebApp,
 		Args:    cobra.ExactArgs(2),
 		PreRunE: refusePortAccessFromAgentShell,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -204,7 +214,7 @@ func newPreviewAccessRemoveCmd() *cobra.Command {
 			if _, err := client.RemovePortAccess(cmd.Context(), connect.NewRequest(&daemonv1.RemovePortAccessRequest{
 				DaemonId: d.GetId(), Port: port,
 			})); err != nil {
-				return explainMachineErr(err)
+				return explainWebAppOnlyErr(err)
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Port %d on %s follows the machine's default.\n", port, d.GetName())
 			return err
@@ -215,9 +225,9 @@ func newPreviewAccessRemoveCmd() *cobra.Command {
 func newPreviewAccessDefaultCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "default <machine> <authenticated|public>",
-		Short: "Set who may open the ports that have no rule of their own",
+		Short: "Set who may open the ports with no rule of their own (refused: use the web app)",
 		Long: `Set the machine's default: who may open a port that has no rule of its own.
-public makes every such listening port reachable by anyone with its URL.`,
+public makes every such listening port reachable by anyone with its URL.` + portAccessInWebApp,
 		Args:    cobra.ExactArgs(2),
 		PreRunE: refusePortAccessFromAgentShell,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -236,7 +246,7 @@ public makes every such listening port reachable by anyone with its URL.`,
 			if _, err := client.SetDefaultPortAccess(cmd.Context(), connect.NewRequest(&daemonv1.SetDefaultPortAccessRequest{
 				DaemonId: d.GetId(), DefaultAccessMode: mode,
 			})); err != nil {
-				return explainMachineErr(err)
+				return explainWebAppOnlyErr(err)
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Ports on %s with no rule of their own are now %s.\n", d.GetName(), portAccessModeName(mode))
 			return err
