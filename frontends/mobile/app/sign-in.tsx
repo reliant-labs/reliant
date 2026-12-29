@@ -1,14 +1,13 @@
 // Scaffolded by forge. Yours to own — forge will not overwrite this file.
 //
-// The sign-in screen. There is no form: signing in opens the system browser
-// on the login broker's sign-in and consent pages (never a webview), and the
-// app gets back an opaque session. Restyle it freely; keep the call to
-// signIn() and the handling of its error codes.
+// First-party sign-in offers provider and password choices; other modes use
+// the existing system-browser handoff.
 import { useState } from "react";
 import * as WebBrowser from "expo-web-browser";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { HandoffError } from "../src/lib/auth/handoff";
+import { PERSON_MODE, type PersonSignInMethod } from "../src/lib/auth/person";
 import { useAuth } from "../src/lib/auth/use-auth";
 import { SETUP_URL } from "../src/lib/auth/readiness";
 
@@ -25,15 +24,18 @@ export default function SignIn() {
   const { signIn, readiness, refresh, logout } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
 
-  const onPress = async () => {
+  const onPress = async (method?: PersonSignInMethod) => {
     setBusy(true);
     setError(null);
     try {
-      await signIn();
+      await signIn(method);
     } catch (err) {
       setError(messageFor(err));
     } finally {
+      if (method?.kind === "password") setPassword("");
       setBusy(false);
     }
   };
@@ -64,14 +66,29 @@ export default function SignIn() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Sign in</Text>
-      <Text style={styles.hint}>You will sign in in your browser and come back here.</Text>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={onPress} style={styles.button}>
-        {busy ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.buttonText}>Continue</Text>
-        )}
-      </Pressable>
+      {PERSON_MODE ? (
+        <>
+          <Text style={styles.hint}>Choose how to sign in.</Text>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void onPress({ kind: "oauth", provider: "google" })} style={styles.button}>
+            <Text style={styles.buttonText}>Continue with Google</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void onPress({ kind: "oauth", provider: "github" })} style={styles.button}>
+            <Text style={styles.buttonText}>Continue with GitHub</Text>
+          </Pressable>
+          <TextInput accessibilityLabel="Email" autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" placeholder="Email" editable={!busy} value={email} onChangeText={setEmail} style={styles.input} />
+          <TextInput accessibilityLabel="Password" autoCapitalize="none" autoCorrect={false} autoComplete="current-password" secureTextEntry placeholder="Password" editable={!busy} value={password} onChangeText={setPassword} style={styles.input} />
+          <Pressable accessibilityRole="button" disabled={busy || !email.trim() || !password} onPress={() => void onPress({ kind: "password", email: email.trim(), password })} style={styles.button}>
+            {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Sign in with email</Text>}
+          </Pressable>
+        </>
+      ) : (
+        <>
+          <Text style={styles.hint}>You will sign in in your browser and come back here.</Text>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void onPress()} style={styles.button}>
+            {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Continue</Text>}
+          </Pressable>
+        </>
+      )}
       {error ? (
         <Text accessibilityRole="alert" style={styles.error}>
           {error}
@@ -91,7 +108,9 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 8,
     backgroundColor: "#111",
+    marginBottom: 12,
   },
+  input: { minWidth: 200, borderWidth: 1, borderColor: "#888", borderRadius: 8, padding: 12, marginBottom: 12 },
   buttonText: { color: "#fff", fontWeight: "600", fontSize: 16 },
   error: { marginTop: 16, color: "#b3261e", textAlign: "center" },
 });

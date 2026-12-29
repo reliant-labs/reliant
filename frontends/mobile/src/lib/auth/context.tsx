@@ -39,6 +39,7 @@ import {
   revokePerson,
   signInPerson,
   type PersonSession,
+  type PersonSignInMethod,
 } from "./person";
 import { newPkce, newState } from "./pkce";
 import { checkReadiness, type Readiness } from "./readiness";
@@ -327,7 +328,7 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
     };
   }, [cloudExpiry, refresh]);
 
-  const signIn = useCallback(async () => {
+  const signIn = useCallback(async (method?: PersonSignInMethod) => {
     if (mock) {
       await refresh();
       return;
@@ -343,7 +344,7 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
       signingIn.current = true;
       const attempt = ++cloudAttempt.current;
       try {
-        const session = await signInPerson(config, { fetch: expoFetch, openAuthSession, newPkce });
+        const session = await signInPerson(config, { fetch: expoFetch, openAuthSession, newPkce }, method);
         try {
           if (attempt !== cloudAttempt.current)
             throw new HandoffError("cancelled", "Sign-in was cancelled.");

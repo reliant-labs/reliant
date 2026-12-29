@@ -45,6 +45,45 @@ describe("first-party person session", () => {
     });
     expect(result.refreshToken).toBe("refresh-secret");
   });
+  it.each(["#", "#sb="])("accepts an inert callback suffix %s", async (suffix) => {
+    const fetch = jest
+      .fn<TestFetch>()
+      .mockResolvedValue(
+        response({ access_token: "person-jwt", refresh_token: "refresh-secret", expires_in: 3600 }),
+      );
+    const openAuthSession = jest.fn(async (_url: string, _redirect: string) => ({
+      type: "success",
+      url: `${PERSON_REDIRECT}?code=one-time-code${suffix}`,
+    }));
+    await signInPerson(
+      config,
+      { fetch, openAuthSession, newPkce: async () => ({ verifier: "v", challenge: "c" }) },
+      { kind: "oauth", provider: "github" },
+    );
+    expect(new URL(openAuthSession.mock.calls[0][0]).searchParams.get("provider")).toBe("github");
+    expect(JSON.parse(fetch.mock.calls[0][1]?.body as string).auth_code).toBe("one-time-code");
+  });
+  it("signs in with email and password directly without an OAuth callback", async () => {
+    const fetch = jest
+      .fn<TestFetch>()
+      .mockResolvedValue(
+        response({ access_token: "person-jwt", refresh_token: "refresh-secret", expires_in: 3600 }),
+      );
+    const openAuthSession = jest.fn<() => Promise<{ type: string }>>();
+    await signInPerson(
+      config,
+      { fetch, openAuthSession, newPkce: async () => ({ verifier: "v", challenge: "c" }) },
+      { kind: "password", email: " a@example.test ", password: "test password" },
+    );
+    expect(openAuthSession).not.toHaveBeenCalled();
+    expect(fetch.mock.calls[0][0]).toBe(
+      "https://auth.example.test/auth/v1/token?grant_type=password",
+    );
+    expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toEqual({
+      email: "a@example.test",
+      password: "test password",
+    });
+  });
   it.each([
     `${PERSON_REDIRECT}?code=a&access_token=secret`,
     `${PERSON_REDIRECT}?code=a&code=b`,

@@ -5,6 +5,7 @@
 // its hook live apart from the provider component so Fast Refresh can hot-swap
 // the provider.
 import { createContext, useContext } from "react";
+import type { PersonSignInMethod } from "./person";
 
 /** Who is signed in. Presentation only: it decides what to SHOW, never what is ALLOWED. */
 export interface Identity {
@@ -26,10 +27,10 @@ export interface AuthContextValue {
   /** Re-ask the server who is signed in. */
   refresh: () => Promise<void>;
   /**
-   * Sign in through the system browser. Rejects with a HandoffError (./handoff)
-   * if the attempt could not complete.
+   * Sign in, optionally choosing a first-party method. Rejects with a
+   * HandoffError (./handoff) if the attempt could not complete.
    */
-  signIn: () => Promise<void>;
+  signIn: (method?: PersonSignInMethod) => Promise<void>;
   /** Forgets the device credential and attempts to end its server session. */
   logout: () => Promise<void>;
 }

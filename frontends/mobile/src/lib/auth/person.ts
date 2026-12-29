@@ -47,18 +47,52 @@ export function personConfig(): PersonConfig {
   return { issuer: url.origin, key: KEY };
 }
 
-function parseCallback(url: string): string {
-  if (!url.startsWith(`${PERSON_REDIRECT}?`) || url.includes("#"))
-    throw new HandoffError("invalid", "Invalid sign-in callback.");
-  const params = new URLSearchParams(url.slice(PERSON_REDIRECT.length + 1));
-  // Never accept tokens in a redirect or ambiguous duplicate parameters.
+function parseCallback(raw: string): string {
+  let callback: URL;
+  try {
+    callback = new URL(raw);
+  } catch {
+    throw new HandoffError("invalid", "Sign-in returned an unreadable URL. Try again.");
+  }
+  if (
+    callback.protocol !== "com.reliant.mobile:" ||
+    callback.hostname !== "auth" ||
+    callback.pathname !== "/oauth/callback" ||
+    callback.port ||
+    callback.username ||
+    callback.password
+  ) {
+    throw new HandoffError("invalid", "Sign-in returned to an unexpected address. Try again.");
+  }
+  const fragment = new URLSearchParams(callback.hash.slice(1));
+  const params = callback.searchParams;
+  if (!params.has("code") && (params.has("error") || fragment.has("error"))) {
+    if ([params, fragment].some((p) => p.get("error") === "access_denied" && !p.has("error_code")))
+      throw new HandoffError("cancelled", "Sign-in was cancelled.");
+    throw new HandoffError("denied", "The provider did not complete sign-in. Try another method.");
+  }
+  // PKCE accepts exactly one code in the query. Some browser/provider versions
+  // append an empty fragment or Supabase's empty `sb` marker; neither is data.
+  const code = params.get("code");
   const keys = Array.from(params.keys());
-  if (new Set(keys).size !== keys.length || keys.some((k) => k !== "code") || !params.get("code"))
-    throw new HandoffError("invalid", "Invalid sign-in callback.");
-  return params.get("code")!;
+  if (
+    !code?.trim() ||
+    keys.length !== 1 ||
+    keys[0] !== "code" ||
+    !["", "#sb", "#sb="].includes(callback.hash)
+  ) {
+    throw new HandoffError(
+      "invalid",
+      "Sign-in didn’t return a valid authorization code. Try another method.",
+    );
+  }
+  return code;
 }
 
 type Deps = Pick<HandoffDeps, "fetch" | "newPkce" | "openAuthSession">;
+export type PersonSignInMethod =
+  | { kind: "oauth"; provider: "google" | "github" }
+  | { kind: "password"; email: string; password: string };
 const headers = (key: string) => ({ apikey: key, "Content-Type": "application/json" });
 async function request(
   fetchImpl: typeof globalThis.fetch,
@@ -96,10 +130,34 @@ function sessionFrom(body: any, now: number): PersonSession {
   };
 }
 
-export async function signInPerson(config: PersonConfig, deps: Deps): Promise<PersonSession> {
+export async function signInPerson(
+  config: PersonConfig,
+  deps: Deps,
+  method: PersonSignInMethod = { kind: "oauth", provider: "google" },
+): Promise<PersonSession> {
+  if (method.kind === "password") {
+    const email = method.email.trim();
+    if (!email || !method.password)
+      throw new HandoffError("invalid", "Enter your email and password.");
+    const started = Date.now();
+    const response = await request(
+      deps.fetch,
+      `${config.issuer}/auth/v1/token?grant_type=password`,
+      {
+        method: "POST",
+        headers: headers(config.key),
+        body: JSON.stringify({ email, password: method.password }),
+      },
+    );
+    if (response.status === 400 || response.status === 401 || response.status === 422)
+      throw new HandoffError("invalid", "Couldn’t sign in with that email and password.");
+    if (!response.ok || response.redirected)
+      throw new HandoffError("unavailable", "Password sign-in is unavailable. Try again.");
+    return sessionFrom(await response.json(), started);
+  }
   const { verifier, challenge } = await deps.newPkce();
   const query = new URLSearchParams({
-    provider: "google",
+    provider: method.provider,
     redirect_to: PERSON_REDIRECT,
     code_challenge: challenge,
     code_challenge_method: "s256",
