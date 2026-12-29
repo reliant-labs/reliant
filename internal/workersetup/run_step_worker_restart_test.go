@@ -132,6 +132,33 @@ func TestRunStepSurvivesAWorkerRestart(t *testing.T) {
 		rig.startWorker(t, cmd.queue)
 		cmd.requireRanOnceAndDelivered(t, rig, run)
 	})
+
+	// The worker goes away while it holds the command for a machine that is
+	// restarting: the command never left it, and the retry on the new worker
+	// must send it rather than refuse (reliant bugs e46d5f1a, 80ada597).
+	t.Run("the worker restarts while the machine is away", func(t *testing.T) {
+		cmd := rig.newCommand(t, "machine-away")
+		cmd.release(t)
+		rig.stopAgent()
+		a := rig.startWorker(t, cmd.queue)
+		run := rig.dispatch(t, cmd)
+		rig.awaitHeartbeat(t, run)
+		a.drain(t)
+
+		rig.startWorker(t, cmd.queue)
+		rig.startDaemon(t)
+		cmd.requireRanOnceAndDelivered(t, rig, run)
+	})
+}
+
+// awaitHeartbeat waits until run's step is being worked on: its attempt has
+// heartbeated, which it first does a second in.
+func (r *restartRig) awaitHeartbeat(t *testing.T, run client.WorkflowRun) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		desc, err := r.temporal.DescribeWorkflowExecution(context.Background(), run.GetID(), run.GetRunID())
+		return err == nil && len(desc.GetPendingActivities()) == 1 && desc.GetPendingActivities()[0].GetHeartbeatDetails() != nil
+	}, time.Minute, 50*time.Millisecond, "the step's attempt is running")
 }
 
 // restartRig is one machine, its gateway, NATS and Temporal, shared by the
