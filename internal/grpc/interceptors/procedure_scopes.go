@@ -824,6 +824,16 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.WorktreeServiceUpdateWorktreeProcedure:           fat.ScopeReliantAPI,
 }
 
+// Mobile's read-only preview. Inbox is deliberately absent until its
+// organization confinement is established for every item source.
+var mobileReadProcedures = map[string]bool{
+	reliantv1connect.ChatServiceListChatsProcedure:              true,
+	reliantv1connect.ChatServiceGetChatProcedure:                true,
+	reliantv1connect.ChatServiceListMessagesProcedure:           true,
+	reliantv1connect.ProjectServiceListProjectsProcedure:        true,
+	reliantv1connect.StreamingServiceStreamChatUpdatesProcedure: true,
+}
+
 // explicitScopeProcedures are the procedures whose scope must be GRANTED on the
 // token: reliant:api, which Set.Permits lets stand in for the inbox scopes,
 // does not satisfy them. A token that predates the scope stays refused.
@@ -876,6 +886,11 @@ func ScopeForProcedure(procedure string) fat.Scope {
 // procedure needs: PermissionDenied with reason scope_missing and the scope
 // named in the error metadata.
 func requireProcedureScope(procedure string, p *fat.Principal) error {
+	// This dedicated credential adds only these reads, without changing the
+	// established scope required of any other credential.
+	if p.IsReliantMobile() && mobileReadProcedures[procedure] {
+		return nil
+	}
 	scope := ScopeForProcedure(procedure)
 	if explicitScopeProcedures[procedure] {
 		if auth.MachineBound(p) {
