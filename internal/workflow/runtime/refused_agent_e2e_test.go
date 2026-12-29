@@ -53,13 +53,17 @@ func refusedAgentEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment, reaso
 // An agent the provider refused is not run again by a message in the chat: not
 // by one to the chat, which resumes every agent that stopped on a failure, nor
 // by one to the agent. A person's message and another run's (send_to_run) ring
-// the same doorbell. An agent that ended for another reason still resumes.
+// the same doorbell. Nor by Resume on the whole chat. An agent that ended for
+// another reason still resumes.
 func TestARefusedAgentIsNotResumedByAMessage(t *testing.T) {
 	t.Parallel()
 	toChat := func(e *subAgentResumeEnv, _ string) {
 		e.env.SignalWorkflow(ThreadWakeSignalName, ThreadWakeSignal{Thread: e.parentThread, Reason: threadwake.ReasonMailbox, FromUser: true})
 	}
 	toAgent := func(e *subAgentResumeEnv, agent string) { e.messageAgent(agent, "carry on") }
+	resumeChat := func(e *subAgentResumeEnv, _ string) {
+		e.env.SignalWorkflow(CapacityWakeSignalName, CapacityWakeSignal{AllStopped: true})
+	}
 	for name, tc := range map[string]struct {
 		reason  string
 		message func(*subAgentResumeEnv, string)
@@ -67,8 +71,10 @@ func TestARefusedAgentIsNotResumedByAMessage(t *testing.T) {
 	}{
 		"refused, a message to the chat":  {stopreason.Refused, toChat, 1},
 		"refused, a message to the agent": {stopreason.Refused, toAgent, 1},
+		"refused, Resume on the chat":     {stopreason.Refused, resumeChat, 1},
 		"error, a message to the chat":    {stopreason.Error, toChat, 2},
 		"error, a message to the agent":   {stopreason.Error, toAgent, 2},
+		"error, Resume on the chat":       {stopreason.Error, resumeChat, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
