@@ -34,6 +34,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/workflow/capacitywake"
 )
 
 // Launcher is the one launch call start_run makes.
@@ -196,7 +197,10 @@ func (r *Runs) ResumeRun(ctx context.Context, userID, chatID string) (tools.RunR
 	if r.api == nil {
 		return tools.RunResumeResult{}, errors.New("no run service is configured")
 	}
-	resp, err := r.api.ResumeRun(asOwner(ctx, userID), connect.NewRequest(&reliantv1.ResumeRunRequest{RunId: chatID}))
+	// ResumeRun is the human's Resume. The mark on the context says a run asked
+	// instead, for the one thing that differs: who a run that is just ending
+	// goes on as (handlers/chat resumeWholeChat).
+	resp, err := r.api.ResumeRun(capacitywake.WithResumeByRun(asOwner(ctx, userID)), connect.NewRequest(&reliantv1.ResumeRunRequest{RunId: chatID}))
 	if err != nil {
 		return tools.RunResumeResult{}, err
 	}

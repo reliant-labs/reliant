@@ -12,6 +12,7 @@ import (
 var _ Messages = (interface {
 	FindMessage(context.Context, string) (*core.Message, error)
 	LatestTurnInThread(context.Context, string) (*core.Message, error)
+	ListUnansweredTurns(context.Context, string) ([]*core.Message, bool, error)
 	ClaimUserActivation(context.Context, string, string, string) (bool, error)
 	LatestHumanTurn(context.Context, string) (string, time.Time, bool, error)
 })(nil)

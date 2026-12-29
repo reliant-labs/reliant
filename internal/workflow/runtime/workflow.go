@@ -314,9 +314,11 @@ type ChildWorkflowTracker struct {
 	lateCandidateChecks int
 	refusedAgents       int
 	// durableLookupRunning and durableLookupAgain coalesce chat-wide stopped
-	// lookups (reviveDurableStoppedAsync).
-	durableLookupRunning bool
-	durableLookupAgain   bool
+	// lookups (reviveDurableStoppedAsync); durableLookupKeepsIdentity is
+	// whether every call waiting for the next one was another run's.
+	durableLookupRunning       bool
+	durableLookupAgain         bool
+	durableLookupKeepsIdentity bool
 	// resumeWholeChat resumes every unfinished thread for a user's message;
 	// switchProvider re-routes them after a binding change; retryWaits only
 	// retries every usage-limit wait and provider-switch hold now. Set by the
@@ -1989,7 +1991,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	childTracker.resumeWholeChat = func(wakeCtx workflow.Context) {
 		usageLimitWaiter.retryEpoch++
 		wakeBlockedThreads(wakeCtx, pauser, childTracker, workflowID, true)
-		childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID)
+		childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID, false)
 	}
 	// A binding change also drops every fallback lease: a stay on another
 	// provider is exactly what the switched (or unbound) chat replaces.
@@ -2011,7 +2013,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		usageLimitWaiter.listenFromStart(func(wakeCtx workflow.Context, sig CapacityWakeSignal) {
 			wakeBlockedThreads(wakeCtx, pauser, childTracker, workflowID, sig.AllStopped)
 			if sig.AllStopped {
-				childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID)
+				childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID, sig.KeepsRunIdentity)
 			}
 		})
 	}
@@ -2250,7 +2252,8 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	}
 
 	if input.Resume != nil && input.Resume.ResumeAllStopped {
-		childTracker.reviveDurableStopped(ctx, input.ChatID)
+		// Who this run acts as was settled when it was started.
+		childTracker.reviveDurableStopped(ctx, input.ChatID, true)
 	}
 
 	// STEP 9: Main workflow loop

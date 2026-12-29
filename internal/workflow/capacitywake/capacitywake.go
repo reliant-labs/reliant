@@ -41,6 +41,12 @@ type Signal struct {
 	// chat, which asks all of the chat to go on. Account and provider changes
 	// leave it unset: they fix capacity, not a bad request.
 	AllStopped bool `json:"all_stopped,omitempty"`
+	// KeepsRunIdentity marks an AllStopped wake another run asked for
+	// (control_run), not a person. A run that ends with nothing else to answer
+	// is continued as the run it was, acting identity included, instead of as
+	// the owner's (runtime late_wake.go). It names no identity, so it cannot
+	// give a run one. A signal from before the field existed decodes as false.
+	KeepsRunIdentity bool `json:"keeps_run_identity,omitempty"`
 	// UserJWT is the chat owner's current session when the owner sent the
 	// wake (Resume, "Retry now"): the run acts as the user with it from now
 	// on, instead of with a session it started with that may have expired
@@ -48,6 +54,23 @@ type Signal struct {
 	// many chats on the user's behalf rather than acting in one, and from
 	// a sender that predates it. Never log it.
 	UserJWT string `json:"user_jwt,omitempty"`
+}
+
+// resumedByRunKey marks a context whose resume another run asked for
+// (WithResumeByRun).
+type resumedByRunKey struct{}
+
+// WithResumeByRun marks ctx so the wake a resume under it sends says
+// KeepsRunIdentity. Only agentruns.ResumeRun may ask for it: it is a context
+// value, not a request field, so no client can claim to be a run.
+func WithResumeByRun(ctx context.Context) context.Context {
+	return context.WithValue(ctx, resumedByRunKey{}, true)
+}
+
+// ResumedByRun reports whether WithResumeByRun marked ctx.
+func ResumedByRun(ctx context.Context) bool {
+	byRun, _ := ctx.Value(resumedByRunKey{}).(bool)
+	return byRun
 }
 
 // TargetLister lists the root runs of a user's chats that a provider may have

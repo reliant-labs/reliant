@@ -26,7 +26,7 @@ func TestDelayedWholeChatLookupDoesNotRetryParticipatingAgentTwice(t *testing.T)
 		tracker := &ChildWorkflowTracker{liveDetachedSpawns: map[string]*detachedSpawnRecord{"tc": {ChildThread: "agent"}}}
 		retries := 0
 		tracker.resumeStopped = func(workflow.Context, string) bool { retries++; return true }
-		tracker.reviveDurableStoppedAsync(ctx, "chat")
+		tracker.reviveDurableStoppedAsync(ctx, "chat", false)
 		// The first retry fails while the durable lookup is still outstanding.
 		delete(tracker.liveDetachedSpawns, "tc")
 		tracker.seedStoppedSpawns([]SpawnHandoff{{ToolCallID: "tc", ChildThread: "agent", ParentThread: "root"}})

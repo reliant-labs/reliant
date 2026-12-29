@@ -101012,6 +101012,17 @@
     },
     {
       "consumer": "Chat",
+      "field": "DataConverter",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.DataConverter",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "TemporalClient"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "FundingLeases",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.FundingLeases",
       "methods": [],

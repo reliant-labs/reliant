@@ -485,6 +485,7 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		Senders:           store.NewThreadExtStore(d.DB),
 		Backoff:           d.Backoff,
 		Temporal:          d.Temporal.Client,
+		DataConverter:     d.Temporal.DataConverter,
 		Pause:             d.Pause,
 		Router:            d.Router,
 		LocalModels:       local.NewRepoDirectory(rowreads.Of(d.DB), store.NewModelEndpointExtStore(d.DB)),
