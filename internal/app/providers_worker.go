@@ -556,7 +556,7 @@ type AgentRunsDeps struct {
 //
 //forge:root-only worker
 func NewAgentRuns(d AgentRunsDeps) (*agentruns.Runs, error) {
-	return agentruns.New(d.Launcher, d.Runs.Service).WithMachines(rowreads.Publishing(d.DB, d.Publisher)), nil
+	return agentruns.New(d.Launcher, d.Runs.Service).WithMachines(rowreads.Publishing(d.DB, d.Publisher)).WithStoppedAgents(store.NewToolCallExtStore(d.DB)), nil
 }
 
 // WorkerTrigger is the trigger service as list_triggers reaches it on the

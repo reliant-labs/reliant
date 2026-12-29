@@ -18,11 +18,13 @@ type SendToRunParams struct {
 
 const (
 	SendToRunToolName    = "send_to_run"
-	sendToRunDescription = `Send a message to another top-level run that is still going, as if the user had typed it into that chat.
+	sendToRunDescription = `Send a message to another top-level run that is still going. The run sees it as a message from your run, not as its user's words.
 
 ONLY LIVE RUNS: a run that is running or paused. If the run has finished, or has not started yet, this delivers nothing and says so (delivered: false) — it never starts or restarts a run. Use start_run for new work.
 
-A PAUSED run is resumed by the message, exactly as if the user had typed into the paused chat. If you do not want that, do not send it.
+A PAUSED run is resumed by the message. If you do not want that, do not send it.
+
+NOT THE USER'S WORD: the message does not answer a question the run asked its user; an agent waiting on one keeps waiting, and reads your message after it. It does not resume sub-agents of the run that stopped on a failure either; the receipt says when there are any.
 
 THE RECEIPT IS HONEST: delivered means the message was saved to the run's thread and the run was nudged to look. It does NOT mean the run has read it or acted on it. Check with get_run.
 
@@ -53,6 +55,9 @@ type SendToRunResponseMetadata struct {
 	Delivered bool   `json:"delivered"`
 	State     string `json:"state"`
 	MessageID string `json:"message_id,omitempty"`
+	// StoppedSubAgents counts the run's sub-agents that stopped on a failure,
+	// which the message did not resume.
+	StoppedSubAgents int `json:"stopped_sub_agents,omitempty"`
 }
 
 func (s *sendToRunTool) Execute(rctx *rctx.ToolContext, params SendToRunParams) (ToolResponse, error) {
@@ -105,6 +110,11 @@ func (s *sendToRunTool) Execute(rctx *rctx.ToolContext, params SendToRunParams) 
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Could not deliver to run %s: %v", chat.ID, err)), nil
 	}
+	if thread := strings.TrimSpace(params.Thread); thread != "" && !delivery.Delivered && delivery.NotDeliveredReason == errreason.RunNoListeningAgent {
+		return WithResponseMetadata(NewTextResponse(fmt.Sprintf(
+			"Not delivered: no agent is running on %q in run %s right now, so nothing was sent. "+
+				"If it is a sub-agent that stopped, it was NOT resumed: a message from another run does not do that. Check the run with get_run.", thread, chat.ID)), meta), nil
+	}
 	if !delivery.Delivered && delivery.NotDeliveredReason == errreason.RunNoListeningAgent {
 		return WithResponseMetadata(NewTextResponse(fmt.Sprintf(
 			"Not delivered: no agent is running in run %s right now (it is %s, between its agent steps), so nothing was sent. "+
@@ -120,6 +130,10 @@ func (s *sendToRunTool) Execute(rctx *rctx.ToolContext, params SendToRunParams) 
 	note := ""
 	if state == "paused" {
 		note = " The run was paused, and the message resumed it."
+	}
+	meta.StoppedSubAgents = delivery.StoppedSubAgents
+	if n := delivery.StoppedSubAgents; n > 0 {
+		note += fmt.Sprintf(" NOT resumed: %d of its sub-agents stopped on a failure and stay stopped; a message from another run does not resume them.", n)
 	}
 	return WithResponseMetadata(NewTextResponse(fmt.Sprintf(
 		"Delivered to run %s (%s): the message is saved to its thread and the run was nudged to look. "+

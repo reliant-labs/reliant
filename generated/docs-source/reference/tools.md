@@ -2055,7 +2055,7 @@ _Miscellaneous tools and utilities._
 | [`request_machine`](#request_machine) | - | Offer the user the choice to connect a machine, when the task genuinely needs their computer. |
 | [`revise_memory`](#revise_memory) | memory | Change one fact in Reliant's memory, by the id recall returned. |
 | [`run_with_secrets`](#run_with_secrets) | - | Run one command on this chat's machine with stored secrets in its environment, after the person a... |
-| [`send_to_run`](#send_to_run) | runs | Send a message to another top-level run that is still going, as if the user had typed it into tha... |
+| [`send_to_run`](#send_to_run) | runs | Send a message to another top-level run that is still going. The run sees it as a message from yo... |
 | [`sentry__event_get`](#sentry__event_get) | integration | Fetch one event of an issue: by default the latest; "recommended" is Sentry's pick of the most us... |
 | [`sentry__issue_get`](#sentry__issue_get) | integration | Fetch an issue by its numeric id: title, culprit, level, status, priority, event and user counts,... |
 | [`sentry__issue_list`](#sentry__issue_list) | integration | Search issues with Sentry's search syntax (default is:unresolved), newest activity first unless s... |
@@ -4483,11 +4483,13 @@ NEVER look for secret values anywhere else: not in Kubernetes Secrets, GCP Secre
 
 **Tags:** `runs`
 
-Send a message to another top-level run that is still going, as if the user had typed it into that chat.
+Send a message to another top-level run that is still going. The run sees it as a message from your run, not as its user's words.
 
 ONLY LIVE RUNS: a run that is running or paused. If the run has finished, or has not started yet, this delivers nothing and says so (delivered: false) — it never starts or restarts a run. Use start_run for new work.
 
-A PAUSED run is resumed by the message, exactly as if the user had typed into the paused chat. If you do not want that, do not send it.
+A PAUSED run is resumed by the message. If you do not want that, do not send it.
+
+NOT THE USER'S WORD: the message does not answer a question the run asked its user; an agent waiting on one keeps waiting, and reads your message after it. It does not resume sub-agents of the run that stopped on a failure either; the receipt says when there are any.
 
 THE RECEIPT IS HONEST: delivered means the message was saved to the run's thread and the run was nudged to look. It does NOT mean the run has read it or acted on it. Check with get_run.
 

@@ -79,10 +79,11 @@ const (
 // gate actually wakes. A signal naming a sub-thread must not wake its parent.
 //
 // FromUser marks input a person sent (SendMessage, SendAgentMessage), as
-// opposed to another agent (spawn_send). Unlike Reason it IS dispatch: a
-// thread waiting on the user's answer to an ask_user question stops waiting
-// for the user's own new input, and keeps waiting through an agent's. A
-// signal from before the field existed decodes as false.
+// opposed to another agent (spawn_send) or another run (send_to_run). Unlike
+// Reason it IS dispatch: a thread waiting on the user's answer to an ask_user
+// question stops waiting for the user's own new input, and keeps waiting
+// through anyone else's; and the user's input resumes the chat's stopped
+// sub-agents. A signal from before the field existed decodes as false.
 //
 // UserJWT is the chat owner's current session token when the owner is the
 // one whose input rang the doorbell (auth.OwnerSession), so a long run's

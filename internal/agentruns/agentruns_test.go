@@ -327,6 +327,37 @@ func TestDeliverToRunUsesSignalRunSemantics(t *testing.T) {
 	assert.Empty(t, delivery.NotDeliveredReason, "a run that was not live carries no reason")
 }
 
+type stoppedAgentsFunc func(ctx context.Context, chatID string) ([]*core.StoppedSpawnAgent, error)
+
+func (f stoppedAgentsFunc) ListStoppedSpawnAgents(ctx context.Context, chatID string) ([]*core.StoppedSpawnAgent, error) {
+	return f(ctx, chatID)
+}
+
+// The receipt counts the sub-agents the message left stopped. A read that
+// fails does not turn a delivery into a failure.
+func TestDeliverToRunCountsTheStoppedSubAgents(t *testing.T) {
+	api := &fakeRunAPI{signal: &reliantv1.SignalRunResponse{Delivered: true}}
+	deliver := func(stopped stoppedAgentsFunc) tools.RunDelivery {
+		delivery, err := New(nil, api).WithStoppedAgents(stopped).DeliverToRun(context.Background(), "owner", "chat-x", "", "hello", tools.RunSender{ThreadID: "sender-run"})
+		require.NoError(t, err)
+		return delivery
+	}
+	two := func(_ context.Context, chatID string) ([]*core.StoppedSpawnAgent, error) {
+		assert.Equal(t, "chat-x", chatID)
+		return []*core.StoppedSpawnAgent{{}, {}}, nil
+	}
+	assert.Equal(t, 2, deliver(two).StoppedSubAgents)
+
+	failed := deliver(func(context.Context, string) ([]*core.StoppedSpawnAgent, error) {
+		return nil, errors.New("database away")
+	})
+	assert.True(t, failed.Delivered)
+	assert.Zero(t, failed.StoppedSubAgents)
+
+	api.signal = &reliantv1.SignalRunResponse{Delivered: false}
+	assert.Zero(t, deliver(two).StoppedSubAgents, "nothing was delivered, so there is no receipt to add to")
+}
+
 // The target thread reaches SignalRun, and a live run with no agent running
 // reports why it took nothing (SignalRunResponse.not_delivered_reason).
 func TestDeliverToRunCarriesTheTargetAndTheNotDeliveredReason(t *testing.T) {
