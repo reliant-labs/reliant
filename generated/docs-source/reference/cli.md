@@ -36795,7 +36795,9 @@ that server. Either way it is an rlat_ access token.
 A run executes against a project. Supply it by ID (--project-id) or by path
 (--project-path); with --project-path the project is resolved by its path —
 reused if one already exists there, or created on the fly — so no manual
-project setup is needed. A project new to the server has no workflows until
+project setup is needed. A folder that is one of a project's workspaces (a
+worktree Reliant made) runs in that workspace; any other second checkout of a
+project is refused, naming the project's ID. A project new to the server has no workflows until
 its machine syncs them, so the run waits for that, up to --sync-wait.
 --project-id takes precedence when both are given.
 
