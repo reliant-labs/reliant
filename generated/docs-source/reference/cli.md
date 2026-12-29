@@ -9499,8 +9499,9 @@ command from a shell outside it.
 The per-environment form removes only its recorded, ownership-verified Docker
 Compose containers, preserving all volumes. Shared compose infrastructure is
 left running. Kubernetes workloads/clusters and Docker Desktop are not stopped.
-The per-environment form also stops declared host infrastructure servers while
-preserving their data.
+The per-environment form also stops declared host infrastructure servers, and
+any this checkout started at a data_dir only that run's -D options named,
+while preserving their data.
 
 This command never touches a HOSTED environment (one the control plane runs):
 suspend/resume it with `forge env stop` / `forge env start`, tear it down with
@@ -10617,7 +10618,9 @@ A `forge env build <env> --release <version>` writes a cut journal to the regist
 its last push and before its ledger record. If the cut is interrupted between the two,
 the version's image tags exist (and are immutable) while the ledger has no release.
 Re-running the same cut from the same clean commit, with the same forge, resumes it:
-it records the release over the images already pushed and rebuilds nothing.
+it records the release over the images already pushed and rebuilds none of them.
+A cut that stopped while it pushed its hosted static sites is resumed too: the
+resume builds and pushes those sites first.
 
 This answers, without building or writing anything, whether such a journal exists
 and whether this checkout can resume it: the commit and tree, the forge version,
@@ -12133,7 +12136,9 @@ Lifecycle (what happens after host services + frontends start):
 A holding run (a TTY, or --watch) owns its children from the moment the
 first one starts: SIGINT, SIGTERM or SIGHUP — even one that arrives while
 the stack is still starting — and a failed readiness or cluster gate stop
-them, so nothing it started outlives it.
+them, so no process it started outlives it. Data services are the exception:
+HostInfra servers (postgres, the dev IdP, ...) and compose containers stay up
+until `forge env down <env>`.
 
 Either way the long-running children are tracked under
 ~/.cache/forge/up/<project-id>/; stop a detached / non-TTY stack with
@@ -29205,7 +29210,9 @@ A `forge env build <env> --release <version>` writes a cut journal to the regist
 its last push and before its ledger record. If the cut is interrupted between the two,
 the version's image tags exist (and are immutable) while the ledger has no release.
 Re-running the same cut from the same clean commit, with the same forge, resumes it:
-it records the release over the images already pushed and rebuilds nothing.
+it records the release over the images already pushed and rebuilds none of them.
+A cut that stopped while it pushed its hosted static sites is resumed too: the
+resume builds and pushes those sites first.
 
 This answers, without building or writing anything, whether such a journal exists
 and whether this checkout can resume it: the commit and tree, the forge version,
