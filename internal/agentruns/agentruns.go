@@ -161,7 +161,7 @@ func (r *Runs) StartRun(ctx context.Context, req tools.StartRunRequest) (tools.S
 	// JWT. The tool runs on the worker, where there is no request to take it
 	// from, so use the process's cached copy when it has one; without it the
 	// run still starts and works against a local daemon.
-	if jwt, ok := auth.GetUserJWT(req.OwnerUserID); ok {
+	if jwt, ok := auth.SessionFor(ctx, req.OwnerUserID); ok {
 		spec.UserJWT = jwt
 	}
 

@@ -48,6 +48,30 @@ func (f *fakeLauncher) Launch(_ context.Context, ev launch.Event, spec launch.Sp
 	return f.res, f.err
 }
 
+// A run started by an unattended run gets that run's own session, never one
+// another run of the owner left in this process.
+func TestStartRun_CarriesOnlyTheCallersOwnSession(t *testing.T) {
+	owner := uuid.NewString()
+	auth.SetUserJWT(owner, "left-by-another-run")
+	t.Cleanup(func() { auth.SetUserJWT(owner, "") })
+	for name, tc := range map[string]struct {
+		ctx  context.Context
+		want string
+	}{
+		"unattended, none": {auth.WithRunSession(context.Background(), owner, ""), ""},
+		"unattended, own":  {auth.WithRunSession(context.Background(), owner, "its-own"), "its-own"},
+		"attended":         {context.Background(), "left-by-another-run"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			launcher := &fakeLauncher{res: &launch.Result{Chat: &db.Chat{ID: "new-chat"}, RunID: "run-1"}}
+			_, err := New(launcher, nil).StartRun(tc.ctx, tools.StartRunRequest{
+				OwnerUserID: owner, ProjectID: "proj", Workflow: "builtin://agent", Message: "do it", DedupeKey: "parent:toolu_s"})
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, launcher.spec.UserJWT)
+		})
+	}
+}
+
 func TestStartRun_CarriesNoMachineIntoTheLaunch(t *testing.T) {
 	launcher := &fakeLauncher{res: &launch.Result{Chat: &db.Chat{ID: "new-chat"}, RunID: "run-1"}}
 	_, err := New(launcher, nil).StartRun(context.Background(), tools.StartRunRequest{
@@ -232,6 +256,8 @@ type fakeRunAPI struct {
 	signalHeader string
 	// originSeen is the message origin SignalRun was called under.
 	originSeen db.MessageOrigin
+	// personSeen is whether SignalRun would take its caller for a person.
+	personSeen bool
 	err        error
 }
 
@@ -261,6 +287,7 @@ func (f *fakeRunAPI) SignalRun(ctx context.Context, r *connect.Request[reliantv1
 	f.record(ctx, "signal:"+r.Msg.RunId)
 	f.signaled = r.Msg
 	f.originSeen, _ = db.MessageOriginFrom(ctx)
+	f.personSeen = auth.RequirePerson(ctx, "send this") == nil
 	resp := connect.NewResponse(f.signal)
 	if f.signalHeader != "" {
 		resp.Header().Set(errreason.NotDeliveredHeader, f.signalHeader)
@@ -316,6 +343,7 @@ func TestDeliverToRunUsesSignalRunSemantics(t *testing.T) {
 		Kind:     core.AgentMessageKindRunMessage,
 		Subject:  "status",
 	}, api.originSeen, "SignalRun saves the message as the sending run's, not the owner's")
+	assert.False(t, api.personSeen, "the message is not the owner's turn, so an automation's chat stays unattended")
 	require.Len(t, api.signaled.Messages, 1)
 	assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_USER, api.signaled.Messages[0].Role)
 	assert.Equal(t, "hello", api.signaled.Messages[0].Content)

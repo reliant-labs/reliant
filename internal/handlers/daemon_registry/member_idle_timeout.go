@@ -29,7 +29,7 @@ func (s *Service) applyMemberIdleTimeouts(ctx context.Context, userID string, on
 	if s.deps.IdleTimeouts == nil {
 		return
 	}
-	jwt, ok := auth.GetUserJWT(userID)
+	jwt, ok := auth.SessionFor(ctx, userID)
 	if !ok || strings.TrimSpace(jwt) == "" {
 		logging.WarnContext(ctx, "[DaemonRegistry] pool member idle timeouts not applied: no signed-in session", "userID", userID)
 		return

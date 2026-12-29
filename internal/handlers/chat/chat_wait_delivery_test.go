@@ -82,6 +82,13 @@ func newWaitFixture(t *testing.T, rootStatus db.WorkflowStatus, temporalStatus e
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
+	return newWaitFixtureIn(t, repo, rootStatus, temporalStatus)
+}
+
+// newWaitFixtureIn is newWaitFixture in a database the caller shares between
+// chats.
+func newWaitFixtureIn(t *testing.T, repo *db.TestDB, rootStatus db.WorkflowStatus, temporalStatus enums.WorkflowExecutionStatus) waitFixture {
+	t.Helper()
 	ctx, fx := setupAbsorbFixture(t, repo, "test-user", rootStatus)
 	_, err := messagewrite.Over(repo).SaveMessageToThread(ctx, fx.chatID, fx.rootThreadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER),
 		"open the PR and tell me when it merges", &fx.rootThreadID, nil, nil)
@@ -292,22 +299,6 @@ func TestDeliverWaitResult_ResumeCannotGainIdentity(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
-
-	t.Run("an unreadable person turn resumes as the owner", func(t *testing.T) {
-		t.Parallel()
-
-		f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
-		f.svc.deps.PersonTurns = nil
-		w := f.resolvedWait(t, botRun)
-
-		_, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
-
-		require.NoError(t, err)
-		started := f.temporal.runsStarted()
-		require.Len(t, started, 1)
-		assert.NotContains(t, started[0].input.Inputs, v2.InputKeyActingIdentity)
-		assert.False(t, v2.IsUnattended(started[0].input.Inputs))
-	})
 }
 
 // A thread parked on a blocking question gets the result in its mailbox and

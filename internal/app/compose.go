@@ -192,6 +192,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/webhookout/sender"
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
@@ -1602,6 +1603,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		// A run started for a wait's result acts as the run that waited.
 		Waits:       store.NewWaitExtStore(g.ORM()),
 		PersonTurns: store.NewChatExtStore(g.ORM()),
+		Attendance:  g.OrgPolicyAttendance(),
 		// A chat's reply members send only with chat_collaboration.enabled.
 		Collaboration: g.ApiServerConfig.GetChatCollaboration(),
 		Members:       g.OrgResolver(),
@@ -1992,14 +1994,15 @@ func (g *Graph) newProviderAccount() (*provider_account.Service, error) {
 // newQuestion constructs the question handler (internal/handlers/question).
 func (g *Graph) newQuestion() (*question.Service, error) {
 	return question.New(question.Deps{
-		Writer:    g.Messagewrite(),
-		Refetch:   chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
-		Logger:    g.Log,
-		Config:    g.Cfg,
-		Repo:      rowreads.Publishing(g.ORM(), g.UpdatePublisher()),
-		ChatRows:  store.NewChatExtStore(g.ORM()),
-		ChatViews: store.NewChatsWithActivityExtStore(g.ORM()),
-		Resolver:  questions.Publishing(g.ORM(), g.UpdatePublisher()), Questions: store.NewQuestionExtStore(g.ORM()),
+		Writer:     g.Messagewrite(),
+		Refetch:    chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
+		Logger:     g.Log,
+		Config:     g.Cfg,
+		Repo:       rowreads.Publishing(g.ORM(), g.UpdatePublisher()),
+		ChatRows:   store.NewChatExtStore(g.ORM()),
+		ChatViews:  store.NewChatsWithActivityExtStore(g.ORM()),
+		Attendance: g.OrgPolicyAttendance(),
+		Resolver:   questions.Publishing(g.ORM(), g.UpdatePublisher()), Questions: store.NewQuestionExtStore(g.ORM()),
 		Mailbox:  agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.ORM()), Announcer: chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher())}),
 		Signals:  g.PauseService(),
 		Messages: g.Chat(),
@@ -2443,7 +2446,7 @@ func (g *Graph) newOrgPolicyImpact() (*org_policy_impact.Service, error) {
 }
 
 // newOrgPolicyAttendance constructs the OrgPolicyAttendance provider (NewOrgPolicyAttendance, internal/app/providers_api.go).
-func (g *Graph) newOrgPolicyAttendance() (org_policy_impact.ChatAttendance, error) {
+func (g *Graph) newOrgPolicyAttendance() (handlers.Attendance, error) {
 	return NewOrgPolicyAttendance(OrgPolicyAttendanceDeps{
 		Store:     g.ORM(),
 		Publisher: g.UpdatePublisher(),

@@ -385,7 +385,9 @@ func chatAttended(ctx context.Context, store AttendanceStore, trig AttendanceTri
 
 // attendedFrom is chatAttended, with the chat the verdict was read from: for
 // a resolved unattended run, the chat the stored trigger launched (the
-// lineage root of an agent-started run).
+// lineage root of an agent-started run); for a run started through the API
+// (RunService.StartRun without a message: agent.start_run, naming no parent),
+// undecided too, the chat it was started in; nil for every other verdict.
 func attendedFrom(ctx context.Context, store AttendanceStore, trig AttendanceTriggers, chat *db.Chat) (attendanceVerdict, *db.Chat) {
 	for range maxAttendanceLineage {
 		if chat == nil {
@@ -422,7 +424,7 @@ func attendedFrom(ctx context.Context, store AttendanceStore, trig AttendanceTri
 		parent, _ := event.Payload["parent_chat_id"].(string)
 		if parent == "" {
 			logging.WarnContext(ctx, "An agent-started run names no parent; using only the org's sources", "chatID", chat.ID)
-			return verdictUnknown, nil
+			return verdictUnknown, chat
 		}
 		if chat, err = store.GetChat(ctx, parent); err != nil {
 			logging.WarnContext(ctx, "Could not read an agent-started run's parent chat; using only the org's sources", "chatID", parent, "error", err)

@@ -5122,6 +5122,83 @@ func (m *MockPersonTurns) ChatPersonTurnAtCalls() []MockPersonTurnsChatPersonTur
 // Compile-time check.
 var _ PersonTurns = (*MockPersonTurns)(nil)
 
+// forge:section MockChatAttendance
+// forge:hash=d05af9b37ac0c581d74564f09dff54f9d4c26687597703e11ec8cd847aba5be4
+
+// MockChatAttendance is a test mock for the ChatAttendance interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockChatAttendance.<Method>Func not set" error.
+type MockChatAttendance struct {
+	contractkit.Recorder
+	ChatUnattendedFunc  func(context.Context, *db.Chat) bool
+	AutomationsChatFunc func(context.Context, *db.Chat) bool
+}
+
+// ChatUnattended records the call and delegates to ChatUnattendedFunc when set.
+func (m *MockChatAttendance) ChatUnattended(ctx context.Context, chat *db.Chat) bool {
+	m.Recorder.Record("ChatUnattended", ctx, chat)
+	if m.ChatUnattendedFunc != nil {
+		return m.ChatUnattendedFunc(ctx, chat)
+	}
+	return false
+}
+
+// AutomationsChat records the call and delegates to AutomationsChatFunc when set.
+func (m *MockChatAttendance) AutomationsChat(ctx context.Context, chat *db.Chat) bool {
+	m.Recorder.Record("AutomationsChat", ctx, chat)
+	if m.AutomationsChatFunc != nil {
+		return m.AutomationsChatFunc(ctx, chat)
+	}
+	return false
+}
+
+// MockChatAttendanceChatUnattendedCall is one recorded call of MockChatAttendance.ChatUnattended, one
+// field per parameter.
+type MockChatAttendanceChatUnattendedCall struct {
+	Ctx  context.Context
+	Chat *db.Chat
+}
+
+// ChatUnattendedCalls returns every recorded ChatUnattended call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ChatUnattended").
+func (m *MockChatAttendance) ChatUnattendedCalls() []MockChatAttendanceChatUnattendedCall {
+	var out []MockChatAttendanceChatUnattendedCall
+	for _, c := range m.Recorder.Calls("ChatUnattended") {
+		var r MockChatAttendanceChatUnattendedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Chat, _ = c.Args[1].(*db.Chat)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatAttendanceAutomationsChatCall is one recorded call of MockChatAttendance.AutomationsChat, one
+// field per parameter.
+type MockChatAttendanceAutomationsChatCall struct {
+	Ctx  context.Context
+	Chat *db.Chat
+}
+
+// AutomationsChatCalls returns every recorded AutomationsChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AutomationsChat").
+func (m *MockChatAttendance) AutomationsChatCalls() []MockChatAttendanceAutomationsChatCall {
+	var out []MockChatAttendanceAutomationsChatCall
+	for _, c := range m.Recorder.Calls("AutomationsChat") {
+		var r MockChatAttendanceAutomationsChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Chat, _ = c.Args[1].(*db.Chat)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ChatAttendance = (*MockChatAttendance)(nil)
+
 // forge:section MockChatRows
 // forge:hash=9f348a370ef46a661dd726f767094fbe4b73e124855b6d22ec11d835cf682433
 

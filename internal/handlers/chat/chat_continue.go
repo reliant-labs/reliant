@@ -132,9 +132,14 @@ func (s *Service) ContinueQueued(ctx context.Context, chatID string) (bool, erro
 	}
 
 	// A run that answers only wait results continues as the run that
-	// registered them (queuedWaitIdentity); any other owed input is a
-	// person's, answered as the owner.
-	runID, err := s.restartAtCheckpoint(ctx, chat, root, s.queuedWaitIdentity(ctx, chat.ID, root.Thread))
+	// registered them (queuedWaitIdentity); for any other owed input it acts
+	// as the owner.
+	as, err := s.queuedWaitIdentity(ctx, chat.ID, root.Thread)
+	if err != nil {
+		requeue(err)
+		return false, err
+	}
+	runID, err := s.restartAtCheckpoint(ctx, chat, root, as)
 	if err != nil {
 		requeue(err)
 		return false, err
@@ -280,6 +285,12 @@ func (s *Service) restartAtCheckpoint(ctx context.Context, chat *db.Chat, root *
 // Either way Resume is set, so the run's preflight wakes a suspended machine
 // on the owner's behalf (toolexec.RunWaker) without the user's sign-in. It
 // returns the new run's id.
+//
+// Nobody asked for this run just now, so the chat decides whose it is. In a
+// person's chat it gets the owner's session, as the run their own send would
+// have started. An automation's, in a chat nobody attends (ChatAttendance) or
+// for a wait an unattended run registered, stays unattended and gets no
+// session: the one this process holds is another run's or request's.
 func (s *Service) startAfterClosedRun(ctx context.Context, chat *db.Chat, root *db.Workflow, as runIdentity, atCheckpoint bool) (string, error) {
 	workflowID := root.ID
 	workflowName := activeWorkflowNameForResume(chat, root)
@@ -287,12 +298,17 @@ func (s *Service) startAfterClosedRun(ctx context.Context, chat *db.Chat, root *
 		return "", fmt.Errorf("chat %s has no workflow", chat.ID)
 	}
 
+	ctx, unattended := s.withHandedSession(ctx, chat)
+	if as.Unattended = as.Unattended || unattended; as.Unattended {
+		ctx = auth.WithRunSession(ctx, chat.UserID, "")
+	}
+
 	inputs, err := s.inputsAfterClosedRun(ctx, chat, workflowName)
 	if err != nil {
 		return "", err
 	}
-	// This run answers a person, not whatever launched the chat — unless it
-	// is the continuation of the run that held an identity (as).
+	// Not the run whatever launched the chat asked for — unless it is the
+	// continuation of the run that held an identity (as).
 	as.apply(inputs)
 	launch.InjectSessionDaemonID(inputs, chat)
 
@@ -316,7 +332,7 @@ func (s *Service) startAfterClosedRun(ctx context.Context, chat *db.Chat, root *
 		execContext.ThreadMode = model.ThreadModeInherit
 		resume = v2.ResumeInputFromDurableState(ctx, s.durable(), chat.ID, workflowID)
 	}
-	if jwt, ok := auth.GetUserJWT(chat.UserID); ok {
+	if jwt, ok := auth.SessionFor(ctx, chat.UserID); ok {
 		execContext.UserJWT = jwt
 	}
 	run, err := s.startChatRun(ctx, s.newRunOptions(workflowID), v2.WorkflowInput{

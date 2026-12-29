@@ -246,9 +246,6 @@ type fakePause struct {
 	signalCalls         []string
 	signalTargetWfIDs   []string
 	resumeWorkflowIDArg string
-	// resumeSessions is the owner session each resume was marked with
-	// (workflow.ResumeSession), in call order.
-	resumeSessions []string
 }
 
 func (f *fakePause) PauseWorkflow(_ context.Context, workflowID, _, _ string) error {
@@ -256,15 +253,13 @@ func (f *fakePause) PauseWorkflow(_ context.Context, workflowID, _, _ string) er
 	return f.pauseErr
 }
 
-func (f *fakePause) ResumeWorkflow(ctx context.Context, workflowID, _ string, _ map[string]interface{}) error {
-	f.resumeSessions = append(f.resumeSessions, workflow.ResumeSession(ctx))
+func (f *fakePause) ResumeWorkflow(_ context.Context, workflowID, _ string, _ map[string]interface{}) error {
 	f.resumeCalls = append(f.resumeCalls, workflowID)
 	f.resumeWorkflowIDArg = workflowID
 	return f.resumeErr
 }
 
-func (f *fakePause) ResumeInterruptedWorkflow(ctx context.Context, workflowID, _ string, _ map[string]interface{}) (string, error) {
-	f.resumeSessions = append(f.resumeSessions, workflow.ResumeSession(ctx))
+func (f *fakePause) ResumeInterruptedWorkflow(_ context.Context, workflowID, _ string, _ map[string]interface{}) (string, error) {
 	f.interruptedCalls = append(f.interruptedCalls, workflowID)
 	return f.interruptedRunID, f.interruptedErr
 }

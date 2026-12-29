@@ -93,7 +93,9 @@ func (s *Service) sendWake(ctx context.Context, chat *db.Chat, sig v2.CapacityWa
 		return nil
 	}
 	// Pressed by the chat's owner, the wake hands the run their current
-	// sign-in, as a message does (runtime's run_session.go).
+	// sign-in, as a message does (runtime's run_session.go), when they may
+	// hand it (withHandedSession).
+	ctx, _ = s.withHandedSession(ctx, chat)
 	sig.UserJWT = auth.OwnerSession(ctx, chat.UserID)
 	if err := s.deps.Temporal.SignalWorkflow(ctx, *chat.WorkflowID, "", v2.CapacityWakeSignalName, sig); err != nil {
 		return err

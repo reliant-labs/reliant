@@ -183,6 +183,33 @@ func TestWaitForDaemon_CarriesTheFailedRunBetweenChecks(t *testing.T) {
 	require.Equal(t, []interface{}{nil, since, since, nil}, got)
 }
 
+// Each check is handed the session the run holds then: one that arrives while
+// the run waits reaches the next check.
+func TestWaitForDaemon_EachCheckCarriesTheNewestSession(t *testing.T) {
+	env := newPreflightWaitEnv(t)
+	stale, fresh := staleAndFresh()
+	env.RegisterWorkflowWithOptions(func(ctx workflow.Context) error {
+		ctx = withRunSession(ctx, &ExecutionContext{UserJWT: stale})
+		workflow.Go(ctx, func(ctx workflow.Context) {
+			if workflow.Sleep(ctx, time.Second) == nil {
+				runSessionFrom(ctx).offer(ctx, fresh)
+			}
+		})
+		return waitForDaemon(ctx, map[string]interface{}{"chat_id": "c1"})
+	}, workflow.RegisterOptions{Name: "waitHoldingASession"})
+	var got []interface{}
+	env.OnActivity("PreflightDaemonCheck", mock.Anything, mock.Anything).
+		Return(func(in map[string]interface{}) (map[string]interface{}, error) {
+			got = append(got, in["user_jwt"])
+			return map[string]interface{}{"waiting": len(got) < 3, "daemon_available": len(got) == 3}, nil
+		})
+
+	env.ExecuteWorkflow("waitHoldingASession")
+
+	require.NoError(t, env.GetWorkflowError())
+	require.Equal(t, []interface{}{stale, fresh, fresh}, got)
+}
+
 func TestWaitForDaemon_CancelDuringWait(t *testing.T) {
 	env := newPreflightWaitEnv(t)
 	env.OnActivity("PreflightDaemonCheck", mock.Anything, mock.Anything).

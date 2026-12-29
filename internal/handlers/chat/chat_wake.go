@@ -43,7 +43,7 @@ func (s *Service) wakeDaemonForAttendedTurn(ctx context.Context, userID string, 
 	}
 	// A resume acts as the user: the control plane derives the owner from the
 	// forwarded JWT, so without one there is nothing to wake with.
-	if jwt, ok := auth.GetUserJWT(userID); !ok || jwt == "" {
+	if jwt, ok := auth.SessionFor(ctx, userID); !ok || jwt == "" {
 		return
 	}
 	var selector *toolexec.DaemonSelector

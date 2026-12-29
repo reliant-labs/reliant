@@ -34,7 +34,7 @@ func (s *Service) SyncReliantProvider(ctx context.Context, req *connect.Request[
 		return nil, svcerr.Internal("control-plane client not configured")
 	}
 
-	jwt, ok := auth.GetUserJWT(userID)
+	jwt, ok := auth.SessionFor(ctx, userID)
 	if !ok || strings.TrimSpace(jwt) == "" {
 		return nil, svcerr.Unauthenticated("missing user JWT for control-plane call")
 	}

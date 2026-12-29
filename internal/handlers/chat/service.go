@@ -180,10 +180,13 @@ type Deps struct {
 	// forge:optional-dep
 	Waits WaitDeliveries
 	// PersonTurns reads when a person last spoke in a chat (PersonTurns,
-	// deps.go). Nil cannot tell, so a wait's result resumes its chat as the
-	// owner (fail closed: never the bot without proof no person spoke).
+	// deps.go). Nil cannot tell, so an automation's wait result is not
+	// delivered: DeliverWaitResult fails, and is retried.
 	// forge:optional-dep
 	PersonTurns PersonTurns
+	// Attendance tells an automation's chat from a person's
+	// (ChatAttendance, deps.go) when a run is started that nobody asked for.
+	Attendance ChatAttendance
 }
 
 // Temporal is the slice of the Temporal client the chat handlers use, and
@@ -238,6 +241,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Plans == nil {
 		return fmt.Errorf("chat: Deps.Plans is required")
+	}
+	if d.Attendance == nil {
+		return fmt.Errorf("chat: Deps.Attendance is required")
 	}
 	if d.Chats == nil {
 		return fmt.Errorf("chat: Deps.Chats is required")
@@ -477,6 +483,19 @@ func (s *Service) triggerReads() TriggerReads {
 		return fixtureTriggerReads(s.deps.Repo, s.deps.TriggerReads)
 	}
 	return s.deps.TriggerReads
+}
+
+// fixtureAttendance fills Attendance for the tests (nil in every binary:
+// validateDeps refuses a nil one), as fixtureTriggerReads fills TriggerReads.
+var fixtureAttendance func(Repository, ChatAttendance) ChatAttendance
+
+// attendance is Deps.Attendance; in this package's tests a fixture that left
+// it unnamed (the harness's mock) decides from its own repository.
+func (s *Service) attendance() ChatAttendance {
+	if fixtureAttendance != nil {
+		return fixtureAttendance(s.deps.Repo, s.deps.Attendance)
+	}
+	return s.deps.Attendance
 }
 
 // fixtureChatProjects fills ChatProjects for the tests (nil in every binary:

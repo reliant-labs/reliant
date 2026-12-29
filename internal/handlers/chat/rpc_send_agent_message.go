@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
@@ -19,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
@@ -303,7 +305,18 @@ func (s *Service) SendAgentMessage(
 	if member {
 		queued, inserted, err = s.queueMemberMessage(ctx, chat.ID, sender, msg, clientID != "")
 	} else {
-		queued, inserted, err = s.enqueueHumanMessage(ctx, msg, clientID != "")
+		// The owner's own message is their turn in a launched chat, as one
+		// sent with SendMessage is (queueIncomingMessage). A hidden one is
+		// their answer to a sub-agent's async question, which is none.
+		err = s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) (err error) {
+			if msg.DisplayStyle == nil {
+				if err := s.recordPersonTurn(txCtx, sender, chat); err != nil {
+					return err
+				}
+			}
+			queued, inserted, err = s.enqueueHumanMessage(txCtx, msg, clientID != "")
+			return err
+		})
 	}
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to queue message"))
@@ -442,7 +455,10 @@ func (s *Service) notifyThreadWake(ctx context.Context, chat *db.Chat, threadID 
 	//
 	// When that person is the chat's owner, the doorbell also hands the run
 	// their current sign-in, so tools that act as the user keep working in a
-	// run that has outlived the session it started with (run_session.go).
+	// run that has outlived the session it started with (run_session.go). In a
+	// chat nobody attends, only the owner in person hands it one
+	// (withHandedSession).
+	ctx, _ = s.withHandedSession(ctx, chat)
 	if err := s.deps.Temporal.SignalWorkflow(ctx, workflowID, "", v2.ThreadWakeSignalName, v2.ThreadWakeSignal{
 		Thread:   threadID,
 		Reason:   reason,
@@ -518,9 +534,7 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 		Thread:       threadID,
 		ThreadMode:   model.ThreadModeNew,
 	}
-	if jwt, ok := auth.GetUserJWT(chat.UserID); ok {
-		execContext.UserJWT = jwt
-	}
+	s.handSession(ctx, chat, execContext, inputs)
 	run, err := s.startChatRun(ctx, s.newRunOptions(workflowID), v2.WorkflowInput{
 		ChatID:       chat.ID,
 		WorkflowName: *chat.WorkflowName,

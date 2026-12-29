@@ -54,7 +54,7 @@ func (s *Service) RenameMachine(
 	if d.Name == name {
 		return connect.NewResponse(&pb.RenameMachineResponse{Daemon: daemonToProto(d, nil)}), nil
 	}
-	jwt, ok := auth.GetUserJWT(userID)
+	jwt, ok := auth.SessionFor(ctx, userID)
 	if !ok || strings.TrimSpace(jwt) == "" {
 		return nil, svcerr.ErrUnauthenticated
 	}
