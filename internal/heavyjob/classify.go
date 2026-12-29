@@ -134,6 +134,12 @@ func isAssignment(w string) bool {
 // simpleCommands splits a shell line into the word lists of its simple
 // commands, honouring quotes and backslashes, and dropping comments.
 func simpleCommands(line string) [][]string {
+	return splitCommands(line, false)
+}
+
+// splitCommands can retain shell operators for callers that need to reason
+// about assignment scope rather than just recognize command words.
+func splitCommands(line string, operators bool) [][]string {
 	var (
 		out   [][]string
 		words []string
@@ -183,6 +189,14 @@ func simpleCommands(line string) [][]string {
 			}
 		case strings.ContainsRune(";&|()`\n", r):
 			endCmd()
+			if operators {
+				op := string(r)
+				if i+1 < len(rs) && ((r == '&' || r == '|') && rs[i+1] == r || r == '|' && rs[i+1] == '&') {
+					i++
+					op += string(rs[i])
+				}
+				out = append(out, []string{op})
+			}
 		case r == ' ' || r == '\t' || r == '\r':
 			endWord()
 		default:

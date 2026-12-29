@@ -150,76 +150,19 @@ func TestResolveInjectAttachments(t *testing.T) {
 		assert.Empty(t, files)
 	})
 
-	t.Run("path source", func(t *testing.T) {
-		tmpFile, err := os.CreateTemp("", "inject-test-*.txt")
-		require.NoError(t, err)
-		t.Cleanup(func() { os.Remove(tmpFile.Name()) })
-
-		content := []byte("hello world")
-		_, err = tmpFile.Write(content)
-		require.NoError(t, err)
-		require.NoError(t, tmpFile.Close())
+	t.Run("path source is not used", func(t *testing.T) {
+		file := filepath.Join(t.TempDir(), "notes.txt")
+		require.NoError(t, os.WriteFile(file, []byte("hello world"), 0o600))
 
 		ic := &reliantv1.InjectConfig{
 			Attachments: []*reliantv1.InjectAttachment{
-				{Source: &reliantv1.InjectAttachment_Path{Path: tmpFile.Name()}},
+				{Source: &reliantv1.InjectAttachment_Path{Path: file}},
+				{Source: &reliantv1.InjectAttachment_Id{Id: "att-123"}},
 			},
 		}
 		ids, files := resolveInjectAttachments(ic, logger)
-		assert.Empty(t, ids)
-		require.Len(t, files, 1)
-		assert.Equal(t, filepath.Base(tmpFile.Name()), files[0].Filename)
-		assert.Equal(t, "text/plain", files[0].MIMEType)
-		assert.Equal(t, content, files[0].Data)
-	})
-
-	t.Run("path source with filename override", func(t *testing.T) {
-		tmpFile, err := os.CreateTemp("", "inject-test-*.dat")
-		require.NoError(t, err)
-		t.Cleanup(func() { os.Remove(tmpFile.Name()) })
-
-		_, err = tmpFile.Write([]byte("data"))
-		require.NoError(t, err)
-		require.NoError(t, tmpFile.Close())
-
-		ic := &reliantv1.InjectConfig{
-			Attachments: []*reliantv1.InjectAttachment{
-				{
-					Source:   &reliantv1.InjectAttachment_Path{Path: tmpFile.Name()},
-					Filename: "custom-name.json",
-				},
-			},
-		}
-		ids, files := resolveInjectAttachments(ic, logger)
-		assert.Empty(t, ids)
-		require.Len(t, files, 1)
-		assert.Equal(t, "custom-name.json", files[0].Filename)
-		// MIME type derived from overridden filename
-		assert.Equal(t, "application/json", files[0].MIMEType)
-		assert.Equal(t, []byte("data"), files[0].Data)
-	})
-
-	t.Run("path source with mime_type override", func(t *testing.T) {
-		tmpFile, err := os.CreateTemp("", "inject-test-*.txt")
-		require.NoError(t, err)
-		t.Cleanup(func() { os.Remove(tmpFile.Name()) })
-
-		_, err = tmpFile.Write([]byte("xml content"))
-		require.NoError(t, err)
-		require.NoError(t, tmpFile.Close())
-
-		ic := &reliantv1.InjectConfig{
-			Attachments: []*reliantv1.InjectAttachment{
-				{
-					Source:   &reliantv1.InjectAttachment_Path{Path: tmpFile.Name()},
-					MimeType: "application/xml",
-				},
-			},
-		}
-		ids, files := resolveInjectAttachments(ic, logger)
-		assert.Empty(t, ids)
-		require.Len(t, files, 1)
-		assert.Equal(t, "application/xml", files[0].MIMEType)
+		assert.Equal(t, []string{"att-123"}, ids)
+		assert.Empty(t, files)
 	})
 
 	t.Run("data source", func(t *testing.T) {
@@ -259,19 +202,9 @@ func TestResolveInjectAttachments(t *testing.T) {
 	})
 
 	t.Run("mixed sources", func(t *testing.T) {
-		tmpFile, err := os.CreateTemp("", "inject-test-*.png")
-		require.NoError(t, err)
-		t.Cleanup(func() { os.Remove(tmpFile.Name()) })
-
-		pngData := []byte("fake png")
-		_, err = tmpFile.Write(pngData)
-		require.NoError(t, err)
-		require.NoError(t, tmpFile.Close())
-
 		ic := &reliantv1.InjectConfig{
 			Attachments: []*reliantv1.InjectAttachment{
 				{Source: &reliantv1.InjectAttachment_Id{Id: "id-1"}},
-				{Source: &reliantv1.InjectAttachment_Path{Path: tmpFile.Name()}},
 				{Source: &reliantv1.InjectAttachment_Id{Id: "id-2"}},
 				{
 					Source:   &reliantv1.InjectAttachment_Data{Data: []byte("inline")},
@@ -281,24 +214,9 @@ func TestResolveInjectAttachments(t *testing.T) {
 		}
 		ids, files := resolveInjectAttachments(ic, logger)
 		assert.Equal(t, []string{"id-1", "id-2"}, ids)
-		require.Len(t, files, 2)
-		// First file: from path
-		assert.Equal(t, filepath.Base(tmpFile.Name()), files[0].Filename)
-		assert.Equal(t, pngData, files[0].Data)
-		// Second file: from data
-		assert.Equal(t, "inline.txt", files[1].Filename)
-		assert.Equal(t, []byte("inline"), files[1].Data)
-	})
-
-	t.Run("path source with nonexistent file", func(t *testing.T) {
-		ic := &reliantv1.InjectConfig{
-			Attachments: []*reliantv1.InjectAttachment{
-				{Source: &reliantv1.InjectAttachment_Path{Path: "/tmp/nonexistent-file-abc123.txt"}},
-			},
-		}
-		ids, files := resolveInjectAttachments(ic, logger)
-		assert.Empty(t, ids)
-		assert.Empty(t, files)
+		require.Len(t, files, 1)
+		assert.Equal(t, "inline.txt", files[0].Filename)
+		assert.Equal(t, []byte("inline"), files[0].Data)
 	})
 
 	t.Run("empty path id data are skipped", func(t *testing.T) {

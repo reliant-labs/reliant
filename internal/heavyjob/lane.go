@@ -93,7 +93,28 @@ func (g *Gate) lineLane(job Job) string {
 	}
 	commands := [][]string{job.Argv}
 	if len(job.Argv) == 0 {
-		commands = simpleCommands(shellparse.StripHeredocs(job.Command))
+		line := shellparse.StripHeredocs(job.Command)
+		parts := splitCommands(line, true)
+		// The flattened commands below cannot model subshells, command
+		// substitutions, or pipeline/background environments. Decline lane
+		// inference if a persistent assignment could be local to one of
+		// those scopes, rather than let it promote unrelated heavy work.
+		nested := false
+		for _, part := range parts {
+			if len(part) == 1 && strings.ContainsAny(part[0], "()`") {
+				nested = true
+			}
+		}
+		for i, part := range parts {
+			if _, lasts := laneOf(part); !lasts {
+				continue
+			}
+			if nested || i > 0 && (parts[i-1][0] == "|" || parts[i-1][0] == "|&") ||
+				i+1 < len(parts) && (parts[i+1][0] == "|" || parts[i+1][0] == "|&" || parts[i+1][0] == "&") {
+				return ""
+			}
+		}
+		commands = simpleCommands(line)
 	}
 	var exported, first, heavy string
 	for _, words := range commands {
