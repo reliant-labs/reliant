@@ -7,6 +7,7 @@ import { isForgeAuth } from '@/lib/auth/forge-api'
 import { getAuthIdentity } from '@/lib/auth/use-auth'
 import { useAuthStore } from '@/store/authStore'
 import { GradientBackground } from './GradientBackground'
+import { AuthTitleBarSpacer } from './AuthTitleBarSpacer'
 import Logo from '../assets/logo.svg'
 import { authPath, homePath, proxyAuthPath } from '@/lib/paths'
 
@@ -92,7 +93,7 @@ export function ProxyAuth() {
     return (
       <div className="min-h-screen flex flex-col bg-background relative overflow-hidden">
         <GradientBackground />
-        <div className="drag-region h-12 flex-shrink-0" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties} />
+        <AuthTitleBarSpacer />
         <div className="flex-1 flex items-center justify-center p-4">
           <div className="max-w-md w-full bg-background border border-border rounded-lg shadow-xl p-8 space-y-6">
             <div className="flex flex-col items-center gap-4">
@@ -117,7 +118,7 @@ export function ProxyAuth() {
   return (
     <div className="min-h-screen flex flex-col bg-background relative overflow-hidden">
       <GradientBackground />
-      <div className="drag-region h-12 flex-shrink-0" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties} />
+      <AuthTitleBarSpacer />
       <div className="flex-1 flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-background border border-border rounded-lg shadow-xl p-8">
           <div className="flex flex-col items-center gap-4">

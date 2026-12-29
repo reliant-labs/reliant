@@ -59,7 +59,6 @@ class WindowManager {
       title: windowTitle,
       webPreferences: windowConfig.getWebPreferences(),
       ...windowConfig.getCommonWindowOptions(),
-      titleBarStyle: windowConfig.getTitleBarStyle('hidden'),
       // Background color with slight opacity helps traffic lights stand out
       ...(process.platform === 'darwin' && {
         backgroundColor: '#f5f5f5'
@@ -163,7 +162,8 @@ class WindowManager {
     // every project, and the renderer opens it on the last project used.
 
     // Force traffic light buttons to always be visible (even when window is unfocused)
-    if (process.platform === 'darwin') {
+    const usesCustomMacChrome = process.platform === 'darwin' && !windowConfig.usesNativeTitleBar();
+    if (usesCustomMacChrome) {
       window.setWindowButtonVisibility(true);
     }
 
@@ -181,7 +181,7 @@ class WindowManager {
     // Listen for fullscreen changes
     window.on('enter-full-screen', () => {
       // Update traffic light position in fullscreen to be at the edge
-      if (process.platform === 'darwin') {
+      if (usesCustomMacChrome) {
         window.setWindowButtonPosition({ x: 12, y: 12 });
       }
       window.webContents.send('fullscreen-changed', true);
@@ -189,7 +189,7 @@ class WindowManager {
 
     window.on('leave-full-screen', () => {
       // Restore traffic light position
-      if (process.platform === 'darwin') {
+      if (usesCustomMacChrome) {
         window.setWindowButtonPosition({ x: 12, y: 12 });
       }
       window.webContents.send('fullscreen-changed', false);

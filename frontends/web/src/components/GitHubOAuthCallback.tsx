@@ -8,6 +8,7 @@ import { decodeGitHubState, ORG_INSTALL_STATE_KIND, parseLoopbackRedirect } from
 import { isSafeReturnTo } from '@/lib/returnTo'
 import { forgeShellReturnUrl, sameHostReturnTo } from '@/lib/crossShellReturn'
 import { GradientBackground } from './GradientBackground'
+import { AuthTitleBarSpacer } from './AuthTitleBarSpacer'
 import { BrandMark } from './icons/BrandMark'
 import { homePath, settingsPath } from '@/lib/paths'
 
@@ -118,7 +119,7 @@ function TerminalView({ kind }: { kind: Terminal }) {
   return (
     <div className="min-h-screen flex flex-col bg-background relative overflow-hidden">
       <GradientBackground />
-      <div className="drag-region h-12 flex-shrink-0" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties} />
+      <AuthTitleBarSpacer />
       <div className="flex-1 flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-background border border-border rounded-lg shadow-xl p-8">
           <div className="flex flex-col items-center gap-4 text-center">
@@ -324,7 +325,7 @@ export function GitHubOAuthCallback() {
     return (
       <div className="min-h-screen flex flex-col bg-background relative overflow-hidden">
         <GradientBackground />
-        <div className="drag-region h-12 flex-shrink-0" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties} />
+        <AuthTitleBarSpacer />
         <div className="flex-1 flex items-center justify-center p-4">
           <div className="max-w-md w-full bg-background border border-border rounded-lg shadow-xl p-8 space-y-6">
             <div className="flex flex-col items-center gap-4">
@@ -349,7 +350,7 @@ export function GitHubOAuthCallback() {
   return (
     <div className="min-h-screen flex flex-col bg-background relative overflow-hidden">
       <GradientBackground />
-      <div className="drag-region h-12 flex-shrink-0" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties} />
+      <AuthTitleBarSpacer />
       <div className="flex-1 flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-background border border-border rounded-lg shadow-xl p-8">
           <div className="flex flex-col items-center gap-4">

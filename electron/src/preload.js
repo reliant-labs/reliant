@@ -457,6 +457,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Platform information
   platform: process.platform,
+  nativeTitleBar: process.argv?.includes('--reliant-native-title-bar') ?? false,
   // isDevelopment is dynamically set from appInfo.isPackaged after IPC call
   // This static value is a fallback - the real value comes from RELIANT_CONFIG.isDev
   isDevelopment: false,

@@ -185,10 +185,10 @@ export function SettingsViewerTab({ section, tab, onSectionChange, onClose }: Se
         className={cn(
           "flex shrink-0 flex-col border-r border-border/60 bg-card",
           // macOS's native traffic lights need 80px even in the compact rail.
-          isCollapsed ? (chrome.isMac && !chrome.isFullscreen ? "w-24" : "w-16") : "w-[220px]",
+          isCollapsed ? (chrome.hasTrafficLightOverlay ? "w-24" : "w-16") : "w-[220px]",
         )}
       >
-        {chrome.isMac && !chrome.isFullscreen && (
+        {chrome.hasTrafficLightOverlay && (
           <div aria-hidden="true" className="h-10 shrink-0" style={chrome.dragRegionStyle} />
         )}
         <SettingsHeader onClose={onClose} isCollapsed={isCollapsed} {...chrome} />

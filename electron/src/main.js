@@ -807,8 +807,7 @@ async function createWindow() {
     height: 900,
     title: windowTitle,
     webPreferences: windowConfig.getWebPreferences(),
-    ...windowConfig.getCommonWindowOptions(),
-    titleBarStyle: windowConfig.getTitleBarStyle('inset'), // Main window uses hiddenInset
+    ...windowConfig.getCommonWindowOptions('inset'),
     // Avoids a white flash if we show early: the default (Reliant) scheme's
     // dark canvas, so the first frame matches the app that paints into it.
     backgroundColor: "#0a0a0f",

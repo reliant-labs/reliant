@@ -285,15 +285,13 @@ function ShellNav({ nav: Nav, chrome }: { nav: ComponentType<ShellNavProps>; chr
 
   return (
     <>
-      {/* macOS draws its traffic lights over the nav's top-left: a strip that
-          moves the window, with the brand after the lights (sidebar/shellBrand.tsx)
-          and the way to hide the nav at its right. The lights are drawn in
-          screen points and do not zoom, so the brand's inset is divided by the
-          page's zoom: it clears them at every zoom level. */}
+      {/* This strip holds the brand and the way to hide the nav. When macOS
+          draws its traffic lights over the nav, leave room in screen points
+          (the buttons don't zoom). With a native title bar, they sit above it. */}
       {titleStrip && (
         <div
           className="flex h-[var(--shell-bar-h)] shrink-0 select-none items-center gap-2 pr-2"
-          style={{ ...dragRegionStyle, paddingLeft: `${TRAFFIC_LIGHTS_INSET_PT / zoom}px` }}
+          style={{ ...dragRegionStyle, paddingLeft: chrome.hasTrafficLightOverlay ? `${TRAFFIC_LIGHTS_INSET_PT / zoom}px` : chrome.trafficLightPadding }}
           data-testid="shell-title-strip"
         >
           <div className="flex min-w-0 flex-1 items-center overflow-hidden">

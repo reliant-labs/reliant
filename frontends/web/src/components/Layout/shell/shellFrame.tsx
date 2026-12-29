@@ -171,13 +171,13 @@ export function ShellNavToggle({ style }: { style?: CSSProperties }) {
  */
 export function ShellPageHeader({ children, actions, testId }: { children: ReactNode; actions?: ReactNode; testId?: string }) {
   const { navDocked } = useShellFrame();
-  const { isElectron, trafficLightPadding, dragRegionStyle, noDragRegionStyle } = useTitleBarChrome({
+  const { hasCustomChrome, trafficLightPadding, dragRegionStyle, noDragRegionStyle } = useTitleBarChrome({
     alignedToWindowEdge: !navDocked,
     collapsedPadding: navDocked ? "32px" : "12px",
   });
   return (
     <header
-      className={cn("flex h-[var(--shell-bar-h)] shrink-0 select-none items-center gap-2 pr-4", isElectron && "cursor-move")}
+      className={cn("flex h-[var(--shell-bar-h)] shrink-0 select-none items-center gap-2 pr-4", hasCustomChrome && "cursor-move")}
       style={{ ...dragRegionStyle, paddingLeft: trafficLightPadding }}
       data-testid={testId}
     >

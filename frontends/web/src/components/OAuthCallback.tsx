@@ -8,6 +8,7 @@ import { takeOAuthCallbackCredentials } from "@/lib/oauthCallbackCredentials";
 import { logger } from "@/lib/logger";
 import { githubCredentialSync } from "@/lib/githubCredentialSync";
 import { GradientBackground } from "./GradientBackground";
+import { AuthTitleBarSpacer } from "./AuthTitleBarSpacer";
 import { BrandMark } from "./icons/BrandMark";
 import { authPath, homePath } from "@/lib/paths";
 import { canonicalHop } from "@/lib/canonicalHop";
@@ -208,10 +209,7 @@ export function OAuthCallback() {
     return (
       <div className="min-h-screen flex flex-col bg-background relative overflow-hidden">
         <GradientBackground />
-        <div
-          className="drag-region h-12 flex-shrink-0"
-          style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
-        />
+        <AuthTitleBarSpacer />
         <div className="flex-1 flex items-center justify-center p-4">
           <div className="max-w-md w-full bg-background border border-border rounded-lg shadow-xl p-8 space-y-6">
             <div className="flex flex-col items-center gap-4">
@@ -257,10 +255,7 @@ export function OAuthCallback() {
   return (
     <div className="min-h-screen flex flex-col bg-background relative overflow-hidden">
       <GradientBackground />
-      <div
-        className="drag-region h-12 flex-shrink-0"
-        style={{ WebkitAppRegion: "drag" } as React.CSSProperties}
-      />
+      <AuthTitleBarSpacer />
       <div className="flex-1 flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-background border border-border rounded-lg shadow-xl p-8">
           <div className="flex flex-col items-center gap-4">

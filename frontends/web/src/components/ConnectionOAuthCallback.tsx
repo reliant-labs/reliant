@@ -6,6 +6,7 @@ import { useSearch } from '@tanstack/react-router'
 import { connectionErrorMessage } from '@/hooks/connection-queries'
 import { completeOAuth, relayedErrorMessage } from '@/lib/connection-oauth'
 import { GradientBackground } from './GradientBackground'
+import { AuthTitleBarSpacer } from './AuthTitleBarSpacer'
 import { BrandMark } from './icons/BrandMark'
 import { isSafeReturnTo } from '@/lib/returnTo'
 import { approveConnectionProposal } from '@/hooks/approval-queries'
@@ -67,7 +68,7 @@ export function ConnectionOAuthCallback() {
   return (
     <div className="min-h-screen flex flex-col bg-background relative overflow-hidden">
       <GradientBackground />
-      <div className="drag-region h-12 flex-shrink-0" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties} />
+      <AuthTitleBarSpacer />
       <div className="flex-1 flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-card border border-border rounded-lg shadow-xl p-8 space-y-6">
           <div className="flex flex-col items-center gap-4 text-center">

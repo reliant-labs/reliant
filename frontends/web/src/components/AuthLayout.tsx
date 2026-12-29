@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { GradientBackground } from './GradientBackground'
+import { AuthTitleBarSpacer } from './AuthTitleBarSpacer'
 import { BrandMark } from './icons/BrandMark'
 import { RELIANT_CLOUD, ReliantCloudBrand } from './ForgeShell/ReliantCloudBrand'
 import { isForgeShell } from '@/lib/shell'
@@ -13,10 +14,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col bg-background relative overflow-hidden">
       <GradientBackground />
-      <div
-        className="drag-region h-12 flex-shrink-0"
-        style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
-      />
+      <AuthTitleBarSpacer />
       <div className="flex-1 flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-background border border-border rounded-lg shadow-xl">
           {children}

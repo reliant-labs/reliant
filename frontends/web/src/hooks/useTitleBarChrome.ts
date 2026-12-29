@@ -33,6 +33,10 @@ export interface UseTitleBarChromeResult {
   isElectron: boolean;
   isMac: boolean;
   isFullscreen: boolean;
+  /** True when Electron uses renderer-defined drag regions. */
+  hasCustomChrome: boolean;
+  /** True when macOS draws its window buttons over the web content. */
+  hasTrafficLightOverlay: boolean;
   /** Padding to apply to the bar's leading container to clear traffic lights. */
   trafficLightPadding: string;
   /** Apply to the header bar and any draggable filler regions. */
@@ -89,11 +93,12 @@ export function useTitleBarChrome(
     };
   }, []);
 
-  const trafficLightPadding =
-    !isFullscreen && isMac && alignedToWindowEdge ? "80px" : collapsedPadding;
+  const hasCustomChrome = isElectron && !window.electronAPI?.nativeTitleBar;
+  const hasTrafficLightOverlay = hasCustomChrome && isMac && !isFullscreen;
+  const trafficLightPadding = hasTrafficLightOverlay && alignedToWindowEdge ? "80px" : collapsedPadding;
 
-  const dragRegionStyle = isElectron ? DRAG_REGION : NO_REGION;
-  const noDragRegionStyle = isElectron ? NO_DRAG_REGION : NO_REGION;
+  const dragRegionStyle = hasCustomChrome ? DRAG_REGION : NO_REGION;
+  const noDragRegionStyle = hasCustomChrome ? NO_DRAG_REGION : NO_REGION;
 
   const showWindowControls = isElectron && !isMac;
 
@@ -101,6 +106,8 @@ export function useTitleBarChrome(
     isElectron,
     isMac,
     isFullscreen,
+    hasCustomChrome,
+    hasTrafficLightOverlay,
     trafficLightPadding,
     dragRegionStyle,
     noDragRegionStyle,

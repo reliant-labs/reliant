@@ -83,7 +83,7 @@ export const Header = forwardRef<HeaderRef, HeaderProps>(
     const [isMaximized, setIsMaximized] = useState(false);
 
     const {
-      isElectron,
+      hasCustomChrome,
       isMac,
       isFullscreen,
       trafficLightPadding,
@@ -168,7 +168,7 @@ export const Header = forwardRef<HeaderRef, HeaderProps>(
 
     return (
       <header
-        className={`h-12 border-b border-border flex items-center bg-background dense-ui select-none relative z-[100] ${isElectron ? "cursor-move" : ""}`}
+        className={`h-12 border-b border-border flex items-center bg-background dense-ui select-none relative z-[100] ${hasCustomChrome ? "cursor-move" : ""}`}
         style={dragRegionStyle}
       >
         {/* Left side */}

@@ -304,6 +304,7 @@ export interface ElectronAPI {
   };
 
   platform: string;
+  nativeTitleBar?: boolean;
   isDevelopment: boolean;
 }
 

@@ -118,7 +118,7 @@ function useEscape(onEscape: (() => void) | null) {
 function StandaloneArea({ areaPath, areaLabel, areaNoun, learn, wide, full, children }: AreaShellProps) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { isElectron, trafficLightPadding, dragRegionStyle, noDragRegionStyle } =
+  const { isElectron, hasCustomChrome, trafficLightPadding, dragRegionStyle, noDragRegionStyle } =
     useTitleBarChrome({ collapsedPadding: "8px" });
 
   // The detail page steps back to the list; the list exits to the app.
@@ -145,7 +145,7 @@ function StandaloneArea({ areaPath, areaLabel, areaNoun, learn, wide, full, chil
       <header
         className={cn(
           "relative z-[100] flex h-12 shrink-0 select-none items-center border-b border-border/60 bg-card dense-ui",
-          isElectron && "cursor-move",
+          hasCustomChrome && "cursor-move",
         )}
         style={dragRegionStyle}
       >

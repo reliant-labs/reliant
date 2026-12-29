@@ -98,13 +98,14 @@ function renderShell() {
 
 type Platform = "darwin" | "win32" | "linux" | "browser";
 
-function onPlatform(platform: Platform) {
+function onPlatform(platform: Platform, nativeTitleBar = false) {
   if (platform === "browser") {
     delete (window as { electronAPI?: unknown }).electronAPI;
     return;
   }
   (window as { electronAPI?: unknown }).electronAPI = {
     platform,
+    nativeTitleBar,
     getFullscreenStatus: async () => probe.fullscreen,
     onFullscreenChanged: (callback: (fullscreen: boolean) => void) => {
       probe.onFullscreen = callback;
@@ -174,6 +175,16 @@ describe("the shell's brand", () => {
     expect(within(strip).getByRole("button", { name: "Hide sidebar" })).toBeInTheDocument();
     expect(brands()).toEqual(["shell-title-brand"]);
     expectNamedOnce("strip");
+  });
+
+  it("keeps the sidebar toggle but leaves dragging and window buttons to the native title bar", async () => {
+    onPlatform("darwin", true);
+    renderShell();
+    const strip = await screen.findByTestId("shell-title-strip");
+    expect(within(strip).getByRole("button", { name: "Hide sidebar" })).toBeInTheDocument();
+    expect(strip.style.paddingLeft).toBe("12px");
+    expect(strip.style.getPropertyValue("-webkit-app-region")).toBe("");
+    expect((strip.style as unknown as { WebkitAppRegion?: string }).WebkitAppRegion).toBeUndefined();
   });
 
   it("on a Mac in full screen, where the strip goes away: the mark alone before the org", async () => {

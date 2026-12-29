@@ -7,12 +7,13 @@ import { openExternalLink } from '../../lib/open-link';
 import { BrandMark } from '../icons/BrandMark';
 import { useCoversPage } from './loadingOverPage';
 import { stuckLoadEscape } from './stuckLoadEscape';
+import { useTitleBarChrome } from '@/hooks/useTitleBarChrome';
 
 const STUCK_THRESHOLD_MS = 5000;
 
 /** `escapable={false}`: nothing to sign out of yet (main.tsx, while a fixture pack loads). */
 export function LoadingSpinner({ escapable = true }: { escapable?: boolean }) {
-  const isMac = window.electronAPI?.platform === 'darwin';
+  const { dragRegionStyle, noDragRegionStyle, trafficLightPadding } = useTitleBarChrome();
   const [stuck, setStuck] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   useCoversPage();
@@ -45,17 +46,15 @@ export function LoadingSpinner({ escapable = true }: { escapable?: boolean }) {
       <div
         className="h-12 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 relative z-20 flex items-center justify-between"
         style={{
-          WebkitAppRegion: 'drag',
-          WebkitUserSelect: 'none',
-          userSelect: 'none',
-          paddingLeft: isMac ? '80px' : '12px'
+          ...dragRegionStyle,
+          paddingLeft: trafficLightPadding
         } as React.CSSProperties}
       >
         {/* Dev-only: Temporal UI button */}
         {isDev && (
           <div
             className="pr-2"
-            style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
+            style={noDragRegionStyle}
           >
             <Tooltip content="Open Temporal UI" side="bottom" delay={300}>
               <button

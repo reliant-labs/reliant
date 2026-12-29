@@ -24,6 +24,7 @@ vi.mock("../../Orgs/OrgSwitcher", () => ({
 vi.mock("../../../hooks/useTitleBarChrome", () => ({
   useTitleBarChrome: () => ({
     ...state,
+    hasTrafficLightOverlay: state.isMac && !state.isFullscreen,
     dragRegionStyle: state.isElectron ? { WebkitAppRegion: "drag" } : {},
     noDragRegionStyle: state.isElectron ? { WebkitAppRegion: "no-drag" } : {},
   }),

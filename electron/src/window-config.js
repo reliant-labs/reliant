@@ -1,4 +1,5 @@
 const { app } = require('electron');
+const os = require('node:os');
 const path = require('path');
 
 /**
@@ -45,6 +46,14 @@ function getFindBarWebPreferences() {
  * sandboxed preload cannot call app.getVersion(); it can read process.argv.
  */
 const DESKTOP_VERSION_ARG = '--reliant-app-version=';
+const NATIVE_TITLE_BAR_ARG = '--reliant-native-title-bar';
+
+// On macOS 27, Electron's custom drag region can swallow the mouse-down
+// without moving the window, and subsequent keys may not reach the page.
+// Use AppKit's own title bar rather than recreating window drags in JS.
+function usesNativeTitleBar(platform = process.platform, release = os.release()) {
+  return platform === 'darwin' && Number(release.split('.')[0]) >= 27;
+}
 
 /**
  * Common webPreferences for all BrowserWindows
@@ -58,41 +67,45 @@ function getWebPreferences() {
     enableRemoteModule: false,
     webviewTag: true, // Required for browser embedding feature
     preload: getPreloadPath(),
-    additionalArguments: [DESKTOP_VERSION_ARG + app.getVersion()],
+    additionalArguments: [
+      DESKTOP_VERSION_ARG + app.getVersion(),
+      ...(usesNativeTitleBar() ? [NATIVE_TITLE_BAR_ARG] : []),
+    ],
   };
 }
 
 /**
  * Common window options shared across all windows
  */
-function getCommonWindowOptions() {
+function getCommonWindowOptions(variant = 'hidden') {
   return {
     minWidth: 800,
     minHeight: 600,
     icon: path.join(__dirname, '../build/icon.png'),
     show: false, // Windows start hidden until ready
+    ...getTitleBarOptions(variant),
+  };
+}
+
+function getTitleBarOptions(variant, platform = process.platform, release = os.release()) {
+  if (usesNativeTitleBar(platform, release)) {
+    return { frame: true, titleBarStyle: 'default' };
+  }
+  return {
     frame: false,
+    titleBarStyle: platform === 'darwin' && variant === 'inset' ? 'hiddenInset' : 'hidden',
     trafficLightPosition: { x: 12, y: 12 },
   };
 }
 
-/**
- * Get platform-specific title bar style
- * @param {string} variant - 'inset' for hiddenInset (main window), 'hidden' for hidden (other windows)
- */
-function getTitleBarStyle(variant = 'hidden') {
-  if (process.platform === 'darwin') {
-    return variant === 'inset' ? 'hiddenInset' : 'hidden';
-  }
-  return 'hidden';
-}
-
 module.exports = {
   DESKTOP_VERSION_ARG,
+  NATIVE_TITLE_BAR_ARG,
+  usesNativeTitleBar,
   getPreloadPath,
   getFindBarPreloadPath,
   getFindBarWebPreferences,
   getWebPreferences,
   getCommonWindowOptions,
-  getTitleBarStyle,
+  getTitleBarOptions,
 };

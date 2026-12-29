@@ -86,9 +86,37 @@ test('the renderer keeps node out and context isolation on', () => {
   assert.strictEqual(prefs.enableRemoteModule, false, 'enableRemoteModule must stay off');
 });
 
-test('the renderer is handed the app version, and only that, for the preload to expose', () => {
-  // The sandboxed preload cannot call app.getVersion(); it reads this one flag
-  // from process.argv (preload.js, desktopVersions).
+test('the renderer is handed the app version and, where needed, the title bar mode', () => {
+  // The sandboxed preload reads these flags from process.argv.
   const prefs = windowConfig.getWebPreferences();
-  assert.deepStrictEqual(prefs.additionalArguments, [windowConfig.DESKTOP_VERSION_ARG + '1.8.16']);
+  assert.deepStrictEqual(prefs.additionalArguments, [
+    windowConfig.DESKTOP_VERSION_ARG + '1.8.16',
+    ...(windowConfig.usesNativeTitleBar() ? [windowConfig.NATIVE_TITLE_BAR_ARG] : []),
+  ]);
+  const preload = fs.readFileSync(path.join(ELECTRON_DIR, 'src', 'preload.js'), 'utf8');
+  assert.ok(preload.includes(`process.argv?.includes('${windowConfig.NATIVE_TITLE_BAR_ARG}')`));
+});
+
+test('macOS 27 uses an OS-owned drag surface on both window types', () => {
+  for (const variant of ['inset', 'hidden']) {
+    assert.deepStrictEqual(windowConfig.getTitleBarOptions(variant, 'darwin', '27.3.0'), {
+      frame: true,
+      titleBarStyle: 'default',
+    });
+  }
+});
+
+test('older macOS and non-macOS keep their custom window chrome', () => {
+  for (const [variant, platform, release, titleBarStyle] of [
+    ['inset', 'darwin', '26.9.0', 'hiddenInset'],
+    ['hidden', 'darwin', '26.9.0', 'hidden'],
+    ['inset', 'win32', '10.0.0', 'hidden'],
+    ['inset', 'linux', '27.0.0', 'hidden'],
+  ]) {
+    assert.deepStrictEqual(windowConfig.getTitleBarOptions(variant, platform, release), {
+      frame: false,
+      titleBarStyle,
+      trafficLightPosition: { x: 12, y: 12 },
+    });
+  }
 });

@@ -1,5 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import { ResetPassword } from './ResetPassword'
+import { AuthTitleBarSpacer } from './AuthTitleBarSpacer'
 import { useAuthStore } from '@/store/authStore'
 import { BrandMark } from './icons/BrandMark'
 import { authPath } from '@/lib/paths'
@@ -30,7 +31,7 @@ function SupabaseResetPasswordScreen() {
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
-      <div className="drag-region h-12 flex-shrink-0" style={{ WebkitAppRegion: 'drag' } as React.CSSProperties} />
+      <AuthTitleBarSpacer />
       <div className="flex-1 flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-background border border-border rounded-lg shadow-xl">
           <div className="p-8">
