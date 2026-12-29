@@ -21,7 +21,7 @@ export function partialReasonText(reason: ChatTracePartialReason): string {
     case ChatTracePartialReason.TRACE_EXPIRED:
       return "Steps older than seven days are gone: the span store keeps seven days. Model calls are still listed.";
     case ChatTracePartialReason.SPANS_UNAVAILABLE:
-      return "Steps could not be read: this deployment has no span store, or it could not be reached. Model calls are still listed.";
+      return "Steps could not be read. Model calls are still listed.";
     case ChatTracePartialReason.SPANS_TRUNCATED:
       return "More steps matched than one answer carries: the oldest are shown.";
     case ChatTracePartialReason.SPANS_MISSING:

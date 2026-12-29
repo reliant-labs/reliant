@@ -165,8 +165,8 @@ export function mayUse(a: OrgAccount, isAdmin: boolean, userId: string | null): 
 const REASON_COPY: Record<string, string> = {
   org_admin_required: "Only an owner or admin of this organization can change its AI accounts.",
   human_only: "Sign in as yourself to do this: a machine or CLI credential cannot change an organization's AI accounts.",
-  org_provider_accounts_disabled: "Adding organization AI accounts isn't enabled on this deployment yet.",
-  org_provider_seats_disabled: "Paying for members' team workspace seats isn't enabled on this deployment yet.",
+  org_provider_accounts_disabled: "Adding organization AI accounts isn't available yet.",
+  org_provider_seats_disabled: "Paying for members' team workspace seats isn't available yet.",
   not_org_member: "You're not a member of this organization any more.",
 };
 

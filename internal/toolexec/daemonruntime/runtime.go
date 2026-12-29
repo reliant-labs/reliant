@@ -155,7 +155,7 @@ type daemonClient struct {
 	watchersMu      sync.Mutex
 	watchersByPr    map[string]context.CancelFunc
 	fsWatchersMu    sync.Mutex
-	fsWatchersByPr  map[string]context.CancelFunc
+	fsWatchersByPr  map[string]fileTreeWatch
 
 	localModelsOnce sync.Once
 	localModels     *localModelManager
@@ -989,7 +989,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 		cancelByReq:       make(map[string]context.CancelFunc),
 		backgroundByReq:   make(map[string]string),
 		watchersByPr:      make(map[string]context.CancelFunc),
-		fsWatchersByPr:    make(map[string]context.CancelFunc),
+		fsWatchersByPr:    make(map[string]fileTreeWatch),
 		terminalPumps:     newTerminalPumpTracker(),
 		processOutputSubs: newProcessOutputSubTracker(),
 		memWatcher:        cgroupmem.NewWatcher(memReader, cgroupmem.DefaultPollInterval),
@@ -2131,6 +2131,9 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 	}
 
 	d.announceFilesystemMutation(req.RequestId, req.CommandType, resultPayload, err)
+	if err == nil {
+		d.noteFileTreeViewed(req.CommandType, req.Payload)
+	}
 
 	// NOTE: the terminal output pump is NOT started here on terminal.create.
 	// It is subscribe-driven — started only when a TerminalOutputSubscribeMessage
@@ -3010,22 +3013,23 @@ func (d *daemonClient) startFileTreeWatcher(ctx context.Context, projectPath str
 	}
 
 	d.fsWatchersMu.Lock()
-	if existing := d.fsWatchersByPr[projectPath]; existing != nil {
-		existing()
+	if existing, ok := d.fsWatchersByPr[projectPath]; ok {
+		existing.cancel()
 	}
 	watchCtx, cancel := context.WithCancel(ctx)
-	d.fsWatchersByPr[projectPath] = cancel
+	watch := fileTreeWatch{cancel: cancel, viewed: make(chan struct{}, 1)}
+	d.fsWatchersByPr[projectPath] = watch
 	d.fsWatchersMu.Unlock()
 
-	go d.runFileTreeWatcher(watchCtx, projectPath)
+	go d.runFileTreeWatcher(watchCtx, projectPath, watch.viewed)
 }
 
 func (d *daemonClient) stopFileTreeWatcher(projectPath string) {
 	projectPath = normalizePath(projectPath)
 	d.fsWatchersMu.Lock()
 	defer d.fsWatchersMu.Unlock()
-	if cancel := d.fsWatchersByPr[projectPath]; cancel != nil {
-		cancel()
+	if watch, ok := d.fsWatchersByPr[projectPath]; ok {
+		watch.cancel()
 	}
 	delete(d.fsWatchersByPr, projectPath)
 }
@@ -3033,10 +3037,8 @@ func (d *daemonClient) stopFileTreeWatcher(projectPath string) {
 func (d *daemonClient) stopAllFileTreeWatchers() {
 	d.fsWatchersMu.Lock()
 	defer d.fsWatchersMu.Unlock()
-	for projectPath, cancel := range d.fsWatchersByPr {
-		if cancel != nil {
-			cancel()
-		}
+	for projectPath, watch := range d.fsWatchersByPr {
+		watch.cancel()
 		delete(d.fsWatchersByPr, projectPath)
 	}
 }

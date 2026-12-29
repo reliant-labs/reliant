@@ -56,6 +56,29 @@ export function pressuredVolume(report: HasVolumes | undefined): DiskVolume | un
   return volumesFullestFirst(report).find((v) => v.pressure || heavyRefused(v));
 }
 
+const GIB = 1024n ** 3n;
+
+/**
+ * Whether a volume under pressure is short enough of room to interrupt the
+ * person for. Pressure alone is not: the daemon sets it from 75% used, so that
+ * its own clean-up starts with room to work in (internal/diskwatch), and a
+ * laptop with 110 GB of 494 GB free is not "almost full" (REL-49).
+ *
+ * The line is the server's disk alert's (internal/machinemonitor: under 10%
+ * and under 100 GiB free), or the daemon's own floor, under which the next
+ * build may not fit (2 GiB, a quarter of a small volume), or its inode limit.
+ */
+export function almostFull(v: DiskVolume): boolean {
+  if (heavyRefused(v)) return true;
+  if (!v.pressure) return false;
+  const floor = v.totalBytes / 4n < 2n * GIB ? v.totalBytes / 4n : 2n * GIB;
+  return (
+    (v.freeBytes * 10n < v.totalBytes && v.freeBytes < 100n * GIB) ||
+    v.freeBytes < floor ||
+    (v.filesTotal > 0n && v.filesFree * 20n <= v.filesTotal)
+  );
+}
+
 /** "Freed 3.2 GB automatically (Go build cache 3.1 GB)", or "" when the
  *  daemon's disk guard has not reclaimed anything for this volume. */
 export function reclaimSummary(v: DiskVolume): string {
@@ -117,20 +140,20 @@ export interface DiskNotice {
 export const HEAVY_PAUSED =
   "New builds, test runs and codegen are paused until space is freed, so they do not fail half-way; everything else keeps running.";
 
-/** What to tell the user about a volume under pressure. */
-export function diskNotice(v: DiskVolume, now: number): DiskNotice {
+/** What to tell the user about a volume under pressure on `machine`, by its name: it is often not the computer they sit at. */
+export function diskNotice(v: DiskVolume, now: number, machine: string): DiskNotice {
   const failing = failingRecently(v, now);
   const paused = heavyRefused(v);
   const full = failing || v.freeBytes * 100n < v.totalBytes; // under 1% left
   return {
     tone: failing || paused ? "error" : "warning",
     title: failing
-      ? "Commands are failing: your machine's disk is full"
+      ? `Commands are failing: disk full on ${machine}`
       : paused
-        ? "Builds are paused: your machine's disk is almost full"
+        ? `Builds are paused: disk almost full on ${machine}`
         : full
-          ? "Your machine's disk is full"
-          : "Your machine's disk is almost full",
+          ? `Disk full on ${machine}`
+          : `Disk almost full on ${machine}`,
     usage: volumeUsage(v),
     using: consumerSummary(v),
     paused: paused ? HEAVY_PAUSED : "",

@@ -20,7 +20,7 @@ import type { DeliveryScope } from "@/services/controlPlane/observability/delive
 
 import { formatAgo, formatWhen } from "../Observability/format";
 import { ObsError, ObsLoadingRows } from "../Observability/ObsStates";
-import { activitySentence, activityText, ENV_IN_SENTENCE, targetKindLabel, verbLabel } from "./activityText";
+import { activitySentence, activityText, envInSentence, targetKindLabel, verbLabel } from "./activityText";
 import type { ActivityRowPart } from "./activityUrl-model";
 /** The storage browser's feed lines: a bucket opened, a file downloaded. */
 const STORAGE_VERBS: ReadonlySet<string> = new Set(["open_bucket", "download_object"]);
@@ -36,7 +36,7 @@ function Filterable({ part, title, className, onFilter, children }: { part: Acti
       type="button"
       onClick={() => onFilter(part)}
       title={title}
-      className={cn("inline rounded-sm decoration-ink-muted underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}
+      className={cn("inline rounded-sm text-left decoration-ink-muted underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}
       data-testid={`activity-filter-${part}`}
     >
       {children}
@@ -81,7 +81,7 @@ export function ActivityRow({
   // One object's id across the fold, or none: then the object filter is its kind's.
   const oneTarget = folded.every((other) => other.target.id === event.target.id);
   const filtered = oneTarget ? event : { ...event, target: { ...event.target, id: "" } };
-  const Icon = STORAGE_VERBS.has(event.verb) ? HardDrive : ENV_IN_SENTENCE.has(event.verb) ? Database : event.actor.kind === "user" ? User : Bot;
+  const Icon = STORAGE_VERBS.has(event.verb) ? HardDrive : envInSentence(event) ? Database : event.actor.kind === "user" ? User : Bot;
   const filter = onFilter ? (part: ActivityRowPart) => onFilter(part, filtered) : undefined;
   const kind = targetKindLabel(event.target.kind).toLowerCase();
   return (
@@ -104,7 +104,7 @@ export function ActivityRow({
             {t.object}
           </Filterable>
           {t.tail && (t.tail.startsWith(":") ? <span className="text-ink">{t.tail}</span> : <> {t.tail}</>)}
-          {event.env?.name && !ENV_IN_SENTENCE.has(event.verb) && <span className="text-ink-muted"> in {event.env.name}</span>}
+          {event.env?.name && !envInSentence(event) && <span className="text-ink-muted"> in {event.env.name}</span>}
           {via && (
             <span className="text-ink-muted" data-testid="activity-via">
               {" "}

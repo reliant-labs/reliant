@@ -88,6 +88,7 @@ func startsOf(c client.Client) []v2.WorkflowInput {
 
 func scopeService(repo *db.TestDB, temporal client.Client, pause *questionSignalPause) *Service {
 	svc := lateMessageService(repo, &closingRunTemporalClient{}).withTemporal(temporal)
+	svc.deps.LastRequests = store.NewThreadRequestSnapshotExtStore(repo.ORM())
 	svc.runs = runs.New(runs.Deps{
 		Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo),
 		Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()),
@@ -332,6 +333,7 @@ func TestCompactAndBranch_ThreadIsTheChatsOwn(t *testing.T) {
 	_, err = svc.BranchChat(ctx, connect.NewRequest(&reliantv1.BranchChatRequest{ChatId: fx.chatID, MessageId: stray.ID}))
 	assert.ErrorIs(t, err, core.ErrChatNotFound)
 
+	require.NoError(t, store.PutThreadRequestSnapshot(ctx, repo.ORM(), foreign, "{}", time.Now()))
 	svc.deps.Repo = &firstReadOwn{Repo: svc.deps.Repo.(catalogpin.Repo), chatID: fx.chatID, thread: foreign}
 	assert.True(t, svcerr.IsNotFound(compact()), "the start checks it again")
 	assert.Empty(t, temporal.inputs)

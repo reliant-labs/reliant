@@ -458,7 +458,7 @@ func TestCompaction_TableDriven(t *testing.T) {
 }
 
 // TestFlattenToolContentToText verifies tool_use/tool_result blocks are converted to
-// text so a tool-less request (e.g. the compaction summarization call) carries no
+// text so a tool-less request (e.g. a call_llm node with tools disabled) carries no
 // tool-call content (which providers reject when no tools= param is present).
 func TestFlattenToolContentToText(t *testing.T) {
 	t.Parallel()

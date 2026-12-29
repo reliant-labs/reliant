@@ -15,12 +15,11 @@ import (
 	"github.com/reliant-labs/reliant/internal/models/message"
 )
 
-// compactionPromptMarker identifies the compaction summary request built by
-// the Compact activity ("You are a specialist at summarizing
-// conversations."). Compaction shares the agent loop's streaming path, so the
-// scripted driver routes it to a canned summary instead of consuming the
-// story's turns.
-const compactionPromptMarker = "summarizing conversations"
+// compactionInstructionMarker identifies the Compact activity's request: the
+// thread's own request, ended by the instruction to write a handoff
+// (handlers.compactionMsg). The scripted driver routes it to a canned summary
+// instead of consuming the story's turns.
+const compactionInstructionMarker = "You need to provide a handoff statement"
 
 // CompactionSummaryText is what the scripted driver returns for compaction
 // summary requests. Stories assert it round-trips into the new context
@@ -218,7 +217,7 @@ func (s *ScriptedLLM) SendMessages(ctx context.Context, prompts []string, msgs [
 func (s *ScriptedLLM) StreamResponse(ctx context.Context, prompts []string, msgs []message.Message, tls []tools.Tool) <-chan llm.DriverEvent {
 	s.mu.Lock()
 
-	if isCompactionRequest(prompts) {
+	if isCompactionRequest(msgs) {
 		s.compactionCalls = append(s.compactionCalls, newLLMCall(prompts, msgs, tls))
 		s.mu.Unlock()
 		return s.streamCanned(Turn{Text: CompactionSummaryText, TokenCount: 20})
@@ -308,15 +307,10 @@ func isTitleRequest(tls []tools.Tool) bool {
 	return tls[0].Name() == tools.SetTitleToolName
 }
 
-// isCompactionRequest detects the Compact activity's summary request by its
-// distinctive system prompt.
-func isCompactionRequest(prompts []string) bool {
-	for _, p := range prompts {
-		if strings.Contains(p, compactionPromptMarker) {
-			return true
-		}
-	}
-	return false
+// isCompactionRequest detects the Compact activity's request by the
+// instruction it ends with.
+func isCompactionRequest(msgs []message.Message) bool {
+	return len(msgs) > 0 && strings.Contains(msgs[len(msgs)-1].Content().Text, compactionInstructionMarker)
 }
 
 func newLLMCall(prompts []string, msgs []message.Message, tls []tools.Tool) LLMCall {

@@ -120,9 +120,7 @@ func TestSendDaemonCommand_CommandBudgetIsADaemonTimeout(t *testing.T) {
 }
 
 // The caller going away ends the send at once, well inside the command's
-// budget, and tells the daemon to drop the command it was sent: the worktree
-// reads cancel their directory probe once the read has answered
-// (gitReadOnDisk), and rely on this so the probe never outlives the rpc.
+// budget, and tells the daemon to drop the command it was sent.
 func TestSendDaemonCommand_CancelReturnsAndCancelsOnTheDaemon(t *testing.T) {
 	nc := startPayloadTestNATS(t)
 	commands := make(chan []byte, 1)

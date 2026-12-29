@@ -458,6 +458,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		Locks:            locks.NewFromORM(s.Repo.ORM()),
 		ChatLists:        store.NewChatsWithActivityExtStore(s.Repo.ORM()),
 		StepExecutions:   store.NewStepExecutionExtStore(s.Repo.ORM()),
+		LastRequests:     store.NewThreadRequestSnapshotExtStore(s.Repo.ORM()),
 		Logger:           slog.Default(),
 		Config:           &typedconfig.Config{},
 		Repo:             catalogpin.WithRepo(s.Repo, pins),

@@ -1166,17 +1166,18 @@ message CompactArgs {
     icon: "Minimize2"
   };
 
-  // Model used to summarize the conversation. Wire the agent loop's own model
-  // here: summarizing a thread with a SMALLER-window model than the one that
-  // filled it cannot work, because the history that tripped the compaction
-  // threshold by definition does not fit the smaller window. Unset falls back
-  // to the built-in summarization tier list.
-  CelModelSelector model = 2 [(reliant) = {
-    description: "Model used to summarize the conversation (defaults to the built-in summarization tier)"
-    label: "Model"
-    example: "flagship"
-    category: "Model"
-  }];
+  // Deprecated: explicit selectors still choose the summarization model.
+  // Omit this to repeat the thread's own last model request with a summary
+  // instruction added, reusing the thread's model and prompt cache.
+  CelModelSelector model = 2 [
+    deprecated = true,
+    (reliant) = {
+      description: "Deprecated: selects the summarization model when supplied. Omit to reuse the thread's model and prompt cache"
+      label: "Model"
+      example: "flagship"
+      category: "Model"
+    }
+  ];
 
   // Compact even when it would remove little of the context. Unset, the node
   // declines a compaction that cannot shrink the context (the fixed base —

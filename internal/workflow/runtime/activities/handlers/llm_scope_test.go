@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
@@ -307,13 +308,15 @@ func TestResolveLLMCall_EveryAccountReadTakesTheSpecsScope(t *testing.T) {
 	assert.Equal(t, want, captured.Scope, "the default-account fallback reads the same scope")
 }
 
-// Compaction picks its summarizer from the thread's scope.
-func TestResolveCompactionModel_ReadsTheSpecsScope(t *testing.T) {
-	lookups := recordLookups(t, driversWith(apiKeyAccount("a", "alice@acme.com", 0)))
-	chat := &db.Chat{UserID: "u1", OrgID: strPtr("o1"), LaunchKind: string(core.TriggerEventKindSchedule), TriggerID: strPtr("t1")}
-	_, _, _ = resolveCompactionModelForCall(context.Background(), nil, llmCallSpec{UserID: chat.UserID, OrgID: chatOrgID(chat),
-		Attended: chatAttendance(context.Background(), &attendanceStore{}, &attendanceStore{}, chat).attended})
-	assert.Equal(t, []drivers.Scope{{UserID: "u1", OrgID: "o1", Attended: false}}, lookups.all())
+// Compaction is served in the chat's scope, as its turns are.
+func TestCompaction_ReadsTheChatsScope(t *testing.T) {
+	lookups := recordLookups(t, driversWith(claudeAccount("a", "alice@acme.com", 0)))
+	chat := &db.Chat{ID: "chat-1", UserID: "u1", OrgID: strPtr("o1"), LaunchKind: string(core.TriggerEventKindSchedule), TriggerID: strPtr("t1")}
+	_, _ = summarizeAfter(t, newRoutingEnv(t).routing, chat, "thread-1", turnOn(&reliantv1.ModelSelector{Id: routeModel}), RuntimeContext{})
+	require.NotEmpty(t, lookups.all())
+	for _, s := range lookups.all() {
+		assert.Equal(t, drivers.Scope{UserID: "u1", OrgID: "o1", Attended: false}, s)
+	}
 }
 
 // A chat's title is resolved in the chat's scope; a title for no chat in the
