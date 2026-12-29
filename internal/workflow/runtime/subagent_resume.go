@@ -512,7 +512,7 @@ type stoppedSpawnResumeDeps struct {
 func resumeStoppedSpawn(ctx workflow.Context, thread string, deps stoppedSpawnResumeDeps) bool {
 	tracker := deps.childTracker
 	stopped := tracker.stoppedSpawnFor(thread)
-	if stopped == nil || tracker.liveSpawnFor(thread) != nil {
+	if stopped == nil || tracker.liveSpawnFor(thread) != nil || tracker.resumingThreads[thread] {
 		return false
 	}
 	logger := workflow.GetLogger(ctx)

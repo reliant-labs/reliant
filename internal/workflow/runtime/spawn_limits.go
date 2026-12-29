@@ -148,8 +148,8 @@ func (t *ChildWorkflowTracker) admitSpawns(ctx workflow.Context, parentThread st
 	for _, cfg := range configs {
 		if cfg.isResumption {
 			live := t.liveSpawnFor(cfg.childThread)
-			if live != nil && !(t.toldToStop(live) &&
-				workflow.GetVersion(ctx, resumeStoppingSubAgentChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion) {
+			if live != nil && (!t.toldToStop(live) ||
+				workflow.GetVersion(ctx, resumeStoppingSubAgentChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion) {
 				admitted = append(admitted, cfg)
 				continue
 			}

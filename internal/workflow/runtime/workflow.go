@@ -356,6 +356,10 @@ type ChildWorkflowTracker struct {
 	// entries", the latter walks every entry to cancel and status them.
 	liveDetachedSpawns map[string]*detachedSpawnRecord
 
+	// resumingThreads holds a child thread from before waiting for its old
+	// loop to stop until its replacement is registered (or dispatch fails).
+	resumingThreads map[string]bool
+
 	// detachedCompletions counts, per parent thread, how many of that
 	// thread's background spawns have finished (successfully, cancelled, or
 	// failed) since the tracker was created. The loop-exit gate wakes as
@@ -4759,6 +4763,20 @@ func dispatchSpawnBackground(
 	// The slot admitSpawns reserved is held until this returns: by then the
 	// spawn is registered live, or it never started (spawn_limits.go).
 	defer childTracker.settleSpawnReservation(config.toolCallID)
+	if config.isResumption && workflow.GetVersion(ctx, "claim-spawn-resumption-thread", workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+		if childTracker.resumingThreads[config.childThread] {
+			return &spawnInlineResult{
+				ToolCallID: config.toolCallID,
+				IsError:    true,
+				Content:    fmt.Sprintf("Agent %q is already being resumed. Nothing was started. Use spawn_status to check on it.", config.childThread),
+			}
+		}
+		if childTracker.resumingThreads == nil {
+			childTracker.resumingThreads = make(map[string]bool)
+		}
+		childTracker.resumingThreads[config.childThread] = true
+		defer delete(childTracker.resumingThreads, config.childThread)
+	}
 	// An agent is one loop on one thread. A message can resume a stopped
 	// agent behind its parent's back (subagent_resume.go), so the parent may
 	// ask to resume one that is already running again; a second loop on the
