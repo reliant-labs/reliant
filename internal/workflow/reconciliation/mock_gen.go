@@ -482,7 +482,7 @@ func (m *MockUsageLimitWaits) ListChatProviderBackoffCalls() []MockUsageLimitWai
 var _ UsageLimitWaits = (*MockUsageLimitWaits)(nil)
 
 // forge:section MockToolCallLists
-// forge:hash=80ea3b9c83c3cde23e5beb9efc15626da61c5139f6c2568851f547468cd15830
+// forge:hash=b9f92fac8cc419849f13e4ff30a4f6e9b20dd011a580d25711cb2f320f03f4c7
 
 // MockToolCallLists is a test mock for the ToolCallLists interface.
 //
@@ -496,6 +496,7 @@ type MockToolCallLists struct {
 	ListStrandedSpawnToolCallsFunc           func(context.Context) ([]*db.ToolCall, error)
 	ListStrandedBackgroundSpawnToolCallsFunc func(context.Context) ([]*db.StrandedBackgroundSpawn, error)
 	ListBackgroundedProcessToolCallsFunc     func(context.Context) ([]*db.BackgroundedProcessCall, error)
+	StopFollowingProcessFunc                 func(context.Context, string, *string, *string) error
 }
 
 // ListStrandedSpawnToolCalls records the call and delegates to ListStrandedSpawnToolCallsFunc when set.
@@ -523,6 +524,15 @@ func (m *MockToolCallLists) ListBackgroundedProcessToolCalls(ctx context.Context
 		return m.ListBackgroundedProcessToolCallsFunc(ctx)
 	}
 	return nil, contractkit.MockNotSet("MockToolCallLists", "ListBackgroundedProcessToolCalls")
+}
+
+// StopFollowingProcess records the call and delegates to StopFollowingProcessFunc when set.
+func (m *MockToolCallLists) StopFollowingProcess(ctx context.Context, toolCallID string, processID *string, daemonID *string) error {
+	m.Recorder.Record("StopFollowingProcess", ctx, toolCallID, processID, daemonID)
+	if m.StopFollowingProcessFunc != nil {
+		return m.StopFollowingProcessFunc(ctx, toolCallID, processID, daemonID)
+	}
+	return contractkit.MockNotSet("MockToolCallLists", "StopFollowingProcess")
 }
 
 // MockToolCallListsListStrandedSpawnToolCallsCall is one recorded call of MockToolCallLists.ListStrandedSpawnToolCalls, one
@@ -574,6 +584,30 @@ func (m *MockToolCallLists) ListBackgroundedProcessToolCallsCalls() []MockToolCa
 	for _, c := range m.Recorder.Calls("ListBackgroundedProcessToolCalls") {
 		var r MockToolCallListsListBackgroundedProcessToolCallsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockToolCallListsStopFollowingProcessCall is one recorded call of MockToolCallLists.StopFollowingProcess, one
+// field per parameter.
+type MockToolCallListsStopFollowingProcessCall struct {
+	Ctx        context.Context
+	ToolCallID string
+	ProcessID  *string
+	DaemonID   *string
+}
+
+// StopFollowingProcessCalls returns every recorded StopFollowingProcess call, oldest first, with
+// its arguments typed. It reads the same log as Calls("StopFollowingProcess").
+func (m *MockToolCallLists) StopFollowingProcessCalls() []MockToolCallListsStopFollowingProcessCall {
+	var out []MockToolCallListsStopFollowingProcessCall
+	for _, c := range m.Recorder.Calls("StopFollowingProcess") {
+		var r MockToolCallListsStopFollowingProcessCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ToolCallID, _ = c.Args[1].(string)
+		r.ProcessID, _ = c.Args[2].(*string)
+		r.DaemonID, _ = c.Args[3].(*string)
 		out = append(out, r)
 	}
 	return out
@@ -771,7 +805,7 @@ func (m *MockDaemonReader) GetDaemonCalls() []MockDaemonReaderGetDaemonCall {
 var _ DaemonReader = (*MockDaemonReader)(nil)
 
 // forge:section MockReconcilerStore
-// forge:hash=be397bf3d93725bd324da55cdf43627a14b3871af921b3b28b1f94f04392251b
+// forge:hash=e030d5a3c09acc0bf4fa17862c7b4779b37ccf4afdb98ee9972f02e168bd404b
 
 // MockReconcilerStore is a test mock for the ReconcilerStore interface.
 //
@@ -811,7 +845,8 @@ type MockReconcilerStore struct {
 	GetToolCallFunc                          func(context.Context, string) (*core.ToolCall, error)
 	GetContentBlockByToolCallIDFunc          func(context.Context, string) (*db.MessageContentBlock, error)
 	GetMessageFunc                           func(context.Context, string) (*db.Message, error)
-	UpsertToolCallFunc                       func(context.Context, *core.ToolCall) error
+	CreateToolCallStatusFunc                 func(context.Context, *core.ToolCall) error
+	UpdateToolCallStatusFunc                 func(context.Context, *core.ToolCall) error
 }
 
 // ListWorkflowsByStatus records the call and delegates to ListWorkflowsByStatusFunc when set.
@@ -1075,13 +1110,22 @@ func (m *MockReconcilerStore) GetMessage(ctx context.Context, id string) (*db.Me
 	return nil, contractkit.MockNotSet("MockReconcilerStore", "GetMessage")
 }
 
-// UpsertToolCall records the call and delegates to UpsertToolCallFunc when set.
-func (m *MockReconcilerStore) UpsertToolCall(ctx context.Context, call *core.ToolCall) error {
-	m.Recorder.Record("UpsertToolCall", ctx, call)
-	if m.UpsertToolCallFunc != nil {
-		return m.UpsertToolCallFunc(ctx, call)
+// CreateToolCallStatus records the call and delegates to CreateToolCallStatusFunc when set.
+func (m *MockReconcilerStore) CreateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
+	m.Recorder.Record("CreateToolCallStatus", ctx, call)
+	if m.CreateToolCallStatusFunc != nil {
+		return m.CreateToolCallStatusFunc(ctx, call)
 	}
-	return contractkit.MockNotSet("MockReconcilerStore", "UpsertToolCall")
+	return contractkit.MockNotSet("MockReconcilerStore", "CreateToolCallStatus")
+}
+
+// UpdateToolCallStatus records the call and delegates to UpdateToolCallStatusFunc when set.
+func (m *MockReconcilerStore) UpdateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
+	m.Recorder.Record("UpdateToolCallStatus", ctx, call)
+	if m.UpdateToolCallStatusFunc != nil {
+		return m.UpdateToolCallStatusFunc(ctx, call)
+	}
+	return contractkit.MockNotSet("MockReconcilerStore", "UpdateToolCallStatus")
 }
 
 // MockReconcilerStoreListWorkflowsByStatusCall is one recorded call of MockReconcilerStore.ListWorkflowsByStatus, one
@@ -1688,19 +1732,39 @@ func (m *MockReconcilerStore) GetMessageCalls() []MockReconcilerStoreGetMessageC
 	return out
 }
 
-// MockReconcilerStoreUpsertToolCallCall is one recorded call of MockReconcilerStore.UpsertToolCall, one
+// MockReconcilerStoreCreateToolCallStatusCall is one recorded call of MockReconcilerStore.CreateToolCallStatus, one
 // field per parameter.
-type MockReconcilerStoreUpsertToolCallCall struct {
+type MockReconcilerStoreCreateToolCallStatusCall struct {
 	Ctx  context.Context
 	Call *core.ToolCall
 }
 
-// UpsertToolCallCalls returns every recorded UpsertToolCall call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UpsertToolCall").
-func (m *MockReconcilerStore) UpsertToolCallCalls() []MockReconcilerStoreUpsertToolCallCall {
-	var out []MockReconcilerStoreUpsertToolCallCall
-	for _, c := range m.Recorder.Calls("UpsertToolCall") {
-		var r MockReconcilerStoreUpsertToolCallCall
+// CreateToolCallStatusCalls returns every recorded CreateToolCallStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateToolCallStatus").
+func (m *MockReconcilerStore) CreateToolCallStatusCalls() []MockReconcilerStoreCreateToolCallStatusCall {
+	var out []MockReconcilerStoreCreateToolCallStatusCall
+	for _, c := range m.Recorder.Calls("CreateToolCallStatus") {
+		var r MockReconcilerStoreCreateToolCallStatusCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Call, _ = c.Args[1].(*core.ToolCall)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockReconcilerStoreUpdateToolCallStatusCall is one recorded call of MockReconcilerStore.UpdateToolCallStatus, one
+// field per parameter.
+type MockReconcilerStoreUpdateToolCallStatusCall struct {
+	Ctx  context.Context
+	Call *core.ToolCall
+}
+
+// UpdateToolCallStatusCalls returns every recorded UpdateToolCallStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateToolCallStatus").
+func (m *MockReconcilerStore) UpdateToolCallStatusCalls() []MockReconcilerStoreUpdateToolCallStatusCall {
+	var out []MockReconcilerStoreUpdateToolCallStatusCall
+	for _, c := range m.Recorder.Calls("UpdateToolCallStatus") {
+		var r MockReconcilerStoreUpdateToolCallStatusCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Call, _ = c.Args[1].(*core.ToolCall)
 		out = append(out, r)

@@ -169,6 +169,9 @@ type BackgroundedProcessCall struct {
 	BackgroundProcessID *string
 	DaemonID            *string
 	RequestedAt         time.Time
+	// FollowedSince is set on a call that ended before its process did: since
+	// when the process is followed. How the call ended stays.
+	FollowedSince *time.Time
 	// ChatRunning: the chat has a run in progress (a pending or active
 	// workflow). WorkspaceArchived: the workspace the call ran in (its
 	// thread's, else its chat's) is archived. Both are handed to the daemon,

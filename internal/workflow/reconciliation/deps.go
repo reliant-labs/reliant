@@ -137,11 +137,13 @@ type UsageLimitWaits interface {
 }
 
 // ToolCallLists lists the tool-call rows the stranded-spawn and
-// backgrounded-process sweeps act on.
+// backgrounded-process sweeps act on, and ends the following of a process
+// whose call was over before it.
 type ToolCallLists interface {
 	ListStrandedSpawnToolCalls(ctx context.Context) ([]*db.ToolCall, error)
 	ListStrandedBackgroundSpawnToolCalls(ctx context.Context) ([]*db.StrandedBackgroundSpawn, error)
 	ListBackgroundedProcessToolCalls(ctx context.Context) ([]*db.BackgroundedProcessCall, error)
+	StopFollowingProcess(ctx context.Context, toolCallID string, processID, daemonID *string) error
 }
 
 // PendingApprovals lists a chat's unresolved approvals, which the progress
