@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Plug, ShieldAlert, Terminal } from "lucide-react";
+import { Loader2, Plug, ShieldAlert, Smartphone, Terminal } from "lucide-react";
 import { supabase } from "../../lib/supabase";
 import { getControlPlaneURL } from "../../lib/constants";
 import Button from "@/components/forge-ui/button";
@@ -12,22 +12,22 @@ import { useAuthStore } from "@/store/authStore";
 import { RELIANT_CLOUD, ReliantCloudMark } from "../ForgeShell/ReliantCloudBrand";
 
 /**
- * CLI login consent: the human half of `forge cloud login` / `reliant auth login`.
+ * Login consent for Reliant's CLIs and mobile app, and third-party MCP clients.
  *
- * The control plane's GET /oauth/authorize validates a CLI's PKCE request and
+ * The control plane's GET /oauth/authorize validates a client's PKCE request and
  * sends the browser HERE, with the request's query string unchanged, because
  * this app holds the end-user session and the control plane does not. The
  * page:
  *
  *   1. signs the user in if needed (bounces to /auth and back, keeping the
  *      query so the request survives the detour);
- *   2. shows which CLI is asking, on which machine, for what;
+ *   2. shows which client is asking and what it requests;
  *   3. POSTs the decision to the control plane's /oauth/approve with the
  *      session JWT, the same way ProxyAuth mints a proxy session (forge
  *      sign-in: same-origin under /_api/@cp with the session cookie and no
  *      Authorization header, which is how the control plane reads it);
- *   4. navigates to the loopback URL the control plane returns, which carries
- *      either a one-time code or an error for the waiting CLI.
+ *   4. navigates to the URI the control plane returns, which carries either a
+ *      one-time code or an error for the waiting client.
  *
  * Nothing here is trusted: /oauth/approve re-validates the whole request and
  * decides which scopes the user may actually grant. The scope list shown below
@@ -63,12 +63,14 @@ const SCOPE_LABELS: Record<string, string> = {
   "secret:read": "Read your organization's managed secret names",
   "secret:write": "Set and delete your organization's managed secrets",
   "reliant:api": "Use the Reliant API as you",
+  "reliant:mobile:read": "View your chats and projects; no writes",
   "daemon:connect": "Register and connect daemons as you",
 };
 
 const CLIENT_NAMES: Record<string, string> = {
   "forge-cli": "the forge CLI",
   "reliant-cli": "the Reliant CLI",
+  "reliant-mobile": "Reliant Mobile",
 };
 
 // Who is asking: one of Reliant's own CLIs, or a third-party MCP client whose
@@ -141,6 +143,7 @@ export function CliLogin() {
   const query = window.location.search;
   const params = new URLSearchParams(query);
   const clientId = params.get("client_id") ?? "";
+  const mobileLogin = clientId === "reliant-mobile";
   const device = params.get("device") ?? "";
   const requested = (params.get("scope") ?? "").split(" ").filter(Boolean);
 
@@ -260,7 +263,7 @@ export function CliLogin() {
         }
         const target = data.redirect_to;
         setPhase({ kind: "done", target, granted: data.scopes ?? [], approved: decision === "approve" });
-        // Hand the code (or the refusal) to the CLI's loopback listener.
+        // Hand the code (or the refusal) to the server-selected callback.
         window.location.href = target;
       } catch (err) {
         logger.error("[CliLogin] approve threw", err);
@@ -285,7 +288,7 @@ export function CliLogin() {
           <div className="mx-auto w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center">
             <ShieldAlert className="w-6 h-6 text-destructive" />
           </div>
-          <h1 className="text-lg font-semibold">{CLIENT_NAMES[clientId] ? "CLI login failed" : "Connection failed"}</h1>
+          <h1 className="text-lg font-semibold">{mobileLogin ? "Mobile login failed" : CLIENT_NAMES[clientId] ? "CLI login failed" : "Connection failed"}</h1>
           <p className="text-sm text-muted-foreground" data-testid="cli-login-error">
             {phase.message}
           </p>
@@ -299,14 +302,16 @@ export function CliLogin() {
       <div className="flex items-center justify-center min-h-screen bg-background px-6">
         <div className="max-w-md w-full space-y-4 text-center">
           <h1 className="text-lg font-semibold">
-            {phase.approved ? "Return to your terminal" : "Login declined"}
+            {phase.approved ? (mobileLogin ? "Return to Reliant Mobile" : "Return to your terminal") : "Login declined"}
           </h1>
           <p className="text-sm text-muted-foreground">
             {!phase.approved
               ? "Nothing was granted. You can close this tab."
               : client?.kind === "third_party"
                 ? `${client.name} is finishing the connection. You can close this tab.`
-                : "The CLI is finishing the login. You can close this tab."}
+                : mobileLogin
+                  ? "Reliant Mobile is finishing the login. You can return to the app."
+                  : "The CLI is finishing the login. You can close this tab."}
           </p>
         </div>
       </div>
@@ -429,11 +434,13 @@ export function CliLogin() {
       <div className="max-w-md w-full space-y-6">
         <div className="text-center space-y-2">
           <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
-            <Terminal className="w-6 h-6 text-primary-ink" />
+            {mobileLogin ? <Smartphone className="w-6 h-6 text-primary-ink" /> : <Terminal className="w-6 h-6 text-primary-ink" />}
           </div>
           <h1 className="text-xl font-semibold">Sign in {clientName}?</h1>
           <p className="text-sm text-muted-foreground">
-            A command-line login is waiting{device ? ` on ${device}` : ""}. Only continue if you started it.
+            {mobileLogin
+              ? "Reliant Mobile is waiting to sign in. Only continue if you started this login."
+              : `A command-line login is waiting${device ? ` on ${device}` : ""}. Only continue if you started it.`}
           </p>
         </div>
 
