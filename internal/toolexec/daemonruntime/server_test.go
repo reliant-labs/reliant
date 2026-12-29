@@ -33,7 +33,7 @@ func newTestDaemonClient(daemonID, userID string) *daemonClient {
 		cancelByReq:       make(map[string]context.CancelFunc),
 		backgroundByReq:   make(map[string]string),
 		watchersByPr:      make(map[string]context.CancelFunc),
-		fsWatchersByPr:    make(map[string]context.CancelFunc),
+		fsWatchersByPr:    make(map[string]fileTreeWatch),
 		terminalPumps:     newTerminalPumpTracker(),
 		processOutputSubs: newProcessOutputSubTracker(),
 	}
