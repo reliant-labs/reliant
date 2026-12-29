@@ -19,7 +19,7 @@ Live availability of Reliant's services (the API, hosted deploys, static hosting
 
 | Limit | Value |
 |---|---|
-| Lifetime | Serves for **72 hours** from the first deploy attempt, then is suspended (offline, data kept), then deleted **7 days** later: 10 days at most. A redeploy does not extend it. Claiming stops the clock |
+| Lifetime | Serves for **72 hours** from the first deploy attempt, then is suspended (offline, data kept), then deleted **7 days** later: 10 days at most. A redeploy does not extend it. Claiming stops the deletion and keeps a static site online; a claimed service and database pause at the 72 hours until billing is set up, with their data kept |
 | Shape | One static site, **or** one service with its migration job, one managed Postgres, and an optional static site |
 | Refused | Workers, cron jobs, a second service or database, custom domains, remote builds, object storage (`forge.Bucket`) |
 | Service size | 1 replica, **125m CPU and 128 MiB memory** (request and limit, no burst), 512 MiB scratch disk, no persistent volume |

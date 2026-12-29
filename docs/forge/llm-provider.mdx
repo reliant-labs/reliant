@@ -35,7 +35,7 @@ On a claimed environment, gateway calls use the environment's platform-issued ke
 This path does not depend on an unclaimed gateway route.
 
 1. Retrieve the private claim link with `forge env status prod --claimable`. Give it only to the owner: whoever opens it first owns the deploy. Do not paste it in an issue, PR, repository or public log.
-2. The owner opens that link and claims the deploy, then sets up [Reliant Cloud billing](/hosting/overview#billing). The backend egress restriction ends only with billing; claiming alone does not lift it. Free signup does not mean free ongoing backend compute. A static site alone cannot hold the key: add a backend under an account first.
+2. The owner opens that link and claims the deploy, then sets up [Reliant Cloud billing](/hosting/overview#billing). That lifts the backend egress restriction; claiming alone does not. Without billing, a claimed backend and its managed Postgres pause when the original 72 hours are over, with their data kept. A static site alone cannot hold the key: add a backend under an account first.
 3. Sign in to the owning account with `forge cloud login`. Use a funded provider API key with access to the model your app requests. Keep it in the [managed secret store](/hosting/secrets), not git:
 
    ```bash
