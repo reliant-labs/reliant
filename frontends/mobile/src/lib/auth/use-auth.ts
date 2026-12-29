@@ -21,6 +21,8 @@ export interface AuthContextValue {
   isAuthenticated: boolean;
   /** True until the first identity check completes. */
   isLoading: boolean;
+  /** First-party companion readiness, separate from credential validity. */
+  readiness: import("./readiness").Readiness | null;
   /** Re-ask the server who is signed in. */
   refresh: () => Promise<void>;
   /**

@@ -4,12 +4,13 @@
 // on the login broker's sign-in and consent pages (never a webview), and the
 // app gets back an opaque session. Restyle it freely; keep the call to
 // signIn() and the handling of its error codes.
-import { useRouter } from "expo-router";
 import { useState } from "react";
+import * as WebBrowser from "expo-web-browser";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { HandoffError } from "../src/lib/auth/handoff";
 import { useAuth } from "../src/lib/auth/use-auth";
+import { SETUP_URL } from "../src/lib/auth/readiness";
 
 function messageFor(err: unknown): string | null {
   if (err instanceof HandoffError) {
@@ -21,8 +22,7 @@ function messageFor(err: unknown): string | null {
 }
 
 export default function SignIn() {
-  const { signIn } = useAuth();
-  const router = useRouter();
+  const { signIn, readiness, refresh, logout } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,13 +31,35 @@ export default function SignIn() {
     setError(null);
     try {
       await signIn();
-      router.replace("/");
     } catch (err) {
       setError(messageFor(err));
     } finally {
       setBusy(false);
     }
   };
+
+  if (readiness === "incomplete" || readiness === "unavailable") {
+    const retry = async () => {
+      setBusy(true);
+      try { await refresh(); } finally { setBusy(false); }
+    };
+    const setup = async () => {
+      setBusy(true);
+      try {
+        await WebBrowser.openBrowserAsync(SETUP_URL);
+        await refresh();
+      } finally { setBusy(false); }
+    };
+    return (
+      <View style={styles.container}>
+        <Text style={styles.title}>{readiness === "incomplete" ? "Finish setup" : "Setup unavailable"}</Text>
+        <Text style={styles.hint}>{readiness === "incomplete" ? "Finish setting up your account on the web, then return here." : "We couldn't check your setup. Try again."}</Text>
+        {readiness === "incomplete" ? <Pressable accessibilityRole="button" disabled={busy} onPress={setup} style={styles.button}><Text style={styles.buttonText}>Finish setup on web</Text></Pressable> : null}
+        <Pressable accessibilityRole="button" disabled={busy} onPress={retry} style={styles.button}><Text style={styles.buttonText}>Retry</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void logout()}><Text>Sign out</Text></Pressable>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>

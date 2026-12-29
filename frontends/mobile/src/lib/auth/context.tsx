@@ -41,6 +41,7 @@ import {
   type PersonSession,
 } from "./person";
 import { newPkce, newState } from "./pkce";
+import { checkReadiness, type Readiness } from "./readiness";
 import { chooseRedirect } from "./redirect";
 import { getIdentityEpoch, getSessionToken, setSessionToken } from "./session-token";
 import {
@@ -72,6 +73,7 @@ const SIGNED_OUT: Identity = { authenticated: false };
 export function AuthContextProvider({ children }: { children: ReactNode }) {
   const [identity, setIdentity] = useState<Identity>(SIGNED_OUT);
   const [isLoading, setIsLoading] = useState(true);
+  const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [mock] = useState(() => (isMockMode() ? createSessionAuthProvider() : null));
   const identityKey = useRef<string | undefined>(undefined);
   const cloudSession = useRef<CloudSession | null>(null);
@@ -114,6 +116,7 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
     setSessionToken(null);
     cloudSession.current = null;
     personSession.current = null;
+    setReadiness(null);
     setCloudExpiry(undefined);
     isolate(SIGNED_OUT);
     if (PERSON_MODE) {
@@ -188,10 +191,29 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
           }
           const who = await personIdentity(config, session, expoFetch);
           if (attempt !== cloudAttempt.current || personSession.current !== session) return;
-          if (who === null) await drop();
-          else if (who) {
-            installSession(session.accessToken);
-            isolate(who);
+          if (who === null) {
+            await drop();
+            return;
+          }
+          if (!who) {
+            setSessionToken(null);
+            isolate(SIGNED_OUT);
+            setReadiness("unavailable");
+          } else {
+            const result = await checkReadiness(session.accessToken, expoFetch);
+            if (attempt !== cloudAttempt.current || personSession.current !== session) return;
+            if (result === "invalid") {
+              await drop();
+              return;
+            }
+            setReadiness(result);
+            if (result === "ready") {
+              installSession(session.accessToken);
+              isolate(who);
+            } else {
+              setSessionToken(null);
+              isolate(SIGNED_OUT);
+            }
           }
           setCloudExpiry(new Date(session.expiresAt).toISOString());
         })().finally(() => {
@@ -325,10 +347,6 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
         try {
           if (attempt !== cloudAttempt.current)
             throw new HandoffError("cancelled", "Sign-in was cancelled.");
-          const who = await personIdentity(config, session, expoFetch);
-          if (attempt !== cloudAttempt.current)
-            throw new HandoffError("cancelled", "Sign-in was cancelled.");
-          if (!who) throw new HandoffError("invalid", "Could not verify your Reliant session.");
           await writeCloudStorage(async () => {
             if (attempt !== cloudAttempt.current)
               throw new HandoffError("cancelled", "Sign-in was cancelled.");
@@ -339,8 +357,11 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
           const previous = personSession.current;
           personSession.current = session;
           setCloudExpiry(new Date(session.expiresAt).toISOString());
-          installSession(session.accessToken);
-          isolate(who);
+          setSessionToken(null);
+          isolate(SIGNED_OUT);
+          if (personRefresh.current) await personRefresh.current;
+          if (attempt !== cloudAttempt.current || personSession.current !== session) return;
+          await refresh();
           if (previous) void revokePerson(config, previous, expoFetch);
         } catch (err) {
           void revokePerson(config, session, expoFetch);
@@ -478,11 +499,12 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
       identity,
       isAuthenticated: identity.authenticated,
       isLoading,
+      readiness,
       refresh,
       signIn,
       logout,
     }),
-    [identity, isLoading, refresh, signIn, logout],
+    [identity, isLoading, readiness, refresh, signIn, logout],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
