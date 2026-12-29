@@ -253,6 +253,84 @@ func (l *failingLookup) GetApprovalByEntityID(ctx context.Context, entityID stri
 	return l.ApprovalLookup.GetApprovalByEntityID(ctx, entityID)
 }
 
+// An attempt that timed out can commit its card after the next attempt has
+// looked for one: that attempt waits on the card there is, and announces no
+// second one.
+func TestApprovalCreate_ACardCommittedAfterTheLookupIsTheOneWaitedOn(t *testing.T) {
+	testkit.Slow(t, "records approvals in pgtest's Postgres")
+	h := NewIdempotencyTestHelper(t)
+	defer h.Cleanup()
+	ctx := context.Background()
+	chatID, _, _ := setupChatWithWorkflowAndThread(t, h.Repo())
+	step := ApprovalCreateInput{ChatID: chatID, WorkflowID: chatID, TemporalWorkflowID: chatID, ThreadID: chatID, StepID: "approve", Title: "Deploy?"}
+	call := step
+	call.StepID, call.ToolCallID, call.ToolName = "execute_tools", "call", "enable_trigger"
+	announced := func() (n int) {
+		require.NoError(t, h.DB().QueryRowContext(ctx, `SELECT count(*) FROM chat_updates WHERE chat_id = $1 AND update_type = $2`, chatID, db.UpdateTypeApproval).Scan(&n))
+		return n
+	}
+	// late is an attempt whose two lookups come before the other's commit.
+	late := func(ask ApprovalCreateInput) (out ApprovalCreateOutput, err error) {
+		deps := approvalCreateDeps(rowreads.WithRepo(h.Repo()))
+		deps.Approvals = &earlyLookup{ApprovalLookup: deps.Approvals, early: 2}
+		env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
+		act := NewApprovalCreateActivity(deps)
+		env.RegisterActivity(act.Execute)
+		val, err := env.ExecuteActivity(act.Execute, ask)
+		if err != nil {
+			return out, err
+		}
+		require.NoError(t, val.Get(&out))
+		return out, nil
+	}
+	for name, ask := range map[string]ApprovalCreateInput{"step": step, "call": call} {
+		t.Run(name, func(t *testing.T) {
+			_, err := h.DB().ExecContext(ctx, `DELETE FROM approvals`)
+			require.NoError(t, err)
+			first := createInFreshEnv(t, h, ask)
+			before := announced()
+
+			got, err := late(ask)
+			require.NoError(t, err)
+			assert.Equal(t, first, got)
+			assert.Equal(t, before, announced(), "the card is announced once")
+
+			_, err = h.DB().ExecContext(ctx, `UPDATE approvals SET status = $1, resolved_at = now(), action_taken = 'ok'`, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED))
+			require.NoError(t, err)
+			got, err = late(ask)
+			require.NoError(t, err)
+			assert.Equal(t, ApprovalCreateOutput{ApprovalID: first.ApprovalID, AlreadyResolved: true, Status: "approved", ActionTaken: "ok"}, got)
+			assert.Equal(t, 1, countRows(t, h, chatID))
+		})
+	}
+
+	t.Run("another request's card", func(t *testing.T) {
+		_, err := h.DB().ExecContext(ctx, `DELETE FROM approvals`)
+		require.NoError(t, err)
+		other := createInFreshEnv(t, h, step)
+		_, err = late(call)
+		require.Error(t, err, "it is not taken for this request's")
+		var refused *temporal.ApplicationError
+		require.ErrorAs(t, err, &refused)
+		assert.False(t, refused.NonRetryable())
+		assert.NotEqual(t, other.ApprovalID, createInFreshEnv(t, h, call).ApprovalID, "the next attempt raises its own")
+	})
+}
+
+// earlyLookup finds nothing in its first lookups.
+type earlyLookup struct {
+	ApprovalLookup
+	early int
+}
+
+func (l *earlyLookup) GetApprovalByEntityID(ctx context.Context, entityID string) (*core.Approval, error) {
+	if l.early > 0 {
+		l.early--
+		return nil, nil
+	}
+	return l.ApprovalLookup.GetApprovalByEntityID(ctx, entityID)
+}
+
 // A reset is a new run. One that goes back to before the request was raised
 // asks again rather than trust the earlier run's card.
 func TestApprovalCreate_AResetAsksAgain(t *testing.T) {
