@@ -1157,8 +1157,9 @@ export function NewChatView({
 
       {/* OOM banner — machine ran out of memory recently (cloud daemons) */}
       <OomKillBanner />
-      <MachineHealthBanner />
-      <DiskPressureBanner />
+      {/* About the machine this chat will run on, not another of the person's (REL-49). */}
+      {!noMachine && <MachineHealthBanner daemonId={runsOnDaemonId} />}
+      {!noMachine && <DiskPressureBanner daemonId={runsOnDaemonId} />}
 
       {/* Message Input - Collapsible when not focused */}
       {/* A machine that is BOOTING is not the same as one that was never

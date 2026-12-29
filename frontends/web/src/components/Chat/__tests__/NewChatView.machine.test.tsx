@@ -135,8 +135,8 @@ vi.mock("../ChatInput", () => ({
 }));
 vi.mock("../ResumeDaemonPill", () => ({ ResumeDaemonPill: () => null }));
 vi.mock("../OomKillBanner", () => ({ OomKillBanner: () => null }));
-vi.mock("../DiskPressureBanner", () => ({ DiskPressureBanner: () => null }));
-vi.mock("../MachineHealthBanner", () => ({ MachineHealthBanner: () => null }));
+vi.mock("../DiskPressureBanner", () => ({ DiskPressureBanner: ({ daemonId }: { daemonId?: string }) => <i data-testid="disk-banner-of">{daemonId}</i> }));
+vi.mock("../MachineHealthBanner", () => ({ MachineHealthBanner: ({ daemonId }: { daemonId?: string }) => <i data-testid="health-banner-of">{daemonId}</i> }));
 vi.mock("../../DaemonWaitState", () => ({
   DaemonWaitState: ({ state }: { state: { title: string } }) => <div role="status">{state.title}</div>,
 }));
@@ -270,6 +270,21 @@ describe("NewChatView: where the chat runs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(startChat).toHaveBeenCalled());
     expect(machineArg()).toEqual({ daemonId: "d-gpu", noMachine: undefined });
+  });
+
+  it("warns about the machine the chat will run on, not another one, and about none with No machine (REL-49)", () => {
+    const gpu = { daemonId: "d-gpu", hostname: "gpu-box", status: 1 };
+    daemonState.current = { activeDaemon: laptop, daemons: [laptop, gpu], loading: false };
+    render(<NewChatView tabId="t1" />);
+    fireEvent.click(screen.getByTestId("machine-picker"));
+    fireEvent.click(screen.getByRole("option", { name: /gpu-box/ }));
+    expect(screen.getByTestId("disk-banner-of")).toHaveTextContent("d-gpu");
+    expect(screen.getByTestId("health-banner-of")).toHaveTextContent("d-gpu");
+
+    fireEvent.click(screen.getByTestId("machine-picker"));
+    fireEvent.click(screen.getByRole("option", { name: /No sandbox/ }));
+    expect(screen.queryByTestId("disk-banner-of")).toBeNull();
+    expect(screen.queryByTestId("health-banner-of")).toBeNull();
   });
 
   it("ignores a machine named for another project", () => {
