@@ -186,7 +186,7 @@ type FileTouch struct {
 	// SeveralProjects says the chat works in more than one project, where a
 	// relative path does not tell which project's file it names.
 	SeveralProjects bool
-	// At is when the thread last knew the file's contents: when a view
-	// started, or when a write or an edit was done.
+	// At conservatively records when the thread knew the file's contents:
+	// the start of the last successful file tool call, not its completion.
 	At time.Time
 }

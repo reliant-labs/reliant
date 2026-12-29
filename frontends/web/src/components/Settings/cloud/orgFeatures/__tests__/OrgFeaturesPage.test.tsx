@@ -51,6 +51,13 @@ describe("OrgFeaturesPage", () => {
     expect(screen.getByTestId("org-feature-gtm-note")).toHaveTextContent("Only an owner or admin of Acme can change this.");
   });
 
+  it("says an org cannot turn GTM on itself yet, without naming a deployment", () => {
+    mocks.enablement = { ...mocks.enablement, selfServe: false };
+    render(<OrgFeaturesPage />);
+    expect(screen.getByRole("switch", { name: "GTM for Acme" })).toBeDisabled();
+    expect(screen.getByTestId("org-feature-gtm-note")).toHaveTextContent("Organizations can't turn GTM on themselves yet.");
+  });
+
   it("says an org the deployment lists keeps GTM", () => {
     mocks.enablement = { ...mocks.enablement, selfServe: false, onByDeployment: true };
     render(<OrgFeaturesPage />);

@@ -462,6 +462,7 @@ func TestListFileTouches(t *testing.T) {
 	add("e1", "edit", `{"file_path":"b.go","repo":"api"}`, &f.main, done, 3, 4)
 	add("w1", "write", `{"file_path":"b.go"}`, &f.main, done, 10, 12)
 	add("m1", "move_code", `{"source_file":"/w/from.go","target_file":"/w/to.go","source_start":1}`, &f.main, done, 13, 14)
+	add("copy", "move_code", `{"source_file":"/w/copy-from.go","target_file":"/w/copy-to.go","source_start":1,"operation":"copy"}`, &f.main, done, 15, 18)
 	add("failed", "view", `{"file_path":"/w/failed.go"}`, &f.main, core.ToolCallStatusFailed, 20, 21)
 	add("running", "write", `{"file_path":"/w/a.go"}`, &f.main, core.ToolCallStatusExecuting, 22, 0)
 	add("other-tool", "shell", `{"file_path":"/w/a.go"}`, &f.main, done, 23, 24)
@@ -471,12 +472,27 @@ func TestListFileTouches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Model another agent modifying each file after the file operation but
+	// before durable completion. Even the unchanged source of a copy must not
+	// acknowledge that unseen modification on another worker's next write.
+	modified := map[string]time.Duration{
+		"api:b.go":         3500 * time.Millisecond,
+		":b.go":            11 * time.Second,
+		":/w/from.go":      13500 * time.Millisecond,
+		":/w/to.go":        13500 * time.Millisecond,
+		":/w/copy-from.go": 17 * time.Second,
+		":/w/copy-to.go":   17 * time.Second,
+	}
 	got := map[string]string{}
 	for _, touch := range touches {
-		got[touch.Repo+":"+touch.Path] = fmt.Sprint(touch.At.Sub(t0), touch.SeveralProjects)
+		key := touch.Repo + ":" + touch.Path
+		got[key] = fmt.Sprint(touch.At.Sub(t0), touch.SeveralProjects)
+		if at, ok := modified[key]; ok && !t0.Add(at).After(touch.At) {
+			t.Errorf("%s: unseen modification at %v would pass the overwrite guard with awareness %v", key, at, touch.At.Sub(t0))
+		}
 	}
-	// A view counts from its start, a write or an edit from its end.
-	want := map[string]string{":/w/a.go": "5s false", "api:b.go": "4s false", ":b.go": "12s false", ":/w/from.go": "14s false", ":/w/to.go": "14s false"}
+	// Every file tool counts from its start, never from durable completion.
+	want := map[string]string{":/w/a.go": "5s false", "api:b.go": "3s false", ":b.go": "10s false", ":/w/from.go": "13s false", ":/w/to.go": "13s false", ":/w/copy-from.go": "15s false", ":/w/copy-to.go": "15s false"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("touches = %v, want %v", got, want)
 	}

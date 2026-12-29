@@ -823,9 +823,9 @@ func ThreadReadOutsideText(ctx context.Context, db orm.Context, chatID, threadID
 
 // ListFileTouches is every path threadID, in chatID, has viewed, written,
 // edited or moved code in, with the last time it did (core.FileTouch). Only a call that
-// succeeded counts. A view counts from its start: what changed the file while
-// it ran may not be in what it returned. It reads the thread's calls through
-// idx_tool_calls_thread_id.
+// succeeded counts. Every call counts from its start: a change after the file
+// operation but before completion may not have been seen, including on a copy's
+// unchanged source. It reads the thread's calls through idx_tool_calls_thread_id.
 func ListFileTouches(ctx context.Context, db orm.Context, chatID, threadID string) ([]core.FileTouch, error) {
 	if chatID == "" || threadID == "" {
 		return nil, nil
@@ -835,7 +835,7 @@ func ListFileTouches(ctx context.Context, db orm.Context, chatID, threadID strin
 SELECT file.path,
        COALESCE(input->>'repo', '') AS repo,
        EXISTS (SELECT 1 FROM chat_projects WHERE chat_id = ?0) AS several_projects,
-       MAX(CASE WHEN tool_name = 'view' THEN started_at ELSE completed_at END) AS at
+       MAX(started_at) AS at
 FROM tool_calls,
      LATERAL (VALUES (input->>'file_path'), (input->>'source_file'), (input->>'target_file')) AS file (path)
 WHERE chat_id = ?0 AND thread_id = ?1 AND status = ?2

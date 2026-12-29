@@ -25,9 +25,8 @@ const (
 // own request for the express lane stands on a machine that sets a lane.
 const expressMaxTimeout = 5 * time.Minute
 
-// machineLane is the lane env, the daemon's, puts this machine's commands in;
-// "" when it names none forge knows.
-func machineLane(env []string) string {
+// namedLane is the lane env names, "" when it names none forge knows.
+func namedLane(env []string) string {
 	switch l := normLane(env); l {
 	case hostslot.LaneBulk, hostslot.LaneExpress:
 		return l
@@ -49,11 +48,26 @@ func normLane(env []string) string {
 // env comes back naming the machine's lane, with a line for the command's
 // stderr that says so. A machine that sets no lane changes nothing.
 //
+// A heavy command may also name the lane in its own line (lineLane), which the
+// slot wrapper, waiting before the line runs, would not see. It counts as if
+// env named it, except that such a request for express has to be short on
+// every machine.
+//
 // Call it for every command, before Prepare, not only for a heavy one: what a
 // script starts takes its lane from the same variable. A script that sets the
 // variable itself is not seen, and forge's own --lane is never overruled.
 func (g *Gate) HoldLane(env []string, job Job) (out []string, note string) {
-	if g == nil || g.lane == "" || g.lane == laneExpress || normLane(env) != laneExpress {
+	if g == nil {
+		return env, ""
+	}
+	machine := g.lane
+	if lane := g.lineLane(job); lane != "" {
+		env = append(env[:len(env):len(env)], laneEnv+"="+lane)
+		if machine == "" && !g.Express(job) {
+			machine = hostslot.LaneBulk
+		}
+	}
+	if machine == "" || machine == laneExpress || normLane(env) != laneExpress {
 		return env, ""
 	}
 	why := "this one runs in the background"
@@ -64,8 +78,82 @@ func (g *Gate) HoldLane(env []string, job Job) (out []string, note string) {
 		why = fmt.Sprintf("this one's timeout is %s", job.Timeout)
 	}
 	note = fmt.Sprintf("reliant: %s=%s is for foreground commands with a timeout of at most 5 minutes on this machine; %s, so its heavy work waits in the %s lane\n",
-		laneEnv, laneExpress, why, g.lane)
-	return append(env[:len(env):len(env)], laneEnv+"="+g.lane), note
+		laneEnv, laneExpress, why, machine)
+	return append(env[:len(env):len(env)], laneEnv+"="+machine), note
+}
+
+// lineLane is the lane a heavy job's own command line names for it, as
+// `FORGE_SLOT_LANE=express go test ./internal/a/` or with an export before the
+// command; "" when it names none. The slot is held for the whole line, so
+// every heavy command in it must be under the same lane. In a line that is
+// heavy only because its caller declared it, any command may name the lane.
+func (g *Gate) lineLane(job Job) string {
+	if !g.Heavy(job) {
+		return ""
+	}
+	commands := [][]string{job.Argv}
+	if len(job.Argv) == 0 {
+		line := shellparse.StripHeredocs(job.Command)
+		parts := splitCommands(line, true)
+		// The flattened commands below cannot model subshells, command
+		// substitutions, or pipeline/background environments. Decline lane
+		// inference if a persistent assignment could be local to one of
+		// those scopes, rather than let it promote unrelated heavy work.
+		nested := false
+		for _, part := range parts {
+			if len(part) == 1 && strings.ContainsAny(part[0], "()`") {
+				nested = true
+			}
+		}
+		for i, part := range parts {
+			if _, lasts := laneOf(part); !lasts {
+				continue
+			}
+			if nested || i > 0 && (parts[i-1][0] == "|" || parts[i-1][0] == "|&") ||
+				i+1 < len(parts) && (parts[i+1][0] == "|" || parts[i+1][0] == "|&" || parts[i+1][0] == "&") {
+				return ""
+			}
+		}
+		commands = simpleCommands(line)
+	}
+	var exported, first, heavy string
+	for _, words := range commands {
+		lane, lasts := laneOf(words)
+		if lane == "" {
+			lane = exported
+		}
+		if lasts {
+			exported = lane
+		}
+		if first == "" {
+			first = lane
+		}
+		if !matchWords(g.patterns, words) {
+			continue
+		}
+		if lane == "" || heavy != "" && heavy != lane {
+			return ""
+		}
+		heavy = lane
+	}
+	if heavy == "" {
+		return first
+	}
+	return heavy
+}
+
+// laneOf is the lane one simple command's assignments name, and whether they
+// last for the commands after it: they do for an export, or for assignments
+// with no command.
+func laneOf(words []string) (lane string, lasts bool) {
+	command := skipModifiers(words)
+	switch {
+	case len(command) == 0:
+		return namedLane(words), true
+	case command[0] == "export":
+		return namedLane(command), true
+	}
+	return namedLane(words[:len(words)-len(command)]), false
 }
 
 // maxScopedTargets is the most targets (packages, paths, files, scopes) a

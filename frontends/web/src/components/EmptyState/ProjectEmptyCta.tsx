@@ -149,15 +149,21 @@ export interface ProjectEmptyCtaProps extends ProjectEmptyCtaRowProps {
   children?: ReactNode;
   /** The heading's rung: 1 when the block is the whole page (an undeployed app's page). */
   headingLevel?: 1 | 2;
+  /**
+   * The block heads a column of a page that has more on it, so it brings no
+   * page padding. Never pull the padding away with a negative margin instead:
+   * it then lies over what is above the block and takes its clicks (REL-51).
+   */
+  flush?: boolean;
   testId?: string;
 }
 
 /** The whole empty page: icon, title, what goes here, then the row. */
-export function ProjectEmptyCta({ icon, title, children, headingLevel = 2, testId = "project-empty", ...row }: ProjectEmptyCtaProps) {
+export function ProjectEmptyCta({ icon, title, children, headingLevel = 2, flush = false, testId = "project-empty", ...row }: ProjectEmptyCtaProps) {
   const rowProps = { ...row, testId: `${testId}-cta` };
   const Heading = headingLevel === 1 ? "h1" : "h2";
   return (
-    <div className="mx-auto flex max-w-[var(--form-max)] flex-col items-start gap-3 py-16" data-testid={testId}>
+    <div className={cn("mx-auto flex max-w-[var(--form-max)] flex-col items-start gap-3", flush ? "pb-4" : "py-16")} data-testid={testId}>
       <span className="flex size-9 items-center justify-center rounded-xl border border-border text-ink-muted [&_svg]:size-4" aria-hidden="true">
         {icon ?? <Rocket />}
       </span>
