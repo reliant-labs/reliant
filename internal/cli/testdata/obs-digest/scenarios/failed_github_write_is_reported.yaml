@@ -1,0 +1,16 @@
+description: A GitHub write that fails ends the run failed, naming how many were not filed.
+inputs:
+  repository: acme/shop
+events:
+- node: digest
+  output: {exit_code: 0, stdout: '{"schema":"forge.obs.digest/v1","ok":true,"exit_code":0,"health":"healthy","new_issues":[],"regressed_issues":[],"open_issues":[]}', stderr: ''}
+- node: report
+  output: {exit_code: 0, stdout: "# Health", stderr: ''}
+- node: find
+  output: {is_error: false, data: {items: []}}
+- node: create_digest
+  output: {is_error: true, error_code: forbidden, content: 'Resource not accessible'}
+expect:
+  outcome: failed
+  completed: [not_filed]
+  not_reached: [done, regressed]
