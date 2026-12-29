@@ -36,8 +36,8 @@ function SignInFrame({
   subtitle,
   children,
 }: {
-  title: string;
-  subtitle: string;
+  title?: string;
+  subtitle?: string;
   children: ReactNode;
 }) {
   const palette = usePalette();
@@ -79,24 +79,31 @@ function SignInFrame({
           <View
             style={[styles.column, { gap: compact ? 18 : 26, paddingBottom: compact ? 29 : 39 }]}
           >
-            <View accessible accessibilityLabel="Reliant" style={styles.brand}>
+            <View
+              accessible
+              accessibilityRole={title ? undefined : "header"}
+              accessibilityLabel="Reliant"
+              style={styles.brand}
+            >
               <Image
                 source={require("../assets/icons/reliant-mark.png")}
                 resizeMode="contain"
-                style={{ width: 33, height: 25 }}
+                style={title ? { width: 33, height: 25 } : { width: 55, height: 37 }}
                 accessible={false}
               />
-              <Text style={styles.wordmark}>Reliant</Text>
+              <Text style={[styles.wordmark, !title && styles.largeWordmark]}>Reliant</Text>
             </View>
-            <View style={styles.heroText}>
-              <Text
-                accessibilityRole="header"
-                style={[styles.title, compact && styles.compactTitle]}
-              >
-                {title}
-              </Text>
-              <Text style={styles.subtitle}>{subtitle}</Text>
-            </View>
+            {title ? (
+              <View style={styles.heroText}>
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.title, compact && styles.compactTitle]}
+                >
+                  {title}
+                </Text>
+                {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+              </View>
+            ) : null}
           </View>
         </View>
         <View
@@ -274,79 +281,73 @@ export default function SignIn() {
   }
 
   return (
-    <SignInFrame title="Sign in to Reliant" subtitle="Pick up where you left off, from your phone.">
+    <SignInFrame>
       {PERSON_MODE ? (
         <>
           <View style={styles.form}>
-            <View style={styles.field}>
-              <Text style={[styles.label, { color: c.ink }]}>Email</Text>
-              <View
-                style={[
-                  styles.inputShell,
-                  { backgroundColor: c.rail, borderColor: field === "email" ? c.action : c.border },
-                ]}
-              >
-                <TextInput
-                  accessibilityLabel="Email"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  autoComplete="email"
-                  keyboardType="email-address"
-                  returnKeyType="next"
-                  submitBehavior="submit"
-                  onSubmitEditing={() => passwordInput.current?.focus()}
-                  placeholder="you@example.com"
-                  placeholderTextColor={c.quiet}
-                  editable={!submitting}
-                  value={email}
-                  onFocus={() => setField("email")}
-                  onBlur={() => setField(null)}
-                  onChangeText={setEmail}
-                  style={[styles.input, { color: c.ink }]}
-                  selectionColor={c.action}
-                />
-              </View>
+            <View
+              style={[
+                styles.inputShell,
+                { backgroundColor: c.rail, borderColor: field === "email" ? c.action : c.border },
+              ]}
+            >
+              <TextInput
+                accessibilityLabel="Email"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="email"
+                keyboardType="email-address"
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => passwordInput.current?.focus()}
+                placeholder="you@example.com"
+                placeholderTextColor={c.quiet}
+                editable={!submitting}
+                value={email}
+                onFocus={() => setField("email")}
+                onBlur={() => setField(null)}
+                onChangeText={setEmail}
+                style={[styles.input, { color: c.ink }]}
+                selectionColor={c.action}
+              />
             </View>
-            <View style={styles.field}>
-              <Text style={[styles.label, { color: c.ink }]}>Password</Text>
-              <View
-                style={[
-                  styles.inputShell,
-                  {
-                    backgroundColor: c.rail,
-                    borderColor: field === "password" ? c.action : c.border,
-                  },
-                ]}
+            <View
+              style={[
+                styles.inputShell,
+                {
+                  backgroundColor: c.rail,
+                  borderColor: field === "password" ? c.action : c.border,
+                },
+              ]}
+            >
+              <TextInput
+                ref={passwordInput}
+                accessibilityLabel="Password"
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="current-password"
+                secureTextEntry={!revealed}
+                returnKeyType="go"
+                onSubmitEditing={submitPassword}
+                placeholder="Enter your password"
+                placeholderTextColor={c.quiet}
+                editable={!submitting}
+                value={password}
+                onFocus={() => setField("password")}
+                onBlur={() => setField(null)}
+                onChangeText={setPassword}
+                style={[styles.input, { color: c.ink }]}
+                selectionColor={c.action}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={revealed ? "Hide password" : "Show password"}
+                disabled={submitting}
+                onPress={() => setRevealed((show) => !show)}
+                style={styles.reveal}
               >
-                <TextInput
-                  ref={passwordInput}
-                  accessibilityLabel="Password"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  autoComplete="current-password"
-                  secureTextEntry={!revealed}
-                  returnKeyType="go"
-                  onSubmitEditing={submitPassword}
-                  placeholder="Enter your password"
-                  placeholderTextColor={c.quiet}
-                  editable={!submitting}
-                  value={password}
-                  onFocus={() => setField("password")}
-                  onBlur={() => setField(null)}
-                  onChangeText={setPassword}
-                  style={[styles.input, { color: c.ink }]}
-                  selectionColor={c.action}
-                />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={revealed ? "Hide password" : "Show password"}
-                  disabled={submitting}
-                  onPress={() => setRevealed((show) => !show)}
-                  style={styles.reveal}
-                >
-                  <NativeIcon name={revealed ? "eye.slash" : "eye"} color={c.quiet} size={19} />
-                </Pressable>
-              </View>
+                <NativeIcon name={revealed ? "eye.slash" : "eye"} color={c.quiet} size={19} />
+              </Pressable>
             </View>
             <SignInButton
               label="Sign in with email"
@@ -391,9 +392,6 @@ export default function SignIn() {
               onPress={() => authenticate({ kind: "oauth", provider: "github" })}
             />
           </View>
-          <Text style={[styles.footer, { color: c.quiet }]}>
-            Use the same account as on web or desktop.
-          </Text>
         </>
       ) : (
         <View style={styles.actions}>
@@ -451,6 +449,7 @@ const styles = StyleSheet.create({
   },
   brand: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 9 },
   wordmark: { color: "#F7FAFF", fontSize: 23, letterSpacing: -0.65, fontWeight: "700" },
+  largeWordmark: { fontSize: 38, letterSpacing: -1.1 },
   heroText: { gap: 7 },
   title: { color: "#F7FAFF", fontSize: 40, letterSpacing: -1.7, fontWeight: "700" },
   compactTitle: { fontSize: 34, letterSpacing: -1.25 },
@@ -463,8 +462,6 @@ const styles = StyleSheet.create({
     paddingTop: 24,
   },
   form: { gap: 14 },
-  field: { gap: 7 },
-  label: { fontSize: 14, fontWeight: "600" },
   inputShell: {
     flexDirection: "row",
     alignItems: "center",
@@ -490,7 +487,6 @@ const styles = StyleSheet.create({
   line: { flex: 1, height: StyleSheet.hairlineWidth },
   dividerText: { fontSize: 13 },
   providers: { gap: 9 },
-  footer: { textAlign: "center", fontSize: 13, marginTop: 17, lineHeight: 19 },
   notice: {
     flexDirection: "row",
     gap: 8,

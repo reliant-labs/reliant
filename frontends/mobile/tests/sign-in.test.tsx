@@ -50,6 +50,21 @@ it("offers first-party choices and submits credentials without retaining the pas
   });
   expect(mockSignIn).toHaveBeenLastCalledWith({ kind: "oauth", provider: "github" });
   const inputs = tree.root.findAllByType(TextInput);
+  expect(inputs.map(({ props }) => [props.placeholder, props.accessibilityLabel])).toEqual([
+    ["you@example.com", "Email"],
+    ["Enter your password", "Password"],
+  ]);
+  expect(
+    tree.root.findAll((node) =>
+      [
+        "Sign in to Reliant",
+        "Pick up where you left off, from your phone.",
+        "Use the same account as on web or desktop.",
+        "Email",
+        "Password",
+      ].includes(node.props.children),
+    ),
+  ).toHaveLength(0);
   expect(inputs[1].props.secureTextEntry).toBe(true);
   expect(button(tree, "Sign in with email").props.disabled).toBe(true);
   const pressReveal = (label: string) =>
