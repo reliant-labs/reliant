@@ -220,28 +220,40 @@ func GetAttachmentsForChat(ctx context.Context, db orm.Context, chatID string, i
 // chatHeldAttachmentsSQL returns those of the ids ?1 that an attachment block
 // (?2-?4) stored in the history of chat ?0 names: in the context windows of its
 // threads, and in those they were forked or compacted from, within one owner.
+// Each fork cuts only its direct parent's messages at the fork seq (or -1 for
+// an empty-parent fork). Compactions inherit the whole parent. Neither cut
+// propagates to older windows, whose own incoming boundaries apply instead.
 //
 // It reads outward from those windows to their messages to their blocks, and
 // each OFFSET 0 holds that order. Nothing indexes block content, so a plan that
 // started from the blocks would read every chat's.
 const chatHeldAttachmentsSQL = `
 WITH RECURSIVE history_windows AS (
-    SELECT cw.id, cw.parent_context_window_id
+    SELECT cw.id, cw.parent_context_window_id, cw.fork_at_message_id,
+           cw.compaction_summary_message_id, NULL::bigint AS max_seq
     FROM context_windows cw
     JOIN threads t ON t.id = cw.thread_id
     WHERE t.chat_id = ?0
     UNION
-    SELECT parent.id, parent.parent_context_window_id
+    SELECT parent.id, parent.parent_context_window_id, parent.fork_at_message_id,
+           parent.compaction_summary_message_id,
+           CASE WHEN w.compaction_summary_message_id IS NOT NULL THEN NULL::bigint
+                ELSE COALESCE((SELECT seq FROM messages WHERE id = w.fork_at_message_id), -1)
+           END AS max_seq
     FROM context_windows parent
     JOIN history_windows w ON w.parent_context_window_id = parent.id
     JOIN threads pt ON pt.id = parent.thread_id
     JOIN chats pc ON pc.id = pt.chat_id
-    WHERE pc.user_id = (SELECT user_id FROM chats WHERE id = ?0)
+    JOIN chats owner ON owner.id = ?0
+    WHERE owner.user_id <> '' AND pc.user_id = owner.user_id
+      AND pc.end_user_id IS NOT DISTINCT FROM owner.end_user_id
 )
 SELECT DISTINCT held.content
 FROM history_windows w
 CROSS JOIN LATERAL (
-    SELECT id FROM messages WHERE context_window_id = w.id OFFSET 0
+    SELECT id FROM messages
+    WHERE context_window_id = w.id AND (w.max_seq IS NULL OR seq <= w.max_seq)
+    OFFSET 0
 ) m
 CROSS JOIN LATERAL (
     SELECT content FROM message_content_blocks
