@@ -110,6 +110,8 @@ export interface ElectronAPI {
   maximizeWindow: () => Promise<{ success: boolean; error?: string }>;
   closeWindow: () => Promise<{ success: boolean; error?: string }>;
   getFullscreenStatus: () => Promise<boolean>;
+  /** The page's zoom (View › Zoom In / Zoom Out): 1 unzoomed. Absent in an older desktop app. */
+  getZoomFactor?: () => number;
   toggleFullscreen: () => Promise<{ success: boolean; isFullScreen?: boolean; error?: string }>;
 
   // Auto-updater
