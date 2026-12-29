@@ -34,9 +34,11 @@ type runCallerStore interface {
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
-// threadReader is the thread read the plan walk makes up the spawn tree with.
+// threadReader is what the plan walk reads to go up the thread tree: the
+// threads, and the two chats of a link that leaves one.
 type threadReader interface {
 	GetThread(ctx context.Context, id string) (*db.Thread, error)
+	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
 // planByThread is the plan read the tools make by thread.
@@ -79,6 +81,7 @@ type createPlanPlanning interface {
 // addTaskPlanning is add_task's planning role.
 type addTaskPlanning interface {
 	planByThread
+	taskReader
 	taskCreator
 }
 

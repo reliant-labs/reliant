@@ -207,6 +207,8 @@ func resolveDependencyTask(ctx context.Context, threads threadReader, plans depe
 	switch scope {
 	case taskPlanOwn:
 		return task, ""
+	case taskPlanBranchedFrom:
+		return nil, branchedTaskRefusal
 	case taskPlanInherited:
 		return nil, inheritedPlanWriteRefusal(ownerThreadID)
 	default:

@@ -54,6 +54,18 @@ func (s *Service) CreateTask(ctx context.Context, req *connect.Request[pb.Create
 			if err != nil {
 				return err
 			}
+			if e.ParentTaskID != nil && *e.ParentTaskID != "" {
+				// A parent is a task of the same plan; any other id is
+				// answered as one that names no task.
+				// scope: the parent must be in e.PlanID, which the chat check above authorized
+				parent, err := store.GetTaskByID(ctx, s.deps.DB, *e.ParentTaskID)
+				if err != nil && !svcerr.IsNotFound(err) {
+					return err
+				}
+				if err != nil || parent.PlanID != e.PlanID {
+					return svcerr.NotFound("parent task")
+				}
+			}
 			if err := persist(ctx, e); err != nil {
 				return err
 			}
