@@ -31,6 +31,15 @@ import {
   type CloudSession,
 } from "./cloud";
 import { HandoffError, fetchSessionIdentity, signInWithHandoff, signOutOfBroker } from "./handoff";
+import {
+  PERSON_MODE,
+  personConfig,
+  personIdentity,
+  refreshPerson,
+  revokePerson,
+  signInPerson,
+  type PersonSession,
+} from "./person";
 import { newPkce, newState } from "./pkce";
 import { chooseRedirect } from "./redirect";
 import { getIdentityEpoch, getSessionToken, setSessionToken } from "./session-token";
@@ -41,6 +50,9 @@ import {
   loadSession,
   saveCloudSession,
   saveSession,
+  loadPersonSession,
+  savePersonSession,
+  clearPersonSession,
 } from "./session-store";
 import { createSessionAuthProvider, isMockMode } from "./session-provider";
 import { AuthContext, type AuthContextValue, type Identity } from "./use-auth";
@@ -63,6 +75,8 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
   const [mock] = useState(() => (isMockMode() ? createSessionAuthProvider() : null));
   const identityKey = useRef<string | undefined>(undefined);
   const cloudSession = useRef<CloudSession | null>(null);
+  const personSession = useRef<PersonSession | null>(null);
+  const personRefresh = useRef<Promise<void> | null>(null);
   const [cloudExpiry, setCloudExpiry] = useState<string>();
   const signingIn = useRef(false);
   const cloudAttempt = useRef(0);
@@ -99,9 +113,19 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
   const drop = useCallback(async () => {
     setSessionToken(null);
     cloudSession.current = null;
+    personSession.current = null;
     setCloudExpiry(undefined);
     isolate(SIGNED_OUT);
-    if (CLOUD_PREVIEW) {
+    if (PERSON_MODE) {
+      try {
+        const config = personConfig();
+        await writeCloudStorage(async () => {
+          if (!personSession.current) await clearPersonSession(apiBaseUrl, config.issuer);
+        });
+      } catch {
+        /* Invalid configuration cannot have installed a session. */
+      }
+    } else if (CLOUD_PREVIEW) {
       await writeCloudStorage(async () => {
         if (!cloudSession.current) await clearCloudSession(apiBaseUrl, CLOUD_ISSUER);
       });
@@ -117,6 +141,67 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
           : SIGNED_OUT,
       );
       setIsLoading(false);
+      return;
+    }
+    if (PERSON_MODE) {
+      if (!personRefresh.current)
+        personRefresh.current = (async () => {
+          const current = personSession.current;
+          if (!current) return;
+          const attempt = cloudAttempt.current;
+          const config = personConfig();
+          let session = current;
+          if (session.expiresAt <= Date.now() + 60_000) {
+            if (session.expiresAt <= Date.now()) {
+              setSessionToken(null);
+              isolate(SIGNED_OUT);
+            }
+            const next = await refreshPerson(config, session, expoFetch);
+            if (attempt !== cloudAttempt.current || personSession.current !== current) return;
+            if (next === null) {
+              await drop();
+              return;
+            }
+            if (!next) {
+              if (session.expiresAt <= Date.now()) {
+                setSessionToken(null);
+                isolate(SIGNED_OUT);
+              }
+              setCloudExpiry(
+                new Date(Math.max(Date.now() + 30_000, session.expiresAt)).toISOString(),
+              );
+              return;
+            }
+            // Refresh rotates the token: persist before exposing the replacement.
+            try {
+              await writeCloudStorage(async () => {
+                if (attempt !== cloudAttempt.current) return;
+                await savePersonSession(apiBaseUrl, config.issuer, next);
+              });
+            } catch {
+              if (attempt === cloudAttempt.current) await drop();
+              return;
+            }
+            if (attempt !== cloudAttempt.current || personSession.current !== current) return;
+            session = next;
+            personSession.current = next;
+          }
+          const who = await personIdentity(config, session, expoFetch);
+          if (attempt !== cloudAttempt.current || personSession.current !== session) return;
+          if (who === null) await drop();
+          else if (who) {
+            installSession(session.accessToken);
+            isolate(who);
+          }
+          setCloudExpiry(new Date(session.expiresAt).toISOString());
+        })().finally(() => {
+          personRefresh.current = null;
+        });
+      try {
+        await personRefresh.current;
+      } finally {
+        setIsLoading(false);
+      }
       return;
     }
     if (CLOUD_PREVIEW) {
@@ -154,13 +239,28 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
     // undefined: the server could not be reached. The session may be fine, so
     // it is kept and the screen shows what it last knew.
     setIsLoading(false);
-  }, [mock, isolate, drop, installSession]);
+  }, [mock, isolate, drop, installSession, writeCloudStorage]);
 
   // Restore: for cloud, verify before exposing any bearer to API calls.
   useEffect(() => {
     let active = true;
     void (async () => {
       if (
+        !mock &&
+        PERSON_MODE &&
+        Platform.OS !== "web" &&
+        apiBaseUrl.replace(/\/+$/, "") === CLOUD_API
+      ) {
+        const attempt = cloudAttempt.current;
+        try {
+          const config = personConfig();
+          const stored = await loadPersonSession(apiBaseUrl, config.issuer);
+          if (!active || attempt !== cloudAttempt.current) return;
+          personSession.current = stored;
+        } catch {
+          /* Misconfiguration stays signed out. */
+        }
+      } else if (
         !mock &&
         CLOUD_PREVIEW &&
         Platform.OS !== "web" &&
@@ -175,7 +275,7 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
         }
         cloudSession.current = stored;
         setCloudExpiry(stored?.expiresAt);
-      } else if (!mock && !CLOUD_PREVIEW) {
+      } else if (!mock && !CLOUD_PREVIEW && !PERSON_MODE) {
         const stored = await loadSession(apiBaseUrl);
         if (!active) return;
         if (stored) installSession(stored.session);
@@ -208,6 +308,47 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async () => {
     if (mock) {
       await refresh();
+      return;
+    }
+    if (PERSON_MODE) {
+      if (apiBaseUrl.replace(/\/+$/, "") !== CLOUD_API || Platform.OS === "web")
+        throw new HandoffError(
+          "invalid",
+          "Person sign-in requires a native build configured for the production API.",
+        );
+      if (signingIn.current) throw new HandoffError("cancelled", "Sign-in is already in progress.");
+      const config = personConfig();
+      signingIn.current = true;
+      const attempt = ++cloudAttempt.current;
+      try {
+        const session = await signInPerson(config, { fetch: expoFetch, openAuthSession, newPkce });
+        try {
+          if (attempt !== cloudAttempt.current)
+            throw new HandoffError("cancelled", "Sign-in was cancelled.");
+          const who = await personIdentity(config, session, expoFetch);
+          if (attempt !== cloudAttempt.current)
+            throw new HandoffError("cancelled", "Sign-in was cancelled.");
+          if (!who) throw new HandoffError("invalid", "Could not verify your Reliant session.");
+          await writeCloudStorage(async () => {
+            if (attempt !== cloudAttempt.current)
+              throw new HandoffError("cancelled", "Sign-in was cancelled.");
+            await savePersonSession(apiBaseUrl, config.issuer, session);
+          });
+          if (attempt !== cloudAttempt.current)
+            throw new HandoffError("cancelled", "Sign-in was cancelled.");
+          const previous = personSession.current;
+          personSession.current = session;
+          setCloudExpiry(new Date(session.expiresAt).toISOString());
+          installSession(session.accessToken);
+          isolate(who);
+          if (previous) void revokePerson(config, previous, expoFetch);
+        } catch (err) {
+          void revokePerson(config, session, expoFetch);
+          throw err;
+        }
+      } finally {
+        signingIn.current = false;
+      }
       return;
     }
     if (CLOUD_PREVIEW) {
@@ -289,6 +430,20 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
     if (mock) {
       await mock.logout();
       isolate(SIGNED_OUT);
+      return;
+    }
+    if (PERSON_MODE) {
+      cancelCloudAttempt();
+      const session = personSession.current;
+      const forget = drop();
+      if (session) {
+        try {
+          void revokePerson(personConfig(), session, expoFetch);
+        } catch {
+          /* Forget locally. */
+        }
+      }
+      await forget;
       return;
     }
     if (CLOUD_PREVIEW) {

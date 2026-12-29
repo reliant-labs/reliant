@@ -1,0 +1,100 @@
+import { describe, expect, it, jest } from "@jest/globals";
+import { personIdentity, refreshPerson, signInPerson } from "../src/lib/auth/person";
+import { MOBILE_REDIRECT } from "../src/lib/auth/cloud";
+
+type TestFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+
+const config = { issuer: "https://auth.example.test", key: "sb_publishable_test" };
+const session = {
+  accessToken: "person-jwt",
+  refreshToken: "refresh-secret",
+  expiresAt: Date.now() + 3600000,
+};
+const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+describe("first-party person session", () => {
+  it("opens a PKCE authorization and exchanges only the callback code", async () => {
+    const fetch = jest
+      .fn<TestFetch>()
+      .mockResolvedValue(
+        response({ access_token: "person-jwt", refresh_token: "refresh-secret", expires_in: 3600 }),
+      );
+    const openAuthSession = jest.fn(async (_url: string, _redirect: string) => ({
+      type: "success",
+      url: `${MOBILE_REDIRECT}?code=auth-code`,
+    }));
+    const result = await signInPerson(config, {
+      fetch,
+      openAuthSession,
+      newPkce: async () => ({ verifier: "verifier", challenge: "challenge" }),
+    });
+    expect(openAuthSession.mock.calls[0][0]).toContain("code_challenge=challenge");
+    expect(openAuthSession.mock.calls[0][1]).toBe(MOBILE_REDIRECT);
+    expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toEqual({
+      auth_code: "auth-code",
+      code_verifier: "verifier",
+    });
+    expect(result.refreshToken).toBe("refresh-secret");
+  });
+  it.each([
+    `${MOBILE_REDIRECT}?code=a&access_token=secret`,
+    `${MOBILE_REDIRECT}?code=a&code=b`,
+    `${MOBILE_REDIRECT}?code=a#access_token=secret`,
+    `com.reliant.mobile:/auth/oauth/callback-evil?code=a`,
+  ])("rejects unsafe callback %s", async (url) => {
+    const fetch = jest.fn<TestFetch>();
+    await expect(
+      signInPerson(config, {
+        fetch,
+        openAuthSession: async () => ({ type: "success", url }),
+        newPkce: async () => ({ verifier: "v", challenge: "c" }),
+      }),
+    ).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("distinguishes refresh rejection from an outage", async () => {
+    expect(
+      await refreshPerson(
+        config,
+        session,
+        jest.fn<TestFetch>().mockResolvedValue(response({}, 400)),
+      ),
+    ).toBeNull();
+    expect(
+      await refreshPerson(
+        config,
+        session,
+        jest.fn<TestFetch>().mockRejectedValue(new Error("offline")),
+      ),
+    ).toBeUndefined();
+    expect(
+      (
+        await refreshPerson(
+          config,
+          session,
+          jest
+            .fn<TestFetch>()
+            .mockResolvedValue(
+              response({ access_token: "new", refresh_token: "rotated", expires_in: 3600 }),
+            ),
+        )
+      )?.refreshToken,
+    ).toBe("rotated");
+  });
+  it("requires a verified nonempty subject", async () => {
+    expect(
+      await personIdentity(
+        config,
+        session,
+        jest.fn<TestFetch>().mockResolvedValue(response({ id: "" })),
+      ),
+    ).toBeUndefined();
+    expect(
+      await personIdentity(
+        config,
+        session,
+        jest.fn<TestFetch>().mockResolvedValue(response({ id: "person" })),
+      ),
+    ).toEqual({ authenticated: true, subject: "person", email: undefined });
+  });
+});

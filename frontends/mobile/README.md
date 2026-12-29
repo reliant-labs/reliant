@@ -74,6 +74,36 @@ not native iOS notifications.
 
 There is no production build or App Store submission in this dev loop.
 
+## First-party person sign-in prototype (local, review only)
+
+This is a separate, explicit build-time choice: set
+`EXPO_PUBLIC_RELIANT_PERSON_AUTH=true`, `EXPO_PUBLIC_API_URL=https://api.reliantapi.com`,
+`EXPO_PUBLIC_SUPABASE_URL` to the trusted production Supabase HTTPS origin, and
+`EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to that project's `sb_publishable_` key.
+These values are public client configuration, not service-role credentials. They
+are fixed in the native bundle; changing the issuer changes the secure-store
+namespace. Do not ship an unreviewed issuer or key. Person mode takes precedence
+if both cloud flags are set; unset it to retain the existing read-only preview.
+Local Forge handoff remains the default when neither flag is set.
+
+Google sign-in opens the system browser and exchanges the returned code using
+S256 PKCE. The Supabase project's redirect allowlist must separately include the
+exact `com.reliant.mobile:/auth/oauth/callback` URI; registration and live
+project configuration are external prerequisites and are not changed here. The
+refresh token is held in device-only secure storage, isolated from Forge and
+read-only preview sessions. Refresh rotates credentials, and sign-out removes
+local state immediately with bounded best-effort server logout. Browser cookies
+are not signed out. The app sends the person access token to the pinned Reliant
+API; it does not grant access to arbitrary personal access tokens.
+
+This is a sign-in-only prototype, not a companion-readiness gate. Google OAuth
+may create a new Supabase user; it does not ensure that the person has completed
+Reliant onboarding. A future product decision can check the existing control
+plane `UserService/GetCurrentUser` response's `user.onboarding_completed`,
+treating network errors as retryable; no such gate is implemented here.
+The flow has not been validated against live credentials or a device and this
+prototype alone is not an installable full-branch build.
+
 ## Reliant Cloud sign-in preview (review only)
 
 The native preview is off by default. Local Forge sign-in continues to use

@@ -7,6 +7,7 @@
 // the identity provider issued ever reaches this device.
 import * as SecureStore from "expo-secure-store";
 import { isCloudBearer, type CloudSession } from "./cloud";
+import type { PersonSession } from "./person";
 
 export interface StoredSession {
   session: string;
@@ -111,5 +112,43 @@ export async function clearCloudSession(apiUrl: string, issuer: string): Promise
     await SecureStore.deleteItemAsync(cloudKey(apiUrl, issuer), OPTIONS);
   } catch {
     // A locked keychain must not prevent clearing in-memory authorization.
+  }
+}
+
+const personKey = (apiUrl: string, issuer: string) =>
+  `reliant.person.${sessionKey(issuer)}.${sessionKey(apiUrl)}`;
+export async function loadPersonSession(
+  apiUrl: string,
+  issuer: string,
+): Promise<PersonSession | null> {
+  try {
+    const raw = await SecureStore.getItemAsync(personKey(apiUrl, issuer), OPTIONS);
+    if (!raw) return null;
+    const v = JSON.parse(raw);
+    if (
+      typeof v.accessToken === "string" &&
+      v.accessToken &&
+      typeof v.refreshToken === "string" &&
+      v.refreshToken &&
+      Number.isFinite(v.expiresAt)
+    )
+      return v;
+  } catch {
+    /* Missing or locked keychain. */
+  }
+  return null;
+}
+export async function savePersonSession(
+  apiUrl: string,
+  issuer: string,
+  session: PersonSession,
+): Promise<void> {
+  await SecureStore.setItemAsync(personKey(apiUrl, issuer), JSON.stringify(session), OPTIONS);
+}
+export async function clearPersonSession(apiUrl: string, issuer: string): Promise<void> {
+  try {
+    await SecureStore.deleteItemAsync(personKey(apiUrl, issuer), OPTIONS);
+  } catch {
+    /* Local memory is cleared regardless. */
   }
 }

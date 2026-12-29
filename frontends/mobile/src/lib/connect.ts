@@ -5,6 +5,7 @@ import { buildRuntimeInterceptors } from "@reliantlabs/forge-web-runtime/interce
 import type { DescService } from "@bufbuild/protobuf";
 import { DEV_API_URL } from "./apiurl_gen";
 import { CLOUD_API, CLOUD_PREVIEW } from "./auth/cloud";
+import { PERSON_MODE } from "./auth/person";
 import { getIdentityEpoch, getSessionToken } from "./auth/session-token";
 import { emitAuthExpired } from "./events";
 
@@ -98,18 +99,20 @@ export function createTransport(
   return createConnectTransport({
     baseUrl,
     interceptors,
-    fetch: sessionIsCurrent || CLOUD_PREVIEW
-      ? (input, init) => {
-          // Also checked after the async auth interceptor resolves, before bytes
-          // leave this device. An old chat's SDK retry cannot use a new account.
-          if (sessionIsCurrent && !sessionIsCurrent()) throw new ConnectError("Session changed", Code.Canceled);
-          if (!CLOUD_PREVIEW) return fetchImpl(input, init);
-          if (baseUrl.replace(/\/+$/, "") !== CLOUD_API) {
-            throw new ConnectError("Invalid Reliant Cloud API origin", Code.FailedPrecondition);
+    fetch:
+      sessionIsCurrent || CLOUD_PREVIEW || PERSON_MODE
+        ? (input, init) => {
+            // Also checked after the async auth interceptor resolves, before bytes
+            // leave this device. An old chat's SDK retry cannot use a new account.
+            if (sessionIsCurrent && !sessionIsCurrent())
+              throw new ConnectError("Session changed", Code.Canceled);
+            if (!CLOUD_PREVIEW && !PERSON_MODE) return fetchImpl(input, init);
+            if (baseUrl.replace(/\/+$/, "") !== CLOUD_API) {
+              throw new ConnectError("Invalid Reliant Cloud API origin", Code.FailedPrecondition);
+            }
+            return fetchImpl(input, { ...init, credentials: "omit", redirect: "error" });
           }
-          return fetchImpl(input, { ...init, credentials: "omit", redirect: "error" });
-        }
-      : fetchImpl,
+        : fetchImpl,
   });
 }
 
