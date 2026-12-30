@@ -93,8 +93,10 @@ func (x *execRuns) all() []*execRun {
 // stop can come after Start has returned for an update that is then not made.
 var runningClient atomic.Pointer[daemonClient]
 
-// EndCommands ends the commands of the calls in flight, for a daemon that was
-// told to stop after its runtime had stopped for an update.
+// EndCommands ends the commands of the calls in flight of a runtime that has
+// stopped by itself: for an update, when the daemon was then told to stop, or
+// because its sign-in was denied, before another runtime starts. That one has a
+// client of its own and admits calls again.
 func EndCommands() {
 	if d := runningClient.Load(); d != nil {
 		d.endCommands()
@@ -234,7 +236,7 @@ func logStop(ended map[string]bool, execs int, failed map[string]error) {
 		}
 	}
 	if calls+execs > 0 {
-		logging.Info(logPrefix+" Told to stop: ending the commands of the calls in flight", "tool_calls", calls, "exec_runs", execs)
+		logging.Info(logPrefix+" Ending the commands of the calls in flight", "tool_calls", calls, "exec_runs", execs)
 	}
 	if unset > 0 {
 		logging.Warn(logPrefix+" Could not renew the running markers of all calls: one that has run for long may be answered as unknown after the next start",

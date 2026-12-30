@@ -148,24 +148,12 @@ func startDaemon(t *testing.T, opts daemonOpts) *daemon {
 		t.Fatal(err)
 	}
 
-	// Well formed, which --token checks, and nobody's.
-	token := accesstoken.Prefix + strings.Repeat("0", accesstoken.TokenLen-len(accesstoken.Prefix))
 	d.args = []string{"daemon", "start", "--verbose", "--auto-update", "--non-interactive", "--no-preview-tunnel", "--no-trace-relay",
 		"--data-dir", d.dataDir, "--grpc-url", d.gateway.url}
 	if opts.token {
-		d.args, d.stdin = append(d.args, "--token"), token+"\n"
+		d.args, d.stdin = append(d.args, "--token"), testToken+"\n"
 	} else {
-		cred := map[string]any{"pat": token, "server_url": d.gateway.url, "gateway_url": d.gateway.url, "registered_at": time.Now().UTC(), "sub": testUserID}
-		store, err := json.Marshal(map[string]any{
-			"origins":          map[string]any{d.gateway.url: map[string]any{testUserID: cred}},
-			"default_accounts": map[string]string{d.gateway.url: testUserID},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(d.home, ".reliant", "daemon.json"), store, 0o600); err != nil {
-			t.Fatal(err)
-		}
+		d.signIn()
 	}
 	d.env = []string{
 		"PATH=/usr/local/bin:/usr/bin:/bin", "SHELL=/bin/bash", "LANG=C.UTF-8",
@@ -189,6 +177,25 @@ func startDaemon(t *testing.T, opts daemonOpts) *daemon {
 	d.start()
 	d.waitStream(1)
 	return d
+}
+
+// testToken is well formed, which --token checks, and nobody's.
+var testToken = accesstoken.Prefix + strings.Repeat("0", accesstoken.TokenLen-len(accesstoken.Prefix))
+
+// signIn stores a sign-in for the daemon, as the desktop app does.
+func (d *daemon) signIn() {
+	d.t.Helper()
+	cred := map[string]any{"pat": testToken, "server_url": d.gateway.url, "gateway_url": d.gateway.url, "registered_at": time.Now().UTC(), "sub": testUserID}
+	store, err := json.Marshal(map[string]any{
+		"origins":          map[string]any{d.gateway.url: map[string]any{testUserID: cred}},
+		"default_accounts": map[string]string{d.gateway.url: testUserID},
+	})
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d.home, ".reliant", "daemon.json"), store, 0o600); err != nil {
+		d.t.Fatal(err)
+	}
 }
 
 func (d *daemon) crashFile() string { return filepath.Join(d.root, "crash") }

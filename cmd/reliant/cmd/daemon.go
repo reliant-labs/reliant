@@ -1440,6 +1440,12 @@ keeps running.
 					"error", err, "code", connect.CodeOf(err).String(), "gateway_url", daemonGRPCURL)
 				_ = auth.DeleteDaemonCredentials(conn.ServerURL, instance.account)
 
+				// The next runtime does not know the commands of this one's
+				// calls: it answers the calls as interrupted, and a stop would
+				// miss the commands. So they end here. Background commands go
+				// on: their manager is this process's.
+				daemonruntime.EndCommands()
+
 				if !nonInteractive {
 					fmt.Fprintln(cmd.OutOrStdout(), "Credentials expired or revoked. Re-registering...")
 				}
