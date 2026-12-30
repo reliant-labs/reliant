@@ -358,7 +358,7 @@ func (m *MockMessageWriter) SaveMessageToThreadCalls() []MockMessageWriterSaveMe
 var _ MessageWriter = (*MockMessageWriter)(nil)
 
 // forge:section MockResolver
-// forge:hash=67ad3dfb6fbf67c31ba8f7f24092f793e46e15c318453429405f1d8c76863a00
+// forge:hash=24f45cd9b326644110a3330fb84b7b5e4002525721c9577bdfffb04e66eec20f
 
 // MockResolver is a test mock for the Resolver interface.
 //
@@ -379,10 +379,11 @@ type MockResolver struct {
 	AsyncAnswerLandedIDsFunc        func(context.Context, string, []string) ([]string, error)
 	ClearUndeliveredAsyncAnswerFunc func(context.Context, string, []string) (int, error)
 	ReclaimRefusedAsyncAnswerFunc   func(context.Context, string, string, []string) (int, bool, error)
-	AnswerQuestionOwingDeliveryFunc func(context.Context, string, *string, string, bool, string, time.Duration) (bool, error)
-	ReopenUndeliveredAnswerFunc     func(context.Context, string) (bool, error)
-	SettleAnswerDeliveryFunc        func(context.Context, string) error
-	RetryAnswerDeliveryInFunc       func(context.Context, string, time.Duration) error
+	AnswerQuestionOwingDeliveryFunc func(context.Context, string, *string, string, bool, time.Duration) (bool, error)
+	ReopenUndeliveredAnswerFunc     func(context.Context, string, time.Time) (bool, error)
+	SettleAnswerDeliveryFunc        func(context.Context, string, time.Time) error
+	RecordAnswerDeliveryRunFunc     func(context.Context, string, time.Time, *string) error
+	RetryAnswerDeliveryInFunc       func(context.Context, string, time.Time, time.Duration) error
 	OwedAnswerFunc                  func(context.Context, string) (*store.DueAnswer, error)
 	ClaimDueAnswerDeliveriesFunc    func(context.Context, int) ([]store.DueAnswer, error)
 }
@@ -478,37 +479,46 @@ func (m *MockResolver) ReclaimRefusedAsyncAnswer(ctx context.Context, chatID str
 }
 
 // AnswerQuestionOwingDelivery records the call and delegates to AnswerQuestionOwingDeliveryFunc when set.
-func (m *MockResolver) AnswerQuestionOwingDelivery(ctx context.Context, id string, responseData *string, answeredBy string, byPerson bool, afterRun string, lease time.Duration) (bool, error) {
-	m.Recorder.Record("AnswerQuestionOwingDelivery", ctx, id, responseData, answeredBy, byPerson, afterRun, lease)
+func (m *MockResolver) AnswerQuestionOwingDelivery(ctx context.Context, id string, responseData *string, answeredBy string, byPerson bool, lease time.Duration) (bool, error) {
+	m.Recorder.Record("AnswerQuestionOwingDelivery", ctx, id, responseData, answeredBy, byPerson, lease)
 	if m.AnswerQuestionOwingDeliveryFunc != nil {
-		return m.AnswerQuestionOwingDeliveryFunc(ctx, id, responseData, answeredBy, byPerson, afterRun, lease)
+		return m.AnswerQuestionOwingDeliveryFunc(ctx, id, responseData, answeredBy, byPerson, lease)
 	}
 	return false, contractkit.MockNotSet("MockResolver", "AnswerQuestionOwingDelivery")
 }
 
 // ReopenUndeliveredAnswer records the call and delegates to ReopenUndeliveredAnswerFunc when set.
-func (m *MockResolver) ReopenUndeliveredAnswer(ctx context.Context, id string) (bool, error) {
-	m.Recorder.Record("ReopenUndeliveredAnswer", ctx, id)
+func (m *MockResolver) ReopenUndeliveredAnswer(ctx context.Context, id string, recordedAt time.Time) (bool, error) {
+	m.Recorder.Record("ReopenUndeliveredAnswer", ctx, id, recordedAt)
 	if m.ReopenUndeliveredAnswerFunc != nil {
-		return m.ReopenUndeliveredAnswerFunc(ctx, id)
+		return m.ReopenUndeliveredAnswerFunc(ctx, id, recordedAt)
 	}
 	return false, contractkit.MockNotSet("MockResolver", "ReopenUndeliveredAnswer")
 }
 
 // SettleAnswerDelivery records the call and delegates to SettleAnswerDeliveryFunc when set.
-func (m *MockResolver) SettleAnswerDelivery(ctx context.Context, id string) error {
-	m.Recorder.Record("SettleAnswerDelivery", ctx, id)
+func (m *MockResolver) SettleAnswerDelivery(ctx context.Context, id string, recordedAt time.Time) error {
+	m.Recorder.Record("SettleAnswerDelivery", ctx, id, recordedAt)
 	if m.SettleAnswerDeliveryFunc != nil {
-		return m.SettleAnswerDeliveryFunc(ctx, id)
+		return m.SettleAnswerDeliveryFunc(ctx, id, recordedAt)
 	}
 	return contractkit.MockNotSet("MockResolver", "SettleAnswerDelivery")
 }
 
+// RecordAnswerDeliveryRun records the call and delegates to RecordAnswerDeliveryRunFunc when set.
+func (m *MockResolver) RecordAnswerDeliveryRun(ctx context.Context, id string, recordedAt time.Time, runID *string) error {
+	m.Recorder.Record("RecordAnswerDeliveryRun", ctx, id, recordedAt, runID)
+	if m.RecordAnswerDeliveryRunFunc != nil {
+		return m.RecordAnswerDeliveryRunFunc(ctx, id, recordedAt, runID)
+	}
+	return contractkit.MockNotSet("MockResolver", "RecordAnswerDeliveryRun")
+}
+
 // RetryAnswerDeliveryIn records the call and delegates to RetryAnswerDeliveryInFunc when set.
-func (m *MockResolver) RetryAnswerDeliveryIn(ctx context.Context, id string, delay time.Duration) error {
-	m.Recorder.Record("RetryAnswerDeliveryIn", ctx, id, delay)
+func (m *MockResolver) RetryAnswerDeliveryIn(ctx context.Context, id string, recordedAt time.Time, delay time.Duration) error {
+	m.Recorder.Record("RetryAnswerDeliveryIn", ctx, id, recordedAt, delay)
 	if m.RetryAnswerDeliveryInFunc != nil {
-		return m.RetryAnswerDeliveryInFunc(ctx, id, delay)
+		return m.RetryAnswerDeliveryInFunc(ctx, id, recordedAt, delay)
 	}
 	return contractkit.MockNotSet("MockResolver", "RetryAnswerDeliveryIn")
 }
@@ -775,7 +785,6 @@ type MockResolverAnswerQuestionOwingDeliveryCall struct {
 	ResponseData *string
 	AnsweredBy   string
 	ByPerson     bool
-	AfterRun     string
 	Lease        time.Duration
 }
 
@@ -790,8 +799,7 @@ func (m *MockResolver) AnswerQuestionOwingDeliveryCalls() []MockResolverAnswerQu
 		r.ResponseData, _ = c.Args[2].(*string)
 		r.AnsweredBy, _ = c.Args[3].(string)
 		r.ByPerson, _ = c.Args[4].(bool)
-		r.AfterRun, _ = c.Args[5].(string)
-		r.Lease, _ = c.Args[6].(time.Duration)
+		r.Lease, _ = c.Args[5].(time.Duration)
 		out = append(out, r)
 	}
 	return out
@@ -800,8 +808,9 @@ func (m *MockResolver) AnswerQuestionOwingDeliveryCalls() []MockResolverAnswerQu
 // MockResolverReopenUndeliveredAnswerCall is one recorded call of MockResolver.ReopenUndeliveredAnswer, one
 // field per parameter.
 type MockResolverReopenUndeliveredAnswerCall struct {
-	Ctx context.Context
-	ID  string
+	Ctx        context.Context
+	ID         string
+	RecordedAt time.Time
 }
 
 // ReopenUndeliveredAnswerCalls returns every recorded ReopenUndeliveredAnswer call, oldest first, with
@@ -812,6 +821,7 @@ func (m *MockResolver) ReopenUndeliveredAnswerCalls() []MockResolverReopenUndeli
 		var r MockResolverReopenUndeliveredAnswerCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		r.RecordedAt, _ = c.Args[2].(time.Time)
 		out = append(out, r)
 	}
 	return out
@@ -820,8 +830,9 @@ func (m *MockResolver) ReopenUndeliveredAnswerCalls() []MockResolverReopenUndeli
 // MockResolverSettleAnswerDeliveryCall is one recorded call of MockResolver.SettleAnswerDelivery, one
 // field per parameter.
 type MockResolverSettleAnswerDeliveryCall struct {
-	Ctx context.Context
-	ID  string
+	Ctx        context.Context
+	ID         string
+	RecordedAt time.Time
 }
 
 // SettleAnswerDeliveryCalls returns every recorded SettleAnswerDelivery call, oldest first, with
@@ -832,6 +843,31 @@ func (m *MockResolver) SettleAnswerDeliveryCalls() []MockResolverSettleAnswerDel
 		var r MockResolverSettleAnswerDeliveryCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		r.RecordedAt, _ = c.Args[2].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockResolverRecordAnswerDeliveryRunCall is one recorded call of MockResolver.RecordAnswerDeliveryRun, one
+// field per parameter.
+type MockResolverRecordAnswerDeliveryRunCall struct {
+	Ctx        context.Context
+	ID         string
+	RecordedAt time.Time
+	RunID      *string
+}
+
+// RecordAnswerDeliveryRunCalls returns every recorded RecordAnswerDeliveryRun call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordAnswerDeliveryRun").
+func (m *MockResolver) RecordAnswerDeliveryRunCalls() []MockResolverRecordAnswerDeliveryRunCall {
+	var out []MockResolverRecordAnswerDeliveryRunCall
+	for _, c := range m.Recorder.Calls("RecordAnswerDeliveryRun") {
+		var r MockResolverRecordAnswerDeliveryRunCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.RecordedAt, _ = c.Args[2].(time.Time)
+		r.RunID, _ = c.Args[3].(*string)
 		out = append(out, r)
 	}
 	return out
@@ -840,9 +876,10 @@ func (m *MockResolver) SettleAnswerDeliveryCalls() []MockResolverSettleAnswerDel
 // MockResolverRetryAnswerDeliveryInCall is one recorded call of MockResolver.RetryAnswerDeliveryIn, one
 // field per parameter.
 type MockResolverRetryAnswerDeliveryInCall struct {
-	Ctx   context.Context
-	ID    string
-	Delay time.Duration
+	Ctx        context.Context
+	ID         string
+	RecordedAt time.Time
+	Delay      time.Duration
 }
 
 // RetryAnswerDeliveryInCalls returns every recorded RetryAnswerDeliveryIn call, oldest first, with
@@ -853,7 +890,8 @@ func (m *MockResolver) RetryAnswerDeliveryInCalls() []MockResolverRetryAnswerDel
 		var r MockResolverRetryAnswerDeliveryInCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
-		r.Delay, _ = c.Args[2].(time.Duration)
+		r.RecordedAt, _ = c.Args[2].(time.Time)
+		r.Delay, _ = c.Args[3].(time.Duration)
 		out = append(out, r)
 	}
 	return out
@@ -956,7 +994,7 @@ func (m *MockSignaler) SignalWithRecoveryCalls() []MockSignalerSignalWithRecover
 var _ Signaler = (*MockSignaler)(nil)
 
 // forge:section MockMessenger
-// forge:hash=8bc9008fc989496182c6aca1ab10f0c84ca27e50293455cd8e92ef6ba6ba61c1
+// forge:hash=738c6a960eb57816c9f4f7f24b49dfa7455dc6456ae11123e8800810fe5732e1
 
 // MockMessenger is a test mock for the Messenger interface.
 //
@@ -969,7 +1007,6 @@ type MockMessenger struct {
 	contractkit.Recorder
 	SendMessageFunc      func(context.Context, *connect.Request[pb.SendMessageRequest]) (*connect.Response[pb.SendMessageResponse], error)
 	SendAgentMessageFunc func(context.Context, *connect.Request[pb.SendAgentMessageRequest]) (*connect.Response[pb.SendAgentMessageResponse], error)
-	CurrentRunIDFunc     func(context.Context, *db.Chat) string
 	SendWrittenFunc      func(context.Context, *db.Chat, string) (bool, error)
 }
 
@@ -989,15 +1026,6 @@ func (m *MockMessenger) SendAgentMessage(ctx context.Context, req *connect.Reque
 		return m.SendAgentMessageFunc(ctx, req)
 	}
 	return nil, contractkit.MockNotSet("MockMessenger", "SendAgentMessage")
-}
-
-// CurrentRunID records the call and delegates to CurrentRunIDFunc when set.
-func (m *MockMessenger) CurrentRunID(ctx context.Context, chat *db.Chat) string {
-	m.Recorder.Record("CurrentRunID", ctx, chat)
-	if m.CurrentRunIDFunc != nil {
-		return m.CurrentRunIDFunc(ctx, chat)
-	}
-	return ""
 }
 
 // SendWritten records the call and delegates to SendWrittenFunc when set.
@@ -1044,26 +1072,6 @@ func (m *MockMessenger) SendAgentMessageCalls() []MockMessengerSendAgentMessageC
 		var r MockMessengerSendAgentMessageCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Req, _ = c.Args[1].(*connect.Request[pb.SendAgentMessageRequest])
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockMessengerCurrentRunIDCall is one recorded call of MockMessenger.CurrentRunID, one
-// field per parameter.
-type MockMessengerCurrentRunIDCall struct {
-	Ctx  context.Context
-	Chat *db.Chat
-}
-
-// CurrentRunIDCalls returns every recorded CurrentRunID call, oldest first, with
-// its arguments typed. It reads the same log as Calls("CurrentRunID").
-func (m *MockMessenger) CurrentRunIDCalls() []MockMessengerCurrentRunIDCall {
-	var out []MockMessengerCurrentRunIDCall
-	for _, c := range m.Recorder.Calls("CurrentRunID") {
-		var r MockMessengerCurrentRunIDCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Chat, _ = c.Args[1].(*db.Chat)
 		out = append(out, r)
 	}
 	return out

@@ -4,6 +4,7 @@ package question
 import (
 	"context"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
@@ -16,6 +17,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/questions"
 )
 
 // A node's on_answer: continue question records its answer before the message
@@ -103,7 +105,7 @@ func TestNodeAnswer_AnAnswerRecordedAndNeverSentIsDelivered(t *testing.T) {
 	f := newAsyncAnswerFixture(t)
 	f.askNodeContinue(t, "q-crash", "k-crash")
 	recorded, err := f.svc.deps.Resolver.AnswerQuestionOwingDelivery(context.Background(), "q-crash",
-		proto.String(fixAnswer), "", true, "", 0)
+		proto.String(fixAnswer), "", true, 0)
 	require.NoError(t, err)
 	require.True(t, recorded)
 	f.due(t)
@@ -153,7 +155,7 @@ func TestNodeAnswer_OfTwoAnswersOneWinsAndIsTheOnlyOneSent(t *testing.T) {
 	f := newAsyncAnswerFixture(t)
 	f.askNodeContinue(t, "q-race", "k-race")
 	var second error
-	f.messages.onRunID = func() { second = f.answer(t, "q-race", approveAnswer) }
+	f.beforeRecord(func() { second = f.answer(t, "q-race", approveAnswer) })
 
 	first := f.answer(t, "q-race", fixAnswer)
 
@@ -212,4 +214,141 @@ func TestNodeAnswer_ALaterSendIsMadeAsTheAnswerer(t *testing.T) {
 	require.Equal(t, 1, f.deliverOwed(t))
 	assert.Equal(t, "test-user", sender)
 	assert.NoError(t, personErr)
+}
+
+// hookedResolver is the question service with a hook before an answer is
+// recorded: it has read its question pending by then.
+type hookedResolver struct {
+	Resolver
+	// beforeRecord runs once.
+	beforeRecord func()
+}
+
+func (r *hookedResolver) AnswerQuestionOwingDelivery(ctx context.Context, id string, responseData *string, answeredBy string, byPerson bool, lease time.Duration) (bool, error) {
+	if hook := r.beforeRecord; hook != nil {
+		r.beforeRecord = nil
+		hook()
+	}
+	return r.Resolver.AnswerQuestionOwingDelivery(ctx, id, responseData, answeredBy, byPerson, lease)
+}
+
+func (f *asyncAnswerFixture) beforeRecord(hook func()) {
+	f.svc.deps.Resolver = &hookedResolver{Resolver: f.svc.deps.Resolver, beforeRecord: hook}
+}
+
+// Another attempt holds the answer lock for longer than this one waits: the
+// person's answer is accepted and left owed, and sent once, later.
+func TestNodeAnswer_ABusyLockLeavesTheAnswerOwed(t *testing.T) {
+	wait := questions.AsyncAnswerLockWait
+	questions.AsyncAnswerLockWait = 50 * time.Millisecond
+	t.Cleanup(func() { questions.AsyncAnswerLockWait = wait })
+	f := newAsyncAnswerFixture(t)
+	f.askNodeContinue(t, "q-busy", "k-busy")
+	release, err := questions.NewFromRepo(f.repo).LockAsyncAnswer(context.Background(), "q-busy")
+	require.NoError(t, err)
+	t.Cleanup(release)
+
+	require.NoError(t, f.answer(t, "q-busy", fixAnswer), "the answer is stored")
+	require.NoError(t, f.answer(t, "q-busy", fixAnswer), "and so is its repeat")
+	assert.Equal(t, fixAnswer, *f.status(t, "q-busy").ResponseData)
+	assert.True(t, f.owed(t, "q-busy"))
+	assert.Empty(t, f.messages.mainSends)
+
+	release()
+	f.due(t)
+	assert.Equal(t, 1, f.deliverOwed(t))
+	f.due(t)
+	assert.Zero(t, f.deliverOwed(t))
+	assert.Len(t, f.messages.mainSends, 1)
+}
+
+// Attempts for one answer are refused and it is reopened; another answer is
+// recorded. An attempt that still holds the first answer neither erases the
+// second nor clears its debt, whether it gets to reopen, settle or retry.
+func TestNodeAnswer_ALateAttemptLeavesTheNextAnswerAlone(t *testing.T) {
+	f := newAsyncAnswerFixture(t)
+	f.askNodeContinue(t, "q-late", "k-late")
+	resolver := f.svc.deps.Resolver
+	f.messages.mainErr = svcerr.Unavailable("temporal is away")
+	require.NoError(t, f.answer(t, "q-late", fixAnswer))
+	first, err := resolver.OwedAnswer(context.Background(), "q-late")
+	require.NoError(t, err)
+	require.NotNil(t, first)
+	f.messages.mainErr = svcerr.FailedPrecondition("the chat cannot take a message")
+	require.Error(t, f.answer(t, "q-late", fixAnswer), "the repeat is refused and reopens")
+	f.messages.mainErr = svcerr.Unavailable("temporal is away")
+	require.NoError(t, f.answer(t, "q-late", approveAnswer))
+
+	reopened, err := resolver.ReopenUndeliveredAnswer(context.Background(), "q-late", first.RecordedAt)
+	require.NoError(t, err)
+	assert.False(t, reopened)
+	require.NoError(t, resolver.SettleAnswerDelivery(context.Background(), "q-late", first.RecordedAt))
+	after := "run-of-the-first"
+	require.NoError(t, resolver.RecordAnswerDeliveryRun(context.Background(), "q-late", first.RecordedAt, &after))
+
+	assert.Equal(t, approveAnswer, *f.status(t, "q-late").ResponseData)
+	second, err := resolver.OwedAnswer(context.Background(), "q-late")
+	require.NoError(t, err)
+	require.NotNil(t, second, "the second answer is still owed")
+	assert.Nil(t, second.AfterRun)
+	require.NoError(t, resolver.RetryAnswerDeliveryIn(context.Background(), "q-late", first.RecordedAt, -time.Hour))
+	assert.Zero(t, f.deliverOwed(t), "nor is its next attempt brought forward")
+}
+
+// An attempt is refused and, having read that nothing was written, pauses
+// while a repeat of the answer arrives. The repeat cannot write beside it: the
+// question ends answered, the repeat's message saying so, never pending beside
+// that message.
+func TestNodeAnswer_ARefusedAttemptAndARepeatDoNotCross(t *testing.T) {
+	f := newAsyncAnswerFixture(t)
+	f.askNodeContinue(t, "q-cross", "k-cross")
+	f.messages.mainErr = svcerr.FailedPrecondition("the chat cannot take a message")
+	writing, firstDone := make(chan struct{}), make(chan struct{})
+	repeat := make(chan error, 1)
+	f.messages.onWritten = func() {
+		// The next send, the repeat's, is accepted: it writes, and returns
+		// only once this attempt has finished.
+		f.messages.mu.Lock()
+		f.messages.mainErr = nil
+		f.messages.written = true
+		f.messages.onMain = func(context.Context, *reliantv1.SendMessageRequest) error {
+			close(writing)
+			testkit.Receive(t, "the refused attempt to finish", (<-chan struct{})(firstDone))
+			return nil
+		}
+		f.messages.mu.Unlock()
+		go func() { repeat <- f.answer(t, "q-cross", fixAnswer) }()
+		// A repeat the lock holds back writes nothing until this attempt
+		// lets it go.
+		select {
+		case <-writing:
+		case <-time.After(time.Second):
+		}
+	}
+
+	err := f.answer(t, "q-cross", fixAnswer)
+	close(firstDone)
+	require.Error(t, err, "the first send was refused")
+	require.NoError(t, testkit.Receive(t, "the repeat", repeat))
+
+	q := f.status(t, "q-cross")
+	assert.Equal(t, db.QuestionStatusResolved, q.Status, "the repeat's answer stands")
+	require.NotNil(t, q.ResponseData)
+	assert.Equal(t, fixAnswer, *q.ResponseData)
+	assert.False(t, f.owed(t, "q-cross"))
+	assert.Len(t, f.messages.mainSends, 2)
+}
+
+// An owed answer with nothing to say is settled, not claimed for ever.
+func TestNodeAnswer_AnEmptyOwedAnswerIsSettled(t *testing.T) {
+	f := newAsyncAnswerFixture(t)
+	f.askNodeContinue(t, "q-empty", "k-empty")
+	recorded, err := f.svc.deps.Resolver.AnswerQuestionOwingDelivery(context.Background(), "q-empty", nil, "", true, 0)
+	require.NoError(t, err)
+	require.True(t, recorded)
+	f.due(t)
+
+	assert.Zero(t, f.deliverOwed(t))
+	assert.False(t, f.owed(t, "q-empty"))
+	assert.Empty(t, f.messages.mainSends)
 }

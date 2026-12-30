@@ -20,4 +20,4 @@ COMMENT ON COLUMN questions.answer_delivery_due_at IS
 COMMENT ON COLUMN questions.answer_delivery_by_person IS
     'Whether the owed answer was given by a person signed in to the app, so that sending it later has the standing it would have had then. NULL when nothing is owed.';
 COMMENT ON COLUMN questions.answer_delivery_after_run IS
-    'The chat''s run that was current when the owed answer was recorded: once the message is written and a later run exists, nothing more is owed. NULL when nothing is owed or there was no run.';
+    'The chat''s run when the owed answer''s message was last offered to one (woken or started), empty when there was none: a different run found later started with the message there, so no other is started. NULL until offered, and when nothing is owed.';

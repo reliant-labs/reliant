@@ -57,7 +57,7 @@ func TestNodeAnswer_OfTwoPeopleOneWins(t *testing.T) {
 				return nil
 			}
 			var won error
-			f.messages.onRunID = func() { won = f.answerAs(tc.winner, "q-people", approveAnswer) }
+			f.beforeRecord(func() { won = f.answerAs(tc.winner, "q-people", approveAnswer) })
 
 			lost := f.answerAs(tc.loser, "q-people", fixAnswer)
 

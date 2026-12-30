@@ -17,10 +17,11 @@ import (
 // answerDeliveries are the debt's writes. store.QuestionAnswerDeliveryExtStore
 // satisfies it.
 type answerDeliveries interface {
-	AnswerPendingQuestionOwingDelivery(ctx context.Context, id string, responseData *string, answeredBy string, byPerson bool, afterRun string, answeredAt, due time.Time) (bool, error)
-	ReopenUndeliveredAnswer(ctx context.Context, id string) (bool, error)
-	SettleAnswerDelivery(ctx context.Context, id string) error
-	RetryAnswerDeliveryAt(ctx context.Context, id string, due time.Time) error
+	AnswerPendingQuestionOwingDelivery(ctx context.Context, id string, responseData *string, answeredBy string, byPerson bool, answeredAt, due time.Time) (bool, error)
+	ReopenUndeliveredAnswer(ctx context.Context, id string, recordedAt time.Time) (bool, error)
+	SettleAnswerDelivery(ctx context.Context, id string, recordedAt time.Time) error
+	RecordAnswerDeliveryRun(ctx context.Context, id string, recordedAt time.Time, runID *string) error
+	RetryAnswerDeliveryAt(ctx context.Context, id string, recordedAt, due time.Time) error
 	GetOwedAnswer(ctx context.Context, id string) (*store.DueAnswer, error)
 	ClaimDueAnswerDeliveries(ctx context.Context, now time.Time, limit int) ([]store.DueAnswer, error)
 }
@@ -31,12 +32,12 @@ var errNoAnswerDeliveries = errors.New("questions: this service has no store for
 // question id with the debt to send it, due after lease, and reports whether
 // it did; then, like AnswerQuestion, announces the chat's activity and puts the
 // resolved question on its feed. The caller sends the answer.
-func (s *Service) AnswerQuestionOwingDelivery(ctx context.Context, id string, responseData *string, answeredBy string, byPerson bool, afterRun string, lease time.Duration) (bool, error) {
+func (s *Service) AnswerQuestionOwingDelivery(ctx context.Context, id string, responseData *string, answeredBy string, byPerson bool, lease time.Duration) (bool, error) {
 	if s.answers == nil {
 		return false, errNoAnswerDeliveries
 	}
 	now := s.now()
-	answered, err := s.answers.AnswerPendingQuestionOwingDelivery(ctx, id, responseData, answeredBy, byPerson, afterRun, now, now.Add(lease))
+	answered, err := s.answers.AnswerPendingQuestionOwingDelivery(ctx, id, responseData, answeredBy, byPerson, now, now.Add(lease))
 	if err != nil || !answered {
 		return answered, err
 	}
@@ -46,11 +47,11 @@ func (s *Service) AnswerQuestionOwingDelivery(ctx context.Context, id string, re
 
 // ReopenUndeliveredAnswer puts back the question whose owed answer a send
 // refused: pending again, in the Inbox and on its chat's feed.
-func (s *Service) ReopenUndeliveredAnswer(ctx context.Context, id string) (bool, error) {
+func (s *Service) ReopenUndeliveredAnswer(ctx context.Context, id string, recordedAt time.Time) (bool, error) {
 	if s.answers == nil {
 		return false, errNoAnswerDeliveries
 	}
-	reopened, err := s.answers.ReopenUndeliveredAnswer(ctx, id)
+	reopened, err := s.answers.ReopenUndeliveredAnswer(ctx, id, recordedAt)
 	if err != nil || !reopened {
 		return reopened, err
 	}
@@ -58,20 +59,29 @@ func (s *Service) ReopenUndeliveredAnswer(ctx context.Context, id string) (bool,
 	return true, nil
 }
 
-// SettleAnswerDelivery records the question's answer as sent.
-func (s *Service) SettleAnswerDelivery(ctx context.Context, id string) error {
+// SettleAnswerDelivery records the answer recorded at recordedAt as sent.
+func (s *Service) SettleAnswerDelivery(ctx context.Context, id string, recordedAt time.Time) error {
 	if s.answers == nil {
 		return errNoAnswerDeliveries
 	}
-	return s.answers.SettleAnswerDelivery(ctx, id)
+	return s.answers.SettleAnswerDelivery(ctx, id, recordedAt)
+}
+
+// RecordAnswerDeliveryRun records the run an owed answer was offered after,
+// nil to forget it (store.RecordAnswerDeliveryRun).
+func (s *Service) RecordAnswerDeliveryRun(ctx context.Context, id string, recordedAt time.Time, runID *string) error {
+	if s.answers == nil {
+		return errNoAnswerDeliveries
+	}
+	return s.answers.RecordAnswerDeliveryRun(ctx, id, recordedAt, runID)
 }
 
 // RetryAnswerDeliveryIn brings the question's next attempt to delay from now.
-func (s *Service) RetryAnswerDeliveryIn(ctx context.Context, id string, delay time.Duration) error {
+func (s *Service) RetryAnswerDeliveryIn(ctx context.Context, id string, recordedAt time.Time, delay time.Duration) error {
 	if s.answers == nil {
 		return errNoAnswerDeliveries
 	}
-	return s.answers.RetryAnswerDeliveryAt(ctx, id, s.now().Add(delay))
+	return s.answers.RetryAnswerDeliveryAt(ctx, id, recordedAt, s.now().Add(delay))
 }
 
 // OwedAnswer is the question's answer still to be sent, or nil when nothing is
