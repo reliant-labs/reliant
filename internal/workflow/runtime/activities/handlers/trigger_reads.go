@@ -8,8 +8,8 @@ import (
 )
 
 // TriggerReads answers every trigger read the activities make
-// (AttendanceTriggers, LaunchEvents, StatusTriggers) from the generated trigger
-// stores, which share no method names. A role is handed the whole value; each
+// (AttendanceTriggers, StatusTriggers) from the generated trigger stores,
+// which share no method names. A role is handed the whole value; each
 // takes only the part it declares.
 type TriggerReads struct {
 	store.TriggerExtStore

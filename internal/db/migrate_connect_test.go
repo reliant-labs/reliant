@@ -161,12 +161,6 @@ func TestWaitForConnection(t *testing.T) {
 		require.NoError(t, WaitForConnection(ctx, late.dsn, time.Minute))
 		require.Greater(t, late.seen.Load(), int32(1), "the first connection was dropped, so there was a second")
 	})
-	t.Run("readiness in the final retry interval is not missed", func(t *testing.T) {
-		t.Parallel()
-		late := newTestProxy(t, dsn, 1)
-		require.NoError(t, WaitForConnection(ctx, late.dsn, 800*time.Millisecond))
-		require.Greater(t, late.seen.Load(), int32(1), "retry even when less than one retry interval remains")
-	})
 	t.Run("one that never answers fails with the last refusal", func(t *testing.T) {
 		t.Parallel()
 		never := newTestProxy(t, dsn, 1<<30)

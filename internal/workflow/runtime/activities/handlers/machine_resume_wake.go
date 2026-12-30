@@ -77,7 +77,7 @@ type MachineResumeWakeOutput struct {
 // is doing, exactly as before.
 type MachineResumeWakeActivity struct {
 	repo         MachineResumeWakeStore
-	launches     LaunchEvents
+	triggers     AttendanceTriggers
 	rows         WorkspaceRows
 	toolExecutor toolexec.ToolExecutor
 	// pollInterval is how often a slice re-checks the machine; zero means
@@ -89,8 +89,8 @@ type MachineResumeWakeActivity struct {
 }
 
 // NewMachineResumeWakeActivity creates a MachineResumeWakeActivity.
-func NewMachineResumeWakeActivity(repo MachineResumeWakeStore, launches LaunchEvents, rows WorkspaceRows, toolExecutor toolexec.ToolExecutor) *MachineResumeWakeActivity {
-	return &MachineResumeWakeActivity{repo: repo, launches: launches, rows: rows, toolExecutor: toolExecutor}
+func NewMachineResumeWakeActivity(repo MachineResumeWakeStore, triggers AttendanceTriggers, rows WorkspaceRows, toolExecutor toolexec.ToolExecutor) *MachineResumeWakeActivity {
+	return &MachineResumeWakeActivity{repo: repo, triggers: triggers, rows: rows, toolExecutor: toolExecutor}
 }
 
 func (a *MachineResumeWakeActivity) Name() string { return "MachineResumeWake" }
@@ -148,7 +148,7 @@ func (a *MachineResumeWakeActivity) Execute(ctx context.Context, input MachineRe
 		// Only used if this worker or the control plane has no run-resume
 		// door and the wake falls back to a token: an unattended run's is its
 		// trigger's, else the session it holds.
-		ctx, _ = withWakeSession(ctx, a.repo, a.launches, chat, input.UserJWT)
+		ctx, _ = withWakeSession(ctx, a.repo, a.triggers, chat, input.UserJWT)
 		res, wakeErr := waker.WakeForRun(ctx, userID, selector)
 		switch {
 		case wakeErr == nil:

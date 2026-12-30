@@ -1345,9 +1345,9 @@ func withRunSession(ctx context.Context, store AttendanceStore, trig AttendanceT
 // session another run left in this process, and once a person has written in
 // the chat it is theirs, and their session comes first (withRunSession). jwt is
 // the session the run holds, "" for none.
-func withWakeSession(ctx context.Context, store AttendanceStore, launches LaunchEvents, chat *db.Chat, jwt string) (_ context.Context, launchedUnattended bool) {
-	ctx = withRunSession(ctx, store, launches, chat, jwt)
-	if ev, err := launches.GetTriggerEventByChatID(ctx, chat.ID); err == nil && ev != nil && ev.Kind.Unattended() {
+func withWakeSession(ctx context.Context, store AttendanceStore, trig AttendanceTriggers, chat *db.Chat, jwt string) (_ context.Context, launchedUnattended bool) {
+	ctx = withRunSession(ctx, store, trig, chat, jwt)
+	if core.TriggerEventKind(chat.LaunchKind).Unattended() {
 		return automationcred.Allow(ctx), true
 	}
 	return ctx, false

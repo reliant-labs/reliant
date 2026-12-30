@@ -497,6 +497,16 @@ func (s *Service) SendMessage(
 		return nil, err
 	}
 
+	// What launched the chat, for the run this send may have to start. Read
+	// before the send changes or writes anything: which branch below starts a
+	// run is known only after some have saved the message, and a send refused
+	// here leaves nothing behind, so sending again says it once. It needs no
+	// lock: the launch event is written before the chat's first run.
+	trigger, err := launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID)
+	if err != nil {
+		return nil, err
+	}
+
 	// Naming a phone chat asks a model paid for as the owner's turns are, so
 	// only the owner's own words start it; a member's reply does not.
 	if !member && !strings.HasPrefix(userContent, core.PhoneChatRequestPrefix) {
@@ -693,7 +703,7 @@ func (s *Service) SendMessage(
 					if answerAsErr != nil {
 						return s.answerStartsNoRun(ctx, chat, answerAsErr, prior, "")
 					}
-					return s.resurrectGhostWorkflow(ctx, req, chat, existingWorkflow, workflowID, runUser, answerAs)
+					return s.resurrectGhostWorkflow(ctx, req, chat, existingWorkflow, workflowID, runUser, answerAs, trigger)
 				} else if !temporalState.IsRunning {
 					if existingWorkflow.Status == db.Paused() {
 						// Paused workflow whose Temporal execution timed out or completed.
@@ -1436,7 +1446,7 @@ func (s *Service) SendMessage(
 		WorkflowName: workflowName,
 		Inputs:       initialData,
 		ExecContext:  execContext,
-		Trigger:      launch.LoadChatTrigger(ctx, s.triggerReads(), req.Msg.ChatId),
+		Trigger:      trigger,
 		Resume:       resumeWholeChatInput(resumeInput),
 
 		GreenfieldProbe: greenfieldProbe,

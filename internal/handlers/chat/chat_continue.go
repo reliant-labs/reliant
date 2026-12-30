@@ -333,6 +333,13 @@ func (s *Service) startAfterClosedRun(ctx context.Context, chat *db.Chat, root *
 			"chatID", chat.ID, "threadID", root.Thread, "error", err)
 	}
 
+	// After the revive, so a read that fails leaves what is queued on a live
+	// thread, queued for the next attempt.
+	trigger, err := launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID)
+	if err != nil {
+		return "", err
+	}
+
 	execContext := &v2.ExecutionContext{
 		WorkflowID:   workflowID,
 		ChatID:       chat.ID,
@@ -353,7 +360,7 @@ func (s *Service) startAfterClosedRun(ctx context.Context, chat *db.Chat, root *
 		WorkflowName: workflowName,
 		Inputs:       inputs,
 		ExecContext:  execContext,
-		Trigger:      launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID),
+		Trigger:      trigger,
 		Resume:       resumeWholeChatInput(resume),
 	})
 	if err != nil {

@@ -220,6 +220,10 @@ func (s *Service) startRunResumingStoppedAgent(ctx context.Context, userID strin
 	}
 	workflowName := *chat.WorkflowName
 	workflowID := chat.MainThreadID()
+	trigger, err := launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID)
+	if err != nil {
+		return refuse(err, tryAgain)
+	}
 
 	// Place the chat on its machine before its inputs are built: they are
 	// read from that machine's catalog (presets, input schema), the same one
@@ -286,7 +290,7 @@ func (s *Service) startRunResumingStoppedAgent(ctx context.Context, userID strin
 		WorkflowName: workflowName,
 		Inputs:       inputs,
 		ExecContext:  execContext,
-		Trigger:      launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID),
+		Trigger:      trigger,
 		Resume:       resume,
 	})
 	if err != nil {

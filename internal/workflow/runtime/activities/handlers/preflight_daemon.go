@@ -73,7 +73,7 @@ type PreflightDaemonCheckOutput struct {
 // This fails fast with a clear error message if a daemon is required but not available.
 type PreflightDaemonCheckActivity struct {
 	repo         PreflightDaemonCheckStore
-	launches     LaunchEvents
+	triggers     AttendanceTriggers
 	rows         WorkspaceRows
 	toolExecutor toolexec.ToolExecutor
 	// pollInterval is how often a waiting slice re-checks the daemon; zero
@@ -87,10 +87,10 @@ type PreflightDaemonCheckActivity struct {
 const preflightPollInterval = 2 * time.Second
 
 // NewPreflightDaemonCheckActivity creates a new PreflightDaemonCheckActivity.
-func NewPreflightDaemonCheckActivity(repo PreflightDaemonCheckStore, launches LaunchEvents, rows WorkspaceRows, toolExecutor toolexec.ToolExecutor) *PreflightDaemonCheckActivity {
+func NewPreflightDaemonCheckActivity(repo PreflightDaemonCheckStore, triggers AttendanceTriggers, rows WorkspaceRows, toolExecutor toolexec.ToolExecutor) *PreflightDaemonCheckActivity {
 	return &PreflightDaemonCheckActivity{
 		repo:         repo,
-		launches:     launches,
+		triggers:     triggers,
 		rows:         rows,
 		toolExecutor: toolExecutor,
 	}
@@ -172,8 +172,8 @@ func (a *PreflightDaemonCheckActivity) Execute(ctx context.Context, input Prefli
 		return PreflightDaemonCheckOutput{}, preflightVerdict(errors.New("daemon router not configured"))
 	}
 
-	// What started the chat is its launch event's kind.
-	ctx, triggered := withWakeSession(ctx, a.repo, a.launches, chat, input.UserJWT)
+	// What started the chat is its launch event's kind, read with the chat.
+	ctx, triggered := withWakeSession(ctx, a.repo, a.triggers, chat, input.UserJWT)
 	attended := !triggered
 
 	online, err := router.IsDaemonOnline(ctx, project.UserID, selector)
