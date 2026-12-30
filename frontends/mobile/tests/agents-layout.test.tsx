@@ -15,6 +15,10 @@ let mockHeight = 950;
 let mockRightInset: number | undefined;
 let mockSideInset = 0;
 let mockReadOnly = false;
+let mockPersonMode = false;
+let mockMemberships:
+  | { organizations: { id: string; name: string; isDefault: boolean }[]; defaultOrgId: string }
+  | undefined;
 let mockTop = 0;
 let mockBottom = 0;
 let mockOrgId = "org-a";
@@ -55,6 +59,15 @@ jest.mock("react-native-safe-area-context", () => ({
     bottom: mockBottom,
   }),
 }));
+jest.mock("../src/lib/auth/person", () => ({
+  get PERSON_MODE() {
+    return mockPersonMode;
+  },
+}));
+jest.mock("../src/lib/organization-preference", () => ({
+  loadOrganizationPreference: () => Promise.resolve(null),
+  saveOrganizationPreference: jest.fn(),
+}));
 jest.mock("../src/lib/auth/use-auth", () => ({
   useAuth: () => ({
     isAuthenticated: true,
@@ -72,14 +85,20 @@ jest.mock("../src/lib/last-conversation", () => ({
 jest.mock("../src/lib/notification-routing", () => ({
   subscribeNotificationTarget: () => jest.fn(),
 }));
+jest.mock("../src/lib/query-client", () => ({
+  createQueryClient: () => ({ cancelQueries: jest.fn(), clear: jest.fn() }),
+}));
 jest.mock("@tanstack/react-query", () => ({
+  QueryClientProvider: ({ children }: { children: React.ReactNode }) => children,
   useQuery: (options: { queryKey: string[]; enabled?: boolean }) => {
     mockQueries(options.queryKey, options.enabled);
     return {
       data:
-        options.queryKey[0] === "chat-detail"
-          ? mockChat
-          : { chats: [mockChat], projects: mockProjects },
+        options.queryKey[0] === "my-organizations"
+          ? mockMemberships
+          : options.queryKey[0] === "chat-detail"
+            ? mockChat
+            : { chats: [mockChat], projects: mockProjects },
     };
   },
   useQueryClient: () => ({ invalidateQueries: mockInvalidate }),
@@ -150,11 +169,38 @@ beforeEach(() => {
   mockLoad.mockClear();
   mockQueries.mockClear();
   mockReadOnly = false;
+  mockPersonMode = false;
+  mockMemberships = undefined;
   mockTop = 0;
   mockBottom = 0;
   mockOrgId = "org-a";
   mockProjects = [];
   mockInvalidate.mockClear();
+});
+
+it("switches organization without restoring the prior conversation", async () => {
+  mockPersonMode = true;
+  mockMemberships = {
+    organizations: [
+      { id: "a", name: "Acme", isDefault: true },
+      { id: "b", name: "Beta", isDefault: false },
+    ],
+    defaultOrgId: "a",
+  };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen />);
+  });
+  expect(mockOpen).toHaveBeenCalledWith("chat-1");
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  await act(async () => tree.root.findByProps({ label: "Acme" }).props.onPress());
+  await act(async () => tree.root.findByProps({ label: "Beta" }).props.onPress());
+  expect(tree.root.findAllByType(Conversation)).toHaveLength(0);
+  expect(tree.root.findByType(NewChat).props.orgId).toBe("b");
+  expect(mockOpen).toHaveBeenCalledTimes(1);
+  act(() => tree.unmount());
 });
 
 it("opens a new general chat and returns recents to All projects", async () => {
