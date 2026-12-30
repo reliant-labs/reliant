@@ -170,6 +170,18 @@ describe("ChatPresenter: the machine's state under a wedged or retrying run", ()
     );
   });
 
+  it("offers to cancel what waits for the machine, but not a run that is working", () => {
+    const { unmount } = renderPresenter(unansweredContinue(), { isChatBusy: true });
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    unmount();
+    for (const activity of [ChatActivity.WAITING_FOR_DAEMON, ChatActivity.QUEUED_FOR_MACHINE]) {
+      useActivityStore.getState().setActivity("chat-1", activity);
+      const view = renderPresenter(unansweredContinue(), { isChatBusy: false });
+      expect(within(screen.getByTestId("chat-machine-notice")).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+      view.unmount();
+    }
+  });
+
   it("speaks for a run held for its machine just the same", () => {
     useActivityStore.getState().setActivity("chat-1", ChatActivity.WAITING_FOR_DAEMON);
     renderPresenter(unansweredContinue(), { isChatBusy: false });
