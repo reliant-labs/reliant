@@ -301,7 +301,8 @@ func TestDailyBrief_ConsolidationResultsKeepOnlyWellFormedDecisions(t *testing.T
 
 // A standing instruction is kept without an expiry under an id of its own; a
 // change or an end is a newer fact of the same id. The subject names the run,
-// so asking again for what was once forgotten is a new fact, not the old one.
+// so asking again for what was once forgotten is a new fact, not the old one;
+// asking again for what is kept now adds nothing.
 // The thirty-first is refused and says so.
 func TestDailyBrief_StandingInstructionsAreRoutineFacts(t *testing.T) {
 	t.Parallel()
@@ -337,6 +338,18 @@ func TestDailyBrief_StandingInstructionsAreRoutineFacts(t *testing.T) {
 	for _, i := range []int{3, 4} {
 		assert.NotContains(t, got[i], "fact", "an unknown id, or no words of the person, changes nothing")
 	}
+
+	got = ask(known,
+		map[string]any{"op": "add", "id": "p1", "text": "write in spanish.", "quote": "spanish"},
+		map[string]any{"op": "add", "text": "Write in Spanish, but keep names in English", "quote": "names"},
+	)
+	assert.Equal(t, map[string]any{"line": `Already kept: "write in spanish."`}, got[0], "what is kept is not added again")
+	assert.Contains(t, got[1], "fact", "other words are another instruction")
+	got = ask(known,
+		map[string]any{"op": "forget", "id": "p1", "quote": "forget it"},
+		map[string]any{"op": "add", "text": "Write in Spanish", "quote": "in spanish after all"},
+	)
+	assert.Contains(t, got[1], "fact", "what the same message ends is not kept")
 
 	full := make([]any, 30)
 	for i := range full {

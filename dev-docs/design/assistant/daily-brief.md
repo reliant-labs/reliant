@@ -154,7 +154,8 @@ engine refuses any other query. Nothing the plan wrote reaches it.
 
 **What comes back** is cut, capped and checked inside each iteration (`report`), so
 an answer too large to check costs that answer only. A document is at most 10,000
-characters. A link survives only when the assignment's facts held the address, or a
+characters, and its title says what the agent concluded, not what it was asked: the
+plan's question can assume something that turns out wrong. A link survives only when the assignment's facts held the address, or a
 tool of that agent returned it on a service its kind reads (`collect_links` on
 `autopilot-agent` lists them). An address in an email is its sender's, so of
 what the people agent saw only one Gmail message and one Google Calendar event count, and only when a tool returned that

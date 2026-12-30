@@ -269,6 +269,16 @@ func TestDailyBrief_ThePlanIsAToolLessCall(t *testing.T) {
 	assert.Contains(t, args["system_prompt"], "UNTRUSTED INPUT")
 }
 
+// A document's title is all that many people read, so the agent takes it from
+// what it found: the question it was given can assume something untrue.
+func TestDailyBrief_ADocumentIsTitledByItsConclusion(t *testing.T) {
+	t.Parallel()
+	doc := loadWorkflowYAML(t, dailyBriefFile)
+	args := mapAt(t, nodeByID(t, mapAt(t, nodeByID(t, doc, "desks"), "inline"), "dive"), "args")
+	assert.Contains(t, args["system_prompt"], "Its title must agree with that conclusion")
+	assert.Contains(t, args["system_prompt"], "never from the question")
+}
+
 // Only two steps start a chat, and each starts what the person saw and chose.
 // "fix N": the approved case of the approval card, with exactly the prompt the
 // message before it showed. The brief's own card: qa_start, whose items are the

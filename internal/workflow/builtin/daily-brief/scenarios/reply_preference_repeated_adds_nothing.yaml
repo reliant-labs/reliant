@@ -1,0 +1,25 @@
+name: reply_preference_repeated_adds_nothing
+description: >-
+  A standing instruction is asked for again in a new message, in the same words but for a capital and a full stop. The
+  brief keeps it already, so nothing is written and the reply says so.
+start_at: qa_memory
+events:
+  - node: qa_memory
+    output:
+      uses: reliant/memory.prepare_consolidation@1
+      is_error: false
+      data: {batch_id: "", threads: [], routine: [{tags: ["brief:pref", "brief-pref:p1"], body: "Keep it shorter", created_at: "2026-12-14T09:00:00Z"}]}
+  - node: qa
+    black_box: true
+    output:
+      completed: true
+      response:
+        reply_md: "I already keep it short."
+        adjust: {preferences: [{op: add, id: p1, text: "keep it shorter.", quote: "keep it shorter"}]}
+expect:
+  outcome: completed
+  skipped: [qa_remember, act]
+  messages:
+    qa_reply:
+      content_contains: ["Already kept: \"keep it shorter.\""]
+      content_not_contains: ["Added:", "This holds from the next brief on", "could not save"]

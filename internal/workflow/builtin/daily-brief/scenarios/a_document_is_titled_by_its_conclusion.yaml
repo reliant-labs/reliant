@@ -1,0 +1,56 @@
+name: a_document_is_titled_by_its_conclusion
+description: >-
+  Two looks bring back a document. The first was asked why every export fails, and found that most of them finish: its
+  own title is shown, never the question's. The second gives no title, so the question stands in as what the document is
+  about, not as what it says.
+inputs:
+  sections: [work]
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: runs_failed
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: r-1, title: "Nightly export", state: failed, workflow: export, ended_at: "2026-12-16T02:00:00Z", url: "https://app.reliantlabs.io/workflows/runs/r-1"}
+  - node: plan.decide
+    output:
+      response_data:
+        questions:
+          - {kind: engineering, title: "Every export fails: why?", assignment: "Find out why every export fails, and write it up."}
+          - {kind: engineering, title: "The import backlog", assignment: "Write up the import backlog."}
+  - node: desks.dive
+    black_box: true
+    output:
+      completed: true
+      response:
+        findings: [{claim: "Eleven of the twelve exports finished.", source: "the export's runs", status: checked}]
+        document: {title: "Eleven of twelve exports finish; one customer's is too large", markdown: "**Conclusion.** The exports work, except for one customer whose file is over the limit. Raise the limit for that customer."}
+  - node: desks.dive
+    black_box: true
+    output:
+      completed: true
+      response:
+        findings: [{claim: "The backlog is two days long.", source: "the import's runs", status: checked}]
+        document: {markdown: "**Conclusion.** The backlog is two days long and shrinking. Nothing has to be done about it before Friday."}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Raise one customer's export limit"
+        top: []
+        sections: []
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  messages:
+    save_docs.document:
+      count: 2
+      content_contains: ["# Eleven of twelve exports finish; one customer's is too large", "# About: The import backlog"]
+      content_not_contains: ["# Every export fails", "# The import backlog"]
+    save_brief:
+      content_contains: ["- Eleven of twelve exports finish; one customer's is too large", "- About: The import backlog"]
+      content_not_contains: ["Every export fails"]
