@@ -147,6 +147,17 @@ type ProjectPurgeClaim struct {
 	At          time.Time
 }
 
+// OpenRun is a run of a chat that has not ended: the chat's own, or its
+// compaction.
+type OpenRun struct {
+	ChatID     string
+	WorkflowID string
+}
+
+// ErrRunStillEnding is a run that took the cancel ending it before its rows are
+// deleted, and is still executing its completion code (a finally handler).
+var ErrRunStillEnding = errors.New("the run is still ending")
+
 // ErrProjectPurgeClaimLost stops a purge whose claim is no longer its own:
 // another purge took the project, or it is gone, restored or another user's.
 var ErrProjectPurgeClaimLost = errors.New("the purge's claim on the project is no longer its own")

@@ -104958,6 +104958,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "Projectpurge",
+      "field": "Runs",
+      "interface": "github.com/reliant-labs/reliant/internal/projectpurge.Runs",
+      "methods": [],
+      "candidates": [
+        "RunLifecycle"
+      ],
+      "providers": [
+        "RunLifecycle"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "ProviderAccount",
       "field": "Accounts",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/provider_account.Accounts",

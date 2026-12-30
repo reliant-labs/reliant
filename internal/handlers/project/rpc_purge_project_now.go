@@ -24,10 +24,11 @@ import (
 //
 // The request decides and claims: the claim re-checks the owner's authority
 // and makes the project hidden and unrestorable before this returns, and the
-// machine fan-out runs after it, so both are answered here. The batches that
-// delete the project's rows run after the response, detached from the
-// request (startPurge): a project with large chats takes longer than a
-// request may run, and a batch cut off by the request's deadline rolls back.
+// machine fan-out runs after it, so both are answered here. Ending the
+// project's open runs, and then the batches that delete its rows, run after
+// the response, detached from the request (startPurge): a project with large
+// chats takes longer than a request may run, and a batch cut off by the
+// request's deadline rolls back.
 func (s *Service) PurgeProjectNow(
 	ctx context.Context,
 	req *connect.Request[pb.PurgeProjectNowRequest],
@@ -87,7 +88,7 @@ func (s *Service) PurgeProjectNow(
 // the budget stops releases its claim, and the worker's next pass takes it.
 const purgeNowBudget = projectpurge.Lease - 10*time.Minute
 
-// startPurge runs the batches of the purge PurgeProjectNow claimed, detached
+// startPurge runs the purge PurgeProjectNow claimed, detached
 // from the request: auth values and tracing carry over, cancellation does
 // not, and purgeNowBudget bounds it. The triggers it deleted have their
 // schedules converged once it finishes. A purge that fails leaves the project
