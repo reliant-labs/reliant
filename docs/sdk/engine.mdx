@@ -227,6 +227,37 @@ In Express, read the body with `express.raw({ type: "application/json" })` and p
 
 To rotate a secret, call `engine.webhookEndpoints.rotateSecret(endpoint.id)`. For a day (or the overlap you pass), each delivery carries a signature under the old secret and one under the new. Deploy your handler with both secrets in the list, then remove the old one. To test your handler, `signWebhook(body, secret, { webhookId })` builds the headers Engine would send.
 
+## Which tools your user's run has
+
+A run you start with `endUser` works with your account and your connections. What it can do, your user can ask it to do, so it has a shorter list of tools than your own runs.
+
+- **Open.** Plans, questions, sub-agents (without `worktree` or `project`), reference lookups, `fetch`, `websearch`, image and video generation, and the run's own attachments work as in any run.
+- **By exact name only.** Integration actions, MCP tools, `notify`, `get_run` and `list_runs` are available when your workflow writes the tool's exact name. A tag, `*` or `load_tool` alone does not add them. `get_run` and `list_runs` show that user's runs only. Sub-agents, and a workflow a router chose, do not get these.
+- **Not available.** Agent tools that work on a machine, memory, saved workflows and automations, secrets and connection requests, and some writes, such as ad platform changes, moving mail to trash and free-form document edits.
+
+A tool that writes also needs its target fixed in the workflow, where it has one: the repository, channel, recipient, calendar or URL it writes to. `start_run` is for workflow steps only, with the workflow it starts written in the step.
+
+```yaml
+type: call_llm
+args:
+  tools_config:
+    preloaded_tools: [github__issue_create, http__request]
+    tools:
+      github__issue_create: {owner: acme, repo: support}
+      http__request: {url: "https://api.example.com/tickets", method: POST, connection: ""}
+```
+
+A binding can be a value or `{one_of: [...]}`. An empty `cc`, `bcc` or guest list means nobody, and `connection: ""` means no saved connection. A step writes the same parameters in its `with`. Some parameters, such as an issue's labels or `replyAll` on a reply, are yours to set: bind them, or the run leaves them unset. When a call is refused, the message says what to write.
+
+A value counts when it is written in the workflow, or is an input your app gave the run when it started it. A value another step produced, the trigger's event and a preset a node applies do not count. **Bind a target only to a value your backend decides, never to text your user typed.**
+
+Before you give a run a tool:
+
+- A read tool you name reads everything its connection can read: every end user of your app can then see it.
+- Fixing the target fixes the place, not what happens in it: with a calendar fixed, the agent can also delete its events.
+- Many writes are never confirmed by anyone, among them merging a pull request, writing a file, posting to Slack and sending a text message. Leave out actions that ask for confirmation, since your user would be the one asked.
+- With a saved connection on `http__request`, your user can ask for whatever its key allows at the URL and method you fixed.
+
 ## Errors and retries
 
 Every failed call throws an `EngineError`. Its `code` is the Connect status, such as `"resource_exhausted"`. Its `reason` is the stable, machine-readable cause, such as `"rate_limited"`. Branch on `reason`, never on the message. Five classes name the reasons you are most likely to handle:
