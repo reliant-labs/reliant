@@ -1,0 +1,213 @@
+import { expect, it, jest } from "@jest/globals";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, create } from "react-test-renderer";
+import HomeScreen from "../app/index";
+import { createQueryClient } from "../src/lib/query-client";
+import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
+import { ChatInbox } from "../src/components/inbox";
+import { Action } from "../src/components/action";
+
+// Only platform and remote boundaries are replaced; HomeScreen, its scoped
+// QueryClients and the Inbox hook run unchanged. The deferred response ignores
+// abort deliberately, as a late server/transport response can do so too.
+let mockNotify:
+  | ((target: { kind: "chat"; chatId: string } | { kind: "inbox"; orgSegment?: string }) => void)
+  | undefined;
+let mockResolveA!: (value: { chats: { id: string; title: string }[] }) => void;
+const mockList = jest.fn((request: { orgId?: string }, _options: { signal: AbortSignal }) => {
+  if (request.orgId === "a")
+    return new Promise<{ chats: { id: string; title: string }[] }>((resolve) => {
+      mockResolveA = resolve;
+    });
+  return Promise.resolve({ chats: [{ id: "b-chat", title: "Beta chat" }] });
+});
+const mockGet = jest.fn(async (_request: { chatId: string }) => ({
+  chat: { id: "moved", title: "Moved", orgId: "b", userId: "user" },
+}));
+const mockInbox = jest.fn(async (request: { orgId?: string }) => ({
+  items: [
+    {
+      itemId: `${request.orgId}-item`,
+      chatId: `${request.orgId}-inbox`,
+      payload: { case: undefined },
+    },
+  ],
+}));
+jest.mock("expo-notifications", () => ({ getPermissionsAsync: async () => ({ granted: true }) }));
+
+jest.mock("expo-device", () => ({ isDevice: true, modelId: "iPhone18,3" }));
+jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 60 }));
+jest.mock("expo-router", () => {
+  const { Pressable } = jest.requireActual<typeof import("react-native")>("react-native");
+  const Toolbar = Object.assign(({ children }: { children: React.ReactNode }) => children, {
+    Button: (props: object) => <Pressable {...props} />,
+  });
+  return { Stack: { Screen: () => null, Toolbar } };
+});
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+  default: () => ({ width: 466, height: 950 }),
+}));
+jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
+  useSafeAreaInsets: () => ({ left: 0, right: 0, top: 0, bottom: 0 }),
+}));
+jest.mock("../src/lib/auth/person", () => ({ PERSON_MODE: true }));
+jest.mock("../src/lib/auth/use-auth", () => ({
+  useAuth: () => ({ isAuthenticated: true, identity: { subject: "user" }, logout: jest.fn() }),
+}));
+jest.mock("../src/lib/organizations", () => {
+  const actual = jest.requireActual<typeof import("../src/lib/organizations")>(
+    "../src/lib/organizations",
+  );
+  return {
+    ...actual,
+    listMyOrganizations: async () => ({
+      organizations: [
+        { id: "a", name: "Acme", isDefault: true },
+        { id: "b", name: "Beta", slug: "beta-team", isDefault: false },
+      ],
+      defaultOrgId: "a",
+    }),
+  };
+});
+jest.mock("../src/lib/organization-preference", () => ({
+  loadOrganizationPreference: async () => null,
+  saveOrganizationPreference: jest.fn(),
+}));
+jest.mock("../src/lib/last-conversation", () => ({
+  loadLastConversation: async () => null,
+  saveLastConversation: jest.fn(),
+}));
+jest.mock("../src/lib/notification-routing", () => ({
+  subscribeNotificationTarget: (fn: typeof mockNotify) => {
+    mockNotify = fn;
+    return () => {
+      mockNotify = undefined;
+    };
+  },
+}));
+jest.mock("../src/lib/chats", () => ({
+  chats: {
+    listChats: (...args: Parameters<typeof mockList>) => mockList(...args),
+    getChat: (...args: Parameters<typeof mockGet>) => mockGet(...args),
+  },
+  projects: { listProjects: async () => ({ projects: [] }) },
+  inbox: { listInbox: (...args: Parameters<typeof mockInbox>) => mockInbox(...args) },
+}));
+jest.mock("../src/components/new-chat", () => ({ NewChat: () => null }));
+jest.mock("../src/components/conversation", () => ({ Conversation: () => null }));
+jest.mock("../src/components/native-icon", () => ({
+  NativeIcon: () => null,
+  NativeIconButton: ({ label, onPress }: { label: string; onPress: () => void }) => {
+    const { Pressable } = jest.requireActual<typeof import("react-native")>("react-native");
+    return <Pressable accessibilityLabel={label} onPress={onPress} />;
+  },
+}));
+
+async function flush() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+it("isolates late list and inbox results across A → B → A, and opens a moved owner chat by ID", async () => {
+  const outer = createQueryClient();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <QueryClientProvider client={outer}>
+        <HomeScreen />
+      </QueryClientProvider>,
+    );
+  });
+  await flush();
+  expect(mockList.mock.calls[0][0].orgId).toBe("a");
+  expect(mockInbox.mock.calls[0][0].orgId).toBe("a");
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  await act(async () => tree.root.findByType(Action).props.onPress());
+  await act(async () =>
+    tree.root
+      .findAllByType(Action)
+      .find((n) => n.props.label === "Beta")!
+      .props.onPress(),
+  );
+  await flush();
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  expect(
+    tree.root.findByType(WorkspaceSidebar).props.chats.map((c: { id: string }) => c.id),
+  ).toEqual(["b-chat"]);
+  expect(mockInbox.mock.calls.at(-1)?.[0].orgId).toBe("b");
+  await act(async () => {
+    mockResolveA({ chats: [{ id: "stale-a", title: "Stale" }] });
+  });
+  expect(
+    tree.root.findByType(WorkspaceSidebar).props.chats.map((c: { id: string }) => c.id),
+  ).toEqual(["b-chat"]);
+  await act(async () => tree.root.findByType(WorkspaceSidebar).props.onInbox());
+  expect(tree.root.findByType(ChatInbox).props.query.data.items[0].chatId).toBe("b-inbox");
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  await act(async () =>
+    tree.root
+      .findAllByType(Action)
+      .find((n) => n.props.label === "Beta")!
+      .props.onPress(),
+  );
+  await act(async () =>
+    tree.root
+      .findAllByType(Action)
+      .find((n) => n.props.label === "Acme")!
+      .props.onPress(),
+  );
+  await flush();
+  expect(tree.root.findByType(ChatInbox).props.query.data.items[0].chatId).toBe("a-inbox");
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  expect(tree.root.findByType(WorkspaceSidebar).props.chats).toEqual([]);
+  await act(async () => mockNotify?.({ kind: "chat", chatId: "moved" }));
+  await flush();
+  expect(mockGet.mock.calls[0][0]).toEqual({ chatId: "moved" });
+  expect(tree.root.findAllByType(Action).some((n) => n.props.label === "Switch to Beta")).toBe(
+    true,
+  );
+  await act(async () =>
+    tree.root
+      .findAllByType(Action)
+      .find((n) => n.props.label === "Switch to Beta")!
+      .props.onPress(),
+  );
+  await flush();
+  expect(mockList.mock.calls.at(-1)?.[0].orgId).toBe("b");
+  act(() => tree.unmount());
+  outer.clear();
+});
+
+it("opens an organization-targeted Inbox notification in that organization", async () => {
+  mockInbox.mockClear();
+  const outer = createQueryClient();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <QueryClientProvider client={outer}>
+        <HomeScreen />
+      </QueryClientProvider>,
+    );
+  });
+  await flush();
+  expect(mockInbox.mock.calls.at(-1)?.[0].orgId).toBe("a");
+  await act(async () => mockNotify?.({ kind: "inbox", orgSegment: "not-a-member" }));
+  expect(mockInbox.mock.calls.at(-1)?.[0].orgId).toBe("a");
+  expect(tree.root.findAllByType(ChatInbox)).toHaveLength(0);
+  await act(async () => mockNotify?.({ kind: "inbox", orgSegment: "Beta-Team" }));
+  await flush();
+  expect(mockInbox.mock.calls.at(-1)?.[0].orgId).toBe("b");
+  expect(tree.root.findByType(ChatInbox).props.query.data.items[0].chatId).toBe("b-inbox");
+  act(() => tree.unmount());
+  outer.clear();
+});
