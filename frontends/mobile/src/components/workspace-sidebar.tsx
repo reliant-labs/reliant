@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
 import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
 import { activityLabel, chatRecency } from "../lib/agent-history";
-import { sidebarProjects } from "../lib/sidebar-grouping";
+import { sidebarGroups } from "../lib/sidebar-grouping";
 import { usePalette } from "../lib/theme";
 import { NativeIcon, NativeIconButton } from "./native-icon";
 
@@ -131,7 +131,7 @@ export function WorkspaceSidebar({
   projectNames,
 }: WorkspaceSidebarProps) {
   const c = usePalette();
-  const projects = sidebarProjects(chats, mainWorktrees);
+  const { generalChats, projects } = sidebarGroups(chats, mainWorktrees);
   return (
     <View style={styles.root}>
       {onSearch || onNew || onClose ? (
@@ -187,6 +187,9 @@ export function WorkspaceSidebar({
         {!loading && !failed && chats.length === 0 ? (
           <Text style={[styles.message, { color: c.quiet }]}>No recent chats</Text>
         ) : null}
+        {generalChats.map((chat) => (
+          <ChatRow key={chat.id} chat={chat} selected={chat.id === selected} open={open} />
+        ))}
         {projects.map((project) => (
           <View key={project.id}>
             <Text accessibilityRole="header" style={[styles.section, { color: c.quiet }]}>
