@@ -625,15 +625,16 @@ func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 	// goes last. Its approvals go with it, pending and decided alike, as they
 	// do when its project or its owner's account is deleted: they are the
 	// chat's own requests, read only through it, and a pending one left
-	// behind could never be decided.
+	// behind could never be decided. So do the commands it ran in the
+	// background (background_processes) and their output.
 	//
 	// Unlike a project delete it is one transaction, not bounded batches: one
 	// request deletes one chat, and a failure must leave it whole (still
 	// archived, to restore or delete again). It keeps what belongs to
 	// something that outlives the chat: an activation's firings
 	// (trigger_events) and configuration history (trigger_changes), the
-	// project's processes (background_processes), the integration write log
-	// (integration_writes) and video jobs (video_generation_jobs).
+	// integration write log (integration_writes) and video jobs
+	// (video_generation_jobs).
 	//
 	// chatIndexTx, as for a project's batch: the purge's statements, and the
 	// checks its foreign keys run, find the chat's rows by index whatever the

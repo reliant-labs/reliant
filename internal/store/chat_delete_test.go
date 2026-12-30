@@ -236,6 +236,49 @@ func TestRemoveChatOfABranchedChatLeavesNoOrphans(t *testing.T) {
 	assertChatWhole(t, env, branch)
 }
 
+// The commands a chat ran in the background go with it, output included. A
+// process of the same project that no chat started stays, as do another chat's
+// and the firing that started the chat.
+func TestRemoveChatTakesItsBackgroundProcesses(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	const chat, kept = "chat-deleted", "chat-kept"
+	seedProjectWithChat(t, env, "proj", chat)
+	seedProjectWithChat(t, env, "proj-kept", kept)
+	for _, p := range []struct{ id, chat, project string }{
+		{chat + "-bp1", chat, "proj"},
+		{chat + "-bp2", chat, "proj"},
+		{"no-chat-bp", "", "proj"},
+		{kept + "-bp", kept, "proj-kept"},
+	} {
+		execOrFatal(t, env, `INSERT INTO background_processes (id, command, working_dir, chat_id, project_id, user_id, status, created_at, updated_at)
+			VALUES ($1, 'npm run dev', '/srv', NULLIF($2, ''), $3, 'owner', 2, $4, $4)`, p.id, p.chat, p.project, projectDeleteWriterNow)
+		execOrFatal(t, env, `INSERT INTO background_process_output (process_id, seq, stream, line, created_at)
+			SELECT $1, seq, 'stdout', 'line', $2 FROM generate_series(1, 3) seq`, p.id, projectDeleteWriterNow)
+	}
+	execOrFatal(t, env, `INSERT INTO trigger_events (id, user_id, kind, dedupe_key, occurred_at, outcome, chat_id)
+		VALUES ('firing', 'owner', 'webhook', 'firing', $1, 'launched', $2)`, projectDeleteWriterNow, chat)
+
+	if err := store.RemoveChat(ctx, env.ORM, chat); err != nil {
+		t.Fatalf("RemoveChat: %v", err)
+	}
+	for what, q := range map[string]struct{ query, want string }{
+		"processes": {`SELECT COALESCE(string_agg(id, ',' ORDER BY id), '') FROM background_processes`, kept + "-bp,no-chat-bp"},
+		"output": {`SELECT COALESCE(string_agg(process_id || ':' || n, ',' ORDER BY process_id), '')
+			FROM (SELECT process_id, count(*) AS n FROM background_process_output GROUP BY process_id) o`, kept + "-bp:3,no-chat-bp:3"},
+		"firings": {`SELECT COALESCE(string_agg(id, ','), '') FROM trigger_events`, "firing"},
+	} {
+		var got string
+		if err := env.SQL.QueryRowContext(ctx, q.query).Scan(&got); err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		if got != q.want {
+			t.Errorf("%s left: %q, want %q", what, got, q.want)
+		}
+	}
+}
+
 // The other paths that delete chats — a project's delete (the purge worker,
 // PurgeProjectNow) and an account's — delete approvals before the threads
 // they RESTRICT, so every shape of approval goes with them too, and nothing
