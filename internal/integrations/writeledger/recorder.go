@@ -63,9 +63,15 @@ type recorded struct {
 // echo could never be told apart from a stranger's, and an unattributable write
 // is how two workflows loop forever. The refusal is a retryable error result,
 // and nothing was sent, so retrying is safe.
+//
+// Neither is one an earlier attempt of the same step may have sent
+// (cutoff.go): the error is then a *CutOffError or an *UnreadError.
 func (d *recorded) RunAuthenticated(ctx context.Context, m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, params map[string]any, src httpaction.CredentialSource, site httpaction.CallSite) (*httpaction.Result, error) {
 	if !a.GetMutates() {
 		return d.inner.RunAuthenticated(ctx, m, a, params, src, site)
+	}
+	if err := d.rec.earlierAttempt(ctx, m, a, params, site); err != nil {
+		return nil, err
 	}
 	// Resolve workspace-local Linear identifiers before recording or sending a
 	// write. The same identifier can name unrelated issues in two workspaces;
@@ -122,7 +128,7 @@ func (d *recorded) RunAuthenticated(ctx context.Context, m *reliantv1.Integratio
 		actor = core.IntegrationActorApp
 	}
 	w := &core.IntegrationWrite{
-		ID:          uuid.NewString(),
+		ID:          writeID(site, m.GetId(), a.GetId(), site.Attempt),
 		NodeID:      site.NodeID,
 		ToolCallID:  site.ToolCallID,
 		Integration: m.GetId(),
@@ -135,7 +141,11 @@ func (d *recorded) RunAuthenticated(ctx context.Context, m *reliantv1.Integratio
 		CreatedAt:   r.now().UTC(),
 	}
 	runID := r.attributeRun(ctx, w, site.RunID)
-	if err := r.store.CreateIntegrationWrite(ctx, w); err != nil {
+	if err := r.createIntent(ctx, w); err != nil {
+		var cut *CutOffError
+		if errors.As(err, &cut) {
+			return nil, err
+		}
 		slog.WarnContext(ctx, "integration write ledger: could not record intent; the call was not made",
 			"integration", w.Integration, "action", w.Action, "run_id", site.RunID, "error", err)
 		return &httpaction.Result{
@@ -201,6 +211,9 @@ func (r *Recorder) settle(ctx context.Context, w *core.IntegrationWrite, p plan,
 		out.Status = core.IntegrationWriteDone
 		out.ConnectionID = res.ConnectionID
 		out.Target, out.ObjectID, out.ObjectURL = p.completion(res.Data)
+	}
+	if out.Ambiguous && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		out.Error = ranOutOfTime + out.Error
 	}
 	out.Error = truncate(out.Error, 1000)
 

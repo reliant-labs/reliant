@@ -88,3 +88,6 @@ type IntegrationWriteResult struct {
 
 // ErrIntegrationWriteNotFound is returned when no ledger entry matches.
 var ErrIntegrationWriteNotFound = svcerr.NotFound("integration write")
+
+// ErrIntegrationWriteExists is returned when a ledger entry's id is taken.
+var ErrIntegrationWriteExists = svcerr.AlreadyExists("integration write already exists")
