@@ -127,8 +127,8 @@ was already read.
 | What memory says | The mail read |
 |---|---|
 | A mark | From the mark, at most seven days back |
-| No earlier brief | Seven days |
-| Memory did not answer, or holds no mark although an earlier run exists | One day (three on a Monday), and the brief says so |
+| No mark, because this is the first brief, or the last ones were of a version that left none | Seven days, once |
+| Memory did not answer, or holds nothing of an earlier brief although one ran | One day (three on a Monday), and the brief says so |
 
 More than 50 threads: the newest 50 are read, and the brief gives the number it left out.
 
