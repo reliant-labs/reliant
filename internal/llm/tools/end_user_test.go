@@ -333,6 +333,7 @@ func TestEndUserRun_WithheldWrites(t *testing.T) {
 		"gmail__trash_message", "gmail__untrash_thread", "gmail__mark_message_spam", "google_tasks__delete_task",
 		"google_docs__update_doc", "google_slides__update_presentation", "google_sheets__update_values",
 		"google_sheets__append_values", "google_sheets__update_formulas", "google_sheets__update_spreadsheet",
+		"google_drive__upload_file_revision",
 	} {
 		require.Contains(t, toolActions(), name)
 		assert.Equal(t, endUserNever, endUserClass(name), name)
@@ -468,4 +469,118 @@ func TestEndUserRun_TheSchemaLeavesOutWhatOnlyTheWorkflowSets(t *testing.T) {
 	bound, err := BindTool(tool, Bindings{"url": LiteralBinding("https://api.example.com")})
 	require.NoError(t, err)
 	assert.False(t, has(HideEndUserParams([]Tool{bound})[0], "url"), "a bound parameter stays out")
+}
+
+// Sheets parses what is written as formulas unless told RAW, so an end user's
+// run has its value writes with RAW and nothing else: a step, an agent's
+// bindings, and what is about to be sent.
+func TestEndUserRun_SheetValuesAreWrittenRaw(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"google_sheets__values_update", "google_sheets__values_append"} {
+		step := func(mode any) string {
+			params := map[string]any{"spreadsheet_id": "s", "range": "A1", "values": []any{}}
+			if mode != nil {
+				params["value_input_option"] = mode
+			}
+			return EndUserStepRefusal(name, true, params, nil)
+		}
+		assert.Empty(t, step("RAW"), name)
+		for _, mode := range []any{"USER_ENTERED", "raw", nil, ""} {
+			assert.Contains(t, step(mode), "value_input_option: RAW", "%s %q", name, mode)
+		}
+
+		inputs := CapabilityInputs{
+			Access: ResolveToolAccess([]string{name}, nil, nil), Permission: PermissionOrchestrator,
+			UsableIntegrations: map[string]bool{"google_sheets": true}, EndUserRun: true,
+			Written:       []string{name},
+			WrittenParams: map[string][]string{name: {"spreadsheet_id", "value_input_option"}},
+		}
+		caps := ResolveCapabilities(inputs)
+		assert.False(t, caps.Offers(name), "bound to some other value")
+		assert.Contains(t, caps.Explain(name), "value_input_option: RAW")
+		inputs.OnlyValueParams = map[string][]string{name: {"value_input_option"}}
+		assert.True(t, ResolveCapabilities(inputs).Offers(name))
+
+		// A global setting's value is not recorded: only the call shows it.
+		bound := map[string]BoundParam{
+			"spreadsheet_id":     {Value: LiteralBinding("spreadsheet-1")},
+			"value_input_option": {Global: true},
+		}
+		send := toolOfAnEndUsersRun(t, name, bound)
+		const call = `{"range":"A1","values":[["=1+1"]],"value_input_option":`
+		assert.Contains(t, send(call+`"USER_ENTERED"}`), "write value_input_option: RAW", name)
+		assert.Contains(t, send(`{"range":"A1","values":[["=1+1"]]}`), "write value_input_option: RAW", name)
+		assert.NotContains(t, send(call+`"RAW"}`), endUserSendRefused, name)
+	}
+}
+
+// An upload is converted into a Google document, a CSV into a spreadsheet
+// that runs its formulas, unless the call says not to.
+func TestEndUserRun_ADriveFileWithContentIsNotConverted(t *testing.T) {
+	t.Parallel()
+
+	const name = "google_drive__create_file"
+	send := toolOfAnEndUsersRun(t, name, map[string]BoundParam{"parentId": {Value: LiteralBinding("folder")}})
+	step := func(params map[string]any) string {
+		params["parentId"] = "folder"
+		return EndUserStepRefusal(name, true, params, nil)
+	}
+	const csv, sheet = "text/csv", "application/vnd.google-apps.spreadsheet"
+	for label, c := range map[string]struct {
+		params  map[string]any
+		refused bool
+	}{
+		"converted by default": {map[string]any{"textContent": "=1+1", "contentMimeType": csv}, true},
+		"bytes":                {map[string]any{"base64Content": "PTErMQ==", "contentMimeType": csv}, true},
+		"the deprecated field": {map[string]any{"content": "PTErMQ==", "contentMimeType": csv}, true},
+		"conversion left on":   {map[string]any{"textContent": "=1+1", "contentMimeType": csv, "disableConversionToGoogleType": false}, true},
+		"a Google type":        {map[string]any{"textContent": "=1+1", "contentMimeType": " Application/VND.Google-Apps.Spreadsheet ", "disableConversionToGoogleType": true}, true},
+		"the deprecated type":  {map[string]any{"textContent": "=1+1", "mimeType": sheet, "disableConversionToGoogleType": true}, true},
+		"uploaded as it is":    {map[string]any{"textContent": "=1+1", "contentMimeType": csv, "disableConversionToGoogleType": true}, false},
+		"an empty document":    {map[string]any{"contentMimeType": sheet}, false},
+		"a folder":             {map[string]any{"contentMimeType": "application/vnd.google-apps.folder"}, false},
+	} {
+		c.params["title"] = "notes"
+		if c.refused {
+			assert.Contains(t, step(c.params), "disableConversionToGoogleType", "a step: %s", label)
+		} else {
+			assert.Empty(t, step(c.params), "a step: %s", label)
+		}
+		input, err := json.Marshal(c.params)
+		require.NoError(t, err)
+		if got := send(string(input)); c.refused {
+			assert.Contains(t, got, "disableConversionToGoogleType", "an agent: %s", label)
+		} else {
+			assert.NotContains(t, got, endUserSendRefused, "an agent: %s", label)
+		}
+	}
+}
+
+const endUserSendRefused = "was not run: in an end user's run"
+
+// toolOfAnEndUsersRun runs name's integration tool as an end user's turn that
+// recorded bound, the bound values merged into the input as execution does.
+func toolOfAnEndUsersRun(t *testing.T, name string, bound map[string]BoundParam) func(input string) string {
+	t.Helper()
+	def, ok := registryIndex()[name]
+	require.True(t, ok)
+	tool := def.Factory(NewToolsFactory(&ToolsOptions{}))
+	caps := &Capabilities{Offered: []string{name}, EndUserRun: true}
+	caps.RecordBoundParams(map[string]map[string]BoundParam{name: bound})
+	ctx := WithCapabilities(authz.WithRunEndUser(context.Background(), "end-user"), caps)
+	return func(input string) string {
+		var params map[string]any
+		require.NoError(t, json.Unmarshal([]byte(input), &params))
+		for param, value := range bound {
+			if !value.Global {
+				params[param] = value.Value.Literal
+			}
+		}
+		merged, err := json.Marshal(params)
+		require.NoError(t, err)
+		response, err := tool.Run(&rctx.ToolContext{Context: ctx}, ToolCall{ID: "call", Name: name, Input: string(merged)})
+		require.NoError(t, err)
+		return response.Content
+	}
 }

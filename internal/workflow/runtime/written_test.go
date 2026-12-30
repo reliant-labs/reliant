@@ -336,6 +336,34 @@ func TestWrittenAgentConfig_EmptyAndProducedBindings(t *testing.T) {
 	assert.Equal(t, map[string][]string{"gmail__reply": {"replyAll"}}, out.Produced)
 }
 
+// Which bindings hold the one value an end user's run has a parameter with.
+func TestWrittenAgentConfig_OnlyValueBindings(t *testing.T) {
+	t.Parallel()
+
+	for binding, holds := range map[string]bool{
+		`RAW`:                           true,
+		`{one_of: [RAW]}`:               true,
+		`USER_ENTERED`:                  false,
+		`{one_of: [RAW, USER_ENTERED]}`: false,
+		`{one_of: []}`:                  false,
+	} {
+		inputs := map[string]interface{}{InputKeyWrittenInputs: writtenAll}
+		node := writtenNode(t, `    type: call_llm
+    args:
+      tools_config:
+        preloaded_tools: [google_sheets__values_update]
+        tools:
+          google_sheets__values_update:
+            spreadsheet_id: s
+            value_input_option: `+binding+`
+`)
+		resolved, err := EvaluateNodeConfig(node, nil, "wf", "w", inputs, nil, nil, nil)
+		require.NoError(t, err)
+		out := writtenAgentConfig(node.GetCallLlm(), resolved.GetCallLlm(), writtenInputs(inputs))
+		assert.Equal(t, holds, len(out.OnlyValue["google_sheets__values_update"]) == 1, binding)
+	}
+}
+
 // A run that continues as a new one hands over no mark: the new run sets it
 // from its own load, and a release that does not know it would refuse it as an
 // input the workflow does not declare.

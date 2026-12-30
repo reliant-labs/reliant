@@ -178,9 +178,12 @@ var endUserWithheldWrites = map[string]bool{
 	"google_docs__update_doc": true, "google_slides__update_presentation": true,
 	// Write formulas, which can send a spreadsheet's contents to any server,
 	// and update_spreadsheet deletes sheets. The values.update and
-	// values.append actions stay, with value_input_option fixed.
+	// values.append actions stay, with value_input_option RAW.
 	"google_sheets__update_values": true, "google_sheets__append_values": true,
 	"google_sheets__update_formulas": true, "google_sheets__update_spreadsheet": true,
+	// Replaces a file's content. Caution, untested: Drive can turn a CSV
+	// uploaded over a spreadsheet into its cells, formulas included.
+	"google_drive__upload_file_revision": true,
 }
 
 // endUserOnlyBound are parameters that decide who gets something or what is
@@ -241,9 +244,9 @@ var endUserEmptyIsNone = map[string]bool{
 }
 
 // endUserStepMustSet are the targets a step may not leave out, because the
-// vendor then chooses: a recipient, a branch, a calendar, a folder, a list, or
-// how values are parsed (as formulas). Leaving any other target out reaches
-// nobody, changes nothing or fails.
+// vendor then chooses: a recipient, a branch, a calendar, a folder or a list.
+// Leaving any other target out reaches nobody, changes nothing or fails (one
+// that has to hold a certain value is in types.EndUserOnlyValue).
 var endUserStepMustSet = map[string][]string{
 	"github__content_put": {"branch"},
 	// A draft made as a reply may be addressed to the message's sender.
@@ -257,8 +260,6 @@ var endUserStepMustSet = map[string][]string{
 	"google_calendar__respond_to_event": {"calendarId"},
 	"google_calendar__update_event":     {"calendarId"},
 	"google_drive__create_file":         {"parentId"},
-	"google_sheets__values_append":      {"value_input_option"},
-	"google_sheets__values_update":      {"value_input_option"},
 	"google_tasks__create_task":         {"taskListId"},
 }
 
@@ -348,6 +349,11 @@ func endUserBindingsAllow(name string, in CapabilityInputs) bool {
 			fixed = append(fixed, param)
 		}
 	}
+	for param := range types.EndUserOnlyValue[name] {
+		if !slices.Contains(in.OnlyValueParams[name], param) {
+			return false
+		}
+	}
 	return len(endUserUnfixed(name, fixed)) == 0 && !slices.ContainsFunc(endUserOnlyBound[name], func(param string) bool {
 		return slices.Contains(in.ProducedParams[name], param)
 	})
@@ -385,7 +391,13 @@ func endUserUnnamedReason(name string) string {
 	}
 	reason := "in an end user's run this tool is available only when the workflow writes its exact name (in preloaded_tools, loadable_tools or an agent workflow's tools input, or as the step's own tool)"
 	if targets := endUserMustFix(name); len(targets) > 0 {
-		reason += fmt.Sprintf(" and fixes where it writes: write %s in the workflow (an agent's tools_config.tools or tool_params, a step's with or params)", strings.Join(targets, ", "))
+		write := slices.Clone(targets)
+		for i, target := range write {
+			if value, only := types.EndUserOnlyValue[name][target]; only {
+				write[i] = target + ": " + value
+			}
+		}
+		reason += fmt.Sprintf(" and fixes where it writes: write %s in the workflow (an agent's tools_config.tools or tool_params, a step's with or params)", strings.Join(write, ", "))
 		if slices.Contains(targets, "connection") {
 			reason += `; an agent that uses no saved connection writes connection: ""`
 		}
@@ -442,11 +454,43 @@ func EndUserStepRefusal(name string, call bool, params map[string]any, unwritten
 				return fmt.Sprintf("'%s': in an end user's run '%s' is the workflow's to set: write it in the workflow, or leave it out", name, param)
 			}
 		}
+		if why := endUserValueRefusal(name, params); why != "" {
+			return fmt.Sprintf("'%s': in an end user's run %s", name, why)
+		}
 		return ""
 	case excludedEndUserUnnamed:
 		return fmt.Sprintf("'%s': %s", name, endUserUnnamedReason(name))
 	}
 	return fmt.Sprintf("'%s': %s", name, endUserReason(name))
+}
+
+// endUserValueRefusal is why an end user's run may not send these values to
+// name, or "": they would make the vendor parse content as formulas.
+func endUserValueRefusal(name string, values map[string]any) string {
+	for param, want := range types.EndUserOnlyValue[name] {
+		if value, _ := values[param].(string); value != want {
+			return fmt.Sprintf("%s is %s, as anything else reads what is written as formulas: write %s: %s.", param, want, param, want)
+		}
+	}
+	if name != "google_drive__create_file" || !slices.ContainsFunc([]string{"textContent", "base64Content", "content"}, func(param string) bool {
+		value := values[param]
+		return value != nil && value != ""
+	}) {
+		return ""
+	}
+	// Drive converts an upload into a Google document unless told not to, and
+	// a CSV into a spreadsheet that runs its formulas.
+	const asItIs = "a file with content is uploaded as it is: set disableConversionToGoogleType to true, with a contentMimeType that is not a Google type."
+	if values["disableConversionToGoogleType"] != true {
+		return asItIs
+	}
+	for _, param := range []string{"contentMimeType", "mimeType"} {
+		value, _ := values[param].(string)
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(value)), "application/vnd.google-apps") {
+			return asItIs
+		}
+	}
+	return ""
 }
 
 // endUserDeclares are the parameters name declares, or nil for a tool whose
@@ -507,6 +551,10 @@ func endUserSendRefusal(ctx context.Context, name string, schema *jsonschema.Sch
 	}
 	if param := endUserUndeclared(name, slices.Sorted(maps.Keys(named))); param != "" {
 		return refused("a parameter is named exactly as the schema names it, and '%s' is not one.", param)
+	}
+	// On what is sent, so it holds for a value from a global setting too.
+	if why := endUserValueRefusal(name, sent); why != "" {
+		return refused("%s", why)
 	}
 	var bound map[string]BoundParam
 	if caps != nil {

@@ -254,8 +254,11 @@ func writtenAgentConfig(raw, resolved *reliantv1.CallLLMArgs, inputs func(string
 				addParam(&out.Empty, tool, name)
 			}
 			addParam(&out.Params, tool, name)
+			if want, only := types.EndUserOnlyValue[tool][name]; only && types.OnlyValueIs(value.AsInterface(), want) {
+				addParam(&out.OnlyValue, tool, name)
+			}
 		}
-		for _, byTool := range []map[string][]string{out.Params, out.Empty, out.Produced} {
+		for _, byTool := range []map[string][]string{out.Params, out.Empty, out.Produced, out.OnlyValue} {
 			sort.Strings(byTool[tool])
 		}
 	}

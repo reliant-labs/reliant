@@ -2574,6 +2574,7 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		WrittenParams:        writtenOrNothing(req.Written).Params,
 		EmptyParams:          writtenOrNothing(req.Written).Empty,
 		ProducedParams:       writtenOrNothing(req.Written).Produced,
+		OnlyValueParams:      writtenOrNothing(req.Written).OnlyValue,
 		TrialWithheld:        req.Withheld,
 	})
 

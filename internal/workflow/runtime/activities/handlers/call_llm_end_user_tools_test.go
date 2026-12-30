@@ -93,6 +93,20 @@ func TestCallLLM_AnEndUsersRunIsSentWhatTheNodeWrote(t *testing.T) {
 	require.NotContains(t, offered["http__request"], `"headers"`)
 	require.NotContains(t, offered["http__request"], `"query"`)
 
+	// A value the run has a parameter with only one of reaches the decision.
+	const sheet = "google_sheets__values_update"
+	written := &activitytypes.WrittenConfig{
+		Tools:  []string{sheet},
+		Params: map[string][]string{sheet: {"spreadsheet_id", "value_input_option"}},
+	}
+	_, caps, err = run([]string{sheet}, written)
+	require.NoError(t, err)
+	require.NotContains(t, caps.EndUserNamed, sheet)
+	written.OnlyValue = map[string][]string{sheet: {"value_input_option"}}
+	_, caps, err = run([]string{sheet}, written)
+	require.NoError(t, err)
+	require.Contains(t, caps.EndUserNamed, sheet)
+
 	// A name from elsewhere is left out, not an error.
 	sent, _, err = run([]string{tools.ToolGetPlan, tools.ToolRemember}, nil)
 	require.NoError(t, err)

@@ -229,6 +229,9 @@ type CapabilityInputs struct {
 	// ProducedParams the bound parameters whose value was not written.
 	EmptyParams    map[string][]string
 	ProducedParams map[string][]string
+	// OnlyValueParams are those of WrittenParams bound to the one value an
+	// end user's run has them with.
+	OnlyValueParams map[string][]string
 	// TrialWithheld are the tools the free trial's AI credit does not cover
 	// (drivers.TrialWithheldTools).
 	TrialWithheld []string

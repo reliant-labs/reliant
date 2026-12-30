@@ -318,6 +318,9 @@ type WrittenConfig struct {
 	// parameters bound to a value that was not written, per tool.
 	Empty    map[string][]string `json:"empty,omitempty"`
 	Produced map[string][]string `json:"produced,omitempty"`
+	// OnlyValue are those of Params bound to the one value an end user's run
+	// has them with (EndUserOnlyValue), per tool.
+	OnlyValue map[string][]string `json:"only_value,omitempty"`
 	// Call: a step's tool, or action, is written.
 	Call bool `json:"call,omitempty"`
 	// Unwritten are the step's parameters whose value is not written.
@@ -446,6 +449,26 @@ func EmptyValue(v any) bool {
 			return len(list) == 0 || slices.ContainsFunc(list, EmptyValue)
 		}
 		return len(v) == 0
+	}
+	return false
+}
+
+// EndUserOnlyValue are the parameters an end user's run has with one value
+// only, per tool: with any other, Sheets parses what is written as formulas.
+var EndUserOnlyValue = map[string]map[string]string{
+	"google_sheets__values_append": {"value_input_option": "RAW"},
+	"google_sheets__values_update": {"value_input_option": "RAW"},
+}
+
+// OnlyValueIs reports whether a parameter's value, or a `{one_of: [...]}`
+// constraint on it, allows want and nothing else.
+func OnlyValueIs(v any, want string) bool {
+	switch v := v.(type) {
+	case string:
+		return v == want
+	case map[string]any:
+		list, ok := v["one_of"].([]any)
+		return ok && len(v) == 1 && len(list) > 0 && !slices.ContainsFunc(list, func(item any) bool { return item != any(want) })
 	}
 	return false
 }
