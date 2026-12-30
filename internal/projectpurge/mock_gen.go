@@ -16,6 +16,85 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
+// forge:section MockRuns
+// forge:hash=348b0014fc3fade79cce2745aa47622c0cd72a00fd7a8862bb316f2dee4acdb1
+
+// MockRuns is a test mock for the Runs interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockRuns.<Method>Func not set" error.
+type MockRuns struct {
+	contractkit.Recorder
+	EndForDeleteFunc       func(context.Context, string, string) (bool, error)
+	TerminateForDeleteFunc func(context.Context, string) error
+}
+
+// EndForDelete records the call and delegates to EndForDeleteFunc when set.
+func (m *MockRuns) EndForDelete(ctx context.Context, chatID string, workflowID string) (bool, error) {
+	m.Recorder.Record("EndForDelete", ctx, chatID, workflowID)
+	if m.EndForDeleteFunc != nil {
+		return m.EndForDeleteFunc(ctx, chatID, workflowID)
+	}
+	return false, contractkit.MockNotSet("MockRuns", "EndForDelete")
+}
+
+// TerminateForDelete records the call and delegates to TerminateForDeleteFunc when set.
+func (m *MockRuns) TerminateForDelete(ctx context.Context, workflowID string) error {
+	m.Recorder.Record("TerminateForDelete", ctx, workflowID)
+	if m.TerminateForDeleteFunc != nil {
+		return m.TerminateForDeleteFunc(ctx, workflowID)
+	}
+	return contractkit.MockNotSet("MockRuns", "TerminateForDelete")
+}
+
+// MockRunsEndForDeleteCall is one recorded call of MockRuns.EndForDelete, one
+// field per parameter.
+type MockRunsEndForDeleteCall struct {
+	Ctx        context.Context
+	ChatID     string
+	WorkflowID string
+}
+
+// EndForDeleteCalls returns every recorded EndForDelete call, oldest first, with
+// its arguments typed. It reads the same log as Calls("EndForDelete").
+func (m *MockRuns) EndForDeleteCalls() []MockRunsEndForDeleteCall {
+	var out []MockRunsEndForDeleteCall
+	for _, c := range m.Recorder.Calls("EndForDelete") {
+		var r MockRunsEndForDeleteCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.WorkflowID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRunsTerminateForDeleteCall is one recorded call of MockRuns.TerminateForDelete, one
+// field per parameter.
+type MockRunsTerminateForDeleteCall struct {
+	Ctx        context.Context
+	WorkflowID string
+}
+
+// TerminateForDeleteCalls returns every recorded TerminateForDelete call, oldest first, with
+// its arguments typed. It reads the same log as Calls("TerminateForDelete").
+func (m *MockRuns) TerminateForDeleteCalls() []MockRunsTerminateForDeleteCall {
+	var out []MockRunsTerminateForDeleteCall
+	for _, c := range m.Recorder.Calls("TerminateForDelete") {
+		var r MockRunsTerminateForDeleteCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.WorkflowID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ Runs = (*MockRuns)(nil)
+
 // forge:section MockService
 // forge:hash=976681814b1bb0a79690675a811c89eebb78e2b7c7a22027fb51c5e4dccbf16b
 
