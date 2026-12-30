@@ -104,6 +104,10 @@ func (s *Service) CompactChat(
 	} else if !found {
 		return nil, svcerr.FailedPrecondition("This conversation can't be compacted yet. Send a message first, then compact it.")
 	}
+	trigger, err := launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID)
+	if err != nil {
+		return nil, err
+	}
 	inputs := s.compactInputs(ctx, chat, threadToCompact)
 	execContext := &v2.ExecutionContext{
 		WorkflowID:   core.CompactionWorkflowID(chat.ID),
@@ -119,7 +123,7 @@ func (s *Service) CompactChat(
 		WorkflowName: core.CompactWorkflowName,
 		Inputs:       inputs,
 		ExecContext:  execContext,
-		Trigger:      launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID),
+		Trigger:      trigger,
 	})
 	if err != nil {
 		return nil, err

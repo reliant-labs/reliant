@@ -924,14 +924,6 @@ type AttendanceTriggers interface {
 	GetTrigger(ctx context.Context, id string) (*core.Trigger, error)
 }
 
-// LaunchEvents reads the launch event of a chat: what started a run decides
-// whether its machine may be woken with the automation token, and with the
-// attendance rule, whether with its owner's session (withWakeSession).
-type LaunchEvents interface {
-	AttendanceTriggers
-	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
-}
-
 // StatusTriggers is what a finished run's status write reads of the trigger
 // that launched it: whether it opted in to completion notices, and the
 // failure episode its firings form.

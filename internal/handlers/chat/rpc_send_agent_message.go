@@ -525,6 +525,10 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 	delete(inputs, v2.InputKeyLaunchRun)
 	v2.DropActingIdentity(inputs)
 	launch.InjectSessionDaemonID(inputs, chat)
+	trigger, err := launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID)
+	if err != nil {
+		return refuse(err)
+	}
 
 	if _, err := s.deps.Repo.ReviveThread(ctx, threadID); err != nil {
 		return refuse(err)
@@ -543,7 +547,7 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 		WorkflowName: *chat.WorkflowName,
 		Inputs:       inputs,
 		ExecContext:  execContext,
-		Trigger:      launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID),
+		Trigger:      trigger,
 		Resume:       resumeWholeChatInput(nil),
 	})
 	if err != nil {
