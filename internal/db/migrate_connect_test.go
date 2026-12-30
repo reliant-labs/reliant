@@ -3,12 +3,15 @@ package db
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/url"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -69,6 +72,48 @@ func (p *testProxy) cut() {
 	defer p.mu.Unlock()
 	for _, c := range p.conns {
 		_ = c.Close()
+	}
+}
+
+func TestWaitForConnectionExpiration(t *testing.T) {
+	t.Parallel()
+	for _, scenario := range []string{"after retry timer", "during ping", "wrapped driver error"} {
+		t.Run(scenario, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				refusal := errors.New("connection refused")
+				wrapped := fmt.Errorf("failed to connect: %w", context.DeadlineExceeded)
+				attempts := 0
+				err := waitForConnection(context.Background(), 3*time.Second, func(ctx context.Context) error {
+					attempts++
+					if attempts == 1 {
+						return refusal
+					}
+					// Expiration after the pre-attempt check must not erase the refusal.
+					<-ctx.Done()
+					if scenario == "wrapped driver error" {
+						return wrapped
+					}
+					return ctx.Err()
+				}, func(ctx context.Context, delay time.Duration) {
+					<-time.After(delay)
+					if scenario == "after retry timer" {
+						// The retry timer fired, but the caller resumes only after expiry.
+						<-ctx.Done()
+					}
+				})
+				require.ErrorContains(t, err, "no connection to the database within 3s: ")
+				if scenario == "wrapped driver error" {
+					require.ErrorIs(t, err, wrapped, "retain new driver diagnostics at expiry")
+				} else {
+					require.ErrorIs(t, err, refusal)
+				}
+				if scenario == "after retry timer" {
+					require.Equal(t, 1, attempts, "do not ping with an expired overall context")
+				} else {
+					require.Equal(t, 2, attempts)
+				}
+			})
+		})
 	}
 }
 

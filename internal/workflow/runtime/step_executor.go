@@ -1114,15 +1114,17 @@ func (e *StepExecutor) startAskQuestion(node *reliantv1.Node, evalResult *relian
 
 	workflow.Go(e.ctx, func(gCtx workflow.Context) {
 		output, err := executeAskQuestionSignalFlow(gCtx, askQuestionExecutionArgs(askQuestionExecution{
-			ChatID:        e.chatID,
-			WorkflowID:    e.workflowID,
-			ThreadID:      threadID,
-			StepID:        node.GetId(),
-			LoopNodeID:    e.loopNodeID,
-			LoopIteration: e.loopIteration,
-			NodePath:      joinNodePath(e.nodePathPrefix, node.GetId()),
-			Unattended:    IsUnattended(e.workflowInputs),
-			Logger:        workflow.GetLogger(gCtx),
+			ChatID:         e.chatID,
+			WorkflowID:     e.workflowID,
+			ThreadID:       threadID,
+			StepID:         node.GetId(),
+			LoopNodeID:     e.loopNodeID,
+			LoopIteration:  e.loopIteration,
+			NodePath:       joinNodePath(e.nodePathPrefix, node.GetId()),
+			Unattended:     IsUnattended(e.workflowInputs),
+			ActingIdentity: ActingIdentity(e.workflowInputs),
+			Automation:     automationName(e.workflowInputs),
+			Logger:         workflow.GetLogger(gCtx),
 		}, evalResult))
 		if err != nil {
 			resultSettable.SetError(err)

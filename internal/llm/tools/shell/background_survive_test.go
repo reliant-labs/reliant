@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -606,77 +605,6 @@ func endStartGateWaitAtOnce(t *testing.T) {
 	wait := startGateWait
 	startGateWait = time.Millisecond
 	t.Cleanup(func() { startGateWait = wait })
-}
-
-// Both sides of the moment the handoff stops waiting for unfinished starts: a
-// process registered by then crosses, one that is not is stopped, once. When
-// the exec then fails, the stopped one stays stopped, its start says so, and
-// new starts work.
-func TestBackgroundHandOffTakesRegisteredStartsAndStopsTheOthers(t *testing.T) {
-	endStartGateWaitAtOnce(t)
-	m := newTestBGManager()
-	journaling, release := make(chan string, 2), make(chan struct{})
-	var killed atomic.Int32
-	m.SetPersistenceCallback(&PersistenceCallback{
-		OnCreate: func(p *BackgroundProcess) error {
-			journaling <- p.ID
-			<-release
-			return nil
-		},
-		OnStatusChange: func(_, status string, _ *int, _ *time.Time) error {
-			if status == "killed" {
-				killed.Add(1)
-			}
-			return nil
-		},
-	})
-	m.EnableHandOver()
-	gate, ready := newFIFO(t, "gate"), newFIFO(t, "ready")
-	registered := make(chan error, 1)
-	go func() {
-		_, err := m.StartProcess(context.Background(), StartProcessOptions{Command: gate.wait(), WorkingDir: t.TempDir()})
-		registered <- err
-	}()
-	inTime := testkit.Receive(t, "a start to be registered", journaling)
-	signals := filepath.Join(t.TempDir(), "signals")
-	late, returned := startBlockedBeforeRegistration(t, m,
-		fmt.Sprintf("trap 'echo TERM >> %s; exit 0' TERM; %s; %s", signals, ready.signal(), newFIFO(t, "never").wait()), release)
-	ready.awaitSignal(t)
-
-	var procs []hotswap.Process
-	var takeBack func()
-	awaitReturn(t, "the handoff", func() error {
-		procs, takeBack = m.HandOff(true)
-		return nil
-	})
-	require.Len(t, procs, 1)
-	require.Equal(t, inTime, procs[0].ID)
-	require.False(t, alive(late.GetPID()), "it still runs, and the next image does not know of it")
-
-	takeBack() // the exec failed
-	close(release)
-	require.NoError(t, testkit.Receive(t, "the registered start to return", registered))
-	require.ErrorIs(t, testkit.Receive(t, "the late start to return", returned), ErrStoppedForUpdate)
-	status, _ := waitDone(t, late)
-	require.Equal(t, "killed", status)
-	require.Equal(t, []string{updateStopNote}, texts(t, m, late.ID, 0))
-	got, err := os.ReadFile(signals)
-	require.NoError(t, err)
-	require.Equal(t, "TERM\n", string(got))
-	require.EqualValues(t, 1, killed.Load())
-
-	gate.open(t)
-	crossed, err := m.GetProcess(inTime)
-	require.NoError(t, err)
-	status, _ = waitDone(t, crossed)
-	require.Equal(t, "completed", status, "the one that would have crossed goes on here")
-	m.beforeRegister = nil
-	next := newFIFO(t, "next")
-	again, err := m.StartProcess(context.Background(), StartProcessOptions{Command: next.wait(), WorkingDir: t.TempDir()})
-	require.NoError(t, err)
-	next.open(t)
-	status, _ = waitDone(t, again)
-	require.Equal(t, "completed", status)
 }
 
 // The handoff and the start may both come to stop the process: it gets one

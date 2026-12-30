@@ -280,3 +280,23 @@ func TestQuestionAsync_ContinuePostsADeliveredQuestionAndReportsItsCard(t *testi
 	require.NoError(t, err)
 	assert.True(t, r.RecordAnswerOnly)
 }
+
+// Who the asking run acted as is kept with the question. A worker that sends
+// nothing leaves it unknown, which an empty one, the owner's, is not.
+func TestQuestionAsync_KeepsWhoAsked(t *testing.T) {
+	f := newRunEventFixture(t, false)
+	a := newQuestionAsyncActivity(f.h)
+	text := func(s string) *string { return &s }
+	for key, want := range map[string]struct{ identity, automation *string }{
+		"bot":   {text("app"), text("nightly")},
+		"owner": {text(""), text("")},
+		"older": {},
+	} {
+		asked := runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{Key: key, OnAnswer: AsyncQuestionOnAnswerContinue,
+			ActingIdentity: want.identity, Automation: want.automation})
+		q, err := store.NewQuestionExtStore(f.h.Repo().ORM()).GetQuestion(context.Background(), asked.QuestionID)
+		require.NoError(t, err)
+		assert.Equal(t, want.identity, q.ActingIdentity, key)
+		assert.Equal(t, want.automation, q.Automation, key)
+	}
+}

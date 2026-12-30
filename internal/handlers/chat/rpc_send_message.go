@@ -622,7 +622,16 @@ func (s *Service) SendMessage(
 	// (chat_run_continuation.go). A run that is not open is handled below,
 	// like any message.
 	var answerRoute runContinuation
+	// Who a run started for the answer acts as, or why that is not known
+	// (chat_answer_identity.go).
+	var answerAs runIdentity
+	var answerAsErr error
 	if threadwake.ContinuesRun(ctx) && chat.MainThreadID() != "" {
+		if answerAs, answerAsErr = s.answerIdentity(ctx, chat); answerAsErr != nil && prior == nil {
+			if err := s.refuseUnidentifiedAnswer(ctx, chat, answerAsErr); err != nil {
+				return nil, err
+			}
+		}
 		answerRoute, err = s.routeRunContinuation(ctx, req, chat, prior, sender, clientID, systemMessages, userContent)
 		if err != nil {
 			return nil, err
@@ -681,7 +690,10 @@ func (s *Service) SendMessage(
 						"workflowName", existingWorkflow.WorkflowName,
 					)
 
-					return s.resurrectGhostWorkflow(ctx, req, chat, existingWorkflow, workflowID, runUser)
+					if answerAsErr != nil {
+						return s.answerStartsNoRun(ctx, chat, answerAsErr, prior, "")
+					}
+					return s.resurrectGhostWorkflow(ctx, req, chat, existingWorkflow, workflowID, runUser, answerAs)
 				} else if !temporalState.IsRunning {
 					if existingWorkflow.Status == db.Paused() {
 						// Paused workflow whose Temporal execution timed out or completed.
@@ -1256,6 +1268,9 @@ func (s *Service) SendMessage(
 	if fromRun {
 		return nil, errRunNotLive()
 	}
+	if answerAsErr != nil {
+		return s.answerStartsNoRun(ctx, chat, answerAsErr, prior, resumePresavedMessageID)
+	}
 
 	// Workflow name is always set on chat (required at creation)
 	workflowName := *chat.WorkflowName
@@ -1349,6 +1364,7 @@ func (s *Service) SendMessage(
 		ThreadMode:   threadMode,
 	}
 	s.handSession(ctx, chat, execContext, initialData)
+	answerAs.keepIn(initialData)
 	// A fresh run at graph entry, not a resume, is a person replying after
 	// the chat's previous run closed (completed or cancelled, or a run that
 	// ended before a queued message could wake it): workflow.continuation.

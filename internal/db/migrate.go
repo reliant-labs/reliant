@@ -98,7 +98,19 @@ func WaitForConnection(ctx context.Context, dsn string, wait time.Duration) erro
 		return fmt.Errorf("open migration connection: %w", err)
 	}
 	defer func() { _ = pool.Close() }()
+	return waitForConnection(ctx, wait, pool.PingContext, waitConnectionRetry)
+}
 
+func waitConnectionRetry(ctx context.Context, delay time.Duration) {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+	case <-timer.C:
+	}
+}
+
+func waitForConnection(ctx context.Context, wait time.Duration, ping func(context.Context) error, retry func(context.Context, time.Duration)) error {
 	const (
 		retryInterval  = time.Second
 		attemptTimeout = 10 * time.Second
@@ -107,13 +119,7 @@ func WaitForConnection(ctx context.Context, dsn string, wait time.Duration) erro
 	defer cancelWait()
 	deadline, _ := waitCtx.Deadline()
 	var lastErr error
-	for {
-		attempt, cancel := context.WithTimeout(waitCtx, attemptTimeout)
-		err := pool.PingContext(attempt)
-		cancel()
-		if err != nil {
-			lastErr = err
-		}
+	exhausted := func() error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -123,22 +129,30 @@ func WaitForConnection(ctx context.Context, dsn string, wait time.Duration) erro
 			}
 			return fmt.Errorf("no connection to the database within %s: %w", wait, lastErr)
 		}
+		return nil
+	}
+	for {
+		if err := exhausted(); err != nil {
+			return err
+		}
+		attempt, cancel := context.WithTimeout(waitCtx, attemptTimeout)
+		err := ping(attempt)
+		cancel()
+		// A bare overall-context error contains no new connection diagnostic.
+		// Keep wrapped driver errors, which can explain the failed connection.
+		if err != nil && (lastErr == nil || err != waitCtx.Err()) {
+			lastErr = err
+		}
+		if err := exhausted(); err != nil {
+			return err
+		}
 		if err == nil {
 			return nil
 		}
 		logging.InfoContext(ctx, "Waiting for a connection to the database", "error", err)
 		// Leave time for another attempt even in the final retry interval.
 		delay := min(retryInterval, time.Until(deadline)/2)
-		timer := time.NewTimer(delay)
-		select {
-		case <-waitCtx.Done():
-			timer.Stop()
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			return fmt.Errorf("no connection to the database within %s: %w", wait, lastErr)
-		case <-timer.C:
-		}
+		retry(waitCtx, delay)
 	}
 }
 
