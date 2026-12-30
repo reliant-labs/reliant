@@ -115,8 +115,8 @@ func (s *Service) resolveNodeContinueAnswer(
 	}
 	answeredBy := s.answeredBy(chat, userID)
 
-	// An answer with nothing in it (a bare "Continue") is recorded and sends
-	// nothing, so it owes nothing.
+	// An answer with nothing in it (a bare "Continue" the question does not
+	// list) is recorded and sends nothing, so it owes nothing.
 	owes := formatAsyncAnswer(question.Metadata, responseData) != ""
 	var (
 		recorded bool

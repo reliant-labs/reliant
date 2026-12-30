@@ -160,7 +160,12 @@ func newAsyncAnswerFixture(t *testing.T) *asyncAnswerFixture {
 
 func (f *asyncAnswerFixture) askAsync(t *testing.T, id, thread string) {
 	t.Helper()
-	metadata := `{"type":"ask_user","async":true,"tool_call_id":"call-` + id + `","questions":[{"question":"Which database?","options":[{"label":"Postgres","description":"d"},{"label":"SQLite","description":"d"}]}]}`
+	f.askAsyncWith(t, id, thread, "Postgres", "SQLite")
+}
+
+func (f *asyncAnswerFixture) askAsyncWith(t *testing.T, id, thread, option, other string) {
+	t.Helper()
+	metadata := `{"type":"ask_user","async":true,"tool_call_id":"call-` + id + `","questions":[{"question":"Which database?","options":[{"label":"` + option + `","description":"d"},{"label":"` + other + `","description":"d"}]}]}`
 	toolCall := "call-" + id
 	require.NoError(t, questions.NewFromRepo(f.repo).CreateQuestion(context.Background(), &db.Question{
 		ID: id, ChatID: f.chatID, WorkflowID: thread, TemporalWorkflowID: f.chatID,
@@ -339,6 +344,21 @@ func TestResolveAsyncQuestion_EmptyAnswerSendsNothing(t *testing.T) {
 	assert.Equal(t, db.QuestionStatusResolved, f.status(t, "q-continue").Status)
 }
 
+// "Continue" that the question lists as an option is its answer: the agent
+// that asked is told.
+func TestResolveAsyncQuestion_AListedContinueIsSent(t *testing.T) {
+	f := newAsyncAnswerFixture(t)
+	f.askAsyncWith(t, "q-listed", f.spawnID, "Continue", "Stop")
+	want := asyncAnswerBody("q-listed", "Q: Which database?\nA: Continue", false)
+
+	require.NoError(t, f.answer(t, "q-listed", `{"answers":[{"question":"Which database?","selected":["Continue"]}]}`))
+
+	require.Len(t, f.messages.agentSends, 1)
+	assert.Equal(t, want, f.messages.agentSends[0].Message)
+	assert.Empty(t, f.messages.mainSends)
+	assert.Equal(t, db.QuestionStatusResolved, f.status(t, "q-listed").Status)
+}
+
 func TestListAsyncQuestions(t *testing.T) {
 	f := newAsyncAnswerFixture(t)
 	f.askAsync(t, "q-async", f.spawnID)
@@ -457,6 +477,27 @@ func TestFormatAsyncAnswer(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, formatAsyncAnswer(&metadata, tc.data))
+		})
+	}
+}
+
+// "Continue" is an answer to a question that lists it, and to no other.
+func TestFormatAsyncAnswer_Continue(t *testing.T) {
+	metadata := `{"type":"ask_user","questions":[{"question":"Go on?","options":[{"label":"Continue"},{"label":"Notify"}]},{"question":"Tone?","options":[{"label":"Playful"}]}]}`
+	task := `{"type":"ask_user","task":true,"questions":[{"question":"Sign in","options":[{"label":"Continue"}]}]}`
+	for _, tc := range []struct {
+		name, metadata, data, want string
+	}{
+		{"alone", metadata, `{"answers":[{"question":"Go on?","selected":["Continue"]}]}`, "Q: Go on?\nA: Continue"},
+		{"with a note", metadata, `{"answers":[{"question":"Go on?","selected":["Continue"],"freetext":"but slowly"}]}`, "Q: Go on?\nA: Continue — but slowly"},
+		{"with another label", metadata, `{"answers":[{"question":"Go on?","selected":["Notify","Continue"]}]}`, "Q: Go on?\nA: Notify — Continue"},
+		{"its question by position", metadata, `{"answers":[{"selected":["Continue"]}]}`, "Q: Go on?\nA: Continue"},
+		{"only where it is listed", metadata, `{"answers":[{"question":"Go on?","selected":["Continue"]},{"question":"Tone?","selected":["Continue"]}]}`, "Q: Go on?\nA: Continue"},
+		{"not listed", metadata, `{"answers":[{"question":"Tone?","selected":["Continue"]}]}`, ""},
+		{"a task", task, `{"answers":[{"question":"Sign in","selected":["Continue"]}]}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, formatAsyncAnswer(&tc.metadata, tc.data))
 		})
 	}
 }

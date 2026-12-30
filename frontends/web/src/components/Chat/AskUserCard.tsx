@@ -151,7 +151,7 @@ function AskUserCardComponent({ chatId, toolCallId, input, finished = false }: A
   // Withdrawn by the agent (withdraw_question): moot, not answered.
   const withdrawnReason = resolved ? question?.withdrawnReason : undefined;
   const settled = resolved && !withdrawnReason;
-  const answers = settled && !isTask ? askUserAnswerLines(question?.responseData) : [];
+  const answers = settled && !isTask ? askUserAnswerLines(question?.responseData, items) : [];
   // A to-do's outcomes as "question → answer" lines, so the views below show
   // either kind the same way; `done` picks each line's mark.
   const taskLines = settled && isTask ? taskOutcomeLines(question?.responseData) : [];

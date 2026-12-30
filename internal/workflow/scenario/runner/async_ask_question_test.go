@@ -2,6 +2,7 @@
 package runner
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -112,4 +113,31 @@ func TestAsyncAskQuestion_ScenarioReportsTheCard(t *testing.T) {
 	assert.Equal(t, "Apply it?", seen["question"])
 	assert.Equal(t, "line one\n  line two", seen["preview"])
 	assert.Equal(t, "", seen["description"])
+}
+
+// An answer with no feedback is a plain "Continue", as a waiting question's is.
+// When the card lists that option, it is the option picked.
+func TestAsyncAskQuestion_ScenarioAnsweredWithoutFeedback(t *testing.T) {
+	listed := strings.ReplaceAll(asyncAskQuestionYAML, `{"label":"Approve"}`, `{"label":"Continue"}`)
+	require.NotEqual(t, asyncAskQuestionYAML, listed)
+	for name, tc := range map[string]struct {
+		yaml  string
+		mock  map[string]interface{}
+		first string
+	}{
+		"not listed":         {asyncAskQuestionYAML, map[string]interface{}{"status": "answered"}, ""},
+		"listed":             {listed, map[string]interface{}{"status": "answered"}, "Continue"},
+		"listed, and picked": {listed, map[string]interface{}{"selected": []interface{}{"Continue"}}, "Continue"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := runYAMLScenario(t, tc.yaml, &scenario.Scenario{Name: "no_feedback",
+				Events: []scenario.SimulatedEvent{{Node: "ask", Output: tc.mock}}})
+			require.Equal(t, "completed", res.Execution.Outcome, "%+v", res)
+			seen := res.Execution.NodeOutputs["seen"]
+			assert.Equal(t, "answered", seen["status"])
+			assert.Equal(t, tc.first, seen["first"])
+			assert.Equal(t, false, seen["has_feedback"])
+			assert.Equal(t, "", seen["response"])
+		})
+	}
 }

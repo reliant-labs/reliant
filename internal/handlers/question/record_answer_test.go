@@ -3,6 +3,7 @@ package question
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -36,7 +37,12 @@ func (f *asyncAnswerFixture) askNodeContinue(t *testing.T, id, key string) {
 
 func (f *asyncAnswerFixture) askNode(t *testing.T, id, key string, recordAnswerOnly bool) {
 	t.Helper()
-	metadata := `{"type":"ask_user","questions":[{"question":"Merge it?","options":[{"label":"Approve","description":"d"},{"label":"Fix","description":"d"}]}]}`
+	f.askNodeWith(t, id, key, recordAnswerOnly, "Approve", "Fix")
+}
+
+func (f *asyncAnswerFixture) askNodeWith(t *testing.T, id, key string, recordAnswerOnly bool, option, other string) {
+	t.Helper()
+	metadata := `{"type":"ask_user","questions":[{"question":"Merge it?","options":[{"label":"` + option + `","description":"d"},{"label":"` + other + `","description":"d"}]}]}`
 	owner := "test-user"
 	require.NoError(t, questions.NewFromRepo(f.repo).CreateQuestion(context.Background(), &db.Question{
 		ID: id, ChatID: f.chatID, WorkflowID: f.chatID, TemporalWorkflowID: f.chatID,
@@ -118,4 +124,48 @@ func TestResolveQuestion_NodeContinueBareContinueStartsNothing(t *testing.T) {
 
 	assert.Empty(t, f.messages.mainSends)
 	assert.Equal(t, db.QuestionStatusResolved, f.status(t, "q-bare").Status)
+}
+
+// "Continue" that the question lists as an option is its answer: it is sent to
+// the chat, by the reconciler too when the first send failed.
+func TestResolveQuestion_NodeContinueAListedContinueIsSent(t *testing.T) {
+	answer := `{"answers":[{"question":"Merge it?","selected":["Continue"]}]}`
+	want := "Answer to the question this workflow asked (ask_question, question_id: q-listed, key: k):\n\nQ: Merge it?\nA: Continue"
+
+	t.Run("at once", func(t *testing.T) {
+		f := newAsyncAnswerFixture(t)
+		f.askNodeWith(t, "q-listed", "k", false, "Continue", "Stop")
+
+		require.NoError(t, f.answer(t, "q-listed", answer))
+
+		require.Len(t, f.messages.mainSends, 1)
+		assert.Equal(t, want, f.messages.mainSends[0].Messages[0].Content)
+		assert.Equal(t, []bool{true}, f.messages.continuesRun)
+		assert.Equal(t, db.QuestionStatusResolved, f.status(t, "q-listed").Status)
+	})
+
+	t.Run("owed", func(t *testing.T) {
+		f := newAsyncAnswerFixture(t)
+		f.askNodeWith(t, "q-listed", "k", false, "Continue", "Stop")
+		f.messages.mainErr = connect.NewError(connect.CodeUnavailable, errors.New("try again"))
+		require.NoError(t, f.answer(t, "q-listed", answer))
+		f.messages.mainErr = nil
+		f.due(t)
+
+		assert.Equal(t, 1, f.deliverOwed(t))
+		require.Len(t, f.messages.mainSends, 2)
+		assert.Equal(t, want, f.messages.mainSends[1].Messages[0].Content)
+		assert.Equal(t, f.messages.mainSends[0].GetClientMessageId(), f.messages.mainSends[1].GetClientMessageId())
+	})
+}
+
+// Only recorded, it is recorded: no message goes out for it.
+func TestResolveQuestion_NodeRecordAListedContinueIsOnlyRecorded(t *testing.T) {
+	f := newAsyncAnswerFixture(t)
+	f.askNodeWith(t, "q-record", "k", true, "Continue", "Stop")
+
+	require.NoError(t, f.answer(t, "q-record", `{"answers":[{"question":"Merge it?","selected":["Continue"]}]}`))
+
+	assert.Empty(t, f.messages.mainSends)
+	assert.Equal(t, db.QuestionStatusResolved, f.status(t, "q-record").Status)
 }

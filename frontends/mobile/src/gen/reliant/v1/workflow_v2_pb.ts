@@ -5375,7 +5375,7 @@ export type AskQuestionOutput = Message<"reliant.v1.AskQuestionOutput"> & {
   answeredAt: string;
 
   /**
-   * The option labels the person picked, first question ("Continue" left out)
+   * The option labels the person picked, first question ("Continue" only when the question lists it as an option)
    *
    * @generated from field: repeated string selected = 7;
    */
