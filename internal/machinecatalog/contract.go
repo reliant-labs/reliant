@@ -46,13 +46,13 @@ type Store interface {
 	GetProjectMachineCatalog(ctx context.Context, projectID, daemonID string) (*store.ProjectMachineCatalog, error)
 	GetProjectMachineCatalogPushedAt(ctx context.Context, projectID, daemonID string) (pushedAt time.Time, found bool, err error)
 	UpsertProjectMachineCatalog(ctx context.Context, row *store.ProjectMachineCatalog) error
-	SetProjectMachineConfig(ctx context.Context, row *store.ProjectMachineConfig) error
+	SetProjectMachineConfig(ctx context.Context, row *store.ProjectMachineConfig) (store.SnapshotWrite, error)
 	SetProjectMachineRepoStates(ctx context.Context, projectID, daemonID string, repoStatesJSON *string) error
 	ProjectMachineCatalogs(ctx context.Context, projectID string) ([]config.MachineCatalog, error)
 	ProjectFilesUnion(ctx context.Context, projectID string) (store.ProjectConfigUnion, error)
 	GetProjectConfigPushedAt(ctx context.Context, projectID string) (time.Time, error)
-	SetProjectConfigCatalogUnion(ctx context.Context, projectID string, union store.ProjectConfigUnion, now time.Time) error
-	UpsertProjectConfigRecord(ctx context.Context, rec *core.ProjectConfigRecord) error
+	SetProjectConfigCatalogUnion(ctx context.Context, projectID string, union store.ProjectConfigUnion, now time.Time) (store.SnapshotWrite, error)
+	WriteProjectConfigRecord(ctx context.Context, rec *core.ProjectConfigRecord) (store.SnapshotWrite, error)
 }
 
 // Tx opens the transaction a sync runs in. *orm.Client satisfies it, and is
@@ -109,7 +109,7 @@ func (s ormStore) UpsertProjectMachineCatalog(ctx context.Context, row *store.Pr
 	return store.UpsertProjectMachineCatalog(ctx, s.db, row)
 }
 
-func (s ormStore) SetProjectMachineConfig(ctx context.Context, row *store.ProjectMachineConfig) error {
+func (s ormStore) SetProjectMachineConfig(ctx context.Context, row *store.ProjectMachineConfig) (store.SnapshotWrite, error) {
 	return store.SetProjectMachineConfig(ctx, s.db, row)
 }
 
@@ -129,10 +129,10 @@ func (s ormStore) GetProjectConfigPushedAt(ctx context.Context, projectID string
 	return store.GetProjectConfigPushedAt(ctx, s.db, projectID)
 }
 
-func (s ormStore) SetProjectConfigCatalogUnion(ctx context.Context, projectID string, union store.ProjectConfigUnion, now time.Time) error {
+func (s ormStore) SetProjectConfigCatalogUnion(ctx context.Context, projectID string, union store.ProjectConfigUnion, now time.Time) (store.SnapshotWrite, error) {
 	return store.SetProjectConfigCatalogUnion(ctx, s.db, projectID, union, now)
 }
 
-func (s ormStore) UpsertProjectConfigRecord(ctx context.Context, rec *core.ProjectConfigRecord) error {
-	return store.UpsertProjectConfigRecord(ctx, s.db, rec)
+func (s ormStore) WriteProjectConfigRecord(ctx context.Context, rec *core.ProjectConfigRecord) (store.SnapshotWrite, error) {
+	return store.WriteProjectConfigRecord(ctx, s.db, rec)
 }
