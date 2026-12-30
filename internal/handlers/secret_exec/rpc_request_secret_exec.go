@@ -41,6 +41,15 @@ func (s *Service) RequestSecretExec(ctx context.Context, req *connect.Request[re
 	if len(threadID) > 256 {
 		return nil, svcerr.InvalidArgument("thread_id is too long")
 	}
+	if threadID != "" {
+		err := s.deps.Threads.RequireThreadInChat(ctx, chat.ID, threadID)
+		if svcerr.IsNotFound(err) {
+			return nil, svcerr.NotFound("thread")
+		}
+		if err != nil {
+			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the thread"))
+		}
+	}
 
 	bearer := strings.TrimSpace(strings.TrimPrefix(req.Header().Get("Authorization"), "Bearer "))
 	card, err := tools.PlanSecretUseCard(ctx, s.deps.Catalogs.ForBearer(bearer), userID, tools.RunWithSecretsParams{

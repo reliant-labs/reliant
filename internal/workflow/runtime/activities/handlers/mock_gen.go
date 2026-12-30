@@ -9790,6 +9790,83 @@ func (m *MockChatRowReader) GetChatRowCalls() []MockChatRowReaderGetChatRowCall 
 // Compile-time check.
 var _ ChatRowReader = (*MockChatRowReader)(nil)
 
+// forge:section MockChatStartReader
+// forge:hash=dc4dcf2cbb540c0258bfdc0d2e1f1479d83b7c5e2412415579bf35083d0c031c
+
+// MockChatStartReader is a test mock for the ChatStartReader interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockChatStartReader.<Method>Func not set" error.
+type MockChatStartReader struct {
+	contractkit.Recorder
+	GetTriggerEventByChatIDFunc func(context.Context, string) (*core.TriggerEvent, error)
+	GetThreadFunc               func(context.Context, string) (*core.Thread, error)
+}
+
+// GetTriggerEventByChatID records the call and delegates to GetTriggerEventByChatIDFunc when set.
+func (m *MockChatStartReader) GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error) {
+	m.Recorder.Record("GetTriggerEventByChatID", ctx, chatID)
+	if m.GetTriggerEventByChatIDFunc != nil {
+		return m.GetTriggerEventByChatIDFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockChatStartReader", "GetTriggerEventByChatID")
+}
+
+// GetThread records the call and delegates to GetThreadFunc when set.
+func (m *MockChatStartReader) GetThread(ctx context.Context, id string) (*core.Thread, error) {
+	m.Recorder.Record("GetThread", ctx, id)
+	if m.GetThreadFunc != nil {
+		return m.GetThreadFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockChatStartReader", "GetThread")
+}
+
+// MockChatStartReaderGetTriggerEventByChatIDCall is one recorded call of MockChatStartReader.GetTriggerEventByChatID, one
+// field per parameter.
+type MockChatStartReaderGetTriggerEventByChatIDCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// GetTriggerEventByChatIDCalls returns every recorded GetTriggerEventByChatID call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetTriggerEventByChatID").
+func (m *MockChatStartReader) GetTriggerEventByChatIDCalls() []MockChatStartReaderGetTriggerEventByChatIDCall {
+	var out []MockChatStartReaderGetTriggerEventByChatIDCall
+	for _, c := range m.Recorder.Calls("GetTriggerEventByChatID") {
+		var r MockChatStartReaderGetTriggerEventByChatIDCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatStartReaderGetThreadCall is one recorded call of MockChatStartReader.GetThread, one
+// field per parameter.
+type MockChatStartReaderGetThreadCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetThreadCalls returns every recorded GetThread call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetThread").
+func (m *MockChatStartReader) GetThreadCalls() []MockChatStartReaderGetThreadCall {
+	var out []MockChatStartReaderGetThreadCall
+	for _, c := range m.Recorder.Calls("GetThread") {
+		var r MockChatStartReaderGetThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ChatStartReader = (*MockChatStartReader)(nil)
+
 // forge:section MockLoadWorkflowStore
 // forge:hash=d692d3bec75bc7b4bc1d266f982c567e54c72e9b23afb6e4205c4472261e1d66
 
@@ -11032,7 +11109,7 @@ func (m *MockSaveMessageStore) GetChatCalls() []MockSaveMessageStoreGetChatCall 
 var _ SaveMessageStore = (*MockSaveMessageStore)(nil)
 
 // forge:section MockThreadStatusStore
-// forge:hash=642f24c7fea3732a6a5f50cc34f1efa48ceed42ab215ee1d1a4dd1398079d43a
+// forge:hash=57a266cac90e9a51dfe2981e69577233b4714d05544a12b432aade21f6d91157
 
 // MockThreadStatusStore is a test mock for the ThreadStatusStore interface.
 //
@@ -11043,8 +11120,18 @@ var _ SaveMessageStore = (*MockSaveMessageStore)(nil)
 // canonical "MockThreadStatusStore.<Method>Func not set" error.
 type MockThreadStatusStore struct {
 	contractkit.Recorder
+	GetThreadFunc          func(context.Context, string) (*db.Thread, error)
 	UpdateThreadStatusFunc func(context.Context, string, db.ThreadStatus, *time.Time) (*db.Thread, error)
 	CreateChatUpdateFunc   func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
+}
+
+// GetThread records the call and delegates to GetThreadFunc when set.
+func (m *MockThreadStatusStore) GetThread(ctx context.Context, id string) (*db.Thread, error) {
+	m.Recorder.Record("GetThread", ctx, id)
+	if m.GetThreadFunc != nil {
+		return m.GetThreadFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockThreadStatusStore", "GetThread")
 }
 
 // UpdateThreadStatus records the call and delegates to UpdateThreadStatusFunc when set.
@@ -11063,6 +11150,26 @@ func (m *MockThreadStatusStore) CreateChatUpdate(ctx context.Context, chatID str
 		return m.CreateChatUpdateFunc(ctx, chatID, updateType, entityID, data)
 	}
 	return contractkit.MockNotSet("MockThreadStatusStore", "CreateChatUpdate")
+}
+
+// MockThreadStatusStoreGetThreadCall is one recorded call of MockThreadStatusStore.GetThread, one
+// field per parameter.
+type MockThreadStatusStoreGetThreadCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetThreadCalls returns every recorded GetThread call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetThread").
+func (m *MockThreadStatusStore) GetThreadCalls() []MockThreadStatusStoreGetThreadCall {
+	var out []MockThreadStatusStoreGetThreadCall
+	for _, c := range m.Recorder.Calls("GetThread") {
+		var r MockThreadStatusStoreGetThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockThreadStatusStoreUpdateThreadStatusCall is one recorded call of MockThreadStatusStore.UpdateThreadStatus, one

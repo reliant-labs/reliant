@@ -2335,6 +2335,26 @@ type toolRequest struct {
 	// SpawnHistory is the thread's sub-agents as an earlier turn saw them;
 	// nil reads them now.
 	SpawnHistory *spawnHistory
+	// Written is what the node's workflow wrote of its tool configuration, on
+	// an end user's run (rtx.Written).
+	Written *activitytypes.WrittenConfig
+}
+
+// writtenTools and writtenParams read what a node wrote, nil when it wrote
+// nothing.
+func writtenTools(w *activitytypes.WrittenConfig) []string {
+	if w == nil {
+		return nil
+	}
+	return w.Tools
+}
+
+// writtenOrNothing is w, or a node that wrote nothing.
+func writtenOrNothing(w *activitytypes.WrittenConfig) activitytypes.WrittenConfig {
+	if w == nil {
+		return activitytypes.WrittenConfig{}
+	}
+	return *w
 }
 
 // availableToolsResult is a turn's resolved capability set and the tools
@@ -2550,6 +2570,11 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		// A thread that excludes ambient memory gets no memory tools (D7).
 		ExcludeAmbientMemory: req.ExcludeAmbientMemory,
 		EndUserRun:           authz.ChatEndUser(chat) != "",
+		Written:              writtenTools(req.Written),
+		WrittenParams:        writtenOrNothing(req.Written).Params,
+		EmptyParams:          writtenOrNothing(req.Written).Empty,
+		ProducedParams:       writtenOrNothing(req.Written).Produced,
+		OnlyValueParams:      writtenOrNothing(req.Written).OnlyValue,
 		TrialWithheld:        req.Withheld,
 	})
 

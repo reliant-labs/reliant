@@ -524,6 +524,13 @@ type ChatRowReader interface {
 	GetChatRow(ctx context.Context, id string) (*core.ChatRow, error)
 }
 
+// ChatStartReader is how a chat of an end user's run was started: its launch
+// event, and the threads it was branched from.
+type ChatStartReader interface {
+	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
+	GetThread(ctx context.Context, id string) (*core.Thread, error)
+}
+
 // LoadWorkflowStore is what LoadWorkflowActivity reads: the chat's project or
 // worktree, its presets, and the workflow itself through workflowsource, from
 // the catalog the run's machine synced (workflowsource.MachineStore).
@@ -618,6 +625,7 @@ type SaveMessageStore interface {
 
 // ThreadStatusStore is what ThreadStatusActivity writes.
 type ThreadStatusStore interface {
+	GetThread(ctx context.Context, id string) (*db.Thread, error)
 	UpdateThreadStatus(ctx context.Context, threadID string, status db.ThreadStatus, completedAt *time.Time) (*db.Thread, error)
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 }

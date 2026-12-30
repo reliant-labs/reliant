@@ -813,6 +813,12 @@ func (e *InlineLoopExecutor) buildParallelIterationInputs(
 		}
 	}
 
+	// What the presets set, before passthrough and args replace any of it.
+	fromPresets := map[string]bool{}
+	for k := range iterInputs {
+		fromPresets[k] = true
+	}
+
 	// Passthrough: forward specified parent inputs to the parallel loop body.
 	if passthrough := model.NodePassthrough(evalResult); len(passthrough) > 0 {
 		for _, name := range passthrough {
@@ -840,6 +846,7 @@ func (e *InlineLoopExecutor) buildParallelIterationInputs(
 	propagateMemoryPolicy(e.workflowInputs, iterInputs, e.subWorkflow.GetMemory())
 	iterInputs["loop"] = map[string]interface{}{"iteration": index}
 	iterInputs["iter"] = model.BuildParallelIterContext(index, item, key)
+	setChildWrittenInputs(e.workflowInputs, iterInputs, e.childInputSources(evalResult, fromPresets))
 	return iterInputs, nil, nil
 }
 

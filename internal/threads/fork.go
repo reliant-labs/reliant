@@ -32,8 +32,13 @@ func (s *Service) forkThreadInternal(ctx context.Context, opts ForkThreadOpts, w
 	// row — infrastructure errors (serialization conflict, aborted tx) keep
 	// their own message so retry classification upstream sees them for what
 	// they are instead of a terminal-looking not-found.
-	if _, err := s.repo.GetThread(ctx, opts.ParentThreadID); err != nil {
+	parent, err := s.repo.GetThread(ctx, opts.ParentThreadID)
+	if err != nil {
 		return nil, nil, lookupFailed(err, "parent thread not found", "failed to load parent thread")
+	}
+	// A branch forks a thread of another chat of the same owner.
+	if err := s.requireInheritable(ctx, opts.ChatID, parent.ChatID); err != nil {
+		return nil, nil, err
 	}
 
 	// Get the parent's context window to inherit the sequence

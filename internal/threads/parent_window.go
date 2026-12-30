@@ -41,6 +41,14 @@ func (s *Service) parentWindow(ctx context.Context, cw *db.ContextWindow) (*db.C
 	return parent, nil
 }
 
+// inChat refuses a thread of another chat than chatID.
+func inChat(thread *db.Thread, chatID string) error {
+	if thread != nil && thread.ChatID != chatID {
+		return fmt.Errorf("thread %s not found in chat %s", thread.ID, chatID)
+	}
+	return nil
+}
+
 // requireInheritable is store.RequireInheritable over the service's repository.
 func (s *Service) requireInheritable(ctx context.Context, chatID, parentChatID string) error {
 	if chatID == parentChatID {

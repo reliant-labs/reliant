@@ -1092,6 +1092,9 @@ func (e *StepExecutor) startAction(
 
 	// Build structured input: pass the proto Node directly for proper protojson roundtrip
 	rtx := e.buildRuntimeContext(node)
+	if rtx.EndUserRun {
+		rtx.Written = e.writtenConfig(node, evalResult)
+	}
 	rtx.ServerActionFrom = e.serverActionFrom(evalResult)
 	rtx.AssistantMessageID = preallocatedMessageID
 	rtx.CutOffMessageID = e.takeCutOffTurn(node.GetId())
@@ -1491,6 +1494,7 @@ func (e *StepExecutor) buildRuntimeContext(node *reliantv1.Node) types.RuntimeCo
 	rtx.CPUTier = runCPUTierFrom(e.ctx)
 	// Who the node's charges belong to: the root run's (node_metering.go).
 	rtx.Attribution = runAttributionFrom(e.ctx)
+	rtx.EndUserRun = isEndUserRun(e.workflowInputs)
 	// A call's opt-out also caps any descendants it subsequently spawns on
 	// this thread. Never clear a previously recorded exclusion.
 	rtx.ExcludeAmbientMemory = rtx.ExcludeAmbientMemory || excludesAmbientMemory(e.workflowInputs) || e.childTracker.excludesAmbientMemory(rtx.Thread)

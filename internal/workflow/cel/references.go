@@ -138,6 +138,49 @@ func ReferencesOf(exprs []string, namespace CELNamespace) (NamespaceRefs, error)
 	return refs, nil
 }
 
+// ReadsOnly reports whether every expression takes its values from literals,
+// workflow.id, workflow.name and the inputs fields allowed reports, and from
+// nothing else: no dynamic read of inputs and nothing that does not parse. A
+// name a comprehension binds is not a namespace.
+func ReadsOnly(exprs []string, allowed func(field string) bool) bool {
+	for _, expr := range exprs {
+		parsed, issues, err := references.Parse(expr)
+		if err != nil || issues != nil {
+			return false
+		}
+		root := ast.NavigateAST(parsed.NativeRep())
+		bound := map[string]bool{}
+		for _, e := range ast.MatchDescendants(root, ast.KindMatcher(ast.ComprehensionKind)) {
+			c := e.AsComprehension()
+			for _, name := range []string{c.IterVar(), c.IterVar2(), c.AccuVar()} {
+				// A bound name that hides a namespace is not told apart from it.
+				if name == string(CELNodes) || name == string(CELTrigger) || name == string(CELIter) || name == string(CELOutputs) {
+					return false
+				}
+				bound[name] = true
+			}
+		}
+		for _, ident := range ast.MatchDescendants(root, ast.KindMatcher(ast.IdentKind)) {
+			switch name := ident.AsIdent(); {
+			case name == string(CELInputs):
+				if field, ok := staticFieldOf(ident); !ok || !allowed(field) {
+					return false
+				}
+			case name == string(CELWorkflow):
+				// Its other fields include copies of inputs (workflow.inputs,
+				// .prompt, .mode).
+				if field, ok := staticFieldOf(ident); !ok || field != "id" && field != "name" {
+					return false
+				}
+			case bound[name]:
+			default:
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // staticFieldOf reports the field an identifier is statically selected by:
 // `ns.field` (including the has() macro, which parses to a test-only select)
 // or the optional select `ns.?field`.

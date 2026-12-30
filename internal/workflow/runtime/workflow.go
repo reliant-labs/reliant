@@ -1420,6 +1420,10 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// than run without the step key (removed_definition_keys.go).
 	markRecordedLLMGateway(wfWithPlaceholders, loadedWf.WorkflowJSON)
 
+	// Before the handlers below are armed: one that runs after input
+	// validation fails is part of the run too (written.go).
+	setRootWrittenInputs(input.Inputs, loadedWf)
+
 	// The on_failure handler is armed as soon as the definition parses, before
 	// input validation or template resolution can fail: a run that dies there
 	// is still a failed run, and the handler is what tells someone. Template
@@ -3764,6 +3768,9 @@ func setupInputUpdateHandler(ctx workflow.Context, workflowInputs map[string]int
 				var update map[string]interface{}
 				c.Receive(ctx, &update)
 
+				// Which inputs are written is the runtime's to say (written.go).
+				delete(update, InputKeyWrittenInputs)
+
 				// Keys only: input values are user-supplied settings and prompts.
 				targetThread, isThreadScoped := update["__thread"].(string)
 				if isThreadScoped {
@@ -3910,6 +3917,10 @@ type LoadedWorkflow struct {
 	// (run_attribution.go). Empty from a worker that predates them.
 	EngineMetered bool   `json:"engine_metered,omitempty"`
 	EndUserID     string `json:"end_user_id,omitempty"`
+	// EndUserInputs is where an end user's run got its start inputs
+	// (types.EndUserInputsFromApp or FromElsewhere); "" for a run with no end
+	// user.
+	EndUserInputs string `json:"end_user_inputs,omitempty"`
 	EngineAppID   string `json:"engine_app_id,omitempty"`
 	// WorkflowSource is where the run's definitions come from (the
 	// db.RunWorkflowSource JSON), from a root load: the run records it with
@@ -4042,6 +4053,10 @@ func splitProtoToolCalls(toolCalls []*reliantv1.ToolCallMsg) protoToolCallSplit 
 // whole unattended run on a gate nobody will ever answer.
 func buildSpawnChildInputs(workflowInputs map[string]interface{}) map[string]interface{} {
 	childInputs := map[string]interface{}{}
+	// The spawn, not the author, chose what a sub-agent runs.
+	if isEndUserRun(workflowInputs) {
+		childInputs[InputKeyWrittenInputs] = writtenNothing
+	}
 	if excludesAmbientMemory(workflowInputs) {
 		childInputs[ambientMemoryInput] = true
 	}
@@ -5227,6 +5242,10 @@ func prepareSpawnRelaunch(
 		childInputs = copyMap(childInputs)
 		childInputs[ambientMemoryInput] = true
 	}
+	if isEndUserRun(workflowInputs) {
+		childInputs = copyMap(childInputs)
+		childInputs[InputKeyWrittenInputs] = writtenNothing
+	}
 	threadTitle := config.title
 	if threadTitle == "" {
 		threadTitle = config.presetName
@@ -5447,6 +5466,11 @@ func executeToolsWithSpawnSupport(
 	}
 	for _, spawnToolCall := range spawnToolCalls {
 		config, err := parseSpawnToolCall(ctx, spawnToolCall, rtx.WorkflowID)
+		if err == nil && rtx.EndUserRun && (config.worktree != "" || config.worktreeProject != "") &&
+			// A history recorded without the refusal replays as it ran.
+			workflow.GetVersion(ctx, endUserSpawnPlaceChangeID, workflow.DefaultVersion, 1) == 1 {
+			err = errors.New("`worktree` and `project` are not available in an end user's run: leave them out")
+		}
 		if err != nil {
 			// Return error as a tool result so the LLM can learn and retry
 			spawnParseErrors = append(spawnParseErrors, map[string]interface{}{

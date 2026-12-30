@@ -79,6 +79,9 @@ type RunListFilters struct {
 	After         *RunCursor
 	// ParentChatID narrows to runs an agent started from this chat.
 	ParentChatID *string
+	// EndUserID narrows to the runs of this Engine end user's chats; nil does
+	// not. ListRuns only.
+	EndUserID *string
 	// ByLastActive orders by most recent activity instead of start time: the
 	// later of the chat's last_active and its root workflow's last start,
 	// stop or completion (store.runRowsSQL's activity_at), which is not

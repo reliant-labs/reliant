@@ -33,8 +33,9 @@ func inlineBodyReceivesArgs(ctx workflow.Context) bool {
 func InlineBodyArgs[V any](parent map[string]interface{}, args map[string]V, declared map[string]*reliantv1.Input) map[string]V {
 	received := make(map[string]V, len(args))
 	for key, value := range args {
-		// The iteration's context is the engine's to set.
-		if key == "loop" || key == "iter" {
+		// The iteration's context, and which inputs are written, are the
+		// engine's to set.
+		if key == "loop" || key == "iter" || key == InputKeyWrittenInputs {
 			continue
 		}
 		_, inherited := parent[key]
@@ -243,6 +244,8 @@ func (e *InlineLoopExecutor) inlineLoopBodyInputs(ctx workflow.Context, iterCtx,
 	if err != nil {
 		return nil, nil, err
 	}
-	inputs, ownedKeys := InlineBodyInputs(e.workflowInputs, model.NodeMergedSubWorkflowInputs(evalResult), e.subWorkflow.GetInputs())
+	declared := e.subWorkflow.GetInputs()
+	inputs, ownedKeys := InlineBodyInputs(e.workflowInputs, model.NodeMergedSubWorkflowInputs(evalResult), declared)
+	setInlineWrittenInputs(e.workflowInputs, inputs, args, declared, ownedKeys)
 	return inputs, ownedKeys, nil
 }

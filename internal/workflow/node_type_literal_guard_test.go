@@ -97,6 +97,10 @@ func TestNoRawNodeTypeLiteralsInProductionFiles(t *testing.T) {
 		"runtime/loop_executor.go": {
 			"loop": {},
 		},
+		// The runtime's `loop` input, not a node type.
+		"runtime/written.go": {
+			"loop": {},
+		},
 		"runtime/node_output_store.go": {
 			"workflow": {},
 		},

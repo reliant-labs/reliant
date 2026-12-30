@@ -65,6 +65,8 @@ connection:
       - https://www.googleapis.com/auth/chat.users.spacesettings
 
 mcp:
+  # Where a write goes (ActionSpec.target_params).
+  target_params: [conversationId, memberEmail, groupEmail, members, emoji]
   url: https://chatmcp.googleapis.com/mcp/v1
   elicitation: form
   include: ["*"]

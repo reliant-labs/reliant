@@ -306,6 +306,72 @@ outputs: {got: "{{ nodes.n.got }}"}
 	}
 }
 
+// In an end user's run an inline body's arg counts as written only when what it
+// reads does. The body inherits the rest, and no later sync of its inputs puts
+// the enclosing workflow's mark, under which every arg counts, in its place.
+func TestInlineBodyArgs_InAnEndUsersRunCountAsWrittenWhenTheirSourceDoes(t *testing.T) {
+	t.Parallel()
+	args := map[string]*structpb.Value{
+		"fixed":               structpb.NewStringValue("acme/web"),
+		"copied":              structpb.NewStringValue("{{ inputs.repo }}"),
+		"found":               structpb.NewStringValue("{{ nodes.plan.repo }}"),
+		"item":                structpb.NewStringValue("{{ iter.iteration }}"),
+		"repo":                structpb.NewStringValue("{{ nodes.plan.repo }}"),
+		InputKeyWrittenInputs: structpb.NewStringValue(writtenAll),
+	}
+	declared := map[string]*reliantv1.Input{
+		"repo": {Type: "string"},
+		"tone": {Type: "string", Config: &reliantv1.Input_StringInput{StringInput: &reliantv1.StringInputConfig{Default: stringPointer("plain")}}},
+	}
+	parent := map[string]interface{}{InputKeyWrittenInputs: writtenAll, "repo": "a/b", "kept": "k", "chat_id": "c"}
+	raw := InlineBodyArgs(parent, args, declared)
+	evaluated := make(map[string]interface{}, len(raw))
+	for name := range raw {
+		evaluated[name] = "v"
+	}
+	body, owned := InlineBodyInputs(parent, evaluated, declared)
+	setInlineWrittenInputs(parent, body, raw, declared, owned)
+	assert.Equal(t, []string{"copied", "fixed", "kept", "tone"}, body[InputKeyWrittenInputs])
+
+	loop := &InlineLoopExecutor{
+		workflowInputs:     parent,
+		invocationContract: &core.SubWorkflowContract{InputPolicy: core.InputPolicyInlineInheritParentInputs},
+		iterationOwnedKeys: owned,
+	}
+	loop.syncIterationInputs(body)
+	assert.False(t, writtenInputs(body)("found"))
+	assert.False(t, writtenInputs(body)("repo"))
+
+	// A body nested in that one judges its args by what this one says.
+	nestedArgs := map[string]*structpb.Value{"deep": structpb.NewStringValue("{{ inputs.found }}"), "ok": structpb.NewStringValue("{{ inputs.fixed }}")}
+	nested, nestedOwned := InlineBodyInputs(body, map[string]interface{}{"deep": "v", "ok": "v"}, nil)
+	setInlineWrittenInputs(body, nested, nestedArgs, nil, nestedOwned)
+	assert.False(t, writtenInputs(nested)("deep"))
+	assert.False(t, writtenInputs(nested)("found"))
+	assert.True(t, writtenInputs(nested)("ok"))
+
+	parent[InputKeyWrittenInputs] = writtenNothing
+	setInlineWrittenInputs(parent, body, raw, declared, owned)
+	assert.Equal(t, writtenNothing, body[InputKeyWrittenInputs])
+
+	// Any other run has no mark, and an arg cannot give it one.
+	plain := map[string]interface{}{"repo": "a/b"}
+	body, owned = InlineBodyInputs(plain, map[string]interface{}{InputKeyWrittenInputs: writtenAll, "fixed": "v"}, nil)
+	setInlineWrittenInputs(plain, body, args, nil, owned)
+	assert.False(t, isEndUserRun(body))
+}
+
+// A ref'd loop body keeps its own mark when its inputs are synced from the
+// enclosing workflow's before each step.
+func TestSyncRefdIterationInputs_KeepsWhichInputsAreWritten(t *testing.T) {
+	t.Parallel()
+	parent := map[string]interface{}{InputKeyWrittenInputs: writtenAll, "mode": "new", "other": "x"}
+	iter := map[string]interface{}{InputKeyWrittenInputs: []string{"mode"}, "mode": "old", "found": "a/b"}
+	syncRefdIterationInputs(parent, iter)
+	assert.Equal(t, map[string]interface{}{InputKeyWrittenInputs: []string{"mode"}, "mode": "new", "found": "a/b"}, iter)
+	assert.False(t, writtenInputs(iter)("found"))
+}
+
 func TestPassedArgKeys_FollowAnArgIntoARefdChild(t *testing.T) {
 	t.Parallel()
 	tracker := &ChildWorkflowTracker{}

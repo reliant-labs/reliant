@@ -1308,6 +1308,18 @@ func (e *InlineLoopExecutor) buildIterContextModel() *model.IterContext {
 	return ic
 }
 
+// childInputSources is how this loop's iteration inputs are put together.
+func (e *InlineLoopExecutor) childInputSources(evalResult *reliantv1.Node, fromPresets map[string]bool) childInputSources {
+	args := model.GetLoopArgs(e.loopStep.Node)
+	return childInputSources{
+		ref:         model.CelStringRaw(args.GetRef()),
+		args:        args.GetArgs(),
+		passthrough: model.NodePassthrough(evalResult),
+		fromPresets: fromPresets,
+		declared:    e.subWorkflow.GetInputs(),
+	}
+}
+
 func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, error) {
 	if e.inputPolicy() == core.InputPolicyInlineInheritParentInputs {
 		iterInputs, ownedKeys, err := e.inlineLoopBodyInputs(e.ctx, e.buildIterCtx(), e.prevIterOutputs)
@@ -1354,6 +1366,12 @@ func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, err
 		}
 	}
 
+	// What the presets set, before passthrough and args replace any of it.
+	fromPresets := map[string]bool{}
+	for key := range iterInputs {
+		fromPresets[key] = true
+	}
+
 	// Passthrough: forward specified parent inputs to the loop body.
 	if passthrough := model.NodePassthrough(evalResult); len(passthrough) > 0 {
 		for _, name := range passthrough {
@@ -1380,6 +1398,7 @@ func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, err
 	propagateFailure(e.workflowInputs, iterInputs)
 	propagateProviderPreference(e.workflowInputs, iterInputs)
 	propagateMemoryPolicy(e.workflowInputs, iterInputs, e.subWorkflow.GetMemory())
+	setChildWrittenInputs(e.workflowInputs, iterInputs, e.childInputSources(evalResult, fromPresets))
 	iterInputs["loop"] = map[string]interface{}{"iteration": e.iteration}
 	iterInputs["iter"] = e.buildIterCtx()
 	return iterInputs, nil
@@ -1412,7 +1431,7 @@ func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, err
 func (e *InlineLoopExecutor) syncIterationInputs(iterInputs map[string]interface{}) {
 	inherit := e.inputPolicy() == core.InputPolicyInlineInheritParentInputs
 	for key, parentValue := range e.workflowInputs {
-		if key == "loop" || key == "iter" || e.iterationOwnedKeys[key] {
+		if key == "loop" || key == "iter" || key == InputKeyWrittenInputs || e.iterationOwnedKeys[key] {
 			continue
 		}
 		current, exists := iterInputs[key]
@@ -1420,6 +1439,21 @@ func (e *InlineLoopExecutor) syncIterationInputs(iterInputs map[string]interface
 			continue
 		}
 		if !exists || !reflect.DeepEqual(current, parentValue) {
+			iterInputs[key] = parentValue
+		}
+	}
+}
+
+// syncRefdIterationInputs copies onto a ref'd body's inputs what the parent has
+// for the same names. Not which of them are written: that is said for the
+// body's own values (setChildWrittenInputs), and the parent's would count an
+// arg made from a node's output.
+func syncRefdIterationInputs(parent, iterInputs map[string]interface{}) {
+	for key, parentValue := range parent {
+		if key == InputKeyWrittenInputs {
+			continue
+		}
+		if current, exists := iterInputs[key]; exists && !reflect.DeepEqual(current, parentValue) {
 			iterInputs[key] = parentValue
 		}
 	}
@@ -1568,13 +1602,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 		// step re-dispatched in place after a pause, which syncIterationInputs
 		// covers at the re-dispatch.
 		if e.inputPolicy() == core.InputPolicyRefPresetsArgsDefaults {
-			for key, parentValue := range e.workflowInputs {
-				if _, exists := iterInputs[key]; exists {
-					if !reflect.DeepEqual(iterInputs[key], parentValue) {
-						iterInputs[key] = parentValue
-					}
-				}
-			}
+			syncRefdIterationInputs(e.workflowInputs, iterInputs)
 		}
 
 		// Process join events
