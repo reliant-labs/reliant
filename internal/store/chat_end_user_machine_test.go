@@ -87,7 +87,7 @@ func TestAnEndUserChatReadsAsNoMachine(t *testing.T) {
 
 	placing, err := store.GetRunPlacementChat(ctx, env.ORM, "eu-read")
 	require.NoError(t, err)
-	assert.True(t, placing.NoMachine)
+	assert.True(t, placing.HasEndUser)
 	assert.Empty(t, placing.ActiveDaemonID)
 
 	queued, err := store.ListChatsQueuedForMachine(ctx, env.ORM, "", 10)
@@ -158,7 +158,7 @@ func TestAnEmptyEndUserIDStillCounts(t *testing.T) {
 	assert.True(t, row.NoMachine)
 	placing, err := store.GetRunPlacementChat(ctx, env.ORM, chat.ID)
 	require.NoError(t, err)
-	assert.True(t, placing.NoMachine)
+	assert.True(t, placing.HasEndUser)
 	has, err := store.ChatHasEndUser(ctx, env.ORM, chat.ID)
 	require.NoError(t, err)
 	assert.True(t, has)

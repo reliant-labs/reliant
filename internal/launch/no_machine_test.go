@@ -64,6 +64,34 @@ func TestLaunchNoMachineRefusesAWorkflowThatHardRequiresAMachine(t *testing.T) {
 	assert.Empty(t, starter.calls, "a refused launch starts nothing")
 }
 
+// A node that names a pool needs a machine, so a launch with none is refused
+// for it, whatever kind of node it is.
+func TestLaunchNoMachineRefusesAWorkflowWhoseNodeNamesAPool(t *testing.T) {
+	t.Parallel()
+	repo, ctx, projectID, _ := launchFixture(t)
+	starter := &fakeStarter{}
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
+	now := time.Now().UTC()
+	require.NoError(t, store.InsertWorkflowDraft(ctx, repo.ORM(), &core.WorkflowDraft{
+		ID: uuid.NewString(), UserID: launchTestUserID, Name: "pooled", Slug: "pooled",
+		Definition: "name: pooled\nentry: [say]\nnodes:\n- id: say\n  type: save_message\n  daemon: {pool: gpus}\n  args: {role: assistant, content: hello}\n",
+		Status:     db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now,
+	}))
+	_, err := store.PutMachinePool(ctx, repo.ORM(), &core.MachinePool{UserID: launchTestUserID, Name: "gpus",
+		Selector: map[string]string{"gpu": "1"}, MaxRunsPerMember: 8}, uuid.NewString(), now)
+	require.NoError(t, err)
+
+	_, err = launcher.Launch(ctx, chatStartEvent(), Spec{
+		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "pooled",
+		Messages: userSeed("go"), NoMachine: true,
+	})
+	var validation *ValidationError
+	require.True(t, errors.As(err, &validation), "got %T: %v", err, err)
+	assert.Equal(t, ValidationFailedPrecondition, validation.Kind)
+	assert.Contains(t, validation.Error(), "node `say` targets a machine with `daemon:`")
+	assert.Empty(t, starter.calls, "a refused launch starts nothing")
+}
+
 // A client cannot write an input the engine injects. Before, every key in
 // RuntimeInjectedInputs passed straight from request params into the run's
 // inputs (validation skips them because the engine sets them), so a StartChat
