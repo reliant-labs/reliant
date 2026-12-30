@@ -16,21 +16,31 @@ import (
 // ends with an error rather than with a shorter history.
 //
 // A nil window with no error is the end of the chain: the chat the branch was
-// taken from has been deleted, its windows with it (store's chatPurgeSteps),
-// and the branch goes on with what is its own. Only the missing row says so. A
-// read that failed is an error, or a brief fault would cost a branch its
-// history without a word. So is a missing window under a compaction, whose
-// parent is in the same thread and goes only when the thread does.
+// taken from has been deleted, and the branch goes on with what is its own. The
+// missing row alone does not say so: the branch's source thread has to be gone
+// too (BranchSources). It always is, as a branch takes its parent thread and
+// window from the same message, and deleting a chat, its project or its owner's
+// account removes the chat's windows and threads in one transaction. A window
+// missing anywhere else is an error, and so is a read that failed, or a thread
+// would lose its history without a word. Under a compaction the parent is in
+// the same thread and goes only when the thread does.
 //
 // Compaction stays on the thread and reads nothing more. A fork costs one read
-// by key, and only one that crosses chats reads the two chats.
+// by key, and only one that crosses chats reads the two chats. Only a missing
+// window costs the read of the source.
 func (s *Service) parentWindow(ctx context.Context, cw *db.ContextWindow) (*db.ContextWindow, error) {
 	parent, err := s.repo.GetContextWindow(ctx, *cw.ParentContextWindowID)
 	if err != nil {
-		if cw.CompactionSummaryMessageID == nil && isMissingRow(err) {
-			logging.InfoContext(ctx, "[Fork] The chat this thread was branched from is gone; its history starts at the branch",
-				"threadID", cw.ThreadID, "cwID", cw.ID, "parentContextWindowID", *cw.ParentContextWindowID)
-			return nil, nil
+		if cw.CompactionSummaryMessageID == nil && isMissingRow(err) && s.branchSources != nil {
+			gone, goneErr := s.branchSources.BranchSourceGone(ctx, cw.ThreadID)
+			if goneErr != nil {
+				return nil, goneErr
+			}
+			if gone {
+				logging.InfoContext(ctx, "[Fork] The chat this thread was branched from is gone; its history starts at the branch",
+					"threadID", cw.ThreadID, "cwID", cw.ID, "parentContextWindowID", *cw.ParentContextWindowID)
+				return nil, nil
+			}
 		}
 		return nil, fmt.Errorf("failed to get parent CW %s: %w", *cw.ParentContextWindowID, err)
 	}

@@ -26,6 +26,26 @@ func (r *chatReadCounter) GetChat(ctx context.Context, id string) (*db.Chat, err
 	return r.Repository.GetChat(ctx, id)
 }
 
+// historyReads are the readers of a thread's history over repo, each answering
+// how many messages it read.
+func historyReads(ctx context.Context, repo Repository) map[string]func(thread string) (int, error) {
+	svc := New(Deps{Repo: repo, Chats: nil, Messages: nil, Senders: nil, Signaler: nil, ToolCanceler: nil})
+	return map[string]func(thread string) (int, error){
+		"current": func(id string) (int, error) { m, err := svc.LoadCurrentMessages(ctx, id); return len(m), err },
+		"display": func(id string) (int, error) { m, err := svc.LoadDisplayMessages(ctx, id); return len(m), err },
+		"provenance": func(id string) (int, error) {
+			m, err := svc.LoadDisplayMessagesWithProvenance(ctx, id)
+			return len(m), err
+		},
+		"recent display": func(id string) (int, error) { m, err := svc.LoadRecentDisplayMessages(ctx, id, 50); return len(m), err },
+		"page": func(id string) (int, error) {
+			m, _, err := svc.LoadRecentMessagesBefore(ctx, id, 0, 50)
+			return len(m), err
+		},
+		"count": func(id string) (int, error) { return svc.CountDisplayMessages(ctx, id) },
+	}
+}
+
 // A branch reads the history it inherits while both chats have one owner.
 // Every reader of that history answers with an error otherwise, a page of it
 // included, and never with the branch's own messages alone.
@@ -43,20 +63,7 @@ func TestInheritedHistory_IsReadWithinOneOwner(t *testing.T) {
 
 	repo := &chatReadCounter{Repository: rowreads.WithRepo(h.repo)}
 	svc := New(Deps{Repo: repo, Chats: nil, Messages: nil, Senders: nil, Signaler: nil, ToolCanceler: nil})
-	reads := map[string]func(thread string) (int, error){
-		"current": func(id string) (int, error) { m, err := svc.LoadCurrentMessages(ctx, id); return len(m), err },
-		"display": func(id string) (int, error) { m, err := svc.LoadDisplayMessages(ctx, id); return len(m), err },
-		"provenance": func(id string) (int, error) {
-			m, err := svc.LoadDisplayMessagesWithProvenance(ctx, id)
-			return len(m), err
-		},
-		"recent display": func(id string) (int, error) { m, err := svc.LoadRecentDisplayMessages(ctx, id, 50); return len(m), err },
-		"page": func(id string) (int, error) {
-			m, _, err := svc.LoadRecentMessagesBefore(ctx, id, 0, 50)
-			return len(m), err
-		},
-		"count": func(id string) (int, error) { return svc.CountDisplayMessages(ctx, id) },
-	}
+	reads := historyReads(ctx, repo)
 	for name, read := range reads {
 		repo.chats = 0
 		n, err := read(branch.ID)
@@ -119,6 +126,20 @@ func (r failingWindow) GetContextWindow(ctx context.Context, id string) (*db.Con
 	return r.Repository.GetContextWindow(ctx, id)
 }
 
+// failingSource fails the read of whether a branch's source is gone.
+type failingSource struct {
+	Repository
+	err error
+}
+
+func (r failingSource) BranchSourceGone(context.Context, string) (bool, error) { return false, r.err }
+
+func (h *testHelper) exec(query string, args ...any) {
+	h.t.Helper()
+	_, err := h.repo.ORM().Exec(context.Background(), query, args...)
+	require.NoError(h.t, err)
+}
+
 // A branch whose source chat was deleted goes on with its own messages, in
 // every reader; a read of the source that merely failed is an error in all of
 // them, never the shorter history.
@@ -136,22 +157,10 @@ func TestInheritedHistory_EndsWhereTheSourceChatWasDeleted(t *testing.T) {
 	// A branch of the branch reaches the deleted chat through a live one.
 	secondChat := h.createChat("")
 	second, _ := h.forkThread(secondChat, secondChat, branch.ID, 1, branchCW.ID)
+	h.exec(`UPDATE chats SET workflow_id = id WHERE id IN ($1, $2)`, branchChat, secondChat) // as BranchChat does
 
-	reads := func(repo Repository) map[string]func(thread string) (int, error) {
-		svc := New(Deps{Repo: repo, Chats: nil, Messages: nil, Senders: nil, Signaler: nil, ToolCanceler: nil})
-		return map[string]func(thread string) (int, error){
-			"current":        func(id string) (int, error) { m, err := svc.LoadCurrentMessages(ctx, id); return len(m), err },
-			"display":        func(id string) (int, error) { m, err := svc.LoadDisplayMessages(ctx, id); return len(m), err },
-			"recent display": func(id string) (int, error) { m, err := svc.LoadRecentDisplayMessages(ctx, id, 50); return len(m), err },
-			"page": func(id string) (int, error) {
-				m, _, err := svc.LoadRecentMessagesBefore(ctx, id, 0, 50)
-				return len(m), err
-			},
-			"count": func(id string) (int, error) { return svc.CountDisplayMessages(ctx, id) },
-		}
-	}
 	expect := func(when string, want int) {
-		for name, read := range reads(rowreads.WithRepo(h.repo)) {
+		for name, read := range historyReads(ctx, rowreads.WithRepo(h.repo)) {
 			for _, thread := range []string{branch.ID, second.ID} {
 				n, err := read(thread)
 				require.NoError(t, err, "%s: %s", when, name)
@@ -162,7 +171,7 @@ func TestInheritedHistory_EndsWhereTheSourceChatWasDeleted(t *testing.T) {
 	expect("before", 3)
 	for _, fault := range []error{errors.New("connection reset by peer"), context.Canceled, context.DeadlineExceeded,
 		fmt.Errorf("%w: %w", context.Canceled, svcerr.NotFound("context window"))} {
-		for name, read := range reads(failingWindow{Repository: rowreads.WithRepo(h.repo), id: sourceCW.ID, err: fault}) {
+		for name, read := range historyReads(ctx, failingWindow{Repository: rowreads.WithRepo(h.repo), id: sourceCW.ID, err: fault}) {
 			n, err := read(branch.ID)
 			require.ErrorIs(t, err, fault, name)
 			require.Zero(t, n, name)
@@ -171,6 +180,16 @@ func TestInheritedHistory_EndsWhereTheSourceChatWasDeleted(t *testing.T) {
 
 	require.NoError(t, rowreads.Of(h.repo).DeleteChat(ctx, h.chatID))
 	expect("after", 2)
+
+	// Whether the source is gone could not be read: no shorter history.
+	fault := errors.New("connection reset by peer")
+	for name, read := range historyReads(ctx, failingSource{Repository: rowreads.WithRepo(h.repo), err: fault}) {
+		for _, thread := range []string{branch.ID, second.ID} {
+			n, err := read(thread)
+			require.ErrorIs(t, err, fault, name)
+			require.Zero(t, n, name)
+		}
+	}
 
 	// Scrolling back ends at the branch's first message.
 	svc := New(Deps{Repo: rowreads.WithRepo(h.repo), Chats: nil, Messages: nil, Senders: nil, Signaler: nil, ToolCanceler: nil})
@@ -202,4 +221,56 @@ func TestInheritedHistory_AThreadMissingItsOwnWindowIsAnError(t *testing.T) {
 		Chats: nil, Messages: nil, Senders: nil, Signaler: nil, ToolCanceler: nil})
 	_, err := svc.LoadDisplayMessages(ctx, thread.ID)
 	require.True(t, svcerr.IsNotFound(err), "%v", err)
+}
+
+// A window that is missing while the chat it was in is there is damage as well,
+// whatever thread continues from it.
+func TestInheritedHistory_AWindowMissingFromAChatThatIsThereIsAnError(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		branch       bool // else a fork inside the chat
+		parentThread bool // is still there
+	}{
+		"a fork inside the chat":                         {parentThread: true},
+		"a fork inside the chat, its parent thread gone": {},
+		"a branch whose source thread is there":          {branch: true, parentThread: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newTestHelper(t)
+			defer h.Close()
+			ctx := context.Background()
+			h.createThread(h.chatID, h.chatID)
+			h.exec(`UPDATE chats SET workflow_id = id WHERE id = $1`, h.chatID)
+			source, sourceCW := h.createThread(uuid.NewString(), h.chatID)
+			h.addMessageWithID(uuid.NewString(), h.chatID, source.ID, sourceCW.ID, 0, 1)
+			chat, id := h.chatID, uuid.NewString()
+			if tc.branch {
+				chat = h.createChat("")
+				id = chat
+			}
+			fork, forkCW := h.forkThread(id, chat, source.ID, 0, sourceCW.ID)
+			h.addMessageWithID(uuid.NewString(), chat, fork.ID, forkCW.ID, 0, 1)
+			if tc.branch {
+				h.exec(`UPDATE chats SET workflow_id = id WHERE id = $1`, chat)
+			}
+			// What continues from the fork meets the same window.
+			nested, _ := h.forkThread(uuid.NewString(), chat, fork.ID, 0, forkCW.ID)
+
+			h.exec(`DELETE FROM context_windows WHERE id = $1`, sourceCW.ID)
+			if !tc.parentThread {
+				h.exec(`UPDATE context_windows SET fork_at_message_id = NULL WHERE id = $1`, forkCW.ID)
+				h.exec(`UPDATE threads SET fork_at_message_id = NULL WHERE id = $1`, fork.ID)
+				h.exec(`DELETE FROM messages WHERE thread_id = $1`, source.ID)
+				h.exec(`DELETE FROM threads WHERE id = $1`, source.ID)
+			}
+			for reader, read := range historyReads(ctx, rowreads.WithRepo(h.repo)) {
+				for _, thread := range []string{fork.ID, nested.ID} {
+					n, err := read(thread)
+					require.True(t, svcerr.IsNotFound(err), "%s: %v", reader, err)
+					require.Zero(t, n, reader)
+				}
+			}
+		})
+	}
 }

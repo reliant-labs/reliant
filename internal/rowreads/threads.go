@@ -64,6 +64,15 @@ func (r Reads) ListThreadsByConversation(ctx context.Context, chatID string) ([]
 	return r.threads.ListThreadsByConversation(ctx, chatID)
 }
 
+// BranchSourceGone reports whether a thread is a branch whose source chat has
+// been deleted (store.BranchSourceGone).
+func (r Reads) BranchSourceGone(ctx context.Context, threadID string) (bool, error) {
+	if r.db == nil {
+		return false, ErrNoDatabase
+	}
+	return store.BranchSourceGone(ctx, r.db, threadID)
+}
+
 // ThreadExcludesAmbientMemory reports whether a chat's thread works without
 // ambient memory. It records nothing (store.ThreadExcludesAmbientMemory).
 func (r Reads) ThreadExcludesAmbientMemory(ctx context.Context, chatID, threadID string) (bool, error) {

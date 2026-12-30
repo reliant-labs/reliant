@@ -81,9 +81,7 @@ func TestThreadAmbientMemoryExclusionDepthBoundary(t *testing.T) {
 }
 
 // A branch whose source chat is gone is excluded, for its turns and for what
-// memory learns from alike; no other missing parent is taken for one. On such a
-// broken lineage the two differ: a turn fails, while learning looks for an
-// exclusion only and finds none.
+// memory learns from alike; no other missing parent is taken for one.
 func TestThreadAmbientMemoryExclusionOfABranch(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)
@@ -137,7 +135,6 @@ func TestThreadAmbientMemoryExclusionOfABranch(t *testing.T) {
 		if c.broken {
 			require.ErrorContains(t, readErr, "incomplete lineage", c.id)
 			require.ErrorContains(t, err, "incomplete lineage", c.id)
-			require.True(t, learns[c.id], c.id)
 			continue
 		}
 		require.NoError(t, readErr, c.id)

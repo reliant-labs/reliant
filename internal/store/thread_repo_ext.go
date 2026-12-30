@@ -101,6 +101,16 @@ const threadSourceGone = `(t.origin = '` + core.ThreadOriginFork + `' AND t.pare
  AND NOT EXISTS (SELECT 1 FROM threads p WHERE p.id = t.parent_thread_id)
  AND EXISTS (SELECT 1 FROM chats c WHERE c.id = t.chat_id AND c.workflow_id = t.id))`
 
+// BranchSourceGone reports whether the thread is a branch whose source chat has
+// been deleted (threadSourceGone). A thread that does not exist is none.
+func BranchSourceGone(ctx context.Context, db orm.Context, threadID string) (bool, error) {
+	var gone bool
+	if err := db.Bun().NewRaw(`SELECT EXISTS (SELECT 1 FROM threads t WHERE t.id = ?0 AND `+threadSourceGone+`)`, threadID).Scan(ctx, &gone); err != nil {
+		return false, fmt.Errorf("read whether thread %s has lost its source: %w", threadID, err)
+	}
+	return gone, nil
+}
+
 // ThreadExcludesAmbientMemory reports whether the thread works without ambient
 // memory, by the rule ResolveThreadAmbientMemoryExclusion follows, and writes
 // nothing. An error is returned: falling back to false would disclose memories.
