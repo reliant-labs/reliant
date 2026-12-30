@@ -23,9 +23,8 @@ import (
 )
 
 // The Reliant Cloud broker a hosted deployment registers can mint both kinds
-// of token, under different names: a mint rotates the (user, org)'s live token
-// of its name, so one name for both would revoke each kind's cached token when
-// the other is minted.
+// of token, under different names: a mint replaces the token of its own name,
+// and the two kinds are cached apart.
 func TestHostedReliantCloudBrokerMintsBothKindsUnderTheirOwnNames(t *testing.T) {
 	var mu sync.Mutex
 	var names []string
