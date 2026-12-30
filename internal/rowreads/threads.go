@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // CreateThread inserts the thread. Thread.Origin (main/spawn/fork/node) is a
@@ -61,6 +62,15 @@ func (r Reads) ListThreadsByConversation(ctx context.Context, chatID string) ([]
 		return nil, fmt.Errorf("chat ID cannot be empty")
 	}
 	return r.threads.ListThreadsByConversation(ctx, chatID)
+}
+
+// ThreadExcludesAmbientMemory reports whether a chat's thread works without
+// ambient memory. It records nothing (store.ThreadExcludesAmbientMemory).
+func (r Reads) ThreadExcludesAmbientMemory(ctx context.Context, chatID, threadID string) (bool, error) {
+	if r.db == nil {
+		return false, ErrNoDatabase
+	}
+	return store.ThreadExcludesAmbientMemory(ctx, r.db, chatID, threadID)
 }
 
 // UpdateThreadWorkflow points a thread at the workflow that now runs it.

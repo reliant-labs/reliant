@@ -92,6 +92,25 @@ func (e *sourceDeletedEnv) deleteSource(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// moveBranchAndPurgeProject moves the branch to a project of its own and purges
+// the one its source stayed in.
+func (e *sourceDeletedEnv) moveBranchAndPurgeProject(t *testing.T) {
+	t.Helper()
+	other, _ := newInvariantTestProject(t, e.ctx, e.repo, true)
+	_, err := e.svc.MoveChatToProject(e.ctx, connect.NewRequest(&reliantv1.MoveChatToProjectRequest{ChatId: e.branchID, ProjectId: other}))
+	require.NoError(t, err)
+
+	project, err := store.GetProject(e.ctx, e.repo.ORM(), e.projectID)
+	require.NoError(t, err)
+	purges := projectpurge.New(projectpurge.Deps{DB: e.repo.ORM()})
+	claim, err := purges.ClaimProjectPurgeNow(e.ctx, project.ID, project.Decision())
+	require.NoError(t, err)
+	_, err = purges.PurgeClaimedProject(e.ctx, claim)
+	require.NoError(t, err)
+	_, err = store.GetChat(e.ctx, e.repo.ORM(), e.sourceID)
+	require.True(t, svcerr.IsNotFound(err), "%v", err)
+}
+
 // page is a ListMessages answer: the messages' texts, and what it says about
 // older ones. A recent of 0 asks for the whole chat.
 func (e *sourceDeletedEnv) page(t *testing.T, recent int32, before int64) (texts []string, oldest int64, more bool) {
@@ -196,19 +215,7 @@ func TestAMovedBranchOutlivesItsSourceChatsPurgedProject(t *testing.T) {
 	e := newSourceDeletedEnv(t)
 	e.startBranch(t, "branch question")
 	e.answer(t, e.branchID, "branch answer")
-	other, _ := newInvariantTestProject(t, e.ctx, e.repo, true)
-	_, err := e.svc.MoveChatToProject(e.ctx, connect.NewRequest(&reliantv1.MoveChatToProjectRequest{ChatId: e.branchID, ProjectId: other}))
-	require.NoError(t, err)
-
-	project, err := store.GetProject(e.ctx, e.repo.ORM(), e.projectID)
-	require.NoError(t, err)
-	purges := projectpurge.New(projectpurge.Deps{DB: e.repo.ORM()})
-	claim, err := purges.ClaimProjectPurgeNow(e.ctx, project.ID, project.Decision())
-	require.NoError(t, err)
-	_, err = purges.PurgeClaimedProject(e.ctx, claim)
-	require.NoError(t, err)
-	_, err = store.GetChat(e.ctx, e.repo.ORM(), e.sourceID)
-	require.True(t, svcerr.IsNotFound(err), "%v", err)
+	e.moveBranchAndPurgeProject(t)
 
 	e.requireTranscript(t, "branch question", "branch answer")
 	assert.Equal(t, []string{"branch question", "branch answer"}, e.history(t))

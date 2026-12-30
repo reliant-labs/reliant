@@ -93,45 +93,74 @@ func RequireThreadInChat(ctx context.Context, db orm.Context, chatID, threadID s
 	return nil
 }
 
-// ResolveThreadAmbientMemoryExclusion reads the durable monotonic policy along
-// the thread's lineage, then latches an exclusion before any provider request.
-// A read/write error is returned: falling back to false would disclose memories.
-func ResolveThreadAmbientMemoryExclusion(ctx context.Context, db orm.Context, chatID, threadID string, requested bool) (bool, error) {
+// threadSourceGone reports, over threads aliased t, whether t is a branch whose
+// source chat has been deleted: its chat's main thread, forked from a thread
+// that no longer exists. A fork that is not its chat's main thread was made
+// inside the chat, and its missing parent is a broken lineage instead.
+const threadSourceGone = `(t.origin = '` + core.ThreadOriginFork + `' AND t.parent_thread_id IS NOT NULL
+ AND NOT EXISTS (SELECT 1 FROM threads p WHERE p.id = t.parent_thread_id)
+ AND EXISTS (SELECT 1 FROM chats c WHERE c.id = t.chat_id AND c.workflow_id = t.id))`
+
+// ThreadExcludesAmbientMemory reports whether the thread works without ambient
+// memory, by the rule ResolveThreadAmbientMemoryExclusion follows, and writes
+// nothing. An error is returned: falling back to false would disclose memories.
+func ThreadExcludesAmbientMemory(ctx context.Context, db orm.Context, chatID, threadID string) (bool, error) {
+	excluded, _, err := readThreadMemoryExclusion(ctx, db, chatID, threadID)
+	return excluded, err
+}
+
+// readThreadMemoryExclusion reads the durable monotonic policy along the
+// thread's lineage, and whether an exclusion is latched on the thread itself.
+// A lineage that ends at a branch whose source chat has been deleted is
+// excluded: the policy of the source can no longer be read.
+func readThreadMemoryExclusion(ctx context.Context, db orm.Context, chatID, threadID string) (excluded, latched bool, err error) {
 	var row struct {
 		Excluded        bool `bun:"excluded"`
 		CurrentExcluded bool `bun:"current_excluded"`
 		Complete        bool `bun:"complete"`
 		Count           int  `bun:"count"`
 	}
-	// A chain is proved only when it reaches a real root. A missing parent
-	// (there is no parent FK), cycle or depth cutoff must never look like a
-	// default-false ancestor. Bound both traversal and cycles explicitly.
+	// A chain is proved only when it reaches a real root, or a branch whose
+	// source is gone (threadSourceGone), which excludes. Any other missing
+	// parent (there is no parent FK), cycle or depth cutoff must never look like
+	// a default-false ancestor. Bound both traversal and cycles explicitly.
 	// Cross-chat ancestors are intentional: a conversation fork retains its
 	// source thread's policy, while the starting thread stays chat-scoped.
-	err := db.Bun().NewRaw(`WITH RECURSIVE lineage AS (
- SELECT id, parent_thread_id, exclude_ambient_memory, ARRAY[id] AS visited
- FROM threads WHERE id = ?0 AND chat_id = ?1
+	err = db.Bun().NewRaw(`WITH RECURSIVE lineage AS (
+ SELECT t.id, t.parent_thread_id, t.exclude_ambient_memory, `+threadSourceGone+` AS source_gone, ARRAY[t.id] AS visited
+ FROM threads t WHERE t.id = ?0 AND t.chat_id = ?1
  UNION ALL
- SELECT t.id, t.parent_thread_id, t.exclude_ambient_memory, l.visited || t.id
+ SELECT t.id, t.parent_thread_id, t.exclude_ambient_memory, `+threadSourceGone+`, l.visited || t.id
  FROM threads t JOIN lineage l ON t.id = l.parent_thread_id
  WHERE cardinality(l.visited) < 256 AND NOT (t.id = ANY(l.visited))
- ) SELECT COALESCE(bool_or(exclude_ambient_memory), false) AS excluded,
+ ) SELECT COALESCE(bool_or(exclude_ambient_memory OR source_gone), false) AS excluded,
  COALESCE(bool_or(id = ?0 AND exclude_ambient_memory), false) AS current_excluded,
- COALESCE(bool_or(parent_thread_id IS NULL), false) AS complete,
+ COALESCE(bool_or(parent_thread_id IS NULL OR source_gone), false) AS complete,
  count(*) AS count FROM lineage`, threadID, chatID).Scan(ctx, &row)
 	if err != nil {
-		return false, fmt.Errorf("read thread memory exclusion: %w", err)
+		return false, false, fmt.Errorf("read thread memory exclusion: %w", err)
 	}
 	if row.Count == 0 {
-		return false, fmt.Errorf("read thread memory exclusion: thread not found")
+		return false, false, fmt.Errorf("read thread memory exclusion: thread not found")
 	}
 	if !row.Complete {
-		return false, fmt.Errorf("read thread memory exclusion: incomplete lineage (missing ancestor, cycle or depth limit)")
+		return false, false, fmt.Errorf("read thread memory exclusion: incomplete lineage (missing ancestor, cycle or depth limit)")
 	}
-	if row.CurrentExcluded {
+	return row.Excluded, row.CurrentExcluded, nil
+}
+
+// ResolveThreadAmbientMemoryExclusion reads the durable monotonic policy along
+// the thread's lineage, then latches an exclusion before any provider request.
+// A read/write error is returned: falling back to false would disclose memories.
+func ResolveThreadAmbientMemoryExclusion(ctx context.Context, db orm.Context, chatID, threadID string, requested bool) (bool, error) {
+	excluded, latched, err := readThreadMemoryExclusion(ctx, db, chatID, threadID)
+	if err != nil {
+		return false, err
+	}
+	if latched {
 		return true, nil // Already durable; avoid a redundant write each turn.
 	}
-	if !requested && !row.Excluded {
+	if !requested && !excluded {
 		return false, nil
 	}
 	result, err := db.Bun().NewRaw(`UPDATE threads SET exclude_ambient_memory = true WHERE id = ?0 AND chat_id = ?1`, threadID, chatID).Exec(ctx)

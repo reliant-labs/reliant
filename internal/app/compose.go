@@ -3193,18 +3193,19 @@ func (g *Graph) newLinearAccessLoop() (*LinearAccessLoop, error) {
 func (g *Graph) newLightTool() (*light_tool.Service, error) {
 	lt := g.LightTools()
 	deps := light_tool.Deps{
-		Logger:       g.Log,
-		Config:       g.Cfg,
-		Chats:        store.NewChatExtStore(g.ORM()),
-		Rows:         rowreads.Of(g.ORM()),
-		Projects:     g.Projectaccess(),
-		Orgs:         g.OrgResolver(),
-		ChatAudience: store.NewMemoryScopeExtStore(g.ORM()),
-		RuleFiles:    store.NewProjectConfigExtStore(g.ORM()),
-		Memory:       g.Memory(),
-		Executor:     lt.Executor,
-		Connections:  lt.Factory,
-		Forge:        nil, // optional — no provider
+		Logger:        g.Log,
+		Config:        g.Cfg,
+		Chats:         store.NewChatExtStore(g.ORM()),
+		Rows:          rowreads.Of(g.ORM()),
+		AmbientMemory: rowreads.Of(g.ORM()),
+		Projects:      g.Projectaccess(),
+		Orgs:          g.OrgResolver(),
+		ChatAudience:  store.NewMemoryScopeExtStore(g.ORM()),
+		RuleFiles:     store.NewProjectConfigExtStore(g.ORM()),
+		Memory:        g.Memory(),
+		Executor:      lt.Executor,
+		Connections:   lt.Factory,
+		Forge:         nil, // optional — no provider
 	}
 	if lt.Forge != nil {
 		// Assigned only when there is one: a nil pointer in the interface
