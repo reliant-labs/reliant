@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rctx"
@@ -140,6 +141,11 @@ func (l *listRunsTool) Execute(rctx *rctx.ToolContext, params ListRunsParams) (T
 	}
 	if workflow := strings.TrimSpace(params.Workflow); workflow != "" {
 		filters.Workflows = []string{workflow}
+	}
+
+	// An end user's run lists that end user's runs alone.
+	if endUser := authz.ChatEndUser(caller.chat); endUser != "" {
+		filters.EndUserID = &endUser
 	}
 
 	runs, _, err := l.repo.ListRuns(rctx.Context, filters)

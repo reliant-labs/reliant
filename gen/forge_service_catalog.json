@@ -92609,6 +92609,11 @@
             {
               "name": "end_user_run",
               "kind": "bool"
+            },
+            {
+              "name": "end_user_named",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ToolResultMsg": [

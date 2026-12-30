@@ -2384,10 +2384,14 @@ message ToolCapabilities {
   // a call.
   repeated string trial_withheld = 17;
   // EndUserRun: the run's chat acts for a Reliant Engine end user, so the
-  // tools such a run does not have (the memory tools) are neither offered nor
-  // loadable, and a call to one is refused. Absent is false; a call_llm that
-  // set it also left them out of offered.
+  // tools such a run does not have are neither offered nor loadable, and a
+  // call to one is refused. Absent is false; a call_llm that set it also left
+  // them out of offered.
   bool end_user_run = 18;
+  // EndUserNamed are the tools the workflow wrote by exact name on the turn's
+  // node, sorted: of the tools an end user's run has only by name, these. Set
+  // only when end_user_run is.
+  repeated string end_user_named = 19;
 }
 
 // ToolBoundParams are one tool's bound parameters, keyed by parameter name.

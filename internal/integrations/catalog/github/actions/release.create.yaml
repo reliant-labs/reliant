@@ -21,6 +21,7 @@ description: >-
 keywords: [release, publish, ship, tag, version, changelog, release notes]
 placement: server
 mutates: true
+target_params: [owner, repo, tag_name]
 params:
   type: object
   additionalProperties: false

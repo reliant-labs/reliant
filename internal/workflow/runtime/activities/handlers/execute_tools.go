@@ -873,6 +873,15 @@ func (a *ExecuteToolsActivity) runToolCall(
 		return a.refuseToolCall(ctx, rtx, toolCall, refusal)
 	}
 
+	// A set made for an end user's turn already holds that run's rule. A batch
+	// without one (calls no model turn made) is a step that wrote nothing.
+	if !responseTool && (caps == nil || !caps.EndUserRun) {
+		if reason := endUserStepRefusal(rtx, toolCall.Name, nil); reason != "" {
+			noteToolError(ctx, store.ToolErrorRefused)
+			return a.refuseToolCall(ctx, rtx, toolCall, reason)
+		}
+	}
+
 	// The one capability check: was this tool offered in the
 	// request that produced this call? That set includes what
 	// load_tool granted on earlier turns, so a legitimately
