@@ -294,7 +294,9 @@ export function runStatusFromDisplayState(
  * Whether a status still has work ahead of it, so a view of it goes stale and
  * the run can still be paused or stopped. A run held for a usage-limit reset
  * is live: it retries by itself, so leaving it out hid the only Stop button on
- * the run page while it waited.
+ * the run page while it waited. So is one queued for its machine: its execution
+ * has ended, so it can't be paused, but the server starts it again when the
+ * machine connects, and a Re-run beside that did its work twice.
  */
 export function isLiveRunStatus(status: RunStatusDisplay): boolean {
   return (
@@ -303,6 +305,7 @@ export function isLiveRunStatus(status: RunStatusDisplay): boolean {
     status.key === "needs_you" ||
     status.key === "paused" ||
     status.key === "waiting_for_machine" ||
+    status.key === "queued_for_machine" ||
     status.key === "waiting_for_usage_limit"
   );
 }

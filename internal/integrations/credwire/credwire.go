@@ -95,24 +95,26 @@ func reliantCloudBroker(cfg *configv1.ControlPlaneConfig, secret string) (*relia
 	})
 	log := slog.Default().With("component", "reliantcloud-broker")
 	return reliantcloud.NewBroker(reliantcloud.BrokerDeps{
-		Tokens:          reliantcloud.NewBrokerMinter(client, reliantCloudTokenName(), log),
+		Tokens:          reliantcloud.NewBrokerMinter(client, reliantCloudTokenName("reads"), log),
+		VulnTokens:      reliantcloud.NewVulnMinter(client, reliantCloudTokenName("vulnerability reads"), log),
 		Orgs:            client,
 		ControlPlaneURL: cp.URL,
 		Logger:          log,
 	})
 }
 
-// reliantCloudTokenName names this process's minted Reliant Cloud tokens.
-// Each mint rotates the (user, org)'s live token of the same name, so the
-// host (the pod) is in it: two workers never revoke each other's tokens.
-func reliantCloudTokenName() string {
+// reliantCloudTokenName names this process's minted Reliant Cloud tokens of
+// one kind. Each mint rotates the (user, org)'s live token of the same name, so
+// the host (the pod) is in it, and the kind: neither two workers nor a worker's
+// two kinds revoke each other's tokens.
+func reliantCloudTokenName(kind string) string {
 	host, err := os.Hostname()
 	if host = strings.TrimSpace(host); err != nil || host == "" {
-		return "Reliant Cloud reads (server)"
+		return "Reliant Cloud " + kind + " (server)"
 	}
 	const maxHost = 64
 	if len(host) > maxHost {
 		host = host[:maxHost]
 	}
-	return "Reliant Cloud reads (" + host + ")"
+	return "Reliant Cloud " + kind + " (" + host + ")"
 }

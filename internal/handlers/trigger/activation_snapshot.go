@@ -261,8 +261,8 @@ func (s *Service) activationSnapshot(ctx context.Context, user string, def *pb.T
 					return nil, refusedPrecondition("Referenced workflow dependency validation failed during approval")
 				}
 			}
-			var walk func(*pb.Workflow, int) error
-			walk = func(w *pb.Workflow, depth int) error {
+			var walk func(*pb.Workflow, map[string]any, int) error
+			walk = func(w *pb.Workflow, values map[string]any, depth int) error {
 				if depth > 32 {
 					return refusedPrecondition("Activation inline workflow depth limit exceeded")
 				}
@@ -304,18 +304,17 @@ func (s *Service) activationSnapshot(ctx context.Context, user string, def *pb.T
 					}
 					return nil
 				}
-				values := valuesForContext
 				tainted := taintedInputs(values)
 				if err := walkInputs(w.GetInputs(), values); err != nil {
 					return err
 				}
 				if w.GetOnFailure() != nil {
-					if err := walk(w.GetOnFailure(), depth+1); err != nil {
+					if err := walk(w.GetOnFailure(), values, depth+1); err != nil {
 						return err
 					}
 				}
 				if w.GetFinally() != nil {
-					if err := walk(w.GetFinally(), depth+1); err != nil {
+					if err := walk(w.GetFinally(), values, depth+1); err != nil {
 						return err
 					}
 				}
@@ -409,7 +408,11 @@ func (s *Service) activationSnapshot(ctx context.Context, user string, def *pb.T
 						}
 					}
 					if a := node.GetWorkflow(); a != nil && a.GetInline() != nil {
-						if err := walk(a.GetInline(), depth+1); err != nil {
+						bodyValues, err := inlineBodyValues("Workflow", node.GetId(), a.GetInline(), a.GetArgs(), values, k, tainted)
+						if err != nil {
+							return err
+						}
+						if err := walk(a.GetInline(), bodyValues, depth+1); err != nil {
 							return err
 						}
 					}
@@ -455,7 +458,11 @@ func (s *Service) activationSnapshot(ctx context.Context, user string, def *pb.T
 						}
 					}
 					if a := node.GetLoop(); a != nil && a.GetInline() != nil {
-						if err := walk(a.GetInline(), depth+1); err != nil {
+						bodyValues, err := inlineBodyValues("Loop", node.GetId(), a.GetInline(), a.GetArgs(), values, k, tainted)
+						if err != nil {
+							return err
+						}
+						if err := walk(a.GetInline(), bodyValues, depth+1); err != nil {
 							return err
 						}
 					}
@@ -569,7 +576,7 @@ func (s *Service) activationSnapshot(ctx context.Context, user string, def *pb.T
 				}
 				return nil
 			}
-			if err := walk(w, 0); err != nil {
+			if err := walk(w, valuesForContext, 0); err != nil {
 				return nil, err
 			}
 			snap.Summary = append(snap.Summary, fmt.Sprintf("Workflow dependency: %d nodes; complete definition and its literal privileges fingerprinted (literals withheld)", len(w.Nodes)))
@@ -626,6 +633,26 @@ func childDirectoryDisclosure(project *pb.ProjectConfig, tainted map[string]bool
 		return nil
 	}
 	return []string{"Child workflow working directory: chosen at run time on the activation's machine (dynamic/unbounded)"}
+}
+
+// inlineBodyValues is what an inline body's expressions read as inputs: values
+// under the args it receives, resolved as a ref'd child's are, so the approval
+// shows and refuses the privileges the body runs with.
+func inlineBodyValues(kind, nodeID string, body *pb.Workflow, args map[string]*structpb.Value, values map[string]any, identity string, tainted map[string]bool) (map[string]any, error) {
+	args = runtime.InlineBodyArgs(values, args, body.GetInputs())
+	if len(args) == 0 {
+		return values, nil
+	}
+	_, _, resolved, err := resolveChildSelection(kind, nodeID, nil, nil, args, values, identity, tainted)
+	if err != nil {
+		return nil, err
+	}
+	params := make(map[string]any, len(resolved))
+	for name, v := range resolved {
+		params[name] = v.AsInterface()
+	}
+	bodyValues, _ := runtime.InlineBodyInputs(values, params, body.GetInputs())
+	return bodyValues, nil
 }
 
 // resolveChildSelection resolves what a workflow or loop node hands its child:

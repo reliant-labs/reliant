@@ -100,6 +100,18 @@ describe("toReleasePromotion", () => {
   });
 });
 
+describe("toReleasePromotion gate details", () => {
+  it("keeps the outcome, the one detail the pages read", () => {
+    const promotion = toReleasePromotion(
+      create(DeployPromotionSchema, {
+        gates: [create(DeployGateSchema, { name: "sbom", status: "skipped", details: { outcome: "rollback" } })],
+        recordedGates: [create(DeployGateSchema, { name: "smoke", status: "passed" })],
+      })
+    );
+    expect(promotion.gates.map((gate) => gate.outcome)).toEqual(["rollback", ""]);
+  });
+});
+
 describe("toReleaseComparison", () => {
   it("maps the commit and object states, so an empty list is never read as no change", () => {
     const comparison = toReleaseComparison(
