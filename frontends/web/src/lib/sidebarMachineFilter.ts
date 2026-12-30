@@ -12,17 +12,32 @@ import {
 import { defaultMachineDaemon } from "./chatMachine";
 
 export {
-  NO_MACHINE, chatMachineId, effectiveMachineFilter, chatMatchesMachineFilter,
-  filterChatsByMachine, isMachineShown, toggleMachine, onlyMachine, countByMachine,
+  NO_MACHINE,
+  chatMachineId,
+  effectiveMachineFilter,
+  chatMatchesMachineFilter,
+  filterChatsByMachine,
+  isMachineShown,
+  toggleMachine,
+  onlyMachine,
+  countByMachine,
 } from "@reliantlabs/app-core/machine-filter";
-export type { MachineFilter, MachineFilterableChat, ChatMachineContext } from "@reliantlabs/app-core/machine-filter";
+export type {
+  MachineFilter,
+  MachineFilterableChat,
+  ChatMachineContext,
+} from "@reliantlabs/app-core/machine-filter";
 
 export type FilterableMachine = Pick<DaemonInfo, "daemonId" | "status"> &
   Partial<Pick<DaemonInfo, "daemonType" | "isDefault">>;
 
 export function machineResolver(
   machines: ReadonlyArray<FilterableMachine>,
-  workspaces: ReadonlyArray<{ id: string; is_main: boolean; daemon_id?: string }> = [],
+  workspaces: ReadonlyArray<{
+    id: string;
+    is_main: boolean;
+    daemon_id?: string;
+  }> = [],
 ): ChatMachineContext {
   return resolveMachines(defaultMachineDaemon(machines)?.daemonId, workspaces);
 }
@@ -39,5 +54,11 @@ export function filterProjectsByMachine<T extends { id: string }>(
   checkouts: ReadonlyArray<MachineFilterableCheckout> | undefined,
   listedChats: ReadonlyArray<{ projectId?: string }>,
 ): T[] {
-  return filterProjects(projects, filter, checkouts, listedChats, (checkout) => checkout.install_state === ProjectInstallState.FAILED);
+  return filterProjects(
+    projects,
+    filter,
+    checkouts,
+    listedChats,
+    (checkout) => checkout.install_state === ProjectInstallState.FAILED,
+  );
 }
