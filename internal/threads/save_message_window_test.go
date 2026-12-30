@@ -191,6 +191,54 @@ func TestSaveMessage_WaitsForACompaction(t *testing.T) {
 	}
 }
 
+// A rewrite keeps the files its row holds, though the chat would no longer take
+// them by id, also when it chooses its window again.
+func TestSaveMessage_ARewriteCompactedMeanwhileKeepsItsFiles(t *testing.T) {
+	t.Parallel()
+	for name, waits := range map[string]bool{"compacted before the write": false, "waits for the compaction": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newTestHelper(t)
+			defer h.Close()
+			ctx := context.Background()
+			endUser, chat, thread, file := h.endUsersFile()
+			h.chatID = chat
+			r := &turnRig{testHelper: h, thread: thread}
+			first := h.saved(attempt(chat, thread, "key", 1, userSave("look", file)))
+			h.deleteEndUser(endUser)
+
+			var res *SaveMessageResult
+			var err error
+			again := attempt(chat, thread, "key", 2, userSave("look again", file))
+			if waits {
+				saved := make(chan struct{})
+				require.NoError(t, r.once(func(tx context.Context) error {
+					if err := r.compact(tx); err != nil {
+						return err
+					}
+					go func() {
+						defer close(saved)
+						res, err = r.svc.SaveMessage(ctx, again)
+					}()
+					r.waitForLock()
+					return nil
+				}))
+				<-saved
+			} else {
+				res, err = r.before(1, r.compact).SaveMessage(ctx, again)
+			}
+			require.NoError(t, err)
+
+			assert.Equal(t, first.MessageID, res.MessageID)
+			assert.False(t, res.WasExisting, "the row was written again")
+			assert.NotEqual(t, first.ContextWindowID, res.ContextWindowID)
+			assert.Equal(t, []string{"summary", "look again"}, r.context())
+			assert.Equal(t, []string{"summary", "look again"}, r.texts(), "one row")
+			requireBlock(t, h.blocks(res.MessageID), blockImage, file)
+		})
+	}
+}
+
 // A SERIALIZABLE transaction cannot see a window opened after it began. The
 // save fails in it with a serialization error, and it starts over.
 func TestSaveMessage_CompactedDuringASerializableTransaction(t *testing.T) {
