@@ -14,6 +14,7 @@ description: >-
 keywords: [label, labels, create, ensure, setup, color, repository, idempotent, triage]
 placement: server
 mutates: true
+target_params: [owner, repo]
 tool:
   expose: true
 params:

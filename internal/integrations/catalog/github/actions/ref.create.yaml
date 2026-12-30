@@ -28,6 +28,7 @@ description: >-
 keywords: [branch, create, ref, git, new branch, publish]
 placement: server
 mutates: true
+target_params: [owner, repo]
 params:
   type: object
   additionalProperties: false

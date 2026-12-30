@@ -14,6 +14,7 @@ description: >-
 keywords: [release, publish, edit, update, draft, notes, tag]
 placement: server
 mutates: true
+target_params: [owner, repo]
 params:
   type: object
   additionalProperties: false

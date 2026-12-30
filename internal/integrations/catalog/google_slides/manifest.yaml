@@ -44,6 +44,8 @@ connection:
     scopes: [https://www.googleapis.com/auth/presentations]
 
 mcp:
+  # Where a write goes (ActionSpec.target_params).
+  target_params: [presentationId]
   url: https://slidesmcp.googleapis.com/mcp/v1
   elicitation: form
   include: ["*"]

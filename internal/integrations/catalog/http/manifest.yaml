@@ -35,6 +35,7 @@ actions:
       headers and body. Private, loopback and link-local addresses are refused.
     placement: server
     mutates: true
+    target_params: [url, method, connection]
     tool:
       expose: true
     # Every option below the body is optional with a default that is the

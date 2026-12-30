@@ -143,6 +143,8 @@ connection:
 # (tools/list is served anonymously); a refresh is a reviewed PR. Re-read the
 # vendor description of update_spreadsheet then, and carry over what changed.
 mcp:
+  # Where a write goes (ActionSpec.target_params).
+  target_params: [spreadsheetId, destinationSpreadsheetId]
   url: https://sheetsmcp.googleapis.com/mcp/v1
   elicitation: form
   include: ["*"]
@@ -488,6 +490,7 @@ actions:
     keywords: [sheets, write, update, values, cells, set, overwrite, range, put]
     placement: server
     mutates: true
+    target_params: [spreadsheet_id]
     tool:
       expose: true
       deprecated: "Use google_sheets__update_values (google_sheets__update_formulas for formulas)."
@@ -563,6 +566,7 @@ actions:
     keywords: [sheets, append, add, rows, insert, log, record, table, new row]
     placement: server
     mutates: true
+    target_params: [spreadsheet_id]
     tool:
       expose: true
       deprecated: "Use google_sheets__append_values."
@@ -627,6 +631,7 @@ actions:
     keywords: [sheets, clear, empty, delete, values, cells, erase, range, wipe]
     placement: server
     mutates: true
+    target_params: [spreadsheet_id]
     tool:
       expose: true
       deprecated: "Use google_sheets__batch_clear_values."
@@ -670,6 +675,7 @@ actions:
     keywords: [sheets, tab, sheet, add, new, create, worksheet, spreadsheet]
     placement: server
     mutates: true
+    target_params: [spreadsheet_id]
     tool:
       expose: true
       deprecated: "Use google_sheets__update_spreadsheet with an addSheet request."
