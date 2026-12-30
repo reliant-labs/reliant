@@ -50,6 +50,19 @@ capture as pristine JSON or interpret failure to parse as an app finding.
 | Tests | `Taskfile.yml` offers scoped cached `test:short`, affected selection, full package, integration and e2e lanes; `sdk/go` is its own module with explicit test tasks. Generated handler helpers/mocks coexist with real product tests. `testkit`/shared Postgres and slow-test marking are the paved path. No need to convert every meaningful hand-written assertion into a scaffold row. |
 | Production telemetry | `internal/observability/observability.go` delegates SDK setup to Forge `observe.Setup`; the process installs it before constructing clients and flushes after supervision. `user_chain.go` supplies RPC trace/log/metrics/recovery/request-id layers with product classification; NATS/Temporal propagation remains in `internal/observability/{propagation,temporal}.go`. Product metrics and Prometheus registry are necessary additions, not a second OTLP stack. This verifies wiring, not delivery from live prod. |
 
+## Codemods reviewed 2026-12-30
+
+The codemods a forge v1.62.0 dry run still listed, each run with the pinned
+forge.
+
+| Codemod | Result |
+| --- | --- |
+| `observe-chain-logger` | Applied to 28 packages. Eleven have a `Deps.Logger` their generated decorator binds: `daemonmirror`, `egresslimit`, `integrations/inputoptions`, `llmusage`, `orgmove`, `planning`, `privacy`, `providerbackoff`, `seatmatch`, `triggerowner`, `workflowdrafts`. In production that logger is `slog.Default()` too (`g.Log`, or passed directly, or left nil), so their log lines do not change; a test that passes its own logger now gets the calls. The other 17 bind none and still log to `slog.Default()`: `accesstokenclient`, `chatprlinks`, `cliauth`, `controlplane`, `credentials/{automationtokens,connectionvault,orgaccounts,provideraccounts}`, `dockerengine`, `forgecred`, `gitcredentialclient`, `integrations/{ghblobs,ghusers}`, `llm/accountrouter`, `localprobe`, `mergequeue/ghrest`, `messagewrite`. |
+| `cmd-server-config` | Not applicable. It adds `ServerConfig(cfg)` calling `serverkitConfig(cfg, rootConfigs{})`, and reliant's `serverkitConfig` reads the health address from the role's command config in `rootConfigs`, so the added function would always return an error. The `server_*_role_test.go` tests call `serverkitConfig` with real role configs. |
+| `connect-errors` | Nothing to rewrite. Two sites have a computed code and stay: `internal/controlplane/coverage_blob.go` relays the code control-plane answered, which its caller tells PermissionDenied and NotFound apart by; `internal/readguard/readguard.go` (`copyError`) copies an existing Connect error, metadata and details included, for another caller. |
+| `tests-capture` | `task test`, `test:integration` and `test:e2e` already record their lanes through `scripts/test-capture.sh`. The CI report step it also names is not added: CI is moving off GitHub Actions. |
+| `native-public-auth-gate` | Not applicable: the mobile app signs in. |
+
 ## First bounded fix in this slice
 
 `runRoot` initialized telemetry before schema migration, but handed its only
