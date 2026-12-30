@@ -50,6 +50,10 @@ type InlineLoopExecutor struct {
 	// rather than calling the LLM (ask_user_handoff.go).
 	pendingToolBatch *PendingToolBatch
 
+	// iterationOwnedKeys are the input keys the loop's args set for an inline
+	// body in this iteration (syncIterationInputs leaves them alone).
+	iterationOwnedKeys map[string]bool
+
 	// prevIterOutputs holds the outputs from the previous loop iteration,
 	// made available as outputs.* in CEL expressions for inner nodes.
 	prevIterOutputs map[string]interface{}
@@ -1306,10 +1310,11 @@ func (e *InlineLoopExecutor) buildIterContextModel() *model.IterContext {
 
 func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, error) {
 	if e.inputPolicy() == core.InputPolicyInlineInheritParentInputs {
-		iterInputs := make(map[string]interface{}, len(e.workflowInputs)+2)
-		for key, value := range e.workflowInputs {
-			iterInputs[key] = value
+		iterInputs, ownedKeys, err := e.inlineLoopBodyInputs(e.ctx, e.buildIterCtx(), e.prevIterOutputs)
+		if err != nil {
+			return nil, fmt.Errorf("failed to evaluate loop args: %w", err)
 		}
+		e.iterationOwnedKeys = ownedKeys
 		iterInputs["loop"] = map[string]interface{}{"iteration": e.iteration}
 		iterInputs["iter"] = e.buildIterCtx()
 		return iterInputs, nil
@@ -1394,7 +1399,7 @@ func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, err
 // update landed, and the resumed step still asked for gpt-5.6-sol@codex.
 //
 //   - Inline body (inherit parent inputs): every parent key except the
-//     iteration's own loop/iter context.
+//     iteration's own loop/iter context and the keys the loop's args set.
 //   - Ref'd body (presets, args, defaults): only keys the body already has —
 //     the body's own inputs are not the parent's.
 //
@@ -1407,7 +1412,7 @@ func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, err
 func (e *InlineLoopExecutor) syncIterationInputs(iterInputs map[string]interface{}) {
 	inherit := e.inputPolicy() == core.InputPolicyInlineInheritParentInputs
 	for key, parentValue := range e.workflowInputs {
-		if key == "loop" || key == "iter" {
+		if key == "loop" || key == "iter" || e.iterationOwnedKeys[key] {
 			continue
 		}
 		current, exists := iterInputs[key]

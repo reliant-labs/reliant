@@ -333,6 +333,7 @@ type ChildWorkflowTracker struct {
 	retryWaits      func()
 	children        map[string]bool                   // Map of child workflow IDs that are currently active
 	threadInputs    map[string]map[string]interface{} // Map of thread -> subInputs for per-thread param access
+	inheritedInputs []*inheritedInputs                // Running inline bodies with args, outermost first (inline_body_inputs.go)
 
 	// threadOwnedKeys records, per thread, the input keys that thread set
 	// EXPLICITLY for itself — from its preset or from its node args. A global
@@ -3789,6 +3790,7 @@ func setupInputUpdateHandler(ctx workflow.Context, workflowInputs map[string]int
 							)
 							threadInputs[key] = value
 						}
+						childTracker.syncInheritedInputs()
 						// On a bound chat a thread held at a model call
 						// retries on its new model at once.
 						if _, changed := update["model"]; changed && childTracker.chatProvider != "" && childTracker.retryWaits != nil {
@@ -3843,6 +3845,7 @@ func setupInputUpdateHandler(ctx workflow.Context, workflowInputs map[string]int
 							threadInputs[key] = value
 						}
 					}
+					childTracker.syncInheritedInputs()
 
 					// Apply routing state before any wake yields and re-dispatches
 					// a model call. Never cancel in-flight tools.

@@ -155,7 +155,7 @@ func TestInlineLoopExecutor_BuildIterationInputs_UsesCoreInputPolicy(t *testing.
 	t.Run("inline policy inherits parent iteration inputs", func(t *testing.T) {
 		executor := &InlineLoopExecutor{
 			loopID:         "loop_node",
-			loopStep:       &core.TriggeredNode{Node: loopNode},
+			loopStep:       &core.TriggeredNode{Node: &reliantv1.Node{Id: "loop_node", Type: "loop", Args: &reliantv1.Node_Loop{Loop: &reliantv1.LoopArgs{}}}},
 			iteration:      2,
 			workflowInputs: map[string]interface{}{"model": "gpt-5", "mode": "auto"},
 			invocationContract: &core.SubWorkflowContract{

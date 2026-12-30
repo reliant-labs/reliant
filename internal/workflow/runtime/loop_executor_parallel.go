@@ -763,9 +763,9 @@ func (e *InlineLoopExecutor) buildParallelIterationInputs(
 	key string,
 ) (map[string]interface{}, error) {
 	if e.inputPolicy() == core.InputPolicyInlineInheritParentInputs {
-		iterInputs := make(map[string]interface{}, len(e.workflowInputs)+2)
-		for k, v := range e.workflowInputs {
-			iterInputs[k] = v
+		iterInputs, _, err := e.inlineLoopBodyInputs(ctx, model.BuildParallelIterContext(index, item, key), nil)
+		if err != nil {
+			return nil, fmt.Errorf("failed to evaluate loop args for iteration %d: %w", index, err)
 		}
 		iterInputs["loop"] = map[string]interface{}{"iteration": index}
 		iterInputs["iter"] = model.BuildParallelIterContext(index, item, key)
