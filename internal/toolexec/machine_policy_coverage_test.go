@@ -59,6 +59,7 @@ var commandSites = map[string]string{
 	"internal/handlers/package_commands/rpc_run_command.go:RunCommand:dispatch": "person-driven Commands panel",
 	// The machine's side: it receives and classifies commands, it builds none.
 	"internal/toolexec/daemonruntime/cmd_exec.go:init:dispatch":                         "the machine's handler registration",
+	"internal/toolexec/daemonruntime/runtime.go:handleDaemonCommand:dispatch":           "classifies a received command",
 	"internal/toolexec/daemonruntime/worktree_activity.go:selfAdmittedCommand:dispatch": "classifies a received command",
 	"internal/toolexec/daemonruntime/worktree_use.go:usesPathsCommand:dispatch":         "classifies a received command",
 	"internal/daemonpolicy/policy.go:isExecCommand:dispatch":                            "classifies a received command",
