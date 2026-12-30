@@ -42,9 +42,10 @@ func TestToolResultNamesTheRunsEndUsersAttachments(t *testing.T) {
 			chats := map[string]*db.Chat{"maker": chat("maker", tc.file), "reader": chat("reader", tc.chat)}
 			stored := map[string]*db.Attachment{}
 			store := &MockExecuteToolsStore{
-				GetChatFunc:          func(_ context.Context, id string) (*db.Chat, error) { return chats[id], nil },
-				GetAttachmentFunc:    func(_ context.Context, id string) (*db.Attachment, error) { return stored[id], nil },
-				CreateAttachmentFunc: func(_ context.Context, a *db.Attachment) error { stored[a.ID] = a; return nil },
+				ChatRunNamesEndUserFunc: noRunNamesEndUser,
+				GetChatFunc:             func(_ context.Context, id string) (*db.Chat, error) { return chats[id], nil },
+				GetAttachmentFunc:       func(_ context.Context, id string) (*db.Attachment, error) { return stored[id], nil },
+				CreateAttachmentFunc:    func(_ context.Context, a *db.Attachment) error { stored[a.ID] = a; return nil },
 			}
 			id, err := chatattach.ForChat(store, "maker").Save(context.Background(), httpaction.AttachmentFile{Filename: "shot.png", Content: []byte("png")})
 			require.NoError(t, err)

@@ -84,6 +84,9 @@ func TestNormalizeToolMedia(t *testing.T) {
 	}
 }
 
+// noRunNamesEndUser is the store of a chat with no run for an end user.
+func noRunNamesEndUser(context.Context, string) (bool, error) { return false, nil }
+
 // Each usable part becomes one attachment row the user owns; an unusable one
 // becomes a sentence on the result instead of a request a provider refuses.
 func TestPersistToolMedia(t *testing.T) {
@@ -93,7 +96,7 @@ func TestPersistToolMedia(t *testing.T) {
 	store := &MockExecuteToolsStore{CreateAttachmentFunc: func(_ context.Context, a *db.Attachment) error {
 		created = append(created, a)
 		return nil
-	}}
+	}, ChatRunNamesEndUserFunc: noRunNamesEndUser}
 	a := &ExecuteToolsActivity{repo: store}
 	// The chat media is stored for, and what it may take of the ids a tool
 	// reports: the store's rows, as for a chat with no history.
@@ -224,7 +227,7 @@ func TestPersistToolMedia(t *testing.T) {
 	t.Run("a failed save says so and keeps the result", func(t *testing.T) {
 		failing := &ExecuteToolsActivity{repo: &MockExecuteToolsStore{CreateAttachmentFunc: func(context.Context, *db.Attachment) error {
 			return errors.New("connection reset")
-		}}}
+		}, ChatRunNamesEndUserFunc: noRunNamesEndUser}}
 		content, ids := failing.persistToolMedia(context.Background(), tec, "Image file: shot.png", []message.BinaryContent{{Path: "/w/shot.png", MIMEType: "image/png", Data: shot}}, nil)
 		assert.Empty(t, ids)
 		assert.Contains(t, content, "shot.png is not shown: it could not be saved")

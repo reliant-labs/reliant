@@ -244,7 +244,7 @@ func (a *ExecuteToolsActivity) storeToolMedia(ctx context.Context, chat *db.Chat
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
-	if err := chatattach.Stamp(ctx, chat, att); err != nil {
+	if err := chatattach.Stamp(ctx, a.repo, chat, att); err != nil {
 		return "", err
 	}
 	if err := a.repo.CreateAttachment(ctx, att); err != nil {

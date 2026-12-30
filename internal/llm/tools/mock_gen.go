@@ -4466,7 +4466,7 @@ func (m *MocksaveAttachmentStore) GetChatCalls() []MocksaveAttachmentStoreGetCha
 var _ saveAttachmentStore = (*MocksaveAttachmentStore)(nil)
 
 // forge:section MockpresentImageStore
-// forge:hash=41405e144f920dac199a680a1d85c3bc0203dfaf496da42423e9abb6b947a528
+// forge:hash=d6ce8600f309e0778bb68cf6b7365a6d8bb4d3edda066851865f7ab1731eec87
 
 // MockpresentImageStore is a test mock for the presentImageStore interface.
 //
@@ -4477,8 +4477,18 @@ var _ saveAttachmentStore = (*MocksaveAttachmentStore)(nil)
 // canonical "MockpresentImageStore.<Method>Func not set" error.
 type MockpresentImageStore struct {
 	contractkit.Recorder
-	CreateAttachmentFunc func(context.Context, *db.Attachment) error
-	GetChatFunc          func(context.Context, string) (*db.Chat, error)
+	ChatRunNamesEndUserFunc func(context.Context, string) (bool, error)
+	CreateAttachmentFunc    func(context.Context, *db.Attachment) error
+	GetChatFunc             func(context.Context, string) (*db.Chat, error)
+}
+
+// ChatRunNamesEndUser records the call and delegates to ChatRunNamesEndUserFunc when set.
+func (m *MockpresentImageStore) ChatRunNamesEndUser(ctx context.Context, chatID string) (bool, error) {
+	m.Recorder.Record("ChatRunNamesEndUser", ctx, chatID)
+	if m.ChatRunNamesEndUserFunc != nil {
+		return m.ChatRunNamesEndUserFunc(ctx, chatID)
+	}
+	return false, contractkit.MockNotSet("MockpresentImageStore", "ChatRunNamesEndUser")
 }
 
 // CreateAttachment records the call and delegates to CreateAttachmentFunc when set.
@@ -4497,6 +4507,26 @@ func (m *MockpresentImageStore) GetChat(ctx context.Context, id string) (*db.Cha
 		return m.GetChatFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockpresentImageStore", "GetChat")
+}
+
+// MockpresentImageStoreChatRunNamesEndUserCall is one recorded call of MockpresentImageStore.ChatRunNamesEndUser, one
+// field per parameter.
+type MockpresentImageStoreChatRunNamesEndUserCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ChatRunNamesEndUserCalls returns every recorded ChatRunNamesEndUser call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ChatRunNamesEndUser").
+func (m *MockpresentImageStore) ChatRunNamesEndUserCalls() []MockpresentImageStoreChatRunNamesEndUserCall {
+	var out []MockpresentImageStoreChatRunNamesEndUserCall
+	for _, c := range m.Recorder.Calls("ChatRunNamesEndUser") {
+		var r MockpresentImageStoreChatRunNamesEndUserCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockpresentImageStoreCreateAttachmentCall is one recorded call of MockpresentImageStore.CreateAttachment, one
@@ -4543,7 +4573,7 @@ func (m *MockpresentImageStore) GetChatCalls() []MockpresentImageStoreGetChatCal
 var _ presentImageStore = (*MockpresentImageStore)(nil)
 
 // forge:section MockgenerateImageStore
-// forge:hash=4186bab5caa1a2efed5ee132173621899d81197166b5bc7fbdfaa172ebf3c15b
+// forge:hash=5243814f3d9f158950f7c65cf6efdceeddae64152ed332d1f7e7533a6960b618
 
 // MockgenerateImageStore is a test mock for the generateImageStore interface.
 //
@@ -4554,8 +4584,18 @@ var _ presentImageStore = (*MockpresentImageStore)(nil)
 // canonical "MockgenerateImageStore.<Method>Func not set" error.
 type MockgenerateImageStore struct {
 	contractkit.Recorder
-	CreateAttachmentFunc func(context.Context, *db.Attachment) error
-	GetChatFunc          func(context.Context, string) (*db.Chat, error)
+	ChatRunNamesEndUserFunc func(context.Context, string) (bool, error)
+	CreateAttachmentFunc    func(context.Context, *db.Attachment) error
+	GetChatFunc             func(context.Context, string) (*db.Chat, error)
+}
+
+// ChatRunNamesEndUser records the call and delegates to ChatRunNamesEndUserFunc when set.
+func (m *MockgenerateImageStore) ChatRunNamesEndUser(ctx context.Context, chatID string) (bool, error) {
+	m.Recorder.Record("ChatRunNamesEndUser", ctx, chatID)
+	if m.ChatRunNamesEndUserFunc != nil {
+		return m.ChatRunNamesEndUserFunc(ctx, chatID)
+	}
+	return false, contractkit.MockNotSet("MockgenerateImageStore", "ChatRunNamesEndUser")
 }
 
 // CreateAttachment records the call and delegates to CreateAttachmentFunc when set.
@@ -4574,6 +4614,26 @@ func (m *MockgenerateImageStore) GetChat(ctx context.Context, id string) (*db.Ch
 		return m.GetChatFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockgenerateImageStore", "GetChat")
+}
+
+// MockgenerateImageStoreChatRunNamesEndUserCall is one recorded call of MockgenerateImageStore.ChatRunNamesEndUser, one
+// field per parameter.
+type MockgenerateImageStoreChatRunNamesEndUserCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ChatRunNamesEndUserCalls returns every recorded ChatRunNamesEndUser call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ChatRunNamesEndUser").
+func (m *MockgenerateImageStore) ChatRunNamesEndUserCalls() []MockgenerateImageStoreChatRunNamesEndUserCall {
+	var out []MockgenerateImageStoreChatRunNamesEndUserCall
+	for _, c := range m.Recorder.Calls("ChatRunNamesEndUser") {
+		var r MockgenerateImageStoreChatRunNamesEndUserCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockgenerateImageStoreCreateAttachmentCall is one recorded call of MockgenerateImageStore.CreateAttachment, one
@@ -4620,7 +4680,7 @@ func (m *MockgenerateImageStore) GetChatCalls() []MockgenerateImageStoreGetChatC
 var _ generateImageStore = (*MockgenerateImageStore)(nil)
 
 // forge:section MockgenerateVideoStore
-// forge:hash=b21a211a9d91cb0a9627ad081b1eb8c66d620e6d32c04618ab4042f1f6712535
+// forge:hash=6d8d39a8a2c3529ada5f2fc8e0d542296357efb347ff65ea49131c2deea89234
 
 // MockgenerateVideoStore is a test mock for the generateVideoStore interface.
 //
@@ -4631,10 +4691,20 @@ var _ generateImageStore = (*MockgenerateImageStore)(nil)
 // canonical "MockgenerateVideoStore.<Method>Func not set" error.
 type MockgenerateVideoStore struct {
 	contractkit.Recorder
+	ChatRunNamesEndUserFunc   func(context.Context, string) (bool, error)
 	CreateAttachmentFunc      func(context.Context, *db.Attachment) error
 	GetAttachmentFunc         func(context.Context, string) (*db.Attachment, error)
 	GetAttachmentsForChatFunc func(context.Context, string, []string) (map[string]*db.Attachment, error)
 	GetChatFunc               func(context.Context, string) (*db.Chat, error)
+}
+
+// ChatRunNamesEndUser records the call and delegates to ChatRunNamesEndUserFunc when set.
+func (m *MockgenerateVideoStore) ChatRunNamesEndUser(ctx context.Context, chatID string) (bool, error) {
+	m.Recorder.Record("ChatRunNamesEndUser", ctx, chatID)
+	if m.ChatRunNamesEndUserFunc != nil {
+		return m.ChatRunNamesEndUserFunc(ctx, chatID)
+	}
+	return false, contractkit.MockNotSet("MockgenerateVideoStore", "ChatRunNamesEndUser")
 }
 
 // CreateAttachment records the call and delegates to CreateAttachmentFunc when set.
@@ -4671,6 +4741,26 @@ func (m *MockgenerateVideoStore) GetChat(ctx context.Context, id string) (*db.Ch
 		return m.GetChatFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockgenerateVideoStore", "GetChat")
+}
+
+// MockgenerateVideoStoreChatRunNamesEndUserCall is one recorded call of MockgenerateVideoStore.ChatRunNamesEndUser, one
+// field per parameter.
+type MockgenerateVideoStoreChatRunNamesEndUserCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ChatRunNamesEndUserCalls returns every recorded ChatRunNamesEndUser call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ChatRunNamesEndUser").
+func (m *MockgenerateVideoStore) ChatRunNamesEndUserCalls() []MockgenerateVideoStoreChatRunNamesEndUserCall {
+	var out []MockgenerateVideoStoreChatRunNamesEndUserCall
+	for _, c := range m.Recorder.Calls("ChatRunNamesEndUser") {
+		var r MockgenerateVideoStoreChatRunNamesEndUserCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockgenerateVideoStoreCreateAttachmentCall is one recorded call of MockgenerateVideoStore.CreateAttachment, one

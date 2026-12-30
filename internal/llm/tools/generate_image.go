@@ -189,14 +189,12 @@ func (t *generateImageTool) Execute(tc *rctx.ToolContext, params GenerateImagePa
 	}
 
 	// The image is stored for the chat, so a call with none to read is refused
-	// before anything is generated.
+	// before anything is generated. The chat can change while the provider
+	// works, so this read of it is the one the image is stored for.
 	chat, err := storingChat(tc.Context, t.repo, tc.ChatID)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Could not generate an image: %v", err)), nil
 	}
-	// Snapshot the originating chat before the provider call. Deletion may
-	// clear the live chat's end user while generation is running.
-	origin := *chat
 
 	generator, err := t.resolve(tc.Context, userID, choice.Selector)
 	if err != nil {
@@ -237,7 +235,7 @@ func (t *generateImageTool) Execute(tc *rctx.ToolContext, params GenerateImagePa
 	}
 
 	filename := generatedImageFilename(image.MIMEType)
-	attachmentID, err := t.storeAttachment(tc.Context, &origin, filename, image)
+	attachmentID, err := t.storeAttachment(tc.Context, chat, filename, image)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Generated the image but could not store it: %v", err)), nil
 	}
@@ -355,7 +353,7 @@ func (t *generateImageTool) storeAttachment(ctx context.Context, chat *db.Chat, 
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
-	if err := chatattach.Stamp(ctx, chat, att); err != nil {
+	if err := chatattach.Stamp(ctx, t.repo, chat, att); err != nil {
 		return "", err
 	}
 	if err := t.repo.CreateAttachment(ctx, att); err != nil {

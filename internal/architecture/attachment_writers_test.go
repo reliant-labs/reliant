@@ -104,3 +104,62 @@ func attachmentUse(pkg string, decl ast.Decl) (builds, stamps bool) {
 	})
 	return builds, stamps
 }
+
+// chatattach.Stamp goes by whom the run was started for, which an activity
+// learns from the RuntimeContext it is dispatched with. So every function that
+// builds one puts the run's attribution on it.
+func TestEveryRuntimeContextCarriesTheRunsAttribution(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join("..", "workflow", "runtime")
+	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	built := 0
+	for _, path := range files {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, decl := range file.Decls {
+			literals, attributed := runtimeContexts(decl)
+			built += len(literals)
+			if len(literals) > attributed {
+				t.Errorf("%s builds a types.RuntimeContext without the run's Attribution: set it (runAttributionFrom)",
+					fset.Position(literals[0].Pos()))
+			}
+		}
+	}
+	if built == 0 {
+		t.Error("found no RuntimeContext: the guard is not reading what it guards")
+	}
+}
+
+// runtimeContexts is the RuntimeContext literals decl builds, and how many
+// attributions it sets: in a literal, or by assigning the field.
+func runtimeContexts(decl ast.Decl) (literals []*ast.CompositeLit, attributed int) {
+	ast.Inspect(decl, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.CompositeLit:
+			if typ, ok := n.Type.(*ast.SelectorExpr); ok && typ.Sel.Name == "RuntimeContext" {
+				literals = append(literals, n)
+			}
+		case *ast.KeyValueExpr:
+			if key, ok := n.Key.(*ast.Ident); ok && key.Name == "Attribution" {
+				attributed++
+			}
+		case *ast.AssignStmt:
+			for _, lhs := range n.Lhs {
+				if sel, ok := lhs.(*ast.SelectorExpr); ok && sel.Sel.Name == "Attribution" {
+					attributed++
+				}
+			}
+		}
+		return true
+	})
+	return literals, attributed
+}

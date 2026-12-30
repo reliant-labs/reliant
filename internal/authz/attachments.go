@@ -15,6 +15,24 @@ import (
 // The mark outlives the end user on purpose: deleting one clears the chat's
 // end_user_id and keeps the file's, so the file is then no chat's to take.
 
+type runEndUserKey struct{}
+
+// WithRunEndUser returns ctx saying whom the run making this call was started
+// for: an end user, or "" for none. The worker puts it on every activity's
+// context from the run's recorded start (RuntimeContext.Attribution), so it
+// holds though the end user is deleted while the call works. A context without
+// it says nothing either way. It binds no credential (WithEndUser does): it is
+// what chatattach.Stamp checks the chat against.
+func WithRunEndUser(ctx context.Context, endUserID string) context.Context {
+	return context.WithValue(ctx, runEndUserKey{}, endUserID)
+}
+
+// RunEndUser is what WithRunEndUser put on ctx, and whether it put anything.
+func RunEndUser(ctx context.Context) (endUserID string, known bool) {
+	endUserID, known = ctx.Value(runEndUserKey{}).(string)
+	return endUserID, known
+}
+
 // SameEndUser reports whether chat's runs act for the end user att was made
 // for, or neither names one. A nil chat or attachment never does.
 func SameEndUser[C chatRecord](chat C, att *core.Attachment) bool {

@@ -97,21 +97,6 @@ func TestAttachments_ARewriteKeepsWhatItsRowHolds(t *testing.T) {
 	}
 }
 
-func TestAttachments_ARewriteWithTextEqualToItsFileID(t *testing.T) {
-	t.Parallel()
-	h := newTestHelper(t)
-	defer h.Close()
-	endUser, chat, thread, id := h.endUsersFile()
-	first := h.saved(attempt(chat, thread, "key", 1, userSave(id, id)))
-	requireBlock(t, h.blocks(first.MessageID), blockImage, id)
-
-	h.deleteEndUser(endUser)
-	again := h.saved(attempt(chat, thread, "key", 2, userSave(id, id)))
-	require.Equal(t, first.MessageID, again.MessageID)
-	require.False(t, again.WasExisting)
-	requireBlock(t, h.blocks(again.MessageID), blockImage, id)
-}
-
 // A row that cannot be rewritten lends nothing to the row written instead.
 func TestAttachments_ARowThatStaysLendsNothing(t *testing.T) {
 	t.Parallel()

@@ -213,14 +213,10 @@ func (t *generateVideoTool) Execute(tc *rctx.ToolContext, params GenerateVideoPa
 	}
 
 	// The clip is stored for the chat, so with none to read nothing new is
-	// submitted.
+	// submitted. Read before the render, which the chat can change under.
 	chat, err := storingChat(tc.Context, t.repo, tc.ChatID)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Could not generate a video: %v", err)), nil
-	}
-	endUserID := ""
-	if chat.EndUserID != nil {
-		endUserID = *chat.EndUserID
 	}
 
 	choice, err := chooseMedia(videoKind, params.Model, params.Quality)
@@ -271,7 +267,7 @@ func (t *generateVideoTool) Execute(tc *rctx.ToolContext, params GenerateVideoPa
 		return NewTextErrorResponse(videoErrorMessage("Video generation could not be started", err)), nil
 	}
 	job := &videojobs.Job{
-		ToolCallID: toolCallID, UserID: userID, ChatID: tc.ChatID, EndUserID: &endUserID,
+		ToolCallID: toolCallID, UserID: userID, ChatID: tc.ChatID,
 		Driver: info.Driver, ModelID: info.ModelID, APIModel: info.APIModel,
 		ProviderJob: submitted.ID, State: videojobs.StateSubmitted,
 	}
@@ -288,7 +284,7 @@ func (t *generateVideoTool) Execute(tc *rctx.ToolContext, params GenerateVideoPa
 		chosen += fmt.Sprintf(" Note: %s renders at %s natively; %s is upscaled. For sharp native %s use quality=cinematic.",
 			info.ModelID, strings.Join(info.Capabilities.NativeResolutions, "/"), params.Resolution, params.Resolution)
 	}
-	return t.await(tc, generator, job, submitted, params, request, started, chosen)
+	return t.await(tc, chat, generator, job, submitted, params, request, started, chosen)
 }
 
 // substitutionNote makes a tier substitution visible: when the tier's catalog
@@ -386,8 +382,12 @@ func (t *generateVideoTool) resume(tc *rctx.ToolContext, userID string, prior *v
 		t.finish(tc, prior, videojobs.StateFailed, msg)
 		return NewTextErrorResponse(msg), nil
 	}
+	chat, err := storingChat(tc.Context, t.repo, prior.ChatID)
+	if err != nil {
+		return NewTextErrorResponse(fmt.Sprintf("Could not resume the video render: %v", err)), nil
+	}
 	logging.Info("Resuming video render", "tool_call_id", prior.ToolCallID, "provider_job", prior.ProviderJob, "model", prior.ModelID)
-	return t.await(tc, generator, prior, providerJob, params, request, prior.CreatedAt, chosenLine(prior.ModelID, "resumed render"))
+	return t.await(tc, chat, generator, prior, providerJob, params, request, prior.CreatedAt, chosenLine(prior.ModelID, "resumed render"))
 }
 
 // boundTo reports whether generator is bound to the model and provider that
@@ -403,7 +403,7 @@ func boundTo(generator VideoGenerator, job *videojobs.Job) bool {
 }
 
 // await polls a submitted job to its end and turns the outcome into a result.
-func (t *generateVideoTool) await(tc *rctx.ToolContext, generator VideoGenerator, job *videojobs.Job, providerJob videogen.Job, params GenerateVideoParams, request videogen.Request, started time.Time, chosen string) (ToolResponse, error) {
+func (t *generateVideoTool) await(tc *rctx.ToolContext, chat *db.Chat, generator VideoGenerator, job *videojobs.Job, providerJob videogen.Job, params GenerateVideoParams, request videogen.Request, started time.Time, chosen string) (ToolResponse, error) {
 	response, err := videogen.Wait(tc.Context, generator, providerJob, t.wait)
 	if err != nil {
 		return t.failure(tc, generator, job, providerJob, err), nil
@@ -414,7 +414,7 @@ func (t *generateVideoTool) await(tc *rctx.ToolContext, generator VideoGenerator
 	}
 
 	filename := generatedVideoFilename(response.MIMEType)
-	attachmentID, err := t.storeAttachment(tc.Context, job, filename, response)
+	attachmentID, err := t.storeAttachment(tc.Context, chat, filename, response)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Generated the video but could not store it: %v (provider job %s is still available at the provider for about 2 days)", err, providerJob.ID)), nil
 	}
@@ -646,20 +646,7 @@ func (t *generateVideoTool) userID(tc *rctx.ToolContext) string {
 
 // storeAttachment persists the clip in the database, the one substrate every
 // process can read in distributed mode.
-func (t *generateVideoTool) storeAttachment(ctx context.Context, job *videojobs.Job, filename string, response *videogen.Response) (string, error) {
-	if job.EndUserID == nil {
-		return "", fmt.Errorf("the originating end-user identity of this older render is unknown; start a new render")
-	}
-	chat, err := storingChat(ctx, t.repo, job.ChatID)
-	if err != nil {
-		return "", err
-	}
-	origin := *chat
-	origin.EndUserID = nil
-	if *job.EndUserID != "" {
-		origin.EndUserID = job.EndUserID
-	}
-	chat = &origin
+func (t *generateVideoTool) storeAttachment(ctx context.Context, chat *db.Chat, filename string, response *videogen.Response) (string, error) {
 	attachmentID := uuid.New().String()
 	hash := sha256.Sum256(response.Bytes)
 	fileHash := hex.EncodeToString(hash[:])
@@ -669,7 +656,7 @@ func (t *generateVideoTool) storeAttachment(ctx context.Context, job *videojobs.
 		MimeType: response.MIMEType, FileHash: &fileHash, FilePath: filepath.Join(chat.UserID, filename),
 		AttachmentType: string(attachment.TypeVideo), Content: response.Bytes, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := chatattach.Stamp(ctx, chat, att); err != nil {
+	if err := chatattach.Stamp(ctx, t.repo, chat, att); err != nil {
 		return "", err
 	}
 	if err := t.repo.CreateAttachment(ctx, att); err != nil {

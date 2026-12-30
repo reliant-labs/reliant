@@ -41,12 +41,9 @@ type Job struct {
 	ToolCallID string
 	UserID     string
 	ChatID     string
-	// EndUserID snapshots the originating identity: empty means no end user,
-	// nil means a legacy job whose origin is unknown and must not be stored.
-	EndUserID *string
-	Driver    string
-	ModelID   string
-	APIModel  string
+	Driver     string
+	ModelID    string
+	APIModel   string
 	// ProviderJob is the Veo operation name or Omni interaction id.
 	ProviderJob  string
 	State        State
@@ -97,7 +94,6 @@ func (s *SQLStore) Create(ctx context.Context, job *Job) error {
 		ToolCallID:   job.ToolCallID,
 		UserID:       job.UserID,
 		ChatID:       job.ChatID,
-		EndUserID:    job.EndUserID,
 		Driver:       job.Driver,
 		ModelID:      job.ModelID,
 		APIModel:     job.APIModel,
@@ -138,7 +134,6 @@ func jobFromRow(row *store.VideoGenerationJob) *Job {
 		ToolCallID:   row.ToolCallID,
 		UserID:       row.UserID,
 		ChatID:       row.ChatID,
-		EndUserID:    row.EndUserID,
 		Driver:       row.Driver,
 		ModelID:      row.ModelID,
 		APIModel:     row.APIModel,

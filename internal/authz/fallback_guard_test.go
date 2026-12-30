@@ -33,6 +33,8 @@ var absentFallbackAllowed = map[string]string{
 	"internal/workflow/runtime/activities/handlers/llm_request.go:collaboratorSpan:parent == \"\"":                                                          "true RESTRICTS: an agent-started run that names no parent is put in a chat member's span, org-funded accounts only (chat-collaboration §5.3); no access decision",
 	"internal/workflow/runtime/activities/handlers/llm_request.go:collaboratorSpan:trig == nil":                                                             "true RESTRICTS: with no launch reader an agent-started run is put in a chat member's span, org-funded accounts only (chat-collaboration §5.3); no access decision",
 	"internal/daemonplacement/workspace.go:isPlaceholderLabel:label == \"\" || strings.EqualFold(label, daemonID) || uuidPattern.MatchString(label)":        "whether a machine's name is worth showing a person; no access decision",
+
+	"internal/workflow/runtime/activities/handlers/execute_tools.go:toolCallIsThisThreads:call.ThreadID == nil || *call.ThreadID == \"\" || thread == \"\" || *call.ThreadID == thread": "which recorded call a dispatch is, when a record names no thread; no access decision",
 }
 
 // TestNoAbsentFallbackBypassesAuthz fails on a branch that answers true

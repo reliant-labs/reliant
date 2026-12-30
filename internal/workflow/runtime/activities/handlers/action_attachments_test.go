@@ -25,6 +25,10 @@ type actionAttachmentStore struct {
 	attachments map[string]*db.Attachment
 }
 
+func (*actionAttachmentStore) ChatRunNamesEndUser(context.Context, string) (bool, error) {
+	return false, nil
+}
+
 func (s *actionAttachmentStore) GetChat(_ context.Context, id string) (*db.Chat, error) {
 	if s.chat != nil && s.chat.ID == id {
 		return s.chat, nil

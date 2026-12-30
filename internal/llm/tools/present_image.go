@@ -310,7 +310,7 @@ func (t *presentImageTool) store(ctx context.Context, chat *db.Chat, filename, m
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
-	if err := chatattach.Stamp(ctx, chat, att); err != nil {
+	if err := chatattach.Stamp(ctx, t.repo, chat, att); err != nil {
 		return "", err
 	}
 	if err := t.repo.CreateAttachment(ctx, att); err != nil {

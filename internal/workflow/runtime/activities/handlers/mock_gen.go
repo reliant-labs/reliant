@@ -8474,7 +8474,7 @@ func (m *MockWorktreeReviver) ReviveArchivedWorktreeCalls() []MockWorktreeRevive
 var _ WorktreeReviver = (*MockWorktreeReviver)(nil)
 
 // forge:section MockExecuteToolsStore
-// forge:hash=8a12fb80afc7cac3523f1557d2faaa6116fb7ee694e467f0999b95f21240050b
+// forge:hash=3b345ab919661f1d1b5134861966b04b3825b2506f5ce91ae03c842a040ae620
 
 // MockExecuteToolsStore is a test mock for the ExecuteToolsStore interface.
 //
@@ -8485,6 +8485,7 @@ var _ WorktreeReviver = (*MockWorktreeReviver)(nil)
 // canonical "MockExecuteToolsStore.<Method>Func not set" error.
 type MockExecuteToolsStore struct {
 	contractkit.Recorder
+	ChatRunNamesEndUserFunc          func(context.Context, string) (bool, error)
 	RunTxFunc                        func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
 	GetContextUsageFunc              func(context.Context, string, string) (*db.ContextUsage, error)
 	SetChatDaemonBlockedFunc         func(context.Context, string, bool) error
@@ -8505,6 +8506,15 @@ type MockExecuteToolsStore struct {
 	ChatPersonTurnAtFunc             func(context.Context, string) (*time.Time, error)
 	GetChatFunc                      func(context.Context, string) (*db.Chat, error)
 	LatestHumanTurnAuthorFunc        func(context.Context, string) (string, bool, error)
+}
+
+// ChatRunNamesEndUser records the call and delegates to ChatRunNamesEndUserFunc when set.
+func (m *MockExecuteToolsStore) ChatRunNamesEndUser(ctx context.Context, chatID string) (bool, error) {
+	m.Recorder.Record("ChatRunNamesEndUser", ctx, chatID)
+	if m.ChatRunNamesEndUserFunc != nil {
+		return m.ChatRunNamesEndUserFunc(ctx, chatID)
+	}
+	return false, contractkit.MockNotSet("MockExecuteToolsStore", "ChatRunNamesEndUser")
 }
 
 // RunTx records the call and delegates to RunTxFunc when set.
@@ -8685,6 +8695,26 @@ func (m *MockExecuteToolsStore) LatestHumanTurnAuthor(ctx context.Context, chatI
 		return m.LatestHumanTurnAuthorFunc(ctx, chatID)
 	}
 	return "", false, contractkit.MockNotSet("MockExecuteToolsStore", "LatestHumanTurnAuthor")
+}
+
+// MockExecuteToolsStoreChatRunNamesEndUserCall is one recorded call of MockExecuteToolsStore.ChatRunNamesEndUser, one
+// field per parameter.
+type MockExecuteToolsStoreChatRunNamesEndUserCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ChatRunNamesEndUserCalls returns every recorded ChatRunNamesEndUser call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ChatRunNamesEndUser").
+func (m *MockExecuteToolsStore) ChatRunNamesEndUserCalls() []MockExecuteToolsStoreChatRunNamesEndUserCall {
+	var out []MockExecuteToolsStoreChatRunNamesEndUserCall
+	for _, c := range m.Recorder.Calls("ChatRunNamesEndUser") {
+		var r MockExecuteToolsStoreChatRunNamesEndUserCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockExecuteToolsStoreRunTxCall is one recorded call of MockExecuteToolsStore.RunTx, one
@@ -10863,7 +10893,7 @@ func (m *MockQuestionWriter) ResolveQuestionCalls() []MockQuestionWriterResolveQ
 var _ QuestionWriter = (*MockQuestionWriter)(nil)
 
 // forge:section MockSaveMessageStore
-// forge:hash=20b3d2f086595c7186627942d253205e2152d7f2667fd5953406962e75692ab8
+// forge:hash=f237bae3bf1ccea5074de36b5dffee02abcf90be8a84b05dfeb20bd63f236d23
 
 // MockSaveMessageStore is a test mock for the SaveMessageStore interface.
 //
@@ -10874,8 +10904,18 @@ var _ QuestionWriter = (*MockQuestionWriter)(nil)
 // canonical "MockSaveMessageStore.<Method>Func not set" error.
 type MockSaveMessageStore struct {
 	contractkit.Recorder
-	CreateAttachmentFunc func(context.Context, *db.Attachment) error
-	GetChatFunc          func(context.Context, string) (*db.Chat, error)
+	ChatRunNamesEndUserFunc func(context.Context, string) (bool, error)
+	CreateAttachmentFunc    func(context.Context, *db.Attachment) error
+	GetChatFunc             func(context.Context, string) (*db.Chat, error)
+}
+
+// ChatRunNamesEndUser records the call and delegates to ChatRunNamesEndUserFunc when set.
+func (m *MockSaveMessageStore) ChatRunNamesEndUser(ctx context.Context, chatID string) (bool, error) {
+	m.Recorder.Record("ChatRunNamesEndUser", ctx, chatID)
+	if m.ChatRunNamesEndUserFunc != nil {
+		return m.ChatRunNamesEndUserFunc(ctx, chatID)
+	}
+	return false, contractkit.MockNotSet("MockSaveMessageStore", "ChatRunNamesEndUser")
 }
 
 // CreateAttachment records the call and delegates to CreateAttachmentFunc when set.
@@ -10894,6 +10934,26 @@ func (m *MockSaveMessageStore) GetChat(ctx context.Context, id string) (*db.Chat
 		return m.GetChatFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockSaveMessageStore", "GetChat")
+}
+
+// MockSaveMessageStoreChatRunNamesEndUserCall is one recorded call of MockSaveMessageStore.ChatRunNamesEndUser, one
+// field per parameter.
+type MockSaveMessageStoreChatRunNamesEndUserCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ChatRunNamesEndUserCalls returns every recorded ChatRunNamesEndUser call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ChatRunNamesEndUser").
+func (m *MockSaveMessageStore) ChatRunNamesEndUserCalls() []MockSaveMessageStoreChatRunNamesEndUserCall {
+	var out []MockSaveMessageStoreChatRunNamesEndUserCall
+	for _, c := range m.Recorder.Calls("ChatRunNamesEndUser") {
+		var r MockSaveMessageStoreChatRunNamesEndUserCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockSaveMessageStoreCreateAttachmentCall is one recorded call of MockSaveMessageStore.CreateAttachment, one

@@ -44,6 +44,7 @@ const MaxSaveBytes = 25 << 20
 // Store is what the attachments need of the database. tools.RepoWithChats
 // (tools.ChatsPublishing) is one.
 type Store interface {
+	Runs
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
 	CreateAttachment(ctx context.Context, attachment *db.Attachment) error
@@ -178,19 +179,68 @@ func Get(ctx context.Context, store chatReader, chatID, id string) (*db.Attachme
 	return store.GetAttachment(ctx, id)
 }
 
+// Runs is what Stamp asks about a chat's runs.
+type Runs interface {
+	// ChatRunNamesEndUser reports whether a run in chatID was started for an
+	// end user.
+	ChatRunNamesEndUser(ctx context.Context, chatID string) (bool, error)
+}
+
+// errEndUserUnknown: the end user a file belongs to cannot be established, so
+// it is not stored.
+var errEndUserUnknown = errors.New("the end user the file is for could not be established, so it is not stored")
+
 // Stamp records on att whose it is when a run of chat stores it: the chat's
-// owner, the org (Org) and the end user the run acts for. Every attachment a
-// run makes is stamped by it (internal/architecture attachment_writers_test);
-// one made for a chat that cannot be read is not stored.
+// owner, the org (Org) and the end user the run was started for (endUser).
+// Every attachment a run makes is stamped by it (internal/architecture
+// attachment_writers_test); one made for a chat that cannot be read is not
+// stored.
+//
+// chat is best read before the work that makes the file: it is then what a
+// context that says nothing about the run (authz.RunEndUser) goes by.
 //
 // Reliant Engine's start request takes no file today. A field that adds one
 // has to record the end user the same way.
-func Stamp(ctx context.Context, chat *db.Chat, att *db.Attachment) error {
+func Stamp(ctx context.Context, runs Runs, chat *db.Chat, att *db.Attachment) error {
 	if chat == nil || chat.UserID == "" {
 		return errNoOwner
 	}
-	att.UserID, att.OrgID, att.EndUserID = chat.UserID, Org(ctx, chat.UserID, chat), chat.EndUserID
+	forEndUser, err := endUser(ctx, runs, chat)
+	if err != nil {
+		return err
+	}
+	att.UserID, att.OrgID, att.EndUserID = chat.UserID, Org(ctx, chat.UserID, chat), forEndUser
 	return nil
+}
+
+// endUser is the end user a file made in chat now belongs to, nil for none,
+// or why that cannot be established. A run that says whom it was started for
+// and a chat that says otherwise are refused, whichever of the two names the
+// end user. Where neither names one, the chat's earlier runs are asked: a chat
+// started for an end user never stores a file as no end user's.
+func endUser(ctx context.Context, runs Runs, chat *db.Chat) (*string, error) {
+	chatsOwn := authz.ChatEndUser(chat)
+	if runsOwn, known := authz.RunEndUser(ctx); known && runsOwn != chatsOwn {
+		logging.InfoContext(ctx, "[attachment] the run and its chat name different end users; not storing",
+			"chat_id", chat.ID, "run_end_user_id", runsOwn, "chat_end_user_id", chatsOwn)
+		return nil, errEndUserUnknown
+	}
+	if chatsOwn != "" {
+		return chat.EndUserID, nil
+	}
+	if runs == nil {
+		return nil, errEndUserUnknown
+	}
+	named, err := runs.ChatRunNamesEndUser(ctx, chat.ID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", errEndUserUnknown, err)
+	}
+	if named {
+		logging.InfoContext(ctx, "[attachment] the chat was started for an end user it no longer names; not storing",
+			"chat_id", chat.ID)
+		return nil, errEndUserUnknown
+	}
+	return nil, nil
 }
 
 // orgKey is an org reference as a comparable value: "" for none.
@@ -236,7 +286,7 @@ func (a *chatAttachments) Save(ctx context.Context, f httpaction.AttachmentFile)
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
-	if err := Stamp(ctx, chat, att); err != nil {
+	if err := Stamp(ctx, a.store, chat, att); err != nil {
 		return "", err
 	}
 	if err := a.store.CreateAttachment(ctx, att); err != nil {

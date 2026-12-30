@@ -164,6 +164,10 @@ func (r *fakeAttachmentRepo) GetAttachment(ctx context.Context, id string) (*db.
 	return r.stored[id], nil
 }
 
+func (*fakeAttachmentRepo) ChatRunNamesEndUser(context.Context, string) (bool, error) {
+	return false, nil
+}
+
 func (r *fakeAttachmentRepo) GetChat(_ context.Context, _ string) (*db.Chat, error) {
 	return r.chat, nil
 }
