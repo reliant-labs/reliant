@@ -68,6 +68,7 @@ type IntegrationWriteExtra struct {
 
 // InsertIntegrationWrite records w. An empty status is an intent and an empty
 // actor the owner (the column DEFAULT); a nil correlation is the empty object.
+// An id that is taken is core.ErrIntegrationWriteExists.
 func InsertIntegrationWrite(ctx context.Context, db orm.Context, w *core.IntegrationWrite) error {
 	row, err := integrationWriteFromCore(w)
 	if err != nil {
@@ -76,7 +77,26 @@ func InsertIntegrationWrite(ctx context.Context, db orm.Context, w *core.Integra
 	if row.Status == "" {
 		row.Status = core.IntegrationWriteIntent
 	}
-	return CreateIntegrationWrite(ctx, db, row)
+	err = CreateIntegrationWrite(ctx, db, row)
+	if orm.IsUniqueViolation(err) {
+		return core.ErrIntegrationWriteExists
+	}
+	return err
+}
+
+// ListIntegrationWritesByID returns the entries with these ids; one that does
+// not exist is left out.
+func ListIntegrationWritesByID(ctx context.Context, db orm.Context, ids []string) ([]*core.IntegrationWrite, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var rows []*IntegrationWrite
+	if err := db.Bun().NewSelect().Model(&rows).
+		Where("? IN (?)", bun.Ident(IntegrationWriteFieldID), bun.List(ids)).
+		Scan(ctx); err != nil {
+		return nil, err
+	}
+	return integrationWritesToCore(rows)
 }
 
 // CompleteIntegrationWrite settles an intent row at at, and reports whether
@@ -147,6 +167,10 @@ func ListRecentIntegrationWrites(ctx context.Context, db orm.Context, integratio
 	if err != nil {
 		return nil, err
 	}
+	return integrationWritesToCore(rows)
+}
+
+func integrationWritesToCore(rows []*IntegrationWrite) ([]*core.IntegrationWrite, error) {
 	out := make([]*core.IntegrationWrite, 0, len(rows))
 	for _, row := range rows {
 		w, err := integrationWriteToCore(row)

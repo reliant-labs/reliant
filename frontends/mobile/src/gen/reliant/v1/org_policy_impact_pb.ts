@@ -4,15 +4,15 @@
 // @generated from file reliant/v1/org_policy_impact.proto (package reliant.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file reliant/v1/org_policy_impact.proto.
  */
 export const file_reliant_v1_org_policy_impact: GenFile = /*@__PURE__*/
-  fileDesc("CiJyZWxpYW50L3YxL29yZ19wb2xpY3lfaW1wYWN0LnByb3RvEgpyZWxpYW50LnYxIj0KFkdldFBvbGljeUltcGFjdFJlcXVlc3QSDgoGb3JnX2lkGAEgASgJEhMKC3BvbGljeV9qc29uGAIgASgJIsABChdHZXRQb2xpY3lJbXBhY3RSZXNwb25zZRITCgt3aW5kb3dfZGF5cxgBIAEoBRIYChBjaGF0c19jb25zaWRlcmVkGAIgASgFEhUKDWNoYXRzX3JlZnVzZWQYAyABKAUSGwoTYXV0b21hdGlvbnNfcmVmdXNlZBgEIAEoBRIvCgdyZWFzb25zGAUgAygLMh4ucmVsaWFudC52MS5Qb2xpY3lJbXBhY3RSZWFzb24SEQoJdHJ1bmNhdGVkGAYgASgIIkgKElBvbGljeUltcGFjdFJlYXNvbhIOCgZyZWFzb24YASABKAkSDQoFY2hhdHMYAiABKAUSEwoLYXV0b21hdGlvbnMYAyABKAUyeQoWT3JnUG9saWN5SW1wYWN0U2VydmljZRJfCg9HZXRQb2xpY3lJbXBhY3QSIi5yZWxpYW50LnYxLkdldFBvbGljeUltcGFjdFJlcXVlc3QaIy5yZWxpYW50LnYxLkdldFBvbGljeUltcGFjdFJlc3BvbnNlIgOQAgFCOlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw");
+  fileDesc("CiJyZWxpYW50L3YxL29yZ19wb2xpY3lfaW1wYWN0LnByb3RvEgpyZWxpYW50LnYxIj0KFkdldFBvbGljeUltcGFjdFJlcXVlc3QSDgoGb3JnX2lkGAEgASgJEhMKC3BvbGljeV9qc29uGAIgASgJIsABChdHZXRQb2xpY3lJbXBhY3RSZXNwb25zZRITCgt3aW5kb3dfZGF5cxgBIAEoBRIYChBjaGF0c19jb25zaWRlcmVkGAIgASgFEhUKDWNoYXRzX3JlZnVzZWQYAyABKAUSGwoTYXV0b21hdGlvbnNfcmVmdXNlZBgEIAEoBRIvCgdyZWFzb25zGAUgAygLMh4ucmVsaWFudC52MS5Qb2xpY3lJbXBhY3RSZWFzb24SEQoJdHJ1bmNhdGVkGAYgASgIIkgKElBvbGljeUltcGFjdFJlYXNvbhIOCgZyZWFzb24YASABKAkSDQoFY2hhdHMYAiABKAUSEwoLYXV0b21hdGlvbnMYAyABKAUiHQobR2V0UG9saWN5RW5mb3JjZW1lbnRSZXF1ZXN0IlYKHEdldFBvbGljeUVuZm9yY2VtZW50UmVzcG9uc2USNgoIc2VjdGlvbnMYASADKAsyJC5yZWxpYW50LnYxLlBvbGljeVNlY3Rpb25FbmZvcmNlbWVudCJeChhQb2xpY3lTZWN0aW9uRW5mb3JjZW1lbnQSDwoHc2VjdGlvbhgBIAEoCRIxCgVsZXZlbBgCIAEoDjIiLnJlbGlhbnQudjEuUG9saWN5RW5mb3JjZW1lbnRMZXZlbCquAQoWUG9saWN5RW5mb3JjZW1lbnRMZXZlbBIoCiRQT0xJQ1lfRU5GT1JDRU1FTlRfTEVWRUxfVU5TUEVDSUZJRUQQABIgChxQT0xJQ1lfRU5GT1JDRU1FTlRfTEVWRUxfT0ZGEAESIgoeUE9MSUNZX0VORk9SQ0VNRU5UX0xFVkVMX0FVRElUEAISJAogUE9MSUNZX0VORk9SQ0VNRU5UX0xFVkVMX0VORk9SQ0UQAzLpAQoWT3JnUG9saWN5SW1wYWN0U2VydmljZRJfCg9HZXRQb2xpY3lJbXBhY3QSIi5yZWxpYW50LnYxLkdldFBvbGljeUltcGFjdFJlcXVlc3QaIy5yZWxpYW50LnYxLkdldFBvbGljeUltcGFjdFJlc3BvbnNlIgOQAgESbgoUR2V0UG9saWN5RW5mb3JjZW1lbnQSJy5yZWxpYW50LnYxLkdldFBvbGljeUVuZm9yY2VtZW50UmVxdWVzdBooLnJlbGlhbnQudjEuR2V0UG9saWN5RW5mb3JjZW1lbnRSZXNwb25zZSIDkAIBQjpaOGdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvdjE7cmVsaWFudHYxYgZwcm90bzM");
 
 /**
  * @generated from message reliant.v1.GetPolicyImpactRequest
@@ -136,19 +136,128 @@ export const PolicyImpactReasonSchema: GenMessage<PolicyImpactReason> = /*@__PUR
   messageDesc(file_reliant_v1_org_policy_impact, 2);
 
 /**
+ * @generated from message reliant.v1.GetPolicyEnforcementRequest
+ */
+export type GetPolicyEnforcementRequest = Message<"reliant.v1.GetPolicyEnforcementRequest"> & {
+};
+
+/**
+ * Describes the message reliant.v1.GetPolicyEnforcementRequest.
+ * Use `create(GetPolicyEnforcementRequestSchema)` to create a new message.
+ */
+export const GetPolicyEnforcementRequestSchema: GenMessage<GetPolicyEnforcementRequest> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_org_policy_impact, 3);
+
+/**
+ * @generated from message reliant.v1.GetPolicyEnforcementResponse
+ */
+export type GetPolicyEnforcementResponse = Message<"reliant.v1.GetPolicyEnforcementResponse"> & {
+  /**
+   * sections are the policy sections reliant applies, in the policy
+   * document's order. A section that is not listed is one reliant says
+   * nothing about: a reader must not take it as enforced. Spend limits are
+   * never here, because only the Reliant gateway applies them. Models are
+   * here for the calls of the org's runs, where reliant picks the model; the
+   * gateway judges every call that reaches it on a switch of its own. Both
+   * gateway answers are control-plane's (GetOrgPolicyResponse.enforcement).
+   *
+   * @generated from field: repeated reliant.v1.PolicySectionEnforcement sections = 1;
+   */
+  sections: PolicySectionEnforcement[];
+};
+
+/**
+ * Describes the message reliant.v1.GetPolicyEnforcementResponse.
+ * Use `create(GetPolicyEnforcementResponseSchema)` to create a new message.
+ */
+export const GetPolicyEnforcementResponseSchema: GenMessage<GetPolicyEnforcementResponse> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_org_policy_impact, 4);
+
+/**
+ * PolicySectionEnforcement is what reliant does with one policy section.
+ *
+ * @generated from message reliant.v1.PolicySectionEnforcement
+ */
+export type PolicySectionEnforcement = Message<"reliant.v1.PolicySectionEnforcement"> & {
+  /**
+   * section is the controlplane.v1.OrgPolicy field's name: "models",
+   * "providers", "automations", "integrations", "mcp", "approvals",
+   * "machines".
+   *
+   * @generated from field: string section = 1;
+   */
+  section: string;
+
+  /**
+   * @generated from field: reliant.v1.PolicyEnforcementLevel level = 2;
+   */
+  level: PolicyEnforcementLevel;
+};
+
+/**
+ * Describes the message reliant.v1.PolicySectionEnforcement.
+ * Use `create(PolicySectionEnforcementSchema)` to create a new message.
+ */
+export const PolicySectionEnforcementSchema: GenMessage<PolicySectionEnforcement> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_org_policy_impact, 5);
+
+/**
+ * PolicyEnforcementLevel is what the platform does with a policy section,
+ * whatever the section's own mode says.
+ *
+ * @generated from enum reliant.v1.PolicyEnforcementLevel
+ */
+export enum PolicyEnforcementLevel {
+  /**
+   * Read as not enforced.
+   *
+   * @generated from enum value: POLICY_ENFORCEMENT_LEVEL_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The section is not read at all: nothing is refused or counted.
+   *
+   * @generated from enum value: POLICY_ENFORCEMENT_LEVEL_OFF = 1;
+   */
+  OFF = 1,
+
+  /**
+   * What the section would refuse is counted, and nothing is refused, even
+   * when its own mode is ENFORCE.
+   *
+   * @generated from enum value: POLICY_ENFORCEMENT_LEVEL_AUDIT = 2;
+   */
+  AUDIT = 2,
+
+  /**
+   * The section's own mode decides.
+   *
+   * @generated from enum value: POLICY_ENFORCEMENT_LEVEL_ENFORCE = 3;
+   */
+  ENFORCE = 3,
+}
+
+/**
+ * Describes the enum reliant.v1.PolicyEnforcementLevel.
+ */
+export const PolicyEnforcementLevelSchema: GenEnum<PolicyEnforcementLevel> = /*@__PURE__*/
+  enumDesc(file_reliant_v1_org_policy_impact, 0);
+
+/**
  * OrgPolicyImpactService says what a proposed org policy would do to the
  * org's work in reliant, before an admin saves it (control-plane
  * docs/design/org-policies.md §6): the Policies page merges its answer with
  * control-plane's PreviewOrgPolicy, which answers what control-plane knows.
  *
- * Who may ask: an owner or admin of the org, as a person, with the role read
- * fresh from control-plane. A credential an agent or a script can hold is
- * PermissionDenied with reason human_only; anyone else, reason
+ * Who may ask for a preview: an owner or admin of the org, as a person, with
+ * the role read fresh from control-plane. A credential an agent or a script
+ * can hold is PermissionDenied with reason human_only; anyone else, reason
  * org_admin_required.
  *
- * What it says is counts, never who: no chat, member or provider of a
- * member's own account is named, so a preview cannot show an admin which
- * members use their own subscriptions in the org's chats.
+ * What a preview says is counts, never who: no chat, member or provider of a
+ * member's own account is named, so it cannot show an admin which members use
+ * their own subscriptions in the org's chats.
  *
  * @generated from service reliant.v1.OrgPolicyImpactService
  */
@@ -165,6 +274,21 @@ export const OrgPolicyImpactService: GenService<{
     methodKind: "unary";
     input: typeof GetPolicyImpactRequestSchema;
     output: typeof GetPolicyImpactResponseSchema;
+  },
+  /**
+   * GetPolicyEnforcement says which policy sections this deployment's reliant
+   * servers enforce today, so the Policies page never calls a rule enforced
+   * that is only counted. It is the platform's side alone: a section refuses
+   * something when its level here is ENFORCE and its own mode is too. The
+   * answer is the same for every org and names none, so any signed-in caller
+   * may ask: a policy binds every member, and every member may read it.
+   *
+   * @generated from rpc reliant.v1.OrgPolicyImpactService.GetPolicyEnforcement
+   */
+  getPolicyEnforcement: {
+    methodKind: "unary";
+    input: typeof GetPolicyEnforcementRequestSchema;
+    output: typeof GetPolicyEnforcementResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_reliant_v1_org_policy_impact, 0);
