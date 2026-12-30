@@ -103570,6 +103570,17 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "Memories",
+      "field": "Threads",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/memories.Threads",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Memory",
       "field": "DB",
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
@@ -105988,6 +105999,17 @@
       "candidates": [
         "SecretExecResolver"
       ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExec",
+      "field": "Threads",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Threads",
+      "methods": [],
+      "candidates": [],
       "providers": [
         "ORM"
       ],

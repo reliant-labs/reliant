@@ -2022,6 +2022,7 @@ func (g *Graph) newSecretExec() (*secret_exec.Service, error) {
 		ApprovalWrites: g.Approvalwrite(),
 		Approvals:      store.NewApprovalExtStore(g.ORM()),
 		Chats:          store.NewChatExtStore(g.ORM()),
+		Threads:        store.NewThreadExtStore(g.ORM()),
 		Daemons:        store.NewDaemonExtStore(g.ORM()),
 		Closer:         approvalclose.Publishing(g.ORM(), g.UpdatePublisher()),
 		Tickets:        store.NewSecretExecTicketExtStore(g.ORM()),
@@ -3134,10 +3135,11 @@ func (g *Graph) newWait() (*wait.Service, error) {
 // reliant.v1.MemoryService over the memory store.
 func (g *Graph) newMemories() (*memories.Service, error) {
 	return memories.New(memories.Deps{
-		Logger: g.Log,
-		Config: g.Cfg,
-		Memory: g.Memory(),
-		Chats:  store.NewChatExtStore(g.ORM()),
+		Logger:  g.Log,
+		Config:  g.Cfg,
+		Memory:  g.Memory(),
+		Chats:   store.NewChatExtStore(g.ORM()),
+		Threads: store.NewThreadExtStore(g.ORM()),
 	})
 }
 

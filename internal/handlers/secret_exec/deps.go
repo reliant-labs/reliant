@@ -38,6 +38,12 @@ type Chats interface {
 	GetChatRow(ctx context.Context, id string) (*core.ChatRow, error)
 }
 
+// Threads checks that a thread belongs to a chat. store.ThreadExtStore
+// satisfies it.
+type Threads interface {
+	RequireThreadInChat(ctx context.Context, chatID, threadID string) error
+}
+
 // Daemons reads a machine's registration. store.DaemonExtStore satisfies it.
 type Daemons interface {
 	GetDaemon(ctx context.Context, id string) (*core.Daemon, error)
