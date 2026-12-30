@@ -21,9 +21,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
@@ -40,12 +40,12 @@ func TestLaunchOnAMachineReadsThatMachinesCatalog(t *testing.T) {
 	for _, id := range []string{cicd, laptop} {
 		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
 	}
-	push := func(daemonID string, at time.Time, mode string, workflows []config.StoredWorkflow) {
-		pj, err := config.EncodeCatalogJSON([]config.StoredPreset{
+	push := func(daemonID string, at time.Time, mode string, workflows []projectconfig.StoredWorkflow) {
+		pj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredPreset{
 			{Name: "house", RelativePath: ".reliant/presets/house.yaml", YAMLContent: "name: house\ntag: agent\nparams:\n  mode: " + mode + "\n"},
 		})
 		require.NoError(t, err)
-		wj, err := config.EncodeCatalogJSON(workflows)
+		wj, err := projectconfig.EncodeCatalogJSON(workflows)
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
 		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
@@ -56,7 +56,7 @@ func TestLaunchOnAMachineReadsThatMachinesCatalog(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	push(cicd, now.Add(-time.Hour), "plan", nil)
-	push(laptop, now, "build", []config.StoredWorkflow{{
+	push(laptop, now, "build", []projectconfig.StoredWorkflow{{
 		Slug: "laptop-only", Name: "laptop-only", RelativePath: ".reliant/workflows/laptop-only.yaml",
 		YAMLContent: "name: laptop-only\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n",
 	}})
@@ -87,12 +87,12 @@ func TestLaunchOnAMachineReadsThatMachinesCatalog(t *testing.T) {
 	// Two definitions of one workflow with conflicting input schemas: cicd's
 	// defaults env, the laptop's (newer, so the union's) requires it. A
 	// launch on cicd is admitted, defaulted and validated against cicd's.
-	deploy := func(inputs string) config.StoredWorkflow {
-		return config.StoredWorkflow{Slug: "deploy", Name: "deploy", RelativePath: ".reliant/workflows/deploy.yaml",
+	deploy := func(inputs string) projectconfig.StoredWorkflow {
+		return projectconfig.StoredWorkflow{Slug: "deploy", Name: "deploy", RelativePath: ".reliant/workflows/deploy.yaml",
 			YAMLContent: "name: deploy\napiVersion: v2\ninputs:\n" + inputs + "entry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"}
 	}
-	push(cicd, now.Add(time.Minute), "plan", []config.StoredWorkflow{deploy("  env: {type: string, default: prod}\n")})
-	push(laptop, now.Add(2*time.Minute), "build", []config.StoredWorkflow{deploy("  env: {type: string, required: true}\n  region: {type: string, default: eu}\n")})
+	push(cicd, now.Add(time.Minute), "plan", []projectconfig.StoredWorkflow{deploy("  env: {type: string, default: prod}\n")})
+	push(laptop, now.Add(2*time.Minute), "build", []projectconfig.StoredWorkflow{deploy("  env: {type: string, required: true}\n  region: {type: string, default: eu}\n")})
 
 	_, err = launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "deploy", DaemonID: cicd,
@@ -113,12 +113,12 @@ func (rows placementLoads) ListMachineLoads(context.Context, string, string, []s
 func TestPlacementAndStartRequireTheMachinesWholeWorkflowTree(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	idle, busy := uuid.NewString(), uuid.NewString()
-	root := config.StoredWorkflow{Slug: "deploy", Name: "deploy", RelativePath: ".reliant/workflows/deploy.yaml",
+	root := projectconfig.StoredWorkflow{Slug: "deploy", Name: "deploy", RelativePath: ".reliant/workflows/deploy.yaml",
 		YAMLContent: "name: deploy\nentry: [child]\nnodes:\n  - {id: child, type: workflow, ref: 'project://child'}\n"}
-	child := config.StoredWorkflow{Slug: "child", Name: "child", RelativePath: ".reliant/workflows/child.yaml",
+	child := projectconfig.StoredWorkflow{Slug: "child", Name: "child", RelativePath: ".reliant/workflows/child.yaml",
 		YAMLContent: "name: child\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"}
-	push := func(id string, workflows []config.StoredWorkflow) {
-		wj, err := config.EncodeCatalogJSON(workflows)
+	push := func(id string, workflows []projectconfig.StoredWorkflow) {
+		wj, err := projectconfig.EncodeCatalogJSON(workflows)
 		require.NoError(t, err)
 		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: id, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
@@ -129,8 +129,8 @@ func TestPlacementAndStartRequireTheMachinesWholeWorkflowTree(t *testing.T) {
 		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
 		db.HoldProjectOnMachineForTest(t, repo, projectID, id)
 	}
-	push(idle, []config.StoredWorkflow{root})
-	push(busy, []config.StoredWorkflow{root, child})
+	push(idle, []projectconfig.StoredWorkflow{root})
+	push(busy, []projectconfig.StoredWorkflow{root, child})
 	starter := &fakeStarter{}
 	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 	spec := Spec{OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "project://deploy", Messages: userSeed("go")}
@@ -151,7 +151,7 @@ func TestPlacementAndStartRequireTheMachinesWholeWorkflowTree(t *testing.T) {
 	require.NotEmpty(t, starter.calls)
 
 	// Re-syncing the missing child invalidates the cached missing verdict.
-	push(idle, []config.StoredWorkflow{root, child})
+	push(idle, []projectconfig.StoredWorkflow{root, child})
 	require.True(t, launcher.ProvidesWorkflow(ctx, core.TriggerEventKindChatStart, spec)(ctx, idle))
 }
 
@@ -165,11 +165,11 @@ func TestLaunchRefusesAPresetOnlyAnotherMachineSynced(t *testing.T) {
 		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
 	}
 	now := time.Now().UTC()
-	for daemonID, presets := range map[string][]config.StoredPreset{
+	for daemonID, presets := range map[string][]projectconfig.StoredPreset{
 		cicd:   {{Name: "other", RelativePath: ".reliant/presets/other.yaml", YAMLContent: "name: other\ntag: agent\nparams:\n  mode: plan\n"}},
 		laptop: {{Name: "laptop-only", RelativePath: ".reliant/presets/laptop-only.yaml", YAMLContent: "name: laptop-only\ntag: agent\nparams:\n  mode: auto\n"}},
 	} {
-		pj, err := config.EncodeCatalogJSON(presets)
+		pj, err := projectconfig.EncodeCatalogJSON(presets)
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
 		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
@@ -209,7 +209,7 @@ func TestResolveProviderPolicyKeepsTheRunsPolicyWhenAPresetIsGone(t *testing.T) 
 	repo, ctx, projectID, _ := launchFixture(t)
 	cicd := uuid.NewString()
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: cicd, UserID: launchTestUserID}))
-	pj, err := config.EncodeCatalogJSON([]config.StoredPreset{{
+	pj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredPreset{{
 		Name: "guarded", RelativePath: ".reliant/presets/guarded.yaml",
 		YAMLContent: "name: guarded\ntag: agent\nproviders:\n  prefer: [\"claude:work@acme.com\"]\n  on_limit: wait\n",
 	}})
@@ -277,7 +277,7 @@ func TestLaunchUnpinnedPendingChatReadsTheMachineItWillBePinnedTo(t *testing.T) 
 		cicd:   {now.Add(-time.Hour), "  env: {type: string, default: prod}\n"},
 		laptop: {now, "  env: {type: string, required: true}\n  region: {type: string, default: eu}\n"},
 	} {
-		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "deploy", Name: "deploy", RelativePath: ".reliant/workflows/deploy.yaml",
+		wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "deploy", Name: "deploy", RelativePath: ".reliant/workflows/deploy.yaml",
 			YAMLContent: "name: deploy\napiVersion: v2\ninputs:\n" + push.inputs + "entry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"}})
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
@@ -315,7 +315,7 @@ func TestLaunchPendingNoMachineBranchStartedOnAMachineReadsThatMachine(t *testin
 		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
 	}
 	deploy := func(inputs string) *string {
-		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "deploy", Name: "deploy", RelativePath: ".reliant/workflows/deploy.yaml",
+		wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "deploy", Name: "deploy", RelativePath: ".reliant/workflows/deploy.yaml",
 			YAMLContent: "name: deploy\napiVersion: v2\ninputs:\n" + inputs + "entry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"}})
 		require.NoError(t, err)
 		return wj

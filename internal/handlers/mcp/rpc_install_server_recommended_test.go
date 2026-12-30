@@ -13,8 +13,8 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/config"
 	mcp "github.com/reliant-labs/reliant/internal/handlers/mcp"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // recommendedInstall is a project with no MCP servers whose machine accepts
@@ -99,7 +99,7 @@ func (r *recommendedInstall) writtenServer(t *testing.T, name string) map[string
 // it: the catalog's own, with the user's values merged into env.
 func catalogConfig(t *testing.T, name string, env ...string) *reliantv1.MCPServerConfig {
 	t.Helper()
-	catalog, err := config.LoadRecommendedMCPs()
+	catalog, err := projectconfig.LoadRecommendedMCPs()
 	require.NoError(t, err)
 	for _, entry := range catalog.Recommended {
 		if entry.Name != name {
@@ -272,11 +272,11 @@ func TestInstallServer_RequiredSettingsComeFromTheMatchingEntry(t *testing.T) {
 // block on the user's machine, and the setting the user entered lands there.
 func TestInstallServer_HostedEntriesKeepTheirURLAndHeader(t *testing.T) {
 	t.Parallel()
-	catalog, err := config.LoadRecommendedMCPs()
+	catalog, err := projectconfig.LoadRecommendedMCPs()
 	require.NoError(t, err)
 	hosted := 0
 	for _, entry := range catalog.Recommended {
-		if entry.Config.Type != string(config.MCPHTTP) {
+		if entry.Config.Type != string(projectconfig.MCPHTTP) {
 			continue
 		}
 		hosted++
@@ -317,7 +317,7 @@ func TestInstallServer_HostedEntriesKeepTheirURLAndHeader(t *testing.T) {
 // the entry for either would have Edit save values the server never reads.
 func TestListServers_NamesTheRecommendedEntryOnlyForAConfigThatRunsIt(t *testing.T) {
 	t.Parallel()
-	catalog, err := config.LoadRecommendedMCPs()
+	catalog, err := projectconfig.LoadRecommendedMCPs()
 	require.NoError(t, err)
 	entryConfig := func(name string, env map[string]string) mcp.MCPServerConfig {
 		for _, entry := range catalog.Recommended {

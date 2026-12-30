@@ -1,4 +1,4 @@
-package config
+package projectconfig
 
 import (
 	"regexp"
@@ -17,7 +17,7 @@ import (
 // An install is matched on what it RUNS (transport, command and args), never
 // on its name: a custom server that only shares a name is the user's own, and
 // a renamed install of a broken command is still broken. Each form below is
-// one an older catalog shipped (git log -p internal/config/recommended-mcps.yaml;
+// one an older catalog shipped (git log --follow -p internal/projectconfig/recommended-mcps.yaml;
 // release v1.82.0, 19dbff49f, was the last to ship them), plus a version
 // pinned to a release that is broken the same way.
 //

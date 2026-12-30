@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // spyDelegate is a fake MCP Client that records lifecycle calls so tests can
@@ -93,7 +93,7 @@ func (s *spyDelegate) counts() (init, closes, calls, lists int) {
 
 func TestLazyClient_InitializeDoesNotSpawn(t *testing.T) {
 	var created int32
-	c := newLazyClientWithFactory("chrome-devtools", config.MCPServer{}, func() (Client, error) {
+	c := newLazyClientWithFactory("chrome-devtools", projectconfig.MCPServer{}, func() (Client, error) {
 		atomic.AddInt32(&created, 1)
 		return &spyDelegate{}, nil
 	})
@@ -112,7 +112,7 @@ func TestLazyClient_InitializeDoesNotSpawn(t *testing.T) {
 func TestLazyClient_ListToolsProbesWithoutStayingResident(t *testing.T) {
 	spy := &spyDelegate{}
 	var created int32
-	c := newLazyClientWithFactory("chrome-devtools", config.MCPServer{}, func() (Client, error) {
+	c := newLazyClientWithFactory("chrome-devtools", projectconfig.MCPServer{}, func() (Client, error) {
 		atomic.AddInt32(&created, 1)
 		return spy, nil
 	})
@@ -141,7 +141,7 @@ func TestLazyClient_ListToolsProbesWithoutStayingResident(t *testing.T) {
 func TestLazyClient_CallToolSpawnsAndReuses(t *testing.T) {
 	spy := &spyDelegate{}
 	var created int32
-	c := newLazyClientWithFactory("chrome-devtools", config.MCPServer{}, func() (Client, error) {
+	c := newLazyClientWithFactory("chrome-devtools", projectconfig.MCPServer{}, func() (Client, error) {
 		atomic.AddInt32(&created, 1)
 		return spy, nil
 	})
@@ -165,7 +165,7 @@ func TestLazyClient_CallToolSpawnsAndReuses(t *testing.T) {
 
 func TestLazyClient_IdleShutdownReapsDelegate(t *testing.T) {
 	spy := &spyDelegate{}
-	c := newLazyClientWithFactory("chrome-devtools", config.MCPServer{}, func() (Client, error) {
+	c := newLazyClientWithFactory("chrome-devtools", projectconfig.MCPServer{}, func() (Client, error) {
 		return spy, nil
 	})
 	c.idleTimeout = 30 * time.Millisecond
@@ -201,7 +201,7 @@ func TestLazyClient_IdleShutdownReapsDelegate(t *testing.T) {
 func TestLazyClient_ConcurrentCallToolSpawnsOnce(t *testing.T) {
 	spy := &spyDelegate{}
 	var created int32
-	c := newLazyClientWithFactory("chrome-devtools", config.MCPServer{}, func() (Client, error) {
+	c := newLazyClientWithFactory("chrome-devtools", projectconfig.MCPServer{}, func() (Client, error) {
 		atomic.AddInt32(&created, 1)
 		time.Sleep(20 * time.Millisecond) // widen the start race window
 		return spy, nil
@@ -231,7 +231,7 @@ func TestLazyClient_ConcurrentCallToolSpawnsOnce(t *testing.T) {
 }
 
 func TestLazyClient_StartFailurePropagates(t *testing.T) {
-	c := newLazyClientWithFactory("chrome-devtools", config.MCPServer{}, func() (Client, error) {
+	c := newLazyClientWithFactory("chrome-devtools", projectconfig.MCPServer{}, func() (Client, error) {
 		return &spyDelegate{initErr: fmt.Errorf("boom")}, nil
 	})
 	c.idleTimeout = 0
@@ -246,7 +246,7 @@ func TestLazyClient_StartFailurePropagates(t *testing.T) {
 }
 
 func TestLazyClient_CloseStopsFurtherUse(t *testing.T) {
-	c := newLazyClientWithFactory("chrome-devtools", config.MCPServer{}, func() (Client, error) {
+	c := newLazyClientWithFactory("chrome-devtools", projectconfig.MCPServer{}, func() (Client, error) {
 		return &spyDelegate{}, nil
 	})
 	if err := c.Close(); err != nil {
@@ -261,13 +261,13 @@ func TestLazyClient_CloseStopsFurtherUse(t *testing.T) {
 }
 
 func TestIsLazyStartServer(t *testing.T) {
-	if !isLazyStartServer("chrome-devtools", config.MCPServer{Type: config.MCPStdio}) {
+	if !isLazyStartServer("chrome-devtools", projectconfig.MCPServer{Type: projectconfig.MCPStdio}) {
 		t.Fatal("chrome-devtools stdio server should be lazy-start")
 	}
-	if isLazyStartServer("chrome-devtools", config.MCPServer{Type: config.MCPHTTP}) {
+	if isLazyStartServer("chrome-devtools", projectconfig.MCPServer{Type: projectconfig.MCPHTTP}) {
 		t.Fatal("non-stdio chrome-devtools should not be lazy-start")
 	}
-	if isLazyStartServer("some-user-server", config.MCPServer{Type: config.MCPStdio}) {
+	if isLazyStartServer("some-user-server", projectconfig.MCPServer{Type: projectconfig.MCPStdio}) {
 		t.Fatal("arbitrary user server should not be lazy-start")
 	}
 
@@ -276,10 +276,10 @@ func TestIsLazyStartServer(t *testing.T) {
 	// through the project's own client. Starting it eagerly held an indexer
 	// resident in whatever directory the daemon happened to be in, for the
 	// daemon's lifetime, for nothing.
-	if !isLazyStartServer("gopls", config.MCPServer{Type: config.MCPStdio, DirScoped: true}) {
+	if !isLazyStartServer("gopls", projectconfig.MCPServer{Type: projectconfig.MCPStdio, DirScoped: true}) {
 		t.Fatal("a dir-scoped stdio server should be lazy-start")
 	}
-	if isLazyStartServer("gopls", config.MCPServer{Type: config.MCPHTTP, DirScoped: true}) {
+	if isLazyStartServer("gopls", projectconfig.MCPServer{Type: projectconfig.MCPHTTP, DirScoped: true}) {
 		t.Fatal("lazy start is about a heavyweight subprocess; a non-stdio server has none")
 	}
 }

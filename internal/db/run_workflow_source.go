@@ -3,7 +3,7 @@ package db
 import (
 	"encoding/json"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // RunSourceKind is where a run's project definitions came from.
@@ -59,7 +59,7 @@ type RunWorkflowSource struct {
 	DaemonID string `json:"daemon_id,omitempty"`
 	// Repos is the git state DaemonID's files were synced from, as the
 	// machine reported it; nil when it reported none.
-	Repos []config.SyncedRepoState `json:"repos,omitempty"`
+	Repos []projectconfig.SyncedRepoState `json:"repos,omitempty"`
 	// Published is the catalog version the run is pinned to
 	// (RunSourcePublished only).
 	Published *RunPublishedVersion `json:"published,omitempty"`

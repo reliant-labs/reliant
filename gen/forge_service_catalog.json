@@ -99372,7 +99372,7 @@
       "id": "StoredConfigProvider",
       "name": "StoredConfigProvider",
       "kind": "provider",
-      "type": "*github.com/reliant-labs/reliant/internal/config.StoredConfigProvider",
+      "type": "*github.com/reliant-labs/reliant/internal/projectconfig.StoredConfigProvider",
       "source": {
         "path": "internal/app/providers_worker.go",
         "symbol": "NewStoredConfigProvider"

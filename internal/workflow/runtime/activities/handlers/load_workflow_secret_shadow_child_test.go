@@ -20,11 +20,11 @@ import (
 	"go.temporal.io/sdk/activity"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/hosteduse"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/stepsecrets"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -115,9 +115,9 @@ func (e *shadowEnv) account(slug, definition string) {
 }
 
 // project is a machine's catalog push of these project workflow files.
-func (e *shadowEnv) project(files ...config.StoredWorkflow) {
+func (e *shadowEnv) project(files ...projectconfig.StoredWorkflow) {
 	e.t.Helper()
-	data, err := config.EncodeCatalogJSON(files)
+	data, err := projectconfig.EncodeCatalogJSON(files)
 	require.NoError(e.t, err)
 	_, err = machinecatalog.NewFromORM(e.repo.ORM(), e.repo).SyncProjectConfigSnapshot(context.Background(), &db.ProjectConfigRecord{
 		ProjectID: e.projectID, DaemonID: e.daemonID, ProjectWorkflowsJSON: data, PushedAt: time.Now().UTC(),
@@ -125,8 +125,8 @@ func (e *shadowEnv) project(files ...config.StoredWorkflow) {
 	require.NoError(e.t, err)
 }
 
-func projectFile(path, slug, definition string) config.StoredWorkflow {
-	return config.StoredWorkflow{Slug: slug, Name: slug, RelativePath: path, YAMLContent: definition}
+func projectFile(path, slug, definition string) projectconfig.StoredWorkflow {
+	return projectconfig.StoredWorkflow{Slug: slug, Name: slug, RelativePath: path, YAMLContent: definition}
 }
 
 type shadowRun struct {

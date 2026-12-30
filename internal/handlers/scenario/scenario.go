@@ -14,8 +14,8 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	cfg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	cfg "github.com/reliant-labs/reliant/internal/projectconfig"
 	wfscenario "github.com/reliant-labs/reliant/internal/workflow/scenario"
 )
 

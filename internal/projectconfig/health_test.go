@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package config_test
+package projectconfig_test
 
 import (
 	"os"

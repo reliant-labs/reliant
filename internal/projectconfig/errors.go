@@ -17,4 +17,4 @@
 //
 //	// Create a local collector for validation passes
 //	collector := validation.NewLocalCollector()
-package config
+package projectconfig

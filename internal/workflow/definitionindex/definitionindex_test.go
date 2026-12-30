@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // project is one project's definition files, by project-relative path.
@@ -205,11 +205,11 @@ func TestStoredShapesResolve(t *testing.T) {
 	t.Parallel()
 	catalog, err := Read(context.Background(), treeSources(t))
 	require.NoError(t, err)
-	e, err := config.ProjectWorkflowIndex(catalog.StoredWorkflows()).Lookup("release")
+	e, err := projectconfig.ProjectWorkflowIndex(catalog.StoredWorkflows()).Lookup("release")
 	require.NoError(t, err)
 	require.Equal(t, "control-plane", e.Repo)
 	presets := catalog.StoredPresets()
-	require.Equal(t, "control-plane/.reliant/presets/implementer.yaml", config.FindStoredPresetByName(presets, "implementer").RelativePath)
-	require.Equal(t, "forge/.reliant/presets/implementer.yaml", config.FindStoredPresetByName(presets, "forge/implementer").RelativePath)
+	require.Equal(t, "control-plane/.reliant/presets/implementer.yaml", projectconfig.FindStoredPresetByName(presets, "implementer").RelativePath)
+	require.Equal(t, "forge/.reliant/presets/implementer.yaml", projectconfig.FindStoredPresetByName(presets, "forge/implementer").RelativePath)
 	require.Len(t, catalog.StoredScenarios(), 3)
 }
