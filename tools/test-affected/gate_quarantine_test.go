@@ -98,7 +98,7 @@ cmd_run --force abc
 				cmd := exec.CommandContext(t.Context(), "bash", "-c", script)
 				cmd.Dir = dir
 				cmd.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"), "GOFLAGS=", "QUARANTINE_FORGE="+forge,
-					"CI_QUARANTINE_EXTRA=", "QUARANTINE_ROOT=", "FORGE_TESTS=off", "MG_IN_SLOT=1", "RG_IN_SLOT=1", "MG_CPUS=2", "MG_LOGDIR="+filepath.Join(dir, "logs"),
+					"CI_QUARANTINE_EXTRA=", "QUARANTINE_ROOT=", "FORGE_TESTS=off", "MG_IN_SLOT=1", "RG_IN_SLOT=1", "RG_ONLY=", "MG_CPUS=2", "MG_LOGDIR="+filepath.Join(dir, "logs"),
 					"RELEASE_GATE_DIR="+dir, "RELEASE_GATE_PUBLISH=0", "CHILD_FLAGS="+filepath.Join(dir, "children"))
 				out, err := cmd.CombinedOutput()
 				wantPass := mode == "local" || mode == "forge-fails"
