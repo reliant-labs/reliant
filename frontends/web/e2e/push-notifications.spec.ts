@@ -187,8 +187,9 @@ test.describe('on a computer', () => {
         return offline() ? Promise.reject(new Error('offline')) : unregister.call(this);
       };
     });
-    await page.goto('/o/acme/projects');
-    await expect(page.getByTestId('org-switcher-name')).toHaveText('Acme', LOADED);
+    // The last person's visit needs the origin, not the app: loading it twice took a busy machine the whole test's time.
+    await page.route('**/before', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+    await page.goto('/before');
     const worker = await installWorker(page);
     // It would end the registration itself, and be gone before it could be asked what it showed.
     await worker.evaluate(() => {
@@ -202,7 +203,7 @@ test.describe('on a computer', () => {
     });
 
     // The next person's page: the one before them is let go of, which fails.
-    await page.reload();
+    await page.goto('/o/acme/projects');
     const pending = () => page.evaluate(() => [localStorage.getItem('reliant-push-device'), localStorage.getItem('reliant-push-release')]);
     await expect.poll(pending, LOADED).toEqual([null, '1']);
     const silent = () =>
