@@ -32,12 +32,20 @@ import (
 
 // A person's send into a chat a trigger or an agent launched makes it
 // attended from then on (org-provider-accounts §11.1, I2); nothing else does.
+// In one started from the command line it is recorded too.
 func TestRecordPersonTurn(t *testing.T) {
 	person := auth.WithCredential(context.Background(), auth.CredentialSession)
 	cli := auth.WithCredential(context.Background(), auth.CredentialAccessToken)
 	triggered := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindSchedule), TriggerID: ptr.Of("t1")}
+	sentByRun := db.WithMessageOrigin(context.Background(), db.MessageOrigin{ThreadID: "sender-run", Kind: core.AgentMessageKindRunMessage})
 	spawned := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindAgentStartRun)}
 	started := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindChatStart)}
+	commandLine := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindCLIRun)}
+	branch := &db.Chat{ID: "c1", UserID: "alice", Origin: core.ChatOriginUser}
+	eventGone := &db.Chat{ID: "c1", UserID: "alice", Origin: core.ChatOriginAutomation}
+	laterKind := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: "added.later", Origin: core.ChatOriginAutomation}
+	runNow := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindManualRun)}
+	builderTest := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindBuilderTest)}
 
 	for _, tc := range []struct {
 		name   string
@@ -48,8 +56,16 @@ func TestRecordPersonTurn(t *testing.T) {
 	}{
 		{"the owner's send into a trigger's chat", person, "alice", triggered, true},
 		{"the owner's send into an agent-started chat", person, "alice", spawned, true},
+		{"the owner's send into a command-line chat", person, "alice", commandLine, true},
+		{"the CLI login's into a command-line chat", cli, "alice", commandLine, false},
 		{"a chat a person started needs no mark", person, "alice", started, false},
+		{"a branch needs no mark", person, "alice", branch, false},
+		{"Run now needs no mark", person, "alice", runNow, false},
+		{"the builder's Run needs no mark", person, "alice", builderTest, false},
+		{"the owner's send into an automation's chat whose launch event is gone", person, "alice", eventGone, true},
+		{"the owner's send into a chat of a kind this build does not know", person, "alice", laterKind, true},
 		{"a credential software can hold is not a person", cli, "alice", triggered, false},
+		{"another run's message, sent as the owner, is not a person", sentByRun, "alice", triggered, false},
 		{"a sender other than the owner is not the person whose accounts it spends", person, "bob", triggered, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -96,7 +112,7 @@ func launchByTrigger(t *testing.T, ctx context.Context, repo *db.TestDB, chatID 
 
 // An accepted send by the owner, signed in as a person, records their turn in
 // the trigger's chat; the same send on a credential software can hold does
-// not.
+// not, nor does another run's message, which carries only the owner's id.
 func TestSendMessage_PersonTurn(t *testing.T) {
 	testkit.Slow(t, "a DB-backed chat handler test with many round trips to pgtest's Postgres")
 	for _, tc := range []struct {
@@ -104,8 +120,8 @@ func TestSendMessage_PersonTurn(t *testing.T) {
 		cred auth.Credential
 		want bool
 	}{
-		{"a person", auth.CredentialSession, true},
-		{"the CLI login", auth.CredentialAccessToken, false},
+		{name: "a person", cred: auth.CredentialSession, want: true},
+		{name: "the CLI login", cred: auth.CredentialAccessToken},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, cleanup := db.SetupTestDB(t)
@@ -123,6 +139,56 @@ func TestSendMessage_PersonTurn(t *testing.T) {
 			turn, err := store.ChatPersonTurnAt(ctx, repo.ORM(), fx.chatID)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, turn != nil)
+		})
+	}
+	// Only a run that is going accepts another run's message.
+	t.Run("another run", func(t *testing.T) {
+		sender := newWaitFixture(t, db.Active(), enums.WORKFLOW_EXECUTION_STATUS_RUNNING)
+		f := newWaitFixtureIn(t, sender.repo, db.Active(), enums.WORKFLOW_EXECUTION_STATUS_RUNNING)
+		launchByTrigger(t, f.ctx, f.repo, f.chatID)
+
+		sendsMessage(t, asRunOf(sender)(f.ctx), f)
+
+		assert.False(t, f.ownerTookATurn(t))
+	})
+}
+
+// An automation's chat stays one when its launch event is gone, or is of a kind
+// this build does not know: the chat's stored origin says so.
+func TestSendMessage_AnAutomationsChatWithoutItsLaunchEvent(t *testing.T) {
+	testkit.Slow(t, "several chats over pgtest's Postgres")
+	holdOwnersSession(t)
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	// A later release's migration admits its new kind before this build is gone.
+	_, err := repo.ORM().Exec(context.Background(), `ALTER TABLE trigger_events DROP CONSTRAINT trigger_events_kind_check`)
+	require.NoError(t, err)
+	for name, change := range map[string]string{
+		"gone":            `DELETE FROM trigger_events WHERE chat_id = $1`,
+		"an unknown kind": `UPDATE trigger_events SET kind = 'added.later' WHERE chat_id = $1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newWaitFixtureIn(t, repo, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
+			launchByTrigger(t, f.ctx, repo, f.chatID)
+			_, err := repo.ORM().Exec(f.ctx, `UPDATE chats SET origin = 2 WHERE id = $1`, f.chatID)
+			require.NoError(t, err)
+			_, err = repo.ORM().Exec(f.ctx, change, f.chatID)
+			require.NoError(t, err)
+
+			sendsMessage(t, asCLILogin(f.ctx), f)
+			assert.Equal(t, handedToRun{started: true, unattended: true}, handedByStart(t, f))
+
+			chat, err := f.svc.getChatForUser(f.ctx, f.chatID, "test-user")
+			require.NoError(t, err)
+			alone, err := f.svc.automationAlone(f.ctx, chat)
+			require.NoError(t, err)
+			assert.True(t, alone)
+
+			_, err = f.svc.SendMessage(asPerson(f.ctx), sendMessageRequest(t, f.chatID, "and this"))
+			require.NoError(t, err)
+			at, err := store.NewChatExtStore(repo.ORM()).ChatPersonTurnAt(f.ctx, f.chatID)
+			require.NoError(t, err)
+			assert.NotNil(t, at, "the owner's message is their turn here too")
 		})
 	}
 }

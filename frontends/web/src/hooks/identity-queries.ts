@@ -21,6 +21,7 @@ import {
   identityServiceKeys,
   useGetIdentityStatus,
   useGetUser,
+  useListIdentities,
   useListUsersInfinite,
 } from "@/hooks/controlplane/identity-service-hooks_gen";
 import { connectClient } from "@/lib/connect";
@@ -73,6 +74,34 @@ export function useIdentityStatus(orgId: string | null, envId: string) {
       select: toIdentityStatus,
     }
   );
+}
+
+/**
+ * What deleting an environment does to its users' sign-in accounts.
+ *
+ *   own      they go: from `fromMs` when their period already runs (the
+ *            environment stopped declaring its sign-in), else 30 days from now
+ *   shared   other environments use them too, so they stay while one does
+ *   none     it holds none: no sign-in, or another environment's
+ *   unknown  not read (yet, or at all), or it has several identities and the
+ *            status answers for only one
+ */
+export type EnvironmentAccounts = { kind: "own"; fromMs: number | null } | { kind: "shared" | "none" | "unknown" };
+
+/** Read for a confirmation, which never waits for it: every failure is `unknown`, without a toast. */
+export function useEnvironmentAccounts(envId: string, enabled: boolean): EnvironmentAccounts {
+  const { orgId } = useIdentityOrg();
+  const request = { orgId: orgId ?? "", environmentId: envId };
+  const quiet = { retry: identityRetry, meta: { silenceErrorToast: true } };
+  const identities = useListIdentities(request, { ...quiet, enabled: enabled && !!orgId && !!envId });
+  const status = useGetIdentityStatus(request, { ...quiet, enabled: enabled && !!orgId && !!envId, select: toIdentityStatus });
+  if (!identities.isSuccess || !status.isSuccess || identities.data.identities.length > 1) return { kind: "unknown" };
+  const s = status.data;
+  if (!s.hasInstance) return { kind: s.notEnabledReason === "not-declared" ? "none" : "unknown" };
+  if (!s.ownerEnvironmentId) return { kind: "unknown" };
+  if (s.ownerEnvironmentId !== envId) return { kind: "none" };
+  if (s.sharerEnvironmentIds.length > 0) return { kind: "shared" };
+  return { kind: "own", fromMs: s.graceUntilMs };
 }
 
 export function useIdentityUser(orgId: string, envId: string, userId: string | null, enabled: boolean) {

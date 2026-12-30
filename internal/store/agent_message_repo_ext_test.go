@@ -405,3 +405,71 @@ func TestMemberVisibleMessageMatchesTheEnums(t *testing.T) {
 		}
 	}
 }
+
+// The rows of a delivery are found by the message that opened it.
+func TestListAgentMessagesDeliveredInto(t *testing.T) {
+	t.Parallel()
+	f := newMsgFixture(t, "di-chat")
+	f.seedTranscript(t)
+	ctx := context.Background()
+	for i, id := range []string{"di-1", "di-2", "di-3", "di-4"} {
+		if err := store.EnqueueAgentMessage(ctx, f.env.ORM, mailMsg(id, f.chat, f.spawn, f.main, core.AgentMessageKindMessage, t0.Add(time.Duration(i)*time.Second))); err != nil {
+			t.Fatalf("EnqueueAgentMessage(%s): %v", id, err)
+		}
+	}
+	for into, ids := range map[string][]string{"m0": {"di-1", "di-2"}, "m4": {"di-3"}} {
+		if _, err := store.MarkAgentMessagesDelivered(ctx, f.env.ORM, ids, t0, into); err != nil {
+			t.Fatalf("MarkAgentMessagesDelivered(%s): %v", into, err)
+		}
+	}
+	got, err := store.ListAgentMessagesDeliveredInto(ctx, f.env.ORM, []string{"m0", "n5"})
+	if err != nil || !reflect.DeepEqual(convMailIDs(got), []string{"di-1", "di-2"}) {
+		t.Fatalf("ListAgentMessagesDeliveredInto = %v, %v; want [di-1 di-2]", convMailIDs(got), err)
+	}
+	if got, err := store.ListAgentMessagesDeliveredInto(ctx, f.env.ORM, nil); err != nil || len(got) != 0 {
+		t.Fatalf("ListAgentMessagesDeliveredInto(none) = %v, %v; want none", convMailIDs(got), err)
+	}
+}
+
+// Another run's message counts as unread once it is undelivered, or while no
+// reply follows it in the thread; other kinds and other threads never do.
+func TestCountUnreadRunMessages(t *testing.T) {
+	t.Parallel()
+	f := newMsgFixture(t, "cu-chat")
+	ctx := context.Background()
+	unread := func(want int64) {
+		t.Helper()
+		if n, err := store.CountUnreadRunMessages(ctx, f.env.ORM, f.main); err != nil || n != want {
+			t.Fatalf("CountUnreadRunMessages = %d, %v; want %d", n, err, want)
+		}
+	}
+	save := func(id string, seq int64, role reliantv1.MessageRole, kind *core.AgentMessageKind) {
+		t.Helper()
+		m := f.msg(id, f.main, f.mainCW0, seq, role)
+		m.SenderKind = kind
+		if err := store.InsertMessage(ctx, f.env.ORM, m); err != nil {
+			t.Fatalf("InsertMessage(%s): %v", id, err)
+		}
+	}
+	run, peer := core.AgentMessageKindRunMessage, core.AgentMessageKindMessage
+	user, asst := reliantv1.MessageRole_MESSAGE_ROLE_USER, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT
+
+	for id, kind := range map[string]core.AgentMessageKind{"cu-1": run, "cu-2": peer} {
+		if err := store.EnqueueAgentMessage(ctx, f.env.ORM, mailMsg(id, f.chat, f.spawn, f.main, kind, t0)); err != nil {
+			t.Fatalf("EnqueueAgentMessage(%s): %v", id, err)
+		}
+	}
+	unread(0) // still queued
+	if _, err := store.MarkQueuedAgentMessagesUndeliveredForThread(ctx, f.env.ORM, f.main); err != nil {
+		t.Fatalf("MarkQueuedAgentMessagesUndeliveredForThread: %v", err)
+	}
+	unread(1)
+	save("cu-m1", 1, user, &run)
+	save("cu-m2", 2, user, &peer)
+	save("cu-m3", 3, user, nil)
+	unread(2)
+	save("cu-m4", 4, asst, nil)
+	unread(1)
+	save("cu-m5", 5, user, &run)
+	unread(2)
+}

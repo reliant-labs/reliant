@@ -6,6 +6,9 @@ import (
 	"sync"
 
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/telemetry"
 )
 
 // A tool that spends a provider (generate_image, generate_video, and
@@ -58,16 +61,23 @@ func WithRunScope(ctx context.Context, actor string, resolve func() (Scope, RunF
 }
 
 // runScopeFor is the scope a call for userID made under ctx resolves in, and
-// its funding: the run's, when userID is the actor the activity executes the
-// call as and the run spends that same person's accounts; else the person's
-// own accounts (a call that belongs to no run, or one made as anyone else). A
-// run's org and attendance never reach a call made as another person.
-func runScopeFor(ctx context.Context, userID string) (Scope, RunFunding) {
-	if rs, ok := ctx.Value(runScopeKey{}).(*runScope); ok && rs != nil && rs.resolve != nil && authz.CanAccessPersonal(ctx, userID, rs.actor) {
+// its funding. A call that belongs to no run (no run scope on ctx) is the
+// person's own: their own accounts. Under a run scope the call has the run's
+// org, accounts and funding, and only when userID is both the actor the
+// activity executes the call as and the person the run spends. Any other call
+// is refused (*models.MediaRunScopeError) and resolves nothing.
+func runScopeFor(ctx context.Context, userID string, modality models.Modality) (scope Scope, funding RunFunding, err error) {
+	rs, ok := ctx.Value(runScopeKey{}).(*runScope)
+	if !ok || rs == nil || rs.resolve == nil {
+		return PersonalScope(userID), RunFunding{}, nil
+	}
+	if authz.CanAccessPersonal(ctx, userID, rs.actor) {
 		rs.once.Do(func() { rs.scope, rs.funding = rs.resolve() })
 		if authz.CanAccessPersonal(ctx, userID, rs.scope.UserID) {
-			return rs.scope, rs.funding
+			return rs.scope, rs.funding, nil
 		}
 	}
-	return PersonalScope(userID), RunFunding{}
+	logging.WarnContext(ctx, "[Media] Refused a call made as someone other than its run's person",
+		telemetry.AttrChatID, telemetry.RunScopeFromContext(ctx).ChatID)
+	return scope, funding, models.NewMediaRunScopeError(modality)
 }

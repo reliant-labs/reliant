@@ -132,14 +132,23 @@ func isAssignment(w string) bool {
 }
 
 // simpleCommands splits a shell line into the word lists of its simple
-// commands, honouring quotes and backslashes, and dropping comments.
+// commands, honouring quotes and backslashes, and dropping comments. A
+// substitution inside double quotes has quotes of its own ("$(tr -d '"')"), so
+// it stays in its word whole: read as the outer string's end, an odd quote in
+// it would turn the rest of the line inside out, quoted text into commands.
 func simpleCommands(line string) [][]string {
+	return splitCommands(line, false)
+}
+
+// splitCommands can retain shell operators for callers that need to reason
+// about assignment scope rather than just recognize command words.
+func splitCommands(line string, operators bool) [][]string {
 	var (
 		out   [][]string
 		words []string
 		word  strings.Builder
 		inW   bool
-		quote rune
+		quote byte
 	)
 	endWord := func() {
 		if inW {
@@ -155,41 +164,64 @@ func simpleCommands(line string) [][]string {
 			words = nil
 		}
 	}
-	rs := []rune(line)
-	for i := 0; i < len(rs); i++ {
-		r := rs[i]
+	for i := 0; i < len(line); i++ {
+		r := line[i]
 		switch {
 		case quote != 0:
 			if r == quote {
 				quote = 0
-			} else if r == '\\' && quote == '"' && i+1 < len(rs) {
+			} else if r == '\\' && quote == '"' && i+1 < len(line) {
 				i++
-				word.WriteRune(rs[i])
+				word.WriteByte(line[i])
+			} else if end := closedSubstitution(line, i); end > 0 && quote == '"' {
+				word.WriteString(line[i:end])
+				i = end - 1
 			} else {
-				word.WriteRune(r)
+				word.WriteByte(r)
 			}
 		case r == '\'' || r == '"':
 			quote, inW = r, true
-		case r == '\\' && i+1 < len(rs):
+		case r == '\\' && i+1 < len(line):
 			i++
-			if rs[i] != '\n' {
-				word.WriteRune(rs[i])
+			if line[i] != '\n' {
+				word.WriteByte(line[i])
 				inW = true
 			}
 		case r == '#' && !inW:
 			// A comment runs to the end of the line.
-			for i+1 < len(rs) && rs[i+1] != '\n' {
+			for i+1 < len(line) && line[i+1] != '\n' {
 				i++
 			}
-		case strings.ContainsRune(";&|()`\n", r):
+		case strings.IndexByte(";&|()`\n", r) >= 0:
 			endCmd()
+			if operators {
+				op := string(r)
+				if i+1 < len(line) && ((r == '&' || r == '|') && line[i+1] == r || r == '|' && line[i+1] == '&') {
+					i++
+					op += string(line[i])
+				}
+				out = append(out, []string{op})
+			}
 		case r == ' ' || r == '\t' || r == '\r':
 			endWord()
 		default:
-			word.WriteRune(r)
+			word.WriteByte(r)
 			inW = true
 		}
 	}
 	endCmd()
 	return out
+}
+
+// closedSubstitution is the index just past the command substitution that
+// starts at line[i], 0 when none starts there or it never closes.
+func closedSubstitution(line string, i int) int {
+	if line[i] != '$' && line[i] != '`' {
+		return 0
+	}
+	_, end, ok := shellparse.SubstitutionAt(line, i)
+	if !ok || end-i < 2 || line[end-1] != ')' && line[end-1] != '`' {
+		return 0
+	}
+	return end
 }

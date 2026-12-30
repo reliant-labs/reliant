@@ -119,6 +119,18 @@ func (r Reads) CountMessagesInThread(ctx context.Context, threadID string) (int,
 	return r.messages.CountMessagesInThread(ctx, threadID)
 }
 
+// HighestMessageSeqInThread is the highest seq of a thread's messages, that of
+// exceptID ("" for none) left out, or -1 when there is none.
+func (r Reads) HighestMessageSeqInThread(ctx context.Context, threadID, exceptID string) (int64, error) {
+	if r.messages == nil {
+		return 0, ErrNoDatabase
+	}
+	if threadID == "" {
+		return 0, fmt.Errorf("thread ID cannot be empty")
+	}
+	return r.messages.HighestMessageSeqInThread(ctx, threadID, exceptID)
+}
+
 // GetEffectiveMessageCount returns the message count for a chat thread.
 // NOTE: Workflow fork context inheritance is separate - this counts local messages only.
 func (r Reads) GetEffectiveMessageCount(ctx context.Context, chatID, thread string) (int, error) {
@@ -173,23 +185,6 @@ func (r Reads) GetLatestMessageInThread(ctx context.Context, threadID string) (*
 		return nil, fmt.Errorf("thread ID cannot be empty")
 	}
 	return r.messages.LatestMessageInThread(ctx, threadID)
-}
-
-// ThreadAwaitsReply reports whether a thread's latest turn — its newest
-// message that is not a system note — is a user message no reply has
-// followed.
-func (r Reads) ThreadAwaitsReply(ctx context.Context, threadID string) (bool, error) {
-	if r.messages == nil {
-		return false, ErrNoDatabase
-	}
-	if threadID == "" {
-		return false, fmt.Errorf("thread ID cannot be empty")
-	}
-	turn, err := r.messages.LatestTurnInThread(ctx, threadID)
-	if err != nil {
-		return false, fmt.Errorf("failed to get latest turn: %w", err)
-	}
-	return turn != nil && turn.Role == reliantv1.MessageRole_MESSAGE_ROLE_USER, nil
 }
 
 // GetLatestMessageWithTokensInThread reads the thread's newest message that

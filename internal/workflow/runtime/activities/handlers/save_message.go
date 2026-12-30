@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
 )
 
@@ -119,31 +120,33 @@ func (a *SaveMessageActivity) Execute(ctx context.Context, input ActivityInput) 
 	// Otherwise the key is scoped to the RunID, which is right for every other
 	// message: an assistant reply or tool result belongs to the run that
 	// produced it, and a resumed run genuinely should write its own.
-	activityID := rtx.MessageIdempotencyKey
-	if activityID == "" {
-		activityID = info.ActivityID
+	//
+	// Only a key with the run in it lets a retry replace the row it finds: a
+	// supplied key is the same in every run, so that row may be an earlier
+	// run's.
+	identity := types.MessageIdentity{Key: rtx.MessageIdempotencyKey, Attempt: info.Attempt}
+	if identity.Key == "" {
+		identity.Key = info.ActivityID
 		if rtx.WorkflowID != "" {
-			runID := info.WorkflowExecution.RunID
-			activityID = rtx.WorkflowID + "-" + runID + "-" + activityID
+			identity.Key = rtx.WorkflowID + "-" + info.WorkflowExecution.RunID + "-" + info.ActivityID
+			identity.ReplaceOnRetry = true
 		}
 	}
 
-	return a.WriteMessage(ctx, rtx, protoArgs, activityID, info.Attempt)
+	return a.WriteMessage(ctx, rtx, protoArgs, identity)
 }
 
 // WriteMessage persists one resolved message — the single write path for a
 // node's message, whether the SaveMessage activity or the ActivityWrapper
 // (runtime.MessageWriter) is writing it.
 //
-// idempotencyKey and attempt drive threads.SaveMessage's retry semantics:
-// attempt 1 returns an existing row with that key, a later attempt replaces
-// it. An assistant message converges on rtx.AssistantMessageID when set.
+// identity drives threads.SaveMessage's retry semantics. An assistant message
+// converges on rtx.AssistantMessageID when set.
 func (a *SaveMessageActivity) WriteMessage(
 	ctx context.Context,
 	rtx RuntimeContext,
 	protoArgs *reliantv1.SaveMessageNodeArgs,
-	idempotencyKey string,
-	attempt int32,
+	identity types.MessageIdentity,
 ) (*reliantv1.SaveMessageOutput, error) {
 	// Convert proto types to Go types
 	resolvedToolCalls := protoToolCallsToMessage(protoArgs.GetResolvedToolCalls())
@@ -211,8 +214,11 @@ func (a *SaveMessageActivity) WriteMessage(
 		DisplayStyle:      parseDisplayStyle(protoArgs.GetResolvedDisplayStyle()),
 		WorkflowID:        workflowID,
 		StepID:            rtx.StepID,
-		ActivityID:        &idempotencyKey,
-		AttemptNumber:     attempt,
+		ActivityID:        &identity.Key,
+		AttemptNumber:     identity.Attempt,
+		ReplaceOnRetry:    identity.ReplaceOnRetry,
+		PartialActivityID: identity.PartialKey,
+		Kind:              protoArgs.GetResolvedRole(),
 		MessageID:         fixedMessageID,
 	})
 	if err != nil {
@@ -257,10 +263,10 @@ func convertToolResults(results []message.ToolResult) []threads.ToolResult {
 }
 
 // createInjectFileAttachment creates a DB attachment from inject file data and
-// returns the attachment ID. It is the chat's owner's, stamped with the org an
-// attachment made in the chat gets (chatattach.Org), like every attachment a
-// run makes: the message it is saved in keeps only attachments its chat may
-// use (chatattach.UsableInChat), and an ownerless one is no one's.
+// returns the attachment ID. It is stamped from the chat (chatattach.Stamp),
+// like every attachment a run makes: the message it is saved in keeps only
+// attachments its chat may use (chatattach.UsableInChat), and an ownerless one
+// is no one's.
 func (a *SaveMessageActivity) createInjectFileAttachment(ctx context.Context, chat *db.Chat, f *reliantv1.InjectFileMsg) (string, error) {
 	if chat == nil || chat.UserID == "" {
 		return "", fmt.Errorf("the chat has no owner for %s", f.GetFilename())
@@ -276,8 +282,6 @@ func (a *SaveMessageActivity) createInjectFileAttachment(ctx context.Context, ch
 
 	att := &db.Attachment{
 		ID:             attID,
-		UserID:         chat.UserID,
-		OrgID:          chatattach.Org(ctx, chat.UserID, chat),
 		Filename:       f.GetFilename(),
 		Size:           int64(len(f.GetData())),
 		MimeType:       f.GetMimeType(),
@@ -285,6 +289,9 @@ func (a *SaveMessageActivity) createInjectFileAttachment(ctx context.Context, ch
 		Content:        f.GetData(),
 		CreatedAt:      now,
 		UpdatedAt:      now,
+	}
+	if err := chatattach.Stamp(ctx, a.repo, chat, att); err != nil {
+		return "", err
 	}
 	if err := a.repo.CreateAttachment(ctx, att); err != nil {
 		return "", fmt.Errorf("failed to create attachment for %s: %w", f.GetFilename(), err)

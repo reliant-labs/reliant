@@ -87,7 +87,8 @@ func newQService(t *testing.T, on bool, gate ReplyGate, q *db.Question, wins boo
 		calls.authors = append(calls.authors, a)
 	}
 	deps := Deps{
-		Logger: slog.Default(), Config: &config.Config{},
+		Attendance: &MockChatAttendance{},
+		Logger:     slog.Default(), Config: &config.Config{},
 		Repo: &MockRepository{GetQuestionByIDFunc: func(context.Context, string) (*db.Question, error) {
 			c := *q
 			return &c, nil

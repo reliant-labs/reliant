@@ -122,6 +122,9 @@ type OrgLocks interface {
 // ChatWriter creates and updates the chat a launch materializes.
 type ChatWriter interface {
 	CreateChat(ctx context.Context, chat *db.Chat) error
+	// HoldEndUser keeps the end user a new chat is created for from being
+	// deleted until the transaction ends; false means it is already gone.
+	HoldEndUser(ctx context.Context, endUserID string) (bool, error)
 	UpdateChat(ctx context.Context, chat *db.Chat) error
 	CountMessagesInChat(ctx context.Context, chatID string) (int, error)
 	CreateUserUpdate(ctx context.Context, update *db.UserUpdate) error

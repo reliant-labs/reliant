@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/errreason"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -69,6 +71,7 @@ type fakeRunController struct {
 	deliveries               []string
 	threads                  []string
 	notDeliveredReason       string
+	stoppedSubAgents         int
 	senders                  []RunSender
 	resumeResult             RunResumeResult
 	delivered                bool
@@ -97,7 +100,7 @@ func (f *fakeRunController) DeliverToRun(_ context.Context, userID, chatID, thre
 	if !f.delivered {
 		return RunDelivery{NotDeliveredReason: f.notDeliveredReason}, f.err
 	}
-	return RunDelivery{Delivered: f.delivered, MessageID: "msg-1"}, f.err
+	return RunDelivery{Delivered: f.delivered, MessageID: "msg-1", StoppedSubAgents: f.stoppedSubAgents}, f.err
 }
 
 // --- fixtures ---
@@ -270,6 +273,44 @@ func TestRunTools_RejectManagingTheirOwnRun(t *testing.T) {
 	assert.Empty(t, ctl.deliveries)
 }
 
+// An owner can always stop a run of theirs, also one whose chat they can no
+// longer use; resuming it keeps asking for one they can.
+func TestControlRun_StopsARunWhoseProjectIsScheduledForDeletion(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+
+	now := time.Now().UTC()
+	projectID := "stopping-" + uuid.NewString()
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
+		ID: projectID, UserID: runTestUser, Name: "Stopping", Path: "/tmp/" + projectID,
+		CreatedAt: now, UpdatedAt: now, LastActive: now,
+	}))
+	running, paused := uuid.NewString(), uuid.NewString()
+	seedRun(t, repo, runSeed{id: running, user: runTestUser, project: projectID, status: db.Active()})
+	seedRun(t, repo, runSeed{id: paused, user: runTestUser, project: projectID, status: db.Paused()})
+	_, err := repo.ORM().Bun().NewRaw("UPDATE projects SET delete_after = ? WHERE id = ?", now.Add(time.Hour), projectID).Exec(context.Background())
+	require.NoError(t, err)
+
+	ctl := &fakeRunController{}
+	control := func(runID, action string) ToolResponse {
+		return callRunTool(t, NewControlRunTool(WithChats(repo), ctl), callerRC(callerID, action), ControlRunToolName,
+			ControlRunParams{RunID: runID, Action: action})
+	}
+	for _, action := range []string{"pause", "cancel"} {
+		resp := control(running, action)
+		require.False(t, resp.IsError, "%s: %s", action, resp.Content)
+	}
+	assert.Equal(t, []string{runTestUser + "/" + running}, ctl.pauses)
+	assert.Equal(t, []string{runTestUser + "/" + running}, ctl.cancels)
+
+	resp := control(paused, "resume")
+	require.True(t, resp.IsError)
+	assert.Contains(t, resp.Content, "not found")
+	assert.Empty(t, ctl.resumes)
+}
+
 // --- control_run maps onto the right lifecycle method ---
 
 func TestControlRun_EachActionCallsTheRightLifecycleMethod(t *testing.T) {
@@ -345,6 +386,35 @@ func TestControlRun_RefusesNonsenseTransitionsWithoutCallingTheLifecycle(t *test
 			assert.Empty(t, ctl.cancels)
 		})
 	}
+}
+
+// A run that failed waiting for its machine is queued and starts when the
+// machine connects, so there is something to cancel. A failed run that is not
+// queued has finished.
+func TestControlRun_CancelsAFailedRunOnlyWhileItIsQueuedForItsMachine(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+
+	queued, ended := uuid.NewString(), uuid.NewString()
+	seedRun(t, repo, runSeed{id: queued, user: runTestUser, status: db.Failed()})
+	seedRun(t, repo, runSeed{id: ended, user: runTestUser, status: db.Failed()})
+	_, err := rowreads.WithRepo(repo).SetChatQueuedForMachine(context.Background(), queued, true)
+	require.NoError(t, err)
+
+	ctl := &fakeRunController{}
+	resp := callRunTool(t, NewControlRunTool(WithChats(repo), ctl), callerRC(callerID, "tc"),
+		ControlRunToolName, ControlRunParams{RunID: ended, Action: "cancel"})
+	require.False(t, resp.IsError, resp.Content)
+	assert.Contains(t, resp.Content, "already finished (failed)")
+	assert.Empty(t, ctl.cancels)
+
+	resp = callRunTool(t, NewControlRunTool(WithChats(repo), ctl), callerRC(callerID, "tc2"),
+		ControlRunToolName, ControlRunParams{RunID: queued, Action: "cancel"})
+	require.False(t, resp.IsError, resp.Content)
+	assert.Contains(t, resp.Content, "will not start when the machine connects")
+	assert.Equal(t, []string{runTestUser + "/" + queued}, ctl.cancels)
 }
 
 func TestControlRun_ReportsALifecycleFailureInsteadOfClaimingSuccess(t *testing.T) {
@@ -459,6 +529,36 @@ func TestSendToRun_LiveRunIsDeliveredThroughTheMessenger(t *testing.T) {
 	}
 }
 
+// The receipt says so when the run has sub-agents the message did not resume,
+// and a refusal for a named thread says a stopped one was not resumed.
+func TestSendToRun_SaysAStoppedSubAgentWasNotResumed(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+	target := uuid.NewString()
+	seedRun(t, repo, runSeed{id: target, user: runTestUser, status: db.Paused()})
+	send := func(ctl *fakeRunController, thread string) (string, SendToRunResponseMetadata) {
+		resp := callRunTool(t, NewSendToRunTool(WithChats(repo), ctl), callerRC(callerID, "tc"),
+			SendToRunToolName, SendToRunParams{RunID: target, Thread: thread, Message: "status?"})
+		require.False(t, resp.IsError, resp.Content)
+		var meta SendToRunResponseMetadata
+		require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &meta))
+		return resp.Content, meta
+	}
+
+	content, meta := send(&fakeRunController{delivered: true, stoppedSubAgents: 2}, "")
+	assert.Contains(t, content, "NOT resumed: 2 of its sub-agents")
+	assert.Equal(t, 2, meta.StoppedSubAgents)
+
+	content, _ = send(&fakeRunController{delivered: true}, "")
+	assert.NotContains(t, content, "NOT resumed")
+
+	content, meta = send(&fakeRunController{notDeliveredReason: errreason.RunNoListeningAgent}, "agent-thread")
+	assert.Contains(t, content, "it was NOT resumed")
+	assert.False(t, meta.Delivered)
+}
+
 func TestSendToRun_SubjectTravelsWithTheMessage(t *testing.T) {
 	t.Parallel()
 	repo, cleanup := setupTestDB(t)
@@ -524,6 +624,70 @@ func TestGetRun_ReportsStateWorkflowAndLastAssistantMessage(t *testing.T) {
 	assert.Equal(t, "found 3 issues", detail.LastMessage, "the LAST assistant message, not the first")
 	assert.NotEmpty(t, detail.CreatedAt)
 	assert.NotEmpty(t, detail.LastActiveAt)
+}
+
+// The last message of a run that ended on unanswered input is marked as an
+// earlier one; a live run has yet to answer.
+func TestGetRun_MarksAMessageFromBeforeTheLastInput(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+	for _, tc := range []struct {
+		status db.WorkflowStatus
+		marked bool
+	}{{db.Completed(), true}, {db.Paused(), false}} {
+		target := uuid.NewString()
+		seedRun(t, repo, runSeed{id: target, user: runTestUser, status: tc.status})
+		seedMessage(t, repo, context.Background(), target, target, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, "an older answer")
+		seedMessage(t, repo, context.Background(), target, target, reliantv1.MessageRole_MESSAGE_ROLE_USER, "the next order")
+		resp := callRunTool(t, NewGetRunTool(WithChats(repo), store.NewWorkflowExtStore(repo.ORM())), callerRC(callerID, target), GetRunToolName, GetRunParams{RunID: target})
+		require.False(t, resp.IsError, resp.Content)
+		assert.Contains(t, resp.Content, "an older answer")
+		assert.Equal(t, tc.marked, strings.Contains(resp.Content, unansweredNote), resp.Content)
+	}
+}
+
+// The run that sent a message to a run that ended without reading it learns so
+// here. While the run is live it may still read it.
+func TestGetRun_ReportsMessagesFromOtherRunsLeftUnread(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+
+	for _, tc := range []struct {
+		name   string
+		status db.WorkflowStatus
+		sent   int
+		want   int64
+	}{
+		{name: "failed", status: db.Failed(), sent: 2, want: 2},
+		{name: "completed", status: db.Completed(), sent: 1, want: 1},
+		{name: "running", status: db.Active(), sent: 1},
+		{name: "failed, none sent", status: db.Failed()},
+	} {
+		target := uuid.NewString()
+		seedRun(t, repo, runSeed{id: target, user: runTestUser, title: tc.name, status: tc.status})
+		fromRun := core.WithMessageOrigin(context.Background(), core.MessageOrigin{ThreadID: callerID, Kind: core.AgentMessageKindRunMessage})
+		for range tc.sent {
+			_, err := messagewrite.Over(repo).SaveMessageToThread(fromRun, target, target, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "status?", nil, nil, nil)
+			require.NoError(t, err, tc.name)
+		}
+
+		resp := callRunTool(t, NewGetRunTool(WithChats(repo), store.NewWorkflowExtStore(repo.ORM())), callerRC(callerID, "tc"), GetRunToolName, GetRunParams{RunID: target})
+		require.False(t, resp.IsError, resp.Content)
+
+		var detail RunDetail
+		require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &detail))
+		assert.Equal(t, tc.want, detail.UnreadRunMessages, tc.name)
+		line := fmt.Sprintf("Unread messages from other runs: %d.", tc.want)
+		if tc.want > 0 {
+			assert.Contains(t, resp.Content, line, tc.name)
+		} else {
+			assert.NotContains(t, resp.Content, "Unread messages", tc.name)
+		}
+	}
 }
 
 func TestListRuns_FiltersByStateAndReportsEachRunsRootState(t *testing.T) {

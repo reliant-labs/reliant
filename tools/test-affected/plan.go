@@ -181,6 +181,7 @@ const (
 var npmProjects = map[string]npmProject{
 	".":                   {pnpmLock, []lane{laneWeb, laneElectron}},
 	"frontends/web":       {pnpmLock, []lane{laneWeb}},
+	"frontends/mobile":    {pnpmLock, []lane{laneForgeGen}},
 	"electron":            {pnpmLock, []lane{laneElectron}},
 	"tools/protoc-gen-es": {pnpmLock, []lane{laneForgeGen}},
 }

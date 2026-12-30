@@ -34,6 +34,7 @@ const DIMENSIONS: Record<UsageDimension, UsageGroupBy> = {
  * `model`). Costs are USD nanos (1e-9 USD), as bigint: sums can pass 2^53.
  */
 export interface UsageRow {
+  /** Reliant's id for the end user (`EndUser.id`), not yours. */
   endUser: string;
   workflow: string;
   runId: string;

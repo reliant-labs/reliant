@@ -169,7 +169,8 @@ describe("OrgAIAccountsPage", () => {
     mocks.addingEnabled = false;
     renderPage();
     await screen.findAllByTestId("org-key-row");
-    expect(screen.getByTestId("org-accounts-disabled")).toHaveTextContent("isn't enabled on this deployment");
+    expect(screen.getByTestId("org-accounts-disabled")).toHaveTextContent("Adding organization AI accounts isn't available yet.");
+    expect(screen.getByTestId("org-accounts-disabled")).not.toHaveTextContent(/deployment/i);
     expect(screen.queryByTestId("org-key-add")).toBeNull();
     fireEvent.click(screen.getAllByTestId("org-key-actions")[0]);
     fireEvent.click(screen.getByRole("menuitem", { name: "Pause" }));
@@ -189,7 +190,7 @@ describe("OrgAIAccountsPage", () => {
     fireEvent.change(screen.getByTestId("org-key-label"), { target: { value: "x" } });
     fireEvent.change(screen.getByTestId("org-key-secret"), { target: { value: "sk" } });
     fireEvent.click(screen.getByTestId("org-key-add-submit"));
-    expect(await screen.findByTestId("org-key-add-error")).toHaveTextContent("Adding organization AI accounts isn't enabled on this deployment yet.");
+    expect(await screen.findByTestId("org-key-add-error")).toHaveTextContent("Adding organization AI accounts isn't available yet.");
   });
 
   it("reorders within a provider by sending the whole new order", async () => {

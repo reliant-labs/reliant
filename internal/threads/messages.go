@@ -120,9 +120,9 @@ func (s *Service) resolveMessagesFromCWOpts(ctx context.Context, cw *db.ContextW
 
 	// If this CW has a parent, inherit from it
 	if cw.ParentContextWindowID != nil {
-		parentCW, err := s.repo.GetContextWindow(ctx, *cw.ParentContextWindowID)
+		parentCW, err := s.parentWindow(ctx, cw)
 		if err != nil {
-			return nil, fmt.Errorf("failed to get parent CW %s: %w", *cw.ParentContextWindowID, err)
+			return nil, err
 		}
 
 		// Recursively resolve parent (no maxOrdinal filter for parent - we'll filter below if branching)
@@ -524,9 +524,9 @@ func (s *Service) recentDisplayMessagesBeforeFromCW(ctx context.Context, latest 
 			}
 		}
 
-		parent, err := s.repo.GetContextWindow(ctx, *cw.ParentContextWindowID)
+		parent, err := s.parentWindow(ctx, cw)
 		if err != nil {
-			return nil, fmt.Errorf("failed to get parent CW %s: %w", *cw.ParentContextWindowID, err)
+			return nil, err
 		}
 		cw = parent
 	}

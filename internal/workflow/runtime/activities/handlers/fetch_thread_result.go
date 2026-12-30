@@ -9,12 +9,16 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
+	"github.com/reliant-labs/reliant/internal/workflow/stopreason"
 )
 
 // FetchThreadResultInput is the input for fetching the final result from a child thread
 type FetchThreadResultInput struct {
 	ChatID string `json:"chat_id" reliant:"-"`
 	Thread string `json:"thread"`
+	// StopReason is why the agent's last turn ended (package stopreason),
+	// empty when its workflow does not say.
+	StopReason string `json:"stop_reason,omitempty"`
 }
 
 // FetchThreadResultOutput contains the final assistant response from a child thread
@@ -67,6 +71,11 @@ func (a *FetchThreadResultActivity) Execute(ctx context.Context, input FetchThre
 			IsError: true,
 		}, nil
 	}
+	// Before the thread is read for an answer: whatever it holds, the agent did
+	// not get to finish, and its parent has to know that asking again is no help.
+	if input.StopReason == stopreason.Refused {
+		return FetchThreadResultOutput{Content: refusedAgentReport(result), IsError: true}, nil
+	}
 	if !result.Found {
 		return FetchThreadResultOutput{
 			Content: "No assistant response found in child thread",
@@ -90,6 +99,14 @@ func (a *FetchThreadResultActivity) Execute(ctx context.Context, input FetchThre
 	// answer to the same question — the parent cannot act on either — so it
 	// reports the same way. The wording says what the parent can actually do
 	// about it, since this text IS the tool result the parent reads.
+	if result.Content == "" && !result.CalledTools {
+		return FetchThreadResultOutput{
+			Content: "Agent stopped without reporting a result. Its last turn ended after reasoning, " +
+				"with no answer and no tool call" + stopReasonClause(input.StopReason) + ". Check the thread for the work it " +
+				"completed, and re-spawn or resume it if the task is unfinished.",
+			IsError: true,
+		}, nil
+	}
 	if result.Content == "" {
 		return FetchThreadResultOutput{
 			Content: "Agent stopped without reporting a result. Its last action was a tool " +
@@ -114,6 +131,18 @@ func (a *FetchThreadResultActivity) Execute(ctx context.Context, input FetchThre
 		}, nil
 	}
 
+	// A turn that produced nothing saves no message, so the last one is from
+	// before the input the agent was given. It is no answer to that input. An
+	// agent stopped at its turn limit ended on tool_use: its message is that turn's.
+	if result.Unanswered && input.StopReason != stopreason.ToolUse {
+		return FetchThreadResultOutput{
+			Content: "Agent stopped without reporting a result. Its last turn produced nothing" + stopReasonClause(input.StopReason) +
+				", so it did not answer the input it was last given; what it wrote before that is in its thread and is not repeated " +
+				"here as an answer. Check the thread for the work it completed, and re-spawn or resume it if the task is unfinished.",
+			IsError: true,
+		}, nil
+	}
+
 	logger.Debug("[FetchThreadResult] Successfully fetched result",
 		"chatID", input.ChatID,
 		"thread", input.Thread,
@@ -123,4 +152,31 @@ func (a *FetchThreadResultActivity) Execute(ctx context.Context, input FetchThre
 		Content: content,
 		IsError: false,
 	}, nil
+}
+
+// refusedAgentReport tells a parent that the model provider declined its
+// agent's last turn, and what is left to do about it. Text the turn produced
+// before it was declined is passed on as that; an earlier message is not.
+func refusedAgentReport(last threads.LastAssistantMessageResult) string {
+	report := "The model provider's safety system declined this agent's last turn, so the agent stopped without finishing. " +
+		"Resuming it with the same history will probably be declined again: do not retry it, and do not send the same work again in other words. " +
+		"If the work is legitimate and differs from what was declined, start a fresh agent with a narrower task; otherwise give it to a person. " +
+		"What the agent completed before is in its thread."
+	if last.Found && !last.Unanswered && last.Content != "" {
+		report += "\n\nWhat it had written when it was stopped:\n" + last.Content
+	}
+	return report
+}
+
+// stopReasonClause says why a turn ended, where the reason explains an answer
+// that never came.
+func stopReasonClause(reason string) string {
+	switch reason {
+	case stopreason.Truncated:
+		return " (it reached the model's output limit)"
+	case stopreason.Error:
+		return " (the provider ended it with an error, or for a reason not recognized)"
+	default:
+		return ""
+	}
 }

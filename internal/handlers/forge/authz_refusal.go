@@ -29,6 +29,10 @@ import (
 // layer reads forge's document, and it reads only those fields: everything
 // else stays opaque (see forgeReportReply).
 
+// An account with no email (account_required) is reported the same way: the
+// control plane refuses it before forge plans anything, and the person adds the
+// address.
+
 // forgeAuthzReasons are the reasons that mean forge could not ask.
 var forgeAuthzReasons = map[string]bool{
 	errreason.ScopeMissing:             true,
@@ -44,7 +48,7 @@ type forgeErrorFacts struct {
 }
 
 // forgeAuthzRefusal returns the rpc error for a report whose forge run was
-// refused authentication or authority by the control plane, and nil for every
+// refused authentication, authority or for want of an email, and nil for every
 // other report — including every other failure, which stays data.
 //
 // The message keeps the shape a client read before forge emitted a document for
@@ -66,6 +70,9 @@ func forgeAuthzRefusal(commandType string, reply forgeReportReply) error {
 		return nil
 	}
 	reason := strings.TrimSpace(facts.ErrorReason)
+	if reason == errreason.AccountRequired {
+		return svcerr.WithReason(svcerr.FailedPrecondition(controlPlaneText(facts.Error)), reason)
+	}
 	if !forgeAuthzReasons[reason] {
 		return nil
 	}
@@ -77,6 +84,17 @@ func forgeAuthzRefusal(commandType string, reply forgeReportReply) error {
 	}
 	return svcerr.WithMetadata(svcerr.WithReason(base, reason),
 		fat.ScopesHeader, fat.ScopesHeaderValue(facts.ErrorScopes))
+}
+
+// controlPlaneText is what the control plane said, out of forge's error about
+// it, or all of that error where forge does not set it apart.
+func controlPlaneText(text string) string {
+	for line := range strings.Lines(text) {
+		if said, ok := strings.CutPrefix(strings.TrimSpace(line), "server said: "); ok {
+			return said
+		}
+	}
+	return flattenForgeError(text)
 }
 
 // flattenForgeError renders forge's multi-line error the way the daemon

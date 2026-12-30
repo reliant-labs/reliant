@@ -41,6 +41,26 @@ const swapWait = 3 * time.Minute
 // is not the daemon's time, so what the daemon has to do is timed after it.
 const kernelWait = 3 * time.Minute
 
+// maxDaemons is how many daemons run at once, whatever -parallel says: it is
+// the CPU count where nothing sets it, and on a machine with 48 up to 24 tests
+// copied, hashed and synced their binaries at the same time. 13 of them waited
+// in vain for swapWait.
+const maxDaemons = 4
+
+// daemonPlaces holds one element for each daemon that runs.
+var daemonPlaces = make(chan struct{}, maxDaemons)
+
+// takeDaemonPlace waits, outside every bound of the test, until another daemon
+// may run, and gives the place back at the test's end, passed or failed. A
+// test takes one at most: two that each wait for a second would wait for ever.
+func takeDaemonPlace(t *testing.T) {
+	t.Helper()
+	began := time.Now()
+	daemonPlaces <- struct{}{}
+	t.Cleanup(func() { <-daemonPlaces })
+	t.Logf("waited %s for one of the %d places for a daemon", time.Since(began).Round(time.Second), maxDaemons)
+}
+
 // daemonOpts are what a scenario changes about the daemon it starts.
 type daemonOpts struct {
 	// confirmWithin is how long a swapped-in build has to register before it
@@ -53,6 +73,9 @@ type daemonOpts struct {
 	// token gives the credential with --token, on stdin, instead of the
 	// stored one.
 	token bool
+	// oldTakesNoCalls makes oldVersion a build from before running tool calls
+	// crossed an update (#5119).
+	oldTakesNoCalls bool
 }
 
 // daemon is one daemon under test, across its swaps and restarts.
@@ -106,6 +129,7 @@ func startDaemon(t *testing.T, opts daemonOpts) *daemon {
 		opts.installWithin = time.Second
 	}
 
+	takeDaemonPlace(t) // before TempDir, so given back once the binaries in it are gone
 	root := t.TempDir()
 	d := &daemon{t: t, root: root, home: filepath.Join(root, "home"), exe: filepath.Join(root, "bin", cliupdate.Binary),
 		dataDir: filepath.Join(root, "data"), gateway: startGateway(t), releases: startReleases(t)}
@@ -124,24 +148,12 @@ func startDaemon(t *testing.T, opts daemonOpts) *daemon {
 		t.Fatal(err)
 	}
 
-	// Well formed, which --token checks, and nobody's.
-	token := accesstoken.Prefix + strings.Repeat("0", accesstoken.TokenLen-len(accesstoken.Prefix))
 	d.args = []string{"daemon", "start", "--verbose", "--auto-update", "--non-interactive", "--no-preview-tunnel", "--no-trace-relay",
 		"--data-dir", d.dataDir, "--grpc-url", d.gateway.url}
 	if opts.token {
-		d.args, d.stdin = append(d.args, "--token"), token+"\n"
+		d.args, d.stdin = append(d.args, "--token"), testToken+"\n"
 	} else {
-		cred := map[string]any{"pat": token, "server_url": d.gateway.url, "gateway_url": d.gateway.url, "registered_at": time.Now().UTC(), "sub": testUserID}
-		store, err := json.Marshal(map[string]any{
-			"origins":          map[string]any{d.gateway.url: map[string]any{testUserID: cred}},
-			"default_accounts": map[string]string{d.gateway.url: testUserID},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(d.home, ".reliant", "daemon.json"), store, 0o600); err != nil {
-			t.Fatal(err)
-		}
+		d.signIn()
 	}
 	d.env = []string{
 		"PATH=/usr/local/bin:/usr/bin:/bin", "SHELL=/bin/bash", "LANG=C.UTF-8",
@@ -154,7 +166,12 @@ func startDaemon(t *testing.T, opts daemonOpts) *daemon {
 		"RELIANT_STORAGE_REAPER=off", "RELIANT_WORKTREE_RECLAIM=off", "RELIANT_IDLE_RECLAIM=off",
 		"RELIANT_DAEMON_AUTO_UPDATE_SOAK=0s", "RELIANT_DAEMON_AUTO_UPDATE_WITHIN=" + opts.installWithin.String(),
 		"SELFUPDATE_E2E_MANIFEST_URL=" + d.releases.manifestURL(), "SELFUPDATE_E2E_CA_FILE=" + ca,
-		"SELFUPDATE_E2E_CRASH_FILE=" + d.crashFile(), "SELFUPDATE_E2E_CONFIRM_WITHIN=" + opts.confirmWithin.String(),
+		"SELFUPDATE_E2E_CRASH_FILE=" + d.crashFile(), "SELFUPDATE_E2E_FULL_FILE=" + d.fullFile(),
+		"SELFUPDATE_E2E_REVERT_FILE=" + d.revertFile(),
+		"SELFUPDATE_E2E_CONFIRM_WITHIN=" + opts.confirmWithin.String(),
+	}
+	if opts.oldTakesNoCalls {
+		d.env = append(d.env, "SELFUPDATE_E2E_NO_CALLS_VERSION="+oldVersion)
 	}
 	t.Cleanup(d.cleanup)
 	d.start()
@@ -162,7 +179,32 @@ func startDaemon(t *testing.T, opts daemonOpts) *daemon {
 	return d
 }
 
+// testToken is well formed, which --token checks, and nobody's.
+var testToken = accesstoken.Prefix + strings.Repeat("0", accesstoken.TokenLen-len(accesstoken.Prefix))
+
+// signIn stores a sign-in for the daemon, as the desktop app does.
+func (d *daemon) signIn() {
+	d.t.Helper()
+	cred := map[string]any{"pat": testToken, "server_url": d.gateway.url, "gateway_url": d.gateway.url, "registered_at": time.Now().UTC(), "sub": testUserID}
+	store, err := json.Marshal(map[string]any{
+		"origins":          map[string]any{d.gateway.url: map[string]any{testUserID: cred}},
+		"default_accounts": map[string]string{d.gateway.url: testUserID},
+	})
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d.home, ".reliant", "daemon.json"), store, 0o600); err != nil {
+		d.t.Fatal(err)
+	}
+}
+
 func (d *daemon) crashFile() string { return filepath.Join(d.root, "crash") }
+
+// fullFile, while it exists, lets the daemon write down nothing it hands over.
+func (d *daemon) fullFile() string { return filepath.Join(d.root, "full") }
+
+// revertFile, once it exists, makes a build that is not confirmed revert.
+func (d *daemon) revertFile() string { return filepath.Join(d.root, "revert") }
 
 func copyExecutable(from, to string) error {
 	in, err := os.Open(from)
@@ -231,9 +273,6 @@ func (d *daemon) start() {
 
 // cleanup stops the daemon, then whatever it left running.
 func (d *daemon) cleanup() {
-	if d.t.Failed() {
-		d.t.Logf("the end of the daemon's log:\n%s", tail(d.logs(), 120))
-	}
 	if d.run != nil {
 		// Through os.Process, which signals nothing once Wait reaped it.
 		_ = d.run.process.Signal(syscall.SIGTERM)
@@ -244,6 +283,9 @@ func (d *daemon) cleanup() {
 			_ = d.run.process.Kill()
 			<-d.run.exited
 		}
+	}
+	if d.t.Failed() { // after the stop, whose lines may be what explains it
+		d.t.Logf("the end of the daemon's log:\n%s", tail(d.logs(), 150))
 	}
 	testkit.Eventually(d.t, "every process the daemon started is gone", func() bool {
 		left := d.processes()
@@ -258,24 +300,34 @@ func (d *daemon) cleanup() {
 // openRunDirs makes what a killed sandbox or probe leaves removable: the
 // directories an overlay works in have no permissions. The next daemon removes
 // the sandboxes' (credsandbox's sweepRunDirs); a test's daemon has none.
+// It removes them, again until none is left: a probe's helper is no process
+// processes finds (its environment has no HOME), and one the stopped daemon
+// left may still be mounting, and making a work directory, after a walk.
 func (d *daemon) openRunDirs() {
-	runs, err := filepath.Glob(filepath.Join(d.root, "tmp", "reliant-credsandbox-*"))
-	if err != nil {
-		d.t.Fatal(err)
-	}
-	for _, run := range runs {
-		// WalkDir calls this before it reads the directory.
-		_ = filepath.WalkDir(run, func(path string, e fs.DirEntry, err error) error {
-			if err == nil && e.IsDir() {
-				_ = os.Chmod(path, 0o700)
-			}
-			return nil
-		})
-	}
+	testkit.Eventually(d.t, "the sandboxes' and probes' directories are removed", func() bool {
+		runs, err := filepath.Glob(filepath.Join(d.root, "tmp", "reliant-credsandbox-*"))
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		for _, run := range runs {
+			// WalkDir calls this before it reads the directory.
+			_ = filepath.WalkDir(run, func(path string, e fs.DirEntry, err error) error {
+				if err == nil && e.IsDir() {
+					_ = os.Chmod(path, 0o700)
+				}
+				return nil
+			})
+			_ = os.RemoveAll(run)
+		}
+		return len(runs) == 0
+	})
 }
 
 // processes are the live processes with this daemon's HOME in their
 // environment: its own and all it started, which no other process can have.
+// A probe's helper has no HOME, and outlives a daemon that crashed or was
+// killed: it is the one whose program is one of the builds under root. Left
+// running, it makes its probe's directory again after openRunDirs removed it.
 // Each is opened before it is checked, so a pid reused since is never one.
 func (d *daemon) processes() []*os.Process {
 	entries, err := os.ReadDir("/proc")
@@ -283,6 +335,7 @@ func (d *daemon) processes() []*os.Process {
 		d.t.Fatal(err)
 	}
 	marker := []byte("HOME=" + d.home)
+	program := []byte(d.root + string(filepath.Separator))
 	var out []*os.Process
 	for _, e := range entries {
 		pid, err := strconv.Atoi(e.Name())
@@ -294,7 +347,9 @@ func (d *daemon) processes() []*os.Process {
 			continue
 		}
 		env, err := os.ReadFile(filepath.Join("/proc", e.Name(), "environ"))
-		if err == nil && slices.ContainsFunc(bytes.Split(env, []byte{0}), func(kv []byte) bool { return bytes.Equal(kv, marker) }) {
+		cmdline, cmdErr := os.ReadFile(filepath.Join("/proc", e.Name(), "cmdline"))
+		if err == nil && slices.ContainsFunc(bytes.Split(env, []byte{0}), func(kv []byte) bool { return bytes.Equal(kv, marker) }) ||
+			cmdErr == nil && bytes.HasPrefix(cmdline, program) {
 			out = append(out, p)
 		} else {
 			_ = p.Release()
@@ -337,6 +392,34 @@ func (d *daemon) waitExit() int {
 	return d.run.code
 }
 
+// stayStopped is how long requireStopped watches: an image that comes back
+// registers about three seconds after the exec.
+const stayStopped = 10 * time.Second
+
+// requireStopped checks that a daemon that exited does not come back by itself:
+// nothing it left runs `daemon start`, and nothing registers with the gateway.
+// No test here has a launcher (systemd, the desktop app), so what one does
+// about the exit code is not checked.
+func (d *daemon) requireStopped() {
+	d.t.Helper()
+	registered := func() int {
+		return len(d.gateway.all(func(r received) bool { return r.msg.GetRegister() != nil }))
+	}
+	before := registered()
+	for end := time.Now().Add(stayStopped); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		for _, p := range d.processes() {
+			cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", p.Pid))
+			if err == nil && bytes.Contains(cmdline, []byte("\x00daemon\x00start\x00")) {
+				d.t.Fatalf("pid %d is a daemon again after the daemon exited", p.Pid)
+			}
+			_ = p.Release()
+		}
+	}
+	if n := registered(); n != before {
+		d.t.Fatalf("%d registrations after the daemon exited", n-before)
+	}
+}
+
 func (d *daemon) wait(what string, within time.Duration, pick func(received) bool) received {
 	d.t.Helper()
 	r, err := d.gateway.wait(what, within, d.run.exited, pick)
@@ -350,9 +433,12 @@ func (d *daemon) wait(what string, within time.Duration, pick func(received) boo
 // registration.
 func (d *daemon) waitStream(n int) *reliantv1.DaemonRegister {
 	d.t.Helper()
-	return d.wait(fmt.Sprintf("stream %d", n), swapWait, func(r received) bool {
+	began := time.Now()
+	r := d.wait(fmt.Sprintf("stream %d", n), swapWait, func(r received) bool {
 		return r.stream == n && r.msg.GetRegister() != nil
-	}).msg.GetRegister()
+	})
+	d.t.Logf("stream %d arrived after %s, of at most %s", n, time.Since(began).Round(100*time.Millisecond), swapWait)
+	return r.msg.GetRegister()
 }
 
 // requireImage waits for stream n and checks who opened it: the build of
@@ -374,9 +460,16 @@ type toolOpts struct {
 	timeout time.Duration // the request's; zero is 5 minutes
 }
 
-// tool sends a tool call from an agent's chat in the work directory and
-// returns its request id.
+// tool sends a tool call and returns its request id.
 func (d *daemon) tool(name string, input map[string]any, opts toolOpts) string {
+	d.t.Helper()
+	msg := d.toolRequest(name, input, opts)
+	d.gateway.send(d.t, msg)
+	return msg.GetToolRequest().GetRequestId()
+}
+
+// toolRequest is a tool call from an agent's chat in the work directory.
+func (d *daemon) toolRequest(name string, input map[string]any, opts toolOpts) *reliantv1.ServerMessage {
 	d.t.Helper()
 	if opts.timeout == 0 {
 		opts.timeout = 5 * time.Minute
@@ -393,11 +486,34 @@ func (d *daemon) tool(name string, input map[string]any, opts toolOpts) string {
 		d.t.Fatal(err)
 	}
 	id := d.gateway.requestID("tool")
-	d.gateway.send(d.t, &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_ToolRequest{ToolRequest: &reliantv1.ToolRequest{
+	return &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_ToolRequest{ToolRequest: &reliantv1.ToolRequest{
 		RequestId: id, ToolName: name, ToolInput: string(in), ToolCallId: "call-" + id,
 		ContextJson: string(callContext), TimeoutMs: int32(opts.timeout.Milliseconds()),
-	}}})
-	return id
+	}}}
+}
+
+// askUntilAnswered makes one tool call as a worker does across a restart: it
+// sends the same request again when the daemon refused it as updating, or when
+// the stream it went out on ended. It returns the stream the answer came on.
+func (d *daemon) askUntilAnswered(name string, input map[string]any) int {
+	d.t.Helper()
+	msg := d.toolRequest(name, input, toolOpts{})
+	id := msg.GetToolRequest().GetRequestId()
+	seen, sentOn := 0, 0
+	for deadline := time.Now().Add(swapWait); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		results := d.gateway.all(isResultOf(id))
+		if n := len(results); n > seen {
+			if last := results[n-1]; last.msg.GetToolResponse().GetErrorCode() != toolexec.ErrorCodeDaemonUpdating {
+				return last.stream
+			}
+			seen, sentOn = n, 0
+		}
+		if n := d.gateway.openStream(); n != 0 && n != sentOn {
+			sentOn = d.gateway.trySend(msg)
+		}
+	}
+	d.t.Fatalf("%s was not answered within %s", id, swapWait)
+	return 0
 }
 
 // cancel sends a ToolCancel for a request.

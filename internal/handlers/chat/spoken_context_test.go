@@ -130,6 +130,48 @@ func TestSpokenContext_ComesOnceBeforeTheNextMessage(t *testing.T) {
 	assert.NotContains(t, after[3].text, "prod healthy", "a line is given once")
 }
 
+// A send with a note of its own and lines to hand over takes the thread's
+// counters in the order a compaction does. Holding the message numbers while it
+// waits for the context window's, it would deadlock with one.
+func TestSpokenContext_ASendTakesTheCountersAsACompactionDoes(t *testing.T) {
+	testkit.Slow(t, "runs ChatService against pgtest's Postgres")
+	t.Parallel()
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	ctx, fx := setupAbsorbFixture(t, repo, "voice-user", db.Completed())
+	service := spokenContextService(t, repo, enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
+	say(t, service, ctx, fx.chatID, "Is prod healthy?")
+
+	req := sendMessageRequest(t, fx.chatID, "write that up")
+	req.Msg.Messages = append([]*reliantv1.InputMessage{{Role: reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM, Content: "a note"}}, req.Msg.Messages...)
+	const lock = `SELECT 1 FROM message_order_counters WHERE counter_kind = $1 AND scope_id = $2 FOR UPDATE`
+	sent := make(chan error, 1)
+	require.NoError(t, repo.RunTx(context.Background(), orm.ReadCommitted.WithMaxAttempts(1), func(tx context.Context) error {
+		if _, err := repo.ORM().Exec(tx, lock, store.CounterContextWindow, fx.rootThreadID); err != nil {
+			return err
+		}
+		go func() {
+			_, err := service.SendMessage(ctx, req)
+			sent <- err
+		}()
+		testkit.Eventually(t, "the send waits for the context window's counter", func() bool {
+			var waiting int
+			err := repo.ORM().QueryRow(context.Background(),
+				`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting)
+			return err == nil && waiting > 0
+		})
+		_, err := repo.ORM().Exec(tx, lock+` NOWAIT`, store.CounterOrdinal, fx.rootThreadID)
+		return err
+	}), "the waiting send holds no message number")
+	require.NoError(t, <-sent)
+
+	rows := modelRows(t, repo, fx.chatID)
+	require.Len(t, rows, 3)
+	assert.Equal(t, "a note", rows[0].text)
+	assert.Contains(t, rows[1].text, "User: Is prod healthy?\n")
+	assert.Equal(t, "write that up", rows[2].text)
+}
+
 // A message to a working agent waits in its mailbox, and the call's lines wait
 // with it: writing them now could split a tool call from its result.
 func TestSpokenContext_AQueuedMessageLeavesItForTheDrain(t *testing.T) {

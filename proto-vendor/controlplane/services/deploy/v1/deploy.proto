@@ -556,6 +556,10 @@ service DeployService {
   // UpdateDeployment replaces the DECLARED state. Reserved capacity changes
   // here rather than through Scale, because changing what a replica reserves
   // changes the bill in a way that adding replicas at a known size does not.
+  //
+  // A release-managed deployment's spec changes only through a release: a
+  // change to one is refused with FailedPrecondition, reason
+  // deployment_release_managed. Sending its current spec is a no-op.
   rpc UpdateDeployment(UpdateDeploymentRequest) returns (UpdateDeploymentResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -760,10 +764,10 @@ service DeployService {
   // URL for a person). A bypass token is NOT an API credential: it admits a
   // request past one environment's gate and authenticates nothing else.
   //
-  // DECLARED IS NOT ENFORCED until the control plane advertises the
-  // enforces-protection capability (GetDeployProtectionResponse.enforced):
-  // until then the gate is recorded and these credentials are minted, but
-  // the proxy serves every URL publicly.
+  // The proxy applies a recorded gate. The enforces-protection capability
+  // (GetDeployProtectionResponse.enforced) is advertised separately, once
+  // every serving proxy runs enforcement; until then a replica that predates
+  // enforcement may still serve a gated URL publicly.
 
   // GetDeployProtection returns the effective gate of each protected hosted
   // workload and frontend of an environment, from its current release. A
@@ -876,11 +880,13 @@ service DeployService {
     option (forge.v1.method) = {auth_required: true};
   }
 
-  // There is no Rollback RPC. A rollback claims to undo a release it cannot
-  // undo — the release already ran its migrations and wrote data — so
-  // recovery is ROLL FORWARD: cut a release with the fix and Promote it.
-  // Promoting an OLDER release is still an ordinary Promote; the forge plan
-  // labels it `direction BEHIND`. The RPC, RollbackReleaseRequest and
+  // There is no Rollback RPC. It claimed to undo a release it cannot undo —
+  // the release already ran its migrations and wrote data. Rolling back is
+  // an ordinary Promote of an OLDER release (the forge plan labels it
+  // `direction BEHIND`), refused below the env's rollback floors
+  // (below_rollback_floor); it leaves the newer release's schema and data in
+  // place. The other recovery is to cut a release with the fix and Promote
+  // it. The RPC, RollbackReleaseRequest and
   // RollbackReleaseResponse were removed; proto has no `reserved` for a
   // method or message name, so this comment is the tombstone.
 
@@ -1147,9 +1153,11 @@ service DeployService {
   // (promotion_id, name, run_id), so a CI retry of the same step returns the
   // existing row rather than duplicating it.
   //
-  // Authorized at deploy:write — below promote's admin, so a test job's token
-  // needs no promote authority. See DeployGate: that is safe only because
-  // these rows are evidence and nothing enforces on them.
+  // A check's evidence is authorized at deploy:write (a person: org member),
+  // below promote's authority, so a test job's token needs none of it. A
+  // deploy's own gates ("apply", "cluster-rollout", "external_upload/<name>")
+  // are read as fact, so they take what promoting to the promotion's
+  // environment takes: deploy:write on that environment. See DeployGate.
   rpc RecordGate(RecordDeployGateRequest) returns (RecordDeployGateResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -1627,6 +1635,9 @@ message GetDeployCapabilitiesResponse {
   //   vuln_gate policy against these findings inside the promotion
   //   transaction (refusals vuln_gate_blocked, vuln_gate_unscanned), so forge
   //   does not evaluate it itself for this environment.
+  //   "vuln-published-site-sbom": RecordReleaseSBOM records an SBOM of a
+  //   static site's published files (source "published-site") for the calling
+  //   org. forge makes one only where it sees this name.
   repeated string vulnerability_features = 7;
 
   // The test-record semantics this server implements (TestsService), named
@@ -3065,9 +3076,9 @@ message GetDeployProtectionResponse {
   // target. One that is absent is public; empty means the whole environment
   // is public.
   repeated DeployProtectionTarget targets = 1;
-  // enforced is whether this control plane's proxy enforces the gates
-  // (it advertises enforces-protection). False: they are declared and
-  // recorded, and every URL is still served publicly.
+  // enforced is whether this control plane advertises enforces-protection:
+  // every serving proxy runs enforcement. False does not mean the URLs are
+  // public: a proxy that runs enforcement applies the gates regardless.
   bool enforced = 2;
 }
 

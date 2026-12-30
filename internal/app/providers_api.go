@@ -51,9 +51,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/chat_trace"
 	"github.com/reliant-labs/reliant/internal/handlers/coverage_source"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
-	"github.com/reliant-labs/reliant/internal/handlers/org_policy_impact"
 	"github.com/reliant-labs/reliant/internal/handlers/org_provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/project"
+	"github.com/reliant-labs/reliant/internal/handlers/question"
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/integrations/accessrefresh"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
@@ -1839,6 +1839,9 @@ type WorkflowReconcilerDeps struct {
 	// Locks holds the run-control lock the orphaned-mailbox sweep marks mail
 	// under.
 	Locks locks.Service
+	// Answers sends the recorded answers to workflows' questions that are
+	// still owed.
+	Answers *question.Service
 }
 
 // ReconcilerStallWatchdog is the reconciler's stall watchdog mode, as
@@ -1934,6 +1937,9 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 	r.SetApprovals(approvalSweepStore{reads: store.NewApprovalExtStore(d.DB), closer: approvalclose.Publishing(d.DB, d.Publisher)})
 	r.SetRunControlLocks(d.Locks)
 	r.SetQueuedDelivery(d.Queued)
+	if d.Answers != nil {
+		r.SetOwedAnswers(d.Answers)
+	}
 	r.SetBackgroundProcessDaemons(backgroundProcessDaemons{router: d.Router.NATSDaemonRouter, repo: store.NewDaemonAttachmentExtStore(d.DB)})
 	if d.Activity != nil {
 		r.SetHeldRunActivity(d.Activity, store.NewProviderBackoffExtStore(d.DB))
@@ -2465,6 +2471,6 @@ type OrgPolicyAttendanceDeps struct {
 // org's chats by: the activities' own (handlers.Attendance), the one every
 // call made for a chat is scoped with, so the preview of the automations
 // policy counts exactly the chats it will govern.
-func NewOrgPolicyAttendance(d OrgPolicyAttendanceDeps) (org_policy_impact.ChatAttendance, error) {
+func NewOrgPolicyAttendance(d OrgPolicyAttendanceDeps) (handlers.Attendance, error) {
 	return handlers.Attendance{Store: tools.ChatsPublishing(d.Store, d.Publisher), Triggers: handlers.NewTriggerReads(d.Store)}, nil
 }

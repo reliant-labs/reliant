@@ -256,7 +256,7 @@ func newCapsAgentEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment, e *ca
 	)
 
 	registry := NewActivityRegistry(ActivityRegistryDeps{Store: &wrapperTestRepo{}, Workflows: &wrapperTestRepo{}})
-	registry.SetMessageWriter(messageWriterFunc(func(context.Context, types.RuntimeContext, *reliantv1.SaveMessageNodeArgs, string, int32) (*reliantv1.SaveMessageOutput, error) {
+	registry.SetMessageWriter(messageWriterFunc(func(context.Context, types.RuntimeContext, *reliantv1.SaveMessageNodeArgs, types.MessageIdentity) (*reliantv1.SaveMessageOutput, error) {
 		return &reliantv1.SaveMessageOutput{MessageId: "msg-save"}, nil
 	}))
 	registerWrapped(env, registry, "CallLLM", func(_ context.Context, input types.ActivityInput) (map[string]interface{}, error) {

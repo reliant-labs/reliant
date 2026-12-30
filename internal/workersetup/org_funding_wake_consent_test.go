@@ -127,7 +127,7 @@ func newOrgFundingWorld(t *testing.T) *orgFundingWorld {
 
 	var suite temporaltest.WorkflowTestSuite
 	w.env = suite.NewTestActivityEnvironment()
-	w.activity = handlers.NewCallLLMActivity(handlers.CallLLMDeps{Store: catalogpintest.Repo(t, repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Spawns: store.NewToolCallExtStore(repo.ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: emptyConfig{}, DriverResolver: nil, MCPBinder: nil}).WithAccountRouting(routing)
+	w.activity = handlers.NewCallLLMActivity(handlers.CallLLMDeps{Store: catalogpintest.Repo(t, repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Spawns: store.NewToolCallExtStore(repo.ORM()), Turns: store.NewThreadRequestSnapshotExtStore(repo.ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: emptyConfig{}, DriverResolver: nil, MCPBinder: nil}).WithAccountRouting(routing)
 	w.env.RegisterActivity(w.activity.Execute)
 	w.input = types.ActivityInput{
 		Runtime: types.RuntimeContext{ChatID: w.chatID, Thread: w.chatID},
@@ -430,8 +430,9 @@ func TestOrgFunding_LiveLeaseEndsWhenAnOrgKeyIsResumed(t *testing.T) {
 	assert.Equal(t, []string{mine.ID, mine.ID, team.ID}, w.builtFor)
 	assert.Nil(t, w.question(), "the answer is over")
 	notices := w.notices()
-	require.NotEmpty(t, notices)
-	assert.Contains(t, notices[len(notices)-1], "Team Anthropic", "the chat says it is back on the org's key")
+	require.Len(t, notices, 3, "the person's account, once, then the move back")
+	assert.Contains(t, notices[1], "Team Anthropic", "the chat says it is back on the org's key")
+	assert.Equal(t, "Using your organization's AI accounts again.", notices[2])
 }
 
 // notices are the chat's system notices, in order.

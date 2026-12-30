@@ -3,14 +3,18 @@ package toolexec
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/errclass"
 )
 
 type credFunc func(ctx context.Context, userID, daemonID string) (string, error)
@@ -49,6 +53,35 @@ func TestRouterUsesAutomationTokenForThePinnedDaemonOnResume(t *testing.T) {
 		"exactly one resume, for the pinned daemon, with its bound token")
 }
 
+// A dead wake token says what it is and what replaces it, to an automation
+// only: a person's own expired sign-in is another matter.
+func TestRouterNamesADeadAutomationToken(t *testing.T) {
+	resumer := &fakeResumer{err: connect.NewError(connect.CodeUnauthenticated, errors.New("revoked"))}
+	router := newBindingRouter(resumer, boundTo("daemon-a"), "daemon-a")
+	sel := &DaemonSelector{ID: "daemon-a"}
+
+	_, err := router.EnsureAwake(automationcred.Allow(auth.WithRunSession(context.Background(), "user-x", "")), "user-x", sel)
+	require.ErrorContains(t, err, "the token this automation wakes machine daemon-a with no longer works")
+	require.ErrorContains(t, err, "saving or enabling a trigger")
+
+	_, err = router.EnsureAwake(context.Background(), "user-x", sel)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "no longer works")
+}
+
+// The session of a run no trigger launched, refused: neither a token nor a
+// trigger is to blame, and it is nobody's fault but a sign-in that ran out.
+func TestRouterNamesARunsRefusedSession(t *testing.T) {
+	resumer := &fakeResumer{err: connect.NewError(connect.CodeUnauthenticated, errors.New("expired"))}
+	router := newBindingRouter(resumer, credFunc(func(context.Context, string, string) (string, error) { return "its-session", nil }), "daemon-a")
+
+	_, err := router.EnsureAwake(auth.WithRunSession(context.Background(), "user-x", "its-session"), "user-x", &DaemonSelector{ID: "daemon-a"})
+	require.ErrorIs(t, err, ErrNoSessionToWake)
+	assert.Equal(t, svcerr.ClassUser, errclass.Classify(err))
+	assert.NotContains(t, err.Error(), "token")
+	assert.NotContains(t, err.Error(), "trigger")
+}
+
 func TestRouterRefusesDaemonTheTokenIsNotBoundTo(t *testing.T) {
 	resumer := &fakeResumer{boundTokens: map[string]string{"daemon-a": "rlat_daemon-a"}}
 	// A (buggy) credential source that hands daemon-a's token for daemon-b.
@@ -65,9 +98,14 @@ func TestRouterWithoutAnyCredentialReportsAutomationNotGranted(t *testing.T) {
 	resumer := &fakeResumer{}
 	router := newBindingRouter(resumer, credFunc(func(context.Context, string, string) (string, error) { return "", nil }), "daemon-a")
 
-	_, err := router.EnsureAwake(context.Background(), "user-x", &DaemonSelector{ID: "daemon-a"})
+	_, err := router.EnsureAwake(automationcred.Allow(context.Background()), "user-x", &DaemonSelector{ID: "daemon-a"})
 	require.ErrorIs(t, err, ErrAutomationAccessNotGranted)
 	assert.Empty(t, resumer.calls, "no resume is sent without a credential")
+
+	// A run no trigger launched has no trigger to re-enable.
+	_, err = router.EnsureAwake(context.Background(), "user-x", &DaemonSelector{ID: "daemon-a"})
+	require.ErrorIs(t, err, ErrNoSessionToWake)
+	assert.Empty(t, resumer.calls)
 
 	// Tool-time resolution needs no credential at all — it reads the
 	// registry — and reports the parked daemon as pending, never waking it.
@@ -87,7 +125,7 @@ func TestRouterNeverAsksForADelegatedTokenForAnUnpinnedDaemon(t *testing.T) {
 		return boundTo("daemon-a")(context.Background(), "", daemonID)
 	}), "daemon-a")
 
-	_, err := router.EnsureAwake(context.Background(), "user-x", nil)
+	_, err := router.EnsureAwake(automationcred.Allow(context.Background()), "user-x", nil)
 	require.ErrorIs(t, err, ErrAutomationAccessNotGranted)
 	assert.Equal(t, []string{""}, asked, "the credential source is asked for the pinned id, which is empty")
 	assert.Empty(t, resumer.calls)

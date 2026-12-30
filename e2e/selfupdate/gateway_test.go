@@ -49,20 +49,24 @@ type gateway struct {
 	mu       sync.Mutex
 	messages []received
 	streams  int
-	current  *gatewayStream // nil while no stream is open
-	refuse   string         // the version whose registrations are refused
+	ended    map[int]time.Time    // when each stream ended
+	current  *gatewayStream       // nil while no stream is open
+	refuse   string               // the version whose registrations are refused
+	deny     bool                 // the next registration is denied permission
+	accept   func(version string) // called, with mu held, before a registration is accepted
 	nextID   int
 	changed  chan struct{} // closed, and replaced, on every change
 }
 
 type gatewayStream struct {
 	send chan *reliantv1.ServerMessage
+	drop chan struct{} // closed by denyNext
 	done chan struct{}
 }
 
 func startGateway(t *testing.T) *gateway {
 	t.Helper()
-	g := &gateway{stop: make(chan struct{}), changed: make(chan struct{})}
+	g := &gateway{stop: make(chan struct{}), changed: make(chan struct{}), ended: map[int]time.Time{}}
 	mux := http.NewServeMux()
 	mux.Handle(reliantv1connect.NewToolsDaemonServiceHandler(g))
 	srv := httptest.NewUnstartedServer(mux)
@@ -98,11 +102,19 @@ func (g *gateway) ConnectDaemon(ctx context.Context, stream *connect.BidiStream[
 		return connect.NewError(connect.CodeInvalidArgument, errors.New("the first message is not a registration"))
 	}
 
-	s := &gatewayStream{send: make(chan *reliantv1.ServerMessage, 256), done: make(chan struct{})}
+	s := &gatewayStream{send: make(chan *reliantv1.ServerMessage, 256), drop: make(chan struct{}), done: make(chan struct{})}
 	g.mu.Lock()
+	if accept := g.accept; accept != nil {
+		accept(register.GetVersion())
+	}
 	if g.refuse != "" && register.GetVersion() == g.refuse {
 		g.mu.Unlock()
 		return connect.NewError(connect.CodeUnavailable, errors.New("this gateway accepts no registration of this build"))
+	}
+	if g.deny {
+		g.deny = false
+		g.mu.Unlock()
+		return connect.NewError(connect.CodePermissionDenied, errors.New("this sign-in has no permission"))
 	}
 	g.streams++
 	n := g.streams
@@ -143,6 +155,7 @@ func (g *gateway) ConnectDaemon(ctx context.Context, stream *connect.BidiStream[
 		if g.current == s {
 			g.current = nil
 		}
+		g.ended[n] = time.Now()
 		g.changedLocked()
 		g.mu.Unlock()
 		close(s.done)
@@ -169,6 +182,8 @@ func (g *gateway) ConnectDaemon(ctx context.Context, stream *connect.BidiStream[
 		select {
 		case <-g.stop:
 			return connect.NewError(connect.CodeUnavailable, errors.New("the test is over"))
+		case <-s.drop:
+			return connect.NewError(connect.CodeUnavailable, errors.New("this gateway dropped the stream"))
 		case <-ctx.Done():
 			return ctx.Err()
 		case err := <-ended:
@@ -215,6 +230,29 @@ func (g *gateway) send(t *testing.T, msg *reliantv1.ServerMessage) {
 	s.enqueue(msg)
 }
 
+// openStream is the number of the stream that is open, 0 for none.
+func (g *gateway) openStream() int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.current == nil {
+		return 0
+	}
+	return g.streams
+}
+
+// trySend puts msg on the open stream and returns its number, 0 when there is
+// none.
+func (g *gateway) trySend(msg *reliantv1.ServerMessage) int {
+	g.mu.Lock()
+	s, n := g.current, g.streams
+	g.mu.Unlock()
+	if s == nil {
+		return 0
+	}
+	s.enqueue(msg)
+	return n
+}
+
 func (g *gateway) requestID(kind string) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -227,6 +265,19 @@ func (g *gateway) refuseBuild(version string) {
 	g.mu.Lock()
 	g.refuse = version
 	g.mu.Unlock()
+}
+
+// denyNext drops the open stream and denies the next registration permission,
+// once.
+func (g *gateway) denyNext(t *testing.T) {
+	t.Helper()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.current == nil {
+		t.Fatal("the daemon has no stream open to drop")
+	}
+	g.deny = true
+	close(g.current.drop)
 }
 
 // all is every message received so far that pick selects, oldest first.
@@ -268,15 +319,23 @@ func (g *gateway) wait(what string, within time.Duration, gone <-chan struct{}, 
 
 // gap is what a swap cost, as the gateway sees it.
 type gap struct {
-	// toRegistration is from the last message on the old stream to the new
-	// image's registration; toAnswer to its first answer (the ping every
-	// stream starts with, unless another came first).
+	// toRegistration is from the end of the old stream to the new image's
+	// registration; toAnswer to its first answer (the ping every stream starts
+	// with, unless another came first).
 	toRegistration, toAnswer time.Duration
 }
 
 func (g gap) String() string {
-	return fmt.Sprintf("registered %s and answered %s after the old stream's last message",
+	return fmt.Sprintf("registered %s and answered %s after the old stream ended",
 		g.toRegistration.Round(time.Millisecond), g.toAnswer.Round(time.Millisecond))
+}
+
+// hasEnded reports whether stream n was registered and is over.
+func (g *gateway) hasEnded(n int) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	_, ended := g.ended[n]
+	return ended
 }
 
 // gapBefore measures the gap between stream n-1 and stream n.
@@ -285,11 +344,12 @@ func (d *daemon) gapBefore(n int) gap {
 	answer := d.wait(fmt.Sprintf("the first answer on stream %d", n), testkit.DefaultWaitTimeout, func(r received) bool {
 		return r.stream == n && (r.msg.GetDaemonCommandResponse() != nil || r.msg.GetToolResponse() != nil)
 	})
-	old := d.gateway.all(func(r received) bool { return r.stream == n-1 })
 	registered := d.gateway.all(func(r received) bool { return r.stream == n && r.msg.GetRegister() != nil })
-	if len(old) == 0 || len(registered) == 0 {
+	d.gateway.mu.Lock()
+	last, ended := d.gateway.ended[n-1]
+	d.gateway.mu.Unlock()
+	if !ended || len(registered) == 0 {
 		d.t.Fatalf("no stream %d and %d to measure between", n-1, n)
 	}
-	last := old[len(old)-1].at
 	return gap{toRegistration: registered[0].at.Sub(last), toAnswer: answer.at.Sub(last)}
 }

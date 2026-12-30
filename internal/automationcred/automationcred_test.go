@@ -56,6 +56,31 @@ func TestBearerForOrder(t *testing.T) {
 	assert.Empty(t, got)
 }
 
+// A run held to its own session wakes with the token made for it, whatever
+// session this process holds for the owner; one it was given comes after.
+func TestBearerForOwnSessionPrefersTheStoredToken(t *testing.T) {
+	const user = "u-own"
+	r := New(Deps{Keys: memKeys{user + "|d1": "rlat_d1"}})
+	auth.SetUserJWT(user, "left-by-another-run")
+	t.Cleanup(func() { auth.SetUserJWT(user, "") })
+
+	for _, tc := range []struct{ given, daemon, want string }{
+		{"", "d1", "rlat_d1"},
+		{"given", "d1", "rlat_d1"},
+		{"given", "d2", "given"},
+		{"", "d2", ""},
+		{"", "", ""},
+	} {
+		got, err := r.BearerFor(Allow(auth.WithRunSession(context.Background(), user, tc.given)), user, tc.daemon)
+		require.NoError(t, err)
+		assert.Equal(t, tc.want, got, "%+v", tc)
+	}
+	// Only Allow opens the stored token.
+	got, err := r.BearerFor(auth.WithRunSession(context.Background(), user, ""), user, "d1")
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
 type failingKeys struct{ err error }
 
 func (f failingKeys) GetAutomationToken(context.Context, string, string) (string, error) {

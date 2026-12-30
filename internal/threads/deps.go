@@ -19,7 +19,7 @@ type Deps struct {
 	// Repo is everything the service reads and writes.
 	Repo Repository
 	// Chats reads the chat a pause or interrupt names, as a chat the caller
-	// may write (chataccess). Required by InterruptThread and
+	// may stop (chataccess). Required by InterruptThread and
 	// CancelChatToolCalls; a service built without it refuses them.
 	Chats chataccess.Service
 	// Messages answers SaveMessage's idempotency checks: whether a message
@@ -137,13 +137,20 @@ type Repository interface {
 	ListToolCallsByMessageIDs(ctx context.Context, messageIDs []string) ([]*db.ToolCall, error)
 	// UpsertToolCall / UpsertToolCallResult let a cancel record its outcome
 	// durably at the moment the user asks for it -- see cancelToolCalls.
+	// GetToolCall and FindToolCallResult read what the call recorded since
+	// it was listed; FindToolCallResult returns (nil, nil) for none.
 	UpsertToolCall(ctx context.Context, call *db.ToolCall) error
 	UpsertToolCallResult(ctx context.Context, chatID string, result *db.ToolCallResult) error
+	GetToolCall(ctx context.Context, id string) (*db.ToolCall, error)
+	FindToolCallResult(ctx context.Context, toolCallID string) (*db.ToolCallResult, error)
 
-	// Attachment operations. GetChat reads the chat a user message's
-	// attachments are authorized against (chatattach.UsableInChat).
+	// GetChat reads the chats of a parent window's two sides.
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
+
+	// Attachment operations. A message's attachment blocks are built only from
+	// GetAttachmentsForChat; GetAttachment serves the other rowreads roles.
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error)
 	GetAttachmentsByIDs(ctx context.Context, ids []string) ([]*db.Attachment, error)
 
 	// Chat update operations

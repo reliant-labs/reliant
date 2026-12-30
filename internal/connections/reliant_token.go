@@ -15,6 +15,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
@@ -224,7 +225,11 @@ func mintError(integration string, err error) error {
 		case "invalid_argument":
 			return &Error{Code: CodeInvalidArgument, Message: msg, Err: err}
 		case "failed_precondition", "not_found":
-			return &Error{Code: CodeFailedPrecondition, Message: msg, Err: err}
+			refused := &Error{Code: CodeFailedPrecondition, Message: msg, Err: err}
+			if accesstokenclient.AccountRequired(err) != nil {
+				refused.Reason = errreason.AccountRequired
+			}
+			return refused
 		case "unavailable", "deadline_exceeded":
 			return &Error{Code: CodeUnavailable, Message: "could not reach Reliant Cloud to create the access token; try again", Err: err}
 		}

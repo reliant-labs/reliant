@@ -211,6 +211,18 @@ func TestEgressDestination(t *testing.T) {
 	}
 }
 
+// A built-in or an MCP tool is looked up without the integrations' tools, which
+// changes no answer.
+func TestEgressToolsForAgreesWithEveryTool(t *testing.T) {
+	egressOnce.Do(loadEgressTools)
+	for _, def := range tools.GetToolRegistry() {
+		want, wantOK := egressTools[def.Name]
+		got, ok := egressToolsFor(def.Name)[def.Name]
+		require.Equal(t, wantOK, ok, def.Name)
+		require.Equal(t, want, got, def.Name)
+	}
+}
+
 func TestEgress_NoLimiterAdmitsEverything(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") }))
 	defer srv.Close()

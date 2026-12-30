@@ -29,14 +29,14 @@ describe("runStateOf with a reported suspend reason", () => {
     const v = runStateOf(wl({ suspend_reason: "no_compute_plan" }));
     expect(v.kind).toBe("billing");
     expect(v.label).toBe("Suspended — Reliant Cloud billing required");
-    expect(v.detail).toContain("Enable independent Reliant Cloud billing");
+    expect(v.detail).toContain("Set up Reliant Cloud billing to run it again");
   });
 
   it("billing_lapsed → billing label telling the user to settle the invoice, with no error needed", () => {
     const v = runStateOf(wl({ suspend_reason: "billing_lapsed", last_error: "" }));
     expect(v.kind).toBe("billing");
     expect(v.detail).toContain("Settle the invoice in Billing");
-    expect(v.detail).not.toContain("Enable independent Reliant Cloud billing");
+    expect(v.detail).not.toContain("Set up Reliant Cloud billing");
   });
 
   it("claimable_expired → expired (unclaimed), telling the user to claim it, not to press Start", () => {
@@ -107,7 +107,7 @@ describe("envHeadline with a reported suspend reason", () => {
   it("shows the exact billing fix as a problem", () => {
     const line = envHeadline(live, status([wl({ suspend_reason: "no_compute_plan" })]));
     expect(line).toMatchObject({ tone: "problem", text: "Suspended — Reliant Cloud billing required" });
-    expect(line.detail).toContain("Enable independent Reliant Cloud billing");
+    expect(line.detail).toContain("Set up Reliant Cloud billing to run it again");
   });
 
   it("billing lapse beats a whole-environment owner stop", () => {

@@ -18,11 +18,12 @@ import (
 
 // The daemon's half: a daemon on a person's machine started with
 // --auto-update (owner decision D7: opt-in) stages each newer release in the
-// background and installs it at a quiet moment daemonruntime chooses
+// background and installs it at a moment daemonruntime chooses
 // (upgrade_self.go); a RestartRequested can only make that sooner. The
-// swap itself is forge's: the runtime drains and tears down, then `daemon
-// start` execs the new binary as its last act (ExecPending), which confirms
-// itself once the gateway accepts it (Confirm) or is put back.
+// swap itself is forge's: the runtime drains, the new binary is put in place
+// while the daemon stays connected, and only then does the runtime tear down
+// and `daemon start` let the exec happen (ExecPending). The new binary
+// confirms itself once the gateway accepts it (Confirm) or is put back.
 
 // DefaultStageEvery is how often an auto-updating daemon looks for a newer
 // release. The manifest is one small CDN object, so the cost is nothing; the
@@ -93,10 +94,36 @@ type Daemon struct {
 	// failed is why the last install failed after the runtime stopped for
 	// it; set, the daemon installs nothing more until it restarts.
 	failed error
-	staged *selfupdate.Staged
-	// apply is the request in progress; the Drainer and Shutdown forge
-	// calls read it.
+	// inPlace is the release on disk that this image did not exec
+	// (hotswap.ErrNotHandedOver): the next start runs it.
+	inPlace string
+	staged  *selfupdate.Staged
+	// apply is the request in progress; the Drainer forge calls reads it.
 	apply *ApplyRequest
+	// swap is the install in progress, from the drain's end on.
+	swap *swap
+	// installPending puts the armed release in place and ends in exec, and execBinary
+	// replaces this image: Updater.ExecPending and hotswap.SwapExec, but in a
+	// test, whose own binary the first would replace.
+	installPending func() error
+	execBinary     selfupdate.ExecFunc
+}
+
+// swap is one install past its drain. Forge copies and hashes the binaries
+// first, which takes seconds, and calls the exec hook last; the runtime is
+// torn down only in there, so the daemon is off the gateway for no longer than
+// the exec and the new image's start.
+type swap struct {
+	version  string
+	shutdown func()
+	stopping bool          // shutdown was called (Daemon.mu)
+	placed   chan struct{} // closed once the new binary is in place and recorded
+	tornDown chan struct{} // closed by ExecPending
+	once     sync.Once
+	stopped  chan struct{} // closed when the exec was not made; notMade is why
+	notMade  error
+	done     chan struct{} // closed when the exec failed; err is why
+	err      error
 }
 
 // daemonTestHook edits NewDaemon's options. It is nil in every build but the
@@ -129,7 +156,7 @@ func NewDaemon(o DaemonOptions) (*Daemon, error) {
 	if goos == "" {
 		goos = runtime.GOOS
 	}
-	d := &Daemon{install: install, auto: o.AutoUpdate, goos: goos, pending: o.Pending, log: log}
+	d := &Daemon{install: install, auto: o.AutoUpdate, goos: goos, pending: o.Pending, log: log, execBinary: hotswap.SwapExec}
 	if o.Pending == nil {
 		d.pending = &selfupdate.Pending{}
 	}
@@ -142,13 +169,13 @@ func NewDaemon(o DaemonOptions) (*Daemon, error) {
 	}
 	d.channel = cfg.Channel
 	cfg.Drainer = drainerFunc(d.drain)
-	cfg.Shutdown = d.shutdown
-	cfg.Exec = hotswap.SwapExec // the running commands cross with it
+	cfg.Shutdown = func() {} // the runtime is torn down inside the exec (Daemon.exec)
+	cfg.Exec = d.exec
 	updater, err := selfupdate.New(cfg)
 	if err != nil {
 		return nil, err
 	}
-	d.updater = updater
+	d.updater, d.installPending = updater, updater.ExecPending
 	return d, nil
 }
 
@@ -170,6 +197,15 @@ func (d *Daemon) Disable(err error) {
 	d.mu.Lock()
 	d.failed = err
 	d.mu.Unlock()
+}
+
+// AwaitsRestart is the release that is in place on disk and waits for the
+// daemon's next start, and why this image did not exec it; "" when there is
+// none.
+func (d *Daemon) AwaitsRestart() (version string, why error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.inPlace, d.failed
 }
 
 // Install is what Detect found about the running binary.
@@ -230,15 +266,18 @@ func (d *Daemon) Stage(ctx context.Context) (string, error) {
 	d.mu.Lock()
 	d.staged = &s
 	d.mu.Unlock()
-	d.log.InfoContext(ctx, "Auto-update staged a release; the daemon installs it at its next quiet moment",
+	d.log.InfoContext(ctx, "Auto-update staged a release; the daemon installs it as soon as nothing it would interrupt is running",
 		"version", rel.Version, "channel", d.channel)
 	return rel.Version, nil
 }
 
-// Apply drains through req.Drain and asks the runtime to tear down for the
-// swap of the staged release (req.Shutdown). After the runtime returns, the
-// caller must call ExecPending. A drain that declines aborts it with nothing
-// swapped.
+// Apply installs the staged release: it drains through req.Drain, puts the
+// new binary in place, asks the runtime to tear down (req.Shutdown), and execs
+// once `daemon start` has called ExecPending. It returns only when that did
+// not happen. A drain that declines, or a binary that cannot be put in place,
+// leaves the runtime running and the old binary where it was; after
+// req.Shutdown the error is ExecPending's too, and the runtime has to be
+// started again.
 func (d *Daemon) Apply(ctx context.Context, req ApplyRequest) error {
 	if !d.AutoUpdate() {
 		return ErrAutoUpdateOff
@@ -256,23 +295,110 @@ func (d *Daemon) Apply(ctx context.Context, req ApplyRequest) error {
 		d.apply = nil
 		d.mu.Unlock()
 	}()
-	return d.updater.Request(ctx, *staged, selfupdate.Decision{
+	if err := d.updater.Request(ctx, *staged, selfupdate.Decision{
 		Action: selfupdate.Apply, Urgency: req.Urgency, Deadline: req.Deadline,
-		Reason: "auto-update at a quiet moment",
-	})
+		Reason: "auto-update",
+	}); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err // told to stop as the drain ended: nothing is swapped
+	}
+	s := &swap{version: staged.Release.Version, shutdown: req.Shutdown, placed: make(chan struct{}), tornDown: make(chan struct{}), stopped: make(chan struct{}), done: make(chan struct{})}
+	d.mu.Lock()
+	d.swap = s
+	d.mu.Unlock()
+	s.err = d.installPending()
+	close(s.done)
+	d.mu.Lock()
+	if !s.stopping {
+		d.swap = nil
+	}
+	d.mu.Unlock()
+	return s.err
 }
 
-// Armed reports whether Apply armed a swap for ExecPending.
-func (d *Daemon) Armed() bool { return d.updater != nil && d.updater.Armed() }
+// exec is forge's exec of the new binary, already in place: it stops the
+// runtime, waits until `daemon start` says it is gone (ExecPending), and
+// replaces this image, with the running commands. Forge may call it again
+// (ETXTBSY).
+func (d *Daemon) exec(path string, argv, env []string) error {
+	d.mu.Lock()
+	s := d.swap
+	first := !s.stopping
+	s.stopping = true
+	d.mu.Unlock()
+	if first {
+		close(s.placed)
+	}
+	if first && s.shutdown != nil {
+		s.shutdown()
+	}
+	<-s.tornDown
+	err := d.execBinary(path, argv, env)
+	if errors.Is(err, hotswap.ErrStopping) || errors.Is(err, hotswap.ErrNotHandedOver) {
+		// Not a failure of the release, which forge would put back and never
+		// offer again: it stays in place, and the next start runs it.
+		s.notMade = err
+		if errors.Is(err, hotswap.ErrNotHandedOver) {
+			d.mu.Lock()
+			d.inPlace = s.version
+			d.mu.Unlock()
+		}
+		close(s.stopped)
+		select {} // the process is exiting, or installs nothing more (Disable)
+	}
+	return err
+}
 
-// ExecPending performs the armed swap and execs the new binary; it returns nil
-// at once when none is armed, and otherwise only on failure, with the old
-// binary in place.
+// Settle waits, on a stop, for an install that is putting the new binary in
+// place: leaving in the middle could leave that binary with no record of the
+// swap, which nothing could revert. The next start runs it.
+func (d *Daemon) Settle() {
+	d.mu.Lock()
+	s := d.swap
+	d.mu.Unlock()
+	if s == nil {
+		return
+	}
+	select {
+	case <-s.placed:
+	case <-s.done:
+	}
+}
+
+// Armed reports whether the runtime was stopped for a swap that waits for
+// ExecPending.
+func (d *Daemon) Armed() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.swap != nil && d.swap.stopping
+}
+
+// ExecPending says the runtime is torn down, so that the armed swap execs the
+// new binary; it returns nil at once when none is armed, and otherwise only on
+// failure, with the old binary in place, or when the exec was not made
+// (hotswap.ErrStopping, hotswap.ErrNotHandedOver), with the new one in place for
+// the next start.
 func (d *Daemon) ExecPending() error {
-	if d.updater == nil {
+	d.mu.Lock()
+	s := d.swap
+	d.mu.Unlock()
+	if s == nil {
 		return nil
 	}
-	return d.updater.ExecPending()
+	s.once.Do(func() { close(s.tornDown) })
+	var err error
+	select {
+	case <-s.done:
+		err = s.err
+	case <-s.stopped:
+		err = s.notMade
+	}
+	d.mu.Lock()
+	d.swap = nil
+	d.mu.Unlock()
+	return err
 }
 
 // Confirm marks a just-swapped binary healthy. Called when the gateway
@@ -305,15 +431,6 @@ func (d *Daemon) drain(ctx context.Context, deadline time.Time) (selfupdate.Drai
 	}
 	n, err := req.Drain(ctx, deadline)
 	return selfupdate.DrainReport{Interrupted: n}, err
-}
-
-func (d *Daemon) shutdown() {
-	d.mu.Lock()
-	req := d.apply
-	d.mu.Unlock()
-	if req != nil && req.Shutdown != nil {
-		req.Shutdown()
-	}
 }
 
 type drainerFunc func(ctx context.Context, deadline time.Time) (selfupdate.DrainReport, error)

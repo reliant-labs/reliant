@@ -129,6 +129,20 @@ type ResumeInput struct {
 	// back while it waited on a provider (capacity_slot.go), so the successor
 	// takes it again before its first step. Carried by continue-as-new only.
 	CapacityParked bool `json:"capacity_parked,omitempty"`
+	// AnswerOwed: the predecessor held a question's answer no turn had read
+	// (ThreadWakeSignal.ContinuesRun), so the successor owes it one. Carried
+	// by continue-as-new only.
+	AnswerOwed bool `json:"answer_owed,omitempty"`
+	// AnswerLeavesUnattended: no input the predecessor had not read was the
+	// owner's in person, so a run that continues for the owed answer is
+	// unattended (ChildWorkflowTracker.unreadPersonWake). Set only with
+	// AnswerOwed.
+	AnswerLeavesUnattended bool `json:"answer_leaves_unattended,omitempty"`
+	// RootMailboxOwed: the predecessor was continuing for a question's
+	// answer and could not move it from the root thread's mailbox into the
+	// transcript, so this run does before anything else
+	// (drainOwedRootMailbox). Carried by that continue-as-new only.
+	RootMailboxOwed bool `json:"root_mailbox_owed,omitempty"`
 	// ToolGrants are the predecessor's load_tool grants, per thread, so a tool
 	// an agent loaded before the boundary is still offered after it. Filled by
 	// a continue-as-new handoff (the in-memory record) and by the coarse
@@ -294,8 +308,8 @@ type ChildWorkflowTracker struct {
 	// chat's model picks) write. Its "model" is the chat's model: what a
 	// descendant falls back to on a bound chat (chatModel).
 	rootInputs map[string]interface{}
-	// providerUpdates, userResumes, durableResumes and lateCandidateChecks
-	// number the observations providerVersion asks about; providerVersions
+	// providerUpdates, userResumes, durableResumes, lateCandidateChecks and
+	// refusedAgents number the observations providerVersion asks about; providerVersions
 	// caches each category's first new-code answer.
 	providerUpdates     int
 	providerVersions    map[string]bool
@@ -303,10 +317,13 @@ type ChildWorkflowTracker struct {
 	userResumes         int
 	durableResumes      int
 	lateCandidateChecks int
+	refusedAgents       int
 	// durableLookupRunning and durableLookupAgain coalesce chat-wide stopped
-	// lookups (reviveDurableStoppedAsync).
+	// lookups (reviveDurableStoppedAsync); durableLookupAsker is who the
+	// calls waiting for the next one are from.
 	durableLookupRunning bool
 	durableLookupAgain   bool
+	durableLookupAsker   resumeAsker
 	// resumeWholeChat resumes every unfinished thread for a user's message;
 	// switchProvider re-routes them after a binding change; retryWaits only
 	// retries every usage-limit wait and provider-switch hold now. Set by the
@@ -346,6 +363,10 @@ type ChildWorkflowTracker struct {
 	// (spec §6.7) both read: the former asks "does MY thread have any live
 	// entries", the latter walks every entry to cancel and status them.
 	liveDetachedSpawns map[string]*detachedSpawnRecord
+
+	// resumingThreads holds a child thread from before waiting for its old
+	// loop to stop until its replacement is registered (or dispatch fails).
+	resumingThreads map[string]bool
 
 	// detachedCompletions counts, per parent thread, how many of that
 	// thread's background spawns have finished (successfully, cancelled, or
@@ -440,6 +461,27 @@ type ChildWorkflowTracker struct {
 	// See unreadWakesKeepIdentity.
 	identityWakes          map[string]int
 	turnStartIdentityWakes map[string]int
+
+	// continuationWakes counts the wakes the run itself must act on
+	// (ThreadWakeSignal.ContinuesRun), a subset of threadWakes, and
+	// turnStartContinuationWakes is that count when the thread last began a
+	// turn. See unreadContinuationWake.
+	continuationWakes          map[string]int
+	turnStartContinuationWakes map[string]int
+
+	// personWakes counts the wakes that make a run continued for an answer
+	// attended (ThreadWakeSignal.LeavesUnattended), a subset of threadWakes,
+	// and turnStartPersonWakes is that count when the thread last began a turn
+	// that reads. See unreadPersonWake.
+	personWakes          map[string]int
+	turnStartPersonWakes map[string]int
+
+	// ownerWakes counts the wakes that make a run continued for them attended
+	// (ThreadWakeSignal.OwnerPresent), a subset of threadWakes, and
+	// turnStartOwnerWakes is that count when the thread last began a turn. See
+	// unreadOwnerWake.
+	ownerWakes          map[string]int
+	turnStartOwnerWakes map[string]int
 
 	// ── Continue-as-new handoff (continue_as_new.go) ──────────────────────
 
@@ -703,6 +745,20 @@ func (t *ChildWorkflowTracker) recordThreadWake(sig ThreadWakeSignal) {
 			t.identityWakes = make(map[string]int)
 		}
 		t.identityWakes[sig.Thread]++
+	} else if !sig.LeavesUnattended {
+		if t.personWakes == nil {
+			t.personWakes = make(map[string]int)
+		}
+		t.personWakes[sig.Thread]++
+	}
+	if sig.OwnerPresent {
+		t.recordOwnerWake(sig.Thread)
+	}
+	if sig.ContinuesRun {
+		if t.continuationWakes == nil {
+			t.continuationWakes = make(map[string]int)
+		}
+		t.continuationWakes[sig.Thread]++
 	}
 	if !sig.FromUser {
 		return
@@ -711,6 +767,15 @@ func (t *ChildWorkflowTracker) recordThreadWake(sig ThreadWakeSignal) {
 		t.userInputs = make(map[string]int)
 	}
 	t.userInputs[sig.Thread]++
+}
+
+// recordOwnerWake counts one wake of thread that makes a run continued for it
+// attended (ThreadWakeSignal.OwnerPresent).
+func (t *ChildWorkflowTracker) recordOwnerWake(thread string) {
+	if t.ownerWakes == nil {
+		t.ownerWakes = make(map[string]int)
+	}
+	t.ownerWakes[thread]++
 }
 
 // userInputCount returns how many of thread's wakes were input from a person
@@ -730,9 +795,38 @@ func (t *ChildWorkflowTracker) recordTurnStart(thread string) {
 	if t.turnStartWakes == nil {
 		t.turnStartWakes = make(map[string]int)
 		t.turnStartIdentityWakes = make(map[string]int)
+		t.turnStartContinuationWakes = make(map[string]int)
+		t.turnStartPersonWakes = make(map[string]int)
+		t.turnStartOwnerWakes = make(map[string]int)
 	}
 	t.turnStartWakes[thread] = t.threadWakes[thread]
 	t.turnStartIdentityWakes[thread] = t.identityWakes[thread]
+	t.turnStartOwnerWakes[thread] = t.ownerWakes[thread]
+	// Only a loop that calls the model reads an answer: any loop records
+	// its turns here, and one with no call_llm reads nothing.
+	if t.agentLoops[thread] != nil {
+		t.turnStartContinuationWakes[thread] = t.continuationWakes[thread]
+		t.turnStartPersonWakes[thread] = t.personWakes[thread]
+	}
+}
+
+// unreadContinuationWake reports whether thread holds input the run must act
+// on (ThreadWakeSignal.ContinuesRun) that no turn of this execution has read.
+func (t *ChildWorkflowTracker) unreadContinuationWake(thread string) bool {
+	return t != nil && t.continuationWakes[thread] > t.turnStartContinuationWakes[thread]
+}
+
+// unreadPersonWake reports whether some input on thread that no turn of this
+// execution has read makes the run that continues for it attended: a person's,
+// not marked ThreadWakeSignal.LeavesUnattended.
+func (t *ChildWorkflowTracker) unreadPersonWake(thread string) bool {
+	return t.personWakes[thread] > t.turnStartPersonWakes[thread]
+}
+
+// unreadOwnerWake reports whether thread has input no turn has read whose
+// owner is present (ThreadWakeSignal.OwnerPresent).
+func (t *ChildWorkflowTracker) unreadOwnerWake(thread string) bool {
+	return t.ownerWakes[thread] > t.turnStartOwnerWakes[thread]
 }
 
 // wakeSinceLastTurn reports whether thread has been woken since it last began
@@ -748,6 +842,22 @@ func (t *ChildWorkflowTracker) wakeSinceLastTurn(thread string) bool {
 func (t *ChildWorkflowTracker) unreadWakesKeepIdentity(thread string) bool {
 	unread := t.threadWakes[thread] - t.turnStartWakes[thread]
 	return unread > 0 && unread == t.identityWakes[thread]-t.turnStartIdentityWakes[thread]
+}
+
+// allUnreadWakesKeepIdentity is unreadWakesKeepIdentity for every thread that
+// has unread wakes: whoever a successor resumes, no person asked for it.
+func (t *ChildWorkflowTracker) allUnreadWakesKeepIdentity() bool {
+	unread := false
+	for thread := range t.threadWakes {
+		if !t.wakeSinceLastTurn(thread) {
+			continue
+		}
+		if !t.unreadWakesKeepIdentity(thread) {
+			return false
+		}
+		unread = true
+	}
+	return unread
 }
 
 // listLiveDetachedSpawns returns every background spawn currently in flight,
@@ -1022,6 +1132,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// tool results (ToolGrantsFromDurableState).
 	if input.Resume != nil {
 		childTracker.seedToolGrants(input.Resume.ToolGrants)
+		if input.Resume.AnswerOwed && input.ExecContext != nil {
+			childTracker.recordThreadWake(ThreadWakeSignal{Thread: input.ExecContext.Thread, ContinuesRun: true, LeavesUnattended: input.Resume.AnswerLeavesUnattended})
+		}
 		for thread, excluded := range input.Resume.AmbientMemoryExcluded {
 			if excluded {
 				childTracker.excludeAmbientMemory(thread)
@@ -1226,6 +1339,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 					status, failureFor(failRec, retErr, runOutcome, runOutcomeNode))
 			}
 		}
+		reportCompactionEnd(ctx, input, workflowID, thread, retErr, failureNodeOutputs)
 		// Read at exit, off the final inputs map (ApplyDefaults replaces it).
 		launchRun := IsLaunchRun(input.Inputs)
 		// A root run woken after its last turn hands off to a fresh run
@@ -1247,6 +1361,19 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// while a panic unwinds is a second panic that buries the first (see
 	// capturedPanic).
 	defer caught.capture()
+
+	// An answer the predecessor could not read into the transcript. Before
+	// everything else the run does: whatever stopped the predecessor writing
+	// it (the database being away) would fail the load below, and a run that
+	// ends with it still queued leaves it unread.
+	if err := drainOwedRootMailbox(ctx, input, thread); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		notifyWorkflowError(ctx, input.ChatID, workflowID, input.WorkflowName, thread, "mailbox_delivery_error",
+			"Your answer was recorded but could not be added to the conversation, so this run stopped. Send it as a message to continue.")
+		return nil, fmt.Errorf("deliver the queued answer: %w", err)
+	}
 
 	// STEP 5: Load workflow definition (YAML and JSON)
 	rootPin := rootCatalogPin(input)
@@ -1918,7 +2045,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	childTracker.resumeWholeChat = func(wakeCtx workflow.Context) {
 		usageLimitWaiter.retryEpoch++
 		wakeBlockedThreads(wakeCtx, pauser, childTracker, workflowID, true)
-		childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID)
+		childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID, resumeAsker{})
 	}
 	// A binding change also drops every fallback lease: a stay on another
 	// provider is exactly what the switched (or unbound) chat replaces.
@@ -1940,7 +2067,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		usageLimitWaiter.listenFromStart(func(wakeCtx workflow.Context, sig CapacityWakeSignal) {
 			wakeBlockedThreads(wakeCtx, pauser, childTracker, workflowID, sig.AllStopped)
 			if sig.AllStopped {
-				childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID)
+				childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID, resumeAsker{run: sig.KeepsRunIdentity, ownerPresent: sig.OwnerPresent})
 			}
 		})
 	}
@@ -2179,7 +2306,8 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	}
 
 	if input.Resume != nil && input.Resume.ResumeAllStopped {
-		childTracker.reviveDurableStopped(ctx, input.ChatID)
+		// Who this run acts as was settled when it was started.
+		childTracker.reviveDurableStopped(ctx, input.ChatID, resumeAsker{run: true})
 	}
 
 	// STEP 9: Main workflow loop
@@ -2709,9 +2837,10 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 						},
 					})
 					rtx := types.RuntimeContext{
-						ChatID:     input.ChatID,
-						Thread:     childExecCtx.Thread,
-						WorkflowID: workflowID,
+						ChatID:      input.ChatID,
+						Thread:      childExecCtx.Thread,
+						WorkflowID:  workflowID,
+						Attribution: runAttributionFrom(ctx),
 					}
 					saveInput := types.ActivityInput{Runtime: rtx, Node: buildSaveMessageNode(flatInput)}
 					if err := workflow.ExecuteActivity(activityCtx, "SaveMessage", saveInput).Get(ctx, nil); err != nil {
@@ -3107,6 +3236,13 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 					})
 					runningSteps = append(runningSteps, newRunning)
 					continue
+				}
+
+				// A compaction a person asked for neither waits nor pauses
+				// (compaction_run.go).
+				if stepEvent.RetryExhausted && endsOnStepFailure(ctx, input.WorkflowName) {
+					recordFailedNode(ctx, running.StepID, 1)
+					return nil, fmt.Errorf("step %s failed: %w", running.StepID, stepEvent.Error)
 				}
 
 				// A provider usage limit holds the step until the limit resets
@@ -4137,6 +4273,9 @@ type spawnInlineResult struct {
 	// capacityStop is set on a failure capacity can fix (see
 	// SpawnHandoff.CapacityStop).
 	capacityStop bool
+	// refused is set when the model provider declined the agent's last turn
+	// (refused_agent.go).
+	refused bool
 }
 
 // toToolResult converts to the map format expected by the tool result pipeline.
@@ -4497,6 +4636,8 @@ func runSpawnInlineChild(
 	// result is the agent's answer, fetched as soon as its loop exits when the
 	// terminal status is deferred (see subAgentOwesLateMessageTurn).
 	var result *spawnInlineResult
+	// end is how the agent's last turn ended, by its workflow's outputs.
+	var end agentEnd
 	for attempt := 0; ; attempt++ {
 		// Create a fresh inline executor for each attempt.
 		// The executor is stateful, so we must re-create it after a transient error.
@@ -4541,14 +4682,16 @@ func runSpawnInlineChild(
 				WithMakeThreadInterrupt(makeThreadInterrupt)
 		}
 
-		_, execErr = inlineExecutor.Execute()
+		var outputs map[string]interface{}
+		outputs, execErr = inlineExecutor.Execute()
 		if execErr == nil {
+			end = childTracker.agentEnded(ctx, outputs)
 			if !deferTerminalStatus {
 				break // Success: terminal status first, then the result (below)
 			}
 			// The same activity, in the same place, as before: the loop
 			// exited, and nothing else runs before the result is fetched.
-			result = fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID)
+			result = fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID, end)
 			// A message that reached the agent after its loop-exit gate is
 			// owed a turn before the agent completes.
 			if subAgentOwesLateMessageTurn(ctx, childTracker, config.childThread, pauseCtrl) {
@@ -4655,7 +4798,7 @@ func runSpawnInlineChild(
 	if !deferTerminalStatus {
 		notifySpawnTerminal(ctx, chatID, config, prep, parentWorkflowID, "completed")
 		// Fetch the last message from the child's thread as the spawn result
-		result = fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID)
+		result = fetchSpawnResult(ctx, chatID, config.childThread, config.toolCallID, end)
 	} else {
 		result.terminalStatus = "completed"
 	}
@@ -4709,11 +4852,25 @@ func dispatchSpawnBackground(
 	// The slot admitSpawns reserved is held until this returns: by then the
 	// spawn is registered live, or it never started (spawn_limits.go).
 	defer childTracker.settleSpawnReservation(config.toolCallID)
+	if config.isResumption && workflow.GetVersion(ctx, "claim-spawn-resumption-thread", workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+		if childTracker.resumingThreads[config.childThread] {
+			return &spawnInlineResult{
+				ToolCallID: config.toolCallID,
+				IsError:    true,
+				Content:    fmt.Sprintf("Agent %q is already being resumed. Nothing was started. Use spawn_status to check on it.", config.childThread),
+			}
+		}
+		if childTracker.resumingThreads == nil {
+			childTracker.resumingThreads = make(map[string]bool)
+		}
+		childTracker.resumingThreads[config.childThread] = true
+		defer delete(childTracker.resumingThreads, config.childThread)
+	}
 	// An agent is one loop on one thread. A message can resume a stopped
 	// agent behind its parent's back (subagent_resume.go), so the parent may
 	// ask to resume one that is already running again; a second loop on the
 	// same thread would interleave two conversations in one history.
-	if refusal := refuseResumingLiveAgent(ctx, config, childTracker); refusal != nil {
+	if refusal := refuseResumingLiveAgent(ctx, config, childTracker, makeThreadInterrupt); refusal != nil {
 		return refusal
 	}
 	prep := prepareSpawnInline(ctx, config, projectPath, chatID, parentWorkflowID, parentThread, workflowInputs, makeThreadPauseCtrl)
@@ -4871,7 +5028,7 @@ func runDetachedSpawnChild(
 	// The failure a resumed agent stopped on again, word for word, is one its
 	// parent already has: it is not reported twice.
 	failure := ""
-	if result.IsError && !result.Cancelled {
+	if result.IsError && !result.Cancelled && !result.refused {
 		failure = failureReportDigest(result.Content)
 	}
 	reported := false
@@ -4907,8 +5064,9 @@ func runDetachedSpawnChild(
 
 	// An agent that stopped on a failure is not finished: remember it, so a
 	// message can resume it. Recorded before the completion is counted, so
-	// a parent woken by that count already finds the agent resumable.
-	stopped := result.IsError && !result.Cancelled
+	// a parent woken by that count already finds the agent resumable. One the
+	// provider refused is finished (refused_agent.go).
+	stopped := result.IsError && !result.Cancelled && !result.refused
 	if stopped {
 		// Only a report the parent has (or already had) is remembered as
 		// its last: one that never reached the mailbox is sent next time.
@@ -5116,12 +5274,16 @@ func fetchSpawnResult(
 	chatID string,
 	childThread string,
 	toolCallID string,
+	end agentEnd,
 ) *spawnInlineResult {
 	logger := workflow.GetLogger(ctx)
 
 	fetchInput := map[string]interface{}{
 		"chat_id": chatID,
 		"thread":  childThread,
+	}
+	if end.stopReason != "" {
+		fetchInput["stop_reason"] = end.stopReason
 	}
 
 	// Use short timeout for this lightweight activity
@@ -5145,6 +5307,7 @@ func fetchSpawnResult(
 			ToolCallID: toolCallID,
 			Content:    fmt.Sprintf("Spawned workflow completed but failed to fetch result: %v", err),
 			IsError:    true,
+			refused:    end.refused,
 		}
 	}
 
@@ -5152,10 +5315,14 @@ func fetchSpawnResult(
 	isError, _ := fetchResult["is_error"].(bool)
 	// Prefix the result with the thread path for future resumption
 	prefixedContent := fmt.Sprintf("<system>Use agent_id: %s for future resumption</system>\n\n%s", childThread, content)
+	if end.refused {
+		prefixedContent = fmt.Sprintf("<system>agent_id: %s</system>\n\n%s", childThread, content)
+	}
 	return &spawnInlineResult{
 		ToolCallID: toolCallID,
 		Content:    prefixedContent,
 		IsError:    isError,
+		refused:    end.refused,
 	}
 }
 
@@ -6370,7 +6537,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 		logger.Info("[Workflow Runtime] Failing the run on a recovered panic", "workflowID", workflowID, "error", retErr)
 		finalizeOutstandingStreams(ctx, streamReasonAborted)
 		terminalDrainDetachedSpawns(cleanupCtx, chatID, childTracker)
-		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
+		runCleanupActivities(cleanupCtx, chatID, workflowID, workflowName, thread)
 		notifyWorkflowPanic(cleanupCtx, chatID, workflowID, workflowName, thread, panicErr)
 		_ = notifyWorkflowStatus(cleanupCtx, chatID, workflowID, workflowName, "failed", parentWorkflowID, thread,
 			&workflowStatusOpts{Error: failureText(retErr), LaunchRun: launchRun, RunStartedAtMs: childTracker.startedAtMs()})
@@ -6392,7 +6559,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 		// spawn still in flight is drained here instead.
 		terminalDrainDetachedSpawns(cleanupCtx, chatID, childTracker)
 		// Run cleanup activities (cancel pending approvals, etc.)
-		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
+		runCleanupActivities(cleanupCtx, chatID, workflowID, workflowName, thread)
 		// Notify UI that workflow was cancelled and update workflow record
 		if err := notifyWorkflowStatus(cleanupCtx, chatID, workflowID, workflowName, "cancelled", parentWorkflowID, thread,
 			&workflowStatusOpts{LaunchRun: launchRun, RunStartedAtMs: childTracker.startedAtMs()}); err != nil && attentionHandoff(ctx) != nil {
@@ -6432,7 +6599,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 		finalizeOutstandingStreams(ctx, streamReasonAborted)
 		terminalDrainDetachedSpawns(cleanupCtx, chatID, childTracker)
 		// Run cleanup activities for failed workflows
-		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
+		runCleanupActivities(cleanupCtx, chatID, workflowID, workflowName, thread)
 		// Notify UI that workflow failed and update workflow record
 		_ = notifyWorkflowStatus(cleanupCtx, chatID, workflowID, workflowName, "failed", parentWorkflowID, thread,
 			&workflowStatusOpts{Error: failureText(retErr), LaunchRun: launchRun, RunStartedAtMs: childTracker.startedAtMs()})
@@ -6465,7 +6632,7 @@ func handleWorkflowCompletion(ctx workflow.Context, workflowID, chatID, workflow
 	terminalDrainDetachedSpawns(cleanupCtx, chatID, childTracker)
 	// Only run cleanup for root workflows (not child workflows) to avoid cleaning up parent workflows' tool calls
 	if parentWorkflowID == "" {
-		runCleanupActivities(cleanupCtx, chatID, workflowID, thread)
+		runCleanupActivities(cleanupCtx, chatID, workflowID, workflowName, thread)
 	}
 	// Notify UI that the workflow finished and update the workflow record. The
 	// lifecycle status is "completed" — the Temporal execution really did finish
@@ -6538,7 +6705,10 @@ func terminalDrainDetachedSpawns(ctx workflow.Context, chatID string, childTrack
 
 // runCleanupActivities executes cleanup tasks such as cancelling pending approvals
 // Only cleans up tool calls from the specified workflow/thread to avoid race conditions
-func runCleanupActivities(ctx workflow.Context, chatID, workflowID, thread string) {
+func runCleanupActivities(ctx workflow.Context, chatID, workflowID, workflowName, thread string) {
+	if leavesChatAsItWas(ctx, workflowName) {
+		return
+	}
 	logger := workflow.GetLogger(ctx)
 
 	// Execute cleanup activity with short timeout
@@ -6793,7 +6963,7 @@ func waitForDaemon(ctx workflow.Context, preflightInput map[string]interface{}) 
 		RetryPolicy:         preflightRetryPolicy(),
 	})
 	waitStart := workflow.Now(ctx)
-	in := preflightSliceInput(preflightInput, preflightWaitSlice, preflightMachineWaitCap, false)
+	in := preflightSliceInput(ctx, preflightInput, preflightWaitSlice, preflightMachineWaitCap, false)
 	var result map[string]interface{}
 	if err := workflow.ExecuteActivity(actCtx, "PreflightDaemonCheck", in).Get(ctx, &result); err != nil {
 		return err
@@ -6865,7 +7035,7 @@ func waitForMachine(ctx, actCtx workflow.Context, preflightInput map[string]inte
 		if final {
 			slice = preflightWaitSlice
 		}
-		in := preflightSliceInput(preflightInput, slice, preflightMachineWaitCap, final)
+		in := preflightSliceInput(ctx, preflightInput, slice, preflightMachineWaitCap, final)
 		if failedSince != nil {
 			in["failed_since"] = failedSince
 		}
@@ -6946,15 +7116,19 @@ func awaitMachineChange(ctx workflow.Context, signals workflow.ReceiveChannel, r
 
 // preflightSliceInput is one PreflightDaemonCheck's input: the run's
 // preflight input plus how long this execution may wait, the workflow's whole
-// budget (for the terminal message) and whether it is the last check.
-func preflightSliceInput(preflightInput map[string]interface{}, slice, budget time.Duration, final bool) map[string]interface{} {
-	in := make(map[string]interface{}, len(preflightInput)+3)
+// budget (for the terminal message), whether it is the last check, and the
+// session the run holds now, which the check may have to wake the machine with.
+func preflightSliceInput(ctx workflow.Context, preflightInput map[string]interface{}, slice, budget time.Duration, final bool) map[string]interface{} {
+	in := make(map[string]interface{}, len(preflightInput)+4)
 	for k, v := range preflightInput {
 		in[k] = v
 	}
 	in["wait_seconds"] = int(slice / time.Second)
 	in["wait_budget_seconds"] = int(budget / time.Second)
 	in["final"] = final
+	if session := runSessionFrom(ctx).held(); session != "" {
+		in["user_jwt"] = session
+	}
 	return in
 }
 

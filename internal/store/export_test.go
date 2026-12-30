@@ -16,6 +16,10 @@ const (
 	ListRunLogOrgsSQL                       = listRunLogOrgsSQL
 	ListMemberAgentMessagesSQL              = listMemberAgentMessagesSQL
 	MemberVisibleMessage                    = memberVisibleMessage
+	ListBackgroundedProcessToolCallsSQL     = listBackgroundedProcessToolCallsSQL
+	MemoryRecentMessagesSQL                 = memoryRecentMessages + ` SELECT id FROM recent`
+	MemoryTouchedMessages                   = memoryTouchedMessages
+	ChatHeldAttachmentsSQL                  = chatHeldAttachmentsSQL
 )
 
 func MemberLiveRunsSQL(daemonExpr, poolExpr string) string {

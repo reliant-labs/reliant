@@ -26,6 +26,7 @@ import {
   type GetChangesDeliveryStatusRequest,
   type ListChangeEventsRequest,
   type ListChangesRequest,
+  type ListDeclaredChangesRequest,
 } from "@/gen/controlplane/services/changes/v1/changes_pb";
 import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
 
@@ -43,6 +44,7 @@ export const CHANGES_RPCS = {
   listChangeEvents: rpc("ListChangeEvents"),
   getChangeReadout: rpc("GetChangeReadout"),
   getChangesDeliveryStatus: rpc("GetChangesDeliveryStatus"),
+  listDeclaredChanges: rpc("ListDeclaredChanges"),
 } as const;
 
 /** What the server answers for an id that names no change of the org. */
@@ -79,5 +81,7 @@ export function changesHandlers(now: () => number = demoNow, scope: PackScope = 
     },
     [CHANGES_RPCS.getChangesDeliveryStatus]: (req: GetChangesDeliveryStatusRequest) => answers().getChangesDeliveryStatus(req.environmentId),
   };
-  return withMessageRequests(scopedToDemo(handlers, [ChangesService], scope), [ChangesService]);
+  // Answered per environment, outside scopedToDemo: a call naming another app's environment too must still answer the pack's.
+  const declared: MockHandlers = { [CHANGES_RPCS.listDeclaredChanges]: (req: ListDeclaredChangesRequest) => answers().listDeclaredChanges(req.environmentIds) };
+  return withMessageRequests({ ...scopedToDemo(handlers, [ChangesService], scope), ...declared }, [ChangesService]);
 }

@@ -19,6 +19,7 @@ type Store interface {
 	MarkThreadMailUndelivered(ctx context.Context, toThreadID string) (chatIDs []string, err error)
 	WithdrawQueuedAgentMessage(ctx context.Context, id, chatID string) (withdrawn, kept bool, err error)
 	DeleteMemberUndeliveredAgentMessage(ctx context.Context, id, chatID, authorUserID string) (bool, error)
+	MarkAgentMessagesUndelivered(ctx context.Context, toThreadID string, ids []string) (int64, error)
 }
 
 // Announcer tells a chat's open clients that its mailbox changed.

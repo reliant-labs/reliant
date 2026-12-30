@@ -101,12 +101,19 @@ func (f *fetchResultFixture) saveAssistant(t *testing.T, text *string, toolName 
 
 func (f *fetchResultFixture) fetch(t *testing.T) FetchThreadResultOutput {
 	t.Helper()
+	return f.fetchEnded(t, "")
+}
+
+// fetchEnded is fetch for an agent whose last turn ended for stopReason.
+func (f *fetchResultFixture) fetchEnded(t *testing.T, stopReason string) FetchThreadResultOutput {
+	t.Helper()
 	activityInstance := NewFetchThreadResultActivity(threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}))
 
 	var output FetchThreadResultOutput
 	require.NoError(t, f.h.ExecuteActivity(activityInstance.Execute, FetchThreadResultInput{
-		ChatID: f.chatID,
-		Thread: f.threadID,
+		ChatID:     f.chatID,
+		Thread:     f.threadID,
+		StopReason: stopReason,
 	}, &output))
 	return output
 }

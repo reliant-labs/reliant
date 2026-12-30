@@ -369,9 +369,9 @@ type Chat struct {
 	// copies it.
 	ProjectGroupID *string `json:"project_group_id,omitempty"`
 	// EndUserID is the Reliant Engine end user (engine_end_users.id) the
-	// chat was started for (chats.end_user_id); nil for every other chat, and
-	// once that end user is deleted. An end-user session token reaches only
-	// its own end user's chats: read by internal/authz. Written only on
+	// chat was started for (chats.end_user_id); nil for every other chat. It
+	// is kept when that end user is deleted. An end-user session token reaches
+	// only its own end user's chats: read by internal/authz. Written only on
 	// insert, from the Chat the chat is created from; a branch copies it.
 	EndUserID *string `json:"end_user_id,omitempty"`
 	// EngineAppID is the Reliant Engine app (the service-account user) that

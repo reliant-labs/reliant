@@ -168,6 +168,13 @@ type MachineSamples interface {
 	RecordMachineSample(ctx context.Context, m core.MachineSample) error
 }
 
+// MachineDrives keeps what a machine's daemon read of its drives, and whether
+// the owner lets it use sudo to. store.MachineDriveReportExtStore satisfies it.
+type MachineDrives interface {
+	GetMachineDrives(ctx context.Context, userID, daemonID string) (core.MachineDrives, error)
+	RecordMachineDrives(ctx context.Context, userID, daemonID, report string) error
+}
+
 // LocalModels stores the model inventory a daemon publishes.
 // store.DaemonExtStore satisfies it.
 type LocalModels interface {

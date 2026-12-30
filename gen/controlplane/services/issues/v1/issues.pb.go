@@ -1167,8 +1167,13 @@ type GetIssueResponse struct {
 	// ids, and the issue's windowed counts and trend). The state alone is what a
 	// triage write needs, so a spent quota never blocks triage.
 	TelemetryOmitted bool `protobuf:"varint,9,opt,name=telemetry_omitted,json=telemetryOmitted,proto3" json:"telemetry_omitted,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The latest event's exception type as its build's debug files name it,
+	// when they resolved its stack: a client app's (forge.ClientApp) R8 mapping
+	// renames classes, so issue.exception_type, as reported, can read `a.a`
+	// where this reads `com.example.shop.Cart`. Empty when nothing resolved it.
+	SymbolicatedExceptionType string `protobuf:"bytes,10,opt,name=symbolicated_exception_type,json=symbolicatedExceptionType,proto3" json:"symbolicated_exception_type,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *GetIssueResponse) Reset() {
@@ -1262,6 +1267,13 @@ func (x *GetIssueResponse) GetTelemetryOmitted() bool {
 		return x.TelemetryOmitted
 	}
 	return false
+}
+
+func (x *GetIssueResponse) GetSymbolicatedExceptionType() string {
+	if x != nil {
+		return x.SymbolicatedExceptionType
+	}
+	return ""
 }
 
 // IssueEvent is one occurrence of an issue.
@@ -3492,7 +3504,7 @@ const file_services_issues_v1_issues_proto_rawDesc = "" +
 	"\finstance_ids\x18\x04 \x03(\tR\vinstanceIds\x12%\n" +
 	"\x0einstance_users\x18\x05 \x03(\tR\rinstanceUsers\x12\x1d\n" +
 	"\n" +
-	"state_only\x18\x06 \x01(\bR\tstateOnly\"\x9a\x04\n" +
+	"state_only\x18\x06 \x01(\bR\tstateOnly\"\xda\x04\n" +
 	"\x10GetIssueResponse\x12,\n" +
 	"\x05issue\x18\x01 \x01(\v2\x16.controlplane.v1.IssueR\x05issue\x12>\n" +
 	"\flatest_event\x18\x02 \x01(\v2\x1b.controlplane.v1.IssueEventR\vlatestEvent\x123\n" +
@@ -3503,7 +3515,9 @@ const file_services_issues_v1_issues_proto_rawDesc = "" +
 	"\rfirst_release\x18\x06 \x01(\v2 .controlplane.v1.IssueReleaseRefR\ffirstRelease\x12,\n" +
 	"\x12incident_issue_ids\x18\a \x03(\tR\x10incidentIssueIds\x12E\n" +
 	"\x0einstance_scope\x18\b \x01(\v2\x1e.controlplane.v1.InstanceScopeR\rinstanceScope\x12+\n" +
-	"\x11telemetry_omitted\x18\t \x01(\bR\x10telemetryOmitted\"\x9a\x04\n" +
+	"\x11telemetry_omitted\x18\t \x01(\bR\x10telemetryOmitted\x12>\n" +
+	"\x1bsymbolicated_exception_type\x18\n" +
+	" \x01(\tR\x19symbolicatedExceptionType\"\x9a\x04\n" +
 	"\n" +
 	"IssueEvent\x128\n" +
 	"\ttimestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12\x19\n" +

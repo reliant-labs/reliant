@@ -44,7 +44,7 @@ type Workflow struct {
 	OrgID *string `json:"org_id,omitempty"`
 	// EndUserID is the Reliant Engine end user (engine_end_users.id) the run
 	// was started for: attribution (usage, the end user's run list). nil for
-	// every other run, and once that end user is deleted. Authorization still
+	// every other run; kept when that end user is deleted. Authorization still
 	// reads the run's chat, which carries the same end user. Writers leave it
 	// nil: the database fills it from the chat on insert
 	// (workflows_inherit_chat_org), as it fills OrgID.
@@ -152,6 +152,12 @@ type StepExecution struct {
 	// on rows written before it, and by an activity that names no run. It is
 	// a write-side column only: not part of the JSON shape (legacy_json.go).
 	RunID *string `json:"-"`
+	// CPUMs, PeakMemoryBytes and WrittenBytes are what the commands the attempt ran
+	// used of their machine (commandusage.Usage); nil when not known,
+	// or when it ran none. Not part of the JSON shape either.
+	CPUMs           *int64 `json:"-"`
+	PeakMemoryBytes *int64 `json:"-"`
+	WrittenBytes    *int64 `json:"-"`
 }
 
 // ChatStepExecution is one step of one workflow of a chat, as the chat's

@@ -83,9 +83,11 @@ func (s *Service) wakeChat(ctx context.Context, chat *db.Chat, useModel, why str
 
 // resumeWholeChat is the wake for the user's Resume: as wakeChat, and every
 // sub-agent that stopped on a failure goes on too, whatever the failure — the
-// user asked the whole chat to continue (CapacityWakeSignal.AllStopped).
+// user asked the whole chat to continue (CapacityWakeSignal.AllStopped). A
+// resume another run asked for (control_run) says so on the wake, and one the
+// owner is there for says that.
 func (s *Service) resumeWholeChat(ctx context.Context, chat *db.Chat) error {
-	return s.sendWake(ctx, chat, v2.CapacityWakeSignal{AllStopped: true}, "resume")
+	return s.sendWake(ctx, chat, v2.CapacityWakeSignal{AllStopped: true, KeepsRunIdentity: capacitywake.ResumedByRun(ctx)}, "resume")
 }
 
 func (s *Service) sendWake(ctx context.Context, chat *db.Chat, sig v2.CapacityWakeSignal, why string) error {
@@ -93,7 +95,10 @@ func (s *Service) sendWake(ctx context.Context, chat *db.Chat, sig v2.CapacityWa
 		return nil
 	}
 	// Pressed by the chat's owner, the wake hands the run their current
-	// sign-in, as a message does (runtime's run_session.go).
+	// sign-in, as a message does (runtime's run_session.go), when they may
+	// hand it (withHandedSession).
+	ctx, unattended := s.withHandedSession(ctx, chat)
+	sig.OwnerPresent = sig.AllStopped && !sig.KeepsRunIdentity && ownerPresent(ctx, unattended)
 	sig.UserJWT = auth.OwnerSession(ctx, chat.UserID)
 	if err := s.deps.Temporal.SignalWorkflow(ctx, *chat.WorkflowID, "", v2.CapacityWakeSignalName, sig); err != nil {
 		return err

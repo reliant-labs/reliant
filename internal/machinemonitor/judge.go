@@ -29,6 +29,9 @@ const (
 	saturatedFull   = 0.15
 	saturatedClear  = 0.08
 	saturatedWindow = 5 * time.Minute
+	// SaturatedLead is how long before a saturated disk's alert opened what
+	// wrote to it counts: the window it was judged on.
+	SaturatedLead = saturatedWindow
 	// saturatedSamples is how many of the window's five must have a reading.
 	saturatedSamples = 4
 	// saturatedForget ends the alert of a machine that no longer reports.
@@ -129,11 +132,20 @@ func Judge(readings []core.MachineReading, current []core.MachineAlert, now time
 		for _, d := range disks {
 			judge(core.MachineAlertDiskFull, d.volume, d.verdict, d.used)
 		}
-		// A volume that is gone, from a machine that reports others, is not
-		// full any more.
+		judged, drives := judgeDrives(r.DriveReport)
+		for _, d := range judged {
+			judge(d.kind, d.drive, d.verdict, d.value)
+		}
+		// A volume that is gone from a machine that reports others, or a drive
+		// that is not in its report, has nothing wrong with it any more.
 		for _, a := range current {
-			if a.DaemonID == r.DaemonID && a.Kind == core.MachineAlertDiskFull && len(disks) > 0 &&
-				!slices.ContainsFunc(disks, func(d diskVerdict) bool { return d.volume == a.Volume }) {
+			if a.DaemonID != r.DaemonID {
+				continue
+			}
+			gone := a.Kind == core.MachineAlertDiskFull && len(disks) > 0 &&
+				!slices.ContainsFunc(disks, func(d diskVerdict) bool { return d.volume == a.Volume }) ||
+				ofDrive(a.Kind) && drives != nil && !drives[a.Volume]
+			if gone {
 				judge(a.Kind, a.Volume, fine, 0)
 			}
 		}

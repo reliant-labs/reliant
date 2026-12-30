@@ -25,6 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/credsandbox/credsandboxtest"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/procledger"
 	"github.com/reliant-labs/reliant/internal/testcmd"
@@ -235,7 +236,11 @@ func lastImage() {
 	must(m.Write(shell, []byte("stty size\n")))
 	sees("shell", "33 101")
 	must(m.Write(shell, []byte("sleep 60; echo status-$?\n"))) // Ctrl-C ends the line
-	until("sleep runs", func() bool { return foreground(sessions["shell"]) != r.ShellPIDs["shell"] })
+	// The sleep itself in the foreground: a foreground that is only not the
+	// shell may be the stty before it, not yet given back, or the sleep's
+	// process before it took the terminal, and a Ctrl-C then reaches no
+	// sleep, which the shell goes on to wait 60s for.
+	until("sleep runs", func() bool { return command(foreground(sessions["shell"])) == "sleep" })
 	must(m.Write(shell, []byte{3}))
 	until("the shell is back", func() bool { return foreground(sessions["shell"]) == r.ShellPIDs["shell"] })
 	must(m.Write(shell, []byte("echo back-$((1+1))\n")))
@@ -293,6 +298,16 @@ func foreground(s *Session) int {
 	}
 	pgrp, _ := strconv.Atoi(string(m[1]))
 	return pgrp
+}
+
+// command is the program process pid runs, or "" when it cannot be read. The
+// leader of a foreground job's process group is the job's first process.
+func command(pid int) string {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/comm", pid))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
 }
 
 func runImages(t *testing.T, env ...string) report {
@@ -367,9 +382,7 @@ func TestSessionsAreTakenBackWhenTheExecFails(t *testing.T) {
 // machine for as long as the terminal is open.
 func TestACredentialsNoneSessionCrosses(t *testing.T) {
 	testkit.Slow(t, "starts a shell in the credential sandbox")
-	if !credsandbox.Enabled() {
-		t.Skip("this host does not allow the sandbox")
-	}
+	credsandboxtest.Require(t)
 	first := NewManager()
 	t.Cleanup(first.Cleanup)
 	s, err := first.CreateSessionWith(t.TempDir(), "", SessionOptions{CredentialsNone: true})

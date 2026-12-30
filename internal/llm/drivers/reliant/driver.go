@@ -1141,6 +1141,11 @@ func (c *ReliantClient) usage(completion openai.ChatCompletion, cost float64, ca
 	if cacheCreation < 0 {
 		cacheCreation = 0
 	}
+	// LiteLLM's prompt_tokens includes the cache writes as well as the reads.
+	// More writes than are left would mean it did not: then nothing is subtracted.
+	if cacheCreation <= inputTokens {
+		inputTokens -= cacheCreation
+	}
 	return llm.TokenUsage{
 		TokenCount:        completion.Usage.TotalTokens,
 		InputTokens:       inputTokens,

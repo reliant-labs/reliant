@@ -218,8 +218,9 @@ type DaemonConfig struct {
 	// because a generated flag for a repeated field takes only its last use.
 	Labels []string `protobuf:"bytes,31,rep,name=labels,proto3" json:"labels,omitempty"`
 	// Install new releases by itself (opt-in, owner decision D7): the daemon
-	// stages the newest signed release of its channel and installs it at a
-	// quiet moment, restarting in place. Only a reliant nothing else owns does
+	// stages the newest signed release of its channel and installs it once
+	// nothing running would be interrupted, restarting in place (running shell
+	// commands go on across it). Only a reliant nothing else owns does
 	// (a release archive unpacked into a directory this user can write); the
 	// desktop app's, Homebrew's, a system package's and a cloud machine's are
 	// left to their owners, and the daemon says so. Not on Windows yet.
@@ -285,7 +286,7 @@ type DaemonConfig struct {
 	// version, inside this window, after it first saw the release, so a pool
 	// of self-hosted daemons does not all restart in the same minute. A
 	// security or emergency RestartRequested is not held. 0 installs at the
-	// first quiet moment.
+	// first moment nothing would be interrupted.
 	AutoUpdateSoak *durationpb.Duration `protobuf:"bytes,38,opt,name=auto_update_soak,json=autoUpdateSoak,proto3" json:"auto_update_soak,omitempty"`
 	// Per-tree Go build cache overlays (internal/proctree, gotreecache_linux.go).
 	// A command the daemon runs inside an agent worktree
@@ -298,15 +299,17 @@ type DaemonConfig struct {
 	// or "off" (the default since 2026-12-10) leaves every command on the
 	// shared GOCACHE, which forge's trim holds to its budget.
 	GoTreeCache string `protobuf:"bytes,39,opt,name=go_tree_cache,json=goTreeCache,proto3" json:"go_tree_cache,omitempty"`
-	// How long an auto-updating daemon waits for a quiet moment to install a
-	// staged release, counted from when the release may install (staged, and
-	// past its soak). After it, the daemon installs even while busy: it stops
-	// taking new tool calls (they are sent again after the restart), lets the
-	// running ones finish, and restarts in place; background processes survive
-	// the restart. It never cuts work off: if a call is still running at the
-	// drain's end, or a background process the restart would stop is running,
-	// it serves again and tries later. 0 waits for a quiet moment however long
-	// that takes.
+	// How long an auto-updating daemon waits, for a moment when nothing running
+	// would be interrupted, to install a staged release, counted from when the
+	// release may install (staged, and past its soak). Running shell commands
+	// and background processes go on across the restart and do not count. After
+	// it, the daemon installs even so: it stops taking new tool calls (they are
+	// sent again after the restart), lets the running ones that cannot go on
+	// finish, and restarts in place. It never cuts work off: if such a call is
+	// still running at the drain's end, or a background process the restart
+	// would stop is running, it serves again and tries later. 0 waits for a
+	// quiet moment (nothing running, no activity for ten minutes) however long
+	// that takes, even when everything running could go on.
 	AutoUpdateWithin *durationpb.Duration `protobuf:"bytes,40,opt,name=auto_update_within,json=autoUpdateWithin,proto3" json:"auto_update_within,omitempty"`
 	// Turn off the span relay. By default the daemon records a span around
 	// each tool call and command the platform dispatches to it (name, ids,
@@ -895,7 +898,7 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\aaccount\x18\x02 \x01(\tB|\x82\xce\x18x\n" +
 	"\x18RELIANT_INSTANCE_ACCOUNT\x12\aaccount*SAccount (user id) this daemon runs as; selects among several accounts on one serverR\aaccount\x12\xa6\x01\n" +
 	"\tworkspace\x18\x03 \x01(\tB\x87\x01\x82\xce\x18\x82\x01\n" +
-	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\x9d?\n" +
+	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\xdc?\n" +
 	"\fDaemonConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance\x12\x9a\x01\n" +
 	"\vgateway_url\x18\x02 \x01(\tBy\x82\xce\x18u\n" +
@@ -961,9 +964,9 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\x1aegress_host_max_concurrent\x18\x1b \x01(\x05B\xa8\x01\xbaH\x04\x1a\x02(\x00\x82\xce\x18\x9c\x01\n" +
 	")RELIANT_DAEMON_EGRESS_HOST_MAX_CONCURRENT*oEgress calls this daemon may have in flight to one destination host (0: default 32; managed daemons: 16, fixed)R\x17egressHostMaxConcurrent\x12\x9f\x01\n" +
 	"\x06labels\x18\x1f \x03(\tB\x86\x01\x82\xce\x18\x81\x01\n" +
-	"\x15RELIANT_DAEMON_LABELS*hComma-separated key=value durable labels this machine declares (merged into its labels on every connect)R\x06labels\x12\xca\x01\n" +
-	"\vauto_update\x18  \x01(\bB\xa8\x01\x82\xce\x18\xa3\x01\n" +
-	"\x1aRELIANT_DAEMON_AUTO_UPDATE\x12\vauto-update*xInstall new signed releases of reliant at quiet moments, restarting in place (a self-owned install only; off by default)R\n" +
+	"\x15RELIANT_DAEMON_LABELS*hComma-separated key=value durable labels this machine declares (merged into its labels on every connect)R\x06labels\x12\xea\x01\n" +
+	"\vauto_update\x18  \x01(\bB\xc8\x01\x82\xce\x18\xc3\x01\n" +
+	"\x1aRELIANT_DAEMON_AUTO_UPDATE\x12\vauto-update*\x97\x01Install new signed releases of reliant by itself, restarting in place without interrupting running commands (a self-owned install only; off by default)R\n" +
 	"autoUpdate\x12\x84\x01\n" +
 	"\n" +
 	"gate_image\x18! \x01(\tBe\x82\xce\x18a\n" +
@@ -981,13 +984,13 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\tcpu_tiers\x18+ \x01(\tB\xc6\x01\x82\xce\x18\xc1\x01\n" +
 	"\x11RELIANT_CPU_TIERS*\xab\x01CPU tiers of the daemon's commands and the cpu.weight of each: off (unset), on (release=10000,gate=2500,pr=600,automation=200,chat=100,default=100), or <tier>=<weight>,...R\bcpuTiers\x12\xf4\x01\n" +
 	"\x15gate_trusted_go_cache\x18% \x01(\tB\xc0\x01\x82\xce\x18\xbb\x01\n" +
-	"$RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE*\x92\x01Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)R\x12gateTrustedGoCache\x12\x87\x02\n" +
-	"\x10auto_update_soak\x18& \x01(\v2\x19.google.protobuf.DurationB\xc1\x01\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18\xb4\x01\n" +
-	"\x1fRELIANT_DAEMON_AUTO_UPDATE_SOAK\x1a\x024h*\x8c\x01Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)R\x0eautoUpdateSoak\x12\xcd\x01\n" +
+	"$RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE*\x92\x01Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)R\x12gateTrustedGoCache\x12\xed\x01\n" +
+	"\x10auto_update_soak\x18& \x01(\v2\x19.google.protobuf.DurationB\xa7\x01\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18\x9a\x01\n" +
+	"\x1fRELIANT_DAEMON_AUTO_UPDATE_SOAK\x1a\x024h*sWindow over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: no delay)R\x0eautoUpdateSoak\x12\xcd\x01\n" +
 	"\rgo_tree_cache\x18' \x01(\tB\xa8\x01\x82\xce\x18\xa3\x01\n" +
-	"\x15RELIANT_GO_TREE_CACHE*\x89\x01Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on, or off (default)R\vgoTreeCache\x12\xaa\x02\n" +
-	"\x12auto_update_within\x18( \x01(\v2\x19.google.protobuf.DurationB\xe0\x01\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18\xd3\x01\n" +
-	"!RELIANT_DAEMON_AUTO_UPDATE_WITHIN\x1a\x0330m*\xa8\x01How long an auto-updating daemon waits for a quiet moment before it installs a staged release while busy, letting running tool calls finish (0: wait for a quiet moment)R\x10autoUpdateWithin\x12\xf5\x01\n" +
+	"\x15RELIANT_GO_TREE_CACHE*\x89\x01Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on, or off (default)R\vgoTreeCache\x12\xe3\x02\n" +
+	"\x12auto_update_within\x18( \x01(\v2\x19.google.protobuf.DurationB\x99\x02\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18\x8c\x02\n" +
+	"!RELIANT_DAEMON_AUTO_UPDATE_WITHIN\x1a\x0330m*\xe1\x01How long an auto-updating daemon waits for a moment that interrupts nothing before it holds new tool calls to install a staged release, letting the running ones finish (0: install only at a quiet moment, with nothing running)R\x10autoUpdateWithin\x12\xf5\x01\n" +
 	"\x0eno_trace_relay\x18, \x01(\bB\xce\x01\x82\xce\x18\xc9\x01\n" +
 	"\x1dRELIANT_DAEMON_NO_TRACE_RELAY\x12\x0eno-trace-relay*\x97\x01Record and send no spans to the gateway (the daemon otherwise relays a span per dispatched tool call and command: names, ids, outcomes and timing only)R\fnoTraceRelay\x12\x8e\x02\n" +
 	"\x11no_preview_tunnel\x18- \x01(\bB\xe1\x01\x82\xce\x18\xdc\x01\n" +

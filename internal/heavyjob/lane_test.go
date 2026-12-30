@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/forge/pkg/testkit"
 )
 
 func TestExpressClassification(t *testing.T) {
@@ -213,14 +215,14 @@ func TestExpressLaneReachesTheCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 		go func() { done <- c.Wait() }()
-		select {
-		case err := <-done:
-			if err != nil {
-				t.Fatalf("command failed: %v\n%s", err, out)
-			}
-		case <-time.After(10 * time.Second):
+		t.Cleanup(func() {
 			_ = c.Process.Kill()
-			t.Fatalf("command still running; output:\n%s", out)
+			if t.Failed() {
+				t.Logf("output:\n%s", out)
+			}
+		})
+		if err := testkit.Receive(t, "the end of the command", done, testkit.Within(hang)); err != nil {
+			t.Fatalf("command failed: %v\n%s", err, out)
 		}
 		return out.String()
 	}
@@ -297,5 +299,82 @@ func TestHoldLane(t *testing.T) {
 	var nilGate *Gate
 	if env, note := nilGate.HoldLane([]string{express}, bg); note != "" || !slices.Equal(env, []string{express}) {
 		t.Errorf("a nil gate held the lane: %q, %q", env, note)
+	}
+}
+
+// A lane written in the command line counts as one in its environment does,
+// but for express only when the command is short, on every machine.
+func TestHoldLaneReadsTheCommandLine(t *testing.T) {
+	const scoped, whole = "go test ./internal/a/", "go test ./..."
+	const ask = laneEnv + "=express "
+	const export = "export " + laneEnv + "=express"
+	const short, long = 5 * time.Minute, 8 * time.Minute
+	for _, tt := range []struct {
+		name    string
+		machine string // the daemon's lane, "" for none
+		job     Job
+		want    string // the lane the slot wrapper waits in, "" for the default
+		noted   bool
+	}{
+		{"prefix", "bulk", Job{Command: ask + scoped, Timeout: short}, "express", false},
+		{"prefix after cd, piped", "bulk", Job{Command: "cd x && " + ask + scoped + " 2>&1 | tail -5", Timeout: short}, "express", false},
+		{"env prefix", "bulk", Job{Command: "env " + ask + scoped, Timeout: short}, "express", false},
+		{"argv", "bulk", Job{Argv: []string{"env", laneEnv + "=express", "go", "test", "./internal/a"}, Timeout: short}, "express", false},
+		{"export before it", "bulk", Job{Command: "cd x && " + export + "; " + scoped, Timeout: short}, "express", false},
+		{"export and declared heavy", "bulk", Job{Command: export + "; ./e2e.sh | tail", Declared: true, Timeout: short}, "express", false},
+		{"prefix on a declared heavy command", "bulk", Job{Command: ask + "./e2e.sh | tail", Declared: true, Timeout: short}, "express", false},
+		{"names nothing", "bulk", Job{Command: scoped, Timeout: short}, "bulk", false},
+		{"export after it", "bulk", Job{Command: scoped + "; " + export, Timeout: short}, "bulk", false},
+		{"subshell export", "bulk", Job{Command: "(" + export + "; " + scoped + "); " + whole, Timeout: short}, "bulk", false},
+		{"subshell assignment", "bulk", Job{Command: "(" + ask + "; " + scoped + "); " + whole, Timeout: short}, "bulk", false},
+		{"pipeline left export", "bulk", Job{Command: export + " | cat; " + whole, Timeout: short}, "bulk", false},
+		{"pipeline right export", "bulk", Job{Command: "echo x | " + export + "; " + whole, Timeout: short}, "bulk", false},
+		{"stderr pipeline export", "bulk", Job{Command: "echo x |& " + export + "; " + whole, Timeout: short}, "bulk", false},
+		{"pipeline assignment", "bulk", Job{Command: ask + " | cat; " + whole, Timeout: short}, "bulk", false},
+		{"background export", "bulk", Job{Command: export + " & " + whole, Timeout: short}, "bulk", false},
+		{"substitution export", "bulk", Job{Command: "echo $(" + export + "); " + whole, Timeout: short}, "bulk", false},
+		{"backtick export", "bulk", Job{Command: "echo `" + export + "`; " + whole, Timeout: short}, "bulk", false},
+		{"export after or", "bulk", Job{Command: "false || " + export + "; " + scoped, Timeout: short}, "express", false},
+		{"only on one of two heavy commands", "bulk", Job{Command: ask + scoped + " && " + whole, Timeout: short}, "bulk", false},
+		{"only text", "bulk", Job{Command: "echo '" + ask + "'; " + scoped, Timeout: short}, "bulk", false},
+		{"long", "bulk", Job{Command: ask + scoped, Timeout: long}, "bulk", true},
+		{"background", "bulk", Job{Command: ask + scoped, Background: true}, "bulk", true},
+		{"no machine lane, short", "", Job{Command: ask + whole, Timeout: short}, "express", false},
+		{"no machine lane, long", "", Job{Command: ask + whole, Timeout: long}, "bulk", true},
+		{"no machine lane, background", "", Job{Command: ask + scoped, Background: true}, "bulk", true},
+		{"no machine lane, long but scoped is express anyway", "", Job{Command: ask + scoped, Timeout: long}, "express", false},
+		{"asks for bulk", "", Job{Command: laneEnv + "=bulk " + scoped, Timeout: short}, "bulk", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			base := []string{"FORGE_SLOTS_DIR=" + t.TempDir(), "FORGE_HEAVY_SLOTS=3"}
+			if tt.machine != "" {
+				base = append(base, laneEnv+"="+tt.machine)
+			}
+			g, err := New(Config{Env: base, Self: testSelf(t)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("sh", "-c", tt.job.Command)
+			var note string
+			cmd.Env, note = g.HoldLane(base, tt.job)
+			if heavy, err := g.Prepare(cmd, tt.job); !heavy || err != nil {
+				t.Fatalf("Prepare = %v, %v", heavy, err)
+			}
+			if got := normLane(cmd.Env); got != tt.want {
+				t.Errorf("wrapper lane %q, want %q", got, tt.want)
+			}
+			if noted := strings.Contains(note, "waits in the bulk lane"); noted != tt.noted {
+				t.Errorf("note %q, want one: %v", note, tt.noted)
+			}
+		})
+	}
+
+	// A light command's line is left to the shell: nothing waits for it.
+	g, err := New(Config{Env: []string{"FORGE_SLOTS_DIR=" + t.TempDir(), laneEnv + "=bulk"}, Self: testSelf(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env, note := g.HoldLane(nil, Job{Command: ask + "./light.sh"}); len(env) != 0 || note != "" {
+		t.Errorf("a light command got lane %q, note %q", env, note)
 	}
 }

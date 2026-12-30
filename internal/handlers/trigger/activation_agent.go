@@ -651,6 +651,20 @@ func (s *Service) manageActivationAtomic(ctx context.Context, user, operation st
 			return tools.TriggerSummary{}, svcerr.FailedPrecondition("The activation or workflow changed after approval. Request a new approval; nothing was changed.")
 		}
 	}
+	notice := ""
+	if operation != tools.ToolDeleteTrigger {
+		var existing *core.Trigger
+		if operation != tools.ToolCreateTriggerActivation {
+			if existing, err = s.ownedTrigger(context.WithValue(ctx, auth.UserIDContextKey, user), p.TriggerID); err != nil {
+				return tools.TriggerSummary{}, err
+			}
+		}
+		if operation == tools.ToolPauseTrigger {
+			notice = s.pauseNotice(ctx, user, existing)
+		} else if err := s.refuseBeyondSession(ctx, user, existing, def); err != nil {
+			return tools.TriggerSummary{}, err
+		}
+	}
 	ctx = automationpolicy.WithApproval(ctx, automationpolicy.Approval{How: decision.AuditHow(approvalOperation(operation)), Added: decision.Added, Removed: decision.Removed})
 	ctx = context.WithValue(ctx, auth.UserIDContextKey, user)
 	if !preview.Revision.IsZero() {
@@ -692,7 +706,8 @@ func (s *Service) manageActivationAtomic(ctx context.Context, user, operation st
 	if err != nil {
 		return tools.TriggerSummary{}, err
 	}
-	summary := tools.TriggerSummary{ID: out.Id, Name: out.Name, Workflow: out.Workflow, WorkflowTrigger: out.GetWorkflowTrigger(), Enabled: out.Enabled, ProjectID: out.ProjectId, DaemonID: out.DaemonId, NoMachine: out.NoMachine, MachinePoolID: out.GetMachinePoolId(), MachinePoolName: out.GetMachinePoolName(), PlacementPriority: out.PlacementPriority, Concurrency: activationConcurrencySummary(out.GetConcurrency()), ConnectionID: out.GetConnectionId()}
+	summary := tools.TriggerSummary{ID: out.Id, Name: out.Name, Workflow: out.Workflow, WorkflowTrigger: out.GetWorkflowTrigger(), Enabled: out.Enabled, ProjectID: out.ProjectId, DaemonID: out.DaemonId, NoMachine: out.NoMachine, MachinePoolID: out.GetMachinePoolId(), MachinePoolName: out.GetMachinePoolName(), PlacementPriority: out.PlacementPriority, Concurrency: activationConcurrencySummary(out.GetConcurrency()), ConnectionID: out.GetConnectionId(), Params: tools.TriggerParams(out.GetParams())}
+	summary.Notice = notice
 	summary.SetSchedule(out)
 	if summary.MachinePoolID != "" {
 		if pool, e := s.ownAgentPool(ctx, user, summary.MachinePoolID); e == nil {

@@ -188,6 +188,9 @@ func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStat
 		// status has always failed and let the run go on.
 		return WorkflowStatusOutput{}, afterSource(ctx, input, "the run record store is not configured", errors.New("workflow status: the run record store is not configured"))
 	}
+	if err := a.requireThreadInChat(ctx, input); err != nil {
+		return WorkflowStatusOutput{Success: false}, err
+	}
 	// How the run ended, judged before the status write it lands with.
 	input.resolved = a.resolveRunOutcome(ctx, input)
 
@@ -370,6 +373,52 @@ func (a *WorkflowStatusActivity) Execute(ctx context.Context, input WorkflowStat
 	a.recordRunEnd(ctx, input)
 
 	return WorkflowStatusOutput{Success: true}, nil
+}
+
+// requireThreadInChat refuses the status of a run whose thread is another
+// chat's, before anything is written: the status moves the thread as well as
+// the run. A run names its workflow id where it has no thread of its own, and
+// a thread that does not exist yet is the chat's to create.
+func (a *WorkflowStatusActivity) requireThreadInChat(ctx context.Context, input WorkflowStatusInput) error {
+	id := input.Thread
+	if id == "" {
+		id = input.WorkflowID
+	}
+	if id == "" || input.ChatID == "" {
+		return nil
+	}
+	thread, err := a.repo.GetThread(ctx, id)
+	if svcerr.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the thread of workflow %s: %w", input.WorkflowID, err)
+	}
+	if thread != nil && thread.ChatID != input.ChatID {
+		return &statusThreadError{thread: id, chatID: input.ChatID, source: carriesWorkflowSource(input)}
+	}
+	return nil
+}
+
+// statusThreadError is a status refused by requireThreadInChat. No attempt can
+// write it, so it is not retried. A "started" that carries the run's workflow
+// source left it unrecorded, and says so by its type: the run ends there.
+type statusThreadError struct {
+	thread, chatID string
+	source         bool
+}
+
+func (e *statusThreadError) Error() string {
+	return fmt.Sprintf("thread %s not found in chat %s", e.thread, e.chatID)
+}
+
+func (e *statusThreadError) RetryAfter() (time.Duration, bool) { return 0, false }
+
+func (e *statusThreadError) TemporalErrorType() string {
+	if e.source {
+		return types.WorkflowSourceStaleErrType
+	}
+	return "WorkflowStatusThreadRefused"
 }
 
 // terminalWriteMustRetry reports whether trackWorkflow's err must fail the
@@ -851,7 +900,11 @@ func (a *WorkflowStatusActivity) trackWorkflow(ctx context.Context, input Workfl
 		if err := a.markWorkflowStarted(ctx, input); err != nil {
 			return err
 		}
-		a.reviveThreadForNewRun(ctx, input)
+		// A compaction summarizes its thread and does not run it: the
+		// thread stays as its own run left it.
+		if input.WorkflowName != core.CompactWorkflowName {
+			a.reviveThreadForNewRun(ctx, input)
+		}
 		return nil
 
 	case "completed":
@@ -1011,6 +1064,11 @@ func (a *WorkflowStatusActivity) markWorkflowStarted(ctx context.Context, input 
 		// Create workflow first, then update the thread's workflow_id
 		if err := a.repo.CreateWorkflow(ctx, workflow); err != nil {
 			return err
+		}
+		if input.WorkflowName == core.CompactWorkflowName {
+			// Owning the thread, the compaction's end would end it, and a
+			// message to it would ask whether the compaction is live.
+			return nil
 		}
 		if _, err := a.repo.UpdateThreadWorkflow(ctx, thread, input.WorkflowID); err != nil {
 			logging.WarnContext(ctx, "[WorkflowStatus] Failed to update thread workflow_id",

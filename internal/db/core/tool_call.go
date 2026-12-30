@@ -89,6 +89,13 @@ type ToolCall struct {
 	CompletedAt *time.Time
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// CPUMs, PeakMemoryBytes and WrittenBytes are what a background command
+	// used of its machine (commandusage.Usage), written when its call is
+	// closed: its step's row was written long before. Nil when not known, and
+	// for every other call, whose figures are on its step.
+	CPUMs           *int64
+	PeakMemoryBytes *int64
+	WrittenBytes    *int64
 }
 
 // ToolCallResult is the result the tool produced, keyed by the call it
@@ -162,10 +169,27 @@ type BackgroundedProcessCall struct {
 	BackgroundProcessID *string
 	DaemonID            *string
 	RequestedAt         time.Time
+	// FollowedSince is set on a call that ended before its process did: since
+	// when the process is followed. How the call ended stays.
+	FollowedSince *time.Time
 	// ChatRunning: the chat has a run in progress (a pending or active
 	// workflow). WorkspaceArchived: the workspace the call ran in (its
 	// thread's, else its chat's) is archived. Both are handed to the daemon,
 	// whose idle reaper stops the process of a finished chat.
 	ChatRunning       bool
 	WorkspaceArchived bool
+}
+
+// FileTouch is the last time a thread's file tools read or wrote one path, as
+// their calls named it.
+type FileTouch struct {
+	// Path is the call's file_path, and Repo the repo a relative one is in.
+	Path string
+	Repo string
+	// SeveralProjects says the chat works in more than one project, where a
+	// relative path does not tell which project's file it names.
+	SeveralProjects bool
+	// At conservatively records when the thread knew the file's contents:
+	// the start of the last successful file tool call, not its completion.
+	At time.Time
 }

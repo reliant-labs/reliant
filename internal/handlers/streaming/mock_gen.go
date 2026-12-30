@@ -394,7 +394,7 @@ func (m *MockTriggerReads) GetTriggerEventByChatCalls() []MockTriggerReadsGetTri
 var _ TriggerReads = (*MockTriggerReads)(nil)
 
 // forge:section MockRepository
-// forge:hash=53b19adf2b94bf26440b30e411062e334d6a999e90eee5d9d6a457e5ad14c337
+// forge:hash=70d37826204746a265c372d4739331acb411e378a96408a22d497a16d955211b
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -444,8 +444,11 @@ type MockRepository struct {
 	ListToolCallsByMessageIDsFunc                            func(context.Context, []string) ([]*db.ToolCall, error)
 	UpsertToolCallFunc                                       func(context.Context, *db.ToolCall) error
 	UpsertToolCallResultFunc                                 func(context.Context, string, *db.ToolCallResult) error
+	GetToolCallFunc                                          func(context.Context, string) (*db.ToolCall, error)
+	FindToolCallResultFunc                                   func(context.Context, string) (*db.ToolCallResult, error)
 	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 	GetAttachmentFunc                                        func(context.Context, string) (*db.Attachment, error)
+	GetAttachmentsForChatFunc                                func(context.Context, string, []string) (map[string]*db.Attachment, error)
 	GetAttachmentsByIDsFunc                                  func(context.Context, []string) ([]*db.Attachment, error)
 	CreateChatUpdateFunc                                     func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
 	SaveMessageAtomicFunc                                    func(context.Context, db.AtomicMessageWrite) (*db.AtomicMessageResult, error)
@@ -805,6 +808,24 @@ func (m *MockRepository) UpsertToolCallResult(ctx context.Context, chatID string
 	return contractkit.MockNotSet("MockRepository", "UpsertToolCallResult")
 }
 
+// GetToolCall records the call and delegates to GetToolCallFunc when set.
+func (m *MockRepository) GetToolCall(ctx context.Context, id string) (*db.ToolCall, error) {
+	m.Recorder.Record("GetToolCall", ctx, id)
+	if m.GetToolCallFunc != nil {
+		return m.GetToolCallFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockRepository", "GetToolCall")
+}
+
+// FindToolCallResult records the call and delegates to FindToolCallResultFunc when set.
+func (m *MockRepository) FindToolCallResult(ctx context.Context, toolCallID string) (*db.ToolCallResult, error) {
+	m.Recorder.Record("FindToolCallResult", ctx, toolCallID)
+	if m.FindToolCallResultFunc != nil {
+		return m.FindToolCallResultFunc(ctx, toolCallID)
+	}
+	return nil, contractkit.MockNotSet("MockRepository", "FindToolCallResult")
+}
+
 // GetChat records the call and delegates to GetChatFunc when set.
 func (m *MockRepository) GetChat(ctx context.Context, id string) (*db.Chat, error) {
 	m.Recorder.Record("GetChat", ctx, id)
@@ -821,6 +842,15 @@ func (m *MockRepository) GetAttachment(ctx context.Context, id string) (*db.Atta
 		return m.GetAttachmentFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockRepository", "GetAttachment")
+}
+
+// GetAttachmentsForChat records the call and delegates to GetAttachmentsForChatFunc when set.
+func (m *MockRepository) GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error) {
+	m.Recorder.Record("GetAttachmentsForChat", ctx, chatID, ids)
+	if m.GetAttachmentsForChatFunc != nil {
+		return m.GetAttachmentsForChatFunc(ctx, chatID, ids)
+	}
+	return nil, contractkit.MockNotSet("MockRepository", "GetAttachmentsForChat")
 }
 
 // GetAttachmentsByIDs records the call and delegates to GetAttachmentsByIDsFunc when set.
@@ -1685,6 +1715,46 @@ func (m *MockRepository) UpsertToolCallResultCalls() []MockRepositoryUpsertToolC
 	return out
 }
 
+// MockRepositoryGetToolCallCall is one recorded call of MockRepository.GetToolCall, one
+// field per parameter.
+type MockRepositoryGetToolCallCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetToolCallCalls returns every recorded GetToolCall call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetToolCall").
+func (m *MockRepository) GetToolCallCalls() []MockRepositoryGetToolCallCall {
+	var out []MockRepositoryGetToolCallCall
+	for _, c := range m.Recorder.Calls("GetToolCall") {
+		var r MockRepositoryGetToolCallCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryFindToolCallResultCall is one recorded call of MockRepository.FindToolCallResult, one
+// field per parameter.
+type MockRepositoryFindToolCallResultCall struct {
+	Ctx        context.Context
+	ToolCallID string
+}
+
+// FindToolCallResultCalls returns every recorded FindToolCallResult call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindToolCallResult").
+func (m *MockRepository) FindToolCallResultCalls() []MockRepositoryFindToolCallResultCall {
+	var out []MockRepositoryFindToolCallResultCall
+	for _, c := range m.Recorder.Calls("FindToolCallResult") {
+		var r MockRepositoryFindToolCallResultCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ToolCallID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockRepositoryGetChatCall is one recorded call of MockRepository.GetChat, one
 // field per parameter.
 type MockRepositoryGetChatCall struct {
@@ -1720,6 +1790,28 @@ func (m *MockRepository) GetAttachmentCalls() []MockRepositoryGetAttachmentCall 
 		var r MockRepositoryGetAttachmentCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryGetAttachmentsForChatCall is one recorded call of MockRepository.GetAttachmentsForChat, one
+// field per parameter.
+type MockRepositoryGetAttachmentsForChatCall struct {
+	Ctx    context.Context
+	ChatID string
+	Ids    []string
+}
+
+// GetAttachmentsForChatCalls returns every recorded GetAttachmentsForChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAttachmentsForChat").
+func (m *MockRepository) GetAttachmentsForChatCalls() []MockRepositoryGetAttachmentsForChatCall {
+	var out []MockRepositoryGetAttachmentsForChatCall
+	for _, c := range m.Recorder.Calls("GetAttachmentsForChat") {
+		var r MockRepositoryGetAttachmentsForChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.Ids, _ = c.Args[2].([]string)
 		out = append(out, r)
 	}
 	return out

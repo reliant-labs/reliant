@@ -165,8 +165,9 @@ func (s *Service) resolveAsyncQuestion(
 		return done, err
 	}
 
-	// An answer with nothing in it (a bare "Continue") tells the agent
-	// nothing, and a message would wake — or restart — a run for nothing.
+	// An answer with nothing in it (a bare "Continue" the question does not
+	// list) tells the agent nothing, and a message would wake — or restart —
+	// a run for nothing.
 	answer := formatAsyncAnswer(question.Metadata, deref(claim.response))
 	if answer != "" {
 		fenced := core.WithAnswerFence(ctx, core.AnswerFence{QuestionID: question.ID, Token: claim.token})
@@ -668,9 +669,10 @@ func asyncAnswerForwardedBody(questionID, askerThreadID, answer string, task boo
 
 // formatAsyncAnswer renders the user's answer to the model as question and
 // answer pairs. responseData is the ResolveQuestion payload — the ask_user
-// form's {"answers":[{question, selected, freetext}]}, or plain text. A bare
-// "Continue" selection is no answer. "" when nothing was answered. A task's
-// items render as the task and whether the user did it (formatAsyncTaskAnswer).
+// form's {"answers":[{question, selected, freetext}]}, or plain text. A
+// "Continue" its question does not list as an option is no answer
+// (askuser.PickedOptions). "" when nothing was answered. A task's items render
+// as the task and whether the user did it (formatAsyncTaskAnswer).
 func formatAsyncAnswer(metadata *string, responseData string) string {
 	responseData = strings.TrimSpace(responseData)
 	if responseData == "" {
@@ -697,12 +699,7 @@ func formatAsyncAnswer(metadata *string, responseData string) string {
 
 	var parts []string
 	for i, a := range payload.Answers {
-		var said []string
-		for _, sel := range a.Selected {
-			if sel != "" && sel != "Continue" {
-				said = append(said, sel)
-			}
-		}
+		said := askuser.PickedOptions(a, asked, i)
 		if f := strings.TrimSpace(a.Freetext); f != "" {
 			said = append(said, f)
 		}

@@ -24,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/spokencontext"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/machinewait"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
 
@@ -116,6 +117,16 @@ func (s *Service) saveIncomingMessages(
 			}
 		}
 
+		// Taken before anything is saved: it needs the thread's counters first
+		// (store.TakeUnreadTranscript).
+		var spoken string
+		if hasMessage {
+			var err error
+			if spoken, err = spokencontext.Take(txCtx, s.deps.Repo, req.Msg.ChatId, thread); err != nil {
+				return err
+			}
+		}
+
 		for _, sysMsg := range systemMessages {
 			if _, err := s.deps.Writer.SaveMessageToThread(txCtx, req.Msg.ChatId, thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), sysMsg.Content, &workflowID, nil, displayStyleProtoToInt32Ptr(sysMsg.DisplayStyle)); err != nil {
 				return fmt.Errorf("failed to save system message: %w", err)
@@ -123,7 +134,7 @@ func (s *Service) saveIncomingMessages(
 		}
 
 		if hasMessage {
-			if err := s.saveSpokenContext(txCtx, req.Msg.ChatId, thread, workflowID); err != nil {
+			if err := s.saveSpokenContext(txCtx, req.Msg.ChatId, thread, workflowID, spoken); err != nil {
 				return err
 			}
 			if clientID == "" {
@@ -159,12 +170,11 @@ func (s *Service) saveIncomingMessages(
 
 // saveSpokenContext writes, LLM-only and before the message a send saves in
 // the same transaction, what was said in the chat's voice calls since the
-// agent's last turn (internal/spokencontext). A send that is queued instead
-// gets it when the mailbox is drained.
-func (s *Service) saveSpokenContext(ctx context.Context, chatID, thread, workflowID string) error {
-	spoken, err := spokencontext.Take(ctx, s.deps.Repo, chatID, thread)
-	if err != nil || spoken == "" {
-		return err
+// agent's last turn (spokencontext.Take), if anything. A send that is queued
+// instead gets it when the mailbox is drained.
+func (s *Service) saveSpokenContext(ctx context.Context, chatID, thread, workflowID, spoken string) error {
+	if spoken == "" {
+		return nil
 	}
 	hidden := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
 	// What was said on the owner's call is no one's message here, least of
@@ -440,8 +450,18 @@ func (s *Service) SendMessage(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
+	// The thread it names, if any, is one of that chat's. Trimmed once, here,
+	// so the thread checked is the thread every path below uses.
+	if req.Msg.TargetThread != nil {
+		target := strings.TrimSpace(*req.Msg.TargetThread)
+		req.Msg.TargetThread = &target
+	}
+	if err := s.requireThreadInChat(ctx, chat.ID, req.Msg.GetTargetThread()); err != nil {
+		return nil, err
+	}
 	runUser := chat.UserID
 	member := sender != runUser
+	fromRun := sentByRun(ctx)
 	if member {
 		// A member's reply carries text only, and only to a chat on the
 		// org's accounts; everything else is refused before anything is
@@ -478,6 +498,22 @@ func (s *Service) SendMessage(
 		return replayResponse(chat, early), nil
 	}
 
+	// Before the writes below, which a refused send must not leave behind. It
+	// is asked again under the run-control lock, where the answer holds.
+	if err := s.refuseWhileCompacting(ctx, chat.ID); err != nil {
+		return nil, err
+	}
+
+	// What launched the chat, for the run this send may have to start. Read
+	// before the send changes or writes anything: which branch below starts a
+	// run is known only after some have saved the message, and a send refused
+	// here leaves nothing behind, so sending again says it once. It needs no
+	// lock: the launch event is written before the chat's first run.
+	trigger, err := launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID)
+	if err != nil {
+		return nil, err
+	}
+
 	// Naming a phone chat asks a model paid for as the owner's turns are, so
 	// only the owner's own words start it; a member's reply does not.
 	if !member && !strings.HasPrefix(userContent, core.PhoneChatRequestPrefix) {
@@ -492,7 +528,7 @@ func (s *Service) SendMessage(
 		// the run to check now instead: it clears the marker itself once the
 		// machine is up. A run held mid-turn does not listen, and its next
 		// tool call settles the marker the same way.
-		s.nudgeMachineWait(ctx, chat)
+		s.nudgeMachineWait(ctx, chat, machinewait.ReasonUserMessage)
 	} else if err := s.deps.Repo.SetChatDaemonBlocked(ctx, chat.ID, false); err != nil {
 		// An attended send wakes the machine, so a daemon-pending marker left
 		// by an earlier run no longer describes it. The next tool call re-sets
@@ -585,16 +621,54 @@ func (s *Service) SendMessage(
 		}
 	} else if member {
 		// Under the lock, so no two of a member's sends, here or through
-		// SendAgentMessage (queueMemberMessage), both pass it.
+		// SendAgentMessage (queueThreadMessage), both pass it.
 		if err := s.requireMemberQueueRoom(ctx, chat.ID, sender); err != nil {
 			return nil, err
 		}
 	}
 
+	if err := s.settleCompaction(ctx, chat); err != nil {
+		return nil, err
+	}
+
 	// Check workflow status to decide: resume paused, send to running, or start
 	// new. The transaction below only reads; what keeps the decision from going
 	// stale is the run-control lock held above, not the transaction.
-	if workflowID := chat.MainThreadID(); workflowID != "" {
+	// A node question's answer (on_answer: continue) reaches an open run by
+	// its own routing: it must be acted on whatever the run's shape
+	// (chat_run_continuation.go). A run that is not open is handled below,
+	// like any message.
+	var answerRoute runContinuation
+	// Who a run started for the answer acts as, or why that is not known
+	// (chat_answer_identity.go).
+	var answerAs runIdentity
+	var answerAsErr error
+	if threadwake.ContinuesRun(ctx) && chat.MainThreadID() != "" {
+		if answerAs, answerAsErr = s.answerIdentity(ctx, chat); answerAsErr != nil && prior == nil {
+			if err := s.refuseUnidentifiedAnswer(ctx, chat, answerAsErr); err != nil {
+				return nil, err
+			}
+		}
+		answerRoute, err = s.routeRunContinuation(ctx, req, chat, prior, sender, clientID, systemMessages, userContent)
+		if err != nil {
+			return nil, err
+		}
+		if answerRoute.response != nil {
+			return answerRoute.response, nil
+		}
+		if answerRoute.moved {
+			if prior, err = s.findPriorSend(ctx, chat, clientID, userContent, req.Msg.Attachments); err != nil {
+				return nil, svcerr.WrapOr(err, svcerr.Internal("failed to check for an earlier send"))
+			}
+		}
+		if answerRoute.startRun {
+			resumeMessagesSaved = true
+			resumePresavedMessageID = answerRoute.savedMessageID
+			lateRunThread = answerRoute.thread
+		}
+	}
+
+	if workflowID := chat.MainThreadID(); workflowID != "" && !answerRoute.startRun {
 		var existingWorkflow *db.Workflow
 
 		err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
@@ -605,6 +679,9 @@ func (s *Service) SendMessage(
 			existingWorkflow = wf
 			return nil
 		})
+		if err != nil && fromRun {
+			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the run"))
+		}
 
 		if err == nil && existingWorkflow != nil {
 			// Use Temporal as source of truth for workflow status
@@ -616,6 +693,9 @@ func (s *Service) SendMessage(
 					return nil, svcerr.WrapOr(temporalErr, svcerr.Unavailable("failed to check workflow status"))
 				}
 
+				if !temporalState.Exists && fromRun {
+					return nil, errRunNotLive()
+				}
 				if !temporalState.Exists {
 					// Ghost workflow detected - Temporal lost the workflow but DB says running
 					// RESURRECT: Start a fresh Temporal execution with the same workflow ID
@@ -627,7 +707,10 @@ func (s *Service) SendMessage(
 						"workflowName", existingWorkflow.WorkflowName,
 					)
 
-					return s.resurrectGhostWorkflow(ctx, req, chat, existingWorkflow, workflowID, runUser)
+					if answerAsErr != nil {
+						return s.answerStartsNoRun(ctx, chat, answerAsErr, prior, "")
+					}
+					return s.resurrectGhostWorkflow(ctx, req, chat, existingWorkflow, workflowID, runUser, answerAs, trigger)
 				} else if !temporalState.IsRunning {
 					if existingWorkflow.Status == db.Paused() {
 						// Paused workflow whose Temporal execution timed out or completed.
@@ -644,6 +727,14 @@ func (s *Service) SendMessage(
 						existingWorkflow.Status = temporalState.Status
 					}
 				}
+			}
+
+			// Another run's message reaches a run that is going, or paused and
+			// about to go on, and nothing else: it neither recovers a failed
+			// run, nor answers the question one died waiting on, nor starts
+			// a new one. Refused before anything is written.
+			if fromRun && !existingWorkflow.Status.Live() {
+				return nil, errRunNotLive()
 			}
 
 			switch existingWorkflow.Status {
@@ -705,6 +796,16 @@ func (s *Service) SendMessage(
 				var savedMessageID string
 				var queued bool
 				err = s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
+					if fromRun {
+						// Queued, never saved: until a turn reads it, it can
+						// be taken back if the run turns out to be gone.
+						row, queueErr := s.queueIncomingMessage(txCtx, req, chat, sender, clientID, targetThread, workflowID, systemMessages, userContent)
+						if queueErr != nil {
+							return queueErr
+						}
+						savedMessageID, queued = row.ID, true
+						return nil
+					}
 					var saveErr error
 					savedMessageID, queued, saveErr = s.saveOrQueueBehindMailbox(txCtx, req, chat, prior, sender, clientID, targetThread, workflowID, systemMessages, userContent, hasUserContent)
 					return saveErr
@@ -722,6 +823,30 @@ func (s *Service) SendMessage(
 				}
 
 				outcome, resumeErr := s.resumePausedRun(ctx, runUser, chat, existingWorkflow.WorkflowName, targetThread, stateUpdate, req.Msg.WorkflowParams)
+				if fromRun && (resumeErr != nil || outcome.Kind != runs.OutcomeResumed) {
+					// Taken back, so the sender can send it again without the
+					// run reading it twice, and no new run is started for it.
+					read, err := s.takeBackRunMessage(ctx, chat.ID, savedMessageID)
+					switch {
+					case err != nil:
+						return nil, err
+					case read:
+						// The run went on all the same (a resume whose answer
+						// was lost, a provider wait that ended) and has the
+						// message: it was delivered.
+						workflowStatus := fmt.Sprintf("%d", db.Active())
+						return connect.NewResponse(&reliantv1.SendMessageResponse{
+							ChatId:         req.Msg.ChatId,
+							WorkflowId:     workflowID,
+							RunId:          runID,
+							Status:         "processing",
+							WorkflowStatus: &workflowStatus,
+							MessageId:      savedMessageID,
+						}), nil
+					case resumeErr == nil:
+						return nil, errRunNotLive()
+					}
+				}
 				if resumeErr != nil {
 					// The resume is the step that actually restarts the run.
 					// Swallowing this failure and returning
@@ -886,7 +1011,20 @@ func (s *Service) SendMessage(
 				// And the run may have closed since the status read above. A
 				// wake that reaches no run starts one for the message — so it
 				// is never left for the user's next send to discover.
-				if queuedMsg != nil && s.wakeLiveRun(ctx, chat, targetThread, threadwake.ReasonMailbox) {
+				runClosed := queuedMsg != nil && s.wakeLiveRun(ctx, chat, targetThread, threadwake.ReasonMailbox)
+				if runClosed && fromRun {
+					// Another run's message starts no run. Unless a turn read
+					// it before the run closed, it was not delivered.
+					read, err := s.takeBackRunMessage(ctx, chat.ID, queuedMsg.ID)
+					if err != nil {
+						return nil, err
+					}
+					if !read {
+						return nil, errRunNotLive()
+					}
+					runClosed = false
+				}
+				if runClosed {
 					// A pending message never restarts a workflow. Starting a
 					// run for it is a new turn of an agent chat; for a graph
 					// run (no agent on its root) it re-ran the whole workflow
@@ -1013,9 +1151,9 @@ func (s *Service) SendMessage(
 				// tool call with nothing read in between. Anything queued for
 				// the thread is delivered at its next call_llm, after the
 				// answer — as for an answer given while the run was live.
-				targetThread := existingWorkflow.Thread
-				if req.Msg.TargetThread != nil && *req.Msg.TargetThread != "" {
-					targetThread = *req.Msg.TargetThread
+				targetThread, err := s.sendThread(ctx, req.Msg, existingWorkflow.Thread)
+				if err != nil {
+					return nil, err
 				}
 				var pendingQuestion *db.Question
 				if inspection.Recoverable {
@@ -1075,7 +1213,10 @@ func (s *Service) SendMessage(
 						queuedThread = targetThread
 					}
 
-					outcome, resumeErr := s.runs.ResumeInterrupted(ctx, req.Msg.ChatId, inputUpdate)
+					if err := s.offerAnswer(ctx, workflowID); err != nil {
+						return nil, err
+					}
+					outcome, resumeErr := s.runs.ResumeInterrupted(s.withResumeSession(ctx, chat), req.Msg.ChatId, inputUpdate)
 					if resumeErr != nil {
 						return nil, svcerr.WrapOr(resumeErr, svcerr.Internal("failed to resume the interrupted run"))
 					}
@@ -1138,6 +1279,14 @@ func (s *Service) SendMessage(
 				}
 			}
 		}
+	}
+
+	// Everything below starts a run.
+	if fromRun {
+		return nil, errRunNotLive()
+	}
+	if answerAsErr != nil {
+		return s.answerStartsNoRun(ctx, chat, answerAsErr, prior, resumePresavedMessageID)
 	}
 
 	// Workflow name is always set on chat (required at creation)
@@ -1214,8 +1363,13 @@ func (s *Service) SendMessage(
 			targetThread = resumeThread
 		}
 	}
-	if req.Msg.TargetThread != nil && *req.Msg.TargetThread != "" {
-		targetThread = *req.Msg.TargetThread
+	// A late run serves the thread its message is already on, which is where
+	// the run that closed resolved the request's target to.
+	if lateRunThread == "" {
+		targetThread, err = s.sendThread(ctx, req.Msg, targetThread)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// Build execution context for the workflow
@@ -1226,9 +1380,8 @@ func (s *Service) SendMessage(
 		Thread:       targetThread,
 		ThreadMode:   threadMode,
 	}
-	if jwt, ok := auth.GetUserJWT(runUser); ok {
-		execContext.UserJWT = jwt
-	}
+	s.handSession(ctx, chat, execContext, initialData)
+	answerAs.keepIn(initialData)
 	// A fresh run at graph entry, not a resume, is a person replying after
 	// the chat's previous run closed (completed or cancelled, or a run that
 	// ended before a queued message could wake it): workflow.continuation.
@@ -1300,13 +1453,16 @@ func (s *Service) SendMessage(
 		WorkflowName: workflowName,
 		Inputs:       initialData,
 		ExecContext:  execContext,
-		Trigger:      launch.LoadChatTrigger(ctx, s.triggerReads(), req.Msg.ChatId),
+		Trigger:      trigger,
 		Resume:       resumeWholeChatInput(resumeInput),
 
 		GreenfieldProbe: greenfieldProbe,
 	}
 
-	workflowRun, err := s.deps.Temporal.ExecuteWorkflow(ctx, workflowOptions, v2.DynamicWorkflow, workflowInput)
+	if err := s.offerAnswer(ctx, workflowID); err != nil {
+		return nil, err
+	}
+	workflowRun, err := s.startChatRun(ctx, workflowOptions, workflowInput)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to start workflow"))
 	}
@@ -1332,8 +1488,9 @@ func (s *Service) SendMessage(
 // recordPersonTurn marks a chat a stored trigger or an agent launched as
 // attended from this send on (org-provider-accounts §11.1, I2): the person who
 // sent it is there to be asked, so its calls follow the chat rules rather than
-// an unattended run's org-funded-only sources. A chat a person started needs
-// no mark.
+// an unattended run's org-funded-only sources. A chat a person started in the
+// app needs no mark. One started from the command line is attended without it;
+// there the mark says that its owner is behind it (RunMayHandSession).
 //
 // Only the chat's owner, signed in as a person, takes a turn: a credential an
 // agent or a script can hold (the CLI login, an agent's access token) never
@@ -1342,9 +1499,8 @@ func (s *Service) SendMessage(
 // a send that is refused or rolled back records nothing, and a failed write
 // fails the send (retryable) rather than accepting it unattended.
 func (s *Service) recordPersonTurn(ctx context.Context, userID string, chat *db.Chat) error {
-	kind := core.TriggerEventKind(chat.LaunchKind)
-	launched := kind.Unattended() || kind == core.TriggerEventKindAgentStartRun
-	if !launched {
+	switch chat.LaunchOrigin() {
+	case core.ChatOriginUser, core.ChatOriginManualRun, core.ChatOriginBuilderTest:
 		return nil
 	}
 	if userID != chat.UserID || auth.RequirePerson(ctx, "take a turn in the chat") != nil {

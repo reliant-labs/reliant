@@ -30,7 +30,7 @@ import (
 //     reads from the run can fail here, so a new node field needs no entry
 //     in a list to be safe. This is what keeps `with: {commit_id:
 //     "{{nodes.pr.data.head.sha}}"}` and `iter.item` in a loop body loadable.
-//  2. By key, laziness: the runtimeEvaluatedKeys below are left to node
+//  2. By key, laziness: the runtimeEvaluatedNodeKeys below are left to node
 //     execution even when they read only inputs, because a node that never
 //     runs must not be able to fail the run (an action node's `with:` splits
 //     `inputs.repo` — a refusal node must be able to reject a malformed repo
@@ -56,9 +56,38 @@ import (
 //
 // Why "outputs" appears in both skip maps:
 //   - topLevelSkip: Skip workflow.outputs (e.g., outputs.final_result)
-//   - runtimeEvaluatedKeys: Skip ANY outputs inside nodes subtree (e.g., nodes[0].loop.inline.outputs)
+//   - runtimeEvaluatedNodeKeys: Skip ANY outputs inside nodes subtree (e.g., nodes[0].loop.inline.outputs)
 //     This covers inline loop outputs which reference nodes.* from the loop body.
 func ResolveWorkflowTemplates(raw map[string]interface{}, inputs map[string]interface{}, workflowCtx *model.WorkflowContext) (map[string]interface{}, error) {
+	return resolveWorkflowTemplates(raw, inputs, workflowCtx, runtimeEvaluatedNodeKeys, nil)
+}
+
+// runtimeEvaluatedNodeKeys: Keys to skip when inside ANY node in the nodes array
+// This applies to the entire subtree under each node element (including nested structures)
+var runtimeEvaluatedNodeKeys = map[string]bool{
+	"args":         true, // Node args reference nodes.*/inputs.*, evaluated at step execution
+	"with":         true, // Action node params reference nodes.*/inputs.*, evaluated when the node runs
+	"save_message": true, // Save message templates reference output.*, evaluated after step
+	"observe":      true, // What a node records when it finishes; `node` and `item` exist only there and are in no scope list rule 1 reads
+	"outputs":      true, // Outputs inside nodes (e.g., loop.inline.outputs) reference nodes.*, evaluated at runtime
+	"thread":       true, // Node thread config (inject.content, etc.) references iter.*, evaluated at runtime
+	"project":      true, // Project path may reference nodes.* for dynamic worktree paths
+	"run":          true, // Legacy: Run commands can reference nodes.* for dynamic command construction
+	"command":      true, // Run commands can reference inputs.*/nodes.* for dynamic command construction
+	"ref":          true, // Dynamic workflow refs (e.g., nodes.classify.response.workflow), evaluated at runtime
+	"items":        true, // Parallel loop items may resolve to arrays/maps or reference inputs.*, evaluated at runtime
+	"key":          true, // Parallel loop keys can reference iter.*, evaluated per iteration at runtime
+}
+
+// templateFailure handles a template that did not resolve: tmpl at path. The
+// error it returns ends the pass; nil leaves the template as written and goes on.
+type templateFailure func(path []string, tmpl string, err error) error
+
+// resolveWorkflowTemplates is ResolveWorkflowTemplates with a say in what a
+// failed template does, and in which node keys it leaves for later (a run's:
+// runtimeEvaluatedNodeKeys). A nil onFailure ends the pass at the first
+// failure, as a run does.
+func resolveWorkflowTemplates(raw map[string]interface{}, inputs map[string]interface{}, workflowCtx *model.WorkflowContext, runtimeEvaluatedKeys map[string]bool, onFailure templateFailure) (map[string]interface{}, error) {
 	// Load-time scope: inputs and workflow metadata, nothing else exists yet.
 	if workflowCtx == nil {
 		workflowCtx = &model.WorkflowContext{}
@@ -85,24 +114,7 @@ func ResolveWorkflowTemplates(raw map[string]interface{}, inputs map[string]inte
 		}
 	}
 
-	// runtimeEvaluatedKeys: Keys to skip when inside ANY node in the nodes array
-	// This applies to the entire subtree under each node element (including nested structures)
-	runtimeEvaluatedKeys := map[string]bool{
-		"args":         true, // Node args reference nodes.*/inputs.*, evaluated at step execution
-		"with":         true, // Action node params reference nodes.*/inputs.*, evaluated when the node runs
-		"save_message": true, // Save message templates reference output.*, evaluated after step
-		"observe":      true, // What a node records when it finishes; `node` and `item` exist only there and are in no scope list rule 1 reads
-		"outputs":      true, // Outputs inside nodes (e.g., loop.inline.outputs) reference nodes.*, evaluated at runtime
-		"thread":       true, // Node thread config (inject.content, etc.) references iter.*, evaluated at runtime
-		"project":      true, // Project path may reference nodes.* for dynamic worktree paths
-		"run":          true, // Legacy: Run commands can reference nodes.* for dynamic command construction
-		"command":      true, // Run commands can reference inputs.*/nodes.* for dynamic command construction
-		"ref":          true, // Dynamic workflow refs (e.g., nodes.classify.response.workflow), evaluated at runtime
-		"items":        true, // Parallel loop items may resolve to arrays/maps or reference inputs.*, evaluated at runtime
-		"key":          true, // Parallel loop keys can reference iter.*, evaluated per iteration at runtime
-	}
-
-	resolved, err := resolveWorkflowTemplatesRecursive(raw, context, topLevelSkip, runtimeEvaluatedKeys, false)
+	resolved, err := resolveWorkflowTemplatesRecursive(raw, context, topLevelSkip, runtimeEvaluatedKeys, false, nil, onFailure)
 	if err != nil {
 		return nil, err
 	}
@@ -128,12 +140,16 @@ func ResolveWorkflowTemplates(raw map[string]interface{}, inputs map[string]inte
 // - topLevelSkip: keys to skip at workflow root only
 // - runtimeEvaluatedKeys: keys to skip anywhere inside a node's subtree
 // - insideNodeSubtree: true when inside ANY node element from the nodes array (inherited by all descendants)
+// - path: where value is in the workflow, for onFailure
+// - onFailure: what to do with a template that does not resolve (nil: return its error)
 func resolveWorkflowTemplatesRecursive(
 	value interface{},
 	context wfcel.CELEvalContext,
 	topLevelSkip map[string]bool,
 	runtimeEvaluatedKeys map[string]bool,
 	insideNodeSubtree bool,
+	path []string,
+	onFailure templateFailure,
 ) (interface{}, error) {
 	switch v := value.(type) {
 	case map[string]interface{}:
@@ -159,7 +175,7 @@ func resolveWorkflowTemplatesRecursive(
 				childTopLevelSkip = nil
 			}
 
-			resolved, err := resolveWorkflowTemplatesRecursive(val, context, childTopLevelSkip, runtimeEvaluatedKeys, insideNodeSubtree)
+			resolved, err := resolveWorkflowTemplatesRecursive(val, context, childTopLevelSkip, runtimeEvaluatedKeys, insideNodeSubtree, append(path, key), onFailure)
 			if err != nil {
 				return nil, fmt.Errorf("key '%s': %w", key, err)
 			}
@@ -178,7 +194,7 @@ func resolveWorkflowTemplatesRecursive(
 				childInsideNodeSubtree = true
 			}
 
-			resolved, err := resolveWorkflowTemplatesRecursive(val, context, nil, runtimeEvaluatedKeys, childInsideNodeSubtree)
+			resolved, err := resolveWorkflowTemplatesRecursive(val, context, nil, runtimeEvaluatedKeys, childInsideNodeSubtree, append(path, listElementLabel(i, val)), onFailure)
 			if err != nil {
 				return nil, fmt.Errorf("index %d: %w", i, err)
 			}
@@ -187,24 +203,45 @@ func resolveWorkflowTemplatesRecursive(
 		return result, nil
 
 	case string:
-		if insideNodeSubtree {
-			deferred, err := referencesRuntimeScope(v, context)
-			if err != nil {
-				return nil, err
-			}
-			if deferred {
-				return v, nil
-			}
+		resolved, err := resolveWorkflowString(v, context, insideNodeSubtree)
+		if err != nil && onFailure != nil {
+			return v, onFailure(path, v, err)
 		}
-		// A declared secret is resolved inside the step's activity, never here:
-		// the hole becomes a marker and everything an expression produces is
-		// data that cannot become one.
-		return stepsecrets.Render(v, func(t string) (interface{}, error) { return resolveTemplateString(t, context) })
+		return resolved, err
 
 	default:
 		// Non-string primitives (int, float, bool, nil) pass through unchanged
 		return value, nil
 	}
+}
+
+// resolveWorkflowString resolves one string of the definition, or returns it as
+// written when it can only be read while a node runs.
+func resolveWorkflowString(s string, context wfcel.CELEvalContext, insideNodeSubtree bool) (interface{}, error) {
+	if insideNodeSubtree {
+		deferred, err := referencesRuntimeScope(s, context)
+		if err != nil {
+			return nil, err
+		}
+		if deferred {
+			return s, nil
+		}
+	}
+	// A declared secret is resolved inside the step's activity, never here:
+	// the hole becomes a marker and everything an expression produces is
+	// data that cannot become one.
+	return stepsecrets.Render(s, func(t string) (interface{}, error) { return resolveTemplateString(t, context) })
+}
+
+// listElementLabel names a list's element in a path as validation does: its
+// index, with its id when it has one (a node).
+func listElementLabel(i int, val interface{}) string {
+	if m, ok := val.(map[string]interface{}); ok {
+		if id, ok := m["id"].(string); ok && id != "" {
+			return fmt.Sprintf("[%d](%s)", i, id)
+		}
+	}
+	return fmt.Sprintf("[%d]", i)
 }
 
 // referencesRuntimeScope reports whether the template s mentions a CEL

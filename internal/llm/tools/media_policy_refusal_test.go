@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/videogen"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
@@ -85,4 +86,36 @@ func TestGenerateImage_AFundingRefusalIsShownAsItIs(t *testing.T) {
 	assert.Equal(t, refused.Message, resp.Content)
 	assert.Equal(t, 1, resolves)
 	assert.Contains(t, refused.Message, "Image generation was not started")
+}
+
+// A generation asked for inside a run as someone other than its person
+// (drivers) reads as what it is, in load_tool and in a tag or a search of it,
+// and the other tools asked for beside it still load.
+func TestLoadTool_SaysACallThatIsNotTheRunsPersonsAndLoadsTheRest(t *testing.T) {
+	refused := models.NewMediaRunScopeError(models.ModalityImage)
+	withAvailability(t, func(_ context.Context, _ string, modality models.Modality) error {
+		return models.NewMediaRunScopeError(modality)
+	})
+	tc, _ := scopeWithAccess(t, nil, []string{LoadableWildcard})
+	tc.Context = context.WithValue(tc.Context, auth.UserIDContextKey, "test-user")
+
+	one, err := (&loadToolTool{}).Execute(tc, LoadToolParams{Name: ToolGenerateImage})
+	require.NoError(t, err)
+	assert.True(t, one.IsError)
+	assert.Contains(t, one.Content, "was not loaded. "+refused.Message+".")
+
+	tag, err := (&loadToolTool{}).Execute(tc, LoadToolParams{Name: "tag:" + string(TagMedia)})
+	require.NoError(t, err)
+	assert.False(t, tag.IsError, tag.Content)
+	assert.Contains(t, tag.Content, refused.Message)
+
+	found, err := (&loadToolTool{}).Execute(tc, LoadToolParams{Query: "image"})
+	require.NoError(t, err)
+	assert.False(t, found.IsError, found.Content)
+	assert.Contains(t, found.Content, "unavailable: "+refused.Message)
+	assert.NotContains(t, found.Content, "no image-capable provider configured")
+
+	other, err := (&loadToolTool{}).Execute(tc, LoadToolParams{Name: ToolCreatePlan})
+	require.NoError(t, err)
+	assert.False(t, other.IsError, other.Content)
 }

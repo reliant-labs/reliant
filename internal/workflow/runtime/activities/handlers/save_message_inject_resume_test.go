@@ -229,3 +229,28 @@ func TestInject_NonInjectCallersKeepRunScopedKey(t *testing.T) {
 	assert.NotContains(t, *msg.ActivityID, "inject|",
 		"only the inject path uses the stable graph-position key")
 }
+
+// savedOpts records what an activity asks threads.SaveMessage for.
+type savedOpts struct{ opts threads.SaveMessageOpts }
+
+func (s *savedOpts) SaveMessage(_ context.Context, opts threads.SaveMessageOpts) (*threads.SaveMessageResult, error) {
+	s.opts = opts
+	return &threads.SaveMessageResult{MessageID: "m"}, nil
+}
+
+// The inject key is the same in every run, so the row under it may be an
+// earlier run's seed: a retry must not be allowed to replace it. A key with the
+// run in it is this activity's own.
+func TestSaveMessage_OnlyARunScopedKeyMayBeReplaced(t *testing.T) {
+	t.Parallel()
+	f := newInjectFixture(t)
+	for key, replaceable := range map[string]bool{"inject|seed": false, "": true} {
+		saver := &savedOpts{}
+		input := (&SaveMessageInput{ChatID: f.chatID, Thread: f.threadID, Role: "user", Content: injectSeedText, WorkflowID: "wf"}).V3()
+		input.Runtime.MessageIdempotencyKey = key
+		var out SaveMessageOutput
+		require.NoError(t, f.h.ExecuteActivity(NewSaveMessageActivity(SaveMessageDeps{Store: rowreads.WithRepo(f.h.Repo()), Threads: saver}).Execute, input, &out))
+		assert.Equal(t, replaceable, saver.opts.ReplaceOnRetry, "key %q", key)
+		assert.Empty(t, saver.opts.PartialActivityID)
+	}
+}

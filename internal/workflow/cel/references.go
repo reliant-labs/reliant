@@ -66,6 +66,9 @@ var parseEnv = sync.OnceValues(func() (*cel.Env, error) {
 	return env, nil
 })
 
+// references parses expressions for the questions this file answers.
+var references = NewParser(parseEnv)
+
 // TemplateReferencesAny reports whether any {{ }} expression in the template
 // string s mentions one of namespaces as an identifier. Parsing only, so it
 // answers for namespaces the caller has no environment for. A string with no
@@ -77,17 +80,16 @@ func TemplateReferencesAny(s string, namespaces []CELNamespace) (bool, error) {
 	if err != nil || len(exprs) == 0 {
 		return false, err
 	}
-	env, err := parseEnv()
-	if err != nil {
-		return false, err
-	}
 	wanted := make(map[string]bool, len(namespaces))
 	for _, ns := range namespaces {
 		wanted[string(ns)] = true
 	}
 	for _, expr := range exprs {
-		parsed, issues := env.Parse(expr)
-		if issues != nil && issues.Err() != nil {
+		parsed, issues, err := references.Parse(expr)
+		if err != nil {
+			return false, err
+		}
+		if issues != nil {
 			return false, fmt.Errorf("parsing %q: %w", expr, issues.Err())
 		}
 		found := ast.MatchDescendants(ast.NavigateAST(parsed.NativeRep()), func(e ast.NavigableExpr) bool {
@@ -106,15 +108,14 @@ func TemplateReferencesAny(s string, namespaces []CELNamespace) (bool, error) {
 // a caller deciding what data to ship must not under-ship on an expression it
 // could not read.
 func ReferencesOf(exprs []string, namespace CELNamespace) (NamespaceRefs, error) {
-	env, err := parseEnv()
-	if err != nil {
-		return NamespaceRefs{}, err
-	}
 	var refs NamespaceRefs
 	fields := map[string]bool{}
 	for _, expr := range exprs {
-		parsed, issues := env.Parse(expr)
-		if issues != nil && issues.Err() != nil {
+		parsed, issues, err := references.Parse(expr)
+		if err != nil {
+			return NamespaceRefs{}, err
+		}
+		if issues != nil {
 			return NamespaceRefs{}, fmt.Errorf("parsing %q: %w", expr, issues.Err())
 		}
 		root := ast.NavigateAST(parsed.NativeRep())
@@ -189,13 +190,12 @@ var settledFunctions = map[string]bool{
 // Anything else, a comprehension's variables included, is not settled. An
 // expression that does not parse is an error, never a "yes".
 func SettledAtDispatch(exprs []string) (bool, error) {
-	env, err := parseEnv()
-	if err != nil {
-		return false, err
-	}
 	for _, expr := range exprs {
-		parsed, issues := env.Parse(expr)
-		if issues != nil && issues.Err() != nil {
+		parsed, issues, err := references.Parse(expr)
+		if err != nil {
+			return false, err
+		}
+		if issues != nil {
 			return false, fmt.Errorf("parsing %q: %w", expr, issues.Err())
 		}
 		unsettled := ast.MatchDescendants(ast.NavigateAST(parsed.NativeRep()), func(e ast.NavigableExpr) bool {

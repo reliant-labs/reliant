@@ -345,7 +345,9 @@ that server. Either way it is an rlat_ access token.
 A run executes against a project. Supply it by ID (--project-id) or by path
 (--project-path); with --project-path the project is resolved by its path —
 reused if one already exists there, or created on the fly — so no manual
-project setup is needed. A project new to the server has no workflows until
+project setup is needed. A folder that is one of a project's workspaces (a
+worktree Reliant made) runs in that workspace; any other second checkout of a
+project is refused, naming the project's ID. A project new to the server has no workflows until
 its machine syncs them, so the run waits for that, up to --sync-wait.
 --project-id takes precedence when both are given.
 
@@ -385,8 +387,14 @@ format, exit codes, and --hook).`,
 				}
 			}
 			resolvedProjectID := projectID
+			var workspace *reliantv1.Worktree
 			if resolvedProjectID == "" && projectPath != "" {
-				resolvedProjectID, err = resolveProjectPathToIDOn(cmd.Context(), conn, projectPath, daemonID)
+				absPath, err := filepath.Abs(projectPath)
+				if err != nil {
+					return fmt.Errorf("resolving project path: %w", err)
+				}
+				resolvedProjectID, workspace, err = resolveRunFolder(cmd.Context(), newProjectServiceClient(conn),
+					reliantv1connect.NewWorktreeServiceClient(conn.httpClient(), conn.ServerURL), absPath, daemonID)
 				if err != nil {
 					return err
 				}
@@ -453,6 +461,9 @@ format, exit codes, and --hook).`,
 			if daemonID != "" {
 				createReq.DaemonId = proto.String(daemonID)
 			}
+			if workspace != nil {
+				createReq.WorktreeId = proto.String(workspace.GetId())
+			}
 			switch {
 			case title != "":
 				createReq.Title = proto.String(title)
@@ -494,6 +505,9 @@ format, exit codes, and --hook).`,
 			}
 			if t := resp.Msg.GetChat().GetTitle(); t != "" {
 				fmt.Fprintf(out, "  Title:             %s (listed under Runs)\n", t)
+			}
+			if workspace != nil {
+				fmt.Fprintf(out, "  Workspace:         %s (%s)\n", workspace.GetName(), workspace.GetId())
 			}
 			if wid := resp.Msg.GetWorkflowId(); wid != "" {
 				fmt.Fprintf(out, "  Workflow ID:       %s\n", wid)
@@ -1152,6 +1166,7 @@ func runWorkflowValidateTree(cmd *cobra.Command, ref, workflowDir, presetDir str
 		Authoring:            true,
 	}
 	staticResult := validation.StaticAnalysisWithOptions(wf, opts)
+	runtime.AddStartFindings(wf, staticResult)
 
 	result := validateResult{
 		File:  displayName,

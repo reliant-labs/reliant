@@ -329,7 +329,7 @@ const (
 	// why and what the daemon does next.
 	UpgradeStateFailed UpgradeState = "failed"
 	// UpgradeStateStaged: a self-updating daemon has a verified newer
-	// release and keeps serving until a quiet moment, when it drains.
+	// release and keeps serving until it can install it, when it drains.
 	UpgradeStateStaged UpgradeState = "staged"
 )
 

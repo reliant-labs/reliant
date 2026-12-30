@@ -136,6 +136,12 @@ const (
 	// open it. Stopping the sub-agent, or letting it finish, clears it.
 	WorktreeSubAgentRunning = "worktree_subagent_running"
 
+	// ProjectCheckedOutElsewhere: a CreateProject of a folder that is a
+	// checkout of a project the machine already has at another path (a linked
+	// git worktree, a second clone). AlreadyExists; ExistingProjectIDHeader
+	// carries the project's id.
+	ProjectCheckedOutElsewhere = "project_checked_out_elsewhere"
+
 	// IdempotencyKeyReused: a StartRun whose idempotency_key the caller
 	// already used, within its 24 hours, with a different request
 	// (internal/runstart). AlreadyExists; OriginalRunIDHeader carries the run
@@ -169,6 +175,11 @@ const (
 	// control-plane credential, or this server issues none. Signing in fixes
 	// it, unless the server has no control plane at all.
 	NoControlPlaneCredential = "no_control_plane_credential"
+	// AccountRequired is control-plane's (internal/accountgate): what was asked
+	// needs an email on the account of the org's owner, and there is none.
+	// FailedPrecondition; its text says who adds it and where, and is passed on
+	// as it is.
+	AccountRequired = "account_required"
 
 	// UpgradeRequired: the client named in the Reliant-Client header is older
 	// than the minimum this server supports, or names no version while the
@@ -194,6 +205,15 @@ const NotDeliveredHeader = "X-Reliant-Not-Delivered-Reason"
 // carries: the id of the chat the running sub-agent belongs to, where it is
 // stopped.
 const SubAgentChatHeader = "X-Reliant-Sub-Agent-Chat-Id"
+
+// ExistingProjectIDHeader is the error metadata a CreateProject refusal
+// carries when it found the caller's project on the named machine: the
+// project's id, which the caller cannot always find by the path it asked for.
+const ExistingProjectIDHeader = "X-Reliant-Existing-Project-Id"
+
+// ResolvedDaemonIDHeader identifies the machine CreateProject examined when
+// returning ProjectCheckedOutElsewhere, including when no daemon was requested.
+const ResolvedDaemonIDHeader = "X-Reliant-Resolved-Daemon-Id"
 
 // OriginalRunIDHeader is the error metadata an IdempotencyKeyReused refusal
 // carries: the id of the run the key is bound to.

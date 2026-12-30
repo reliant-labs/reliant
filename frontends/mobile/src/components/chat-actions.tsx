@@ -1,0 +1,423 @@
+import { useRef, useState } from "react";
+import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+
+import type { Approval } from "../gen/reliant/v1/approval_pb";
+import { QuestionService } from "../gen/reliant/v1/question_pb";
+import { chatWebUrl } from "../lib/chat-action-link";
+import {
+  completeAnswers,
+  parseQuestion,
+  type Answer,
+  type QuestionForm,
+} from "../lib/chat-action-questions";
+import type { openConversation } from "../lib/chats";
+import { connectClient } from "../lib/connect";
+import type { ReviewFocus } from "../lib/inbox-item";
+import { usePalette } from "../lib/theme";
+import { NativeIcon } from "./native-icon";
+
+const questions = connectClient(QuestionService);
+type State = ReturnType<ReturnType<typeof openConversation>["getState"]>;
+
+/** The browser must establish its own session; no native credential is passed to it. */
+export function ChatActions({
+  chatId,
+  state,
+  pendingApprovals,
+  review,
+  webBaseUrl,
+  onQuestionAnswered,
+  compact = false,
+  readOnly = false,
+}: {
+  chatId: string;
+  state: State;
+  pendingApprovals?: Approval[];
+  review?: { focus: ReviewFocus };
+  webBaseUrl?: string;
+  onQuestionAnswered?: () => void;
+  compact?: boolean;
+  readOnly?: boolean;
+}) {
+  const colors = usePalette();
+  const [linkError, setLinkError] = useState(false);
+  const [display, setDisplay] = useState({ review, expanded: !!review });
+  // A new Inbox selection opens the panel without remounting this chat,
+  // even when it targets the same conversation and the data arrives later.
+  if (display.review !== review) setDisplay({ review, expanded: !!review });
+  const { expanded } = display;
+  const focused = review?.focus;
+  const webUrl = chatWebUrl(webBaseUrl, chatId);
+  const pending = [
+    ...state.pendingQuestions,
+    ...state.asyncQuestions.filter((q) => q.status === "pending"),
+  ];
+  const approvals = pendingApprovals ?? state.approvals.filter((a) => a.status === "pending");
+  const cards = [
+    ...pending.map((question) => ({
+      kind: "question" as const,
+      id: question.question_id,
+      question,
+    })),
+    ...approvals.map((approval) => ({ kind: "approval" as const, id: approval.id, approval })),
+  ];
+  if (focused?.id) {
+    const index = cards.findIndex((card) => card.kind === focused.kind && card.id === focused.id);
+    if (index > 0) cards.unshift(...cards.splice(index, 1));
+  }
+  if (!pending.length && !approvals.length) return null;
+  const summary = [
+    pending.length ? `${pending.length} ${pending.length === 1 ? "question" : "questions"}` : "",
+    approvals.length
+      ? `${approvals.length} ${approvals.length === 1 ? "approval" : "approvals"}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <View style={styles.list}>
+      {compact ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Review pending items: ${summary}`}
+          accessibilityState={{ expanded }}
+          onPress={() => setDisplay((value) => ({ ...value, expanded: !value.expanded }))}
+          style={[styles.summary, { backgroundColor: colors.attentionSurface }]}
+        >
+          <NativeIcon name="exclamationmark.circle" size={17} color={colors.attention} />
+          <Text style={[styles.summaryText, { color: colors.ink }]}>{summary}</Text>
+          <Text style={[styles.reviewLabel, { color: colors.attention }]}>
+            {expanded ? "Hide" : "Review"}
+          </Text>
+          <NativeIcon
+            name={expanded ? "chevron.up" : "chevron.right"}
+            size={12}
+            color={colors.attention}
+          />
+        </Pressable>
+      ) : null}
+      {!compact || expanded ? (
+        <ScrollView style={styles.panel} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+          {cards.map((card) => {
+            if (card.kind === "question") {
+              const q = card.question;
+              if (readOnly)
+                return (
+                  <View
+                    key={`question:${card.id}`}
+                    style={[styles.card, { borderColor: colors.border }]}
+                  >
+                    <Text style={{ color: colors.ink }}>
+                      A question needs your attention. Open this chat on the web to answer it.
+                    </Text>
+                    {webUrl ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          setLinkError(false);
+                          void Linking.openURL(webUrl).catch(() => setLinkError(true));
+                        }}
+                      >
+                        <Text style={{ color: colors.action }}>Open chat in browser</Text>
+                      </Pressable>
+                    ) : null}
+                    {linkError ? (
+                      <Text accessibilityRole="alert" style={{ color: colors.danger }}>
+                        Could not open the browser.
+                      </Text>
+                    ) : null}
+                  </View>
+                );
+              return (
+                <QuestionCard
+                  key={`question:${card.id}`}
+                  id={q.question_id}
+                  metadata={q.metadata}
+                  asyncQuestion={!!q.async}
+                  onAnswered={onQuestionAnswered}
+                />
+              );
+            }
+            const { approval } = card;
+            const body =
+              "body_markdown" in approval
+                ? approval.body_markdown
+                : "bodyMarkdown" in approval
+                  ? approval.bodyMarkdown
+                  : undefined;
+            return (
+              <View
+                key={`approval:${approval.id}`}
+                style={[
+                  styles.card,
+                  { borderColor: colors.border, backgroundColor: colors.surface },
+                ]}
+              >
+                <Text style={[styles.heading, { color: colors.ink }]}>
+                  {approval.title || "Approval needed"}
+                </Text>
+                {approval.description ? (
+                  <Text style={{ color: colors.ink }}>{approval.description}</Text>
+                ) : null}
+                {body ? (
+                  <Text selectable style={{ color: colors.ink }}>
+                    {body}
+                  </Text>
+                ) : null}
+                <Text style={{ color: colors.quiet }}>
+                  Decide this approval on the web. You may need to sign in.
+                </Text>
+                {webUrl ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.browserAction}
+                    onPress={() => {
+                      setLinkError(false);
+                      void Linking.openURL(webUrl).catch(() => setLinkError(true));
+                    }}
+                  >
+                    <Text style={{ color: colors.action }}>Open chat in browser</Text>
+                  </Pressable>
+                ) : null}
+                {linkError ? (
+                  <Text accessibilityRole="alert" style={{ color: colors.danger }}>
+                    Could not open the browser. Open this chat in Reliant on the web instead.
+                  </Text>
+                ) : null}
+              </View>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+    </View>
+  );
+}
+
+function QuestionCard({
+  id,
+  metadata,
+  asyncQuestion,
+  onAnswered,
+}: {
+  id: string;
+  metadata?: string;
+  asyncQuestion: boolean;
+  onAnswered?: () => void;
+}) {
+  const form = parseQuestion(metadata);
+  if (!form) return <UnrecognizedQuestion />;
+  return (
+    <QuestionFormCard
+      key={`${id}:${metadata}`}
+      id={id}
+      form={form}
+      asyncQuestion={asyncQuestion}
+      onAnswered={onAnswered}
+    />
+  );
+}
+
+function UnrecognizedQuestion() {
+  const colors = usePalette();
+  return (
+    <View style={[styles.card, { borderColor: colors.border }]}>
+      <Text style={{ color: colors.ink }}>
+        A question needs your attention. Open this chat in Reliant on the web to answer it.
+      </Text>
+    </View>
+  );
+}
+
+function QuestionFormCard({
+  id,
+  form,
+  asyncQuestion,
+  onAnswered,
+}: {
+  id: string;
+  form: QuestionForm;
+  asyncQuestion: boolean;
+  onAnswered?: () => void;
+}) {
+  const colors = usePalette();
+  const [answers, setAnswers] = useState<Answer[]>(() =>
+    form.items.map(({ question }) => ({ question, selected: [] })),
+  );
+  const inFlight = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+  const valid = completeAnswers(form, answers);
+  function update(index: number, change: Partial<Answer>) {
+    setAnswers((current) => current.map((a, i) => (i === index ? { ...a, ...change } : a)));
+  }
+  async function submit() {
+    if (!valid || inFlight.current || sent) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await questions.resolveQuestion({
+        questionId: id,
+        action: "reply",
+        responseData: JSON.stringify({
+          answers: answers.map((a) => ({
+            question: a.question,
+            selected: a.selected,
+            ...(a.freetext?.trim() ? { freetext: a.freetext.trim() } : {}),
+          })),
+        }),
+      });
+      if (!result.success) throw new Error("Question not resolved");
+      setSent(true);
+      onAnswered?.();
+    } catch {
+      setError(
+        "Could not send your answer. It may have already been answered; try again or check the web.",
+      );
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+  if (sent)
+    return (
+      <Text accessibilityLiveRegion="polite" style={{ color: colors.quiet, padding: 12 }}>
+        Answer sent.
+      </Text>
+    );
+  return (
+    <View style={[styles.card, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+      <Text style={[styles.heading, { color: colors.ink }]}>
+        {form.task ? "To do for you" : "Question for you"}
+        {asyncQuestion ? " · not blocking" : ""}
+      </Text>
+      {form.items.map((item, i) => {
+        const answer = answers[i];
+        const options = form.task
+          ? [
+              { label: "Done", description: "" },
+              { label: "Not done", description: "" },
+            ]
+          : item.options;
+        return (
+          <View key={i} style={styles.group}>
+            <Text selectable style={{ color: colors.ink }}>
+              {item.question}
+            </Text>
+            {options.map((option, j) => {
+              const selected = answer.selected.includes(option.label);
+              return (
+                <Pressable
+                  key={j}
+                  accessibilityRole={item.allowMultiple && !form.task ? "checkbox" : "radio"}
+                  accessibilityState={{ checked: selected }}
+                  onPress={() => {
+                    const next =
+                      item.allowMultiple && !form.task
+                        ? selected
+                          ? answer.selected.filter((s) => s !== option.label)
+                          : [...answer.selected, option.label]
+                        : [option.label];
+                    update(i, {
+                      selected: next,
+                      ...(!item.allowMultiple && !form.task ? { freetext: undefined } : {}),
+                    });
+                  }}
+                  style={[styles.option, { borderColor: selected ? colors.action : colors.border }]}
+                >
+                  <Text style={{ color: colors.ink }}>
+                    {selected ? "● " : "○ "}
+                    {option.label}
+                  </Text>
+                  {option.description ? (
+                    <Text style={{ color: colors.quiet }}>{option.description}</Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+            <TextInput
+              accessibilityLabel={
+                form.task ? `Note for ${item.question}` : `Your answer to ${item.question}`
+              }
+              placeholder={form.task ? "Add a note (optional)" : "Or write your own answer"}
+              placeholderTextColor={colors.quiet}
+              value={answer.freetext ?? ""}
+              onChangeText={(text) =>
+                update(i, {
+                  freetext: text,
+                  ...(!item.allowMultiple && !form.task && text ? { selected: [] } : {}),
+                })
+              }
+              multiline
+              style={[styles.input, { color: colors.ink, borderColor: colors.border }]}
+            />
+          </View>
+        );
+      })}
+      {error ? (
+        <Text accessibilityRole="alert" style={{ color: colors.danger }}>
+          {error}
+        </Text>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !valid || busy }}
+        disabled={!valid || busy}
+        onPress={() => void submit()}
+        style={[
+          styles.submit,
+          { backgroundColor: colors.action, opacity: valid && !busy ? 1 : 0.5 },
+        ]}
+      >
+        <Text style={[styles.submitText, { color: colors.onAction }]}>
+          {busy ? "Sending…" : form.task ? "Send update" : "Send answer"}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  list: {
+    flexGrow: 0,
+    flexShrink: 1,
+    maxHeight: "38%",
+    width: "100%",
+    maxWidth: 720,
+    alignSelf: "center",
+  },
+  panel: { flexGrow: 0 },
+  summary: {
+    marginHorizontal: 16,
+    paddingHorizontal: 14,
+    minHeight: 44,
+    borderRadius: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  summaryText: { fontSize: 14, fontWeight: "600", flex: 1 },
+  reviewLabel: { fontSize: 13, fontWeight: "600" },
+  browserAction: { alignSelf: "flex-start", minHeight: 44, justifyContent: "center" },
+  card: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+  },
+  heading: { fontWeight: "700", fontSize: 16 },
+  group: { gap: 8 },
+  option: { borderWidth: 1, borderRadius: 8, padding: 10 },
+  input: { borderWidth: 1, borderRadius: 8, padding: 10, minHeight: 44 },
+  submit: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 16,
+    minHeight: 44,
+    justifyContent: "center",
+    borderRadius: 12,
+  },
+  submitText: { fontWeight: "600" },
+});

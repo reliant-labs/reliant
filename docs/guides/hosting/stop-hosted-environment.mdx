@@ -95,7 +95,7 @@ Reliant Cloud never stops an idle environment for you. Stopping is something you
 
 - **Nothing stops automatically.** No idle timer, schedule or scale-to-zero suspends an environment for you. Run `env stop` yourself, or from a script you run.
 - **It is not `env down`.** `reliant forge env down` stops the processes `env up` started on your machine. `env stop` and `env start` act only on a hosted environment and refuse one that isn't hosted.
-- **It is not a delete.** To remove the environment, use `reliant forge env delete`, which also deletes its database and its data unless you pass `--keep-data`. See [Stopping and deleting an environment](/hosting/overview#stopping-and-deleting-an-environment).
+- **It is not a delete.** To remove the environment, use `reliant forge env delete`, which also deletes its database and its data unless you pass `--keep-data`. Sign-in accounts of the app's users go too, with or without it. See [Stopping and deleting an environment](/hosting/overview#stopping-and-deleting-an-environment).
 
 ## Troubleshooting
 

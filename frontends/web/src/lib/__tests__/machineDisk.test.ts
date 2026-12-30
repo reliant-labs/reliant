@@ -6,6 +6,7 @@ import { create } from "@bufbuild/protobuf";
 
 import { DiskGuardState, DiskReportSchema, DiskVolumeSchema } from "@/gen/reliant/v1/tools_daemon_pb";
 import {
+  almostFull,
   clearableConsumers,
   consumerSummary,
   diskNotice,
@@ -40,16 +41,29 @@ describe("machineDisk", () => {
     expect(pressuredVolume(undefined)).toBeUndefined();
   });
 
+  it("is almost full when little is left, not when the machine's own clean-up starts", () => {
+    const GiB = 1024 ** 3;
+    const at = (totalGiB: number, freeGiB: number, over = {}) =>
+      almostFull(create(DiskVolumeSchema, { totalBytes: BigInt(totalGiB * GiB), freeBytes: BigInt(freeGiB * GiB), pressure: true, ...over }));
+    expect(at(460, 102)).toBe(false); // REL-49: 384 of 494 GB used
+    expect(at(460, 45)).toBe(true); // under 10%
+    expect(at(4000, 350)).toBe(false); // under 10%, but hundreds of GiB
+    expect(at(10, 1.5)).toBe(true); // a small volume the next build may not fit
+    expect(at(460, 102, { filesTotal: 1000n, filesFree: 40n })).toBe(true); // out of inodes
+    expect(at(460, 102, { pressure: false, guard: DiskGuardState.REFUSING_HEAVY })).toBe(true);
+    expect(at(460, 45, { pressure: false })).toBe(false);
+  });
+
   it("sums consumers by category, biggest first", () => {
     expect(consumerSummary(cache)).toBe("Docker 18 GB · Build caches 15 GB");
   });
 
   it("is a warning until a command fails, then an error for a while", () => {
     const now = Date.now();
-    expect(diskNotice(cache, now)).toMatchObject({ tone: "warning", title: "Your machine's disk is almost full" });
+    expect(diskNotice(cache, now, "mac-mini")).toMatchObject({ tone: "warning", title: "Disk almost full on mac-mini" });
     const failing = create(DiskVolumeSchema, { ...cache, lastNoSpaceAtMs: BigInt(now - 1000) });
     expect(failingRecently(failing, now)).toBe(true);
-    expect(diskNotice(failing, now)).toMatchObject({ tone: "error", title: "Commands are failing: your machine's disk is full" });
+    expect(diskNotice(failing, now, "mac-mini")).toMatchObject({ tone: "error", title: "Commands are failing: disk full on mac-mini" });
     expect(failingRecently(failing, now + RECENT_NO_SPACE_MS)).toBe(false);
   });
 
@@ -65,15 +79,15 @@ describe("machineDisk", () => {
       reclaimed: ["Go build cache 3.2 GB"],
     });
     expect(pressuredVolume(create(DiskReportSchema, { volumes: [home, paused] }))?.label).toBe("build caches & docker");
-    expect(diskNotice(paused, now)).toMatchObject({
+    expect(diskNotice(paused, now, "mac-mini")).toMatchObject({
       tone: "error",
-      title: "Builds are paused: your machine's disk is almost full",
+      title: "Builds are paused: disk almost full on mac-mini",
       paused: HEAVY_PAUSED,
       reclaimed: "Freed 3.2 GB automatically (Go build cache 3.2 GB)",
     });
     // Reclaiming alone pauses nothing, and a pass that freed nothing says nothing.
     const reclaiming = create(DiskVolumeSchema, { ...cache, guard: DiskGuardState.RECLAIMING });
-    expect(diskNotice(reclaiming, now)).toMatchObject({ tone: "warning", paused: "", reclaimed: "" });
+    expect(diskNotice(reclaiming, now, "mac-mini")).toMatchObject({ tone: "warning", paused: "", reclaimed: "" });
     expect(reclaimSummary(create(DiskVolumeSchema, { ...cache, reclaimedAtMs: 1n, reclaimedBytes: 0n }))).toBe("");
   });
 

@@ -16,7 +16,9 @@ option go_package = "github.com/reliant-labs/control-plane/gen/services/alerting
 // they are declared in code, in the release's shape, and converged from the
 // env's current release. What an org manages here is WHERE notifications go
 // (receivers), WHEN they pause (silences), and what already happened (alerts,
-// history, in-app notifications).
+// history, in-app notifications). The one exception is an environment Reliant
+// only monitors (`forge obs init`): it has no release to declare anything, so
+// which of its built-in alerts are off is set here (SetBuiltinAlertSettings).
 //
 // ORG-SCOPED, AND THE ORG IS A REQUEST FIELD THAT IS NEVER TRUSTED. Every RPC
 // carries org_id; the handler verifies the caller belongs to it before anything
@@ -148,6 +150,35 @@ service AlertingService {
     option (forge.v1.method) = {
       auth_required: true
       activity: {none: "per-user read state of the notification inbox"}
+    };
+  }
+
+  // GetBuiltinAlertSettings returns which built-in alerts are off in one
+  // environment. NotFound when the org has no such live environment.
+  //
+  // forge:custom — one settings row joined to the fixed list of built-ins.
+  rpc GetBuiltinAlertSettings(GetBuiltinAlertSettingsRequest) returns (GetBuiltinAlertSettingsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // SetBuiltinAlertSettings turns built-in alerts off, or back on, in an
+  // environment Reliant only monitors. It REPLACES the whole setting: an empty
+  // request turns everything back on. It lasts until it is set again (across
+  // syncs and further `forge obs init` runs) and applies on the next sync,
+  // within about a minute. Every call is audited (alerting.builtin_settings.set)
+  // before it answers; one that cannot be audited changes nothing and fails.
+  // InvalidArgument for an unknown alert name; FailedPrecondition when a deploy
+  // declares the environment, whose alerts are then set in its code.
+  //
+  // forge:custom — see GetBuiltinAlertSettings.
+  rpc SetBuiltinAlertSettings(SetBuiltinAlertSettingsRequest) returns (SetBuiltinAlertSettingsResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "recorded in the org's audit log (alerting.builtin_settings.set)"}
     };
   }
 }
@@ -466,4 +497,56 @@ message MarkNotificationsReadRequest {
 
 message MarkNotificationsReadResponse {
   int32 marked = 1;
+}
+
+// === Built-in alerts of a monitoring-only environment ===
+
+message BuiltinAlert {
+  // The alertname, as in ListAlerts: NewIssue, ObservabilityQuotaOver100, ...
+  string name = 1;
+  // info | warning | critical
+  string severity = 2;
+  // Turned off by name. all_disabled turns it off whatever this says.
+  bool disabled = 3;
+}
+
+message BuiltinAlertSettings {
+  string env_id = 1;
+  // Whether these settings apply: false once a deploy declares the
+  // environment, whose alerts are then its release's. alerts is empty then.
+  bool monitoring_only = 2;
+  // Every built-in is off, those added later included.
+  bool all_disabled = 3;
+  // Every built-in such an environment can have.
+  repeated BuiltinAlert alerts = 4;
+  string reason = 5;
+  // The user id of the person who last set it; empty when never set.
+  string updated_by = 6;
+  google.protobuf.Timestamp updated_at = 7;
+}
+
+message GetBuiltinAlertSettingsRequest {
+  string org_id = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.min_len = 1
+  ];
+  string env_id = 2 [(buf.validate.field).string.min_len = 1];
+}
+
+message GetBuiltinAlertSettingsResponse {
+  BuiltinAlertSettings settings = 1;
+}
+
+message SetBuiltinAlertSettingsRequest {
+  string org_id = 1 [(buf.validate.field).string.min_len = 1];
+  string env_id = 2 [(buf.validate.field).string.min_len = 1];
+  bool all_disabled = 3;
+  // The alerts to turn off by name; every other one is on, unless all_disabled.
+  repeated string disabled_alerts = 4 [(buf.validate.field).repeated.max_items = 50];
+  // Why, for the audit log and the next reader. Optional.
+  string reason = 5 [(buf.validate.field).string.max_len = 1024];
+}
+
+message SetBuiltinAlertSettingsResponse {
+  BuiltinAlertSettings settings = 1;
 }

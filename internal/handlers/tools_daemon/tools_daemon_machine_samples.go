@@ -4,12 +4,15 @@ package tools_daemon
 import (
 	"context"
 	"math"
+	"strings"
 	"time"
+	"unicode"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinehealth"
+	"github.com/reliant-labs/reliant/internal/machinemonitor"
 )
 
 // machineSampleInterval is how often a connected machine's sample is stored
@@ -23,6 +26,11 @@ const machineSampleInterval = 55 * time.Second
 type machineSampleState struct {
 	storedAt                         time.Time
 	cpuBusy, diskBusy, diskRequestMs mean
+	// writers are the disk writers reported since the last sample. A report
+	// comes with every heartbeat of its minute; writersTo is when the newest
+	// one ended, so that each counts once.
+	writers   []core.DiskWriter
+	writersTo int64
 }
 
 // mean averages the readings that were sent.
@@ -61,12 +69,17 @@ func (s *Service) recordMachineSample(ctx context.Context, conn *daemonConnectio
 		st.diskBusy.add(m.DiskBusyRatio)
 		st.diskRequestMs.add(m.DiskRequestMs)
 	}
+	if w := hb.GetDiskWriters(); w.GetToMs() > st.writersTo {
+		st.writersTo = w.GetToMs()
+		st.writers = append(st.writers, diskWriters(w)...)
+	}
 	if !st.storedAt.IsZero() && now.Sub(st.storedAt) < machineSampleInterval {
 		return
 	}
 	sample := core.MachineSample{
 		DaemonID: conn.daemonID, UserID: conn.userID, SampledAt: now,
 		CPUBusy: st.cpuBusy.value(), DiskBusy: st.diskBusy.value(), DiskRequestMs: st.diskRequestMs.value(),
+		Writers: st.writers,
 	}
 	if m != nil {
 		sample.Load1 = finite(m.Load1)
@@ -84,10 +97,44 @@ func (s *Service) recordMachineSample(ctx context.Context, conn *daemonConnectio
 		sample.DiskVolume = v.GetLabel()
 	}
 	// A failed write drops its minute: the next one says how the machine is.
-	*st = machineSampleState{storedAt: now}
+	*st = machineSampleState{storedAt: now, writersTo: st.writersTo}
 	if err := s.deps.Samples.RecordMachineSample(ctx, sample); err != nil {
 		logging.WarnContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Failed to record a machine sample", "error", err, "daemonID", conn.daemonID)
 	}
+}
+
+const (
+	maxDiskWriters    = 10
+	maxDiskWriterName = 200
+	// maxDiskWriterBytes is more than any disk writes in a minute, and little
+	// enough that a week of them adds up.
+	maxDiskWriterBytes = 1 << 45
+)
+
+// diskWriters is what a report names, within bounds: a daemon is a client, and
+// need not be ours.
+func diskWriters(r *reliantv1.DiskWriterReport) []core.DiskWriter {
+	var out []core.DiskWriter
+	text := func(s string) string {
+		s = strings.Map(func(c rune) rune {
+			if unicode.IsControl(c) {
+				return -1
+			}
+			return c
+		}, s)
+		if c := []rune(s); len(c) > maxDiskWriterName {
+			s = string(c[:maxDiskWriterName])
+		}
+		return s
+	}
+	for _, w := range r.GetWriters()[:min(len(r.GetWriters()), maxDiskWriters)] {
+		if kind := machinemonitor.WriterKindFromProto(w.GetKind()); kind != "" && w.GetBytes() > 0 {
+			out = append(out, core.DiskWriter{
+				Kind: kind, Name: text(w.GetName()), ChatID: text(w.GetChatId()), Bytes: int64(min(w.GetBytes(), maxDiskWriterBytes)), //nolint:gosec // capped
+			})
+		}
+	}
+	return out
 }
 
 // finite is v unless it is a number no reading can be.

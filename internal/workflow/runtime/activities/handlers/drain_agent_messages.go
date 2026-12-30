@@ -103,6 +103,15 @@ func (a *DrainAgentMessagesActivity) Execute(ctx context.Context, input DrainAge
 		return DrainAgentMessagesOutput{}, fmt.Errorf("drain agent messages: no mailbox is wired")
 	}
 
+	// A row queued under another chat is not this agent's to read. It is
+	// resolved on its own, so it neither holds up the mail beside it nor stays
+	// queued; a failure leaves it for the next drain.
+	if left, err := a.mailbox.MarkOtherChatsQueuedAgentMessagesUndelivered(ctx, input.Thread); err != nil {
+		logging.WarnContext(ctx, "[DrainAgentMessages] Failed to resolve messages of another chat", "thread", input.Thread, "error", err)
+	} else if len(left) > 0 {
+		logging.WarnContext(ctx, "[DrainAgentMessages] Messages of another chat were not delivered", "chatID", input.ChatID, "thread", input.Thread, "messageIDs", left)
+	}
+
 	queued, err := a.mailbox.ListQueuedAgentMessagesForThread(ctx, input.Thread)
 	if err != nil {
 		return DrainAgentMessagesOutput{}, fmt.Errorf("failed to list queued agent messages: %w", err)

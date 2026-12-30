@@ -414,6 +414,7 @@ var purgeSteps = []step{
 	{"daemon_attachment", `DELETE FROM daemon_attachment WHERE user_id = $1`},
 	{"machine_samples", `DELETE FROM machine_samples WHERE user_id = $1`},
 	{"machine_alerts", `DELETE FROM machine_alerts WHERE user_id = $1`},
+	{"machine_drive_reports", `DELETE FROM machine_drive_reports WHERE user_id = $1`},
 	{"access_tokens", `DELETE FROM access_tokens WHERE acting_user_id = $1`},
 	{"daemons", `DELETE FROM daemons WHERE user_id = $1`},
 	{"user_default_daemons", `DELETE FROM user_default_daemons WHERE user_id = $1`},

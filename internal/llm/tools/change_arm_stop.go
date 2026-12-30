@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	"github.com/reliant-labs/reliant/internal/llm/tools/names"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
@@ -47,7 +49,8 @@ const (
 	// this arm (ArmStopOutput.Why says which rule).
 	ArmStopRefused = "refused"
 	// ArmStopFailed: the change could not be read or stopped (no live
-	// sign-in, the control plane refused or is unreachable).
+	// sign-in, the control plane refused or is unreachable). Its detail
+	// begins with that, and that a person has to act (armStopFailure).
 	ArmStopFailed = "failed"
 )
 
@@ -152,10 +155,10 @@ func (t *stopChangeArmTool) Execute(tc *rctx.ToolContext, p StopChangeArmParams)
 	}
 	caller, failure := resolveRunCaller(tc, t.repo)
 	if failure != nil {
-		return *failure, nil
+		return armStopResult(out, ArmStopFailed, armWhyError, armStopFailure(out.ChangeKey, false, failure.Content)), nil
 	}
 	if t.controller == nil {
-		return armStopResult(out, ArmStopFailed, armWhyUnavailable, changesUnavailable), nil
+		return armStopResult(out, ArmStopFailed, armWhyUnavailable, armStopFailure(out.ChangeKey, false, changesUnavailable)), nil
 	}
 	// Judged on the change as the control plane holds it now, and stopped at
 	// exactly that revision: a change a person edited in between (turned the
@@ -176,7 +179,7 @@ func (t *stopChangeArmTool) Execute(tc *rctx.ToolContext, p StopChangeArmParams)
 			continue
 		}
 		if err != nil {
-			return armStopResult(out, ArmStopFailed, armWhyError, "Could not stop change "+out.ChangeKey+": "+describeChangeError(err, "stop")+"."), nil
+			return armStopResult(out, ArmStopFailed, armWhyError, armStopFailure(out.ChangeKey, stopMayHaveApplied(err), describeChangeError(err, "stop")+".")), nil
 		}
 		out.Revision = stopped.Revision
 		return armStopResult(out, ArmStopStopped, armWhyStopped, fmt.Sprintf(
@@ -191,7 +194,7 @@ func (t *stopChangeArmTool) Execute(tc *rctx.ToolContext, p StopChangeArmParams)
 func (t *stopChangeArmTool) judge(ctx context.Context, caller *runCaller, env string, out StopChangeArmOutput) (c *ChangeSummary, status, why, detail string) {
 	list, err := t.controller.ListChanges(ctx, caller.userID, caller.chat.ProjectID, ChangeFilter{Environment: env})
 	if err != nil {
-		return nil, ArmStopFailed, armWhyError, "Could not read the changes of environment " + env + ": " + describeChangeError(err, "") + ". Nothing changed."
+		return nil, ArmStopFailed, armWhyError, armStopFailure(out.ChangeKey, false, "The changes of environment "+env+" could not be read: "+describeChangeError(err, "")+".")
 	}
 	for i := range list {
 		if list[i].Key == out.ChangeKey {
@@ -205,7 +208,7 @@ func (t *stopChangeArmTool) judge(ctx context.Context, caller *runCaller, env st
 	switch {
 	case !c.AutopilotMayStop:
 		return c, ArmStopRefused, armWhyNotOptedIn, fmt.Sprintf(
-			"Change %s is not opted in to Autopilot stopping it (autopilot_may_stop is off, the default), so it was left running. A person can stop it, or turn the opt-in on for next time.", c.Key)
+			"Change %s is not opted in to Autopilot stopping it (autopilot_may_stop is off, the default), so it was left running. A person can stop it, or turn the opt-in on for next time: on the flag's page under Autopilot, or manage_change action=draft autopilot_may_stop=true when they ask for it.", c.Key)
 	case c.Mode != "experiment" && c.Mode != "rollout":
 		return c, ArmStopRefused, armWhyNotRunning, fmt.Sprintf(
 			"Change %s is %s, not running an experiment or a rollout, so it has no arm to stop. Nothing changed.", c.Key, describeDelivery(*c))
@@ -248,6 +251,32 @@ func declaredDefault(c *ChangeSummary) string {
 		return "the default"
 	}
 	return c.Declaration.DefaultVariant
+}
+
+// armStopFailure is a failed stop's detail: first what it means for the
+// change and who has to act, then why. A reader may cut it, and the reason
+// alone reads as if nothing were left to do.
+func armStopFailure(key string, mayHaveApplied bool, why string) string {
+	if mayHaveApplied {
+		return "It is not known whether change " + key + " was stopped: a person has to check it, and stop it if it still runs. " + why
+	}
+	return "Change " + key + " was NOT stopped: a person has to stop it. " + why
+}
+
+// stopMayHaveApplied reports whether err leaves open that the stop was made:
+// the call broke off, or the control plane failed on it, after it was sent. A
+// refusal, or no sign-in to send it with, does not.
+func stopMayHaveApplied(err error) bool {
+	var apiErr *ChangeAPIError
+	if !errors.As(err, &apiErr) {
+		return !svcerr.IsUserError(err)
+	}
+	switch apiErr.Code {
+	case "permission_denied", "unauthenticated", "invalid_argument", "unimplemented",
+		"failed_precondition", "not_found", "already_exists", "out_of_range", "resource_exhausted":
+		return false
+	}
+	return true
 }
 
 func armStopResult(out StopChangeArmOutput, status, why, detail string) ToolResponse {

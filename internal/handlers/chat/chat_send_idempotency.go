@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
 )
 
 // A user's send names its message. The client mints client_message_id once per
@@ -233,6 +234,17 @@ func (s *Service) priorSendOrReplay(ctx context.Context, chat *db.Chat, id, user
 	if prior == nil {
 		return nil, nil, nil
 	}
+	// A question's answer sent again, its message in the transcript and a run
+	// started since it was offered to one (threadwake.AnswerReceipt).
+	if prior.history != nil {
+		ran, err := s.ranSinceOffered(ctx, chat.MainThreadID())
+		if err != nil {
+			return nil, nil, err
+		}
+		if ran {
+			return prior, replayResponse(chat, prior), nil
+		}
+	}
 	if prior.undelivered {
 		// Never read, so it is not a message the agent has: the send starts over
 		// under the same id. The write that takes the id removes the row
@@ -297,38 +309,49 @@ func (s *Service) enqueueHumanMessage(ctx context.Context, msg *db.AgentMessage,
 var errSendAlreadySaved = errors.New("send already saved")
 
 // savedSendID is the id of the message an earlier attempt of this send saved
-// in chat, "" when there is none: the transcript row, or the mailbox row for a
-// message queued to a running thread (the thread's next turn drains that into
-// history, so it must not be saved a second time). A row that was never
-// delivered is no saved message: it is removed, and the send takes its id.
+// in chat (savedSend), "" when there is none. A row that was never delivered is
+// no saved message: it is removed, and the send takes its id.
 func (s *Service) savedSendID(ctx context.Context, chatID, id string) (string, error) {
-	msg, err := s.deps.Messages.FindMessage(ctx, id)
+	savedID, undelivered, err := s.savedSend(ctx, chatID, id)
 	if err != nil {
-		return "", fmt.Errorf("check for an earlier send: %w", err)
+		return "", err
 	}
-	if msg != nil {
-		if msg.ChatID != chatID {
-			return "", launch.ErrClientMessageReused
-		}
-		return msg.ID, nil
-	}
-	row, err := s.deps.AgentMessages.GetAgentMessage(ctx, id)
-	if err != nil {
-		return "", fmt.Errorf("check for an earlier queued send: %w", err)
-	}
-	if row == nil {
-		return "", nil
-	}
-	if row.ChatID != chatID {
-		return "", launch.ErrClientMessageReused
-	}
-	if row.Status == core.AgentMessageStatusUndelivered {
-		if _, err := s.deps.AgentMessages.DeleteUndeliveredAgentMessage(ctx, row.ID, chatID); err != nil {
+	if undelivered {
+		if _, err := s.deps.AgentMessages.DeleteUndeliveredAgentMessage(ctx, savedID, chatID); err != nil {
 			return "", fmt.Errorf("retry an undelivered message: %w", err)
 		}
 		return "", nil
 	}
-	return row.ID, nil
+	return savedID, nil
+}
+
+// savedSend looks up what an earlier attempt of this send left in chat, "" when
+// there is nothing: the transcript row, or the mailbox row for a message queued
+// to a running thread (the thread's next turn drains that into history, so it
+// must not be saved a second time). undelivered says it is a mailbox row whose
+// thread ended before reading it. It only reads.
+func (s *Service) savedSend(ctx context.Context, chatID, id string) (savedID string, undelivered bool, err error) {
+	msg, err := s.deps.Messages.FindMessage(ctx, id)
+	if err != nil {
+		return "", false, fmt.Errorf("check for an earlier send: %w", err)
+	}
+	if msg != nil {
+		if msg.ChatID != chatID {
+			return "", false, launch.ErrClientMessageReused
+		}
+		return msg.ID, false, nil
+	}
+	row, err := s.deps.AgentMessages.GetAgentMessage(ctx, id)
+	if err != nil {
+		return "", false, fmt.Errorf("check for an earlier queued send: %w", err)
+	}
+	if row == nil {
+		return "", false, nil
+	}
+	if row.ChatID != chatID {
+		return "", false, launch.ErrClientMessageReused
+	}
+	return row.ID, row.Status == core.AgentMessageStatusUndelivered, nil
 }
 
 // runStartedForPriorSend reports whether an earlier attempt of this send saved
@@ -339,10 +362,21 @@ func (s *Service) savedSendID(ctx context.Context, chatID, id string) (string, e
 // Temporal is asked instead. A repeat that finds the run open has nothing left
 // to do: starting another would terminate it, and the open run reads the
 // message (a queued one at its next call_llm).
+//
+// For a question's answer the open run must have started since the answer was
+// offered to one (threadwake.AnswerReceipt): one already open then, such as a
+// failed run still closing, was told nothing.
 func (s *Service) runStartedForPriorSend(ctx context.Context, prior *priorSend, workflowID string) bool {
 	if prior == nil {
 		return false
 	}
 	state, err := s.runs.State(ctx, workflowID)
-	return err == nil && state.Exists && state.IsRunning
+	if err != nil || !state.Exists || !state.IsRunning {
+		return false
+	}
+	if receipt := threadwake.AnswerReceiptFrom(ctx); receipt != nil {
+		after, offered := receipt.Offered()
+		return offered && state.RunID != after
+	}
+	return true
 }

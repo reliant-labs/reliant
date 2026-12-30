@@ -618,6 +618,16 @@ func TestSendMessage_RepeatOfAnUndeliveredMessageSendsItAgain(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 1, moved)
 
+	// Asking whether it was written answers yes, and takes nothing away.
+	chat, err := rowreads.Of(repo).GetChat(ctx, fx.chatID)
+	require.NoError(t, err)
+	written, err := service.SendWritten(ctx, chat, id)
+	require.NoError(t, err)
+	assert.True(t, written)
+	row, err := store.GetAgentMessage(ctx, repo.ORM(), id)
+	require.NoError(t, err)
+	require.NotNil(t, row, "a question about the message must not remove it")
+
 	resp, err := service.SendMessage(ctx, sendNamed(t, fx.chatID, "lost", id))
 	require.NoError(t, err)
 	assert.Equal(t, id, resp.Msg.MessageId)

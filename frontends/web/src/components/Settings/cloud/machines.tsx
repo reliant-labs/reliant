@@ -114,6 +114,7 @@ import { formatMachineSpec } from "@/components/Billing/machineSpecs";
 import { MachineCost } from "@/components/Billing/MachineCost";
 import { CardInset } from "@/components/forge-ui/card";
 import { MachineDiskCard } from "./MachineDiskCard";
+import { MachineDrivesCard } from "./MachineDrivesCard";
 import { MachineHistoryCard } from "./MachineHistoryCard";
 import { MachineHousekeepingCard } from "./MachineHousekeepingCard";
 import { HousekeepingDot } from "@/components/inbox/InboxNavItem";
@@ -1940,6 +1941,9 @@ function EnvironmentDetail({
             onGrowDisk={canGrowDisk ? openGrow : undefined}
             growDisabled={busy}
           />
+
+          {/* The drives under them: wear, and what they say is wrong. */}
+          <MachineDrivesCard daemonId={daemonId} />
 
           {/* Held worktrees, reclaim proposals, marked worktrees: the Inbox
               keeps them out by default, so they are decided here. */}

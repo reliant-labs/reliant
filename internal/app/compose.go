@@ -192,6 +192,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/webhookout/sender"
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
@@ -278,6 +279,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Catalogs:        machinecatalog.NewFromORM(g.ORM(), g.ORM()),
 		Attachments:     store.NewDaemonAttachmentExtStore(g.ORM()),
 		Samples:         store.NewMachineSampleExtStore(g.ORM()),
+		Drives:          store.NewMachineDriveReportExtStore(g.ORM()),
 		LocalModels:     store.NewDaemonExtStore(g.ORM()),
 		Checkouts:       store.NewProjectDaemonDetachmentExtStore(g.ORM()),
 		Dismissals:      store.NewProjectPathDismissalExtStore(g.ORM()),
@@ -748,6 +750,7 @@ func (g *Graph) newRemoteExecutor() (*toolexec.RemoteExecutor, error) {
 			Replicas:          int(g.WorkerConfig.GetEgressReplicas()),
 			UserPerMinute:     int(g.WorkerConfig.GetEgressUserPerMinute()),
 			UserBurst:         int(g.WorkerConfig.GetEgressUserBurst()),
+			UserRateMaxWait:   egresslimit.ServerUserRateMaxWait,
 			UserMaxConcurrent: int(g.WorkerConfig.GetEgressUserMaxConcurrent()),
 			HostMaxConcurrent: int(g.WorkerConfig.GetEgressHostMaxConcurrent()),
 			TurnMaxParallel:   int(g.WorkerConfig.GetEgressTurnMaxParallel()),
@@ -915,6 +918,8 @@ func (g *Graph) newProjectAppDeletions() (*ProjectAppDeletions, error) {
 func (g *Graph) newLedgerRetention() (*LedgerRetention, error) {
 	return NewLedgerRetention(LedgerRetentionDeps{
 		Retention:              g.Retention(),
+		Turns:                  store.NewLedgerRetentionTurnExtStore(g.ORM()),
+		RowsPerHour:            int(g.WorkerConfig.GetLedgerRetentionRowsPerHour()),
 		ChatUpdateRetention:    g.WorkerConfig.GetChatUpdateRetention().AsDuration(),
 		StepExecutionRetention: g.WorkerConfig.GetStepExecutionRetention().AsDuration(),
 		ObservationRetention:   g.WorkerConfig.GetNodeObservationRetention().AsDuration(),
@@ -1273,6 +1278,7 @@ func (g *Graph) newWorkflowReconciler() (*WorkflowReconciler, error) {
 		Runs:        g.RunLifecycle(),
 		Locks:       g.Locks(),
 		Publisher:   g.UpdatePublisher(),
+		Answers:     g.Question(),
 	})
 }
 
@@ -1568,6 +1574,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		ChatViews:        store.NewChatsWithActivityExtStore(g.ORM()),
 		ChatLists:        store.NewChatsWithActivityExtStore(g.ORM()),
 		StepExecutions:   store.NewStepExecutionExtStore(g.ORM()),
+		LastRequests:     store.NewThreadRequestSnapshotExtStore(g.ORM()),
 		QuestionResolver: questions.Publishing(g.ORM(), g.UpdatePublisher()),
 		Workflows:        store.NewWorkflowExtStore(g.ORM()),
 		Worktrees:        store.NewWorktreeExtStore(g.ORM()),
@@ -1583,6 +1590,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		Senders:           store.NewThreadExtStore(g.ORM()),
 		Backoff:           g.Providerbackoff(),
 		Temporal:          g.TemporalClient().Client,
+		DataConverter:     g.TemporalClient().DataConverter,
 		Pause:             g.PauseService(),
 		Router:            g.APIDaemonRouter().NATSDaemonRouter,
 		LocalModels:       local.NewRepoDirectory(rowreads.Of(g.ORM()), store.NewModelEndpointExtStore(g.ORM())),
@@ -1596,6 +1604,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		// A run started for a wait's result acts as the run that waited.
 		Waits:       store.NewWaitExtStore(g.ORM()),
 		PersonTurns: store.NewChatExtStore(g.ORM()),
+		Attendance:  g.OrgPolicyAttendance(),
 		// A chat's reply members send only with chat_collaboration.enabled.
 		Collaboration: g.ApiServerConfig.GetChatCollaboration(),
 		Members:       g.OrgResolver(),
@@ -1727,6 +1736,7 @@ func (g *Graph) newDaemonRegistry() (*daemon_registry.Service, error) {
 		Queues:       store.NewMachinePoolWaiterExtStore(g.ORM()),
 		Samples:      store.NewMachineSampleExtStore(g.ORM()),
 		Alerts:       store.NewMachineAlertExtStore(g.ORM()),
+		Drives:       store.NewMachineDriveReportExtStore(g.ORM()),
 		Mirror:       g.Daemonmirror(),
 		Router:       g.APIDaemonRouter().NATSDaemonRouter,
 		IdleTimeouts: g.CallerControlPlane().Client(),
@@ -1985,14 +1995,15 @@ func (g *Graph) newProviderAccount() (*provider_account.Service, error) {
 // newQuestion constructs the question handler (internal/handlers/question).
 func (g *Graph) newQuestion() (*question.Service, error) {
 	return question.New(question.Deps{
-		Writer:    g.Messagewrite(),
-		Refetch:   chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
-		Logger:    g.Log,
-		Config:    g.Cfg,
-		Repo:      rowreads.Publishing(g.ORM(), g.UpdatePublisher()),
-		ChatRows:  store.NewChatExtStore(g.ORM()),
-		ChatViews: store.NewChatsWithActivityExtStore(g.ORM()),
-		Resolver:  questions.Publishing(g.ORM(), g.UpdatePublisher()), Questions: store.NewQuestionExtStore(g.ORM()),
+		Writer:     g.Messagewrite(),
+		Refetch:    chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
+		Logger:     g.Log,
+		Config:     g.Cfg,
+		Repo:       rowreads.Publishing(g.ORM(), g.UpdatePublisher()),
+		ChatRows:   store.NewChatExtStore(g.ORM()),
+		ChatViews:  store.NewChatsWithActivityExtStore(g.ORM()),
+		Attendance: g.OrgPolicyAttendance(),
+		Resolver:   questions.Publishing(g.ORM(), g.UpdatePublisher()), Questions: store.NewQuestionExtStore(g.ORM()),
 		Mailbox:  agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.ORM()), Announcer: chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher())}),
 		Signals:  g.PauseService(),
 		Messages: g.Chat(),
@@ -2436,7 +2447,7 @@ func (g *Graph) newOrgPolicyImpact() (*org_policy_impact.Service, error) {
 }
 
 // newOrgPolicyAttendance constructs the OrgPolicyAttendance provider (NewOrgPolicyAttendance, internal/app/providers_api.go).
-func (g *Graph) newOrgPolicyAttendance() (org_policy_impact.ChatAttendance, error) {
+func (g *Graph) newOrgPolicyAttendance() (handlers.Attendance, error) {
 	return NewOrgPolicyAttendance(OrgPolicyAttendanceDeps{
 		Store:     g.ORM(),
 		Publisher: g.UpdatePublisher(),

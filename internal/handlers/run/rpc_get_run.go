@@ -21,7 +21,7 @@ func (s *Service) GetRun(
 ) (*connect.Response[reliantv1.GetRunResponse], error) {
 	userID := auth.MustGetUserID(ctx)
 
-	run, _, err := s.runOwnedBy(ctx, userID, req.Msg.RunId)
+	run, chat, err := s.runOwnedBy(ctx, userID, req.Msg.RunId)
 	if err != nil {
 		return nil, err
 	}
@@ -34,8 +34,17 @@ func (s *Service) GetRun(
 	if truncated {
 		rows = rows[:rundiagnostics.RecordLimit]
 	}
+	used, err := s.deps.Repo.SumRunCommandUsage(ctx, run.ID)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read what the run's commands used"))
+	}
 	resp := &reliantv1.GetRunResponse{
 		Run: runToProto(run), Nodes: rundiagnostics.Nodes(rows), NodesTruncated: truncated,
+		Usage: rundiagnostics.CommandUsage(used),
+	}
+	// The activity is the chat's, so only its root run has one.
+	if run.ParentID == nil && chat.Activity != nil {
+		resp.Run.Activity = reliantv1.ChatActivity(*chat.Activity)
 	}
 	if s.deps.CarryRuns != nil {
 		rec, found, err := s.deps.CarryRuns.GetCarryRun(ctx, run.ID)

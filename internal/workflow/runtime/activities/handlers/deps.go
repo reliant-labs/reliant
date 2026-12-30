@@ -22,7 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
 	core "github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/llm/drivers"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
 	repopkg "github.com/reliant-labs/reliant/internal/repo"
 	"github.com/reliant-labs/reliant/internal/spokencontext"
@@ -268,6 +268,16 @@ type ThreadCacheStore interface {
 	MarkThreadExtendedCache(ctx context.Context, chatID, threadID string, at time.Time) error
 }
 
+// ThreadTurns keeps the request each thread's last served turn made
+// (turnSnapshot, as JSON). store.ThreadRequestSnapshotExtStore satisfies it.
+type ThreadTurns interface {
+	// GetThreadRequestSnapshot returns found false for a thread with none.
+	GetThreadRequestSnapshot(ctx context.Context, threadID string) (snapshot string, found bool, err error)
+	// PutThreadRequestSnapshot records the turn dispatched at turnAt, unless
+	// a later one is recorded.
+	PutThreadRequestSnapshot(ctx context.Context, threadID, snapshot string, turnAt time.Time) error
+}
+
 // GroupFolderStatements reads what the recent turns recorded under workflowID
 // stated about their chat's group folder (CallLLMOutput.group_folder, as
 // JSON), newest first. store.StepExecutionExtStore satisfies it.
@@ -343,6 +353,7 @@ type CompactStore interface {
 	AttendanceStore
 	GetThread(ctx context.Context, id string) (*db.Thread, error)
 	SetCompactionSummaryMessage(ctx context.Context, cwID string, messageID string) (*db.ContextWindow, error)
+	HighestMessageSeqInThread(ctx context.Context, threadID, exceptID string) (int64, error)
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 	threads.Repository
 	LLMHistoryStore
@@ -434,12 +445,17 @@ type WorktreeReviver interface {
 // which wraps it) reads and writes. It forwards the store to the tool
 // bindings, the worktree resolution and the tool-call status writer.
 type ExecuteToolsStore interface {
+	// ChatRunNamesEndUser is what chatattach.Stamp asks.
+	chatattach.Runs
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 	GetContextUsage(ctx context.Context, chatID string, thread string) (*db.ContextUsage, error)
 	SetChatDaemonBlocked(ctx context.Context, chatID string, blocked bool) error
 	// CreateAttachment is persistToolMedia's: a tool result's images and PDFs
 	// reach the model as attachment rows.
 	CreateAttachment(ctx context.Context, attachment *db.Attachment) error
+	// GetAttachmentsForChat and GetChat are what chatattach.Get decides a
+	// tool-reported id by.
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error)
 	// GetAttachment is persistToolMedia's too: an attachment id a tool reports
 	// in its metadata joins the result only if the chat's user owns it.
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
@@ -531,12 +547,18 @@ type ProjectWorktreeReader interface {
 
 // MachineResumeWakeStore is what MachineResumeWakeActivity reads and writes.
 type MachineResumeWakeStore interface {
+	// AttendanceStore decides whose session may wake the run's machine
+	// (withWakeSession).
+	AttendanceStore
 	SetChatDaemonBlocked(ctx context.Context, chatID string, blocked bool) error
 }
 
 // PreflightDaemonCheckStore is what PreflightDaemonCheckActivity reads and
 // writes.
 type PreflightDaemonCheckStore interface {
+	// AttendanceStore decides whose session may wake the run's machine
+	// (withWakeSession).
+	AttendanceStore
 	QueueChatForMachine(ctx context.Context, chatID string, machine *db.QueuedMachine) (bool, error)
 	SetChatQueuedForMachine(ctx context.Context, chatID string, queued bool) (bool, error)
 	SetChatDaemonBlocked(ctx context.Context, chatID string, blocked bool) error
@@ -586,6 +608,8 @@ type QuestionWriter interface {
 // SaveMessageStore is what SaveMessageActivity writes: the message through
 // threads.Service and its attachments.
 type SaveMessageStore interface {
+	// ChatRunNamesEndUser is what chatattach.Stamp asks.
+	chatattach.Runs
 	CreateAttachment(ctx context.Context, attachment *db.Attachment) error
 	// GetChat reads the chat whose owner an inject file's attachment is
 	// made for.
@@ -775,16 +799,13 @@ type SaveMessageDeps struct {
 type CompactDeps struct {
 	// Store is what the activity reads and writes.
 	Store CompactStore
-	// Triggers reads the trigger side of the attendance rule (chatAttendance):
-	// NewTriggerReads. Nil decides nothing, so the run is unattended and
-	// spends the org's sources only.
-	Triggers AttendanceTriggers
 	// Threads saves the compaction summary message.
 	Threads MessageSaver
-	// ToolResults recovers the tool results the history lost.
-	ToolResults ToolResultRecoveryStore
-	// DriverResolver picks the model driver that writes the summary.
-	DriverResolver drivers.DriverResolver
+	// Workflows reads the compaction's own run, which may have been stopped.
+	Workflows WorkflowLoader
+	// Requests assembles, routes and meters the thread's request, as it does
+	// for the thread's turns.
+	Requests *CallLLMActivity
 }
 
 // UsageLimitWaitDeps is what a UsageLimitWaitActivity is built from.
@@ -848,6 +869,7 @@ type ReleaseThreadWaitsDeps struct {
 // store.AgentMessageExtStore satisfies it.
 type MailboxQueue interface {
 	ListQueuedAgentMessagesForThread(ctx context.Context, toThreadID string) ([]*db.AgentMessage, error)
+	MarkOtherChatsQueuedAgentMessagesUndelivered(ctx context.Context, toThreadID string) ([]string, error)
 	MarkAgentMessagesDelivered(ctx context.Context, ids []string, deliveredAt time.Time, deliveredMessageID string) ([]string, error)
 	SetAgentMessagesDeliveredMessageID(ctx context.Context, ids []string, deliveredMessageID string) error
 }
@@ -901,12 +923,6 @@ type ThreadStatusDeps struct {
 type AttendanceTriggers interface {
 	GetTriggerEventByChat(ctx context.Context, kind core.TriggerEventKind, chatID string) (*core.TriggerEvent, error)
 	GetTrigger(ctx context.Context, id string) (*core.Trigger, error)
-}
-
-// LaunchEvents reads the launch event of a chat: what started a run decides
-// whether its machine may be woken with the automation token.
-type LaunchEvents interface {
-	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
 }
 
 // StatusTriggers is what a finished run's status write reads of the trigger

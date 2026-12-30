@@ -823,6 +823,12 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	// command adopted into the background below. See ExecDeadline.
 	deadline := StartExecDeadline(ctx, time.Duration(timeoutMs)*time.Millisecond)
 	defer deadline.Release()
+	// A stop of the daemon ends the command, unless it ended by itself.
+	running, err := BeginCommand(ctx, deadline)
+	if err != nil {
+		return nil, err
+	}
+	defer running.End()
 
 	cmd := createShellCmd(deadline.Context(), req.Command)
 	if req.WorkingDir != "" {
@@ -926,6 +932,7 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 		pipes.Close()
 	}
 	if err == nil {
+		running.Started(cmd.Process)
 		// Steer the kernel OOM killer toward the workload (and descendants,
 		// which inherit the score) rather than the daemon. No-op outside
 		// Linux; best-effort everywhere.
@@ -955,7 +962,7 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 			stopGrace()
 			return commandResult(commandEnd{
 				err: waitErr, deadline: deadline, stdout: run.stdout.String(), stderr: run.stderr.String(),
-				oomSnap: oomSnap, heavy: heavy, tree: tree, duration: time.Since(start),
+				oomSnap: oomSnap, heavy: heavy, tree: tree, state: run.child.State(), duration: time.Since(start),
 			}), nil
 		}
 
@@ -999,7 +1006,7 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	stopGrace()
 	return commandResult(commandEnd{
 		err: err, deadline: deadline, stdout: stdoutBuf.String(), stderr: stderrBuf.String(),
-		oomSnap: oomSnap, heavy: heavy, tree: tree, duration: time.Since(start),
+		oomSnap: oomSnap, heavy: heavy, tree: tree, state: cmd.ProcessState, duration: time.Since(start),
 	}), nil
 }
 
@@ -1011,6 +1018,7 @@ type commandEnd struct {
 	oomSnap        cgroupmem.OOMSnapshot
 	heavy          bool
 	tree           *proctree.Tree
+	state          *os.ProcessState // nil when it never ran
 	duration       time.Duration
 }
 
@@ -1030,6 +1038,7 @@ func commandResult(end commandEnd) *CommandResult {
 		TimedOut:         outcome.TimedOut,
 		OOMKilled:        outcome.OOMKilled,
 		OutputIncomplete: outcome.OutputIncomplete,
+		Usage:            end.tree.Usage(end.state),
 	}
 }
 

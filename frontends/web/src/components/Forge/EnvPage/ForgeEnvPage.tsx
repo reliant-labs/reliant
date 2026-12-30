@@ -76,6 +76,7 @@ import { EnvLifecycleControls } from "./EnvLifecycleControls";
 import { EnvPageHeader } from "./EnvPageHeader";
 import { envHeadline } from "./envHeadline";
 import { IdentityTab } from "./IdentityTab";
+import { ClaimedPauseBanner } from "./ClaimedPauseBanner";
 import { QueuedDeployBanner } from "./QueuedDeployBanner";
 import { EnvPromotions } from "./EnvPromotions";
 import { EnvServices } from "./EnvServices";
@@ -346,6 +347,9 @@ function EnvPageContent() {
           onSetUpBilling={goToBilling}
         />
       )}
+
+      {/* A CLAIMED app without billing: when its servers and databases pause. */}
+      {liveEnv && <ClaimedPauseBanner forgeProject={forgeProject} environmentId={liveEnv.id} onSetUpBilling={goToBilling} />}
 
       {/* The control plane could not answer at all — a role without deploy
           read access, a build with no control plane, an outage. Said once. */}

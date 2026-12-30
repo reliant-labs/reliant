@@ -168,7 +168,7 @@ func TestMessageCounts_ConcurrentWriters(t *testing.T) {
 	f := newMsgFixture(t, "chat-count-race")
 	ctx := context.Background()
 
-	threads := []struct{ thread, cw string }{{f.main, f.mainCW0}, {f.node, f.nodeCW}, {f.spawn, f.spawnCW}}
+	threads := []struct{ thread, cw string }{{f.main, f.mainCW1}, {f.node, f.nodeCW}, {f.spawn, f.spawnCW}}
 	var wg sync.WaitGroup
 	errs := make(chan error, 12)
 	for i := 0; i < 12; i++ {

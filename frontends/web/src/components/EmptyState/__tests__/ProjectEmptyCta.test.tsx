@@ -38,6 +38,15 @@ describe("ProjectEmptyCta", () => {
     expect(within(row).getByTestId("learn-link-domains")).toHaveAttribute("href", learnUrl("domains"));
   });
 
+  it("brings a page's padding on its own page, and none above it when it heads a column of another", () => {
+    // Its padding must not lie over what is above it: that took the clicks of a project's tabs (REL-51, e2e/project-tabs.spec.ts).
+    const { rerender } = render(<ProjectEmptyCta title="Not deployed" learn={false} />);
+    expect(screen.getByTestId("project-empty")).toHaveClass("py-16");
+    rerender(<ProjectEmptyCta title="Not deployed" learn={false} flush />);
+    expect(screen.getByTestId("project-empty")).toHaveClass("pb-4");
+    expect(screen.getByTestId("project-empty")).not.toHaveClass("py-16");
+  });
+
   it("never runs Migrate in the shell's current project when the caller says there is none", () => {
     withCurrentProject("p-unrelated");
     render(<ProjectEmptyCtaRow deploy={false} learn={false} projectId={null} />);

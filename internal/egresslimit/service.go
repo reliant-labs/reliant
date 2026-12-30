@@ -25,6 +25,12 @@ type Limits struct {
 	UserPerMinute int
 	UserBurst     int
 
+	// UserRateMaxWait is the longest a call waits for its rate token before it
+	// is refused; zero refuses at once. A waiting call holds the token it waits
+	// for, so waiting never admits more than the budget, and a call whose token
+	// is further away than this is refused without one.
+	UserRateMaxWait time.Duration
+
 	// UserMaxConcurrent is the per-replica in-flight cap per user.
 	UserMaxConcurrent int
 	// HostMaxConcurrent is the per-replica in-flight cap on one destination
@@ -43,6 +49,10 @@ const (
 	DefaultUserMaxConcurrent = 6
 	DefaultHostMaxConcurrent = 16
 	DefaultTurnMaxParallel   = 4
+
+	// ServerUserRateMaxWait is UserRateMaxWait where a model reads the refusal:
+	// a turn spent on "retry after 1s" costs more than the second does.
+	ServerUserRateMaxWait = 10 * time.Second
 
 	// concurrencyRetryAfter is the hint for an in-flight cap: those clear as
 	// calls finish, in seconds, not on a refill schedule.
@@ -142,7 +152,7 @@ func New(deps Deps) (Service, error) {
 		"user_per_minute_fleet", l.UserPerMinute, "user_burst_fleet", l.UserBurst,
 		"user_per_minute_this_replica", float64(l.UserPerMinute)/float64(l.Replicas), "user_burst_this_replica", s.userBurst,
 		"user_max_concurrent", l.UserMaxConcurrent, "host_max_concurrent", l.HostMaxConcurrent,
-		"turn_max_parallel", l.TurnMaxParallel)
+		"turn_max_parallel", l.TurnMaxParallel, "user_rate_max_wait", l.UserRateMaxWait)
 	return s, nil
 }
 
@@ -154,9 +164,10 @@ func share(total, replicas int) int {
 // Acquire admits one egress call.
 //
 // Order matters. Rate tokens are reserved first (a refusal there is free and
-// final), then the call waits for its turn slot holding nothing that counts
-// against another caller, and only then claims the in-flight slots, so a call
-// queued behind its own turn never inflates the user, org or host counts.
+// final; a token due within UserRateMaxWait is waited for), then the call waits
+// for its turn slot holding nothing that counts against another caller, and
+// only then claims the in-flight slots, so a call queued behind its own turn
+// never inflates the user, org or host counts.
 func (s *service) Acquire(ctx context.Context, req Request) (func(), error) {
 	now := s.deps.Clock.Now() // forge:optional-checked: New defaults it to the wall clock
 
@@ -172,8 +183,9 @@ func (s *service) Acquire(ctx context.Context, req Request) (func(), error) {
 	s.sweepLocked(now)
 	user := s.bucketLocked(s.users, req.UserID, s.userRate, s.userBurst, now)
 	r := user.limiter.ReserveN(now, 1)
-	if !r.OK() || r.DelayFrom(now) > 0 {
-		retry := r.DelayFrom(now)
+	wait := r.DelayFrom(now)
+	if !r.OK() || wait > s.limit.UserRateMaxWait {
+		retry := wait
 		if !r.OK() {
 			retry = time.Minute
 		}
@@ -183,8 +195,14 @@ func (s *service) Acquire(ctx context.Context, req Request) (func(), error) {
 	}
 	undo = append(undo, func() { r.CancelAt(now) })
 	s.mu.Unlock()
+	if err := sleep(ctx, wait); err != nil {
+		s.mu.Lock()
+		rollback()
+		s.mu.Unlock()
+		return nil, err
+	}
 
-	// 2. Turn slot: the only step that waits.
+	// 2. Turn slot.
 	releaseTurn, err := s.acquireTurn(ctx, req.TurnKey)
 	if err != nil {
 		s.mu.Lock()
@@ -229,6 +247,21 @@ func (s *service) Acquire(ctx context.Context, req Request) (func(), error) {
 			releaseTurn()
 		})
 	}, nil
+}
+
+// sleep waits d, or until ctx ends.
+func sleep(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return nil
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func (s *service) limited(req Request, e *LimitedError) error {

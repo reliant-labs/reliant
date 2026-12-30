@@ -21,9 +21,10 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/credsandbox/credsandboxtest"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/hotswap"
+	"github.com/reliant-labs/reliant/internal/hotswap/hotswaptest"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/osutil"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -42,7 +43,13 @@ func carryingDaemon(t *testing.T, dir string) *daemonClient {
 // previous image's calls and before it goes on with them.
 func startingDaemon(t *testing.T, dir string) *daemonClient {
 	t.Helper()
-	d := newSelfUpdatingDaemon(t, &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.27.0"}).d
+	return shellDaemon(t, dir, &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.27.0"})
+}
+
+func shellDaemon(t *testing.T, dir string, su *fakeSelfUpdate) *daemonClient {
+	t.Helper()
+	d := newSelfUpdatingDaemon(t, su).d
+	tools.GetToolRegistry() // its first use in a process takes up to 24 s with -race on a busy machine: not in a test's wait
 	exec := toolexec.NewLocalToolExecutor(newDaemonToolsFactory(Host{}))
 	exec.SetDaemonClient(daemon.NewLocalClient())
 	d.localExecutor = exec
@@ -170,6 +177,61 @@ func TestAFailedExecGivesTheCallsBack(t *testing.T) {
 	assert.Contains(t, heldResponse(t, d, "req-1").GetContent(), "after")
 }
 
+// An update that cannot take a command's output along is not made. The runtime
+// that starts again goes on with that call, and with the others already handed
+// over in the same swap.
+func TestAnUpdateThatCannotStoreOutputGivesTheCallsBack(t *testing.T) {
+	const printed, limit = 100_000, 20_000 // more than a pipe holds and the limit together
+	for name, redirect := range map[string]string{"stdout": "", "stderr": " >&2"} {
+		t.Run(name, func(t *testing.T) {
+			dir, data := t.TempDir(), t.TempDir()
+			old := carryingDaemon(t, data)
+			gates, started := map[string]string{}, map[string]string{}
+			for _, id := range []string{"short-1", "long", "short-2", "cancelled"} {
+				command, begun, gate := gatedCommand(dir, id)
+				if id == "long" {
+					command = fmt.Sprintf(`{ head -c %d /dev/zero | tr '\0' x; }%s; `, printed, redirect) + command
+				}
+				req := shellCall(t, id, dir, command, true)
+				input := map[string]any{}
+				require.NoError(t, json.Unmarshal([]byte(req.GetToolInput()), &input))
+				input["max_output"] = 2*printed + 100 // stderr gets half
+				raw, err := json.Marshal(input)
+				require.NoError(t, err)
+				req.ToolInput = string(raw)
+				startCall(t, old, req, begun)
+				gates[id], started[id] = gate, begun
+			}
+			old.upgrade.mu.Lock()
+			old.upgrade.exited = true // the runtime has stopped for the swap
+			old.upgrade.mu.Unlock()
+
+			lift := hotswaptest.LimitStash(t, limit)
+			err := hotswap.SwapExec("/nonexistent/reliant", []string{"reliant"}, nil)
+			lift()
+			require.ErrorIs(t, err, hotswap.ErrNotHandedOver)
+
+			next := carryingDaemon(t, data)
+			next.cancelToolExecution("toolu_cancelled")
+			require.Equal(t, "CANCELLED", heldResponse(t, next, "cancelled").GetErrorCode())
+			for _, id := range []string{"short-1", "long", "short-2"} {
+				require.NoError(t, os.WriteFile(gates[id], nil, 0o600))
+				want := map[string]string{"stdout": "before\nafter\n", "stderr": ""}
+				if id == "long" {
+					want[name] = strings.Repeat("x", printed) + want[name]
+				}
+				got := shellOutput(t, next, id)
+				require.True(t, want["stdout"] == got.Stdout, "%s: stdout: %d bytes", id, len(got.Stdout))
+				require.True(t, want["stderr"] == got.Stderr, "%s: stderr: %d bytes", id, len(got.Stderr))
+				require.Equal(t, 7, got.ExitCode)
+				runs, err := os.ReadFile(started[id] + ".runs")
+				require.NoError(t, err)
+				require.Equal(t, "run\n", string(runs))
+			}
+		})
+	}
+}
+
 // A previous binary that takes no calls answers them from their markers:
 // interrupted, outcome unknown. Their commands do not run on unwatched.
 func TestARevertToABinaryThatTakesNoCallsStopsThem(t *testing.T) {
@@ -220,14 +282,38 @@ func TestARevertWhileTheCallsAreTakenOverMissesNone(t *testing.T) {
 	}
 }
 
+// A command whose output so far was not kept is stopped, and its call answered
+// as interrupted: a result with a gap in it would be read as data.
+func TestACallWithoutItsOutputSoFarIsInterrupted(t *testing.T) {
+	for _, name := range []string{"read_stdout", "read_stderr"} {
+		t.Run(name, func(t *testing.T) {
+			dir, data := t.TempDir(), t.TempDir()
+			old := carryingDaemon(t, data)
+			command, started, _ := gatedCommand(dir, "call")
+			startCall(t, old, shellCall(t, "req-1", dir, command, true), started)
+			pid := commandPID(t, started)
+			procs, _ := old.HandOff(true)
+			require.Len(t, procs, 1)
+			require.NotNil(t, procs[0].Files[name])
+			require.NoError(t, procs[0].Files[name].Close())
+			delete(procs[0].Files, name)
+			hotswap.Return(procs)
+
+			// The gate stays shut: only a stopped command is answered.
+			resp := heldResponse(t, carryingDaemon(t, data), "req-1")
+			assert.Equal(t, toolexec.ErrorCodeDaemonRestarted, resp.GetErrorCode())
+			assert.False(t, resp.GetSuccess())
+			testkit.Eventually(t, "the command is gone", func() bool { return syscall.Kill(pid, 0) != nil })
+		})
+	}
+}
+
 // A credentials-none command whose sandbox cannot cross (this test binary does
 // not keep its main thread for them, as a daemon does) holds an update back. A
 // forced one stops it, and if the exec then fails its call is answered.
 func TestASandboxedCallThatCannotCrossIsAnswered(t *testing.T) {
 	testkit.Slow(t, "starts a command in the credential sandbox")
-	if !credsandbox.Enabled() {
-		t.Skip("this host does not allow the sandbox")
-	}
+	credsandboxtest.Require(t)
 	dir := t.TempDir()
 	d := carryingDaemon(t, t.TempDir())
 	command, started, _ := gatedCommand(dir, "call")

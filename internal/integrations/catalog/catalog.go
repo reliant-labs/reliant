@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"sync"
+	"sync/atomic"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
@@ -40,6 +41,7 @@ type Catalog struct {
 
 var (
 	once    sync.Once
+	loaded  atomic.Bool
 	builtin *Catalog
 	loadErr error
 )
@@ -47,6 +49,7 @@ var (
 // Builtin returns the embedded catalog, loading it on first use.
 func Builtin() (*Catalog, error) {
 	once.Do(func() {
+		loaded.Store(true)
 		var ms []*reliantv1.IntegrationManifest
 		ms, loadErr = manifest.LoadFS(embedded, manifest.TrustCurated)
 		if loadErr == nil {
@@ -55,6 +58,12 @@ func Builtin() (*Catalog, error) {
 	})
 	return builtin, loadErr
 }
+
+// Loaded reports whether this process has loaded the embedded catalog, which
+// takes most of a second and 12 MiB. A daemon must not load it at its start, nor
+// for a call that has nothing to do with the integrations: their tools run on
+// the server.
+func Loaded() bool { return loaded.Load() }
 
 // MustBuiltin is Builtin for init-time callers; a broken embedded manifest is
 // a build defect (the load-all test catches it first).

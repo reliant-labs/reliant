@@ -45,12 +45,20 @@ type PoolQueues interface {
 // store.MachineSampleExtStore satisfies it.
 type MachineSamples interface {
 	MachineHistory(ctx context.Context, userID, daemonID string, from, to time.Time, step time.Duration) ([]core.MachineHistoryPoint, error)
+	MachineWriters(ctx context.Context, userID, daemonID string, windows []core.WriterWindow, limit int) (map[string][]core.DiskWriter, error)
 }
 
 // MachineAlerts reads what was wrong with a machine, on the same terms.
 // store.MachineAlertExtStore satisfies it.
 type MachineAlerts interface {
 	ListMachineAlerts(ctx context.Context, userID, daemonID string, since time.Time, limit int) ([]core.MachineAlert, error)
+}
+
+// MachineDrives reads what is kept of a machine's drives, and sets whether its
+// daemon may use sudo to read them. store.MachineDriveReportExtStore satisfies it.
+type MachineDrives interface {
+	GetMachineDrives(ctx context.Context, userID, daemonID string) (core.MachineDrives, error)
+	SetMachineDriveSudo(ctx context.Context, userID, daemonID string, allowed bool) error
 }
 
 // Mirror writes a renamed machine's name onto its registry row.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -47,6 +48,7 @@ type enforcingControlPlane struct {
 	daemonID string
 	requests int // every call received, authorized or not
 	resumes  int
+	bearers  []string // what each call was made with
 }
 
 func (c *enforcingControlPlane) authorize(h http.Header, daemonID string) error {
@@ -66,6 +68,7 @@ func (c *enforcingControlPlane) ResumeDaemon(_ context.Context, r *connect.Reque
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.requests++
+	c.bearers = append(c.bearers, strings.TrimPrefix(r.Header().Get("Authorization"), "Bearer "))
 	if err := c.authorize(r.Header(), r.Msg.GetDaemonId()); err != nil {
 		return nil, err
 	}
@@ -77,6 +80,12 @@ func (c *enforcingControlPlane) resumeCount() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.resumes
+}
+
+func (c *enforcingControlPlane) presented() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]string(nil), c.bearers...)
 }
 
 func (c *enforcingControlPlane) requestCount() int {
@@ -95,6 +104,7 @@ type automationHarness struct {
 	suspendedAt time.Time
 	toolCalls   *int
 	router      *toolexec.NATSDaemonRouter
+	routerOpts  []toolexec.NATSRouterOption
 	nc          *nats.Conn
 	mu          *sync.Mutex
 }
@@ -164,10 +174,12 @@ func newAutomationHarnessWithChat(t *testing.T, launchKind core.TriggerEventKind
 	require.NoError(t, err)
 	require.NoError(t, nc.Flush())
 
-	router := toolexec.NewNATSDaemonRouter(nc,
+	routerOpts := []toolexec.NATSRouterOption{
 		toolexec.WithDatabase(rowreads.Of(repo)),
 		toolexec.WithDaemonResumer(controlplane.New(controlplane.Deps{ControlPlane: &configv1.ControlPlaneConfig{Url: cpSrv.URL}})),
-		toolexec.WithControlPlaneCredentials(automationcred.New(automationcred.Deps{Keys: tokens})))
+		toolexec.WithControlPlaneCredentials(automationcred.New(automationcred.Deps{Keys: tokens})),
+	}
+	router := toolexec.NewNATSDaemonRouter(nc, routerOpts...)
 
 	projectID, chatID := uuid.NewString(), uuid.NewString()
 	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "p", Path: "/tmp/p",
@@ -185,7 +197,7 @@ func newAutomationHarnessWithChat(t *testing.T, launchKind core.TriggerEventKind
 	require.True(t, created)
 
 	return &automationHarness{
-		repo: repo, cp: cp, router: router, nc: nc, userID: userID, daemonID: daemonID, chatID: chatID,
+		repo: repo, cp: cp, router: router, routerOpts: routerOpts, nc: nc, userID: userID, daemonID: daemonID, chatID: chatID,
 		suspendedAt: suspendedAt, toolCalls: &calls, mu: &mu,
 		activity: newFastPollPreflight(repo, router),
 	}
@@ -206,10 +218,16 @@ func (h *automationHarness) preflight(t *testing.T) (PreflightDaemonCheckOutput,
 // preflightWait runs the check with a wait slice of waitSeconds.
 func (h *automationHarness) preflightWait(t *testing.T, waitSeconds int) (PreflightDaemonCheckOutput, error) {
 	t.Helper()
+	return h.check(t, PreflightDaemonCheckInput{WaitSeconds: waitSeconds})
+}
+
+// check runs the check of the harness's chat and machine with the rest of in.
+func (h *automationHarness) check(t *testing.T, in PreflightDaemonCheckInput) (PreflightDaemonCheckOutput, error) {
+	t.Helper()
+	in.ChatID, in.DaemonSelector = h.chatID, &activitytypes.DaemonSelector{ID: h.daemonID}
 	env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
 	env.RegisterActivity(h.activity.Execute)
-	val, err := env.ExecuteActivity(h.activity.Execute, PreflightDaemonCheckInput{
-		ChatID: h.chatID, DaemonSelector: &activitytypes.DaemonSelector{ID: h.daemonID}, WaitSeconds: waitSeconds})
+	val, err := env.ExecuteActivity(h.activity.Execute, in)
 	if err != nil {
 		return PreflightDaemonCheckOutput{}, err
 	}

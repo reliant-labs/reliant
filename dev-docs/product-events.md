@@ -494,7 +494,7 @@ evaluation as `flag_evaluated` (`flag`, `variant`, `provider=forge`, `run`,
 `unit`, `reason`, `revision`), once per person, change, variant and run per day;
 a change at its default records nothing. A change whose unit is `user` is
 evaluated with the signed-in person's id (`userChangeContext`), never for a
-guest or an API-key session. The readout (console, Analytics › Experiments)
+guest or an API-key session. The readout (console, Insights › Feature flags & experiments)
 counts a user as assigned at their first `flag_evaluated` of the run and as
 converted when the outcome event follows within the window.
 

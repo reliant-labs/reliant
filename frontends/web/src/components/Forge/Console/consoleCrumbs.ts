@@ -133,9 +133,9 @@ export function consoleCrumbs(project: string, page: ConsolePage, env: string, d
     case "auth":
       return [{ label: "Auth", href: href({ kind: "auth" }) }, { label: AUTH_TAB_LABELS[page.tab ?? "users"] }];
     case "experiments":
-      return [{ label: "Experiments" }];
+      return [{ label: "Feature flags & experiments" }];
     case "experiment":
-      return [{ label: "Experiments", href: href({ kind: "experiments" }) }, { label: "Change" }];
+      return [{ label: "Feature flags & experiments", href: href({ kind: "experiments" }) }, { label: "Flag" }];
     case "vulnerabilities":
       return [{ label: "Security" }, { label: "Vulnerabilities" }];
     case "vulnerability":

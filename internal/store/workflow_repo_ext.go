@@ -65,6 +65,29 @@ func InsertWorkflowIfAbsent(ctx context.Context, db orm.Context, w *core.Workflo
 	return projectDeletedError(err)
 }
 
+// StartCompactionWorkflow records that w, a chat's compaction, is about to
+// start: pending, on w's thread. The chat's compactions share one id
+// (core.CompactionWorkflowID), so from the second on it takes over the row of
+// the one before, with nothing left of how that one ended.
+//
+// Pending, not active: until the start lands, Temporal still answers for the
+// id with the run before, and the reconciler, which compares active rows with
+// Temporal, would end this one as that run ended.
+func StartCompactionWorkflow(ctx context.Context, db orm.Context, w *core.Workflow) error {
+	if err := InsertWorkflowIfAbsent(ctx, db, w); err != nil {
+		return err
+	}
+	res, err := setWorkflowStatus(db.Bun().NewUpdate().Model((*Workflow)(nil)), core.Pending()).
+		Set("thread = ?", w.Thread).
+		Set("created_at = ?", w.CreatedAt).
+		Set("outcome = NULL").
+		Set("start_failed_at = NULL").
+		Where("id = ?", w.ID).
+		Where("chat_id = ?", w.ChatID).
+		Exec(ctx)
+	return requireOneRow(res, err, "workflow")
+}
+
 // LoadWorkflow reads one workflow by id.
 func LoadWorkflow(ctx context.Context, db orm.Context, id string) (*core.Workflow, error) {
 	row, err := GetWorkflowByID(ctx, db, id)
@@ -78,12 +101,14 @@ func LoadWorkflow(ctx context.Context, db orm.Context, id string) (*core.Workflo
 }
 
 // FindWorkflowByThread is the workflow of a chat's thread, or nil when there
-// is none.
+// is none. A compaction of the thread is not its workflow: it names the thread
+// it summarizes, and does not run it.
 func FindWorkflowByThread(ctx context.Context, db orm.Context, chatID, thread string) (*core.Workflow, error) {
 	row := new(Workflow)
 	err := db.Bun().NewSelect().Model(row).
 		Where("chat_id = ?", chatID).
 		Where("thread = ?", thread).
+		Where("workflow_name <> ?", core.CompactWorkflowName).
 		Limit(1).
 		Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -141,7 +166,8 @@ func selectWorkflows(ctx context.Context, db orm.Context, apply func(*bun.Select
 // rootWorkflowStatusSQL is a chat's effective lifecycle: ACTIVE if ANY real
 // workflow (root or child) is active, STOPPED/PAUSED if any is paused and
 // none active, otherwise the newest root's own lifecycle. Every workflows row
-// is a real execution: thread lifecycle lives on threads.status.
+// is a real execution: thread lifecycle lives on threads.status. How a
+// compaction ended is not how the chat did, so its row comes last.
 const rootWorkflowStatusSQL = `
 SELECT
     w.chat_id,
@@ -174,7 +200,7 @@ SELECT
 FROM workflows w
 WHERE w.parent_id IS NULL
   AND w.chat_id = ?0
-ORDER BY w.created_at DESC
+ORDER BY (w.workflow_name = '` + core.CompactWorkflowName + `'), w.created_at DESC
 LIMIT 1`
 
 // rootWorkflowNamesBatch bounds the ids one RootWorkflowNamesInOrg query
@@ -251,10 +277,12 @@ func setWorkflowStatus(q *bun.UpdateQuery, status core.WorkflowStatus) *bun.Upda
     END`, status.State, status.StopReason).
 		// A row that is live again belongs to a new run of the chat (its
 		// root workflow id is reused), which has not failed: the last run's
-		// reason must not read as this one's.
-		Set(`failure_detail = CASE WHEN ?0 IN (1, 2) THEN NULL ELSE failure_detail END`, status.State).
-		// Nor its outcome: the new run has not ended.
-		Set(`run_outcome = CASE WHEN ?0 IN (1, 2) THEN NULL ELSE run_outcome END`, status.State)
+		// reason must not read as this one's. Nor is a failed run that is then
+		// cancelled a failure any more.
+		Set(`failure_detail = CASE WHEN ?0 IN (1, 2) OR ?1 = 4 THEN NULL ELSE failure_detail END`, status.State, status.StopReason).
+		// Nor its outcome: the new run has not ended, and a cancelled one has
+		// none.
+		Set(`run_outcome = CASE WHEN ?0 IN (1, 2) OR ?1 = 4 THEN NULL ELSE run_outcome END`, status.State, status.StopReason)
 }
 
 // UpdateWorkflowStatus moves a workflow to status. A missing workflow is
@@ -427,8 +455,8 @@ func SetWorkflowRunOutcome(ctx context.Context, db orm.Context, id, outcome stri
 
 // SetWorkflowFailureDetail records why the run failed, on the run (see
 // core.Workflow.FailureDetail). It is written in the transaction that writes
-// the FAILED status; the next status that makes the row live again clears it
-// (setWorkflowStatus). A missing workflow is svcerr.NotFound.
+// the FAILED status; the next status that makes the row live again, or cancels
+// it, clears it (setWorkflowStatus). A missing workflow is svcerr.NotFound.
 func SetWorkflowFailureDetail(ctx context.Context, db orm.Context, id, detail string) error {
 	var stored *string
 	if detail != "" {
@@ -603,13 +631,15 @@ func ReviveSubtreeLiveAt(ctx context.Context, db orm.Context, rootWorkflowID str
 
 // PauseRunningWorkflowsByChat pauses every active workflow of a chat, child
 // workflows (agent threads) included, so chats_with_activity reports the
-// chat as paused.
+// chat as paused. A compaction is not among them: it never pauses, and pausing
+// the chat cancels it, so its row stays active until it has ended.
 func PauseRunningWorkflowsByChat(ctx context.Context, db orm.Context, chatID string) error {
 	_, err := db.Bun().NewUpdate().Model((*Workflow)(nil)).
 		Set("state = ?", core.WorkflowStateStopped).
 		Set("stop_reason = ?", core.StopReasonPaused).
 		Where("chat_id = ?", chatID).
 		Where("state = ?", core.WorkflowStateActive).
+		Where("workflow_name <> ?", core.CompactWorkflowName).
 		Exec(ctx)
 	return err
 }

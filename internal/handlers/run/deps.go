@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/commandusage"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/orgs"
@@ -30,6 +31,8 @@ type Repository interface {
 	// their default org (the lazy backfill, orgs.ListScope).
 	AssignUnassignedOrg(ctx context.Context, userID, orgID string) error
 	ListRunNodeExecutions(ctx context.Context, workflowID string, limit int) ([]*db.StepExecution, error)
+	// SumRunCommandUsage is what the run's finished commands used together.
+	SumRunCommandUsage(ctx context.Context, workflowID string) (commandusage.Usage, error)
 
 	ListProjects(ctx context.Context, filters db.ProjectFilters) ([]*db.Project, error)
 	ListChildWorkflows(ctx context.Context, parentID string) ([]*db.Workflow, error)

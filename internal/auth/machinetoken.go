@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 
@@ -203,7 +204,11 @@ func ClaimsForAccessToken(ctx context.Context, introspector AccessTokenIntrospec
 		return nil, nil, err
 	}
 	p := account.Principal
-	if p == nil || p.ActingUserID == "" || !holdsAPIScope(p.Scopes) {
+	if p == nil || p.ActingUserID == "" || (!holdsAPIScope(p.Scopes) && !p.IsReliantMobile()) {
+		return nil, nil, ErrAccessTokenNotAPI
+	}
+	// Mobile is a whole credential, not a scope combinable with other grants.
+	if p.Scopes.Has(fat.ScopeReliantMobileRead) && (!p.IsReliantMobile() || !p.ExpiresAt.After(time.Now()) || account.ServiceAccount || account.EndUserID != "") {
 		return nil, nil, ErrAccessTokenNotAPI
 	}
 	// An end-user session token is a service account's token narrowed to

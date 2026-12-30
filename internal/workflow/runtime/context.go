@@ -93,9 +93,8 @@ type ExecutionContext struct {
 	Parent *ParentContext
 
 	// UserJWT is the user's bearer token captured at workflow start. Propagated
-	// into activity inputs so worker processes can hydrate auth.SetUserJWT and
-	// resolve the Reliant driver. See activities/types/runtime_context.go for
-	// the lifecycle/security trade-off.
+	// into activity inputs, for the tools that act as the user there. See
+	// activities/types/runtime_context.go for the lifecycle/security trade-off.
 	UserJWT string
 
 	// CatalogPin is the project workflow catalog the run started with (the
@@ -376,7 +375,7 @@ func (ctx *ExecutionContext) ForIteration(iteration int, reuseThread bool) *Exec
 		ParentPermission:     ctx.ParentPermission, // Inherit parent permission cap
 		Parent:               ctx.Parent,
 		ExcludeAmbientMemory: ctx.ExcludeAmbientMemory,
-		UserJWT:              ctx.UserJWT, // Reliant provider is JWT-gated; dropping it here would exclude it from availableProviders inside the loop.
+		UserJWT:              ctx.UserJWT, // Tools inside the loop act as the user with it.
 		Telemetry:            ctx.Telemetry,
 		Reviewer:             ctx.Reviewer, // A loop inside a reviewer session is still the reviewer's.
 		CPUWeight:            ctx.CPUWeight,
@@ -420,7 +419,7 @@ func (ctx *ExecutionContext) ForChild(stepID string, mode string, workflowName s
 		ParentPermission:     ctx.ParentPermission, // Inherit parent permission cap
 		Loop:                 ctx.Loop,             // Inherit loop context
 		ExcludeAmbientMemory: ctx.ExcludeAmbientMemory,
-		UserJWT:              ctx.UserJWT,   // Reliant provider is JWT-gated; child contexts must carry it.
+		UserJWT:              ctx.UserJWT,   // Child contexts must carry it.
 		Telemetry:            ctx.Telemetry, // An inline child is part of the same run.
 		Reviewer:             ctx.Reviewer,  // Nothing below a reviewer session can widen its tools.
 		CPUWeight:            ctx.CPUWeight,
@@ -499,7 +498,7 @@ func (ctx *ExecutionContext) Clone() *ExecutionContext {
 		ProjectPath:          ctx.ProjectPath,
 		DaemonSelector:       ctx.DaemonSelector,
 		WorkflowPlacement:    ctx.WorkflowPlacement,
-		UserJWT:              ctx.UserJWT, // Reliant provider is JWT-gated; cloned contexts must carry it.
+		UserJWT:              ctx.UserJWT, // Cloned contexts must carry it.
 		CatalogPin:           ctx.CatalogPin,
 		ExcludeAmbientMemory: ctx.ExcludeAmbientMemory,
 		Telemetry:            ctx.Telemetry,

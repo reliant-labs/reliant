@@ -334,6 +334,7 @@ func (s *Service) applyInboundState(ctx context.Context, conn *daemonConnection,
 		s.logMachineStatsLines(ctx, conn, m.Heartbeat, s.now())
 		// Every machine's history, and what its alerts are judged from.
 		s.recordMachineSample(ctx, conn, m.Heartbeat, s.now())
+		s.syncMachineDrives(ctx, conn, m.Heartbeat, s.now())
 		// Persist heartbeat-carried detected listener ports on the
 		// attachment record (same flow as the memory telemetry above) so
 		// the daemon registry can surface preview affordances. Written

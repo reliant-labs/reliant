@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -336,23 +337,73 @@ func ListProjectMachineFiles(ctx context.Context, db orm.Context, projectID stri
 	return rows, nil
 }
 
+// SnapshotWrite is what a write of a synced snapshot's part did to the stored
+// content, timestamps and the pushing machine aside.
+type SnapshotWrite string
+
+const (
+	// SnapshotFirst: there was no content to compare with.
+	SnapshotFirst SnapshotWrite = "first"
+	// SnapshotUnchanged: the same content was written again.
+	SnapshotUnchanged SnapshotWrite = "unchanged"
+	// SnapshotSameSize: every column has the length it had. Nearly always
+	// the same content; an edit that keeps a file's length reads the same.
+	SnapshotSameSize SnapshotWrite = "same_size"
+	SnapshotChanged  SnapshotWrite = "changed"
+)
+
+// sameSizeSQL is the RETURNING of a write to table that compares the length
+// of each column with the row it replaced: a subquery there reads the
+// statement's snapshot, so the row as it was before the write. NULL is a row
+// that was not there, or that where leaves out.
+//
+// THE LENGTH, NOT THE CONTENT: Postgres knows a TOASTed text's length without
+// reading it. Comparing the content decompresses it, and made writing a record
+// of 18 MB take up to half as long again.
+func sameSizeSQL(table, where string, columns ...string) string {
+	same := make([]string, len(columns))
+	for i, c := range columns {
+		same[i] = "octet_length(prev." + c + ") IS NOT DISTINCT FROM octet_length(" + table + "." + c + ")"
+	}
+	return `(SELECT ` + strings.Join(same, " AND ") + ` FROM ` + table + ` prev WHERE ` + where + `)`
+}
+
+// sizeCompared reads sameSizeSQL's answer.
+func sizeCompared(same sql.NullBool) SnapshotWrite {
+	switch {
+	case !same.Valid:
+		return SnapshotFirst
+	case same.Bool:
+		return SnapshotSameSize
+	}
+	return SnapshotChanged
+}
+
+var machineConfigSameSizeSQL = sameSizeSQL("project_machine_catalogs",
+	"prev.project_id = project_machine_catalogs.project_id AND prev.daemon_id = project_machine_catalogs.daemon_id AND prev.config_synced",
+	"user_config_yaml", "project_config_yaml", "local_config_yaml", "global_memory_md", "project_memory_md", "mcp_configs",
+	"scenarios_json", "skills_json", "repo_memories_json", "runtime_type")
+
 // SetProjectMachineConfig stores the rest of one machine's snapshot on its
-// row, which UpsertProjectMachineCatalog wrote in the same transaction.
-func SetProjectMachineConfig(ctx context.Context, db orm.Context, row *ProjectMachineConfig) error {
-	_, err := db.Exec(ctx, `
+// row, which UpsertProjectMachineCatalog wrote in the same transaction, and
+// reports whether its size differs from what the row held.
+func SetProjectMachineConfig(ctx context.Context, db orm.Context, row *ProjectMachineConfig) (SnapshotWrite, error) {
+	var same sql.NullBool
+	err := db.QueryRow(ctx, `
 UPDATE project_machine_catalogs SET
     user_config_yaml = $3, project_config_yaml = $4, local_config_yaml = $5,
     global_memory_md = $6, project_memory_md = $7, mcp_configs = $8,
     scenarios_json = $9, skills_json = $10, repo_memories_json = $11,
     runtime_type = $12, config_synced = true
-WHERE project_id = $1 AND daemon_id = $2`,
+WHERE project_id = $1 AND daemon_id = $2
+RETURNING `+machineConfigSameSizeSQL,
 		row.ProjectID, row.DaemonID, row.UserConfigYAML, row.ProjectConfigYAML, row.LocalConfigYAML,
 		row.GlobalMemoryMD, row.ProjectMemoryMD, row.MCPConfigs,
-		row.ScenariosJSON, row.SkillsJSON, row.RepoMemoriesJSON, row.RuntimeType)
+		row.ScenariosJSON, row.SkillsJSON, row.RepoMemoriesJSON, row.RuntimeType).Scan(&same)
 	if err != nil {
-		return fmt.Errorf("failed to store machine %s's config of project %s: %w", row.DaemonID, row.ProjectID, err)
+		return "", fmt.Errorf("failed to store machine %s's config of project %s: %w", row.DaemonID, row.ProjectID, err)
 	}
-	return nil
+	return sizeCompared(same), nil
 }
 
 // DeleteProjectMachineCatalog deletes one machine's catalog row of a project:
@@ -372,18 +423,24 @@ type ProjectConfigUnion struct {
 	WorkflowsJSON, PresetsJSON, SkillsJSON, RepoMemoriesJSON, ScenariosJSON *string
 }
 
+var unionSameSizeSQL = sameSizeSQL("project_configs", "prev.project_id = project_configs.project_id",
+	"project_workflows_json", "project_presets_json", "project_skills_json", "repo_memories_json", "project_scenarios_json")
+
 // SetProjectConfigCatalogUnion rewrites the union columns of a project's
 // config record alone, for a snapshot whose other content is older than the
 // record's (see machinecatalog's SyncProjectConfigSnapshot). updated_at moves, so
-// GetProjectConfigVersion's token changes and cached readers re-read.
-func SetProjectConfigCatalogUnion(ctx context.Context, db orm.Context, projectID string, union ProjectConfigUnion, now time.Time) error {
-	_, err := db.Exec(ctx, `UPDATE project_configs SET project_workflows_json = $2, project_presets_json = $3,
-    project_skills_json = $4, repo_memories_json = $5, project_scenarios_json = $6, updated_at = $7 WHERE project_id = $1`,
-		projectID, union.WorkflowsJSON, union.PresetsJSON, union.SkillsJSON, union.RepoMemoriesJSON, union.ScenariosJSON, now)
-	if err != nil {
-		return fmt.Errorf("failed to store the workflow catalog of project %s: %w", projectID, err)
+// GetProjectConfigVersion's token changes and cached readers re-read. It
+// reports whether the union's size differs from what the record held.
+func SetProjectConfigCatalogUnion(ctx context.Context, db orm.Context, projectID string, union ProjectConfigUnion, now time.Time) (SnapshotWrite, error) {
+	var same sql.NullBool
+	err := db.QueryRow(ctx, `UPDATE project_configs SET project_workflows_json = $2, project_presets_json = $3,
+    project_skills_json = $4, repo_memories_json = $5, project_scenarios_json = $6, updated_at = $7 WHERE project_id = $1 RETURNING `+unionSameSizeSQL,
+		projectID, union.WorkflowsJSON, union.PresetsJSON, union.SkillsJSON, union.RepoMemoriesJSON, union.ScenariosJSON, now).Scan(&same)
+	// No record yet: there is nothing to rewrite.
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("failed to store the workflow catalog of project %s: %w", projectID, err)
 	}
-	return nil
+	return sizeCompared(same), nil
 }
 
 // ProjectFilesUnion is the union of every machine's skills, repo memories and

@@ -151,6 +151,23 @@ func explainMachineErr(err error) error {
 	return err
 }
 
+// machineInWebApp ends the help of the verbs the control plane refuses.
+const machineInWebApp = `
+
+The control plane refuses this to every CLI login and access token. Do it in
+the web app: Settings -> Machines.`
+
+// explainWebAppOnlyErr is explainMachineErr for the rpcs the control plane
+// serves only to a person signed in to the web app: logging in again never
+// helps there. A newer control plane answers PermissionDenied and says so
+// itself.
+func explainWebAppOnlyErr(err error) error {
+	if connect.CodeOf(err) == connect.CodeUnauthenticated {
+		return fmt.Errorf("%w\n  hint: no CLI login or access token can do this: use the web app, Settings -> Machines", err)
+	}
+	return err
+}
+
 // resolveMachine finds one of the user's machines by id or name.
 func resolveMachine(ctx context.Context, client controlplanev1connect.DaemonServiceClient, ref string) (*controlplanev1.Daemon, error) {
 	resp, err := client.ListDaemons(ctx, connect.NewRequest(&daemonv1.ListDaemonsRequest{}))
@@ -179,22 +196,23 @@ func newMachineCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "machine",
 		Aliases: []string{"machines"},
-		Short:   "Create, list, start, stop, resize, rename, delete and label your machines, and manage machine pools",
-		Long: `Manage your own machines, exactly as Settings -> Machines does.
+		Short:   "List, start, stop, resize and label your machines, and manage machine pools",
+		Long: `Manage your own machines, as Settings -> Machines does.
 
 A machine is billed while it runs. start wakes a suspended machine; stop
 suspends a running one; resize changes a SUSPENDED machine's size (s1, s2,
 m, l, xl, 2xl, 3xl), which takes effect when it next starts. To resize a
-running machine: stop, resize, start. rename changes what a machine is
-called, and nothing else. create makes a cloud machine, delete removes one
-(its disk too: --yes), and grow-disk grows a cloud machine's disk.
+running machine: stop, resize, start.
+
+create, delete, rename and grow-disk are refused to every CLI login and access
+token: do those in the web app, Settings -> Machines.
 
 label sets a machine's durable labels, and pool defines machine pools: a
 pool is the set of your machines whose labels contain its selector, and a
 trigger or workflow that targets the pool runs on one of them. A machine can
 also declare its own labels when it starts ('reliant daemon start --label').
 
-start, stop, resize and rename need a login made by this release ('reliant
+list, start, stop and resize need a login made by this release ('reliant
 auth login'): it carries the daemon:manage permission, which only a person's
 login can hold. An agent's shell is refused create, delete, start, stop,
 resize, grow-disk, label and the pool changes.
@@ -354,13 +372,13 @@ downsize keeps the larger disk.`,
 func newMachineRenameCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "rename <name|id> <new-name>",
-		Short: "Rename a machine",
+		Short: "Rename a machine (refused: use the web app)",
 		Long: `Rename one of your machines, cloud or self-hosted, running or not. The name
 is a label only: the machine's id and its workspace do not change, so chats,
 automations and links that point at it keep working.
 
 A name is 1-63 lowercase letters, digits or hyphens, starting and ending with
-a letter or digit, and no two of your machines share one.`,
+a letter or digit, and no two of your machines share one.` + machineInWebApp,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			newName := strings.TrimSpace(args[1])
@@ -373,7 +391,7 @@ a letter or digit, and no two of your machines share one.`,
 				return err
 			}
 			if _, err := client.UpdateDaemon(cmd.Context(), connect.NewRequest(&daemonv1.UpdateDaemonRequest{DaemonId: d.GetId(), NewName: newName})); err != nil {
-				return explainMachineErr(err)
+				return explainWebAppOnlyErr(err)
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Renamed %s to %s (%s).\n", d.GetName(), newName, d.GetId())
 			return err

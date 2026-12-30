@@ -447,7 +447,7 @@ func (m *MockPoolQueues) ListMachinePoolWaitersCalls() []MockPoolQueuesListMachi
 var _ PoolQueues = (*MockPoolQueues)(nil)
 
 // forge:section MockMachineSamples
-// forge:hash=75b5db78c6592a7ef9d4ad7ba6e07ca817503a4e9c49a5fd4129e91cf7efb835
+// forge:hash=55af068f5bd31674882967d2508f5d34d8f9cb8c253095658706e1f29eef7be2
 
 // MockMachineSamples is a test mock for the MachineSamples interface.
 //
@@ -459,6 +459,7 @@ var _ PoolQueues = (*MockPoolQueues)(nil)
 type MockMachineSamples struct {
 	contractkit.Recorder
 	MachineHistoryFunc func(context.Context, string, string, time.Time, time.Time, time.Duration) ([]core.MachineHistoryPoint, error)
+	MachineWritersFunc func(context.Context, string, string, []core.WriterWindow, int) (map[string][]core.DiskWriter, error)
 }
 
 // MachineHistory records the call and delegates to MachineHistoryFunc when set.
@@ -468,6 +469,15 @@ func (m *MockMachineSamples) MachineHistory(ctx context.Context, userID string, 
 		return m.MachineHistoryFunc(ctx, userID, daemonID, from, to, step)
 	}
 	return nil, contractkit.MockNotSet("MockMachineSamples", "MachineHistory")
+}
+
+// MachineWriters records the call and delegates to MachineWritersFunc when set.
+func (m *MockMachineSamples) MachineWriters(ctx context.Context, userID string, daemonID string, windows []core.WriterWindow, limit int) (map[string][]core.DiskWriter, error) {
+	m.Recorder.Record("MachineWriters", ctx, userID, daemonID, windows, limit)
+	if m.MachineWritersFunc != nil {
+		return m.MachineWritersFunc(ctx, userID, daemonID, windows, limit)
+	}
+	return nil, contractkit.MockNotSet("MockMachineSamples", "MachineWriters")
 }
 
 // MockMachineSamplesMachineHistoryCall is one recorded call of MockMachineSamples.MachineHistory, one
@@ -493,6 +503,32 @@ func (m *MockMachineSamples) MachineHistoryCalls() []MockMachineSamplesMachineHi
 		r.From, _ = c.Args[3].(time.Time)
 		r.To, _ = c.Args[4].(time.Time)
 		r.Step, _ = c.Args[5].(time.Duration)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMachineSamplesMachineWritersCall is one recorded call of MockMachineSamples.MachineWriters, one
+// field per parameter.
+type MockMachineSamplesMachineWritersCall struct {
+	Ctx      context.Context
+	UserID   string
+	DaemonID string
+	Windows  []core.WriterWindow
+	Limit    int
+}
+
+// MachineWritersCalls returns every recorded MachineWriters call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MachineWriters").
+func (m *MockMachineSamples) MachineWritersCalls() []MockMachineSamplesMachineWritersCall {
+	var out []MockMachineSamplesMachineWritersCall
+	for _, c := range m.Recorder.Calls("MachineWriters") {
+		var r MockMachineSamplesMachineWritersCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.DaemonID, _ = c.Args[2].(string)
+		r.Windows, _ = c.Args[3].([]core.WriterWindow)
+		r.Limit, _ = c.Args[4].(int)
 		out = append(out, r)
 	}
 	return out
@@ -553,6 +589,89 @@ func (m *MockMachineAlerts) ListMachineAlertsCalls() []MockMachineAlertsListMach
 
 // Compile-time check.
 var _ MachineAlerts = (*MockMachineAlerts)(nil)
+
+// forge:section MockMachineDrives
+// forge:hash=f8d0b1e4e7563fcdd7e76fbbbccbb8c155222090850ef06f76114ae1b6af5732
+
+// MockMachineDrives is a test mock for the MachineDrives interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockMachineDrives.<Method>Func not set" error.
+type MockMachineDrives struct {
+	contractkit.Recorder
+	GetMachineDrivesFunc    func(context.Context, string, string) (core.MachineDrives, error)
+	SetMachineDriveSudoFunc func(context.Context, string, string, bool) error
+}
+
+// GetMachineDrives records the call and delegates to GetMachineDrivesFunc when set.
+func (m *MockMachineDrives) GetMachineDrives(ctx context.Context, userID string, daemonID string) (core.MachineDrives, error) {
+	m.Recorder.Record("GetMachineDrives", ctx, userID, daemonID)
+	if m.GetMachineDrivesFunc != nil {
+		return m.GetMachineDrivesFunc(ctx, userID, daemonID)
+	}
+	return *new(core.MachineDrives), contractkit.MockNotSet("MockMachineDrives", "GetMachineDrives")
+}
+
+// SetMachineDriveSudo records the call and delegates to SetMachineDriveSudoFunc when set.
+func (m *MockMachineDrives) SetMachineDriveSudo(ctx context.Context, userID string, daemonID string, allowed bool) error {
+	m.Recorder.Record("SetMachineDriveSudo", ctx, userID, daemonID, allowed)
+	if m.SetMachineDriveSudoFunc != nil {
+		return m.SetMachineDriveSudoFunc(ctx, userID, daemonID, allowed)
+	}
+	return contractkit.MockNotSet("MockMachineDrives", "SetMachineDriveSudo")
+}
+
+// MockMachineDrivesGetMachineDrivesCall is one recorded call of MockMachineDrives.GetMachineDrives, one
+// field per parameter.
+type MockMachineDrivesGetMachineDrivesCall struct {
+	Ctx      context.Context
+	UserID   string
+	DaemonID string
+}
+
+// GetMachineDrivesCalls returns every recorded GetMachineDrives call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetMachineDrives").
+func (m *MockMachineDrives) GetMachineDrivesCalls() []MockMachineDrivesGetMachineDrivesCall {
+	var out []MockMachineDrivesGetMachineDrivesCall
+	for _, c := range m.Recorder.Calls("GetMachineDrives") {
+		var r MockMachineDrivesGetMachineDrivesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.DaemonID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMachineDrivesSetMachineDriveSudoCall is one recorded call of MockMachineDrives.SetMachineDriveSudo, one
+// field per parameter.
+type MockMachineDrivesSetMachineDriveSudoCall struct {
+	Ctx      context.Context
+	UserID   string
+	DaemonID string
+	Allowed  bool
+}
+
+// SetMachineDriveSudoCalls returns every recorded SetMachineDriveSudo call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetMachineDriveSudo").
+func (m *MockMachineDrives) SetMachineDriveSudoCalls() []MockMachineDrivesSetMachineDriveSudoCall {
+	var out []MockMachineDrivesSetMachineDriveSudoCall
+	for _, c := range m.Recorder.Calls("SetMachineDriveSudo") {
+		var r MockMachineDrivesSetMachineDriveSudoCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.DaemonID, _ = c.Args[2].(string)
+		r.Allowed, _ = c.Args[3].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ MachineDrives = (*MockMachineDrives)(nil)
 
 // forge:section MockMirror
 // forge:hash=bbe3b8ba5c731dd54770301b9b6383c182c34355668abb8e9756aa5f4622d4a7

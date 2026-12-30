@@ -175,6 +175,28 @@ func TestCancelStoppedSpawn(t *testing.T) {
 	require.Len(t, f.tx.RunTxCalls(), 1, "the stop is one commit")
 }
 
+// A cancelled run's unread mail is resolved for its own thread, and the chat's
+// clients are told only when a row moved.
+func TestResolveUnreadMail(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	resolved, failure := int64(0), error(nil)
+	f.mailboxes.MarkQueuedAgentMessagesUndeliveredForThreadFunc = func(context.Context, string) (int64, error) { return resolved, failure }
+
+	require.NoError(t, f.svc.ResolveUnreadMail(context.Background(), "c1", "th"))
+	require.Equal(t, "th", f.mailboxes.MarkQueuedAgentMessagesUndeliveredForThreadCalls()[0].ToThreadID)
+	require.Empty(t, f.refetch.EmitChatRefetchCalls(), "nothing moved")
+
+	resolved = 1
+	require.NoError(t, f.svc.ResolveUnreadMail(context.Background(), "c1", "th"))
+	require.Len(t, f.refetch.EmitChatRefetchCalls(), 1)
+	require.Equal(t, "c1", f.refetch.EmitChatRefetchCalls()[0].ChatID)
+	require.Equal(t, core.RefetchAgentMailbox, f.refetch.EmitChatRefetchCalls()[0].RefetchType)
+
+	failure = errors.New("db down")
+	require.ErrorIs(t, f.svc.ResolveUnreadMail(context.Background(), "c1", "th"), failure)
+}
+
 // A spawn that already settled is left as it ended: nothing cascades.
 func TestCancelStoppedSpawnLeavesASettledSpawn(t *testing.T) {
 	t.Parallel()

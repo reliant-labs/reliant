@@ -1227,6 +1227,9 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 						if e.ctx.Err() != nil {
 							return nil, e.ctx.Err()
 						}
+						if stoppedMidStep(e.ctx, e.pauseCtrl) {
+							return nil, ErrThreadCancelled
+						}
 						// Yield so replay does not trip deadlock detection.
 						_ = workflow.Sleep(e.ctx, 0)
 						// A call_llm the pause cut off continues its partial;
@@ -1473,15 +1476,17 @@ func (e *InlineWorkflowExecutor) executeAskQuestion(
 	}
 
 	return executeAskQuestionSignalFlow(e.ctx, askQuestionExecutionArgs(askQuestionExecution{
-		ChatID:        e.chatID,
-		WorkflowID:    e.workflowID,
-		ThreadID:      threadID,
-		StepID:        node.GetId(),
-		LoopNodeID:    e.loopNodeID,
-		LoopIteration: e.loopIteration,
-		NodePath:      joinNodePath(e.nodePath(), node.GetId()),
-		Unattended:    IsUnattended(workflowInputs),
-		Logger:        e.logger,
+		ChatID:         e.chatID,
+		WorkflowID:     e.workflowID,
+		ThreadID:       threadID,
+		StepID:         node.GetId(),
+		LoopNodeID:     e.loopNodeID,
+		LoopIteration:  e.loopIteration,
+		NodePath:       joinNodePath(e.nodePath(), node.GetId()),
+		Unattended:     IsUnattended(workflowInputs),
+		ActingIdentity: ActingIdentity(workflowInputs),
+		Automation:     automationName(workflowInputs),
+		Logger:         e.logger,
 	}, evalResult))
 }
 
@@ -1639,9 +1644,10 @@ func (e *InlineWorkflowExecutor) executeNestedWorkflow(
 				},
 			})
 			rtx := types.RuntimeContext{
-				ChatID:     e.chatID,
-				Thread:     childExecCtx.Thread,
-				WorkflowID: e.workflowID,
+				ChatID:      e.chatID,
+				Thread:      childExecCtx.Thread,
+				WorkflowID:  e.workflowID,
+				Attribution: runAttributionFrom(e.ctx),
 			}
 			saveInput := types.ActivityInput{Runtime: rtx, Node: buildSaveMessageNode(flatInput)}
 			_ = workflow.ExecuteActivity(activityCtx, "SaveMessage", saveInput).Get(e.ctx, nil)

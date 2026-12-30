@@ -1,15 +1,15 @@
 ---
 title: "Start, stop and resize cloud machines from the CLI"
 sidebarTitle: "Manage machines (CLI)"
-description: "Control your Reliant cloud dev environment from a terminal: list machines, stop one to save hours, resize it while suspended, start it, and rename it."
+description: "Control your Reliant cloud dev environment from a terminal: list machines, stop one to save hours, resize it while suspended, and start it again."
 keywords: ["cloud dev environment AI agent", "reliant machine", "resize cloud machine", "suspend cloud machine", "reliant machine start stop", "daemon:manage"]
 ---
 
-By the end of this guide you can manage your Reliant cloud machines from a terminal: stop a machine so it stops using hours, change its size, start it again and rename it. `reliant machine` calls the same API as **Settings → Machines**, so a change in one shows up in the other.
+By the end of this guide you can manage your Reliant cloud machines from a terminal: stop a machine so it stops using hours, change its size and start it again. You create, rename and delete machines in the app. `reliant machine` calls the same API as **Settings → Machines**, so a change in one shows up in the other.
 
 ## Before you begin
 
-- A cloud machine, created in **Settings → Machines** under a compute plan ([Cloud machines & plans](/machines/cloud)). The CLI cannot create or delete machines.
+- A cloud machine, created in **Settings → Machines** under a compute plan ([Cloud machines & plans](/machines/cloud)).
 - The `reliant` CLI on any computer ([Installation](/getting-started/installation)). Run `reliant --version` to check.
 - A login made with `reliant auth login` by the release you run. Only that login has the `daemon:manage` permission, and only a person's login can hold it.
 
@@ -64,22 +64,12 @@ By the end of this guide you can manage your Reliant cloud machines from a termi
     It prints `Starting my-box (<id>). It takes a minute or so to come up.` If the machine is not suspended, you get `machine my-box is not suspended`.
   </Step>
 
-  <Step title="Rename it">
-    A name is only a label. The machine's id and workspace stay the same, so chats, automations and links that point at it keep working. A name is 1–63 lowercase letters, digits or hyphens, starts and ends with a letter or digit, and must be unique among your machines.
-
-    ```bash terminal
-    reliant machine rename my-box api-box
-    ```
-
-    It prints `Renamed my-box to api-box (<id>).` Rename works on any of your machines, cloud or connected, running or not.
-  </Step>
-
   <Step title="Check the result">
     ```bash terminal
     reliant machine list
     ```
 
-    The row should show the new name, `STATUS` `active` once the machine is back up, and the new size in `SIZE`. **Settings → Machines** shows the same values.
+    The row should show `STATUS` `active` once the machine is back up, and the new size in `SIZE`. **Settings → Machines** shows the same values.
   </Step>
 </Steps>
 
@@ -95,7 +85,7 @@ An agent's tool calls in the middle of a run never wake a machine. After the idl
 
 ## What this does not do
 
-- **It does not create, delete or grow disks.** Do those in **Settings → Machines**. **Grow disk** is limited by your plan's storage cap, and a disk cannot be made smaller again.
+- **It does not create, rename or delete machines, or grow a disk.** `reliant machine create`, `rename`, `delete` and `grow-disk` exist, but Reliant refuses them to every CLI login and access token. Do those in **Settings → Machines**, signed in to the app. A new name is only a label: the machine's id and workspace stay the same, so chats, automations and links keep working. **Grow disk** is limited by your plan's storage cap, and a disk cannot be made smaller again.
 - **It does not run from an agent's shell.** `start`, `stop` and `resize` refuse inside an agent's shell, with `an agent cannot start, stop or resize machines from its shell`. An agent uses its `manage_machine` tool instead: `start` and `resize` show you an approval card in the chat first, unless **Automation approvals** is set to *Never*, and `stop` never stops the machine the agent's own run is on.
 - **It does not keep processes across a stop.** Only files on disk survive a suspend.
 
@@ -103,7 +93,7 @@ An agent's tool calls in the middle of a run never wake a machine. After the idl
 
 <AccordionGroup>
   <Accordion title="unauthenticated: missing owner in context">
-    The CLI is not signed in with a login that has `daemon:manage`. Run `reliant auth login` with the release you are using. `reliant auth status` can still say "Logged in" for a credential without that permission.
+    For `list`, `start`, `stop` and `resize`, the CLI is not signed in with a login that has `daemon:manage`. Run `reliant auth login` with the release you are using. `reliant auth status` can still say "Logged in" for a credential without that permission.
   </Accordion>
   <Accordion title={`no machine "…": 'reliant machine list' shows yours`}>
     No machine of yours has that name or id. The name must match exactly, and it changes when you rename a machine.

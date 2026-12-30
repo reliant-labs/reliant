@@ -18,6 +18,7 @@ import (
 
 	cpv1 "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
 	deployv1 "github.com/reliant-labs/reliant/gen/controlplane/services/deploy/v1"
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 )
@@ -67,7 +68,7 @@ func testChangeController(srv *httptest.Server, envs *fakeChangeEnvs) *Controlle
 		projects: fakeChangeProjects{project: &db.Project{OrgID: &org, ForgeProjectName: &forgeName}},
 		envs:     envs,
 		rpc:      &changesHTTP{client: srv.Client(), baseURL: srv.URL},
-		session:  func(string) (string, bool) { return "user-jwt", true },
+		session:  func(context.Context, string) (string, bool) { return "user-jwt", true },
 	}
 }
 
@@ -131,6 +132,13 @@ func TestChangeControllerCarriesTheAutopilotOptInAndTheStopReason(t *testing.T) 
 
 	require.Equal(t, map[string]any{"_method": changesServicePath + "StopChange", "changeId": "chg-1", "expectedRevision": "9", "reason": "AIErrorRateHigh: arm treatment"}, (*got)[1])
 	require.NotContains(t, (*got)[2], "reason", "only a stop records a reason")
+	require.NotContains(t, (*got)[2], "autopilotMayStop", "an edit that does not name the opt-in leaves it")
+
+	// false is a value, not an absence: opting out must reach the server.
+	off := false
+	_, err = c.ApplyChange(context.Background(), "owner", tools.ChangeOp{Action: "update_draft", ChangeID: "chg-1", ExpectedRevision: 9, AutopilotMayStop: &off})
+	require.NoError(t, err)
+	require.Equal(t, false, (*got)[3]["autopilotMayStop"])
 }
 
 func TestChangeControllerMapsRefusals(t *testing.T) {
@@ -334,7 +342,7 @@ func TestChangeControllerRefusesProtectedWideningOnAnOldControlPlane(t *testing.
 				var apiErr *tools.ChangeAPIError
 				require.ErrorAs(t, err, &apiErr)
 				require.Equal(t, ReasonControlPlaneTooOld, apiErr.Reason)
-				require.Contains(t, apiErr.Message, "older than v1.55.0 and can't verify an in-app approval; upgrade it, or have a person act in the Experiments page")
+				require.Contains(t, apiErr.Message, "older than v1.55.0 and can't verify an in-app approval; upgrade it, or have a person act in the Feature flags & experiments page")
 				require.Contains(t, apiErr.Message, "unimplemented")
 				require.Equal(t, 1, admitted, "the controller must not send a widening request")
 				require.Len(t, *got, 3)
@@ -395,8 +403,26 @@ func TestChangeControllerRefusesProtectedWideningWhenTheProbeFails(t *testing.T)
 	require.Contains(t, apiErr.Message, "could not be asked")
 }
 
+// A run held to its own session acts with that one, or not at all.
+func TestChangeControllerActsWithTheRunsOwnSession(t *testing.T) {
+	srv, got := changesServer(t, func(_ string, _ map[string]any, w http.ResponseWriter) { _, _ = io.WriteString(w, `{}`) })
+	c := testChangeController(srv, &fakeChangeEnvs{})
+	c.session = auth.SessionFor
+	auth.SetUserJWT("own-session-owner", "left-by-another-run")
+	t.Cleanup(func() { auth.SetUserJWT("own-session-owner", "") })
+
+	_, err := c.ListChanges(auth.WithRunSession(context.Background(), "own-session-owner", ""), "own-session-owner", "proj", tools.ChangeFilter{})
+	require.ErrorContains(t, err, "no live sign-in")
+	require.Empty(t, *got)
+
+	// changesServer asserts the bearer: it accepts "user-jwt" only.
+	_, err = c.ListChanges(auth.WithRunSession(context.Background(), "own-session-owner", "user-jwt"), "own-session-owner", "proj", tools.ChangeFilter{})
+	require.NoError(t, err)
+	require.Len(t, *got, 1)
+}
+
 func TestChangeControllerNeedsALiveSession(t *testing.T) {
-	c := &Controller{session: func(string) (string, bool) { return "", false }}
+	c := &Controller{session: func(context.Context, string) (string, bool) { return "", false }}
 	_, err := c.ListChanges(context.Background(), "owner", "proj", tools.ChangeFilter{})
 	require.ErrorContains(t, err, "no live sign-in")
 	// The user's state to fix, so INFO, not an ERROR issue (prod 0fb2d2a9).

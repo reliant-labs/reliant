@@ -29,6 +29,18 @@ func onlineTestNATS(t *testing.T) *nats.Conn {
 	return nc
 }
 
+// respondOnline answers the status query of a connected daemon, as the gateway
+// holding its stream does.
+func respondOnline(t *testing.T, nc *nats.Conn, daemonID string) {
+	t.Helper()
+	_, err := nc.Subscribe(daemonquery.SubjectStatus(daemonID), func(m *nats.Msg) {
+		body, _ := json.Marshal(daemonquery.Status{Connected: true, LastActiveMs: time.Now().UnixMilli()})
+		_ = m.Respond(body)
+	})
+	require.NoError(t, err)
+	require.NoError(t, nc.Flush())
+}
+
 // The user has daemon A up and daemon B parked. The answer depends on which
 // daemon is asked about, not on whether any is up.
 func TestIsDaemonOnline_PerDaemon(t *testing.T) {

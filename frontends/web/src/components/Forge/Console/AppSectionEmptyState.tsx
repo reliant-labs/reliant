@@ -91,13 +91,15 @@ function describe(page: ConsolePage): { title: string; shows: string } {
   }
 }
 
-export function AppSectionEmptyState({ page, projectId, title: heading }: { page: ConsolePage; projectId: string | null; title?: string }) {
+/** `flush`: it heads a column of a page with more on it (ProjectEmptyCta). */
+export function AppSectionEmptyState({ page, projectId, title: heading, flush }: { page: ConsolePage; projectId: string | null; title?: string; flush?: boolean }) {
   const { title, shows } = describe(page);
   return (
     <ProjectEmptyCta
       testId="app-section-empty"
       icon={<Rocket />}
       headingLevel={1}
+      flush={flush}
       title={heading ?? `${title} appears once this project is deployed`}
       projectId={projectId}
       deploy="chat"

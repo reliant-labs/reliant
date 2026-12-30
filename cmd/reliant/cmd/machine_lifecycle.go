@@ -14,21 +14,22 @@ import (
 	daemonv1 "github.com/reliant-labs/reliant/gen/controlplane/services/daemon/v1"
 )
 
-// create, delete and grow-disk complete a cloud machine's lifecycle from the
-// CLI, over the same DaemonService rpcs Settings -> Machines calls. Each costs
-// money or destroys a workspace, so an agent's shell is refused all three
-// (refuseMachineFromAgentShell), as it is start, stop and resize.
+// create, delete and grow-disk call the DaemonService rpcs Settings -> Machines
+// calls. The control plane serves them only to a person signed in to the web
+// app, and refuses every CLI login and access token, so their help says so. An
+// agent's shell is refused all three here (refuseMachineFromAgentShell), as it
+// is start, stop and resize.
 
 func newMachineCreateCmd() *cobra.Command {
 	var size, idleTimeout string
 	cmd := &cobra.Command{
 		Use:   "create <name>",
-		Short: "Create a cloud machine",
+		Short: "Create a cloud machine (refused: use the web app)",
 		Long: `Create a Reliant cloud machine (a managed machine) of the given size, as
 Settings -> Machines -> Add machine does. It is billed while it runs, and starts
 at once. --idle-timeout suspends it after that long with nothing to do.
 
-To connect a computer of your own instead, run 'reliant daemon start' on it.`,
+To connect a computer of your own instead, run 'reliant daemon start' on it.` + machineInWebApp,
 		Example: `  reliant machine create build-box --size m
   reliant machine create gpu-runner --size xl --idle-timeout 30m`,
 		Args:    cobra.ExactArgs(1),
@@ -52,7 +53,7 @@ To connect a computer of your own instead, run 'reliant daemon start' on it.`,
 				if connect.CodeOf(err) == connect.CodeAlreadyExists {
 					return fmt.Errorf("%w\n  hint: you already have a machine named %s: 'reliant machine list' shows it", err, args[0])
 				}
-				return explainMachineErr(err)
+				return explainWebAppOnlyErr(err)
 			}
 			d := resp.Msg.GetDaemon()
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Created %s (%s), size %s. It takes a minute or so to come up.\n",
@@ -69,13 +70,13 @@ func newMachineDeleteCmd() *cobra.Command {
 	var yes, snapshot bool
 	cmd := &cobra.Command{
 		Use:   "delete <name|id>",
-		Short: "Delete a machine and its workspace",
+		Short: "Delete a machine and its workspace (refused: use the web app)",
 		Long: `Delete one of your machines. A cloud machine's disk is deleted with it: every
 checkout, branch workspace and file on it, including work that was never
 pushed: push it, or copy it off, first. A computer of your own is only
 disconnected from your account; nothing on it is deleted.
 
-It needs --yes: there is no undo.`,
+It needs --yes: there is no undo.` + machineInWebApp,
 		Args:    cobra.ExactArgs(1),
 		PreRunE: refuseMachineFromAgentShell,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -99,7 +100,7 @@ It needs --yes: there is no undo.`,
 			if _, err := client.DeleteDaemon(cmd.Context(), connect.NewRequest(&daemonv1.DeleteDaemonRequest{
 				DaemonId: d.GetId(),
 			})); err != nil {
-				return explainMachineErr(err)
+				return explainWebAppOnlyErr(err)
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Deleted %s (%s).\n", d.GetName(), d.GetId())
 			return err
@@ -113,11 +114,11 @@ It needs --yes: there is no undo.`,
 func newMachineGrowDiskCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "grow-disk <name|id> <GiB>",
-		Short: "Grow a cloud machine's disk",
+		Short: "Grow a cloud machine's disk (refused: use the web app)",
 		Long: `Grow a cloud machine's disk to the given size in GiB (a multiple of 10, larger
 than it is now). Disks only grow. A running machine uses the space after its
 next restart ('reliant machine stop', then 'start'). Disk above your plan's
-allowance is billed as storage, and your plan caps the size.`,
+allowance is billed as storage, and your plan caps the size.` + machineInWebApp,
 		Example: `  reliant machine grow-disk build-box 200`,
 		Args:    cobra.ExactArgs(2),
 		PreRunE: refuseMachineFromAgentShell,
@@ -141,7 +142,7 @@ allowance is billed as storage, and your plan caps the size.`,
 				DaemonId:   d.GetId(),
 				StorageGib: gib,
 			})); err != nil {
-				return explainMachineErr(err)
+				return explainWebAppOnlyErr(err)
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s (%s) has a %d GiB disk; a running machine uses it after its next restart.\n",
 				d.GetName(), d.GetId(), gib)

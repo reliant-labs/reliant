@@ -203,3 +203,17 @@ func (m *Mailbox) RemoveUndelivered(ctx context.Context, id, chatID, authorUserI
 	}
 	return removed, nil
 }
+
+// MarkUndelivered marks the messages ids, still queued for threadID, as ones no
+// run will read, and reports how many it marked. The mail of a thread waiting
+// on a question is left alone: the answer resumes its run, which reads it.
+func (m *Mailbox) MarkUndelivered(ctx context.Context, chatID, threadID string, ids []string) (int64, error) {
+	marked, err := m.store.MarkAgentMessagesUndelivered(ctx, threadID, ids)
+	if err != nil {
+		return 0, err
+	}
+	if marked > 0 {
+		m.announce(ctx, chatID)
+	}
+	return marked, nil
+}

@@ -48,6 +48,9 @@ type Entry struct {
 	Removed []string `json:"removed,omitempty"`
 	// Held lists what the strip left, with why.
 	Held []string `json:"held,omitempty"`
+	// refused: daemon work held the directory when its lease was asked for,
+	// and nothing in it was removed (retryRefused).
+	refused bool
 }
 
 // Totals sums a report.

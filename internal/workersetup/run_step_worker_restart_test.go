@@ -132,12 +132,42 @@ func TestRunStepSurvivesAWorkerRestart(t *testing.T) {
 		rig.startWorker(t, cmd.queue)
 		cmd.requireRanOnceAndDelivered(t, rig, run)
 	})
+
+	// The worker goes away while it holds the command for a machine that is
+	// restarting: the command never left it, and the retry on the new worker
+	// must send it rather than refuse (reliant bugs e46d5f1a, 80ada597).
+	t.Run("the worker restarts while the machine is away", func(t *testing.T) {
+		cmd := rig.newCommand(t, "machine-away")
+		cmd.release(t)
+		rig.stopAgent()
+		a := rig.startWorker(t, cmd.queue)
+		run := rig.dispatch(t, cmd)
+		rig.awaitHeartbeat(t, run)
+		a.drain(t)
+
+		rig.startWorker(t, cmd.queue)
+		rig.startDaemon(t)
+		cmd.requireRanOnceAndDelivered(t, rig, run)
+	})
+}
+
+// awaitHeartbeat waits until run's step is being worked on: its attempt has
+// heartbeated, which it first does a second in.
+func (r *restartRig) awaitHeartbeat(t *testing.T, run client.WorkflowRun) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		desc, err := r.temporal.DescribeWorkflowExecution(context.Background(), run.GetID(), run.GetRunID())
+		return err == nil && len(desc.GetPendingActivities()) == 1 && desc.GetPendingActivities()[0].GetHeartbeatDetails() != nil
+	}, time.Minute, 50*time.Millisecond, "the step's attempt is running")
 }
 
 // restartRig is one machine, its gateway, NATS and Temporal, shared by the
 // scenarios; each scenario has its own task queue, workers and command.
 type restartRig struct {
 	repo      *db.TestDB
+	dsn       string
+	gatewayNC *nats.Conn
+	hostPort  string
 	temporal  client.Client
 	natsURL   string
 	userID    string
@@ -162,8 +192,10 @@ func newRestartRig(t *testing.T) *restartRig {
 	prevDataDir := daemonpolicy.DaemonDataDir()
 	t.Cleanup(func() { daemonpolicy.SetDaemonDataDir(prevDataDir) })
 
+	pool, dsn := db.NewTestDatabase(t)
 	rig := &restartRig{
-		repo:     db.NewTestRepo(t),
+		repo:     db.TestDBOver(t, pool),
+		dsn:      dsn,
 		userID:   "restart-user-" + uuid.NewString()[:8],
 		checkout: t.TempDir(),
 		dataDir:  t.TempDir(),
@@ -185,6 +217,7 @@ func newRestartRig(t *testing.T) *restartRig {
 	bridge := toolexec.NewNATSToolBridge(gatewayNATS, nil, toolsSvc)
 	toolsSvc.AddConnectionListener(bridge)
 	require.NoError(t, bridge.Start())
+	rig.gatewayNC = gatewayNATS
 	t.Cleanup(func() { _ = bridge.Close() })
 	authority := tokenauthority.NewMemory()
 	rig.gateway = serveGateway(t, authority, toolsSvc)
@@ -208,7 +241,7 @@ func newRestartRig(t *testing.T) *restartRig {
 		UserID: rig.userID, CreatedAt: now, UpdatedAt: now}))
 
 	// Temporal.
-	devOpts := testsuite.DevServerOptions{LogLevel: "never", ClientOptions: &client.Options{Namespace: "reliant-run-step-restart"}}
+	devOpts := testsuite.DevServerOptions{LogLevel: "never", ClientOptions: &client.Options{Namespace: restartNamespace}}
 	if path, err := exec.LookPath("temporal"); err == nil {
 		devOpts.ExistingPath = path
 	}
@@ -218,6 +251,7 @@ func newRestartRig(t *testing.T) *restartRig {
 	require.NoError(t, err, "start Temporal dev server")
 	t.Cleanup(func() { _ = dev.Stop() })
 	rig.temporal = dev.Client()
+	rig.hostPort = dev.FrontendHostPort()
 	return rig
 }
 

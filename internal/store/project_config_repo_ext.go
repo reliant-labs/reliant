@@ -66,17 +66,28 @@ import (
 // column but id and created_at of an existing one. A zero PushedAt or
 // CreatedAt is the time of the write; updated_at always is.
 func UpsertProjectConfigRecord(ctx context.Context, db orm.Context, rec *core.ProjectConfigRecord) error {
+	_, err := WriteProjectConfigRecord(ctx, db, rec)
+	return err
+}
+
+var recordSameSizeSQL = sameSizeSQL("project_configs", "prev.project_id = project_configs.project_id",
+	"user_config_yaml", "project_config_yaml", "local_config_yaml", "global_memory_md", "project_memory_md", "mcp_configs",
+	"project_workflows_json", "project_presets_json", "project_scenarios_json", "project_skills_json", "repo_memories_json", "runtime_type")
+
+// WriteProjectConfigRecord is UpsertProjectConfigRecord that reports whether
+// the size of the record's content changed (sameSizeSQL).
+func WriteProjectConfigRecord(ctx context.Context, db orm.Context, rec *core.ProjectConfigRecord) (SnapshotWrite, error) {
 	if rec == nil {
-		return fmt.Errorf("project config record cannot be nil")
+		return "", fmt.Errorf("project config record cannot be nil")
 	}
 	if rec.ID == "" {
 		rec.ID = uuid.New().String()
 	}
 	if rec.ProjectID == "" {
-		return fmt.Errorf("project ID cannot be empty")
+		return "", fmt.Errorf("project ID cannot be empty")
 	}
 	if rec.DaemonID == "" {
-		return fmt.Errorf("daemon ID cannot be empty")
+		return "", fmt.Errorf("daemon ID cannot be empty")
 	}
 	now := time.Now().UTC()
 	pushedAt := rec.PushedAt
@@ -87,7 +98,8 @@ func UpsertProjectConfigRecord(ctx context.Context, db orm.Context, rec *core.Pr
 	if createdAt.IsZero() {
 		createdAt = now
 	}
-	_, err := db.Bun().NewInsert().Model(&ProjectConfig{
+	var same sql.NullBool
+	err := db.Bun().NewInsert().Model(&ProjectConfig{
 		ID:                   rec.ID,
 		ProjectID:            rec.ProjectID,
 		DaemonID:             rec.DaemonID,
@@ -123,11 +135,12 @@ func UpsertProjectConfigRecord(ctx context.Context, db orm.Context, rec *core.Pr
 		Set("runtime_type = EXCLUDED.runtime_type").
 		Set("pushed_at = EXCLUDED.pushed_at").
 		Set("updated_at = EXCLUDED.updated_at").
-		Exec(ctx)
+		Returning(recordSameSizeSQL).
+		Scan(ctx, &same)
 	if err != nil {
-		return fmt.Errorf("failed to upsert project config record for project %s: %w", rec.ProjectID, err)
+		return "", fmt.Errorf("failed to upsert project config record for project %s: %w", rec.ProjectID, err)
 	}
-	return nil
+	return sizeCompared(same), nil
 }
 
 // GetProjectConfigRecord reads the project's whole record. See above for why
@@ -195,7 +208,7 @@ func GetProjectConfigPushedAt(ctx context.Context, db orm.Context, projectID str
 // of allocation per 22 minutes in prod.
 //
 // The token pairs updated_at with the row version's xmin. updated_at is
-// rewritten by UpsertProjectConfigRecord, the only writer, on every write;
+// rewritten by every writer of the record, on every write;
 // xmin is the id of the transaction that wrote the current row version, so
 // it changes on every UPDATE regardless of which replica's clock stamped
 // updated_at. Two writes from different replicas within one microsecond
@@ -277,6 +290,33 @@ func GetProjectScenariosJSON(ctx context.Context, db orm.Context, projectID stri
 // GetProjectMCPConfigsJSON reads the stored scoped MCP configs.
 func GetProjectMCPConfigsJSON(ctx context.Context, db orm.Context, projectID string) (*string, error) {
 	return projectConfigColumn(ctx, db, projectID, ProjectConfigFieldMCPConfigs)
+}
+
+// UpdateProjectMCPConfigs replaces the project's stored scoped MCP configs
+// with what change makes of them. It holds the project's catalog lock from
+// before the read until the write is committed, and writes no other content
+// column, so neither a machine's sync nor another change in between is lost.
+// change runs again when the transaction does. missing("project config") when
+// the project has no record.
+func UpdateProjectMCPConfigs(ctx context.Context, db orm.Context, projectID string, change func(stored *string) (*string, error)) error {
+	return db.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(RetryTxAborted), func(ctx context.Context) error {
+		if err := LockProjectCatalog(ctx, db, projectID); err != nil {
+			return err
+		}
+		stored, err := GetProjectMCPConfigsJSON(ctx, db, projectID)
+		if err != nil {
+			return err
+		}
+		next, err := change(stored)
+		if err != nil {
+			return err
+		}
+		now := time.Now().UTC()
+		if _, err := db.Exec(ctx, `UPDATE project_configs SET mcp_configs = $2, pushed_at = $3, updated_at = $3 WHERE project_id = $1`, projectID, next, now); err != nil {
+			return fmt.Errorf("failed to store the MCP configs of project %s: %w", projectID, err)
+		}
+		return nil
+	})
 }
 
 // GetProjectMachineMCPConfigsJSON reads the scoped MCP configs one machine

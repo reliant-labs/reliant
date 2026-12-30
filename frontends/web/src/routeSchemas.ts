@@ -1351,7 +1351,7 @@ export const forgeConsoleUsersSearchSchema = z.object({
  */
 export const forgeConsoleExperimentsSearchSchema = z.object({
   env: envScopeParam,
-  who: z.enum(["everyone", "some", "compare"]).optional().catch(undefined),
+  who: z.enum(["off", "everyone", "some", "compare"]).optional().catch(undefined),
 });
 
 /** The retired /forge/env/$env: read only to redirect (Console/paths.ts legacyEnvTarget). */

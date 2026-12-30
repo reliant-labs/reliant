@@ -89,9 +89,13 @@ func tokenInfoProto(t tokenauthority.TokenInfo) *reliantv1.TokenInfo {
 // authorityError is a failed token-authority call as the svcerr kind the rpc
 // returns. The authority may be control-plane's (a remote client), so its error
 // is never the verdict itself: it is the logged cause, and the client reads
-// what this rpc says — except a grant the caller asked for and may not have,
-// which is theirs to correct and is reported in the authority's own words.
+// what this rpc says — except a grant the caller asked for and may not have, or
+// an account with no email, which are theirs to correct and are reported in the
+// authority's own words.
 func authorityError(op string, err error) error {
+	if refused := accesstokenclient.AccountRequired(err); refused != nil {
+		return refused
+	}
 	switch {
 	case tokenauthority.IsNotFound(err):
 		return svcerr.WithCause(svcerr.NotFound("token"), err)

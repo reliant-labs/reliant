@@ -19,6 +19,8 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/actingidentity"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	cfgpkg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonoffline"
@@ -126,6 +128,11 @@ type toolExecutionContext struct {
 	// its projects: the one a call named (routeCallProject), or the one its
 	// thread is at home in (threadHome). Nil while project is the primary.
 	chatPrimary *db.Project
+
+	// omitInput and omitThread leave a column the database refused out of the
+	// call's row (writeToolCall).
+	omitInput  bool
+	omitThread bool
 }
 
 // loadToolExecutionContext loads all required context for tool execution
@@ -191,7 +198,14 @@ func (a *ExecuteToolsActivity) loadToolExecutionContext(
 		// A group chat's thread bound to a worktree of an attached project
 		// works as that project's: its checkout, repos and machine
 		// (threadHome). The chat's primary is still its primary.
-		if home := threadHome(ctx, a.rows, chat, project, wt.ID); home != nil {
+		home, err := threadHome(ctx, a.rows, chat, project, wt.ID)
+		switch {
+		case err != nil && tools.NeedsMachine(toolName):
+			return nil, err.Error()
+		case err != nil:
+			// As for an archived workspace above: it runs unbound.
+			tec.worktree, tec.worktreeThreadBound = &rctx.WorktreeInfo{}, false
+		case home != nil:
 			tec.chatPrimary, tec.project, project = project, home, home
 		}
 	}
@@ -524,9 +538,8 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	// The run's own funding order, which may only tighten what the person
 	// chose, for the run scope of its tool calls (runFunding).
 	ctx = context.WithValue(ctx, runFundingOrderKey{}, rtx.Failover.Funding)
-	// The user's session token, for the tools that act as the user (change
-	// and machine tools read auth.GetUserJWT). Hydrated per call once the
-	// chat names its user; see offerRunUserJWT.
+	// The run's user session token, for the tools that act as the user. Each
+	// call takes it up once the chat names its user; see withRunSession.
 	ctx = context.WithValue(ctx, runUserJWTKey{}, rtx.UserJWT)
 	// The run's CPU weight, for the cgroups of the commands its calls start.
 	ctx = context.WithValue(ctx, runCPUWeightKey{}, rtx.CPUWeight)
@@ -602,7 +615,7 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 			break
 		}
 		if advertised := call.GetAdvertisedGroupFolder(); advertised != "" && !samePath(advertised, workspace.groupFolder) {
-			workspace.blocked = "The group folder advertised for this turn is unavailable. No machine tools ran. Obtain a fresh turn with the current working directory before trying again; do not replay these relative-path calls against the primary checkout."
+			workspace.blocked, workspace.folderBlocked = groupFolderGoneRefusal, true
 			break
 		}
 	}
@@ -706,7 +719,7 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 					call := meteredToolCall{name: toolName, callID: toolCallID, location: location, response: responseToolSet[toolName], turnParent: turnTraceParent(rtx)}
 					result := meter.run(ctx, call, func(callCtx context.Context) message.ToolResult {
 						callCtx = workspace.callContext(callCtx, toolName)
-						return a.runToolCall(callCtx, rtx, toolCall, caps, refusedByWorkflow[toolCallID], responseToolSet[toolName], responseToolSchemas[toolName], workspace.refusalFor(toolName), activityID, workflowRunID, attemptNumber, workingPath)
+						return a.runToolCall(callCtx, rtx, toolCall, caps, refusedByWorkflow[toolCallID], responseToolSet[toolName], responseToolSchemas[toolName], workspace.refusalFor(toolCall), activityID, workflowRunID, attemptNumber, workingPath)
 					})
 
 					resultsChan <- toolCallResult{
@@ -881,7 +894,9 @@ func (a *ExecuteToolsActivity) runToolCall(
 		return executeResponseToolInline(toolCall.ID, toolCall.Name, toolCall.Input, responseSchema)
 	}
 
-	if blocked != "" && tools.NeedsMachine(toolCall.Name) {
+	// A check that failed because the context ended says nothing about the
+	// workspace; executeSingleTool answers such a call as never started.
+	if blocked != "" && ctx.Err() == nil && tools.NeedsMachine(toolCall.Name) {
 		// The batch's workspace check is the primary project's. A call that
 		// names its project may run in an attached one, which that check
 		// says nothing about: it is refused only once routed to the primary
@@ -976,9 +991,9 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 	}
 
 	// Check for cancellation before starting work
+	unloaded := &toolExecutionContext{chatID: chatID, thread: thread, toolName: toolName, toolInput: toolInput, toolCallID: toolCallID}
 	if ctx.Err() != nil {
-		noteToolCancelled(ctx)
-		return a.buildToolResult(toolCallID, toolName, fmt.Sprintf("Cancelled: %v", ctx.Err()), "", true, nil, nil)
+		return a.endedBeforeStart(ctx, unloaded, false)
 	}
 
 	// Validate tool input JSON
@@ -991,11 +1006,15 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 	// Load execution context (chat -> project -> worktree)
 	// projectPath override allows sub-workflows to run tools in a different directory
 	tec, errMsg := a.loadToolExecutionContext(ctx, chatID, thread, toolName, toolInput, toolCallID, projectPath)
+	if errMsg != "" && ctx.Err() != nil {
+		return a.endedBeforeStart(ctx, unloaded, false)
+	}
 	if errMsg != "" {
 		noteToolError(ctx, store.ToolErrorInternal)
 		return a.buildToolResult(toolCallID, toolName, errMsg, "", true, nil, nil)
 	}
-	offerRunUserJWT(ctx, tec.chat)
+	runJWT, _ := ctx.Value(runUserJWTKey{}).(string)
+	ctx = withRunSession(ctx, a.repo, a.triggers, tec.chat, runJWT)
 
 	// A run with no machine (research/DAEMONLESS_RUNS.md) was never offered a
 	// tool that needs one; a call to one anyway — named from history, or
@@ -1065,6 +1084,9 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 	// main checkout.
 	namedProject := namesProject(message.ToolCall{Name: toolName, Input: tec.dispatchInput})
 	attached, refusal := a.routeCallProject(ctx, tec)
+	if ctx.Err() != nil {
+		return a.endedBeforeStart(ctx, tec, false)
+	}
 	if !attached && !namedProject {
 		tec.groupFolder = callGroupFolder(ctx, tec)
 	}
@@ -1114,6 +1136,11 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 	// and who is behind the run (drivers.WithRunScope). It is bound to the
 	// person the call executes as.
 	ctx = drivers.WithRunScope(ctx, tec.actingUserID(), a.runScope(ctx, tec.chat))
+	// A run that says nothing of whom it was started for goes by the chat as
+	// it was read before this call, not as it is when the call stores a file.
+	if _, known := authz.RunEndUser(ctx); !known {
+		ctx = authz.WithRunEndUser(ctx, authz.ChatEndUser(tec.chat))
+	}
 
 	// The call is about to enter real execution -- record it durably as
 	// PENDING before dispatch so a reload mid-execution sees at least this
@@ -1288,20 +1315,42 @@ func runCPUTierOf(ctx context.Context) string {
 // runUserJWTKey carries the batch's RuntimeContext.UserJWT to each call.
 type runUserJWTKey struct{}
 
-// offerRunUserJWT puts the run's user session token into this worker
-// process's auth.GetUserJWT map before a tool runs.
+// withRunSession returns ctx with the session chat's run may act with, jwt
+// being the token the run carries ("" for none). Code that acts as the user
+// reads it with auth.SessionFor.
 //
-// The map is per process. call_llm hydrates it on the worker that ran the
-// turn, but the batch's tool calls run on whichever worker picks up this
-// activity, so a tool that acts as the user (list_changes, manage_change,
-// manage_machine) answered "no live sign-in" whenever the two differed:
-// calls in one turn alternated between working and failing.
-func offerRunUserJWT(ctx context.Context, chat *db.Chat) {
-	jwt, _ := ctx.Value(runUserJWTKey{}).(string)
-	if jwt == "" || chat == nil {
-		return
+// An attended run shares its owner's session: jwt is offered to this
+// process's map, which is per process, so that a batch's tool calls have it on
+// whichever worker picks them up, not only on the one that ran the turn.
+//
+// An unattended run, or one whose attendance cannot be decided, gets jwt and
+// nothing else: never the session another run or request of the same owner
+// left in the process. Its token is not offered to them either.
+func withRunSession(ctx context.Context, store AttendanceStore, trig AttendanceTriggers, chat *db.Chat, jwt string) context.Context {
+	if chat == nil {
+		return auth.WithRunSession(ctx, "", "")
 	}
-	auth.OfferUserJWT(chat.UserID, jwt)
+	if chatAttended(ctx, store, trig, chat) != verdictAttended {
+		return auth.WithRunSession(ctx, chat.UserID, jwt)
+	}
+	if jwt != "" {
+		auth.OfferUserJWT(chat.UserID, jwt)
+	}
+	return ctx
+}
+
+// withWakeSession returns ctx with what chat's run may wake its machine with.
+// Only a run a stored trigger launched, of any kind, may use the delegated
+// automation token (automationcred.Allow); an unattended one never uses a
+// session another run left in this process, and once a person has written in
+// the chat it is theirs, and their session comes first (withRunSession). jwt is
+// the session the run holds, "" for none.
+func withWakeSession(ctx context.Context, store AttendanceStore, trig AttendanceTriggers, chat *db.Chat, jwt string) (_ context.Context, launchedUnattended bool) {
+	ctx = withRunSession(ctx, store, trig, chat, jwt)
+	if core.TriggerEventKind(chat.LaunchKind).Unattended() {
+		return automationcred.Allow(ctx), true
+	}
+	return ctx, false
 }
 
 // recordedGrantMetadata restores a replayed load_tool result's metadata from
@@ -1324,12 +1373,17 @@ func (a *ExecuteToolsActivity) executeToolWithStatus(ctx context.Context, tec *t
 	toolCallID := tec.toolCallID
 	toolName := tec.toolName
 
+	// The call starts only once its row says so (recordStart).
+	startedAt := time.Now()
+	if err := a.recordStart(ctx, tec, startedAt); ctx.Err() != nil {
+		return a.endedBeforeStart(ctx, tec, true)
+	} else if err != nil {
+		return a.notRecorded(ctx, tec, err)
+	}
 	// Emit "executing" status before starting. It names the connection an
 	// integration tool call says it uses (the run event log's tool.called
 	// records it); never a credential.
 	a.emitToolStatusWith(ctx, tec.getChatID(), toolCallID, toolName, "executing", namedCallConnection(toolName, tec.dispatchInput))
-	startedAt := time.Now()
-	a.upsertToolCall(ctx, tec, core.ToolCallStatusExecuting, toolCallUpsertOpts{startedAt: &startedAt})
 
 	// Execute the tool. If its machine drops for a moment (a gateway rollout),
 	// the call waits for it to reconnect, and the chat says so meanwhile.
@@ -1375,32 +1429,30 @@ func (a *ExecuteToolsActivity) handleToolExecutionResult(
 	toolName := tec.toolName
 	chatID := tec.getChatID()
 
-	// Cancelled during execution -- but only if the tool did not already
-	// finish. A dead context is not evidence about THIS tool: all of a turn's
-	// tool calls run as parallel goroutines sharing one activity context, so a
-	// cancellation aimed at one sibling arrives here for every other. Checking
-	// ctx.Err() first, before looking at the result already in hand, meant a
-	// tool that had completed successfully was reported to the user as
-	// cancelled and had its real output thrown away.
-	//
-	// So a finished execution is reported on its own merits, and cancellation
-	// only decides the outcome of a call that has no outcome of its own. The
-	// per-tool cancel signal below still distinguishes "this tool was the
-	// cancellation target" from "a sibling was."
-	if ctx.Err() != nil && (execResult == nil || !execResult.Success) {
-		noteToolCancelled(ctx)
-		a.emitToolStatus(ctx, chatID, toolCallID, toolName, "cancelled")
-		completedAt := time.Now()
-		result := a.buildToolResult(toolCallID, toolName, fmt.Sprintf("Tool execution cancelled: %v", ctx.Err()), "", true, nil, nil)
-		a.upsertTerminalToolCall(ctx, tec, core.ToolCallStatusCancelled, toolCallUpsertOpts{
-			startedAt:    &startedAt,
-			completedAt:  &completedAt,
-			errorMessage: ctx.Err().Error(),
-		}, &toolCallResultWrite{content: result.Content, isError: true})
-		return result
+	// The context ended during execution -- but that only decides the outcome
+	// of a call that has none of its own. A dead context is not evidence about
+	// THIS tool: all of a turn's tool calls run as parallel goroutines sharing
+	// one activity context, so a cancellation aimed at one sibling arrives
+	// here for every other. Checking ctx.Err() first, before looking at the
+	// result already in hand, meant a tool that had completed successfully was
+	// reported to the user as cancelled and had its real output thrown away.
+	if ctx.Err() != nil && !toolAnswered(ctx, execResult, execErr) {
+		return a.endedUnanswered(ctx, tec, execResult, startedAt)
 	}
 
 	a.trackDaemonPending(ctx, chatID, execResult, execErr)
+
+	// The machine was told to stop the call and this activity was not, or not
+	// yet: a user's stop reaches the machine first, and this context only with
+	// the next heartbeat. What the stop recorded is the answer.
+	if execErr == nil && execResult.ErrorCode == daemonCancelledCode {
+		completedAt := time.Now()
+		return a.closeUnanswered(ctx, tec, core.ToolCallStatusFailed, toolCallUpsertOpts{
+			startedAt:    &startedAt,
+			completedAt:  &completedAt,
+			errorMessage: execResult.Content,
+		}, execResult.Content)
+	}
 
 	// Check for execution error
 	if execErr != nil {
@@ -1418,7 +1470,6 @@ func (a *ExecuteToolsActivity) handleToolExecutionResult(
 
 	// Check if tool was backgrounded
 	if execResult.Backgrounded {
-		a.emitToolStatus(ctx, chatID, toolCallID, toolName, "backgrounded")
 		// Record WHERE the process runs. It lives in one daemon's memory, and
 		// that daemon is the only party that can say when it ends; without
 		// both ids on the row the reconciler has no one to ask, and the call
@@ -1428,8 +1479,14 @@ func (a *ExecuteToolsActivity) handleToolExecutionResult(
 			backgroundProcessID: backgroundProcessIDFromMetadata(execResult.Metadata),
 			daemonID:            execResult.DaemonID,
 		})
+		if result, stopped := a.endStoppedProcess(ctx, tec, execResult); stopped {
+			return result
+		}
+		a.emitToolStatus(ctx, chatID, toolCallID, toolName, "backgrounded")
 		return a.buildToolResult(toolCallID, toolName, execResult.Content, execResult.Metadata, false, execResult.BinaryParts, attachmentIDsFromMetadata(execResult.Metadata))
 	}
+
+	noteCommandUsage(ctx, toolName, execResult)
 
 	// The tool ran. Decide the outcome BEFORE announcing it.
 	isError := !execResult.Success || execResult.IsError
@@ -1601,21 +1658,7 @@ func (a *ExecuteToolsActivity) upsertTerminalToolCall(
 	defer cancel()
 
 	if err := a.repo.RunTx(detached, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
-		if err := a.upsertToolCallTx(txCtx, tec, status, opts); err != nil {
-			return err
-		}
-		if res == nil {
-			return nil
-		}
-		now := time.Now()
-		return a.toolCalls.UpsertToolCallResult(txCtx, tec.getChatID(), &core.ToolCallResult{
-			ToolCallID:   tec.toolCallID,
-			Content:      res.content,
-			IsError:      res.isError,
-			GrantedTools: res.grantedTools,
-			CreatedAt:    now,
-			UpdatedAt:    now,
-		})
+		return a.writeTerminalToolCall(txCtx, tec, status, opts, res)
 	}); err != nil {
 		// Best-effort: never fail the tool call over its own bookkeeping. The
 		// reconciler's stranded-spawn sweeps and the history loader's
@@ -1625,6 +1668,26 @@ func (a *ExecuteToolsActivity) upsertTerminalToolCall(
 			"tool_call_id", tec.toolCallID,
 			"status", status)
 	}
+}
+
+// writeTerminalToolCall writes a terminal status and its result in the
+// caller's transaction.
+func (a *ExecuteToolsActivity) writeTerminalToolCall(ctx context.Context, tec *toolExecutionContext, status core.ToolCallStatus, opts toolCallUpsertOpts, res *toolCallResultWrite) error {
+	if err := db.UpsertToolCallStatus(ctx, a.repo, tec.record(status, opts)); err != nil {
+		return err
+	}
+	if res == nil {
+		return nil
+	}
+	now := time.Now()
+	return a.toolCalls.UpsertToolCallResult(ctx, tec.getChatID(), &core.ToolCallResult{
+		ToolCallID:   tec.toolCallID,
+		Content:      res.content,
+		IsError:      res.isError,
+		GrantedTools: res.grantedTools,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	})
 }
 
 // attachmentIDsFromMetadata reads the attachment ids a tool reported in its
@@ -1824,8 +1887,9 @@ type toolCallUpsertOpts struct {
 	startedAt    *time.Time
 	completedAt  *time.Time
 	errorMessage string
-	// backgroundProcessID and daemonID say where a backgrounded call's
-	// process runs. Set only on the BACKGROUNDED transition.
+	// daemonID is the machine the call runs on: the one it is sent to, set
+	// when it starts, then the one that answered, set with
+	// backgroundProcessID on the BACKGROUNDED transition.
 	backgroundProcessID string
 	daemonID            string
 }
@@ -1863,13 +1927,18 @@ func backgroundProcessIDFromMetadata(metadata string) string {
 // running somewhere, and the reconciler closes it from the process's real
 // outcome; writing Failed here would report a live dev server as dead.
 // UpsertToolCallStatus already refuses to walk a terminal row backwards, so a
-// call attempt 1 finished keeps its real outcome.
+// call attempt 1 finished keeps its real outcome. A row that is another chat's
+// or thread's call of the same provider-chosen id is left alone too: this
+// call's attempt 1 may have run unrecorded, so the model is still told that
+// the outcome is unknown.
 func (a *ExecuteToolsActivity) recordInterruptedRetry(ctx context.Context, chatID, thread, toolCallID, toolName, content string) {
 	if a.repo == nil || chatID == "" || toolCallID == "" {
 		return
 	}
-	if existing, err := a.toolCalls.FindToolCall(ctx, toolCallID); err == nil && existing != nil &&
-		existing.ChatID == chatID && existing.Status == core.ToolCallStatusBackgrounded {
+	readCtx, cancel := detachedForTerminalWrite(ctx)
+	defer cancel()
+	if existing, err := a.toolCalls.FindToolCall(readCtx, toolCallID); err == nil && existing != nil &&
+		(existing.Status == core.ToolCallStatusBackgrounded || !toolCallIsThisThreads(existing, chatID, thread)) {
 		return
 	}
 
@@ -1911,68 +1980,20 @@ func detachedForTerminalWrite(ctx context.Context) (context.Context, context.Can
 
 func (a *ExecuteToolsActivity) upsertToolCall(ctx context.Context, tec *toolExecutionContext, status core.ToolCallStatus, opts toolCallUpsertOpts) {
 	// Terminal statuses must be recorded even when the caller's context is
-	// already cancelled; see detachedForTerminalWrite.
-	if status.IsTerminal() {
+	// already cancelled; see detachedForTerminalWrite. So must BACKGROUNDED:
+	// without the process id on the row nothing follows the process.
+	if status.IsTerminal() || status == core.ToolCallStatusBackgrounded {
 		detached, cancel := detachedForTerminalWrite(ctx)
 		defer cancel()
 		ctx = detached
 	}
 
-	now := time.Now()
-	call := &core.ToolCall{
-		ID:          tec.toolCallID,
-		ChatID:      tec.getChatID(),
-		ThreadID:    tec.threadID(),
-		ToolName:    tec.toolName,
-		Input:       toolInputToJSON(tec.toolInput),
-		Status:      status,
-		StartedAt:   opts.startedAt,
-		CompletedAt: opts.completedAt,
-		RequestedAt: now,
-		CreatedAt:   now,
-		UpdatedAt:   now,
-	}
-	if opts.errorMessage != "" {
-		call.ErrorMessage = &opts.errorMessage
-	}
-	if opts.backgroundProcessID != "" {
-		call.BackgroundProcessID = &opts.backgroundProcessID
-	}
-	if opts.daemonID != "" {
-		call.DaemonID = &opts.daemonID
-	}
-
-	if err := db.UpsertToolCallStatus(ctx, a.repo, call); err != nil {
+	if err := a.writeToolCall(ctx, tec, status, opts); err != nil {
 		activity.GetLogger(ctx).Error("[TOOL_STATUS] Failed to persist tool call",
 			"error", err,
 			"tool_call_id", tec.toolCallID,
 			"status", status)
 	}
-}
-
-// upsertToolCallTx is upsertToolCall's write, minus the context handling and
-// error swallowing, so it can participate in a caller's transaction. The
-// caller owns the detached context and the best-effort policy; this returns the
-// error so a failure can roll the status and result back together.
-func (a *ExecuteToolsActivity) upsertToolCallTx(ctx context.Context, tec *toolExecutionContext, status core.ToolCallStatus, opts toolCallUpsertOpts) error {
-	now := time.Now()
-	call := &core.ToolCall{
-		ID:          tec.toolCallID,
-		ChatID:      tec.getChatID(),
-		ThreadID:    tec.threadID(),
-		ToolName:    tec.toolName,
-		Input:       toolInputToJSON(tec.toolInput),
-		Status:      status,
-		StartedAt:   opts.startedAt,
-		CompletedAt: opts.completedAt,
-		RequestedAt: now,
-		CreatedAt:   now,
-		UpdatedAt:   now,
-	}
-	if opts.errorMessage != "" {
-		call.ErrorMessage = &opts.errorMessage
-	}
-	return db.UpsertToolCallStatus(ctx, a.repo, call)
 }
 
 // upsertToolCallResult persists the durable tool_call_results row. Content is

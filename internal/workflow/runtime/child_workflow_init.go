@@ -3,7 +3,6 @@ package runtime
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -290,6 +289,7 @@ func initChildWorkflow(opts ChildWorkflowInitOpts) error {
 			// Run-independent, so a resumed run recognizes the seed it already
 			// wrote instead of telling the child to start over.
 			MessageIdempotencyKey: injectIdempotencyKey(opts),
+			Attribution:           runAttributionFrom(opts.Ctx),
 		}
 		saveInput := types.ActivityInput{Runtime: rtx, Node: buildSaveMessageNode(flatInput)}
 
@@ -317,7 +317,7 @@ func initChildWorkflow(opts ChildWorkflowInitOpts) error {
 //
 // Each InjectAttachment's oneof source is handled:
 //   - id: appended to the returned attachment ID list
-//   - path: file is read from disk, appended to the returned files list
+//   - path: skipped with a warning; only id and data sources are used
 //   - data: raw bytes, appended to the returned files list (uses filename/mime_type from the message)
 func resolveInjectAttachments(ic *reliantv1.InjectConfig, logger log.Logger) (ids []string, files []InjectFile) {
 	for _, att := range ic.GetAttachments() {
@@ -328,28 +328,7 @@ func resolveInjectAttachments(ic *reliantv1.InjectConfig, logger log.Logger) (id
 			}
 
 		case *reliantv1.InjectAttachment_Path:
-			filePath := s.Path
-			if filePath == "" {
-				continue
-			}
-			data, err := os.ReadFile(filePath)
-			if err != nil {
-				logger.Warn("Failed to read inject file", "path", filePath, "error", err)
-				continue
-			}
-			filename := att.GetFilename()
-			if filename == "" {
-				filename = filepath.Base(filePath)
-			}
-			mimeType := att.GetMimeType()
-			if mimeType == "" {
-				mimeType = attachment.GetMimeType(filepath.Ext(filename))
-			}
-			files = append(files, InjectFile{
-				Filename: filename,
-				MIMEType: mimeType,
-				Data:     data,
-			})
+			logger.Warn("Skipping inject attachment: only id and data sources are used")
 
 		case *reliantv1.InjectAttachment_Data:
 			if len(s.Data) == 0 {

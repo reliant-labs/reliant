@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/internal/commandusage"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonactivity"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -62,6 +63,11 @@ const (
 	// calls one daemon owns.
 	bgStatusBatchSize = 500
 
+	// followUnreachableFor is how long the process of a call that is over is
+	// followed while its daemon cannot be reached. A person's own machine can
+	// be away for weeks.
+	followUnreachableFor = 30 * 24 * time.Hour
+
 	// processGoneMessage is recorded on a call whose daemon no longer tracks
 	// its process. Every way to get there ends the process: a daemon restart
 	// kills its children on the way down (KillAllRunning) and starts with an
@@ -93,6 +99,14 @@ const (
 //     killed it;
 //   - the daemon row is gone → Cancelled. The owner went away;
 //   - the daemon is unreachable → left alone. Unknown is not ended.
+//
+// A call without a process id is left alone while its chat has a run in
+// progress: the id may still be on its way (awaitsProcessID).
+//
+// A call that something closed while its command moved to the background is
+// asked about in the same way (FollowedSince), so its process is not orphaned.
+// Where another call would be closed, only the following ends. It also ends
+// while the daemon is unreachable, followUnreachableFor after it began.
 //
 // Rows from before daemon_id was recorded name no daemon. Those close only
 // when EVERY connected daemon of the user affirmatively does not know the
@@ -153,7 +167,7 @@ func (r *Reconciler) settleOwnedProcesses(ctx context.Context, stats *passStats,
 		// The daemon was deleted, and its processes with it.
 		closed := 0
 		for _, call := range calls {
-			if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage) {
+			if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage, nil) {
 				closed++
 			}
 		}
@@ -163,7 +177,14 @@ func (r *Reconciler) settleOwnedProcesses(ctx context.Context, stats *passStats,
 	withoutProcess, byProcess := splitByProcessID(calls)
 	statuses, unknown, ok := askDaemon(ctx, daemons, userID, daemonID, keys(byProcess), chatStates(byProcess))
 	if !ok {
-		return 0 // unreachable: ask again next pass
+		// Unreachable: ask again next pass, but not for ever about a call
+		// that is over.
+		for _, call := range calls {
+			if call.FollowedSince != nil && r.clock().Sub(*call.FollowedSince) > followUnreachableFor {
+				r.stopFollowing(ctx, call)
+			}
+		}
+		return 0
 	}
 
 	closed := 0
@@ -175,14 +196,14 @@ func (r *Reconciler) settleOwnedProcesses(ctx context.Context, stats *passStats,
 			continue
 		}
 		for _, call := range byProcess[processID] {
-			if r.closeBackgroundedCall(ctx, stats, call, status, message) {
+			if r.closeBackgroundedCall(ctx, stats, call, status, message, info.Usage) {
 				closed++
 			}
 		}
 	}
 	for _, processID := range unknown {
 		for _, call := range byProcess[processID] {
-			if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage) {
+			if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage, nil) {
 				closed++
 			}
 		}
@@ -194,9 +215,13 @@ func (r *Reconciler) settleOwnedProcesses(ctx context.Context, stats *passStats,
 	r.reassertHeldRunWork(ctx, userID, daemonID, daemonType, running)
 	// A recorded daemon but no process id: the backgrounding never reported
 	// one. The daemon is reachable, so it is up — but nothing addressable is
-	// left to ask about, and nothing will ever report for this call.
+	// left to ask about, and nothing will ever report for this call, unless
+	// its chat still runs (awaitsProcessID).
 	for _, call := range withoutProcess {
-		if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage) {
+		if awaitsProcessID(call) {
+			continue
+		}
+		if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage, nil) {
 			closed++
 		}
 	}
@@ -238,26 +263,41 @@ func (r *Reconciler) settleUnattributedProcesses(ctx context.Context, stats *pas
 	closed := 0
 	for processID, owned := range byProcess {
 		status, message := core.ToolCallStatusCancelled, processGoneMessage
+		var used *commandusage.Usage
 		if info, tracked := running[processID]; tracked {
 			var ended bool
 			if status, message, ended = outcomeOfProcess(info); !ended {
 				continue
 			}
+			used = info.Usage
 		}
 		for _, call := range owned {
-			if r.closeBackgroundedCall(ctx, stats, call, status, message) {
+			if r.closeBackgroundedCall(ctx, stats, call, status, message, used) {
 				closed++
 			}
 		}
 	}
 	// No process id and no daemon: nothing names the process at all, and
-	// every daemon that could own it is reachable — nothing will ever report.
+	// every daemon that could own it is reachable — nothing will ever report,
+	// unless its chat still runs (awaitsProcessID).
 	for _, call := range withoutProcess {
-		if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage) {
+		if awaitsProcessID(call) {
+			continue
+		}
+		if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage, nil) {
 			closed++
 		}
 	}
 	return closed
+}
+
+// awaitsProcessID: call names no process, and may be about to.
+// ConvertToBackground marks a call BACKGROUNDED when it asks the daemon to move
+// the command to the background; the process id comes with the tool's result,
+// through the run of its chat. While that run goes on the command may be
+// running, and closing its call would report a live process as gone.
+func awaitsProcessID(call *db.BackgroundedProcessCall) bool {
+	return call.ChatRunning
 }
 
 // chatStates is the word on each process's chat that exec.bg_status carries to
@@ -278,12 +318,13 @@ func chatStates(byProcess map[string][]*db.BackgroundedProcessCall) map[string]d
 }
 
 // askDaemon runs exec.bg_status on one daemon, telling it what chats holds
-// about each process's chat. ok is false when the daemon could not answer;
+// about each process's chat. With no process to ask about it still asks, for
+// the answer that the daemon is up. ok is false when the daemon could not answer;
 // the caller must then treat every process as unknown-fate, NOT as gone.
 func askDaemon(ctx context.Context, daemons BackgroundProcessDaemons, userID, daemonID string, processIDs []string, chats map[string]daemon.ProcessChatState) (map[string]*daemon.ProcessStatusInfo, []string, bool) {
 	statuses := map[string]*daemon.ProcessStatusInfo{}
 	var unknown []string
-	for start := 0; start < len(processIDs); start += bgStatusBatchSize {
+	for start := 0; start == 0 || start < len(processIDs); start += bgStatusBatchSize {
 		end := min(start+bgStatusBatchSize, len(processIDs))
 		req := daemon.ProcessStatusRequest{ProcessIDs: processIDs[start:end]}
 		for _, id := range req.ProcessIDs {
@@ -347,17 +388,22 @@ func outcomeOfProcess(info *daemon.ProcessStatusInfo) (status core.ToolCallStatu
 // closeBackgroundedCall moves one call off BACKGROUNDED and tells any open
 // client. Returns whether the row was written.
 //
-// Only a row still BACKGROUNDED is closed. UpsertToolCallStatus deliberately
-// allows terminal-to-terminal corrections, so without this a user's cancel
-// landing between the list and this write would be overwritten with the
-// process's exit status. The read/write pair is not atomic, by the same
-// accepted trade-off UpsertToolCallStatus documents.
+// Only a row still BACKGROUNDED is closed: one that ended since it was listed,
+// a user's cancel for example, needs no status event. The read decides that
+// alone. If the call ends after it, UpsertToolCallStatus keeps that end.
 //
 // Through UpsertToolCallStatus, so the write inherits what earlier transitions
 // recorded (started_at, the process and daemon ids). A status event follows
 // the write: without it an open chat keeps showing the process as running
 // until reload.
-func (r *Reconciler) closeBackgroundedCall(ctx context.Context, stats *passStats, call *db.BackgroundedProcessCall, status core.ToolCallStatus, message string) bool {
+//
+// A call that was over before its process (FollowedSince) keeps the end it has;
+// only the following of its process ends.
+func (r *Reconciler) closeBackgroundedCall(ctx context.Context, stats *passStats, call *db.BackgroundedProcessCall, status core.ToolCallStatus, message string, used *commandusage.Usage) bool {
+	if call.FollowedSince != nil {
+		r.stopFollowing(ctx, call)
+		return false
+	}
 	if existing, err := r.repo.GetToolCall(ctx, call.ToolCallID); err == nil && existing != nil &&
 		existing.Status != core.ToolCallStatusBackgrounded {
 		return false
@@ -374,6 +420,12 @@ func (r *Reconciler) closeBackgroundedCall(ctx context.Context, stats *passStats
 	}
 	if message != "" {
 		row.ErrorMessage = &message
+	}
+	if used != nil {
+		// Through Add: a negative figure is not one.
+		var u commandusage.Usage
+		u.Add(*used)
+		row.CPUMs, row.PeakMemoryBytes, row.WrittenBytes = u.CPUMs, u.PeakMemoryBytes, u.WrittenBytes
 	}
 	if err := db.UpsertToolCallStatus(ctx, r.repo, row); err != nil {
 		logging.ErrorContext(ctx, "[Reconciler] Failed to close backgrounded tool call",
@@ -395,6 +447,15 @@ func (r *Reconciler) closeBackgroundedCall(ctx context.Context, stats *passStats
 	}
 	r.recordAnomaly(stats, anomalyBackgroundedProcessClosed)
 	return true
+}
+
+// stopFollowing ends the following of a call's process. The call itself was
+// over before.
+func (r *Reconciler) stopFollowing(ctx context.Context, call *db.BackgroundedProcessCall) {
+	if err := r.toolCalls.StopFollowingProcess(ctx, call.ToolCallID, call.BackgroundProcessID, call.DaemonID); err != nil {
+		logging.ErrorContext(ctx, "[Reconciler] Failed to stop following a background process; the next pass tries again",
+			"toolCallID", call.ToolCallID, "error", err)
+	}
 }
 
 // toolCallStatusEventName is the chat_updates status string for a terminal

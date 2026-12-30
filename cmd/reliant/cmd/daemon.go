@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -24,6 +25,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/cliauth"
 	"github.com/reliant-labs/reliant/internal/daemon/configloader"
+	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/instanceid"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -569,6 +571,17 @@ func registerOrAwaitCredentials(ctx context.Context, cmd *cobra.Command, conn *c
 	return nil, fmt.Errorf("re-registration failed: %w", regErr)
 }
 
+// stoppedAwaitingSignIn reports whether err is a non-interactive daemon's stop
+// while it waited to be signed in. That is no failure: `daemon start` exits 0,
+// as at any stop somebody asked for (watchShutdownSignals).
+func stoppedAwaitingSignIn(err error, nonInteractive bool) bool {
+	if !nonInteractive || !errors.Is(err, context.Canceled) || !hotswap.StopAsked() {
+		return false
+	}
+	logging.Info("tools-daemon stopped while waiting for sign-in")
+	return true
+}
+
 // shareDaemonSessionWithForge makes "this daemon is signed in to Reliant" mean
 // "forge on this daemon is signed in to Reliant cloud" — without forge ever
 // seeing the daemon's credential.
@@ -888,12 +901,78 @@ func resolveDaemonGateway(cmd *cobra.Command, grpcURL, credsGatewayURL string, p
 // deadline and stop never has to escalate.
 const daemonShutdownGrace = 10 * time.Second
 
+// daemonEndCommandsAfter is when a shutdown that is still not done ends the
+// background commands beside it. It leaves them time to be killed
+// (shell.KillGraceTimeout) before daemonShutdownGrace.
+const daemonEndCommandsAfter = 6 * time.Second
+
+// shutdownWatch is what watchShutdownSignals does about a stop.
+type shutdownWatch struct {
+	cancel context.CancelFunc // starts the graceful shutdown
+	exit   func(int)
+	grace  time.Duration
+	// Optional timer channels let tests control deadline delivery.
+	endTimer, graceTimer <-chan time.Time
+	// endCommands ends the background commands, endAfter into a shutdown;
+	// notEnded is how many are left.
+	endAfter    time.Duration
+	endCommands func()
+	notEnded    func() int
+	// clearRecord removes the runtime record, which the shutdown did not get to.
+	clearRecord func()
+	// describe, when set, explains the first signal before anything shuts
+	// down (stopcause): a clean exit nobody asked for is otherwise
+	// indistinguishable from one somebody did, and the commands in flight —
+	// often including the one that sent the signal — are gone a moment later.
+	describe func(os.Signal) string
+}
+
+// within waits for f, but no longer than limit: f takes locks and uses the disk
+// that may be what holds the shutdown up, and the exit does not wait for those.
+func within[T any](limit time.Duration, f func() T) (got T, ok bool) {
+	done := make(chan T, 1)
+	go func() { done <- f() }()
+	select {
+	case got = <-done:
+		return got, true
+	case <-time.After(limit):
+		return got, false
+	}
+}
+
+// countNotEnded is notEnded for the log line.
+func (s shutdownWatch) countNotEnded() string {
+	if n, ok := within(100*time.Millisecond, s.notEnded); ok {
+		return strconv.Itoa(n)
+	}
+	return "unknown"
+}
+
+// clearOwnRecord removes dataDir's runtime record if it is this process's.
+func clearOwnRecord(dataDir string) {
+	if state, err := daemonstate.Read(dataDir); err == nil && state.PID == os.Getpid() {
+		_ = daemonstate.Clear(dataDir)
+	}
+}
+
+// endBackgroundCommands ends them as the end of a graceful shutdown does, once
+// no update can be taking them along.
+func endBackgroundCommands() {
+	hotswap.AwaitNoSwap()
+	shell.GetBackgroundManager().KillAllRunning()
+}
+
 // watchShutdownSignals turns SIGINT/SIGTERM into cancellation and guarantees
 // the process actually exits.
 //
 //	first signal  → cancel ctx (graceful shutdown)
 //	second signal → exit 130 (the interactive escape hatch)
-//	grace elapses → exit 1
+//	endAfter      → end the background commands, beside the shutdown
+//	grace elapses → exit 0
+//
+// 0 although the shutdown did not finish: the stop was asked for, and what
+// started the daemon (systemd with Restart=on-failure, the desktop app) takes
+// any other status for a crash and starts it again.
 //
 // The deadline is the part that matters for an unattended daemon, which no one
 // is sitting at a terminal to Ctrl+C twice. Graceful shutdown walks code that
@@ -901,29 +980,60 @@ const daemonShutdownGrace = 10 * time.Second
 // on any future defer nobody audited — and a shutdown path that can hang
 // forever is exactly what makes "signal it and assume" look acceptable in the
 // tools that drive it. Bounding the whole path is cheaper and more durable than
-// proving every step inside it terminates.
-//
-// describe, when set, explains the first signal before anything shuts down
-// (stopcause): a clean exit nobody asked for is otherwise indistinguishable
-// from one somebody did, and the commands in flight — often including the one
-// that sent the signal — are gone a moment later.
-func watchShutdownSignals(sigCh <-chan os.Signal, w io.Writer, cancel context.CancelFunc, grace time.Duration, exit func(int), describe func(os.Signal) string) {
+// proving every step inside it terminates. Ending the commands is bounded with
+// it: it runs on its own, and the exit waits for it no longer than a second
+// after it began. That matters only to a process that was held up for seconds
+// and finds both times over; otherwise it began long before.
+func watchShutdownSignals(sigCh <-chan os.Signal, w io.Writer, s shutdownWatch) {
 	sig := <-sigCh
-	if describe != nil {
-		report := describe(sig)
+	if s.describe != nil {
+		report := s.describe(sig)
 		fmt.Fprint(w, "\n"+report)
 		slog.Warn("tools-daemon received a stop signal", "signal", sig.String(), "report", report)
 	}
 	fmt.Fprintln(w, "\nShutting down — press Ctrl+C again to force-exit")
-	cancel()
+	s.cancel()
 
-	select {
-	case <-sigCh:
-		fmt.Fprintln(w, "Force-exiting")
-		exit(130)
-	case <-time.After(grace):
-		fmt.Fprintf(w, "Graceful shutdown did not finish within %s — force-exiting\n", grace)
-		exit(1)
+	endCommands, graceOver := s.endTimer, s.graceTimer
+	if endCommands == nil {
+		endCommands = time.After(s.endAfter)
+	}
+	if graceOver == nil {
+		graceOver = time.After(s.grace)
+	}
+	var ended chan struct{}
+	var endLimit <-chan time.Time
+	end := func() {
+		ended, endLimit = make(chan struct{}), time.After(time.Second)
+		go func() { defer close(ended); s.endCommands() }()
+	}
+	for {
+		select {
+		case <-sigCh:
+			fmt.Fprintln(w, "Force-exiting")
+			s.exit(130)
+			return
+		case <-endCommands:
+			end()
+		case <-graceOver:
+			select {
+			case <-endCommands: // due as well
+				end()
+			default:
+			}
+			if ended != nil {
+				select {
+				case <-ended:
+				case <-endLimit:
+				}
+			}
+			fmt.Fprintf(w, "Graceful shutdown did not finish within %s — force-exiting (commands not ended in time: %s)\n", s.grace, s.countNotEnded())
+			if s.clearRecord != nil {
+				within(500*time.Millisecond, func() struct{} { s.clearRecord(); return struct{}{} })
+			}
+			s.exit(0)
+			return
+		}
 	}
 }
 
@@ -983,10 +1093,11 @@ joins the pool "pipeline" as soon as it connects, with no one labelling it.
 RELIANT_DAEMON_LABELS (comma-separated) declares the same without the flag.
 
 --auto-update (RELIANT_DAEMON_AUTO_UPDATE) has the daemon install new signed
-releases by itself: it stages each one in the background and installs it at a
-quiet moment (no tool call running and no activity for ten minutes),
-restarting in place. Background processes keep running across the restart,
-and the new daemon goes on tracking them. Only a reliant nothing else owns does: one
+releases by itself: it stages each one in the background and installs it as
+soon as nothing running would notice, restarting in place. Running shell
+commands, background processes and, on Linux, terminals go on across it. It
+waits for what cannot: other tool calls, and on macOS a terminal used in the
+last ten minutes. Only a reliant nothing else owns does: one
 unpacked from a release archive into a directory you can write. The desktop
 app's, Homebrew's or a system package's is left to them, and the log says so.
 Off by default; 'reliant update' updates by hand.
@@ -1057,15 +1168,20 @@ keeps running.
 
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			sigCh := make(chan os.Signal, 2)
-			signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-			defer signal.Stop(sigCh)
 			started := time.Now()
-			var stopAsked atomic.Bool
-			swap.stopping = stopAsked.Load
-			stop := func() { stopAsked.Store(true); cancel() }
-			go watchShutdownSignals(sigCh, cmd.ErrOrStderr(), stop, daemonShutdownGrace, os.Exit, func(sig os.Signal) string {
-				return stopcause.Capture(sig, "/proc", os.Getpid(), started, time.Now()).String()
+			var recordDir atomic.Pointer[string] // the data directory, once it is this daemon's
+			go watchShutdownSignals(hotswap.StopSignals(), cmd.ErrOrStderr(), shutdownWatch{
+				cancel: cancel, exit: os.Exit, grace: daemonShutdownGrace,
+				endAfter: daemonEndCommandsAfter, endCommands: endBackgroundCommands,
+				notEnded: func() int { return shell.GetBackgroundManager().NotEnded() + daemonruntime.CommandsNotEnded() },
+				clearRecord: func() {
+					if dir := recordDir.Load(); dir != nil {
+						clearOwnRecord(*dir)
+					}
+				},
+				describe: func(sig os.Signal) string {
+					return stopcause.Capture(sig, "/proc", os.Getpid(), started, time.Now()).String()
+				},
 			})
 			// Its owner's `reliant daemon restart` (daemon_restart.go), and
 			// what starts the daemon again after it exits for one.
@@ -1134,6 +1250,7 @@ keeps running.
 				return err
 			}
 			defer claim.Release() //nolint:errcheck // safe on a nil claim
+			recordDir.Store(&dataDir)
 
 			// Keep the foreground stdout stream used by Electron/task while also
 			// persisting an independently rotated tools-daemon log. Do not share
@@ -1180,7 +1297,7 @@ keeps running.
 				logging.Info("Starting tools-daemon in server mode",
 					"listen_port", listenPort, "data_dir", dataDir)
 
-				err = runSelfUpdating(func() error {
+				err = runSelfUpdating(dataDir, func() error {
 					return daemonruntime.Start(ctx, daemonruntime.StartOptions{
 						DataDirClaim:    claim,
 						StorageReaper:   storageReaperConfig(base, host.Managed()),
@@ -1232,6 +1349,9 @@ keeps running.
 				}
 			} else {
 				creds, err = resolveOrAwaitCredentials(ctx, cmd, conn, instance.account, want, dataDir, nonInteractive)
+				if stoppedAwaitingSignIn(err, nonInteractive) {
+					return nil
+				}
 				if err != nil {
 					return err
 				}
@@ -1246,7 +1366,7 @@ keeps running.
 			logging.Info("Starting tools-daemon", "port", port, "tls_mode", string(parsedTLSMode), "gateway_url", daemonGRPCURL, "data_dir", dataDir)
 
 			startDaemon := func(c *auth.DaemonCredentials) error {
-				return runSelfUpdating(func() error {
+				return runSelfUpdating(dataDir, func() error {
 					return daemonruntime.Start(ctx, daemonruntime.StartOptions{
 						DataDirClaim:    claim,
 						StorageReaper:   storageReaperConfig(base, host.Managed()),
@@ -1320,10 +1440,19 @@ keeps running.
 					"error", err, "code", connect.CodeOf(err).String(), "gateway_url", daemonGRPCURL)
 				_ = auth.DeleteDaemonCredentials(conn.ServerURL, instance.account)
 
+				// The next runtime does not know the commands of this one's
+				// calls: it answers the calls as interrupted, and a stop would
+				// miss the commands. So they end here. Background commands go
+				// on: their manager is this process's.
+				daemonruntime.EndCommands()
+
 				if !nonInteractive {
 					fmt.Fprintln(cmd.OutOrStdout(), "Credentials expired or revoked. Re-registering...")
 				}
 				newCreds, regErr := registerOrAwaitCredentials(ctx, cmd, conn, instance.account, want, dataDir, nonInteractive)
+				if stoppedAwaitingSignIn(regErr, nonInteractive) {
+					return nil
+				}
 				if regErr != nil {
 					return fmt.Errorf("re-registration failed: %w (original: %v)", regErr, err)
 				}

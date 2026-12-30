@@ -137,11 +137,16 @@ func (s *Service) SendAgentMessage(
 
 	// A member already at their bound is refused here, before a thread is
 	// revived or a run looked up for a message that will not be queued. The
-	// bound itself is enforced where the row is queued (queueMemberMessage).
+	// bound itself is enforced where the row is queued (queueThreadMessage).
 	if member {
 		if err := s.memberQueueRoomFor(ctx, chat.ID, sender, queuedMessageID(clientID), clientID != ""); err != nil {
 			return nil, err
 		}
+	}
+
+	// Asked again where the message is queued: the lock is let go in between.
+	if err := s.settleCompactionLocked(ctx, chat); err != nil {
+		return nil, err
 	}
 
 	owningWorkflow := s.owningWorkflow(ctx, target)
@@ -264,7 +269,10 @@ func (s *Service) SendAgentMessage(
 	// the row exists, so the sweep never sees the row in that shape; the run
 	// that drains it — this one's successor, or the one started below — would
 	// revive it anyway.
-	if restartMainRun {
+	revive := func() {
+		if !restartMainRun {
+			return
+		}
 		if _, err := s.deps.Repo.ReviveThread(ctx, req.Msg.ThreadId); err != nil {
 			logging.WarnContext(ctx, "Could not revive the main thread before queueing to its ended run",
 				"error", err, "chatID", req.Msg.ChatId, "threadID", req.Msg.ThreadId)
@@ -297,14 +305,8 @@ func (s *Service) SendAgentMessage(
 	// reached (the wake, the run to start) still happens, and nothing is
 	// queued twice.
 	// A member's is counted against their bound and queued in one step with
-	// every other send of theirs (queueMemberMessage).
-	var queued *db.AgentMessage
-	var inserted bool
-	if member {
-		queued, inserted, err = s.queueMemberMessage(ctx, chat.ID, sender, msg, clientID != "")
-	} else {
-		queued, inserted, err = s.enqueueHumanMessage(ctx, msg, clientID != "")
-	}
+	// every other send of theirs (queueThreadMessage).
+	queued, inserted, err := s.queueThreadMessage(ctx, chat, sender, member, msg, clientID != "", revive)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to queue message"))
 	}
@@ -432,21 +434,33 @@ func (s *Service) notifyThreadWake(ctx context.Context, chat *db.Chat, threadID 
 	if chat.WorkflowID != nil && *chat.WorkflowID != "" {
 		workflowID = *chat.WorkflowID
 	}
-	// Every caller is delivering a person's input, so the doorbell says so:
-	// a thread waiting on the user's answer to a question yields to it. The
-	// one exception is an async question's answer (the question service,
-	// threadwake.WithoutQuestionYield): it answers a different question
-	// than the one its thread may be parked on, which must stay open.
+	// A person's input says so on the doorbell: a thread waiting on the
+	// user's answer to a question yields to it, and the chat's stopped
+	// sub-agents resume. Two kinds of input here are not a person's new
+	// input: an async question's answer and a wait's result
+	// (threadwake.WithoutQuestionYield), which must leave the question the
+	// thread may be parked on open; and another run's message (sentByRun),
+	// which also leaves the chat's stopped sub-agents stopped.
 	//
 	// When that person is the chat's owner, the doorbell also hands the run
 	// their current sign-in, so tools that act as the user keep working in a
-	// run that has outlived the session it started with (run_session.go).
+	// run that has outlived the session it started with (run_session.go). In a
+	// chat nobody attends, only the owner in person hands it one, and in an
+	// automation's chat anyone else's input leaves the run unattended
+	// (withHandedSession).
+	ctx, unattended := s.withHandedSession(ctx, chat)
+	fromUser := threadwake.YieldsQuestions(ctx) && !sentByRun(ctx)
 	if err := s.deps.Temporal.SignalWorkflow(ctx, workflowID, "", v2.ThreadWakeSignalName, v2.ThreadWakeSignal{
 		Thread:   threadID,
 		Reason:   reason,
-		FromUser: threadwake.YieldsQuestions(ctx),
-		// A wait's result only (routeWaitResult).
-		KeepsRunIdentity: threadwake.KeepsRunIdentity(ctx),
+		FromUser: fromUser,
+		// A wait's result (routeWaitResult), or another run's message:
+		// neither makes the run a person's.
+		KeepsRunIdentity: threadwake.KeepsRunIdentity(ctx) || sentByRun(ctx),
+		// A node question's answer only (routeRunContinuation).
+		ContinuesRun:     threadwake.ContinuesRun(ctx),
+		LeavesUnattended: unattended,
+		OwnerPresent:     ownerPresent(ctx, unattended),
 		UserJWT:          auth.OwnerSession(ctx, chat.UserID),
 	}); err != nil {
 		logging.WarnContext(ctx, "Could not wake thread",
@@ -484,10 +498,20 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 		if _, err := s.deps.AgentMessages.CancelQueuedAgentMessage(ctx, messageID, chat.ID); err != nil {
 			logging.WarnContext(ctx, "Could not withdraw the queued message", "error", err, "chatID", chat.ID, "messageID", messageID)
 		}
+		if errors.Is(cause, errCompacting) {
+			return nil, cause
+		}
 		return connect.NewResponse(&reliantv1.SendAgentMessageResponse{
 			Success: false,
 			Message: "The agent finished just as this was queued, so there was no turn to deliver it into. Send it as a normal message instead.",
 		}), nil
+	}
+
+	// Held to the start, so a compaction that begins meanwhile is seen here,
+	// or sees this run.
+	if s.runs != nil {
+		release := s.runs.LockRunControl(ctx, chat.ID)
+		defer release()
 	}
 
 	if chat.WorkflowName == nil || *chat.WorkflowName == "" {
@@ -501,6 +525,10 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 	delete(inputs, v2.InputKeyLaunchRun)
 	v2.DropActingIdentity(inputs)
 	launch.InjectSessionDaemonID(inputs, chat)
+	trigger, err := launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID)
+	if err != nil {
+		return refuse(err)
+	}
 
 	if _, err := s.deps.Repo.ReviveThread(ctx, threadID); err != nil {
 		return refuse(err)
@@ -513,15 +541,13 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 		Thread:       threadID,
 		ThreadMode:   model.ThreadModeNew,
 	}
-	if jwt, ok := auth.GetUserJWT(chat.UserID); ok {
-		execContext.UserJWT = jwt
-	}
-	run, err := s.deps.Temporal.ExecuteWorkflow(ctx, s.newRunOptions(workflowID), v2.DynamicWorkflow, v2.WorkflowInput{
+	s.handSession(ctx, chat, execContext, inputs)
+	run, err := s.startChatRun(ctx, s.newRunOptions(workflowID), v2.WorkflowInput{
 		ChatID:       chat.ID,
 		WorkflowName: *chat.WorkflowName,
 		Inputs:       inputs,
 		ExecContext:  execContext,
-		Trigger:      launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID),
+		Trigger:      trigger,
 		Resume:       resumeWholeChatInput(nil),
 	})
 	if err != nil {

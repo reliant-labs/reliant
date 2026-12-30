@@ -14,6 +14,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/groupworkspace"
+	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -230,6 +231,16 @@ func (a *CallLLMActivity) turnGroupFolder(ctx context.Context, chat *db.Chat, us
 	return ask.folderOf(last), last
 }
 
+// statedGroupFolder is the folder an earlier turn's statement st gave, asking
+// the machine nothing; nil when st is of other projects or links.
+func statedGroupFolder(chat *db.Chat, projects []chatProject, checkouts []callCheckout, st *reliantv1.GroupFolderStatement) (*groupFolder, *reliantv1.GroupFolderStatement) {
+	ask := groupFolderAskOf(chat, projects, checkouts)
+	if ask == nil || st == nil || !ask.matches(st) {
+		return nil, nil
+	}
+	return ask.folderOf(st), st
+}
+
 // groupFolderReadTimeout bounds one read of the recorded statements, which
 // takes a fraction of a second on prod's largest chats with nothing cached.
 const groupFolderReadTimeout = 2 * time.Second
@@ -363,12 +374,19 @@ func (a *ExecuteToolsActivity) awaitAdvertisedFolder(ctx context.Context, chat *
 	}
 }
 
+// groupFolderGoneRefusal refuses a batch made for a folder the machine says it
+// does not have (any more). Never replayed in the primary's checkout: the
+// calls' relative paths were written for the folder.
+const groupFolderGoneRefusal = "The group folder advertised for this turn is unavailable, so calls that start in it did not run. " +
+	"Calls that name their `" + tools.ProjectParam + "` run in that project's workspace and are not affected: name it, or obtain a fresh turn with the current working directory before trying again. " +
+	"Do not replay these relative-path calls against the primary checkout."
+
 // groupFolderPendingRefusal refuses a batch made for the folder while the
 // machine gives no answer about it. It carries the machine's state as err
 // words it, which is how a run whose machine went away is paused
 // (daemonoffline).
 func groupFolderPendingRefusal(err error) string {
-	return fmt.Sprintf("The machine could not confirm this chat's group folder, your working directory, so no machine tools ran: %v. "+
+	return fmt.Sprintf("The machine could not confirm this chat's group folder, your working directory, so no machine tools ran in it: %v. "+
 		"The folder has not moved. Call wait_for_machine, then retry these calls once it returns.", err)
 }
 

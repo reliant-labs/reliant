@@ -6,9 +6,10 @@
 // A run whose machine is still starting does not poll for it: after its first
 // wait slice it sleeps on a durable Temporal timer, and this signal is what
 // cuts the sleep short. The api-server sends it when one of the user's
-// machines connects or the user sends another message (so the run re-checks
-// at once instead of at its next recheck), and when the user gives up on the
-// machine ("Continue without machine"), which ends the wait.
+// machines connects, the user sends another message or the chat is moved to
+// another machine (so the run re-checks at once instead of at its next
+// recheck), and when the user gives up on the machine ("Continue without
+// machine"), which ends the wait.
 //
 // It is a leaf package for the same reason internal/workflow/threadwake is:
 // the receiver is internal/workflow/runtime and the senders sit on the other
@@ -43,6 +44,9 @@ const (
 	// ReasonUserMessage: the user sent another message, which woke the
 	// machine again.
 	ReasonUserMessage = "user_message"
+	// ReasonChatMoved: the user moved the chat to another machine, which the
+	// run's next check reads.
+	ReasonChatMoved = "chat_moved"
 	// ReasonContinuedWithoutMachine: the user branched the chat into one with
 	// no machine.
 	ReasonContinuedWithoutMachine = "continued_without_machine"

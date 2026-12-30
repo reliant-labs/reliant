@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/runs"
+	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
 	wfobserve "github.com/reliant-labs/reliant/internal/workflow/observe"
 	wfruntime "github.com/reliant-labs/reliant/internal/workflow/runtime"
@@ -594,19 +595,10 @@ func (r *Reconciler) stallTelemetryRunID(ctx context.Context, wf *db.Workflow, o
 	payloads := obs.startInput
 	r.stallMu.Unlock()
 	if payloads == nil {
-		iter := r.tempClient.GetWorkflowHistory(ctx, wf.ID, obs.runID, false, enums.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT)
-		if !iter.HasNext() {
-			return "", fmt.Errorf("history of %s run %s is empty", wf.ID, obs.runID)
+		var err error
+		if payloads, err = rtemporal.StartInput(ctx, r.tempClient, wf.ID, obs.runID); err != nil {
+			return "", err
 		}
-		ev, err := iter.Next()
-		if err != nil {
-			return "", fmt.Errorf("read the start of %s run %s: %w", wf.ID, obs.runID, err)
-		}
-		started := ev.GetWorkflowExecutionStartedEventAttributes()
-		if started == nil {
-			return "", fmt.Errorf("history of %s run %s begins with %s, not the start event", wf.ID, obs.runID, ev.GetEventType())
-		}
-		payloads = started.GetInput()
 	}
 	var input wfruntime.WorkflowInput
 	if err := r.dataConverter.FromPayloads(payloads, &input); err != nil {

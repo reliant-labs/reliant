@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -686,6 +687,18 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 			}
 		}
 
+		// The caller resolved the end user before this transaction, and no
+		// foreign key ties the chat to them: hold their row, so a deletion
+		// falls wholly before the chat or wholly after it.
+		if spec.EndUserID != nil {
+			held, err := l.repo.HoldEndUser(txCtx, *spec.EndUserID)
+			if err != nil {
+				return fmt.Errorf("failed to check the end user: %w", err)
+			}
+			if !held {
+				return errEndUserDeleted
+			}
+		}
 		if err := l.repo.CreateChat(txCtx, chat); err != nil {
 			return fmt.Errorf("failed to create chat: %w", err)
 		}
@@ -751,6 +764,9 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		}
 		if errors.Is(err, ErrClientMessageReused) {
 			return nil, ErrClientMessageReused
+		}
+		if errors.Is(err, errEndUserDeleted) {
+			return nil, errEndUserDeleted
 		}
 		if errors.Is(err, db.ErrOrgChanged) {
 			return nil, &ValidationError{Kind: ValidationFailedPrecondition, Reason: "the project's organization changed while the chat was being started; try again"}
@@ -1777,15 +1793,19 @@ func pinnedLaunchTriggerInfo(row *core.TriggerEvent, pin string) *v2.TriggerInfo
 
 // LoadChatTrigger returns the launch event of an existing chat, for restarts
 // that rebuild its WorkflowInput. A chat that predates trigger events has none,
-// so it reads as an interactive start.
+// so it reads as an interactive start. A read that fails is an error, never
+// that: the caller starts nothing, and the restart can be tried again.
 func LoadChatTrigger(ctx context.Context, repo interface {
 	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
-}, chatID string) *v2.TriggerInfo {
+}, chatID string) (*v2.TriggerInfo, error) {
 	row, err := repo.GetTriggerEventByChatID(ctx, chatID)
-	if err != nil || row == nil {
-		return &v2.TriggerInfo{Kind: string(core.TriggerEventKindChatStart)}
+	if errors.Is(err, core.ErrTriggerEventNotFound) || (err == nil && row == nil) {
+		return &v2.TriggerInfo{Kind: string(core.TriggerEventKindChatStart)}, nil
 	}
-	return TriggerInfoFromEvent(row)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Unavailable("could not read what started this chat; try again"))
+	}
+	return TriggerInfoFromEvent(row), nil
 }
 
 // recordStartSelection makes a start's params the chat's selection, so the

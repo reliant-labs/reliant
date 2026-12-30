@@ -21,12 +21,14 @@ import {
   GetChangesDeliveryStatusResponseSchema,
   ListChangeEventsResponseSchema,
   ListChangesResponseSchema,
+  ListDeclaredChangesResponseSchema,
   RequestChangeApprovalResponseSchema,
   type Change as ChangeMessage,
   type GetChangeReadoutResponse,
   type GetChangesDeliveryStatusResponse,
   type ListChangeEventsResponse,
   type ListChangesResponse,
+  type ListDeclaredChangesResponse,
   type RequestChangeApprovalResponse,
 } from "@/gen/controlplane/services/changes/v1/changes_pb";
 
@@ -43,6 +45,7 @@ import type {
   ChangeDeclaration,
   ChangeDeliveryTargetKind,
   ChangesDeliveryStatus,
+  DeclaredEnvironment,
   ChangeEvent,
   ChangeEventPage,
   ChangeList,
@@ -184,7 +187,21 @@ export function changeOf(v: unknown): Change {
     declaration: declarationOf(c.declaration),
     approvalRequired: c.approvalRequired === true,
     project: str(c.project),
+    autopilotMayStop: c.autopilotMayStop === true,
   };
+}
+
+export function declaredEnvironmentsFrom(resp: ListDeclaredChangesResponse): DeclaredEnvironment[] {
+  return arr(obj(toJson(ListDeclaredChangesResponseSchema, resp)).environments).map((v) => {
+    const e = obj(v);
+    return {
+      environmentId: str(e.environmentId),
+      project: str(e.project),
+      approvalRequired: e.approvalRequired === true,
+      unreadable: e.unreadable === true,
+      changes: arr(e.changes).map((x) => ({ key: str(obj(x).key), declaration: declarationOf(obj(x).declaration), changeId: str(obj(x).changeId) })),
+    };
+  });
 }
 
 export function changeEventOf(v: unknown): ChangeEvent {

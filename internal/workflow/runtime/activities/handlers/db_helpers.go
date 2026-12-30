@@ -4,15 +4,19 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/authortag"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/messageconv"
+	"go.temporal.io/sdk/temporal"
 )
 
 // ============================================================================
@@ -32,10 +36,9 @@ const InterruptedToolResultContent = "Tool execution was interrupted — outcome
 const NotRunInterruptedToolResultContent = "Tool not run: the user interrupted the agent before this tool started, so it did nothing. Read the user's new message before deciding whether to call it again."
 
 // CancelledByInterruptToolResultContent answers a call of an interrupted turn
-// that had started but recorded no outcome. Same wording as the result the
-// API's InterruptThread records for a call it cancels
-// (threads.CancelledToolResultContent).
-const CancelledByInterruptToolResultContent = "Tool execution cancelled by user. The tool was stopped before it reported a result; its effects are unknown, so verify before re-running it."
+// that had started but recorded no outcome: the result the API's
+// InterruptThread records for a call it cancels.
+const CancelledByInterruptToolResultContent = threads.CancelledToolResultContent
 
 // LoadMessagesForLLM loads messages for LLM context, guaranteeing the result
 // satisfies the tool-pairing invariant. This is the primary function for loading
@@ -83,6 +86,12 @@ const CancelledByInterruptToolResultContent = "Tool execution cancelled by user.
 //   - messages: Converted messages in chronological order, ready for LLM
 //   - error: Any error that occurred
 func LoadMessagesForLLM(ctx context.Context, repo LLMHistoryStore, results ToolResultRecoveryStore, chatID string, thread string, explicitContextSeq *int) ([]message.Message, error) {
+	return loadMessagesForLLM(ctx, repo, results, chatID, thread, nil)
+}
+
+// loadMessagesForLLM is LoadMessagesForLLM without the replies earlier attempts
+// of the calling activity saved under ownKeys (see dropOwnReplies).
+func loadMessagesForLLM(ctx context.Context, repo LLMHistoryStore, results ToolResultRecoveryStore, chatID, thread string, ownKeys []string) ([]message.Message, error) {
 	if thread == "" {
 		return nil, fmt.Errorf("thread ID cannot be empty")
 	}
@@ -92,11 +101,15 @@ func LoadMessagesForLLM(ctx context.Context, repo LLMHistoryStore, results ToolR
 	// compaction summaries, causing incorrect parent traversal skipping.
 	svc := threads.New(threads.Deps{Repo: repo})
 	dbMessages, err := svc.LoadCurrentMessages(ctx, thread)
+	if svcerr.IsPermissionDenied(err) {
+		// No attempt reads it.
+		return nil, temporal.NewNonRetryableApplicationError("failed to load current messages: "+err.Error(), "TerminalError", err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to load current messages: %w", err)
 	}
 
-	return convertAndRepairMessages(ctx, dbMessages, repo, results, chatID, thread)
+	return convertAndRepairMessages(ctx, dbMessages, repo, results, chatID, thread, ownKeys)
 }
 
 // ConvertAndRepairMessages converts DB messages to message.Message and
@@ -104,7 +117,7 @@ func LoadMessagesForLLM(ctx context.Context, repo LLMHistoryStore, results ToolR
 //
 // Use this function when you already have DB messages loaded.
 func ConvertAndRepairMessages(ctx context.Context, dbMessages []*db.Message, repo MessageRepairStore, results ToolResultRecoveryStore) ([]message.Message, error) {
-	return convertAndRepairMessages(ctx, dbMessages, repo, results, "", "")
+	return convertAndRepairMessages(ctx, dbMessages, repo, results, "", "", nil)
 }
 
 // convertAndRepairMessages is the prompt-assembly boundary: the last point where
@@ -135,7 +148,7 @@ func ConvertAndRepairMessages(ctx context.Context, dbMessages []*db.Message, rep
 // inherited data, they are a bug in this package. Returning an error surfaces it
 // at the activity boundary (retried and reported) instead of shipping a request
 // the provider will reject with a far less actionable message.
-func convertAndRepairMessages(ctx context.Context, dbMessages []*db.Message, repo MessageRepairStore, results ToolResultRecoveryStore, chatID, thread string) ([]message.Message, error) {
+func convertAndRepairMessages(ctx context.Context, dbMessages []*db.Message, repo MessageRepairStore, results ToolResultRecoveryStore, chatID, thread string, ownKeys []string) ([]message.Message, error) {
 	// A TRANSCRIPT row (a voice call's spoken turns) is for people only and
 	// never reaches a model. It is dropped before anything else reads the
 	// history: it is written while the thread's run may be mid-turn, so it
@@ -189,6 +202,9 @@ func convertAndRepairMessages(ctx context.Context, dbMessages []*db.Message, rep
 	// never produced one.
 	msgs = recoverPersistedToolResults(ctx, results, msgs)
 
+	// Before repair answers its tool calls with placeholders.
+	msgs = dropOwnReplies(msgs, dbMessages, ownKeys)
+
 	msgs = repairMessageHistory(msgs)
 
 	// Drop assistant messages that carry nothing at all.
@@ -241,6 +257,31 @@ func convertAndRepairMessages(ctx context.Context, dbMessages []*db.Message, rep
 	msgs = message.LimitToolResultMedia(msgs, message.MaxReplayedToolMediaParts, message.MaxReplayedToolMediaBytes)
 
 	return msgs, nil
+}
+
+// dropOwnReplies returns msgs without the messages saved under keys, which the
+// calling activity's reply will take the place of. One whose tool calls have a
+// result stays: its row is not replaced either (threads.SaveMessage), so the
+// reply is saved after those results and must have read them.
+func dropOwnReplies(msgs []message.Message, rows []*db.Message, keys []string) []message.Message {
+	own := make(map[string]bool)
+	for _, row := range rows {
+		if slices.ContainsFunc(keys, func(key string) bool { return threads.IsOwnMessageKey(ptr.From(row.ActivityID), key) }) {
+			own[row.ID] = true
+		}
+	}
+	if len(own) == 0 {
+		return msgs
+	}
+	answered := make(map[string]bool)
+	for i := range msgs {
+		for _, result := range msgs[i].ToolResults() {
+			answered[result.ToolCallID] = true
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(msgs), func(m message.Message) bool {
+		return own[m.ID] && !slices.ContainsFunc(m.ToolCalls(), func(c message.ToolCall) bool { return answered[c.ID] })
+	})
 }
 
 // dropTranscriptOnly returns rows without the TRANSCRIPT ones

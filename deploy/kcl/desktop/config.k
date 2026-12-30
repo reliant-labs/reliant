@@ -91,3 +91,6 @@ import frontend_config_gen
 
 reliant_web_config: frontend_config_gen.ReliantWebConfig = {
 }
+
+mobile_config: frontend_config_gen.MobileConfig = {
+}

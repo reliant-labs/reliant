@@ -50,6 +50,24 @@ export const REFUSAL_COPY: Record<ClaimRefusal, RefusalCopy> = {
   },
 };
 
+/**
+ * What claiming keeps, and what billing keeps after it: a static site stays
+ * online free, a server or database does not. Said only where the server named
+ * that the site has one (ClaimSite.hasCompute), which does not say which.
+ */
+export const COMPUTE_COPY = {
+  /** The page's first line. Without a server or database, keeping it is free. */
+  description: (hasCompute: boolean) =>
+    hasCompute
+      ? "An agent deployed this for you. Claim it to keep it in your own Reliant account."
+      : "An agent deployed this for you. Claim it to keep it, free, in your own Reliant account.",
+  /** Takes the date the free time ends. */
+  freeUntil: (date: string) =>
+    `Servers and databases run free until ${date}. Then they pause until you set up billing. Your data is kept, and a static site stays online free.`,
+  /** The site is offline: its free time is over. */
+  needsBilling: "Once you claim it, a static site is online again. Servers and databases need billing to run again. Your data is kept.",
+} as const;
+
 /** CompleteClaim said no for a reason this page does not know. Nothing was changed. */
 export const FINISH_DECLINED_COPY = {
   title: "We couldn't complete this claim",

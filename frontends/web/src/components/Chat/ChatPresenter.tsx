@@ -470,6 +470,9 @@ export const ChatPresenter = memo(function ChatPresenter({
   // boundary rather than widening the hook.
   const {
     data: selectedThreadMessages,
+    hasOlder: threadHasOlder,
+    isLoadingOlder: isLoadingOlderInThread,
+    loadOlder: loadOlderInThread,
     loadFailed: threadLoadFailed,
     isRetrying: isRetryingThread,
     retry: retryThread,
@@ -712,7 +715,7 @@ export const ChatPresenter = memo(function ChatPresenter({
   // chat-wide list narrowed down to it. Filtering only showed whatever part of
   // the thread happened to survive a window sized for the main transcript, so
   // selecting a busy spawn could show a fraction of it and look complete. The
-  // thread-scoped read has the whole thread.
+  // thread-scoped read has the thread's newest page, and pages back from it.
   //
   // Only the thread branch is filtered here: `messages` arrives from
   // ChatContainer already sorted and TOOL-filtered, while the thread-scoped
@@ -807,6 +810,16 @@ export const ChatPresenter = memo(function ChatPresenter({
       connectionStatus !== "connected",
   });
 
+  // Scroll-back belongs to the thread in view. A side thread pages its own
+  // history, and until its first page lands there is nothing to page: what is
+  // under the overlay is the chat's transcript, which must not load more.
+  let scrollBack = { onLoadOlderMessages, isLoadingOlderMessages, hasOlderMessages };
+  if (selectedSideThreadId) {
+    scrollBack = selectedThreadMessages
+      ? { onLoadOlderMessages: loadOlderInThread, isLoadingOlderMessages: isLoadingOlderInThread, hasOlderMessages: threadHasOlder }
+      : { onLoadOlderMessages: undefined, isLoadingOlderMessages: false, hasOlderMessages };
+  }
+
   // Render the timeline
   const renderTimeline = () => (
     <InterleavedTimeline
@@ -827,9 +840,7 @@ export const ChatPresenter = memo(function ChatPresenter({
       onResumeFollow={handleResumeFollow}
       footer={footerSaysTwice ? undefined : thinkingFooter}
       onSelectThread={setSelectedThreadId}
-      onLoadOlderMessages={onLoadOlderMessages}
-      isLoadingOlderMessages={isLoadingOlderMessages}
-      hasOlderMessages={hasOlderMessages}
+      {...scrollBack}
       pinnedPromptSlot={hideHeader ? null : pinnedPromptSlot}
     />
   );
@@ -1113,12 +1124,15 @@ export const ChatPresenter = memo(function ChatPresenter({
                       continueWithoutMachine={
                         chatId ? (
                           <>
-                            {/* Only while the chat's machine is offline and another with the project is up. */}
+                            {/* Only while the chat's machine is offline and another is up: the move there, or why not. */}
                             <MoveChatToMachineButton
                               chatId={chatId}
                               projectId={projectId ?? undefined}
                               worktreeId={currentChat?.worktreeId}
                               fromDaemonId={currentChat?.activeDaemonId}
+                              waitingMessage={
+                                !heldForMachine || !latestMessageUnanswered ? undefined : queuedForMachine ? "queued" : "held"
+                              }
                               variant="link"
                             />
                             <ContinueWithoutMachineButton chatId={chatId} messageId={continueFromMessageId} />

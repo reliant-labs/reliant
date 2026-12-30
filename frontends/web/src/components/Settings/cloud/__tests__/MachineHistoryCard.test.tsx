@@ -15,6 +15,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 
 import { GetMachineHistoryResponseSchema, MachineHistoryPointSchema } from "@/gen/reliant/v1/daemon_registry_pb";
 import { MachineAlertKind } from "@/gen/reliant/v1/inbox_pb";
+import { DiskWriterKind } from "@/gen/reliant/v1/tools_daemon_pb";
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 import { renderInboxAt } from "@/components/inbox/__tests__/inboxTestUtils";
@@ -64,6 +65,34 @@ describe("MachineHistoryCard", () => {
     expect(list).toHaveTextContent("everything waited for the disk 28% of the time at worst · over after 7 min");
     expect(screen.getByLabelText("Time spent waiting for the disk of this machine")).toHaveAttribute("data-bands", "1");
     expect(screen.getByLabelText("Disk space in use of this machine")).toHaveAttribute("data-bands", "0");
+  });
+
+  it("names what wrote most during an overloaded disk, and links the chat", async () => {
+    respond({
+      stepSeconds: 60n,
+      points: [{ at: at(60), ioFullPressure: 0.28 }],
+      alerts: [
+        {
+          id: "a",
+          kind: MachineAlertKind.DISK_SATURATED,
+          peak: 0.28,
+          startedAt: at(60),
+          writers: [
+            { kind: DiskWriterKind.CHAT, chatId: "c-1", chatTitle: "Nightly build", bytes: 53_000_000_000n },
+            { kind: DiskWriterKind.CONTAINER, name: "postgres", bytes: 8_200_000_000n },
+            { kind: DiskWriterKind.CHAT, bytes: 900n },
+          ],
+        },
+        { id: "b", kind: MachineAlertKind.DISCONNECTED, startedAt: at(90), endedAt: at(80) },
+      ],
+    });
+    renderInboxAt(<MachineHistoryCard daemonId="d-1" />);
+    const list = await screen.findByRole("list", { name: "What wrote most to the disk" });
+    expect(list).toHaveTextContent("53 GBCommands of Nightly build");
+    expect(list).toHaveTextContent("8.2 GBContainer postgres");
+    expect(list).toHaveTextContent("900 BCommands of a deleted chat");
+    expect(screen.getByRole("link", { name: "Nightly build" })).toHaveAttribute("href", expect.stringContaining("c-1"));
+    expect(screen.getAllByRole("list", { name: "What wrote most to the disk" })).toHaveLength(1);
   });
 
   it("reads a day first, and the range one picks", async () => {

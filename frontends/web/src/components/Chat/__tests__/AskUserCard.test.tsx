@@ -126,6 +126,19 @@ describe("AskUserCard", () => {
     expect(screen.queryByRole("button", { name: /submit/i })).toBeNull();
   });
 
+  it("shows Continue as the answer to a question that lists it", async () => {
+    const options = [{ label: "Continue", description: "Go on" }, { label: "Stop", description: "Leave it" }];
+    listAsyncQuestionsMock.mockResolvedValue([
+      asyncQuestion({
+        status: "resolved",
+        responseData: JSON.stringify({ answers: [{ question: "Go on?", selected: ["Continue"] }] }),
+      }),
+    ]);
+    renderCard(false, { questions: [{ question: "Go on?", options }] });
+
+    expect(await screen.findByTestId("ask-user-summary")).toHaveTextContent("Continue");
+  });
+
   it("shows a question its agent withdrew, with the reason and no form", async () => {
     listAsyncQuestionsMock.mockResolvedValue([
       asyncQuestion({ status: "resolved", withdrawnReason: "Went with Postgres; the schema is migrated" }),

@@ -17,8 +17,8 @@ import (
 //
 //  1. revoke its session tokens (Tokens.RevokeEndUserTokens);
 //  2. destroy its sealed data (Shredder; slice 2's vault TenantEndUser);
-//  3. delete the row, which nulls the end_user_id of its chats and runs
-//     (ON DELETE SET NULL): they stay the app's, unattributed.
+//  3. delete the row. Its chats and runs keep its id and stay limited as an
+//     end user's; nothing clears it, and the id is never used again.
 //
 // A failure at any step stops before the row goes, and a retry repeats the
 // steps before it, each idempotent. A deployment that cannot mint session

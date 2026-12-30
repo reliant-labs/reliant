@@ -172,7 +172,7 @@ func (m *MockRepository) ListProjectDaemonsForProjectCalls() []MockRepositoryLis
 var _ Repository = (*MockRepository)(nil)
 
 // forge:section MockProjectConfigs
-// forge:hash=872008df295895431f17a7eb207c1bedfb389033c664f00a9ecba5740e11a486
+// forge:hash=f5b2be12df7432d12e0eeff24e8c37ff223f04f01c0f691111c33fa47358edf7
 
 // MockProjectConfigs is a test mock for the ProjectConfigs interface.
 //
@@ -183,19 +183,9 @@ var _ Repository = (*MockRepository)(nil)
 // canonical "MockProjectConfigs.<Method>Func not set" error.
 type MockProjectConfigs struct {
 	contractkit.Recorder
-	GetProjectConfigRecordFunc          func(context.Context, string) (*core.ProjectConfigRecord, error)
 	GetProjectMCPConfigsJSONFunc        func(context.Context, string) (*string, error)
 	GetProjectMachineMCPConfigsJSONFunc func(context.Context, string, string) (*string, error)
-	UpsertProjectConfigRecordFunc       func(context.Context, *core.ProjectConfigRecord) error
-}
-
-// GetProjectConfigRecord records the call and delegates to GetProjectConfigRecordFunc when set.
-func (m *MockProjectConfigs) GetProjectConfigRecord(ctx context.Context, projectID string) (*core.ProjectConfigRecord, error) {
-	m.Recorder.Record("GetProjectConfigRecord", ctx, projectID)
-	if m.GetProjectConfigRecordFunc != nil {
-		return m.GetProjectConfigRecordFunc(ctx, projectID)
-	}
-	return nil, contractkit.MockNotSet("MockProjectConfigs", "GetProjectConfigRecord")
+	UpdateProjectMCPConfigsFunc         func(context.Context, string, func(stored *string) (*string, error)) error
 }
 
 // GetProjectMCPConfigsJSON records the call and delegates to GetProjectMCPConfigsJSONFunc when set.
@@ -216,33 +206,13 @@ func (m *MockProjectConfigs) GetProjectMachineMCPConfigsJSON(ctx context.Context
 	return nil, contractkit.MockNotSet("MockProjectConfigs", "GetProjectMachineMCPConfigsJSON")
 }
 
-// UpsertProjectConfigRecord records the call and delegates to UpsertProjectConfigRecordFunc when set.
-func (m *MockProjectConfigs) UpsertProjectConfigRecord(ctx context.Context, rec *core.ProjectConfigRecord) error {
-	m.Recorder.Record("UpsertProjectConfigRecord", ctx, rec)
-	if m.UpsertProjectConfigRecordFunc != nil {
-		return m.UpsertProjectConfigRecordFunc(ctx, rec)
+// UpdateProjectMCPConfigs records the call and delegates to UpdateProjectMCPConfigsFunc when set.
+func (m *MockProjectConfigs) UpdateProjectMCPConfigs(ctx context.Context, projectID string, change func(stored *string) (*string, error)) error {
+	m.Recorder.Record("UpdateProjectMCPConfigs", ctx, projectID, change)
+	if m.UpdateProjectMCPConfigsFunc != nil {
+		return m.UpdateProjectMCPConfigsFunc(ctx, projectID, change)
 	}
-	return contractkit.MockNotSet("MockProjectConfigs", "UpsertProjectConfigRecord")
-}
-
-// MockProjectConfigsGetProjectConfigRecordCall is one recorded call of MockProjectConfigs.GetProjectConfigRecord, one
-// field per parameter.
-type MockProjectConfigsGetProjectConfigRecordCall struct {
-	Ctx       context.Context
-	ProjectID string
-}
-
-// GetProjectConfigRecordCalls returns every recorded GetProjectConfigRecord call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetProjectConfigRecord").
-func (m *MockProjectConfigs) GetProjectConfigRecordCalls() []MockProjectConfigsGetProjectConfigRecordCall {
-	var out []MockProjectConfigsGetProjectConfigRecordCall
-	for _, c := range m.Recorder.Calls("GetProjectConfigRecord") {
-		var r MockProjectConfigsGetProjectConfigRecordCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ProjectID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
+	return contractkit.MockNotSet("MockProjectConfigs", "UpdateProjectMCPConfigs")
 }
 
 // MockProjectConfigsGetProjectMCPConfigsJSONCall is one recorded call of MockProjectConfigs.GetProjectMCPConfigsJSON, one
@@ -287,21 +257,23 @@ func (m *MockProjectConfigs) GetProjectMachineMCPConfigsJSONCalls() []MockProjec
 	return out
 }
 
-// MockProjectConfigsUpsertProjectConfigRecordCall is one recorded call of MockProjectConfigs.UpsertProjectConfigRecord, one
+// MockProjectConfigsUpdateProjectMCPConfigsCall is one recorded call of MockProjectConfigs.UpdateProjectMCPConfigs, one
 // field per parameter.
-type MockProjectConfigsUpsertProjectConfigRecordCall struct {
-	Ctx context.Context
-	Rec *core.ProjectConfigRecord
+type MockProjectConfigsUpdateProjectMCPConfigsCall struct {
+	Ctx       context.Context
+	ProjectID string
+	Change    func(stored *string) (*string, error)
 }
 
-// UpsertProjectConfigRecordCalls returns every recorded UpsertProjectConfigRecord call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UpsertProjectConfigRecord").
-func (m *MockProjectConfigs) UpsertProjectConfigRecordCalls() []MockProjectConfigsUpsertProjectConfigRecordCall {
-	var out []MockProjectConfigsUpsertProjectConfigRecordCall
-	for _, c := range m.Recorder.Calls("UpsertProjectConfigRecord") {
-		var r MockProjectConfigsUpsertProjectConfigRecordCall
+// UpdateProjectMCPConfigsCalls returns every recorded UpdateProjectMCPConfigs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UpdateProjectMCPConfigs").
+func (m *MockProjectConfigs) UpdateProjectMCPConfigsCalls() []MockProjectConfigsUpdateProjectMCPConfigsCall {
+	var out []MockProjectConfigsUpdateProjectMCPConfigsCall
+	for _, c := range m.Recorder.Calls("UpdateProjectMCPConfigs") {
+		var r MockProjectConfigsUpdateProjectMCPConfigsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Rec, _ = c.Args[1].(*core.ProjectConfigRecord)
+		r.ProjectID, _ = c.Args[1].(string)
+		r.Change, _ = c.Args[2].(func(stored *string) (*string, error))
 		out = append(out, r)
 	}
 	return out

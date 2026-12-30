@@ -17,12 +17,9 @@ import (
 // "Priority and reserved slots".
 
 const (
-	// PriorityAgingInterval raises a waiting run's effective priority by one
-	// for each interval it has waited, so a stream of newer, higher-priority
-	// arrivals cannot starve it: after W of waiting it is ahead of every newer
-	// arrival below priority + W/PriorityAgingInterval. Aging orders the queue
-	// only; reserved slots go by the declared priority.
-	PriorityAgingInterval = 15 * time.Minute
+	// PriorityAgingInterval is core.PriorityAgingInterval. Aging orders the
+	// queue only; reserved slots go by the declared priority.
+	PriorityAgingInterval = core.PriorityAgingInterval
 	// WaiterTTL is how long a waiter that stopped asking for a slot still
 	// counts. A waiting firing is fired again at least every few minutes
 	// (the redriver), and a waiting run asks at least every 5 minutes, so a

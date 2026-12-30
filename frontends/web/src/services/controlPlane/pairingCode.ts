@@ -7,10 +7,14 @@ export class PairingError extends Error {
   /** 404: nothing is waiting with that code. */
   readonly notFound: boolean;
 
-  constructor(message: string, notFound = false) {
+  /** The account needs an email first; the code can be answered again. */
+  readonly accountRequired: boolean;
+
+  constructor(message: string, notFound = false, accountRequired = false) {
     super(message);
     this.name = "PairingError";
     this.notFound = notFound;
+    this.accountRequired = accountRequired;
   }
 }
 

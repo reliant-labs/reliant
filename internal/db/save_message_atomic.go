@@ -13,3 +13,7 @@ type AtomicMessageWrite = store.AtomicMessageWrite
 
 // AtomicMessageResult reports the numbers the database assigned.
 type AtomicMessageResult = store.AtomicMessageResult
+
+// MessageReplacement makes an AtomicMessageWrite take over the row its
+// message id already names; see store.MessageReplacement.
+type MessageReplacement = store.MessageReplacement

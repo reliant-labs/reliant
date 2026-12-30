@@ -115,11 +115,13 @@ func (s *Service) resumeFailedQuestionWorkflow(
 	// Deliver the answer. The run service reset-replays the dead run (honoring
 	// the reset guard), re-sends the signal on the new run, and refreshes the
 	// chat's run id. The owner's current sign-in rides with the answer when
-	// the owner sent it (auth.OwnerSession): the run acts as the user with it.
+	// the owner sent it (auth.OwnerSession) and may hand it
+	// (withHandedSession): the run acts as the user with it.
 	signal := map[string]interface{}{
 		"status":        "resolved",
 		"response_data": responseData,
 	}
+	ctx, _ = s.withHandedSession(ctx, chat)
 	if session := auth.OwnerSession(ctx, chat.UserID); session != "" {
 		signal[auth.SessionSignalKey] = session
 	}
@@ -159,6 +161,9 @@ func (s *Service) resumeFailedQuestionWorkflow(
 //
 // This is a defensive recovery mechanism that ensures the system always strives toward
 // a working state, even after Temporal data loss or server restarts.
+//
+// answerAs is who the run acts as when it is started for a question's answer
+// (answerIdentity).
 func (s *Service) resurrectGhostWorkflow(
 	ctx context.Context,
 	req *connect.Request[reliantv1.SendMessageRequest],
@@ -166,6 +171,8 @@ func (s *Service) resurrectGhostWorkflow(
 	existingWorkflow *db.Workflow,
 	workflowID string,
 	userID string,
+	answerAs runIdentity,
+	trigger *v2.TriggerInfo,
 ) (*connect.Response[reliantv1.SendMessageResponse], error) {
 	// Restart the workflow the CHAT currently points at, not the (possibly
 	// stale) db.Workflow ROW name. After a transition_to handoff the row still
@@ -182,9 +189,9 @@ func (s *Service) resurrectGhostWorkflow(
 	presetsChanged := applyRequestPresets(chat, req.Msg.SelectedPresets)
 
 	// Determine target thread - default to root workflow thread
-	targetThread := existingWorkflow.Thread
-	if req.Msg.TargetThread != nil && *req.Msg.TargetThread != "" {
-		targetThread = *req.Msg.TargetThread
+	targetThread, err := s.sendThread(ctx, req.Msg, existingWorkflow.Thread)
+	if err != nil {
+		return nil, err
 	}
 
 	// Step 1: Build workflow options - same ID, fresh execution
@@ -252,9 +259,8 @@ func (s *Service) resurrectGhostWorkflow(
 		Thread:       targetThread,
 		ThreadMode:   model.ThreadModeInherit, // Inherit existing thread context
 	}
-	if jwt, ok := auth.GetUserJWT(userID); ok {
-		execContext.UserJWT = jwt
-	}
+	s.handSession(ctx, chat, execContext, initialData)
+	answerAs.keepIn(initialData)
 
 	// Note: Message was already saved above before ghost recovery
 
@@ -266,14 +272,17 @@ func (s *Service) resurrectGhostWorkflow(
 		WorkflowName: workflowName,
 		Inputs:       initialData,
 		ExecContext:  execContext,
-		Trigger:      launch.LoadChatTrigger(ctx, s.triggerReads(), req.Msg.ChatId),
+		Trigger:      trigger,
 		// A ghost (Temporal lost the running execution) is an infra failure,
 		// not user intent — the fresh execution resumes at position.
 		Resume: resumeWholeChatInput(v2.ResumeInputFromDurableState(ctx, s.durable(), req.Msg.ChatId, workflowID)),
 	}
 
 	// Step 5: Start fresh Temporal execution
-	workflowRun, err := s.deps.Temporal.ExecuteWorkflow(ctx, workflowOptions, v2.DynamicWorkflow, workflowInput)
+	if err := s.offerAnswer(ctx, workflowID); err != nil {
+		return nil, err
+	}
+	workflowRun, err := s.startChatRun(ctx, workflowOptions, workflowInput)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resurrect workflow"))
 	}

@@ -16,13 +16,15 @@ By the end of this guide you will know where the four DORA metrics appear for an
 
 ## Where to read them
 
-The figures appear in two places in the Reliant app today.
+The figures appear in two places in the Reliant app and in one command.
 
 The first is the **Releases** dashboard that forge generates for every project and cuts into every release ([Dashboards and alerts](/hosting/observability/dashboards-and-alerts)). Its **Delivery performance** panel shows four tiles: deployment frequency (per day, or per week when it is under one a day), median lead time, change failure rate, and median time to restore. Beside it, a **Promotions** panel lists every promotion and rollback in the range, newest first, with the release, its commit and who promoted it. The panels cover the time range and environments you pick on the dashboard, and every tile shows the server's own definition when you hover over it. Because `delivery` is a dashboard panel kind, you can also place the same tile on a dashboard of your own, as described in [Build a dashboard in the UI and keep it as code](/guides/observability/dashboard-ui-to-code).
 
 The second is the header of the **Releases** page when it spans several apps at once. It states the figures over the last 30 days as a sentence ("23 deployments to prod in the last 30 days", "Lead time, median 32m", "Change failure 2 of 23"), again with each definition in its tooltip. The Releases page of a single app leads with a summary of what each environment runs instead, so for one app use the dashboard.
 
-There is no `reliant forge` command and no KCL setting for these figures today. You cannot declare what counts as a deployment or a failure; the definitions below are the only ones.
+From a terminal, `reliant forge obs dora prod` prints the same figures for one environment, over the last 30 days by default. Add `--since 90d --by week` for a trend, or `--json` for a script or an agent. The control plane computes them once, so the command and the dashboard always agree.
+
+There is no KCL setting for these figures. You cannot declare what counts as a deployment; the definitions below are the only ones. The command's `--failure-window` changes how soon a rollback must follow for a deployment to count as failed.
 
 ## What each metric counts
 

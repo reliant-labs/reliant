@@ -17,6 +17,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -327,7 +328,7 @@ var (
 	probeLimit     = 2 * time.Minute
 	probePause     = 5 * time.Second
 	helperProbe    = runHelperProbe
-	removeProbeDir = removeTree
+	removeProbeDir = removeOwnedDir
 	probeAfterFunc = func(d time.Duration, f func()) probeTimer { return time.AfterFunc(d, f) }
 )
 
@@ -347,6 +348,7 @@ var (
 // The steps of a probe, as the log names them.
 const (
 	probeMakesDir = "making the probe directory"
+	probeRecords  = "recording the probe directory's owner"
 	probeStarts   = "starting the helper"
 	probeWaits    = "waiting for the helper"
 	probeRemoves  = "removing the probe directory"
@@ -355,6 +357,8 @@ const (
 // hostProbe is one run of the helper to learn whether this machine allows the
 // sandbox.
 type hostProbe struct {
+	// first says that this image made no probe before it.
+	first bool
 	// answered is closed once err and retryAt are set: the machine's answer,
 	// or a noAnswer error and when the next probe may start.
 	answered chan struct{}
@@ -379,7 +383,7 @@ func startProbe(self string) *hostProbe {
 	if lastProbe != nil && !lastProbe.over() {
 		return lastProbe
 	}
-	lastProbe = &hostProbe{answered: make(chan struct{}), ended: make(chan struct{}), removed: make(chan struct{})}
+	lastProbe = &hostProbe{first: lastProbe == nil, answered: make(chan struct{}), ended: make(chan struct{}), removed: make(chan struct{})}
 	go lastProbe.run(self, probeSlow, probeLimit)
 	return lastProbe
 }
@@ -411,17 +415,31 @@ func (p *hostProbe) run(self string, slowAfter, limit time.Duration) {
 	go func() {
 		defer close(p.removed)
 		p.enter(probeMakesDir, 0)
-		dir, dirErr := os.MkdirTemp("", "reliant-credsandbox-probe-")
+		dir, dirErr := os.MkdirTemp("", probeDirPrefix)
 		var overlay, err error
 		if dirErr != nil {
 			err = notRun(probeMakesDir, dirErr)
 		} else {
+			p.enter(probeRecords, 0)
+			_ = recordProbeOwner(dir) // for a sweep only: without it the directory may stay
 			overlay, err = helperProbe(ctx, self, dir, p)
 		}
 		p.enter(probeRemoves, 0)
 		answers <- answer{overlay, err}
+		// A self-update keeps the pid and the start time, so to a sweep the
+		// image before this one still runs. What is recorded as this process's
+		// at its first probe, but for that probe's own, is that image's. Listed
+		// before ended lets a second probe make one.
+		var left []string
+		if self := probeOwner(); p.first && self != "" {
+			left = ownedDirs(os.TempDir(), probeDirPrefix, func(owner string) bool { return owner == self })
+			left = slices.DeleteFunc(left, func(d string) bool { return d == dir })
+		}
 		close(p.ended)
 		if dirErr == nil {
+			_ = removeProbeDir(dir)
+		}
+		for _, dir := range left {
 			_ = removeProbeDir(dir)
 		}
 	}()
@@ -1612,10 +1630,11 @@ func makeReadOnly(path string) error {
 	// sandbox rebuilt to hide an entry (~/.config/forge without its
 	// credentials file) is a tmpfs holding a bind mount per entry, and a bind
 	// is read-only only when it is remounted so itself. The last entry for a
-	// mount point is the one on top, which the remount reaches.
+	// mount point is the one on top, which the remount reaches. Not a covered
+	// one: no path reaches it (uncovered).
 	options := map[string]string{}
 	var points []string
-	for _, m := range mounts {
+	for _, m := range uncovered(mounts) {
 		if !under(m.mountPoint, path) {
 			continue
 		}
@@ -1689,6 +1708,49 @@ func parseMounts(raw string) []mountInfo {
 			mountPoint: unescapeMount(f[4]),
 			options:    f[5],
 		})
+	}
+	return out
+}
+
+// uncovered is mounts, in order, less the ones the table proves covered: a
+// later mount took over a directory above the mount point, or above one of the
+// mounts it is inside, on the mount that directory is on. A path lookup turns
+// off there, so the covered mount stays in the table while its mount point
+// names whatever the covering mount has, and remounting that path fails or
+// reaches something else. A sandbox started inside another sees them where the
+// outer one put an overlay over directories it had already mounted in.
+//
+// Another mount on the very same point covers nothing here: the one path names
+// both and reaches the top one. Nor does a mount on "/": lookups start below it.
+func uncovered(mounts []mountInfo) []mountInfo {
+	byID := make(map[string]mountInfo, len(mounts))
+	on := make(map[[2]string]bool, len(mounts)) // parent ID and mount point
+	for _, m := range mounts {
+		byID[m.id] = m
+		on[[2]string{m.parent, m.mountPoint}] = true
+	}
+	covered := func(m mountInfo) bool {
+		// m, then each mount it is inside; the bound is for a table that
+		// names a mount its own ancestor.
+		for range mounts {
+			for d := filepath.Dir(m.mountPoint); d != "/" && d != "."; d = filepath.Dir(d) {
+				if on[[2]string{m.parent, d}] {
+					return true
+				}
+			}
+			parent, listed := byID[m.parent]
+			if !listed {
+				return false
+			}
+			m = parent
+		}
+		return false
+	}
+	var out []mountInfo
+	for _, m := range mounts {
+		if !covered(m) {
+			out = append(out, m)
+		}
 	}
 	return out
 }

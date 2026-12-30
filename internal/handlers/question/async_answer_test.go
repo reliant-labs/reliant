@@ -55,11 +55,34 @@ type recordingMessenger struct {
 	// llmOnly records, per send, whether it ran as an LLM-only delivery
 	// (db.LLMOnlyDelivery): the answer is saved hidden, shown on its card.
 	llmOnly []bool
+	// continuesRun records, per send, whether it asked for the run to act on
+	// it (threadwake.ContinuesRun on its ctx).
+	continuesRun []bool
+	// askers are who SendMessage was told had asked (threadwake.AskerFrom).
+	askers []threadwake.Asker
 
 	// agentReply answers SendAgentMessage; nil accepts it.
 	agentReply func(*reliantv1.SendAgentMessageRequest) (*reliantv1.SendAgentMessageResponse, error)
 	// mainErr fails SendMessage.
 	mainErr error
+	// onMain runs inside SendMessage, before it returns.
+	onMain func(context.Context, *reliantv1.SendMessageRequest) error
+	// written answers SendWritten, and onWritten runs inside it.
+	written   bool
+	onWritten func()
+}
+
+// SendWritten answers as of when it was asked: what onWritten does comes after
+// the caller's read.
+func (m *recordingMessenger) SendWritten(context.Context, *db.Chat, string) (bool, error) {
+	m.mu.Lock()
+	written, hook := m.written, m.onWritten
+	m.onWritten = nil
+	m.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return written, nil
 }
 
 func (m *recordingMessenger) SendAgentMessage(ctx context.Context, req *connect.Request[reliantv1.SendAgentMessageRequest]) (*connect.Response[reliantv1.SendAgentMessageResponse], error) {
@@ -67,6 +90,7 @@ func (m *recordingMessenger) SendAgentMessage(ctx context.Context, req *connect.
 	m.agentSends = append(m.agentSends, req.Msg)
 	m.yielded = append(m.yielded, threadwake.YieldsQuestions(ctx))
 	m.llmOnly = append(m.llmOnly, db.LLMOnlyDelivery(ctx))
+	m.continuesRun = append(m.continuesRun, threadwake.ContinuesRun(ctx))
 	reply := m.agentReply
 	m.mu.Unlock()
 	if reply == nil {
@@ -81,12 +105,21 @@ func (m *recordingMessenger) SendAgentMessage(ctx context.Context, req *connect.
 
 func (m *recordingMessenger) SendMessage(ctx context.Context, req *connect.Request[reliantv1.SendMessageRequest]) (*connect.Response[reliantv1.SendMessageResponse], error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.mainSends = append(m.mainSends, req.Msg)
+	m.askers = append(m.askers, threadwake.AskerFrom(ctx))
 	m.yielded = append(m.yielded, threadwake.YieldsQuestions(ctx))
 	m.llmOnly = append(m.llmOnly, db.LLMOnlyDelivery(ctx))
-	if m.mainErr != nil {
-		return nil, m.mainErr
+	m.continuesRun = append(m.continuesRun, threadwake.ContinuesRun(ctx))
+	mainErr, onMain := m.mainErr, m.onMain
+	m.mu.Unlock()
+	// Outside the lock: the hook may answer again, which sends again.
+	if onMain != nil {
+		if err := onMain(ctx, req.Msg); err != nil {
+			return nil, err
+		}
+	}
+	if mainErr != nil {
+		return nil, mainErr
 	}
 	return connect.NewResponse(&reliantv1.SendMessageResponse{ChatId: req.Msg.ChatId, Status: "processing"}), nil
 }
@@ -118,7 +151,7 @@ func newAsyncAnswerFixture(t *testing.T) *asyncAnswerFixture {
 	}))
 
 	messages := &recordingMessenger{}
-	svc := NewTestQuestion(t, WithQuestionDeps(Deps{Writer: &MockMessageWriter{}, Repo: rowreads.WithRepo(repo), ChatRows: store.NewChatExtStore(repo.ORM()), Resolver: questions.NewFromRepo(repo), ChatViews: store.NewChatsWithActivityExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), Messages: messages, Signals: noSignals{t}}))
+	svc := NewTestQuestion(t, WithQuestionDeps(Deps{Attendance: &MockChatAttendance{}, Writer: &MockMessageWriter{}, Repo: rowreads.WithRepo(repo), ChatRows: store.NewChatExtStore(repo.ORM()), Resolver: questions.NewFromRepo(repo), ChatViews: store.NewChatsWithActivityExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), Messages: messages, Signals: noSignals{t}}))
 	return &asyncAnswerFixture{
 		repo: repo, chatID: chatID, mainID: chatID, spawnID: "spawn-" + uuid.NewString(),
 		svc: svc, messages: messages,
@@ -127,7 +160,12 @@ func newAsyncAnswerFixture(t *testing.T) *asyncAnswerFixture {
 
 func (f *asyncAnswerFixture) askAsync(t *testing.T, id, thread string) {
 	t.Helper()
-	metadata := `{"type":"ask_user","async":true,"tool_call_id":"call-` + id + `","questions":[{"question":"Which database?","options":[{"label":"Postgres","description":"d"},{"label":"SQLite","description":"d"}]}]}`
+	f.askAsyncWith(t, id, thread, "Postgres", "SQLite")
+}
+
+func (f *asyncAnswerFixture) askAsyncWith(t *testing.T, id, thread, option, other string) {
+	t.Helper()
+	metadata := `{"type":"ask_user","async":true,"tool_call_id":"call-` + id + `","questions":[{"question":"Which database?","options":[{"label":"` + option + `","description":"d"},{"label":"` + other + `","description":"d"}]}]}`
 	toolCall := "call-" + id
 	require.NoError(t, questions.NewFromRepo(f.repo).CreateQuestion(context.Background(), &db.Question{
 		ID: id, ChatID: f.chatID, WorkflowID: thread, TemporalWorkflowID: f.chatID,
@@ -306,6 +344,21 @@ func TestResolveAsyncQuestion_EmptyAnswerSendsNothing(t *testing.T) {
 	assert.Equal(t, db.QuestionStatusResolved, f.status(t, "q-continue").Status)
 }
 
+// "Continue" that the question lists as an option is its answer: the agent
+// that asked is told.
+func TestResolveAsyncQuestion_AListedContinueIsSent(t *testing.T) {
+	f := newAsyncAnswerFixture(t)
+	f.askAsyncWith(t, "q-listed", f.spawnID, "Continue", "Stop")
+	want := asyncAnswerBody("q-listed", "Q: Which database?\nA: Continue", false)
+
+	require.NoError(t, f.answer(t, "q-listed", `{"answers":[{"question":"Which database?","selected":["Continue"]}]}`))
+
+	require.Len(t, f.messages.agentSends, 1)
+	assert.Equal(t, want, f.messages.agentSends[0].Message)
+	assert.Empty(t, f.messages.mainSends)
+	assert.Equal(t, db.QuestionStatusResolved, f.status(t, "q-listed").Status)
+}
+
 func TestListAsyncQuestions(t *testing.T) {
 	f := newAsyncAnswerFixture(t)
 	f.askAsync(t, "q-async", f.spawnID)
@@ -424,6 +477,27 @@ func TestFormatAsyncAnswer(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, formatAsyncAnswer(&metadata, tc.data))
+		})
+	}
+}
+
+// "Continue" is an answer to a question that lists it, and to no other.
+func TestFormatAsyncAnswer_Continue(t *testing.T) {
+	metadata := `{"type":"ask_user","questions":[{"question":"Go on?","options":[{"label":"Continue"},{"label":"Notify"}]},{"question":"Tone?","options":[{"label":"Playful"}]}]}`
+	task := `{"type":"ask_user","task":true,"questions":[{"question":"Sign in","options":[{"label":"Continue"}]}]}`
+	for _, tc := range []struct {
+		name, metadata, data, want string
+	}{
+		{"alone", metadata, `{"answers":[{"question":"Go on?","selected":["Continue"]}]}`, "Q: Go on?\nA: Continue"},
+		{"with a note", metadata, `{"answers":[{"question":"Go on?","selected":["Continue"],"freetext":"but slowly"}]}`, "Q: Go on?\nA: Continue — but slowly"},
+		{"with another label", metadata, `{"answers":[{"question":"Go on?","selected":["Notify","Continue"]}]}`, "Q: Go on?\nA: Notify — Continue"},
+		{"its question by position", metadata, `{"answers":[{"selected":["Continue"]}]}`, "Q: Go on?\nA: Continue"},
+		{"only where it is listed", metadata, `{"answers":[{"question":"Go on?","selected":["Continue"]},{"question":"Tone?","selected":["Continue"]}]}`, "Q: Go on?\nA: Continue"},
+		{"not listed", metadata, `{"answers":[{"question":"Tone?","selected":["Continue"]}]}`, ""},
+		{"a task", task, `{"answers":[{"question":"Sign in","selected":["Continue"]}]}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, formatAsyncAnswer(&tc.metadata, tc.data))
 		})
 	}
 }

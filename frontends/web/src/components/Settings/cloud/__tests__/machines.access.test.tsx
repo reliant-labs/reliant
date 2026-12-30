@@ -77,6 +77,7 @@ vi.mock('@/services/controlPlane/environments', () => ({
 }))
 
 import { MachinesSection } from '@/components/Settings/cloud/machines'
+import { Code, ConnectError } from '@connectrpc/connect'
 import { DaemonLifecyclePhase, DaemonStatus } from '@/gen/reliant/v1/daemon_registry_pb'
 import { ConnectorExecMode } from '@/gen/reliant/v1/connector_pb'
 import { setTransport } from '@/lib/connect'
@@ -272,6 +273,21 @@ describe('machine detail — Access', () => {
     expect(mocks.createConnector.mock.calls[0]).toEqual([
       expect.objectContaining({ daemonId: 'd-1', pathRoot: '/Users/me/code/reliant' }),
     ])
+  })
+
+  it('shows why a grant was refused, and keeps the form', async () => {
+    mocks.createConnector.mockRejectedValue(
+      new ConnectError('Add an email address to your account first.', Code.FailedPrecondition, { 'x-forge-error-reason': 'account_required' }),
+    )
+    const user = userEvent.setup()
+    renderSection()
+    const region = await accessRegion()
+    await user.click(within(region).getByRole('button', { name: /give an app access/i }))
+    await user.type(within(region).getByLabelText(/name/i), 'Claude desktop')
+    await user.click(within(region).getByRole('button', { name: /grant access/i }))
+    expect(await within(region).findByText(/Add an email address to your account first\./)).toBeInTheDocument()
+    expect(within(region).getByLabelText(/name/i)).toHaveValue('Claude desktop')
+    expect(within(region).getByRole('button', { name: /grant access/i })).toBeEnabled()
   })
 
   it('revokes a grant after confirmation', async () => {

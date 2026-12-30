@@ -24,7 +24,7 @@ import (
 func TestGetRunNodeOutput(t *testing.T) {
 	rows := []*db.StepExecution{{ID: "a", WorkflowID: "root", StepID: "gate", ActivityName: "ExecuteRunStep", ExitCode: ptr.Of(int64(2)), DurationMs: ptr.Of(int64(53)), OutputJSON: ptr.Of(`{"stdout":"building","stderr":"password=hidden\ncompile failed"}`)}}
 	var b strings.Builder
-	writeRunNodes(&b, rundiagnostics.Nodes(rows), true, false, false)
+	listRunNodes(rundiagnostics.Nodes(rows), 0, 0, false).write(&b, true, false)
 	require.Contains(t, b.String(), "gate [failed] (workflow root, attempt 0, 53 ms, exit 2)")
 	require.Contains(t, b.String(), "stdout (tail):\nbuilding")
 	require.Contains(t, b.String(), "stderr (tail):\n[REDACTED: credential-bearing diagnostic omitted]")
@@ -33,7 +33,7 @@ func TestGetRunNodeOutput(t *testing.T) {
 }
 
 func TestGetRunDoesNotReadForeignNodes(t *testing.T) {
-	repo := &MockgetRunStore{}
+	repo := &MockgetRunStore{CountUnreadRunMessagesFunc: noUnreadRunMessages}
 	repo.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
 		user := "owner"
 		if id == "target" {
@@ -51,7 +51,7 @@ func TestGetRunDoesNotReadForeignNodes(t *testing.T) {
 
 func TestGetRunExecuteIncludesNodeMetadata(t *testing.T) {
 	root := "root"
-	repo := &MockgetRunStore{}
+	repo := &MockgetRunStore{CountUnreadRunMessagesFunc: noUnreadRunMessages}
 	repo.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
 		return &db.Chat{ID: id, UserID: "owner", WorkflowID: &root}, nil
 	}
@@ -80,7 +80,7 @@ func TestGetRunReportsAUsageLimitWait(t *testing.T) {
 	root := "root"
 	activity := int(pb.ChatActivity_CHAT_ACTIVITY_WAITING_FOR_USAGE_LIMIT)
 	resumes := time.Date(2026, 10, 28, 9, 0, 0, 0, time.UTC)
-	repo := &MockgetRunStore{}
+	repo := &MockgetRunStore{CountUnreadRunMessagesFunc: noUnreadRunMessages}
 	repo.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
 		return &db.Chat{ID: id, UserID: "owner", WorkflowID: &root, Activity: &activity,
 			UsageLimitProvider: "Claude subscription", UsageLimitResumesAt: &resumes,
@@ -108,7 +108,7 @@ func TestGetRunReportsAUsageLimitWait(t *testing.T) {
 func TestGetRunReportsWhyARunFailedBeforeItsFirstNode(t *testing.T) {
 	root := "root"
 	reason := "workflow input validation failed: validation failed with 1 error(s):\n  1. release-forge.inputs.asap: input 'asap' expects boolean, got string \"true\""
-	repo := &MockgetRunStore{}
+	repo := &MockgetRunStore{CountUnreadRunMessagesFunc: noUnreadRunMessages}
 	repo.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
 		return &db.Chat{ID: id, UserID: "owner", WorkflowID: &root,
 			RootStatus: db.WorkflowStatus{State: db.WorkflowStateStopped, StopReason: db.StopReasonFailed}}, nil
@@ -135,7 +135,7 @@ func TestGetRunReportsWhyARunFailedBeforeItsFirstNode(t *testing.T) {
 
 func TestRunNodesEmptyIsExplicit(t *testing.T) {
 	var b strings.Builder
-	writeRunNodes(&b, []*pb.RunNodeExecution{}, false, false, false)
+	listRunNodes([]*pb.RunNodeExecution{}, 0, 0, false).write(&b, false, false)
 	require.Contains(t, b.String(), "No recorded nodes yet")
 }
 
@@ -155,7 +155,7 @@ func TestGetRunShowsNestedNodesAndTheDeclaringNode(t *testing.T) {
 			ActivityName: "CallLLM", Success: ptr.Of(true), LoopIteration: ptr.Of(int64(3))},
 	}
 	var b strings.Builder
-	writeRunNodes(&b, rundiagnostics.Nodes(rows), false, false, false)
+	listRunNodes(rundiagnostics.Nodes(rows), 0, 0, false).write(&b, false, false)
 	out := b.String()
 	require.Contains(t, out, "- stopped [failed]")
 	require.Contains(t, out, "Error: declared the run's outcome: failure: Review did not finish: Bearer [REDACTED]")
@@ -175,7 +175,7 @@ func TestGetRunShowsTheRetryOfAReleasedAttempt(t *testing.T) {
 	retry := "- deploy [retry expected] (workflow root, attempt 2: attempt 1 was released"
 
 	var b strings.Builder
-	writeRunNodes(&b, rundiagnostics.Nodes([]*db.StepExecution{released}), false, false, true)
+	listRunNodes(rundiagnostics.Nodes([]*db.StepExecution{released}), 0, 0, true).write(&b, false, false)
 	require.Contains(t, b.String(), retry)
 	require.Contains(t, b.String(), "- deploy [failed] (workflow root, attempt 1")
 	// A released row alone establishes neither attachment nor a running
@@ -186,12 +186,12 @@ func TestGetRunShowsTheRetryOfAReleasedAttempt(t *testing.T) {
 	require.NotContains(t, b.String(), ": reattached to the command")
 
 	b.Reset()
-	writeRunNodes(&b, rundiagnostics.Nodes([]*db.StepExecution{released}), false, true, false)
+	listRunNodes(rundiagnostics.Nodes([]*db.StepExecution{released}), 0, 0, false).write(&b, false, true)
 	require.NotContains(t, b.String(), "[retry expected]", "an ended run has no retry underway")
 
 	done := &db.StepExecution{ID: "d", WorkflowID: "root", StepID: "deploy", ActivityName: "RunStep", Attempt: ptr.Of(int32(2)), Success: ptr.Of(true)}
 	b.Reset()
-	writeRunNodes(&b, rundiagnostics.Nodes([]*db.StepExecution{done, released}), false, false, true)
+	listRunNodes(rundiagnostics.Nodes([]*db.StepExecution{done, released}), 0, 0, true).write(&b, false, false)
 	require.NotContains(t, b.String(), "[retry expected]", "the retry's own row is listed once it finished")
 }
 
@@ -201,7 +201,7 @@ func TestGetRunShowsTheRetryOfAReleasedAttempt(t *testing.T) {
 func TestGetRunListsTheNodeBehindAHandledFailure(t *testing.T) {
 	root := "root"
 	outcome := core.RunOutcomeFailureHandled
-	repo := &MockgetRunStore{}
+	repo := &MockgetRunStore{CountUnreadRunMessagesFunc: noUnreadRunMessages}
 	repo.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
 		return &db.Chat{ID: id, UserID: "owner", WorkflowID: &root,
 			RootStatus: db.WorkflowStatus{State: db.WorkflowStateStopped, StopReason: db.StopReasonCompleted}}, nil
@@ -232,3 +232,6 @@ func TestGetRunListsTheNodeBehindAHandledFailure(t *testing.T) {
 	require.Contains(t, content, "No attempt listed below shows it")
 	require.NotContains(t, content, "Look for the failed node below")
 }
+
+// noUnreadRunMessages answers for a run no other run wrote to.
+func noUnreadRunMessages(context.Context, string) (int64, error) { return 0, nil }

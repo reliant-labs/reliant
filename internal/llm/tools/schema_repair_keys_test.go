@@ -17,7 +17,7 @@ import (
 // hand-written stand-in that could drift from it.
 func writeSchemaJSON(t *testing.T) []byte {
 	t.Helper()
-	b, err := json.Marshal(NewWriteTool().ParamSchema())
+	b, err := json.Marshal(NewWriteTool(nil).ParamSchema())
 	if err != nil {
 		t.Fatalf("marshal write schema: %v", err)
 	}
@@ -220,7 +220,7 @@ func TestWriteTool_FileAliasWritesTheFile(t *testing.T) {
 	ClearFileRecordsForThread(chatID, thread)
 	defer ClearFileRecordsForThread(chatID, thread)
 
-	tool := NewWriteTool()
+	tool := NewWriteTool(nil)
 	ctx := newTestToolContext(t, tempDir, chatID, thread)
 
 	resp, err := tool.Run(ctx, ToolCall{
@@ -250,7 +250,7 @@ func TestWriteTool_AmbiguousAliasStillRejected(t *testing.T) {
 	ClearFileRecordsForThread(chatID, thread)
 	defer ClearFileRecordsForThread(chatID, thread)
 
-	tool := NewWriteTool()
+	tool := NewWriteTool(nil)
 	ctx := newTestToolContext(t, tempDir, chatID, thread)
 
 	resp, err := tool.Run(ctx, ToolCall{

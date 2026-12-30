@@ -82,8 +82,8 @@ type inboxMachineAlertRow struct {
 }
 
 // ListInboxMachineAlerts is what userID's Inbox lists of their machines'
-// alerts: the open ones, and the ones that ended after endedSince but for a
-// full disk, which is over once there is room. An alert of a machine that was
+// alerts: the open ones, and what passes by itself, a saturated disk or a lost
+// machine, when it ended after endedSince. An alert of a machine that was
 // removed is not listed.
 func ListInboxMachineAlerts(ctx context.Context, db orm.Context, userID string, endedSince time.Time) ([]core.MachineAlert, error) {
 	if userID == "" {
@@ -94,7 +94,7 @@ func ListInboxMachineAlerts(ctx context.Context, db orm.Context, userID string, 
 SELECT `+columnsOf[MachineAlert]("a")+`, COALESCE(NULLIF(d.name, ''), d.hostname, '') AS daemon_name
 FROM machine_alerts a
 JOIN daemons d ON d.id = a.daemon_id AND d.user_id = a.user_id
-WHERE a.user_id = ?0 AND (a.ended_at IS NULL OR (a.ended_at > ?1 AND a.kind <> 'disk_full'))
+WHERE a.user_id = ?0 AND (a.ended_at IS NULL OR (a.ended_at > ?1 AND a.kind IN ('disk_saturated', 'disconnected')))
 ORDER BY a.started_at DESC, a.id
 LIMIT 50`, userID, endedSince).Scan(ctx, &rows)
 	if err != nil {

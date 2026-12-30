@@ -5,7 +5,8 @@
 //
 // forge:outbound-io
 //
-// It owns the engine's wire format (GET /system/df, POST /build/prune) and the
+// It owns the engine's wire format (GET /system/df, POST /build/prune,
+// GET /containers/json) and the
 // docker CLI's accounting of it, and serves nothing inbound. It talks to the
 // socket directly rather than through the docker CLI because on a cloud
 // machine the CLI is a lazy-start shim that boots dockerd on first use, and a
@@ -21,7 +22,7 @@ import (
 	"time"
 )
 
-// Service is the slice of the engine API the daemon's disk watcher uses.
+// Service is the slice of the engine API the daemon uses.
 type Service interface {
 	// DiskUsage is `docker system df`: what images, containers, volumes and
 	// the build cache hold, and how much of each a prune could free.
@@ -29,6 +30,8 @@ type Service interface {
 	// PruneBuildCache removes build cache records unused for olderThan and
 	// returns the bytes the engine reports reclaiming.
 	PruneBuildCache(ctx context.Context, olderThan time.Duration) (uint64, error)
+	// ContainerNames is the running containers' names by id.
+	ContainerNames(ctx context.Context) (map[string]string, error)
 }
 
 // Usage is docker's disk use by category.

@@ -5,6 +5,7 @@ package question
 
 import (
 	"context"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -36,6 +37,13 @@ type ChatViews interface {
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
+// ChatAttendance answers whether nobody attends a chat
+// (activities/handlers.Attendance, which satisfies it): one that cannot be
+// decided has nobody.
+type ChatAttendance interface {
+	ChatUnattended(ctx context.Context, chat *db.Chat) bool
+}
+
 // Repository is the slice of rowreads.Repo the question handlers use.
 type Repository interface {
 	GetQuestionByID(ctx context.Context, id string) (*db.Question, error)
@@ -65,6 +73,15 @@ type Resolver interface {
 	AsyncAnswerLandedIDs(ctx context.Context, chatID string, ids []string) ([]string, error)
 	ClearUndeliveredAsyncAnswer(ctx context.Context, chatID string, ids []string) (int, error)
 	ReclaimRefusedAsyncAnswer(ctx context.Context, chatID, thread string, ids []string) (deleted int, delivered bool, err error)
+	// The rest record an answer a node's on_answer: continue question owes
+	// its chat, and track the debt (node_answer.go).
+	AnswerQuestionOwingDelivery(ctx context.Context, id string, responseData *string, answeredBy string, byPerson bool, lease time.Duration) (bool, error)
+	ReopenUndeliveredAnswer(ctx context.Context, id string, recordedAt time.Time) (bool, error)
+	SettleAnswerDelivery(ctx context.Context, id string, recordedAt time.Time) error
+	RecordAnswerDeliveryRun(ctx context.Context, id string, recordedAt time.Time, runID *string) error
+	RetryAnswerDeliveryIn(ctx context.Context, id string, recordedAt time.Time, delay time.Duration) error
+	OwedAnswer(ctx context.Context, id string) (*store.DueAnswer, error)
+	ClaimDueAnswerDeliveries(ctx context.Context, limit int) ([]store.DueAnswer, error)
 }
 
 // Signaler signals a workflow run, resetting an interrupted one so the
@@ -79,6 +96,9 @@ type Signaler interface {
 type Messenger interface {
 	SendMessage(ctx context.Context, req *connect.Request[pb.SendMessageRequest]) (*connect.Response[pb.SendMessageResponse], error)
 	SendAgentMessage(ctx context.Context, req *connect.Request[pb.SendAgentMessageRequest]) (*connect.Response[pb.SendAgentMessageResponse], error)
+	// SendWritten reports whether a SendMessage under clientMessageID left
+	// its message in chat, saved or queued, whatever it went on to return.
+	SendWritten(ctx context.Context, chat *db.Chat, clientMessageID string) (bool, error)
 }
 
 // Mailbox queues the answer given behind a blocking question and announces it

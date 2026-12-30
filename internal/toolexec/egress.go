@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/url"
 	"strings"
 	"sync"
@@ -58,9 +59,9 @@ func (e *RemoteExecutor) admitEgress(ctx context.Context, req *ToolRequest, star
 	code := ErrorCodeEgressRateLimited
 	var limited *egresslimit.LimitedError
 	if !errors.As(err, &limited) {
-		// Cancelled while waiting for a turn slot.
+		// Cancelled while waiting for a rate token or a turn slot.
 		code = "EGRESS_WAIT_CANCELLED"
-		logging.WarnContext(ctx, "egress call abandoned while waiting for a turn slot", "error", err, "toolName", req.ToolName)
+		logging.WarnContext(ctx, "egress call abandoned while waiting for its turn", "error", err, "toolName", req.ToolName)
 	}
 	return nil, &ToolResult{
 		Success:      false,
@@ -134,12 +135,27 @@ const (
 	sourcegraphHost = "sourcegraph.com"
 )
 
-func loadEgressTools() {
-	egressTools = map[string]string{
-		tools.ToolFetch:       "",
-		tools.ToolWebSearch:   webSearchHost,
-		tools.ToolSourcegraph: sourcegraphHost,
+// builtinEgressTools are the built-in tools that dial out, as egressTools has
+// them.
+var builtinEgressTools = map[string]string{
+	tools.ToolFetch:       "",
+	tools.ToolWebSearch:   webSearchHost,
+	tools.ToolSourcegraph: sourcegraphHost,
+}
+
+// egressToolsFor are the tools to look name up in: every one that dials out, or
+// for a built-in or an MCP tool the built-in ones, which need no integration
+// catalog.
+func egressToolsFor(name string) map[string]string {
+	if tools.IsBuiltinTool(name) || strings.HasPrefix(name, tools.MCPToolPrefix) {
+		return builtinEgressTools
 	}
+	egressOnce.Do(loadEgressTools)
+	return egressTools
+}
+
+func loadEgressTools() {
+	egressTools = maps.Clone(builtinEgressTools)
 	cat, err := catalog.Builtin()
 	if err != nil {
 		return
@@ -161,8 +177,8 @@ func loadEgressTools() {
 // egressDestination reports whether the named tool dials out on a user's
 // behalf, and the host it dials ("" when that is not known up front).
 func egressDestination(toolName, toolInput string) (host string, isEgress bool) {
-	egressOnce.Do(loadEgressTools)
-	fixed, ok := egressTools[strings.TrimSpace(toolName)]
+	toolName = strings.TrimSpace(toolName)
+	fixed, ok := egressToolsFor(toolName)[toolName]
 	if !ok {
 		return "", false
 	}

@@ -61,6 +61,7 @@ import {
 
 import { useObsReadOnly } from "../Observability/obsReadOnly";
 import { useOrgAuthority } from "../orgAuthority";
+import { useOpenAtTop } from "../useOpenAtTop";
 
 /** Where a protected environment's own step-up is: its Secrets page. */
 export type SecretsHref = (env: string) => string;
@@ -140,7 +141,7 @@ export function AppDeletionBanner({ project, secretsHref }: { project: string; s
           <DeletionTimes deletion={scheduled} />
           <p className="text-xs text-ink-muted">
             {purging
-              ? "Its environments, their data, releases, images, domains and secrets are being removed. A deletion can't be cancelled once its purge has started."
+              ? "Its environments, their data, releases, images, domains and secrets are being removed. If it has sign-in, its users' accounts go too. A deletion can't be cancelled once its purge has started."
               : "Its environments are stopped, and deploys, promotions and new environments are refused. Cancelling keeps the app, but does not restart its environments: start each one from its page."}
           </p>
           {scheduled.secretDestroyPaused && (
@@ -205,6 +206,7 @@ export function DeleteAppDialog({
   onClose: () => void;
   secretsHref?: SecretsHref;
 }) {
+  const content = useOpenAtTop(open);
   const [typed, setTyped] = useState("");
   const flow = useAppDeletionFlow(project, "schedule", { onDone: () => close(true) });
   const busy = isBusy(flow.state);
@@ -220,7 +222,7 @@ export function DeleteAppDialog({
 
   return (
     <Modal open={open} onClose={() => close()} size="md" title={`Delete ${project}?`} closeOnOverlay={false}>
-      <div className="space-y-4 text-sm text-ink" data-testid="delete-app-dialog" data-phase={flow.state.phase}>
+      <div ref={content} className="scroll-mt-4 space-y-4 text-sm text-ink" data-testid="delete-app-dialog" data-phase={flow.state.phase}>
         {confirming ? (
           <>
             <DeleteOutcome project={project} />
@@ -337,6 +339,9 @@ function DeleteOutcome({ project }: { project: string }) {
       <div className="space-y-1.5" data-testid="delete-app-purged">
         <p className="font-medium">After {APP_DELETION_GRACE_DAYS} days, purged</p>
         <ul className="list-disc space-y-1 pl-5 text-ink-muted">
+          <li className="text-ink" data-testid="delete-app-accounts">
+            If the app has sign-in, its users&apos; accounts
+          </li>
           <li>Every environment and its data</li>
           <li>Kept (retained) databases</li>
           <li>Release history and its images</li>

@@ -476,7 +476,9 @@ func (r *Resolver) ListScope(ctx context.Context, userID, requested string, stam
 		return nil, LookupFailed(ctx, "could not resolve your default organization; try again", err)
 	}
 	scope := &core.OrgScope{OrgID: requested, IncludeUnassigned: def == requested}
-	if scope.IncludeUnassigned && stamp != nil && r.dueForStamp(userID) {
+	p, _ := auth.MachineTokenFromContext(ctx)
+	// A mobile read credential must not cause the lazy backfill to write.
+	if scope.IncludeUnassigned && stamp != nil && !p.IsReliantMobile() && r.dueForStamp(userID) {
 		if err := stamp(ctx, userID, def); err != nil {
 			r.forgetStamp(userID)
 			logging.WarnContext(ctx, "[orgs] could not stamp unassigned rows with the default org", "user_id", userID, "org_id", def, "error", err)

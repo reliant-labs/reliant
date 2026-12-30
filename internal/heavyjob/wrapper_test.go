@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/hostslot"
+	"github.com/reliant-labs/forge/pkg/testkit"
 
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/testcmd"
@@ -106,7 +107,7 @@ func start(t *testing.T, g *Gate, line string, declared bool, env ...string) *st
 	ctx, cancel := context.WithCancel(context.Background())
 	c := exec.CommandContext(ctx, "sh", "-c", line)
 	c.Cancel = func() error { return c.Process.Signal(syscall.SIGTERM) }
-	c.WaitDelay = 5 * time.Second
+	c.WaitDelay = hang
 	c.Env = append(testEnv(), env...)
 	s := &started{cmd: c, out: &syncBuf{}, done: make(chan struct{}), cancel: cancel}
 	c.Stdout, c.Stderr = s.out, s.out
@@ -126,24 +127,24 @@ func start(t *testing.T, g *Gate, line string, declared bool, env ...string) *st
 	return s
 }
 
-func (s *started) wait(t *testing.T, within time.Duration) {
+// hang bounds a wait for something that must happen. How long a command takes
+// is not what these tests check, and a loaded machine needed over 10s for one.
+const hang = 2 * time.Minute
+
+// wait returns once the command has ended.
+func (s *started) wait(t *testing.T) {
 	t.Helper()
-	select {
-	case <-s.done:
-	case <-time.After(within):
-		t.Fatalf("command still running after %s; output:\n%s", within, s.out)
-	}
+	defer func() {
+		if t.Failed() {
+			t.Logf("output:\n%s", s.out)
+		}
+	}()
+	testkit.Receive(t, "the end of the command", s.done, testkit.Within(hang))
 }
 
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	testkit.Eventually(t, what, cond, testkit.Within(hang))
 }
 
 // holder starts a heavy command that holds the only slot until release() is
@@ -197,7 +198,7 @@ func TestCancelWhileWaitingLeavesNoTicket(t *testing.T) {
 	waiting := start(t, g, "echo RAN-$((1+1))", true)
 	eventually(t, "the command to queue", func() bool { return WaitedFor(waiting.out.String()) })
 	waiting.cancel()
-	waiting.wait(t, 5*time.Second)
+	waiting.wait(t)
 	out := waiting.out.String()
 	if strings.Contains(out, "RAN-2") || !strings.Contains(out, "never started") {
 		t.Fatalf("cancelled-while-waiting output:\n%s", out)
@@ -216,7 +217,7 @@ func TestCancelWhileWaitingLeavesNoTicket(t *testing.T) {
 	// The slot frees for the next command as usual.
 	release()
 	next := start(t, g, "echo next ran", true)
-	next.wait(t, 10*time.Second)
+	next.wait(t)
 	if !strings.Contains(next.out.String(), "next ran") {
 		t.Fatalf("next command output:\n%s", next.out)
 	}
@@ -230,7 +231,7 @@ func TestNestedHeavyCommandRunsInsideItsParentsSlot(t *testing.T) {
 	// waiter would wait on its own parent forever.
 	inner := fmt.Sprintf("%s %s --dir %s --slots 1 --label inner -- sh -c 'echo inner ran'", self[0], self[1], dir)
 	outer := start(t, g, inner, true)
-	outer.wait(t, 10*time.Second)
+	outer.wait(t)
 	if outer.err != nil {
 		t.Fatalf("nested command failed: %v\n%s", outer.err, outer.out)
 	}
@@ -242,14 +243,19 @@ func TestNestedHeavyCommandRunsInsideItsParentsSlot(t *testing.T) {
 
 func TestLightCommandNeverWaits(t *testing.T) {
 	g, _ := oneSlotGate(t)
-	release, _ := holder(t, g)
+	release, held := holder(t, g)
 	defer release()
 
 	light := start(t, g, "echo light ran", false)
 	if light.heavy {
 		t.Fatal("a light command was routed through the slot wrapper")
 	}
-	light.wait(t, 5*time.Second)
+	light.wait(t)
+	select {
+	case <-held.done:
+		t.Fatal("the holder ended before the light command did: nothing shows that it did not wait")
+	default:
+	}
 	if !strings.Contains(light.out.String(), "light ran") {
 		t.Fatalf("light command output:\n%s", light.out)
 	}
@@ -258,7 +264,7 @@ func TestLightCommandNeverWaits(t *testing.T) {
 func TestWrapperPropagatesExitStatus(t *testing.T) {
 	g, _ := oneSlotGate(t)
 	s := start(t, g, "exit 3", true)
-	s.wait(t, 10*time.Second)
+	s.wait(t)
 	if code := s.cmd.ProcessState.ExitCode(); code != 3 {
 		t.Fatalf("exit code %d, want 3; output:\n%s", code, s.out)
 	}

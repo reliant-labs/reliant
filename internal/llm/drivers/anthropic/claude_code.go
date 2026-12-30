@@ -559,7 +559,7 @@ func (c *ClaudeCodeClient) applyClaudeCodeExtras(params *anthropic.MessageNewPar
 	// The clear_thinking_20251015 context-management strategy is only valid when
 	// thinking is enabled or adaptive; the API rejects it otherwise (400
 	// invalid_request_error). Gate it on the same predicate getThinkingConfig
-	// uses so thinking-disabled requests (e.g. compaction summaries) don't 400.
+	// uses so thinking-disabled requests (e.g. title generation) don't 400.
 	if c.isAdaptiveThinking() || c.isThinkingEnabled() {
 		extras["context_management"] = map[string]any{
 			"edits": []any{
@@ -602,8 +602,8 @@ func (c *ClaudeCodeClient) claudeCodeThinkingConfig() anthropic.ThinkingConfigPa
 
 func (c *ClaudeCodeClient) preparedMessages(prompts []string, messages []anthropic.MessageParam, tools []anthropic.ToolUnionParam) anthropic.MessageNewParams {
 	// Build the exact Claude Code base system prompt — 4 blocks, or 5 for the
-	// 2.1.261 fingerprint (same for every request; compaction/title-gen differ
-	// only by their user message) — then append the caller's own system prompts.
+	// 2.1.261 fingerprint (same for every request; title-gen differs
+	// only by its user message) — then append the caller's own system prompts.
 	system := claudeCodeBaseSystemBlocks(c.options.Model.APIModel, c.options.DisableCache, claudeCodeFirstUserText(messages))
 	system = append(system, c.callerSystemBlocks(prompts)...)
 

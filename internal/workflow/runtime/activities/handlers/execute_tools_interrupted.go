@@ -7,13 +7,10 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"go.temporal.io/sdk/activity"
 
+	"github.com/reliant-labs/reliant/internal/callmachine"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/models/message"
 )
-
-// interruptedTurnReason is the error message recorded on a call settled
-// because the user interrupted its turn.
-const interruptedTurnReason = "user interrupted the agent"
 
 // settleInterruptedCall answers one call of a batch the user interrupted
 // (RuntimeContext.InterruptedTurn) without running it.
@@ -38,7 +35,9 @@ const interruptedTurnReason = "user interrupted the agent"
 //     unknown, and nothing is written over a row this cannot see.
 //
 // A row that belongs to another chat or thread (a provider-chosen id that
-// repeats) is not this call's, so it is neither returned nor overwritten.
+// repeats) is not this call's, so it is neither returned nor overwritten. It
+// may have kept this call from being recorded, so it does not prove that the
+// call never ran either: the result says that the effects are unknown.
 func (a *ExecuteToolsActivity) settleInterruptedCall(ctx context.Context, rtx RuntimeContext, call message.ToolCall) message.ToolResult {
 	if result, ok := a.checkPriorTerminalResult(ctx, rtx.ChatID, rtx.Thread, call.ID, call.Name); ok {
 		return result
@@ -55,7 +54,7 @@ func (a *ExecuteToolsActivity) settleInterruptedCall(ctx context.Context, rtx Ru
 	}
 	if err == nil && existing != nil {
 		if !toolCallIsThisThreads(existing, rtx.ChatID, rtx.Thread) {
-			return a.buildToolResult(call.ID, call.Name, content, "", true, nil, nil)
+			return a.buildToolResult(call.ID, call.Name, CancelledByInterruptToolResultContent, "", true, nil, nil)
 		}
 		if existing.Status == core.ToolCallStatusBackgrounded {
 			// It ran, and was counted, on the dispatch that backgrounded it.
@@ -81,7 +80,7 @@ func (a *ExecuteToolsActivity) settleInterruptedCall(ctx context.Context, rtx Ru
 		toolCallID: call.ID,
 	}, core.ToolCallStatusCancelled, toolCallUpsertOpts{
 		completedAt:  &completedAt,
-		errorMessage: interruptedTurnReason,
+		errorMessage: callmachine.UserInterruptedAgent,
 	}, &toolCallResultWrite{content: content, isError: true})
 	a.emitToolStatus(ctx, rtx.ChatID, call.ID, call.Name, toolStatusEvent(core.ToolCallStatusCancelled))
 	return a.buildToolResult(call.ID, call.Name, content, "", true, nil, nil)

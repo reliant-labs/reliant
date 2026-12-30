@@ -45,6 +45,15 @@ func saveAttachmentCtx(t *testing.T) *rctx.ToolContext {
 	return ctx
 }
 
+// saveInChatCtx is saveAttachmentCtx in a chat: save_attachment writes only
+// what the calling chat may take.
+func saveInChatCtx(t *testing.T) *rctx.ToolContext {
+	t.Helper()
+	ctx := saveAttachmentCtx(t)
+	ctx.ChatID = "chat-1"
+	return ctx
+}
+
 // TestSaveAttachment_WritesStoredBytesToDaemon is the whole point of the tool:
 // bytes that already exist reach the filesystem byte-for-byte, without being
 // regenerated and without passing through the model's context.
@@ -58,7 +67,7 @@ func TestSaveAttachment_WritesStoredBytesToDaemon(t *testing.T) {
 
 	tool := &saveAttachmentTool{repo: repo}
 	recorder := &recordingDaemon{}
-	ctx := saveAttachmentCtx(t).WithDaemon(recorder)
+	ctx := saveInChatCtx(t).WithDaemon(recorder)
 
 	resp, err := tool.Execute(ctx, SaveAttachmentParams{
 		AttachmentID: "att-1",
@@ -97,7 +106,7 @@ func TestSaveAttachment_AbsolutePathBypassesWorkingDir(t *testing.T) {
 
 	tool := &saveAttachmentTool{repo: repo}
 	recorder := &recordingDaemon{}
-	ctx := saveAttachmentCtx(t).WithDaemon(recorder)
+	ctx := saveInChatCtx(t).WithDaemon(recorder)
 
 	resp, err := tool.Execute(ctx, SaveAttachmentParams{
 		AttachmentID: "att-1",
@@ -115,7 +124,7 @@ func TestSaveAttachment_AbsolutePathBypassesWorkingDir(t *testing.T) {
 func TestSaveAttachment_Errors(t *testing.T) {
 	t.Run("attachment not found", func(t *testing.T) {
 		tool := &saveAttachmentTool{repo: newFakeAttachmentRepo()}
-		ctx := saveAttachmentCtx(t).WithDaemon(&recordingDaemon{})
+		ctx := saveInChatCtx(t).WithDaemon(&recordingDaemon{})
 
 		resp, err := tool.Execute(ctx, SaveAttachmentParams{AttachmentID: "nope", SaveTo: "out.png"})
 		require.NoError(t, err)
@@ -130,13 +139,27 @@ func TestSaveAttachment_Errors(t *testing.T) {
 
 		tool := &saveAttachmentTool{repo: repo}
 		recorder := &recordingDaemon{}
-		ctx := saveAttachmentCtx(t).WithDaemon(recorder)
+		ctx := saveInChatCtx(t).WithDaemon(recorder)
 
 		resp, err := tool.Execute(ctx, SaveAttachmentParams{AttachmentID: "att-other", SaveTo: "out.png"})
 		require.NoError(t, err)
 		assert.True(t, resp.IsError)
-		assert.Contains(t, resp.Content, "different user")
+		assert.Equal(t, "Attachment att-other not found. Check the id reported by the tool call that produced it; "+
+			"attachment ids are not guessable.", resp.Content, "answers as a missing id")
 		assert.Nil(t, recorder.content, "another user's bytes must never reach the filesystem")
+	})
+
+	t.Run("no chat to act for", func(t *testing.T) {
+		repo := newFakeAttachmentRepo()
+		storedPNG(t, repo, "att-1", "test-user")
+		recorder := &recordingDaemon{}
+		ctx := saveInChatCtx(t).WithDaemon(recorder)
+		ctx.ChatID = ""
+
+		resp, err := (&saveAttachmentTool{repo: repo}).Execute(ctx, SaveAttachmentParams{AttachmentID: "att-1", SaveTo: "out.png"})
+		require.NoError(t, err)
+		assert.True(t, resp.IsError)
+		assert.Nil(t, recorder.content, "nothing is written for an unknown caller")
 	})
 
 	t.Run("no daemon connected", func(t *testing.T) {
@@ -144,7 +167,7 @@ func TestSaveAttachment_Errors(t *testing.T) {
 		storedPNG(t, repo, "att-1", "test-user")
 
 		tool := &saveAttachmentTool{repo: repo}
-		resp, err := tool.Execute(saveAttachmentCtx(t), SaveAttachmentParams{
+		resp, err := tool.Execute(saveInChatCtx(t), SaveAttachmentParams{
 			AttachmentID: "att-1", SaveTo: "out.png",
 		})
 		require.NoError(t, err)
@@ -161,7 +184,7 @@ func TestSaveAttachment_Errors(t *testing.T) {
 		// It must reach the model verbatim: a generic "save failed" would hide
 		// the one detail that explains why a big image and a small one behave
 		// differently.
-		ctx := saveAttachmentCtx(t).WithDaemon(&recordingDaemon{
+		ctx := saveInChatCtx(t).WithDaemon(&recordingDaemon{
 			err: fmt.Errorf("request too large (2.9 MB exceeds the 1.0 MB transport limit)"),
 		})
 
@@ -180,7 +203,7 @@ func TestSaveAttachment_Errors(t *testing.T) {
 		}))
 
 		tool := &saveAttachmentTool{repo: repo}
-		ctx := saveAttachmentCtx(t).WithDaemon(&recordingDaemon{})
+		ctx := saveInChatCtx(t).WithDaemon(&recordingDaemon{})
 
 		resp, err := tool.Execute(ctx, SaveAttachmentParams{AttachmentID: "ref-1", SaveTo: "out.txt"})
 		require.NoError(t, err)
@@ -192,7 +215,7 @@ func TestSaveAttachment_Errors(t *testing.T) {
 		repo := newFakeAttachmentRepo()
 		storedPNG(t, repo, "att-1", "test-user")
 		tool := &saveAttachmentTool{repo: repo}
-		ctx := saveAttachmentCtx(t).WithDaemon(&recordingDaemon{})
+		ctx := saveInChatCtx(t).WithDaemon(&recordingDaemon{})
 
 		resp, err := tool.Execute(ctx, SaveAttachmentParams{SaveTo: "out.png"})
 		require.NoError(t, err)
@@ -207,7 +230,7 @@ func TestSaveAttachment_Errors(t *testing.T) {
 
 	t.Run("no repository", func(t *testing.T) {
 		tool := &saveAttachmentTool{}
-		resp, err := tool.Execute(saveAttachmentCtx(t), SaveAttachmentParams{
+		resp, err := tool.Execute(saveInChatCtx(t), SaveAttachmentParams{
 			AttachmentID: "att-1", SaveTo: "out.png",
 		})
 		require.NoError(t, err)
@@ -264,7 +287,7 @@ func TestSaveAttachment_RunsThroughTheWrapper(t *testing.T) {
 	storedPNG(t, repo, "att-1", "test-user")
 
 	recorder := &recordingDaemon{}
-	ctx := saveAttachmentCtx(t).WithDaemon(recorder)
+	ctx := saveInChatCtx(t).WithDaemon(recorder)
 
 	resp, err := NewSaveAttachmentTool(repo).Run(ctx, ToolCall{
 		ID:    "c1",
@@ -286,7 +309,7 @@ func TestSaveAttachment_WarnsWhenExtensionDisagreesWithContent(t *testing.T) {
 
 	tool := &saveAttachmentTool{repo: repo}
 	recorder := &recordingDaemon{}
-	ctx := saveAttachmentCtx(t).WithDaemon(recorder)
+	ctx := saveInChatCtx(t).WithDaemon(recorder)
 
 	resp, err := tool.Execute(ctx, SaveAttachmentParams{AttachmentID: "att-1", SaveTo: "public/logo.jpg"})
 	require.NoError(t, err)

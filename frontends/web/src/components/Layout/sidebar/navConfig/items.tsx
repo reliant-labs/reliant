@@ -516,7 +516,7 @@ function registeredRows(ctx: NavCtx, group: ConsoleNavGroup): NavRow[] {
  * the web config's CHANGES_UI, and always while one of its pages is open.
  */
 const experimentsRow: NavRow = {
-  ...consoleRow("experiments", "Experiments", { kind: "experiments" }, undefined, ["experiments", "experiment"]),
+  ...consoleRow("experiments", "Feature flags & experiments", { kind: "experiments" }, undefined, ["experiments", "experiment"]),
   flatIcon: icon(Split),
 };
 const experimentsShown = (ctx: NavCtx): boolean => changesUIEnabled() || pageIs("experiments", "experiment")(ctx);

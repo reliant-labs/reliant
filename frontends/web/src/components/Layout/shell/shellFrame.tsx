@@ -185,7 +185,7 @@ export function ShellPageHeader({ children, actions, testId }: { children: React
       <div className="flex min-w-0 cursor-default items-center gap-3" style={noDragRegionStyle}>
         {children}
       </div>
-      <div className="min-w-4 flex-1 self-stretch" />
+      <div className="min-w-4 flex-1 self-stretch max-sm:min-w-0" />
       {actions && (
         <div className="flex shrink-0 cursor-default items-center gap-2" style={noDragRegionStyle}>
           {actions}

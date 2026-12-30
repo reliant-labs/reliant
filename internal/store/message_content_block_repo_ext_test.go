@@ -233,7 +233,7 @@ func atomicWrite(f *msgFixture, id string, nBlocks int) store.AtomicMessageWrite
 	}
 	blocks[nBlocks-1].Content = sp("bad \xff byte")
 	blocks[nBlocks-1].Phase = sp("")
-	return store.AtomicMessageWrite{MessageID: id, ChatID: f.chat, ThreadID: f.main, ContextWindowID: f.mainCW0,
+	return store.AtomicMessageWrite{MessageID: id, ChatID: f.chat, ThreadID: f.main, ContextWindowID: f.mainCW1,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, Model: sp(""), ProviderAccountID: sp("acct-1"), CreatedAt: t0, Blocks: blocks,
 		ChatUpdateType: db.UpdateTypeMessage, ChatUpdateEntity: id,
 		ChatUpdateData: func(o, s, u int64) (string, error) {

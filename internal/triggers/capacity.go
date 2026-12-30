@@ -78,7 +78,7 @@ func capacityLimits(ctx context.Context, placer Placer, t *core.Trigger, policy 
 		}
 		limit = store.TriggerCapacityUnbounded
 	}
-	return store.TriggerCapacityLimits{MaxRunning: limit, MaxRunningPerKey: perKey}, true, nil
+	return store.TriggerCapacityLimits{MaxRunning: limit, MaxRunningPerKey: perKey, MaxAgedPriority: policy.MaxAgedPriority}, true, nil
 }
 
 // capacityAdmission fixes a not-yet-enrolled event's place in its scope's
@@ -176,10 +176,11 @@ type capacityWake struct {
 // redriver does not know the policy, so without this that event would wait
 // until something else launched.
 //
-// A fire its machine pool declines (isPoolWaiting) wakes nothing: it is the
-// head of its own pool's queue, and every other pool's queue has a head of
-// its own that this one never held back. Waking another pool's head there
-// would ping-pong between two full pools.
+// A fire its machine pool declines (isPoolWaiting) wakes nothing when it is the
+// head of its own pool's queue: every other pool's queue has a head of its own
+// that this one never held back, and waking another pool's head there would
+// ping-pong between two full pools. Under concurrency.max_aged_priority it may
+// not be the head, and then it does (keepPoolTurn).
 //
 // Best effort: a failure is logged, and the redriver still fires the heads on
 // its next pass.

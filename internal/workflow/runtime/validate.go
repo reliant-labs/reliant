@@ -33,7 +33,8 @@ func ValidateYAMLResult(yamlData []byte, loader WorkflowLoader) (*validation.Res
 // (ValidationOptions.Authoring). It is ValidateYAMLResult with additional optional
 // validation capabilities (currently the skill-reference resolver). The loader
 // argument still wins over opts.WorkflowLoader so existing callers keep their
-// behavior; pass nil opts for the default.
+// behavior; pass nil opts for the default. The result includes what would stop
+// a run at its start (AddStartFindings).
 func ValidateYAMLResultWithOptions(yamlData []byte, loader WorkflowLoader, opts *validation.ValidationOptions) (*validation.Result, error) {
 	protoWorkflow, err := wfyaml.ParseWorkflow(yamlData)
 	if err != nil {
@@ -53,7 +54,9 @@ func ValidateYAMLResultWithOptions(yamlData []byte, loader WorkflowLoader, opts 
 		}
 	}
 
-	return validation.StaticAnalysisWithOptions(protoWorkflow, &merged), nil
+	result := validation.StaticAnalysisWithOptions(protoWorkflow, &merged)
+	AddStartFindings(protoWorkflow, result)
+	return result, nil
 }
 
 // ParseWorkflowProto parses a workflow YAML file into a proto message.

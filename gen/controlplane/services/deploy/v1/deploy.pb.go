@@ -970,6 +970,9 @@ type GetDeployCapabilitiesResponse struct {
 	//   vuln_gate policy against these findings inside the promotion
 	//   transaction (refusals vuln_gate_blocked, vuln_gate_unscanned), so forge
 	//   does not evaluate it itself for this environment.
+	//   "vuln-published-site-sbom": RecordReleaseSBOM records an SBOM of a
+	//   static site's published files (source "published-site") for the calling
+	//   org. forge makes one only where it sees this name.
 	VulnerabilityFeatures []string `protobuf:"bytes,7,rep,name=vulnerability_features,json=vulnerabilityFeatures,proto3" json:"vulnerability_features,omitempty"`
 	// The test-record semantics this server implements (TestsService), named
 	// only once the behaviour behind each is live, never merely because the
@@ -7101,9 +7104,9 @@ type GetDeployProtectionResponse struct {
 	// target. One that is absent is public; empty means the whole environment
 	// is public.
 	Targets []*DeployProtectionTarget `protobuf:"bytes,1,rep,name=targets,proto3" json:"targets,omitempty"`
-	// enforced is whether this control plane's proxy enforces the gates
-	// (it advertises enforces-protection). False: they are declared and
-	// recorded, and every URL is still served publicly.
+	// enforced is whether this control plane advertises enforces-protection:
+	// every serving proxy runs enforcement. False does not mean the URLs are
+	// public: a proxy that runs enforcement applies the gates regardless.
 	Enforced      bool `protobuf:"varint,2,opt,name=enforced,proto3" json:"enforced,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
