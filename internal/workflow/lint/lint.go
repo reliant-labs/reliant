@@ -141,7 +141,7 @@ var rules = []Rule{
 	rule(RuleScenarioTerminal, SeverityWarning, "No scenario expects the run to reach this terminal node."),
 	rule(RuleAllowInvalid, SeverityError, "A `lint:allow` comment names an unknown rule or gives no reason."),
 	rule(RuleAskQuestionType, SeverityWarning, "An ask_question node's metadata has no \"type\": \"ask_user\", so the app shows the question with no options and `reliant workflow answer` cannot answer it."),
-	rule(RuleCredentialsNoneSignIn, SeverityWarning, "A credentials: none run command calls gemini or cursor-agent, whose sign-ins that sandbox hides from the next minor release, so the CLI will run signed out."),
+	rule(RuleCredentialsNoneSignIn, SeverityWarning, "A credentials: none run command calls gemini, cursor-agent or copilot, whose sign-ins that sandbox hides, so the CLI runs signed out."),
 	rule(RuleObserveInvalid, SeverityError, "An observe: block has the wrong shape or an expression that does not compile in its scope. Validation only warns about observe, so a run is never stopped by it; this is where it is caught."),
 }
 

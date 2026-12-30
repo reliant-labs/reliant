@@ -28,11 +28,18 @@ import (
 var ErrViewerCredential = errors.New("refused: the file viewer does not open credential stores")
 
 // viewerNarrowed replaces a protectedHome directory with the credential files
-// inside it, for the viewer only: ~/.claude and ~/.codex also hold settings,
-// skills and plans an agent links to, and only these files are logins.
+// inside it, for the viewer only: these directories also hold settings,
+// skills and plans an agent links to, and only these files are logins (or, as
+// Gemini's .env and Cursor's mcp.json, where keys are written).
 var viewerNarrowed = map[string][]string{
 	".claude": {".claude/.credentials.json"},
 	".codex":  {".codex/auth.json"},
+	".gemini": {
+		".gemini/oauth_creds.json", ".gemini/gemini-credentials.json", ".gemini/.env",
+		".gemini/mcp-oauth-tokens.json", ".gemini/a2a-oauth-tokens.json",
+	},
+	".cursor":  {".cursor/mcp.json"},
+	".copilot": {".copilot/config.json", ".copilot/mcp-config.json"},
 }
 
 // viewerOnlyHome are credential stores the viewer refuses beyond

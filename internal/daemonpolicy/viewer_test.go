@@ -23,6 +23,9 @@ func viewerHome(t *testing.T) (home, project string) {
 		".config/gh/hosts.yml", ".docker/config.json", ".netrc", ".npmrc",
 		".config/google-chrome/Default/Cookies",
 		".claude/.credentials.json", ".claude/settings.json",
+		".gemini/oauth_creds.json", ".gemini/settings.json",
+		".config/cursor/auth.json", ".cursor/worktrees/app/main.go",
+		".copilot/config.json",
 		".config/app/settings.toml", "go/pkg/mod/example.com/m@v1/go.mod",
 		"proj/README.md",
 	} {
@@ -64,6 +67,9 @@ func TestDenyViewerRead(t *testing.T) {
 		{"netrc", filepath.Join(home, ".netrc"), project, true},
 		{"browser profile", filepath.Join(home, ".config", "google-chrome", "Default", "Cookies"), project, true},
 		{"claude login", filepath.Join(home, ".claude", ".credentials.json"), project, true},
+		{"gemini login", filepath.Join(home, ".gemini", "oauth_creds.json"), project, true},
+		{"cursor login", filepath.Join(home, ".config", "cursor", "auth.json"), project, true},
+		{"copilot login", filepath.Join(home, ".copilot", "config.json"), project, true},
 		{"a missing file in a store", filepath.Join(home, ".ssh", "id_ed25519"), project, true},
 		{"traversal into a store", filepath.Join(project, "..", ".ssh", "id_rsa"), project, true},
 		{"symlink in the project to a key", sshLink, project, true},
@@ -74,6 +80,8 @@ func TestDenyViewerRead(t *testing.T) {
 		{"the module cache", filepath.Join(home, "go", "pkg", "mod", "example.com", "m@v1", "go.mod"), project, false},
 		{"an ordinary config file", filepath.Join(home, ".config", "app", "settings.toml"), project, false},
 		{"claude settings", filepath.Join(home, ".claude", "settings.json"), project, false},
+		{"gemini settings", filepath.Join(home, ".gemini", "settings.json"), project, false},
+		{"a file in a Cursor worktree", filepath.Join(home, ".cursor", "worktrees", "app", "main.go"), project, false},
 		{"a system file", "/etc/hosts", project, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
