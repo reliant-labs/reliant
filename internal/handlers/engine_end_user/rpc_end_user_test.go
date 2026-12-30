@@ -295,6 +295,11 @@ func TestDeleteEndUser(t *testing.T) {
 		ID: "run-eu", ChatID: "chat-eu", WorkflowName: "builtin://agent", Thread: "run-eu", CreatedAt: now,
 	}))
 
+	require.NoError(t, store.InsertAttachment(ctx, f.env.ORM, &core.Attachment{
+		ID: "file-eu", UserID: storetest.SeedUserID, EndUserID: &eu.ID, Filename: "a.txt", Size: 1,
+		MimeType: "text/plain", AttachmentType: "file_reference", CreatedAt: now, UpdatedAt: now,
+	}))
+
 	resp, err := f.svc.DeleteEndUser(app, connect.NewRequest(&pb.DeleteEndUserRequest{EndUser: &pb.DeleteEndUserRequest_ExternalId{ExternalId: "cust-1"}}))
 	require.NoError(t, err)
 	require.Equal(t, eu.ID, resp.Msg.GetEndUserId())
@@ -314,6 +319,20 @@ func TestDeleteEndUser(t *testing.T) {
 	run, err := store.LoadWorkflow(ctx, f.env.ORM, "run-eu")
 	require.NoError(t, err)
 	require.Equal(t, &eu.ID, run.EndUserID, "the run keeps the id")
+	file, err := store.GetAttachment(ctx, f.env.ORM, "file-eu")
+	require.NoError(t, err)
+	require.NotNil(t, file, "the file stays")
+	require.Equal(t, &eu.ID, file.EndUserID, "and keeps the id")
+
+	// No token can be minted for them, so what only they may decide stays.
+	for name, req := range map[string]*pb.CreateSessionTokenRequest{
+		"by id":          {EndUser: &pb.CreateSessionTokenRequest_EndUserId{EndUserId: eu.ID}},
+		"by external id": {EndUser: &pb.CreateSessionTokenRequest_ExternalId{ExternalId: "cust-1"}},
+	} {
+		req.Scopes = []string{string(fat.ScopeRunsRead)}
+		_, err = f.svc.CreateSessionToken(app, connect.NewRequest(req))
+		require.Equal(t, connect.CodeNotFound, connect.CodeOf(err), "%s: %v", name, err)
+	}
 
 	// The same external id is a new end user, with another id.
 	again, err := f.users.Resolve(ctx, "acme", "cust-1")

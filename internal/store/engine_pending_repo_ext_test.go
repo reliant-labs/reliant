@@ -187,3 +187,49 @@ func TestListEngineRuns_EndUserPrincipal(t *testing.T) {
 	require.True(t, found)
 	require.Empty(t, view.EndUserID)
 }
+
+// Deleting an end user deletes their row and nothing else: the app's reads
+// still name them by the app's id, and their runs and pending items stay
+// theirs by Reliant's id. A new end user with the same external id has a new
+// id, so a session bound to it reaches none of them.
+func TestEngineReadsAfterAnEndUserIsDeleted(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	apA, qA := seedEnginePendingRun(t, env, "run-a", "app", "org-a", "eu-a", "cust-a", 1, strp(""))
+
+	res, err := env.SQL.ExecContext(ctx, `DELETE FROM engine_end_users WHERE id = 'eu-a'`)
+	require.NoError(t, err)
+	deleted, err := res.RowsAffected()
+	require.NoError(t, err)
+	require.EqualValues(t, 1, deleted)
+	if _, err := env.SQL.ExecContext(ctx, `INSERT INTO engine_end_users (id, org_id, external_id, created_at, updated_at)
+		VALUES ('eu-a2','org-a','cust-a',$1,$1)`, engineNow); err != nil {
+		t.Fatalf("seed the next end user: %v", err)
+	}
+
+	view, found, err := store.GetEngineRun(ctx, env.ORM, "run-a")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, "cust-a", view.EndUser)
+	require.Equal(t, "eu-a", view.EndUserID)
+
+	for name, tc := range map[string]struct {
+		endUser, endUserID *string
+		runs, pending      []string
+	}{
+		"the app's id":               {endUser: strp("cust-a"), runs: []string{"run-a"}, pending: []string{apA, qA}},
+		"the deleted id":             {endUserID: strp("eu-a"), runs: []string{"run-a"}, pending: []string{apA, qA}},
+		"the next end user's own id": {endUserID: strp("eu-a2"), runs: []string{}, pending: []string{}},
+	} {
+		runs, _, err := store.ListEngineRuns(ctx, env.ORM, store.EngineRunFilters{UserID: "app", OrgID: "org-a", EndUser: tc.endUser, EndUserID: tc.endUserID, Limit: 10})
+		require.NoError(t, err, name)
+		require.Equal(t, tc.runs, engineRunIDs(runs), name)
+		items, _, err := store.ListEnginePending(ctx, env.ORM, store.EnginePendingFilters{UserID: "app", OrgID: "org-a", EndUser: tc.endUser, EndUserID: tc.endUserID, Limit: 10})
+		require.NoError(t, err, name)
+		require.Equal(t, tc.pending, pendingIDs(items), name)
+		for _, it := range items {
+			require.Equal(t, "cust-a", it.EndUser, name)
+		}
+	}
+}
