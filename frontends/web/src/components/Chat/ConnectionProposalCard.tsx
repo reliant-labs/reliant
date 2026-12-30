@@ -6,9 +6,10 @@
  * opens the app's own connection dialog (ConnectIntegrationDialog), where the
  * person signs in or enters the key. Making the connection IS the approval:
  * its id goes to ApprovalService.Approve, which checks it against the
- * proposal. Closing the dialog without connecting answers the agent "not
- * completed"; Decline answers "declined". The agent never sees the
- * credential, only the connection's id and name.
+ * proposal. Closing the dialog without connecting decides nothing: the card
+ * stays, so the person can open it again. Only Decline answers the agent
+ * "declined". The agent never sees the credential, only the connection's id
+ * and name. The chat and the Inbox render this same card.
  *
  * Whose connection: an org-wide one is offered only to an owner or admin of
  * the chat's organization (the server refuses anyone else); everyone else
@@ -21,7 +22,7 @@
  * (ConnectionOAuthCallback).
  */
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Plug } from "lucide-react";
 
 import { ApprovalCardView } from "./ApprovalCardView";
@@ -43,12 +44,13 @@ export interface ConnectionProposalCardProps {
   approval: ProposalApproval;
   /** Approve with the connection the person made. */
   onConnected: (connectionId: string) => void;
-  /** Deny: declined, or (`notCompleted`) the dialog closed without a connection. */
-  onDecline: (notCompleted: boolean) => void;
+  onDecline: () => void;
   disabled?: boolean;
+  /** Leave out the card's first line, where the row around it already says it. */
+  hideLead?: boolean;
 }
 
-export function ConnectionProposalCard({ approval, onConnected, onDecline, disabled }: ConnectionProposalCardProps) {
+export function ConnectionProposalCard({ approval, onConnected, onDecline, disabled, hideLead }: ConnectionProposalCardProps) {
   const surface = useSurface();
   const proposal = approval.connectionProposal;
   const name = proposal.integrationName || proposal.integrationId;
@@ -73,10 +75,8 @@ export function ConnectionProposalCard({ approval, onConnected, onDecline, disab
   const integrations = useIntegrations();
   const integration = integrations.data?.find((i) => i.id === proposal.integrationId);
   const [target, setTarget] = useState<ConnectIntegrationTarget | null>(null);
-  const connected = useRef(false);
 
   const open = () => {
-    connected.current = false;
     setTarget(
       integration
         ? {
@@ -88,19 +88,12 @@ export function ConnectionProposalCard({ approval, onConnected, onDecline, disab
         : { integrationId: proposal.integrationId, displayName: name, icon: proposal.integrationId, ref: proposal.integrationId },
     );
   };
-  const handleConnected = (connection: Connection) => {
-    connected.current = true;
-    onConnected(connection.id);
-  };
-  const handleClose = () => {
-    setTarget(null);
-    if (!connected.current) onDecline(true);
-  };
+  const handleConnected = (connection: Connection) => onConnected(connection.id);
 
   const orgName = org?.name ?? "your organization";
   return (
     <div className="space-y-2.5" data-testid={`connection-proposal-${approval.id}`}>
-      <ApprovalCardView title={approval.title} />
+      <ApprovalCardView title={approval.title} hideLead={hideLead} />
       {owners.length === 0 ? (
         <p className="text-xs text-warning-ink" role="note">
           The agent asked for a connection {orgName} owns. Only an owner or admin of {orgName} can make one: ask one of them to
@@ -129,7 +122,7 @@ export function ConnectionProposalCard({ approval, onConnected, onDecline, disab
       <div className={cn("flex items-center gap-2", surface === "desktop" ? "justify-end" : "w-full flex-wrap")}>
         <button
           type="button"
-          onClick={() => onDecline(false)}
+          onClick={onDecline}
           disabled={disabled}
           aria-label={`Decline connecting ${name}`}
           className={cn(
@@ -156,7 +149,7 @@ export function ConnectionProposalCard({ approval, onConnected, onDecline, disab
       </div>
       <ConnectIntegrationDialog
         target={target}
-        onClose={handleClose}
+        onClose={() => setTarget(null)}
         onConnected={handleConnected}
         redirectAfter={proposalReturnPath(approval.id)}
         owner={chosen === "org" && org ? { orgId: org.id, orgName: org.name } : undefined}

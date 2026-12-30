@@ -20,8 +20,9 @@
  *                adopt, offer to a member, or fork (admins and owners;
  *                OrphanedAutomations). A member offered one sees it on the
  *                Members tab (TriggerOffers).
- *   Shared       the chats and projects other members shared with the org,
- *                each with Make private (admins and owners; SharedItems)
+ *   Shared       the person's own shared projects and groups, with Share /
+ *                Stop sharing (everyone); and, for admins and owners, what
+ *                other members shared, each with Make private (SharedItems)
  *
  * Membership administration is gated on the caller's ROLE in the org (admin or
  * owner), never on a grant; only an owner touches owners. The controls a
@@ -80,7 +81,7 @@ function OrgMembersPage({ org }: { org: MyOrg }) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { tab?: SettingsTab; member?: string };
   const requested = resolveMembersTab(search.tab);
-  const tab: MembersTab = isAdmin || requested === "members" || requested === "permissions" ? requested : "members";
+  const tab: MembersTab = isAdmin || requested === "members" || requested === "permissions" || requested === "shared" ? requested : "members";
   const setSearch = (next: { tab?: MembersTab; member?: string }) => {
     void navigate({
       to: ".",
@@ -98,11 +99,12 @@ function OrgMembersPage({ org }: { org: MyOrg }) {
   const tabs = [
     { id: "members", label: "Members" },
     { id: "permissions", label: "Permissions" },
+    // Third, so it is on screen on a phone.
+    { id: "shared", label: "Shared" },
     ...(isAdmin
       ? [
           { id: "activity", label: "Activity" },
           { id: "automations", label: "Automations" },
-          { id: "shared", label: "Shared" },
         ]
       : []),
   ];
@@ -147,7 +149,7 @@ function OrgMembersPage({ org }: { org: MyOrg }) {
       )}
       {tab === "activity" && isAdmin && <MembershipActivity org={org} members={roster} />}
       {tab === "automations" && isAdmin && <OrphanedAutomations org={org} members={roster} />}
-      {tab === "shared" && isAdmin && <SharedItems org={org} />}
+      {tab === "shared" && <SharedItems org={org} />}
 
       {isAdmin && <InviteDialog open={inviteOpen} onClose={() => setInviteOpen(false)} org={org} seats={seats} />}
     </div>

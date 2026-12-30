@@ -6799,6 +6799,8 @@ func humanizeRetryError(stepID string, err error) string {
 
 	var hint string
 	switch {
+	case writeCutOffSummary(errStr) != "":
+		hint = writeCutOffSummary(errStr)
 	case isFirstTokenTimeout(lower):
 		hint = firstTokenTimeoutSummary
 	case strings.Contains(lower, "no such host") || strings.Contains(lower, "dns"):
