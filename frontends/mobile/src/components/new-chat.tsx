@@ -3,7 +3,7 @@ import { ValueSchema } from "@bufbuild/protobuf/wkt";
 import { useQuery } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { Alert, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Image, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { MessageRole, type Chat } from "../gen/reliant/v1/chat_pb";
 import { WorkflowDraftStatus } from "../gen/reliant/v1/workflow_pb";
@@ -223,12 +223,12 @@ export function NewChat({
   return (
     <View style={styles.root}>
       <View style={styles.canvas}>
-        <View accessible={false} style={[styles.brand, { backgroundColor: colors.ink }]}>
-          <Text style={[styles.brandLetter, { color: colors.background }]}>R</Text>
-        </View>
-        <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-          {general ? "What can I help with?" : "What are we working on?"}
-        </Text>
+        <Image
+          source={require("../../assets/icons/reliant-mark.png")}
+          resizeMode="contain"
+          style={styles.brand}
+          accessible={false}
+        />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={
@@ -474,21 +474,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     gap: 18,
   },
-  brand: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  brandLetter: { fontSize: 25, fontWeight: "700" },
-  title: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: "600",
-    letterSpacing: -0.6,
-    textAlign: "center",
-  },
+  brand: { width: 80, height: 46, marginBottom: 6 },
   context: {
     flexDirection: "row",
     alignItems: "center",

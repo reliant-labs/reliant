@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, jest } from "@jest/globals";
 import { createRef } from "react";
-import { Alert, Modal, TextInput } from "react-native";
+import { Alert, Image, Modal, TextInput } from "react-native";
 import { act, create } from "react-test-renderer";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 import { MessageRole } from "../src/gen/reliant/v1/chat_pb";
@@ -91,6 +91,25 @@ jest.mock("../src/components/native-icon", () => {
       <Pressable accessibilityLabel={label} accessibilityState={{ disabled }} onPress={onPress} />
     ),
   };
+});
+
+it("shows the Reliant mark without a headline before and after choosing general chat", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat onStart={jest.fn()} />);
+  });
+  const assertBrand = () => {
+    expect(tree.root.findByType(Image).props.source).toBe(
+      require("../assets/icons/reliant-mark.png"),
+    );
+    expect(tree.root.findAllByProps({ accessibilityRole: "header" })).toHaveLength(0);
+  };
+  assertBrand();
+  await act(async () => {
+    tree.root.findByProps({ label: "Chat without a project" }).props.onPress();
+  });
+  assertBrand();
+  act(() => tree.unmount());
 });
 
 it("lets you choose a project and hides general chats' backing project", async () => {
