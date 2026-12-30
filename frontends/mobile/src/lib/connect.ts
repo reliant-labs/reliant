@@ -3,6 +3,7 @@ import { Code, ConnectError, createClient, type Transport } from "@connectrpc/co
 import { fetch as expoFetch } from "expo/fetch";
 import { buildRuntimeInterceptors } from "@reliantlabs/forge-web-runtime/interceptors";
 import type { DescService } from "@bufbuild/protobuf";
+import { Platform } from "react-native";
 import { DEV_API_URL } from "./apiurl_gen";
 import { CLOUD_API, CLOUD_PREVIEW } from "./auth/cloud";
 import { PERSON_MODE } from "./auth/person";
@@ -70,6 +71,10 @@ export function setAuthTokenGetter(fn: () => Promise<string | null>) {
 // session the server no longer knows, so a revoked or expired session returns
 // the person to sign-in instead of leaving every screen on an error.
 const interceptors = buildRuntimeInterceptors({
+  // The release handshake reloads browser tabs, not installed apps. Expo's
+  // native Babel transform lowers its `yield*` over Connect's response
+  // iterator (which has no `throw()`), masking a rejected read with a TypeError.
+  release: Platform.OS === "web" ? undefined : false,
   getToken: () => _getToken(),
   onError: (err) => {
     if (err.code === Code.Unauthenticated) emitAuthExpired();

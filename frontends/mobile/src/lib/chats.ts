@@ -1,4 +1,5 @@
 import { createAttemptIds, createReliantClient } from "@reliantlabs/sdk/client";
+import { onlineManager } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
 import { AppState } from "react-native";
 
@@ -17,9 +18,17 @@ function openClient() {
     transport: transportForIdentity(),
     wake: {
       isVisible: () => AppState.currentState === "active",
-      subscribe({ visibilityChange }) {
+      subscribe({ visibilityChange, online }) {
         const listener = AppState.addEventListener("change", visibilityChange);
-        return () => listener.remove();
+        // A network can recover while the app stays in the foreground. Wake
+        // the SDK using the same online signal that resumes query reads.
+        const unsubscribe = onlineManager.subscribe((connected) => {
+          if (connected) online();
+        });
+        return () => {
+          listener.remove();
+          unsubscribe();
+        };
       },
     },
   });
