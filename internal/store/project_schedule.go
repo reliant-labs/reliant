@@ -276,6 +276,21 @@ func ListProjectTriggerIDs(ctx context.Context, db orm.Context, projectID string
 	return ids, nil
 }
 
+// ListOpenProjectRuns lists the runs of the project's chats that have not ended
+// (pending, active or paused): each chat's own run and its compaction. A
+// sub-agent runs inside its chat's run, so it is not listed.
+func ListOpenProjectRuns(ctx context.Context, db orm.Context, projectID string) ([]core.OpenRun, error) {
+	var runs []core.OpenRun
+	if err := db.Bun().NewRaw(`SELECT w.chat_id, w.id AS workflow_id
+FROM workflows w JOIN chats c ON c.id = w.chat_id
+WHERE c.project_id = ?0 AND w.parent_id IS NULL
+  AND (w.state IN (1, 2) OR (w.state = 3 AND w.stop_reason = 3))
+ORDER BY w.id`, projectID).Scan(ctx, &runs); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("list the project's open runs: %w", err)
+	}
+	return runs, nil
+}
+
 // ClaimProjectPurge claims a scheduled project whose delete_after has passed
 // for purging, as of now: purge_started_at is stamped, which from then on
 // refuses a restore. A claim not renewed for lease is taken again (its purge

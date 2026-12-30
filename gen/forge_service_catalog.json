@@ -92609,6 +92609,11 @@
             {
               "name": "end_user_run",
               "kind": "bool"
+            },
+            {
+              "name": "end_user_named",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ToolResultMsg": [
@@ -103570,6 +103575,17 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "Memories",
+      "field": "Threads",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/memories.Threads",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Memory",
       "field": "DB",
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
@@ -104942,6 +104958,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "Projectpurge",
+      "field": "Runs",
+      "interface": "github.com/reliant-labs/reliant/internal/projectpurge.Runs",
+      "methods": [],
+      "candidates": [
+        "RunLifecycle"
+      ],
+      "providers": [
+        "RunLifecycle"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "ProviderAccount",
       "field": "Accounts",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/provider_account.Accounts",
@@ -105988,6 +106017,17 @@
       "candidates": [
         "SecretExecResolver"
       ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "SecretExec",
+      "field": "Threads",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/secret_exec.Threads",
+      "methods": [],
+      "candidates": [],
       "providers": [
         "ORM"
       ],

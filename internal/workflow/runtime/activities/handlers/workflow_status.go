@@ -384,23 +384,35 @@ func (a *WorkflowStatusActivity) requireThreadInChat(ctx context.Context, input 
 	if id == "" {
 		id = input.WorkflowID
 	}
-	if id == "" || input.ChatID == "" {
+	return requireStatusThread(ctx, a.repo, input.ChatID, id, carriesWorkflowSource(input))
+}
+
+// threadReader reads a thread row.
+type threadReader interface {
+	GetThread(ctx context.Context, id string) (*db.Thread, error)
+}
+
+// requireStatusThread refuses a status for a thread of another chat than
+// chatID. A thread that does not exist passes, and so does a status that names
+// no chat: runs recorded before chat ids were sent replay with none.
+func requireStatusThread(ctx context.Context, repo threadReader, chatID, threadID string, source bool) error {
+	if threadID == "" || chatID == "" {
 		return nil
 	}
-	thread, err := a.repo.GetThread(ctx, id)
+	thread, err := repo.GetThread(ctx, threadID)
 	if svcerr.IsNotFound(err) {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("read the thread of workflow %s: %w", input.WorkflowID, err)
+		return fmt.Errorf("read thread %s: %w", threadID, err)
 	}
-	if thread != nil && thread.ChatID != input.ChatID {
-		return &statusThreadError{thread: id, chatID: input.ChatID, source: carriesWorkflowSource(input)}
+	if thread != nil && thread.ChatID != chatID {
+		return &statusThreadError{thread: threadID, chatID: chatID, source: source}
 	}
 	return nil
 }
 
-// statusThreadError is a status refused by requireThreadInChat. No attempt can
+// statusThreadError is a status refused by requireStatusThread. No attempt can
 // write it, so it is not retried. A "started" that carries the run's workflow
 // source left it unrecorded, and says so by its type: the run ends there.
 type statusThreadError struct {

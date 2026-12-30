@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -592,6 +593,9 @@ func (e *InlineWorkflowExecutor) buildSubWorkflowInputsWithOwnership() (map[stri
 		}
 	}
 
+	// What the presets set and nothing has replaced, before the node's args.
+	fromPresets := maps.Clone(ownedKeys)
+
 	rememberPresetModel(subInputs)
 	overlayNodeArgs(subInputs, ownedKeys, e.subWorkflowInputs)
 
@@ -608,6 +612,13 @@ func (e *InlineWorkflowExecutor) buildSubWorkflowInputsWithOwnership() (map[stri
 	propagateFailure(e.workflowInputs, subInputs)
 	propagateProviderPreference(e.workflowInputs, subInputs)
 	propagateMemoryPolicy(e.workflowInputs, subInputs, e.subWorkflow.GetMemory())
+	setChildWrittenInputs(e.workflowInputs, subInputs, childInputSources{
+		ref:         model.CelStringRaw(model.GetSubWorkflowArgs(e.node).GetRef()),
+		args:        model.GetSubWorkflowArgs(e.node).GetArgs(),
+		passthrough: model.NodePassthrough(e.evalResult),
+		fromPresets: fromPresets,
+		declared:    e.subWorkflow.GetInputs(),
+	})
 
 	return subInputs, ownedKeys, nil
 }

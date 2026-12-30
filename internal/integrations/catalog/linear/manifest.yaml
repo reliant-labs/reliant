@@ -249,6 +249,7 @@ actions:
     keywords: [create, new, open, file, ticket, bug, task]
     placement: server
     mutates: true
+    target_params: [team_id]
     params:
       type: object
       additionalProperties: false

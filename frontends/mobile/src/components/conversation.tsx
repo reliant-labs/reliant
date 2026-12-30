@@ -1,4 +1,5 @@
 import type { JsonValue } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FAILED_SEND_PREFIX } from "@reliantlabs/sdk/client";
 import {
@@ -179,13 +180,22 @@ function Transcript({
     queryKey: key,
     queryFn: async ({ signal }) => {
       const { chat: current } = await chats.getChat({ chatId: chat.id }, { signal });
-      if (!current || current.id !== chat.id) throw new Error("Chat unavailable");
+      if (!current || current.id !== chat.id) throw new ConnectError("Chat unavailable", Code.NotFound);
       return current;
     },
     placeholderData: chat,
     refetchOnWindowFocus: "always",
   });
   const current = meta.data ?? chat;
+  const detailCode = meta.error ? ConnectError.from(meta.error).code : undefined;
+  const accessLost = detailCode === Code.PermissionDenied || detailCode === Code.NotFound;
+  const retrying = meta.fetchStatus === "fetching" || meta.fetchStatus === "paused";
+  let statusMessage: string | undefined;
+  if (status !== "connected" || error) {
+    statusMessage = state.syncPending && !error ? "Loading conversation…" : "Reconnecting to chat…";
+  } else if (meta.isError) {
+    statusMessage = retrying ? "Checking chat status…" : "Chat status couldn’t refresh.";
+  }
   const { threadTokenCount: used, compactionThreshold: limit } = state.contextUsage ?? {};
   useEffect(() => {
     if (!onContextUsage) return;
@@ -441,15 +451,29 @@ function Transcript({
   const liveWorkId =
     running && latest?.role === MessageRole.ASSISTANT ? latest.work?.id : undefined;
   const showRunLabel = activity !== ChatActivity.ERROR && !liveWorkId;
+  if (accessLost) {
+    return (
+      <View style={styles.conversation}>
+        <Text accessibilityLiveRegion="polite" style={[styles.notice, { color: colors.danger }]}>
+          This chat is no longer available.
+        </Text>
+      </View>
+    );
+  }
   return (
     <View style={styles.conversation}>
-      {status !== "connected" || error ? (
-        <Text
-          accessibilityLiveRegion="polite"
-          style={[styles.notice, { color: error ? colors.danger : colors.quiet }]}
-        >
-          {error ?? (state.syncPending ? "Loading conversation…" : "Reconnecting…")}
-        </Text>
+      {statusMessage ? (
+        <View style={styles.status}>
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[styles.statusText, { color: colors.quiet }]}
+          >
+            {statusMessage}
+          </Text>
+          {meta.isError && !retrying ? (
+            <Action label="Retry chat status" colors={colors} onPress={() => void meta.refetch()} />
+          ) : null}
+        </View>
       ) : null}
       <FlatList
         ref={list}
@@ -602,22 +626,15 @@ function Transcript({
         <ChatActions
           chatId={chat.id}
           compact
-          readOnly={readOnly}
+          readOnly={readOnly || meta.isError}
           state={state}
-          pendingApprovals={readOnly ? [] : pendingApprovals.data?.approvals}
+          pendingApprovals={readOnly || meta.isError ? [] : pendingApprovals.data?.approvals}
           review={review}
           webBaseUrl={webBaseUrl}
           onQuestionAnswered={() => void refreshMetadata()}
         />
       ) : null}
       <View style={styles.footer}>
-        {meta.isError ? (
-          <Action
-            label="Retry loading chat status"
-            colors={colors}
-            onPress={() => void meta.refetch()}
-          />
-        ) : null}
         {runError || runNotice ? (
           <Text accessibilityRole="alert" style={[styles.footerItem, { color: colors.danger }]}>
             {runError || runNotice}
@@ -727,6 +744,14 @@ const styles = StyleSheet.create({
     maxWidth: 720,
     alignSelf: "center",
   },
+  status: {
+    paddingHorizontal: 16,
+    minHeight: 34,
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+  },
+  statusText: { flex: 1, minWidth: 140, paddingVertical: 6, fontSize: 13 },
   notice: { paddingHorizontal: 16, paddingVertical: 8, fontSize: 13 },
   empty: { textAlign: "center", padding: 24 },
   message: { gap: 6, maxWidth: "100%" },

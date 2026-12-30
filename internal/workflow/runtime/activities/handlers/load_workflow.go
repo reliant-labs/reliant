@@ -14,9 +14,12 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	cfg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/preset"
 	"github.com/reliant-labs/reliant/internal/telemetry"
@@ -73,6 +76,9 @@ type LoadWorkflowOutput struct {
 	// end_user_id, which every run of the chat inherits), from a root load;
 	// empty when the run is for none.
 	EndUserID string `json:"end_user_id,omitempty"`
+	// EndUserInputs is where the run of a chat with an end user got its start
+	// inputs (types.EndUserInputsFromApp or FromElsewhere), from a root load.
+	EndUserInputs string `json:"end_user_inputs,omitempty"`
 	// EngineAppID is the Engine app (service-account user) that started the
 	// run through reliant.engine.v1's StartRun (its chat's engine_app_id),
 	// from a root load; empty for a run a person started.
@@ -91,6 +97,9 @@ type LoadWorkflowActivity struct {
 	// chatRows reads the chat's own row for its Engine app (WithChatRows);
 	// nil leaves every run unattributed to an app.
 	chatRows ChatRowReader
+	// starts reads how a chat was started (WithChatStarts); nil leaves an end
+	// user's run with no input counted as the app's.
+	starts ChatStartReader
 }
 
 // WithEngineSwitch sets the switch a root load asks whether the run's org
@@ -249,6 +258,10 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 			return nil, err
 		}
 		out.EndUserID, out.EngineAppID = wfCtx.endUserID, wfCtx.engineAppID
+		out.EndUserInputs, err = a.endUserInputs(ctx, wfCtx)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }
@@ -394,6 +407,8 @@ type workflowContext struct {
 	// the run's metering (LoadWorkflowOutput.EndUserID, EngineAppID).
 	endUserID   string
 	engineAppID string
+	// mainThread is the chat's main thread.
+	mainThread string
 }
 
 // recordUnreadable keeps err when it is a failure to read the catalog
@@ -478,6 +493,7 @@ func (a *LoadWorkflowActivity) resolveWorkflowContext(ctx context.Context, chatI
 	if chat.EndUserID != nil {
 		wfCtx.endUserID = *chat.EndUserID
 	}
+	wfCtx.mainThread = chat.MainThreadID()
 	wfCtx.engineAppID = a.chatEngineApp(ctx, chatID)
 
 	return wfCtx, nil
@@ -630,4 +646,75 @@ func projectPresets(ctx context.Context, repo interface {
 		return workflowsource.PinnedPresets(ctx, repo, pin)
 	}
 	return workflowsource.ProjectPresets(ctx, repo, projectID, daemonID)
+}
+
+// WithChatStarts sets where a root load reads how the chat of an end user's run
+// was started (LoadWorkflowOutput.EndUserInputs).
+func (a *LoadWorkflowActivity) WithChatStarts(starts ChatStartReader) *LoadWorkflowActivity {
+	a.starts = starts
+	return a
+}
+
+// maxForkDepth bounds the walk from a chat's thread to the one it began at.
+const maxForkDepth = 64
+
+// endUserInputs is where an end user's chat got the inputs its runs are built
+// from: the app's start, or elsewhere. They are the app's only when the chat,
+// and every chat it was branched from, can be followed back to one whose
+// launch record is an app's start: a branch keeps its source's stored inputs.
+// Where that cannot be told (no record, a source that was deleted) they count
+// as from elsewhere. "" for a chat with no end user. A read that fails fails
+// the load.
+func (a *LoadWorkflowActivity) endUserInputs(ctx context.Context, wfCtx *workflowContext) (string, error) {
+	if wfCtx.endUserID == "" {
+		return "", nil
+	}
+	if a.starts == nil {
+		return types.EndUserInputsFromElsewhere, nil
+	}
+	// recorded says, per chat already read, whether it has a launch record.
+	recorded := map[string]bool{}
+	threadID := wfCtx.mainThread
+	for depth := 0; threadID != "" && depth < maxForkDepth; depth++ {
+		thread, err := a.starts.GetThread(ctx, threadID)
+		if svcerr.IsNotFound(err) {
+			return types.EndUserInputsFromElsewhere, nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("read the thread the chat began at: %w", err)
+		}
+		if _, read := recorded[thread.ChatID]; !read {
+			found, elsewhere, err := a.launchRecord(ctx, thread.ChatID)
+			if err != nil || elsewhere {
+				return types.EndUserInputsFromElsewhere, err
+			}
+			recorded[thread.ChatID] = found
+		}
+		if thread.ParentThreadID == nil {
+			if recorded[thread.ChatID] {
+				return types.EndUserInputsFromApp, nil
+			}
+			break
+		}
+		threadID = *thread.ParentThreadID
+	}
+	return types.EndUserInputsFromElsewhere, nil
+}
+
+// launchRecord reports whether chatID has a launch event, and whether it shows
+// something other than an app started the chat. An app's start is a chat start,
+// or an agent start that names no parent chat (a run's own start names one);
+// every other kind, one this build does not know included, is something else.
+// A branch nobody has written in has no event.
+func (a *LoadWorkflowActivity) launchRecord(ctx context.Context, chatID string) (found, elsewhere bool, err error) {
+	event, err := a.starts.GetTriggerEventByChatID(ctx, chatID)
+	if errors.Is(err, core.ErrTriggerEventNotFound) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, fmt.Errorf("read how the chat was started: %w", err)
+	}
+	parent, _ := event.Payload["parent_chat_id"].(string)
+	app := parent == "" && (event.Kind == core.TriggerEventKindChatStart || event.Kind == core.TriggerEventKindAgentStartRun)
+	return true, !app, nil
 }

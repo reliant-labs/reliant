@@ -16,6 +16,12 @@ type ChatRows interface {
 	GetChatRow(ctx context.Context, id string) (*core.ChatRow, error)
 }
 
+// Threads checks that a thread belongs to a chat. store.ThreadExtStore
+// satisfies it.
+type Threads interface {
+	RequireThreadInChat(ctx context.Context, chatID, threadID string) error
+}
+
 // Memory is the part of memory.Service that this package uses through Deps.Memory:
 // declared here, by its consumer, so the package knows only what it uses
 // (forge fix narrow-deps). Add a method when the package calls one.

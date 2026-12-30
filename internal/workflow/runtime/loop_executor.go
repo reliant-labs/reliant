@@ -1304,6 +1304,18 @@ func (e *InlineLoopExecutor) buildIterContextModel() *model.IterContext {
 	return ic
 }
 
+// childInputSources is how this loop's iteration inputs are put together.
+func (e *InlineLoopExecutor) childInputSources(evalResult *reliantv1.Node, fromPresets map[string]bool) childInputSources {
+	args := model.GetLoopArgs(e.loopStep.Node)
+	return childInputSources{
+		ref:         model.CelStringRaw(args.GetRef()),
+		args:        args.GetArgs(),
+		passthrough: model.NodePassthrough(evalResult),
+		fromPresets: fromPresets,
+		declared:    e.subWorkflow.GetInputs(),
+	}
+}
+
 func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, error) {
 	if e.inputPolicy() == core.InputPolicyInlineInheritParentInputs {
 		iterInputs := make(map[string]interface{}, len(e.workflowInputs)+2)
@@ -1349,6 +1361,12 @@ func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, err
 		}
 	}
 
+	// What the presets set, before passthrough and args replace any of it.
+	fromPresets := map[string]bool{}
+	for key := range iterInputs {
+		fromPresets[key] = true
+	}
+
 	// Passthrough: forward specified parent inputs to the loop body.
 	if passthrough := model.NodePassthrough(evalResult); len(passthrough) > 0 {
 		for _, name := range passthrough {
@@ -1375,6 +1393,7 @@ func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, err
 	propagateFailure(e.workflowInputs, iterInputs)
 	propagateProviderPreference(e.workflowInputs, iterInputs)
 	propagateMemoryPolicy(e.workflowInputs, iterInputs, e.subWorkflow.GetMemory())
+	setChildWrittenInputs(e.workflowInputs, iterInputs, e.childInputSources(evalResult, fromPresets))
 	iterInputs["loop"] = map[string]interface{}{"iteration": e.iteration}
 	iterInputs["iter"] = e.buildIterCtx()
 	return iterInputs, nil

@@ -10,6 +10,7 @@ description: >-
 keywords: [issue, edit, close, reopen, label, assign, triage]
 placement: server
 mutates: true
+target_params: [owner, repo]
 tool:
   expose: true
 # The params stay a plain object schema (no anyOf / if-then): it is also

@@ -37,6 +37,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -77,6 +78,19 @@ func GetThread(ctx context.Context, db orm.Context, id string) (*core.Thread, er
 		return nil, noRows("failed to get thread", "thread", err)
 	}
 	return threadFromRow(row), nil
+}
+
+// RequireThreadInChat refuses a thread id that names no thread of chatID. One
+// of another chat is the same miss as one that does not exist.
+func RequireThreadInChat(ctx context.Context, db orm.Context, chatID, threadID string) error {
+	thread, err := GetThread(ctx, db, threadID)
+	if err != nil {
+		return err
+	}
+	if thread.ChatID != chatID {
+		return noRows("failed to get thread", "thread", sql.ErrNoRows)
+	}
+	return nil
 }
 
 // ResolveThreadAmbientMemoryExclusion reads the durable monotonic policy along

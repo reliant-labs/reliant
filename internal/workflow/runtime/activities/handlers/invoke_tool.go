@@ -200,6 +200,10 @@ func (a *InvokeToolActivity) Execute(ctx context.Context, input ActivityInput) (
 			rtx.StepID, toolName, nodeExposedToolNames()))
 	}
 
+	if refusal := endUserStepRefusal(rtx, toolName, args.GetParams()); refusal != "" {
+		return nil, stepConfigFailed(fmt.Sprintf("invoke_tool node %s: %s", rtx.StepID, refusal))
+	}
+
 	// A feature-gated tool runs only for an owner the gate entitles.
 	caps, err := a.gatedToolCapabilities(ctx, rtx.ChatID, toolName)
 	if err != nil {
@@ -317,6 +321,24 @@ func (a *InvokeToolActivity) gatedToolCapabilities(ctx context.Context, chatID, 
 		Permission:       tools.PermissionMutating,
 		EntitledFeatures: entitledFeatures(ctx, a.gate, a.entitlements, chat, access),
 	}), nil
+}
+
+// endUserStepRefusal is why a step of an end user's run may not call name, or
+// "" (tools.EndUserStepRefusal).
+func endUserStepRefusal(rtx RuntimeContext, name string, params map[string]*structpb.Value) string {
+	if !rtx.EndUserRun {
+		return ""
+	}
+	var call bool
+	var unwritten []string
+	if w := rtx.Written; w != nil {
+		call, unwritten = w.Call, w.Unwritten
+	}
+	values := make(map[string]any, len(params))
+	for param, value := range params {
+		values[param] = value.AsInterface()
+	}
+	return tools.EndUserStepRefusal(name, call, values, unwritten)
 }
 
 // toolInputFromParams renders the node's params map as the JSON object the

@@ -238,8 +238,12 @@ type McpBackend struct {
 	// vendor whose annotations are unverified, so only read_tools and the
 	// overrides make a read.
 	TrustAnnotations *bool `protobuf:"varint,12,opt,name=trust_annotations,json=trustAnnotations,proto3,oneof" json:"trust_annotations,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// TargetParams are the input names that say where a write goes on this
+	// server. Each mutating derived action declares as its target_params those
+	// of them its tool takes.
+	TargetParams  []string `protobuf:"bytes,13,rep,name=target_params,json=targetParams,proto3" json:"target_params,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *McpBackend) Reset() {
@@ -354,6 +358,13 @@ func (x *McpBackend) GetTrustAnnotations() bool {
 		return *x.TrustAnnotations
 	}
 	return false
+}
+
+func (x *McpBackend) GetTargetParams() []string {
+	if x != nil {
+		return x.TargetParams
+	}
+	return nil
 }
 
 // McpToolOverride adjusts how one MCP tool becomes an action. Every field is
@@ -2592,8 +2603,14 @@ type ActionSpec struct {
 	// cover every one; an action that names none is never served by such a
 	// method.
 	RequiredScopes []string `protobuf:"bytes,17,rep,name=required_scopes,json=requiredScopes,proto3" json:"required_scopes,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// TargetParams are the params of a mutating action that say where it
+	// writes. In a run for a Reliant Engine end user the action is available
+	// only with each of them written by the workflow or the app, never chosen at
+	// run time; a mutating action that declares none is not available to such a
+	// run unless Reliant lists it as having no target to fix.
+	TargetParams  []string `protobuf:"bytes,18,rep,name=target_params,json=targetParams,proto3" json:"target_params,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ActionSpec) Reset() {
@@ -2741,6 +2758,13 @@ func (x *ActionSpec) GetConfirm() string {
 func (x *ActionSpec) GetRequiredScopes() []string {
 	if x != nil {
 		return x.RequiredScopes
+	}
+	return nil
+}
+
+func (x *ActionSpec) GetTargetParams() []string {
+	if x != nil {
+		return x.TargetParams
 	}
 	return nil
 }
@@ -3639,7 +3663,7 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	" \x03(\tR\bkeywords\x12*\n" +
 	"\x05types\x18\v \x03(\v2\x14.reliant.v1.TypeSpecR\x05types\x12(\n" +
 	"\x03mcp\x18\f \x01(\v2\x16.reliant.v1.McpBackendR\x03mcp\x12\x18\n" +
-	"\afeature\x18\r \x01(\tR\afeature\"\xb3\x04\n" +
+	"\afeature\x18\r \x01(\tR\afeature\"\xd8\x04\n" +
 	"\n" +
 	"McpBackend\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1c\n" +
@@ -3655,7 +3679,8 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	" \x01(\tR\aconfirm\x12\x1d\n" +
 	"\n" +
 	"read_tools\x18\v \x03(\tR\treadTools\x120\n" +
-	"\x11trust_annotations\x18\f \x01(\bH\x00R\x10trustAnnotations\x88\x01\x01\x1aU\n" +
+	"\x11trust_annotations\x18\f \x01(\bH\x00R\x10trustAnnotations\x88\x01\x01\x12#\n" +
+	"\rtarget_params\x18\r \x03(\tR\ftargetParams\x1aU\n" +
 	"\n" +
 	"ToolsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x121\n" +
@@ -3860,7 +3885,7 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\x04body\x18\v \x01(\v2\x16.google.protobuf.ValueR\x04body\x1a:\n" +
 	"\fHeadersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xc0\x04\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe5\x04\n" +
 	"\n" +
 	"ActionSpec\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
@@ -3881,7 +3906,8 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"paramOrder\x12\x19\n" +
 	"\bmcp_tool\x18\x0f \x01(\tR\amcpTool\x12\x18\n" +
 	"\aconfirm\x18\x10 \x01(\tR\aconfirm\x12'\n" +
-	"\x0frequired_scopes\x18\x11 \x03(\tR\x0erequiredScopes\"\x96\x01\n" +
+	"\x0frequired_scopes\x18\x11 \x03(\tR\x0erequiredScopes\x12#\n" +
+	"\rtarget_params\x18\x12 \x03(\tR\ftargetParams\"\x96\x01\n" +
 	"\bToolSpec\x12\x16\n" +
 	"\x06expose\x18\x01 \x01(\bR\x06expose\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +

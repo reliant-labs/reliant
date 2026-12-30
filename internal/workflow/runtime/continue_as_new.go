@@ -4,6 +4,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"sync"
 
 	"go.temporal.io/sdk/workflow"
@@ -356,10 +357,14 @@ func newContinueAsNewError(ctx workflow.Context, input WorkflowInput, nodeID str
 		resume.AnswerOwed = input.ExecContext != nil && childTracker.unreadContinuationWake(input.ExecContext.Thread)
 		resume.AnswerLeavesUnattended = resume.AnswerOwed && !childTracker.unreadPersonWake(input.ExecContext.Thread)
 	}
+	// The successor marks its written inputs from its own load (written.go).
+	// A release without the mark would refuse it as an undeclared input.
+	inputs := maps.Clone(input.Inputs)
+	delete(inputs, InputKeyWrittenInputs)
 	return workflow.NewContinueAsNewError(ctx, DynamicWorkflow, WorkflowInput{
 		ChatID:           input.ChatID,
 		WorkflowName:     input.WorkflowName,
-		Inputs:           input.Inputs,
+		Inputs:           inputs,
 		ExecContext:      input.ExecContext,
 		Trigger:          input.Trigger,
 		Resume:           resume,

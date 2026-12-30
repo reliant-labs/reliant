@@ -114,9 +114,14 @@ type Capabilities struct {
 	// decision D7, MEMORY_DESIGN.md §5.3).
 	ExcludeAmbientMemory bool
 	// EndUserRun: the run's chat acts for an Engine end user, so the tools
-	// such a run does not have are neither offered nor loadable. Carried on
-	// the wire like EntitledFeatures.
+	// such a run does not have (endUserRule) are neither offered nor
+	// loadable. Carried on the wire like EntitledFeatures.
 	EndUserRun bool
+	// EndUserNamed are the tools the workflow wrote by exact name on this
+	// node and, for a write with a target, whose target it fixed, sorted: the
+	// only ones of the named class an end user's run has. Only populated on
+	// such a turn.
+	EndUserNamed []string
 	// TrialWithheld are the tools the free trial's AI credit does not cover
 	// and no other account of the run's owner serves, sorted: neither offered
 	// nor loadable.
@@ -212,6 +217,21 @@ type CapabilityInputs struct {
 	// EndUserRun is whether the run's chat acts for an Engine end user
 	// (authz.ChatEndUser).
 	EndUserRun bool
+	// Written are the entries of the node's tool lists that its author wrote,
+	// or the app sent as the run's inputs, as the workflow runtime decides it
+	// (types.WrittenConfig). A name from anywhere else does not count as
+	// naming a tool in an end user's run. Nil names nothing.
+	Written []string
+	// WrittenParams are, per tool, the parameters whose bound value was
+	// written the same way: what fixes a write's target.
+	WrittenParams map[string][]string
+	// EmptyParams are those of WrittenParams whose value is empty, and
+	// ProducedParams the bound parameters whose value was not written.
+	EmptyParams    map[string][]string
+	ProducedParams map[string][]string
+	// OnlyValueParams are those of WrittenParams bound to the one value an
+	// end user's run has them with.
+	OnlyValueParams map[string][]string
 	// TrialWithheld are the tools the free trial's AI credit does not cover
 	// (drivers.TrialWithheldTools).
 	TrialWithheld []string
@@ -252,6 +272,15 @@ func ResolveCapabilities(in CapabilityInputs) *Capabilities {
 			}
 		}
 		caps.UnattendedOptIn = sortedUnique(caps.UnattendedOptIn)
+	}
+	if in.EndUserRun {
+		written := sortedUnique(in.Written)
+		for _, name := range in.Access.Named {
+			if containsSorted(written, name) && endUserBindingsAllow(name, in) {
+				caps.EndUserNamed = append(caps.EndUserNamed, name)
+			}
+		}
+		caps.EndUserNamed = sortedUnique(caps.EndUserNamed)
 	}
 	caps.Loadable = sortedUnique(in.Access.Loadable)
 	// Every user-configured MCP server is daemon-placed, so a no-machine run
@@ -409,6 +438,9 @@ const (
 	// excludedEndUser: a tool an end user's run does not have. Holds however
 	// it is named.
 	excludedEndUser
+	// excludedEndUserUnnamed: a tool an end user's run has only when the
+	// workflow writes its exact name, and this node did not.
+	excludedEndUserUnnamed
 	// excludedTrial: the free trial's AI credit does not cover it
 	// (TrialWithheld). Holds however it is named.
 	excludedTrial
@@ -421,6 +453,9 @@ func (c *Capabilities) exclusion(registry map[string]ToolDefinition, name string
 		return excludedNotEntitled
 	}
 	if strings.HasPrefix(name, MCPToolPrefix) {
+		if refused := c.endUserExclusion(name); refused != reachable {
+			return refused
+		}
 		switch {
 		case c.NoMachine:
 			return excludedNeedsMachine
@@ -433,6 +468,11 @@ func (c *Capabilities) exclusion(registry map[string]ToolDefinition, name string
 	if _, known := registry[name]; !known {
 		return excludedUnknown
 	}
+	// Before the run's other rules: what an end user's run may never have
+	// is the answer whatever else is also true of the tool.
+	if refused := c.endUserExclusion(name); refused != reachable {
+		return refused
+	}
 	switch {
 	case c.NoMachine && NeedsMachine(name):
 		return excludedNeedsMachine
@@ -442,8 +482,6 @@ func (c *Capabilities) exclusion(registry map[string]ToolDefinition, name string
 		return excludedUnusableIntegration
 	case c.withheldUnattended(name) != "":
 		return excludedUnattended
-	case c.EndUserRun && MemoryTool(name):
-		return excludedEndUser
 	case c.ExcludeAmbientMemory && MemoryTool(name):
 		return excludedAmbientMemory
 	case containsSorted(c.TrialWithheld, name):
@@ -452,6 +490,14 @@ func (c *Capabilities) exclusion(registry map[string]ToolDefinition, name string
 		return excludedTier
 	}
 	return reachable
+}
+
+// endUserExclusion is why an end user's run may not have name, or reachable.
+func (c *Capabilities) endUserExclusion(name string) exclusion {
+	if !c.EndUserRun {
+		return reachable
+	}
+	return endUserRule(name, containsSorted(c.EndUserNamed, name), false)
 }
 
 // withheldIntegration is the reason name's integration is withheld, or "".
@@ -600,7 +646,9 @@ func (c *Capabilities) LoadRefusal(name string) string {
 	case excludedAmbientMemory:
 		return fmt.Sprintf("Tool '%s' was not loaded: %s.", name, memoryExcludedReason)
 	case excludedEndUser:
-		return fmt.Sprintf("Tool '%s' was not loaded: %s.", name, endUserMemoryReason)
+		return fmt.Sprintf("Tool '%s' was not loaded: %s.", name, endUserReason(name))
+	case excludedEndUserUnnamed:
+		return fmt.Sprintf("Tool '%s' was not loaded: %s.", name, endUserUnnamedReason(name))
 	case excludedTrial:
 		return fmt.Sprintf("Tool '%s' was not loaded: %s.", name, trialExcludedReason)
 	}
@@ -650,7 +698,9 @@ func (c *Capabilities) Explain(name string) string {
 	case excludedAmbientMemory:
 		return fmt.Sprintf("Tool '%s' is not available in this thread, so the call was not run: %s.", name, memoryExcludedReason)
 	case excludedEndUser:
-		return fmt.Sprintf("Tool '%s' is not available in this run, so the call was not run: %s.", name, endUserMemoryReason)
+		return fmt.Sprintf("Tool '%s' is not available in this run, so the call was not run: %s.", name, endUserReason(name))
+	case excludedEndUserUnnamed:
+		return fmt.Sprintf("Tool '%s' is not available in this run, so the call was not run: %s.", name, endUserUnnamedReason(name))
 	case excludedTrial:
 		return fmt.Sprintf("Tool '%s' is not available in this run, so the call was not run: %s.", name, trialExcludedReason)
 	case excludedTier:
@@ -743,6 +793,7 @@ func (c *Capabilities) Proto() *reliantv1.ToolCapabilities {
 		NoControlPlane:       c.NoControlPlane,
 		ExcludeAmbientMemory: c.ExcludeAmbientMemory,
 		EndUserRun:           c.EndUserRun,
+		EndUserNamed:         c.EndUserNamed,
 		TrialWithheld:        c.TrialWithheld,
 	}
 }
@@ -851,6 +902,7 @@ func CapabilitiesFromProto(p *reliantv1.ToolCapabilities) *Capabilities {
 
 		ExcludeAmbientMemory: p.GetExcludeAmbientMemory(),
 		EndUserRun:           p.GetEndUserRun(),
+		EndUserNamed:         sortedUnique(p.GetEndUserNamed()),
 		TrialWithheld:        sortedUnique(p.GetTrialWithheld()),
 	}
 	if caps.Unattended {

@@ -140,7 +140,7 @@ func newFixture(t *testing.T) *fixture {
 	cat := &catalog{}
 	svc := NewTestSecretExec(t, WithSecretExecDeps(Deps{
 		Logger: slog.Default(), Config: &config.Config{},
-		Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
+		Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Threads: store.NewThreadExtStore(repo.ORM()),
 		Daemons: store.NewDaemonExtStore(repo.ORM()), Closer: approvalclose.NewFromRepo(repo), Tickets: tickets,
 		Catalogs: cat, Resolver: resolver,
 	}))
@@ -192,9 +192,14 @@ func (f *fixture) prepare(t *testing.T) secretexec.PrepareResponse {
 
 func (f *fixture) request(t *testing.T, ctx context.Context, chatID string) (*reliantv1.RequestSecretExecResponse, error) {
 	t.Helper()
+	return f.requestFrom(t, ctx, chatID, "")
+}
+
+func (f *fixture) requestFrom(t *testing.T, ctx context.Context, chatID, threadID string) (*reliantv1.RequestSecretExecResponse, error) {
+	t.Helper()
 	p := f.params()
 	req := connect.NewRequest(&reliantv1.RequestSecretExecRequest{
-		ChatId: chatID, Argv: p.Argv, WorkingDir: p.WorkingDir, Secrets: p.Secrets, Destinations: p.Destinations,
+		ChatId: chatID, ThreadId: threadID, Argv: p.Argv, WorkingDir: p.WorkingDir, Secrets: p.Secrets, Destinations: p.Destinations,
 		Credentials: p.Credentials, Reason: p.Reason, Prepare: secretexec.PrepareToProto(f.prepare(t)),
 	})
 	req.Header().Set("Authorization", "Bearer "+bearer)
@@ -282,6 +287,44 @@ func TestRequestAsksUnderSkipAll(t *testing.T) {
 	assert.Equal(t, reliantv1.SecretExecStatus_SECRET_EXEC_STATUS_PENDING, f.status(t, ctx, resp.GetApprovalId()))
 	_, _, _, err = f.resolve(ctx, resp.GetApprovalId(), f.prepare(t))
 	require.Error(t, err, "nothing resolves before the person decides")
+}
+
+// A card names a thread of its chat, the main one or a sub-agent's. Any other
+// is not found, and raises nothing.
+func TestRequestThreadIsTheChatsOwn(t *testing.T) {
+	f := newFixture(t)
+	ctx := machineCtx(owner, f.daemonID)
+	now := time.Now().UTC()
+	elsewhere := uuid.NewString()
+	chat, err := store.GetChatRow(ctx, f.repo.ORM(), f.chatID)
+	require.NoError(t, err)
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(ctx, &db.Chat{ID: elsewhere, Title: "c", ProjectID: chat.ProjectID, UserID: owner, CreatedAt: now, UpdatedAt: now}))
+	thread := func(chatID string, parent *string) string {
+		id := uuid.NewString()
+		_, err := f.repo.ORM().Exec(ctx, `INSERT INTO threads (id, chat_id, parent_thread_id, origin, created_at) VALUES ($1, $2, $3, 'node', now())`, id, chatID, parent)
+		require.NoError(t, err)
+		return id
+	}
+	main := thread(f.chatID, nil)
+	cards := func() (n int) {
+		require.NoError(t, f.repo.ORM().QueryRow(ctx, `SELECT count(*) FROM approvals WHERE chat_id = $1`, f.chatID).Scan(&n))
+		return n
+	}
+
+	for name, id := range map[string]string{"another chat's": thread(elsewhere, nil), "no thread": uuid.NewString()} {
+		_, err := f.requestFrom(t, ctx, f.chatID, id)
+		assert.Equal(t, connect.CodeNotFound, svcerr.Code(err), "%s: %v", name, err)
+	}
+	assert.Zero(t, cards())
+	for _, id := range []string{main, thread(f.chatID, &main)} {
+		resp, err := f.requestFrom(t, ctx, f.chatID, id)
+		require.NoError(t, err)
+		a, err := store.NewApprovalExtStore(f.repo.ORM()).GetApproval(ctx, resp.GetApprovalId())
+		require.NoError(t, err)
+		require.NotNil(t, a.ThreadID)
+		assert.Equal(t, id, *a.ThreadID)
+	}
+	assert.Equal(t, 2, cards())
 }
 
 func TestRequestRefusals(t *testing.T) {

@@ -27,7 +27,7 @@ func (noChats) GetChatRow(context.Context, string) (*core.ChatRow, error) {
 
 func mockDeps(t *testing.T, mock *memory.MockService) memories.Deps {
 	t.Helper()
-	return memories.Deps{Logger: testkit.Logger(t), Config: config.Defaults(), Memory: mock, Chats: noChats{}}
+	return memories.Deps{Logger: testkit.Logger(t), Config: config.Defaults(), Memory: mock, Chats: noChats{}, Threads: &memories.MockThreads{}}
 }
 
 func withMock(t *testing.T, mock *memory.MockService) *memories.Service {

@@ -119,6 +119,29 @@ function envelope(flags: number, payload: unknown): Uint8Array {
 const message = (text: string) => envelope(0, { text });
 const endStream = () => envelope(2, {});
 
+it("preserves a server stream's terminal error and its metadata", async () => {
+  const echo = client(
+    fakeFetch(async (call) => {
+      const stream = streamingResponse(call.signal);
+      stream.push(message("first"));
+      stream.push(
+        envelope(2, {
+          error: { code: "permission_denied", message: "stream denied" },
+          metadata: { "x-test-trailer": ["server"] },
+        }),
+      );
+      stream.close();
+      return stream.response;
+    }),
+  );
+
+  const iterator = echo.watch({ text: "go" })[Symbol.asyncIterator]();
+  expect((await iterator.next()).value).toMatchObject({ text: "first" });
+  const error = await iterator.next().then(() => null, ConnectError.from);
+  expect(error).toMatchObject({ code: Code.PermissionDenied, rawMessage: "stream denied" });
+  expect(error?.metadata.get("x-test-trailer")).toBe("server");
+});
+
 // A response whose body the test feeds chunk by chunk. Like expo/fetch, it
 // errors the body with the abort reason when the signal fires.
 function streamingResponse(signal: AbortSignal | undefined) {
@@ -143,6 +166,7 @@ function streamingResponse(signal: AbortSignal | undefined) {
     state,
     push: (chunk: Uint8Array) => controller.enqueue(chunk),
     close: () => controller.close(),
+    fail: (reason: Error) => controller.error(reason),
     response: {
       status: 200,
       headers: new Headers({ "content-type": "application/connect+json" }),
@@ -235,6 +259,29 @@ describe("app transport over an injected fetch", () => {
     const b = await pending;
     expect(b.value).toMatchObject({ text: "second" });
     expect((await iterator.next()).done).toBe(true);
+  });
+
+  it("preserves the network cause when a response body fails after a frame", async () => {
+    const started = Promise.withResolvers<ReturnType<typeof streamingResponse>>();
+    const echo = client(
+      fakeFetch(async (call) => {
+        const stream = streamingResponse(call.signal);
+        started.resolve(stream);
+        return stream.response;
+      }),
+    );
+    const iterator = echo.watch({ text: "go" })[Symbol.asyncIterator]();
+    const first = iterator.next();
+    const stream = await started.promise;
+    stream.push(message("first"));
+    expect((await first).value).toMatchObject({ text: "first" });
+
+    const bodyFailure = new TypeError("Network connection lost");
+    const next = iterator.next();
+    stream.fail(bodyFailure);
+    const error = await next.then(() => null, ConnectError.from);
+    expect(error).toMatchObject({ code: Code.Unknown, rawMessage: "Network connection lost" });
+    expect(error?.cause).toBe(bodyFailure);
   });
 
   it("aborts an in-flight stream with Canceled and releases the response", async () => {
