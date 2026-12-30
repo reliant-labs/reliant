@@ -19,6 +19,17 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// ledgerRecord is a record of forge's release ledger under a home.
+const ledgerRecord = ".forge/ledger/app/prod.jsonl"
+
+// writeLedger puts one record in the ledger under home.
+func writeLedger(t *testing.T, home string) {
+	t.Helper()
+	record := filepath.Join(home, ledgerRecord)
+	require.NoError(t, os.MkdirAll(filepath.Dir(record), 0o700))
+	require.NoError(t, os.WriteFile(record, []byte("one\n"), 0o600))
+}
+
 // idpToken is where a local identity provider's token appears under a home.
 const idpToken = ".forge/idp/localhost_5432_zitadel/pat.txt"
 
@@ -34,12 +45,14 @@ func emptyIdpPlan(t *testing.T, home string) Plan {
 
 // readsLateToken starts a command with plan, writes a token under home on the
 // host once the command has said that it runs, and returns what the command
-// then prints for the token under each of homes.
+// then prints for the token under each of homes. The command also tries to
+// change the release ledger under each.
 func readsLateToken(t *testing.T, plan Plan, home string, homes ...string) string {
 	t.Helper()
 	var sh strings.Builder
 	sh.WriteString("echo running; read -r _\n")
 	for _, h := range homes {
+		sh.WriteString("{ echo two >>'" + filepath.Join(h, ledgerRecord) + "'; rm -rf '" + h + "/.forge/ledger'; } 2>/dev/null\n")
 		sh.WriteString("ls -A '" + h + "/.forge/idp' && echo listed; cat '" + filepath.Join(h, idpToken) + "'\n")
 	}
 	sh.WriteString("echo done\n")
@@ -111,9 +124,7 @@ func TestSandbox_AnIdpDirectoryThatAppearsLaterIsNotReadable(t *testing.T) {
 				home, err := filepath.EvalSymlinks(t.TempDir())
 				require.NoError(t, err)
 				if tc.ledger {
-					ledger := filepath.Join(home, ".forge", "ledger", "app")
-					require.NoError(t, os.MkdirAll(ledger, 0o700))
-					require.NoError(t, os.WriteFile(filepath.Join(ledger, "prod.jsonl"), []byte("one\n"), 0o600))
+					writeLedger(t, home)
 				}
 				return home
 			}
@@ -142,6 +153,11 @@ func TestSandbox_AnIdpDirectoryThatAppearsLaterIsNotReadable(t *testing.T) {
 			out := readsLateToken(t, emptyIdpPlan(t, home), home, home)
 			assert.Equal(t, "listed\ndone", out, "the directory is there, empty, and the token is not in it")
 			assert.FileExists(t, filepath.Join(home, idpToken), "the host keeps the token it wrote")
+			if tc.ledger {
+				got, err := os.ReadFile(filepath.Join(home, ledgerRecord))
+				require.NoError(t, err)
+				assert.Equal(t, "one\n", string(got), "the command changed the release ledger")
+			}
 		})
 	}
 }
@@ -180,7 +196,7 @@ func idpThroughAnotherMount(t *testing.T) {
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = os.RemoveAll(root) })
 		home, second := filepath.Join(root, "home"), filepath.Join(root, "disk")
-		require.NoError(t, os.MkdirAll(filepath.Join(home, ".forge", "ledger"), 0o700))
+		writeLedger(t, home)
 		require.NoError(t, os.MkdirAll(second, 0o755))
 		if tc == "present" {
 			require.NoError(t, os.MkdirAll(filepath.Join(home, ".forge", "idp"), 0o700))
@@ -190,5 +206,8 @@ func idpThroughAnotherMount(t *testing.T) {
 
 		out := readsLateToken(t, emptyIdpPlan(t, home), home, home, second)
 		assert.Equal(t, "listed\nlisted\ndone", out, "~/.forge/idp %s at the start", tc)
+		got, err := os.ReadFile(filepath.Join(home, ledgerRecord))
+		require.NoError(t, err)
+		assert.Equal(t, "one\n", string(got), "the command changed the release ledger")
 	}
 }
