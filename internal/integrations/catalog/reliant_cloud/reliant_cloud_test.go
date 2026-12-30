@@ -25,6 +25,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	fat "github.com/reliant-labs/forge/pkg/accesstoken"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
@@ -111,17 +113,20 @@ func TestDelegatedMethodIsScopedToWhatTheBrokerMints(t *testing.T) {
 // A minted connection asks for events:read, the platform event log's
 // umbrella read, and still for every scope a read action needs: a step that
 // names the connection reads with it, and events:read reads only the log.
-// All but vuln:read, the trigger's, are optional, so a person who holds none
-// still connects.
+// All of them are optional, so a person who holds none still connects, but
+// vuln:read, the trigger's, which the connection always asks for.
 func TestMintedConnectionAsksForEventsReadAndEveryActionScope(t *testing.T) {
 	m := shipped(t)
 	key, ok := manifest.Method(m.GetConnection(), manifest.AuthAPIKey)
 	require.True(t, ok)
 	optional := key.GetApiKey().GetReliantToken().GetOptionalScopes()
 	assert.Contains(t, optional, "events:read")
-	asked := append(append([]string{}, key.GetApiKey().GetReliantToken().GetScopes()...), optional...)
 	for _, a := range m.GetActions() {
 		for _, scope := range a.GetRequiredScopes() {
+			asked := optional
+			if scope == "vuln:read" {
+				asked = key.GetApiKey().GetReliantToken().GetScopes()
+			}
 			assert.Contains(t, asked, scope, "action %s needs %s, so a minted connection asks for it", a.GetId(), scope)
 		}
 	}
@@ -180,6 +185,7 @@ func TestEveryActionIsARead(t *testing.T) {
 			assert.NotContains(t, a.GetRequiredScopes(), "vuln:read", a.GetId())
 		}
 	}
+	assert.NotContains(t, reliantcloud.BrokerScopes, fat.ScopeVulnRead, "the token every other read gets")
 	assert.False(t, manifest.DelegatedServes(delegated, nil), "a call that names no scope (a trigger, a picker)")
 }
 
@@ -352,7 +358,10 @@ func TestReadActionsWithOnlyTheirRequiredScope(t *testing.T) {
 				m.MintForUserFunc = func(_ context.Context, req accesstokenclient.MintRequest) (accesstokenclient.Minted, error) {
 					return accesstokenclient.Minted{Plaintext: "rlat_clipped", Scopes: []string{scope}, ExpiresAt: req.ExpiresAt}, nil
 				}
-				b := newBroker(t, m, srv.URL)
+				b, err := reliantcloud.NewBroker(reliantcloud.BrokerDeps{
+					Tokens: reliantcloud.NewBrokerMinter(m, "test", nil), ControlPlaneURL: srv.URL,
+				})
+				require.NoError(t, err)
 				params := minimal[id]
 				if params == nil {
 					params = map[string]any{}
