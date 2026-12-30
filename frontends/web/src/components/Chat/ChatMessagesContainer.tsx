@@ -25,7 +25,7 @@ export const ChatMessagesContainer = ({
 }: ChatMessagesContainerProps) => (
   <div
     className={cn(
-      "flex-1 overflow-hidden dense-ui chat-background relative",
+      "flex-1 overflow-hidden dense-ui relative",
       className
     )}
     style={{

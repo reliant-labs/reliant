@@ -27,7 +27,6 @@ import { Action } from "./action";
 import { AttachmentControls } from "./attachment-controls";
 import { ChatActions } from "./chat-actions";
 import { ChatRunningIndicator } from "./chat-running-indicator";
-import { ChatCanvas } from "./chat-canvas";
 import { ComposerOptions, type ModelSelection } from "./composer-options";
 import { NativeIcon, NativeIconButton } from "./native-icon";
 import { WorkActivityFold } from "./work-activity";
@@ -335,7 +334,6 @@ function Transcript({
   const showRunLabel = activity !== ChatActivity.ERROR && !liveWorkId;
   return (
     <View style={styles.conversation}>
-      <ChatCanvas />
       {status !== "connected" || error ? (
         <Text
           accessibilityLiveRegion="polite"
