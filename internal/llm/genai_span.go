@@ -146,7 +146,8 @@ func (s *GenAISpan) RecordResponse(resp *DriverResponse, servedModel string) {
 		Model: servedModel,
 		ID:    resp.UpstreamRequestID,
 		Usage: genai.Usage{
-			InputTokens:              u.InputTokens,
+			// The conventions count cached tokens as input.
+			InputTokens:              u.PromptTokens(),
 			OutputTokens:             u.OutputTokens,
 			CacheReadInputTokens:     u.CacheReadInputTokens,
 			CacheCreationInputTokens: u.CacheCreationInputTokens,

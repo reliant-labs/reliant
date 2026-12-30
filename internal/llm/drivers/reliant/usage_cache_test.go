@@ -18,7 +18,7 @@ func TestUsage_PopulatesCacheReadAndCreation(t *testing.T) {
 		Model: models.Model{APIModel: "claude-opus-5-5"},
 	}}
 
-	// prompt_tokens INCLUDES cached tokens, per LiteLLM's calculate_usage.
+	// prompt_tokens INCLUDES cache reads and writes, per LiteLLM's calculate_usage.
 	const body = `{
 		"id": "chatcmpl-1",
 		"choices": [{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],
@@ -44,9 +44,12 @@ func TestUsage_PopulatesCacheReadAndCreation(t *testing.T) {
 	if usage.CacheCreationInputTokens != 150 {
 		t.Errorf("CacheCreationInputTokens = %d, want 150", usage.CacheCreationInputTokens)
 	}
-	// prompt_tokens includes the cached portion, so input is the remainder.
-	if usage.InputTokens != 200 {
-		t.Errorf("InputTokens = %d, want 200 (prompt_tokens - cached_tokens)", usage.InputTokens)
+	// prompt_tokens includes the cache reads and writes, so input is the remainder.
+	if usage.InputTokens != 50 {
+		t.Errorf("InputTokens = %d, want 50 (prompt_tokens - cached_tokens - cache_creation_input_tokens)", usage.InputTokens)
+	}
+	if got := usage.PromptTokens(); got != 1000 {
+		t.Errorf("PromptTokens() = %d, want prompt_tokens (1000)", got)
 	}
 	if usage.OutputTokens != 50 {
 		t.Errorf("OutputTokens = %d, want 50", usage.OutputTokens)
