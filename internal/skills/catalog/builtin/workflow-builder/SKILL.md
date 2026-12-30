@@ -540,6 +540,9 @@ edges:
 - **Its outputs when it failed are exactly** `{failed: true, error: "<why, one line>"}`: route on them with an edge case or a condition. When it succeeded they are its ordinary outputs, with no `failed` key, so read `nodes.<id>.?failed.orValue(false)` and guard its other fields.
 - **It works on every node type** (an activity, a loop, a sub-workflow or agent, a router), in the main graph, a loop body or a sub-workflow. Its `save_message` is not written when it failed.
 - **Never tolerated:** a cancel, a pause, a panic, and a run that is already ending (a continue-as-new handoff, an unattended run that gave up). Those are not the node failing.
+- **A write that was cut off is sent once.** An `action` that writes (POST, PATCH, a Gmail send) is not repeated when its worker is lost:
+  it ends with `is_error` and `error_code: outcome_unknown`; branch on that to ask a person before repeating it. When the step's own
+  `timeout` passes, the step fails: the run pauses and continuing sends it again; an unattended run ends. Do not use a short `timeout` as a retry.
 - **It is not a success.** The failure is logged, and an activity's failed attempt stays in the run's node diagnostics (`get_run`). Use it for work the run can do without, not to hide a step it needs: a required step that fails should fail the run (and reach `on_failure`).
 
 ### When a run fails: `on_failure:`
