@@ -11,6 +11,7 @@ description: >-
 keywords: [actions, ci, workflow, dispatch, run, deploy, trigger]
 placement: server
 mutates: true
+target_params: [owner, repo, workflow, ref]
 tool:
   expose: true
 params:

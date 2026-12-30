@@ -207,8 +207,10 @@ func (s *Service) saveInNewestWindow(ctx context.Context, opts SaveMessageOpts) 
 	if err != nil && !svcerr.IsNotFound(err) {
 		return nil, fmt.Errorf("reading thread %s: %w", opts.Thread, err)
 	}
-	if err == nil && thread != nil && thread.ChatID != opts.ChatID {
-		return nil, fmt.Errorf("thread %s not found in chat %s", opts.Thread, opts.ChatID)
+	if err == nil {
+		if err := inChat(thread, opts.ChatID); err != nil {
+			return nil, err
+		}
 	}
 	if s.messages == nil || s.senders == nil {
 		return nil, fmt.Errorf("threads: Deps.Messages and Deps.Senders are required to save a message")

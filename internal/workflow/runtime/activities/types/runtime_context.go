@@ -1,7 +1,12 @@
 // Copyright (c) 2025 Reliant Labs
 package types
 
-import "github.com/reliant-labs/reliant/internal/toolinput"
+import (
+	"slices"
+	"strings"
+
+	"github.com/reliant-labs/reliant/internal/toolinput"
+)
 
 // InputRequiredResponseKey is the reserved ExecuteTools response_data entry
 // that carries the batch's paused calls to the workflow, as
@@ -292,6 +297,34 @@ type RuntimeContext struct {
 	// its node executions under it. Set by the runtime, never authored; nil
 	// from a workflow that predates it (its calls are charged unattributed).
 	Attribution *RunAttribution `json:"attribution,omitempty"`
+
+	// EndUserRun: the run's chat acts for an Engine end user, so its steps
+	// may do only what such a run may (tools.EndUserStepRefusal).
+	EndUserRun bool `json:"end_user_run,omitempty"`
+	// Written is what the node wrote itself, on an end user's run; nil names
+	// and fixes nothing.
+	Written *WrittenConfig `json:"written,omitempty"`
+}
+
+// WrittenConfig is the part of a node's tool configuration that the workflow's
+// author wrote, or the app sent as the run's inputs, as opposed to what was
+// produced while it ran (runtime.writtenConfig).
+type WrittenConfig struct {
+	// Tools are the written entries of an agent turn's tool lists, and Params
+	// the parameters it bound to written values, per tool.
+	Tools  []string            `json:"tools,omitempty"`
+	Params map[string][]string `json:"params,omitempty"`
+	// Empty are those of Params bound to an empty value, and Produced the
+	// parameters bound to a value that was not written, per tool.
+	Empty    map[string][]string `json:"empty,omitempty"`
+	Produced map[string][]string `json:"produced,omitempty"`
+	// OnlyValue are those of Params bound to the one value an end user's run
+	// has them with (EndUserOnlyValue), per tool.
+	OnlyValue map[string][]string `json:"only_value,omitempty"`
+	// Call: a step's tool, or action, is written.
+	Call bool `json:"call,omitempty"`
+	// Unwritten are the step's parameters whose value is not written.
+	Unwritten []string `json:"unwritten,omitempty"`
 }
 
 // RunAttribution is a run's billing identity (control-plane's run_id,
@@ -399,4 +432,43 @@ type RunMemoryPolicy struct {
 	Read  []string `json:"read,omitempty"`
 	Write string   `json:"write,omitempty"`
 	From  string   `json:"from,omitempty"`
+}
+
+// EmptyValue reports whether a parameter's value, or a `{one_of: [...]}`
+// constraint on it, allows saying nothing.
+func EmptyValue(v any) bool {
+	switch v := v.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(v) == ""
+	case []any:
+		return !slices.ContainsFunc(v, func(item any) bool { return !EmptyValue(item) })
+	case map[string]any:
+		if list, ok := v["one_of"].([]any); ok && len(v) == 1 {
+			return len(list) == 0 || slices.ContainsFunc(list, EmptyValue)
+		}
+		return len(v) == 0
+	}
+	return false
+}
+
+// EndUserOnlyValue are the parameters an end user's run has with one value
+// only, per tool: with any other, Sheets parses what is written as formulas.
+var EndUserOnlyValue = map[string]map[string]string{
+	"google_sheets__values_append": {"value_input_option": "RAW"},
+	"google_sheets__values_update": {"value_input_option": "RAW"},
+}
+
+// OnlyValueIs reports whether a parameter's value, or a `{one_of: [...]}`
+// constraint on it, allows want and nothing else.
+func OnlyValueIs(v any, want string) bool {
+	switch v := v.(type) {
+	case string:
+		return v == want
+	case map[string]any:
+		list, ok := v["one_of"].([]any)
+		return ok && len(v) == 1 && len(list) > 0 && !slices.ContainsFunc(list, func(item any) bool { return item != any(want) })
+	}
+	return false
 }

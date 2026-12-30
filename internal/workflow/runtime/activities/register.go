@@ -407,6 +407,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	var machinePause handlers.MachinePause
 	var runSources handlers.RunSourceStore
 	var chatRows handlers.ChatRowReader
+	var chatStarts handlers.ChatStartReader
 	if deps.Repo != nil {
 		machinePause = store.NewChatExtStore(deps.Repo)
 		runSources = store.NewWorkflowExtStore(deps.Repo)
@@ -415,8 +416,9 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		pauser = triggers.NewPauser(deps.Repo, deps.Publisher)
 		checkpoints = store.NewWorkflowCheckpointExtStore(deps.Repo)
 		chatRows = store.NewChatExtStore(deps.Repo)
+		chatStarts = chatStartReads{store.NewTriggerEventExtStore(deps.Repo), store.NewThreadExtStore(deps.Repo)}
 	}
-	v2.RegisterActivity(registry, handlers.NewLoadWorkflowActivity(repoRows, workspaceRows).WithEngineSwitch(deps.EngineSwitch).WithSources(runSources).WithChatRows(chatRows))
+	v2.RegisterActivity(registry, handlers.NewLoadWorkflowActivity(repoRows, workspaceRows).WithEngineSwitch(deps.EngineSwitch).WithSources(runSources).WithChatRows(chatRows).WithChatStarts(chatStarts))
 	v2.RegisterActivity(registry, handlers.NewPreflightDaemonCheckActivity(repoRows, attendanceTriggers, workspaceRows, deps.ToolExecutor))
 	v2.RegisterActivity(registry, handlers.NewPreflightRequirementsActivity(repoRows, workspaceRows, deps.ToolExecutor, deps.Connections).WithDaemonRouter(deps.DaemonRouter).WithMachineMarker(repoRows))
 	v2.RegisterActivity(registry, handlers.NewMachineResumeWakeActivity(repoRows, attendanceTriggers, workspaceRows, deps.ToolExecutor))
@@ -493,4 +495,10 @@ func chatRefetcher(u chatupdates.Service) handlers.ChatRefetcher {
 		return nil
 	}
 	return u
+}
+
+// chatStartReads is handlers.ChatStartReader over the two tables it reads.
+type chatStartReads struct {
+	store.TriggerEventExtStore
+	store.ThreadExtStore
 }

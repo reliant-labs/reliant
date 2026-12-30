@@ -3,6 +3,7 @@ package runtime
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"sort"
 	"strings"
@@ -783,13 +784,21 @@ func (r *RouterExecutor) executeSelectedWorkflow() (map[string]interface{}, erro
 		},
 	}
 
+	// The router chose the workflow, so in an end user's run nothing in it
+	// counts as written (written.go).
+	workflowInputs := r.workflowInputs
+	if isEndUserRun(workflowInputs) {
+		workflowInputs = maps.Clone(workflowInputs)
+		workflowInputs[InputKeyWrittenInputs] = writtenNothing
+	}
+
 	// Create InlineWorkflowExecutor
 	inlineExecutor, err := NewInlineWorkflowExecutor(
 		r.ctx,
 		r.workflowID,
 		r.chatID,
 		r.workflowName,
-		r.workflowInputs,
+		workflowInputs,
 		r.nodeOutputs,
 		r.childTracker,
 		syntheticNode,

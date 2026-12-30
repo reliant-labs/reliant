@@ -134,10 +134,12 @@ type ContextUsage struct {
 // This prevents FK constraint violations where a thread references a non-existent workflow.
 //
 // Behavior:
-// 1. Creates workflow FIRST (inside transaction)
-// 2. If ThreadID exists in DB → updates existing thread's workflow_id (inherited)
-// 3. If ForkFromMessage/ForkFromThread provided → creates forked thread with workflow_id
-// 4. Otherwise → creates new thread with workflow_id
+//  1. Creates workflow FIRST (inside transaction)
+//  2. If ThreadID exists in DB → updates existing thread's workflow_id (inherited);
+//     a thread of another chat is refused
+//  3. If ForkFromMessage/ForkFromThread provided → creates forked thread with workflow_id;
+//     a source in another chat must have the same owner
+//  4. Otherwise → creates new thread with workflow_id
 //
 // Returns the created/updated workflow, thread, and context window.
 func (s *Service) CreateWorkflowWithThread(ctx context.Context, opts CreateWorkflowWithThreadOpts) (*db.Workflow, *db.Thread, *db.ContextWindow, error) {
@@ -227,11 +229,14 @@ func (s *Service) CreateWorkflowWithThread(ctx context.Context, opts CreateWorkf
 		// the closure so RunTx can retry the whole transaction — continuing
 		// here would run the create path on a poisoned transaction and
 		// surface a misleading 25P02 from whatever statement runs next.
-		_, err := s.repo.GetThread(txCtx, threadID)
+		existing, err := s.repo.GetThread(txCtx, threadID)
 		if err != nil && !svcerr.IsNotFound(err) {
 			return fmt.Errorf("failed to check for existing thread: %w", err)
 		}
 		if err == nil {
+			if err := inChat(existing, opts.ChatID); err != nil {
+				return err
+			}
 			// Thread exists - update its workflow_id (inherited thread)
 			updatedThread, err := s.repo.UpdateThreadWorkflow(txCtx, threadID, workflowID)
 			if err != nil {

@@ -21,7 +21,7 @@ func (s *Service) Recall(
 		return nil, err
 	}
 	m := req.Msg
-	if err := readsInChat(m.GetChatId(), m.GetThreadId()); err != nil {
+	if err := s.readsInChat(ctx, c, m.GetChatId(), m.GetThreadId()); err != nil {
 		return nil, err
 	}
 	ks, err := fromAll(kinds, m.GetKinds(), "kind")

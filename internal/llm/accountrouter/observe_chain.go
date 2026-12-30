@@ -24,7 +24,10 @@ import (
 // was spent: 72 in two days (2026-10-21..23).
 func newObserveChain() *observe.ComponentChain {
 	scope := "github.com/reliant-labs/reliant/internal/llm/accountrouter"
-	logger := slog.Default()
+	// nil is the component's own logger: its Deps.Logger, which the
+	// generated decorator binds (observe.ComponentChain.WithLogger), else
+	// slog.Default(). Set one here to pin this package's log elsewhere.
+	var logger *slog.Logger
 	return observe.NewComponentChain(
 		observe.RecoverMiddleware(logger),
 		observe.TraceMiddleware(otel.Tracer(scope)),

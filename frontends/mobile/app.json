@@ -13,7 +13,10 @@
       },
       "supportsTablet": true,
       "bundleIdentifier": "com.reliant.mobile",
-      "appleTeamId": "23P64LQTZD"
+      "appleTeamId": "23P64LQTZD",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {

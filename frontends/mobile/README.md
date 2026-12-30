@@ -102,6 +102,15 @@ Mobile checks the control plane's existing onboarding status before opening the
 workspace. Incomplete users finish setup on the web; unavailable checks can be
 retried. No active machine is required to sign in.
 
+## iOS export compliance
+
+`app.json` sets `ios.config.usesNonExemptEncryption: false` so Expo prebuild
+writes `ITSAppUsesNonExemptEncryption = NO` into the iOS app. The app relies on
+Apple’s system APIs for HTTPS, Keychain, and the native cryptography used by
+Expo. Revisit this declaration if iOS dependencies or encryption use change.
+For a release check, inspect the app’s `Info.plist` in the archive rather than
+editing the generated `ios/` directory.
+
 ## Reliant Cloud sign-in preview (review only)
 
 The native preview is off by default. Local Forge sign-in continues to use

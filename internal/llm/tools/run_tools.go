@@ -257,6 +257,11 @@ func resolveRunWhere(rctx *rctx.ToolContext, repo runCallerStore, caller *runCal
 		resp := NewTextErrorResponse("Could not look up the run: " + err.Error())
 		return nil, &resp
 	}
+	// An end user's run has that end user's runs alone: what the caller may do
+	// with a chat is not enough.
+	if endUser := authz.ChatEndUser(caller.chat); endUser != "" && authz.ChatEndUser(chat) != endUser {
+		return notFound()
+	}
 	if !may(rctx.Context, caller.userID, chat) {
 		return notFound()
 	}

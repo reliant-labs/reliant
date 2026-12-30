@@ -32,6 +32,8 @@ connection:
     scopes: [https://www.googleapis.com/auth/tasks]
 
 mcp:
+  # Where a write goes (ActionSpec.target_params).
+  target_params: [taskListId, destinationTaskListId]
   url: https://tasksmcp.googleapis.com/mcp/v1
   elicitation: form
   include: ["*"]

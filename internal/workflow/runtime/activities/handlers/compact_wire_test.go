@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/store"
+	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
 // A compaction must read the prompt cache its thread's last turn wrote, and a
@@ -164,6 +165,24 @@ func TestCompaction_RepeatsTheTurnsRequest(t *testing.T) {
 			w.save(threadsSave(call, ""))
 			w.save(threadsSave(call, "x"))
 		}},
+		// The turn had a tool by name alone, which the compaction's own run
+		// does not write.
+		"an end user's run": {
+			setup: func(w *wireThread) {
+				_, err := w.h.DB().Exec(`INSERT INTO engine_end_users (id, org_id, external_id) VALUES ('eu-wire', 'o1', 'eu-wire')`)
+				require.NoError(w.t, err)
+				_, err = w.h.DB().Exec(`UPDATE chats SET end_user_id = 'eu-wire' WHERE id = $1`, w.chat.ID)
+				require.NoError(w.t, err)
+			},
+			turn: func(r *RuntimeContext, a *reliantv1.CallLLMArgs) {
+				r.EndUserRun, r.Written = true, &activitytypes.WrittenConfig{Tools: []string{tools.ToolListRuns}}
+				a.ToolsConfig.PreloadedTools = celStringListLiteral([]string{tools.ToolListRuns, tools.ToolLoadTool})
+			},
+			check: func(t *testing.T, _ *wireThread, turn, compaction wireRequest) {
+				assert.Contains(t, turn.raw, `"mcp__reliant__`+tools.ToolListRuns+`"`)
+				assert.Contains(t, compaction.raw, `"mcp__reliant__`+tools.ToolListRuns+`"`)
+			},
+		},
 		"a sub-agent": {
 			setup: (*wireThread).onSubAgent,
 			turn:  func(r *RuntimeContext, _ *reliantv1.CallLLMArgs) { r.SpawnDepth = 1 },

@@ -209,6 +209,13 @@ func mcpAction(m *reliantv1.IntegrationManifest, b *reliantv1.McpBackend, t *rel
 		prop.Fields["default"] = proto.Clone(value).(*structpb.Value)
 	}
 	a.ParamOrder = paramOrder
+	if mutates {
+		for _, target := range b.GetTargetParams() {
+			if params.GetFields()["properties"].GetStructValue().GetFields()[target] != nil {
+				a.TargetParams = append(a.TargetParams, target)
+			}
+		}
+	}
 	if withConnection {
 		props := params.GetFields()["properties"].GetStructValue()
 		if props == nil {

@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -15,8 +17,9 @@ import (
 )
 
 type service struct {
-	db  orm.Context
-	now func() time.Time
+	db   orm.Context
+	runs Runs
+	now  func() time.Time
 }
 
 func (s *service) ScheduleProjectDeletion(ctx context.Context, id, by string, deleteAfter time.Time, decided core.ProjectDecision) (core.ProjectDeletion, error) {
@@ -67,14 +70,19 @@ func (s *service) ClaimProjectPurgeNow(ctx context.Context, id string, decided c
 
 func (s *service) PurgeClaimedProject(ctx context.Context, claim core.ProjectPurgeClaim) ([]string, error) {
 	hold := store.HoldProjectPurge(claim, Lease/renewals, s.now)
-	triggers, err := s.purge(ctx, claim.ProjectID, hold)
+	triggers, err := s.purge(ctx, claim.ProjectID, hold, s.now)
 	if err == nil || errors.Is(err, core.ErrProjectPurgeClaimLost) {
 		return triggers, err
 	}
-	// ctx may be what ended it.
+	return nil, errors.Join(err, s.release(ctx, hold, Lease))
+}
+
+// release gives up the claim of a purge that stopped, whether or not ctx is
+// what stopped it.
+func (s *service) release(ctx context.Context, hold *store.ProjectPurgeHold, lease time.Duration) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
 	defer cancel()
-	return nil, errors.Join(err, hold.Release(ctx, s.db, Lease))
+	return hold.Release(ctx, s.db, lease)
 }
 
 // releaseTimeout bounds giving up the claim of a purge that stopped.
@@ -94,21 +102,97 @@ func (s *service) purgeDue(ctx context.Context, id string, now func() time.Time,
 	if err != nil || !claimed {
 		return false, err
 	}
-	if _, err := s.purge(ctx, id, store.HoldProjectPurge(claim, lease/renewals, now)); err != nil {
-		return false, err
+	hold := store.HoldProjectPurge(claim, lease/renewals, now)
+	_, err = s.purge(ctx, id, hold, now)
+	if errors.Is(err, errRunsOpen) {
+		// Nothing was deleted, so the next pass may try again at once.
+		return false, errors.Join(err, s.release(ctx, hold, lease))
 	}
-	return true, nil
+	return err == nil, err
 }
 
-func (s *service) purge(ctx context.Context, id string, hold *store.ProjectPurgeHold) ([]string, error) {
+func (s *service) purge(ctx context.Context, id string, hold *store.ProjectPurgeHold, now func() time.Time) ([]string, error) {
 	triggers, err := store.ListProjectTriggerIDs(ctx, s.db, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.endRuns(ctx, id, now); err != nil {
 		return nil, err
 	}
 	if err := store.DeleteClaimedProject(ctx, s.db, hold); err != nil {
 		return nil, err
 	}
 	return triggers, nil
+}
+
+const (
+	// endConcurrency bounds how many of a project's runs are ended at once.
+	endConcurrency = 8
+	// endBudget bounds ending a project's runs in one pass, so that a project
+	// whose runs are slow to end does not hold up the projects after it. It is
+	// well inside a lease: the claim is not renewed meanwhile.
+	endBudget = 5 * time.Minute
+)
+
+// errRunsOpen is a purge that stopped before it deleted anything, because runs
+// of the project had not ended.
+var errRunsOpen = errors.New("the project still has open runs")
+
+// endRuns ends the runs still open in the project, so that none is left
+// working without its rows. Every run is tried. If one is not known to have
+// ended, the project keeps its rows, and a later pass finds fewer runs open.
+// Once the project is EndGrace past its date, a run still executing its
+// completion code is terminated.
+func (s *service) endRuns(ctx context.Context, projectID string, now func() time.Time) error {
+	open, err := store.ListOpenProjectRuns(ctx, s.db, projectID)
+	if err != nil || len(open) == 0 {
+		return err
+	}
+	if s.runs == nil {
+		return errors.New("projectpurge: Deps.Runs is required to purge a project with open runs")
+	}
+	project, err := store.GetProject(ctx, s.db, projectID)
+	if err != nil {
+		return err
+	}
+	var overdue time.Duration
+	if project.DeleteAfter != nil {
+		overdue = now().Sub(*project.DeleteAfter)
+	}
+	endCtx, cancel := context.WithTimeout(ctx, endBudget)
+	defer cancel()
+	var ended, failed atomic.Int64
+	var group errgroup.Group
+	group.SetLimit(endConcurrency)
+	for _, run := range open {
+		group.Go(func() error {
+			err := endCtx.Err()
+			if err == nil {
+				var wasOpen bool
+				wasOpen, err = s.runs.EndForDelete(endCtx, run.ChatID, run.WorkflowID)
+				if errors.Is(err, core.ErrRunStillEnding) && overdue > EndGrace {
+					logging.WarnContext(ctx, "project purge: terminating a run that has not ended a day after its project was due for deletion",
+						"project_id", projectID, "workflow_id", run.WorkflowID, "overdue", overdue.Round(time.Minute).String())
+					err = s.runs.TerminateForDelete(endCtx, run.WorkflowID)
+					wasOpen = err == nil
+				}
+				if wasOpen {
+					ended.Add(1)
+				}
+			}
+			if err != nil {
+				failed.Add(1)
+			}
+			return err
+		})
+	}
+	err = group.Wait()
+	logging.InfoContext(ctx, "project purge: ended a project's open runs before deleting it",
+		"project_id", projectID, "open", len(open), "ended", ended.Load(), "failed", failed.Load())
+	if err != nil {
+		return fmt.Errorf("%w: %d of %d did not end: %w", errRunsOpen, failed.Load(), len(open), err)
+	}
+	return nil
 }
 
 // overdueLeases is how many leases past its date a project may still be there

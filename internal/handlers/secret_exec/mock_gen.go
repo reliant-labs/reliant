@@ -280,6 +280,55 @@ func (m *MockChats) GetChatRowCalls() []MockChatsGetChatRowCall {
 // Compile-time check.
 var _ Chats = (*MockChats)(nil)
 
+// forge:section MockThreads
+// forge:hash=790b76bb3619f6ee4f54831be49ef00b817cb4e9515e88a69828091b5ae1718f
+
+// MockThreads is a test mock for the Threads interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockThreads.<Method>Func not set" error.
+type MockThreads struct {
+	contractkit.Recorder
+	RequireThreadInChatFunc func(context.Context, string, string) error
+}
+
+// RequireThreadInChat records the call and delegates to RequireThreadInChatFunc when set.
+func (m *MockThreads) RequireThreadInChat(ctx context.Context, chatID string, threadID string) error {
+	m.Recorder.Record("RequireThreadInChat", ctx, chatID, threadID)
+	if m.RequireThreadInChatFunc != nil {
+		return m.RequireThreadInChatFunc(ctx, chatID, threadID)
+	}
+	return contractkit.MockNotSet("MockThreads", "RequireThreadInChat")
+}
+
+// MockThreadsRequireThreadInChatCall is one recorded call of MockThreads.RequireThreadInChat, one
+// field per parameter.
+type MockThreadsRequireThreadInChatCall struct {
+	Ctx      context.Context
+	ChatID   string
+	ThreadID string
+}
+
+// RequireThreadInChatCalls returns every recorded RequireThreadInChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RequireThreadInChat").
+func (m *MockThreads) RequireThreadInChatCalls() []MockThreadsRequireThreadInChatCall {
+	var out []MockThreadsRequireThreadInChatCall
+	for _, c := range m.Recorder.Calls("RequireThreadInChat") {
+		var r MockThreadsRequireThreadInChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ThreadID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ Threads = (*MockThreads)(nil)
+
 // forge:section MockDaemons
 // forge:hash=c898a3b924e90190b26774f8df24fac846520297c0dadf4ba35dec2d05719154
 
