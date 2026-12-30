@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/attachment"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/imagegen"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -187,6 +188,14 @@ func (t *generateImageTool) Execute(tc *rctx.ToolContext, params GenerateImagePa
 		return NewTextErrorResponse(err.Error()), nil
 	}
 
+	// The image is stored for the chat, so a call with none to read is refused
+	// before anything is generated. The chat can change while the provider
+	// works, so this read of it is the one the image is stored for.
+	chat, err := storingChat(tc.Context, t.repo, tc.ChatID)
+	if err != nil {
+		return NewTextErrorResponse(fmt.Sprintf("Could not generate an image: %v", err)), nil
+	}
+
 	generator, err := t.resolve(tc.Context, userID, choice.Selector)
 	if err != nil {
 		var unavailable *models.MediaUnavailableError
@@ -226,7 +235,7 @@ func (t *generateImageTool) Execute(tc *rctx.ToolContext, params GenerateImagePa
 	}
 
 	filename := generatedImageFilename(image.MIMEType)
-	attachmentID, err := t.storeAttachment(tc.Context, userID, chatOrgID(tc.Context, t.repo, tc.ChatID, userID), filename, image)
+	attachmentID, err := t.storeAttachment(tc.Context, chat, filename, image)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Generated the image but could not store it: %v", err)), nil
 	}
@@ -326,7 +335,7 @@ func (t *generateImageTool) userID(tc *rctx.ToolContext) string {
 // substrate, not the filesystem: in distributed mode neither the api server nor
 // the worker can see the user's disk, so a file path would be unreadable by the
 // process that has to serve /api/attachments/{id}.
-func (t *generateImageTool) storeAttachment(ctx context.Context, userID string, orgID *string, filename string, image imagegen.Image) (string, error) {
+func (t *generateImageTool) storeAttachment(ctx context.Context, chat *db.Chat, filename string, image imagegen.Image) (string, error) {
 	attachmentID := uuid.New().String()
 	hash := sha256.Sum256(image.Bytes)
 	fileHash := hex.EncodeToString(hash[:])
@@ -334,17 +343,18 @@ func (t *generateImageTool) storeAttachment(ctx context.Context, userID string, 
 
 	att := &db.Attachment{
 		ID:             attachmentID,
-		UserID:         userID,
 		Filename:       filename,
 		Size:           int64(len(image.Bytes)),
 		MimeType:       image.MIMEType,
 		FileHash:       &fileHash,
-		FilePath:       filepath.Join(userID, filename),
+		FilePath:       filepath.Join(chat.UserID, filename),
 		AttachmentType: string(attachment.TypeImage),
 		Content:        image.Bytes,
-		OrgID:          orgID,
 		CreatedAt:      now,
 		UpdatedAt:      now,
+	}
+	if err := chatattach.Stamp(ctx, t.repo, chat, att); err != nil {
+		return "", err
 	}
 	if err := t.repo.CreateAttachment(ctx, att); err != nil {
 		return "", err

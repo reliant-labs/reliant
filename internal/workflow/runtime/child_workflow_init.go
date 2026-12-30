@@ -289,6 +289,7 @@ func initChildWorkflow(opts ChildWorkflowInitOpts) error {
 			// Run-independent, so a resumed run recognizes the seed it already
 			// wrote instead of telling the child to start over.
 			MessageIdempotencyKey: injectIdempotencyKey(opts),
+			Attribution:           runAttributionFrom(opts.Ctx),
 		}
 		saveInput := types.ActivityInput{Runtime: rtx, Node: buildSaveMessageNode(flatInput)}
 

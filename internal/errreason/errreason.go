@@ -175,6 +175,11 @@ const (
 	// control-plane credential, or this server issues none. Signing in fixes
 	// it, unless the server has no control plane at all.
 	NoControlPlaneCredential = "no_control_plane_credential"
+	// AccountRequired is control-plane's (internal/accountgate): what was asked
+	// needs an email on the account of the org's owner, and there is none.
+	// FailedPrecondition; its text says who adds it and where, and is passed on
+	// as it is.
+	AccountRequired = "account_required"
 
 	// UpgradeRequired: the client named in the Reliant-Client header is older
 	// than the minimum this server supports, or names no version while the

@@ -4,11 +4,15 @@ package machinecatalog
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -77,12 +81,13 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 
 	st := s.deps.Store
 	stored := false
+	var wrote snapshotWrites
 	// The advisory lock is the whole guarantee (one writer of a project's
 	// catalogs, so two machines pushing at once cannot each write a union
 	// missing the other's files), hence READ COMMITTED: a writer queued
 	// behind another reads the winner's commit after the lock.
 	err = s.deps.Tx.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
-		stored = false
+		stored, wrote = false, snapshotWrites{}
 		// The catalog lock, then the project row FOR SHARE; the org is
 		// re-read under it.
 		inScope, err := s.lockProjectInScope(txCtx, record.ProjectID, scope)
@@ -132,7 +137,11 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 		}); err != nil {
 			return err
 		}
-		if err := st.SetProjectMachineConfig(txCtx, &store.ProjectMachineConfig{
+		wrote.catalog = partWrite{catalogWrite(prevRow, record, removedJSON), textBytes(record.ProjectWorkflowsJSON, record.ProjectPresetsJSON, removedJSON)}
+		wrote.repoStates = partWrite{repoStatesWrite(prevRow, record), textBytes(record.RepoStatesJSON)}
+		wrote.config.bytes = textBytes(record.UserConfigYAML, record.ProjectConfigYAML, record.LocalConfigYAML, record.GlobalMemoryMD, record.ProjectMemoryMD,
+			record.MCPConfigs, record.ProjectScenariosJSON, record.ProjectSkillsJSON, record.RepoMemoriesJSON, record.RuntimeType)
+		if wrote.config.result, err = st.SetProjectMachineConfig(txCtx, &store.ProjectMachineConfig{
 			ProjectID:         record.ProjectID,
 			DaemonID:          record.DaemonID,
 			UserConfigYAML:    record.UserConfigYAML,
@@ -177,7 +186,9 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 			return err
 		}
 		if hasRecord && !force && !record.PushedAt.After(recordPushedAt) {
-			return st.SetProjectConfigCatalogUnion(txCtx, record.ProjectID, union, now)
+			wrote.record.bytes = textBytes(workflowsJSON, presetsJSON, union.SkillsJSON, union.RepoMemoriesJSON, union.ScenariosJSON)
+			wrote.record.result, err = st.SetProjectConfigCatalogUnion(txCtx, record.ProjectID, union, now)
+			return err
 		}
 		whole := *record
 		if whole.ID == "" {
@@ -188,12 +199,100 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 		whole.ProjectSkillsJSON = union.SkillsJSON
 		whole.RepoMemoriesJSON = union.RepoMemoriesJSON
 		whole.ProjectScenariosJSON = union.ScenariosJSON
-		return st.UpsertProjectConfigRecord(txCtx, &whole)
+		wrote.record.bytes = textBytes(whole.UserConfigYAML, whole.ProjectConfigYAML, whole.LocalConfigYAML, whole.GlobalMemoryMD, whole.ProjectMemoryMD, whole.MCPConfigs,
+			whole.ProjectWorkflowsJSON, whole.ProjectPresetsJSON, whole.ProjectSkillsJSON, whole.RepoMemoriesJSON, whole.ProjectScenariosJSON, whole.RuntimeType)
+		wrote.record.result, err = st.WriteProjectConfigRecord(txCtx, &whole)
+		return err
 	})
 	if err != nil {
 		return false, err
 	}
+	if stored {
+		wrote.count(ctx)
+	}
 	return stored, nil
+}
+
+// snapshotWrites is what one stored snapshot did to each part's content. The
+// catalog and the repo states are compared with the row the sync read anyway;
+// of the others only the size is compared (store.SnapshotSameSize).
+type snapshotWrites struct {
+	catalog, config, repoStates, record partWrite
+}
+
+// partWrite is one part: what its write did, and the bytes of text it wrote,
+// changed or not.
+type partWrite struct {
+	result store.SnapshotWrite
+	bytes  int64
+}
+
+// count counts the parts, once the transaction that wrote them has committed.
+func (w snapshotWrites) count(ctx context.Context) {
+	c := snapshotWriteCounters()
+	for part, wrote := range map[string]partWrite{
+		"catalog": w.catalog, "config": w.config, "repo_states": w.repoStates, "record": w.record,
+	} {
+		labels := metric.WithAttributes(attribute.String("part", part), attribute.String("result", string(wrote.result)))
+		c.writes.Add(ctx, 1, labels)
+		c.bytes.Add(ctx, wrote.bytes, labels)
+	}
+}
+
+type writeCounters struct {
+	writes, bytes metric.Int64Counter
+}
+
+var snapshotWriteCounters = sync.OnceValue(func() writeCounters {
+	meter := otel.GetMeterProvider().Meter("github.com/reliant-labs/reliant/internal/machinecatalog")
+	writes, err := meter.Int64Counter("reliant.config_snapshot.writes",
+		metric.WithUnit("{write}"),
+		metric.WithDescription("Parts of machines' project config snapshots written, by part (catalog, config, repo_states: the machine's row; record: the project's) and result: first, changed, and unchanged (catalog, repo_states) or same_size (config, record: only the length of each column is compared)."))
+	// An instrument the SDK refuses still comes back usable (a no-op).
+	otel.Handle(err)
+	bytes, err := meter.Int64Counter("reliant.config_snapshot.written_bytes",
+		metric.WithUnit("By"),
+		metric.WithDescription("Bytes of text, uncompressed, that the writes counted in reliant.config_snapshot.writes carried, by the same labels."))
+	otel.Handle(err)
+	return writeCounters{writes: writes, bytes: bytes}
+})
+
+func textBytes(texts ...*string) int64 {
+	var n int64
+	for _, t := range texts {
+		if t != nil {
+			n += int64(len(*t))
+		}
+	}
+	return n
+}
+
+func catalogWrite(prev *store.ProjectMachineCatalog, record *core.ProjectConfigRecord, removedJSON *string) store.SnapshotWrite {
+	if prev == nil {
+		return store.SnapshotFirst
+	}
+	if equalText(prev.WorkflowsJSON, record.ProjectWorkflowsJSON) &&
+		equalText(prev.PresetsJSON, record.ProjectPresetsJSON) && equalText(prev.RemovedJSON, removedJSON) {
+		return store.SnapshotUnchanged
+	}
+	return store.SnapshotChanged
+}
+
+func repoStatesWrite(prev *store.ProjectMachineCatalog, record *core.ProjectConfigRecord) store.SnapshotWrite {
+	if prev == nil {
+		return store.SnapshotFirst
+	}
+	if equalText(prev.RepoStatesJSON, record.RepoStatesJSON) {
+		return store.SnapshotUnchanged
+	}
+	return store.SnapshotChanged
+}
+
+func equalText(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 // catalogChangedAt is when the workflows and presets record carries reached

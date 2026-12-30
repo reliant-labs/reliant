@@ -19,6 +19,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/actingidentity"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	cfgpkg "github.com/reliant-labs/reliant/internal/config"
@@ -1128,6 +1129,11 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 	// and who is behind the run (drivers.WithRunScope). It is bound to the
 	// person the call executes as.
 	ctx = drivers.WithRunScope(ctx, tec.actingUserID(), a.runScope(ctx, tec.chat))
+	// A run that says nothing of whom it was started for goes by the chat as
+	// it was read before this call, not as it is when the call stores a file.
+	if _, known := authz.RunEndUser(ctx); !known {
+		ctx = authz.WithRunEndUser(ctx, authz.ChatEndUser(tec.chat))
+	}
 
 	// The call is about to enter real execution -- record it durably as
 	// PENDING before dispatch so a reload mid-execution sees at least this

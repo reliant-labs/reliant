@@ -11,12 +11,14 @@ import (
 	"time"
 
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/errreason"
 	ormstore "github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
 )
@@ -280,6 +282,24 @@ func TestCreateReliantToken_Refusals(t *testing.T) {
 		require.Equal(t, connections.CodePermissionDenied, connections.CodeOf(err))
 		require.Contains(t, err.Error(), "vuln:read")
 		require.Zero(t, e.count(`SELECT count(*) FROM connections WHERE user_id = 'alice'`))
+	})
+	t.Run("control plane wants an email first", func(t *testing.T) {
+		refusal := &accesstokenclient.RPCError{Code: "failed_precondition", Message: "Add an email address.", Reason: errreason.AccountRequired}
+		minter := &connections.MockTokenMinter{MintForUserFunc: func(context.Context, accesstokenclient.MintRequest) (accesstokenclient.Minted, error) {
+			return accesstokenclient.Minted{}, refusal
+		}}
+		e := newReliantTokenEnv(t, minter)
+		_, err := e.svc.CreateReliantToken(ctx, alice)
+		require.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(err))
+		require.Contains(t, svcerr.ToConnect(err).Message(), "Add an email address.")
+		require.Equal(t, errreason.AccountRequired, svcerr.ToConnect(err).Meta().Get(svcerr.ReasonHeader))
+		require.Zero(t, e.count(`SELECT count(*) FROM connections WHERE user_id = 'alice'`))
+
+		// Another failed precondition names no reason, as before.
+		refusal.Reason = "org_closed"
+		_, err = e.svc.CreateReliantToken(ctx, alice)
+		require.Equal(t, connections.CodeFailedPrecondition, connections.CodeOf(err))
+		require.Empty(t, svcerr.ToConnect(err).Meta().Get(svcerr.ReasonHeader))
 	})
 	t.Run("token clipped below what the integration needs", func(t *testing.T) {
 		minter := &connections.MockTokenMinter{

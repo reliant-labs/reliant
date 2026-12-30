@@ -26,6 +26,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/observe"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/dbconn"
 	"github.com/reliant-labs/reliant/internal/errclass"
@@ -593,6 +594,26 @@ func verdictIndependentOfShutdown(execErr error) bool {
 	return errclass.Classify(execErr) == svcerr.ClassUser || isTerminal(execErr)
 }
 
+// heartbeatCancelError is the retryable failure of an attempt a failed
+// heartbeat RPC cut short.
+func heartbeatCancelError(activityType string, cause error) error {
+	return temporal.NewApplicationErrorWithCause(
+		fmt.Sprintf("heartbeat RPC failed while running %s; retrying", activityType),
+		"HeartbeatCancel",
+		cause,
+	)
+}
+
+// workerShutdownError is the retryable failure of an attempt the worker's stop
+// cut short.
+func workerShutdownError(activityType string, cause error) error {
+	return temporal.NewApplicationErrorWithCause(
+		fmt.Sprintf("worker shut down while running %s; retrying on the next worker", activityType),
+		"WorkerShutdown",
+		cause,
+	)
+}
+
 func workerStopped(ch <-chan struct{}) bool {
 	if ch == nil {
 		return false
@@ -694,6 +715,9 @@ type ActivityWrapper[I any, O any] struct {
 	messageWriter func() MessageWriter
 	// messageWriteRetry is how that writer's failed writes are retried.
 	messageWriteRetry messageWriteRetry
+	// messageSaveAfterStop is how long that save may go on once the activity
+	// was stopped.
+	messageSaveAfterStop time.Duration
 	// observationWriter supplies the store a node's observation is recorded
 	// in (activity_observe.go); nil, or a nil result, records telemetry only.
 	observationWriter func() ObservationWriter
@@ -747,12 +771,13 @@ func NewActivityWrapper[I any, O any](
 ) *ActivityWrapper[I, O] {
 	var o O
 	return &ActivityWrapper[I, O]{
-		outputType:        reflect.TypeOf(o),
-		name:              name,
-		activity:          activity,
-		repo:              repo,
-		messageWriteRetry: defaultMessageWriteRetry(),
-		dbOutage:          defaultDBOutagePolicy(),
+		outputType:           reflect.TypeOf(o),
+		name:                 name,
+		activity:             activity,
+		repo:                 repo,
+		messageWriteRetry:    defaultMessageWriteRetry(),
+		messageSaveAfterStop: MessageSaveAfterStop,
+		dbOutage:             defaultDBOutagePolicy(),
 	}
 }
 
@@ -763,6 +788,28 @@ func (w *ActivityWrapper[I, O]) workflowReader() lifecycle.WorkflowReader {
 		return nil
 	}
 	return lifecycleReader{w.workflows}
+}
+
+// withRunEndUser is ctx carrying whom the run of input was started for
+// (authz.WithRunEndUser), from the attribution the workflow put on it. An
+// input with none (a run with no org, one dispatched before attribution) says
+// nothing.
+func withRunEndUser(ctx context.Context, input any) context.Context {
+	attribution := inputAttribution(input)
+	if attribution == nil {
+		return ctx
+	}
+	return authz.WithRunEndUser(ctx, attribution.EndUserID)
+}
+
+// inputAttribution is the run attribution an activity's input carries, nil
+// for none.
+func inputAttribution(input any) *activitytypes.RunAttribution {
+	v3, ok := input.(activitytypes.ActivityInput)
+	if !ok {
+		return nil
+	}
+	return v3.Runtime.Attribution
 }
 
 // lifecycleReader adapts a WorkflowRows to lifecycle.WorkflowReader.
@@ -838,6 +885,10 @@ func (w *ActivityWrapper[I, O]) Execute(ctx context.Context, input I) (O, error)
 	// path would have delivered a heartbeat window later.
 	ctx, stopForNudge := context.WithCancelCause(ctx)
 	defer stopForNudge(nil)
+	// Whom the run was started for, for the files this activity or its
+	// delegated save_message stores (chatattach.Stamp). Set before any
+	// goroutine reads ctx.
+	ctx = withRunEndUser(ctx, input)
 	if workerStopCh != nil {
 		helpers.Go(func() {
 			select {
@@ -850,6 +901,9 @@ func (w *ActivityWrapper[I, O]) Execute(ctx context.Context, input I) (O, error)
 			}
 		})
 	}
+
+	saveCtx, stopSaving := outliveStop(ctx, w.messageSaveAfterStop)
+	defer stopSaving()
 
 	// Extract step_id - try from input first, fall back to parsing activityID
 	// The workflow engine uses activityID format "stepID-timestamp" (e.g., "tally-1234567890")
@@ -1140,11 +1194,7 @@ func (w *ActivityWrapper[I, O]) Execute(ctx context.Context, input I) (O, error)
 			// context.Canceled it unwound with would otherwise lower.
 			"error", svcerr.WithClass(execErr, svcerr.ClassServer))
 		recordAttempt(nil, execErr)
-		return zeroOutput, temporal.NewApplicationErrorWithCause(
-			fmt.Sprintf("heartbeat RPC failed while running %s; retrying", activityType),
-			"HeartbeatCancel",
-			execErr,
-		)
+		return zeroOutput, heartbeatCancelError(activityType, execErr)
 	}
 
 	// Only an error the shutdown can have caused, though: a verdict that does
@@ -1161,11 +1211,7 @@ func (w *ActivityWrapper[I, O]) Execute(ctx context.Context, input I) (O, error)
 			"durationMs", durationMs,
 			"error", execErr)
 		recordAttempt(nil, execErr)
-		return zeroOutput, temporal.NewApplicationErrorWithCause(
-			fmt.Sprintf("worker shut down while running %s; retrying on the next worker", activityType),
-			"WorkerShutdown",
-			execErr,
-		)
+		return zeroOutput, workerShutdownError(activityType, execErr)
 	}
 
 	// The database did not answer: hold this attempt until it does, so one
@@ -1255,9 +1301,11 @@ func (w *ActivityWrapper[I, O]) Execute(ctx context.Context, input I) (O, error)
 				"durationMs", durationMs)
 		}
 
-		// Best-effort: Write error event to chat_updates
+		// Best-effort: Write error event to chat_updates. Not once the step
+		// was told to stop: the user's own pause is not an error, and nobody
+		// waits for this attempt.
 		var quiet quietRetry
-		if !errors.As(execErr, &quiet) {
+		if !errors.As(execErr, &quiet) && !toldToStop(ctx, workerStopCh) {
 			w.writeErrorEvent(ctx, input, activityType, activityID, attemptNumber, workflowID, execErr, maxAttempts)
 		}
 
@@ -1279,25 +1327,29 @@ func (w *ActivityWrapper[I, O]) Execute(ctx context.Context, input I) (O, error)
 	// completed fails the activity so Temporal retries it; the message is
 	// never silently dropped.
 	//
-	// Not for a cancelled activity. An interrupted turn returns its partial
-	// with a nil error, persists that partial itself (CallLLM's
-	// persistInterruptedTurn), and the workflow discards a cancelled
-	// activity's result — the step is re-dispatched and the re-run saves.
-	// Saving here would write on a dead context, fail, and report the user's
-	// own pause as a chat error.
-	if ctx.Err() != nil {
-		logging.InfoContext(ctx, "[ActivityWrapper] Activity context cancelled; skipping node save_message",
-			"activityType", activityType,
-			"activityID", activityID,
-			"stepID", stepID)
-	} else if saveErr := w.saveActivityMessage(ctx, input, inputInfo, info, result); saveErr != nil {
+	// What a stop means for the message is decided in saveActivityMessage.
+	if saveErr := w.saveActivityMessage(ctx, saveCtx, workerStopCh, input, inputInfo, info, result); saveErr != nil {
 		logging.WarnContext(ctx, "[ActivityWrapper] Node save_message failed; failing the activity so it retries",
 			"activityType", activityType,
 			"activityID", activityID,
 			"stepID", stepID,
 			"attemptNumber", attemptNumber,
 			"error", saveErr)
-		w.writeErrorEvent(ctx, input, activityType, activityID, attemptNumber, workflowID, saveErr, maxAttempts)
+		// A stop is no error of the step's, whoever stopped it. Unless it was
+		// told to stop, the step is retried, and must not read as cancelled.
+		stopped := true
+		switch {
+		case toldToStop(ctx, workerStopCh):
+		case spuriousHeartbeatCancel(ctx, workerStopCh):
+			saveErr = heartbeatCancelError(activityType, saveErr)
+		case workerStopped(workerStopCh) && !verdictIndependentOfShutdown(saveErr):
+			saveErr = workerShutdownError(activityType, saveErr)
+		default:
+			stopped = false
+		}
+		if !stopped {
+			w.writeErrorEvent(ctx, input, activityType, activityID, attemptNumber, workflowID, saveErr, maxAttempts)
+		}
 		recordAttempt(nil, saveErr)
 		errMsg := saveErr.Error()
 		w.emitNodeExecutionEvent(ctx, "failed", false, stepID, inputInfo, activityType, chatID, workflowID, activityID, &startTime, &endTime, &durationMs, nil, &errMsg)
@@ -2315,6 +2367,8 @@ type ActivityRegistry struct {
 	// messageWriteRetry is the retry policy for messageWriter's writes,
 	// copied into each wrapper at registration. Tests shrink it per registry.
 	messageWriteRetry messageWriteRetry
+	// messageSaveAfterStop is MessageSaveAfterStop; a test sets its own.
+	messageSaveAfterStop time.Duration
 	// dbOutage is the database-outage ride-out every wrapper applies, copied
 	// into each at registration. Tests give theirs a virtual clock.
 	dbOutage dbOutagePolicy
@@ -2339,13 +2393,14 @@ type ActivityRegistryDeps struct {
 // NewActivityRegistry creates a new activity registry
 func NewActivityRegistry(deps ActivityRegistryDeps) *ActivityRegistry {
 	return &ActivityRegistry{
-		repo:              deps.Store,
-		workflows:         deps.Workflows,
-		activities:        make(map[string]interface{}),
-		outputTypes:       make(map[string]reflect.Type),
-		messageWriteRetry: defaultMessageWriteRetry(),
-		dbOutage:          defaultDBOutagePolicy(),
-		directHeartbeat:   clientHeartbeat,
+		repo:                 deps.Store,
+		workflows:            deps.Workflows,
+		activities:           make(map[string]interface{}),
+		outputTypes:          make(map[string]reflect.Type),
+		messageWriteRetry:    defaultMessageWriteRetry(),
+		messageSaveAfterStop: MessageSaveAfterStop,
+		dbOutage:             defaultDBOutagePolicy(),
+		directHeartbeat:      clientHeartbeat,
 	}
 }
 
@@ -2442,6 +2497,7 @@ func wrapActivity[TInput any, TOutput any](
 	wrapper.observeRecorder = registry.observeRecorder
 	wrapper.observeClock = registry.observeClock
 	wrapper.messageWriteRetry = registry.messageWriteRetry
+	wrapper.messageSaveAfterStop = registry.messageSaveAfterStop
 	wrapper.dbOutage = registry.dbOutage
 
 	// Wrap with error classification middleware

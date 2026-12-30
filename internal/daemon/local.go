@@ -823,6 +823,12 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	// command adopted into the background below. See ExecDeadline.
 	deadline := StartExecDeadline(ctx, time.Duration(timeoutMs)*time.Millisecond)
 	defer deadline.Release()
+	// A stop of the daemon ends the command, unless it ended by itself.
+	running, err := BeginCommand(ctx, deadline)
+	if err != nil {
+		return nil, err
+	}
+	defer running.End()
 
 	cmd := createShellCmd(deadline.Context(), req.Command)
 	if req.WorkingDir != "" {
@@ -926,6 +932,7 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 		pipes.Close()
 	}
 	if err == nil {
+		running.Started(cmd.Process)
 		// Steer the kernel OOM killer toward the workload (and descendants,
 		// which inherit the score) rather than the daemon. No-op outside
 		// Linux; best-effort everywhere.

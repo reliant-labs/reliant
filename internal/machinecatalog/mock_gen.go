@@ -103,7 +103,7 @@ func (m *MockService) GetProjectMachineCatalogPushedAtCalls() []MockServiceGetPr
 var _ Service = (*MockService)(nil)
 
 // forge:section MockStore
-// forge:hash=a6fe78132a1874d292a7b08c330bb39dfc475c5abded18b48e56aca098b3d2f1
+// forge:hash=8f6c441ba76dbfaa4c4f78d4aab5f53bd34770be9a6e33b18c806c783283a91e
 
 // MockStore is a test mock for the Store interface.
 //
@@ -121,13 +121,13 @@ type MockStore struct {
 	GetProjectMachineCatalogFunc         func(context.Context, string, string) (*store.ProjectMachineCatalog, error)
 	GetProjectMachineCatalogPushedAtFunc func(context.Context, string, string) (time.Time, bool, error)
 	UpsertProjectMachineCatalogFunc      func(context.Context, *store.ProjectMachineCatalog) error
-	SetProjectMachineConfigFunc          func(context.Context, *store.ProjectMachineConfig) error
+	SetProjectMachineConfigFunc          func(context.Context, *store.ProjectMachineConfig) (store.SnapshotWrite, error)
 	SetProjectMachineRepoStatesFunc      func(context.Context, string, string, *string) error
 	ProjectMachineCatalogsFunc           func(context.Context, string) ([]config.MachineCatalog, error)
 	ProjectFilesUnionFunc                func(context.Context, string) (store.ProjectConfigUnion, error)
 	GetProjectConfigPushedAtFunc         func(context.Context, string) (time.Time, error)
-	SetProjectConfigCatalogUnionFunc     func(context.Context, string, store.ProjectConfigUnion, time.Time) error
-	UpsertProjectConfigRecordFunc        func(context.Context, *core.ProjectConfigRecord) error
+	SetProjectConfigCatalogUnionFunc     func(context.Context, string, store.ProjectConfigUnion, time.Time) (store.SnapshotWrite, error)
+	WriteProjectConfigRecordFunc         func(context.Context, *core.ProjectConfigRecord) (store.SnapshotWrite, error)
 }
 
 // LockProjectCatalog records the call and delegates to LockProjectCatalogFunc when set.
@@ -194,12 +194,12 @@ func (m *MockStore) UpsertProjectMachineCatalog(ctx context.Context, row *store.
 }
 
 // SetProjectMachineConfig records the call and delegates to SetProjectMachineConfigFunc when set.
-func (m *MockStore) SetProjectMachineConfig(ctx context.Context, row *store.ProjectMachineConfig) error {
+func (m *MockStore) SetProjectMachineConfig(ctx context.Context, row *store.ProjectMachineConfig) (store.SnapshotWrite, error) {
 	m.Recorder.Record("SetProjectMachineConfig", ctx, row)
 	if m.SetProjectMachineConfigFunc != nil {
 		return m.SetProjectMachineConfigFunc(ctx, row)
 	}
-	return contractkit.MockNotSet("MockStore", "SetProjectMachineConfig")
+	return *new(store.SnapshotWrite), contractkit.MockNotSet("MockStore", "SetProjectMachineConfig")
 }
 
 // SetProjectMachineRepoStates records the call and delegates to SetProjectMachineRepoStatesFunc when set.
@@ -239,21 +239,21 @@ func (m *MockStore) GetProjectConfigPushedAt(ctx context.Context, projectID stri
 }
 
 // SetProjectConfigCatalogUnion records the call and delegates to SetProjectConfigCatalogUnionFunc when set.
-func (m *MockStore) SetProjectConfigCatalogUnion(ctx context.Context, projectID string, union store.ProjectConfigUnion, now time.Time) error {
+func (m *MockStore) SetProjectConfigCatalogUnion(ctx context.Context, projectID string, union store.ProjectConfigUnion, now time.Time) (store.SnapshotWrite, error) {
 	m.Recorder.Record("SetProjectConfigCatalogUnion", ctx, projectID, union, now)
 	if m.SetProjectConfigCatalogUnionFunc != nil {
 		return m.SetProjectConfigCatalogUnionFunc(ctx, projectID, union, now)
 	}
-	return contractkit.MockNotSet("MockStore", "SetProjectConfigCatalogUnion")
+	return *new(store.SnapshotWrite), contractkit.MockNotSet("MockStore", "SetProjectConfigCatalogUnion")
 }
 
-// UpsertProjectConfigRecord records the call and delegates to UpsertProjectConfigRecordFunc when set.
-func (m *MockStore) UpsertProjectConfigRecord(ctx context.Context, rec *core.ProjectConfigRecord) error {
-	m.Recorder.Record("UpsertProjectConfigRecord", ctx, rec)
-	if m.UpsertProjectConfigRecordFunc != nil {
-		return m.UpsertProjectConfigRecordFunc(ctx, rec)
+// WriteProjectConfigRecord records the call and delegates to WriteProjectConfigRecordFunc when set.
+func (m *MockStore) WriteProjectConfigRecord(ctx context.Context, rec *core.ProjectConfigRecord) (store.SnapshotWrite, error) {
+	m.Recorder.Record("WriteProjectConfigRecord", ctx, rec)
+	if m.WriteProjectConfigRecordFunc != nil {
+		return m.WriteProjectConfigRecordFunc(ctx, rec)
 	}
-	return contractkit.MockNotSet("MockStore", "UpsertProjectConfigRecord")
+	return *new(store.SnapshotWrite), contractkit.MockNotSet("MockStore", "WriteProjectConfigRecord")
 }
 
 // MockStoreLockProjectCatalogCall is one recorded call of MockStore.LockProjectCatalog, one
@@ -532,19 +532,19 @@ func (m *MockStore) SetProjectConfigCatalogUnionCalls() []MockStoreSetProjectCon
 	return out
 }
 
-// MockStoreUpsertProjectConfigRecordCall is one recorded call of MockStore.UpsertProjectConfigRecord, one
+// MockStoreWriteProjectConfigRecordCall is one recorded call of MockStore.WriteProjectConfigRecord, one
 // field per parameter.
-type MockStoreUpsertProjectConfigRecordCall struct {
+type MockStoreWriteProjectConfigRecordCall struct {
 	Ctx context.Context
 	Rec *core.ProjectConfigRecord
 }
 
-// UpsertProjectConfigRecordCalls returns every recorded UpsertProjectConfigRecord call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UpsertProjectConfigRecord").
-func (m *MockStore) UpsertProjectConfigRecordCalls() []MockStoreUpsertProjectConfigRecordCall {
-	var out []MockStoreUpsertProjectConfigRecordCall
-	for _, c := range m.Recorder.Calls("UpsertProjectConfigRecord") {
-		var r MockStoreUpsertProjectConfigRecordCall
+// WriteProjectConfigRecordCalls returns every recorded WriteProjectConfigRecord call, oldest first, with
+// its arguments typed. It reads the same log as Calls("WriteProjectConfigRecord").
+func (m *MockStore) WriteProjectConfigRecordCalls() []MockStoreWriteProjectConfigRecordCall {
+	var out []MockStoreWriteProjectConfigRecordCall
+	for _, c := range m.Recorder.Calls("WriteProjectConfigRecord") {
+		var r MockStoreWriteProjectConfigRecordCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Rec, _ = c.Args[1].(*core.ProjectConfigRecord)
 		out = append(out, r)

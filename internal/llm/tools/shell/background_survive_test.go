@@ -11,7 +11,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -529,25 +531,23 @@ func TestBackgroundOutputIsCompleteAtCompletion(t *testing.T) {
 
 // startBlockedBeforeRegistration starts a command on m whose StartProcess
 // stops between the spawn and the registration until release closes. It
-// returns once the process is spawned, and the start's result arrives on the
-// returned channel.
-func startBlockedBeforeRegistration(t *testing.T, m *BackgroundManager, command string, release <-chan struct{}) <-chan *BackgroundProcess {
+// returns once the process is spawned; what the start returns arrives on the
+// channel.
+func startBlockedBeforeRegistration(t *testing.T, m *BackgroundManager, command string, release <-chan struct{}) (*BackgroundProcess, <-chan error) {
 	t.Helper()
-	spawned := make(chan struct{})
-	m.beforeRegister = func(*BackgroundProcess) {
-		close(spawned)
+	spawned := make(chan *BackgroundProcess, 1)
+	m.beforeRegister = func(p *BackgroundProcess) {
+		spawned <- p
 		<-release
 	}
-	started := make(chan *BackgroundProcess, 1)
+	returned := make(chan error, 1)
 	go func() {
-		proc, err := m.StartProcess(context.Background(), StartProcessOptions{Command: command, WorkingDir: t.TempDir()})
-		if err != nil {
-			t.Errorf("StartProcess: %v", err)
-		}
-		started <- proc
+		_, err := m.StartProcess(context.Background(), StartProcessOptions{Command: command, WorkingDir: t.TempDir()})
+		returned <- err
 	}()
-	await(t, spawned, "the start to spawn its process")
-	return started
+	proc := testkit.Receive(t, "the start to spawn its process", spawned)
+	t.Cleanup(func() { _ = proc.cmd.Process.Kill() })
+	return proc, returned
 }
 
 // A start racing the handoff is never missed: one spawned but not yet
@@ -558,7 +558,7 @@ func TestBackgroundStartRacingTheHandOffIsIncludedOrRefused(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "journal")
 	m := survivingManager(t, dir)
 	release := make(chan struct{})
-	started := startBlockedBeforeRegistration(t, m, newFIFO(t, "gate").wait(), release)
+	proc, returned := startBlockedBeforeRegistration(t, m, newFIFO(t, "gate").wait(), release)
 
 	resumed := make(chan func(), 1)
 	var procs []hotswap.Process
@@ -579,13 +579,7 @@ func TestBackgroundStartRacingTheHandOffIsIncludedOrRefused(t *testing.T) {
 	}
 
 	close(release)
-	var proc *BackgroundProcess
-	select {
-	case proc = <-started:
-	case <-testWaitContext(t).Done():
-		t.Fatal("the test's deadline passed waiting for the start")
-	}
-	require.NotNil(t, proc)
+	require.NoError(t, testkit.Receive(t, "the start to return", returned))
 	var resume func()
 	select {
 	case resume = <-resumed:
@@ -604,6 +598,243 @@ func TestBackgroundStartRacingTheHandOffIsIncludedOrRefused(t *testing.T) {
 	require.NoError(t, m.KillProcess(proc.ID))
 	status, _ := waitDone(t, proc)
 	require.Equal(t, "killed", status)
+}
+
+// endStartGateWaitAtOnce makes a handoff stop waiting for unfinished starts as
+// soon as it began to.
+func endStartGateWaitAtOnce(t *testing.T) {
+	wait := startGateWait
+	startGateWait = time.Millisecond
+	t.Cleanup(func() { startGateWait = wait })
+}
+
+// Both sides of the moment the handoff stops waiting for unfinished starts: a
+// process registered by then crosses, one that is not is stopped, once. When
+// the exec then fails, the stopped one stays stopped, its start says so, and
+// new starts work.
+func TestBackgroundHandOffTakesRegisteredStartsAndStopsTheOthers(t *testing.T) {
+	endStartGateWaitAtOnce(t)
+	m := newTestBGManager()
+	journaling, release := make(chan string, 2), make(chan struct{})
+	var killed atomic.Int32
+	m.SetPersistenceCallback(&PersistenceCallback{
+		OnCreate: func(p *BackgroundProcess) error {
+			journaling <- p.ID
+			<-release
+			return nil
+		},
+		OnStatusChange: func(_, status string, _ *int, _ *time.Time) error {
+			if status == "killed" {
+				killed.Add(1)
+			}
+			return nil
+		},
+	})
+	m.EnableHandOver()
+	gate, ready := newFIFO(t, "gate"), newFIFO(t, "ready")
+	registered := make(chan error, 1)
+	go func() {
+		_, err := m.StartProcess(context.Background(), StartProcessOptions{Command: gate.wait(), WorkingDir: t.TempDir()})
+		registered <- err
+	}()
+	inTime := testkit.Receive(t, "a start to be registered", journaling)
+	signals := filepath.Join(t.TempDir(), "signals")
+	late, returned := startBlockedBeforeRegistration(t, m,
+		fmt.Sprintf("trap 'echo TERM >> %s; exit 0' TERM; %s; %s", signals, ready.signal(), newFIFO(t, "never").wait()), release)
+	ready.awaitSignal(t)
+
+	var procs []hotswap.Process
+	var takeBack func()
+	awaitReturn(t, "the handoff", func() error {
+		procs, takeBack = m.HandOff(true)
+		return nil
+	})
+	require.Len(t, procs, 1)
+	require.Equal(t, inTime, procs[0].ID)
+	require.False(t, alive(late.GetPID()), "it still runs, and the next image does not know of it")
+
+	takeBack() // the exec failed
+	close(release)
+	require.NoError(t, testkit.Receive(t, "the registered start to return", registered))
+	require.ErrorIs(t, testkit.Receive(t, "the late start to return", returned), ErrStoppedForUpdate)
+	status, _ := waitDone(t, late)
+	require.Equal(t, "killed", status)
+	require.Equal(t, []string{updateStopNote}, texts(t, m, late.ID, 0))
+	got, err := os.ReadFile(signals)
+	require.NoError(t, err)
+	require.Equal(t, "TERM\n", string(got))
+	require.EqualValues(t, 1, killed.Load())
+
+	gate.open(t)
+	crossed, err := m.GetProcess(inTime)
+	require.NoError(t, err)
+	status, _ = waitDone(t, crossed)
+	require.Equal(t, "completed", status, "the one that would have crossed goes on here")
+	m.beforeRegister = nil
+	next := newFIFO(t, "next")
+	again, err := m.StartProcess(context.Background(), StartProcessOptions{Command: next.wait(), WorkingDir: t.TempDir()})
+	require.NoError(t, err)
+	next.open(t)
+	status, _ = waitDone(t, again)
+	require.Equal(t, "completed", status)
+}
+
+// The handoff and the start may both come to stop the process: it gets one
+// signal, and the start returns only once the process is gone.
+func TestBackgroundLateStartIsStoppedOnce(t *testing.T) {
+	endStartGateWaitAtOnce(t)
+	m := survivingManager(t, filepath.Join(t.TempDir(), "journal"))
+	dir, ready, release := t.TempDir(), newFIFO(t, "ready"), make(chan struct{})
+	signals, end := filepath.Join(dir, "signals"), filepath.Join(dir, "end")
+	proc, returned := startBlockedBeforeRegistration(t, m, fmt.Sprintf(
+		"trap 'echo TERM >> %s' TERM; %s; i=0; while [ ! -e %s ] && [ $i -lt 3000 ]; do i=$((i+1)); sleep 0.1; done", signals, ready.signal(), end), release)
+	ready.awaitSignal(t)
+	handed := make(chan struct{})
+	go func() {
+		defer close(handed)
+		m.HandOff(true)
+	}()
+	testkit.Eventually(t, "the handoff to stop it", func() bool { _, err := os.Stat(signals); return err == nil })
+	close(release)
+	testkit.Eventually(t, "the start to go on", func() bool {
+		m.mu.RLock()
+		defer m.mu.RUnlock()
+		return m.processes[proc.ID] != nil
+	})
+	require.NoError(t, os.WriteFile(end, nil, 0o600))
+	require.ErrorIs(t, testkit.Receive(t, "the start to return", returned), ErrStoppedForUpdate)
+	require.False(t, alive(proc.GetPID()))
+	await(t, handed, "the handoff")
+	status, _ := waitDone(t, proc)
+	require.Equal(t, "killed", status)
+	got, err := os.ReadFile(signals)
+	require.NoError(t, err)
+	require.Equal(t, "TERM\n", string(got))
+}
+
+// A command that is spawned only after the handoff stopped waiting is stopped
+// by its own start, and never counted or handed over.
+func TestBackgroundStartSpawnedTooLateStopsItsProcess(t *testing.T) {
+	endStartGateWaitAtOnce(t)
+	m := survivingManager(t, filepath.Join(t.TempDir(), "journal"))
+	m.starts.expired = true // the handoff came while this start was in the kernel
+	var late *BackgroundProcess
+	m.beforeRegister = func(p *BackgroundProcess) { late = p }
+	proc, err := m.StartProcess(context.Background(), StartProcessOptions{Command: newFIFO(t, "never").wait(), WorkingDir: t.TempDir()})
+	require.ErrorIs(t, err, ErrStoppedForUpdate)
+	require.Nil(t, proc)
+	require.False(t, alive(late.GetPID()))
+	require.Zero(t, m.HandOffStashes())
+	status, _ := waitDone(t, late)
+	require.Equal(t, "killed", status)
+	procs, _ := m.HandOff(true)
+	require.Empty(t, procs)
+}
+
+// A process the manager lists already, whose start has not said so when the
+// handoff stops waiting, is stopped like any late one, not handed over too.
+func TestBackgroundHandOffDoesNotTakeAProcessItStops(t *testing.T) {
+	endStartGateWaitAtOnce(t)
+	m := survivingManager(t, filepath.Join(t.TempDir(), "journal"))
+	proc, err := m.StartProcess(context.Background(), StartProcessOptions{Command: newFIFO(t, "never").wait(), WorkingDir: t.TempDir()})
+	require.NoError(t, err)
+	require.True(t, m.starts.admit())
+	m.starts.started(proc)
+	proc.stopLate.Do(func() {}) // as if it survived its kill
+	procs, takeBack := m.HandOff(true)
+	require.Empty(t, procs)
+	require.True(t, alive(proc.GetPID()))
+	takeBack()
+	require.NoError(t, m.KillProcess(proc.ID))
+}
+
+// What a command left running goes with it, and its start says so, also when
+// its shell has ended. One that is over is reported as it ended.
+func TestBackgroundStartNotRegisteredInTimeAfterItsShellEnded(t *testing.T) {
+	for name, leaves := range map[string]bool{"and left a process": true, "and left nothing": false} {
+		t.Run(name, func(t *testing.T) {
+			endStartGateWaitAtOnce(t)
+			m := survivingManager(t, filepath.Join(t.TempDir(), "journal"))
+			release, pidFile := make(chan struct{}), filepath.Join(t.TempDir(), "pid")
+			command := "true"
+			if leaves {
+				command = fmt.Sprintf("(%s) >/dev/null 2>&1 & echo $! > %s", newFIFO(t, "never").wait(), pidFile)
+			}
+			proc, returned := startBlockedBeforeRegistration(t, m, command, release)
+			testkit.Eventually(t, "the shell's end to be noticed", func() bool {
+				proc.outputMu.RLock()
+				defer proc.outputMu.RUnlock()
+				return !alive(proc.GetPID()) && (len(proc.survivors) > 0) == leaves
+			})
+			awaitReturn(t, "the handoff", func() error {
+				_, takeBack := m.HandOff(true)
+				takeBack()
+				return nil
+			})
+			close(release)
+			err := testkit.Receive(t, "the start to return", returned)
+			status, _ := waitDone(t, proc)
+			if !leaves {
+				require.NoError(t, err)
+				require.Equal(t, "completed", status)
+				require.Empty(t, texts(t, m, proc.ID, 0))
+				return
+			}
+			require.ErrorIs(t, err, ErrStoppedForUpdate)
+			require.Equal(t, "killed", status)
+			raw, err := os.ReadFile(pidFile)
+			require.NoError(t, err)
+			left, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+			require.NoError(t, err)
+			require.False(t, alive(left))
+		})
+	}
+}
+
+// What SIGKILL does not end may still run, and the start says that instead of
+// calling the command stopped.
+func TestBackgroundLateStartReportsWhatSurvivesSIGKILL(t *testing.T) {
+	endStartGateWaitAtOnce(t)
+	grace := KillGraceTimeout
+	KillGraceTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { KillGraceTimeout = grace })
+	m := survivingManager(t, filepath.Join(t.TempDir(), "journal"))
+	ready, release := newFIFO(t, "ready"), make(chan struct{})
+	proc, returned := startBlockedBeforeRegistration(t, m,
+		fmt.Sprintf("trap '' TERM; (%s) >/dev/null 2>&1 & %s; wait", newFIFO(t, "never").wait(), ready.signal()), release)
+	t.Cleanup(func() { _ = syscall.Kill(-proc.GetPID(), syscall.SIGKILL) })
+	ready.awaitSignal(t)
+	surviveSIGKILL(t)
+	awaitReturn(t, "the handoff", func() error {
+		procs, takeBack := m.HandOff(true)
+		require.Empty(t, procs)
+		takeBack()
+		return nil
+	})
+	close(release)
+	err := testkit.Receive(t, "the start to return", returned)
+	require.ErrorIs(t, err, ErrStoppedForUpdate)
+	require.ErrorIs(t, err, ErrSurvivedKill)
+	require.ErrorContains(t, err, "may still be running")
+	require.NotContains(t, err.Error(), "stopped this command")
+	require.True(t, proc.survivedKill.Load())
+}
+
+// The stop of an unregistered process signals its group only while that is
+// provably the command's: once its pid is another process's, nothing is sent.
+func TestStopTooLateSparesALaterHolderOfThePid(t *testing.T) {
+	m := newTestBGManager()
+	holder, err := m.StartProcess(context.Background(), StartProcessOptions{Command: newFIFO(t, "never").wait(), WorkingDir: t.TempDir()})
+	require.NoError(t, err)
+	unregistered := func(start uint64) *BackgroundProcess {
+		return &BackgroundProcess{cmd: holder.cmd, cancelFunc: holder.cancelFunc, identity: osutil.ProcessIdentity{Start: start}}
+	}
+	gone := unregistered(holder.identity.Start + 1)
+	require.NoError(t, gone.stopTooLate(), "there was nothing to stop")
+	require.True(t, alive(holder.GetPID()), "a process that is not the command's was signalled")
+	require.ErrorIs(t, unregistered(holder.identity.Start).stopTooLate(), ErrStoppedForUpdate)
+	require.False(t, alive(holder.GetPID()))
+	waitDone(t, holder)
 }
 
 // A start whose record the journal never takes does not hold up the handoff:

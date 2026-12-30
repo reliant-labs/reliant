@@ -1055,7 +1055,7 @@ func (m *MockupdateTaskPlanning) GetTaskCalls() []MockupdateTaskPlanningGetTaskC
 var _ updateTaskPlanning = (*MockupdateTaskPlanning)(nil)
 
 // forge:section MockaddDependencyPlanning
-// forge:hash=dbe7b5dd1784d70d85da966ce4455d934124d1bbb241620347635a8988646132
+// forge:hash=a3d6f1f199b9b997707ff9bd8b6ae3b682d6b0cd5d91fb32690f7faed2794801
 
 // MockaddDependencyPlanning is a test mock for the addDependencyPlanning interface.
 //
@@ -1069,6 +1069,7 @@ type MockaddDependencyPlanning struct {
 	CreateTaskDependencyFunc func(context.Context, *db.TaskDependency) error
 	GetTaskByPositionFunc    func(context.Context, string, int) (*db.Task, error)
 	GetPlanByThreadIDFunc    func(context.Context, string) (*db.Plan, error)
+	GetPlanFunc              func(context.Context, string) (*db.Plan, error)
 	GetTaskFunc              func(context.Context, string) (*db.Task, error)
 }
 
@@ -1097,6 +1098,15 @@ func (m *MockaddDependencyPlanning) GetPlanByThreadID(ctx context.Context, threa
 		return m.GetPlanByThreadIDFunc(ctx, threadID)
 	}
 	return nil, contractkit.MockNotSet("MockaddDependencyPlanning", "GetPlanByThreadID")
+}
+
+// GetPlan records the call and delegates to GetPlanFunc when set.
+func (m *MockaddDependencyPlanning) GetPlan(ctx context.Context, id string) (*db.Plan, error) {
+	m.Recorder.Record("GetPlan", ctx, id)
+	if m.GetPlanFunc != nil {
+		return m.GetPlanFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockaddDependencyPlanning", "GetPlan")
 }
 
 // GetTask records the call and delegates to GetTaskFunc when set.
@@ -1170,6 +1180,26 @@ func (m *MockaddDependencyPlanning) GetPlanByThreadIDCalls() []MockaddDependency
 	return out
 }
 
+// MockaddDependencyPlanningGetPlanCall is one recorded call of MockaddDependencyPlanning.GetPlan, one
+// field per parameter.
+type MockaddDependencyPlanningGetPlanCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetPlanCalls returns every recorded GetPlan call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetPlan").
+func (m *MockaddDependencyPlanning) GetPlanCalls() []MockaddDependencyPlanningGetPlanCall {
+	var out []MockaddDependencyPlanningGetPlanCall
+	for _, c := range m.Recorder.Calls("GetPlan") {
+		var r MockaddDependencyPlanningGetPlanCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockaddDependencyPlanningGetTaskCall is one recorded call of MockaddDependencyPlanning.GetTask, one
 // field per parameter.
 type MockaddDependencyPlanningGetTaskCall struct {
@@ -1194,7 +1224,7 @@ func (m *MockaddDependencyPlanning) GetTaskCalls() []MockaddDependencyPlanningGe
 var _ addDependencyPlanning = (*MockaddDependencyPlanning)(nil)
 
 // forge:section MockremoveDependencyPlanning
-// forge:hash=6fd9cb3ea136e16a20141e2b026b11a12c343edd8d2f81e2a497bdc1ede075dc
+// forge:hash=cb3d4855a376c01d413601e56a10c2e9589524ea1c711e9cf6419e548c677076
 
 // MockremoveDependencyPlanning is a test mock for the removeDependencyPlanning interface.
 //
@@ -1205,7 +1235,20 @@ var _ addDependencyPlanning = (*MockaddDependencyPlanning)(nil)
 // canonical "MockremoveDependencyPlanning.<Method>Func not set" error.
 type MockremoveDependencyPlanning struct {
 	contractkit.Recorder
+	GetTaskByPositionFunc          func(context.Context, string, int) (*db.Task, error)
 	DeleteTaskDependencyByPairFunc func(context.Context, string, string, int32) error
+	GetPlanByThreadIDFunc          func(context.Context, string) (*db.Plan, error)
+	GetPlanFunc                    func(context.Context, string) (*db.Plan, error)
+	GetTaskFunc                    func(context.Context, string) (*db.Task, error)
+}
+
+// GetTaskByPosition records the call and delegates to GetTaskByPositionFunc when set.
+func (m *MockremoveDependencyPlanning) GetTaskByPosition(ctx context.Context, planID string, position int) (*db.Task, error) {
+	m.Recorder.Record("GetTaskByPosition", ctx, planID, position)
+	if m.GetTaskByPositionFunc != nil {
+		return m.GetTaskByPositionFunc(ctx, planID, position)
+	}
+	return nil, contractkit.MockNotSet("MockremoveDependencyPlanning", "GetTaskByPosition")
 }
 
 // DeleteTaskDependencyByPair records the call and delegates to DeleteTaskDependencyByPairFunc when set.
@@ -1215,6 +1258,55 @@ func (m *MockremoveDependencyPlanning) DeleteTaskDependencyByPair(ctx context.Co
 		return m.DeleteTaskDependencyByPairFunc(ctx, fromTaskID, toTaskID, depType)
 	}
 	return contractkit.MockNotSet("MockremoveDependencyPlanning", "DeleteTaskDependencyByPair")
+}
+
+// GetPlanByThreadID records the call and delegates to GetPlanByThreadIDFunc when set.
+func (m *MockremoveDependencyPlanning) GetPlanByThreadID(ctx context.Context, threadID string) (*db.Plan, error) {
+	m.Recorder.Record("GetPlanByThreadID", ctx, threadID)
+	if m.GetPlanByThreadIDFunc != nil {
+		return m.GetPlanByThreadIDFunc(ctx, threadID)
+	}
+	return nil, contractkit.MockNotSet("MockremoveDependencyPlanning", "GetPlanByThreadID")
+}
+
+// GetPlan records the call and delegates to GetPlanFunc when set.
+func (m *MockremoveDependencyPlanning) GetPlan(ctx context.Context, id string) (*db.Plan, error) {
+	m.Recorder.Record("GetPlan", ctx, id)
+	if m.GetPlanFunc != nil {
+		return m.GetPlanFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockremoveDependencyPlanning", "GetPlan")
+}
+
+// GetTask records the call and delegates to GetTaskFunc when set.
+func (m *MockremoveDependencyPlanning) GetTask(ctx context.Context, id string) (*db.Task, error) {
+	m.Recorder.Record("GetTask", ctx, id)
+	if m.GetTaskFunc != nil {
+		return m.GetTaskFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockremoveDependencyPlanning", "GetTask")
+}
+
+// MockremoveDependencyPlanningGetTaskByPositionCall is one recorded call of MockremoveDependencyPlanning.GetTaskByPosition, one
+// field per parameter.
+type MockremoveDependencyPlanningGetTaskByPositionCall struct {
+	Ctx      context.Context
+	PlanID   string
+	Position int
+}
+
+// GetTaskByPositionCalls returns every recorded GetTaskByPosition call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetTaskByPosition").
+func (m *MockremoveDependencyPlanning) GetTaskByPositionCalls() []MockremoveDependencyPlanningGetTaskByPositionCall {
+	var out []MockremoveDependencyPlanningGetTaskByPositionCall
+	for _, c := range m.Recorder.Calls("GetTaskByPosition") {
+		var r MockremoveDependencyPlanningGetTaskByPositionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.PlanID, _ = c.Args[1].(string)
+		r.Position, _ = c.Args[2].(int)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockremoveDependencyPlanningDeleteTaskDependencyByPairCall is one recorded call of MockremoveDependencyPlanning.DeleteTaskDependencyByPair, one
@@ -1236,6 +1328,66 @@ func (m *MockremoveDependencyPlanning) DeleteTaskDependencyByPairCalls() []Mockr
 		r.FromTaskID, _ = c.Args[1].(string)
 		r.ToTaskID, _ = c.Args[2].(string)
 		r.DepType, _ = c.Args[3].(int32)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockremoveDependencyPlanningGetPlanByThreadIDCall is one recorded call of MockremoveDependencyPlanning.GetPlanByThreadID, one
+// field per parameter.
+type MockremoveDependencyPlanningGetPlanByThreadIDCall struct {
+	Ctx      context.Context
+	ThreadID string
+}
+
+// GetPlanByThreadIDCalls returns every recorded GetPlanByThreadID call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetPlanByThreadID").
+func (m *MockremoveDependencyPlanning) GetPlanByThreadIDCalls() []MockremoveDependencyPlanningGetPlanByThreadIDCall {
+	var out []MockremoveDependencyPlanningGetPlanByThreadIDCall
+	for _, c := range m.Recorder.Calls("GetPlanByThreadID") {
+		var r MockremoveDependencyPlanningGetPlanByThreadIDCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ThreadID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockremoveDependencyPlanningGetPlanCall is one recorded call of MockremoveDependencyPlanning.GetPlan, one
+// field per parameter.
+type MockremoveDependencyPlanningGetPlanCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetPlanCalls returns every recorded GetPlan call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetPlan").
+func (m *MockremoveDependencyPlanning) GetPlanCalls() []MockremoveDependencyPlanningGetPlanCall {
+	var out []MockremoveDependencyPlanningGetPlanCall
+	for _, c := range m.Recorder.Calls("GetPlan") {
+		var r MockremoveDependencyPlanningGetPlanCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockremoveDependencyPlanningGetTaskCall is one recorded call of MockremoveDependencyPlanning.GetTask, one
+// field per parameter.
+type MockremoveDependencyPlanningGetTaskCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetTaskCalls returns every recorded GetTask call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetTask").
+func (m *MockremoveDependencyPlanning) GetTaskCalls() []MockremoveDependencyPlanningGetTaskCall {
+	var out []MockremoveDependencyPlanningGetTaskCall
+	for _, c := range m.Recorder.Calls("GetTask") {
+		var r MockremoveDependencyPlanningGetTaskCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -3955,7 +4107,7 @@ func (m *MockcreateSubtaskStore) GetThreadCalls() []MockcreateSubtaskStoreGetThr
 var _ createSubtaskStore = (*MockcreateSubtaskStore)(nil)
 
 // forge:section MockaddDependencyStore
-// forge:hash=aca0d45c02a01d5a6275f2754aab83530e6970d2a421fb147ba51ccc630fcbcc
+// forge:hash=0b05d32a2010ef0df71bd30c6c242adf131562be83a77331c7e59b2d0f1c4b38
 
 // MockaddDependencyStore is a test mock for the addDependencyStore interface.
 //
@@ -3966,13 +4118,43 @@ var _ createSubtaskStore = (*MockcreateSubtaskStore)(nil)
 // canonical "MockaddDependencyStore.<Method>Func not set" error.
 type MockaddDependencyStore struct {
 	contractkit.Recorder
+	GetThreadFunc func(context.Context, string) (*db.Thread, error)
+}
+
+// GetThread records the call and delegates to GetThreadFunc when set.
+func (m *MockaddDependencyStore) GetThread(ctx context.Context, id string) (*db.Thread, error) {
+	m.Recorder.Record("GetThread", ctx, id)
+	if m.GetThreadFunc != nil {
+		return m.GetThreadFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockaddDependencyStore", "GetThread")
+}
+
+// MockaddDependencyStoreGetThreadCall is one recorded call of MockaddDependencyStore.GetThread, one
+// field per parameter.
+type MockaddDependencyStoreGetThreadCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetThreadCalls returns every recorded GetThread call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetThread").
+func (m *MockaddDependencyStore) GetThreadCalls() []MockaddDependencyStoreGetThreadCall {
+	var out []MockaddDependencyStoreGetThreadCall
+	for _, c := range m.Recorder.Calls("GetThread") {
+		var r MockaddDependencyStoreGetThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // Compile-time check.
 var _ addDependencyStore = (*MockaddDependencyStore)(nil)
 
 // forge:section MockremoveDependencyStore
-// forge:hash=71271a23c25781980bd57a3001afb25b05e02bc61a446f50c43ed419f16f70d0
+// forge:hash=8a97673509fa98dc3add22b926d8d63e2790ec40cc7f63b70fc3f4538b698b2b
 
 // MockremoveDependencyStore is a test mock for the removeDependencyStore interface.
 //
@@ -3983,6 +4165,36 @@ var _ addDependencyStore = (*MockaddDependencyStore)(nil)
 // canonical "MockremoveDependencyStore.<Method>Func not set" error.
 type MockremoveDependencyStore struct {
 	contractkit.Recorder
+	GetThreadFunc func(context.Context, string) (*db.Thread, error)
+}
+
+// GetThread records the call and delegates to GetThreadFunc when set.
+func (m *MockremoveDependencyStore) GetThread(ctx context.Context, id string) (*db.Thread, error) {
+	m.Recorder.Record("GetThread", ctx, id)
+	if m.GetThreadFunc != nil {
+		return m.GetThreadFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockremoveDependencyStore", "GetThread")
+}
+
+// MockremoveDependencyStoreGetThreadCall is one recorded call of MockremoveDependencyStore.GetThread, one
+// field per parameter.
+type MockremoveDependencyStoreGetThreadCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetThreadCalls returns every recorded GetThread call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetThread").
+func (m *MockremoveDependencyStore) GetThreadCalls() []MockremoveDependencyStoreGetThreadCall {
+	var out []MockremoveDependencyStoreGetThreadCall
+	for _, c := range m.Recorder.Calls("GetThread") {
+		var r MockremoveDependencyStoreGetThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // Compile-time check.
@@ -4036,7 +4248,7 @@ func (m *MocklistReadyTasksStore) GetThreadCalls() []MocklistReadyTasksStoreGetT
 var _ listReadyTasksStore = (*MocklistReadyTasksStore)(nil)
 
 // forge:section MockreadAttachmentStore
-// forge:hash=12afd63104cf7bf2dcfc4762937624b00d199ed108381c25ae01144bf53cb11d
+// forge:hash=7bb6ce127d4a2c471e0963d0517a292a0b136648a0d1e27371086090331dcc06
 
 // MockreadAttachmentStore is a test mock for the readAttachmentStore interface.
 //
@@ -4047,8 +4259,9 @@ var _ listReadyTasksStore = (*MocklistReadyTasksStore)(nil)
 // canonical "MockreadAttachmentStore.<Method>Func not set" error.
 type MockreadAttachmentStore struct {
 	contractkit.Recorder
-	GetAttachmentFunc func(context.Context, string) (*db.Attachment, error)
-	GetChatFunc       func(context.Context, string) (*db.Chat, error)
+	GetAttachmentFunc         func(context.Context, string) (*db.Attachment, error)
+	GetAttachmentsForChatFunc func(context.Context, string, []string) (map[string]*db.Attachment, error)
+	GetChatFunc               func(context.Context, string) (*db.Chat, error)
 }
 
 // GetAttachment records the call and delegates to GetAttachmentFunc when set.
@@ -4058,6 +4271,15 @@ func (m *MockreadAttachmentStore) GetAttachment(ctx context.Context, id string) 
 		return m.GetAttachmentFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockreadAttachmentStore", "GetAttachment")
+}
+
+// GetAttachmentsForChat records the call and delegates to GetAttachmentsForChatFunc when set.
+func (m *MockreadAttachmentStore) GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error) {
+	m.Recorder.Record("GetAttachmentsForChat", ctx, chatID, ids)
+	if m.GetAttachmentsForChatFunc != nil {
+		return m.GetAttachmentsForChatFunc(ctx, chatID, ids)
+	}
+	return nil, contractkit.MockNotSet("MockreadAttachmentStore", "GetAttachmentsForChat")
 }
 
 // GetChat records the call and delegates to GetChatFunc when set.
@@ -4089,6 +4311,28 @@ func (m *MockreadAttachmentStore) GetAttachmentCalls() []MockreadAttachmentStore
 	return out
 }
 
+// MockreadAttachmentStoreGetAttachmentsForChatCall is one recorded call of MockreadAttachmentStore.GetAttachmentsForChat, one
+// field per parameter.
+type MockreadAttachmentStoreGetAttachmentsForChatCall struct {
+	Ctx    context.Context
+	ChatID string
+	Ids    []string
+}
+
+// GetAttachmentsForChatCalls returns every recorded GetAttachmentsForChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAttachmentsForChat").
+func (m *MockreadAttachmentStore) GetAttachmentsForChatCalls() []MockreadAttachmentStoreGetAttachmentsForChatCall {
+	var out []MockreadAttachmentStoreGetAttachmentsForChatCall
+	for _, c := range m.Recorder.Calls("GetAttachmentsForChat") {
+		var r MockreadAttachmentStoreGetAttachmentsForChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.Ids, _ = c.Args[2].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockreadAttachmentStoreGetChatCall is one recorded call of MockreadAttachmentStore.GetChat, one
 // field per parameter.
 type MockreadAttachmentStoreGetChatCall struct {
@@ -4113,7 +4357,7 @@ func (m *MockreadAttachmentStore) GetChatCalls() []MockreadAttachmentStoreGetCha
 var _ readAttachmentStore = (*MockreadAttachmentStore)(nil)
 
 // forge:section MocksaveAttachmentStore
-// forge:hash=21c866de0f7140e719cf6395aefe57d9201a2afa9f1353d5dbf9f7d4735a646e
+// forge:hash=62c0c57823604912d957db214af0880c0fe611f0c9d1d69601e7f3d9f36ec3f4
 
 // MocksaveAttachmentStore is a test mock for the saveAttachmentStore interface.
 //
@@ -4124,8 +4368,9 @@ var _ readAttachmentStore = (*MockreadAttachmentStore)(nil)
 // canonical "MocksaveAttachmentStore.<Method>Func not set" error.
 type MocksaveAttachmentStore struct {
 	contractkit.Recorder
-	GetAttachmentFunc func(context.Context, string) (*db.Attachment, error)
-	GetChatFunc       func(context.Context, string) (*db.Chat, error)
+	GetAttachmentFunc         func(context.Context, string) (*db.Attachment, error)
+	GetAttachmentsForChatFunc func(context.Context, string, []string) (map[string]*db.Attachment, error)
+	GetChatFunc               func(context.Context, string) (*db.Chat, error)
 }
 
 // GetAttachment records the call and delegates to GetAttachmentFunc when set.
@@ -4135,6 +4380,15 @@ func (m *MocksaveAttachmentStore) GetAttachment(ctx context.Context, id string) 
 		return m.GetAttachmentFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MocksaveAttachmentStore", "GetAttachment")
+}
+
+// GetAttachmentsForChat records the call and delegates to GetAttachmentsForChatFunc when set.
+func (m *MocksaveAttachmentStore) GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error) {
+	m.Recorder.Record("GetAttachmentsForChat", ctx, chatID, ids)
+	if m.GetAttachmentsForChatFunc != nil {
+		return m.GetAttachmentsForChatFunc(ctx, chatID, ids)
+	}
+	return nil, contractkit.MockNotSet("MocksaveAttachmentStore", "GetAttachmentsForChat")
 }
 
 // GetChat records the call and delegates to GetChatFunc when set.
@@ -4166,6 +4420,28 @@ func (m *MocksaveAttachmentStore) GetAttachmentCalls() []MocksaveAttachmentStore
 	return out
 }
 
+// MocksaveAttachmentStoreGetAttachmentsForChatCall is one recorded call of MocksaveAttachmentStore.GetAttachmentsForChat, one
+// field per parameter.
+type MocksaveAttachmentStoreGetAttachmentsForChatCall struct {
+	Ctx    context.Context
+	ChatID string
+	Ids    []string
+}
+
+// GetAttachmentsForChatCalls returns every recorded GetAttachmentsForChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAttachmentsForChat").
+func (m *MocksaveAttachmentStore) GetAttachmentsForChatCalls() []MocksaveAttachmentStoreGetAttachmentsForChatCall {
+	var out []MocksaveAttachmentStoreGetAttachmentsForChatCall
+	for _, c := range m.Recorder.Calls("GetAttachmentsForChat") {
+		var r MocksaveAttachmentStoreGetAttachmentsForChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.Ids, _ = c.Args[2].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MocksaveAttachmentStoreGetChatCall is one recorded call of MocksaveAttachmentStore.GetChat, one
 // field per parameter.
 type MocksaveAttachmentStoreGetChatCall struct {
@@ -4190,7 +4466,7 @@ func (m *MocksaveAttachmentStore) GetChatCalls() []MocksaveAttachmentStoreGetCha
 var _ saveAttachmentStore = (*MocksaveAttachmentStore)(nil)
 
 // forge:section MockpresentImageStore
-// forge:hash=41405e144f920dac199a680a1d85c3bc0203dfaf496da42423e9abb6b947a528
+// forge:hash=d6ce8600f309e0778bb68cf6b7365a6d8bb4d3edda066851865f7ab1731eec87
 
 // MockpresentImageStore is a test mock for the presentImageStore interface.
 //
@@ -4201,8 +4477,18 @@ var _ saveAttachmentStore = (*MocksaveAttachmentStore)(nil)
 // canonical "MockpresentImageStore.<Method>Func not set" error.
 type MockpresentImageStore struct {
 	contractkit.Recorder
-	CreateAttachmentFunc func(context.Context, *db.Attachment) error
-	GetChatFunc          func(context.Context, string) (*db.Chat, error)
+	ChatRunNamesEndUserFunc func(context.Context, string) (bool, error)
+	CreateAttachmentFunc    func(context.Context, *db.Attachment) error
+	GetChatFunc             func(context.Context, string) (*db.Chat, error)
+}
+
+// ChatRunNamesEndUser records the call and delegates to ChatRunNamesEndUserFunc when set.
+func (m *MockpresentImageStore) ChatRunNamesEndUser(ctx context.Context, chatID string) (bool, error) {
+	m.Recorder.Record("ChatRunNamesEndUser", ctx, chatID)
+	if m.ChatRunNamesEndUserFunc != nil {
+		return m.ChatRunNamesEndUserFunc(ctx, chatID)
+	}
+	return false, contractkit.MockNotSet("MockpresentImageStore", "ChatRunNamesEndUser")
 }
 
 // CreateAttachment records the call and delegates to CreateAttachmentFunc when set.
@@ -4221,6 +4507,26 @@ func (m *MockpresentImageStore) GetChat(ctx context.Context, id string) (*db.Cha
 		return m.GetChatFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockpresentImageStore", "GetChat")
+}
+
+// MockpresentImageStoreChatRunNamesEndUserCall is one recorded call of MockpresentImageStore.ChatRunNamesEndUser, one
+// field per parameter.
+type MockpresentImageStoreChatRunNamesEndUserCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ChatRunNamesEndUserCalls returns every recorded ChatRunNamesEndUser call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ChatRunNamesEndUser").
+func (m *MockpresentImageStore) ChatRunNamesEndUserCalls() []MockpresentImageStoreChatRunNamesEndUserCall {
+	var out []MockpresentImageStoreChatRunNamesEndUserCall
+	for _, c := range m.Recorder.Calls("ChatRunNamesEndUser") {
+		var r MockpresentImageStoreChatRunNamesEndUserCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockpresentImageStoreCreateAttachmentCall is one recorded call of MockpresentImageStore.CreateAttachment, one
@@ -4267,7 +4573,7 @@ func (m *MockpresentImageStore) GetChatCalls() []MockpresentImageStoreGetChatCal
 var _ presentImageStore = (*MockpresentImageStore)(nil)
 
 // forge:section MockgenerateImageStore
-// forge:hash=4186bab5caa1a2efed5ee132173621899d81197166b5bc7fbdfaa172ebf3c15b
+// forge:hash=5243814f3d9f158950f7c65cf6efdceeddae64152ed332d1f7e7533a6960b618
 
 // MockgenerateImageStore is a test mock for the generateImageStore interface.
 //
@@ -4278,8 +4584,18 @@ var _ presentImageStore = (*MockpresentImageStore)(nil)
 // canonical "MockgenerateImageStore.<Method>Func not set" error.
 type MockgenerateImageStore struct {
 	contractkit.Recorder
-	CreateAttachmentFunc func(context.Context, *db.Attachment) error
-	GetChatFunc          func(context.Context, string) (*db.Chat, error)
+	ChatRunNamesEndUserFunc func(context.Context, string) (bool, error)
+	CreateAttachmentFunc    func(context.Context, *db.Attachment) error
+	GetChatFunc             func(context.Context, string) (*db.Chat, error)
+}
+
+// ChatRunNamesEndUser records the call and delegates to ChatRunNamesEndUserFunc when set.
+func (m *MockgenerateImageStore) ChatRunNamesEndUser(ctx context.Context, chatID string) (bool, error) {
+	m.Recorder.Record("ChatRunNamesEndUser", ctx, chatID)
+	if m.ChatRunNamesEndUserFunc != nil {
+		return m.ChatRunNamesEndUserFunc(ctx, chatID)
+	}
+	return false, contractkit.MockNotSet("MockgenerateImageStore", "ChatRunNamesEndUser")
 }
 
 // CreateAttachment records the call and delegates to CreateAttachmentFunc when set.
@@ -4298,6 +4614,26 @@ func (m *MockgenerateImageStore) GetChat(ctx context.Context, id string) (*db.Ch
 		return m.GetChatFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockgenerateImageStore", "GetChat")
+}
+
+// MockgenerateImageStoreChatRunNamesEndUserCall is one recorded call of MockgenerateImageStore.ChatRunNamesEndUser, one
+// field per parameter.
+type MockgenerateImageStoreChatRunNamesEndUserCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ChatRunNamesEndUserCalls returns every recorded ChatRunNamesEndUser call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ChatRunNamesEndUser").
+func (m *MockgenerateImageStore) ChatRunNamesEndUserCalls() []MockgenerateImageStoreChatRunNamesEndUserCall {
+	var out []MockgenerateImageStoreChatRunNamesEndUserCall
+	for _, c := range m.Recorder.Calls("ChatRunNamesEndUser") {
+		var r MockgenerateImageStoreChatRunNamesEndUserCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockgenerateImageStoreCreateAttachmentCall is one recorded call of MockgenerateImageStore.CreateAttachment, one
@@ -4344,7 +4680,7 @@ func (m *MockgenerateImageStore) GetChatCalls() []MockgenerateImageStoreGetChatC
 var _ generateImageStore = (*MockgenerateImageStore)(nil)
 
 // forge:section MockgenerateVideoStore
-// forge:hash=4ab3e28f21837939f1efabc02f59e6aeea426733a1136e009e0316ffb3a37a7b
+// forge:hash=6d8d39a8a2c3529ada5f2fc8e0d542296357efb347ff65ea49131c2deea89234
 
 // MockgenerateVideoStore is a test mock for the generateVideoStore interface.
 //
@@ -4355,9 +4691,20 @@ var _ generateImageStore = (*MockgenerateImageStore)(nil)
 // canonical "MockgenerateVideoStore.<Method>Func not set" error.
 type MockgenerateVideoStore struct {
 	contractkit.Recorder
-	CreateAttachmentFunc func(context.Context, *db.Attachment) error
-	GetAttachmentFunc    func(context.Context, string) (*db.Attachment, error)
-	GetChatFunc          func(context.Context, string) (*db.Chat, error)
+	ChatRunNamesEndUserFunc   func(context.Context, string) (bool, error)
+	CreateAttachmentFunc      func(context.Context, *db.Attachment) error
+	GetAttachmentFunc         func(context.Context, string) (*db.Attachment, error)
+	GetAttachmentsForChatFunc func(context.Context, string, []string) (map[string]*db.Attachment, error)
+	GetChatFunc               func(context.Context, string) (*db.Chat, error)
+}
+
+// ChatRunNamesEndUser records the call and delegates to ChatRunNamesEndUserFunc when set.
+func (m *MockgenerateVideoStore) ChatRunNamesEndUser(ctx context.Context, chatID string) (bool, error) {
+	m.Recorder.Record("ChatRunNamesEndUser", ctx, chatID)
+	if m.ChatRunNamesEndUserFunc != nil {
+		return m.ChatRunNamesEndUserFunc(ctx, chatID)
+	}
+	return false, contractkit.MockNotSet("MockgenerateVideoStore", "ChatRunNamesEndUser")
 }
 
 // CreateAttachment records the call and delegates to CreateAttachmentFunc when set.
@@ -4378,6 +4725,15 @@ func (m *MockgenerateVideoStore) GetAttachment(ctx context.Context, id string) (
 	return nil, contractkit.MockNotSet("MockgenerateVideoStore", "GetAttachment")
 }
 
+// GetAttachmentsForChat records the call and delegates to GetAttachmentsForChatFunc when set.
+func (m *MockgenerateVideoStore) GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error) {
+	m.Recorder.Record("GetAttachmentsForChat", ctx, chatID, ids)
+	if m.GetAttachmentsForChatFunc != nil {
+		return m.GetAttachmentsForChatFunc(ctx, chatID, ids)
+	}
+	return nil, contractkit.MockNotSet("MockgenerateVideoStore", "GetAttachmentsForChat")
+}
+
 // GetChat records the call and delegates to GetChatFunc when set.
 func (m *MockgenerateVideoStore) GetChat(ctx context.Context, id string) (*db.Chat, error) {
 	m.Recorder.Record("GetChat", ctx, id)
@@ -4385,6 +4741,26 @@ func (m *MockgenerateVideoStore) GetChat(ctx context.Context, id string) (*db.Ch
 		return m.GetChatFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockgenerateVideoStore", "GetChat")
+}
+
+// MockgenerateVideoStoreChatRunNamesEndUserCall is one recorded call of MockgenerateVideoStore.ChatRunNamesEndUser, one
+// field per parameter.
+type MockgenerateVideoStoreChatRunNamesEndUserCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ChatRunNamesEndUserCalls returns every recorded ChatRunNamesEndUser call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ChatRunNamesEndUser").
+func (m *MockgenerateVideoStore) ChatRunNamesEndUserCalls() []MockgenerateVideoStoreChatRunNamesEndUserCall {
+	var out []MockgenerateVideoStoreChatRunNamesEndUserCall
+	for _, c := range m.Recorder.Calls("ChatRunNamesEndUser") {
+		var r MockgenerateVideoStoreChatRunNamesEndUserCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockgenerateVideoStoreCreateAttachmentCall is one recorded call of MockgenerateVideoStore.CreateAttachment, one
@@ -4427,6 +4803,28 @@ func (m *MockgenerateVideoStore) GetAttachmentCalls() []MockgenerateVideoStoreGe
 	return out
 }
 
+// MockgenerateVideoStoreGetAttachmentsForChatCall is one recorded call of MockgenerateVideoStore.GetAttachmentsForChat, one
+// field per parameter.
+type MockgenerateVideoStoreGetAttachmentsForChatCall struct {
+	Ctx    context.Context
+	ChatID string
+	Ids    []string
+}
+
+// GetAttachmentsForChatCalls returns every recorded GetAttachmentsForChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAttachmentsForChat").
+func (m *MockgenerateVideoStore) GetAttachmentsForChatCalls() []MockgenerateVideoStoreGetAttachmentsForChatCall {
+	var out []MockgenerateVideoStoreGetAttachmentsForChatCall
+	for _, c := range m.Recorder.Calls("GetAttachmentsForChat") {
+		var r MockgenerateVideoStoreGetAttachmentsForChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.Ids, _ = c.Args[2].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockgenerateVideoStoreGetChatCall is one recorded call of MockgenerateVideoStore.GetChat, one
 // field per parameter.
 type MockgenerateVideoStoreGetChatCall struct {
@@ -4451,7 +4849,7 @@ func (m *MockgenerateVideoStore) GetChatCalls() []MockgenerateVideoStoreGetChatC
 var _ generateVideoStore = (*MockgenerateVideoStore)(nil)
 
 // forge:section MockspawnStatusStore
-// forge:hash=f715d53c38d62b7083727454183ea429e0af834566ffe8c054f97e66a76162bc
+// forge:hash=0445919d8155347c8af7e2b06d4e041159cd8015ccd7680e82e2d43a46c75407
 
 // MockspawnStatusStore is a test mock for the spawnStatusStore interface.
 //
@@ -4497,6 +4895,7 @@ type MockspawnStatusStore struct {
 	FindToolCallResultFunc                                   func(context.Context, string) (*db.ToolCallResult, error)
 	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 	GetAttachmentFunc                                        func(context.Context, string) (*db.Attachment, error)
+	GetAttachmentsForChatFunc                                func(context.Context, string, []string) (map[string]*db.Attachment, error)
 	GetAttachmentsByIDsFunc                                  func(context.Context, []string) ([]*db.Attachment, error)
 	CreateChatUpdateFunc                                     func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
 	SaveMessageAtomicFunc                                    func(context.Context, db.AtomicMessageWrite) (*db.AtomicMessageResult, error)
@@ -4820,6 +5219,15 @@ func (m *MockspawnStatusStore) GetAttachment(ctx context.Context, id string) (*d
 		return m.GetAttachmentFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockspawnStatusStore", "GetAttachment")
+}
+
+// GetAttachmentsForChat records the call and delegates to GetAttachmentsForChatFunc when set.
+func (m *MockspawnStatusStore) GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error) {
+	m.Recorder.Record("GetAttachmentsForChat", ctx, chatID, ids)
+	if m.GetAttachmentsForChatFunc != nil {
+		return m.GetAttachmentsForChatFunc(ctx, chatID, ids)
+	}
+	return nil, contractkit.MockNotSet("MockspawnStatusStore", "GetAttachmentsForChat")
 }
 
 // GetAttachmentsByIDs records the call and delegates to GetAttachmentsByIDsFunc when set.
@@ -5618,6 +6026,28 @@ func (m *MockspawnStatusStore) GetAttachmentCalls() []MockspawnStatusStoreGetAtt
 	return out
 }
 
+// MockspawnStatusStoreGetAttachmentsForChatCall is one recorded call of MockspawnStatusStore.GetAttachmentsForChat, one
+// field per parameter.
+type MockspawnStatusStoreGetAttachmentsForChatCall struct {
+	Ctx    context.Context
+	ChatID string
+	Ids    []string
+}
+
+// GetAttachmentsForChatCalls returns every recorded GetAttachmentsForChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAttachmentsForChat").
+func (m *MockspawnStatusStore) GetAttachmentsForChatCalls() []MockspawnStatusStoreGetAttachmentsForChatCall {
+	var out []MockspawnStatusStoreGetAttachmentsForChatCall
+	for _, c := range m.Recorder.Calls("GetAttachmentsForChat") {
+		var r MockspawnStatusStoreGetAttachmentsForChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.Ids, _ = c.Args[2].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockspawnStatusStoreGetAttachmentsByIDsCall is one recorded call of MockspawnStatusStore.GetAttachmentsByIDs, one
 // field per parameter.
 type MockspawnStatusStoreGetAttachmentsByIDsCall struct {
@@ -6183,7 +6613,7 @@ func (m *MocklistRunsStore) GetChatCalls() []MocklistRunsStoreGetChatCall {
 var _ listRunsStore = (*MocklistRunsStore)(nil)
 
 // forge:section MockgetRunStore
-// forge:hash=25b139685e47030ca935f24ea7a19fe8aa30ad6bedd2df889ab70867f84e107b
+// forge:hash=9959c925d816877bfd4a9e83f2fe1bfb5a4d7296ce7f112abc225c57ddbb0733
 
 // MockgetRunStore is a test mock for the getRunStore interface.
 //
@@ -6229,6 +6659,7 @@ type MockgetRunStore struct {
 	FindToolCallResultFunc                                   func(context.Context, string) (*db.ToolCallResult, error)
 	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 	GetAttachmentFunc                                        func(context.Context, string) (*db.Attachment, error)
+	GetAttachmentsForChatFunc                                func(context.Context, string, []string) (map[string]*db.Attachment, error)
 	GetAttachmentsByIDsFunc                                  func(context.Context, []string) ([]*db.Attachment, error)
 	CreateChatUpdateFunc                                     func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
 	SaveMessageAtomicFunc                                    func(context.Context, db.AtomicMessageWrite) (*db.AtomicMessageResult, error)
@@ -6551,6 +6982,15 @@ func (m *MockgetRunStore) GetAttachment(ctx context.Context, id string) (*db.Att
 		return m.GetAttachmentFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockgetRunStore", "GetAttachment")
+}
+
+// GetAttachmentsForChat records the call and delegates to GetAttachmentsForChatFunc when set.
+func (m *MockgetRunStore) GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error) {
+	m.Recorder.Record("GetAttachmentsForChat", ctx, chatID, ids)
+	if m.GetAttachmentsForChatFunc != nil {
+		return m.GetAttachmentsForChatFunc(ctx, chatID, ids)
+	}
+	return nil, contractkit.MockNotSet("MockgetRunStore", "GetAttachmentsForChat")
 }
 
 // GetAttachmentsByIDs records the call and delegates to GetAttachmentsByIDsFunc when set.
@@ -7335,6 +7775,28 @@ func (m *MockgetRunStore) GetAttachmentCalls() []MockgetRunStoreGetAttachmentCal
 		var r MockgetRunStoreGetAttachmentCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockgetRunStoreGetAttachmentsForChatCall is one recorded call of MockgetRunStore.GetAttachmentsForChat, one
+// field per parameter.
+type MockgetRunStoreGetAttachmentsForChatCall struct {
+	Ctx    context.Context
+	ChatID string
+	Ids    []string
+}
+
+// GetAttachmentsForChatCalls returns every recorded GetAttachmentsForChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAttachmentsForChat").
+func (m *MockgetRunStore) GetAttachmentsForChatCalls() []MockgetRunStoreGetAttachmentsForChatCall {
+	var out []MockgetRunStoreGetAttachmentsForChatCall
+	for _, c := range m.Recorder.Calls("GetAttachmentsForChat") {
+		var r MockgetRunStoreGetAttachmentsForChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.Ids, _ = c.Args[2].([]string)
 		out = append(out, r)
 	}
 	return out

@@ -160,6 +160,24 @@ ON CONFLICT (run_id) DO NOTHING`, r.RunID, r.UserID, r.OrgID, r.Workflow, endUse
 	return nil
 }
 
+// ChatRunNamesEndUser reports whether a run in chatID was started through
+// Engine for an end user (engine_runs.end_user). It reads the chat's runs
+// (idx_workflows_chat_state) and each one's record (engine_runs_pkey).
+func ChatRunNamesEndUser(ctx context.Context, db orm.Context, chatID string) (bool, error) {
+	var named bool
+	if err := db.QueryRow(ctx, chatRunNamesEndUserSQL, chatID).Scan(&named); err != nil {
+		return false, fmt.Errorf("read the end user of chat %s's runs: %w", chatID, err)
+	}
+	return named, nil
+}
+
+// Each OFFSET 0 holds the order, chat first: left to itself the planner may
+// read every chat's runs, or every record naming an end user.
+const chatRunNamesEndUserSQL = `SELECT EXISTS (
+    SELECT 1 FROM (SELECT id FROM workflows WHERE chat_id = $1 OFFSET 0) w
+    CROSS JOIN LATERAL (
+        SELECT 1 FROM engine_runs er WHERE er.run_id = w.id AND er.end_user IS NOT NULL OFFSET 0) r)`
+
 const engineRunViewColumns = `er.run_id, er.user_id, er.org_id, er.workflow, er.end_user, er.metadata, er.created_at,
     w.state, w.stop_reason, w.outcome, w.completed_at, w.end_user_id`
 

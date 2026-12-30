@@ -2783,9 +2783,10 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 						},
 					})
 					rtx := types.RuntimeContext{
-						ChatID:     input.ChatID,
-						Thread:     childExecCtx.Thread,
-						WorkflowID: workflowID,
+						ChatID:      input.ChatID,
+						Thread:      childExecCtx.Thread,
+						WorkflowID:  workflowID,
+						Attribution: runAttributionFrom(ctx),
 					}
 					saveInput := types.ActivityInput{Runtime: rtx, Node: buildSaveMessageNode(flatInput)}
 					if err := workflow.ExecuteActivity(activityCtx, "SaveMessage", saveInput).Get(ctx, nil); err != nil {

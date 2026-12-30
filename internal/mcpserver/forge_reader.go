@@ -81,7 +81,7 @@ func (f *ForgeReader) Read(ctx context.Context, r ForgeRead) (*ForgeReadResult, 
 	srv := mcp.NewServer(&mcp.Implementation{Name: "reliant-forge", Version: serverVersion}, nil)
 	client := *target.Client()
 	client.Transport = credentialTransport{cred: cred, base: client.Transport}
-	if err := forgecli.AddHostedTools(srv, forgecli.AccountToolsOptions{
+	if err := mountForgeTools(srv, forgecli.AccountToolsOptions{
 		ControlPlaneURL: strings.TrimRight(target.Origin().String(), "/"),
 		HTTPClient:      &client,
 		Tools:           []string{r.Tool},

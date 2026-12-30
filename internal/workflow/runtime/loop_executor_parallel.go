@@ -576,9 +576,10 @@ func (e *InlineLoopExecutor) executeParallelIteration(
 							},
 						})
 						rtx := types.RuntimeContext{
-							ChatID:     e.chatID,
-							Thread:     childExecCtx.Thread,
-							WorkflowID: e.workflowID,
+							ChatID:      e.chatID,
+							Thread:      childExecCtx.Thread,
+							WorkflowID:  e.workflowID,
+							Attribution: runAttributionFrom(gCtx),
 						}
 						saveInput := types.ActivityInput{Runtime: rtx, Node: buildSaveMessageNode(flatInput)}
 						_ = workflow.ExecuteActivity(activityCtx, "SaveMessage", saveInput).Get(gCtx, nil)

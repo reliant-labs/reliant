@@ -27,6 +27,12 @@ vi.mock("@/lib/auth/forge-api", async (importOriginal) => ({
   isForgeAuth: () => forge.on,
 }));
 
+const askForAccountEmail = vi.hoisted(() => vi.fn());
+vi.mock("@/api/upgradeInterceptor", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/api/upgradeInterceptor")>()),
+  askForAccountEmail,
+}));
+
 import { renderWithQuery } from "@/test/renderWithQuery";
 import { forgeUserOf } from "@/lib/auth/forge-session";
 import { DevicePairing } from "../DevicePairing";
@@ -68,6 +74,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   forge.on = false;
+  askForAccountEmail.mockClear();
   useAuthStore.setState({ initialized: false });
   vi.unstubAllGlobals();
 });
@@ -163,6 +170,39 @@ describe("DevicePairing", () => {
     await userEvent.setup().click(await screen.findByRole("button", { name: "Not me" }));
     expect(await screen.findByText("Sign-in declined")).toBeInTheDocument();
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ user_code: "BDFGHJKL", approved: false });
+  });
+
+  const refused = (error: string, text: string) => ({ ok: false, status: 403, json: async () => ({ error, error_description: text }) });
+
+  it("returns to the question with the text when the account needs an email, and the next press can succeed", async () => {
+    const text = "Add an email address to your account before you create a token.";
+    getSession.mockResolvedValue({ data: { session: { access_token: "jwt-1" } } });
+    fetchMock
+      .mockResolvedValueOnce(ok({ user_code: "BDFG-HJKL", hostname: "box", scopes: [] }))
+      .mockResolvedValueOnce(refused("account_required", text))
+      .mockResolvedValueOnce(ok({}));
+    renderWithQuery(<DevicePairing />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Approve" }));
+
+    expect(await screen.findByTestId("device-refusal")).toHaveTextContent(text);
+    expect(askForAccountEmail).toHaveBeenCalledExactlyOnceWith(text);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+    expect(await screen.findByText("Machine approved")).toBeInTheDocument();
+  });
+
+  it("ends on the refusal's text for any other", async () => {
+    getSession.mockResolvedValue({ data: { session: { access_token: "jwt-1" } } });
+    fetchMock
+      .mockResolvedValueOnce(ok({ user_code: "BDFG-HJKL", hostname: "box", scopes: [] }))
+      .mockResolvedValueOnce(refused("access_denied", "not in this organization"));
+    renderWithQuery(<DevicePairing />);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Approve" }));
+    expect(await screen.findByText("Approval failed")).toBeInTheDocument();
+    expect(screen.getByText("not in this organization")).toBeInTheDocument();
+    expect(askForAccountEmail).not.toHaveBeenCalled();
   });
 
   it("names no org when declining", async () => {

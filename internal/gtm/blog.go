@@ -52,6 +52,7 @@ const blogPublishAttempts = 3
 // Fixed failure codes a publish records (never provider text).
 const (
 	blogErrHeld        = "hosting_held"
+	blogErrNeedsEmail  = "owner_email_required"
 	blogErrUnavailable = "hosting_unavailable"
 	blogErrRender      = "render_failed"
 	blogErrFailed      = "publish_failed"
@@ -425,7 +426,7 @@ func (s *service) goLiveLocked(ctx context.Context, orgID string, holds []*store
 		code := publishErrCode(err)
 		for _, h := range holds {
 			// Scheduled approvals survive outages; permanent refusals require a new press.
-			if h.PublishAt != nil && !errors.Is(err, ErrBlogHeld) && !errors.Is(err, ErrBlogUnavailable) && !errors.Is(err, blogsite.ErrNotRenderable) {
+			if h.PublishAt != nil && !blogRefused(err) && !errors.Is(err, blogsite.ErrNotRenderable) {
 				continue
 			}
 			if rerr := s.store.ReleasePublication(ctx, orgID, h.ID, h.ApprovalHash, PublicationRelease{FailureCode: code, At: s.now()}); rerr != nil {
@@ -469,10 +470,18 @@ func (s *service) goLiveLocked(ctx context.Context, orgID string, holds []*store
 	})
 }
 
+// blogRefused reports a publish the platform refused, which trying again does
+// not change, as opposed to one that failed.
+func blogRefused(err error) bool {
+	return errors.Is(err, ErrBlogHeld) || errors.Is(err, ErrBlogNeedsEmail) || errors.Is(err, ErrBlogUnavailable)
+}
+
 func publishErrCode(err error) string {
 	switch {
 	case errors.Is(err, ErrBlogHeld):
 		return blogErrHeld
+	case errors.Is(err, ErrBlogNeedsEmail):
+		return blogErrNeedsEmail
 	case errors.Is(err, ErrBlogUnavailable):
 		return blogErrUnavailable
 	case errors.Is(err, blogsite.ErrNotRenderable):
@@ -528,7 +537,7 @@ func (s *service) publishSiteLocked(ctx context.Context, orgID string, also []st
 		site, _, err := s.blogHost.Publish(ctx, orgID, tgz)
 		if err != nil {
 			s.recordPublishError(ctx, orgID, err)
-			if errors.Is(err, ErrBlogHeld) || errors.Is(err, ErrBlogUnavailable) {
+			if blogRefused(err) {
 				return 0, &blogHostingFailure{err}
 			}
 			s.log.WarnContext(ctx, "gtm: blog publish failed", "org_id", orgID, "error", err)
@@ -627,9 +636,15 @@ func (s *service) UnpublishItemFromBlog(ctx context.Context, actor Actor, itemID
 		if err := s.store.WithdrawPublication(ctx, actor.OrgID, live.ID, now); err != nil {
 			return err
 		}
-		if PublicationStatus(live.Status) == PublicationPublished && ItemStatus(row.Status) == ItemPublished {
+		if PublicationStatus(live.Status) == PublicationPublished {
+			// A post paused or edited while it was live keeps its status.
+			// It is written all the same: the web app compares that time with
+			// the blog's last publish to say whether the post is still online.
 			expected := row.Revision
-			row.Status, row.PublishedURL = string(ItemApproved), nil
+			if ItemStatus(row.Status) == ItemPublished {
+				row.Status = string(ItemApproved)
+			}
+			row.PublishedURL = nil
 			if _, err := s.writeItem(ctx, actor.OrgID, row, expected); err != nil {
 				return err
 			}

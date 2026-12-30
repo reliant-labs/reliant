@@ -49,7 +49,7 @@ async function isSignedIn(): Promise<boolean> {
 type Phase =
   | { kind: "loading" }
   | { kind: "enter"; message?: string }
-  | { kind: "confirm"; machine: PendingMachine; busy?: boolean }
+  | { kind: "confirm"; machine: PendingMachine; busy?: boolean; refusal?: string }
   | { kind: "done"; approved: boolean; request: PendingKind; hostname: string }
   | { kind: "error"; message: string };
 
@@ -140,6 +140,10 @@ export function DevicePairing() {
       await decidePendingMachine(machine.userCode, approved, approved ? authorizeOrg.orgId : null);
       setPhase({ kind: "done", approved, request: machine.kind, hostname: machine.hostname });
     } catch (err) {
+      if (err instanceof PairingError && err.accountRequired) {
+        setPhase({ kind: "confirm", machine, refusal: err.message });
+        return;
+      }
       setPhase({ kind: "error", message: err instanceof Error ? err.message : "Could not record your answer." });
     }
   };
@@ -183,7 +187,7 @@ export function DevicePairing() {
   }
 
   if (phase.kind === "confirm") {
-    const { machine, busy } = phase;
+    const { machine, busy, refusal } = phase;
     const copy = COPY[machine.kind];
     const Icon = machine.kind === "cli_login" ? Terminal : Monitor;
     return shell(
@@ -206,6 +210,11 @@ export function DevicePairing() {
           disabled={busy}
           noun={copy.noun}
         />
+        {refusal && (
+          <p role="alert" className="text-center text-sm text-destructive-ink" data-testid="device-refusal">
+            {refusal}
+          </p>
+        )}
         <div className="flex gap-3">
           <Button variant="secondary" className="flex-1" disabled={busy} onClick={() => void decide(machine, false)}>
             {copy.decline}

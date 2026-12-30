@@ -7,8 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
@@ -112,29 +111,25 @@ func (t *saveAttachmentTool) Execute(tc *rctx.ToolContext, params SaveAttachment
 		return NewTextErrorResponse("save_to is required: name the path to write the attachment to"), nil
 	}
 
-	att, err := t.repo.GetAttachment(tc.Context, attachmentID)
+	// The attachment id is model input, so it confers nothing: the calling chat
+	// decides what it may take by id (chatattach.Get). With no chat to act for,
+	// nothing is written.
+	if tc.ChatID == "" {
+		return NewTextErrorResponse("attachment access is unavailable in this context"), nil
+	}
+	att, err := chatattach.Get(tc.Context, t.repo, tc.ChatID, attachmentID)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Failed to load attachment %s: %v", attachmentID, err)), nil
 	}
 	if att == nil {
 		return NewTextErrorResponse(fmt.Sprintf(
 			"Attachment %s not found. Check the id reported by the tool call that produced it; "+
-				"attachment ids are not guessable and are not reusable across users.", attachmentID)), nil
+				"attachment ids are not guessable.", attachmentID)), nil
 	}
 	if len(att.Content) == 0 {
 		return NewTextErrorResponse(fmt.Sprintf(
 			"Attachment %s (%s) has no stored content, so there is nothing to write. "+
 				"File-reference attachments record a path rather than bytes.", attachmentID, att.Filename)), nil
-	}
-
-	// Ownership check. The attachment id is the only capability here, so an id
-	// that leaked from another conversation must not become a file read. Only
-	// enforced when the caller's identity is known: paths that build a tool
-	// context by hand have no user on it, and failing closed there would break
-	// legitimate callers rather than any attacker.
-	if callerID := t.callerUserID(tc); callerID != "" && att.UserID != "" && !authz.CanAccessPersonal(tc.Context, callerID, att.UserID) {
-		return NewTextErrorResponse(fmt.Sprintf(
-			"Attachment %s belongs to a different user and cannot be saved.", attachmentID)), nil
 	}
 
 	if tc.Daemon == nil {
@@ -233,21 +228,4 @@ func baseMIME(t string) string {
 		return canonical
 	}
 	return t
-}
-
-// callerUserID reads the caller from the request context, falling back to the
-// chat's owner. The server executor puts the id on the context for every tool
-// call; the chat lookup covers paths that construct a context by hand.
-func (t *saveAttachmentTool) callerUserID(tc *rctx.ToolContext) string {
-	if userID, ok := auth.GetUserIDFromContext(tc.Context); ok && userID != "" {
-		return userID
-	}
-	if tc.ChatID == "" {
-		return ""
-	}
-	chat, err := t.repo.GetChat(tc.Context, tc.ChatID)
-	if err != nil || chat == nil {
-		return ""
-	}
-	return chat.UserID
 }

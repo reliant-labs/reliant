@@ -21,11 +21,18 @@
  * specific failure these pin.
  */
 
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Code, ConnectError } from "@connectrpc/connect";
 
+const askForAccountEmail = vi.hoisted(() => vi.fn());
+vi.mock("@/api/upgradeInterceptor", () => ({ askForAccountEmail }));
+
+import { useAuthStore } from "@/store/authStore";
+
 import { DeployFlow } from "../DeployFlow";
+
+afterEach(() => act(() => useAuthStore.setState({ user: null })));
 
 function noop() {}
 
@@ -97,6 +104,26 @@ describe("DeployFlow — authorization is distinct from unreachability", () => {
     // And who to ask. A refusal with no route forward is a dead end.
     expect(panel.textContent).toMatch(/admin/i);
     expect(screen.queryByTestId("deploy-plan-error")).not.toBeInTheDocument();
+  });
+
+  it("shows the account's missing email, and asks for it only on a press", () => {
+    useAuthStore.setState({ user: { id: "u1", is_anonymous: true } as never });
+    const text = "Add an email address to your account before you publish.";
+    renderWithPlanError(refusal(text, Code.FailedPrecondition, "account_required"));
+
+    expect(screen.getByTestId("deploy-account-required")).toHaveTextContent(text);
+    expect(screen.queryByTestId("deploy-plan-error")).not.toBeInTheDocument();
+    expect(askForAccountEmail).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Add an email" }));
+    expect(askForAccountEmail).toHaveBeenCalledExactlyOnceWith(text);
+    expect(screen.getByRole("button", { name: "Re-plan" })).toBeEnabled();
+  });
+
+  it("offers no email prompt to a member who has one: the text names the owner", () => {
+    useAuthStore.setState({ user: { id: "u2", email: "member@example.test" } as never });
+    renderWithPlanError(refusal("The organization's owner has to add an email address.", Code.FailedPrecondition, "account_required"));
+    expect(screen.getByTestId("deploy-account-required")).toHaveTextContent("The organization's owner has to add");
+    expect(screen.queryByRole("button", { name: "Add an email" })).not.toBeInTheDocument();
   });
 
   it("does not offer a re-plan for a permissions problem", () => {

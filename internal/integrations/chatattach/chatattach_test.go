@@ -27,6 +27,8 @@ type fakeStore struct {
 	chats       map[string]*db.Chat
 	attachments map[string]*db.Attachment
 	getErr      error
+	// runsErr fails the read of the chat's runs.
+	runsErr error
 }
 
 func newStore(chats ...*db.Chat) *fakeStore {
@@ -35,6 +37,10 @@ func newStore(chats ...*db.Chat) *fakeStore {
 		s.chats[c.ID] = c
 	}
 	return s
+}
+
+func (s *fakeStore) ChatRunNamesEndUser(context.Context, string) (bool, error) {
+	return false, s.runsErr
 }
 
 func (s *fakeStore) GetChat(_ context.Context, id string) (*db.Chat, error) {
@@ -257,4 +263,17 @@ func TestUsableInChatIsTheOwnersOwnInTheChatsOrgOrNone(t *testing.T) {
 	left := authz.WithMembership(context.Background(), members{})
 	assert.False(t, chatattach.UsableInChat(left, inAcme, att("alice", &acme)),
 		"an owner who left the org no longer uses its attachments")
+}
+
+// Nothing is stored when the chat's runs cannot be asked whom they were
+// started for.
+func TestSaveStoresNothingWhenTheChatsRunsCannotBeRead(t *testing.T) {
+	store := newStore(&db.Chat{ID: "chat-1", UserID: "user-1"})
+	store.runsErr = errors.New("connection reset")
+
+	_, err := chatattach.ForChat(store, "chat-1").Save(context.Background(), httpaction.AttachmentFile{Filename: "a.txt", Content: []byte("a")})
+
+	require.ErrorIs(t, err, store.runsErr)
+	assert.ErrorContains(t, err, "so it is not stored")
+	assert.Empty(t, store.attachments)
 }
