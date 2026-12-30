@@ -32,6 +32,10 @@ const mockQueries = jest.fn<(key: string[], enabled?: boolean) => void>();
 const mockInvalidate = jest.fn();
 let mockProjects: { id: string; name: string; systemGeneralChat?: boolean }[] = [];
 
+jest.mock("../src/lib/recent-machine-filter", () => ({
+  useRecentMachineFilter: ({ chats }: { chats: unknown[] }) => ({ chats, menu: undefined }),
+}));
+
 jest.mock("expo-device", () => ({
   isDevice: true,
   get modelId() {

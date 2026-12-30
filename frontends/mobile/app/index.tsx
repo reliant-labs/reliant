@@ -38,6 +38,7 @@ import { ReadOnlyLanding } from "../src/components/read-only-landing";
 import { TranscriptJumpControls } from "../src/components/transcript-jump-controls";
 import { ProjectPicker, RunsPanel, WorkspaceSettings } from "../src/components/workspace-panels";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
+import { useRecentMachineFilter } from "../src/lib/recent-machine-filter";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import type { Chat } from "../src/gen/reliant/v1/chat_pb";
 import { useAuth } from "../src/lib/auth/use-auth";
@@ -201,6 +202,7 @@ function Organizations({
       readOnly={readOnly}
       logout={logout}
       orgId={orgId}
+      defaultOrgId={orgs.data ? defaultOrganization(orgs.data) : undefined}
       organizations={organizations}
       selectOrg={(id, destination) => {
         if (id === orgId || !organizations.some((org) => org.id === id)) return;
@@ -245,6 +247,7 @@ function Agents({
   readOnly,
   email,
   orgId,
+  defaultOrgId,
   organizations,
   selectOrg,
   initialScreen,
@@ -256,6 +259,7 @@ function Agents({
   readOnly: boolean;
   email?: string;
   orgId?: string;
+  defaultOrgId?: string;
   organizations: Organization[];
   selectOrg: (id: string, screen: Screen) => void;
   initialScreen: Screen;
@@ -356,6 +360,13 @@ function Agents({
     enabled: searching && !readOnly && !!term && term === lookup,
   });
   const recentChats = recent.data?.chats ?? [];
+  const recentMachineFilter = useRecentMachineFilter({
+    enabled: !readOnly,
+    activeOrgId: orgId,
+    defaultOrgId,
+    multiOrg: organizations.length > 1,
+    chats: recentChats,
+  });
   const searchResults = !term
     ? recentChats
     : readOnly
@@ -591,7 +602,8 @@ function Agents({
           />
         ) : null}
         <WorkspaceSidebar
-          chats={recentChats}
+          chats={recentMachineFilter.chats}
+          machineMenu={recentMachineFilter.menu}
           selected={screen === "conversation" ? selected?.id : undefined}
           loading={recent.isPending}
           failed={recent.isError}
