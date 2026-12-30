@@ -618,6 +618,7 @@ type SaveMessageStore interface {
 
 // ThreadStatusStore is what ThreadStatusActivity writes.
 type ThreadStatusStore interface {
+	GetThread(ctx context.Context, id string) (*db.Thread, error)
 	UpdateThreadStatus(ctx context.Context, threadID string, status db.ThreadStatus, completedAt *time.Time) (*db.Thread, error)
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 }

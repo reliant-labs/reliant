@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/temporal"
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -232,6 +234,10 @@ func (a *CreateWorkflowWithThreadActivity) Execute(ctx context.Context, input Cr
 		logger.Error("[CreateWorkflowWithThread] Failed to create workflow and thread",
 			"workflowID", input.WorkflowID,
 			"error", err)
+		if svcerr.IsPermissionDenied(err) {
+			// The fork's source is another owner's: no attempt creates it.
+			return CreateWorkflowWithThreadOutput{}, temporal.NewNonRetryableApplicationError("failed to create workflow and thread: "+err.Error(), "TerminalError", err)
+		}
 		return CreateWorkflowWithThreadOutput{}, fmt.Errorf("failed to create workflow and thread: %w", err)
 	}
 

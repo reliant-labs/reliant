@@ -29,7 +29,7 @@ func newWorld(t *testing.T) (*viewertest.Fixture, *memories.Service) {
 	mem, err := memory.New(memory.Deps{DB: repo.ORM()})
 	require.NoError(t, err)
 	svc := memories.NewTestMemories(t, memories.WithMemoriesDeps(memories.Deps{
-		Logger: testkit.Logger(t), Config: config.Defaults(), Memory: mem, Chats: store.NewChatExtStore(repo.ORM()),
+		Logger: testkit.Logger(t), Config: config.Defaults(), Memory: mem, Chats: store.NewChatExtStore(repo.ORM()), Threads: store.NewThreadExtStore(repo.ORM()),
 	}))
 	return f, svc
 }

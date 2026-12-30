@@ -156,7 +156,7 @@ For an integration trigger the payload is merged over a sample of the event's de
 
 ### credentials-none-vendor-signin
 
-**Warning.** A `run` node with `credentials: none` calls `gemini` or `cursor-agent`, by name or by a path such as `~/.local/bin/gemini`. Their sign-ins (`~/.gemini`, and `~/.cursor` and `~/.config/cursor`) are still readable under `credentials: none` in this release. The next minor release hides them, along with Copilot CLI's `~/.copilot`, and the CLI will then run signed out. Until then the step prints a one-line notice on its stderr each time it runs. Run that step with `credentials: inherit`.
+**Warning.** A `run` node with `credentials: none` calls `gemini`, `cursor-agent` or `copilot`, by name or by a path such as `~/.local/bin/gemini`. The sandbox hides their sign-ins (`~/.gemini`, `~/.cursor` and `~/.config/cursor`, and `~/.copilot`), so the CLI runs signed out. Run that step with `credentials: inherit`. `gh copilot`, a `gh` subcommand, is not reported.
 
 ### observe-invalid
 

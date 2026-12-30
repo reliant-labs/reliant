@@ -99,6 +99,67 @@ func TestWorkflowStatus_ThreadIsTheChatsOwn(t *testing.T) {
 	require.NoError(t, report(uuid.NewString(), uuid.NewString(), "started", nil))
 }
 
+// A thread's status is written by a run of its chat. A run recorded before the
+// status carried a chat id names none, and still writes it.
+func TestThreadStatus_ThreadIsTheChatsOwn(t *testing.T) {
+	t.Parallel()
+	h := NewIdempotencyTestHelper(t)
+	defer h.Cleanup()
+	repo, ctx := h.Repo(), context.Background()
+	chatID, own, _ := setupChatWithWorkflowAndThread(t, repo)
+	otherChat, other, _ := setupChatWithWorkflowAndThread(t, repo)
+	mail := queueHumanMessage(t, repo, otherChat, other, "still waiting")
+	act := NewThreadStatusActivityWithDeps(ThreadStatusDeps{Store: catalogpintest.Repo(t, repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM())})
+	report := func(chat, thread, verb string) error {
+		return h.ExecuteActivity(act.Execute, ThreadStatusInput{ChatID: chat, ThreadID: thread, Status: verb}, &ThreadStatusOutput{})
+	}
+	statusOf := func(thread string) db.ThreadStatus {
+		row, err := store.GetThread(ctx, repo.ORM(), thread)
+		require.NoError(t, err)
+		return row.Status
+	}
+
+	before := statusOf(other)
+	for _, verb := range []string{"started", "completed", "failed", "cancelled"} {
+		_, err := act.Execute(ctx, ThreadStatusInput{ChatID: chatID, ThreadID: other, Status: verb})
+		var refused *statusThreadError
+		require.ErrorAs(t, err, &refused, verb)
+		_, retry := refused.RetryAfter()
+		assert.False(t, retry, verb)
+	}
+	assert.Equal(t, before, statusOf(other))
+	row, err := store.GetAgentMessage(ctx, repo.ORM(), mail)
+	require.NoError(t, err)
+	assert.Equal(t, core.AgentMessageStatusQueued, row.Status)
+
+	require.NoError(t, report(chatID, own, "completed"))
+	assert.Equal(t, db.ThreadStatusCompleted, statusOf(own))
+	_ = report("", other, "failed")
+	assert.Equal(t, db.ThreadStatusFailed, statusOf(other))
+}
+
+// A run forks a thread of its owner's chats only, and a refusal is not retried.
+func TestCreateWorkflowWithThread_ForksWithinOneOwner(t *testing.T) {
+	t.Parallel()
+	h := NewIdempotencyTestHelper(t)
+	defer h.Cleanup()
+	repo, ctx := h.Repo(), context.Background()
+	source, thread, _ := setupChatWithWorkflowAndThread(t, repo)
+	chatID, _, svc := setupChatWithWorkflowAndThread(t, repo)
+	act := NewCreateWorkflowWithThreadActivity(svc, rowreads.WithRepo(repo), workflowRunsOf(repo))
+	fork := func() error {
+		id := uuid.NewString()
+		return h.ExecuteActivity(act.Execute, CreateWorkflowWithThreadInput{WorkflowID: id, WorkflowName: "builtin://agent", ChatID: chatID, ThreadID: id, ForkFromThread: &thread}, &CreateWorkflowWithThreadOutput{})
+	}
+	require.NoError(t, fork())
+
+	_, err := repo.ORM().Exec(ctx, `UPDATE chats SET user_id = 'someone-else' WHERE id = $1`, source)
+	require.NoError(t, err)
+	var app *temporal.ApplicationError
+	require.ErrorAs(t, fork(), &app)
+	assert.True(t, app.NonRetryable())
+}
+
 // An agent's history is read within one owner, and a refusal is not retried.
 func TestLoadMessagesForLLM_InheritedHistoryIsWithinOneOwner(t *testing.T) {
 	t.Parallel()
