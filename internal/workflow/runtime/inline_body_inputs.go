@@ -49,8 +49,9 @@ func InlineBodyArgs[V any](parent map[string]interface{}, args map[string]V, dec
 
 // InlineBodyInputs is the input map of an inline body whose node sets args:
 // the enclosing workflow's inputs, which every inline body sees, under the
-// args it receives (InlineBodyArgs), already evaluated. The second result names the keys that are the
-// body's own, which a later update of the enclosing inputs must not replace.
+// args it receives (InlineBodyArgs), already evaluated. The second result
+// names the keys that are the body's own, which a later update of the
+// enclosing inputs must not replace.
 //
 // declared is the body's `inputs:`. It types the args and supplies the
 // defaults of inputs that neither the args nor the enclosing workflow set, as
