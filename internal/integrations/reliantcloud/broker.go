@@ -74,10 +74,11 @@ const (
 // BrokerScopes are what a minted token asks for: reads only. obs:read covers
 // issues, alerts, traces, service overviews, release health and product
 // analytics; deploy:read environments, promotions and deploy attempts;
-// tests:read coverage, release tests and flaky tests. No write scope is ever
-// asked for, so nothing a reliant_cloud action does through the broker can
+// tests:read coverage, release tests and flaky tests; vuln:read vulnerability
+// findings, which no other scope implies. Control-plane mints only those the
+// owner holds. No write scope is ever asked for, so nothing a reliant_cloud action does through the broker can
 // change Reliant Cloud.
-var BrokerScopes = []fat.Scope{fat.ScopeObsRead, fat.ScopeDeployRead, fat.ScopeTestsRead}
+var BrokerScopes = []fat.Scope{fat.ScopeObsRead, fat.ScopeDeployRead, fat.ScopeTestsRead, fat.ScopeVulnRead}
 
 // TokenSource is where the broker's tokens come from: analytics.MintedTokens
 // over control-plane's MintForUser.

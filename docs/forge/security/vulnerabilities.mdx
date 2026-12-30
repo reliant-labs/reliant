@@ -76,6 +76,10 @@ What it doesn't do:
 - A token that Reliant Cloud refuses (revoked, expired or without `vuln:read`) pauses the trigger until you reconnect it. Revoking the connection's token under **Settings > Access tokens** does the same.
 - Only pull requests `vuln-patch` opens from this release on carry the marker the open-pull-request check looks for, so one opened earlier, or by hand, doesn't hold a run back.
 
+## Read findings from a workflow
+
+The `reliant_cloud/vulnerability.list@1` action lists the findings of a project's environments in a workflow step, with the run owner's own `vuln:read`. See [List vulnerabilities](/integrations/reliant-cloud#list-vulnerabilities).
+
 ## Run the scan you have today
 
 ```bash

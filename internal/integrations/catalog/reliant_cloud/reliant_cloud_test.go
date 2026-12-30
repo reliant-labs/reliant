@@ -56,12 +56,13 @@ var rpcs = map[string]string{
 	"release_tests.get":   "/controlplane.v1.TestsService/GetReleaseTests",
 	"file_coverage.get":   "/controlplane.v1.TestsService/GetFileCoverage",
 	"flaky.list":          "/controlplane.v1.TestsService/ListFlakyTests",
+	"vulnerability.list":  "/controlplane.v1.VulnerabilityService/ListVulnerabilities",
 	"user_activity.get":   "/controlplane.v1.ObservabilityService/GetUserActivity",
 }
 
 // untrustedOutput are the actions whose output carries text an outside
 // party writes (an error's message, an alert's labels, a span's name).
-var untrustedOutput = []string{"issue.list", "issue.get", "alert.list", "alert.history", "trace.list", "release_health.get"}
+var untrustedOutput = []string{"issue.list", "issue.get", "alert.list", "alert.history", "trace.list", "release_health.get", "vulnerability.list"}
 
 func shipped(t *testing.T) *reliantv1.IntegrationManifest {
 	t.Helper()
@@ -109,24 +110,26 @@ func TestDelegatedMethodIsScopedToWhatTheBrokerMints(t *testing.T) {
 // A minted connection asks for events:read, the platform event log's
 // umbrella read, and still for every scope a read action needs: a step that
 // names the connection reads with it, and events:read reads only the log.
-// All of them are optional, so a person who holds none still connects.
+// All but vuln:read, the trigger's, are optional, so a person who holds none
+// still connects.
 func TestMintedConnectionAsksForEventsReadAndEveryActionScope(t *testing.T) {
 	m := shipped(t)
 	key, ok := manifest.Method(m.GetConnection(), manifest.AuthAPIKey)
 	require.True(t, ok)
 	optional := key.GetApiKey().GetReliantToken().GetOptionalScopes()
 	assert.Contains(t, optional, "events:read")
+	asked := append(append([]string{}, key.GetApiKey().GetReliantToken().GetScopes()...), optional...)
 	for _, a := range m.GetActions() {
 		for _, scope := range a.GetRequiredScopes() {
-			assert.Contains(t, optional, scope, "action %s needs %s, so a minted connection asks for it", a.GetId(), scope)
+			assert.Contains(t, asked, scope, "action %s needs %s, so a minted connection asks for it", a.GetId(), scope)
 		}
 	}
 }
 
-// Nothing is written: every action is one List/Get rpc run by the read
+// Nothing is written: every action is a List/Get rpc run by the read
 // executor, declares no mutation, needs only scopes the broker mints, and is
-// a workflow step only, never an agent tool. The trigger needs vuln:read,
-// which the broker does not grant, so the broker never serves it.
+// a workflow step only, never an agent tool. The trigger names no scope, so
+// the broker never serves it.
 func TestEveryActionIsARead(t *testing.T) {
 	m := shipped(t)
 	delegated, _ := manifest.Method(m.GetConnection(), manifest.AuthDelegated)
@@ -166,7 +169,7 @@ func TestEveryActionIsARead(t *testing.T) {
 		assert.True(t, seenIDs[id], "the manifest lost action %q", id)
 	}
 	assert.Len(t, procedures, len(rpcs), "the executor serves no action the manifest does not declare")
-	assert.False(t, manifest.DelegatedServes(delegated, []string{"vuln:read"}), "the vulnerability trigger's scope")
+	assert.Equal(t, map[string]string{"vulnerability.list": summaryRPC}, reliantcloud.FirstProcedures(), "the one action that reads twice, and only reads")
 	assert.False(t, manifest.DelegatedServes(delegated, nil), "a call that names no scope (a trigger, a picker)")
 }
 
@@ -271,6 +274,7 @@ var minimal = map[string]map[string]any{
 	"release_tests.get":   {"project": "shop", "version": "v1.2.0"},
 	"file_coverage.get":   {"project": "shop", "file": "internal/orders/service.go", "release_version": "v1.2.0"},
 	"flaky.list":          {"projects": []any{"shop"}},
+	"vulnerability.list":  {"project": "shop"},
 }
 
 // Each action maps to its rpc: with the delegated credential the request
@@ -285,8 +289,20 @@ func TestEachActionCallsItsRPCOnTheConfiguredControlPlane(t *testing.T) {
 			if params == nil {
 				params = map[string]any{}
 			}
-			_, got := read(t, id, params, `{}`)
-			assert.Equal(t, path, got.paths[0])
+			var got *seen
+			if id == "vulnerability.list" {
+				// It reads the summary first, which must name an environment.
+				var src brokerSource
+				got, src = controlPlane(t, ok(`{"environments": [{"environmentId": "env-1"}]}`))
+				res, err := run(t, nil, src, shipped(t), id, params)
+				require.NoError(t, err)
+				require.False(t, res.IsError, res.Content)
+				require.Equal(t, []string{summaryRPC, path}, got.paths)
+				assert.Equal(t, org, got.body[1]["orgId"])
+			} else {
+				_, got = read(t, id, params, `{}`)
+				assert.Equal(t, path, got.paths[0])
+			}
 			assert.Equal(t, "Bearer rlat_alice_"+org, got.auth[0])
 			if noOrg[id] {
 				return

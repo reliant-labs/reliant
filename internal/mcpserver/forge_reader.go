@@ -25,9 +25,10 @@ import (
 // WHO CALLS THE CONTROL PLANE. The credential is the reliant_cloud
 // integration's delegated one (reliantcloud.Broker), the one an agent's
 // Reliant Cloud reads use: a short-lived token minted for the person in one
-// organization, asking for obs:read, deploy:read and tests:read, clipped by
-// the control plane to what they hold there, and sent to that control plane
-// alone. It can write nothing, whichever tool is run with it.
+// organization, asking for the broker's read scopes
+// (reliantcloud.BrokerScopes), clipped by the control plane to what they hold
+// there, and sent to that control plane alone. It can write nothing,
+// whichever tool is run with it.
 type ForgeReader struct {
 	credentials ForgeCredentials
 }

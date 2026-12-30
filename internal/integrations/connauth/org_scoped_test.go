@@ -152,7 +152,7 @@ func TestForUserAsksThePreferredBroker(t *testing.T) {
 }
 
 // The shipped reliant_cloud delegated method is scoped (obs:read,
-// deploy:read, tests:read): a call needing any other scope, or naming none
+// deploy:read, tests:read, vuln:read): a call needing any other scope, or naming none
 // (a trigger's poll, a picker, an action that declares none), resolves
 // exactly as though the integration had no broker: the owner's saved
 // connection, else the same no-connection refusal as before. The broker is
@@ -160,8 +160,8 @@ func TestForUserAsksThePreferredBroker(t *testing.T) {
 func TestScopedBrokerServesOnlyTheScopesItGrants(t *testing.T) {
 	ctx := context.Background()
 	for name, required := range map[string][]string{
-		"vuln:read (the trigger's scope)": {"vuln:read"},
-		"a scope beside the granted ones": {"obs:read", "vuln:read"},
+		"a scope it does not grant":       {"billing:read"},
+		"a scope beside the granted ones": {"obs:read", "billing:read"},
 		"no scope named":                  nil,
 	} {
 		t.Run(name, func(t *testing.T) {

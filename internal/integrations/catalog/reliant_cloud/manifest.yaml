@@ -3,13 +3,15 @@
 # from control-plane's public Connect services, vendored here under
 # proto-vendor/controlplane/: VulnerabilityService and PlatformEvent (the
 # triggers), and the read rpcs of IssuesService, AlertingService,
-# ObservabilityService, DeployService and TestsService (the actions).
+# ObservabilityService, DeployService, TestsService and VulnerabilityService
+# (the actions).
 #
 # TRIGGERS. vulnerability.found is hand-written here, authored from
 # controlplane.v1.VulnerabilityService (ListVulnerabilityEvents), polled from
 # the feed of new findings the control plane's daily rescan appends for each
-# deployed environment (internal/integrations/reliantcloud). The rest of
-# findings is `reliant forge vuln ...` on a machine.
+# deployed environment (internal/integrations/reliantcloud). The findings
+# themselves are read by vulnerability.list, and by `reliant forge vuln ...`
+# on a machine.
 #
 # Every other trigger is GENERATED (the block at the end of `triggers:`, and
 # events/*.yaml) by tools/integrationgen from the vendored
@@ -23,10 +25,11 @@
 # that poll happen within seconds of an event, and the poll stays the source
 # of truth.
 #
-# Read actions, one per rpc (actions/*.yaml): issues, alerts, traces, service
+# Read actions (actions/*.yaml): issues, alerts, traces, service
 # overviews, release health, promotions, deploy attempts, coverage, release
-# tests, flaky tests and product analytics. Every one is a read rpc, mutates
-# nothing, is a workflow step only (tool.expose: false), names the access
+# tests, flaky tests, product analytics and vulnerability findings. Every one
+# is a read rpc (the findings list makes two), mutates nothing, is a workflow
+# step only (tool.expose: false), names the access
 # scopes it needs (required_scopes), and runs in one Go executor,
 # go:reliant_cloud.read (internal/integrations/reliantcloud/reads.go): with
 # the delegated credential it calls THIS deployment's control plane, at the
@@ -65,11 +68,11 @@
 #     API has no "who am I" a vuln:read token may call, so a connection is
 #     checked on its first poll (a refused token pauses the trigger for a
 #     reconnect).
-#   - delegated (hosted deployments), scoped: it grants obs:read, deploy:read
-#     and tests:read, so it serves ONLY the actions whose required_scopes it
-#     covers, and is not a way to connect. The trigger (vuln:read), the
-#     connect dialog and anything else resolve and show exactly as without
-#     it. For the reads it covers, the worker mints a short-lived token as the
+#   - delegated (hosted deployments), scoped: it grants obs:read, deploy:read,
+#     tests:read and vuln:read, so it serves ONLY the actions whose
+#     required_scopes it covers, and is not a way to connect. The trigger, the
+#     connect dialog and anything else that names no scope resolve and show
+#     exactly as without it. For the reads it covers, the worker mints a short-lived token as the
 #     run's owner, in the run's organization, clipped by control-plane to
 #     what the owner holds there (internal/integrations/reliantcloud/broker.go),
 #     and sends it only to the control plane reliant is configured with
@@ -80,7 +83,7 @@ id: reliant_cloud
 version: 1
 display_name: Reliant Cloud
 description: >-
-  Read your forge apps' issues, alerts, latency, releases, coverage and usage on Reliant Cloud, and
+  Read your forge apps' issues, alerts, latency, releases, coverage, usage and vulnerabilities on Reliant Cloud, and
   start runs when its daily rescan finds a new vulnerability in a deployed forge environment and on
   every platform event a forge project records, such as a release promoted, a failed health
   verdict, a gate, an alert firing or a new issue.
@@ -99,7 +102,7 @@ connection:
         reliant_token:
           scopes: [vuln:read]
           optional_scopes: [events:read, deploy:read, obs:read, tests:read]
-    - delegated: { broker: controlplane-user, scopes: ["obs:read", "deploy:read", "tests:read"] }
+    - delegated: { broker: controlplane-user, scopes: ["obs:read", "deploy:read", "tests:read", "vuln:read"] }
 
 # The value type a workflow input scoping the trigger is typed as: the forge
 # projects it follows (`type: reliant_cloud.project, multi: true`). No picker:

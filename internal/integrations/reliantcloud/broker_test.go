@@ -168,7 +168,7 @@ func TestBrokerRefusesAnOwnerWithoutAccess(t *testing.T) {
 			wantCode: httpaction.CodeFailedPrecondition, wantText: "no access to Reliant Cloud",
 		},
 		"only unrelated scopes": {
-			clip:     []string{"vuln:read", "deploy:write"},
+			clip:     []string{"billing:read", "deploy:write"},
 			wantCode: httpaction.CodeFailedPrecondition, wantText: "no access to Reliant Cloud",
 		},
 		"belongs to no org": {

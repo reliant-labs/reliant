@@ -41,7 +41,9 @@ import (
 //   - Each action is one control-plane READ rpc (reads), its request built
 //     from the action's params as the vendored message, its answer decoded
 //     as the vendored response (unknown fields dropped) and returned as the
-//     output the manifest's output.schema describes.
+//     output the manifest's output.schema describes. An action whose answer
+//     cannot be read on its own makes a second READ rpc before it (read.first)
+//     and composes the two (vulnerability.go).
 //   - Authenticated by the broker's credential (ControlPlaneTarget), the call
 //     goes to the configured control plane through the broker's client.
 //     Authenticated by anything else (a saved connection: a pasted token on a
@@ -67,6 +69,11 @@ type read struct {
 	// output names the response's (JSON) fields the action returns, under
 	// its own snake_case keys, with the value an absent one returns.
 	output []field
+	// first, when set, is a read made before this one, and compose builds
+	// the output from both answers in place of output. A refusal of either
+	// is the step's; so is the message compose refuses with.
+	first   *read
+	compose func(p params, org string, first, main proto.Message) (data map[string]any, refused string)
 }
 
 type field struct {
@@ -83,6 +90,18 @@ func Procedures() map[string]string {
 	return out
 }
 
+// FirstProcedures returns, for each action that reads twice, the rpc it calls
+// before its own.
+func FirstProcedures() map[string]string {
+	out := map[string]string{}
+	for id, r := range reads {
+		if r.first != nil {
+			out[id] = r.first.procedure
+		}
+	}
+	return out
+}
+
 func executeRead(ctx context.Context, call httpaction.ExecutorCall) (*httpaction.Result, error) {
 	op, ok := reads[call.Action.GetId()]
 	if !ok {
@@ -95,13 +114,46 @@ func executeRead(ctx context.Context, call httpaction.ExecutorCall) (*httpaction
 	if err != nil {
 		return nil, err
 	}
-	msg, err := op.request(params(call.Params), call.Credential.Params()[OrgParam])
-	if err != nil {
+	p, org := params(call.Params), call.Credential.Params()[OrgParam]
+	ask := func(r read) (proto.Message, *httpaction.Result, error) {
+		return askControlPlane(ctx, call, origin, client, r, p, org)
+	}
+	var first proto.Message
+	if op.first != nil {
+		answer, failed, err := ask(*op.first)
+		if err != nil || failed != nil {
+			return failed, err
+		}
+		first = answer
+	}
+	out, failed, err := ask(op)
+	if err != nil || failed != nil {
+		return failed, err
+	}
+	var data map[string]any
+	if op.compose != nil {
+		composed, refused := op.compose(p, org, first, out)
+		if refused != "" {
+			return &httpaction.Result{IsError: true, StatusCode: http.StatusNotFound, Host: origin.Host, Content: refused}, nil
+		}
+		data = composed
+	} else if data, err = shape(out, op.output); err != nil {
 		return nil, err
+	}
+	return &httpaction.Result{Data: data, StatusCode: http.StatusOK, Host: origin.Host, Pages: 1}, nil
+}
+
+// askControlPlane makes one of an action's reads: the rpc's answer, or the
+// step's failure as a result (the control plane refused or could not be read)
+// or an error (the call could not be made).
+func askControlPlane(ctx context.Context, call httpaction.ExecutorCall, origin *url.URL, client *http.Client, op read, p params, org string) (proto.Message, *httpaction.Result, error) {
+	msg, err := op.request(p, org)
+	if err != nil {
+		return nil, nil, err
 	}
 	body, err := protojson.Marshal(msg)
 	if err != nil {
-		return nil, fmt.Errorf("reliant_cloud/%s: encoding the request: %w", call.Action.GetId(), err)
+		return nil, nil, fmt.Errorf("reliant_cloud/%s: encoding the request: %w", call.Action.GetId(), err)
 	}
 	u := *origin
 	u.Path = strings.TrimRight(u.Path, "/") + op.procedure
@@ -109,41 +161,37 @@ func executeRead(ctx context.Context, call httpaction.ExecutorCall) (*httpaction
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Connect-Protocol-Version", "1")
 	if err := call.Credential.Apply(req); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return &httpaction.Result{IsError: true, Retryable: true, Host: u.Host,
+		return nil, &httpaction.Result{IsError: true, Retryable: true, Host: u.Host,
 			Content: "could not reach Reliant Cloud: " + call.Credential.Scrub(err.Error())}, nil
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxReadBytes+1))
 	if err != nil {
-		return &httpaction.Result{IsError: true, Retryable: true, Host: u.Host, StatusCode: resp.StatusCode,
+		return nil, &httpaction.Result{IsError: true, Retryable: true, Host: u.Host, StatusCode: resp.StatusCode,
 			Content: "Reliant Cloud's answer could not be read; retry"}, nil
 	}
 	if len(raw) > maxReadBytes {
-		return &httpaction.Result{IsError: true, Host: u.Host, StatusCode: resp.StatusCode,
+		return nil, &httpaction.Result{IsError: true, Host: u.Host, StatusCode: resp.StatusCode,
 			Content: "Reliant Cloud's answer is larger than 5 MiB: narrow the read (fewer environments, a smaller page)"}, nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return refusal(resp.StatusCode, raw, u.Host), nil
+		return nil, refusal(resp.StatusCode, raw, u.Host), nil
 	}
 	out := op.response()
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(raw, out); err != nil {
-		return &httpaction.Result{IsError: true, Host: u.Host, StatusCode: resp.StatusCode,
+		return nil, &httpaction.Result{IsError: true, Host: u.Host, StatusCode: resp.StatusCode,
 			Content: "Reliant Cloud's answer was not the " + op.procedure + " response"}, nil
 	}
-	data, err := shape(out, op.output)
-	if err != nil {
-		return nil, err
-	}
-	return &httpaction.Result{Data: data, StatusCode: resp.StatusCode, Host: u.Host, Pages: 1}, nil
+	return out, nil, nil
 }
 
 // target is where a call goes and what carries it: the configured control
@@ -194,9 +242,9 @@ func refusal(status int, raw []byte, host string) *httpaction.Result {
 	case e.Code == "permission_denied" || status == http.StatusForbidden:
 		res.Content = "Reliant Cloud refused the read (" + detail + "). Your account lacks the permission it needs in this organization " +
 			"(obs:read for issues, alerts, traces, release health and analytics; deploy:read for environments, promotions and deploy attempts; " +
-			"tests:read for coverage and tests), or the environment is not one you can read."
+			"tests:read for coverage and tests; vuln:read for vulnerability findings), or the environment is not one you can read."
 	case e.Code == "not_found" || status == http.StatusNotFound:
-		res.Content = "Reliant Cloud returned not found (" + detail + "): the issue, environment, release or file does not exist in this organization."
+		res.Content = "Reliant Cloud returned not found (" + detail + "): the issue, project, environment, release or file does not exist in this organization."
 	case e.Code == "resource_exhausted" || status == http.StatusTooManyRequests:
 		res.Retryable = true
 		res.Content = "Reliant Cloud's query limit was reached; retry after backing off."
@@ -316,6 +364,7 @@ var issueStatuses = map[string]cpcommon.IssueStatus{
 }
 
 var reads = map[string]read{
+	"vulnerability.list": vulnerabilityList,
 	"environment.list": {
 		procedure: deployconnect.DeployServiceListEnvironmentsProcedure,
 		request: func(p params, org string) (proto.Message, error) {
