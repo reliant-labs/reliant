@@ -5,6 +5,7 @@ import { FlatList, Modal, TextInput, View } from "react-native";
 import { Conversation } from "../src/components/conversation";
 import { WorkActivityDetails, WorkActivityRow } from "../src/components/work-activity";
 import { ComposerOptions } from "../src/components/composer-options";
+import { ChatRunningIndicator } from "../src/components/chat-running-indicator";
 import { NativeIconButton } from "../src/components/native-icon";
 import {
   ChatActivity,
@@ -22,6 +23,8 @@ const mockStarted = jest.fn();
 const mockClosed = jest.fn();
 const mockSend = jest.fn(async (_text: string, _options: unknown) => ({ queued: false }));
 const mockClear = jest.fn();
+const mockPause = jest.fn(async (_args: { chatId: string }) => ({ success: true }));
+let mockAttachmentIds = ["attachment"];
 const mockState = {
   chatId: "chat",
   streaming: {},
@@ -53,7 +56,7 @@ const mockState = {
   ],
 };
 jest.mock("@tanstack/react-query", () => {
-  const client = { invalidateQueries: async () => {} };
+  const client = { invalidateQueries: async () => {}, cancelQueries: async () => {} };
   return {
     useQuery: ({ queryKey }: { queryKey: string[] }) =>
       queryKey[0] === "chat-detail"
@@ -65,7 +68,7 @@ jest.mock("@tanstack/react-query", () => {
 jest.mock("@reliantlabs/sdk/client", () => ({ FAILED_SEND_PREFIX: "failed:" }));
 jest.mock("../src/lib/connect", () => ({ connectClient: () => ({}) }));
 jest.mock("../src/lib/chats", () => ({
-  chats: {},
+  chats: { pauseChat: (args: { chatId: string }) => mockPause(args) },
   openConversation: () => ({
     start: () => {
       mockStarted();
@@ -83,7 +86,7 @@ jest.mock("../src/lib/chats", () => ({
 }));
 jest.mock("../src/lib/use-attachments", () => ({
   useAttachments: () => ({
-    attachmentIds: ["attachment"],
+    attachmentIds: mockAttachmentIds,
     attachments: [],
     retain: jest.fn(),
     clear: mockClear,
@@ -127,6 +130,30 @@ it("sends the selected model with attachments and hides options for viewers", as
   expect(tree.root.findAllByType(ComposerOptions)).toHaveLength(0);
   act(() => tree.unmount());
   mockMeta = mockChat;
+});
+
+it("puts Pause in the composer and exposes Queue only once the draft has content", async () => {
+  mockAttachmentIds = [];
+  mockMeta = { ...mockChat, activity: ChatActivity.RUNNING, workflowState: 0 } as Chat;
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} />);
+  });
+  const button = (label: string) =>
+    tree.root.findAllByType(NativeIconButton).find((node) => node.props.label === label);
+  expect(tree.root.findByType(ChatRunningIndicator).props.label).toBe("Thinking");
+  expect(button("Pause agent")).toBeDefined();
+  expect(button("Send message")).toBeUndefined();
+  expect(button("Queue message for the agent’s next turn")).toBeUndefined();
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText("Next thought"));
+  expect(button("Queue message for the agent’s next turn")).toBeDefined();
+  expect(button("Pause agent")).toBeDefined();
+  await act(async () => button("Pause agent")!.props.onPress());
+  expect(mockPause).toHaveBeenCalledWith({ chatId: "chat" });
+  expect(tree.root.findByType(TextInput).props.value).toBe("Next thought");
+  act(() => tree.unmount());
+  mockMeta = mockChat;
+  mockAttachmentIds = ["attachment"];
 });
 
 it("keeps the grouped payload unchanged when metadata refreshes after an ambiguous send", async () => {

@@ -7,7 +7,6 @@ import {
   Keyboard,
   Modal,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -35,6 +34,7 @@ import { useAttachments } from "../lib/use-attachments";
 import { Action } from "./action";
 import { AttachmentControls, useAttachmentPicker } from "./attachment-controls";
 import { ChatActions } from "./chat-actions";
+import { ChatRunningIndicator } from "./chat-running-indicator";
 import { ComposerOptions, type ModelSelection } from "./composer-options";
 import { NativeIconButton } from "./native-icon";
 import { WorkActivityDetails, WorkActivityRow } from "./work-activity";
@@ -149,14 +149,8 @@ function Transcript({
   });
   const control = runControl(current);
   const activity = current.activity;
-  const statusTone =
-    activity === ChatActivity.RUNNING
-      ? colors.success
-      : activity === ChatActivity.AWAITING_INPUT
-        ? colors.attention
-        : activity === ChatActivity.ERROR
-          ? colors.danger
-          : colors.quiet;
+  const running = activity === ChatActivity.RUNNING;
+  const runLabel = running ? "Thinking" : activityLabel[activity];
   const runNotice =
     current.activity === ChatActivity.ERROR
       ? state.errors.at(-1)?.error_summary || "The run stopped after an error."
@@ -172,13 +166,10 @@ function Transcript({
       current.accessLevel === ChatAccessLevel.MANAGE);
   const uploads = useAttachments(current.orgId);
   const openAttachments = useAttachmentPicker(uploads);
+  const hasDraft = !!text.trim() || uploads.attachmentIds.length > 0;
   const canSend =
-    canWrite &&
-    !sending &&
-    !runBusy &&
-    !uploads.isPending &&
-    !uploads.hasErrors &&
-    (!!text.trim() || uploads.attachmentIds.length > 0);
+    canWrite && !sending && !runBusy && !uploads.isPending && !uploads.hasErrors && hasDraft;
+  const showSend = control !== "stop" || hasDraft || sending;
 
   useEffect(() => {
     mounted.current = true;
@@ -344,40 +335,14 @@ function Transcript({
             {error ?? (state.syncPending ? "Loading conversation…" : "Reconnecting…")}
           </Text>
         ) : null}
-        {activityLabel[current.activity] || control ? (
-          <View style={styles.runStatus}>
-            <View style={styles.statusLead}>
-              <View style={[styles.statusDot, { backgroundColor: statusTone }]} />
-              <Text
-                accessibilityLiveRegion="polite"
-                style={[styles.runLabel, { color: statusTone }]}
-              >
-                {activityLabel[activity] ?? "Run"}
-              </Text>
-            </View>
-            {control && !readOnly ? (
-              <Pressable
-                accessibilityRole="button"
-                disabled={runBusy || sending || !canWrite}
-                accessibilityState={{ disabled: runBusy || sending || !canWrite }}
-                onPress={() => void changeRun()}
-                style={styles.runButton}
-              >
-                <Text
-                  style={[
-                    styles.runControl,
-                    { color: colors.action, opacity: runBusy || sending || !canWrite ? 0.5 : 1 },
-                  ]}
-                >
-                  {runBusy ? "Updating…" : control === "stop" ? "Pause" : "Resume"}
-                </Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
         <FlatList
           inverted
           data={messages}
+          ListHeaderComponent={
+            runLabel && activity !== ChatActivity.ERROR ? (
+              <ChatRunningIndicator label={runLabel} live={running && active} />
+            ) : undefined
+          }
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.transcript}
           keyboardShouldPersistTaps="handled"
@@ -521,13 +486,26 @@ function Transcript({
                     }}
                   />
                   <View style={styles.composerSpacer} />
-                  <NativeIconButton
-                    name="arrow.up"
-                    label="Send message"
-                    disabled={!canSend}
-                    onPress={() => void send()}
-                    tone="accent"
-                  />
+                  {control ? (
+                    <NativeIconButton
+                      name={control === "stop" ? "stop.fill" : "play.fill"}
+                      label={control === "stop" ? "Pause agent" : "Resume agent"}
+                      hint={runBusy ? "Updating run" : undefined}
+                      disabled={runBusy || sending || !canWrite}
+                      onPress={() => void changeRun()}
+                      tone={showSend && canSend ? "quiet" : "accent"}
+                      size={15}
+                    />
+                  ) : null}
+                  {showSend ? (
+                    <NativeIconButton
+                      name="arrow.up"
+                      label={running ? "Queue message for the agent’s next turn" : "Send message"}
+                      disabled={!canSend}
+                      onPress={() => void send()}
+                      tone="accent"
+                    />
+                  ) : null}
                 </View>
               </View>
             </>
@@ -580,21 +558,6 @@ const styles = StyleSheet.create({
     maxWidth: 720,
     alignSelf: "center",
   },
-  runStatus: {
-    width: "100%",
-    maxWidth: 720,
-    alignSelf: "center",
-    paddingHorizontal: 20,
-    minHeight: 32,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  statusLead: { flex: 1, flexDirection: "row", alignItems: "center", gap: 7 },
-  statusDot: { width: 6, height: 6, borderRadius: 3 },
-  runButton: { minHeight: 44, minWidth: 44, alignItems: "flex-end", justifyContent: "center" },
-  runLabel: { flexShrink: 1, fontSize: 13, fontWeight: "600" },
-  runControl: { fontSize: 13, fontWeight: "600" },
   notice: { paddingHorizontal: 16, paddingVertical: 8, fontSize: 13 },
   empty: { transform: [{ scaleY: -1 }], textAlign: "center", padding: 24 },
   message: { paddingVertical: 4, maxWidth: "100%" },

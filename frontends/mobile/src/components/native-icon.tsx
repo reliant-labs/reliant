@@ -18,6 +18,7 @@ const fallback: Partial<Record<SFSymbol, string>> = {
   ellipsis: "⋯",
   "slider.horizontal.3": "≡",
   "pause.fill": "Ⅱ",
+  "stop.fill": "■",
   "play.fill": "▶",
   checkmark: "✓",
   bell: "○",
