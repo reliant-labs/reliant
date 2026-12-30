@@ -2,6 +2,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path"
 	"path/filepath"
@@ -17,7 +18,7 @@ import (
 // dynamic import(), a vi.mock(), an import.meta.glob or a plain string. A test
 // selected for no reason costs seconds; one wrongly skipped costs a red main.
 
-var webSpecifier = regexp.MustCompile(`["'` + "`" + `]((?:\.{1,2}(?:/[^"'` + "`" + `\s]*)?|@/[^"'` + "`" + `\s]*))["'` + "`" + `]`)
+var webSpecifier = regexp.MustCompile(`["'` + "`" + `]((?:\.{1,2}(?:/[^"'` + "`" + `\s]*)?|@/[^"'` + "`" + `\s]*|@reliantlabs/app-core(?:/[^"'` + "`" + `\s]*)?))["'` + "`" + `]`)
 
 // typeOnly matches `import type ... from "x"` and `export type ... from "x"`:
 // frontends/web/tsconfig sets verbatimModuleSyntax, so esbuild erases them and they are
@@ -79,6 +80,8 @@ type WebGraph struct {
 	Text map[string]string
 	// Walkers are tests that read whole trees.
 	Walkers []string
+	// AppCoreUnknown means the package exports or an imported subpath could not be resolved.
+	AppCoreUnknown bool
 }
 
 // BuildWebGraph scans the frontends/web/ sources under root. files is every tracked or
@@ -87,10 +90,10 @@ func BuildWebGraph(files []string, read func(string) (string, bool)) *WebGraph {
 	exists := map[string]bool{}
 	var code []string
 	for _, f := range files {
-		if strings.HasPrefix(f, "frontends/web/") {
+		if strings.HasPrefix(f, "frontends/web/") || strings.HasPrefix(f, "packages/app-core/") {
 			exists[f] = true
 		}
-		if isWebCode(f) {
+		if isWebCode(f) || (strings.HasPrefix(f, "packages/app-core/src/") && isWebCode("frontends/web/"+f)) {
 			code = append(code, f)
 		}
 	}
@@ -98,12 +101,27 @@ func BuildWebGraph(files []string, read func(string) (string, bool)) *WebGraph {
 
 	deps := map[string][]string{}
 	wg := &WebGraph{Reach: map[string][]string{}, Near: map[string][]string{}, Direct: map[string][]string{}, Text: map[string]string{}}
+	exports, valid := appCoreExports(read)
+	wg.AppCoreUnknown = !valid
 	for _, f := range code {
 		text, ok := read(f)
 		if !ok {
 			continue
 		}
 		deps[f] = webDeps(f, text, exists)
+		for _, m := range webSpecifier.FindAllStringSubmatch(typeOnly.ReplaceAllString(text, ""), -1) {
+			if m[1] != "@reliantlabs/app-core" && !strings.HasPrefix(m[1], "@reliantlabs/app-core/") {
+				continue
+			}
+			key := "." + strings.TrimPrefix(m[1], "@reliantlabs/app-core")
+			target, ok := exports[key]
+			resolved := resolveWeb(target, exists)
+			if !ok || len(resolved) == 0 {
+				wg.AppCoreUnknown = true
+			} else {
+				deps[f] = append(deps[f], resolved...)
+			}
+		}
 		if !IsWebTestFile(f) {
 			continue
 		}
@@ -149,6 +167,33 @@ func BuildWebGraph(files []string, read func(string) (string, bool)) *WebGraph {
 		}
 	}
 	return wg
+}
+
+// appCoreExports accepts only explicit string exports to source files. Complex
+// conditional or wildcard exports fail safe rather than guessing resolution.
+func appCoreExports(read func(string) (string, bool)) (map[string]string, bool) {
+	text, ok := read("packages/app-core/package.json")
+	if !ok {
+		return nil, false
+	}
+	var manifest struct {
+		Exports map[string]string `json:"exports"`
+	}
+	if json.Unmarshal([]byte(text), &manifest) != nil || len(manifest.Exports) == 0 {
+		return nil, false
+	}
+	out := map[string]string{}
+	for key, target := range manifest.Exports {
+		if (key != "." && !strings.HasPrefix(key, "./")) || strings.ContainsAny(key, "*?[{") || !strings.HasPrefix(target, "./src/") || strings.ContainsAny(target, "*?[{") {
+			return nil, false
+		}
+		clean := path.Clean(path.Join("packages/app-core", target))
+		if !strings.HasPrefix(clean, "packages/app-core/src/") {
+			return nil, false
+		}
+		out[key] = clean
+	}
+	return out, true
 }
 
 // nearDepth is how many import edges WebGraph.Near follows from a test: 1 is
