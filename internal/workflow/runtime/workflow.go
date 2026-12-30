@@ -476,6 +476,13 @@ type ChildWorkflowTracker struct {
 	personWakes          map[string]int
 	turnStartPersonWakes map[string]int
 
+	// ownerWakes counts the wakes that make a run continued for them attended
+	// (ThreadWakeSignal.OwnerPresent), a subset of threadWakes, and
+	// turnStartOwnerWakes is that count when the thread last began a turn. See
+	// unreadOwnerWake.
+	ownerWakes          map[string]int
+	turnStartOwnerWakes map[string]int
+
 	// ── Continue-as-new handoff (continue_as_new.go) ──────────────────────
 
 	// handoffCapable is true while a top-level loop that can emit
@@ -744,6 +751,12 @@ func (t *ChildWorkflowTracker) recordThreadWake(sig ThreadWakeSignal) {
 		}
 		t.personWakes[sig.Thread]++
 	}
+	if sig.OwnerPresent {
+		if t.ownerWakes == nil {
+			t.ownerWakes = make(map[string]int)
+		}
+		t.ownerWakes[sig.Thread]++
+	}
 	if sig.ContinuesRun {
 		if t.continuationWakes == nil {
 			t.continuationWakes = make(map[string]int)
@@ -778,9 +791,11 @@ func (t *ChildWorkflowTracker) recordTurnStart(thread string) {
 		t.turnStartIdentityWakes = make(map[string]int)
 		t.turnStartContinuationWakes = make(map[string]int)
 		t.turnStartPersonWakes = make(map[string]int)
+		t.turnStartOwnerWakes = make(map[string]int)
 	}
 	t.turnStartWakes[thread] = t.threadWakes[thread]
 	t.turnStartIdentityWakes[thread] = t.identityWakes[thread]
+	t.turnStartOwnerWakes[thread] = t.ownerWakes[thread]
 	// Only a loop that calls the model reads an answer: any loop records
 	// its turns here, and one with no call_llm reads nothing.
 	if t.agentLoops[thread] != nil {
@@ -800,6 +815,12 @@ func (t *ChildWorkflowTracker) unreadContinuationWake(thread string) bool {
 // not marked ThreadWakeSignal.LeavesUnattended.
 func (t *ChildWorkflowTracker) unreadPersonWake(thread string) bool {
 	return t.personWakes[thread] > t.turnStartPersonWakes[thread]
+}
+
+// unreadOwnerWake reports whether thread has input no turn has read whose
+// owner is present (ThreadWakeSignal.OwnerPresent).
+func (t *ChildWorkflowTracker) unreadOwnerWake(thread string) bool {
+	return t.ownerWakes[thread] > t.turnStartOwnerWakes[thread]
 }
 
 // wakeSinceLastTurn reports whether thread has been woken since it last began

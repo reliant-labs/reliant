@@ -151,6 +151,11 @@ func continueAsNewForLateWake(ctx workflow.Context, input WorkflowInput, thread 
 		"thread", thread,
 	)
 	successor := lateWakeSuccessorInput(input)
+	if tracker.unreadOwnerWake(thread) {
+		// As a run started for the message a moment later. Again only the
+		// input differs.
+		delete(successor.Inputs, InputKeyUnattended)
+	}
 	if tracker.unreadWakesKeepIdentity(thread) {
 		// Woken only by another run or agent, or by the result of a wait
 		// this automation registered: no person started the successor, so it
@@ -293,7 +298,8 @@ func subAgentOwesLateMessageTurn(ctx workflow.Context, tracker *ChildWorkflowTra
 // nothing (activation_carry.go). The acting identity does not cross either.
 // A continuation of the same logical run (stoppedAgentsSuccessorInput) puts the
 // carry back, and both it and continueAsNewForLateWake put the identity back
-// when no person woke the run.
+// when no person woke the run, and take the unattended mark away when the owner
+// is there.
 func lateWakeSuccessorInput(input WorkflowInput) WorkflowInput {
 	inputs := maps.Clone(input.Inputs)
 	delete(inputs, InputKeyLaunchRun)

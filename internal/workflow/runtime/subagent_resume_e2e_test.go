@@ -730,6 +730,86 @@ func (s *SubAgentResumeE2ESuite) TestSuccessorForAStoppedAgentKeepsTheRunsIdenti
 	}
 }
 
+// That successor, too, is attended when the owner wrote, to the root or to the
+// agent, and so are the agents it resumes: each brings the inputs it was started
+// with. An older sender's message leaves both unattended.
+func (s *SubAgentResumeE2ESuite) TestSuccessorForAStoppedAgentIsAttendedWhenTheOwnerWrote() {
+	for _, tc := range []struct {
+		name       string
+		toAgent    ThreadWakeSignal
+		toRoot     *ThreadWakeSignal
+		unattended bool
+	}{
+		{name: "the owner writes to the agent", toAgent: ThreadWakeSignal{FromUser: true, OwnerPresent: true}},
+		{name: "the owner writes to the chat, another run to the agent", toAgent: ThreadWakeSignal{KeepsRunIdentity: true}, toRoot: &ThreadWakeSignal{FromUser: true, OwnerPresent: true}},
+		{name: "someone else writes to the agent", toAgent: ThreadWakeSignal{FromUser: true, LeavesUnattended: true}, unattended: true},
+		{name: "an older sender", toAgent: ThreadWakeSignal{FromUser: true}, unattended: true},
+	} {
+		s.Run(tc.name, func() {
+			var ts temporaltest.WorkflowTestSuite
+			env := ts.NewTestWorkflowEnvironment()
+			e := newSubAgentResumeEnv(s.T(), env, false)
+			e.failingAgentWaitsFor[1] = milestoneParentTurnDelivered(2)
+			e.failTurns[1] = classifyError(stoppingFailureErr())
+			ring := func(sig ThreadWakeSignal, thread string) {
+				sig.Thread, sig.Reason = thread, threadwake.ReasonMailbox
+				env.SignalWorkflow(ThreadWakeSignalName, sig)
+			}
+			e.onRootFinishing = func(agent string) {
+				e.mailbox.enqueue(agent, "carry on")
+				ring(tc.toAgent, agent)
+				if tc.toRoot != nil {
+					ring(*tc.toRoot, e.parentThread)
+				}
+			}
+			input := spawnE2EWorkflowInput("chat-stopped-agent-attended")
+			input.Inputs[InputKeyUnattended] = true
+			e.parentThread = input.ExecContext.Thread
+			env.ExecuteWorkflow(DynamicWorkflow, input)
+
+			successor := continuedInput(s.T(), env.GetWorkflowError())
+			s.Require().NotNil(successor.Resume)
+			s.Require().Len(successor.Resume.ResumeStopped, 1)
+			s.Require().NotNil(successor.Resume.ResumeStopped[0].ChildInputs)
+			s.Require().Equal(tc.unattended, IsUnattended(successor.Inputs), "the run")
+			s.Require().Equal(tc.unattended, IsUnattended(successor.Resume.ResumeStopped[0].ChildInputs), "the agent")
+		})
+	}
+}
+
+// attendedHandoffs changes copies: a run's own record of its agents stays.
+func TestAttendedHandoffs(t *testing.T) {
+	t.Parallel()
+	marked := SpawnHandoff{ToolCallID: "marked", ChildInputs: map[string]interface{}{InputKeyUnattended: true, "mode": "auto"}}
+	in := []SpawnHandoff{marked, {ToolCallID: "rebuilt"}}
+	got := attendedHandoffs(in)
+	require.Equal(t, []SpawnHandoff{{ToolCallID: "marked", ChildInputs: map[string]interface{}{"mode": "auto"}}, {ToolCallID: "rebuilt"}}, got,
+		"one without inputs has them rebuilt from the run's")
+	require.True(t, IsUnattended(in[0].ChildInputs))
+}
+
+// The stopped agents nobody wrote to yet are resumed later, by the same attended
+// run, so they lose the mark too.
+func TestStoppedAgentsSuccessor_RememberedAgentsAreAttendedToo(t *testing.T) {
+	t.Parallel()
+	for _, present := range []bool{true, false} {
+		tracker := &ChildWorkflowTracker{}
+		handoff := func(id string) SpawnHandoff {
+			return SpawnHandoff{ToolCallID: id, ParentThread: "t", ChildThread: id, ChildInputs: map[string]interface{}{InputKeyUnattended: true}}
+		}
+		written, other := handoff("written"), handoff("other")
+		tracker.seedStoppedSpawns([]SpawnHandoff{written, other})
+		tracker.recordThreadWake(ThreadWakeSignal{Thread: "written", FromUser: true, OwnerPresent: present})
+
+		got := stoppedAgentsSuccessorInput(WorkflowInput{Inputs: map[string]interface{}{InputKeyUnattended: true}, ExecContext: &ExecutionContext{Thread: "t"}},
+			[]SpawnHandoff{written}, tracker, false)
+
+		require.Len(t, got.Resume.StoppedSpawns, 1)
+		require.Equal(t, "other", got.Resume.StoppedSpawns[0].ChildThread)
+		require.Equal(t, !present, IsUnattended(got.Resume.StoppedSpawns[0].ChildInputs))
+	}
+}
+
 // The run a stopped agent's message starts — by SendAgentMessage for a chat
 // whose run had ended, or by the end-of-run check above: it resumes the agent
 // before anything else, and its root waits for the agent's report before its

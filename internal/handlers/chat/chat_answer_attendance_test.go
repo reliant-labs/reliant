@@ -128,21 +128,73 @@ func TestRunContinuation_AMembersAnswerLeavesAnAutomationsRunUnattended(t *testi
 	}
 }
 
-// A message rings with the same mark an answer does.
+// The doorbell says whether the run a message a moment later would start is
+// attended: the open run continues for it the same way.
 func TestSendMessage_TheDoorbellSaysWhetherTheOwnerIsThere(t *testing.T) {
+	testkit.Slow(t, "several chats over pgtest's Postgres")
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	sender := newWaitFixtureIn(t, repo, db.Active(), enums.WORKFLOW_EXECUTION_STATUS_RUNNING)
 	for _, tc := range []struct {
 		name string
 		as   func(context.Context) context.Context
-		want bool
-	}{{"the owner", asPerson, false}, {"the command-line login", asCLILogin, true}} {
+		// adopted says the owner has written in the chat.
+		adopted, present bool
+	}{
+		{name: "the owner", as: asPerson, present: true},
+		{name: "the command-line login", as: asCLILogin},
+		{name: "another run", as: asRunOf(sender)},
+		{name: "the owner, not for the first time", as: asPerson, adopted: true, present: true},
+		{name: "the command-line login after the owner", as: asCLILogin, adopted: true, present: true},
+		{name: "another run after the owner", as: asRunOf(sender), adopted: true},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newWaitFixture(t, db.Active(), enums.WORKFLOW_EXECUTION_STATUS_RUNNING)
-			launchByTrigger(t, f.ctx, f.repo, f.chatID)
-			sendsMessage(t, tc.as(f.ctx), f)
-			wakes := f.temporal.threadWakes()
+			chat := func(status db.WorkflowStatus, temporal enums.WorkflowExecutionStatus) waitFixture {
+				f := newWaitFixtureIn(t, repo, status, temporal)
+				launchByTrigger(t, f.ctx, repo, f.chatID)
+				if tc.adopted {
+					require.NoError(t, rowreads.Of(repo).RecordChatPersonTurn(f.ctx, f.chatID, "test-user"))
+				}
+				return f
+			}
+			open := chat(db.Active(), enums.WORKFLOW_EXECUTION_STATUS_RUNNING)
+			sendsMessage(t, tc.as(open.ctx), open)
+			wakes := open.temporal.threadWakes()
 			require.Len(t, wakes, 1)
-			assert.True(t, wakes[0].FromUser)
-			assert.Equal(t, tc.want, wakes[0].LeavesUnattended)
+			assert.Equal(t, tc.present, wakes[0].OwnerPresent, "the open run is told")
+
+			if sentByRun(tc.as(open.ctx)) {
+				return // starts no run
+			}
+			ended := chat(db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
+			sendsMessage(t, tc.as(ended.ctx), ended)
+			assert.Equal(t, !tc.present, handedByStart(t, ended).unattended, "the run started")
 		})
 	}
+}
+
+// A chat member's message, in person but not in their chat, and a wait's
+// result, which is nobody's, do not say so.
+func TestDoorbell_NobodyButTheOwnerIsPresent(t *testing.T) {
+	testkit.Slow(t, "several chats over pgtest's Postgres")
+	for sender, present := range map[string]bool{collabOwner: true, collabReply: false} {
+		f := newCollabFixture(t, core.TriggerEventKindSchedule, db.Active())
+		launchByTrigger(t, context.Background(), f.repo, f.chatID)
+		doorbell := &doorbellRecorder{inputCapturingTemporalClient: f.temporal}
+		f.deps.Temporal = doorbell
+		_, err := f.service().SendMessage(f.as(sender), f.reply("one more thing", ""))
+		require.NoError(t, err)
+		require.Len(t, doorbell.wakes, 1)
+		assert.Equal(t, present, doorbell.wakes[0].OwnerPresent, sender)
+	}
+
+	f := newWaitFixture(t, db.Active(), enums.WORKFLOW_EXECUTION_STATUS_RUNNING)
+	launchByTrigger(t, f.ctx, f.repo, f.chatID)
+	require.NoError(t, rowreads.Of(f.repo).RecordChatPersonTurn(f.ctx, f.chatID, "test-user"))
+	chat, err := f.svc.getChatForUser(f.ctx, f.chatID, "test-user")
+	require.NoError(t, err)
+	require.NoError(t, f.svc.notifyThreadWake(threadwake.WithoutQuestionYield(context.Background()), chat, f.threadID, threadwake.ReasonMailbox))
+	wakes := f.temporal.threadWakes()
+	require.Len(t, wakes, 1)
+	assert.False(t, wakes[0].OwnerPresent, "a wait's result")
 }
