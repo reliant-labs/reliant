@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Stack } from "expo-router";
-import { useVerticalBarEdgeIOS } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AccessibilityInfo,
@@ -75,8 +74,6 @@ function Agents({
   const { split, listWidth } = chatLayout(usableWidth);
   const c = usePalette();
   const nativeHeader = Platform.OS === "ios";
-  // Read UIKit's actual bar placement, not a device name or a width guess.
-  const verticalBar = useVerticalBarEdgeIOS() !== null;
   const headerHeight = useHeaderHeight();
   const [screen, setScreen] = useState<Screen>("new");
   const [splitSidebar, setSplitSidebar] = useState(true);
@@ -298,9 +295,8 @@ function Agents({
         loading={recent.isPending}
         failed={recent.isError}
         open={showChat}
-        hideHeader={verticalBar}
-        onSearch={verticalBar ? undefined : startSearch}
-        onNew={readOnly || verticalBar ? undefined : showNew}
+        onSearch={nativeHeader ? undefined : startSearch}
+        onNew={readOnly || nativeHeader ? undefined : showNew}
         onClose={nativeHeader ? undefined : onClose}
         projectName={projectName}
         projectNames={projectNames}
@@ -378,13 +374,9 @@ function Agents({
               headerTitleStyle: { color: c.ink },
               title: searching
                 ? "Search"
-                : !split && drawer
-                  ? verticalBar
-                    ? "Reliant"
-                    : ""
-                  : screen === "conversation"
-                    ? ""
-                    : title,
+                : (!split && drawer) || screen === "conversation" || screen === "new"
+                  ? ""
+                  : title,
             }}
           />
           {searching ? (
@@ -402,23 +394,9 @@ function Agents({
                   accessibilityHint={sidebarHint}
                   onPress={toggleSidebar}
                 />
-                {verticalBar ? (
-                  <Stack.Toolbar.Button
-                    icon="magnifyingglass"
-                    accessibilityLabel="Search chats"
-                    onPress={startSearch}
-                  />
-                ) : null}
-                {verticalBar && !readOnly ? (
-                  <Stack.Toolbar.Button
-                    icon="square.and.pencil"
-                    accessibilityLabel="New chat"
-                    onPress={showNew}
-                  />
-                ) : null}
               </Stack.Toolbar>
               <Stack.Toolbar placement="right">
-                {verticalBar && showBackAction && !sidebarVisible ? (
+                {showBackAction && !sidebarVisible ? (
                   <Stack.Toolbar.Button
                     icon="chevron.left"
                     accessibilityLabel="Back to conversation"
@@ -427,33 +405,37 @@ function Agents({
                     }}
                   />
                 ) : null}
+                <Stack.Toolbar.Button
+                  icon="magnifyingglass"
+                  accessibilityLabel="Search chats"
+                  onPress={startSearch}
+                />
+                {!readOnly ? (
+                  <Stack.Toolbar.Button
+                    icon="square.and.pencil"
+                    accessibilityLabel="New chat"
+                    onPress={showNew}
+                  />
+                ) : null}
               </Stack.Toolbar>
             </>
           )}
         </>
       ) : null}
-      {nativeHeader && split && splitSidebar ? (
-        <View
-          pointerEvents="none"
-          style={{
-            position: "absolute",
-            top: 0,
-            bottom: 0,
-            left: 0,
-            width: listWidth + left,
-            backgroundColor: c.rail,
-            borderRightWidth: StyleSheet.hairlineWidth,
-            borderColor: c.border,
-          }}
-        />
-      ) : null}
       <KeyboardAvoidingView style={styles.shell} behavior={nativeHeader ? "padding" : undefined}>
-        <View style={[styles.content, contentInsets]}>
+        <View style={styles.content}>
           {split ? (
             <View
               style={[
                 styles.sidebar,
-                { width: listWidth, backgroundColor: c.rail, borderColor: c.border },
+                {
+                  width: listWidth + (nativeHeader ? left : 0),
+                  paddingLeft: nativeHeader ? left : 0,
+                  paddingTop: chromeTop,
+                  paddingBottom: nativeHeader ? bottom : 0,
+                  backgroundColor: c.rail,
+                  borderColor: c.border,
+                },
                 !splitSidebar && styles.hidden,
               ]}
               accessibilityElementsHidden={searching}
@@ -463,7 +445,11 @@ function Agents({
             </View>
           ) : null}
           <View
-            style={styles.pane}
+            style={[
+              styles.pane,
+              contentInsets,
+              nativeHeader && splitSidebar && split && { paddingLeft: 0 },
+            ]}
             accessibilityElementsHidden={covered}
             importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
           >
@@ -677,7 +663,7 @@ function Drawer({
             paddingTop: chromeTop,
             paddingLeft: safeLeft,
             paddingBottom: safeBottom,
-            backgroundColor: c.background,
+            backgroundColor: c.rail,
             borderColor: c.border,
             transform: [{ translateX }],
           },

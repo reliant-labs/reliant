@@ -22,8 +22,6 @@ export type WorkspaceSidebarProps = {
   onSettings?: () => void;
   onRetry?: () => void;
   projectNames?: ReadonlyMap<string, string>;
-  /** Omit the in-content header when UIKit hosts the workspace controls. */
-  hideHeader?: boolean;
 };
 
 export function ChatRow({
@@ -127,16 +125,16 @@ export function WorkspaceSidebar({
   onSettings,
   onRetry,
   projectNames,
-  hideHeader,
 }: WorkspaceSidebarProps) {
   const c = usePalette();
   return (
-    <View style={[styles.root, { backgroundColor: c.background }]}>
-      {!hideHeader ? (
+    <View style={styles.root}>
+      {onSearch || onNew || onClose ? (
         <View style={styles.header}>
-          <Text accessibilityRole="header" style={[styles.heading, { color: c.ink }]}>
-            Reliant
-          </Text>
+          {onClose ? (
+            <NativeIconButton name="xmark" label="Close sidebar" onPress={onClose} size={17} />
+          ) : null}
+          <View style={styles.spacer} />
           {onSearch ? (
             <NativeIconButton
               name="magnifyingglass"
@@ -147,9 +145,6 @@ export function WorkspaceSidebar({
           ) : null}
           {onNew ? (
             <NativeIconButton name="square.and.pencil" label="New chat" onPress={onNew} size={17} />
-          ) : null}
-          {onClose ? (
-            <NativeIconButton name="xmark" label="Close sidebar" onPress={onClose} size={17} />
           ) : null}
         </View>
       ) : null}
@@ -209,7 +204,7 @@ export function WorkspaceSidebar({
 const styles = StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, minHeight: 56 },
-  heading: { flex: 1, fontSize: 20, fontWeight: "700" },
+  spacer: { flex: 1 },
   scroll: { flex: 1, minHeight: 0 },
   scrollContent: { paddingHorizontal: 10, paddingBottom: 20 },
   navRow: {

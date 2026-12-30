@@ -2,13 +2,14 @@ import { beforeEach, expect, it, jest } from "@jest/globals";
 import { Stack } from "expo-router";
 import { act, create } from "react-test-renderer";
 import HomeScreen from "../app/index";
-import { KeyboardAvoidingView, TextInput } from "react-native";
+import { KeyboardAvoidingView, StyleSheet, TextInput } from "react-native";
 import { ChatSearch } from "../src/components/chat-search";
 
 let mockWidth = 466;
 let mockSideInset = 0;
 let mockReadOnly = false;
-let mockBarEdge: "leading" | "trailing" | null = null;
+let mockTop = 0;
+let mockBottom = 0;
 let mockOrgId = "org-a";
 const mockLoad = jest.fn<(...args: string[]) => Promise<string>>(() => Promise.resolve("chat-1"));
 const mockChat = { id: "chat-1", title: "Review the launch" };
@@ -16,7 +17,6 @@ const mockOpen = jest.fn();
 const mockInbox = jest.fn();
 const mockQueries = jest.fn<(key: string[], enabled?: boolean) => void>();
 
-jest.mock("expo-status-bar", () => ({ useVerticalBarEdgeIOS: () => mockBarEdge }));
 jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
 jest.mock("expo-router", () => {
   const { Pressable } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -33,7 +33,12 @@ jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
 }));
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
-  useSafeAreaInsets: () => ({ left: mockSideInset, right: mockSideInset, top: 0, bottom: 0 }),
+  useSafeAreaInsets: () => ({
+    left: mockSideInset,
+    right: mockSideInset,
+    top: mockTop,
+    bottom: mockBottom,
+  }),
 }));
 jest.mock("../src/lib/auth/use-auth", () => ({
   useAuth: () => ({
@@ -105,7 +110,8 @@ beforeEach(() => {
   mockLoad.mockClear();
   mockQueries.mockClear();
   mockReadOnly = false;
-  mockBarEdge = null;
+  mockTop = 0;
+  mockBottom = 0;
   mockOrgId = "org-a";
 });
 
@@ -143,24 +149,43 @@ it("isolates read-only organizations and hides new chat", async () => {
   act(() => tree.unmount());
 });
 
-it("uses the native rail only while iOS exposes one", async () => {
+it("puts native navigation on the left and search and compose on the right at either width", async () => {
   let tree!: ReturnType<typeof create>;
   await act(async () => {
     tree = create(<HomeScreen />);
   });
   const toolbarActions = () =>
-    tree.root.findAllByType(Stack.Toolbar.Button).map((node) => node.props.accessibilityLabel);
-  expect(toolbarActions()).toEqual(["Open sidebar"]);
-  mockBarEdge = "trailing";
-  await act(async () => {
-    tree.update(<HomeScreen />);
+    tree.root
+      .findAllByType(Stack.Toolbar)
+      .map((toolbar) => [
+        toolbar.props.placement,
+        toolbar.findAllByType(Stack.Toolbar.Button).map((node) => node.props.accessibilityLabel),
+      ]);
+  const rightActions = ["right", ["Search chats", "New chat"]];
+  expect(toolbarActions()).toEqual([["left", ["Open sidebar"]], rightActions]);
+  mockWidth = 834;
+  mockSideInset = 8;
+  mockTop = 54;
+  mockBottom = 30;
+  await act(async () => tree.update(<HomeScreen />));
+  expect(toolbarActions()).toEqual([["left", ["Hide sidebar"]], rightActions]);
+  expect(tree.root.findByType(Stack.Screen).props.options.title).toBe("");
+  const {
+    style,
+    children: [rail, pane],
+  } = tree.root.findByType(KeyboardAvoidingView).props.children.props;
+  expect(StyleSheet.flatten(style).paddingTop).toBeUndefined();
+  expect(StyleSheet.flatten(rail.props.style)).toMatchObject({
+    paddingTop: 54,
+    paddingBottom: 30,
+    paddingLeft: 8,
+    backgroundColor: expect.any(String),
   });
-  expect(toolbarActions()).toEqual(["Open sidebar", "Search chats", "New chat"]);
-  mockBarEdge = null;
-  await act(async () => {
-    tree.update(<HomeScreen />);
+  expect(StyleSheet.flatten(pane.props.style)).toMatchObject({
+    paddingTop: 54,
+    paddingLeft: 0,
+    paddingRight: 8,
   });
-  expect(toolbarActions()).toEqual(["Open sidebar"]);
   act(() => tree.unmount());
 });
 
