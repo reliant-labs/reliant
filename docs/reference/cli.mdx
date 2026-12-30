@@ -1634,9 +1634,18 @@ deploy and safe to re-run after a failure.
 A database with reliant's tables but no migration record is refused with
 nothing applied. `db migrate status` previews what `up` will do.
 
+--connect-wait keeps trying to connect for that long, for a Job that may start
+before its proxy is up or its login exists. Once connected, nothing is retried.
+
 ```
-reliant db migrate up
+reliant db migrate up [flags]
 ```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--connect-wait` | `duration` | `0s` | keep trying to connect for this long before giving up (0: one attempt) |
 
 ---
 
