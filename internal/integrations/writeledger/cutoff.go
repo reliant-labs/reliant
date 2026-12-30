@@ -15,7 +15,6 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
-	"github.com/reliant-labs/reliant/internal/integrations/linearissue"
 )
 
 // A step's write that was cut off after its request may have gone out (its
@@ -100,28 +99,22 @@ func (r *Recorder) earlierAttempt(ctx context.Context, m *reliantv1.IntegrationM
 }
 
 // repeatable reports whether making the call twice leaves what making it once
-// does: a GET, PUT or DELETE, an http/request that carries an idempotency key,
-// and the executors that see to it themselves. An executor this does not know
-// is not.
+// does and notifies nobody twice. The action's manifest says so; one whose
+// caller chooses the method goes by that: a GET, PUT or DELETE, or an
+// http/request that carries an idempotency key. An action that says nothing is
+// not.
 func repeatable(a *reliantv1.ActionSpec, params map[string]any) bool {
-	method := a.GetRequest().GetMethod()
-	switch executor := strings.TrimPrefix(a.GetExecutor(), "go:"); executor {
-	case "":
+	if a.Repeatable != nil {
+		return a.GetRepeatable()
+	}
+	method := paramMethod(params)
+	switch {
+	case strings.Contains(a.GetRequest().GetMethod(), "{{"):
 		// http/request, whose method defaults to GET.
-		if strings.Contains(method, "{{") {
-			if hasIdempotencyKey(params) {
-				return true
-			}
-			if method = paramMethod(params); method == "" {
-				method = http.MethodGet
-			}
+		if method == "" || hasIdempotencyKey(params) {
+			return true
 		}
-	case "attio.request":
-		method = paramMethod(params)
-	case linearissue.Executor, "github.pr_merge":
-		// The issue's id is the execution's (linearissue.ID); a merge or an
-		// auto-merge setting applied twice is applied once.
-		return true
+	case a.GetExecutor() == "go:attio.request":
 	default:
 		return false
 	}

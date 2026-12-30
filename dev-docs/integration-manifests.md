@@ -123,6 +123,16 @@ non-retryable failure listed in `skip_status` drops that parent (it went away be
 the two calls) while any other failure fails the action, so a partial list is never
 returned as a complete one.
 
+### Actions that write
+
+A mutating action declares `repeatable`: whether sending the same request twice leaves
+what sending it once does **and** notifies nobody twice. Setting a title or adding a
+label is `true`; posting, creating, sending or spending something is `false`, and so is
+anything you are unsure about. A workflow step whose write was cut off after it may have
+gone out is sent again only when it is `true`. Only an action whose method the caller
+chooses (`http/request`, `attio/request`) leaves it out. `TestWhichWritesAreHeldBack`
+fails for a mutating action without it, and names every one that is `true`.
+
 ## Webhook events and their data schema
 
 An event's `data:` is the JSON Schema of `trigger.payload.data`. For GitHub it is

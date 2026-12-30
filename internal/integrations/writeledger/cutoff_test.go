@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 )
 
@@ -206,22 +207,32 @@ func TestALedgerThatCannotBeReadSendsNothing(t *testing.T) {
 	assert.Zero(t, a.runner.calls)
 }
 
-// Whether each writing action of the catalog is held back. A new one is named
-// here, so that somebody decides.
+// Every writing action of the catalog says in its manifest whether sending it
+// twice leaves what sending it once does, and the ledger goes by that. An
+// action added here is one that notifies nobody twice either.
 func TestWhichWritesAreHeldBack(t *testing.T) {
 	t.Parallel()
 	sentAgain := map[string]bool{
-		"google_calendar/event.delete": true, "google_sheets/values.update": true, "sentry/issue.update": true,
-		"linear/issue.create": true, "github/pr.merge": true, "github/content.put": true, "github/issue.labels.remove": true,
-		"http/request": true, // a GET, its default
+		"github/content.put": true, "github/issue.comment.update": true, "github/issue.labels.add": true,
+		"github/issue.labels.remove": true, "github/issue.update": true, "github/labels.create": true,
+		"github/pr.merge": true, "github/pr.update": true,
+		"google_calendar/event.delete": true, "google_sheets/values.clear": true, "google_sheets/values.update": true,
+		"linear/issue.create": true, "linear/issue.update": true, "sentry/issue.update": true,
+		"slack/message.update": true, "slack/reaction.add": true,
 	}
+	byMethod := map[string]bool{"http/request": true, "attio/request": true}
 	seen := map[string]bool{}
 	for _, m := range catalog.MustBuiltin().Manifests() {
 		for _, a := range m.GetActions() {
-			if !a.GetMutates() {
+			name := m.GetId() + "/" + a.GetId()
+			// An action an MCP server provides is an agent's tool, never a step.
+			if !a.GetMutates() || a.GetExecutor() == manifest.McpExecutor || byMethod[name] {
+				assert.Nil(t, a.Repeatable, "%s declares repeatable, which nothing reads", name)
 				continue
 			}
-			name := m.GetId() + "/" + a.GetId()
+			if assert.NotNil(t, a.Repeatable, "%s writes: declare repeatable in its manifest (ActionSpec.repeatable), false when in doubt", name) {
+				assert.Equal(t, sentAgain[name], a.GetRepeatable(), name)
+			}
 			assert.Equal(t, sentAgain[name], sendsAgain(t, m, a, map[string]any{}), name)
 			seen[name] = true
 		}
@@ -230,12 +241,15 @@ func TestWhichWritesAreHeldBack(t *testing.T) {
 		assert.True(t, seen[name], "%s is not a writing action", name)
 	}
 	for method, again := range map[string]bool{"GET": true, "PUT": true, "DELETE": true, "POST": false, "PATCH": false, "post": false} {
-		for _, uses := range []string{"http/request@1", "attio/request@1"} {
-			action, err := catalog.MustBuiltin().ResolveStep(uses)
+		for name := range byMethod {
+			action, err := catalog.MustBuiltin().ResolveStep(name + "@1")
 			require.NoError(t, err)
-			assert.Equal(t, again, sendsAgain(t, action.Manifest, action.Spec, map[string]any{"method": method}), "%s %s", uses, method)
+			assert.Equal(t, again, sendsAgain(t, action.Manifest, action.Spec, map[string]any{"method": method}), "%s %s", name, method)
 		}
 	}
+	unset, err := catalog.MustBuiltin().ResolveStep(post)
+	require.NoError(t, err)
+	assert.True(t, sendsAgain(t, unset.Manifest, unset.Spec, map[string]any{}), "a request without a method is a GET")
 }
 
 // A POST that carries an idempotency key is sent again: the service takes the

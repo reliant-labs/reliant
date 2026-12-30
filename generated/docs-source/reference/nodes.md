@@ -23,7 +23,7 @@ These fields are available on **all** node types. They provide shared functional
 | `id` | string | Yes | Unique within the workflow; other nodes read this node's outputs as nodes.<id>.* |
 | `type` | string | Yes | The node type, such as workflow, call_llm, run or loop; each section below names its own |
 | `condition` | string | No | Raw CEL (no {{ }}): the node runs only when it is true, and is skipped otherwise. On a join node, all or any |
-| `timeout` | string | No | Overrides the node's default timeout, as a duration such as 30s, 5m or 1h30m. An action that writes is sent once: when its timeout passes, the step fails and the run pauses (an unattended run ends) |
+| `timeout` | string | No | Overrides the node's default timeout, as a duration such as 30s, 5m or 1h30m. An action that creates, posts or sends something is sent once: when its timeout passes, the step fails and the run pauses (an unattended run ends) |
 | `save_message` | SaveMessageConfig | No | A message to save to the thread when the node completes, as a template over output.* |
 | `daemon` | CelDaemonSelector | No | Which machine runs this node's tools, overriding the workflow's daemon setting |
 | `outcome` | string | No | The verdict reaching this node stamps on the run: success, failure, or skipped (it chose not to do its work this time, for an expected reason that clears on its own; not a failure). The last node that runs with one decides the run's outcome (enum: success\|failure\|skipped) |
