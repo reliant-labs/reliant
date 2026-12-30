@@ -28,12 +28,32 @@ describe("policyEnforcementOf", () => {
 
   it("calls models partly enforced: reliant answers only for the calls its own runs make", () => {
     expect(policyEnforcementOf(answer([{ section: "models", level: PolicyEnforcementLevel.ENFORCE }])).models).toBe("partly");
-    expect(policyEnforcementOf(answer([{ section: "models", level: PolicyEnforcementLevel.AUDIT }])).models).toBe("counted");
+  });
+
+  it.each([
+    [PolicyEnforcementLevel.AUDIT, "resolution-counted", "only counts what it would block"],
+    [PolicyEnforcementLevel.OFF, "resolution-off", "neither blocks nor counts the choice"],
+  ] as const)("keeps other model calls unconfirmed with resolution level %s", (level, state, behavior) => {
+    const models = policyEnforcementOf(answer([{ section: "models", level }])).models;
+    expect(models).toBe(state);
+    expect(canEnforce(models)).toBe(false);
+    expect(modeBadge(true, models)).toEqual({ label: "Not confirmed", variant: "warning" });
+    for (const enforceMode of [true, false]) {
+      for (const editable of [true, false]) {
+        const note = enforcementNote(enforceMode, models, editable);
+        expect(note).toContain(enforceMode ? "Set to Enforce" : "Audit mode");
+        expect(note).toContain("When a chat or an automation picks its model");
+        expect(note).toContain(behavior);
+        expect(note).toContain("Not confirmed for other calls");
+        expect(note).not.toContain("nothing is blocked");
+        expect(note?.includes("You can't choose Enforce")).toBe(!enforceMode && editable);
+      }
+    }
   });
 });
 
 describe("the words", () => {
-  const states: SectionEnforcement[] = ["enforced", "partly", "counted", "off", "unknown"];
+  const states: SectionEnforcement[] = ["enforced", "partly", "resolution-counted", "resolution-off", "counted", "off", "unknown"];
 
   it("says Enforced only when the mode and the servers both do", () => {
     expect(states.filter((e) => modeBadge(true, e).label === "Enforced")).toEqual(["enforced"]);

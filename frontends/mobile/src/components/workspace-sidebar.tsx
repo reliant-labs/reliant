@@ -1,9 +1,11 @@
+import { sortChats } from "@reliantlabs/app-core";
 import type { SFSymbol } from "expo-symbols";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
 import { activityLabel, chatRecency } from "../lib/agent-history";
 import { usePalette } from "../lib/theme";
 import { NativeIcon, NativeIconButton } from "./native-icon";
+import { RecentMachineFilter, type RecentMachineMenu } from "./recent-machine-filter";
 
 export type WorkspaceSidebarProps = {
   chats: Chat[];
@@ -22,6 +24,7 @@ export type WorkspaceSidebarProps = {
   onSettings?: () => void;
   onRetry?: () => void;
   projectNames?: ReadonlyMap<string, string>;
+  machineMenu?: RecentMachineMenu;
 };
 
 export function ChatRow({
@@ -125,6 +128,7 @@ export function WorkspaceSidebar({
   onSettings,
   onRetry,
   projectNames,
+  machineMenu,
 }: WorkspaceSidebarProps) {
   const c = usePalette();
   return (
@@ -165,9 +169,15 @@ export function WorkspaceSidebar({
           <NavRow icon="tray" label="Inbox" count={unreadCount} onPress={onInbox} />
         ) : null}
         {onRuns ? <NavRow icon="clock" label="Runs" onPress={onRuns} /> : null}
-        <Text accessibilityRole="header" style={[styles.section, { color: c.quiet }]}>
-          Recent chats
-        </Text>
+        <View style={machineMenu ? styles.sectionRow : undefined}>
+          <Text
+            accessibilityRole="header"
+            style={[styles.section, !machineMenu && styles.sectionStandalone, { color: c.quiet }]}
+          >
+            Recent chats
+          </Text>
+          {machineMenu ? <RecentMachineFilter menu={machineMenu} /> : null}
+        </View>
         {loading ? <Text style={[styles.message, { color: c.quiet }]}>Loading chats…</Text> : null}
         {failed ? (
           <View style={styles.message}>
@@ -180,9 +190,11 @@ export function WorkspaceSidebar({
           </View>
         ) : null}
         {!loading && !failed && chats.length === 0 ? (
-          <Text style={[styles.message, { color: c.quiet }]}>No recent chats</Text>
+          <Text style={[styles.message, { color: c.quiet }]}>
+            {machineMenu?.filter ? "No recent chats match this filter" : "No recent chats"}
+          </Text>
         ) : null}
-        {chats.map((chat) => (
+        {sortChats(chats, "newest_first", () => false).map((chat) => (
           <ChatRow
             key={chat.id}
             chat={chat}
@@ -217,13 +229,14 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   navLabel: { fontSize: 15, fontWeight: "600" },
+  sectionRow: { flexDirection: "row", alignItems: "center", paddingTop: 10 },
   section: {
+    flex: 1,
     fontSize: 13,
     fontWeight: "600",
     paddingHorizontal: 12,
-    paddingTop: 20,
-    paddingBottom: 6,
   },
+  sectionStandalone: { paddingTop: 20, paddingBottom: 6 },
   chatRow: {
     minHeight: 48,
     paddingVertical: 10,

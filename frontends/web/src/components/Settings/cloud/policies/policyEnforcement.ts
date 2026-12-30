@@ -19,6 +19,10 @@ export type SectionEnforcement =
   | "enforced"
   /** It blocks where a chat or an automation picks its model; no server said what happens to other calls (models). */
   | "partly"
+  /** Resolution only counts; no server said what happens to other calls (models). */
+  | "resolution-counted"
+  /** Resolution is off; no server said what happens to other calls (models). */
+  | "resolution-off"
   /** It only counts what it would block, whatever its mode. */
   | "counted"
   /** The servers do not read it at all. */
@@ -48,6 +52,8 @@ export function policyEnforcementOf(res: GetPolicyEnforcementResponse | undefine
   // Reliant answers for the models its own runs pick. The gateway judges the
   // calls that come from anywhere else, and this answer does not cover it.
   if (out.models === "enforced") out.models = "partly";
+  if (out.models === "counted") out.models = "resolution-counted";
+  if (out.models === "off") out.models = "resolution-off";
   return out;
 }
 
@@ -61,11 +67,18 @@ export function modeBadge(enforceMode: boolean, e: SectionEnforcement): { label:
   if (!enforceMode) return { label: "Audit only", variant: "info" };
   if (e === "enforced") return { label: "Enforced" };
   if (e === "partly") return { label: "Partly enforced" };
-  return e === "unknown" ? { label: "Not confirmed", variant: "warning" } : { label: "Not enforced yet", variant: "warning" };
+  return e === "unknown" || e === "resolution-counted" || e === "resolution-off" ? { label: "Not confirmed", variant: "warning" } : { label: "Not enforced yet", variant: "warning" };
 }
 
 /** What the rule does now, in a sentence or two; null when it simply blocks. */
 export function enforcementNote(enforceMode: boolean, e: SectionEnforcement, editable: boolean): string | null {
+  if (e === "resolution-counted" || e === "resolution-off") {
+    const resolution = e === "resolution-counted"
+      ? "When a chat or an automation picks its model, this rule only counts what it would block; it does not block the choice."
+      : "When a chat or an automation picks its model, this rule is switched off: it neither blocks nor counts the choice.";
+    const note = `${enforceMode ? "Set to Enforce. " : "Audit mode. "}${resolution} Not confirmed for other calls, such as those from your hosted apps: don't rely on this rule to block them.`;
+    return !enforceMode && editable ? `${note} You can't choose Enforce until Reliant enforces model selection.` : note;
+  }
   if (enforceMode) {
     switch (e) {
       case "enforced":
