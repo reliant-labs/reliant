@@ -210,6 +210,29 @@ describe("RunHeader", () => {
     expect(screen.queryByRole("button", { name: "Re-run" })).not.toBeInTheDocument();
   });
 
+  // The server starts it again when the machine connects, so Re-run would do
+  // its work twice. Nothing is executing, so there is nothing to pause.
+  it("a run queued for its machine offers Stop, not Re-run or Pause", async () => {
+    const user = userEvent.setup();
+    handlers.onRerun = vi.fn();
+    renderRunsAt(
+      <RunHeader
+        chat={chat({
+          workflowState: WorkflowState.STOPPED,
+          workflowStopReason: WorkflowStopReason.FAILED,
+          activity: ChatActivity.QUEUED_FOR_MACHINE,
+        })}
+        actions={handlers}
+      />,
+      "/workflows/runs/chat-1",
+    );
+    expect(await screen.findByText("Queued for machine")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Re-run" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pause" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    expect(handlers.onStop).toHaveBeenCalledTimes(1);
+  });
+
   it("a paused run offers Resume", async () => {
     const user = userEvent.setup();
     renderRunsAt(

@@ -12,18 +12,24 @@
  * nothing at all under the user's message.
  */
 
-import { screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatActivity, MessageRole } from "../../../gen/reliant/v1/chat_pb";
 import { useActivityStore } from "../../../store/activityStore";
+import { mockTransport } from "../../../lib/test-utils";
 import { renderWithQuery } from "../../../test/renderWithQuery";
+import { setTransport } from "../../../lib/connect";
 import { SurfaceProvider } from "../../../lib/surfaceContext";
 import type { Message } from "../../../api/client";
 import { ChatPresenter } from "../ChatPresenter";
 
 const state = vi.hoisted(() => ({
-  chat: undefined as { id: string; workflowId?: string; activity?: number; launchKind?: string } | undefined,
+  chat: undefined as
+    | { id: string; workflowId?: string; activity?: number; launchKind?: string; viewerAccess?: number }
+    | undefined,
+  cancel: vi.fn(),
 }));
 
 // Where the project is installed decides which machine a new chat names
@@ -32,7 +38,8 @@ vi.mock("@/hooks/project-queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/project-queries")>()),
   useProjectDaemonInstalls: () => ({ data: [], isLoading: false }),
 }));
-vi.mock("../../../hooks/chat-queries", () => ({
+vi.mock("../../../hooks/chat-queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../hooks/chat-queries")>()),
   useChat: () => ({ data: state.chat }),
 }));
 vi.mock("@/hooks/useOnboardingQueries", () => ({
@@ -80,6 +87,8 @@ function message(id: string, role: MessageRole): Message {
   return { id, role, content: id, thread: "chat-1" } as unknown as Message;
 }
 
+const onStop = vi.fn(async () => {});
+
 function renderPresenter(messages: Message[]) {
   return renderWithQuery(
     <SurfaceProvider surface="desktop">
@@ -96,13 +105,18 @@ function renderPresenter(messages: Message[]) {
         connectionStatus="connected"
         projectId="project-1"
         onSendMessage={vi.fn(async () => {})}
-        onStopStreaming={vi.fn(async () => {})}
+        onStopStreaming={onStop}
       />
     </SurfaceProvider>,
   );
 }
 
+afterEach(() => setTransport(null));
+
 beforeEach(() => {
+  onStop.mockClear();
+  state.cancel = vi.fn(() => ({ success: true, message: "" }));
+  setTransport(mockTransport({ "RunService.CancelRun": (req: unknown) => state.cancel((req as { runId: string }).runId) }));
   // The chat query's snapshot predates the wait: it still says RUNNING.
   state.chat = { id: "chat-1", workflowId: "chat-1", activity: ChatActivity.RUNNING, launchKind: "chat.start" };
   useActivityStore.getState().setActivity("chat-1", ChatActivity.WAITING_FOR_DAEMON);
@@ -146,8 +160,48 @@ describe("ChatPresenter: a message queued for a machine whose run ended", () => 
     expect(screen.queryByTestId("thinking-indicator")).toBeNull();
   });
 
+  it("says when it could not be cancelled", async () => {
+    const error = vi.spyOn(toast, "error");
+    state.cancel.mockImplementation(() => {
+      throw new Error("the server said no");
+    });
+    renderPresenter([message("m1", MessageRole.USER)]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith("Could not cancel", {
+        description: expect.stringContaining("the server said no"),
+      }),
+    );
+  });
+
   it("says nothing under a message that was already answered", () => {
     renderPresenter([message("m1", MessageRole.USER), message("m2", MessageRole.ASSISTANT)]);
     expect(screen.queryByTestId("queued-for-machine-note")).toBeNull();
+  });
+});
+
+// The chat's Stop pauses the run, which does nothing for one that waits for its
+// machine or has already ended.
+describe.each([
+  ["held for its machine", ChatActivity.WAITING_FOR_DAEMON],
+  ["queued for a machine whose run ended", ChatActivity.QUEUED_FOR_MACHINE],
+])("ChatPresenter: cancelling a message %s", (_name, activity) => {
+  beforeEach(() => useActivityStore.getState().setActivity("chat-1", activity));
+
+  it("cancels the run", async () => {
+    renderPresenter([message("m1", MessageRole.USER)]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(state.cancel).toHaveBeenCalledWith("chat-1"));
+    expect(onStop).not.toHaveBeenCalled();
+  });
+
+  it("is not offered in someone else's chat", () => {
+    state.chat = { ...state.chat!, viewerAccess: 1 };
+    renderPresenter([message("m1", MessageRole.USER)]);
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
   });
 });

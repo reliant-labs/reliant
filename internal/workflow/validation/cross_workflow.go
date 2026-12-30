@@ -4,6 +4,7 @@ package validation
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 
@@ -118,9 +119,14 @@ func validateWorkflowTree(
 					"core semantic contract expects inline workflow, but no inline definition was found")
 				continue
 			}
+			bodyParent := parentWorkflow
+			if len(contract.Args) > 0 {
+				validateInlineBodyArgs(nodePath, contract.Args, inlineWorkflow, parentWorkflow, opts.valueTypes(), result)
+				bodyParent = withInlineBodyInputs(parentWorkflow, contract.Args, inlineWorkflow)
+			}
 			validateWorkflowTree(
 				inlineWorkflow,
-				parentWorkflow,
+				bodyParent,
 				opts,
 				semantics,
 				nodeContractPath,
@@ -174,6 +180,64 @@ func validateWorkflowTree(
 			)
 		}
 	}
+}
+
+// validateInlineBodyArgs checks a node's args against the inputs its inline
+// body declares, as for a ref'd workflow, and reports the ones the body does
+// not receive (runtime.InlineBodyArgs). Findings are warnings: until bodies
+// received args such a definition ran with them ignored, and it must still
+// run. An input the enclosing workflow has is inherited, so it is never
+// missing. A body that declares no inputs accepts any new name.
+func validateInlineBodyArgs(path []string, args map[string]interface{}, body, parent *reliantv1.Workflow, vt ValueTypes, result *Result) {
+	received := make(map[string]interface{}, len(args))
+	for name, value := range args {
+		_, inherited := parent.GetInputs()[name]
+		if _, declared := body.GetInputs()[name]; !inherited || declared {
+			received[name] = value
+			continue
+		}
+		result.Add(&Error{
+			Severity: SeverityWarning,
+			Category: CategoryCrossWorkflow,
+			Path:     path,
+			Field:    name,
+			Message:  fmt.Sprintf("arg %s is ignored when the run has a value for this workflow's input of that name: the inline body reads that one", name),
+			Suggestion: fmt.Sprintf("to replace it inside the body, declare %s in the inline body's own inputs:; "+
+				"or give the arg another name, or remove it", name),
+		})
+	}
+	args = received
+	if len(body.GetInputs()) == 0 {
+		return
+	}
+	schema := make(map[string]*reliantv1.Input, len(body.GetInputs()))
+	for name, input := range body.GetInputs() {
+		_, passed := args[name]
+		if _, inherited := parent.GetInputs()[name]; passed || !inherited {
+			schema[name] = input
+		}
+	}
+	found := NewResult()
+	validateProtoInputsAgainstSchema(path, args, nil, schema, nil, parent, vt, found)
+	for _, e := range found.All() {
+		e.Severity = SeverityWarning
+	}
+	result.Merge(found)
+}
+
+// withInlineBodyInputs is parent as the nodes of an inline body with args see
+// it: its inputs, under the body's own. An arg the body does not declare is
+// known by name only.
+func withInlineBodyInputs(parent *reliantv1.Workflow, args map[string]interface{}, body *reliantv1.Workflow) *reliantv1.Workflow {
+	inputs := make(map[string]*reliantv1.Input, len(parent.GetInputs())+len(args))
+	maps.Copy(inputs, parent.GetInputs())
+	for name := range args {
+		if _, inherited := inputs[name]; !inherited {
+			inputs[name] = nil
+		}
+	}
+	maps.Copy(inputs, body.GetInputs())
+	return &reliantv1.Workflow{Name: parent.GetName(), Nodes: parent.GetNodes(), Inputs: inputs}
 }
 
 func composeNodeContractPath(nodePathPrefix, nodeID string) string {

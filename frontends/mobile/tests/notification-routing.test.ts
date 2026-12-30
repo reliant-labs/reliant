@@ -34,14 +34,26 @@ test("accepts only supported backend paths, never arbitrary URLs", () => {
     chatId: "chat-1",
   });
   expect(notificationTarget({ path: "/c/chat_2" })).toEqual({ kind: "chat", chatId: "chat_2" });
-  expect(notificationTarget({ path: "/o/org/inbox?projects=all" })).toEqual({ kind: "inbox" });
-  expect(notificationTarget({ path: "/o/org/workflows/runs/one" })).toEqual({ kind: "inbox" });
+  // Chat identity resolves via GetChat even if its old org segment is invalid.
+  expect(notificationTarget({ path: "/o/%2F/c/moved" })).toEqual({ kind: "chat", chatId: "moved" });
+  expect(notificationTarget({ path: "/o/%C0/c/moved" })).toEqual({ kind: "chat", chatId: "moved" });
+  expect(notificationTarget({ path: "/inbox" })).toEqual({ kind: "inbox" });
+  expect(notificationTarget({ path: "/o/org/inbox?projects=all" })).toEqual({
+    kind: "inbox",
+    orgSegment: "org",
+  });
+  expect(notificationTarget({ path: "/o/team%2Db/workflows/runs/one" })).toEqual({
+    kind: "inbox",
+    orgSegment: "team-b",
+  });
   for (const path of [
     "https://evil.test/c/a",
     "//evil.test/c/a",
     "/c/../admin",
     "/c/a?x=1",
     "/c/%2f",
+    "/o/%2F/inbox",
+    "/o/%C0/inbox",
     "/other",
   ]) {
     expect(notificationTarget({ path })).toBeNull();
@@ -76,6 +88,18 @@ test("delivers a warm tap while subscribed, retaining taps while signed out", ()
   const unsubscribeNext = subscribeNotificationTarget(next);
   expect(next).toHaveBeenCalledWith({ kind: "chat", chatId: "held" });
   unsubscribeNext();
+  stop();
+});
+
+test("preserves the Inbox organization for cold and warm notification taps", () => {
+  last.mockReturnValue(response("/o/team%2Db/inbox"));
+  const stop = startNotificationRouting();
+  const listener = jest.fn();
+  const unsubscribe = subscribeNotificationTarget(listener);
+  expect(listener).toHaveBeenNthCalledWith(1, { kind: "inbox", orgSegment: "team-b" });
+  add.mock.calls[0][0](response("/o/team-c/workflows/runs/run-1"));
+  expect(listener).toHaveBeenNthCalledWith(2, { kind: "inbox", orgSegment: "team-c" });
+  unsubscribe();
   stop();
 });
 

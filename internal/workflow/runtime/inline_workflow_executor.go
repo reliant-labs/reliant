@@ -520,6 +520,10 @@ func (e *InlineWorkflowExecutor) compileSubWorkflowSemantics() error {
 //	semantic: an inline sub-workflow IS the parent, just scoped to a subset of
 //	nodes. Example: the `planning` node inside a one-ring workflow.
 //
+//	A body that receives args (InlineBodyArgs) gets a map of its own instead:
+//	the parent's inputs under the args (InlineBodyInputs). It follows the
+//	parent's later updates (followParentInputs).
+//
 // InputPolicyRefPresetsArgsDefaults (ref-based nodes):
 //
 //	Builds a *new* map by layering presets → resolved args → schema defaults.
@@ -560,6 +564,13 @@ func (e *InlineWorkflowExecutor) buildSubWorkflowInputs() map[string]interface{}
 // track the parent's value, so a later global update should keep reaching them.
 func (e *InlineWorkflowExecutor) buildSubWorkflowInputsWithOwnership() (map[string]interface{}, map[string]bool, error) {
 	if e.inputPolicy() == core.InputPolicyInlineInheritParentInputs {
+		declared := e.subWorkflow.GetInputs()
+		if len(InlineBodyArgs(e.workflowInputs, e.subWorkflowInputs, declared)) > 0 && inlineBodyReceivesArgs(e.ctx) {
+			inputs, ownedKeys := InlineBodyInputs(e.workflowInputs, e.subWorkflowInputs, declared)
+			raw := InlineBodyArgs(e.workflowInputs, model.GetSubWorkflowArgs(e.node).GetArgs(), declared)
+			setInlineWrittenInputs(e.workflowInputs, inputs, raw, declared, ownedKeys)
+			return inputs, ownedKeys, nil
+		}
 		// Share the parent's map directly — NOT a copy.
 		// See doc comment above for the full rationale.
 		return e.workflowInputs, nil, nil
@@ -846,19 +857,33 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 		subInputs["mode"] = getModeFromInputs(e.workflowInputs)
 	}
 	e.bodyInputs, e.bodyNodeOutputs = subInputs, subNodeOutputs
-	e.childTracker.captureThreadResetInputs(subThread, subInputs, ownedKeys)
+	// The args of an inline body around this one stay the thread's too.
+	inline := e.inputPolicy() == core.InputPolicyInlineInheritParentInputs
+	var heldKeys map[string]bool
+	if inline {
+		heldKeys = e.childTracker.argKeys(e.workflowInputs)
+	} else {
+		heldKeys = e.childTracker.passedArgKeys(e.workflowInputs, e.evalResult)
+	}
+	e.childTracker.captureThreadResetInputs(subThread, subInputs, withArgKeys(ownedKeys, heldKeys))
 	// What the user set on this thread alone wins over everything the thread
 	// started with — the model they switched a stopped agent to, above all.
-	// Only for a body with inputs of its own: an inline body's map IS its
-	// parent's, and a thread's choice must not leak into the parent.
-	if e.inputPolicy() != core.InputPolicyInlineInheritParentInputs {
+	// Only for a body with inputs of its own (ownedKeys is set): the map of an
+	// inline body without args IS its parent's, and a thread's choice must not
+	// leak into the parent.
+	if ownedKeys != nil {
 		e.childTracker.applyThreadInputOverrides(subThread, subInputs, ownedKeys)
+		if inline {
+			defer e.childTracker.followParentInputs(e.workflowInputs, subInputs, ownedKeys)()
+			heldKeys = withArgKeys(ownedKeys, heldKeys)
+		}
+		defer e.childTracker.holdArgKeys(subInputs, heldKeys)()
 	}
 
 	// Register thread inputs for per-thread param queries and updates.
 	// This allows the root workflow's query/signal handlers to access this thread's inputs.
 	if e.childTracker != nil && subThread != "" {
-		e.childTracker.RegisterThreadInputs(subThread, subInputs, ownedKeys)
+		e.childTracker.RegisterThreadInputs(subThread, subInputs, withArgKeys(ownedKeys, heldKeys))
 		defer e.childTracker.UnregisterThreadInputs(subThread)
 	}
 

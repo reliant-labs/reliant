@@ -7,6 +7,7 @@ import {
   WAITING_FOR_MACHINE,
 } from "../../lib/daemon-wait";
 import { formatWaitElapsed } from "../../lib/chatMachineNotice";
+import { CancelMachineWaitButton } from "./CancelMachineWaitButton";
 import { useLiveTurnFoldShown } from "./thread-views/liveTurnContext";
 import { 
   useIsThreadActive,
@@ -45,6 +46,8 @@ interface ChatThinkingIndicatorProps {
   onShowRunStatus?: () => void;
   /** "Stop": stop the run. The user's next message starts it again. */
   onStop?: () => void;
+  /** The chat whose run is held for its machine, to offer to cancel it. */
+  cancelChatId?: string;
 }
 
 /** Activities a run can legitimately sit in for minutes; they narrate themselves. */
@@ -60,6 +63,7 @@ export function ChatThinkingIndicator({
   progressKey,
   onShowRunStatus,
   onStop,
+  cancelChatId,
 }: ChatThinkingIndicatorProps) {
   const [thinkingMessage, setThinkingMessage] = useState("Thinking");
   const liveFoldShown = useLiveTurnFoldShown();
@@ -161,6 +165,7 @@ export function ChatThinkingIndicator({
           <div className="w-1.5 h-1.5 rounded-full thinking-dot-2" style={{ backgroundColor: 'hsl(var(--primary))' }} />
           <div className="w-1.5 h-1.5 rounded-full thinking-dot-3" style={{ backgroundColor: 'hsl(var(--primary))' }} />
         </div>
+        {cancelChatId && <CancelMachineWaitButton chatId={cancelChatId} />}
         {stillWorking && (
           <>
             <span className="text-xs tabular-nums text-muted-foreground">· {formatWaitElapsed(silentFor)}</span>
