@@ -111,7 +111,7 @@ export function RunHeader({ chat, triggerName, event, parent, projectName, actio
             >
               Resume
             </Button>
-          ) : live ? (
+          ) : live && status.key !== "queued_for_machine" ? (
             <Button
               size="sm"
               variant="outline"
