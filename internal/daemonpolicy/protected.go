@@ -233,11 +233,28 @@ func protectedCredentials(home, forgeCredentials, dataDir string) []Credential {
 // machine, DOCKER_HOST's included. A missing socket is omitted: there is
 // nothing to reach.
 func protectedSockets() []string {
-	candidates := append([]string(nil), protectedSocketPaths...)
-	if host := os.Getenv("DOCKER_HOST"); strings.HasPrefix(host, "unix://") { //nolint:forbidigo // DOCKER_HOST names the container engine's socket; not Reliant configuration
-		candidates = append(candidates, strings.TrimPrefix(host, "unix://"))
+	var out []string
+	for _, c := range EngineSockets(os.Getenv) { //nolint:forbidigo // where the container engines listen; not Reliant configuration
+		if _, err := os.Lstat(c); err == nil {
+			out = append(out, c)
+		}
 	}
-	if run := os.Getenv("XDG_RUNTIME_DIR"); run != "" { //nolint:forbidigo // locates rootless engines' sockets; not Reliant configuration
+	return out
+}
+
+// EngineSockets are the paths a container engine listens on, or would, in an
+// environment read through getenv: the usual ones, those DOCKER_HOST and
+// CONTAINER_HOST name, and the rootless engines' under XDG_RUNTIME_DIR.
+// Whether anything is there does not matter: an engine that starts makes its
+// socket, and one that restarts replaces it.
+func EngineSockets(getenv func(string) string) []string {
+	candidates := append([]string(nil), protectedSocketPaths...)
+	for _, name := range []string{"DOCKER_HOST", "CONTAINER_HOST"} {
+		if path, ok := strings.CutPrefix(getenv(name), "unix://"); ok {
+			candidates = append(candidates, path)
+		}
+	}
+	if run := getenv("XDG_RUNTIME_DIR"); run != "" {
 		candidates = append(candidates,
 			filepath.Join(run, "docker.sock"),
 			filepath.Join(run, "podman", "podman.sock"))
@@ -245,12 +262,9 @@ func protectedSockets() []string {
 	var out []string
 	seen := map[string]bool{}
 	for _, c := range candidates {
-		if !filepath.IsAbs(c) || seen[c] {
-			continue
-		}
-		seen[c] = true
-		if _, err := os.Lstat(c); err == nil {
-			out = append(out, filepath.Clean(c))
+		if c = filepath.Clean(c); filepath.IsAbs(c) && !seen[c] {
+			seen[c] = true
+			out = append(out, c)
 		}
 	}
 	return out

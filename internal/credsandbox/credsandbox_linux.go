@@ -972,11 +972,6 @@ func withoutSpecFD(env []string) []string {
 	return out
 }
 
-// scratchDirs are shared directories other processes create files in all the
-// time. A file hidden inside one is covered in place; rebuilding the directory
-// would make everything the command created there vanish when it exits.
-var scratchDirs = map[string]bool{"/tmp": true, "/var/tmp": true, "/dev/shm": true, "/run/shm": true, "/run": true}
-
 // applyPlan builds the command's view of the filesystem: the hidden paths
 // first (they rebuild directories, which would drop a mount made inside them
 // earlier), then the read-only paths, the carve-outs inside them and the
@@ -1419,6 +1414,23 @@ func hideAndSeal(p Plan, mounts []mountInfo) (masked, empty []string, err error)
 	}
 	empty = dedupe(empty)
 
+	var runtime []string
+	if p.Runtime != "" {
+		d := canonicalDir(p.Runtime)
+		runtime = dedupe(append([]string{d}, aliasPaths([]string{d}, mounts)...))
+	}
+	for _, d := range runtime {
+		for _, rel := range []string{"", "systemd"} {
+			dir := filepath.Join(d, rel)
+			if err := rebuildKeeping(dir, func(e os.DirEntry) bool {
+				return keepsRuntime(filepath.Join(rel, e.Name()), e.Type()&os.ModeSymlink != 0)
+			}); err != nil {
+				return nil, nil, err
+			}
+			masked = append(masked, dir)
+		}
+	}
+
 	// Every spelling the same thing has: its real path, and its path through
 	// every other mount of the same filesystem. The workspace disk is mounted at
 	// /home/workspace and again at /mnt/workspace-disk, so a file hidden under
@@ -1430,9 +1442,29 @@ func hideAndSeal(p Plan, mounts []mountInfo) (masked, empty []string, err error)
 	targets = dedupe(append(targets, aliasPaths(targets, mounts)...))
 
 	rebuild := map[string][]string{}
+	// Sockets, whether they are there or not. One directly in Runtime or in a
+	// scratch directory is out of view already (above, and privateTmp).
+	engine, engineDir := map[string]bool{}, map[string]bool{}
+	var engines []string
+	for _, s := range p.Sockets {
+		engines = append(engines, filepath.Join(canonicalDir(filepath.Dir(s)), filepath.Base(s)))
+	}
+	for _, s := range dedupe(append(engines, aliasPaths(engines, mounts)...)) {
+		d := nearestDir(s)
+		if d == "/" || scratchDirs[d] || slices.Contains(runtime, d) {
+			continue
+		}
+		engine[s], engineDir[d] = true, true
+		if _, ok := rebuild[d]; !ok {
+			rebuild[d] = nil
+		}
+		if d == filepath.Dir(s) {
+			rebuild[d] = append(rebuild[d], filepath.Base(s))
+		}
+	}
 	var cover []string
 	for _, t := range targets {
-		if isEmpty[t] {
+		if isEmpty[t] || engine[t] {
 			continue
 		}
 		fi, err := os.Lstat(t)
@@ -1494,7 +1526,13 @@ func hideAndSeal(p Plan, mounts []mountInfo) (masked, empty []string, err error)
 	}
 	sort.Slice(parents, func(i, j int) bool { return len(parents[i]) < len(parents[j]) })
 	for _, d := range parents {
-		if err := rebuildWithout(d, rebuild[d]); err != nil {
+		err := rebuildWithout(d, rebuild[d])
+		if engineDir[d] && errors.Is(err, os.ErrPermission) {
+			// The command may not list it (0711), so nothing beside the
+			// socket can be carried over: empty.
+			err = unix.Mount("tmpfs", d, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV, "size=32m,mode=0755")
+		}
+		if err != nil {
 			return nil, nil, err
 		}
 	}
@@ -1517,7 +1555,7 @@ func hideAndSeal(p Plan, mounts []mountInfo) (masked, empty []string, err error)
 			return nil, nil, fmt.Errorf("covering %s: %w", c, err)
 		}
 	}
-	return append(parents, cover...), empty, nil
+	return append(append(masked, parents...), cover...), empty, nil
 }
 
 // isNullDevice reports whether fi is the null device: something already put
@@ -1573,6 +1611,11 @@ func readOnlyPaths(readOnly []string, mounts []mountInfo) []string {
 // so a file the daemon replaces by rename later does not appear through a mount
 // that still pointed at the old one.
 func rebuildWithout(dir string, names []string) error {
+	return rebuildKeeping(dir, func(e os.DirEntry) bool { return !slices.Contains(names, e.Name()) })
+}
+
+// rebuildKeeping is rebuildWithout for the entries keep refuses.
+func rebuildKeeping(dir string, keep func(os.DirEntry) bool) error {
 	st, err := os.Stat(dir)
 	if err != nil || !st.IsDir() {
 		return nil
@@ -1593,12 +1636,8 @@ func rebuildWithout(dir string, names []string) error {
 	if err := unix.Mount("tmpfs", dir, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV, "size=32m,mode=0755"); err != nil {
 		return fmt.Errorf("masking %s: %w", dir, err)
 	}
-	hidden := map[string]bool{}
-	for _, n := range names {
-		hidden[n] = true
-	}
 	for _, e := range entries {
-		if hidden[e.Name()] {
+		if !keep(e) {
 			continue
 		}
 		from := filepath.Join(orig, e.Name())

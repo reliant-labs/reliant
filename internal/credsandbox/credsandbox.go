@@ -26,7 +26,10 @@
 //     (daemonpolicy.DeprecatedReadableCredentials) are still readable, and the
 //     command is told which of them exist, on its stderr, before it starts
 //     (Plan.DeprecatedReadable);
-//   - the container engines' sockets are replaced by /dev/null;
+//   - the container engines' sockets are absent, also one an engine makes or
+//     replaces while the command runs: /run is a private copy of the few
+//     directories a command needs there, and the directory of a socket
+//     elsewhere is rebuilt without it;
 //   - the files that decide what a LATER run executes or believes (shell startup
 //     files, git config, the global memory file, skills, installed releases, the
 //     daemon's binary and config, credential helpers, and every shared project
@@ -129,6 +132,19 @@ type Plan struct {
 	// hidden as any other path is, and what it points at stays readable where
 	// it is.
 	Empty []string `json:",omitempty"`
+	// Runtime is the directory services put their sockets in (/run). The
+	// command gets a private copy of it that holds only runtimeKeep, so a
+	// socket made or replaced there while it runs is not in its view.
+	Runtime string `json:",omitempty"`
+	// Sockets are sockets the command must not reach, there or not: the
+	// container engines' (engineSockets), and the name resolver's for a
+	// command without a network. The directory of each that the command sees
+	// is rebuilt without it, so one made or replaced there later is not in the
+	// command's view either.
+	Sockets []string `json:",omitempty"`
+	// EngineConflicts are the engines' sockets whose directory cannot be
+	// rebuilt (engineConflict). Wrap refuses the command and names them.
+	EngineConflicts []string `json:"-"`
 	// ReadOnly are absolute paths made read-only, under every path the disk
 	// they are on is mounted at. One that does not exist is skipped (see Seal).
 	ReadOnly []string
@@ -229,7 +245,7 @@ func wrapSecret(cmd *exec.Cmd, credentials string, writable Writable, snapshots 
 		cmd.Env = withSignal(cmd.Env, 0)
 		plan = PlanFor(cmd.Dir, cmd.Env, writable)
 		plan.Snapshots = snapshots
-		if len(plan.Rejected) > 0 || len(plan.Conflicts) > 0 {
+		if len(plan.Rejected) > 0 || len(plan.Conflicts) > 0 || len(plan.EngineConflicts) > 0 {
 			return Refusal(errors.New("secret exec has conflicting writable paths"))
 		}
 	}
@@ -608,9 +624,12 @@ func wrap(cmd *exec.Cmd, credentials string, writable Writable, opts wrapOptions
 	plan.Terminal = opts.terminal
 	if opts.noNetwork {
 		plan.OwnNetwork = true
+		// In Hide too, for a helper of a release that does not know Sockets
+		// (during a daemon upgrade).
 		plan.Hide = append(plan.Hide, filepath.Join(runtimeRoot, resolverSocket))
+		plan.Sockets = append(plan.Sockets, filepath.Join(runtimeRoot, resolverSocket))
 	}
-	if len(plan.Rejected)+len(plan.Conflicts) > 0 {
+	if len(plan.Rejected)+len(plan.Conflicts)+len(plan.EngineConflicts) > 0 {
 		// Here, or each question below would wait for a probe of its own.
 		if err := Available(self); noAnswer(err) {
 			return Refusal(err)
@@ -623,6 +642,9 @@ func wrap(cmd *exec.Cmd, credentials string, writable Writable, opts wrapOptions
 	}
 	if len(plan.Conflicts) > 0 && Available(self) == nil {
 		return conflictRefusal(plan.Conflicts)
+	}
+	if len(plan.EngineConflicts) > 0 && Available(self) == nil {
+		return engineRefusal(plan.EngineConflicts)
 	}
 	if refusal = Apply(cmd, self, plan); refusal == "" && IsInit(cmd) {
 		sandboxHolds.Store(cmd, cleanAbs(append(append([]string(nil), plan.Writable...), plan.Passthrough...)))
@@ -637,6 +659,14 @@ func conflictRefusal(helpers []string) string {
 		"one, or to a config git trusts) that does not exist yet or is a link, is in a directory the command's "+
 		"writable_checkouts names, where the command could plant or replace it for a later credentialed git. Move it "+
 		"out of that directory, or create the helper itself there in place of the link.", strings.Join(helpers, ", "))
+}
+
+// engineRefusal is what a command reports when a container engine's socket is
+// where the sandbox cannot keep it hidden.
+func engineRefusal(sockets []string) string {
+	return fmt.Sprintf("reliant: `credentials: none` command not run: the container engine socket %s is in the "+
+		"command's own directory or in a system directory, where it cannot stay hidden. Point DOCKER_HOST, CONTAINER_HOST "+
+		"or XDG_RUNTIME_DIR at another directory, or use `credentials: inherit`.", strings.Join(sockets, ", "))
 }
 
 // rejectedRefusal is what a command whose declared writable directories the
