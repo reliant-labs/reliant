@@ -364,31 +364,6 @@ Three things stay as they are:
 
 Comments the bot writes never fire a trigger on `issue_comment.created` or `pull_request_review_comment.created`, so a run that comments cannot start itself. Another bot's comments (Dependabot, a CI app) do reach your filters.
 
-### Rollout check: question continuation identity
-
-After deploying both API servers and workers, wait until all older instances have left. Record that time in UTC, then start **new** automation runs that ask async questions with `on_answer: continue`. Older questions may legitimately have no recorded identity; do not backfill them from the automation's current settings, which may have changed since they were asked.
-
-With authorized read-only access to the application database, run this check, replacing the example timestamp with that recorded time:
-
-```sql
-SELECT id, chat_id, created_at, acting_identity, automation
-FROM questions
-WHERE async AND NOT record_answer_only
-  AND created_at >= TIMESTAMPTZ '2026-12-30 12:00:00+00'
-ORDER BY created_at;
-```
-
-For newly started runs, `acting_identity` must be non-NULL: `app` for a bot run, the empty string for an owner run. Compare it and `automation` with the **asking run's** identity and automation name, not just today's activation settings. Any missing or mismatched value fails the check. No rows means the check is inconclusive: create fresh smoke questions rather than declaring success.
-
-In a test repository, exercise both a bot automation and an explicitly owner-acting automation. Let each asking run finish, then answer through the CLI or API without writing in its chat as a person. Verify that the continuation stays unattended, and make a harmless test comment: its GitHub author must be the asking identity, with the correct automation footer for the bot. Also answer a separate question as the owner in the app and verify that its attended continuation acts as the owner. A wrong author or footer, an unattended answer becoming attended, or an unexpected refusal or failure to continue is a rollout failure, even if the database check passes.
-
-**Containment and application rollback:**
-
-1. On either check failing, disable affected automations in **Workflows → Automations** to prevent new trigger firings. Stop affected active runs in **Workflows → Runs**; disabling triggers alone does not stop runs, pending questions or answer-delivery retries. Do not answer or retry their pending questions during the incident.
-2. If answer delivery cannot otherwise be isolated, have the deployment operator stop API and worker processing before further answers or retries can execute. Treat this as a service interruption, not as a per-automation pause. Record affected question, chat and run IDs and inspect any external writes already made; rollback cannot undo them.
-3. Through the deployment's normal release rollback process, restore the last known-good application artifacts for **both API and workers**, keeping processing contained until every instance is on the selected release. Hosted releases and rollbacks are operated through control-plane. Leave `questions.acting_identity` and `questions.automation` in place: they are nullable, and the previous application ignores them. Do not drop columns, erase recorded identities or restore the database to roll back this application behavior.
-4. A rollback does not prove that unattended question continuations are safe: the older application may not preserve their identity. Keep affected automations and question delivery contained until a corrected release passes the fresh-run database and identity smoke checks above. Review pending and retrying answers before selectively resuming; do not replay them blindly under the older release.
-
 ### Agents that read as the bot
 
 A reviewer that should see the repository as the bot does, rather than with everything your own account can read, names the bot as its GitHub connection. Its GitHub tools then read as well as write as `reliant-labs[bot]`:
