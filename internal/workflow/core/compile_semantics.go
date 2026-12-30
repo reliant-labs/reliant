@@ -230,6 +230,10 @@ func buildSubWorkflowContract(
 		contract.InputPolicy = InputPolicyInlineInheritParentInputs
 		contract.LoadStrategy = LoadStrategyInlineEmbedded
 		contract.InputAssembly = []InputAssemblyStage{InputAssemblyStageInheritParentInputs}
+		if len(subWorkflow.Args) > 0 {
+			contract.InputAssembly = append(contract.InputAssembly, InputAssemblyStageArgs, InputAssemblyStageDefaults)
+			contract.Args = convertStructpbArgs(subWorkflow.Args)
+		}
 		// An inline body is part of the workflow it sits in: no new hop.
 		return contract, subWorkflow.Inline, contract.WorkflowIdentity, trail, nil
 	}
@@ -284,7 +288,7 @@ func subWorkflowFromNode(node *reliantv1.Node) (subWorkflowArgs, InvocationMode,
 	if node.GetWorkflow() != nil {
 		args := node.GetWorkflow()
 		if args.GetInline() != nil {
-			return subWorkflowArgs{Inline: args.GetInline()}, InvocationModeInline, true
+			return subWorkflowArgs{Inline: args.GetInline(), Args: args.GetArgs()}, InvocationModeInline, true
 		}
 		return subWorkflowArgs{
 			Ref:         model.CelStringRaw(args.GetRef()),
@@ -297,7 +301,7 @@ func subWorkflowFromNode(node *reliantv1.Node) (subWorkflowArgs, InvocationMode,
 	if node.GetLoop() != nil {
 		args := node.GetLoop()
 		if args.GetInline() != nil {
-			return subWorkflowArgs{Inline: args.GetInline()}, InvocationModeInline, true
+			return subWorkflowArgs{Inline: args.GetInline(), Args: args.GetArgs()}, InvocationModeInline, true
 		}
 		return subWorkflowArgs{
 			Ref:         model.CelStringRaw(args.GetRef()),

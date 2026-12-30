@@ -9,8 +9,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	fat "github.com/reliant-labs/forge/pkg/accesstoken"
+
+	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/integrations/connauth"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/integrations/reliantcloud"
 )
 
 // orgScopedBroker is a Reliant Cloud-style broker: per (owner, org), and
@@ -60,6 +64,57 @@ func reliantCloudRead(t *testing.T, runID, connectionID string) httpaction.Crede
 	return httpaction.CredentialRequest{
 		RunID: runID, IntegrationID: "reliant_cloud", Connection: specs(t, "reliant_cloud")["reliant_cloud"],
 		ConnectionID: connectionID, ServerPlaced: true, ActionID: "issue.list", RequiredScopes: []string{"obs:read"},
+	}
+}
+
+// An action's call reaches the real Reliant Cloud broker with the scopes the
+// action declares, for a run and for a read with no run: only a call declaring
+// vuln:read gets a token asking for it.
+func TestReliantCloudTokenAsksOnlyForWhatTheActionDeclares(t *testing.T) {
+	ctx := context.Background()
+	reads := []fat.Scope{fat.ScopeObsRead, fat.ScopeDeployRead, fat.ScopeTestsRead}
+	for name, call := range map[string]func(e *env, src connauth.Service, req httpaction.CredentialRequest) error{
+		"a run's call": func(e *env, src connauth.Service, req httpaction.CredentialRequest) error {
+			req.RunID = e.newOrgRun("alice", "org-1")
+			_, err := src.Credential(ctx, req)
+			return err
+		},
+		"a read with no run": func(_ *env, src connauth.Service, req httpaction.CredentialRequest) error {
+			_, err := src.ForUser("alice").Credential(ctx, req)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			m := &accesstokenclient.MockService{}
+			var asked [][]fat.Scope
+			m.MintForUserFunc = func(_ context.Context, req accesstokenclient.MintRequest) (accesstokenclient.Minted, error) {
+				asked = append(asked, req.Scopes)
+				var scopes []string
+				for _, s := range req.Scopes {
+					scopes = append(scopes, string(s))
+				}
+				return accesstokenclient.Minted{Plaintext: "rlat_t", Scopes: scopes, ExpiresAt: req.ExpiresAt}, nil
+			}
+			m.ResolveOrgMembershipFunc = func(context.Context, string, string) (accesstokenclient.OrgMembership, error) {
+				return accesstokenclient.OrgMembership{OrgID: "org-1", Member: true}, nil
+			}
+			broker, err := reliantcloud.NewBroker(reliantcloud.BrokerDeps{
+				Tokens: reliantcloud.NewBrokerMinter(m, "reads", nil), VulnTokens: reliantcloud.NewVulnMinter(m, "vuln", nil),
+				Orgs: m, ControlPlaneURL: "http://127.0.0.1:8090",
+			})
+			require.NoError(t, err)
+			src := e.withReliantCloudBroker(broker)
+
+			issues := reliantCloudRead(t, "", "")
+			require.NoError(t, call(e, src, issues))
+			vuln := issues
+			vuln.ActionID, vuln.RequiredScopes = "vulnerability.list", []string{"vuln:read"}
+			require.NoError(t, call(e, src, vuln))
+			require.NoError(t, call(e, src, issues), "from the cache: still the reads' token")
+
+			assert.Equal(t, [][]fat.Scope{reads, {fat.ScopeVulnRead}}, asked)
+		})
 	}
 }
 
@@ -152,7 +207,7 @@ func TestForUserAsksThePreferredBroker(t *testing.T) {
 }
 
 // The shipped reliant_cloud delegated method is scoped (obs:read,
-// deploy:read, tests:read): a call needing any other scope, or naming none
+// deploy:read, tests:read, vuln:read): a call needing any other scope, or naming none
 // (a trigger's poll, a picker, an action that declares none), resolves
 // exactly as though the integration had no broker: the owner's saved
 // connection, else the same no-connection refusal as before. The broker is
@@ -160,8 +215,8 @@ func TestForUserAsksThePreferredBroker(t *testing.T) {
 func TestScopedBrokerServesOnlyTheScopesItGrants(t *testing.T) {
 	ctx := context.Background()
 	for name, required := range map[string][]string{
-		"vuln:read (the trigger's scope)": {"vuln:read"},
-		"a scope beside the granted ones": {"obs:read", "vuln:read"},
+		"a scope it does not grant":       {"billing:read"},
+		"a scope beside the granted ones": {"obs:read", "billing:read"},
 		"no scope named":                  nil,
 	} {
 		t.Run(name, func(t *testing.T) {

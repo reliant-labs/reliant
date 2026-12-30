@@ -54,6 +54,42 @@ func TestCompileSubWorkflowSemanticContracts(t *testing.T) {
 			},
 		},
 		{
+			name: "inline workflow with args lays them over the parent's inputs",
+			workflow: &reliantv1.Workflow{
+				Name: "root",
+				Nodes: []*reliantv1.Node{
+					{
+						Id:   "plan",
+						Type: "workflow",
+						Args: &reliantv1.Node_Workflow{Workflow: &reliantv1.SubWorkflowArgs{
+							Inline: &reliantv1.Workflow{Name: "inline-plan"},
+							Args:   map[string]*structpb.Value{"topic": structpb.NewStringValue("x")},
+						}},
+					},
+				},
+			},
+			options: CompileOptions{CanonicalWorkflowRef: "builtin://agent"},
+			assert: func(t *testing.T, program *Program, err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatalf("compile returned error: %v", err)
+				}
+				contract := program.Semantics.SubWorkflows["plan"]
+				if contract.InputPolicy != InputPolicyInlineInheritParentInputs {
+					t.Fatalf("input policy mismatch: got %q", contract.InputPolicy)
+				}
+				if len(contract.InputAssembly) != 3 ||
+					contract.InputAssembly[0] != InputAssemblyStageInheritParentInputs ||
+					contract.InputAssembly[1] != InputAssemblyStageArgs ||
+					contract.InputAssembly[2] != InputAssemblyStageDefaults {
+					t.Fatalf("unexpected input assembly: %#v", contract.InputAssembly)
+				}
+				if contract.Args["topic"] != "x" {
+					t.Fatalf("args not converted: %#v", contract.Args)
+				}
+			},
+		},
+		{
 			name: "ref workflow uses workflow ref identity and presets args defaults policy",
 			workflow: &reliantv1.Workflow{
 				Name: "root",

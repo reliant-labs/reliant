@@ -1,9 +1,9 @@
 ---
 title: "Reliant Cloud"
-description: "Start workflows on your forge projects' platform events (releases, verdicts, alerts, errors, tests, vulnerabilities) and read their issues, alerts, traces and releases from a workflow"
+description: "Start workflows on your forge projects' platform events (releases, verdicts, alerts, errors, tests, vulnerabilities) and read their issues, alerts, traces, releases and vulnerabilities from a workflow"
 ---
 
-The Reliant Cloud integration connects a workflow to the forge projects you deploy on [Reliant Cloud](/hosting/overview). It **listens** for [platform events](/automations/platform-events), from a release promoted to a new error, and it **reads** what Reliant Cloud knows about them: issues, alerts, traces, release health, promotions, coverage and flaky tests.
+The Reliant Cloud integration connects a workflow to the forge projects you deploy on [Reliant Cloud](/hosting/overview). It **listens** for [platform events](/automations/platform-events), from a release promoted to a new error, and it **reads** what Reliant Cloud knows about them: issues, alerts, traces, release health, promotions, coverage, flaky tests and vulnerability findings.
 
 ## Connect
 
@@ -13,7 +13,7 @@ The token carries:
 
 | Scope | Reads | |
 |-------|-------|--|
-| `vuln:read` | `vulnerability.found` and the other security events | Always |
+| `vuln:read` | `vulnerability.found`, the other security events and vulnerability findings | Always |
 | `deploy:read` | Releases, promotions, gates, deploys, previews, health verdicts, site audits | When you hold it in the organization |
 | `obs:read` | Alerts and issues | When you hold it |
 | `tests:read` | Test runs and flakes | When you hold it |
@@ -57,8 +57,48 @@ Read actions are workflow steps (they are not offered to agents as tools). Each 
 | `reliant_cloud/promotion.list@1`, `deploy_attempt.list@1`, `environment.list@1` | Promotions, deploy attempts, environments |
 | `reliant_cloud/file_coverage.get@1`, `flaky.list@1` | Coverage of a file; flaky tests |
 | `reliant_cloud/user_activity.get@1` | Product analytics for a user |
+| `reliant_cloud/vulnerability.list@1` | Vulnerabilities in what a project's environments run |
 
-Issue, alert, trace and release-health output carries text whoever makes your application fail can choose. Wrap it with `untrustedText()` or `untrustedJson()` before a model reads it.
+Issue, alert, trace and release-health output carries text whoever makes your application fail can choose, and vulnerability findings carry names from your dependencies and third-party advisories. Wrap it with `untrustedText()` or `untrustedJson()` before a model reads it.
+
+### List vulnerabilities
+
+`reliant_cloud/vulnerability.list@1` lists the known vulnerabilities in the releases one forge project's environments run now, one finding per advisory and package, most severe first. It needs `vuln:read`, which no other scope implies: without it the step fails with a permission error.
+
+On Reliant's hosted platform, the step reads with a token minted for it that carries `vuln:read` and nothing else. The tokens of the other Reliant Cloud reads never carry `vuln:read`. A step that names a saved connection reads with that connection's scopes.
+
+```yaml
+nodes:
+  - id: findings
+    type: action
+    uses: reliant_cloud/vulnerability.list@1
+    with:
+      project: shop
+      min_severity: high
+      fixable: true
+  - id: patch
+    type: action
+    uses: builtin://agent
+    with:
+      message: |
+        Say which of these to patch first.
+        {{ untrustedJson(nodes.findings.findings) }}
+```
+
+| Input | |
+|-------|--|
+| `project` | Required: the forge project, by the name in its `forge.yaml` |
+| `env_id` | One environment; omit for every one you can read |
+| `min_severity` | `negligible`, `low`, `medium`, `high` or `critical`; unrated findings are always listed |
+| `kev`, `fixable` | Only known-exploited findings, or only those with a fix |
+| `include_exempt` | Also list exempted findings |
+| `page_size`, `page_token` | 1 to 100 findings a page, 50 by default |
+
+Each entry of `findings` has `advisory_id`, `aliases`, `severity`, `kev`, `cvss_score`, `package`, `package_type`, `purl`, `installed_version`, `fixed_versions`, `fixable`, `fix_state`, `project`, `environments` (each with `id`, `name`, `release_version`), `first_seen_at`, `blocking`, `exempt`, `found_in` and `url`.
+
+`environments` lists each environment with its `release_version` and `scan_state`. An empty `findings` means clean only where `scan_state` is `scanned`: `no_sbom`, `pending`, `failed` and `stale` mean Reliant Cloud doesn't know, and `not_deployed` means nothing runs there. A project Reliant Cloud has no environment for fails the step.
+
+The action reads what environments run. Findings from a source scan of a repository forge doesn't deploy aren't listed.
 
 ## Built-ins that use it
 

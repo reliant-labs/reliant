@@ -76,7 +76,8 @@ function isResolutionFailure(error) {
 // Like the web app's Vite aliases, compile the shared client from source and
 // point its descriptor imports at this frontend's generated proto tree.
 const sdkSource = path.resolve(__dirname, "../../sdk/ts/src");
-config.watchFolders = [...(config.watchFolders ?? []), sdkSource];
+const appCore = path.resolve(__dirname, "../../packages/app-core");
+config.watchFolders = [...(config.watchFolders ?? []), sdkSource, appCore];
 const previousResolveRequest = config.resolver?.resolveRequest;
 config.resolver = {
   ...config.resolver,

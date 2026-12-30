@@ -15,7 +15,7 @@
 // under the process policy in serve.go: `reliant server api`, `reliant server
 // worker` and `reliant server gateway`, under the generated `server` group
 // (its help is internal/app/roots.go's //forge:group).
-// metrics.go and internal/metrics stay declined (.forge/scaffolded.json):
+// metrics.go and internal/metrics stay declined (.forge/scaffolded/):
 // they would add a `reliant metrics` command to a surface pinned by
 // help_text_test and command_surface_test.
 package cmd
