@@ -94,20 +94,31 @@ export type PersonSignInMethod =
   | { kind: "oauth"; provider: "google" | "github" }
   | { kind: "password"; email: string; password: string };
 const headers = (key: string) => ({ apikey: key, "Content-Type": "application/json" });
-async function request(
+async function request<T>(
   fetchImpl: typeof globalThis.fetch,
   url: string,
   init: RequestInit,
-): Promise<Response> {
+  consume: (response: Response) => Promise<T>,
+): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10_000);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      // Settle even if the native response body does not honor abort.
+      reject(new Error("Request timed out"));
+      controller.abort();
+    }, 10_000);
+  });
   try {
-    return await fetchImpl(url, {
-      ...init,
-      signal: controller.signal,
-      credentials: "omit",
-      redirect: "error",
-    });
+    return await Promise.race([
+      fetchImpl(url, {
+        ...init,
+        signal: controller.signal,
+        credentials: "omit",
+        redirect: "error",
+      }).then(consume),
+      timeout,
+    ]);
   } finally {
     clearTimeout(timer);
   }
@@ -140,7 +151,7 @@ export async function signInPerson(
     if (!email || !method.password)
       throw new HandoffError("invalid", "Enter your email and password.");
     const started = Date.now();
-    const response = await request(
+    return request(
       deps.fetch,
       `${config.issuer}/auth/v1/token?grant_type=password`,
       {
@@ -148,12 +159,14 @@ export async function signInPerson(
         headers: headers(config.key),
         body: JSON.stringify({ email, password: method.password }),
       },
+      async (response) => {
+        if (response.status === 400 || response.status === 401 || response.status === 422)
+          throw new HandoffError("invalid", "Couldn’t sign in with that email and password.");
+        if (!response.ok || response.redirected)
+          throw new HandoffError("unavailable", "Password sign-in is unavailable. Try again.");
+        return sessionFrom(await response.json(), started);
+      },
     );
-    if (response.status === 400 || response.status === 401 || response.status === 422)
-      throw new HandoffError("invalid", "Couldn’t sign in with that email and password.");
-    if (!response.ok || response.redirected)
-      throw new HandoffError("unavailable", "Password sign-in is unavailable. Try again.");
-    return sessionFrom(await response.json(), started);
   }
   const { verifier, challenge } = await deps.newPkce();
   const query = new URLSearchParams({
@@ -170,14 +183,20 @@ export async function signInPerson(
     throw new HandoffError("cancelled", "Sign-in was cancelled.");
   const code = parseCallback(result.url);
   const started = Date.now();
-  const res = await request(deps.fetch, `${config.issuer}/auth/v1/token?grant_type=pkce`, {
-    method: "POST",
-    headers: headers(config.key),
-    body: JSON.stringify({ auth_code: code, code_verifier: verifier }),
-  });
-  if (!res.ok || res.redirected)
-    throw new HandoffError("invalid", "Sign-in could not be completed.");
-  return sessionFrom(await res.json(), started);
+  return request(
+    deps.fetch,
+    `${config.issuer}/auth/v1/token?grant_type=pkce`,
+    {
+      method: "POST",
+      headers: headers(config.key),
+      body: JSON.stringify({ auth_code: code, code_verifier: verifier }),
+    },
+    async (res) => {
+      if (!res.ok || res.redirected)
+        throw new HandoffError("invalid", "Sign-in could not be completed.");
+      return sessionFrom(await res.json(), started);
+    },
+  );
 }
 
 // null: revoked; undefined: temporarily unavailable. Retain refresh credentials on network failure.
@@ -188,7 +207,7 @@ export async function refreshPerson(
 ): Promise<PersonSession | null | undefined> {
   try {
     const started = Date.now();
-    const res = await request(
+    return await request(
       fetchImpl,
       `${config.issuer}/auth/v1/token?grant_type=refresh_token`,
       {
@@ -196,10 +215,12 @@ export async function refreshPerson(
         headers: headers(config.key),
         body: JSON.stringify({ refresh_token: session.refreshToken }),
       },
+      async (res) => {
+        if (res.status === 400 || res.status === 401) return null;
+        if (!res.ok || res.redirected) return undefined;
+        return sessionFrom(await res.json(), started);
+      },
     );
-    if (res.status === 400 || res.status === 401) return null;
-    if (!res.ok || res.redirected) return undefined;
-    return sessionFrom(await res.json(), started);
   } catch {
     return undefined;
   }
@@ -211,19 +232,23 @@ export async function personIdentity(
 ): Promise<PersonIdentity | null | undefined> {
   if (session.expiresAt <= Date.now()) return null;
   try {
-    const res = await request(fetchImpl, `${config.issuer}/auth/v1/user`, {
-      headers: { apikey: config.key, Authorization: `Bearer ${session.accessToken}` },
-    });
-    if (res.status === 401 || res.status === 403) return null;
-    if (!res.ok || res.redirected) return undefined;
-    const user = await res.json();
-    if (typeof user?.id !== "string" || !user.id.trim() || session.expiresAt <= Date.now())
-      return undefined;
-    return {
-      authenticated: true,
-      subject: user.id,
-      email: typeof user.email === "string" ? user.email : undefined,
-    };
+    return await request<PersonIdentity | null | undefined>(
+      fetchImpl,
+      `${config.issuer}/auth/v1/user`,
+      { headers: { apikey: config.key, Authorization: `Bearer ${session.accessToken}` } },
+      async (res) => {
+        if (res.status === 401 || res.status === 403) return null;
+        if (!res.ok || res.redirected) return undefined;
+        const user = await res.json();
+        if (typeof user?.id !== "string" || !user.id.trim() || session.expiresAt <= Date.now())
+          return undefined;
+        return {
+          authenticated: true,
+          subject: user.id,
+          email: typeof user.email === "string" ? user.email : undefined,
+        };
+      },
+    );
   } catch {
     return undefined;
   }
@@ -234,10 +259,15 @@ export async function revokePerson(
   fetchImpl: typeof globalThis.fetch,
 ): Promise<void> {
   try {
-    await request(fetchImpl, `${config.issuer}/auth/v1/logout?scope=local`, {
-      method: "POST",
-      headers: { apikey: config.key, Authorization: `Bearer ${session.accessToken}` },
-    });
+    await request(
+      fetchImpl,
+      `${config.issuer}/auth/v1/logout?scope=local`,
+      {
+        method: "POST",
+        headers: { apikey: config.key, Authorization: `Bearer ${session.accessToken}` },
+      },
+      async () => {},
+    );
   } catch {
     /* Local logout still succeeds. */
   }

@@ -130,6 +130,71 @@ describe("first-party person session", () => {
       )?.refreshToken,
     ).toBe("rotated");
   });
+  it("times out a stalled refresh body after headers and permits a retry", async () => {
+    jest.useFakeTimers();
+    try {
+      const reading = Promise.withResolvers<void>();
+      const json = jest.fn(() => {
+        reading.resolve();
+        return new Promise<unknown>(() => {});
+      });
+      const fetch = jest
+        .fn<TestFetch>()
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          redirected: false,
+          json,
+        } as unknown as Response)
+        .mockResolvedValueOnce(
+          response({ access_token: "new", refresh_token: "rotated", expires_in: 3600 }),
+        );
+      const pending = refreshPerson(config, session, fetch);
+      await reading.promise;
+      await jest.advanceTimersByTimeAsync(10_000);
+      expect(await pending).toBeUndefined();
+      expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
+      expect((await refreshPerson(config, session, fetch))?.refreshToken).toBe("rotated");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+  it("times out a stalled sign-in body and allows another sign-in", async () => {
+    jest.useFakeTimers();
+    try {
+      const reading = Promise.withResolvers<void>();
+      const json = jest.fn(() => {
+        reading.resolve();
+        return new Promise<unknown>(() => {});
+      });
+      const fetch = jest
+        .fn<TestFetch>()
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          redirected: false,
+          json,
+        } as unknown as Response)
+        .mockResolvedValueOnce(
+          response({ access_token: "new", refresh_token: "rotated", expires_in: 3600 }),
+        );
+      const deps = {
+        fetch,
+        openAuthSession: async () => ({ type: "cancel" }),
+        newPkce: async () => ({ verifier: "v", challenge: "c" }),
+      };
+      const method = { kind: "password" as const, email: "a@example.test", password: "password" };
+      const pending = signInPerson(config, deps, method);
+      const rejected = expect(pending).rejects.toThrow("Request timed out");
+      await reading.promise;
+      await jest.advanceTimersByTimeAsync(10_000);
+      await rejected;
+      expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
+      expect((await signInPerson(config, deps, method)).refreshToken).toBe("rotated");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
   it("requires a verified nonempty subject", async () => {
     expect(
       await personIdentity(
