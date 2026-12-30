@@ -16,9 +16,11 @@
 -- refused when the row is gone.
 --
 -- DROP CONSTRAINT takes ACCESS EXCLUSIVE on chats and engine_end_users for a
--- catalog change only: no scan and no rewrite. lock_timeout bounds the wait
--- behind a long transaction: the migration then fails with nothing applied and
--- the next deploy retries it.
+-- catalog change only: no scan and no rewrite. New queries on those tables
+-- queue behind it while it waits, so lock_timeout bounds each wait at 5s. The
+-- migrator tries five times; if every try times out nothing is applied, the
+-- schema stays at the previous version and the process applying it exits, so
+-- its restart tries again.
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE chats
