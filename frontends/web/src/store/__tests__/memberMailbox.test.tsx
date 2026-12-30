@@ -8,7 +8,7 @@
 
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
@@ -22,6 +22,7 @@ import { queryClient } from "../../lib/query-client";
 import type { ActiveThreadUpdate, ChatUpdate } from "../../types/streaming";
 import { useActivityStore } from "../activityStore";
 import { useChatStore } from "../chatStore";
+import { useGlobalUpdatesStore } from "../globalUpdatesStore";
 import { resetMemberMailbox, routeOfResend, syncMemberMailbox } from "../memberMailbox";
 import { triggerRefetch } from "../refetchStore";
 import { useThreadActivityStore } from "../threadActivityStore";
@@ -283,6 +284,31 @@ describe("useMemberMailbox", () => {
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
     act(() => useActivityStore.getState().setActivity(CHAT, ChatActivity.IDLE));
     await waitFor(() => expect(list).toHaveBeenCalledTimes(3));
+  });
+
+  it("reads once when the chat opens, and again when its stream reconnects", async () => {
+    const stream = (chatConnectionStatus: "connecting" | "connected" | "disconnected") =>
+      act(() => useGlobalUpdatesStore.setState({ subscribedChatId: CHAT, chatConnectionStatus }));
+    const syncing = (on: boolean) => act(() => useChatStore.getState().setChatSyncPending(on ? CHAT : null));
+    onTestFinished(() => {
+      useGlobalUpdatesStore.setState({ subscribedChatId: null, chatConnectionStatus: "disconnected" });
+      useChatStore.getState().setChatSyncPending(null);
+    });
+    stream("connecting");
+    syncing(true);
+    renderHook(() => useMemberMailbox(CHAT, true));
+    stream("connected");
+    await settle();
+    expect(list).not.toHaveBeenCalled();
+    syncing(false);
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+
+    // A reconnect of a chat already in step is not a sync to wait for.
+    stream("disconnected");
+    await settle();
+    expect(list).toHaveBeenCalledTimes(1);
+    stream("connected");
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   });
 
   it("reads nothing for the owner or someone who may only look", async () => {
