@@ -285,11 +285,12 @@ nodes:
     condition: "'cloud' in inputs.sections"
     tolerate_failure: true
     uses: reliant_cloud/environment.list@1
-    with:
-      kind: persistent
 
-  # The environments read: the persistent ones of the chosen projects, prod-like first, at most 10. `state` is
-  # the whole section's: off, not_connected, error, none (no forge project) or ok.
+  # The environments read: the lasting deployed ones of the chosen projects, hosted or self-managed, prod-like
+  # first, at most 10. Every kind is listed (`kind` cannot ask for self_managed): a preview is known by its
+  # lifetime and a developer's local environment by its readable secrets, and both are left out. `excluded` names
+  # what was left out on purpose, so an alert from any other environment still shows (`lasting` names it). `state` is the whole
+  # section's: off, not_connected, error, none (no forge project) or ok.
   - id: cloud_scope
     type: compute
     outputs:
@@ -298,7 +299,9 @@ nodes:
            cel.bind(all, (nodes.?cloud_envs.?uses.orValue('') == '' || nodes.?cloud_envs.?is_error.orValue(true) == true ? []
                : cel.bind(v, nodes.cloud_envs.?data.?environments.orValue([]), type(v) == list ? v : []))
              .filter(e, type(e) == map && string(e.?id.orValue('')).matches('^[A-Za-z0-9._:-]{1,128}$')
-               && (size(ps) == 0 || string(e.?project.orValue('')) in ps))
+               && (size(ps) == 0 || string(coalesce(e.?project.orValue(null), '')) in ps)
+               && e.?lifetime.orValue('') != 'DEPLOY_ENVIRONMENT_LIFETIME_PREVIEW'
+               && e.?secretPosture.orValue('') != 'DEPLOY_SECRET_POSTURE_READABLE')
              .map(e, {
                'id': string(e.id),
                'name': cel.bind(n, string(e.?name.orValue('')), n.matches('^[A-Za-z0-9._-]{1,40}$') ? n : string(e.id)),
@@ -313,7 +316,30 @@ nodes:
            : nodes.?cloud_envs.?uses.orValue('') == '' || nodes.?cloud_envs.?is_error.orValue(false) == true ? 'error'
            : cel.bind(ps, inputs.?cloud_projects.orValue([]), cel.bind(v, nodes.cloud_envs.?data.?environments.orValue([]), type(v) == list ? v : [])
                .exists(e, type(e) == map && string(e.?id.orValue('')).matches('^[A-Za-z0-9._:-]{1,128}$')
-                 && (size(ps) == 0 || string(e.?project.orValue('')) in ps))) ? 'ok' : 'none' }}
+                 && (size(ps) == 0 || string(coalesce(e.?project.orValue(null), '')) in ps)
+                 && e.?lifetime.orValue('') != 'DEPLOY_ENVIRONMENT_LIFETIME_PREVIEW'
+                 && e.?secretPosture.orValue('') != 'DEPLOY_SECRET_POSTURE_READABLE')) ? 'ok' : 'none' }}
+      lasting: >-
+        {{ (nodes.?cloud_envs.?uses.orValue('') == '' || nodes.?cloud_envs.?is_error.orValue(true) == true ? []
+               : cel.bind(v, nodes.cloud_envs.?data.?environments.orValue([]), type(v) == list ? v : []))
+             .filter(e, type(e) == map && string(coalesce(e.?id.orValue(null), '')).matches('^[A-Za-z0-9._:-]{1,128}$')
+               && e.?lifetime.orValue('') != 'DEPLOY_ENVIRONMENT_LIFETIME_PREVIEW'
+               && e.?secretPosture.orValue('') != 'DEPLOY_SECRET_POSTURE_READABLE')
+             .map(e, {
+               'id': string(e.id),
+               'name': cel.bind(n, string(coalesce(e.?name.orValue(null), '')), n.matches('^[A-Za-z0-9._-]{1,40}$') ? n : string(e.id)),
+               'project': string(coalesce(e.?project.orValue(null), '')),
+               'prod': string(coalesce(e.?name.orValue(null), '')).lowerAscii() in ['prod', 'production', 'live']
+             }) }}
+      excluded: >-
+        {{ cel.bind(ps, inputs.?cloud_projects.orValue([]),
+           (nodes.?cloud_envs.?uses.orValue('') == '' || nodes.?cloud_envs.?is_error.orValue(true) == true ? []
+               : cel.bind(v, nodes.cloud_envs.?data.?environments.orValue([]), type(v) == list ? v : []))
+             .filter(e, type(e) == map && string(coalesce(e.?id.orValue(null), '')).matches('^[A-Za-z0-9._:-]{1,128}$')
+               && ((size(ps) > 0 && !(string(coalesce(e.?project.orValue(null), '')) in ps))
+                 || e.?lifetime.orValue('') == 'DEPLOY_ENVIRONMENT_LIFETIME_PREVIEW'
+                 || e.?secretPosture.orValue('') == 'DEPLOY_SECRET_POSTURE_READABLE'))
+             .map(e, string(e.id))) }}
 
   # New and regressed errors of the week (`lists` keeps those since the last brief), most users affected first.
   - id: cloud_issues
@@ -397,7 +423,9 @@ nodes:
           {{ (nodes.?day.?is_error.orValue(false) == true && nodes.?day.?error_code.orValue('') in ['failed_precondition', 'needs_reauth'])
                || (nodes.?week.?is_error.orValue(false) == true && nodes.?week.?error_code.orValue('') in ['failed_precondition', 'needs_reauth']) ? 'not_connected'
              : nodes.?day.?uses.orValue('') == '' || nodes.?day.?is_error.orValue(false) == true
-               || nodes.?week.?uses.orValue('') == '' || nodes.?week.?is_error.orValue(false) == true ? 'error' : 'ok' }}
+               || nodes.?week.?uses.orValue('') == '' || nodes.?week.?is_error.orValue(false) == true
+               || [nodes.?day.?data.?unavailable_sections.orValue([]), nodes.?week.?data.?unavailable_sections.orValue([])]
+                    .exists(v, type(v) == list && 'red' in v) ? 'error' : 'ok' }}
         day: >-
           {{ nodes.?day.?is_error.orValue(true) == true ? [] : cel.bind(rows, cel.bind(v, nodes.day.?data.?services.orValue([]), type(v) == list ? v : []).filter(r, type(r) == map),
              rows.slice(0, math.least(200, size(rows))).map(r, {
@@ -598,7 +626,7 @@ nodes:
              }).filter(p, p.repo != '' && p.number > 0),
            all.slice(0, math.least(10, size(all)))) }}
       # The errors the brief shows (at most 10): new or regressed since the last brief, or shown by it and still
-      # open, in a persistent environment read; prod-like first, most affected first. Each carries the
+      # open, in an environment read; prod-like first, most affected first. Each carries the
       # repository `service_repos` maps its service or project to. Title, culprit and exception are cut here.
       errors: >-
         {{ cel.bind(envs, nodes.?cloud_scope.?envs.orValue([]),
@@ -1112,9 +1140,13 @@ nodes:
              }))))))))))))))))
            + cel.bind(firing, (nodes.?cloud_alerts.?uses.orValue('') == '' || nodes.?cloud_alerts.?is_error.orValue(true) == true ? []
                : cel.bind(v, nodes.cloud_alerts.?data.?alerts.orValue([]), type(v) == list ? v : []))
-               .filter(a, type(a) == map && string(a.?state.orValue('')).lowerAscii() == 'firing' && envs.exists(e, e.id == string(a.?envId.orValue('')))
+               .filter(a, type(a) == map && string(coalesce(a.?state.orValue(null), '')).lowerAscii() == 'firing'
+                 && !(string(coalesce(a.?envId.orValue(null), '')) in nodes.?cloud_scope.?excluded.orValue([]))
                  && string(a.?rule.orValue('')) != '')
-               .map(a, cel.bind(env, envs.filter(e, e.id == string(a.envId))[0],
+               .map(a, cel.bind(env, cel.bind(eid, string(coalesce(a.?envId.orValue(null), '')),
+                   cel.bind(k, nodes.?cloud_scope.?lasting.orValue([]).filter(e, e.id == eid),
+                     size(k) > 0 ? {'name': k[0].name, 'prod': k[0].prod}
+                       : {'name': eid.matches('^[A-Za-z0-9._-]{1,40}$') ? eid : 'an unlisted environment', 'prod': eid.lowerAscii() in ['prod', 'production', 'live']})),
                  cel.bind(labels, cel.bind(v, a.?labels.orValue({}), type(v) == map ? v : {}),
                  cel.bind(sev, cel.bind(v, labels[?'severity'].orValue(''), type(v) == string ? v.lowerAscii() : ''),
                  cel.bind(rule, untrustedText(string(a.rule), 80).replace('[', '(').replace(']', ')'),
@@ -1633,6 +1665,9 @@ nodes:
                : ' · ' + (cs.all(k, cs[k] == cs.errors) ? 'Reliant Cloud ' + words[cs.errors]
                  : [['errors', 'Errors'], ['alerts', 'Alerts'], ['latency', 'Latency'], ['deploys', 'Releases'], ['coverage', 'Coverage'], ['users', 'Users']]
                      .map(p, p[1] + ' ' + words[cs[p[0]]]).join(' · ')))
+           + cel.bind(ps, inputs.?cloud_projects.orValue([]), cel.bind(over,
+               size(nodes.?cloud_scope.?lasting.orValue([]).filter(e, size(ps) == 0 || e.project in ps)) - size(nodes.?cloud_scope.?envs.orValue([])),
+               over > 0 ? ' · ' + string(over) + ' environment(s) past the limit of 10: alerts only' : ''))
            + (nodes.order.synthesized == true || inputs.synthesis != true || size(nodes.facts.items) == 0 ? '' : ' · the plain list (the model\'s brief was not usable)')
            + '\n\n'
            + (size(d.shown) == 0 ? 'Ask me anything about today.'
