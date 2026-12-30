@@ -39,7 +39,8 @@ func TestProtectedCredentials_NamesTheStoresTheReviewNamed(t *testing.T) {
 		"/home/u/.docker/config.json",
 		"/home/u/.config/configstore",
 		"/home/u/.gemini",
-		"/home/u/.cursor",
+		"/home/u/.cursor/cli-config.json",
+		"/home/u/.cursor/mcp.json",
 		"/home/u/.config/cursor",
 		"/home/u/.copilot",
 		"/home/u/.reliant-data",
@@ -52,6 +53,7 @@ func TestProtectedCredentials_NamesTheStoresTheReviewNamed(t *testing.T) {
 	}
 	assert.NotContains(t, got, "/home/u/.config/forge", "the forge directory also holds files that are not credentials")
 	assert.NotContains(t, got, "/home/u/.reliant", "nor does ~/.reliant: it holds worktrees and releases")
+	assert.NotContains(t, got, "/home/u/.cursor", "Cursor worktrees must remain accessible")
 }
 
 func TestProtectedCredentials_HonoursFORGE_HOME(t *testing.T) {

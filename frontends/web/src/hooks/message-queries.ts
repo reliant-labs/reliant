@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import {
   useQuery,
   useMutation,
@@ -7,6 +8,8 @@ import {
 import type { Message } from "../api/client";
 import { keepHeldBodies } from "@reliantlabs/sdk/client";
 import { queryClient } from "../lib/query-client";
+import { logger } from "../lib/logger";
+import { reportError } from "../lib/errorReporting";
 import { isLocalOnlyMessageId } from "../lib/pendingSends";
 import { recordToolResults } from "../lib/toolResultSink";
 import { hasSeveralHumanAuthors } from "../lib/messageAuthors";
@@ -18,8 +21,9 @@ import * as chatActions from "./chat-actions";
 export const messageKeys = {
   all: ["messages"] as const,
   list: (chatId: string) => [...messageKeys.all, "list", chatId] as const,
-  // `recent` is part of the key: a bounded page of a thread and the whole
-  // thread are different reads, and one must never be served as the other.
+  // `recent` is part of the key: a spawn preview's few messages and the thread
+  // view's page are different reads, and one must never be served as the other.
+  // Without it, the key is the prefix of every cached read of the thread.
   thread: (chatId: string, threadId: string, recent?: number) =>
     recent
       ? ([...messageKeys.all, "thread", chatId, threadId, recent] as const)
@@ -279,6 +283,23 @@ export function patchMessagesCache(
   );
 }
 
+/**
+ * One thread's cached read: its newest messages, and where the history not
+ * loaded yet begins.
+ */
+export type ThreadMessagesResult = {
+  messages: Message[];
+  /** The thread has messages below `oldestSeq`. */
+  hasMore: boolean;
+  /**
+   * The scroll-back cursor: the oldest seq a READ of this thread returned.
+   * Never derived from `messages`, which streamed messages join too.
+   */
+  oldestSeq: number;
+  /** A scroll-back page is in flight. */
+  loadingOlder?: boolean;
+};
+
 /** Upsert `incoming` onto `existing` by id; the incoming copy wins. */
 function upsertMessagesById(existing: Message[], incoming: Message[]): Message[] {
   const byId = new Map(existing.map((m) => [m.id, m]));
@@ -311,7 +332,7 @@ const inFlightThreadKey = (chatId: string, threadId: string) =>
  * an ONGOING spawn, whose messages are arriving right now. This routes each
  * streamed message to its own thread's cache too.
  *
- * Two rules keep this from re-creating the bug it exists to fix:
+ * Three rules keep this from re-creating the bug it exists to fix:
  *
  *   - Only ALREADY-EXISTING thread caches are patched. Seeding a thread cache
  *     from a chat-wide payload would fill it with whatever subset of that
@@ -321,9 +342,12 @@ const inFlightThreadKey = (chatId: string, threadId: string) =>
  *     in flight has its messages buffered for that fetch to merge.)
  *   - Upsert by id, never replace. The thread-scoped fetch owns the history;
  *     the stream only ever adds to it.
+ *   - Nothing below a cache's cursor. A replay can carry messages older than
+ *     the page held; added alone they would sit above a gap that reads as
+ *     continuous history. Scrolling back loads them with their neighbours.
  *
- * A thread can have several caches — a bounded preview page and the whole
- * thread for the thread view — and every one of them is patched.
+ * A thread can have several caches — the spawn preview's page and the thread
+ * view's — and every one of them is patched.
  */
 export function fanOutMessagesToThreadCaches(
   chatId: string,
@@ -345,29 +369,43 @@ export function fanOutMessagesToThreadCaches(
     const pending = pendingThreadMessages.get(pendingKey);
     if (pending) pending.push(...threadMessages);
 
-    // Prefix match: covers the whole-thread key and every bounded page of it.
-    const caches = queryClient.getQueriesData<Message[]>({
+    // Prefix match: covers every cached read of the thread.
+    const caches = queryClient.getQueriesData<ThreadMessagesResult>({
       queryKey: messageKeys.thread(chatId, threadId),
     });
     for (const [key, data] of caches) {
       if (data === undefined) continue;
-      queryClient.setQueryData<Message[]>(key, (prev) =>
-        upsertMessagesById(prev ?? EMPTY_MESSAGES, threadMessages)
+      queryClient.setQueryData<ThreadMessagesResult>(key, (prev) =>
+        prev && addStreamedMessages(prev, threadMessages)
       );
     }
   }
 }
 
+/** Upsert streamed messages into a thread read, leaving out those below its cursor. */
+function addStreamedMessages(
+  read: ThreadMessagesResult,
+  streamed: Message[]
+): ThreadMessagesResult {
+  const inRange = read.hasMore
+    ? streamed.filter((m) => {
+        const seq = Number(m.seq ?? 0);
+        return seq <= 0 || seq >= read.oldestSeq;
+      })
+    : streamed;
+  if (inRange.length === 0) return read;
+  return { ...read, messages: upsertMessagesById(read.messages, inRange) };
+}
+
 /**
- * One thread-scoped read: the thread's newest `recent` messages, or the whole
- * thread when `recent` is undefined, with any message streamed during the
- * request merged in.
+ * One thread-scoped read: the thread's newest `recent` messages, with any
+ * message streamed during the request merged in.
  */
 async function fetchThreadMessages(
   chatId: string,
   threadId: string,
-  recent: number | undefined
-): Promise<Message[]> {
+  recent: number
+): Promise<ThreadMessagesResult> {
   const pendingKey = inFlightThreadKey(chatId, threadId);
   // Two reads of one thread (a preview page and the thread view) can overlap;
   // they share the buffer, and the last one to finish clears it.
@@ -381,7 +419,7 @@ async function fetchThreadMessages(
     // The read sends finished calls' bodies elided; a turn this cache holds
     // whole (watched live) keeps its bodies, as the chat's own snapshot does.
     const held = new Map(
-      (queryClient.getQueryData<Message[]>(messageKeys.thread(chatId, threadId, recent)) ?? EMPTY_MESSAGES)
+      (queryClient.getQueryData<ThreadMessagesResult>(messageKeys.thread(chatId, threadId, recent))?.messages ?? EMPTY_MESSAGES)
         .map((m) => [m.id, m])
     );
     const messages = held.size === 0
@@ -390,12 +428,63 @@ async function fetchThreadMessages(
           const prior = held.get(m.id);
           return prior ? keepHeldBodies(prior, m) : m;
         });
-    return upsertMessagesById(
-      messages,
+    return addStreamedMessages(
+      { messages, hasMore: result.hasMore, oldestSeq: result.oldestSeq },
       pendingThreadMessages.get(pendingKey) ?? EMPTY_MESSAGES
     );
   } finally {
     if (owner) pendingThreadMessages.delete(pendingKey);
+  }
+}
+
+/**
+ * Older messages fetched per scroll-back page, of a chat or of one thread.
+ * Smaller than the page either opens on (DEFAULT_RECENT_MESSAGES): paging
+ * happens while the user is scrolling, so each round-trip is kept cheap.
+ */
+export const OLDER_MESSAGES_PAGE_SIZE = 100;
+
+/**
+ * Scroll-back in one thread: read the page below the cursor and put it above
+ * what the thread's read holds. A no-op while a page is in flight or once the
+ * thread's start is loaded. A failed page leaves `hasMore` alone, so the
+ * reader's next scroll tries again.
+ */
+async function loadOlderThreadMessages(
+  chatId: string,
+  threadId: string,
+  recent: number
+): Promise<void> {
+  const key = messageKeys.thread(chatId, threadId, recent);
+  const patch = (update: (read: ThreadMessagesResult) => ThreadMessagesResult) =>
+    // No entry (evicted while the page was in flight): nothing to add to.
+    queryClient.setQueryData<ThreadMessagesResult>(key, (read) => read && update(read));
+
+  const held = queryClient.getQueryData<ThreadMessagesResult>(key);
+  if (!held?.hasMore || held.loadingOlder || held.oldestSeq <= 0) return;
+  const beforeSeq = held.oldestSeq;
+
+  patch((read) => ({ ...read, loadingOlder: true }));
+  try {
+    const page = await chatActions.listMessages(chatId, {
+      threadId,
+      beforeSeq,
+      recent: OLDER_MESSAGES_PAGE_SIZE,
+    });
+    recordToolResults(chatId, page.messages);
+    // A page that cannot move the cursor ends paging whatever hasMore says, so
+    // no answer can make this loop.
+    const movesCursor = page.oldestSeq > 0 && page.oldestSeq < beforeSeq;
+    patch((read) => ({
+      // The copies already held win: they may be newer than the page's.
+      messages: upsertMessagesById(page.messages, read.messages),
+      hasMore: page.hasMore && movesCursor,
+      oldestSeq: movesCursor ? page.oldestSeq : beforeSeq,
+    }));
+  } catch (error) {
+    logger.error("[message-queries] Failed to load a thread's older messages:", error);
+    reportError(error, { component: "chat", operation: "load_older_thread_messages", chat_id: chatId });
+    patch((read) => ({ ...read, loadingOlder: false }));
   }
 }
 
@@ -530,9 +619,12 @@ export function useHasSeveralHumanAuthors(chatId?: string): boolean {
  * card is what loads them, when it is opened). So the read is lazy by
  * construction — it runs when a component that renders the thread mounts.
  *
- * `recent` bounds the read to the thread's newest N messages, for a caller
- * that only shows the tail (the spawn preview). Omit it to read the whole
- * thread (the thread view). The two are cached separately.
+ * The read is always bounded to the thread's newest `recent` messages: the
+ * thread view's page by default, fewer for the spawn preview, cached
+ * separately. A sub-agent's thread can be far longer than its chat's own
+ * transcript, and reading one whole outlasted the RPC's 10s deadline (prod,
+ * 2026-12-30: 6,184 messages, 13MB, covered for 21s). `loadOlder` reads the
+ * page above, while `hasOlder`.
  *
  * Live updates arrive via fanOutMessagesToThreadCaches from the chat stream,
  * so an ongoing thread stays current without polling — including messages
@@ -547,7 +639,7 @@ export function useThreadMessages(
   threadId?: string,
   options?: { recent?: number }
 ) {
-  const recent = options?.recent;
+  const recent = options?.recent ?? DEFAULT_RECENT_MESSAGES;
   const query = useQuery({
     queryKey: messageKeys.thread(chatId!, threadId!, recent),
     queryFn: () => fetchThreadMessages(chatId!, threadId!, recent),
@@ -557,9 +649,15 @@ export function useThreadMessages(
   const { data, isPending, isFetching, errorUpdateCount, refetch } = query;
   // Not isError: a refetch with no data goes back to "pending".
   const loadFailed = data === undefined && errorUpdateCount > 0;
+  const loadOlder = useCallback(() => {
+    if (chatId && threadId) void loadOlderThreadMessages(chatId, threadId, recent);
+  }, [chatId, threadId, recent]);
 
   return {
-    data,
+    data: data?.messages,
+    hasOlder: data?.hasMore ?? false,
+    isLoadingOlder: data?.loadingOlder ?? false,
+    loadOlder,
     isPending,
     loadFailed,
     isRetrying: loadFailed && isFetching,
@@ -568,8 +666,8 @@ export function useThreadMessages(
 }
 
 /**
- * Whether a side thread's whole-thread history (the read the thread view
- * renders) has not answered yet. This is the per-thread half of "the
+ * Whether a side thread's history (the page the thread view opens on) has not
+ * answered yet. This is the per-thread half of "the
  * timeline in view is caught up": a side thread has no stream subscription
  * or snapshot of its own — the chat's subscription carries its live
  * messages, fanned out to this cache — so once the chat has caught up, the

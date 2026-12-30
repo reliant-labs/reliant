@@ -38,7 +38,6 @@ var viewerNarrowed = map[string][]string{
 		".gemini/oauth_creds.json", ".gemini/gemini-credentials.json", ".gemini/.env",
 		".gemini/mcp-oauth-tokens.json", ".gemini/a2a-oauth-tokens.json",
 	},
-	".cursor":  {".cursor/mcp.json"},
 	".copilot": {".copilot/config.json", ".copilot/mcp-config.json"},
 }
 

@@ -42,7 +42,7 @@ edges:
 	got := findingsOf(Check(src("none", all)), RuleCredentialsNoneSignIn)
 	require.Len(t, got, 1)
 	assert.Equal(t, SeverityWarning, got[0].Severity)
-	assert.Equal(t, "credentials: none hides ~/.copilot, ~/.cursor and ~/.config/cursor, ~/.gemini from the command, so copilot, cursor-agent, gemini run signed out", got[0].Message)
+	assert.Equal(t, "credentials: none hides ~/.copilot, ~/.cursor/cli-config.json, ~/.cursor/mcp.json and ~/.config/cursor, ~/.gemini from the command, so copilot, cursor-agent, gemini run signed out", got[0].Message)
 	assert.Equal(t, "run it with credentials: inherit (the CLI then uses its sign-in on the machine)", got[0].Fix)
 
 	one := findingsOf(Check(src("none", "      copilot -p 'Review the diff'")), RuleCredentialsNoneSignIn)

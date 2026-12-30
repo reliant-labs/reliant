@@ -78,8 +78,10 @@ var protectedHome = []homeEntry{
 	{".codex", true},
 	// Gemini CLI: ~/.gemini/oauth_creds.json.
 	{".gemini", true},
-	// Cursor Agent: ~/.config/cursor/auth.json, and ~/.cursor beside it.
-	{".cursor", true},
+	// Cursor Agent's login and MCP keys. Do not hide ~/.cursor itself: it
+	// also holds worktrees where credentials-none commands must still run.
+	{".cursor/cli-config.json", false},
+	{".cursor/mcp.json", false},
 	{".config/cursor", true},
 	// GitHub Copilot CLI: ~/.copilot/config.json holds its token where the
 	// machine has no keychain (a headless Linux box, every cloud machine).

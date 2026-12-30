@@ -18,7 +18,7 @@ func TestDefaultPlan_HidesVendorSignIns(t *testing.T) {
 	t.Setenv("FORGE_HOME", "")
 	p := DefaultPlan()
 
-	for _, rel := range []string{".gemini", ".cursor", ".config/cursor", ".copilot"} {
+	for _, rel := range []string{".gemini", ".cursor/cli-config.json", ".cursor/mcp.json", ".config/cursor", ".copilot"} {
 		assert.Contains(t, p.Hide, filepath.Join(home, rel))
 	}
 	assert.Empty(t, p.DeprecatedReadable, "deprecated: never set")

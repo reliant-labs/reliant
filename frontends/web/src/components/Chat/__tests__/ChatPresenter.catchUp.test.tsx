@@ -41,6 +41,7 @@ import { useChatStore } from "../../../store/chatStore";
 import { useGlobalUpdatesStore } from "../../../store/globalUpdatesStore";
 import {
   clearAllMessagesCache,
+  DEFAULT_RECENT_MESSAGES,
   fanOutMessagesToThreadCaches,
   messageKeys,
 } from "../../../hooks/message-queries";
@@ -99,10 +100,14 @@ vi.mock("../thread-views", () => ({
     messages,
     onResumeFollow,
     onSelectThread,
+    onLoadOlderMessages,
+    hasOlderMessages,
   }: {
     messages: { id: string }[];
     onResumeFollow?: (cb: () => void) => void;
     onSelectThread?: (threadId: string | null) => void;
+    onLoadOlderMessages?: () => void;
+    hasOlderMessages?: boolean;
   }) => {
     onResumeFollow?.(scrollTimelineToBottom);
     return (
@@ -110,6 +115,9 @@ vi.mock("../thread-views", () => ({
         <button onClick={() => onSelectThread?.(SPAWN)}>open spawn</button>
         <button onClick={() => onSelectThread?.(OTHER_SPAWN)}>open other spawn</button>
         <button onClick={() => onSelectThread?.(null)}>open main</button>
+        {onLoadOlderMessages && hasOlderMessages && (
+          <button onClick={onLoadOlderMessages}>load older</button>
+        )}
       </div>
     );
   },
@@ -149,12 +157,14 @@ function deferred<T>() {
 }
 
 interface Props {
+  /** The chat's own transcript has older pages, loaded through this. */
+  loadOlderInChat?: () => void;
   messages?: Message[];
   busy?: boolean;
   surface?: "desktop" | "mobile";
 }
 
-function presenter({ messages = cached, busy = false, surface = "desktop" }: Props): ReactElement {
+function presenter({ messages = cached, busy = false, surface = "desktop", loadOlderInChat }: Props): ReactElement {
   return (
     <QueryClientProvider client={queryClient}>
       <SurfaceProvider surface={surface}>
@@ -171,6 +181,8 @@ function presenter({ messages = cached, busy = false, surface = "desktop" }: Pro
           projectId="project-1"
           onSendMessage={vi.fn(async () => {})}
           onStopStreaming={vi.fn(async () => {})}
+          onLoadOlderMessages={loadOlderInChat}
+          hasOlderMessages={!!loadOlderInChat}
         />
       </SurfaceProvider>
     </QueryClientProvider>
@@ -202,7 +214,11 @@ async function openThread(label: string) {
 }
 
 function cacheThread(threadId: string, messages: Message[]) {
-  queryClient.setQueryData(messageKeys.thread(CHAT, threadId), messages);
+  queryClient.setQueryData(messageKeys.thread(CHAT, threadId, DEFAULT_RECENT_MESSAGES), {
+    messages,
+    hasMore: false,
+    oldestSeq: 0,
+  });
 }
 
 const overlay = () => screen.queryByTestId("timeline-catchup-overlay");
@@ -211,8 +227,8 @@ const frame = () => screen.getByTestId("chat-messages");
 const status = () => screen.getByTestId("timeline-catchup-status");
 const shownIds = () => screen.getByTestId("timeline").getAttribute("data-ids");
 
-/** A ListMessages request for one whole thread (no `recent` bound). */
-function wholeThreadRead(threadId: string) {
+/** The ListMessages request a thread view opens with. */
+function threadRead(threadId: string) {
   return expect.objectContaining({ chatId: CHAT, threadId });
 }
 
@@ -508,8 +524,9 @@ describe("ChatPresenter timeline catch-up overlay — opening a spawn thread", (
     setup();
 
     await openThread("open spawn");
-    expect(listMessagesMock).toHaveBeenCalledWith(wholeThreadRead(SPAWN));
-    expect(listMessagesMock.mock.calls.at(-1)?.[0].recent).toBeUndefined();
+    expect(listMessagesMock).toHaveBeenCalledWith(threadRead(SPAWN));
+    // Bounded: a whole sub-agent thread can outlast the RPC's deadline.
+    expect(listMessagesMock.mock.calls.at(-1)?.[0].recent).toBe(DEFAULT_RECENT_MESSAGES);
     expect(overlay()).not.toBeInTheDocument();
 
     await advance(CATCH_UP_SHOW_DELAY_MS);
@@ -530,6 +547,34 @@ describe("ChatPresenter timeline catch-up overlay — opening a spawn thread", (
     expect(frame()).not.toHaveAttribute("aria-busy");
     expect(shownIds()).toBe("s1,s2");
     expect(scrollTimelineToBottom).toHaveBeenCalledTimes(1);
+  });
+
+  it("scrolls back in the spawn's own history, and never in the chat's under the overlay", async () => {
+    const response = deferred<object>();
+    listMessagesMock.mockReturnValueOnce(response.promise);
+    const loadOlderInChat = vi.fn();
+    setup({ loadOlderInChat });
+    expect(screen.getByText("load older")).toBeInTheDocument();
+
+    await openThread("open spawn");
+    await advance(CATCH_UP_SHOW_DELAY_MS);
+    expect(overlay()).toBeInTheDocument();
+    expect(screen.queryByText("load older")).not.toBeInTheDocument();
+
+    await act(async () => {
+      response.resolve({ messages: [threadMessage(SPAWN, "s9")], hasMore: true, oldestSeq: 90n });
+    });
+    await advance(CATCH_UP_EXIT_MS);
+    listMessagesMock.mockResolvedValueOnce({ messages: [threadMessage(SPAWN, "s8")], hasMore: false, oldestSeq: 80n });
+    fireEvent.click(screen.getByText("load older"));
+    await advance(0);
+
+    expect(listMessagesMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ chatId: CHAT, threadId: SPAWN, beforeSeq: 90n }),
+    );
+    expect(shownIds()).toBe("s8,s9");
+    expect(screen.queryByText("load older")).not.toBeInTheDocument();
+    expect(loadOlderInChat).not.toHaveBeenCalled();
   });
 
   it("shows nothing for a spawn whose history loads before the delay", async () => {
@@ -597,7 +642,7 @@ describe("ChatPresenter timeline catch-up overlay — opening a spawn thread", (
     await advance(CATCH_UP_SHOW_DELAY_MS);
 
     expect(overlay()).toBeInTheDocument();
-    expect(listMessagesMock).toHaveBeenCalledWith(wholeThreadRead(OTHER_SPAWN));
+    expect(listMessagesMock).toHaveBeenCalledWith(threadRead(OTHER_SPAWN));
   });
 
   it("covers a spawn opened on mobile too (same ChatContainer path)", async () => {

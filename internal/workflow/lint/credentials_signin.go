@@ -14,7 +14,7 @@ import (
 // each keeps it.
 var hiddenSignIns = map[string]string{
 	"gemini":       "~/.gemini",
-	"cursor-agent": "~/.cursor and ~/.config/cursor",
+	"cursor-agent": "~/.cursor/cli-config.json, ~/.cursor/mcp.json and ~/.config/cursor",
 	"copilot":      "~/.copilot",
 }
 
@@ -53,12 +53,12 @@ func (c *checker) checkCredentialsNoneSignIns(path, cmd, credentials string) {
 	for i, b := range bins {
 		dirs[i] = hiddenSignIns[b]
 	}
-	runs := "runs"
+	runs := "runs signed out"
 	if len(bins) > 1 {
-		runs = "run"
+		runs = "run signed out"
 	}
 	c.add(RuleCredentialsNoneSignIn, path,
-		fmt.Sprintf("credentials: none hides %s from the command, so %s %s signed out",
+		fmt.Sprintf("credentials: none hides %s from the command, so %s %s",
 			strings.Join(dirs, ", "), strings.Join(bins, ", "), runs),
 		"run it with credentials: inherit (the CLI then uses its sign-in on the machine)")
 }
