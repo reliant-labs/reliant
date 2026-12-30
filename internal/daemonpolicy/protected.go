@@ -72,9 +72,7 @@ var protectedHome = []homeEntry{
 	{".kube/gke_gcloud_auth_plugin_cache", false},
 	{".gsutil/credstore2", false},
 	{".ray/auth_token", false},
-	// Helm: repositories.yaml holds chart repository passwords, registry/ the
-	// OCI logins.
-	{".config/helm/repositories.yaml", false},
+	// Helm's OCI logins. Its chart repository passwords: deprecatedReadableHome.
 	{".config/helm/registry", true},
 	// The admin tokens of forge's local identity providers. The release ledger
 	// beside them stays readable.
@@ -108,6 +106,22 @@ var protectedHome = []homeEntry{
 	{".bash_history", false},
 	{".zsh_history", false},
 }
+
+// deprecatedReadableHome are credential files that belong in protectedHome and
+// are not hidden yet, because steps that use them under `credentials: none`
+// work today. A credentials-none command can still read them, and the sandbox
+// names the ones that exist on its stderr before it starts (credsandbox,
+// Plan.DeprecatedReadable). DeprecatedReadableHiddenFrom moves every entry
+// here into protectedHome.
+var deprecatedReadableHome = []homeEntry{
+	// Helm: the chart repositories `helm repo add` recorded, with their
+	// passwords.
+	{".config/helm/repositories.yaml", false},
+}
+
+// DeprecatedReadableHiddenFrom is the release that hides the entries of
+// deprecatedReadableHome.
+const DeprecatedReadableHiddenFrom = "v1.99.0"
 
 // protectedSocketPaths are sockets whose holder can read any file on the
 // machine as root (a container engine).
@@ -153,6 +167,26 @@ func ProtectedCredentials() []Credential {
 	out := protectedCredentials(home, forgeCredentialsPath(), daemonDataDir())
 	for _, s := range protectedSockets() {
 		out = appendCredential(out, Credential{Path: s})
+	}
+	return out
+}
+
+// DeprecatedReadableCredentials returns the credential files of the process's
+// user that a credentials-none command can still read and will not from
+// DeprecatedReadableHiddenFrom (deprecatedReadableHome). None of them is in
+// ProtectedCredentials.
+func DeprecatedReadableCredentials() []Credential {
+	home, _ := os.UserHomeDir()
+	return deprecatedReadableCredentials(home)
+}
+
+func deprecatedReadableCredentials(home string) []Credential {
+	if home == "" {
+		return nil
+	}
+	var out []Credential
+	for _, e := range deprecatedReadableHome {
+		out = appendCredential(out, Credential{Path: filepath.Join(home, e.rel), Dir: e.dir})
 	}
 	return out
 }

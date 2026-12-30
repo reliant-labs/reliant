@@ -45,7 +45,6 @@ func TestProtectedCredentials_NamesTheStoresTheReviewNamed(t *testing.T) {
 		"/home/u/.copilot",
 		"/home/u/.gsutil/credstore2",
 		"/home/u/.ray/auth_token",
-		"/home/u/.config/helm/repositories.yaml",
 		"/home/u/.config/helm/registry",
 		"/home/u/.forge/idp",
 		"/home/u/.config/shopify-cli-kit-nodejs",
@@ -68,6 +67,18 @@ func TestProtectedCredentials_NamesTheStoresTheReviewNamed(t *testing.T) {
 	assert.NotContains(t, got, "/home/u/.cursor", "Cursor worktrees must remain accessible")
 	assert.NotContains(t, got, "/home/u/.forge", "it also holds the release ledger")
 	assert.NotContains(t, got, "/home/u/.config/helm", "it also holds helm's plugins and settings")
+}
+
+// A file is in one tier: a copy left behind when the release that hides it
+// moves it would keep printing the notice for a path that is already hidden.
+func TestDeprecatedReadableCredentials_AreNamedAndNotHiddenYet(t *testing.T) {
+	tier := paths(deprecatedReadableCredentials("/home/u"))
+	assert.Equal(t, []string{"/home/u/.config/helm/repositories.yaml"}, tier)
+	hidden := paths(protectedCredentials("/home/u", "/home/u/.config/forge/credentials.json", "/home/u/.reliant-data"))
+	for _, p := range tier {
+		assert.NotContains(t, hidden, p)
+	}
+	assert.Empty(t, deprecatedReadableCredentials(""))
 }
 
 func TestProtectedCredentials_HonoursFORGE_HOME(t *testing.T) {

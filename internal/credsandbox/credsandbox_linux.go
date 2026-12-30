@@ -820,6 +820,11 @@ func runHelper() int {
 		return fail("%v", err)
 	}
 	exitWithParent()
+	// Not on a terminal: an interactive shell is not a step, and the line
+	// would sit above its prompt on every terminal an org's policy opens.
+	if !s.Plan.Terminal {
+		noticeDeprecatedReadable(s.Plan.DeprecatedReadable)
+	}
 	code := superviseCommand(s)
 	if err := publishSnapshotOutputs(outputs); err != nil {
 		return fail("publishing approved command outputs: %v", err)
@@ -983,7 +988,7 @@ func applyPlan(p Plan, runDir, cwd, tmpRoot string) error {
 	if err != nil {
 		return err
 	}
-	masked, err := hideAndSeal(p, mounts)
+	masked, inRecords, err := hideAndSeal(p, mounts)
 	if err != nil {
 		return err
 	}
@@ -1019,6 +1024,11 @@ func applyPlan(p Plan, runDir, cwd, tmpRoot string) error {
 
 	if err := applyOverlays(p, runDir, masked, mounts); err != nil {
 		return err
+	}
+	for _, d := range inRecords {
+		if err := unix.Mount("tmpfs", d, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV, "size=32m,mode=0700"); err != nil {
+			return fmt.Errorf("covering %s: %w", d, err)
+		}
 	}
 	if runDir == "" {
 		return nil
@@ -1217,6 +1227,21 @@ func overlayWithPassthrough(dir, work string, pass []string) error {
 	return nil
 }
 
+// noticeDeprecatedReadable writes DeprecatedReadableNotice for the paths that
+// exist in the command's view on its stderr. Its stdout, which a step may
+// parse, is untouched.
+func noticeDeprecatedReadable(paths []string) {
+	var existing []string
+	for _, p := range paths {
+		if _, err := os.Stat(p); err == nil {
+			existing = append(existing, p)
+		}
+	}
+	if msg := DeprecatedReadableNotice(existing); msg != "" {
+		_, _ = os.Stderr.WriteString(msg)
+	}
+}
+
 // reportDiscarded tells the command, on its stderr, what it wrote under each
 // Notice overlay and lost when it exited. runDir is the run directory as the
 // init still reaches it.
@@ -1352,8 +1377,18 @@ func probeOverlay(dir string) error {
 
 // hideAndSeal makes Hide's paths absent and rebuilds the directory above each
 // absent Seal path. It returns what it masked: the directories it rebuilt and
-// the paths it covered.
-func hideAndSeal(p Plan, mounts []mountInfo) ([]string, error) {
+// the paths it covered. inRecords are the hidden directories inside forge's
+// records (~/.forge/idp), which it leaves to the caller: each gets an empty,
+// private directory once the records' overlay is on. Rebuilding ~/.forge
+// instead would make all of it read-only (applyOverlays), and forge could not
+// take the lock it reads its ledger under.
+func hideAndSeal(p Plan, mounts []mountInfo) (masked, inRecords []string, err error) {
+	var records []string
+	for _, o := range p.Overlay {
+		if o.Records {
+			records = append(records, canonical(o.Path))
+		}
+	}
 
 	// Every spelling the same thing has: its real path, and its path through
 	// every other mount of the same filesystem. The workspace disk is mounted at
@@ -1375,6 +1410,10 @@ func hideAndSeal(p Plan, mounts []mountInfo) ([]string, error) {
 		parent := filepath.Dir(t)
 		if isNullDevice(fi) {
 			continue // covered already, by an enclosing sandbox or the host: it hides nothing
+		}
+		if fi.IsDir() && under(parent, records...) {
+			inRecords = append(inRecords, t)
+			continue
 		}
 		if fi.Mode()&os.ModeSocket != 0 || scratchDirs[parent] {
 			cover = append(cover, t)
@@ -1428,7 +1467,7 @@ func hideAndSeal(p Plan, mounts []mountInfo) ([]string, error) {
 	sort.Slice(parents, func(i, j int) bool { return len(parents[i]) < len(parents[j]) })
 	for _, d := range parents {
 		if err := rebuildWithout(d, rebuild[d]); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	for _, c := range cover {
@@ -1447,10 +1486,10 @@ func hideAndSeal(p Plan, mounts []mountInfo) ([]string, error) {
 			if fi, lerr := os.Lstat(c); errors.Is(lerr, os.ErrNotExist) || (lerr == nil && isNullDevice(fi)) {
 				continue
 			}
-			return nil, fmt.Errorf("covering %s: %w", c, err)
+			return nil, nil, fmt.Errorf("covering %s: %w", c, err)
 		}
 	}
-	return append(parents, cover...), nil
+	return append(parents, cover...), inRecords, nil
 }
 
 // isNullDevice reports whether fi is the null device: something already put
