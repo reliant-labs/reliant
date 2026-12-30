@@ -29,6 +29,8 @@ type Deps struct {
 	Approvals Approvals
 	// Chats reads the chat a card is raised in (store.ChatExtStore).
 	Chats Chats
+	// Threads checks that a card's thread is its chat's (store.ThreadExtStore).
+	Threads Threads
 	// Daemons reads the caller's machine (store.DaemonExtStore).
 	Daemons Daemons
 	// Closer closes a card nobody will act on (approvalclose.Closer).
@@ -70,6 +72,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Chats == nil {
 		return fmt.Errorf("secret_exec: Deps.Chats is required")
+	}
+	if d.Threads == nil {
+		return fmt.Errorf("secret_exec: Deps.Threads is required")
 	}
 	if d.Daemons == nil {
 		return fmt.Errorf("secret_exec: Deps.Daemons is required")

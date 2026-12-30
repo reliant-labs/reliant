@@ -30,6 +30,9 @@ type Deps struct {
 	// Chats reads the chat a write names, to check the caller may act in it
 	// (store.ChatExtStore).
 	Chats ChatRows
+	// Threads checks that a named thread is the named chat's
+	// (store.ThreadExtStore).
+	Threads Threads
 }
 
 // validateDeps returns an error if any required Deps field is nil. The
@@ -46,6 +49,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Chats == nil {
 		return fmt.Errorf("memories: Deps.Chats is required")
+	}
+	if d.Threads == nil {
+		return fmt.Errorf("memories: Deps.Threads is required")
 	}
 	return nil
 }

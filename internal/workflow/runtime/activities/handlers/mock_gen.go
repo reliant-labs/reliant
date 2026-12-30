@@ -11032,7 +11032,7 @@ func (m *MockSaveMessageStore) GetChatCalls() []MockSaveMessageStoreGetChatCall 
 var _ SaveMessageStore = (*MockSaveMessageStore)(nil)
 
 // forge:section MockThreadStatusStore
-// forge:hash=642f24c7fea3732a6a5f50cc34f1efa48ceed42ab215ee1d1a4dd1398079d43a
+// forge:hash=57a266cac90e9a51dfe2981e69577233b4714d05544a12b432aade21f6d91157
 
 // MockThreadStatusStore is a test mock for the ThreadStatusStore interface.
 //
@@ -11043,8 +11043,18 @@ var _ SaveMessageStore = (*MockSaveMessageStore)(nil)
 // canonical "MockThreadStatusStore.<Method>Func not set" error.
 type MockThreadStatusStore struct {
 	contractkit.Recorder
+	GetThreadFunc          func(context.Context, string) (*db.Thread, error)
 	UpdateThreadStatusFunc func(context.Context, string, db.ThreadStatus, *time.Time) (*db.Thread, error)
 	CreateChatUpdateFunc   func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
+}
+
+// GetThread records the call and delegates to GetThreadFunc when set.
+func (m *MockThreadStatusStore) GetThread(ctx context.Context, id string) (*db.Thread, error) {
+	m.Recorder.Record("GetThread", ctx, id)
+	if m.GetThreadFunc != nil {
+		return m.GetThreadFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockThreadStatusStore", "GetThread")
 }
 
 // UpdateThreadStatus records the call and delegates to UpdateThreadStatusFunc when set.
@@ -11063,6 +11073,26 @@ func (m *MockThreadStatusStore) CreateChatUpdate(ctx context.Context, chatID str
 		return m.CreateChatUpdateFunc(ctx, chatID, updateType, entityID, data)
 	}
 	return contractkit.MockNotSet("MockThreadStatusStore", "CreateChatUpdate")
+}
+
+// MockThreadStatusStoreGetThreadCall is one recorded call of MockThreadStatusStore.GetThread, one
+// field per parameter.
+type MockThreadStatusStoreGetThreadCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetThreadCalls returns every recorded GetThread call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetThread").
+func (m *MockThreadStatusStore) GetThreadCalls() []MockThreadStatusStoreGetThreadCall {
+	var out []MockThreadStatusStoreGetThreadCall
+	for _, c := range m.Recorder.Calls("GetThread") {
+		var r MockThreadStatusStoreGetThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockThreadStatusStoreUpdateThreadStatusCall is one recorded call of MockThreadStatusStore.UpdateThreadStatus, one

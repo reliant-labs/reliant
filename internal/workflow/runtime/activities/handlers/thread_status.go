@@ -123,6 +123,9 @@ func (a *ThreadStatusActivity) Execute(ctx context.Context, input ThreadStatusIn
 	if input.ThreadID == "" {
 		return ThreadStatusOutput{}, fmt.Errorf("thread_id is required")
 	}
+	if err := requireStatusThread(ctx, a.repo, input.ChatID, input.ThreadID, false); err != nil {
+		return ThreadStatusOutput{}, err
+	}
 
 	status, terminal := threadStatusFromVerb(input.Status)
 
