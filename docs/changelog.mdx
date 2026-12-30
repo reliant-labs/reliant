@@ -13,6 +13,31 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.98.0" description="December 30, 2026">
+### 1 new feature, 6 fixes and 2 other changes
+
+Every pull request merged since v1.97.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **mobile: add the native Reliant chat pilot** [#5390](https://github.com/reliant-labs/reliant/pull/5390)
+
+#### Changed
+
+- **daemon: start without loading the integration catalog** [#5452](https://github.com/reliant-labs/reliant/pull/5452)
+- **quarantine flaky TestSandbox_NoDescriptorLeaksAcrossASwap (internal/credsandbox)** [#5459](https://github.com/reliant-labs/reliant/pull/5459)
+
+#### Fixed
+
+- **runs: a chat whose launch event is missing or unknown is attended by its stored origin** [#5448](https://github.com/reliant-labs/reliant/pull/5448)
+- **mcp: a change to an MCP server no longer undoes a machine's sync** [#5449](https://github.com/reliant-labs/reliant/pull/5449)
+- **runs: a run's image generation and its thread's workspace check who may use them** [#5451](https://github.com/reliant-labs/reliant/pull/5451)
+- **runs: the owner's Resume as an automation's run ends makes the next run attended** [#5453](https://github.com/reliant-labs/reliant/pull/5453)
+- **runs: the run that acts on an answer keeps the bot's identity while unattended** [#5450](https://github.com/reliant-labs/reliant/pull/5450)
+- **chat: a failed read no longer makes a run count as started by a person** [#5457](https://github.com/reliant-labs/reliant/pull/5457)
+
+</Update>
+
 <Update label="v1.97.0" description="December 30, 2026">
 ### 4 new features, 14 fixes and 3 other changes
 
