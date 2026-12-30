@@ -149,7 +149,12 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 	if threadBound && worktree != nil {
 		// A group chat's thread at home in an attached project: its
 		// worktree is checked, and recreated, as that project's.
-		if home := threadHome(ctx, a.rows, chat, project, worktree.ID); home != nil {
+		home, err := threadHome(ctx, a.rows, chat, project, worktree.ID)
+		if err != nil {
+			out.blocked = err.Error()
+			return out
+		}
+		if home != nil {
 			project = home
 		}
 	}

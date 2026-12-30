@@ -58,8 +58,25 @@ func runChatProjectsTurn(t *testing.T, h *IdempotencyTestHelper, chatID string, 
 
 func runChatProjectsThreadTurn(t *testing.T, h *IdempotencyTestHelper, chatID, threadID string, wired bool, router ...toolexec.DaemonRouter) *requestShapeDriver {
 	t.Helper()
+	driver, err := tryChatProjectsThreadTurn(t, h, chatID, threadID, wired, router...)
+	require.NoError(t, err)
+	require.NotEmpty(t, driver.schemas)
+	return driver
+}
+
+// tryChatProjectsThreadTurn is runChatProjectsThreadTurn for a turn that may
+// be refused.
+func tryChatProjectsThreadTurn(t *testing.T, h *IdempotencyTestHelper, chatID, threadID string, wired bool, router ...toolexec.DaemonRouter) (*requestShapeDriver, error) {
+	t.Helper()
+	return chatProjectsThreadTurnOver(t, h, catalogpintest.Repo(t, h.Repo()), chatID, threadID, wired, router...)
+}
+
+// chatProjectsThreadTurnOver is tryChatProjectsThreadTurn reading through
+// rows.
+func chatProjectsThreadTurnOver(t *testing.T, h *IdempotencyTestHelper, rows CallLLMStore, chatID, threadID string, wired bool, router ...toolexec.DaemonRouter) (*requestShapeDriver, error) {
+	t.Helper()
 	driver := &requestShapeDriver{}
-	act := NewCallLLMActivity(CallLLMDeps{Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), ToolResults: toolCallsOf(h.Repo()), Store: catalogpintest.Repo(t, h.Repo()),
+	act := NewCallLLMActivity(CallLLMDeps{Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), ToolResults: toolCallsOf(h.Repo()), Store: rows,
 		Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}),
 		Spawns:  store.NewToolCallExtStore(h.Repo().ORM()), ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo().ORM()}),
 		ConfigProvider: &staticConfigProvider{},
@@ -81,9 +98,8 @@ func runChatProjectsThreadTurn(t *testing.T, h *IdempotencyTestHelper, chatID, t
 		}}},
 	}
 	var output CallLLMOutput
-	require.NoError(t, h.ExecuteActivity(act.Execute, input, &output))
-	require.NotEmpty(t, driver.schemas)
-	return driver
+	err := h.ExecuteActivity(act.Execute, input, &output)
+	return driver, err
 }
 
 func TestCallLLM_ChatProjectsShapeTheToolsAndPromptOnlyWithMoreThanOne(t *testing.T) {

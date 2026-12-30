@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/nomachine"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
@@ -300,6 +301,10 @@ func (t *loadToolTool) searchTools(rctx *rctx.ToolContext, caps *Capabilities, q
 		// Still listed when unusable, so the agent can tell the user why.
 		if message, modality := mediaToolUnavailable(rctx.Context, r.Name); message != "" {
 			status = fmt.Sprintf("unavailable: no %s-capable provider configured. %s", modality, message)
+			// Not a matter of providers: said as it is.
+			if message == models.NewMediaRunScopeError(modality).Message {
+				status = "unavailable: " + message
+			}
 		}
 		fmt.Fprintf(&sb, "- **%s** [%s] (%s)\n", r.Name, strings.Join(tags, ", "), status)
 	}
