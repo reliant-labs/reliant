@@ -185,8 +185,8 @@ importers:
         specifier: link:../../packages/app-core
         version: link:../../packages/app-core
       '@reliantlabs/forge-web-runtime':
-        specifier: ^0.14.11
-        version: 0.14.11(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.2(@bufbuild/protobuf@2.17.0))(@opentelemetry/api@1.10.0)(@tanstack/react-query@5.108.11(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)
+        specifier: ^0.14.12
+        version: 0.14.12(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.2(@bufbuild/protobuf@2.17.0))(@opentelemetry/api@1.10.0)(@tanstack/react-query@5.108.11(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)
       '@tanstack/react-query':
         specifier: ^5.62.0
         version: 5.108.11(@types/react@19.3.4)(react@19.3.0)
@@ -1683,8 +1683,8 @@ packages:
       '@types/react':
         optional: true
 
-  '@reliantlabs/forge-web-runtime@0.14.11':
-    resolution: {integrity: sha512-FXTXrEqo/LjTOUucimGCNXPp6IPCB7WROoJ5GWYn0LFNAwvmAyo/af1HmmMr9AuBKkUacroKTfT0gkmdMeopEw==}
+  '@reliantlabs/forge-web-runtime@0.14.12':
+    resolution: {integrity: sha512-GPjorKsudWbmTtElILxq+2SQ5v7YYoC5vY+F/PkQB6McMgmwRB3R/Aa+aYIlgQIm74E5LbRySpS3DIyQtOLAvQ==}
     engines: {node: '>=22'}
     peerDependencies:
       '@bufbuild/protobuf': ^2.5.0
@@ -6954,7 +6954,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.4
 
-  '@reliantlabs/forge-web-runtime@0.14.11(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.2(@bufbuild/protobuf@2.17.0))(@opentelemetry/api@1.10.0)(@tanstack/react-query@5.108.11(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)':
+  '@reliantlabs/forge-web-runtime@0.14.12(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.2(@bufbuild/protobuf@2.17.0))(@opentelemetry/api@1.10.0)(@tanstack/react-query@5.108.11(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)':
     dependencies:
       '@opentelemetry/api': 1.10.0
     optionalDependencies:
