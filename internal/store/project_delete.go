@@ -126,6 +126,31 @@ const (
 	projectDeleteLockTimeout = "10s"
 )
 
+// queueAttachments writes the attachments whose ids the query named selects to
+// attachment_delete_queue (20261230201004_attachment_delete_queue): deleting a
+// chat removes the only link from it to its files. It deletes no attachment,
+// and another chat may still use one it lists. An id with no attachment is
+// passed over, and so is one whose attachment is deleted at this moment: FOR
+// KEY SHARE waits for that delete and then skips the row, where the queue's
+// foreign key would fail the purge.
+//
+// Only ids held as ids are listed. One that stands in a message's text, a
+// tool's input or result, a step's output or a run's parameters is not.
+func queueAttachments(named string) string {
+	return `
+		INSERT INTO attachment_delete_queue (attachment_id)
+		SELECT id FROM attachments WHERE id = ANY(ARRAY(` + named + `)) FOR KEY SHARE`
+}
+
+const (
+	// blockNamesAttachment holds for a content block whose content is an
+	// attachment's id: ContentBlockType IMAGE, FILE_REFERENCE and DOCUMENT.
+	blockNamesAttachment = `block_type IN (4, 6, 7)`
+	// agentMessageAttachmentsSQL is the attachment ids of an agent message, a
+	// row each. Anything but an array would fail the statement.
+	agentMessageAttachmentsSQL = `jsonb_array_elements_text(CASE WHEN jsonb_typeof(attachments) = 'array' THEN attachments ELSE '[]' END)`
+)
+
 // chatPurgeSteps removes everything stored under a set of chats, ?0 being
 // their ids, except the chats themselves. Read it top to bottom as "what
 // restricts goes before what it points at". purgeLockedChats runs it, for a
@@ -140,6 +165,14 @@ const (
 // the planner expected 47,000 step_executions, and its plan for finding them
 // was a sequential scan of all 8.8M.
 var chatPurgeSteps = []struct{ name, sql string }{
+	// The attachments these chats' messages name, before the messages go.
+	{"attachments of messages", queueAttachments(`
+		SELECT content FROM message_content_blocks
+		WHERE message_id = ANY(ARRAY(SELECT id FROM messages WHERE chat_id = ANY(?0)))
+		  AND ` + blockNamesAttachment)},
+	{"attachments of agent_messages", queueAttachments(`
+		SELECT ` + agentMessageAttachmentsSQL + ` FROM agent_messages WHERE chat_id = ANY(?0)`)},
+
 	// Fork pointers at these chats' messages, from any chat (see above).
 	{"thread fork pointers", `
 		UPDATE threads SET fork_at_message_id = NULL
@@ -417,6 +450,16 @@ const projectChatIDs = `SELECT id FROM chats WHERE project_id = ?0`
 // pointers at these messages, from any chat (a chat of another project
 // included, see the top of this file).
 var messageThinSteps = []struct{ name, sql string }{
+	// The attachments they name, as in chatPurgeSteps: the batch's own
+	// transaction no longer finds these messages.
+	{"attachments of messages", queueAttachments(`
+		SELECT content FROM message_content_blocks
+		WHERE message_id = ANY(?0) AND ` + blockNamesAttachment)},
+	{"attachments of agent_messages", queueAttachments(`
+		SELECT ` + agentMessageAttachmentsSQL + ` FROM agent_messages
+		WHERE delivered_message_id = ANY(?0)
+		  AND chat_id IN (SELECT chat_id FROM messages WHERE id = ANY(?0))`)},
+
 	{"thread fork pointers", `UPDATE threads SET fork_at_message_id = NULL WHERE fork_at_message_id = ANY(?0)`},
 	{"context window fork pointers", `UPDATE context_windows SET fork_at_message_id = NULL WHERE fork_at_message_id = ANY(?0)`},
 	// They cascade, but going first keeps the message delete cheap.
