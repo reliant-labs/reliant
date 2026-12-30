@@ -31,7 +31,7 @@ const state = (messages: Message[], extra: Partial<ChatState> = {}): ChatState =
     ...extra,
   }) as ChatState;
 
-test("groups calls across assistant messages by turn, choosing the final visible reply", () => {
+test("anchors work at the tool message and splits at prose", () => {
   const s = state(
     [
       msg("u1", R.USER),
@@ -44,15 +44,13 @@ test("groups calls across assistant messages by turn, choosing the final visible
     { toolResults: { c1: { content: "secret result", is_error: true } } },
   );
   const work = groupTurnWork(s).byMessage;
-  expect([...work.keys()]).toEqual(["a2", "a4"]);
-  expect(work.get("a2")).toEqual({
+  expect([...work.keys()]).toEqual(["a1", "a2", "a3"]);
+  expect(work.get("a1")).toEqual({
     id: "a1",
-    tools: [
-      { id: "c1", name: "shell", status: "failed" },
-      { id: "c2", name: "shell", status: "cancelled" },
-    ],
+    tools: [{ id: "c1", name: "shell", status: "failed" }],
     agents: [],
   });
+  expect(work.get("a2")?.tools[0].status).toBe("cancelled");
   expect(JSON.stringify([...work.values()])).not.toMatch(/secret/);
 });
 
@@ -64,8 +62,8 @@ test("keeps a real tool-only anchor, moves it to streaming reply without changin
   const second = groupTurnWork(
     state([msg("u", R.USER), tool], { streaming: { chat: streaming } }),
   ).byMessage;
-  expect(second.get("stream")?.id).toBe("a");
-  expect(second.has("a")).toBe(false);
+  expect(second.get("a")?.id).toBe("a");
+  expect(second.has("stream")).toBe(false);
   const duplicate = groupTurnWork(
     state([msg("u", R.USER), tool], { streaming: { chat: tool } }),
   ).byMessage;
@@ -101,8 +99,10 @@ test("joins spawned agents only by direct metadata and keeps thread turns separa
     },
   );
   const work = groupTurnWork(s).byMessage;
-  expect(work.get("reply")?.agents).toEqual([{ id: "child", name: "Research", status: "running" }]);
-  expect(work.get("reply")?.tools.map((tool) => tool.id)).toEqual(["spawn"]);
+  expect(work.get("parent")?.agents).toEqual([
+    { id: "child", name: "Research", status: "running" },
+  ]);
+  expect(work.get("parent")?.tools.map((tool) => tool.id)).toEqual(["spawn"]);
   expect(work.get("child-message")?.tools.map((tool) => tool.id)).toEqual(["nested"]);
 });
 
@@ -121,6 +121,28 @@ test("does not join globally keyed live data to an id reused in another turn", (
   const work = [...groupTurnWork(s).byMessage.values()];
   expect(work.map((turn) => turn.id)).toEqual(["a1", "a2"]);
   expect(work.map((turn) => turn.tools[0].status)).toEqual(["unknown", "unknown"]);
+});
+
+test("groups consecutive calls, separates prose, and retains only complete timing", () => {
+  const s = state([
+    msg("u", R.USER),
+    msg("a", R.ASSISTANT, "chat", [
+      call("one", { startedAt: "2026-01-01T00:00:00Z", completedAt: "2026-01-01T00:00:03Z" }),
+    ]),
+    msg("b", R.ASSISTANT, "chat", [
+      call("two", { startedAt: "2026-01-01T00:00:01Z", completedAt: "2026-01-01T00:00:05Z" }),
+    ]),
+    msg("prose", R.ASSISTANT, "chat", [text("answer")]),
+    msg("c", R.ASSISTANT, "chat", [call("three")]),
+  ]);
+  const grouped = groupTurnWork(s).byMessage;
+  expect([...grouped.keys()]).toEqual(["a", "c"]);
+  expect(grouped.get("a")).toMatchObject({
+    startedAt: "2026-01-01T00:00:00Z",
+    completedAt: "2026-01-01T00:00:05Z",
+  });
+  expect(grouped.get("a")?.tools).toHaveLength(2);
+  expect(grouped.get("c")?.startedAt).toBeUndefined();
 });
 
 test("does not create an entry for a plain reply or thinking", () => {

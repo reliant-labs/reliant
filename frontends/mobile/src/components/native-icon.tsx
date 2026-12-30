@@ -94,7 +94,7 @@ export function NativeIconButton({
   expanded?: boolean;
   hint?: string;
   disabled?: boolean;
-  tone?: "default" | "accent" | "quiet";
+  tone?: "default" | "accent" | "quiet" | "primary";
   size?: number;
 }) {
   const c = usePalette();
@@ -113,20 +113,32 @@ export function NativeIconButton({
           styles.button,
           {
             backgroundColor:
-              tone === "accent"
+              tone === "primary"
                 ? disabled
                   ? c.border
-                  : c.action
-                : tone === "quiet"
-                  ? "transparent"
-                  : c.surface,
+                  : c.ink
+                : tone === "accent"
+                  ? disabled
+                    ? c.border
+                    : c.action
+                  : tone === "quiet"
+                    ? "transparent"
+                    : c.surface,
           },
         ]}
       >
         <NativeIcon
           name={name}
           size={size}
-          color={tone === "accent" ? (disabled ? c.quiet : c.onAction) : disabled ? c.quiet : c.ink}
+          color={
+            disabled
+              ? c.quiet
+              : tone === "primary"
+                ? c.background
+                : tone === "accent"
+                  ? c.onAction
+                  : c.ink
+          }
         />
       </View>
     </Pressable>

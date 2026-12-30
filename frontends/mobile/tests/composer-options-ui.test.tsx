@@ -89,3 +89,35 @@ it("navigates bounded options pages and preserves selection payloads", async () 
   expect(modal.props.visible).toBe(false);
   act(() => tree.unmount());
 });
+
+it("offers files without workflow settings and respects disabled access", async () => {
+  const addAttachment = jest.fn();
+  const props = {
+    chat: { projectId: "p", workflowName: "w" } as Chat,
+    disabled: false,
+    canConfigure: false,
+    onAddAttachment: addAttachment,
+    selected: null,
+    params: {},
+    selectedPresets: {},
+    onOptionsChange: jest.fn(),
+    onSelect: jest.fn(),
+  };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<ComposerOptions {...props} />);
+  });
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Chat options" }).props.onPress(),
+  );
+  expect(tree.root.findAllByProps({ accessibilityLabel: "Model, Default" })).toHaveLength(0);
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Files" }).props.onPress());
+  const modal = tree.root.findByType(Modal);
+  expect(modal.props.visible).toBe(false);
+  expect(addAttachment).not.toHaveBeenCalled();
+  await act(async () => modal.props.onDismiss());
+  expect(addAttachment).toHaveBeenCalledTimes(1);
+  await act(async () => tree.update(<ComposerOptions {...props} disabled />));
+  expect(tree.root.findByProps({ accessibilityLabel: "Chat options" }).props.disabled).toBe(true);
+  act(() => tree.unmount());
+});

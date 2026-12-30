@@ -2,7 +2,7 @@ import { expect, it, jest } from "@jest/globals";
 import { act, create } from "react-test-renderer";
 import { TextInput } from "react-native";
 import { ChatHeader } from "../src/components/chat-header";
-import type { Chat } from "../src/gen/reliant/v1/chat_pb";
+import { WorkflowState, WorkflowStopReason, type Chat } from "../src/gen/reliant/v1/chat_pb";
 import { chats } from "../src/lib/chats";
 
 jest.mock("../src/lib/chats", () => ({ chats: { updateChat: jest.fn() } }));
@@ -27,7 +27,7 @@ it("shows details in a sheet and avoids unsupported archive actions", () => {
   act(() => {
     tree.root.findByProps({ accessibilityLabel: "Chat details" }).props.onPress();
   });
-  expect(JSON.stringify(tree.toJSON())).toContain("feature");
+  expect(JSON.stringify(tree.toJSON())).toContain("Workflow: ");
   expect(JSON.stringify(tree.toJSON())).toContain("Review");
   act(() => {
     tree.root.findByProps({ accessibilityLabel: "More options" }).props.onPress();
@@ -35,7 +35,30 @@ it("shows details in a sheet and avoids unsupported archive actions", () => {
   expect(JSON.stringify(tree.toJSON())).not.toContain("Archive chat");
   expect(
     tree.root.findByProps({ accessibilityLabel: "Chat details" }).props.accessibilityState.expanded,
-  ).toBe(false);
+  ).toBe(true);
+});
+
+it("shows verified workflow status and context, without invented values", () => {
+  let tree!: ReturnType<typeof create>;
+  const chat = {
+    id: "1",
+    workflowName: "Review",
+    workflowState: WorkflowState.ACTIVE,
+    workflowStopReason: WorkflowStopReason.UNSPECIFIED,
+  } as Chat;
+  act(() => {
+    tree = create(
+      <ChatHeader chat={chat} title="Chat" contextUsage={{ used: 12000, limit: 100000 }} />,
+    );
+  });
+  act(() => {
+    tree.root.findByProps({ accessibilityLabel: "Chat details" }).props.onPress();
+  });
+  const output = JSON.stringify(tree.toJSON());
+  expect(output).toContain("Running");
+  expect(output).toContain("12.0k / 100.0k · 12%");
+  expect(output).not.toContain("Machine:");
+  expect(output).not.toContain("Compact");
 });
 
 it("renames only the title and updates the selected chat", async () => {

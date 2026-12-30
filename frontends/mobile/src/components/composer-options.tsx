@@ -1,7 +1,7 @@
 import type { JsonValue } from "@bufbuild/protobuf";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useRef, useState } from "react";
+import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import type { Chat } from "../gen/reliant/v1/chat_pb";
 import { catalog, presets, workflows } from "../lib/chats";
 import {
@@ -22,6 +22,9 @@ type Page = "root" | "mode" | "preset" | "model";
 export function ComposerOptions({
   chat,
   disabled,
+  canConfigure = true,
+  onAddAttachment,
+  onAddPhotos,
   selected,
   params,
   selectedPresets,
@@ -30,6 +33,9 @@ export function ComposerOptions({
 }: {
   chat: Chat;
   disabled: boolean;
+  canConfigure?: boolean;
+  onAddAttachment?: () => void;
+  onAddPhotos?: () => void;
   selected: ModelSelection | null;
   params: Record<string, JsonValue>;
   selectedPresets: Record<string, string>;
@@ -43,10 +49,17 @@ export function ComposerOptions({
   const colors = usePalette();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<Page>("root");
+  const afterDismiss = useRef<(() => void) | null>(null);
+  const [access, setAccess] = useState({ disabled, canConfigure });
+  if (access.disabled !== disabled || access.canConfigure !== canConfigure) {
+    setAccess({ disabled, canConfigure });
+    setOpen(false);
+    setPage("root");
+  }
   const name = chat.selection?.workflowName || chat.workflowName || "";
   const definition = useQuery({
     queryKey: ["composer-workflow", chat.projectId, chat.worktreeId, name],
-    enabled: !disabled && !!chat.projectId && !!name,
+    enabled: !disabled && canConfigure && !!chat.projectId && !!name,
     queryFn: ({ signal }) =>
       workflows.getWorkflow(
         { projectId: chat.projectId, worktreeId: chat.worktreeId, name },
@@ -58,7 +71,7 @@ export function ComposerOptions({
     : modelInputPath(definition.data?.workflow?.inputs);
   const models = useQuery({
     queryKey: ["chat-models", chat.orgId],
-    enabled: !disabled && !!path,
+    enabled: !disabled && canConfigure && !!path,
     queryFn: ({ signal }) => catalog.listModels({ orgId: chat.orgId || undefined }, { signal }),
   });
   const workflow = definition.data?.parseError ? undefined : definition.data?.workflow;
@@ -66,10 +79,11 @@ export function ComposerOptions({
   const tag = workflow?.presets?.tag;
   const presetList = useQuery({
     queryKey: ["composer-presets", chat.projectId],
-    enabled: !disabled && !!tag && !!chat.projectId,
+    enabled: !disabled && canConfigure && !!tag && !!chat.projectId,
     queryFn: ({ signal }) => presets.listPresets({ projectId: chat.projectId }, { signal }),
   });
-  if (disabled || (!path && !mode && !tag)) return null;
+  const hasSettings = canConfigure && !!(path || mode || tag);
+  if (!onAddAttachment && !onAddPhotos && !hasSettings) return null;
   const choices =
     models.data?.models.flatMap((model) => {
       if (model.local) return [];
@@ -100,6 +114,28 @@ export function ComposerOptions({
     setOpen(false);
     setPage("root");
   };
+  const attachmentTile = (label: string, pick: () => void) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={() => {
+        if (disabled) return;
+        // UIKit cannot present the picker from a still-dismissing form sheet.
+        if (Platform.OS === "ios") afterDismiss.current = pick;
+        close();
+        if (Platform.OS !== "ios") pick();
+      }}
+      style={[styles.attachment, { backgroundColor: colors.surface, borderColor: colors.border }]}
+    >
+      <NativeIcon
+        name={label === "Photos" ? "photo" : "paperclip"}
+        size={20}
+        color={colors.quiet}
+      />
+      <Text style={[styles.label, { color: colors.ink }]}>{label}</Text>
+    </Pressable>
+  );
   const setting = (target: Page, label: string, value: string) => (
     <Pressable
       accessibilityRole="button"
@@ -144,17 +180,25 @@ export function ComposerOptions({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Chat options"
+        accessibilityState={{ disabled, expanded: open }}
+        disabled={disabled}
         onPress={() => {
+          Keyboard.dismiss();
           setPage("root");
           setOpen(true);
         }}
         style={styles.button}
       >
-        <Text style={{ color: colors.quiet }}>Options</Text>
+        <NativeIcon name="plus" size={20} color={colors.quiet} />
       </Pressable>
       <ChatSheet
-        visible={open}
+        visible={open && !disabled}
         onClose={close}
+        onDismiss={() => {
+          const pick = afterDismiss.current;
+          afterDismiss.current = null;
+          if (!disabled) pick?.();
+        }}
         onBack={page === "root" ? undefined : () => setPage("root")}
         title={
           page === "root"
@@ -167,25 +211,40 @@ export function ComposerOptions({
         }
       >
         {page === "root" ? (
-          <View style={[styles.group, { backgroundColor: colors.surface }]}>
-            {mode
-              ? setting(
-                  "mode",
-                  "Mode",
-                  mode.choices.includes(String(currentMode))
-                    ? modeLabel(String(currentMode))
-                    : "Default",
-                )
-              : null}
-            {tag ? setting("preset", "Preset", selectedPresets[""] || "None") : null}
-            {path
-              ? setting(
-                  "model",
-                  "Model",
-                  choices.find((c) => JSON.stringify(chosen) === c.key)?.label ||
-                    (chosen == null ? "Default" : "Selected model"),
-                )
-              : null}
+          <View style={styles.root}>
+            {onAddAttachment || onAddPhotos ? (
+              <View style={styles.attachments}>
+                {onAddPhotos ? attachmentTile("Photos", onAddPhotos) : null}
+                {onAddAttachment ? attachmentTile("Files", onAddAttachment) : null}
+              </View>
+            ) : null}
+            {hasSettings ? (
+              <View
+                style={[
+                  styles.group,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
+              >
+                {path
+                  ? setting(
+                      "model",
+                      "Model",
+                      choices.find((c) => JSON.stringify(chosen) === c.key)?.label ||
+                        (chosen == null ? "Default" : "Selected model"),
+                    )
+                  : null}
+                {tag ? setting("preset", "Preset", selectedPresets[""] || "None") : null}
+                {mode
+                  ? setting(
+                      "mode",
+                      "Mode",
+                      mode.choices.includes(String(currentMode))
+                        ? modeLabel(String(currentMode))
+                        : "Default",
+                    )
+                  : null}
+              </View>
+            ) : null}
           </View>
         ) : null}
         {page === "mode" && mode ? (
@@ -284,8 +343,20 @@ export function ComposerOptions({
 }
 
 const styles = StyleSheet.create({
-  button: { minHeight: 44, paddingHorizontal: 10, justifyContent: "center" },
-  group: { borderRadius: 12, overflow: "hidden" },
+  button: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  root: { gap: 12 },
+  attachments: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  attachment: {
+    flexGrow: 1,
+    paddingHorizontal: 12,
+    minHeight: 72,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  group: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   row: {
     minHeight: 50,
     paddingHorizontal: 14,

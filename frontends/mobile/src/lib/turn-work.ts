@@ -1,11 +1,15 @@
 import type { ChatState } from "@reliantlabs/sdk/client";
 
 import { ContentBlockType, MessageRole, ToolCallStatus } from "../gen/reliant/v1/chat_pb";
+import { transcriptKind } from "./transcript-visibility";
 
 export interface TurnWork {
   id: string;
   tools: readonly { id: string; name: string; status: string }[];
   agents: readonly { id: string; name: string; status: string }[];
+  /** Server timestamps; an opening message can start the clock before tool timing arrives. */
+  startedAt?: string;
+  completedAt?: string;
 }
 
 type Message = ChatState["messages"][number];
@@ -29,33 +33,42 @@ export function groupTurnWork(state: ChatState): { byMessage: ReadonlyMap<string
   ];
   const threadKey = (message: Message) =>
     !message.thread || message.thread === "0" ? state.chatId : message.thread;
-  type Turn = { visible?: string; firstToolMessage?: string; toolAnchor?: string; blocks: Block[] };
+  type Turn = { firstToolMessage: string; openedAt?: string; blocks: Block[] };
   const turns = new Map<string, Turn>();
   const completed: Turn[] = [];
+  const finish = (key: string) => {
+    const previous = turns.get(key);
+    if (previous) completed.push(previous);
+    turns.delete(key);
+  };
   for (const message of messages) {
     const key = threadKey(message);
-    if (message.role === MessageRole.USER) {
-      const previous = turns.get(key);
-      if (previous) completed.push(previous);
-      turns.set(key, { blocks: [] });
-    } else if (message.role === MessageRole.ASSISTANT) {
-      const turn = turns.get(key) ?? { blocks: [] };
-      turns.set(key, turn);
-      if (
-        message.contentBlocks.some((b) => b.type === ContentBlockType.TEXT && !!b.content) ||
-        message.attachments.length
-      ) {
-        turn.visible = message.id;
-      }
-      const calls = message.contentBlocks.filter(
-        (b) => b.type === ContentBlockType.TOOL_CALL && !!b.toolCallId,
-      );
-      if (calls.length) {
-        turn.firstToolMessage ??= message.id;
-        turn.toolAnchor = message.id;
-        turn.blocks.push(...calls);
-      }
+    const kind = transcriptKind(message);
+    if (kind === "hidden") {
+      if (message.role === MessageRole.ASSISTANT || message.role === MessageRole.USER) finish(key);
+      continue;
     }
+    if (message.role !== MessageRole.ASSISTANT || kind !== "message") {
+      finish(key);
+      continue;
+    }
+    const visible =
+      message.contentBlocks.some((b) => b.type === ContentBlockType.TEXT && !!b.content?.trim()) ||
+      message.attachments.length > 0;
+    const calls = message.contentBlocks.filter(
+      (b) => b.type === ContentBlockType.TOOL_CALL && !!b.toolCallId,
+    );
+    if (visible) finish(key);
+    if (calls.length) {
+      const turn = turns.get(key) ?? {
+        firstToolMessage: message.id,
+        openedAt: message.createdAt,
+        blocks: [],
+      };
+      turn.blocks.push(...calls);
+      turns.set(key, turn);
+    }
+    if (visible) finish(key);
   }
   completed.push(...turns.values());
   // Global call indexes cannot safely resolve IDs reused in different turns.
@@ -83,8 +96,7 @@ export function groupTurnWork(state: ChatState): { byMessage: ReadonlyMap<string
   }
   const byMessage = new Map<string, TurnWork>();
   for (const turn of completed) {
-    const anchor = turn.visible ?? turn.toolAnchor;
-    if (!anchor || !turn.firstToolMessage) continue;
+    const anchor = turn.firstToolMessage;
     const tools: { id: string; name: string; status: string }[] = [];
     const agents: { id: string; name: string; status: string }[] = [];
     const seen = new Set<string>();
@@ -123,7 +135,30 @@ export function groupTurnWork(state: ChatState): { byMessage: ReadonlyMap<string
     }
     // A reply may move the row; the first tool-bearing message keeps its identity.
     // Unlike tool call IDs, message IDs cannot be reused by different turns.
-    byMessage.set(anchor, { id: turn.firstToolMessage, tools, agents });
+    const starts = turn.blocks
+      .map((block) => block.startedAt)
+      .filter((s): s is string => !!s && Number.isFinite(Date.parse(s)));
+    const ends = turn.blocks
+      .map((block) => block.completedAt)
+      .filter((s): s is string => !!s && Number.isFinite(Date.parse(s)));
+    // A partial set of completion times cannot represent the whole activity.
+    const startedAt =
+      starts.length === turn.blocks.length
+        ? starts.sort((a, b) => Date.parse(a) - Date.parse(b))[0]
+        : turn.openedAt && Number.isFinite(Date.parse(turn.openedAt))
+          ? turn.openedAt
+          : undefined;
+    const completedAt =
+      ends.length === turn.blocks.length
+        ? ends.sort((a, b) => Date.parse(b) - Date.parse(a))[0]
+        : undefined;
+    byMessage.set(anchor, {
+      id: turn.firstToolMessage,
+      tools,
+      agents,
+      ...(startedAt ? { startedAt } : {}),
+      ...(completedAt ? { completedAt } : {}),
+    });
   }
   return { byMessage };
 }

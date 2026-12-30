@@ -60,7 +60,9 @@ jest.mock("../src/lib/notification-routing", () => ({
 jest.mock("@tanstack/react-query", () => ({
   useQuery: (options: { queryKey: string[]; enabled?: boolean }) => {
     mockQueries(options.queryKey, options.enabled);
-    return { data: { chats: [mockChat], projects: [] } };
+    return {
+      data: options.queryKey[0] === "chat-detail" ? mockChat : { chats: [mockChat], projects: [] },
+    };
   },
   useQueryClient: () => ({}),
 }));

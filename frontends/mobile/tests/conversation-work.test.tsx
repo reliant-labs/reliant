@@ -1,9 +1,9 @@
 import { expect, it, jest } from "@jest/globals";
 import { create as createMessage } from "@bufbuild/protobuf";
 import { act, create } from "react-test-renderer";
-import { FlatList, Modal, TextInput, View } from "react-native";
+import { FlatList, Modal, TextInput } from "react-native";
 import { Conversation } from "../src/components/conversation";
-import { WorkActivityDetails, WorkActivityRow } from "../src/components/work-activity";
+import { WorkActivityFold, WorkActivityRow } from "../src/components/work-activity";
 import { ComposerOptions } from "../src/components/composer-options";
 import { ChatRunningIndicator } from "../src/components/chat-running-indicator";
 import { NativeIconButton } from "../src/components/native-icon";
@@ -213,14 +213,15 @@ it("disables configuration until authoritative metadata arrives", async () => {
   await act(async () => {
     tree = create(<Conversation chat={mockChat} />);
   });
-  expect(tree.root.findByType(ComposerOptions).props.disabled).toBe(true);
+  expect(tree.root.findByType(ComposerOptions).props.canConfigure).toBe(false);
+  expect(tree.root.findByType(ComposerOptions).props.disabled).toBe(false);
   mockPlaceholder = false;
   await act(async () => tree.update(<Conversation chat={mockChat} />));
-  expect(tree.root.findByType(ComposerOptions).props.disabled).toBe(false);
+  expect(tree.root.findByType(ComposerOptions).props.canConfigure).toBe(true);
   act(() => tree.unmount());
 });
 
-it("opens work beneath its reply and moves sheet to side panel without losing the draft or session", async () => {
+it("expands Activity inline before the reply without losing the draft or session", async () => {
   mockStarted.mockClear();
   mockClosed.mockClear();
   let tree!: ReturnType<typeof create>;
@@ -229,22 +230,21 @@ it("opens work beneath its reply and moves sheet to side panel without losing th
   });
   expect(tree.root.findByType(FlatList).props.data.map(({ id }: { id: string }) => id)).toEqual([
     "reply",
+    "tool-only",
   ]);
   const draft = () =>
     tree.root.findAllByType(TextInput).find((node) => node.props.accessibilityLabel === "Message")!;
   await act(async () => draft().props.onChangeText("Keep my draft"));
-  await act(async () => tree.root.findByType(WorkActivityRow).props.onPress());
-  expect(tree.root.findByType(Modal).props.presentationStyle).toBe("formSheet");
-  expect(tree.root.findByType(WorkActivityDetails).props.embedded).toBe(true);
-  const workspace = tree.root.findAllByType(View).find((node) => node.props.onLayout)!;
-  await act(async () => workspace.props.onLayout({ nativeEvent: { layout: { width: 650 } } }));
+  const row = () => tree.root.findByType(WorkActivityRow);
+  expect(row().props.selected).toBe(false);
+  await act(async () => row().props.onPress());
+  expect(row().props.selected).toBe(true);
   expect(tree.root.findAllByType(Modal)).toHaveLength(0);
-  expect(tree.root.findAllByProps({ testID: "work-activity-panel" }).length).toBeGreaterThan(0);
-  expect(tree.root.findByType(WorkActivityDetails).props.work.tools[0].name).toBe("Search files");
+  expect(tree.root.findByType(WorkActivityFold).props.work.tools[0].name).toBe("Search files");
   expect(draft().props.value).toBe("Keep my draft");
   expect(mockStarted).toHaveBeenCalledTimes(1);
   expect(mockClosed).not.toHaveBeenCalled();
-  await act(async () => tree.update(<Conversation chat={mockChat} active={false} />));
-  expect(tree.root.findAllByType(WorkActivityDetails)).toHaveLength(0);
+  await act(async () => row().props.onPress());
+  expect(row().props.selected).toBe(false);
   act(() => tree.unmount());
 });

@@ -1,13 +1,54 @@
 import { useState } from "react";
-import { Linking, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  Linking,
+  Pressable,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import type { SFSymbol } from "expo-symbols";
 
-import type { Chat } from "../gen/reliant/v1/chat_pb";
+import {
+  ChatActivity,
+  WorkflowState,
+  WorkflowStopReason,
+  type Chat,
+} from "../gen/reliant/v1/chat_pb";
+import { activityLabel } from "../lib/agent-history";
 import { chatWebUrl } from "../lib/chat-action-link";
 import { webBaseUrl } from "../lib/chat-web-origin";
 import { chats } from "../lib/chats";
 import { usePalette } from "../lib/theme";
 import { ChatSheet } from "./chat-sheet";
 import { NativeIcon, NativeIconButton } from "./native-icon";
+
+function workflowStatus(state: WorkflowState, reason: WorkflowStopReason): string | undefined {
+  if (state === WorkflowState.ACTIVE) return "Running";
+  if (state === WorkflowState.PENDING) return "Starting";
+  if (state !== WorkflowState.STOPPED) return undefined;
+  if (reason === WorkflowStopReason.COMPLETED) return "Completed";
+  if (reason === WorkflowStopReason.FAILED) return "Failed";
+  if (reason === WorkflowStopReason.PAUSED) return "Paused";
+  return "Stopped";
+}
+
+function startedAgo(createdAt?: string): string | undefined {
+  if (!createdAt) return undefined;
+  const elapsed = Date.now() - Date.parse(createdAt);
+  if (!Number.isFinite(elapsed) || elapsed < 0) return undefined;
+  const minutes = Math.floor(elapsed / 60000);
+  if (minutes < 1) return "started just now";
+  const [count, unit] =
+    minutes < 60
+      ? [minutes, "minute"]
+      : minutes < 1440
+        ? [Math.floor(minutes / 60), "hour"]
+        : [Math.floor(minutes / 1440), "day"];
+  return `started ${count} ${unit}${count === 1 ? "" : "s"} ago`;
+}
 
 /** A pane-local header, below UIKit's reserved toolbar and status region. */
 export function ChatHeader({
@@ -18,6 +59,7 @@ export function ChatHeader({
   sidebarVisible,
   readOnly,
   onRenamed,
+  contextUsage,
 }: {
   chat: Chat;
   title: string;
@@ -26,38 +68,49 @@ export function ChatHeader({
   sidebarVisible?: boolean;
   readOnly?: boolean;
   onRenamed?: (chat: Chat) => void;
+  contextUsage?: { used: number; limit: number } | null;
 }) {
   const c = usePalette();
-  const [panel, setPanel] = useState<"details" | "menu" | "rename">();
+  const [panel, setPanel] = useState<"details" | "rename">();
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const url = chatWebUrl(webBaseUrl, chat.id);
-  const details = [
-    projectName && ["Project", projectName],
-    chat.worktree?.name && ["Checkout", chat.worktree.name],
-    (chat.selection?.workflowName || chat.workflowName) && [
-      "Workflow",
-      chat.selection?.workflowName || chat.workflowName,
-    ],
-    chat.runId && ["Run", chat.runId],
-    ["Chat ID", chat.id],
-  ].filter((item): item is string[] => !!item);
+  const workflowName = chat.selection?.workflowName || chat.workflowName;
+  const status = workflowStatus(chat.workflowState, chat.workflowStopReason);
+  const running =
+    chat.workflowState === WorkflowState.ACTIVE || chat.workflowState === WorkflowState.PENDING;
+  const headerStatus = activityLabel[chat.activity] ?? status;
+  const headerContext = [
+    headerStatus,
+    workflowName || projectName,
+    chat.noMachine ? "No machine" : undefined,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const summary = [workflowName, startedAgo(chat.createdAt)].filter(Boolean).join(" · ");
+  const canRename = !readOnly && !chat.viewerAccess && !!onRenamed;
   const close = () => {
-    // UIKit may already have dismissed the sheet while the rename finishes.
     setPanel(undefined);
     setError("");
   };
-  const open = (next: "details" | "menu" | "rename") => {
+  const open = () => {
     setError("");
-    setPanel(next);
+    setPanel("details");
   };
-  const canRename = !readOnly && !chat.viewerAccess && !!onRenamed;
+  const formatTokens = (value: number) =>
+    value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(value);
+  const contextDetail =
+    contextUsage && contextUsage.used > 0 && contextUsage.limit > 0
+      ? `${formatTokens(contextUsage.used)} / ${formatTokens(contextUsage.limit)} · ${Math.round(Math.min(contextUsage.used / contextUsage.limit, 1) * 100)}%`
+      : contextUsage && contextUsage.used === 0
+        ? "No context used yet"
+        : undefined;
   async function rename() {
     const next = draft.trim();
     if (!next || saving || !canRename) return;
     if (next === chat.title) {
-      close();
+      setPanel("details");
       return;
     }
     setSaving(true);
@@ -66,12 +119,28 @@ export function ChatHeader({
       const result = await chats.updateChat({ chatId: chat.id, title: next });
       if (!result.chat || result.chat.id !== chat.id) throw new Error("Chat unavailable");
       onRenamed?.(result.chat);
-      setPanel(undefined);
+      setPanel("details");
     } catch {
       setError("Could not rename this chat. Try again.");
     } finally {
       setSaving(false);
     }
+  }
+  function row(icon: SFSymbol, label: string, action: () => void, detail?: string) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        style={[styles.menuItem, { borderColor: c.border }]}
+        onPress={action}
+      >
+        <NativeIcon name={icon} size={18} color={c.quiet} />
+        <View style={styles.rowText}>
+          <Text style={[styles.rowLabel, { color: c.ink }]}>{label}</Text>
+          {detail ? <Text style={[styles.detail, { color: c.quiet }]}>{detail}</Text> : null}
+        </View>
+      </Pressable>
+    );
   }
   return (
     <View style={[styles.container, { borderColor: c.border, backgroundColor: c.background }]}>
@@ -88,7 +157,7 @@ export function ChatHeader({
           accessibilityRole="button"
           accessibilityLabel="Chat details"
           accessibilityState={{ expanded: panel === "details" }}
-          onPress={() => open("details")}
+          onPress={open}
           style={styles.titleButton}
         >
           <View style={styles.heading}>
@@ -99,10 +168,15 @@ export function ChatHeader({
             >
               {title}
             </Text>
-            {projectName ? (
-              <Text numberOfLines={1} style={[styles.subtitle, { color: c.quiet }]}>
-                {projectName}
-              </Text>
+            {headerContext ? (
+              <View style={styles.statusLine}>
+                {chat.activity === ChatActivity.RUNNING ? (
+                  <ActivityIndicator size="small" color={c.action} style={styles.statusIcon} />
+                ) : null}
+                <Text numberOfLines={1} style={[styles.subtitle, { color: c.quiet }]}>
+                  {headerContext}
+                </Text>
+              </View>
             ) : null}
           </View>
           <NativeIcon name="chevron.down" size={13} color={c.quiet} />
@@ -110,78 +184,75 @@ export function ChatHeader({
         <NativeIconButton
           name="ellipsis"
           label="More options"
-          expanded={panel === "menu"}
-          onPress={() => open("menu")}
+          expanded={panel === "details"}
+          onPress={open}
         />
       </View>
       <ChatSheet
         visible={!!panel}
         onClose={close}
-        onBack={panel === "rename" && !saving ? () => open("menu") : undefined}
-        title={
-          panel === "details" ? "Chat details" : panel === "rename" ? "Rename chat" : "Chat actions"
-        }
+        onBack={panel === "rename" && !saving ? open : undefined}
+        title={panel === "rename" ? "Rename chat" : title}
       >
-        {panel === "details"
-          ? details.map(([label, value]) => (
-              <View key={label} style={styles.detail}>
-                <Text style={[styles.label, { color: c.quiet }]}>{label}</Text>
-                <Text selectable style={[styles.value, { color: c.ink }]}>
-                  {value}
-                </Text>
-              </View>
-            ))
-          : null}
-        {panel === "menu" ? (
+        {panel === "details" ? (
           <>
-            {canRename ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Rename chat"
-                style={styles.menuItem}
-                onPress={() => {
+            {summary ? <Text style={[styles.summary, { color: c.quiet }]}>{summary}</Text> : null}
+            {canRename
+              ? row("pencil", "Rename chat", () => {
                   setDraft(title);
-                  open("rename");
-                }}
-              >
-                <Text style={{ color: c.action }}>Rename chat</Text>
-              </Pressable>
+                  setPanel("rename");
+                })
+              : null}
+            {workflowName || contextDetail ? (
+              <View style={[styles.group, { borderColor: c.border }]}>
+                {workflowName ? (
+                  <View style={[styles.menuItem, { borderColor: c.border }]}>
+                    <NativeIcon
+                      name="point.3.connected.trianglepath.dotted"
+                      size={18}
+                      color={c.quiet}
+                    />
+                    <View style={styles.rowText}>
+                      <Text style={[styles.rowLabel, { color: c.ink }]}>
+                        Workflow: {workflowName}
+                      </Text>
+                      {status ? (
+                        <Text style={[styles.detail, { color: c.quiet }]}>{status}</Text>
+                      ) : null}
+                    </View>
+                    {running ? <ActivityIndicator size="small" color={c.action} /> : null}
+                  </View>
+                ) : null}
+                {contextDetail ? (
+                  <View style={[styles.menuItem, { borderColor: c.border }]}>
+                    <NativeIcon name="chart.pie" size={18} color={c.quiet} />
+                    <View style={styles.rowText}>
+                      <Text style={[styles.rowLabel, { color: c.ink }]}>Context</Text>
+                      <Text style={[styles.detail, { color: c.quiet }]}>{contextDetail}</Text>
+                    </View>
+                  </View>
+                ) : null}
+              </View>
             ) : null}
-            <Pressable
-              accessibilityRole="button"
-              style={styles.menuItem}
-              onPress={() => {
+            <View style={[styles.group, { borderColor: c.border }]}>
+              {row("doc.on.doc", "Share chat ID", () => {
                 void Share.share({ message: chat.id }).catch(() =>
                   setError("Could not share the chat ID."),
                 );
-              }}
-            >
-              <Text style={{ color: c.action }}>Share chat ID</Text>
-            </Pressable>
-            {url ? (
-              <>
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.menuItem}
-                  onPress={() => {
+              })}
+              {url
+                ? row("square.and.arrow.up", "Share chat link", () => {
                     void Share.share({ message: url }).catch(() =>
                       setError("Could not share the chat link."),
                     );
-                  }}
-                >
-                  <Text style={{ color: c.action }}>Share chat link</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.menuItem}
-                  onPress={() => {
+                  })
+                : null}
+              {url
+                ? row("safari", "Open chat in browser", () => {
                     void Linking.openURL(url).catch(() => setError("Could not open the browser."));
-                  }}
-                >
-                  <Text style={{ color: c.action }}>Open chat in browser</Text>
-                </Pressable>
-              </>
-            ) : null}
+                  })
+                : null}
+            </View>
           </>
         ) : null}
         {panel === "rename" ? (
@@ -228,11 +299,28 @@ const styles = StyleSheet.create({
   },
   heading: { flexShrink: 1, minWidth: 0 },
   title: { fontSize: 17, fontWeight: "600" },
-  subtitle: { fontSize: 12, marginTop: 2 },
-  detail: { flexDirection: "row", gap: 12, paddingVertical: 6 },
-  label: { width: 72, fontSize: 13 },
-  value: { flex: 1, fontSize: 13 },
-  menuItem: { minHeight: 44, justifyContent: "center" },
+  statusLine: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: 2 },
+  statusIcon: { transform: [{ scale: 0.65 }], width: 15 },
+  subtitle: { fontSize: 12, flexShrink: 1 },
+  summary: { fontSize: 13, marginBottom: 8 },
+  group: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 12,
+    overflow: "hidden",
+    marginBottom: 12,
+  },
+  menuItem: {
+    minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  rowText: { flex: 1, minWidth: 0 },
+  rowLabel: { fontSize: 15, fontWeight: "500" },
+  detail: { fontSize: 12, marginTop: 2 },
   input: {
     minHeight: 44,
     borderWidth: StyleSheet.hairlineWidth,

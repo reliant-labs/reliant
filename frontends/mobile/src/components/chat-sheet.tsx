@@ -6,6 +6,7 @@ import { usePalette } from "../lib/theme";
 export type ChatSheetProps = {
   visible: boolean;
   onClose: () => void;
+  onDismiss?: () => void;
   title: string;
   onBack?: () => void;
   rightAction?: ReactNode;
@@ -18,6 +19,7 @@ export type ChatSheetProps = {
 export function ChatSheet({
   visible,
   onClose,
+  onDismiss,
   title,
   onBack,
   rightAction,
@@ -37,6 +39,7 @@ export function ChatSheet({
       // iOS calls this after dismissing the whole sheet. A subpage's Back is
       // always explicit on iOS; Android hardware Back can return to its parent.
       onRequestClose={ios ? onClose : (onBack ?? onClose)}
+      onDismiss={onDismiss}
     >
       <SafeAreaProvider style={styles.fill}>
         <SafeAreaView

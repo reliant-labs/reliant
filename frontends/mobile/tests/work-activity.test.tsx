@@ -1,98 +1,73 @@
-import { expect, it, jest } from "@jest/globals";
+import { expect, it } from "@jest/globals";
 import { act, create } from "react-test-renderer";
 import { Text } from "react-native";
-
-import { WorkActivityDetails, WorkActivityRow, workIsLive } from "../src/components/work-activity";
+import { WorkActivityFold, WorkActivityRow, workIsLive } from "../src/components/work-activity";
 
 const work = {
   id: "turn",
-  tools: [{ id: "tool", name: "Search", status: "Running" }],
-  agents: [{ id: "agent", name: "Researcher", status: "Completed" }],
+  tools: [
+    { id: "tool", name: "shell", status: "running" },
+    { id: "read", name: "view", status: "completed" },
+  ],
+  agents: [{ id: "agent", name: "Researcher", status: "completed" }],
 };
-const text = (tree: ReturnType<typeof create>, value: string) =>
-  tree.root.findAllByType(Text).filter((node) => node.props.children === value);
 
-it("opens the quiet transcript trigger with an accessible summary", async () => {
-  const open = jest.fn();
+it("renders semantic counts, a safe live step, and expands inline", async () => {
   let tree!: ReturnType<typeof create>;
   await act(async () => {
-    tree = create(<WorkActivityRow work={work} onPress={open} />);
+    tree = create(<WorkActivityFold work={work} />);
   });
   const button = tree.root.findByProps({
-    accessibilityLabel: "View work, 1 tool · 1 sub-agent, Running",
+    accessibilityLabel: "Running a command, 1 file read · 1 command",
   });
-  expect(button.props.accessibilityRole).toBe("button");
+  expect(button.props.accessibilityState.expanded).toBe(false);
+  expect(tree.root.findAllByType(Text).some((node) => node.props.children === "Researcher")).toBe(
+    false,
+  );
   act(() => button.props.onPress());
-  expect(open).toHaveBeenCalledTimes(1);
+  expect(
+    tree.root.findByProps({ accessibilityLabel: "Running a command, 1 file read · 1 command" })
+      .props.accessibilityState.expanded,
+  ).toBe(true);
+  expect(tree.root.findAllByType(Text).some((node) => node.props.children === "Researcher")).toBe(
+    true,
+  );
   act(() => tree.unmount());
 });
 
-it("derives live state only from live work statuses", () => {
-  expect(workIsLive(work)).toBe(true);
-  expect(workIsLive({ ...work, tools: [{ ...work.tools[0], status: "failed" }] })).toBe(false);
-  expect(workIsLive({ ...work, tools: [{ ...work.tools[0], status: "unknown" }] })).toBe(false);
-});
-
-it("reflects failure and selection, without claiming unknown work completed", async () => {
+it("shows completed timing and failure without inventing a duration", async () => {
   let tree!: ReturnType<typeof create>;
-  const failed = { ...work, tools: [{ ...work.tools[0], status: "failed" }] };
+  const failed = {
+    ...work,
+    tools: [{ id: "x", name: "edit", status: "failed" }],
+    agents: [],
+    startedAt: "2026-01-01T00:00:00Z",
+    completedAt: "2026-01-01T00:01:05Z",
+  };
   await act(async () => {
-    tree = create(<WorkActivityRow work={failed} onPress={() => {}} selected />);
+    tree = create(<WorkActivityRow work={failed} isLive={false} onPress={() => {}} />);
   });
   expect(
-    tree.root.findByProps({ accessibilityLabel: "View work, 1 tool · 1 sub-agent, Failed" }).props
-      .accessibilityState.expanded,
-  ).toBe(true);
+    tree.root.findByProps({
+      accessibilityLabel: "Activity, 1 file edited, 1 failed step, elapsed 1:05",
+    }),
+  ).toBeTruthy();
   act(() =>
     tree.update(
       <WorkActivityRow
-        work={{ ...failed, tools: [{ ...failed.tools[0], status: "unknown" }] }}
+        work={{ ...failed, completedAt: undefined }}
+        isLive={false}
         onPress={() => {}}
       />,
     ),
   );
   expect(
-    tree.root.findByProps({ accessibilityLabel: "View work, 1 tool · 1 sub-agent" }),
+    tree.root.findByProps({ accessibilityLabel: "Activity, 1 file edited, 1 failed step" }),
   ).toBeTruthy();
   act(() => tree.unmount());
 });
 
-it("shows actual names and statuses, updates them, and closes", async () => {
-  const close = jest.fn();
-  let tree!: ReturnType<typeof create>;
-  await act(async () => {
-    tree = create(<WorkActivityDetails work={work} onClose={close} />);
-  });
-  for (const value of ["Tools", "Sub-agents", "Search", "Running", "Researcher", "Completed"]) {
-    expect(text(tree, value)).toHaveLength(1);
-  }
-  act(() =>
-    tree.update(
-      <WorkActivityDetails
-        work={{ ...work, tools: [{ ...work.tools[0], status: "Failed" }] }}
-        onClose={close}
-      />,
-    ),
-  );
-  expect(text(tree, "Running")).toHaveLength(0);
-  expect(text(tree, "Failed")).toHaveLength(1);
-  act(() => tree.root.findByProps({ accessibilityLabel: "Close work activity" }).props.onPress());
-  expect(close).toHaveBeenCalledTimes(1);
-  act(() => tree.unmount());
-});
-
-it("reports empty sections and unavailable status without inventing data", async () => {
-  let tree!: ReturnType<typeof create>;
-  await act(async () => {
-    tree = create(
-      <WorkActivityDetails
-        work={{ id: "turn", tools: [], agents: [{ id: "a", name: "", status: "" }] }}
-        onClose={() => {}}
-      />,
-    );
-  });
-  expect(text(tree, "None")).toHaveLength(1);
-  expect(text(tree, "Unnamed")).toHaveLength(1);
-  expect(text(tree, "Status unavailable")).toHaveLength(1);
-  act(() => tree.unmount());
+it("derives live state only from active statuses", () => {
+  expect(workIsLive(work)).toBe(true);
+  expect(workIsLive({ ...work, tools: [{ ...work.tools[0], status: "unknown" }] })).toBe(false);
 });

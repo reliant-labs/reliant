@@ -84,6 +84,16 @@ function Agents({
   const [lookup, setLookup] = useState("");
   const [projectId, setProjectId] = useState<string>();
   const [selected, setSelected] = useState<Chat>();
+  const [contextUsage, setContextUsage] = useState<{
+    chatId: string;
+    usage: { used: number; limit: number } | null;
+  }>();
+  const showContextUsage = useCallback(
+    (chatId: string, usage: { used: number; limit: number } | null) => {
+      setContextUsage({ chatId, usage });
+    },
+    [],
+  );
   const [review, setReview] = useState<{ focus: ReviewFocus }>();
   const [newForm, setNewForm] = useState(0);
   const newChat = useRef<NewChatHandle>(null);
@@ -495,6 +505,15 @@ function Agents({
                 chat={headerChat}
                 title={title}
                 projectName={subtitle}
+                contextUsage={
+                  contextUsage &&
+                  contextUsage.chatId === headerChat.id &&
+                  !headerChat.viewerAccess &&
+                  !readOnly &&
+                  !chatDetails.isError
+                    ? contextUsage.usage
+                    : null
+                }
                 readOnly={readOnly || chatDetails.isError}
                 onRenamed={(chat) => {
                   client.setQueryData<Chat>(["chat-detail", chat.id], (current) =>
@@ -556,6 +575,7 @@ function Agents({
                   review={review}
                   readOnly={readOnly}
                   active={screen === "conversation" && !covered}
+                  onContextUsage={showContextUsage}
                 />
               </View>
             ) : null}
