@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -148,6 +149,8 @@ func TestHooksRejectsWrongOrMissingCredentials(t *testing.T) {
 		"wrong bearer":        {"/hooks/trig-1", map[string]string{"Authorization": "Bearer whk_wrong"}},
 		"basic is not bearer": {"/hooks/trig-1", map[string]string{"Authorization": "Basic " + hookToken}},
 		"unknown trigger":     {"/hooks/nope/" + hookToken, nil},
+		"id with a NUL":       {"/hooks/trig-1%00/" + hookToken, nil},
+		"id not UTF-8":        {"/hooks/trig-1%ff/" + hookToken, nil},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -157,6 +160,30 @@ func TestHooksRejectsWrongOrMissingCredentials(t *testing.T) {
 		})
 	}
 	assert.Empty(t, env.intake.all())
+}
+
+// A sender takes a 404 for good, so a trigger that could not be read is a 503,
+// which it retries. The answer is the same for every id and credential.
+func TestHooksUnreadableTriggerIsRetryable(t *testing.T) {
+	failure := errors.New("failed to get trigger: dial tcp 10.0.0.7:5432: connection refused")
+	for name, fail := range map[string]func(*fakeStore){
+		"trigger":     func(s *fakeStore) { s.readErr = failure },
+		"credentials": func(s *fakeStore) { s.credsErr = failure },
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newHooksEnv(t, core.WebhookConfig{}, "")
+			fail(env.store)
+			for _, path := range []string{"/hooks/trig-1/" + hookToken, "/hooks/trig-1/whk_wrong", "/hooks/trig-1"} {
+				rec := env.post(path, `{}`, nil)
+				assert.Equal(t, http.StatusServiceUnavailable, rec.Code, path)
+				assert.Equal(t, "could not check the delivery; retry\n", rec.Body.String(), path)
+			}
+			assert.Empty(t, env.intake.all())
+
+			env.store.readErr, env.store.credsErr = nil, nil
+			assert.Equal(t, http.StatusAccepted, env.post("/hooks/trig-1/"+hookToken, `{}`, nil).Code, "the retry is accepted")
+		})
+	}
 }
 
 func TestHooksRejectsAnotherTriggersToken(t *testing.T) {

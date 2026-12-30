@@ -20,7 +20,9 @@ type fakeStore struct {
 
 	access        []accessGrant
 	accessQueries int
-	revocations   []core.IntegrationAccessRevocation
+	// readErr and credsErr fail GetTrigger and GetTriggerWebhookCredentials.
+	readErr, credsErr error
+	revocations       []core.IntegrationAccessRevocation
 }
 
 func newFakeStore() *fakeStore {
@@ -34,6 +36,9 @@ func newFakeStore() *fakeStore {
 func (s *fakeStore) GetTrigger(_ context.Context, id string) (*core.Trigger, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.readErr != nil {
+		return nil, s.readErr
+	}
 	t, ok := s.triggers[id]
 	if !ok {
 		return nil, core.ErrTriggerNotFound
@@ -45,6 +50,9 @@ func (s *fakeStore) GetTrigger(_ context.Context, id string) (*core.Trigger, err
 func (s *fakeStore) GetTriggerWebhookCredentials(_ context.Context, id string) (*core.TriggerWebhookCredentials, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.credsErr != nil {
+		return nil, s.credsErr
+	}
 	c, ok := s.creds[id]
 	if !ok {
 		return nil, core.ErrTriggerNotFound
