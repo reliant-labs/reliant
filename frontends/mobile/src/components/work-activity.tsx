@@ -5,6 +5,41 @@ import type { SFSymbol } from "expo-symbols";
 
 import { usePalette } from "../lib/theme";
 import { NativeIcon } from "./native-icon";
+import { AgentMarkdown } from "./agent-markdown";
+import { CodeBlock } from "./code-block";
+
+// Formatting is specific to tool bodies, not Markdown fences. Bound parsing and
+// stringify work for large results, which are still available unchanged.
+function formatToolBody(content: string, truncated = false): string {
+  if (truncated || content.length > 100_000 || !/^[\s]*[\[{]/.test(content)) return content;
+  try {
+    JSON.parse(content);
+  } catch {
+    return content;
+  }
+  // Only adjust whitespace. Parse/stringify would change large numeric IDs,
+  // escapes, or duplicate keys in the original tool payload.
+  const tokens = content.match(/"(?:[^"\\]|\\[\s\S])*"|[{}\[\],:]|[^\s{}\[\],:"]+/g) ?? [];
+  let depth = 0;
+  let formatted = "";
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if ((token === "{" && tokens[i + 1] === "}") || (token === "[" && tokens[i + 1] === "]")) {
+      formatted += token + tokens[++i];
+    } else if (token === "{" || token === "[") {
+      if (++depth > 32) return content;
+      formatted += `${token}\n${"  ".repeat(depth)}`;
+    } else if (token === "}" || token === "]") {
+      formatted += `\n${"  ".repeat(--depth)}${token}`;
+    } else if (token === ",") {
+      formatted += `,\n${"  ".repeat(depth)}`;
+    } else {
+      formatted += token === ":" ? ": " : token;
+    }
+    if (formatted.length > 100_000) return content;
+  }
+  return formatted;
+}
 
 type WorkItem = TurnWork["tools"][number];
 export type FetchToolBodies = (
@@ -285,9 +320,9 @@ function WorkSection({
       rows.push(
         <View key={`report:${report.id}`} style={styles.step}>
           <NativeIcon name="person.crop.rectangle" size={15} color={c.quiet} />
-          <Text selectable style={[styles.stepLabel, { color: c.ink }]}>
-            {report.text}
-          </Text>
+          <View style={styles.reportBody}>
+            <AgentMarkdown content={report.text} />
+          </View>
         </View>,
       );
     }
@@ -414,27 +449,33 @@ function WorkItemRow({
             </Pressable>
           ) : null}
           <Text style={[styles.itemName, { color: c.ink }]}>Input</Text>
-          <Text selectable style={{ color: c.ink }}>
-            {unavailableInput
-              ? "Unavailable"
-              : input ||
-                (detail?.inputElided && state === "loading"
-                  ? "Loading…"
-                  : detail?.inputElided && state === "error"
-                    ? "Unavailable"
-                    : "Empty")}
-          </Text>
+          <CodeBlock
+            content={formatToolBody(
+              unavailableInput
+                ? "Unavailable"
+                : input ||
+                    (detail?.inputElided && state === "loading"
+                      ? "Loading…"
+                      : detail?.inputElided && state === "error"
+                        ? "Unavailable"
+                        : "Empty"),
+              inputId ? result?.bodies[inputId]?.truncated : false,
+            )}
+          />
           <Text style={[styles.itemName, { color: c.ink }]}>Result</Text>
-          <Text selectable style={{ color: c.ink }}>
-            {unavailableOutput
-              ? "Unavailable"
-              : output ||
-                (detail?.outputElided && state === "loading"
-                  ? "Loading…"
-                  : detail?.outputElided && state === "error"
-                    ? "Unavailable"
-                    : "Empty")}
-          </Text>
+          <CodeBlock
+            content={formatToolBody(
+              unavailableOutput
+                ? "Unavailable"
+                : output ||
+                    (detail?.outputElided && state === "loading"
+                      ? "Loading…"
+                      : detail?.outputElided && state === "error"
+                        ? "Unavailable"
+                        : "Empty"),
+              detail?.outputElided ? outputBody?.truncated : detail?.outputTruncated,
+            )}
+          />
           {(detail?.outputElided ? outputBody?.truncated : detail?.outputTruncated) ? (
             <Text style={{ color: c.quiet }}>Result truncated</Text>
           ) : null}
@@ -466,6 +507,7 @@ const styles = StyleSheet.create({
   item: { minWidth: 0 },
   step: { minHeight: 44, paddingVertical: 7, flexDirection: "row", alignItems: "center", gap: 8 },
   stepLabel: { fontSize: 14, flex: 1, minWidth: 0 },
+  reportBody: { flex: 1, minWidth: 0 },
   itemName: { fontSize: 15, fontWeight: "500" },
   status: { fontSize: 13, fontVariant: ["tabular-nums"] },
 });

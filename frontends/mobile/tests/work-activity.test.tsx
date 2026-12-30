@@ -104,6 +104,42 @@ it("loads only the opened tool, showing plain input and truncated result", async
   act(() => tree.unmount());
 });
 
+it("formats JSON tool bodies but preserves truncated JSON and plain logs", async () => {
+  const fetchBodies = jest.fn(async () => ({ bodies: {}, notFound: [] }));
+  const detailed = {
+    ...work,
+    tools: [
+      {
+        ...work.tools[0],
+        detail: {
+          input: '{"a":[1,2]}',
+          output: '{"id":9007199254740993,"text":"line\\nnext,{}","text":"\\u0061"}',
+        },
+      },
+      {
+        ...work.tools[1],
+        detail: { input: "[invalid log\nnext", output: '{"partial":true}', outputTruncated: true },
+      },
+    ],
+  };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<WorkActivityFold work={detailed} fetchBodies={fetchBodies} />);
+  });
+  act(() => tree.root.findByProps({ accessibilityHint: "Show activity details" }).props.onPress());
+  act(() => tree.root.findByProps({ accessibilityLabel: "shell details" }).props.onPress());
+  act(() => tree.root.findByProps({ accessibilityLabel: "view details" }).props.onPress());
+  const texts = tree.root.findAllByType(Text).map((node) => node.props.children);
+  expect(texts).toContain('{\n  "a": [\n    1,\n    2\n  ]\n}');
+  expect(texts).toContain(
+    '{\n  "id": 9007199254740993,\n  "text": "line\\nnext,{}",\n  "text": "\\u0061"\n}',
+  );
+  expect(texts).toContain("[invalid log\nnext");
+  expect(texts).toContain('{"partial":true}');
+  expect(texts).toContain("Result truncated");
+  act(() => tree.unmount());
+});
+
 it("reports failed body reads and retries only on request", async () => {
   const fetchBodies = jest.fn(
     async (
@@ -149,7 +185,7 @@ it("reports failed body reads and retries only on request", async () => {
 it("orders agent messages between tools and counts them", async () => {
   const reported = {
     ...work,
-    reports: [{ id: "report", text: "Synthetic report", afterTools: 1 }],
+    reports: [{ id: "report", text: "**Synthetic report**", afterTools: 1 }],
   };
   let tree!: ReturnType<typeof create>;
   await act(async () => {
@@ -159,9 +195,16 @@ it("orders agent messages between tools and counts them", async () => {
     accessibilityLabel: "Running a command, 1 file read · 1 command · 1 agent message",
   });
   act(() => trigger.props.onPress());
-  const texts = tree.root.findAllByType(Text).map((node) => node.props.children);
-  expect(texts.indexOf("shell")).toBeLessThan(texts.indexOf("Synthetic report"));
-  expect(texts.indexOf("Synthetic report")).toBeLessThan(texts.indexOf("view"));
+  const rows = tree.root.findAll(
+    (node) =>
+      node.props.content === "**Synthetic report**" ||
+      (node.type === Text && ["shell", "view"].includes(node.props.children)),
+  );
+  expect(rows.map((node) => node.props.content ?? node.props.children)).toEqual([
+    "shell",
+    "**Synthetic report**",
+    "view",
+  ]);
   act(() => tree.unmount());
 });
 

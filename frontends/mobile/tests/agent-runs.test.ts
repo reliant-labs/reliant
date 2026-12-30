@@ -62,11 +62,11 @@ test("inspection stays within the exact thread and hides internal messages", () 
     streaming: { child: message("e", "child", "live") },
   });
   expect(agentRunMessages(s, "child")).toEqual([
-    { id: "b", text: "child" },
-    { id: "e", text: "live" },
+    { id: "b", text: "child", markdown: true },
+    { id: "e", text: "live", markdown: true },
   ]);
   expect(agentRunMessages(s, "root-workflow")).toEqual([
-    { id: "a", text: "main" },
-    { id: "root", text: "root message" },
+    { id: "a", text: "main", markdown: true },
+    { id: "root", text: "root message", markdown: true },
   ]);
 });

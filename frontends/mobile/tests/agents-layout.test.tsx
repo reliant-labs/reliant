@@ -204,23 +204,52 @@ it("puts transcript jumps on Duo’s right rail in either posture without losing
   mockHeight = 678;
   mockRightInset = 82;
   await act(async () => tree.update(<HomeScreen />));
-  expect(jumpControls().props.placement).toBe("rail");
-  const railRight = () => {
-    const [rail] = tree.root.findAllByProps({ testID: "duo-transcript-rail" });
-    return StyleSheet.flatten(rail.props.style).right;
-  };
-  expect(railRight()).toBeLessThan(mockRightInset);
-  await act(async () => jumpControls().props.onJumpToBottom());
+  const rightToolbar = () =>
+    tree.root.findAllByType(Stack.Toolbar).find((toolbar) => toolbar.props.placement === "right")!;
+  const nativeButtons = () => rightToolbar().findAllByType(Stack.Toolbar.Button);
+  expect(nativeButtons().map((button) => button.props.accessibilityLabel)).toEqual([
+    "Search chats",
+    "New chat",
+    "Scroll to last user message",
+    "Scroll to bottom",
+  ]);
+  const directChildren = rightToolbar().props.children.filter(Boolean);
+  expect(directChildren.slice(-2).map((child: { type: unknown }) => child.type)).toEqual([
+    Stack.Toolbar.Button,
+    Stack.Toolbar.Button,
+  ]);
+  expect(tree.root.findAllByType(TranscriptJumpControls)).toHaveLength(0);
+  await act(async () => nativeButtons()[3].props.onPress());
   expect(nav.jumpToBottom).toHaveBeenCalledTimes(1);
+  await act(async () =>
+    tree.root
+      .findByType(Conversation)
+      .props.onTranscriptNavigationChange(mockChat.id, { ...nav, canJumpToBottom: false }),
+  );
+  expect(nativeButtons()[3].props.disabled).toBe(true);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Search chats" }).props.onPress(),
+  );
+  expect(tree.root.findAllByProps({ accessibilityLabel: "Scroll to bottom" })).toHaveLength(0);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Cancel search" }).props.onPress(),
+  );
 
   mockWidth = 951;
   mockHeight = 669;
   mockRightInset = 82;
   await act(async () => tree.update(<HomeScreen />));
-  expect(jumpControls().props.placement).toBe("rail");
-  await act(async () => jumpControls().props.onJumpToLastUserMessage());
+  expect(tree.root.findAllByProps({ testID: "duo-transcript-rail" })).toHaveLength(0);
+  await act(async () => nativeButtons()[2].props.onPress());
   expect(nav.jumpToLastUserMessage).toHaveBeenCalledTimes(1);
-  expect(railRight()).toBeLessThan(mockRightInset);
+
+  mockWidth = 669;
+  mockHeight = 951;
+  mockRightInset = 0;
+  await act(async () => tree.update(<HomeScreen />));
+  expect(jumpControls().props.placement).toBe("rail");
+  expect(tree.root.findAllByProps({ testID: "duo-transcript-rail" })).not.toHaveLength(0);
+  expect(nativeButtons()).toHaveLength(0);
 
   mockModelId = "iPad17,3";
   mockWidth = 834;

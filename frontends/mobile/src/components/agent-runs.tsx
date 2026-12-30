@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { chats, type openConversation } from "../lib/chats";
 import { agentRunMessages, agentRuns } from "../lib/agent-runs";
 import { usePalette } from "../lib/theme";
+import { AgentMarkdown } from "./agent-markdown";
 
 type Session = ReturnType<typeof openConversation>;
 
@@ -98,13 +99,15 @@ export function AgentRuns({
         ) : null}
         {messages.length ? (
           messages.map((message) => (
-            <Text
-              key={message.id}
-              selectable
-              style={[styles.message, { color: colors.ink, borderColor: colors.border }]}
-            >
-              {message.text}
-            </Text>
+            <View key={message.id} style={[styles.message, { borderColor: colors.border }]}>
+              {message.markdown ? (
+                <AgentMarkdown content={message.text} />
+              ) : (
+                <Text selectable style={{ color: colors.ink, lineHeight: 21 }}>
+                  {message.text}
+                </Text>
+              )}
+            </View>
           ))
         ) : !spawnId || (history?.id === spawnId && !!history.messages) ? (
           <Text style={{ color: colors.quiet }}>No loaded messages for this agent.</Text>

@@ -500,6 +500,22 @@ function Agents({
                     onPress={showNew}
                   />
                 ) : null}
+                {useSystemGutter && !covered && transcriptJumps ? (
+                  <Stack.Toolbar.Button
+                    icon="text.bubble"
+                    accessibilityLabel="Scroll to last user message"
+                    disabled={!transcriptJumps.canJumpToLastUserMessage}
+                    onPress={transcriptJumps.onJumpToLastUserMessage}
+                  />
+                ) : null}
+                {useSystemGutter && !covered && transcriptJumps ? (
+                  <Stack.Toolbar.Button
+                    icon="arrow.down.to.line"
+                    accessibilityLabel="Scroll to bottom"
+                    disabled={!transcriptJumps.canJumpToBottom}
+                    onPress={transcriptJumps.onJumpToBottom}
+                  />
+                ) : null}
               </Stack.Toolbar>
             </>
           )}
@@ -678,16 +694,10 @@ function Agents({
             ) : null}
             {screen === "settings" ? <WorkspaceSettings email={email} logout={logout} /> : null}
           </View>
-          {duo && !covered && transcriptJumps ? (
+          {duo && !useSystemGutter && !covered && transcriptJumps ? (
             <View
               testID="duo-transcript-rail"
-              style={[
-                styles.jumpRail,
-                useSystemGutter ? { right: Math.max(2, (right - 45) / 2) } : { right: right + 5 },
-                useSystemGutter
-                  ? { top: Math.max(chromeTop + 12, height * (height > width ? 0.53 : 0.49)) }
-                  : { bottom: bottom + 80 },
-              ]}
+              style={[styles.jumpRail, { right: right + 5, bottom: bottom + 80 }]}
             >
               <TranscriptJumpControls placement="rail" {...transcriptJumps} />
             </View>

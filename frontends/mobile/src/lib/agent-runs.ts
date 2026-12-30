@@ -1,5 +1,5 @@
 import type { ChatState } from "@reliantlabs/sdk/client";
-import { ContentBlockType } from "../gen/reliant/v1/chat_pb";
+import { ContentBlockType, MessageRole } from "../gen/reliant/v1/chat_pb";
 import { transcriptKind } from "./transcript-visibility";
 
 export type AgentRun = { id: string; title: string; status?: string };
@@ -62,6 +62,7 @@ export function agentRunMessages(state: ChatState, threadId: string, rootWorkflo
     )
     .map((message) => ({
       id: message.id,
+      markdown: message.role === MessageRole.ASSISTANT && transcriptKind(message) === "message",
       text: message.contentBlocks
         .filter((block) => block.type === ContentBlockType.TEXT)
         .map((block) => block.content ?? "")

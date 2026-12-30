@@ -33,6 +33,7 @@ import { transcriptMessages } from "../lib/transcript-rows";
 import { useAttachments } from "../lib/use-attachments";
 import { webBaseUrl } from "../lib/chat-web-origin";
 import { Action } from "./action";
+import { AgentMarkdown } from "./agent-markdown";
 import { AttachmentControls } from "./attachment-controls";
 import { ChatActions } from "./chat-actions";
 import { ChatRunningIndicator } from "./chat-running-indicator";
@@ -578,9 +579,13 @@ function Transcript({
                 <View
                   style={isYou ? [styles.yours, { backgroundColor: colors.surface }] : undefined}
                 >
-                  <Text selectable style={[styles.body, { color: colors.ink }]}>
-                    {item.body}
-                  </Text>
+                  {item.role === MessageRole.ASSISTANT && item.kind === "message" ? (
+                    <AgentMarkdown content={item.body} />
+                  ) : (
+                    <Text selectable style={[styles.body, { color: colors.ink }]}>
+                      {item.body}
+                    </Text>
+                  )}
                 </View>
               ) : null}
               {time ? <Text style={[styles.meta, { color: colors.quiet }]}>{time}</Text> : null}
