@@ -604,6 +604,7 @@ function Agents({
         <WorkspaceSidebar
           chats={recentMachineFilter.chats}
           machineMenu={recentMachineFilter.menu}
+          mainWorktrees={recent.data?.mainWorktrees}
           selected={screen === "conversation" ? selected?.id : undefined}
           loading={recent.isPending}
           failed={recent.isError}

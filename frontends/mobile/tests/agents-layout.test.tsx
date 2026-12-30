@@ -31,9 +31,13 @@ const mockInbox = jest.fn();
 const mockQueries = jest.fn<(key: string[], enabled?: boolean) => void>();
 const mockInvalidate = jest.fn();
 let mockProjects: { id: string; name: string; systemGeneralChat?: boolean }[] = [];
+let mockFilterAll = false;
 
 jest.mock("../src/lib/recent-machine-filter", () => ({
-  useRecentMachineFilter: ({ chats }: { chats: unknown[] }) => ({ chats, menu: undefined }),
+  useRecentMachineFilter: ({ chats }: { chats: unknown[] }) => ({
+    chats: mockFilterAll ? [] : chats,
+    menu: undefined,
+  }),
 }));
 
 jest.mock("expo-device", () => ({
@@ -182,6 +186,7 @@ beforeEach(() => {
   mockBottom = 0;
   mockOrgId = "org-a";
   mockProjects = [];
+  mockFilterAll = false;
   mockInvalidate.mockClear();
 });
 
@@ -380,6 +385,22 @@ it("isolates read-only organizations and hides new chat", async () => {
       .filter(([key]) => key[0] === "search-chats")
       .every(([, enabled]) => !enabled),
   ).toBe(true);
+  act(() => tree.unmount());
+});
+
+it("keeps search recents independent of the sidebar machine filter", async () => {
+  mockFilterAll = true;
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen />);
+  });
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Search chats" }).props.onPress(),
+  );
+  expect(tree.root.findByType(ChatSearch).props.chats).toEqual([mockChat]);
   act(() => tree.unmount());
 });
 

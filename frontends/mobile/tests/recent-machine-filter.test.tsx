@@ -6,6 +6,9 @@ import { ChatActivity, ChatSchema } from "../src/gen/reliant/v1/chat_pb";
 import { DaemonStatus } from "../src/gen/reliant/v1/daemon_registry_pb";
 import { NO_MACHINE } from "@reliantlabs/app-core/machine-filter";
 import { useRecentMachineFilter } from "../src/lib/recent-machine-filter";
+import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
+import { Text } from "react-native";
+import type { WorktreeSummary } from "../src/gen/reliant/v1/worktree_pb";
 
 const mockRegistry = jest.fn<() => Promise<unknown>>();
 const mockOrgs = jest.fn<() => Promise<ReadonlyMap<string, string>>>();
@@ -81,6 +84,98 @@ it("uses all-org ownership, full-registry default, cached full worktrees and kee
     result().menu?.setFilter([NO_MACHINE]);
   });
   expect(result().chats.map((c) => c.id)).toEqual(["general", "none"]);
+  await act(async () => {
+    tree.unmount();
+  });
+  client.clear();
+});
+
+it("groups filtered branch chats while keeping general chats and search independent", async () => {
+  mockRegistry.mockResolvedValue({ daemons: machines });
+  const branch = {
+    id: "branch",
+    projectId: "p",
+    name: "Feature",
+    branch: "feature",
+    isMain: false,
+  } as WorktreeSummary;
+  const main = {
+    id: "main",
+    projectId: "p",
+    name: "Main",
+    branch: "main",
+    isMain: true,
+  } as WorktreeSummary;
+  const all = [
+    createMessage(ChatSchema, {
+      id: "general",
+      title: "General",
+      generalChat: true,
+      activeDaemonId: "b",
+    }),
+    createMessage(ChatSchema, {
+      id: "branch",
+      title: "Feature chat",
+      projectId: "p",
+      worktreeId: "branch",
+      worktree: branch,
+    }),
+    createMessage(ChatSchema, {
+      id: "hidden",
+      title: "Other machine",
+      projectId: "p",
+      activeDaemonId: "b",
+    }),
+  ];
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["chat-worktrees", "p"], {
+    worktrees: [{ id: "branch", isMain: false, daemonId: "a" }],
+  });
+  let result!: Result;
+  const search = jest.fn();
+  function Fixture() {
+    result = useRecentMachineFilter({
+      enabled: true,
+      activeOrgId: "org-a",
+      multiOrg: false,
+      chats: all,
+    });
+    return (
+      <WorkspaceSidebar
+        chats={result.chats}
+        mainWorktrees={[main]}
+        projectNames={new Map([["p", "Project P"]])}
+        machineMenu={result.menu}
+        onSearch={search}
+        open={() => {}}
+      />
+    );
+  }
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(
+      <QueryClientProvider client={client}>
+        <Fixture />
+      </QueryClientProvider>,
+    );
+  });
+  await act(async () => {
+    result.menu?.setFilter(["a"]);
+  });
+  const labels = tree.root.findAllByType(Text).map((node) => node.props.children);
+  expect(labels).toEqual(
+    expect.arrayContaining([
+      "General",
+      "Project P",
+      "Main",
+      "No chats shown",
+      "Feature",
+      "Feature chat",
+    ]),
+  );
+  expect(labels).not.toContain("Other machine");
+  act(() => tree.root.findByProps({ accessibilityLabel: "Search chats" }).props.onPress());
+  expect(search).toHaveBeenCalledTimes(1);
   await act(async () => {
     tree.unmount();
   });
