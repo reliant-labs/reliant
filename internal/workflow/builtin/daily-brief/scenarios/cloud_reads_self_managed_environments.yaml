@@ -1,0 +1,109 @@
+name: cloud_reads_self_managed_environments
+description: >-
+  Production on a cluster of your own is read like a hosted environment: a self-managed prod is one of the
+  environments read, ahead of hosted staging, and its new error and its firing alert are shown. A preview and a
+  developer's local environment are not read and their alerts are dropped. Eleven lasting environments are one
+  past the limit of 10: the last is not read, but its alert still shows under its name, as does an alert from an
+  environment the list does not carry, and the Sources line says one environment got alerts only. One latency
+  answer came back without its figures, so latency is unavailable rather than quiet.
+trigger:
+  name: daily
+  payload:
+    scheduled_for: "2026-12-16T08:00:00Z"
+    fired_at: "2026-12-16T08:00:02Z"
+    trigger_name: daily
+    manual: false
+inputs:
+  sections: [cloud]
+  synthesis: false
+events:
+  - node: cloud_envs
+    output:
+      uses: reliant_cloud/environment.list@1
+      is_error: false
+      data:
+        environments:
+          - {id: env-preview, name: preview-pr-7, project: shop, lifetime: DEPLOY_ENVIRONMENT_LIFETIME_PREVIEW, secretPosture: DEPLOY_SECRET_POSTURE_WRITE_ONLY}
+          - {id: env-laptop, name: dev, project: shop, lifetime: DEPLOY_ENVIRONMENT_LIFETIME_PERSISTENT, secretPosture: DEPLOY_SECRET_POSTURE_READABLE}
+          - {id: env-stg, name: staging, project: shop, lifetime: DEPLOY_ENVIRONMENT_LIFETIME_PERSISTENT, secretPosture: DEPLOY_SECRET_POSTURE_WRITE_ONLY, hostedSlot: true}
+          - {id: env-prod, name: prod, project: shop, lifetime: DEPLOY_ENVIRONMENT_LIFETIME_PERSISTENT, secretPosture: DEPLOY_SECRET_POSTURE_WRITE_ONLY}
+          - {id: env-qa1, name: qa1, project: shop, lifetime: DEPLOY_ENVIRONMENT_LIFETIME_PERSISTENT}
+          - {id: env-qa2, name: qa2, project: shop, lifetime: DEPLOY_ENVIRONMENT_LIFETIME_PERSISTENT}
+          - {id: env-qa3, name: qa3, project: shop, lifetime: DEPLOY_ENVIRONMENT_LIFETIME_PERSISTENT}
+          - {id: env-qa4, name: qa4, project: shop, lifetime: DEPLOY_ENVIRONMENT_LIFETIME_PERSISTENT}
+          - {id: env-qa5, name: qa5, project: shop, lifetime: DEPLOY_ENVIRONMENT_LIFETIME_PERSISTENT}
+          - {id: env-qa6, name: qa6, project: shop, lifetime: DEPLOY_ENVIRONMENT_LIFETIME_PERSISTENT}
+          - {id: env-qa7, name: qa7, project: shop, lifetime: DEPLOY_ENVIRONMENT_LIFETIME_PERSISTENT}
+          - {id: env-qa8, name: qa8, project: shop, lifetime: DEPLOY_ENVIRONMENT_LIFETIME_PERSISTENT}
+          - {id: env-qa9, name: qa9, project: shop, lifetime: DEPLOY_ENVIRONMENT_LIFETIME_PERSISTENT}
+  - node: cloud_issues
+    output:
+      uses: reliant_cloud/issue.list@1
+      is_error: false
+      data:
+        next_page_token: ""
+        issues:
+          - {id: iss_own, envId: env-prod, envName: prod, service: checkout, title: "order total is negative", status: ISSUE_STATUS_NEW, firstSeenAt: "2026-12-15T21:04:00Z", events: "57", affected: "23", affectedUnit: users}
+  - node: cloud_alerts
+    output:
+      uses: reliant_cloud/alert.list@1
+      is_error: false
+      data:
+        alerts:
+          - {envId: env-prod, rule: HighErrorRate, fingerprint: a1a1, labels: {severity: critical}, state: firing, firingAt: "2026-12-16T07:40:00Z"}
+          - {envId: env-qa9, rule: QueueBacklog, fingerprint: b2b2, labels: {severity: warning}, state: firing, firingAt: "2026-12-16T07:00:00Z"}
+          - {envId: env-gone, rule: CertificateExpiring, fingerprint: c3c3, labels: {severity: warning}, state: firing, firingAt: "2026-12-16T06:00:00Z"}
+          - {envId: env-preview, rule: PreviewDown, fingerprint: d4d4, labels: {severity: critical}, state: firing, firingAt: "2026-12-16T07:00:00Z"}
+          - {envId: env-laptop, rule: LaptopDown, fingerprint: e5e5, labels: {severity: critical}, state: firing, firingAt: "2026-12-16T07:00:00Z"}
+  - node: cloud_users
+    output: {uses: reliant_cloud/user_activity.get@1, is_error: false, data: {envs: []}}
+  # One per environment read (10).
+  - &promos {node: cloud_env.promos, output: {uses: reliant_cloud/promotion.list@1, is_error: false, data: {promotions: [], next_before_promotion_id: ""}}}
+  - *promos
+  - *promos
+  - *promos
+  - *promos
+  - *promos
+  - *promos
+  - *promos
+  - *promos
+  - *promos
+  - &day {node: cloud_env.day, output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: [], unavailable_sections: []}}}
+  - *day
+  - *day
+  - *day
+  - *day
+  - *day
+  - *day
+  - *day
+  - *day
+  - *day
+  - &week {node: cloud_env.week, output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: [], unavailable_sections: []}}}
+  - *week
+  - *week
+  - *week
+  - *week
+  - *week
+  - *week
+  - *week
+  - *week
+  - {node: cloud_env.week, output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: [], unavailable_sections: [red]}}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {notice_id: n1, created: true}}
+expect:
+  outcome: completed
+  completed: [cloud_envs, cloud_scope, cloud_issues, cloud_alerts, cloud_users, cloud_env, facts, save_brief, notify]
+  node_outputs:
+    cloud_scope: {state: ok}
+    sources:
+      cloud: {errors: ok, alerts: ok, latency: error, deploys: ok, coverage: ok, users: ok}
+  messages:
+    save_brief:
+      count: 1
+      content_contains:
+        - "order total is negative · prod · checkout · new"
+        - "HighErrorRate is firing · prod · since 2026-12-16 07:40 · critical"
+        - "QueueBacklog is firing · qa9 · since 2026-12-16 07:00 · warning"
+        - "CertificateExpiring is firing · env-gone · since 2026-12-16 06:00 · warning"
+        - "Latency unavailable · Releases ok · Coverage ok · Users ok · 1 environment(s) past the limit of 10: alerts only"
+      content_not_contains: [PreviewDown, LaptopDown]

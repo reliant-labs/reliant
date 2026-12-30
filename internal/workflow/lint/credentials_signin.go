@@ -9,24 +9,23 @@ import (
 	"strings"
 )
 
-// hiddenFromNextMinor are the agent CLIs whose sign-in a `credentials: none`
-// command can still read in this release and will not from the next minor
-// (daemonpolicy's deprecated-readable tier), by binary, with where each keeps
-// it.
-var hiddenFromNextMinor = map[string]string{
+// hiddenSignIns are the agent CLIs whose sign-in the `credentials: none`
+// sandbox hides (daemonpolicy.ProtectedCredentials), by binary, with where
+// each keeps it.
+var hiddenSignIns = map[string]string{
 	"gemini":       "~/.gemini",
-	"cursor-agent": "~/.cursor and ~/.config/cursor",
+	"cursor-agent": "~/.cursor/cli-config.json, ~/.cursor/mcp.json and ~/.config/cursor",
+	"copilot":      "~/.copilot",
 }
 
-// signInCLIInvocation matches a call of one of hiddenFromNextMinor's binaries,
-// bare or by a path (~/.local/bin/gemini), where a command can start.
-var signInCLIInvocation = regexp.MustCompile(`(?:^|[;&|({]\s*|\$\(\s*|\b(?:then|do|if|exec|timeout\s+\S+|!)\s+)(?:[^\s'"();&|]*/)?(gemini|cursor-agent)(?:\s|$|\))`)
+// signInCLIInvocation matches a call of one of hiddenSignIns' binaries, bare or
+// by a path (~/.local/bin/gemini), where a command can start: `gh copilot` is a
+// gh subcommand, not the copilot binary.
+var signInCLIInvocation = regexp.MustCompile(`(?:^\s*|[;&|({]\s*|\$\(\s*|\b(?:then|do|if|exec|timeout\s+\S+|!)\s+)(?:[^\s'"();&|]*/)?(gemini|cursor-agent|copilot)(?:\s|$|\))`)
 
 // checkCredentialsNoneSignIns: under `credentials: none` a run command that
-// calls gemini or cursor-agent runs signed in today, and signed out from the
-// next minor release, which hides their sign-ins from that sandbox. The
-// finding keeps its rule ID then, saying "hides" instead of "will hide", so a
-// lint:allow for it keeps holding.
+// calls gemini, cursor-agent or copilot runs signed out, since the sandbox
+// hides their sign-ins.
 func (c *checker) checkCredentialsNoneSignIns(path, cmd, credentials string) {
 	if !strings.EqualFold(strings.TrimSpace(credentials), "none") {
 		return
@@ -52,10 +51,14 @@ func (c *checker) checkCredentialsNoneSignIns(path, cmd, credentials string) {
 	sort.Strings(bins)
 	dirs := make([]string, len(bins))
 	for i, b := range bins {
-		dirs[i] = hiddenFromNextMinor[b]
+		dirs[i] = hiddenSignIns[b]
+	}
+	runs := "runs signed out"
+	if len(bins) > 1 {
+		runs = "run signed out"
 	}
 	c.add(RuleCredentialsNoneSignIn, path,
-		fmt.Sprintf("credentials: none will hide %s from the command in the next minor release, so %s will run signed out (the step prints a notice saying so each time it runs)",
-			strings.Join(dirs, ", "), strings.Join(bins, ", ")),
+		fmt.Sprintf("credentials: none hides %s from the command, so %s %s",
+			strings.Join(dirs, ", "), strings.Join(bins, ", "), runs),
 		"run it with credentials: inherit (the CLI then uses its sign-in on the machine)")
 }
