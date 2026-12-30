@@ -505,6 +505,7 @@ Execute a shell command
 |-------|------|----------|---------|-------------|
 | `command` | string | No | - | The shell command to run in the project directory |
 | `credentials` | string | No | - | Set to none to run the command with no GitHub, git, ssh or cloud credentials. On Linux it runs in a sandbox where the daemon's credential files are absent, and is refused where the kernel cannot provide one; on macOS and Windows only the environment is cleaned |
+| `network` | string | No | - | With credentials: none, set to none to run the command with no network but its own loopback. Needs Linux and Reliant v1.93.0 or later on the machine; the command is refused elsewhere |
 
 ### Outputs
 
