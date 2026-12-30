@@ -69,7 +69,11 @@ func TestProposeConnectionRaisesACard(t *testing.T) {
 	require.Contains(t, preview.Title, "\n\nTechnical details\nOperation: propose_connection\nIntegration: slack")
 
 	_, _, err = prepareProposal(t, tool, `{"provider":"dropbox","reason":"x"}`)
-	require.ErrorContains(t, err, "not one of github, slack, gmail, twilio, http")
+	require.ErrorContains(t, err, "not one of github, slack, gmail, twilio, linear, http")
+	preview, ask, err = prepareProposal(t, tool, `{"provider":"linear","reason":"Open follow-up issues."}`)
+	require.NoError(t, err)
+	require.True(t, ask)
+	require.Equal(t, "Linear", preview.Connection.IntegrationName)
 	_, _, err = prepareProposal(t, tool, `{"provider":"slack","reason":"  "}`)
 	require.ErrorContains(t, err, "reason is required")
 	_, _, err = prepareProposal(t, tool, `{"provider":"slack","reason":"x","token":"xoxb"}`)
