@@ -1,0 +1,10 @@
+# Check 1: sign in through the built-in page and consent, landing on
+# "Signed in as <email>".
+appId: ${APP_ID}
+---
+- runFlow: open-app.yaml
+- runFlow: sign-out-if-needed.yaml
+- takeScreenshot: 01-signed-out
+- runFlow: sign-in.yaml
+- assertVisible: "Signed in as ${EMAIL}"
+- takeScreenshot: 01-signed-in

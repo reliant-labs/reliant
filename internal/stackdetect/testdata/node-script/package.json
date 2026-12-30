@@ -1,0 +1,9 @@
+{
+  "name": "tool",
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "lodash": "^4"
+  }
+}
