@@ -1,0 +1,13 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/91c18345876b.20261230T221154Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-91c18345876b.20261230T221155Z.go.irk8sL/test-go.log
+=== FAIL go TestDocsWorkflowExamplesValidate/integrations/reliant-cloud.mdx:70 (test-go.log)
+--- FAIL: TestDocsWorkflowExamplesValidate/integrations/reliant-cloud.mdx:70 (0.00s)
+    docs_workflow_examples_test.go:143: docs example integrations/reliant-cloud.mdx:70 does not validate:
+          docs-example.nodes.[1](patch).uses: uses "builtin://agent" must look like <integration>/<action>@<major>, e.g. http/request@1
+          docs-example.nodes.patch: node 'patch' is unreachable (not connected from entry via edges) (add an edge to this node or include it in 'entry')
+=== FAIL go TestDocsWorkflowExamplesValidate (test-go.log)
+--- FAIL: TestDocsWorkflowExamplesValidate (7.14s)
+    docs_workflow_examples_test.go:153: validated 89 workflow examples, skipped 5
+=== FAIL go package github.com/reliant-labs/reliant/cmd/reliant/cmd (test-go.log)
+FAIL
+coverage: 72.8% of statements
+FAIL	github.com/reliant-labs/reliant/cmd/reliant/cmd	197.974s

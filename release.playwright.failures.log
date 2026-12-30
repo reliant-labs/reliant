@@ -1,0 +1,43 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/91c18345876b.20261230T221154Z/playwright.log
+=== FAIL playwright 1) [chromium] › e2e/personal-accounts-geometry.spec.ts:40:3 › personal accounts remain usable without overlap at 800px content width  (playwright.log)
+  1) [chromium] › e2e/personal-accounts-geometry.spec.ts:40:3 › personal accounts remain usable without overlap at 800px content width 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('account-list')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 5000ms
+      - waiting for getByTestId('account-list')
+
+
+      47 |     await page.goto(phone ? '/m/settings?section=ai' : '/settings/ai');
+      48 |     const list = page.getByTestId('account-list');
+    > 49 |     await expect(list).toBeVisible();
+         |                        ^
+      50 |     // Change available content width, not the viewport: settings can be in a
+      51 |     // narrow split pane even on a desktop viewport.
+      52 |     await list.evaluate((el, width) => { el.style.width = `${width}px`; el.style.maxWidth = '100%'; }, contentWidth);
+        at /home/workspace/.cache/main-gate/reliant/rl-gate/playwright/snap/frontends/web/e2e/personal-accounts-geometry.spec.ts:49:24
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/personal-accounts-geometry-8effa-rlap-at-800px-content-width-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/personal-accounts-geometry-8effa-rlap-at-800px-content-width-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/personal-accounts-geometry-8effa-rlap-at-800px-content-width-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/personal-accounts-geometry-8effa-rlap-at-800px-content-width-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/personal-accounts-geometry-8effa-rlap-at-800px-content-width-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
