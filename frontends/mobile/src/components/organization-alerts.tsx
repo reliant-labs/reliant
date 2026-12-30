@@ -91,6 +91,7 @@ function AlertList({ org }: { org: Organization }) {
       <Action
         label={loading ? "Refreshing…" : "Refresh alerts"}
         colors={c}
+        disabled={loading}
         onPress={() => {
           setLoading(true);
           setRevision((n) => n + 1);
