@@ -8,7 +8,7 @@
 -- again, so after a deletion it names nobody.
 --
 -- This key goes before the one on chats
--- (20261229225342_chats_end_user_no_fk): a run copies its chat's end user on
+-- (20261230092302_chats_end_user_no_fk): a run copies its chat's end user on
 -- insert, so a key left here would refuse new runs in a chat that keeps the id
 -- of a deleted end user.
 --
