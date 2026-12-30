@@ -274,20 +274,16 @@ edges:
 	require.NotNil(t, e, "%v", messages(errs))
 	assert.Contains(t, strings.Join(e.Path, "."), "inline.nodes.[0](get).with.owner")
 	assert.Nil(t, findingContaining(errs, "undefined field 'start'"), "one finding per cause: %v", messages(errs))
-	// The advice must name a path that works: an inline body never receives
-	// its node's args (it runs with the enclosing workflow's inputs), so
-	// "set it in the loop's args" sent authors to a "no such key" at run time.
+	// The advice must name a path that works at run time.
 	assert.Contains(t, e.Suggestion, "iter.item")
-	assert.Contains(t, e.Suggestion, "ref:")
-	assert.NotContains(t, e.Suggestion, "set it in the loop or workflow node's args")
+	assert.Contains(t, e.Suggestion, "args of the loop or workflow node")
 }
 
-// args, passthrough and presets on a node with an inline body are ignored at
-// run time (core.InputPolicyInlineInheritParentInputs), so the body's
-// inputs.<name> read fails "no such key". The validator says so (a warning:
-// such definitions always ran, with the fields ignored), for loop and
-// workflow nodes, nested ones included, and not for a ref: body.
-func TestInlineBodyIgnoresArgsPassthroughAndPresets(t *testing.T) {
+// passthrough and presets on a node with an inline body are ignored at run
+// time. The validator says so (a warning: such definitions always ran, with
+// the fields ignored), for loop and workflow nodes, nested ones included, and
+// not for a ref: body. args reach the body, so they are not reported.
+func TestInlineBodyIgnoresPassthroughAndPresets(t *testing.T) {
 	t.Parallel()
 	wf, err := wfyaml.ParseWorkflow([]byte(`
 name: probe
@@ -320,6 +316,7 @@ nodes:
           items: "{{ ['a'] }}"
           parallel: true
           args: {x: "1"}
+          presets: {default: general}
           inline:
             entry: [r]
             nodes:
@@ -342,16 +339,82 @@ edges:
 	for _, w := range result.Warnings() {
 		if strings.Contains(w.Message, "ignored on an inline body") {
 			got = append(got, strings.Join(w.Path, ".")+"."+w.Field)
-			assert.Contains(t, w.Suggestion, "iter.item")
 		}
 	}
-	assert.Len(t, got, 3, "seq.args, wrap.passthrough and wrap's inner.args; never byref: %v", got)
-	assert.Contains(t, strings.Join(got, " "), "(seq).args")
+	assert.Len(t, got, 2, "wrap.passthrough and wrap's inner.presets; never args, never byref: %v", got)
 	assert.Contains(t, strings.Join(got, " "), "(wrap).passthrough")
-	assert.Contains(t, strings.Join(got, " "), "(inner).args")
+	assert.Contains(t, strings.Join(got, " "), "(inner).presets")
 	for _, e := range result.Errors() {
 		assert.NotContains(t, e.Message, "ignored on an inline body", "a warning, never an error")
 	}
+}
+
+// args on a node with an inline body are held to the inputs the body declares,
+// as a ref'd workflow's are. Warnings: such a definition ran before its args
+// were passed, and still must. A body that declares no inputs takes any new
+// name; one that would replace an inherited input it does not declare is
+// ignored, and reported.
+func TestInlineBodyArgsAreCheckedAgainstTheBodysInputs(t *testing.T) {
+	t.Parallel()
+	wf, err := wfyaml.ParseWorkflow([]byte(`
+name: probe
+entry: [bad]
+inputs:
+  topic: {type: string, default: t}
+nodes:
+  - id: bad
+    type: workflow
+    args: {coutn: 1, tone: 3}
+    inline:
+      inputs:
+        count: {type: integer, required: true}
+        tone: {type: string}
+        topic: {type: string, required: true}
+      entry: [c]
+      nodes:
+        - {id: c, type: compute, outputs: {v: "{{ inputs.count }}"}}
+  - id: good
+    type: workflow
+    args: {count: 2, topic: mine}
+    inline:
+      inputs:
+        topic: {type: string}
+        count: {type: integer, required: true}
+      entry: [c]
+      nodes:
+        - {id: c, type: compute, outputs: {v: "{{ inputs.count + 1 }}"}}
+  - id: free
+    type: loop
+    while: iter.iteration < 2
+    args: {anything: "{{ iter.iteration }}", topic: ignored}
+    inline:
+      entry: [c]
+      nodes:
+        - {id: c, type: compute, outputs: {v: "{{ inputs.anything }}"}}
+edges:
+  - {from: bad, default: good}
+  - {from: good, default: free}
+`))
+	require.NoError(t, err)
+	result := StaticAnalysis(wf, nil)
+	assert.Empty(t, messages(result.Errors()), "a definition that ran before still validates")
+
+	missing := findingContaining(result.Warnings(), "missing required input(s): count")
+	require.NotNil(t, missing, "%v", messages(result.Warnings()))
+	assert.Contains(t, strings.Join(missing.Path, "."), "bad")
+	assert.NotNil(t, findingContaining(result.Warnings(), "unknown input(s): coutn"))
+	assert.NotNil(t, findingContaining(result.Warnings(), "input 'tone' expects string"))
+	assert.Nil(t, findingContaining(result.Warnings(), "missing required input(s): topic"), "an inherited input is not missing")
+	var free []string
+	for _, w := range result.Warnings() {
+		path := strings.Join(w.Path, ".")
+		assert.NotContains(t, path, "good", w.Message)
+		if strings.Contains(path, "free") {
+			free = append(free, w.Message)
+		}
+	}
+	require.Len(t, free, 1)
+	assert.Contains(t, free[0], "arg topic is ignored")
 }
 
 // The same read at top level is legal, and a body's read of its own nodes is

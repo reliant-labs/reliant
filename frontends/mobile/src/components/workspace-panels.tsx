@@ -101,10 +101,12 @@ export function ProjectPicker({
 }
 
 export function RunsPanel({
+  orgId,
   projectId,
   projectNames,
   openChat,
 }: {
+  orgId?: string;
   projectId?: string;
   projectNames: ReadonlyMap<string, string>;
   openChat: (id: string) => void;
@@ -112,7 +114,7 @@ export function RunsPanel({
   const c = usePalette();
   const list = useQuery({
     queryKey: ["workspace-runs", projectId ?? ""],
-    queryFn: ({ signal }) => runs.listRuns({ projectId, limit: 50 }, { signal }),
+    queryFn: ({ signal }) => runs.listRuns({ orgId, projectId, limit: 50 }, { signal }),
     refetchInterval: 15_000,
   });
   return (

@@ -12,6 +12,7 @@ const mockProjects = [
 ];
 let mockProjectRows = mockProjects;
 const mockQuery = jest.fn<(key: unknown[], enabled?: boolean) => void>();
+const mockUploadOrg = jest.fn<(orgId?: string) => void>();
 const mockUploads = {
   attachments: [] as unknown[],
   attachmentIds: [] as string[],
@@ -69,7 +70,10 @@ jest.mock("../src/lib/theme", () => ({
   }),
 }));
 jest.mock("../src/lib/use-attachments", () => ({
-  useAttachments: () => mockUploads,
+  useAttachments: (orgId?: string) => {
+    mockUploadOrg(orgId);
+    return mockUploads;
+  },
 }));
 jest.mock("../src/components/attachment-controls", () => ({
   AttachmentControls: () => null,
@@ -179,6 +183,26 @@ it("starts a general chat without any available projects and reuses the retry ID
   expect(mockStart.mock.calls[1][0]).toEqual(request);
   expect(mockUUID).toHaveBeenCalledTimes(1);
   expect(onStart).toHaveBeenCalledWith(chat);
+  act(() => tree.unmount());
+});
+
+it("starts a general chat and uploads in the selected organization", async () => {
+  mockStart.mockResolvedValueOnce({ chat: { id: "general", generalChat: true } });
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat orgId="other-org" onStart={jest.fn()} />);
+  });
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText("Hello"));
+  await act(async () => tree.root.findByProps({ label: "Chat without a project" }).props.onPress());
+  expect(mockUploadOrg).toHaveBeenLastCalledWith("other-org");
+  expect(mockQuery).toHaveBeenCalledWith(["chat-models", "other-org"], false);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.onPress(),
+  );
+  expect(mockStart).toHaveBeenCalledWith(
+    expect.objectContaining({ generalChat: true, orgId: "other-org" }),
+    expect.anything(),
+  );
   act(() => tree.unmount());
 });
 

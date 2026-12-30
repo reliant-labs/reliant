@@ -24,16 +24,18 @@ export type NewChatHandle = {
 export function NewChat({
   onStart,
   initialProjectId = "",
+  orgId,
   ref,
 }: {
   onStart: (chat: Chat) => void;
   initialProjectId?: string;
+  orgId?: string;
   ref?: Ref<NewChatHandle>;
 }) {
   const colors = usePalette();
   const list = useQuery({
     queryKey: ["projects"],
-    queryFn: ({ signal }) => projects.listProjects({ limit: 50 }, { signal }),
+    queryFn: ({ signal }) => projects.listProjects({ orgId, limit: 50 }, { signal }),
   });
   // null is an explicit general chat; "" means no destination has been chosen.
   const [projectId, setProjectId] = useState<string | null>(initialProjectId);
@@ -53,7 +55,8 @@ export function NewChat({
   const attempt = useRef<{ key: string; id: string }>(null);
   const inFlight = useRef<AbortController>(null);
   useEffect(() => () => inFlight.current?.abort(), []);
-  const uploads = useAttachments(project?.orgId);
+  const composerOrgId = project?.orgId || orgId;
+  const uploads = useAttachments(composerOrgId);
   const openAttachments = useAttachmentPicker(uploads);
   function changeDestination(id: string | null, onAccepted?: () => void) {
     if (inFlight.current) return;
@@ -89,11 +92,11 @@ export function NewChat({
       worktrees.listWorktrees({ projectId: project?.id ?? "", limit: 20 }, { signal }),
   });
   const agentList = useQuery({
-    queryKey: ["chat-agents", projectId, worktreeId, project?.orgId],
+    queryKey: ["chat-agents", projectId, worktreeId, composerOrgId],
     enabled: !!project,
     queryFn: ({ signal }) =>
       workflows.listWorkflows(
-        { projectId: project?.id, worktreeId: worktreeId || undefined, orgId: project?.orgId },
+        { projectId: project?.id, worktreeId: worktreeId || undefined, orgId: composerOrgId },
         { signal },
       ),
   });
@@ -106,9 +109,9 @@ export function NewChat({
         item.name,
     ) ?? [];
   const modelList = useQuery({
-    queryKey: ["chat-models", project?.orgId],
+    queryKey: ["chat-models", composerOrgId],
     enabled: !!project,
-    queryFn: ({ signal }) => catalog.listModels({ orgId: project?.orgId }, { signal }),
+    queryFn: ({ signal }) => catalog.listModels({ orgId: composerOrgId }, { signal }),
   });
   const models =
     modelList.data?.models.flatMap((item) => {
@@ -132,7 +135,7 @@ export function NewChat({
     const destination = project
       ? {
           projectId: project.id,
-          orgId: project.orgId || undefined,
+          orgId: composerOrgId,
           worktreeId: worktreeId || undefined,
           noMachine: project.noCheckout,
           workflow,
@@ -140,7 +143,7 @@ export function NewChat({
             ? { model: fromJson(ValueSchema, selectedModel.selector) }
             : undefined,
         }
-      : { generalChat: true };
+      : { generalChat: true, orgId };
     const key = JSON.stringify([destination, content, attachments]);
     const id = attempt.current?.key === key ? attempt.current.id : randomUUID();
     attempt.current = { key, id };
