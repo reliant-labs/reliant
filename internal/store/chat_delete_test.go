@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/accountpurge/purgetest"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -276,6 +278,88 @@ func TestRemoveChatTakesItsBackgroundProcesses(t *testing.T) {
 		if got != q.want {
 			t.Errorf("%s left: %q, want %q", what, got, q.want)
 		}
+	}
+}
+
+// The output goes before the chat, in slices each its own transaction, so a
+// delete that is cut off leaves less of it to the next. The chat itself stays
+// whole until everything goes.
+func TestRemoveChatTakesALargeOutputInSlicesFirst(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	const chat = "chat-deleted"
+	seedProjectWithChat(t, env, "proj", chat)
+	seedChatContent(t, env, chat)
+	execOrFatal(t, env, `INSERT INTO background_processes (id, command, working_dir, chat_id, user_id, status, created_at, updated_at)
+		VALUES ('bp', 'npm run dev', '/srv', $1, 'owner', 2, $2, $2)`, chat, projectDeleteWriterNow)
+	execOrFatal(t, env, `INSERT INTO background_process_output (process_id, seq, stream, line, created_at)
+		SELECT 'bp', seq, 'stdout', 'line', $1 FROM generate_series(1, 50001) seq`, projectDeleteWriterNow)
+	execOrFatal(t, env, `CREATE FUNCTION refuse_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$`)
+	execOrFatal(t, env, `CREATE TRIGGER refuse_delete BEFORE DELETE ON chats FOR EACH ROW EXECUTE FUNCTION refuse_delete()`)
+
+	count := func(q string) int {
+		t.Helper()
+		var n int
+		if err := env.SQL.QueryRowContext(ctx, q).Scan(&n); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		return n
+	}
+	if err := store.RemoveChat(ctx, env.ORM, chat); err == nil {
+		t.Fatal("RemoveChat succeeded, want the refusal")
+	}
+	assertChatWhole(t, env, chat)
+	if n := count(`SELECT count(*) FROM background_processes`); n != 1 {
+		t.Errorf("%d processes after the refused delete, want 1", n)
+	}
+	if n := count(`SELECT count(*) FROM background_process_output`); n != 0 {
+		t.Errorf("%d lines of output after the refused delete, want 0", n)
+	}
+
+	execOrFatal(t, env, `DROP TRIGGER refuse_delete ON chats`)
+	if err := store.RemoveChat(ctx, env.ORM, chat); err != nil {
+		t.Fatalf("RemoveChat: %v", err)
+	}
+	assertNoRowOfChat(t, env, chat, true)
+	if n := count(`SELECT count(*) FROM background_processes`); n != 0 {
+		t.Errorf("%d processes after the delete, want 0", n)
+	}
+}
+
+// What a command reports after its chat is deleted is stored nowhere: its
+// output and a new record of it are refused, and its end finds no record.
+func TestRemoveChatLeavesNoRoomForALateProcessReport(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	chat, now := "chat-deleted", projectDeleteWriterNow
+	seedProjectWithChat(t, env, "proj", chat)
+	process := &core.BackgroundProcess{ID: "bp", Command: "npm run dev", WorkingDir: "/srv", ChatID: &chat, UserID: "owner",
+		Status: reliantv1.BackgroundProcessStatus_BACKGROUND_PROCESS_STATUS_RUNNING, StartedAt: now, CreatedAt: now, UpdatedAt: now, SourceType: core.BgProcessSourceLLM}
+	if err := store.InsertBackgroundProcess(ctx, env.ORM, process); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RemoveChat(ctx, env.ORM, chat); err != nil {
+		t.Fatalf("RemoveChat: %v", err)
+	}
+
+	if err := store.InsertBackgroundProcessOutput(ctx, env.ORM, []core.BackgroundProcessOutputLine{{ProcessID: "bp", Seq: 1, Stream: "stdout", Line: "late"}}); err == nil {
+		t.Error("late output was stored")
+	}
+	code := 0
+	if err := store.SetBackgroundProcessStatus(ctx, env.ORM, "bp", reliantv1.BackgroundProcessStatus_BACKGROUND_PROCESS_STATUS_COMPLETED, &code, &now); err != nil {
+		t.Errorf("a late end: %v, want it ignored", err)
+	}
+	if err := store.InsertBackgroundProcess(ctx, env.ORM, process); err == nil {
+		t.Error("a late record of the process was stored")
+	}
+	var n int
+	if err := env.SQL.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM background_processes) + (SELECT count(*) FROM background_process_output)`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Errorf("%d rows after the late reports, want 0", n)
 	}
 }
 

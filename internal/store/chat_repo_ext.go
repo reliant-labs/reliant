@@ -630,7 +630,10 @@ func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 	//
 	// Unlike a project delete it is one transaction, not bounded batches: one
 	// request deletes one chat, and a failure must leave it whole (still
-	// archived, to restore or delete again). It keeps what belongs to
+	// archived, to restore or delete again). Only the output of its background
+	// commands goes first, in slices of its own: one command may have printed
+	// millions of lines, more than a request has time for, and a request that
+	// is cut off leaves less of it to the next. It keeps what belongs to
 	// something that outlives the chat: an activation's firings
 	// (trigger_events) and configuration history (trigger_changes), the
 	// integration write log (integration_writes) and video jobs
@@ -639,6 +642,9 @@ func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 	// chatIndexTx, as for a project's batch: the purge's statements, and the
 	// checks its foreign keys run, find the chat's rows by index whatever the
 	// planner's statistics expect.
+	if err := projectDeleteUntilShort(ctx, db, chatIndexTx, chatOutputSlice, thinChatOutputSQL, id); err != nil {
+		return fmt.Errorf("delete chat: thin background_process_output: %w", err)
+	}
 	return chatIndexTx(ctx, db, func(ctx context.Context) error {
 		// FOR UPDATE before anything is deleted, as for a project's batch: a
 		// writer in flight is waited for, and a later one finds the tombstone.
@@ -655,6 +661,17 @@ func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 		return nil
 	})
 }
+
+// chatOutputSlice is how many lines of background output one transaction of
+// RemoveChat removes.
+const chatOutputSlice = 50_000
+
+// thinChatOutputSQL removes up to ?1 lines the background commands of chat ?0
+// printed.
+const thinChatOutputSQL = `
+DELETE FROM background_process_output WHERE id = ANY(ARRAY(
+    SELECT id FROM background_process_output
+    WHERE process_id = ANY(ARRAY(SELECT id FROM background_processes WHERE chat_id = ?0)) LIMIT ?1))`
 
 // setChatAdoptedSQL is idempotent: adopting an adopted chat keeps its original
 // adopted_at, and clearing an un-adopted one is a no-op. Scoped to the owner;
