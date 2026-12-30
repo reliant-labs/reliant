@@ -160,9 +160,10 @@ func (d projectDelete) run(ctx context.Context, ref string) error {
 	var (
 		deleteAfter string
 		removals    []*reliantv1.ProjectMachineRemoval
+		purging     bool
 	)
 	if d.now {
-		removals, err = d.purgeNow(ctx, project)
+		removals, purging, err = d.purgeNow(ctx, project)
 	} else {
 		var resp *connect.Response[reliantv1.DeleteProjectResponse]
 		resp, err = d.client.DeleteProject(ctx, connect.NewRequest(&reliantv1.DeleteProjectRequest{
@@ -184,17 +185,23 @@ func (d projectDelete) run(ctx context.Context, ref string) error {
 		if deleteAfter != "" {
 			out["delete_after"] = deleteAfter
 		}
+		if purging {
+			out["purging"] = true
+		}
 		if len(removals) > 0 {
 			out["machine_removals"] = machineRemovalsJSON(removals)
 		}
 		return json.NewEncoder(d.out).Encode(out)
 	}
-	if deleteAfter != "" {
+	switch {
+	case deleteAfter != "":
 		fmt.Fprintf(d.out, "Deleted %s (%s). It can be restored until %s: reliant project restore %s\n",
 			project.GetName(), project.GetId(), displayTime(deleteAfter), project.GetId())
-	} else {
-		// --now, or a server from before the restore window, which deletes
-		// at once.
+	case purging:
+		fmt.Fprintf(d.out, "Deleting %s (%s) for good. It can no longer be opened or restored; its runs are being stopped, then its chats and history are removed.\n",
+			project.GetName(), project.GetId())
+	default:
+		// A server from before the restore window, which deletes at once.
 		fmt.Fprintf(d.out, "Deleted %s (%s) for good.\n", project.GetName(), project.GetId())
 	}
 	if d.fromMachines {
@@ -227,22 +234,24 @@ func (d projectDelete) requireMachineRemoval(ctx context.Context) error {
 
 // purgeNow deletes the project immediately. A server from before the restore
 // window has no PurgeProjectNow, and its DeleteProject is the immediate
-// delete, so that is what it asks there.
-func (d projectDelete) purgeNow(ctx context.Context, project *reliantv1.Project) ([]*reliantv1.ProjectMachineRemoval, error) {
+// delete, so that is what it asks there. purging is true when the server
+// answered before it had deleted the project's contents, which it does after
+// the response.
+func (d projectDelete) purgeNow(ctx context.Context, project *reliantv1.Project) (removals []*reliantv1.ProjectMachineRemoval, purging bool, err error) {
 	resp, err := d.client.PurgeProjectNow(ctx, connect.NewRequest(&reliantv1.PurgeProjectNowRequest{
 		ProjectId: project.GetId(), ConfirmName: project.GetName(), RemoveFromMachines: d.fromMachines,
 	}))
 	if connect.CodeOf(err) == connect.CodeUnimplemented {
 		if d.fromMachines {
-			return nil, errMachineRemovalUnsupported
+			return nil, false, errMachineRemovalUnsupported
 		}
 		_, err = d.client.DeleteProject(ctx, connect.NewRequest(&reliantv1.DeleteProjectRequest{ProjectId: project.GetId()}))
-		return nil, err
+		return nil, false, err
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return resp.Msg.GetMachineRemovals(), nil
+	return resp.Msg.GetMachineRemovals(), true, nil
 }
 
 // printMachineRemovals reports, per machine, whether the checkout was removed.

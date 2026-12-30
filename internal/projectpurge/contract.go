@@ -29,14 +29,31 @@ const Lease = time.Hour
 // minutes in an hour. It learns of a claim it lost as often.
 const renewals = 12
 
+// EndGrace is how long past its deletion date a project waits for runs still
+// executing their completion code. After it they are terminated, so that a
+// finally handler that hangs does not hold up the deletion.
+const EndGrace = 24 * time.Hour
+
 // Result is what one pass of PurgeDueProjects did.
 type Result struct {
 	// Purged is how many projects it deleted; Failed how many it could not
-	// (each is taken again once its claim's lease runs out). One it lost to
-	// another purge is neither.
+	// (each is taken again once its claim's lease runs out, or at the next pass
+	// if only its runs had not ended). One it lost to another purge is neither.
 	Purged, Failed int
 	// OrphansSwept is how many rows naming a gone project it removed.
 	OrphansSwept int64
+}
+
+// Runs ends the runs of a project's chats before their rows go. *runs.Service
+// satisfies it.
+type Runs interface {
+	// EndForDelete ends a chat's run and reports whether it was open. An error
+	// is a run not known to have closed: core.ErrRunStillEnding for one that is
+	// still executing its completion code.
+	EndForDelete(ctx context.Context, chatID, workflowID string) (bool, error)
+	// TerminateForDelete ends a run at once, its completion code included. An
+	// error is a run not known to have closed.
+	TerminateForDelete(ctx context.Context, workflowID string) error
 }
 
 // Service schedules, restores and purges projects.
@@ -64,12 +81,13 @@ type Service interface {
 	// core.ErrProjectNotFound.
 	ClaimProjectPurgeNow(ctx context.Context, id string, decided core.ProjectDecision) (core.ProjectPurgeClaim, error)
 	// PurgeClaimedProject runs the batches of a purge ClaimProjectPurgeNow
-	// claimed. It returns the ids of the triggers it deleted, whose schedules
-	// the caller removes. A failure leaves the project hidden and its claim
-	// released, for the purge worker to resume at its next pass; one that
-	// could not release it (the process died) is resumed once the claim is
-	// older than Lease. core.ErrProjectPurgeClaimLost is a purge another took
-	// over.
+	// claimed: it ends the runs still open in the project, then deletes its
+	// rows. It returns the ids of the triggers it deleted, whose schedules
+	// the caller removes. A failure, a run it could not end included, leaves
+	// the project hidden and its claim released, for the purge worker to
+	// resume at its next pass; one that could not release it (the process
+	// died) is resumed once the claim is older than Lease.
+	// core.ErrProjectPurgeClaimLost is a purge another took over.
 	PurgeClaimedProject(ctx context.Context, claim core.ProjectPurgeClaim) ([]string, error)
 	// ListDeletedProjects lists the scheduled, restorable projects userID
 	// owns or deleted, in org (nil: every org); includePurging adds userID's
@@ -77,8 +95,9 @@ type Service interface {
 	ListDeletedProjects(ctx context.Context, userID string, org *core.OrgScope, includePurging bool) ([]*core.Project, error)
 	// PurgeDueProjects is one pass of the purge worker begun at now: it purges
 	// up to limit projects whose scheduled deletion is due, each claimed for
-	// lease first and held while its purge runs, then sweeps up to limit rows per table that name a project
-	// that is gone. A project that fails is logged and left for a later pass;
+	// lease first and held while its purge runs, its open runs ended before its
+	// rows go, then sweeps up to limit rows per table that name a project that
+	// is gone. A project that fails is logged and left for a later pass;
 	// the error is only a pass that could not list what is due.
 	PurgeDueProjects(ctx context.Context, now time.Time, lease time.Duration, limit int) (Result, error)
 }
@@ -86,6 +105,10 @@ type Service interface {
 // Deps are the service's collaborators.
 type Deps struct {
 	DB orm.Context
+	// Runs ends the project's open runs. Without it a purge of a project that
+	// has any fails and deletes nothing.
+	// forge:optional-dep
+	Runs Runs
 	// Now is the clock; New sets time.Now when it is nil.
 	// forge:optional-dep
 	Now func() time.Time
@@ -96,5 +119,5 @@ func New(deps Deps) Service {
 	if deps.Now == nil {
 		deps.Now = time.Now
 	}
-	return &service{db: deps.DB, now: deps.Now}
+	return &service{db: deps.DB, runs: deps.Runs, now: deps.Now}
 }

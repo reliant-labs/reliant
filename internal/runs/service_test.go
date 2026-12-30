@@ -203,6 +203,8 @@ type fakeTemporal struct {
 	terminated         []string
 	terminationReasons []string
 	terminateErr       error
+	// onTerminate, when set, runs on every terminate Temporal took.
+	onTerminate func()
 }
 
 func (f *fakeTemporal) DescribeWorkflowExecution(context.Context, string, string) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
@@ -231,6 +233,9 @@ func (f *fakeTemporal) DescribeWorkflowExecution(context.Context, string, string
 func (f *fakeTemporal) TerminateWorkflow(_ context.Context, workflowID, _, reason string, _ ...interface{}) error {
 	f.terminated = append(f.terminated, workflowID)
 	f.terminationReasons = append(f.terminationReasons, reason)
+	if f.terminateErr == nil && f.onTerminate != nil {
+		f.onTerminate()
+	}
 	return f.terminateErr
 }
 
