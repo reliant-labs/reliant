@@ -3,8 +3,20 @@ import { CLOUD_ISSUER } from "./auth/cloud";
 import { getSessionToken } from "./auth/session-token";
 import { emitAuthExpired } from "./events";
 
-export type Organization = { id: string; name: string; isDefault: boolean };
+export type Organization = { id: string; name: string; slug?: string; isDefault: boolean };
 export type Memberships = { organizations: Organization[]; defaultOrgId: string };
+
+export function organizationForSegment(
+  orgs: Organization[],
+  segment: string,
+): Organization | undefined {
+  // Match web's route resolution, including ID precedence over a matching slug.
+  return (
+    orgs.find((org) => org.id === segment) ??
+    orgs.find((org) => org.slug === segment) ??
+    orgs.find((org) => org.slug?.toLowerCase() === segment.toLowerCase())
+  );
+}
 
 /** The same authenticated control-plane RPC used by the web switcher. */
 export async function listMyOrganizations(signal: AbortSignal): Promise<Memberships> {
@@ -65,12 +77,14 @@ async function lookup(token: string, signal: AbortSignal): Promise<Memberships> 
       typeof org.id !== "string" ||
       !org.id ||
       (org.name !== undefined && typeof org.name !== "string") ||
+      (org.slug !== undefined && typeof org.slug !== "string") ||
       (org.isDefault !== undefined && typeof org.isDefault !== "boolean")
     )
       throw new Error("Invalid organization");
     return {
       id: org.id,
       name: (org.name as string | undefined) ?? "",
+      ...(typeof org.slug === "string" && org.slug ? { slug: org.slug } : {}),
       isDefault: org.isDefault === true,
     };
   });

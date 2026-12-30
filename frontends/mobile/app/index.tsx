@@ -2,7 +2,15 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isDevice, modelId } from "expo-device";
 import { Stack } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   AccessibilityInfo,
   Animated,
@@ -38,6 +46,7 @@ import {
   defaultOrganization,
   listMyOrganizations,
   movedOrganization,
+  organizationForSegment,
   type Organization,
 } from "../src/lib/organizations";
 import { createQueryClient } from "../src/lib/query-client";
@@ -50,7 +59,10 @@ import { chatLayout, isDuoDisplay } from "../src/lib/chat-layout";
 import { chats, projects, type openConversation } from "../src/lib/chats";
 import type { ReviewFocus } from "../src/lib/inbox-item";
 import { loadLastConversation, saveLastConversation } from "../src/lib/last-conversation";
-import { subscribeNotificationTarget } from "../src/lib/notification-routing";
+import {
+  subscribeNotificationTarget,
+  type NotificationTarget,
+} from "../src/lib/notification-routing";
 import { useSidebarEdgeSwipe } from "../src/lib/sidebar-edge-swipe";
 import { usePalette } from "../src/lib/theme";
 
@@ -90,7 +102,12 @@ function Organizations({
   const [preferenceReady, setPreferenceReady] = useState(!PERSON_MODE || readOnly);
   const [switched, setSwitched] = useState(false);
   const [currentScreen, setCurrentScreen] = useState<Screen>("new");
-  const [lastOrg, setLastOrg] = useState<{ id?: string; restore: boolean; initialScreen: Screen } | null>(null);
+  const [switchDestination, setSwitchDestination] = useState<Screen>();
+  const [lastOrg, setLastOrg] = useState<{
+    id?: string;
+    restore: boolean;
+    initialScreen: Screen;
+  } | null>(null);
   useEffect(() => {
     if (!PERSON_MODE || readOnly) return;
     let live = true;
@@ -122,7 +139,7 @@ function Organizations({
   useEffect(() => {
     if (orgs.isSuccess && chosen && !orgs.data.organizations.some((org) => org.id === chosen)) {
       saveOrganizationPreference(subject, null);
-      queueMicrotask(() => setChosen((current) => current === chosen ? undefined : current));
+      queueMicrotask(() => setChosen((current) => (current === chosen ? undefined : current)));
     }
   }, [orgs.isSuccess, orgs.data, chosen, subject]);
   if (PERSON_MODE && !readOnly && (orgs.isPending || !preferenceReady))
@@ -170,9 +187,11 @@ function Organizations({
     transition = {
       id: orgId,
       restore: initial && !switched,
-      initialScreen: !initial && currentScreen !== "conversation" ? currentScreen : "new",
+      initialScreen:
+        switchDestination ?? (!initial && currentScreen !== "conversation" ? currentScreen : "new"),
     };
     setLastOrg(transition);
+    if (switchDestination) setSwitchDestination(undefined);
   }
   return (
     <ScopedAgents
@@ -183,8 +202,9 @@ function Organizations({
       logout={logout}
       orgId={orgId}
       organizations={organizations}
-      selectOrg={(id) => {
-        if (!organizations.some((org) => org.id === id)) return;
+      selectOrg={(id, destination) => {
+        if (id === orgId || !organizations.some((org) => org.id === id)) return;
+        setSwitchDestination(destination === "conversation" ? "new" : destination);
         setSwitched(true);
         setChosen(id);
         saveOrganizationPreference(subject, id);
@@ -436,13 +456,29 @@ function Agents({
     });
     return () => sub.remove();
   }, [closeDrawer, closeSearch, drawer, pickingOrg, pickingProject, searching, split]);
+  const openNotification = useEffectEvent((target: NotificationTarget) => {
+    if (target.kind === "chat") {
+      openChat(target.chatId);
+    } else if (!readOnly) {
+      const named = target.orgSegment;
+      const targetOrg = named ? organizationForSegment(organizations, named) : undefined;
+      if (named && !targetOrg && PERSON_MODE) {
+        stopOpening();
+        setOpenError("Couldn’t open that Inbox. The organization may no longer be available.");
+        return;
+      }
+      if (targetOrg && targetOrg.id !== orgId) {
+        stopOpening();
+        selectOrg(targetOrg.id, "inbox");
+      } else {
+        showScreen("inbox");
+      }
+    }
+  });
   useEffect(() => {
     let disposed = false;
     const initialIntent = intent.current;
-    const unsubscribe = subscribeNotificationTarget((target) => {
-      if (target.kind === "chat") openChat(target.chatId);
-      else if (!readOnly) showScreen("inbox");
-    });
+    const unsubscribe = subscribeNotificationTarget((target) => openNotification(target));
     if (subject && restore)
       void loadLastConversation(orgId ? JSON.stringify([subject, orgId]) : subject).then((id) => {
         if (!disposed && id && initialIntent === intent.current) openChat(id, { quietly: true });
