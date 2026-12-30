@@ -367,6 +367,25 @@ describe("to-dos (ask_user task: true)", () => {
     expect(askUserAnswerLines(response).map((l) => l.answer)).toEqual(["Done", "Not done — no access"]);
   });
 
+  it("shows Continue as the answer only to a question that lists it", () => {
+    const option = (label: string) => ({ label, description: "" });
+    const asked = [
+      { question: "Go on?", options: [option("Continue"), option("Stop")] },
+      { question: "Tone?", options: [option("Playful")] },
+    ];
+    const lines = (answers: unknown[], card: typeof asked | null = asked) =>
+      askUserAnswerLines(JSON.stringify({ answers }), card).map((l) => l.answer);
+
+    expect(lines([{ question: "Go on?", selected: ["Continue"] }])).toEqual(["Continue"]);
+    expect(lines([{ question: "Go on?", selected: ["Continue"], freetext: "but slowly" }])).toEqual([
+      "Continue — but slowly",
+    ]);
+    expect(lines([{ selected: ["Continue"] }])).toEqual(["Continue"]);
+    expect(lines([{ question: "Tone?", selected: ["Continue"] }])).toEqual([]);
+    expect(lines([{ question: "Not asked", selected: ["Continue"] }])).toEqual([]);
+    expect(lines([{ question: "Go on?", selected: ["Continue"] }], null)).toEqual([]);
+  });
+
   it("reads an older client's free-text answer to a to-do as unmarked, with the text as its note", () => {
     const response = JSON.stringify({ answers: [{ question: "Sign in", selected: [], freetext: "did it" }] });
     const lines = taskOutcomeLines(response);

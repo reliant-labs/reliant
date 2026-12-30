@@ -9154,7 +9154,7 @@ type AskQuestionOutput struct {
 	Status       string   `protobuf:"bytes,4,opt,name=status,proto3" json:"status,omitempty"`                                 // none (get/withdraw found no question by the key), pending, answered or withdrawn
 	AnsweredBy   string   `protobuf:"bytes,5,opt,name=answered_by,json=answeredBy,proto3" json:"answered_by,omitempty"`       // The user id of whoever answered ("" unless answered)
 	AnsweredAt   string   `protobuf:"bytes,6,opt,name=answered_at,json=answeredAt,proto3" json:"answered_at,omitempty"`       // When it was answered or withdrawn, RFC 3339 ("" while pending)
-	Selected     []string `protobuf:"bytes,7,rep,name=selected,proto3" json:"selected,omitempty"`                             // The option labels the person picked, first question ("Continue" left out)
+	Selected     []string `protobuf:"bytes,7,rep,name=selected,proto3" json:"selected,omitempty"`                             // The option labels the person picked, first question ("Continue" only when the question lists it as an option)
 	ResponseData string   `protobuf:"bytes,8,opt,name=response_data,json=responseData,proto3" json:"response_data,omitempty"` // The stored answer verbatim: the form's {"answers":[{question, selected, freetext}]} JSON, or plain text ("" unless answered)
 	Dismissed    bool     `protobuf:"varint,9,opt,name=dismissed,proto3" json:"dismissed,omitempty"`                          // Still pending, and the owner dismissed it from their Inbox without answering (false once it is answered or withdrawn)
 	// The questions on the card as it was posted, in order, whatever the

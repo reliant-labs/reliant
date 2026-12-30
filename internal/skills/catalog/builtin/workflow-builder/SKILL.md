@@ -687,7 +687,9 @@ back to act on it:
   `answered_by` (a user id) and `answered_at` (RFC 3339). An answered question also sets `has_feedback` and `response` as a
   waiting ask_question does (the typed text, else the picked labels joined by ", "), `selected` (the option labels picked,
   so an option is still readable when the person also typed text) and `response_data` (the stored answer verbatim:
-  `{"answers":[{"question","selected":[...],"freetext"}]}`). `dismissed` is true while the question
+  `{"answers":[{"question","selected":[...],"freetext"}]}`). An option labelled "Continue" is in `selected`
+  when the question lists it. Picked without typed text, it leaves `response` empty and `has_feedback` false, as in a
+  waiting ask_question, so read `selected` for it. `dismissed` is true while the question
   is `pending` and its owner dismissed it from their Inbox: they saw it and did not answer, so do not ask again at once.
 - **The key** is unique per owner (at most 256 characters): an ask with a key that already names a question, in any
   status, asks nothing and reports it. Put what makes the question new in the key (a head sha), and withdraw the old one.
@@ -697,7 +699,7 @@ back to act on it:
   (`question_id`, `key`) with each question, the picked labels and the typed text, so the chat acts on it: a run still
   going reads it (a paused one is resumed), and when the run has ended a new one starts with `workflow.continuation` true.
   An agent reading the chat's main thread gets it in the run that is open; otherwise the run that follows does. An
-  archived chat comes back into the chat list. A bare "Continue" with no pick or text only records. `on_answer` is fixed
+  archived chat comes back into the chat list. An answer with no pick and no text only records. `on_answer` is fixed
   when the question is posted, so set it on the node that asks. A run already going when the answer arrives can still
   `get` it. The answer is stored before its message is sent, so a run reading that message reads the question
   `answered`; a send that fails is made again by the server, and one the chat refuses leaves the question open, telling

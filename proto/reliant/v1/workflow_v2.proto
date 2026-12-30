@@ -2656,7 +2656,7 @@ message AskQuestionOutput {
   string status = 4; // none (get/withdraw found no question by the key), pending, answered or withdrawn
   string answered_by = 5; // The user id of whoever answered ("" unless answered)
   string answered_at = 6; // When it was answered or withdrawn, RFC 3339 ("" while pending)
-  repeated string selected = 7; // The option labels the person picked, first question ("Continue" left out)
+  repeated string selected = 7; // The option labels the person picked, first question ("Continue" only when the question lists it as an option)
   string response_data = 8; // The stored answer verbatim: the form's {"answers":[{question, selected, freetext}]} JSON, or plain text ("" unless answered)
   bool dismissed = 9; // Still pending, and the owner dismissed it from their Inbox without answering (false once it is answered or withdrawn)
   // The questions on the card as it was posted, in order, whatever the
