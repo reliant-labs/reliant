@@ -1,1 +1,1 @@
-{"absent_reported":true}
+{"declined":"they add a 'reliant metrics' command to a CLI surface help_text_test and command_surface_test pin; metrics are declared in internal/observability and the packages that own them","absent_reported":true}

@@ -396,12 +396,12 @@ func lockfilePnpm(t *testing.T, rel string) string {
 }
 
 // webInstallInputs are the files a frozen web install reads: the workspace
-// root's manifests and lockfile, and its workspace member sdk/ts. The install
-// also reads every patch file patchedDependencies names; webInstallFiles adds
-// those, read from the manifests, so a new `pnpm patch` needs no edit here.
+// root's manifests and lockfile, and every workspace member's manifest. The
+// install also reads every patch file patchedDependencies names; webInstallFiles
+// adds those, so a new `pnpm patch` needs no edit here.
 var webInstallInputs = []string{
 	"frontends/web/package.json", "frontends/web/pnpm-lock.yaml", "frontends/web/pnpm-workspace.yaml",
-	"sdk/ts/package.json",
+	"packages/app-core/package.json", "sdk/ts/package.json", "sdk/ts/engine/package.json",
 }
 
 // webPatchesDir holds the web install's patch files (`pnpm patch-commit`
@@ -451,6 +451,31 @@ func webPatchedDependencyFiles(t *testing.T) []string {
 func webInstallFiles(t *testing.T) []string {
 	t.Helper()
 	return append(slices.Clone(webInstallInputs), webPatchedDependencyFiles(t)...)
+}
+
+// pnpm can succeed without installing a locked workspace member if its
+// manifest is absent from the copied tree. Guard the fixture against that
+// false green, including members whose tests run in the web lane.
+func TestWebInstallInputsCarryEveryWorkspaceManifest(t *testing.T) {
+	var lock struct {
+		Importers map[string]struct{} `yaml:"importers"`
+	}
+	// pnpm 12 writes its bootstrap pin in a separate YAML document.
+	dec := yaml.NewDecoder(bytes.NewReader(readRepo(t, "frontends/web/pnpm-lock.yaml")))
+	for {
+		lock.Importers = nil
+		if err := dec.Decode(&lock); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		for importer := range lock.Importers {
+			manifest := path.Join("frontends/web", importer, "package.json")
+			if !slices.Contains(webInstallInputs, manifest) {
+				t.Errorf("webInstallInputs omits locked workspace manifest %s", manifest)
+			}
+		}
+	}
 }
 
 // TestWebInstallInputsCarryEveryPatchedDependency pins what the copied install
@@ -614,6 +639,14 @@ func TestPnpmFrozenInstallRunsItsBuildsOnSupportedNodes(t *testing.T) {
 			out, err := pnpm("install", "--frozen-lockfile", "--store-dir", t.TempDir(), "--config.confirmModulesPurge=false")
 			if err != nil {
 				t.Fatalf("frozen install on Node %s failed: %v\n%s", node, err, out)
+			}
+			core, err := os.Stat(filepath.Join(root, "packages", "app-core", "package.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			installed, err := os.Stat(filepath.Join(web, "node_modules", "@reliantlabs", "app-core", "package.json"))
+			if err != nil || !os.SameFile(core, installed) {
+				t.Errorf("frozen install on Node %s did not link @reliantlabs/app-core to the copied workspace member (err %v)", node, err)
 			}
 			for rel, b := range want {
 				got, err := os.ReadFile(filepath.Join(root, rel))
