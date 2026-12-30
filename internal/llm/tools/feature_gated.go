@@ -4,6 +4,7 @@ package tools
 import (
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -159,8 +160,14 @@ func withManifestFeatures(gated map[string]featuregate.Feature, manifests []*rel
 	return out
 }
 
-// FeatureGate reports the feature a tool is gated behind, if it is gated.
+// FeatureGate reports the feature a tool is gated behind, if it is gated. A
+// manifest gates only its own tools, so the answer for a built-in or an MCP tool
+// needs no catalog.
 func FeatureGate(name string) (featuregate.Feature, bool) {
+	if featureGatedOverride.Load() == nil && (IsBuiltinTool(name) || strings.HasPrefix(name, MCPToolPrefix)) {
+		f, gated := featureGatedTools[name]
+		return f, gated
+	}
 	f, gated := featureGated()[name]
 	return f, gated
 }
