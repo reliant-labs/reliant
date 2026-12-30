@@ -34,8 +34,6 @@ connection:
     scopes: [https://www.googleapis.com/auth/documents]
 
 mcp:
-  # Where a write goes (ActionSpec.target_params).
-  target_params: [documentId]
   url: https://docsmcp.googleapis.com/mcp/v1
   elicitation: form
   include: ["*"]

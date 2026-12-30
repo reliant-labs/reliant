@@ -7,6 +7,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/structpb"
+
+	"github.com/reliant-labs/reliant/internal/integrations/catalog"
+	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 )
 
 // An end user's run has a closed list of tools: one nobody has classed is
@@ -40,13 +44,14 @@ func TestEveryWritingActionIsDecidedForEndUsers(t *testing.T) {
 			assert.False(t, endUserNoFixedTarget[name] && !action.mutates, "%q is listed as a write and does not write", name)
 			continue
 		}
-		decided := 0
-		for _, is := range []bool{len(action.targets) > 0, endUserNoFixedTarget[name], endUserWithheldWrites[name]} {
-			if is {
-				decided++
-			}
+		withheld := endUserWithheldWrites[name] || endUserWithheldWriteIntegrations[action.integration]
+		if endUserNoFixedTarget[name] {
+			assert.Empty(t, action.targets, "%q has target_params and is listed as having none", name)
+			assert.False(t, withheld, "%q is listed both ways", name)
+			continue
 		}
-		assert.Equal(t, 1, decided, "%q writes: give it target_params in its manifest, or list it once in end_user.go", name)
+		assert.True(t, withheld || len(action.targets) > 0,
+			"%q writes: give it target_params in its manifest, or list it in end_user.go", name)
 	}
 	for _, list := range []map[string]bool{endUserNoFixedTarget, endUserWithheldWrites} {
 		for name := range list {
@@ -58,26 +63,38 @@ func TestEveryWritingActionIsDecidedForEndUsers(t *testing.T) {
 	}
 }
 
-// Every parameter a write's target is said to be is one the action takes: a
-// misspelled one could never be fixed, or would fix nothing.
+// Every parameter a write's target is said to be, or that only the workflow
+// may set, is one the action takes: a misspelled one could never be fixed, or
+// would fix nothing.
 func TestEndUserTargetsAreParametersOfTheirAction(t *testing.T) {
 	t.Parallel()
 
-	registry := registryIndex()
-	for name := range toolActions() {
-		def, agentTool := registry[name]
-		if !agentTool || len(endUserTargets(name)) == 0 {
-			continue
+	cat, err := catalog.Builtin()
+	require.NoError(t, err)
+	properties := map[string]map[string]*structpb.Value{}
+	for _, m := range cat.Manifests() {
+		for _, a := range m.GetActions() {
+			properties[manifest.ToolName(m, a)] = a.GetParams().GetFields()["properties"].GetStructValue().GetFields()
 		}
-		properties := def.Factory(NewToolsFactory(&ToolsOptions{})).ParamSchema().Properties
-		require.NotNil(t, properties, name)
+	}
+	has := func(name, param string) {
+		// The connection is chosen by a binding, not an argument.
+		if param == "connection" {
+			return
+		}
+		assert.Contains(t, properties[name], param, "%s has no parameter %q", name, param)
+	}
+	for name := range toolActions() {
 		for _, target := range endUserTargets(name) {
-			// The connection is chosen by a binding, not an argument.
-			if target == "connection" {
-				continue
+			has(name, target)
+		}
+	}
+	for _, lists := range []map[string][]string{endUserOnlyBound, endUserStepMustSet} {
+		for name, params := range lists {
+			require.Contains(t, toolActions(), name)
+			for _, param := range params {
+				has(name, param)
 			}
-			_, ok := properties.Get(target)
-			assert.True(t, ok, "%s: target_params names %q, which is not one of its parameters", name, target)
 		}
 	}
 }
@@ -208,7 +225,7 @@ func TestEndUserStepRefusal(t *testing.T) {
 		{name: ToolStartRun, call: true, unwritten: []string{"message", "inputs"}},
 	}
 	for _, c := range allowed {
-		assert.Empty(t, EndUserStepRefusal(c.name, c.call, c.unwritten), "%s %v", c.name, c.unwritten)
+		assert.Empty(t, EndUserStepRefusal(c.name, c.call, nil, c.unwritten), "%s %v", c.name, c.unwritten)
 	}
 
 	refused := []struct {
@@ -229,6 +246,105 @@ func TestEndUserStepRefusal(t *testing.T) {
 		{name: "not_a_tool", call: true},
 	}
 	for _, c := range refused {
-		assert.NotEmpty(t, EndUserStepRefusal(c.name, c.call, c.unwritten), "%s %v", c.name, c.unwritten)
+		assert.NotEmpty(t, EndUserStepRefusal(c.name, c.call, nil, c.unwritten), "%s %v", c.name, c.unwritten)
 	}
+}
+
+// An empty value fixes a parameter only where it says "nobody": a copy or a
+// guest list. An empty recipient leaves the vendor to choose.
+func TestEndUserRun_AnEmptyValueFixesOnlyWhereItMeansNobody(t *testing.T) {
+	t.Parallel()
+
+	offers := func(name string, bound []string, empty ...string) bool {
+		return ResolveCapabilities(CapabilityInputs{
+			Access:             ResolveToolAccess([]string{name}, nil, nil),
+			Permission:         PermissionOrchestrator,
+			UsableIntegrations: map[string]bool{"gmail": true, "google_calendar": true},
+			EndUserRun:         true,
+			Written:            []string{name},
+			WrittenParams:      map[string][]string{name: bound},
+			EmptyParams:        map[string][]string{name: empty},
+		}).Offers(name)
+	}
+	mail := []string{"to", "cc", "bcc"}
+	assert.True(t, offers("gmail__message_send", mail, "cc"), "no copy")
+	assert.True(t, offers("gmail__message_send", mail, "bcc"), "no blind copy")
+	assert.False(t, offers("gmail__message_send", mail, "to"), "no recipient")
+	event := []string{"calendar_id", "send_updates", "attendees"}
+	assert.True(t, offers("google_calendar__event_create", event, "attendees"), "no guests")
+	assert.False(t, offers("google_calendar__event_create", event, "calendar_id"), "no calendar")
+
+	// The same for a step.
+	step := func(name string, params map[string]any) string {
+		return EndUserStepRefusal(name, true, params, nil)
+	}
+	assert.Empty(t, step("gmail__message_send", map[string]any{"to": []any{"a@example.com"}, "cc": []any{}, "bcc": ""}))
+	assert.NotEmpty(t, step("gmail__message_send", map[string]any{"to": []any{}}))
+	assert.NotEmpty(t, step("gmail__message_send", map[string]any{"to": []any{""}}))
+	assert.Empty(t, step("http__request", map[string]any{"url": "https://api.example.com", "connection": ""}))
+	assert.NotEmpty(t, step("http__request", map[string]any{"url": ""}))
+	assert.Empty(t, step("google_calendar__event_create", map[string]any{"calendar_id": "primary", "attendees": []any{}}))
+}
+
+// A parameter only the workflow may set is not asked of it: a call that leaves
+// it out runs, one that sets it does not, and a value produced during the run
+// takes the tool away.
+func TestEndUserRun_ParametersOnlyTheWorkflowSets(t *testing.T) {
+	t.Parallel()
+
+	const name = "gmail__reply"
+	inputs := CapabilityInputs{
+		Access:             ResolveToolAccess([]string{name}, nil, nil),
+		Permission:         PermissionOrchestrator,
+		UsableIntegrations: map[string]bool{"gmail": true},
+		EndUserRun:         true,
+		Written:            []string{name},
+		WrittenParams:      map[string][]string{name: {"to", "cc", "bcc"}},
+	}
+	caps := ResolveCapabilities(inputs)
+	require.True(t, caps.Offers(name))
+	assert.Empty(t, caps.EndUserParamRefusal(name, `{"messageId":"m","body":"hi"}`))
+	assert.Contains(t, caps.EndUserParamRefusal(name, `{"messageId":"m","replyAll":true}`), "replyAll")
+	caps.RecordBoundParams(map[string]map[string]BoundParam{name: {"replyAll": {Value: LiteralBinding(false)}}})
+	assert.Empty(t, caps.EndUserParamRefusal(name, `{"replyAll":false}`), "the workflow binds it")
+
+	inputs.ProducedParams = map[string][]string{name: {"replyAll"}}
+	assert.False(t, ResolveCapabilities(inputs).Offers(name))
+
+	params := map[string]any{"owner": "acme", "repo": "web", "title": "t", "labels": []any{"deploy"}}
+	assert.Empty(t, EndUserStepRefusal("github__issue_create", true, params, nil), "written labels")
+	assert.Contains(t, EndUserStepRefusal("github__issue_create", true, params, []string{"labels"}), "'labels' is the workflow's to set")
+
+	// Left out, a sheet parses values as formulas, so a step says which.
+	sheet := map[string]any{"spreadsheet_id": "s", "range": "A1", "values": []any{}}
+	assert.NotEmpty(t, EndUserStepRefusal("google_sheets__values_update", true, sheet, nil))
+	sheet["value_input_option"] = "RAW"
+	assert.Empty(t, EndUserStepRefusal("google_sheets__values_update", true, sheet, nil))
+
+	assert.Empty(t, endUserCaps(nil, nil, nil, nil).EndUserParamRefusal("notify", `{}`))
+}
+
+// Writes an end user's run does not have, however named; the integration's
+// reads stay.
+func TestEndUserRun_WithheldWrites(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{
+		"cogny__google_ads_update_campaign_budget", "apollo__people_enrich", "apollo__organizations_search",
+		"gmail__trash_message", "gmail__untrash_thread", "gmail__mark_message_spam", "google_tasks__delete_task",
+		"google_docs__update_doc", "google_slides__update_presentation", "google_sheets__update_values",
+		"google_sheets__append_values", "google_sheets__update_formulas", "google_sheets__update_spreadsheet",
+	} {
+		require.Contains(t, toolActions(), name)
+		assert.Equal(t, endUserNever, endUserClass(name), name)
+		assert.NotEmpty(t, EndUserNamingRefusal([]string{name}), name)
+	}
+	reads := 0
+	for name, action := range toolActions() {
+		if action.integration == "cogny" && !action.mutates {
+			reads++
+			assert.Equal(t, endUserNamed, endUserClass(name), name)
+		}
+	}
+	assert.Positive(t, reads)
 }

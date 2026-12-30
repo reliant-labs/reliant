@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/workflow"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -15,14 +16,37 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
-// An end user's run has no worktrees: a spawn naming one, or a project, is
-// refused as the call's own result, and nothing is started.
 func TestExecuteToolsWithSpawnSupport_AnEndUsersSpawnNamesNoWorktree(t *testing.T) {
 	t.Parallel()
 
+	results := spawnResultsInAnEndUsersRun(t, func(*testsuite.TestWorkflowEnvironment) {})
+	for _, want := range []string{"tc1", "tc2", refusedSpawnPlace} {
+		assert.Contains(t, results, want)
+	}
+}
+
+// A history recorded before the refusal ran those spawns, and replays as it
+// did.
+func TestExecuteToolsWithSpawnSupport_AnEarlierHistoryKeepsItsSpawns(t *testing.T) {
+	t.Parallel()
+
+	results := spawnResultsInAnEndUsersRun(t, func(env *testsuite.TestWorkflowEnvironment) {
+		env.OnGetVersion(endUserSpawnPlaceChangeID, workflow.DefaultVersion, 1).Return(workflow.DefaultVersion)
+	})
+	assert.Contains(t, results, "tc1")
+	assert.NotContains(t, results, refusedSpawnPlace)
+}
+
+const refusedSpawnPlace = "not available in an end user's run"
+
+// spawnResultsInAnEndUsersRun runs two spawns that name a place, and returns
+// what the calls answer.
+func spawnResultsInAnEndUsersRun(t *testing.T, mocks func(*testsuite.TestWorkflowEnvironment)) string {
+	t.Helper()
 	var suite temporaltest.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
 	new(SpawnTestSuite).registerActivityStubs(env)
+	mocks(env)
 
 	env.ExecuteWorkflow(func(ctx workflow.Context) (string, error) {
 		node := &reliantv1.Node{
@@ -50,7 +74,5 @@ func TestExecuteToolsWithSpawnSupport_AnEndUsersSpawnNamesNoWorktree(t *testing.
 	require.NoError(t, env.GetWorkflowError())
 	var results string
 	require.NoError(t, env.GetWorkflowResult(&results))
-	for _, want := range []string{"tc1", "tc2", "not available in an end user's run"} {
-		assert.Contains(t, results, want)
-	}
+	return results
 }

@@ -1,7 +1,12 @@
 // Copyright (c) 2025 Reliant Labs
 package types
 
-import "github.com/reliant-labs/reliant/internal/toolinput"
+import (
+	"slices"
+	"strings"
+
+	"github.com/reliant-labs/reliant/internal/toolinput"
+)
 
 // InputRequiredResponseKey is the reserved ExecuteTools response_data entry
 // that carries the batch's paused calls to the workflow, as
@@ -309,6 +314,10 @@ type WrittenConfig struct {
 	// the parameters it bound to written values, per tool.
 	Tools  []string            `json:"tools,omitempty"`
 	Params map[string][]string `json:"params,omitempty"`
+	// Empty are those of Params bound to an empty value, and Produced the
+	// parameters bound to a value that was not written, per tool.
+	Empty    map[string][]string `json:"empty,omitempty"`
+	Produced map[string][]string `json:"produced,omitempty"`
 	// Call: a step's tool, or action, is written.
 	Call bool `json:"call,omitempty"`
 	// Unwritten are the step's parameters whose value is not written.
@@ -420,4 +429,23 @@ type RunMemoryPolicy struct {
 	Read  []string `json:"read,omitempty"`
 	Write string   `json:"write,omitempty"`
 	From  string   `json:"from,omitempty"`
+}
+
+// EmptyValue reports whether a parameter's value, or a `{one_of: [...]}`
+// constraint on it, allows saying nothing.
+func EmptyValue(v any) bool {
+	switch v := v.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(v) == ""
+	case []any:
+		return !slices.ContainsFunc(v, func(item any) bool { return !EmptyValue(item) })
+	case map[string]any:
+		if list, ok := v["one_of"].([]any); ok && len(v) == 1 {
+			return len(list) == 0 || slices.ContainsFunc(list, EmptyValue)
+		}
+		return len(v) == 0
+	}
+	return false
 }

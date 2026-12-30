@@ -2,6 +2,7 @@
 package tools
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
 // What an end user's run may do is a closed list: every registered tool has
@@ -24,8 +26,7 @@ const (
 	endUserUndecided endUserAccess = iota
 	// endUserOpen: given as to any run, within the node's declaration.
 	endUserOpen
-	// endUserMachine: reads or changes a machine, which such a run does not
-	// have.
+	// endUserMachine: reads or changes a machine.
 	endUserMachine
 	// endUserNamed: only when the workflow writes the tool's exact name. A
 	// tag, a glob, "*" and load_tool alone never reach it.
@@ -139,45 +140,106 @@ var endUserNoFixedTarget = map[string]bool{
 	// An id the run finds, with no parameter that narrows where it may be.
 	"linear__comment_create": true, "linear__issue_update": true, "sentry__issue_update": true,
 	// Creates something new, or records a row.
-	"google_sheets__spreadsheet_create": true, "growth__agent_run_create": true, "gmail__draft_create": true,
-	// A lookup the catalog treats as a write.
-	"cogny__meta_ads_resolve_partnership_ad_code": true,
-	// Searches that spend credits.
-	"apollo__organizations_search": true, "apollo__people_enrich": true,
-	// A message, thread or label of the connected mailbox, by id.
-	"gmail__create_label": true, "gmail__label_message": true, "gmail__label_thread": true,
-	"gmail__mark_message_spam": true, "gmail__mark_thread_spam": true, "gmail__trash_message": true,
-	"gmail__trash_thread": true, "gmail__unlabel_message": true, "gmail__unlabel_thread": true,
-	"gmail__unmark_message_spam": true, "gmail__unmark_thread_spam": true, "gmail__untrash_message": true,
-	"gmail__untrash_thread": true, "gmail__update_label": true, "gmail__update_message_labels": true,
-	// The same for chat messages and tasks.
-	"google_chat__add_reaction": true, "google_chat__mark_as_read": true,
-	"google_tasks__complete_task": true, "google_tasks__create_task_list": true, "google_tasks__delete_task": true,
+	"google_sheets__spreadsheet_create": true, "growth__agent_run_create": true,
+	// The connected mailbox's own labels.
+	"gmail__create_label": true, "gmail__update_label": true, "gmail__update_message_labels": true,
+	// A chat message's read mark, and tasks, by id.
+	"google_chat__mark_as_read":   true,
+	"google_tasks__complete_task": true, "google_tasks__create_task_list": true,
 	"google_tasks__uncomplete_task": true, "google_tasks__undelete_task": true, "google_tasks__update_task": true,
-	// Ad platforms whose writes name the object, never the account.
-	"cogny__meta_ads_update_ad": true, "cogny__meta_ads_update_ad_creative": true,
-	"cogny__meta_ads_update_ad_set_budget": true, "cogny__meta_ads_update_ad_set_custom_audiences": true,
-	"cogny__meta_ads_update_ad_set_placements": true, "cogny__meta_ads_update_ad_set_status": true,
-	"cogny__meta_ads_update_ad_set_targeting": true, "cogny__meta_ads_update_ad_set_url_tags": true,
-	"cogny__meta_ads_update_ad_status": true, "cogny__meta_ads_update_campaign_bid_strategy": true,
-	"cogny__meta_ads_update_campaign_budget": true, "cogny__meta_ads_update_campaign_status": true,
-	"cogny__openai_ads_add_custom_audience_members": true, "cogny__openai_ads_create_ad": true,
-	"cogny__openai_ads_create_ad_group": true, "cogny__openai_ads_create_campaign": true,
-	"cogny__openai_ads_create_conversion_event_setting": true, "cogny__openai_ads_create_custom_audience": true,
-	"cogny__openai_ads_create_pixel": true, "cogny__openai_ads_preview_ad": true,
-	"cogny__openai_ads_update_ad": true, "cogny__openai_ads_update_ad_group": true,
-	"cogny__openai_ads_update_ad_group_status": true, "cogny__openai_ads_update_ad_status": true,
-	"cogny__openai_ads_update_campaign": true, "cogny__openai_ads_update_campaign_status": true,
-	"cogny__openai_ads_upload_image": true,
+}
+
+// endUserWithheldWriteIntegrations are the integrations whose writes such a
+// run does not have. Its reads stay available by name.
+var endUserWithheldWriteIntegrations = map[string]bool{
+	// Ad platforms: a write fixes at most the account, so the run would pick
+	// budgets, bids and audiences. Also the dispatchers that call any tool of
+	// any connected provider, named at run time.
+	"cogny": true,
 }
 
 // endUserWithheldWrites are the writing actions an end user's run does not
 // have at all.
 var endUserWithheldWrites = map[string]bool{
-	// Call any tool of any connected provider, named at run time, so writing
-	// their name would name nothing.
-	"cogny__call_integration_tool":       true,
-	"cogny__call_integration_write_tool": true,
+	// Spend credits.
+	"apollo__organizations_search": true, "apollo__people_enrich": true,
+	// Remove mail from, or put it back into, the connected mailbox.
+	"gmail__trash_message": true, "gmail__trash_thread": true, "gmail__untrash_message": true,
+	"gmail__untrash_thread": true, "gmail__mark_message_spam": true, "gmail__mark_thread_spam": true,
+	"gmail__unmark_message_spam": true, "gmail__unmark_thread_spam": true,
+	// Deletes, a whole series included.
+	"google_tasks__delete_task": true,
+	// Take a list of free-form edits, which can delete anything there.
+	"google_docs__update_doc": true, "google_slides__update_presentation": true,
+	// Write formulas, which can send a spreadsheet's contents to any server,
+	// and update_spreadsheet deletes sheets. The values.update and
+	// values.append actions stay, with value_input_option fixed.
+	"google_sheets__update_values": true, "google_sheets__append_values": true,
+	"google_sheets__update_formulas": true, "google_sheets__update_spreadsheet": true,
+}
+
+// endUserOnlyBound are parameters that decide who gets something or what is
+// triggered, and that a call may leave out: the workflow binds them, or the
+// run does not set them. One that is also a target need not be bound.
+var endUserOnlyBound = map[string][]string{
+	"github__check_run_create":  {"conclusion"},
+	"github__check_run_update":  {"name", "conclusion"},
+	"github__issue_create":      {"labels", "assignees"},
+	"github__issue_update":      {"state", "labels", "assignees"},
+	"github__pr_review_create":  {"event"},
+	"github__pr_update":         {"base", "state"},
+	"github__release_create":    {"target_commitish", "draft", "prerelease", "make_latest"},
+	"github__release_update":    {"tag_name", "target_commitish", "draft", "prerelease", "make_latest"},
+	"github__workflow_dispatch": {"inputs"},
+
+	"gmail__reply":                 {"replyAll"},
+	"gmail__send_message":          {"draftId"},
+	"gmail__update_message_labels": {"addLabelIds", "removeLabelIds"},
+
+	// An out-of-office event declines the invitations it overlaps.
+	"google_calendar__create_event": {"guestPermissions", "visibility", "eventType"},
+	"google_calendar__update_event": {"guestPermissions", "visibility", "removedAttendeeEmails"},
+	// An update's guest list replaces the old one: an agent may leave it out,
+	// and never chooses it.
+	"google_calendar__event_update": {"attendees"},
+	"google_calendar__event_delete": {"send_updates"},
+
+	// A thread names its own conversation, beside or instead of the one the
+	// workflow fixed.
+	"google_chat__send_message":                 {"threadId"},
+	"google_chat__mark_as_unread":               {"threadId"},
+	"google_chat__update_notification_settings": {"threadId"},
+
+	"google_chat__add_membership":      {"memberEmail", "groupEmail", "appId"},
+	"google_chat__create_conversation": {"members", "externalUserAllowed"},
+	"google_chat__remove_membership":   {"memberEmail", "memberId"},
+	"google_chat__update_membership":   {"role"},
+
+	"google_drive__copy_file":   {"parentId"},
+	"google_drive__create_file": {"inheritedPermissionsDisabled"},
+	"google_drive__share_file":  {"emailAddress", "chatSpaceId", "permissionId"},
+	"google_drive__update_file": {"parentId", "writersCanShare", "inheritedPermissionsDisabled", "downloadRestriction", "readOnly"},
+
+	"http__request":        {"headers", "query"},
+	"linear__issue_create": {"assignee_id", "state_id", "label_ids", "priority", "project_id", "parent_id"},
+	"linear__issue_update": {"assignee_id", "state_id", "add_label_ids", "remove_label_ids"},
+	"sentry__issue_update": {"assigned_to", "status", "priority"},
+	"twilio__message_send": {"status_callback", "media_url"},
+}
+
+// endUserEmptyIsNone are the targets whose empty value says "nobody", or "no
+// saved connection". Any other target bound to an empty value is not fixed:
+// the vendor then picks, as Gmail answers a reply's sender when `to` is empty.
+var endUserEmptyIsNone = map[string]bool{
+	"cc": true, "bcc": true, "connection": true,
+	"attendees": true, "attendeeEmails": true, "addedAttendees": true, "addedAttendeeEmails": true,
+}
+
+// endUserStepMustSet are targets a step writes even though it may leave other
+// targets out: left out, the values are parsed as formulas.
+var endUserStepMustSet = map[string][]string{
+	"google_sheets__values_append": {"value_input_option"},
+	"google_sheets__values_update": {"value_input_option"},
 }
 
 // toolAction is what an end user's run needs to know of an integration action.
@@ -214,7 +276,8 @@ func endUserClass(name string) endUserAccess {
 		switch {
 		case !endUserIntegrations[action.integration]:
 			return endUserUndecided
-		case endUserWithheldWrites[name], action.mutates && len(action.targets) == 0 && !endUserNoFixedTarget[name]:
+		case endUserWithheldWrites[name], action.mutates && endUserWithheldWriteIntegrations[action.integration],
+			action.mutates && len(action.targets) == 0 && !endUserNoFixedTarget[name]:
 			// Or a write nobody has said the target of.
 			return endUserNever
 		}
@@ -249,10 +312,38 @@ func endUserRule(name string, named, step bool) exclusion {
 	return excludedEndUser
 }
 
-// endUserUnfixed lists name's target parameters that are not among fixed.
+// endUserBindingsAllow reports whether a node's bindings give name: every
+// parameter it needs fixed is written and says something, and none only the
+// workflow may set comes from a value produced during the run.
+func endUserBindingsAllow(name string, in CapabilityInputs) bool {
+	var fixed []string
+	for _, param := range in.WrittenParams[name] {
+		if endUserEmptyIsNone[param] || !slices.Contains(in.EmptyParams[name], param) {
+			fixed = append(fixed, param)
+		}
+	}
+	return len(endUserUnfixed(name, fixed)) == 0 && !slices.ContainsFunc(endUserOnlyBound[name], func(param string) bool {
+		return slices.Contains(in.ProducedParams[name], param)
+	})
+}
+
+// endUserMustFix are the parameters an end user's run has name only with all
+// of them written.
+func endUserMustFix(name string) []string {
+	var out []string
+	for _, target := range endUserTargets(name) {
+		if !slices.Contains(endUserOnlyBound[name], target) {
+			out = append(out, target)
+		}
+	}
+	return out
+}
+
+// endUserUnfixed lists the parameters name needs written that are not among
+// fixed.
 func endUserUnfixed(name string, fixed []string) []string {
 	var open []string
-	for _, target := range endUserTargets(name) {
+	for _, target := range endUserMustFix(name) {
 		if !slices.Contains(fixed, target) {
 			open = append(open, target)
 		}
@@ -267,7 +358,7 @@ func endUserUnnamedReason(name string) string {
 		return fmt.Sprintf("in an end user's run a step may use this tool only when the workflow writes the step's tool and, where the step sets them, %s: a value another step produced, and the inputs of a run that another run started, do not count", strings.Join(targets, ", "))
 	}
 	reason := "in an end user's run this tool is available only when the workflow writes its exact name (in preloaded_tools, loadable_tools or an agent workflow's tools input, or as the step's own tool)"
-	if targets := endUserTargets(name); len(targets) > 0 {
+	if targets := endUserMustFix(name); len(targets) > 0 {
 		reason += fmt.Sprintf(" and fixes where it writes: write %s in the workflow (an agent's tools_config.tools or tool_params, a step's with or params)", strings.Join(targets, ", "))
 		if slices.Contains(targets, "connection") {
 			reason += `; an agent that uses no saved connection writes connection: ""`
@@ -283,7 +374,7 @@ func endUserReason(name string) string {
 	}
 	switch endUserClass(name) {
 	case endUserMachine:
-		return "it works on a machine, and an end user's run has none"
+		return "it works on a machine, so it is not available in an end user's run"
 	case endUserStep:
 		return "in an end user's run only a workflow step may use it, never an agent"
 	}
@@ -304,18 +395,51 @@ func EndUserNamingRefusal(names []string) string {
 }
 
 // EndUserStepRefusal is why a step of an end user's run may not call name, or
-// "". call reports that the workflow wrote which tool the step calls, and
-// unwritten lists the step's parameters whose value it did not write: a step
-// takes no parameter it does not set, so only those can move its target.
-func EndUserStepRefusal(name string, call bool, unwritten []string) string {
-	named := call && !slices.ContainsFunc(endUserTargets(name), func(target string) bool {
-		return slices.Contains(unwritten, target)
+// "". call reports that the workflow wrote which tool the step calls, params
+// are the step's parameters as resolved, and unwritten lists those whose value
+// the workflow did not write. A step sends no parameter it does not set.
+func EndUserStepRefusal(name string, call bool, params map[string]any, unwritten []string) string {
+	named := call && !slices.ContainsFunc(endUserMustFix(name), func(target string) bool {
+		value, set := params[target]
+		return slices.Contains(unwritten, target) || (set && types.EmptyValue(value) && !endUserEmptyIsNone[target])
+	}) && !slices.ContainsFunc(endUserStepMustSet[name], func(target string) bool {
+		_, set := params[target]
+		return !set
 	})
 	switch endUserRule(name, named, true) {
 	case reachable:
+		for _, param := range endUserOnlyBound[name] {
+			if slices.Contains(unwritten, param) {
+				return fmt.Sprintf("'%s': in an end user's run '%s' is the workflow's to set: write it in the workflow, or leave it out", name, param)
+			}
+		}
 		return ""
 	case excludedEndUserUnnamed:
 		return fmt.Sprintf("'%s': %s", name, endUserUnnamedReason(name))
 	}
 	return fmt.Sprintf("'%s': %s", name, endUserReason(name))
+}
+
+// EndUserParamRefusal is why an agent's call to name may not run in an end
+// user's run, or "": it sets a parameter that only the workflow may
+// (endUserOnlyBound). input is the call's arguments as the model wrote them.
+func (c *Capabilities) EndUserParamRefusal(name, input string) string {
+	if c == nil || !c.EndUserRun || len(endUserOnlyBound[name]) == 0 {
+		return ""
+	}
+	var args map[string]any
+	if err := json.Unmarshal([]byte(input), &args); err != nil {
+		// Not an object: the call cannot set a parameter, and its own
+		// decoding reports it.
+		return ""
+	}
+	for _, param := range endUserOnlyBound[name] {
+		if _, set := args[param]; !set {
+			continue
+		}
+		if _, bound := c.BoundParams[name][param]; !bound {
+			return fmt.Sprintf("Tool '%s' was not run: in an end user's run '%s' is the workflow's to set. Leave it out; the workflow binds it with tools_config.tools or tool_params.", name, param)
+		}
+	}
+	return ""
 }

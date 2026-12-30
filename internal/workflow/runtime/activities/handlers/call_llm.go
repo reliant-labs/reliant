@@ -2349,11 +2349,12 @@ func writtenTools(w *activitytypes.WrittenConfig) []string {
 	return w.Tools
 }
 
-func writtenParams(w *activitytypes.WrittenConfig) map[string][]string {
+// writtenOrNothing is w, or a node that wrote nothing.
+func writtenOrNothing(w *activitytypes.WrittenConfig) activitytypes.WrittenConfig {
 	if w == nil {
-		return nil
+		return activitytypes.WrittenConfig{}
 	}
-	return w.Params
+	return *w
 }
 
 // availableToolsResult is a turn's resolved capability set and the tools
@@ -2570,7 +2571,9 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		ExcludeAmbientMemory: req.ExcludeAmbientMemory,
 		EndUserRun:           authz.ChatEndUser(chat) != "",
 		Written:              writtenTools(req.Written),
-		WrittenParams:        writtenParams(req.Written),
+		WrittenParams:        writtenOrNothing(req.Written).Params,
+		EmptyParams:          writtenOrNothing(req.Written).Empty,
+		ProducedParams:       writtenOrNothing(req.Written).Produced,
 		TrialWithheld:        req.Withheld,
 	})
 

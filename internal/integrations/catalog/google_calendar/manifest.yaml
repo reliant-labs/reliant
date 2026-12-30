@@ -129,7 +129,7 @@ connection:
 # (tools/list is served anonymously); a refresh is a reviewed PR.
 mcp:
   # Where a write goes (ActionSpec.target_params).
-  target_params: [calendarId, notificationLevel]
+  target_params: [calendarId, notificationLevel, attendeeEmails, attendees, addedAttendeeEmails, addedAttendees]
   url: https://calendarmcp.googleapis.com/mcp/v1
   elicitation: form
   include: ["*"]
@@ -486,7 +486,7 @@ actions:
     keywords: [calendar, event, create, schedule, meeting, invite, book, appointment, meet, add]
     placement: server
     mutates: true
-    target_params: [calendar_id, send_updates]
+    target_params: [calendar_id, send_updates, attendees]
     tool:
       expose: true
     params:
@@ -611,7 +611,7 @@ actions:
     keywords: [calendar, event, update, edit, change, reschedule, move, rename, patch, attendees]
     placement: server
     mutates: true
-    target_params: [calendar_id, send_updates]
+    target_params: [calendar_id, send_updates, attendees]
     tool:
       expose: true
     params:

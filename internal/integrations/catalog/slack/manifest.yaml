@@ -338,7 +338,7 @@ actions:
     keywords: [react, reaction, emoji, acknowledge, ack]
     placement: server
     mutates: true
-    target_params: [channel]
+    target_params: [channel, name]
     tool:
       expose: true
     params:

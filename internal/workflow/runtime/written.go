@@ -25,6 +25,10 @@ import (
 // An expression is written when it reads literals, `workflow`, and inputs that
 // are themselves written. Everything else (nodes, iter, trigger, …) is not.
 
+// endUserSpawnPlaceChangeID gates the refusal of a spawn that names a worktree
+// or a project in an end user's run.
+const endUserSpawnPlaceChangeID = "end-user-spawn-place"
+
 // InputKeyWrittenInputs is on the inputs of every part of an end user's run,
 // and of no other run: it names the inputs that are written (writtenAll, a
 // list of names) or says nothing in this part is (writtenNothing). Set by the
@@ -242,15 +246,26 @@ func writtenAgentConfig(raw, resolved *reliantv1.CallLLMArgs, inputs func(string
 			// The node's own `connections`; a tool's own binding of another
 			// connection fails the node (expandAgentConnections).
 			written = written || name == "connection" && connectionsWritten
-			if !written {
+			switch {
+			case !written:
+				addParam(&out.Produced, tool, name)
 				continue
+			case types.EmptyValue(value.AsInterface()):
+				addParam(&out.Empty, tool, name)
 			}
-			if out.Params == nil {
-				out.Params = map[string][]string{}
-			}
-			out.Params[tool] = append(out.Params[tool], name)
+			addParam(&out.Params, tool, name)
 		}
-		sort.Strings(out.Params[tool])
+		for _, byTool := range []map[string][]string{out.Params, out.Empty, out.Produced} {
+			sort.Strings(byTool[tool])
+		}
 	}
 	return out
+}
+
+// addParam records param under tool, making the map on first use.
+func addParam(byTool *map[string][]string, tool, param string) {
+	if *byTool == nil {
+		*byTool = map[string][]string{}
+	}
+	(*byTool)[tool] = append((*byTool)[tool], param)
 }

@@ -38,7 +38,7 @@ connection:
 
 mcp:
   # Where a write goes (ActionSpec.target_params).
-  target_params: [fileId, parentId, emailAddress, chatSpaceId]
+  target_params: [fileId, parentId, emailAddress, chatSpaceId, role]
   url: https://drivemcp.googleapis.com/mcp/v1
   elicitation: form
   include: ["*"]

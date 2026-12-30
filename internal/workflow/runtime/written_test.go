@@ -309,3 +309,53 @@ func TestWrittenConfig_TheBuiltinAgentTakesItsToolsFromTheAppsInputs(t *testing.
 		assert.Equal(t, map[string][]string{"github__issue_create": {"owner", "repo"}}, out.Params)
 	}
 }
+
+// A binding says whether its value was written, and whether it is empty.
+func TestWrittenAgentConfig_EmptyAndProducedBindings(t *testing.T) {
+	t.Parallel()
+
+	inputs := map[string]interface{}{InputKeyWrittenInputs: []interface{}{"to"}, "to": []interface{}{"a@example.com"}}
+	node := writtenNode(t, `    type: call_llm
+    args:
+      tools_config:
+        preloaded_tools: [gmail__reply]
+        tools:
+          gmail__reply:
+            to: "{{ inputs.to }}"
+            cc: []
+            bcc: ""
+            replyAll: "{{ nodes.plan.all }}"
+`)
+	resolved, err := EvaluateNodeConfig(node, map[string]interface{}{
+		"plan": map[string]interface{}{"all": true},
+	}, "wf", "w", inputs, nil, nil, nil)
+	require.NoError(t, err)
+	out := writtenAgentConfig(node.GetCallLlm(), resolved.GetCallLlm(), writtenInputs(inputs))
+	assert.Equal(t, map[string][]string{"gmail__reply": {"bcc", "cc", "to"}}, out.Params)
+	assert.Equal(t, map[string][]string{"gmail__reply": {"bcc", "cc"}}, out.Empty)
+	assert.Equal(t, map[string][]string{"gmail__reply": {"replyAll"}}, out.Produced)
+}
+
+// A run that continues as a new one hands over no mark: the new run sets it
+// from its own load, and a release that does not know it would refuse it as an
+// input the workflow does not declare.
+func TestContinuedRunsAreHandedNoWrittenMark(t *testing.T) {
+	t.Parallel()
+
+	input := WorkflowInput{
+		ChatID:      "c",
+		ExecContext: &ExecutionContext{Thread: "t"},
+		Inputs:      map[string]interface{}{InputKeyWrittenInputs: writtenAll, "ticket": "42"},
+	}
+	assert.Equal(t, map[string]interface{}{"ticket": "42"}, lateWakeSuccessorInput(input).Inputs)
+
+	var suite temporaltest.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	env.ExecuteWorkflow(func(ctx workflow.Context) (map[string]interface{}, error) {
+		return continuedInput(t, newContinueAsNewError(ctx, input, "loop", 1, &ChildWorkflowTracker{}, false)).Inputs, nil
+	})
+	var carried map[string]interface{}
+	require.NoError(t, env.GetWorkflowResult(&carried))
+	assert.Equal(t, map[string]interface{}{"ticket": "42"}, carried)
+	assert.Contains(t, input.Inputs, InputKeyWrittenInputs, "the running run keeps its mark")
+}

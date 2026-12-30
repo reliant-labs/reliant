@@ -103,3 +103,43 @@ func TestExecuteTools_AnEndUsersRunChecksCallsNoTurnMade(t *testing.T) {
 		})
 	}
 }
+
+// A call may not set a parameter that only the workflow may, also on a tool
+// the node gives.
+func TestExecuteTools_AnEndUsersRunLeavesTheWorkflowsParametersToIt(t *testing.T) {
+	t.Parallel()
+
+	const name = "sentry__issue_update"
+	caps := tools.ResolveCapabilities(tools.CapabilityInputs{
+		Access:             tools.ResolveToolAccess([]string{name}, nil, nil),
+		Permission:         tools.PermissionOrchestrator,
+		UsableIntegrations: map[string]bool{"sentry": true},
+		EndUserRun:         true,
+		Written:            []string{name},
+	})
+	require.True(t, caps.Offers(name))
+
+	f := setupNoMachineFixture(t, true)
+	executor := newMockToolExecutor()
+	activity := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(f.h.Repo()), Rows: workspaceRowsOf(f.h.Repo()), ToolCalls: toolCallsOf(f.h.Repo()), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(f.h.Repo().ORM())})
+	plain, assigns := "call-plain-"+uuid.NewString(), "call-assigns-"+uuid.NewString()
+	input := ExecuteToolsInput{
+		ChatID: f.chat.ID, Thread: f.chat.ID, Capabilities: caps.Proto(),
+		ToolCalls: []message.ToolCall{
+			{ID: plain, Name: name, Input: `{"issue_id":"1"}`},
+			{ID: assigns, Name: name, Input: `{"issue_id":"1","assigned_to":"someone"}`},
+		},
+	}.V3()
+	input.Runtime.EndUserRun = true
+
+	var output ExecuteToolsOutput
+	require.NoError(t, f.h.ExecuteActivity(activity.Execute, input, &output))
+
+	results := output.GetToolResults()
+	require.Len(t, results, 2)
+	assert.False(t, results[0].GetIsError(), "%s", results[0].GetContent())
+	assert.True(t, results[1].GetIsError())
+	assert.Contains(t, results[1].GetContent(), "'assigned_to' is the workflow's to set")
+	assert.Equal(t, 1, executor.GetExecutionCount(plain))
+	assert.Zero(t, executor.GetExecutionCount(assigns))
+}

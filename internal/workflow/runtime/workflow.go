@@ -5462,7 +5462,9 @@ func executeToolsWithSpawnSupport(
 	}
 	for _, spawnToolCall := range spawnToolCalls {
 		config, err := parseSpawnToolCall(ctx, spawnToolCall, rtx.WorkflowID)
-		if err == nil && rtx.EndUserRun && (config.worktree != "" || config.worktreeProject != "") {
+		if err == nil && rtx.EndUserRun && (config.worktree != "" || config.worktreeProject != "") &&
+			// A history recorded without the refusal replays as it ran.
+			workflow.GetVersion(ctx, endUserSpawnPlaceChangeID, workflow.DefaultVersion, 1) == 1 {
 			err = errors.New("`worktree` and `project` are not available in an end user's run: leave them out")
 		}
 		if err != nil {

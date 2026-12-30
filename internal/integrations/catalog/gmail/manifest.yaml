@@ -136,7 +136,7 @@ connection:
 # rollback: dev-docs/gmail-mcp-cutover.md.
 mcp:
   # Where a write goes (ActionSpec.target_params).
-  target_params: [to, cc, bcc, draftId]
+  target_params: [to, cc, bcc, draftId, labelIds]
   url: https://gmailmcp.googleapis.com/mcp/v1
   elicitation: form
   include: ["*"]
@@ -286,6 +286,7 @@ actions:
     keywords: [email, draft, drafts, compose, write, prepare, save, review]
     placement: server
     mutates: true
+    target_params: [to, cc, bcc]
     executor: go:gmail.draft_create
     tool:
       expose: true

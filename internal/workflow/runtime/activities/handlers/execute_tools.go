@@ -876,10 +876,17 @@ func (a *ExecuteToolsActivity) runToolCall(
 	// A set made for an end user's turn already holds that run's rule. A batch
 	// without one (calls no model turn made) is a step that wrote nothing.
 	if !responseTool && (caps == nil || !caps.EndUserRun) {
-		if reason := endUserStepRefusal(rtx, toolCall.Name); reason != "" {
+		if reason := endUserStepRefusal(rtx, toolCall.Name, nil); reason != "" {
 			noteToolError(ctx, store.ToolErrorRefused)
 			return a.refuseToolCall(ctx, rtx, toolCall, reason)
 		}
+	}
+
+	// In an end user's run some parameters are the workflow's to set, also on
+	// a tool the node gives.
+	if reason := caps.EndUserParamRefusal(toolCall.Name, toolCall.Input); reason != "" {
+		noteToolError(ctx, store.ToolErrorRefused)
+		return a.refuseToolCall(ctx, rtx, toolCall, reason)
 	}
 
 	// The one capability check: was this tool offered in the

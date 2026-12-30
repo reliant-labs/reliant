@@ -11,7 +11,7 @@ description: >-
 keywords: [pull request, pr, review, approve, request changes, code review]
 placement: server
 mutates: true
-target_params: [owner, repo]
+target_params: [owner, repo, pull_number]
 tool:
   expose: true
 params:

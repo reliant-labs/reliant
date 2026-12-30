@@ -225,6 +225,10 @@ type CapabilityInputs struct {
 	// WrittenParams are, per tool, the parameters whose bound value was
 	// written the same way: what fixes a write's target.
 	WrittenParams map[string][]string
+	// EmptyParams are those of WrittenParams whose value is empty, and
+	// ProducedParams the bound parameters whose value was not written.
+	EmptyParams    map[string][]string
+	ProducedParams map[string][]string
 	// TrialWithheld are the tools the free trial's AI credit does not cover
 	// (drivers.TrialWithheldTools).
 	TrialWithheld []string
@@ -269,7 +273,7 @@ func ResolveCapabilities(in CapabilityInputs) *Capabilities {
 	if in.EndUserRun {
 		written := sortedUnique(in.Written)
 		for _, name := range in.Access.Named {
-			if containsSorted(written, name) && len(endUserUnfixed(name, in.WrittenParams[name])) == 0 {
+			if containsSorted(written, name) && endUserBindingsAllow(name, in) {
 				caps.EndUserNamed = append(caps.EndUserNamed, name)
 			}
 		}

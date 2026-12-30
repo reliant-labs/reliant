@@ -13,7 +13,7 @@ description: >-
 keywords: [label, remove, delete, untag, unmark, clear, triage, issue, pull request, atomic]
 placement: server
 mutates: true
-target_params: [owner, repo]
+target_params: [owner, repo, label]
 tool:
   expose: true
 params:

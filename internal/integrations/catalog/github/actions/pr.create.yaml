@@ -15,7 +15,7 @@ description: >-
 keywords: [pull request, pr, open, create, draft, branch, propose]
 placement: server
 mutates: true
-target_params: [owner, repo]
+target_params: [owner, repo, head, base]
 tool:
   expose: true
 params:

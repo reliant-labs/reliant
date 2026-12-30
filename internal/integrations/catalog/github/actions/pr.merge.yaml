@@ -19,7 +19,7 @@ description: >-
 keywords: [pull request, pr, merge, auto-merge, merge queue, enqueue, dequeue, squash]
 placement: server
 mutates: true
-target_params: [owner, repo]
+target_params: [owner, repo, pull_number, action]
 executor: go:github.pr_merge
 tool:
   expose: false

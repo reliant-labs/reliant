@@ -175,7 +175,7 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 		return nil, fmt.Errorf("action node %s: %s is %s-placed, which has no executor yet", rtx.StepID, uses, p)
 	}
 
-	if refusal := endUserStepRefusal(rtx, manifest.ToolName(resolved.Manifest, resolved.Spec)); refusal != "" {
+	if refusal := endUserStepRefusal(rtx, manifest.ToolName(resolved.Manifest, resolved.Spec), args.GetWith()); refusal != "" {
 		return nil, stepConfigFailed(fmt.Sprintf("action node %s: %s", rtx.StepID, refusal))
 	}
 
