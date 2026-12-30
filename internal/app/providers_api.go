@@ -416,6 +416,24 @@ type HTTPRoutesDeps struct {
 	OrgAccounts      orgaccounts.Service
 	Recorder         *AccountRecorder
 	Usage            llmusage.Service
+	// InternalServiceKeys is what the /internal/* routes accept calls with.
+	InternalServiceKeys *auth.InternalServiceKeys
+}
+
+// InternalServiceKeysDeps is where the values internal-service calls are
+// verified with are configured.
+type InternalServiceKeysDeps struct {
+	ControlPlane *configv1.ControlPlaneConfig
+}
+
+// NewInternalServiceKeys is what the api-server's /internal/* routes accept
+// calls with: INTERNAL_SERVICE_SECRET and, optionally,
+// INTERNAL_SERVICE_SECRET_SECONDARY. A pair it refuses fails the boot.
+//
+//forge:root-only api
+func NewInternalServiceKeys(d InternalServiceKeysDeps) (*auth.InternalServiceKeys, error) {
+	return auth.NewInternalServiceKeys(ControlPlaneEndpoint(d.ControlPlane).InternalServiceSecret,
+		d.ControlPlane.GetInternalServiceSecretSecondary())
 }
 
 // NewHTTPRoutes is the API's plain-HTTP routes (grpcserver.APIHTTPRoutes):
@@ -428,7 +446,8 @@ type HTTPRoutesDeps struct {
 //forge:root-only api
 func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 	cp := ControlPlaneEndpoint(d.ControlPlane)
-	voiceReply, err := voiceReplyHandler(d, cp.InternalServiceSecret)
+	keys := d.InternalServiceKeys
+	voiceReply, err := voiceReplyHandler(d, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -447,20 +466,20 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		OAuthScopes:         d.OAuthScopes,
 		AuthorizationServer: d.Settings.AuthorizationServer,
 		ControlPlaneURL:     cp.URL,
-		HostedHTTPRedeem:    grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB), cp.InternalServiceSecret),
-		SecretExecRedeem:    grpcserver.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB), cp.InternalServiceSecret),
-		OrgKeyUsage:         grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB), cp.InternalServiceSecret),
-		ChatCounts:          grpcserver.NewChatCountsHandler(store.NewChatExtStore(d.DB), cp.InternalServiceSecret),
+		HostedHTTPRedeem:    grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB), keys),
+		SecretExecRedeem:    grpcserver.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB), keys),
+		OrgKeyUsage:         grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB), keys),
+		ChatCounts:          grpcserver.NewChatCountsHandler(store.NewChatExtStore(d.DB), keys),
 		GenAIJudgeChatCall: grpcserver.NewGenAIJudgeChatCallHandler(grpcserver.GenAIJudgeStores{
 			Chats: store.NewChatExtStore(d.DB), Threads: store.NewThreadExtStore(d.DB),
 			Messages: store.NewMessageExtStore(d.DB), Blocks: store.NewMessageContentBlockExtStore(d.DB),
-		}, cp.InternalServiceSecret),
-		EnsureProjectForApp:        grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
-		LinkAppToProject:           grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
-		GtmAssetRelay:              gtmAssetRelayHandler(d, cp.InternalServiceSecret),
-		DeleteProjectCreatedForApp: grpcserver.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB), cp.InternalServiceSecret),
+		}, keys),
+		EnsureProjectForApp:        grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB), httpRoutesMembership(d.Membership), keys),
+		LinkAppToProject:           grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB), httpRoutesMembership(d.Membership), keys),
+		GtmAssetRelay:              gtmAssetRelayHandler(d, keys),
+		DeleteProjectCreatedForApp: grpcserver.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB), keys),
 		WorkflowHealth:             workflowHealthHandler(d.Temporal),
-		PlatformEventsNotify:       platformEventsNotifyHandler(d, cp.InternalServiceSecret),
+		PlatformEventsNotify:       platformEventsNotifyHandler(d, keys),
 	})
 }
 
@@ -468,19 +487,19 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 // (grpcserver.PlatformEventsNotifyPath): a ring polls the org's reliant_cloud
 // platform-event triggers now (reliantcloud.Doorbell). Not mounted without
 // the internal-service secret or the schedules it rings.
-func platformEventsNotifyHandler(d HTTPRoutesDeps, secret string) http.Handler {
-	if secret == "" || d.Schedules == nil || d.DB == nil {
+func platformEventsNotifyHandler(d HTTPRoutesDeps, keys *auth.InternalServiceKeys) http.Handler {
+	if !keys.Configured() || d.Schedules == nil || d.DB == nil {
 		return nil
 	}
 	bell := reliantcloud.NewDoorbell(store.NewTriggerExtStore(d.DB), d.Schedules)
-	return grpcserver.NewPlatformEventsNotifyHandler(bell, secret)
+	return grpcserver.NewPlatformEventsNotifyHandler(bell, keys)
 }
 
 // voiceReplyHandler makes a live voice call's replies for control-plane
 // (grpcserver.VoiceReplyPath), on the accounts, routing and ledger the
 // worker's model calls use. Not mounted without the internal-service secret.
-func voiceReplyHandler(d HTTPRoutesDeps, secret string) (http.Handler, error) {
-	if secret == "" || d.Recorder == nil {
+func voiceReplyHandler(d HTTPRoutesDeps, keys *auth.InternalServiceKeys) (http.Handler, error) {
+	if !keys.Configured() || d.Recorder == nil {
 		return nil, nil
 	}
 	replier, err := workersetup.NewVoiceReplier(workersetup.VoiceReplierDeps{
@@ -491,7 +510,7 @@ func voiceReplyHandler(d HTTPRoutesDeps, secret string) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("voice replies: %w", err)
 	}
-	return grpcserver.NewVoiceReplyHandler(replier, httpRoutesMembership(d.Membership), secret), nil
+	return grpcserver.NewVoiceReplyHandler(replier, httpRoutesMembership(d.Membership), keys), nil
 }
 
 // workflowHealthHandler is the status page's /health/workflows: healthy when
@@ -513,7 +532,7 @@ func workflowHealthHandler(t *TemporalClient) http.Handler {
 // Internal-service authenticated, and each call checked against the asset's
 // row in its org. With no gate it is not mounted; with no bucket it answers
 // 503.
-func gtmAssetRelayHandler(d HTTPRoutesDeps, secret string) http.Handler {
+func gtmAssetRelayHandler(d HTTPRoutesDeps, keys *auth.InternalServiceKeys) http.Handler {
 	if d.Gate == nil || d.DB == nil {
 		return nil
 	}
@@ -527,8 +546,8 @@ func gtmAssetRelayHandler(d HTTPRoutesDeps, secret string) http.Handler {
 		Mutate: func(ctx context.Context, orgID, id string, fn func(context.Context, *store.GtmAsset) error) error {
 			return gtmsvc.WithAssetMutation(ctx, d.DB, orgID, id, fn)
 		},
-		Gate:   d.Gate,
-		Secret: secret,
+		Gate: d.Gate,
+		Keys: keys,
 	})
 }
 
@@ -575,9 +594,9 @@ type APIListenerDeps struct {
 	// Auth verifies the tokens the session resolver hands out (the managed
 	// identity's validator).
 	Auth *grpcserver.UserAuth
-	// ControlPlane names the internal-service secret the session resolver
-	// accepts control-plane's calls with.
-	ControlPlane *configv1.ControlPlaneConfig
+	// InternalServiceKeys is what the session resolver accepts
+	// control-plane's calls with.
+	InternalServiceKeys *auth.InternalServiceKeys
 }
 
 // NewAPIListener is the address browsers, the CLI and `rlat_` tokens call
@@ -616,9 +635,9 @@ func NewAPIListener(d APIListenerDeps) (*grpcserver.APIListener, error) {
 				// The service-only session resolver, for control-plane to
 				// honour this sign-in's cookie on its own routes. Only with
 				// a control plane to share the internal-service secret with.
-				if secret := ControlPlaneEndpoint(d.ControlPlane).InternalServiceSecret; secret != "" {
+				if d.InternalServiceKeys.Configured() {
 					mux.Handle(grpcserver.SessionResolvePath,
-						grpcserver.NewSessionResolveHandler(d.SignIn.Manager, d.Auth.Authenticator(), secret))
+						grpcserver.NewSessionResolveHandler(d.SignIn.Manager, d.Auth.Authenticator(), d.InternalServiceKeys))
 				}
 			}
 			return services

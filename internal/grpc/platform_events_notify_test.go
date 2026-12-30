@@ -69,7 +69,7 @@ func TestPlatformEventsNotify(t *testing.T) {
 				req.Header.Set("Authorization", tc.auth)
 			}
 			rec := httptest.NewRecorder()
-			NewPlatformEventsNotifyHandler(bell, s).ServeHTTP(rec, req)
+			NewPlatformEventsNotifyHandler(bell, oneKey(t, s)).ServeHTTP(rec, req)
 			assert.Equal(t, tc.want, rec.Code, rec.Body.String())
 			assert.Equal(t, tc.wantRing, bell.orgs)
 			assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))

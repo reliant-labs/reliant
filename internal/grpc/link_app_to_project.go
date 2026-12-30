@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/gitremote"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -58,7 +59,7 @@ type linkAppToProjectResponse struct {
 // of the org is checked here, fail closed: an outage is 503, not a member
 // (or a deployment with no orgs) is 403 {"code":"not_member"}, and nothing is
 // read or written outside the org.
-func NewLinkAppToProjectHandler(store LinkAppToProjectStore, members OrgMembership, secret string) http.Handler {
+func NewLinkAppToProjectHandler(store LinkAppToProjectStore, members OrgMembership, keys *auth.InternalServiceKeys) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -66,7 +67,7 @@ func NewLinkAppToProjectHandler(store LinkAppToProjectStore, members OrgMembersh
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if secret == "" || store == nil || members == nil || !validHostedRedeemBearer(r.Header.Get("Authorization"), secret) {
+		if store == nil || members == nil || !keys.ValidBearer(r.Context(), r.Header.Get("Authorization")) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

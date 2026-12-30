@@ -63,7 +63,7 @@ func TestVoiceReplyAuthenticationAndWire(t *testing.T) {
 				req.Header.Set("Authorization", "Bearer "+tt.token)
 			}
 			w := httptest.NewRecorder()
-			NewVoiceReplyHandler(replies, voiceMembers{}, secret).ServeHTTP(w, req)
+			NewVoiceReplyHandler(replies, voiceMembers{}, oneKey(t, secret)).ServeHTTP(w, req)
 			require.Equal(t, tt.status, w.Code, w.Body.String())
 			if tt.status != 200 {
 				require.Empty(t, replies.got)

@@ -43,8 +43,8 @@ type GtmAssetRelayDeps struct {
 	Mutate func(context.Context, string, string, func(context.Context, *store.GtmAsset) error) error
 	// Gate decides whether a Put's uploader may still use GTM in its org.
 	Gate gtm.Gate
-	// Secret is INTERNAL_SERVICE_SECRET; empty refuses every call.
-	Secret string
+	// Keys verifies the internal-service bearer. Nil accepts nothing.
+	Keys *auth.InternalServiceKeys
 	// Logger receives refused and failed calls; nil is slog.Default().
 	Logger *slog.Logger
 }
@@ -58,7 +58,7 @@ const gtmAssetStagingSuffix = ".upload"
 // objects through this process's bucket.
 //
 // It accepts only the short-lived internal-service bearer
-// (auth.ValidInternalServiceBearer), never a user's credential, and every call
+// (auth.InternalServiceKeys), never a user's credential, and every call
 // is org-scoped against the asset's row, read here:
 //
 //   - the key must be one of org_id's asset keys, gtm/<org_id>/<asset_id>
@@ -92,7 +92,7 @@ func (h *gtmAssetRelay) admit(w http.ResponseWriter, r *http.Request) bool {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return false
 	}
-	if h.d.Rows == nil || h.d.Gate == nil || !auth.ValidInternalServiceBearer(r.Header.Get("Authorization"), h.d.Secret) {
+	if h.d.Rows == nil || h.d.Gate == nil || !h.d.Keys.ValidBearer(r.Context(), r.Header.Get("Authorization")) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return false
 	}

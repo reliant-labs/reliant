@@ -1,0 +1,307 @@
+{
+  "about": "Made-up values for tests of verifying internal-service calls with an optional second value. None of them is used anywhere.",
+  "how_to_use": "Each token is signed for the fixed clock in 'now' (Unix seconds): verify it with that clock. A verifier that cannot be given a clock builds the same case from 'claims', moving iat and exp to the present by 'iat_offset_seconds' and 'exp_offset_seconds', and signs it with keys[signed_with] and 'alg'. 'accepted' is the answer of a verifier that holds keys[signed_with] as either value; a token signed with 'other' is held by nobody.",
+  "now": 1767225600,
+  "keys": {
+    "old": "made-up-old-value-for-tests-only-000001",
+    "new": "made-up-new-value-for-tests-only-000002",
+    "other": "made-up-other-value-for-tests-only-0003"
+  },
+  "states": {
+    "A": {
+      "signs": "old",
+      "current": "old",
+      "secondary": ""
+    },
+    "B": {
+      "signs": "old",
+      "current": "old",
+      "secondary": "new"
+    },
+    "C": {
+      "signs": "new",
+      "current": "new",
+      "secondary": "old"
+    },
+    "D": {
+      "signs": "new",
+      "current": "new",
+      "secondary": ""
+    }
+  },
+  "refused_signer_verifier": [
+    [
+      "C",
+      "A"
+    ],
+    [
+      "D",
+      "A"
+    ],
+    [
+      "A",
+      "D"
+    ],
+    [
+      "B",
+      "D"
+    ]
+  ],
+  "tokens": [
+    {
+      "name": "valid_old",
+      "alg": "HS256",
+      "signed_with": "old",
+      "accepted": true,
+      "iat_offset_seconds": 0,
+      "exp_offset_seconds": 300,
+      "claims": {
+        "sub": "internal-service",
+        "role": "admin",
+        "iss": "control-plane",
+        "aud": "authenticated",
+        "iat": 1767225600,
+        "exp": 1767225900
+      },
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzY3MjI1OTAwLCJpYXQiOjE3NjcyMjU2MDAsImlzcyI6ImNvbnRyb2wtcGxhbmUiLCJyb2xlIjoiYWRtaW4iLCJzdWIiOiJpbnRlcm5hbC1zZXJ2aWNlIn0.MYd4O2pFswpxfIj2sQVKQKEH4G1PgoZDty5qTpFeItw"
+    },
+    {
+      "name": "valid_new",
+      "alg": "HS256",
+      "signed_with": "new",
+      "accepted": true,
+      "iat_offset_seconds": 0,
+      "exp_offset_seconds": 300,
+      "claims": {
+        "sub": "internal-service",
+        "role": "admin",
+        "iss": "control-plane",
+        "aud": "authenticated",
+        "iat": 1767225600,
+        "exp": 1767225900
+      },
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzY3MjI1OTAwLCJpYXQiOjE3NjcyMjU2MDAsImlzcyI6ImNvbnRyb2wtcGxhbmUiLCJyb2xlIjoiYWRtaW4iLCJzdWIiOiJpbnRlcm5hbC1zZXJ2aWNlIn0.arIcT9QMh73ZFIRVrz6rpMoZUpVjNJAgpyAPcR5q-3I"
+    },
+    {
+      "name": "expired_old",
+      "alg": "HS256",
+      "signed_with": "old",
+      "accepted": false,
+      "iat_offset_seconds": -600,
+      "exp_offset_seconds": -300,
+      "claims": {
+        "sub": "internal-service",
+        "role": "admin",
+        "iss": "control-plane",
+        "aud": "authenticated",
+        "iat": 1767225000,
+        "exp": 1767225300
+      },
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzY3MjI1MzAwLCJpYXQiOjE3NjcyMjUwMDAsImlzcyI6ImNvbnRyb2wtcGxhbmUiLCJyb2xlIjoiYWRtaW4iLCJzdWIiOiJpbnRlcm5hbC1zZXJ2aWNlIn0.g1pNDADBCVk5Ot-cAaLlXKXstvG74YfjeP6wRb7ZA_E"
+    },
+    {
+      "name": "wrong_subject_old",
+      "alg": "HS256",
+      "signed_with": "old",
+      "accepted": false,
+      "iat_offset_seconds": 0,
+      "exp_offset_seconds": 300,
+      "claims": {
+        "sub": "someone-else",
+        "role": "admin",
+        "iss": "control-plane",
+        "aud": "authenticated",
+        "iat": 1767225600,
+        "exp": 1767225900
+      },
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzY3MjI1OTAwLCJpYXQiOjE3NjcyMjU2MDAsImlzcyI6ImNvbnRyb2wtcGxhbmUiLCJyb2xlIjoiYWRtaW4iLCJzdWIiOiJzb21lb25lLWVsc2UifQ.W9mOdEDC337JzRfnAjt3X7-txEwaBsNaBkopmPJ94n4"
+    },
+    {
+      "name": "wrong_role_old",
+      "alg": "HS256",
+      "signed_with": "old",
+      "accepted": false,
+      "iat_offset_seconds": 0,
+      "exp_offset_seconds": 300,
+      "claims": {
+        "sub": "internal-service",
+        "role": "user",
+        "iss": "control-plane",
+        "aud": "authenticated",
+        "iat": 1767225600,
+        "exp": 1767225900
+      },
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzY3MjI1OTAwLCJpYXQiOjE3NjcyMjU2MDAsImlzcyI6ImNvbnRyb2wtcGxhbmUiLCJyb2xlIjoidXNlciIsInN1YiI6ImludGVybmFsLXNlcnZpY2UifQ.nMH59T5yDx72FfrlO2z8dPhS6anbIpBK8bjvwOYpVuc"
+    },
+    {
+      "name": "lifetime_over_five_minutes_old",
+      "alg": "HS256",
+      "signed_with": "old",
+      "accepted": false,
+      "iat_offset_seconds": 0,
+      "exp_offset_seconds": 3600,
+      "claims": {
+        "sub": "internal-service",
+        "role": "admin",
+        "iss": "control-plane",
+        "aud": "authenticated",
+        "iat": 1767225600,
+        "exp": 1767229200
+      },
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzY3MjI5MjAwLCJpYXQiOjE3NjcyMjU2MDAsImlzcyI6ImNvbnRyb2wtcGxhbmUiLCJyb2xlIjoiYWRtaW4iLCJzdWIiOiJpbnRlcm5hbC1zZXJ2aWNlIn0.Y-KTA08EP6nneRX1FWLRSxsabzwm0AQks7EvU4ZoSuc"
+    },
+    {
+      "name": "hs384_old",
+      "alg": "HS384",
+      "signed_with": "old",
+      "accepted": false,
+      "iat_offset_seconds": 0,
+      "exp_offset_seconds": 300,
+      "claims": {
+        "sub": "internal-service",
+        "role": "admin",
+        "iss": "control-plane",
+        "aud": "authenticated",
+        "iat": 1767225600,
+        "exp": 1767225900
+      },
+      "token": "eyJhbGciOiJIUzM4NCIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzY3MjI1OTAwLCJpYXQiOjE3NjcyMjU2MDAsImlzcyI6ImNvbnRyb2wtcGxhbmUiLCJyb2xlIjoiYWRtaW4iLCJzdWIiOiJpbnRlcm5hbC1zZXJ2aWNlIn0.sg-notFbbYdmsmO-FlZzOvArXXsrBiSXs01qHpgjZMB9fvWJeBQPoHNColJSpybE"
+    },
+    {
+      "name": "expired_new",
+      "alg": "HS256",
+      "signed_with": "new",
+      "accepted": false,
+      "iat_offset_seconds": -600,
+      "exp_offset_seconds": -300,
+      "claims": {
+        "sub": "internal-service",
+        "role": "admin",
+        "iss": "control-plane",
+        "aud": "authenticated",
+        "iat": 1767225000,
+        "exp": 1767225300
+      },
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzY3MjI1MzAwLCJpYXQiOjE3NjcyMjUwMDAsImlzcyI6ImNvbnRyb2wtcGxhbmUiLCJyb2xlIjoiYWRtaW4iLCJzdWIiOiJpbnRlcm5hbC1zZXJ2aWNlIn0.wEoou9EtihX6Zyj6TtMfDyPX8FvAfzQmwekfjnMT6bM"
+    },
+    {
+      "name": "wrong_subject_new",
+      "alg": "HS256",
+      "signed_with": "new",
+      "accepted": false,
+      "iat_offset_seconds": 0,
+      "exp_offset_seconds": 300,
+      "claims": {
+        "sub": "someone-else",
+        "role": "admin",
+        "iss": "control-plane",
+        "aud": "authenticated",
+        "iat": 1767225600,
+        "exp": 1767225900
+      },
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzY3MjI1OTAwLCJpYXQiOjE3NjcyMjU2MDAsImlzcyI6ImNvbnRyb2wtcGxhbmUiLCJyb2xlIjoiYWRtaW4iLCJzdWIiOiJzb21lb25lLWVsc2UifQ.jWyE9-exlugLdfPviebCcTcr6j9OxQmPQxThacKV9QU"
+    },
+    {
+      "name": "wrong_role_new",
+      "alg": "HS256",
+      "signed_with": "new",
+      "accepted": false,
+      "iat_offset_seconds": 0,
+      "exp_offset_seconds": 300,
+      "claims": {
+        "sub": "internal-service",
+        "role": "user",
+        "iss": "control-plane",
+        "aud": "authenticated",
+        "iat": 1767225600,
+        "exp": 1767225900
+      },
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzY3MjI1OTAwLCJpYXQiOjE3NjcyMjU2MDAsImlzcyI6ImNvbnRyb2wtcGxhbmUiLCJyb2xlIjoidXNlciIsInN1YiI6ImludGVybmFsLXNlcnZpY2UifQ.BOC2_RxhwXY0Kl2VgnL6ubewjMGg8ljSPRyfpesqRBM"
+    },
+    {
+      "name": "lifetime_over_five_minutes_new",
+      "alg": "HS256",
+      "signed_with": "new",
+      "accepted": false,
+      "iat_offset_seconds": 0,
+      "exp_offset_seconds": 3600,
+      "claims": {
+        "sub": "internal-service",
+        "role": "admin",
+        "iss": "control-plane",
+        "aud": "authenticated",
+        "iat": 1767225600,
+        "exp": 1767229200
+      },
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzY3MjI5MjAwLCJpYXQiOjE3NjcyMjU2MDAsImlzcyI6ImNvbnRyb2wtcGxhbmUiLCJyb2xlIjoiYWRtaW4iLCJzdWIiOiJpbnRlcm5hbC1zZXJ2aWNlIn0.IvQ0ofiMGPNUZE5_HOZWWCiINXwjf3R8DcCHeeiMca0"
+    },
+    {
+      "name": "hs384_new",
+      "alg": "HS384",
+      "signed_with": "new",
+      "accepted": false,
+      "iat_offset_seconds": 0,
+      "exp_offset_seconds": 300,
+      "claims": {
+        "sub": "internal-service",
+        "role": "admin",
+        "iss": "control-plane",
+        "aud": "authenticated",
+        "iat": 1767225600,
+        "exp": 1767225900
+      },
+      "token": "eyJhbGciOiJIUzM4NCIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzY3MjI1OTAwLCJpYXQiOjE3NjcyMjU2MDAsImlzcyI6ImNvbnRyb2wtcGxhbmUiLCJyb2xlIjoiYWRtaW4iLCJzdWIiOiJpbnRlcm5hbC1zZXJ2aWNlIn0.9ponlpeDPDH9NLHmk-tRMl-Pw1bSUKxP8HGjh6CUzHcnUt0LIIPJAYr6TdQetoLV"
+    },
+    {
+      "name": "wrong_key",
+      "alg": "HS256",
+      "signed_with": "other",
+      "accepted": false,
+      "iat_offset_seconds": 0,
+      "exp_offset_seconds": 300,
+      "claims": {
+        "sub": "internal-service",
+        "role": "admin",
+        "iss": "control-plane",
+        "aud": "authenticated",
+        "iat": 1767225600,
+        "exp": 1767225900
+      },
+      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzY3MjI1OTAwLCJpYXQiOjE3NjcyMjU2MDAsImlzcyI6ImNvbnRyb2wtcGxhbmUiLCJyb2xlIjoiYWRtaW4iLCJzdWIiOiJpbnRlcm5hbC1zZXJ2aWNlIn0.yf7WXKzNFHknyobK05BIhdkLxabjw0HKVvNdCemL2VE"
+    },
+    {
+      "name": "alg_none",
+      "alg": "none",
+      "signed_with": null,
+      "accepted": false,
+      "iat_offset_seconds": 0,
+      "exp_offset_seconds": 300,
+      "claims": {
+        "sub": "internal-service",
+        "role": "admin",
+        "iss": "control-plane",
+        "aud": "authenticated",
+        "iat": 1767225600,
+        "exp": 1767225900
+      },
+      "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzY3MjI1OTAwLCJpYXQiOjE3NjcyMjU2MDAsImlzcyI6ImNvbnRyb2wtcGxhbmUiLCJyb2xlIjoiYWRtaW4iLCJzdWIiOiJpbnRlcm5hbC1zZXJ2aWNlIn0."
+    },
+    {
+      "name": "rs256",
+      "alg": "RS256",
+      "signed_with": null,
+      "accepted": false,
+      "iat_offset_seconds": 0,
+      "exp_offset_seconds": 300,
+      "claims": {
+        "sub": "internal-service",
+        "role": "admin",
+        "iss": "control-plane",
+        "aud": "authenticated",
+        "iat": 1767225600,
+        "exp": 1767225900
+      },
+      "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJhdXRoZW50aWNhdGVkIiwiZXhwIjoxNzY3MjI1OTAwLCJpYXQiOjE3NjcyMjU2MDAsImlzcyI6ImNvbnRyb2wtcGxhbmUiLCJyb2xlIjoiYWRtaW4iLCJzdWIiOiJpbnRlcm5hbC1zZXJ2aWNlIn0.YQoovObao3kk15G-kYq-HAk8_dPG_ZXmmQEUoPeHqa918PtBOuDbZ3JktIVwK11qJmYjn5jm5cWyua3U4-YCZUKdx0jjCfL6cwksUl6_kBpNEi5FBKlP-NWU0UoxhdrB_EBP-qin6cItoxzp2cXIpURMsUfoiW6vzE6vI-arYAnuDeMKChZiANan7zIPKN4QikB6OIlTNKO27yElaSUOVnnvNf4Nvnw-eyuJv9sqB5fWJw5uUvYql6q__81YLuD3K3OfhmcXYLl3Nv9EVRym9skzgXksj9aAoMT3mDnbQxUlLkuXjVQ1vCQqWIP2PpYKHeTlfRXxDVMdJnYBB3B8bw"
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -51,7 +52,7 @@ type chatCountsResponse struct {
 //
 // It accepts only the short-lived internal-service JWT (the one
 // /internal/hosted-http/redeem accepts), never a user's credential.
-func NewChatCountsHandler(chats ChatCountStore, secret string) http.Handler {
+func NewChatCountsHandler(chats ChatCountStore, keys *auth.InternalServiceKeys) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodPost {
@@ -59,7 +60,7 @@ func NewChatCountsHandler(chats ChatCountStore, secret string) http.Handler {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		if secret == "" || chats == nil || !validHostedRedeemBearer(r.Header.Get("Authorization"), secret) {
+		if chats == nil || !keys.ValidBearer(r.Context(), r.Header.Get("Authorization")) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}

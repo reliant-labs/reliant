@@ -1,6 +1,7 @@
 // Copyright (c) 2025 Reliant Labs
 
-// Package authmetrics holds the user audience's authentication counter. It is
+// Package authmetrics holds the authentication counters: the user audience's
+// and the internal service's (internal_service.go). It is
 // its own package, importing nothing of reliant's, so internal/auth can count
 // what it verifies without importing internal/observability.
 //

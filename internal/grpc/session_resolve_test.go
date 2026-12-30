@@ -59,7 +59,7 @@ func newResolveHarness(t *testing.T) *resolveHarness {
 		Sessions:     h.sessions,
 	})
 	require.NoError(t, err)
-	h.handler = NewSessionResolveHandler(h.sessions, authenticator, resolveSecret)
+	h.handler = NewSessionResolveHandler(h.sessions, authenticator, oneKey(t, resolveSecret))
 	return h
 }
 
@@ -194,7 +194,7 @@ func TestSessionResolverRefusesUserCredentials(t *testing.T) {
 		require.Equal(t, http.StatusMethodNotAllowed, rec.Code)
 	})
 	t.Run("no secret configured: closed", func(t *testing.T) {
-		closed := NewSessionResolveHandler(h.sessions, nil, "")
+		closed := NewSessionResolveHandler(h.sessions, nil, oneKey(t, ""))
 		req := httptest.NewRequest(http.MethodPost, SessionResolvePath, strings.NewReader(`{"session_id":"`+sid+`"}`))
 		req.Header = bearer(serviceToken(t, resolveSecret))
 		rec := httptest.NewRecorder()

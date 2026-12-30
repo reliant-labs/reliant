@@ -53,7 +53,7 @@ func TestOrgKeyUsageAuthenticationAndWire(t *testing.T) {
 				req.Header.Set("Authorization", "Bearer "+tt.token)
 			}
 			w := httptest.NewRecorder()
-			NewOrgKeyUsageHandler(store, secret).ServeHTTP(w, req)
+			NewOrgKeyUsageHandler(store, oneKey(t, secret)).ServeHTTP(w, req)
 			require.Equal(t, tt.status, w.Code, w.Body.String())
 			require.Equal(t, "no-store", w.Header().Get("Cache-Control"))
 			if tt.status != 200 {
@@ -73,6 +73,6 @@ func TestOrgKeyUsageAuthenticationAndWire(t *testing.T) {
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, OrgKeyUsagePath, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
-	NewOrgKeyUsageHandler(&orgKeyStore{}, "").ServeHTTP(w, req)
+	NewOrgKeyUsageHandler(&orgKeyStore{}, oneKey(t, "")).ServeHTTP(w, req)
 	require.Equal(t, 401, w.Code)
 }

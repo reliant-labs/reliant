@@ -22,7 +22,7 @@ import (
 //	iss = "control-plane", aud = "authenticated", exp = iat + 5m
 //
 // The api-server RECEIVES the same token on its internal-service routes
-// (ValidInternalServiceBearer): control-plane's /internal/* calls and the
+// (InternalServiceKeys.ValidBearer): control-plane's /internal/* calls and the
 // worker's GTM asset relay (internal/gtm/assetrelay).
 
 // InternalServiceSubject is the sub claim of an internal-service token.

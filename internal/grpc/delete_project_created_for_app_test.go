@@ -97,7 +97,7 @@ func TestDeleteProjectCreatedForApp(t *testing.T) {
 			}
 			w := httptest.NewRecorder()
 			before := time.Now()
-			NewDeleteProjectCreatedForAppHandler(store, sec).ServeHTTP(w, req)
+			NewDeleteProjectCreatedForAppHandler(store, oneKey(t, sec)).ServeHTTP(w, req)
 			require.Equal(t, tt.want, w.Code, w.Body.String())
 			assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
 			if tt.wantBody != "" {
@@ -121,6 +121,6 @@ func TestDeleteProjectCreatedForAppNilStoreFailsClosed(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, DeleteProjectCreatedForAppPath, strings.NewReader(deleteCreatedBody))
 	req.Header.Set("Authorization", "Bearer "+sign(t, "s"))
 	w := httptest.NewRecorder()
-	NewDeleteProjectCreatedForAppHandler(nil, "s").ServeHTTP(w, req)
+	NewDeleteProjectCreatedForAppHandler(nil, oneKey(t, "s")).ServeHTTP(w, req)
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
 }

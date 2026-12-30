@@ -56,7 +56,7 @@ func TestChatCountsAuthenticationAndWire(t *testing.T) {
 				req.Header.Set("Authorization", "Bearer "+tt.token)
 			}
 			w := httptest.NewRecorder()
-			NewChatCountsHandler(store, secret).ServeHTTP(w, req)
+			NewChatCountsHandler(store, oneKey(t, secret)).ServeHTTP(w, req)
 			require.Equal(t, tt.status, w.Code, w.Body.String())
 			require.Equal(t, "no-store", w.Header().Get("Cache-Control"))
 			if tt.status != 200 {
@@ -75,6 +75,6 @@ func TestChatCountsAuthenticationAndWire(t *testing.T) {
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, ChatCountsPath, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
-	NewChatCountsHandler(&chatCountStore{}, "").ServeHTTP(w, req)
+	NewChatCountsHandler(&chatCountStore{}, oneKey(t, "")).ServeHTTP(w, req)
 	require.Equal(t, 401, w.Code)
 }
