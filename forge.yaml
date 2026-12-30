@@ -31,7 +31,7 @@
 
 name: reliant
 module_path: github.com/reliant-labs/reliant
-forge_version: v1.61.4-0.20261229183835-fe5c203b0ec3
+forge_version: v1.61.4-0.20261229212918-a2422cd1d178
 harness: reliant
 config:
     # Every process setting is typed config (proto/reliant/config/v1, read through
