@@ -1220,7 +1220,7 @@ func (m *MockLocks) LockUserOrgsSharedCalls() []MockLocksLockUserOrgsSharedCall 
 var _ Locks = (*MockLocks)(nil)
 
 // forge:section MockRepository
-// forge:hash=31c743e1e3e5cd4030d23ae8ee49fba6004aa21a899f6b1e0c866c2e18ed3197
+// forge:hash=5c2bf3d4d31d5ab00f4e696eb5afdf568dba4ae660bc30d1bcabfaaee0371b41
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -1248,6 +1248,7 @@ type MockRepository struct {
 	ListTranscriptSiblingMessagesInRangeFunc                 func(context.Context, string, string, int64, *int64, int) ([]*db.Message, error)
 	GetWorkflowByThreadFunc                                  func(context.Context, string, string) (*db.Workflow, error)
 	ListWorkflowsByChatFunc                                  func(context.Context, string) ([]*db.Workflow, error)
+	StartCompactionFunc                                      func(context.Context, *db.Workflow) error
 	ListMessagesFunc                                         func(context.Context, string, db.MessageListOptions) ([]*db.Message, error)
 	ListContentBlocksForMessagesFunc                         func(context.Context, []string) ([]*db.MessageContentBlock, error)
 	GetToolCallFunc                                          func(context.Context, string) (*db.ToolCall, error)
@@ -1493,6 +1494,15 @@ func (m *MockRepository) ListWorkflowsByChat(ctx context.Context, chatID string)
 		return m.ListWorkflowsByChatFunc(ctx, chatID)
 	}
 	return nil, contractkit.MockNotSet("MockRepository", "ListWorkflowsByChat")
+}
+
+// StartCompaction records the call and delegates to StartCompactionFunc when set.
+func (m *MockRepository) StartCompaction(ctx context.Context, workflow *db.Workflow) error {
+	m.Recorder.Record("StartCompaction", ctx, workflow)
+	if m.StartCompactionFunc != nil {
+		return m.StartCompactionFunc(ctx, workflow)
+	}
+	return contractkit.MockNotSet("MockRepository", "StartCompaction")
 }
 
 // ListMessages records the call and delegates to ListMessagesFunc when set.
@@ -2690,6 +2700,26 @@ func (m *MockRepository) ListWorkflowsByChatCalls() []MockRepositoryListWorkflow
 		var r MockRepositoryListWorkflowsByChatCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryStartCompactionCall is one recorded call of MockRepository.StartCompaction, one
+// field per parameter.
+type MockRepositoryStartCompactionCall struct {
+	Ctx      context.Context
+	Workflow *db.Workflow
+}
+
+// StartCompactionCalls returns every recorded StartCompaction call, oldest first, with
+// its arguments typed. It reads the same log as Calls("StartCompaction").
+func (m *MockRepository) StartCompactionCalls() []MockRepositoryStartCompactionCall {
+	var out []MockRepositoryStartCompactionCall
+	for _, c := range m.Recorder.Calls("StartCompaction") {
+		var r MockRepositoryStartCompactionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Workflow, _ = c.Args[1].(*db.Workflow)
 		out = append(out, r)
 	}
 	return out
@@ -5220,7 +5250,7 @@ func (m *MockPersonTurns) ChatPersonTurnAtCalls() []MockPersonTurnsChatPersonTur
 var _ PersonTurns = (*MockPersonTurns)(nil)
 
 // forge:section MockChatAttendance
-// forge:hash=d05af9b37ac0c581d74564f09dff54f9d4c26687597703e11ec8cd847aba5be4
+// forge:hash=c2a4003a7607a250759ad9f30cdee83d7857f2b3f34fdbc5e67647179dcc7e21
 
 // MockChatAttendance is a test mock for the ChatAttendance interface.
 //
@@ -5231,8 +5261,9 @@ var _ PersonTurns = (*MockPersonTurns)(nil)
 // canonical "MockChatAttendance.<Method>Func not set" error.
 type MockChatAttendance struct {
 	contractkit.Recorder
-	ChatUnattendedFunc  func(context.Context, *db.Chat) bool
-	AutomationsChatFunc func(context.Context, *db.Chat) bool
+	ChatUnattendedFunc    func(context.Context, *db.Chat) bool
+	AutomationsChatFunc   func(context.Context, *db.Chat) bool
+	RunMayHandSessionFunc func(context.Context, *db.Chat) bool
 }
 
 // ChatUnattended records the call and delegates to ChatUnattendedFunc when set.
@@ -5249,6 +5280,15 @@ func (m *MockChatAttendance) AutomationsChat(ctx context.Context, chat *db.Chat)
 	m.Recorder.Record("AutomationsChat", ctx, chat)
 	if m.AutomationsChatFunc != nil {
 		return m.AutomationsChatFunc(ctx, chat)
+	}
+	return false
+}
+
+// RunMayHandSession records the call and delegates to RunMayHandSessionFunc when set.
+func (m *MockChatAttendance) RunMayHandSession(ctx context.Context, chat *db.Chat) bool {
+	m.Recorder.Record("RunMayHandSession", ctx, chat)
+	if m.RunMayHandSessionFunc != nil {
+		return m.RunMayHandSessionFunc(ctx, chat)
 	}
 	return false
 }
@@ -5286,6 +5326,26 @@ func (m *MockChatAttendance) AutomationsChatCalls() []MockChatAttendanceAutomati
 	var out []MockChatAttendanceAutomationsChatCall
 	for _, c := range m.Recorder.Calls("AutomationsChat") {
 		var r MockChatAttendanceAutomationsChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Chat, _ = c.Args[1].(*db.Chat)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatAttendanceRunMayHandSessionCall is one recorded call of MockChatAttendance.RunMayHandSession, one
+// field per parameter.
+type MockChatAttendanceRunMayHandSessionCall struct {
+	Ctx  context.Context
+	Chat *db.Chat
+}
+
+// RunMayHandSessionCalls returns every recorded RunMayHandSession call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RunMayHandSession").
+func (m *MockChatAttendance) RunMayHandSessionCalls() []MockChatAttendanceRunMayHandSessionCall {
+	var out []MockChatAttendanceRunMayHandSessionCall
+	for _, c := range m.Recorder.Calls("RunMayHandSession") {
+		var r MockChatAttendanceRunMayHandSessionCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Chat, _ = c.Args[1].(*db.Chat)
 		out = append(out, r)
@@ -6301,7 +6361,7 @@ func (m *MockProjectReader) GetProjectCalls() []MockProjectReaderGetProjectCall 
 var _ launch.ProjectReader = (*MockProjectReader)(nil)
 
 // forge:section MockService
-// forge:hash=6258f95925e304655afd077a25d10315641c2b91e458309b4cf1bc5d060bd5e4
+// forge:hash=740695ad5057838743debea05d118696403b9a37f423a32d85f32cfbbe6e64af
 
 // MockService is a test mock for the chataccess.Service interface.
 //
@@ -6314,6 +6374,7 @@ type MockService struct {
 	contractkit.Recorder
 	GetChatRowWithUserCheckFunc func(context.Context, string, string) (*core.ChatRow, error)
 	GetChatWithUserCheckFunc    func(context.Context, string, string) (*core.Chat, error)
+	GetChatRowToStopFunc        func(context.Context, string, string) (*core.ChatRow, error)
 }
 
 // GetChatRowWithUserCheck records the call and delegates to GetChatRowWithUserCheckFunc when set.
@@ -6332,6 +6393,15 @@ func (m *MockService) GetChatWithUserCheck(ctx context.Context, id string, userI
 		return m.GetChatWithUserCheckFunc(ctx, id, userID)
 	}
 	return nil, contractkit.MockNotSet("MockService", "GetChatWithUserCheck")
+}
+
+// GetChatRowToStop records the call and delegates to GetChatRowToStopFunc when set.
+func (m *MockService) GetChatRowToStop(ctx context.Context, id string, userID string) (*core.ChatRow, error) {
+	m.Recorder.Record("GetChatRowToStop", ctx, id, userID)
+	if m.GetChatRowToStopFunc != nil {
+		return m.GetChatRowToStopFunc(ctx, id, userID)
+	}
+	return nil, contractkit.MockNotSet("MockService", "GetChatRowToStop")
 }
 
 // MockServiceGetChatRowWithUserCheckCall is one recorded call of MockService.GetChatRowWithUserCheck, one
@@ -6370,6 +6440,28 @@ func (m *MockService) GetChatWithUserCheckCalls() []MockServiceGetChatWithUserCh
 	var out []MockServiceGetChatWithUserCheckCall
 	for _, c := range m.Recorder.Calls("GetChatWithUserCheck") {
 		var r MockServiceGetChatWithUserCheckCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.UserID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetChatRowToStopCall is one recorded call of MockService.GetChatRowToStop, one
+// field per parameter.
+type MockServiceGetChatRowToStopCall struct {
+	Ctx    context.Context
+	ID     string
+	UserID string
+}
+
+// GetChatRowToStopCalls returns every recorded GetChatRowToStop call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetChatRowToStop").
+func (m *MockService) GetChatRowToStopCalls() []MockServiceGetChatRowToStopCall {
+	var out []MockServiceGetChatRowToStopCall
+	for _, c := range m.Recorder.Calls("GetChatRowToStop") {
+		var r MockServiceGetChatRowToStopCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
 		r.UserID, _ = c.Args[2].(string)

@@ -1586,7 +1586,7 @@ func (m *MockToolCanceler) SendToolExecutionCancelCalls() []MockToolCancelerSend
 var _ ToolCanceler = (*MockToolCanceler)(nil)
 
 // forge:section MockService
-// forge:hash=6258f95925e304655afd077a25d10315641c2b91e458309b4cf1bc5d060bd5e4
+// forge:hash=740695ad5057838743debea05d118696403b9a37f423a32d85f32cfbbe6e64af
 
 // MockService is a test mock for the chataccess.Service interface.
 //
@@ -1599,6 +1599,7 @@ type MockService struct {
 	contractkit.Recorder
 	GetChatRowWithUserCheckFunc func(context.Context, string, string) (*core.ChatRow, error)
 	GetChatWithUserCheckFunc    func(context.Context, string, string) (*core.Chat, error)
+	GetChatRowToStopFunc        func(context.Context, string, string) (*core.ChatRow, error)
 }
 
 // GetChatRowWithUserCheck records the call and delegates to GetChatRowWithUserCheckFunc when set.
@@ -1617,6 +1618,15 @@ func (m *MockService) GetChatWithUserCheck(ctx context.Context, id string, userI
 		return m.GetChatWithUserCheckFunc(ctx, id, userID)
 	}
 	return nil, contractkit.MockNotSet("MockService", "GetChatWithUserCheck")
+}
+
+// GetChatRowToStop records the call and delegates to GetChatRowToStopFunc when set.
+func (m *MockService) GetChatRowToStop(ctx context.Context, id string, userID string) (*core.ChatRow, error) {
+	m.Recorder.Record("GetChatRowToStop", ctx, id, userID)
+	if m.GetChatRowToStopFunc != nil {
+		return m.GetChatRowToStopFunc(ctx, id, userID)
+	}
+	return nil, contractkit.MockNotSet("MockService", "GetChatRowToStop")
 }
 
 // MockServiceGetChatRowWithUserCheckCall is one recorded call of MockService.GetChatRowWithUserCheck, one
@@ -1655,6 +1665,28 @@ func (m *MockService) GetChatWithUserCheckCalls() []MockServiceGetChatWithUserCh
 	var out []MockServiceGetChatWithUserCheckCall
 	for _, c := range m.Recorder.Calls("GetChatWithUserCheck") {
 		var r MockServiceGetChatWithUserCheckCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.UserID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetChatRowToStopCall is one recorded call of MockService.GetChatRowToStop, one
+// field per parameter.
+type MockServiceGetChatRowToStopCall struct {
+	Ctx    context.Context
+	ID     string
+	UserID string
+}
+
+// GetChatRowToStopCalls returns every recorded GetChatRowToStop call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetChatRowToStop").
+func (m *MockService) GetChatRowToStopCalls() []MockServiceGetChatRowToStopCall {
+	var out []MockServiceGetChatRowToStopCall
+	for _, c := range m.Recorder.Calls("GetChatRowToStop") {
+		var r MockServiceGetChatRowToStopCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
 		r.UserID, _ = c.Args[2].(string)

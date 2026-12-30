@@ -45,6 +45,8 @@ The run it starts counts against its own workflow's [`concurrency:`](/reference/
 | `error` | Why it failed, for `failed` |
 | `blocked_on`, `prompt` | For `blocked`: `approval` or `question`, and what it asks |
 
+`summary`, `prompt`, `error` and `chat_title` hold text from the watched run, which can include what someone outside wrote. Do not put them in the instructions of an agent that has tools.
+
 Use `filter` to narrow further, in the same way as for any other kind (`filter: "trigger.payload.error.contains('timeout')"`), and see [Automations](/automations/overview) for the shared fields.
 
 ## Related topics

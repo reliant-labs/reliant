@@ -188,6 +188,9 @@ type Repository interface {
 	ListTranscriptSiblingMessagesInRange(ctx context.Context, chatID, mainThreadID string, fromSeq int64, toSeq *int64, limit int) ([]*db.Message, error)
 	GetWorkflowByThread(ctx context.Context, chatID, thread string) (*db.Workflow, error)
 	ListWorkflowsByChat(ctx context.Context, chatID string) ([]*db.Workflow, error)
+	// StartCompaction records, before its Temporal start, that the chat's
+	// compaction is starting.
+	StartCompaction(ctx context.Context, workflow *db.Workflow) error
 
 	// Messages, their content blocks, tool calls and open questions.
 	ListMessages(ctx context.Context, chatID string, opts db.MessageListOptions) ([]*db.Message, error)
@@ -310,6 +313,9 @@ type ChatAttendance interface {
 	// AutomationsChat reports, of a chat nobody attends, that a run started
 	// there has no one to ask; one started through the API has.
 	AutomationsChat(ctx context.Context, chat *db.Chat) bool
+	// RunMayHandSession reports that another run's message to the chat, or a
+	// resume it asks for, may hand the chat's run the owner's session.
+	RunMayHandSession(ctx context.Context, chat *db.Chat) bool
 }
 
 // ChatRows reads a chat's own row from the chats table alone: its ownership

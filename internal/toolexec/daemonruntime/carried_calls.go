@@ -39,9 +39,10 @@ type toolCall struct {
 	req     *reliantv1.ToolRequest
 	ctx     context.Context
 	cancel  context.CancelFunc
-	carry   *daemon.Carry // nil: it does not cross a self-update
-	done    chan struct{} // closed when its result is held, or it was handed over
-	closing sync.Once     // closeCall
+	carry   *daemon.Carry   // nil: it does not cross a self-update
+	end     *daemon.CallEnd // who ends its command when the daemon is told to stop
+	done    chan struct{}   // closed when its result is held, or it was handed over
+	closing sync.Once       // closeCall
 }
 
 // openCalls are the tool calls being executed. The zero value is ready.
@@ -88,7 +89,8 @@ func (d *daemonClient) openCall(s *gatewaySession, req *reliantv1.ToolRequest) *
 
 func (d *daemonClient) registerCall(s *gatewaySession, req *reliantv1.ToolRequest, carry *daemon.Carry) *toolCall {
 	ctx, cancel := context.WithCancel(dispatchContext(req))
-	c := &toolCall{session: s, req: req, ctx: ctx, cancel: cancel, carry: carry, done: make(chan struct{})}
+	end := daemon.NewCallEnd(ctx, cancel)
+	c := &toolCall{session: s, req: req, ctx: daemon.WithCallEnd(ctx, end), cancel: cancel, carry: carry, end: end, done: make(chan struct{})}
 	// Registered under both ids. request_id is the transport's correlation key
 	// (a fresh timestamp per dispatch, known only to the server that sent it);
 	// tool_call_id is the LLM's identifier, and the only one a user cancelling

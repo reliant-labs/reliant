@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/gif"  // register the GIF decoder for image.DecodeConfig
@@ -20,9 +21,8 @@ import (
 	_ "golang.org/x/image/webp" // register the WebP decoder for image.DecodeConfig
 
 	"github.com/reliant-labs/reliant/internal/attachment"
-	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/models/message"
 )
@@ -71,8 +71,8 @@ var modelImageMIMETypes = map[string]bool{
 //
 // The attachment ids a tool reports in its metadata (generate_image's own
 // row, save_attachment's source) are not trusted: each joins the result only
-// if it exists and the chat's user owns it, so a tool cannot attach — and the
-// replay cannot hand the model — another user's attachment. A part is not
+// if the chat may take it by id (chatattach.Get), so a tool cannot attach —
+// and the replay cannot hand the model — a file that is not this chat's. A part is not
 // stored twice only when an attachment this result carries already replays
 // to the model as the same bytes: an owned image or document the tool
 // reported, or a part stored earlier in this result. Every other part is
@@ -86,11 +86,6 @@ func (a *ExecuteToolsActivity) persistToolMedia(ctx context.Context, tec *toolEx
 	if len(parts) == 0 && len(attachmentIDs) == 0 {
 		return content, nil
 	}
-	userID := ""
-	if tec.project != nil {
-		userID = tec.project.UserID
-	}
-
 	ids := make([]string, 0, len(attachmentIDs)+len(parts))
 	// shown maps a content hash to the id of an attachment in ids that the
 	// replay hands the model as those exact bytes. A part is skipped only when
@@ -99,9 +94,9 @@ func (a *ExecuteToolsActivity) persistToolMedia(ctx context.Context, tec *toolEx
 	// once.
 	shown := make(map[string]string, len(attachmentIDs)+len(parts))
 	for _, id := range attachmentIDs {
-		att, err := a.repo.GetAttachment(ctx, id)
-		if err != nil || att == nil || !authz.CanAccessPersonal(ctx, userID, att.UserID) {
-			logging.WarnContext(ctx, "[ExecuteTools] Dropping a tool-reported attachment id the chat's user does not own",
+		att, err := chatattach.Get(ctx, a.repo, tec.getChatID(), id)
+		if err != nil || att == nil {
+			logging.WarnContext(ctx, "[ExecuteTools] Dropping a tool-reported attachment id the chat may not take",
 				"chat_id", tec.getChatID(), "tool", tec.toolName, "tool_call_id", tec.toolCallID,
 				"attachment_id", id, "error", err)
 			continue
@@ -133,7 +128,7 @@ func (a *ExecuteToolsActivity) persistToolMedia(ctx context.Context, tec *toolEx
 		if _, ok := shown[hash]; ok {
 			continue
 		}
-		id, err := a.storeToolMedia(ctx, userID, tools.AttachmentOrg(ctx, userID, tec.chat), tec.toolName, i, normalized, attType)
+		id, err := a.storeToolMedia(ctx, tec.chat, tec.toolName, i, normalized, attType)
 		if err != nil {
 			logging.ErrorContext(ctx, "[ExecuteTools] Failed to persist tool result media; the model will not see it",
 				"chat_id", tec.getChatID(), "tool", tec.toolName, "tool_call_id", tec.toolCallID,
@@ -229,24 +224,28 @@ func bmpToPNG(data []byte) ([]byte, error) {
 // storeToolMedia writes one part as an attachment row, the substrate every
 // process can read: neither the api server nor the worker can see the
 // machine's disk the bytes came from.
-func (a *ExecuteToolsActivity) storeToolMedia(ctx context.Context, userID string, orgID *string, toolName string, index int, part message.BinaryContent, attType attachment.AttachmentType) (string, error) {
+func (a *ExecuteToolsActivity) storeToolMedia(ctx context.Context, chat *db.Chat, toolName string, index int, part message.BinaryContent, attType attachment.AttachmentType) (string, error) {
+	if chat == nil {
+		return "", errors.New("there is no chat to store the file for")
+	}
 	id := uuid.New().String()
 	fileHash := contentHash(part.Data)
 	filename := toolMediaFilename(part, toolName, index)
 	now := time.Now().UTC()
 	att := &db.Attachment{
 		ID:             id,
-		UserID:         userID,
 		Filename:       filename,
 		Size:           int64(len(part.Data)),
 		MimeType:       part.MIMEType,
 		FileHash:       &fileHash,
-		FilePath:       filepath.Join(userID, id, filename),
+		FilePath:       filepath.Join(chat.UserID, id, filename),
 		AttachmentType: string(attType),
 		Content:        part.Data,
-		OrgID:          orgID,
 		CreatedAt:      now,
 		UpdatedAt:      now,
+	}
+	if err := chatattach.Stamp(ctx, a.repo, chat, att); err != nil {
+		return "", err
 	}
 	if err := a.repo.CreateAttachment(ctx, att); err != nil {
 		return "", err

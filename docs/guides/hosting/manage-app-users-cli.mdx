@@ -85,7 +85,7 @@ A hosted environment that declares `forge.ManagedIdentity` gets its own identity
     `users` now shows `IDENTITY_USER_STATE_LOCKED`. Locking stops new sign-ins; `revoke-sessions` ends the ones in progress, though an access token already issued stays valid until it expires. `unlock` lets the user back in.
   </Step>
   <Step title="Reset a password or remove a user">
-    `reset --user <email> --return-code` issues a new password-set code; the current password keeps working until the code is used. To remove the account for good:
+    `reset --user <email> --return-code` issues a new password-set code; the current password keeps working until the code is used. To delete the account:
 
     ```bash terminal
     reliant forge cloud identity delete prod --user guides-sandbox+1@example.com --yes
@@ -103,7 +103,7 @@ A hosted environment that declares `forge.ManagedIdentity` gets its own identity
 
 - **It doesn't send mail unless the environment can.** With `Mail: none`, invitations and resets need `--return-code`, and the code is a credential you deliver.
 - **It doesn't set passwords.** There is no password option and no seed account: each person sets their own through the link.
-- **Exporting users isn't available on Reliant Cloud yet.** `reliant forge cloud identity export` is refused with "export is not enabled for this deployment".
+- **Exporting users isn't available on Reliant Cloud.** `reliant forge cloud identity export` is refused with "export is not enabled for this deployment".
 - **Roles are not permissions.** What a role may do is your handler code ([Scope rows to their owner](/guides/forge/scope-rows-to-owner)).
 
 ## Troubleshooting

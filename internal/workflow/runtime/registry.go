@@ -26,6 +26,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/observe"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/dbconn"
 	"github.com/reliant-labs/reliant/internal/errclass"
@@ -789,6 +790,28 @@ func (w *ActivityWrapper[I, O]) workflowReader() lifecycle.WorkflowReader {
 	return lifecycleReader{w.workflows}
 }
 
+// withRunEndUser is ctx carrying whom the run of input was started for
+// (authz.WithRunEndUser), from the attribution the workflow put on it. An
+// input with none (a run with no org, one dispatched before attribution) says
+// nothing.
+func withRunEndUser(ctx context.Context, input any) context.Context {
+	attribution := inputAttribution(input)
+	if attribution == nil {
+		return ctx
+	}
+	return authz.WithRunEndUser(ctx, attribution.EndUserID)
+}
+
+// inputAttribution is the run attribution an activity's input carries, nil
+// for none.
+func inputAttribution(input any) *activitytypes.RunAttribution {
+	v3, ok := input.(activitytypes.ActivityInput)
+	if !ok {
+		return nil
+	}
+	return v3.Runtime.Attribution
+}
+
 // lifecycleReader adapts a WorkflowRows to lifecycle.WorkflowReader.
 type lifecycleReader struct{ workflows WorkflowRows }
 
@@ -862,6 +885,10 @@ func (w *ActivityWrapper[I, O]) Execute(ctx context.Context, input I) (O, error)
 	// path would have delivered a heartbeat window later.
 	ctx, stopForNudge := context.WithCancelCause(ctx)
 	defer stopForNudge(nil)
+	// Whom the run was started for, for the files this activity or its
+	// delegated save_message stores (chatattach.Stamp). Set before any
+	// goroutine reads ctx.
+	ctx = withRunEndUser(ctx, input)
 	if workerStopCh != nil {
 		helpers.Go(func() {
 			select {

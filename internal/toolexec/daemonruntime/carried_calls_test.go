@@ -43,7 +43,13 @@ func carryingDaemon(t *testing.T, dir string) *daemonClient {
 // previous image's calls and before it goes on with them.
 func startingDaemon(t *testing.T, dir string) *daemonClient {
 	t.Helper()
-	d := newSelfUpdatingDaemon(t, &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.27.0"}).d
+	return shellDaemon(t, dir, &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.27.0"})
+}
+
+func shellDaemon(t *testing.T, dir string, su *fakeSelfUpdate) *daemonClient {
+	t.Helper()
+	d := newSelfUpdatingDaemon(t, su).d
+	tools.GetToolRegistry() // its first use in a process takes up to 24 s with -race on a busy machine: not in a test's wait
 	exec := toolexec.NewLocalToolExecutor(newDaemonToolsFactory(Host{}))
 	exec.SetDaemonClient(daemon.NewLocalClient())
 	d.localExecutor = exec

@@ -84,6 +84,9 @@ func TestNormalizeToolMedia(t *testing.T) {
 	}
 }
 
+// noRunNamesEndUser is the store of a chat with no run for an end user.
+func noRunNamesEndUser(context.Context, string) (bool, error) { return false, nil }
+
 // Each usable part becomes one attachment row the user owns; an unusable one
 // becomes a sentence on the result instead of a request a provider refuses.
 func TestPersistToolMedia(t *testing.T) {
@@ -93,9 +96,14 @@ func TestPersistToolMedia(t *testing.T) {
 	store := &MockExecuteToolsStore{CreateAttachmentFunc: func(_ context.Context, a *db.Attachment) error {
 		created = append(created, a)
 		return nil
-	}}
+	}, ChatRunNamesEndUserFunc: noRunNamesEndUser}
 	a := &ExecuteToolsActivity{repo: store}
-	tec := &toolExecutionContext{project: &db.Project{UserID: "user-1"}, toolName: "view", toolCallID: "call_1", chatID: "chat-1"}
+	// The chat media is stored for, and what it may take of the ids a tool
+	// reports: the store's rows, as for a chat with no history.
+	chat := &db.Chat{ID: "chat-1", UserID: "user-1"}
+	store.GetChatFunc = func(context.Context, string) (*db.Chat, error) { return chat, nil }
+	store.GetAttachmentsForChatFunc = ownAttachments(chat, store)
+	tec := &toolExecutionContext{chat: chat, project: &db.Project{UserID: "user-1"}, toolName: "view", toolCallID: "call_1", chatID: "chat-1"}
 
 	shot := encodedPNG(t, 64, 48)
 	content, ids := a.persistToolMedia(context.Background(), tec, "Image file: shot.png (image/png, 1KB)", []message.BinaryContent{
@@ -119,7 +127,7 @@ func TestPersistToolMedia(t *testing.T) {
 
 	t.Run("media is stamped with its chat's org only for a live member", func(t *testing.T) {
 		org := "org-1"
-		inOrg := &toolExecutionContext{chat: &db.Chat{ID: "chat-1", OrgID: &org}, project: &db.Project{UserID: "user-1"}, toolName: "view", toolCallID: "call_2", chatID: "chat-1"}
+		inOrg := &toolExecutionContext{chat: &db.Chat{ID: "chat-1", UserID: "user-1", OrgID: &org}, project: &db.Project{UserID: "user-1"}, toolName: "view", toolCallID: "call_2", chatID: "chat-1"}
 		for _, c := range []struct {
 			name       string
 			membership authz.Membership
@@ -144,11 +152,14 @@ func TestPersistToolMedia(t *testing.T) {
 
 	t.Run("a tool that stored its own media is not stored twice", func(t *testing.T) {
 		created = nil
-		owned := &ExecuteToolsActivity{repo: &MockExecuteToolsStore{
+		reported := &MockExecuteToolsStore{
+			GetChatFunc: store.GetChatFunc,
 			GetAttachmentFunc: func(_ context.Context, id string) (*db.Attachment, error) {
 				return &db.Attachment{ID: id, UserID: "user-1", AttachmentType: string(attachment.TypeImage), Content: shot}, nil
 			},
-		}}
+		}
+		reported.GetAttachmentsForChatFunc = ownAttachments(chat, reported)
+		owned := &ExecuteToolsActivity{repo: reported}
 		content, ids := owned.persistToolMedia(context.Background(), tec, "Generated.", []message.BinaryContent{{MIMEType: "image/png", Data: shot}}, []string{"att-own"})
 		assert.Equal(t, []string{"att-own"}, ids)
 		assert.Equal(t, "Generated.", content)
@@ -216,7 +227,7 @@ func TestPersistToolMedia(t *testing.T) {
 	t.Run("a failed save says so and keeps the result", func(t *testing.T) {
 		failing := &ExecuteToolsActivity{repo: &MockExecuteToolsStore{CreateAttachmentFunc: func(context.Context, *db.Attachment) error {
 			return errors.New("connection reset")
-		}}}
+		}, ChatRunNamesEndUserFunc: noRunNamesEndUser}}
 		content, ids := failing.persistToolMedia(context.Background(), tec, "Image file: shot.png", []message.BinaryContent{{Path: "/w/shot.png", MIMEType: "image/png", Data: shot}}, nil)
 		assert.Empty(t, ids)
 		assert.Contains(t, content, "shot.png is not shown: it could not be saved")
@@ -224,7 +235,7 @@ func TestPersistToolMedia(t *testing.T) {
 
 	t.Run("an MCP screenshot with no path is named after the tool", func(t *testing.T) {
 		created = nil
-		_, ids := a.persistToolMedia(context.Background(), &toolExecutionContext{toolName: "mcp__chrome-devtools__take_screenshot"}, "", []message.BinaryContent{{MIMEType: "image/png", Data: shot}}, nil)
+		_, ids := a.persistToolMedia(context.Background(), &toolExecutionContext{chat: chat, chatID: "chat-1", toolName: "mcp__chrome-devtools__take_screenshot"}, "", []message.BinaryContent{{MIMEType: "image/png", Data: shot}}, nil)
 		require.Len(t, ids, 1)
 		assert.Equal(t, "mcp__chrome-devtools__take_screenshot-1.png", created[0].Filename)
 	})
@@ -298,4 +309,25 @@ func TestToolResultImageReachesTheNextPrompt(t *testing.T) {
 	assert.Equal(t, "image/png", result.BinaryParts[0].MIMEType)
 	assert.Equal(t, shot, result.BinaryParts[0].Data)
 	assert.Empty(t, ValidateToolPairing(msgs))
+}
+
+// ownAttachments is GetAttachmentsForChat over store's rows for chat, which
+// has no history.
+func ownAttachments(chat *db.Chat, store *MockExecuteToolsStore) func(context.Context, string, []string) (map[string]*db.Attachment, error) {
+	return func(ctx context.Context, _ string, ids []string) (map[string]*db.Attachment, error) {
+		usable := map[string]*db.Attachment{}
+		for _, id := range ids {
+			if store.GetAttachmentFunc == nil {
+				continue
+			}
+			att, err := store.GetAttachmentFunc(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			if authz.OwnAttachment(ctx, chat, att) {
+				usable[id] = att
+			}
+		}
+		return usable, nil
+	}
 }

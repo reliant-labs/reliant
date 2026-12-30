@@ -114,6 +114,8 @@ forge env retained purge <id>    # destroys the data, volumes and credentials; i
 
 Nothing else ever deletes retained data, so a kept database stays, and keeps billing, until you purge it. [`forge app teardown --keep-data`](/reference/cli#reliant-forge-app-teardown) does the same for every environment of the app.
 
+`--keep-data` doesn't cover the sign-in accounts of your app's users. [Stopping and deleting an environment](/hosting/overview#stopping-and-deleting-an-environment) says what happens to them.
+
 ## What it doesn't do
 
 - **No restore command.** Restore is the declaration above, and a restore reads only same-environment backups.

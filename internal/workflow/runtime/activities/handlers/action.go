@@ -13,6 +13,7 @@ import (
 	structpb "google.golang.org/protobuf/types/known/structpb"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
@@ -212,6 +213,15 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 		out := a.executeHosted(ctx, uses, grant, params, rtx)
 		endHostedCall(call, out, params)
 		return out, nil
+	}
+
+	// A run that says nothing of whom it was started for goes by the chat as
+	// it is before the call, not as it is when the call stores a file
+	// (chatattach.Stamp). A chat that cannot be read now is read then.
+	if _, known := authz.RunEndUser(ctx); !known && a.attachments != nil && rtx.ChatID != "" {
+		if chat, err := a.attachments.GetChat(ctx, rtx.ChatID); err == nil && chat != nil {
+			ctx = authz.WithRunEndUser(ctx, authz.ChatEndUser(chat))
+		}
 	}
 
 	site := httpaction.CallSite{

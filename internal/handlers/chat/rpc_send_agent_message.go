@@ -9,7 +9,6 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
-	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
@@ -20,7 +19,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
-	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
@@ -139,11 +137,16 @@ func (s *Service) SendAgentMessage(
 
 	// A member already at their bound is refused here, before a thread is
 	// revived or a run looked up for a message that will not be queued. The
-	// bound itself is enforced where the row is queued (queueMemberMessage).
+	// bound itself is enforced where the row is queued (queueThreadMessage).
 	if member {
 		if err := s.memberQueueRoomFor(ctx, chat.ID, sender, queuedMessageID(clientID), clientID != ""); err != nil {
 			return nil, err
 		}
+	}
+
+	// Asked again where the message is queued: the lock is let go in between.
+	if err := s.settleCompactionLocked(ctx, chat); err != nil {
+		return nil, err
 	}
 
 	owningWorkflow := s.owningWorkflow(ctx, target)
@@ -266,7 +269,10 @@ func (s *Service) SendAgentMessage(
 	// the row exists, so the sweep never sees the row in that shape; the run
 	// that drains it — this one's successor, or the one started below — would
 	// revive it anyway.
-	if restartMainRun {
+	revive := func() {
+		if !restartMainRun {
+			return
+		}
 		if _, err := s.deps.Repo.ReviveThread(ctx, req.Msg.ThreadId); err != nil {
 			logging.WarnContext(ctx, "Could not revive the main thread before queueing to its ended run",
 				"error", err, "chatID", req.Msg.ChatId, "threadID", req.Msg.ThreadId)
@@ -299,25 +305,8 @@ func (s *Service) SendAgentMessage(
 	// reached (the wake, the run to start) still happens, and nothing is
 	// queued twice.
 	// A member's is counted against their bound and queued in one step with
-	// every other send of theirs (queueMemberMessage).
-	var queued *db.AgentMessage
-	var inserted bool
-	if member {
-		queued, inserted, err = s.queueMemberMessage(ctx, chat.ID, sender, msg, clientID != "")
-	} else {
-		// The owner's own message is their turn in a launched chat, as one
-		// sent with SendMessage is (queueIncomingMessage). A hidden one is
-		// their answer to a sub-agent's async question, which is none.
-		err = s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) (err error) {
-			if msg.DisplayStyle == nil {
-				if err := s.recordPersonTurn(txCtx, sender, chat); err != nil {
-					return err
-				}
-			}
-			queued, inserted, err = s.enqueueHumanMessage(txCtx, msg, clientID != "")
-			return err
-		})
-	}
+	// every other send of theirs (queueThreadMessage).
+	queued, inserted, err := s.queueThreadMessage(ctx, chat, sender, member, msg, clientID != "", revive)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to queue message"))
 	}
@@ -456,18 +445,24 @@ func (s *Service) notifyThreadWake(ctx context.Context, chat *db.Chat, threadID 
 	// When that person is the chat's owner, the doorbell also hands the run
 	// their current sign-in, so tools that act as the user keep working in a
 	// run that has outlived the session it started with (run_session.go). In a
-	// chat nobody attends, only the owner in person hands it one
+	// chat nobody attends, only the owner in person hands it one, and in an
+	// automation's chat anyone else's input leaves the run unattended
 	// (withHandedSession).
-	ctx, _ = s.withHandedSession(ctx, chat)
+	ctx, unattended := s.withHandedSession(ctx, chat)
+	fromUser := threadwake.YieldsQuestions(ctx) && !sentByRun(ctx)
 	if err := s.deps.Temporal.SignalWorkflow(ctx, workflowID, "", v2.ThreadWakeSignalName, v2.ThreadWakeSignal{
 		Thread:   threadID,
 		Reason:   reason,
-		FromUser: threadwake.YieldsQuestions(ctx) && !sentByRun(ctx),
+		FromUser: fromUser,
 		// A wait's result (routeWaitResult), or another run's message:
 		// neither makes the run a person's.
 		KeepsRunIdentity: threadwake.KeepsRunIdentity(ctx) || sentByRun(ctx),
 		// A node question's answer only (routeRunContinuation).
-		ContinuesRun: threadwake.ContinuesRun(ctx),
+		ContinuesRun:     threadwake.ContinuesRun(ctx),
+		LeavesUnattended: unattended,
+		// Not for a wait's result, which is nobody's. The answer to an async
+		// question is not a person's new input either, but it is a person's.
+		OwnerPresent: !unattended && (fromUser || auth.RequirePerson(ctx, "answer") == nil),
 		UserJWT:      auth.OwnerSession(ctx, chat.UserID),
 	}); err != nil {
 		logging.WarnContext(ctx, "Could not wake thread",
@@ -505,10 +500,20 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 		if _, err := s.deps.AgentMessages.CancelQueuedAgentMessage(ctx, messageID, chat.ID); err != nil {
 			logging.WarnContext(ctx, "Could not withdraw the queued message", "error", err, "chatID", chat.ID, "messageID", messageID)
 		}
+		if errors.Is(cause, errCompacting) {
+			return nil, cause
+		}
 		return connect.NewResponse(&reliantv1.SendAgentMessageResponse{
 			Success: false,
 			Message: "The agent finished just as this was queued, so there was no turn to deliver it into. Send it as a normal message instead.",
 		}), nil
+	}
+
+	// Held to the start, so a compaction that begins meanwhile is seen here,
+	// or sees this run.
+	if s.runs != nil {
+		release := s.runs.LockRunControl(ctx, chat.ID)
+		defer release()
 	}
 
 	if chat.WorkflowName == nil || *chat.WorkflowName == "" {

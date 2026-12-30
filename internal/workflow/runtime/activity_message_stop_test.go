@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/worker"
 
@@ -173,4 +174,26 @@ func TestWrapperSave_Stops(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The save's context ends at the step's deadline on a timer of its own. While
+// that timer is late, the deadline itself still keeps the message out.
+func TestWrapperSave_DeadlinePassedBeforeItsTimer(t *testing.T) {
+	t.Parallel()
+	expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	input, writer := callLLMInput(saveRequest(agentAssistantSave(), nil)), &recordingMessageWriter{}
+	wrapper := NewActivityWrapper("CallLLM", func(context.Context, types.ActivityInput) (*reliantv1.CallLLMOutput, error) {
+		return thinkingCallLLMOutput(), nil
+	}, &errorEventRepo{})
+	wrapper.messageWriter = func() MessageWriter { return writer }
+
+	save := func(ctx context.Context) error {
+		return wrapper.saveActivityMessage(ctx, context.Background(), nil, input, extractActivityInputInfo(input),
+			activity.Info{ActivityType: activity.Type{Name: "CallLLM"}, ActivityID: "call_llm-1", Attempt: 1}, thinkingCallLLMOutput())
+	}
+	require.ErrorIs(t, save(expired), context.DeadlineExceeded)
+	assert.Empty(t, writer.messages())
+	require.NoError(t, save(context.Background()))
+	assert.Len(t, writer.messages(), 1, "the same save before the deadline")
 }

@@ -188,7 +188,7 @@ Forge stamps each of those namespaces with the template it came from and its exp
 
 `--ttl` sets how long a preview lives. It is a duration (`72h`) or whole days (`7d`), defaults to 72 hours, and can be at most 30 days. The expiry is recorded in the environment's declared shape on every deploy.
 
-**On Reliant Cloud, the platform deletes an expired preview for you.** It checks every five minutes and deletes the hosted environment, its workloads and its database, the same as `forge env delete` would. There is no confirmation and no `--keep-data`: a preview's data is throwaway by declaration. A preview whose expiry cannot be read is never deleted, and one that you refresh with `create` and redeploy before the deadline keeps living.
+**On Reliant Cloud, the platform deletes an expired preview for you.** It checks every five minutes and deletes the hosted environment, its workloads and its database, the same as `forge env delete` would. There is no confirmation and no `--keep-data`: a preview's data is throwaway by declaration. If the preview has its own [sign-in](/forge/auth), its users' accounts can be deleted 30 days later, or earlier if the app is deleted. A preview whose expiry cannot be read is never deleted, and one that you refresh with `create` and redeploy before the deadline keeps living.
 
 A hosted preview with a custom domain bound to it is not deleted until you unbind the domain ([Custom domains](/hosting/custom-domains)).
 

@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
 	core "github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
 	repopkg "github.com/reliant-labs/reliant/internal/repo"
 	"github.com/reliant-labs/reliant/internal/spokencontext"
@@ -352,6 +353,7 @@ type CompactStore interface {
 	AttendanceStore
 	GetThread(ctx context.Context, id string) (*db.Thread, error)
 	SetCompactionSummaryMessage(ctx context.Context, cwID string, messageID string) (*db.ContextWindow, error)
+	HighestMessageSeqInThread(ctx context.Context, threadID, exceptID string) (int64, error)
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 	threads.Repository
 	LLMHistoryStore
@@ -443,12 +445,17 @@ type WorktreeReviver interface {
 // which wraps it) reads and writes. It forwards the store to the tool
 // bindings, the worktree resolution and the tool-call status writer.
 type ExecuteToolsStore interface {
+	// ChatRunNamesEndUser is what chatattach.Stamp asks.
+	chatattach.Runs
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 	GetContextUsage(ctx context.Context, chatID string, thread string) (*db.ContextUsage, error)
 	SetChatDaemonBlocked(ctx context.Context, chatID string, blocked bool) error
 	// CreateAttachment is persistToolMedia's: a tool result's images and PDFs
 	// reach the model as attachment rows.
 	CreateAttachment(ctx context.Context, attachment *db.Attachment) error
+	// GetAttachmentsForChat and GetChat are what chatattach.Get decides a
+	// tool-reported id by.
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error)
 	// GetAttachment is persistToolMedia's too: an attachment id a tool reports
 	// in its metadata joins the result only if the chat's user owns it.
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
@@ -601,6 +608,8 @@ type QuestionWriter interface {
 // SaveMessageStore is what SaveMessageActivity writes: the message through
 // threads.Service and its attachments.
 type SaveMessageStore interface {
+	// ChatRunNamesEndUser is what chatattach.Stamp asks.
+	chatattach.Runs
 	CreateAttachment(ctx context.Context, attachment *db.Attachment) error
 	// GetChat reads the chat whose owner an inject file's attachment is
 	// made for.
@@ -792,6 +801,8 @@ type CompactDeps struct {
 	Store CompactStore
 	// Threads saves the compaction summary message.
 	Threads MessageSaver
+	// Workflows reads the compaction's own run, which may have been stopped.
+	Workflows WorkflowLoader
 	// Requests assembles, routes and meters the thread's request, as it does
 	// for the thread's turns.
 	Requests *CallLLMActivity

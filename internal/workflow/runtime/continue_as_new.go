@@ -354,6 +354,7 @@ func newContinueAsNewError(ctx workflow.Context, input WorkflowInput, nodeID str
 		resume.CapacityParked = childTracker.capacitySlot.isParked()
 		// A question's answer no turn has read is still owed one.
 		resume.AnswerOwed = input.ExecContext != nil && childTracker.unreadContinuationWake(input.ExecContext.Thread)
+		resume.AnswerLeavesUnattended = resume.AnswerOwed && !childTracker.unreadPersonWake(input.ExecContext.Thread)
 	}
 	return workflow.NewContinueAsNewError(ctx, DynamicWorkflow, WorkflowInput{
 		ChatID:           input.ChatID,

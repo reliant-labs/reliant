@@ -16,6 +16,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/planning"
 	repopkg "github.com/reliant-labs/reliant/internal/repo"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -34,9 +35,11 @@ type runCallerStore interface {
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
-// threadReader is the thread read the plan walk makes up the spawn tree with.
+// threadReader is what the plan walk reads to go up the thread tree: the
+// threads, and the two chats of a link that leaves one.
 type threadReader interface {
 	GetThread(ctx context.Context, id string) (*db.Thread, error)
+	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
 // planByThread is the plan read the tools make by thread.
@@ -79,6 +82,7 @@ type createPlanPlanning interface {
 // addTaskPlanning is add_task's planning role.
 type addTaskPlanning interface {
 	planByThread
+	taskReader
 	taskCreator
 }
 
@@ -115,6 +119,7 @@ type updateTaskPlanning interface {
 // addDependencyPlanning is add_dependency's planning role.
 type addDependencyPlanning interface {
 	planByThread
+	planReader
 	taskReader
 	CreateTaskDependency(ctx context.Context, dep *db.TaskDependency) error
 	GetTaskByPosition(ctx context.Context, planID string, position int) (*db.Task, error)
@@ -122,6 +127,10 @@ type addDependencyPlanning interface {
 
 // removeDependencyPlanning is remove_dependency's planning role.
 type removeDependencyPlanning interface {
+	planByThread
+	planReader
+	taskReader
+	GetTaskByPosition(ctx context.Context, planID string, position int) (*db.Task, error)
 	DeleteTaskDependencyByPair(ctx context.Context, fromTaskID, toTaskID string, depType int32) error
 }
 
@@ -335,10 +344,12 @@ type createSubtaskStore interface {
 
 // addDependencyStore is add_dependency's store.
 type addDependencyStore interface {
+	threadReader
 }
 
 // removeDependencyStore is remove_dependency's store.
 type removeDependencyStore interface {
+	threadReader
 }
 
 // listReadyTasksStore is list_ready_tasks' store.
@@ -349,34 +360,40 @@ type listReadyTasksStore interface {
 // --- attachment and media tools -------------------------------------------
 
 // readAttachmentStore is read_attachment's store: the attachment, and the
-// calling chat it is authorized against.
+// calling chat it is authorized against (chatattach.Get).
 type readAttachmentStore interface {
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error)
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
 // saveAttachmentStore is save_attachment's store.
 type saveAttachmentStore interface {
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error)
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
 // presentImageStore is present_image's store.
 type presentImageStore interface {
+	chatattach.Runs
 	CreateAttachment(ctx context.Context, attachment *db.Attachment) error
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
 // generateImageStore is generate_image's store.
 type generateImageStore interface {
+	chatattach.Runs
 	CreateAttachment(ctx context.Context, attachment *db.Attachment) error
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
 // generateVideoStore is generate_video's store.
 type generateVideoStore interface {
+	chatattach.Runs
 	CreateAttachment(ctx context.Context, attachment *db.Attachment) error
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error)
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
@@ -462,6 +479,8 @@ type spawnStopStore interface {
 type startRunStore interface {
 	runCallerStore
 	GetTriggerEventByDedupe(ctx context.Context, kind core.TriggerEventKind, dedupeKey string) (*core.TriggerEvent, error)
+	// GetChatRow reads the columns the chat view leaves out (engine_app_id).
+	GetChatRow(ctx context.Context, id string) (*core.ChatRow, error)
 }
 
 // listRunsStore is list_runs' store.

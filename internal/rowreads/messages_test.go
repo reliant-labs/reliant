@@ -91,6 +91,15 @@ func TestMessageRows(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, n)
 
+	for except, want := range map[string]int64{"": reply.Seq, reply.ID: user.Seq, user.ID: reply.Seq} {
+		seq, err := r.HighestMessageSeqInThread(ctx, thread, except)
+		require.NoError(t, err)
+		require.Equal(t, want, seq, "without %q", except)
+	}
+	seq, err := r.HighestMessageSeqInThread(ctx, "no-such-thread", "")
+	require.NoError(t, err)
+	require.EqualValues(t, -1, seq)
+
 	found, err := r.GetContentBlockByToolCallID(ctx, "call-1")
 	require.NoError(t, err)
 	require.Equal(t, block.ID, found.ID)

@@ -83,6 +83,26 @@ func TestStartRun_CarriesNoMachineIntoTheLaunch(t *testing.T) {
 	assert.True(t, launcher.spec.NoMachine, "a run started from a no-machine chat has no machine")
 }
 
+func TestStartRun_CarriesTheEndUserIntoTheLaunch(t *testing.T) {
+	launcher := &fakeLauncher{res: &launch.Result{Chat: &db.Chat{ID: "new-chat"}, RunID: "run-1"}}
+	req := tools.StartRunRequest{
+		OwnerUserID: "owner", ProjectID: "proj", Workflow: "builtin://agent", Message: "do it",
+		DedupeKey: "parent:toolu_eu",
+	}
+	_, err := New(launcher, nil).StartRun(context.Background(), req)
+	require.NoError(t, err)
+	assert.Nil(t, launcher.spec.EndUserID, "a run of no end user names none")
+	assert.Nil(t, launcher.spec.EngineAppID)
+
+	req.EndUserID, req.EngineAppID = "eu-a", "owner"
+	_, err = New(launcher, nil).StartRun(context.Background(), req)
+	require.NoError(t, err)
+	require.NotNil(t, launcher.spec.EndUserID)
+	assert.Equal(t, "eu-a", *launcher.spec.EndUserID)
+	require.NotNil(t, launcher.spec.EngineAppID)
+	assert.Equal(t, "owner", *launcher.spec.EngineAppID)
+}
+
 // machineRows is a daemonchoice.Reader over fixed rows.
 type machineRows struct {
 	daemons  map[string]*db.Daemon

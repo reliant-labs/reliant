@@ -89,6 +89,10 @@
 // its test: a site nobody moves stays owner-only. Only this package and
 // internal/store read a chat_members row (guard_test).
 //
+// An owner can always stop their chat: pausing it, interrupting it,
+// cancelling a tool call and ending its run ask CanStopOwnChat, which holds
+// whatever the state of the chat's project or the owner's membership.
+//
 // The resource kinds that will belong to an org: chats, projects, machines,
 // saved workflows (workflow_drafts), triggers and their events. A workflow
 // run (the workflows table) is authorized through its chat, which every run
@@ -123,6 +127,11 @@
 // their owner. The API also refuses an end-user session every procedure but
 // a short allowlist (interceptors.endUserProcedures); this rule is what holds
 // when one of those reads a row.
+//
+// An attachment also records the end user its run acts for, and a chat takes
+// one by id only when the two name the same end user, or neither names one
+// (SameEndUser, attachments.go). The worker binds no context, so that
+// comparison of rows is what holds in a run.
 //
 // Personal resources (attachments, scenarios, integration connections,
 // connector grants, video jobs) are their owner's alone by design and never
@@ -692,8 +701,9 @@ func ReadProjectAccess(ctx context.Context, userID string, project *core.Project
 	return readAccess(ctx, userID, projectResource(project))
 }
 
-// chatResource is the chat as every decision reads it. A chat of a project
-// scheduled for deletion is absent, as the project is (project_delete.go).
+// chatResource is the chat as every decision but CanStopOwnChat reads it. A
+// chat of a project scheduled for deletion is absent, as the project is
+// (project_delete.go).
 func chatResource[C chatRecord](chat C) resource {
 	switch c := any(chat).(type) {
 	case *core.Chat:
@@ -735,10 +745,11 @@ func ChatVisibility[C chatRecord](chat C) core.Visibility {
 
 // CanOwnChat reports whether userID is chat's owner, and may still act as
 // one: a live member of its org, through a credential of that org. It is what
-// every action on a chat asked before collaboration (send, branch, pause,
-// resume, approve, answer, place its work), and every such site still asks
-// it: a site moves to CanReplyChat or CanManageChat only deliberately, with its
-// test (control-plane docs/design/chat-collaboration.md §4.1). nil is false.
+// every action on a chat asked before collaboration (send, branch, resume,
+// approve, answer, place its work), and every such site still asks it
+// (stopping the chat's work asks CanStopOwnChat): a site moves to
+// CanReplyChat or CanManageChat only deliberately, with its test
+// (control-plane docs/design/chat-collaboration.md §4.1). nil is false.
 func CanOwnChat[C chatRecord](ctx context.Context, userID string, chat C) bool {
 	return decide(ctx, userID, chatResource(chat))
 }
@@ -754,6 +765,40 @@ func IsChatOwner[C chatRecord](userID string, chat C) bool {
 	return r.present && userID != "" && r.ownerUserID == userID
 }
 
+// CanStopOwnChat reports whether userID may stop chat's work: pause it,
+// interrupt it, cancel one of its tool calls, or end its run. An owner can
+// always stop their chat, so this asks the stored owner alone, not whether the
+// chat's project is scheduled for deletion or the owner is still a member of
+// its org. It is for stopping only: it shows nothing and resumes nothing, so
+// reading a chat and resuming it keep CanOwnChat. The credential's
+// own limits hold as everywhere: an end-user session reaches only its end
+// user's chats, and a credential bound to an org only that org's. nil is false.
+func CanStopOwnChat[C chatRecord](ctx context.Context, userID string, chat C) bool {
+	r := storedChat(chat)
+	if !r.present || userID == "" || r.ownerUserID != userID || endUserRefuses(ctx, r) {
+		return false
+	}
+	bound, ok := boundOrg(ctx)
+	return !ok || credentialReaches(ctx, userID, bound, r.orgID)
+}
+
+// storedChat is who the chat's row says it belongs to, whatever state its
+// project is in. Only CanStopOwnChat reads a chat this way; every other
+// decision reads chatResource.
+func storedChat[C chatRecord](chat C) resource {
+	switch c := any(chat).(type) {
+	case *core.Chat:
+		if c != nil {
+			return resource{present: true, ownerUserID: c.UserID, orgID: orgOf(c.OrgID), endUserID: orgOf(c.EndUserID)}
+		}
+	case *core.ChatRow:
+		if c != nil {
+			return resource{present: true, ownerUserID: c.UserID, orgID: orgOf(c.OrgID), endUserID: orgOf(c.EndUserID)}
+		}
+	}
+	return resource{}
+}
+
 // SameChatOwner reports whether two chats belong to one person: the same
 // owner, and the same Engine end user if they have one. A branch does with the
 // chat it was taken from, so it is what lets one chat read the history it
@@ -763,6 +808,14 @@ func SameChatOwner[C chatRecord](a, b C) bool {
 	aUser, aEndUser := chatOwner(a)
 	bUser, bEndUser := chatOwner(b)
 	return aUser != "" && aUser == bUser && aEndUser == bEndUser
+}
+
+// ChatEndUser is the Engine end user chat's runs act for, "" for none (and for
+// a nil chat). It is what a run's chat says, not what a context is bound to
+// (WithEndUser): the worker binds none.
+func ChatEndUser[C chatRecord](chat C) string {
+	_, endUser := chatOwner(chat)
+	return endUser
 }
 
 func chatOwner[C chatRecord](chat C) (userID, endUserID string) {

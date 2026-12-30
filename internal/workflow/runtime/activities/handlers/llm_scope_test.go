@@ -98,6 +98,12 @@ func chatOf(id, kind string, trigger *string) *db.Chat {
 	return &db.Chat{ID: id, UserID: "u1", OrgID: strPtr("o1"), LaunchKind: kind, TriggerID: trigger}
 }
 
+// storedOrigin is c with the origin its row holds.
+func storedOrigin(c *db.Chat, origin core.ChatOrigin) *db.Chat {
+	c.Origin = origin
+	return c
+}
+
 func TestChatAttendance(t *testing.T) {
 	const apiStarted = "a run started through the API names no parent and fails closed"
 	scheduled := string(core.TriggerEventKindSchedule)
@@ -110,7 +116,21 @@ func TestChatAttendance(t *testing.T) {
 	}{
 		{"a person's chat is attended", chatOf("c", string(core.TriggerEventKindChatStart), nil), nil, verdictAttended},
 		{"Run now of a workflow is attended", chatOf("c", string(core.TriggerEventKindManualRun), nil), nil, verdictAttended},
-		{"a chat that predates launch events is attended", chatOf("c", "", nil), nil, verdictAttended},
+		{"a branch, or a chat that predates launch events, is attended", storedOrigin(chatOf("c", "", nil), core.ChatOriginUser), nil, verdictAttended},
+		{"a call for no stored chat is attended", chatOf("c", "", nil), nil, verdictAttended},
+		{"an automation's run whose launch event is gone is unattended",
+			storedOrigin(chatOf("c", "", nil), core.ChatOriginAutomation), &attendanceStore{}, verdictUnattended},
+		{"I2: one a person took a turn in is attended",
+			storedOrigin(chatOf("c", "", nil), core.ChatOriginAutomation), &attendanceStore{turns: map[string]time.Time{"c": time.Now()}}, verdictAttended},
+		{"an agent-started run whose launch event is gone fails closed",
+			storedOrigin(chatOf("c", "", nil), core.ChatOriginAgent), &attendanceStore{}, verdictUnknown},
+		{"a command-line run whose launch event is gone is attended", storedOrigin(chatOf("c", "", nil), core.ChatOriginCLI), nil, verdictAttended},
+		{"a kind this build does not know is its stored origin's, an automation's",
+			storedOrigin(chatOf("c", "added.later", nil), core.ChatOriginAutomation), &attendanceStore{}, verdictUnattended},
+		{"a kind this build does not know is its stored origin's, a person's",
+			storedOrigin(chatOf("c", "added.later", nil), core.ChatOriginUser), &attendanceStore{}, verdictAttended},
+		{"a known kind decides before the stored origin",
+			storedOrigin(chatOf("c", scheduled, strPtr("t1")), core.ChatOriginUser), &attendanceStore{}, verdictUnattended},
 		{"a trigger's run whose trigger was deleted is still unattended", chatOf("c", scheduled, nil), &attendanceStore{}, verdictUnattended},
 		{"a scheduled trigger's run is unattended", chatOf("c", scheduled, strPtr("t1")), &attendanceStore{}, verdictUnattended},
 		{"a webhook trigger's run is unattended",
@@ -231,6 +251,8 @@ func TestChatAttendance_CollaboratorSpan(t *testing.T) {
 			chatOf("child", started, nil), &attendanceStore{
 				parents: map[string]string{"child": ""},
 			}, true},
+		{"so does one whose launch event is gone", storedOrigin(chatOf("child", "", nil), core.ChatOriginAgent), &attendanceStore{}, true},
+		{"an automation's run whose launch event is gone is in no span", storedOrigin(chatOf("c", "", nil), core.ChatOriginAutomation), &attendanceStore{}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			who := chatAttendance(context.Background(), tc.store, tc.store, tc.chat)

@@ -14,13 +14,20 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
 
+import { IdentityNotEnabledReason } from "@/gen/controlplane/controlplane/v1/identity_pb";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { mockTransport } from "@/lib/test-utils";
+import { createTransportScope, TransportScopeProvider } from "@/lib/transportScope";
 import type { ForgeDomain } from "@/services/forge/domains";
+import { serviceHandlers } from "@/test/serviceTransport";
 
 const setEnvironmentRunState = vi.fn();
 const deleteEnvironment = vi.fn();
 const listDomains = vi.fn();
 const unbindDomain = vi.fn();
 const listRetainedDatabases = vi.fn();
+const listIdentities = vi.fn();
+const getIdentityStatus = vi.fn();
 let role: string | null = "admin";
 
 vi.mock("@/services/forge/cloudEnvs", async (importOriginal) => {
@@ -43,6 +50,11 @@ vi.mock("@/services/forge/domains", async (importOriginal) => {
     unbindDomain: (_transport: unknown, ...args: unknown[]) => unbindDomain(...args),
   };
 });
+
+vi.mock("@/services/controlPlane/orgs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/controlPlane/orgs")>()),
+  currentOrgId: async () => "org_1",
+}));
 
 vi.mock("@/hooks/useOrgs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/hooks/useOrgs")>();
@@ -99,17 +111,21 @@ const onManageDomains = vi.fn();
 
 function wrap(onDeleted = vi.fn(), status: CloudEnvStatus = STATUS) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const transport = mockTransport(serviceHandlers("IdentityService", { listIdentities, getIdentityStatus }));
+  const scope = createTransportScope({ id: "env-teardown", transport, queryClient: client });
   const ui = (s: CloudEnvStatus) => (
-    <QueryClientProvider client={client}>
-      <EnvLifecycleControls
-        environmentId="env_1"
-        envName="prod"
-        project="shop"
-        status={s}
-        onDeleted={onDeleted}
-        onManageDomains={onManageDomains}
-      />
-    </QueryClientProvider>
+    <TransportScopeProvider scope={scope}>
+      <QueryClientProvider client={client}>
+        <EnvLifecycleControls
+          environmentId="env_1"
+          envName="prod"
+          project="shop"
+          status={s}
+          onDeleted={onDeleted}
+          onManageDomains={onManageDomains}
+        />
+      </QueryClientProvider>
+    </TransportScopeProvider>
   );
   const view = render(ui(status));
   rerenderWith = (next) => view.rerender(ui(next));
@@ -168,6 +184,8 @@ beforeEach(() => {
   unbindDomain.mockReset().mockResolvedValue(undefined);
   onManageDomains.mockReset();
   listRetainedDatabases.mockReset().mockResolvedValue([]);
+  listIdentities.mockReset().mockResolvedValue({ identities: [{ name: "identity", hasInstance: true }] });
+  getIdentityStatus.mockReset().mockResolvedValue({ hasInstance: true, ownerEnvironmentId: "env_1" });
   useKeptDataChecks.setState({ checks: [] });
 });
 
@@ -379,7 +397,7 @@ describe("a chosen Keep is never downgraded", () => {
     await chooseKeep();
     rerenderWith(withDatabases());
     expect(await screen.findByTestId("delete-environment-choice-stale")).toBeTruthy();
-    // The choice stays on screen to be made again; it does not collapse to "no data to keep".
+    // The choice stays on screen to be made again; it does not collapse to "no database to keep".
     expect(screen.queryByTestId("delete-environment-no-databases")).toBeNull();
     expect(confirmButton().disabled).toBe(true);
     await userEvent.click(confirmButton());
@@ -523,5 +541,79 @@ describe("stop", () => {
     expect(note).toContain("Storage keeps billing while it is stopped");
     expect(note).toContain("can't show that amount");
     expect(note).not.toMatch(/\$\d/);
+  });
+});
+
+describe("delete: the users' sign-in accounts", () => {
+  const MAY = "If this environment has sign-in, its users' accounts go too. They can be deleted 30 days from now, or earlier if the app is deleted. A new environment doesn't get them back.";
+  const OWN = "The sign-in accounts of this app's users go too. They can be deleted 30 days from now, or earlier if the app is deleted. A new environment doesn't get them back.";
+  const SHARED = "Other environments share this environment's sign-in accounts. The accounts stay while one of them does.";
+  const NOT_KEPT = "Sign-in accounts are not kept with them.";
+  const accounts = () => screen.queryByTestId("delete-environment-accounts")?.textContent ?? null;
+  const dataNote = () => screen.getByTestId("delete-environment-data-note").textContent ?? "";
+
+  it("names them first, and that Keep data does not keep them", async () => {
+    wrap();
+    await openDelete();
+    await waitFor(() => expect(accounts()).toBe(OWN));
+    expect(screen.getByTestId("delete-environment-removed").querySelector("li")?.textContent).toBe(OWN);
+    await keepOffered();
+    expect(dataNote()).toContain(NOT_KEPT);
+  });
+
+  it("gives the date once their period runs", async () => {
+    const until = Date.parse("2026-12-30T10:15:00Z");
+    getIdentityStatus.mockResolvedValue({ hasInstance: true, ownerEnvironmentId: "env_1", graceUntil: timestampFromMs(until) });
+    wrap();
+    await openDelete();
+    await waitFor(() => expect(accounts()).toContain(`can be deleted from ${new Date(until).toLocaleString()}, or earlier`));
+  });
+
+  it("says they stay while another environment shares them", async () => {
+    getIdentityStatus.mockResolvedValue({ hasInstance: true, ownerEnvironmentId: "env_1", sharerEnvironmentIds: ["env_2"] });
+    wrap();
+    await openDelete();
+    await waitFor(() => expect(accounts()).toBe(SHARED));
+    await keepOffered();
+    expect(dataNote()).not.toContain(NOT_KEPT);
+  });
+
+  it.each([
+    ["it declares no sign-in", { hasInstance: false, notEnabledReason: IdentityNotEnabledReason.NOT_DECLARED }],
+    ["it uses another environment's", { hasInstance: true, ownerEnvironmentId: "env_2" }],
+  ])("says nothing when %s", async (_, answer) => {
+    getIdentityStatus.mockResolvedValue(answer);
+    wrap();
+    await openDelete();
+    await waitFor(() => expect(accounts()).toBeNull());
+    await keepOffered();
+    expect(dataNote()).not.toContain(NOT_KEPT);
+  });
+
+  it.each([
+    ["the list is refused", () => listIdentities.mockRejectedValue(new ConnectError("no", Code.PermissionDenied))],
+    ["the status fails", () => getIdentityStatus.mockRejectedValue(new ConnectError("no", Code.Unavailable))],
+    ["it has several identities", () => listIdentities.mockResolvedValue({ identities: [{ name: "a" }, { name: "b" }] })],
+    ["no deployed shape says", () => getIdentityStatus.mockResolvedValue({ hasInstance: false, notEnabledReason: IdentityNotEnabledReason.NO_SHAPE })],
+  ])("keeps the sentence that is true either way when %s", async (_, arrange) => {
+    arrange();
+    wrap();
+    await openDelete();
+    await waitFor(() => expect(client.isFetching({ predicate: (q) => JSON.stringify(q.queryKey).includes("IdentityService") })).toBe(0));
+    expect(getIdentityStatus).toHaveBeenCalled();
+    expect(accounts()).toBe(MAY);
+  });
+
+  it("deletes while the read is still out", async () => {
+    listIdentities.mockReturnValue(new Promise(() => {}));
+    getIdentityStatus.mockReturnValue(new Promise(() => {}));
+    wrap();
+    await openDelete();
+    expect(accounts()).toBe(MAY);
+    await userEvent.click(screen.getByTestId("delete-environment-data-delete"));
+    await typeName();
+    expect(confirmButton().disabled).toBe(false);
+    await userEvent.click(confirmButton());
+    await waitFor(() => expect(deleteEnvironment).toHaveBeenCalledWith("env_1", { keepData: false }));
   });
 });

@@ -636,9 +636,15 @@ func (s *service) UnpublishItemFromBlog(ctx context.Context, actor Actor, itemID
 		if err := s.store.WithdrawPublication(ctx, actor.OrgID, live.ID, now); err != nil {
 			return err
 		}
-		if PublicationStatus(live.Status) == PublicationPublished && ItemStatus(row.Status) == ItemPublished {
+		if PublicationStatus(live.Status) == PublicationPublished {
+			// A post paused or edited while it was live keeps its status.
+			// It is written all the same: the web app compares that time with
+			// the blog's last publish to say whether the post is still online.
 			expected := row.Revision
-			row.Status, row.PublishedURL = string(ItemApproved), nil
+			if ItemStatus(row.Status) == ItemPublished {
+				row.Status = string(ItemApproved)
+			}
+			row.PublishedURL = nil
 			if _, err := s.writeItem(ctx, actor.OrgID, row, expected); err != nil {
 				return err
 			}

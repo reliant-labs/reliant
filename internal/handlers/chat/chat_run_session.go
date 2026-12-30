@@ -13,9 +13,13 @@ import (
 
 // withHandedSession returns ctx limited to the session this request may hand a
 // run of chat (auth.WithHandedSession), and whether a run it starts there is
-// unattended: started by nobody in person, in an automation's chat.
+// unattended: started by nobody in person, in an automation's chat. Another
+// run hands one only in a chat whose owner is behind it (RunMayHandSession).
 func (s *Service) withHandedSession(ctx context.Context, chat *db.Chat) (_ context.Context, unattended bool) {
 	ctx, none := auth.WithHandedSession(ctx, chat.UserID, s.attendance().ChatUnattended(ctx, chat))
+	if !none && askedByRun(ctx) && !s.attendance().RunMayHandSession(ctx, chat) {
+		return auth.WithRunSession(ctx, chat.UserID, ""), false
+	}
 	return ctx, none && s.attendance().AutomationsChat(ctx, chat)
 }
 

@@ -29,7 +29,7 @@ func newTestCompact(t *testing.T, h *IdempotencyTestHelper, resolver drivers.Dri
 		ConfigProvider: ambientConfigProvider{&cfgpkg.Config{}},
 		Turns:          store.NewThreadRequestSnapshotExtStore(repo.ORM()),
 	}).WithUsageRecorder(llmusagetest.New(t, repo))
-	return NewCompactActivity(CompactDeps{Store: catalogpintest.Repo(t, repo), Threads: newThreadsFor(h), Requests: requests})
+	return NewCompactActivity(CompactDeps{Store: catalogpintest.Repo(t, repo), Threads: newThreadsFor(h), Workflows: store.NewWorkflowExtStore(h.Repo().ORM()), Requests: requests})
 }
 
 // turnOn is the snapshot of a turn on model that offered no tools.

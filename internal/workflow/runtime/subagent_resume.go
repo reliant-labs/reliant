@@ -4,6 +4,7 @@ package runtime
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"time"
 
@@ -307,15 +308,23 @@ func stoppedAgentsSuccessorInput(input WorkflowInput, awaiting []SpawnHandoff, t
 		// As in continueAsNewForLateWake: no person asked for this run.
 		propagateActingIdentity(input.Inputs, successor.Inputs)
 	}
+	// ownerPresent says the owner is there for what the successor reads first:
+	// the root's input, or a message to an agent it resumes.
+	ownerPresent := input.ExecContext != nil && tracker.unreadOwnerWake(input.ExecContext.Thread)
 	resuming := make(map[string]bool, len(awaiting))
 	for _, h := range awaiting {
 		resuming[h.ChildThread] = true
+		ownerPresent = ownerPresent || tracker.unreadOwnerWake(h.ChildThread)
 	}
 	var remembered []SpawnHandoff
 	for _, h := range tracker.stoppedSpawnHandoffs() {
 		if !resuming[h.ChildThread] {
 			remembered = append(remembered, h)
 		}
+	}
+	if ownerPresent && IsUnattended(input.Inputs) {
+		delete(successor.Inputs, InputKeyUnattended)
+		awaiting, remembered = attendedHandoffs(awaiting), attendedHandoffs(remembered)
 	}
 	successor.Resume = &ResumeInput{
 		AwaitSpawnsFirst:      !rootWoken,
@@ -332,6 +341,20 @@ func stoppedAgentsSuccessorInput(input WorkflowInput, awaiting []SpawnHandoff, t
 		CatalogPin: rootCatalogPin(input),
 	}
 	return successor
+}
+
+// attendedHandoffs is handoffs without the unattended mark each agent got from
+// the run that started it. The run that resumes them is attended, and a child
+// that brings the mark keeps it (propagateUnattended).
+func attendedHandoffs(handoffs []SpawnHandoff) []SpawnHandoff {
+	attended := slices.Clone(handoffs)
+	for i, h := range attended {
+		if _, marked := h.ChildInputs[InputKeyUnattended]; marked {
+			attended[i].ChildInputs = maps.Clone(h.ChildInputs)
+			delete(attended[i].ChildInputs, InputKeyUnattended)
+		}
+	}
+	return attended
 }
 
 // recordStoppedSpawn remembers the live spawn toolCallID as stopped on a

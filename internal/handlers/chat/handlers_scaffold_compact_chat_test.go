@@ -26,12 +26,6 @@ func TestCompactChat_Generated(t *testing.T) {
 			WantErr: connect.CodeInvalidArgument,
 		},
 		{
-			Name:    "thread_id is required",
-			Req:     connect.NewRequest(&pb.CompactChatRequest{ChatId: ownChatID}),
-			Ctx:     chat.AuthedContext(t),
-			WantErr: connect.CodeInvalidArgument,
-		},
-		{
 			Name:    "unknown chat is not found",
 			Req:     connect.NewRequest(&pb.CompactChatRequest{ChatId: missingChatID, ThreadId: "thread-1"}),
 			Ctx:     chat.AuthedContext(t),

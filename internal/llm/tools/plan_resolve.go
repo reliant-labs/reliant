@@ -6,6 +6,8 @@ import (
 	"fmt"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 )
 
@@ -31,6 +33,58 @@ type resolvedPlan struct {
 	inherited bool
 	// ownerThreadID is the thread that actually owns the plan.
 	ownerThreadID string
+	// branchedFrom reports that the plan belongs to the chat the caller's
+	// chat was branched from.
+	branchedFrom bool
+}
+
+// writeRefusal is what a writer of an inherited plan's shape says.
+func (r *resolvedPlan) writeRefusal() string {
+	if r.branchedFrom {
+		return branchedPlanWriteRefusal
+	}
+	return inheritedPlanWriteRefusal(r.ownerThreadID)
+}
+
+// planParent is the thread whose plans threadID reads next ("" at the end of
+// its chain), and whether that step leaves the chat.
+//
+// A branch's thread continues from one in the chat it was taken from. That
+// step is taken under the rule the history walk takes it by
+// (threads.Service.parentWindow), and opens the plans there for reading only.
+func planParent(ctx context.Context, threads threadReader, threadID string) (string, bool, error) {
+	read := func(id string) (*db.Thread, error) {
+		thread, err := threads.GetThread(ctx, id)
+		if err != nil && !svcerr.IsNotFound(err) {
+			return nil, err
+		}
+		return thread, nil
+	}
+	thread, err := read(threadID)
+	if err != nil || thread == nil || thread.ParentThreadID == nil ||
+		*thread.ParentThreadID == "" || *thread.ParentThreadID == threadID {
+		// A self-parent is a corrupt row, not a hierarchy: stop, do not spin.
+		return "", false, err
+	}
+	parent, err := read(*thread.ParentThreadID)
+	if err != nil || parent == nil {
+		return "", false, err
+	}
+	if parent.ChatID == thread.ChatID {
+		return *thread.ParentThreadID, false, nil
+	}
+	chat, err := threads.GetChat(ctx, thread.ChatID)
+	if err != nil {
+		return "", false, err
+	}
+	parentChat, err := threads.GetChat(ctx, parent.ChatID)
+	if err != nil {
+		return "", false, err
+	}
+	if !authz.SameChatOwner(chat, parentChat) {
+		return "", false, nil
+	}
+	return *thread.ParentThreadID, true, nil
 }
 
 // resolvePlanForRead finds the plan governing a thread, walking up through
@@ -44,7 +98,7 @@ type resolvedPlan struct {
 // their own while the root thread that did the delegating had none, and the
 // parallelism the plan encoded never reached the agents doing the work.
 //
-// Reads walk the tree; WRITES DO NOT (see resolvePlanForWrite). A sub-agent
+// Reads walk the tree (planParent); WRITES DO NOT (see resolvePlanForWrite). A sub-agent
 // editing its parent's plan concurrently with its siblings is a shared-memory
 // problem — several agents mutating one task list with no conflict resolution —
 // and nothing here needs it. Seeing the board is the part that was missing.
@@ -63,27 +117,20 @@ func resolvePlanForRead(ctx context.Context, plans planByThread, repo threadRead
 		return nil, err
 	}
 
-	currentID := threadID
+	currentID, branchedFrom := threadID, false
 	for hop := 0; hop < maxPlanAncestorWalk; hop++ {
-		thread, threadErr := repo.GetThread(ctx, currentID)
-		if threadErr != nil || thread == nil {
-			// The thread row is unreadable, so the chain cannot be followed.
-			// Report the original "no plan here", which is actionable
-			// (create_plan), rather than an infrastructure error that is not.
+		parentID, leavesChat, err := planParent(ctx, repo, currentID)
+		if err != nil || parentID == "" {
+			// A link that cannot be read ends the chain. Report "no plan
+			// here", which is actionable (create_plan), rather than an
+			// infrastructure error that is not.
 			return nil, errNoPlanInChain
 		}
-		if thread.ParentThreadID == nil || *thread.ParentThreadID == "" {
-			return nil, errNoPlanInChain
-		}
-		parentID := *thread.ParentThreadID
-		if parentID == currentID {
-			// Self-parent: corrupt row, not a hierarchy. Stop rather than spin.
-			return nil, errNoPlanInChain
-		}
+		branchedFrom = branchedFrom || leavesChat
 
 		parentPlan, planErr := plans.GetPlanByThreadID(ctx, parentID)
 		if planErr == nil {
-			return &resolvedPlan{plan: parentPlan, inherited: true, ownerThreadID: parentID}, nil
+			return &resolvedPlan{plan: parentPlan, inherited: true, ownerThreadID: parentID, branchedFrom: branchedFrom}, nil
 		}
 		if !svcerr.IsNotFound(planErr) {
 			return nil, planErr
@@ -119,6 +166,9 @@ const (
 	// taskPlanInherited: the task is on an ancestor thread's plan, the board
 	// this thread was spawned from.
 	taskPlanInherited
+	// taskPlanBranchedFrom: the task is on a plan of the chat this thread's
+	// chat was branched from. Nothing here may write it.
+	taskPlanBranchedFrom
 )
 
 // scopeTaskForThread reports how threadID relates to task's plan, and the
@@ -149,25 +199,25 @@ func scopeTaskForThread(ctx context.Context, threads threadReader, plans planRea
 	if plan.ThreadID == threadID {
 		return taskPlanOwn, plan.ThreadID, nil
 	}
-	currentID := threadID
+	currentID, branchedFrom := threadID, false
 	for hop := 0; hop < maxPlanAncestorWalk; hop++ {
-		thread, threadErr := threads.GetThread(ctx, currentID)
-		if threadErr != nil && !svcerr.IsNotFound(threadErr) {
-			// A failed read is not an answer: returned, so the write fails
-			// (and a transaction retries) rather than being refused as if
-			// the task were someone else's.
-			return taskPlanForeign, "", threadErr
+		// A failed read is not an answer: returned, so the write fails (and
+		// a transaction retries) rather than being refused as if the task
+		// were someone else's.
+		parentID, leavesChat, err := planParent(ctx, threads, currentID)
+		if err != nil {
+			return taskPlanForeign, "", err
 		}
-		if thread == nil || thread.ParentThreadID == nil || *thread.ParentThreadID == "" {
-			// A missing or parentless thread ends the chain: what the
-			// caller cannot prove is its own is foreign (fail closed).
+		if parentID == "" {
+			// What the caller cannot prove is on its chain is foreign (fail
+			// closed).
 			return taskPlanForeign, "", nil
 		}
-		parentID := *thread.ParentThreadID
-		if parentID == currentID {
-			return taskPlanForeign, "", nil
-		}
+		branchedFrom = branchedFrom || leavesChat
 		if parentID == plan.ThreadID {
+			if branchedFrom {
+				return taskPlanBranchedFrom, plan.ThreadID, nil
+			}
 			return taskPlanInherited, plan.ThreadID, nil
 		}
 		currentID = parentID
@@ -182,6 +232,17 @@ func foreignTaskRefusal(taskID string) string {
 		"Task %s is not on this thread's plan or on the plan it was spawned from, so it cannot be changed here.\n"+
 			"Use list_tasks to see the tasks you can update.", taskID)
 }
+
+// What a writer says about the plans of the chat this one was branched from,
+// which it can read and not change.
+const (
+	branchedPlanWriteRefusal = "This plan belongs to the chat this one was branched from and is read-only here.\n" +
+		"Use create_plan to plan work of your own."
+	branchedTaskRefusal = "This task is on a plan of the chat this one was branched from, which is read-only here.\n" +
+		"Use list_tasks to see the tasks you can update, or create_plan to plan work of your own."
+	branchedPlanNote = "This plan belongs to the chat this one was branched from: you can read it, not change it.\n" +
+		"Use create_plan for a plan of this chat."
+)
 
 // claimedByThreadKey is the task-metadata key recording which thread claimed
 // a task on an inherited plan (see UpdateTaskTool). The assignee is

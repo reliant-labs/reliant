@@ -18,6 +18,7 @@ import (
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
@@ -671,19 +672,31 @@ func gtmChatAttachments(cfg *configv1.GtmConfig, repo orm.Context, log *slog.Log
 }
 
 // gtmAttachments is gtm.Attachments over the attachments table: an
-// attachment opens only for its owner and only when it is stamped with the
-// actor's org (store.GetAttachmentForUserInOrg). Anything else (another
-// user's, another org's, one stamped with no org, one that does not exist,
-// or a file reference with no stored bytes) is the bare gtm.ErrNotFound, so
-// an agent in one org cannot pull a file its owner attached in another.
+// attachment opens only for its owner, only when it is stamped with the
+// actor's org (store.GetAttachmentForUserInOrg), and only when it was made for
+// the end user the actor's chat acts for (authz.SameEndUser). Anything else
+// (another user's, another org's, one stamped with no org, one that does not
+// exist, a file reference with no stored bytes, or any for an actor with no
+// chat to read) is the bare gtm.ErrNotFound, so an agent in one org cannot
+// pull a file its owner attached in another.
 type gtmAttachments struct{ db orm.Context }
 
 func (a gtmAttachments) Open(ctx context.Context, actor gtmsvc.Actor, attachmentID string) (gtmsvc.AttachmentFile, io.ReadCloser, error) {
+	if actor.ChatID == "" {
+		return gtmsvc.AttachmentFile{}, nil, gtmsvc.ErrNotFound
+	}
+	chat, err := store.GetChatRow(ctx, a.db, actor.ChatID)
+	switch {
+	case errors.Is(err, core.ErrChatNotFound):
+		return gtmsvc.AttachmentFile{}, nil, gtmsvc.ErrNotFound
+	case err != nil:
+		return gtmsvc.AttachmentFile{}, nil, err
+	}
 	att, err := store.GetAttachmentForUserInOrg(ctx, a.db, actor.UserID, actor.OrgID, attachmentID)
 	switch {
 	case err != nil:
 		return gtmsvc.AttachmentFile{}, nil, err
-	case att == nil || att.Content == nil:
+	case att == nil || att.Content == nil || !authz.SameEndUser(chat, att):
 		return gtmsvc.AttachmentFile{}, nil, gtmsvc.ErrNotFound
 	}
 	return gtmsvc.AttachmentFile{Filename: att.Filename, ContentType: att.MimeType, Size: int64(len(att.Content))},

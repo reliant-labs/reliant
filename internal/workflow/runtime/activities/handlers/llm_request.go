@@ -283,8 +283,12 @@ const maxAttendanceLineage = 8
 //     unattended, a hand fire of the trigger included;
 //   - I1: a run an agent started (agent.start_run) is what its lineage root
 //     is: the parent_chat_id walk the fork-bomb guard does;
-//   - every other run (chat.start, manual.run, cli.run, builder.test, a chat
-//     that predates launch events), and a call with no chat, is attended.
+//   - every other run (chat.start, manual.run, cli.run, builder.test, a
+//     branch, a chat that predates launch events), and a call with no chat,
+//     is attended.
+//
+// The launch event's kind says which it is, and the chat's stored origin when
+// the event is gone or of a kind this build does not know (Chat.LaunchOrigin).
 //
 // A resolved unattended run draws on what its trigger's unattended-funding
 // stamp allows (§11.3, I4): every source for "any" and for a trigger that
@@ -335,9 +339,9 @@ func triggerMaySpendAnySource(ctx context.Context, trig AttendanceTriggers, root
 // whatever its parent's is. Only a run with no human turn of its own is what
 // its parent is: the walk goes to the parent, as attendedFrom's does.
 //
-// Fail closed: a read that fails, and a launch that names no parent, is a
-// member's span, so the call waits for an org account rather than risk
-// spending the owner's own. A chat in no org has no members, and is never in
+// Fail closed: a read that fails, and a launch that is gone or names no
+// parent, is a member's span, so the call waits for an org account rather than
+// risk spending the owner's own. A chat in no org has no members, and is never in
 // a span.
 func collaboratorSpan(ctx context.Context, store AttendanceStore, trig AttendanceTriggers, chat *db.Chat) bool {
 	for range maxAttendanceLineage {
@@ -353,7 +357,7 @@ func collaboratorSpan(ctx context.Context, store AttendanceStore, trig Attendanc
 			// "" is the owner's own message (author_user_id NULL).
 			return author != "" && !authz.IsChatOwner(author, chat)
 		}
-		if core.TriggerEventKind(chat.LaunchKind) != core.TriggerEventKindAgentStartRun {
+		if chat.LaunchOrigin() != core.ChatOriginAgent {
 			return false
 		}
 		if trig == nil {
@@ -378,6 +382,27 @@ func collaboratorSpan(ctx context.Context, store AttendanceStore, trig Attendanc
 	return true
 }
 
+// startedBy is the chat whose run started chat (agent.start_run), nil when it
+// cannot be read. throughAPI says that chat names none, because it was started
+// through the API.
+func startedBy(ctx context.Context, store AttendanceStore, trig AttendanceTriggers, chat *db.Chat) (parent *db.Chat, throughAPI bool) {
+	event, err := trig.GetTriggerEventByChat(ctx, core.TriggerEventKindAgentStartRun, chat.ID)
+	if err != nil {
+		logging.WarnContext(ctx, "Could not read an agent-started run's launch; treating it as nobody's", "chatID", chat.ID, "error", err)
+		return nil, false
+	}
+	id, _ := event.Payload["parent_chat_id"].(string)
+	if id == "" {
+		logging.WarnContext(ctx, "An agent-started run names no parent; treating it as nobody's", "chatID", chat.ID)
+		return nil, true
+	}
+	if parent, err = store.GetChat(ctx, id); err != nil {
+		logging.WarnContext(ctx, "Could not read an agent-started run's parent chat; treating the run as nobody's", "chatID", id, "error", err)
+		return nil, false
+	}
+	return parent, false
+}
+
 func chatAttended(ctx context.Context, store AttendanceStore, trig AttendanceTriggers, chat *db.Chat) attendanceVerdict {
 	verdict, _ := attendedFrom(ctx, store, trig, chat)
 	return verdict
@@ -393,12 +418,13 @@ func attendedFrom(ctx context.Context, store AttendanceStore, trig AttendanceTri
 		if chat == nil {
 			return verdictAttended, nil
 		}
-		launched := core.TriggerEventKind(chat.LaunchKind)
-		// The launch's kind decides, never whether its trigger still
-		// exists: deleting a trigger clears its launch events' trigger_id,
-		// and must not turn its runs into attended ones.
-		triggered := launched.Unattended()
-		if !triggered && launched != core.TriggerEventKindAgentStartRun {
+		// Who launched it decides, never whether its trigger still exists:
+		// deleting a trigger clears its launch events' trigger_id, and must
+		// not turn its runs into attended ones. Nor does a launch event that
+		// is gone or of an unknown kind: the chat keeps its origin.
+		launched := chat.LaunchOrigin()
+		triggered := launched == core.ChatOriginAutomation
+		if !triggered && launched != core.ChatOriginAgent {
 			return verdictAttended, nil
 		}
 		if store == nil || trig == nil {
@@ -416,20 +442,14 @@ func attendedFrom(ctx context.Context, store AttendanceStore, trig AttendanceTri
 			return verdictUnattended, chat
 		}
 		// agent.start_run: the lineage root decides.
-		event, err := trig.GetTriggerEventByChat(ctx, core.TriggerEventKindAgentStartRun, chat.ID)
-		if err != nil {
-			logging.WarnContext(ctx, "Could not read an agent-started run's launch; using only the org's sources", "chatID", chat.ID, "error", err)
-			return verdictUnknown, nil
-		}
-		parent, _ := event.Payload["parent_chat_id"].(string)
-		if parent == "" {
-			logging.WarnContext(ctx, "An agent-started run names no parent; using only the org's sources", "chatID", chat.ID)
+		parent, throughAPI := startedBy(ctx, store, trig, chat)
+		if throughAPI {
 			return verdictUnknown, chat
 		}
-		if chat, err = store.GetChat(ctx, parent); err != nil {
-			logging.WarnContext(ctx, "Could not read an agent-started run's parent chat; using only the org's sources", "chatID", parent, "error", err)
+		if parent == nil {
 			return verdictUnknown, nil
 		}
+		chat = parent
 	}
 	logging.WarnContext(ctx, "An agent-started run's lineage is too deep to walk; using only the org's sources")
 	return verdictUnknown, nil

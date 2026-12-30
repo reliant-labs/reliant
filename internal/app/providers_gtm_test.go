@@ -313,6 +313,10 @@ func TestGtmChatAttachments(t *testing.T) {
 	put("att-other-org", &other)
 	put("att-no-org", nil)
 	actor := gtmsvc.Actor{Kind: gtmsvc.ActorAgent, UserID: gtmTestUser, OrgID: gtmTestOrg, ChatID: "chat-1"}
+	// The chat the agent acts from: an attachment opens only for a chat that
+	// can be read.
+	require.NoError(t, store.InsertChat(ctx, env.ORM, &core.Chat{ID: actor.ChatID, UserID: gtmTestUser,
+		ProjectID: storetest.SeedProjectID, Title: "GTM", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}))
 
 	t.Run("flag off", func(t *testing.T) {
 		assert.Nil(t, gtmChatAttachments(&configv1.GtmConfig{AllowedOrgIds: []string{gtmTestOrg}}, env.Repo, discard))
@@ -357,6 +361,14 @@ func TestGtmChatAttachments(t *testing.T) {
 		_, body, err := on.Open(ctx, actor, "att-no-org")
 		assert.ErrorIs(t, err, gtmsvc.ErrNotFound)
 		assert.Nil(t, body)
+	})
+	t.Run("flag on, no chat to read", func(t *testing.T) {
+		for _, chatID := range []string{"", "no-such-chat"} {
+			from := actor
+			from.ChatID = chatID
+			_, _, err := on.Open(ctx, from, "att-same-org")
+			assert.ErrorIs(t, err, gtmsvc.ErrNotFound, chatID)
+		}
 	})
 	t.Run("flag on, missing", func(t *testing.T) {
 		_, _, err := on.Open(ctx, actor, "att-nope")

@@ -44,6 +44,9 @@ func (s *Service) ResumeChat(
 	// doing. See runs.Service.LockRunControl.
 	release := s.runs.LockRunControl(ctx, req.Msg.ChatId)
 	defer release()
+	if err := s.settleCompaction(ctx, chat); err != nil {
+		return nil, err
+	}
 
 	// Resume is for the whole chat: every blocked thread goes on, not only
 	// the root — usage-limit waits retry, and every stopped sub-agent resumes

@@ -176,6 +176,9 @@ func (s *Service) startChat(
 		// message, before anything is written for it.
 		if len(msg.Attachments) > 0 {
 			chat := &db.Chat{UserID: userID}
+			if endUserID, ok := runstart.EndUserFrom(ctx); ok {
+				chat.EndUserID = &endUserID
+			}
 			if org := cmp.Or(spec.OrgID, spec.DefaultOrgID); org != "" {
 				chat.OrgID = &org
 			}
@@ -345,6 +348,7 @@ func (s *Service) archiveChat(ctx context.Context, chat *db.Chat, reason string)
 		return err
 	}
 	s.cancelArchivedChatWorkflow(ctx, chat)
+	s.cancelCompaction(ctx, chat.ID)
 	s.removeGroupFolder(ctx, chat)
 	return nil
 }

@@ -106,12 +106,28 @@ const (
 // on_answer: continue. A root run that ends without an agent loop having read
 // it continues as a fresh run (runtime late_wake.go), for any workflow shape.
 // A signal from before the field existed decodes as false.
+//
+// LeavesUnattended marks input in an automation's chat that its owner did not
+// send in person: the command-line login's, a chat member's, an end user's. A
+// run that continues for a question's answer is unattended unless some of its
+// unread input is a person's without the mark (runtime late_wake.go), as is
+// one started for the same answer once the run has ended. A signal from before
+// the field existed decodes as false.
+//
+// OwnerPresent marks input for which a run started once this one has ended
+// would be attended: the owner's in person, or a person's or the command-line
+// login's in a chat the owner has written in. An unattended run that continues
+// for it is attended too (runtime late_wake.go). It is not the opposite of
+// LeavesUnattended: a signal from before the field existed decodes as false,
+// and so leaves the run as it was.
 type Signal struct {
 	Thread           string `json:"thread,omitempty"`
 	Reason           Reason `json:"reason,omitempty"`
 	FromUser         bool   `json:"from_user,omitempty"`
 	KeepsRunIdentity bool   `json:"keeps_run_identity,omitempty"`
 	ContinuesRun     bool   `json:"continues_run,omitempty"`
+	LeavesUnattended bool   `json:"leaves_unattended,omitempty"`
+	OwnerPresent     bool   `json:"owner_present,omitempty"`
 	UserJWT          string `json:"user_jwt,omitempty"`
 }
 

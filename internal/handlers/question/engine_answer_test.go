@@ -115,6 +115,17 @@ func (f *answerFixture) as(t *testing.T, endUserID string) context.Context {
 	return authz.WithMembership(ctx, memberOf{"acme": true})
 }
 
+// endUserSession is a request with endUserID's session token of the app that
+// runs as serviceAccount.
+func endUserSession(t *testing.T, serviceAccount, endUserID string) context.Context {
+	t.Helper()
+	f := &answerFixture{authority: tokenauthority.NewMemory()}
+	var err error
+	f.key, err = tokenauthority.MintMemoryServiceAccountKey(f.authority, "acme", serviceAccount, fat.ScopeRunsStart, fat.ScopeRunsRead)
+	require.NoError(t, err)
+	return f.as(t, endUserID)
+}
+
 func TestConcurrentEndUserAnswers(t *testing.T) {
 	for _, identical := range []bool{false, true} {
 		t.Run(map[bool]string{false: "conflicting", true: "identical"}[identical], func(t *testing.T) {

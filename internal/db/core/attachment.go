@@ -24,7 +24,10 @@ type Attachment struct {
 	// verified, or stored before attachments recorded one. It does not say
 	// which chat the attachment came from. An org-scoped read
 	// (store.GetAttachmentForUserInOrg) never matches a nil one.
-	OrgID     *string
+	OrgID *string
+	// EndUserID is the Engine end user the run that made the file acted for
+	// (attachments.end_user_id), or nil: none. It outlives the end user.
+	EndUserID *string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }

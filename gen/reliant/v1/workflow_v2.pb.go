@@ -7472,6 +7472,11 @@ type ToolCapabilities struct {
 	// out of offered, so an execute_tools that predates the field still refuses
 	// a call.
 	TrialWithheld []string `protobuf:"bytes,17,rep,name=trial_withheld,json=trialWithheld,proto3" json:"trial_withheld,omitempty"`
+	// EndUserRun: the run's chat acts for a Reliant Engine end user, so the
+	// tools such a run does not have (the memory tools) are neither offered nor
+	// loadable, and a call to one is refused. Absent is false; a call_llm that
+	// set it also left them out of offered.
+	EndUserRun    bool `protobuf:"varint,18,opt,name=end_user_run,json=endUserRun,proto3" json:"end_user_run,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7616,6 +7621,13 @@ func (x *ToolCapabilities) GetTrialWithheld() []string {
 		return x.TrialWithheld
 	}
 	return nil
+}
+
+func (x *ToolCapabilities) GetEndUserRun() bool {
+	if x != nil {
+		return x.EndUserRun
+	}
+	return false
 }
 
 // ToolBoundParams are one tool's bound parameters, keyed by parameter name.
@@ -11889,7 +11901,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x0fGroupFolderLink\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06target\x18\x02 \x01(\tR\x06target\x12\x14\n" +
-	"\x05ready\x18\x03 \x01(\bR\x05ready\"\x9e\a\n" +
+	"\x05ready\x18\x03 \x01(\bR\x05ready\"\xc0\a\n" +
 	"\x10ToolCapabilities\x12\x18\n" +
 	"\aoffered\x18\x01 \x03(\tR\aoffered\x12!\n" +
 	"\floadable_all\x18\x02 \x01(\bR\vloadableAll\x12\x1a\n" +
@@ -11912,7 +11924,9 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x11entitled_features\x18\x0e \x03(\tR\x10entitledFeatures\x12(\n" +
 	"\x10no_control_plane\x18\x0f \x01(\bR\x0enoControlPlane\x124\n" +
 	"\x16exclude_ambient_memory\x18\x10 \x01(\bR\x14excludeAmbientMemory\x12%\n" +
-	"\x0etrial_withheld\x18\x11 \x03(\tR\rtrialWithheld\x1aG\n" +
+	"\x0etrial_withheld\x18\x11 \x03(\tR\rtrialWithheld\x12 \n" +
+	"\fend_user_run\x18\x12 \x01(\bR\n" +
+	"endUserRun\x1aG\n" +
 	"\x19WithheldIntegrationsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a[\n" +

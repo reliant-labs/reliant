@@ -48,7 +48,7 @@ func (s *Service) CancelChatToolCalls(ctx context.Context, opts CancelChatToolCa
 	if s.chats == nil {
 		return CancelChatToolCallsResult{}, fmt.Errorf("threads: Deps.Chats is required to cancel a chat's tool calls")
 	}
-	chat, err := s.chats.GetChatRowWithUserCheck(ctx, opts.ChatID, opts.UserID)
+	chat, err := s.chats.GetChatRowToStop(ctx, opts.ChatID, opts.UserID)
 	if err != nil {
 		return CancelChatToolCallsResult{}, fmt.Errorf("load chat: %w", err)
 	}

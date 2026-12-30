@@ -71,6 +71,10 @@ type AtomicMessageWrite struct {
 	// Replace, when set, makes this write take over the row MessageID already
 	// names instead of inserting one. See MessageReplacement.
 	Replace *MessageReplacement
+	// Rewrite, for a Replace, builds the blocks to write from the attachment
+	// ids the replaced row holds, read under its lock in the write's
+	// transaction. It runs again if the transaction does. Nil writes Blocks.
+	Rewrite func(ctx context.Context, held []string) ([]core.MessageContentBlock, error)
 
 	// ChatUpdateData is the chat_update payload. It is built by the caller
 	// EXCEPT for ordinal and seq, which do not exist until this statement
@@ -104,6 +108,12 @@ type MessageReplacement struct {
 // so inherited it. None of these is undone later, so the caller can store its
 // message as a row of its own.
 var ErrMessageNotReplaceable = errors.New("message cannot be replaced")
+
+// ErrContextWindowMoved reports that a compaction opened a newer context
+// window of the thread after the caller chose AtomicMessageWrite's, and that
+// nothing was written and no number taken. The caller chooses again: a message
+// in the window before is not in the thread's context any more.
+var ErrContextWindowMoved = errors.New("the thread has a newer context window")
 
 // AtomicMessageResult reports the numbers the database assigned.
 type AtomicMessageResult struct {
@@ -188,12 +198,43 @@ msg AS (
 // saveMessageCountersSQL and saveMessageBlocksSQL are the parts the insert and
 // the replacement (replaceMessageAtomicSQL) share; both bind the same
 // parameters.
+//
+// win holds the thread's context_window counter, which a compaction raises in
+// the transaction that saves its summary, and cur is empty when that counter is
+// past the window the message is for ($4). Then no number is taken and no row
+// written. The lock is what makes the check true at the commit:
+//
+//   - A compaction under way is waited for. At READ COMMITTED a locking read
+//     then returns the row as it was committed, not as the statement's snapshot
+//     has it; a plain read would still find the old window. In a SERIALIZABLE
+//     transaction the caller opened, the lock fails with 40001 instead, and
+//     that transaction starts over.
+//   - A compaction that comes later waits for this message's commit, and sees
+//     the message.
+//
+// SHARE, so that two saves to one thread do not wait for each other here. It
+// is taken before the order counters, as a compaction takes them. A transaction
+// that saves and also needs this counter exclusively (it replaces a message,
+// opens a window or takes unread transcript lines) must take it so before its
+// first save, or it can deadlock with another save. messagewrite does not when
+// it saves to a thread that has no window yet and opens one, so whatever creates
+// a thread creates its first window with it. $40 skips the check, for a caller
+// that holds the lock and has looked (windowIsNewest).
 const saveMessageCountersSQL = `
 WITH
-` + messageOrderCTEs + `,
+win AS MATERIALIZED (
+    SELECT last_assigned FROM message_order_counters
+    WHERE counter_kind = 'context_window' AND scope_id = $1
+    FOR SHARE
+),
+cur AS MATERIALIZED (
+    SELECT 1 WHERE $40::boolean OR NOT EXISTS (
+        SELECT 1 FROM win WHERE last_assigned > (SELECT sequence FROM context_windows WHERE id = $4)
+    )
+),` + messageOrderCTEs + `,
 upd AS (
     INSERT INTO update_stream_counters (stream_kind, stream_id, last_assigned_seq, heads_through_seq)
-    VALUES ('chat', $2, 1, 1)
+    SELECT 'chat', $2, 1, 1 FROM cur
     ON CONFLICT (stream_kind, stream_id) DO UPDATE
     SET last_assigned_seq = update_stream_counters.last_assigned_seq + 1,
         heads_through_seq = ` + advanceHeadsThroughSQL + `
@@ -228,6 +269,7 @@ blocks AS (
         tool_name, tool_input, tool_call_id, thought_signature, is_error,
         version, activity_id, workflow_run_id, attempt_number, phase
     )
+    WHERE EXISTS (SELECT 1 FROM cur)
 )
 SELECT ord.last_assigned, sq.last_assigned, upd.last_assigned_seq
 FROM ord, sq, upd
@@ -251,12 +293,13 @@ msg AS (
 ),` + saveMessageBlocksSQL
 
 // lockMessageOrderSQL takes the counter rows every message writer of the chat
-// takes, in the order they take them (messageOrderCTEs). While they are held
-// no tool result can be saved as a message, so what replaceableMessageSQL
-// answers holds until the replacement commits.
+// takes, in the order they take them (saveMessageCountersSQL). While they are
+// held no tool result can be saved as a message, so what replaceableMessageSQL
+// answers holds until the replacement commits, and no compaction can open a
+// window.
 const lockMessageOrderSQL = `
 SELECT 1 FROM message_order_counters
-WHERE (counter_kind = 'ordinal' AND scope_id = $1) OR (counter_kind = 'seq' AND scope_id = $2)
+WHERE (counter_kind IN ('context_window', 'ordinal') AND scope_id = $1) OR (counter_kind = 'seq' AND scope_id = $2)
 ORDER BY counter_kind
 FOR UPDATE
 `
@@ -333,48 +376,81 @@ AND NOT EXISTS (
 AND NOT EXISTS (SELECT 1 FROM message_content_blocks WHERE message_id = $1 AND attempt_number > $7)
 `
 
+// windowIsNewest reports whether w's context window is the thread's newest, for
+// a caller whose transaction holds the thread's context_window counter: no
+// window can be opened until it commits. A statement of its own, because one
+// that waited for the lock still reads the windows of before the wait. The
+// counter alone does not say: it is ahead of the windows when a compaction of
+// an earlier release took a number and opened no window.
+func windowIsNewest(ctx context.Context, db orm.Context, w AtomicMessageWrite) (bool, error) {
+	var newer bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS (
+    SELECT 1 FROM context_windows cw JOIN context_windows chosen ON chosen.id = $2
+    WHERE cw.thread_id = $1 AND cw.sequence > chosen.sequence)`, w.ThreadID, w.ContextWindowID).Scan(&newer); err != nil {
+		return false, fmt.Errorf("check for a newer context window: %w", err)
+	}
+	return !newer, nil
+}
+
 // clearReplacedMessage prepares the row w replaces: it locks the row, answers
-// ErrMessageNotReplaceable when it must stay, and removes its content blocks
-// and its tool calls, none of which ran.
-func clearReplacedMessage(ctx context.Context, db orm.Context, w AtomicMessageWrite) error {
+// ErrContextWindowMoved when w is not for the thread's newest window and
+// ErrMessageNotReplaceable when the row must stay, and removes its content blocks
+// and its tool calls, none of which ran. held is the attachment ids its blocks
+// named, read under the lock.
+func clearReplacedMessage(ctx context.Context, db orm.Context, w AtomicMessageWrite) (held []string, err error) {
 	if w.Replace.ActivityID == "" {
-		return errors.New("the replaced message's activity ID is required")
+		return nil, errors.New("the replaced message's activity ID is required")
 	}
 	if _, err := db.Exec(ctx, lockMessageOrderSQL, w.ThreadID, w.ChatID); err != nil {
-		return fmt.Errorf("lock message order: %w", err)
+		return nil, fmt.Errorf("lock message order: %w", err)
+	}
+	if newest, err := windowIsNewest(ctx, db, w); err != nil {
+		return nil, err
+	} else if !newest {
+		return nil, ErrContextWindowMoved
 	}
 	var one int
-	err := db.QueryRow(ctx, lockReplacedMessageSQL, w.MessageID, w.ChatID, w.ThreadID, w.Replace.ActivityID).Scan(&one)
+	err = db.QueryRow(ctx, lockReplacedMessageSQL, w.MessageID, w.ChatID, w.ThreadID, w.Replace.ActivityID).Scan(&one)
 	if isMissing(err) {
-		return ErrMessageNotReplaceable
+		return nil, ErrMessageNotReplaceable
 	}
 	if err != nil {
-		return fmt.Errorf("lock the message to replace: %w", err)
+		return nil, fmt.Errorf("lock the message to replace: %w", err)
 	}
 	if _, err := db.Exec(ctx, lockForkPointsSQL, w.MessageID, w.ThreadID); err != nil {
-		return fmt.Errorf("lock the messages a fork can start at: %w", err)
+		return nil, fmt.Errorf("lock the messages a fork can start at: %w", err)
 	}
 	toolCall := int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL)
 	if _, err := db.Exec(ctx, lockReplacedCallsSQL, w.MessageID, w.ChatID, toolCall); err != nil {
-		return fmt.Errorf("lock the replaced message's tool calls: %w", err)
+		return nil, fmt.Errorf("lock the replaced message's tool calls: %w", err)
 	}
 	var replaceable bool
 	if err := db.QueryRow(ctx, replaceableMessageSQL, w.MessageID, w.ChatID, toolCall,
 		int32(core.ToolCallStatusPending), int32(core.ToolCallStatusCancelled),
 		int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT), w.Replace.Attempt).Scan(&replaceable); err != nil {
-		return fmt.Errorf("check the message to replace: %w", err)
+		return nil, fmt.Errorf("check the message to replace: %w", err)
 	}
 	if !replaceable {
-		return ErrMessageNotReplaceable
+		return nil, ErrMessageNotReplaceable
 	}
 	if _, err := db.Exec(ctx, `DELETE FROM tool_calls WHERE chat_id = $2 AND id IN (`+replacedCallsSQL+`)`,
 		w.MessageID, w.ChatID, toolCall); err != nil {
-		return fmt.Errorf("remove the replaced message's tool calls: %w", err)
+		return nil, fmt.Errorf("remove the replaced message's tool calls: %w", err)
+	}
+	if w.Rewrite != nil {
+		if err := db.Bun().NewRaw(`SELECT content FROM message_content_blocks
+			WHERE message_id = ? AND block_type IN (?, ?, ?) AND content <> ''`, w.MessageID,
+			int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE),
+			int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_DOCUMENT),
+			int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_FILE_REFERENCE),
+		).Scan(ctx, &held); err != nil {
+			return nil, fmt.Errorf("read the replaced message's attachments: %w", err)
+		}
 	}
 	if _, err := db.Exec(ctx, `DELETE FROM message_content_blocks WHERE message_id = $1`, w.MessageID); err != nil {
-		return fmt.Errorf("remove the replaced message's blocks: %w", err)
+		return nil, fmt.Errorf("remove the replaced message's blocks: %w", err)
 	}
-	return nil
+	return held, nil
 }
 
 // saveMessageAtomic is SaveMessageAtomic (message_repo_ext.go).
@@ -388,11 +464,6 @@ func saveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite
 	if w.ThreadID == "" {
 		return nil, errors.New("thread ID is required")
 	}
-	for i := range w.Blocks {
-		NormalizeContentBlock(&w.Blocks[i])
-	}
-	cols := newBlockColumns(w.Blocks)
-
 	var result AtomicMessageResult
 	err := db.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
 		result = AtomicMessageResult{}
@@ -401,14 +472,27 @@ func saveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite
 				return err
 			}
 		}
-		statement := saveMessageAtomicSQL
+		statement, windowChecked := saveMessageAtomicSQL, false
+		blocks := w.Blocks
 		if w.Replace != nil {
-			if err := clearReplacedMessage(txCtx, db, w); err != nil {
+			held, err := clearReplacedMessage(txCtx, db, w)
+			if err != nil {
 				return err
 			}
-			statement = replaceMessageAtomicSQL
+			statement, windowChecked = replaceMessageAtomicSQL, true
+			if w.Rewrite != nil {
+				if blocks, err = w.Rewrite(txCtx, held); err != nil {
+					return fmt.Errorf("rebuild the replaced message's blocks: %w", err)
+				}
+			}
 		}
-		err := db.QueryRow(txCtx, statement,
+		for i := range blocks {
+			NormalizeContentBlock(&blocks[i])
+		}
+		cols := newBlockColumns(blocks)
+		written := w
+		written.Blocks = blocks
+		args := []any{
 			w.ThreadID,
 			w.ChatID,
 			w.MessageID,
@@ -439,7 +523,21 @@ func saveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite
 			emptyNilPtr(validUTF8Ptr(w.AuthorName)),
 			w.SentAt,
 			w.OwnerVerified,
-		).Scan(&result.Ordinal, &result.Seq, &result.UpdateSeq)
+		}
+		write := func(windowChecked bool) error {
+			return db.QueryRow(txCtx, statement, append(args, windowChecked)...).Scan(&result.Ordinal, &result.Seq, &result.UpdateSeq)
+		}
+		err := write(windowChecked)
+		if !windowChecked && isMissing(err) {
+			newest, checkErr := windowIsNewest(txCtx, db, w)
+			if checkErr != nil {
+				return checkErr
+			}
+			if !newest {
+				return ErrContextWindowMoved
+			}
+			err = write(true)
+		}
 		if err != nil {
 			return fmt.Errorf("failed to write message: %w", err)
 		}
@@ -466,7 +564,7 @@ func saveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite
 			return err
 		}
 		// And the run event log, from the write itself: no parse.
-		if err := projectSavedMessage(txCtx, db, w, update); err != nil {
+		if err := projectSavedMessage(txCtx, db, written, update); err != nil {
 			return err
 		}
 		result.ChatUpdate = core.ChatUpdate{
