@@ -44,6 +44,20 @@ func (s *service) GetChatWithUserCheck(ctx context.Context, id, userID string) (
 	return chat, nil
 }
 
+func (s *service) GetChatRowToStop(ctx context.Context, id, userID string) (*core.ChatRow, error) {
+	if err := requireIDs(id, userID); err != nil {
+		return nil, err
+	}
+	chat, err := s.store.GetChatRowWithUserCheck(ctx, id, userID)
+	if err != nil {
+		return nil, err
+	}
+	if chat == nil || !authz.CanStopOwnChat(ctx, userID, chat) {
+		return nil, fmt.Errorf("%w: %s", core.ErrChatNotFound, id)
+	}
+	return chat, nil
+}
+
 func requireIDs(id, userID string) error {
 	if id == "" {
 		return fmt.Errorf("chat ID cannot be empty")

@@ -60,7 +60,11 @@ func (c *controlRunTool) Execute(rctx *rctx.ToolContext, params ControlRunParams
 	if errResp := rejectSelfTarget(rctx, params.RunID, action); errResp != nil {
 		return *errResp, nil
 	}
-	chat, errResp := resolveOwnedRun(rctx, c.repo, caller, params.RunID)
+	resolve := resolveRunToStop
+	if action == "resume" {
+		resolve = resolveOwnedRun
+	}
+	chat, errResp := resolve(rctx, c.repo, caller, params.RunID)
 	if errResp != nil {
 		return *errResp, nil
 	}

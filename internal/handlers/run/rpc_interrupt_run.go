@@ -15,7 +15,7 @@ func (s *Service) InterruptRun(
 ) (*connect.Response[reliantv1.InterruptRunResponse], error) {
 	userID := auth.MustGetUserID(ctx)
 
-	run, chat, err := s.runOwnedBy(ctx, userID, req.Msg.RunId)
+	run, chat, err := s.runToStop(ctx, userID, req.Msg.RunId)
 	if err != nil {
 		return nil, err
 	}

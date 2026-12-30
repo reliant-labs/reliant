@@ -273,6 +273,44 @@ func TestRunTools_RejectManagingTheirOwnRun(t *testing.T) {
 	assert.Empty(t, ctl.deliveries)
 }
 
+// An owner can always stop a run of theirs, also one whose chat they can no
+// longer use; resuming it keeps asking for one they can.
+func TestControlRun_StopsARunWhoseProjectIsScheduledForDeletion(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+
+	now := time.Now().UTC()
+	projectID := "stopping-" + uuid.NewString()
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
+		ID: projectID, UserID: runTestUser, Name: "Stopping", Path: "/tmp/" + projectID,
+		CreatedAt: now, UpdatedAt: now, LastActive: now,
+	}))
+	running, paused := uuid.NewString(), uuid.NewString()
+	seedRun(t, repo, runSeed{id: running, user: runTestUser, project: projectID, status: db.Active()})
+	seedRun(t, repo, runSeed{id: paused, user: runTestUser, project: projectID, status: db.Paused()})
+	_, err := repo.ORM().Bun().NewRaw("UPDATE projects SET delete_after = ? WHERE id = ?", now.Add(time.Hour), projectID).Exec(context.Background())
+	require.NoError(t, err)
+
+	ctl := &fakeRunController{}
+	control := func(runID, action string) ToolResponse {
+		return callRunTool(t, NewControlRunTool(WithChats(repo), ctl), callerRC(callerID, action), ControlRunToolName,
+			ControlRunParams{RunID: runID, Action: action})
+	}
+	for _, action := range []string{"pause", "cancel"} {
+		resp := control(running, action)
+		require.False(t, resp.IsError, "%s: %s", action, resp.Content)
+	}
+	assert.Equal(t, []string{runTestUser + "/" + running}, ctl.pauses)
+	assert.Equal(t, []string{runTestUser + "/" + running}, ctl.cancels)
+
+	resp := control(paused, "resume")
+	require.True(t, resp.IsError)
+	assert.Contains(t, resp.Content, "not found")
+	assert.Empty(t, ctl.resumes)
+}
+
 // --- control_run maps onto the right lifecycle method ---
 
 func TestControlRun_EachActionCallsTheRightLifecycleMethod(t *testing.T) {

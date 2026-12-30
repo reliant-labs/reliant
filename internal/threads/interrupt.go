@@ -93,7 +93,7 @@ func (s *Service) InterruptThread(ctx context.Context, opts InterruptThreadOpts)
 	if s.chats == nil {
 		return InterruptThreadResult{}, fmt.Errorf("threads: Deps.Chats is required to interrupt a thread")
 	}
-	chat, err := s.chats.GetChatRowWithUserCheck(ctx, opts.ChatID, opts.UserID)
+	chat, err := s.chats.GetChatRowToStop(ctx, opts.ChatID, opts.UserID)
 	if err != nil {
 		return InterruptThreadResult{}, fmt.Errorf("load chat: %w", err)
 	}

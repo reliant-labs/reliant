@@ -129,6 +129,46 @@ func TestChatAccess_OrgRefusals(t *testing.T) {
 	}
 }
 
+// The read for stopping admits an owner the writing read refuses, and nobody
+// else.
+func TestChatAccess_ReadToStop(t *testing.T) {
+	t.Parallel()
+	member := authz.WithMembership(context.Background(), members{"alice/acme": true, "bob/acme": true})
+	svc := newService()
+
+	for name, tc := range map[string]struct {
+		ctx context.Context
+		id  string
+	}{
+		"own":                       {member, "mine"},
+		"in a deleted project":      {member, "deleted"},
+		"the owner left the org":    {authz.WithMembership(context.Background(), members{}), "in-acme"},
+		"membership outage":         {authz.WithMembership(context.Background(), outage{}), "in-acme"},
+		"credential of its own org": {authz.WithCredentialOrg(member, "acme"), "in-acme"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := svc.GetChatRowToStop(tc.ctx, tc.id, "alice")
+			require.NoError(t, err)
+			assert.Equal(t, tc.id, got.ID)
+		})
+	}
+	for name, tc := range map[string]struct {
+		ctx context.Context
+		id  string
+	}{
+		"another user's":            {member, "theirs"},
+		"missing":                   {member, "nope"},
+		"credential of another org": {authz.WithCredentialOrg(member, "globex"), "in-acme"},
+		"an end user's session":     {authz.WithEndUser(member, "eu-a"), "in-acme"},
+	} {
+		t.Run("refused/"+name, func(t *testing.T) {
+			got, err := svc.GetChatRowToStop(tc.ctx, tc.id, "alice")
+			assert.Nil(t, got)
+			assert.ErrorIs(t, err, core.ErrChatNotFound)
+		})
+	}
+}
+
 // An empty id or caller never reaches the store: an empty owner would
 // otherwise be a filter that matches no, or every, row.
 func TestChatAccess_EmptyScopeFailsClosed(t *testing.T) {
@@ -141,6 +181,10 @@ func TestChatAccess_EmptyScopeFailsClosed(t *testing.T) {
 			require.Error(t, read(t, ctx, "mine", ""))
 		})
 	}
+	_, err := svc.GetChatRowToStop(ctx, "", "alice")
+	require.Error(t, err)
+	_, err = svc.GetChatRowToStop(ctx, "mine", "")
+	require.Error(t, err)
 }
 
 type failingStore struct{ t *testing.T }

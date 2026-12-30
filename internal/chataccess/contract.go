@@ -1,8 +1,8 @@
 // Copyright (c) 2025 Reliant Labs
 
-// Package chataccess is the one place a caller's right to WRITE a chat is
-// decided and its row read in a single call: the owner-filtered store read,
-// then authz's org-aware decision on the row it returned.
+// Package chataccess is the one place a caller's right to WRITE a chat, or to
+// stop its work, is decided and its row read in a single call: the
+// owner-filtered store read, then authz's decision on the row it returned.
 //
 // The store read alone filters on the owner, which is not enough once a chat
 // belongs to an org: an owner who has left the org, a credential bound to
@@ -27,7 +27,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// Service reads a chat the caller may write.
+// Service reads a chat the caller may write, or may stop.
 type Service interface {
 	// GetChatRowWithUserCheck returns the chat's own row when userID owns it
 	// and may write it (in its org, through this ctx's credential), else
@@ -38,6 +38,12 @@ type Service interface {
 	// for a caller that needs a derived field (state, activity, root workflow
 	// status).
 	GetChatWithUserCheck(ctx context.Context, id, userID string) (*core.Chat, error)
+
+	// GetChatRowToStop returns the chat's row when userID may stop its work
+	// (authz.CanStopOwnChat), else core.ErrChatNotFound. It admits an owner
+	// GetChatRowWithUserCheck refuses, so it is for pausing and interrupting
+	// only, never for showing or changing the chat.
+	GetChatRowToStop(ctx context.Context, id, userID string) (*core.ChatRow, error)
 }
 
 // Store is the owner-filtered chat reads. store.ChatExtStore and
