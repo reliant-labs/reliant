@@ -1,0 +1,9 @@
+{
+  "name": "site",
+  "scripts": {
+    "build": "eleventy"
+  },
+  "devDependencies": {
+    "@11ty/eleventy": "^3"
+  }
+}
