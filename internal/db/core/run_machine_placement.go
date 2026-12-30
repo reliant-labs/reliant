@@ -39,4 +39,6 @@ type RunPlacementChat struct {
 	ProjectID      string
 	MachinePoolID  string
 	ActiveDaemonID string
+	// NoMachine is Chat.NoMachine: nothing is placed for such a chat.
+	NoMachine bool
 }

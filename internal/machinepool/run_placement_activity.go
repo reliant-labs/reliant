@@ -41,6 +41,12 @@ func (a PlaceRunActivity) Execute(ctx context.Context, in PlaceRunInput) (PlaceR
 	if err != nil {
 		return PlaceRunOutput{}, err
 	}
+	// A chat with no machine takes no member of a pool, and wakes none: the
+	// run goes on with the selector unpinned, and whatever needs a machine
+	// refuses.
+	if chat.NoMachine {
+		return PlaceRunOutput{}, nil
+	}
 	priority, err := a.Placer.runPriority(ctx, in)
 	if err != nil {
 		return PlaceRunOutput{}, err
