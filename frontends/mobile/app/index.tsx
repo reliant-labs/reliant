@@ -969,7 +969,17 @@ function Agents({
                 openChat={openChat}
               />
             ) : null}
-            {screen === "settings" ? <WorkspaceSettings email={email} logout={logout} /> : null}
+            {screen === "settings" ? (
+              <WorkspaceSettings
+                email={email}
+                logout={logout}
+                organization={
+                  PERSON_MODE && !readOnly
+                    ? organizations.find((org) => org.id === orgId)
+                    : undefined
+                }
+              />
+            ) : null}
           </View>
           {duo && !useSystemGutter && !covered && transcriptJumps ? (
             <View
