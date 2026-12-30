@@ -16,14 +16,13 @@ import { useEffect, useRef } from "react";
 
 import { useIsChatRunning } from "../store/activityStore";
 import { useIsChatSyncing } from "../store/chatStoreHooks";
-import { useGlobalUpdatesStore } from "../store/globalUpdatesStore";
 import { syncMemberMailbox } from "../store/memberMailbox";
 import { subscribeToRefetch } from "../store/refetchStore";
 
-export function useMemberMailbox(chatId: string | null | undefined, enabled: boolean): void {
+/** `connected`: the chat's own stream is up. */
+export function useMemberMailbox(chatId: string | null | undefined, enabled: boolean, connected: boolean): void {
   const syncing = useIsChatSyncing(chatId);
   const running = useIsChatRunning(chatId ?? "");
-  const connected = useGlobalUpdatesStore((s) => s.subscribedChatId === chatId && s.chatConnectionStatus === "connected");
   const active = enabled && !!chatId;
 
   useEffect(() => {

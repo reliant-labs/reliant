@@ -22,7 +22,6 @@ import { queryClient } from "../../lib/query-client";
 import type { ActiveThreadUpdate, ChatUpdate } from "../../types/streaming";
 import { useActivityStore } from "../activityStore";
 import { useChatStore } from "../chatStore";
-import { useGlobalUpdatesStore } from "../globalUpdatesStore";
 import { resetMemberMailbox, routeOfResend, syncMemberMailbox } from "../memberMailbox";
 import { triggerRefetch } from "../refetchStore";
 import { useThreadActivityStore } from "../threadActivityStore";
@@ -275,7 +274,7 @@ describe("useMemberMailbox", () => {
 
   it("reads on open, when the server says the mailbox changed, and when the run stops", async () => {
     useActivityStore.getState().setActivity(CHAT, ChatActivity.RUNNING);
-    renderHook(() => useMemberMailbox(CHAT, true));
+    renderHook(() => useMemberMailbox(CHAT, true, true));
     await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
     act(() => triggerRefetch("agent_mailbox", "another-chat"));
     await settle();
@@ -287,32 +286,26 @@ describe("useMemberMailbox", () => {
   });
 
   it("reads once when the chat opens, and again when its stream reconnects", async () => {
-    const stream = (chatConnectionStatus: "connecting" | "connected" | "disconnected") =>
-      act(() => useGlobalUpdatesStore.setState({ subscribedChatId: CHAT, chatConnectionStatus }));
     const syncing = (on: boolean) => act(() => useChatStore.getState().setChatSyncPending(on ? CHAT : null));
-    onTestFinished(() => {
-      useGlobalUpdatesStore.setState({ subscribedChatId: null, chatConnectionStatus: "disconnected" });
-      useChatStore.getState().setChatSyncPending(null);
-    });
-    stream("connecting");
+    onTestFinished(() => useChatStore.getState().setChatSyncPending(null));
     syncing(true);
-    renderHook(() => useMemberMailbox(CHAT, true));
-    stream("connected");
+    const { rerender } = renderHook(({ connected }) => useMemberMailbox(CHAT, true, connected), { initialProps: { connected: false } });
+    rerender({ connected: true });
     await settle();
     expect(list).not.toHaveBeenCalled();
     syncing(false);
     await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
 
     // A reconnect of a chat already in step is not a sync to wait for.
-    stream("disconnected");
+    rerender({ connected: false });
     await settle();
     expect(list).toHaveBeenCalledTimes(1);
-    stream("connected");
+    rerender({ connected: true });
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   });
 
   it("reads nothing for the owner or someone who may only look", async () => {
-    const { rerender } = renderHook(({ on }) => useMemberMailbox(CHAT, on), { initialProps: { on: false } });
+    const { rerender } = renderHook(({ on }) => useMemberMailbox(CHAT, on, true), { initialProps: { on: false } });
     act(() => triggerRefetch("agent_mailbox", CHAT));
     await settle();
     expect(list).not.toHaveBeenCalled();

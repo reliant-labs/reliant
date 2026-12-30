@@ -33,7 +33,7 @@ type ChatState = {
 };
 const state = vi.hoisted(() => ({ chat: undefined as ChatState | undefined }));
 const queue = vi.hoisted(() => ({ threadIds: [] as (string | undefined)[] }));
-const mailbox = vi.hoisted(() => ({ enabled: [] as boolean[] }));
+const mailbox = vi.hoisted(() => ({ enabled: [] as boolean[], connected: [] as boolean[] }));
 
 vi.mock("../../../hooks/chat-queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../hooks/chat-queries")>()),
@@ -57,8 +57,9 @@ vi.mock("../../../hooks/queued-agent-messages", () => ({
   },
 }));
 vi.mock("../../../hooks/member-mailbox", () => ({
-  useMemberMailbox: (_chatId: string | undefined, enabled: boolean) => {
+  useMemberMailbox: (_chatId: string | undefined, enabled: boolean, connected: boolean) => {
     mailbox.enabled.push(enabled);
+    mailbox.connected.push(connected);
   },
 }));
 vi.mock("../../../hooks/question-queries", async () => {
@@ -94,7 +95,7 @@ vi.mock("../../workflow/WorkflowViewerPanel", () => ({ WorkflowViewerPanel: () =
 
 const { ChatPresenter } = await import("../ChatPresenter");
 
-function presenter(busy = false) {
+function presenter(busy = false, connectionStatus = "connected") {
   return (
     <SurfaceProvider surface="desktop">
       <ChatPresenter
@@ -107,7 +108,7 @@ function presenter(busy = false) {
         chatId="chat-1"
         isChatBusy={busy}
         pendingApprovals={[]}
-        connectionStatus="connected"
+        connectionStatus={connectionStatus}
         onSendMessage={vi.fn(async () => {})}
         onStopStreaming={vi.fn(async () => {})}
       />
@@ -142,6 +143,7 @@ function expectReadOnly() {
 beforeEach(() => {
   queue.threadIds = [];
   mailbox.enabled = [];
+  mailbox.connected = [];
   useActivityStore.getState().setActivity("chat-1", ChatActivity.IDLE);
 });
 
@@ -206,6 +208,14 @@ describe("ChatPresenter: the composer by the reader's access", () => {
     renderWithQuery(presenter());
     expect(mailbox.enabled.length).toBeGreaterThan(0);
     expect(mailbox.enabled.every((e) => e === enabled)).toBe(true);
+  });
+
+  it("says when the chat's stream is down, so what was missed is read on its return", () => {
+    state.chat = member(ChatAccessLevel.REPLY);
+    const { rerender } = renderWithQuery(presenter());
+    expect(mailbox.connected.at(-1)).toBe(true);
+    rerender(presenter(false, "disconnected"));
+    expect(mailbox.connected.at(-1)).toBe(false);
   });
 
   it("swaps the member composer for the read-only notice when access is lost mid-chat, and back", async () => {

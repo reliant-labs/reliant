@@ -528,7 +528,7 @@ export const ChatPresenter = memo(function ChatPresenter({
   // place (lib/chatAccess).
   const isViewer = !!currentChat?.viewerAccess;
   const isReplyingMemberHere = isReplyingMember(currentChat);
-  useMemberMailbox(chatId, isReplyingMemberHere);
+  useMemberMailbox(chatId, isReplyingMemberHere, connectionStatus === "connected");
 
   // The run is parked until a provider's usage limit resets (server-side timer;
   // it retries by itself). The reset time rides on the chat, the activity says
