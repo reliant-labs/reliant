@@ -13,6 +13,50 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.98.0" description="December 30, 2026">
+### 4 new features, 14 fixes and 10 other changes
+
+Every pull request merged since v1.97.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **mobile: add the native Reliant chat pilot** [#5390](https://github.com/reliant-labs/reliant/pull/5390)
+- **engine: a chat keeps its end user for life** [#5455](https://github.com/reliant-labs/reliant/pull/5455)
+- **web: say when a claimed app without billing pauses** [#5344](https://github.com/reliant-labs/reliant/pull/5344)
+- **db: db migrate up can wait for its first connection** [#5454](https://github.com/reliant-labs/reliant/pull/5454)
+
+#### Changed
+
+- **daemon: start without loading the integration catalog** [#5452](https://github.com/reliant-labs/reliant/pull/5452)
+- **quarantine flaky TestSandbox_NoDescriptorLeaksAcrossASwap (internal/credsandbox)** [#5459](https://github.com/reliant-labs/reliant/pull/5459)
+- **quarantine flaky TestRunStepIsInterruptedByARevertToAnOlderBuild (e2e/selfupdate)** [#5464](https://github.com/reliant-labs/reliant/pull/5464)
+- **quarantine flaky TestBackgroundHandOffTakesRegisteredStartsAndStopsTheOthers (internal/llm/tools/shell)** [#5466](https://github.com/reliant-labs/reliant/pull/5466)
+- **daemon: a stopped background process that exited 0 says only why it was stopped** [#5467](https://github.com/reliant-labs/reliant/pull/5467)
+- **quarantine flaky TestAStopDuringAnInstallIsKept (e2e/selfupdate)** [#5470](https://github.com/reliant-labs/reliant/pull/5470)
+- **quarantine flaky TestACrashingBuildTakesTheDaemonDown (e2e/selfupdate)** [#5474](https://github.com/reliant-labs/reliant/pull/5474)
+- **quarantine flaky TestSessionsCrossAnExec (internal/terminal)** [#5476](https://github.com/reliant-labs/reliant/pull/5476)
+- **chat: a sub-agent's thread opens on its newest page, not its whole history** [#5481](https://github.com/reliant-labs/reliant/pull/5481)
+- **the self-update cleanup ends a probe's helper, and the terminal test waits for sleep before Ctrl-C** [#5480](https://github.com/reliant-labs/reliant/pull/5480)
+
+#### Fixed
+
+- **runs: a chat whose launch event is missing or unknown is attended by its stored origin** [#5448](https://github.com/reliant-labs/reliant/pull/5448)
+- **mcp: a change to an MCP server no longer undoes a machine's sync** [#5449](https://github.com/reliant-labs/reliant/pull/5449)
+- **runs: a run's image generation and its thread's workspace check who may use them** [#5451](https://github.com/reliant-labs/reliant/pull/5451)
+- **runs: the owner's Resume as an automation's run ends makes the next run attended** [#5453](https://github.com/reliant-labs/reliant/pull/5453)
+- **runs: the run that acts on an answer keeps the bot's identity while unattended** [#5450](https://github.com/reliant-labs/reliant/pull/5450)
+- **chat: a failed read no longer makes a run count as started by a person** [#5457](https://github.com/reliant-labs/reliant/pull/5457)
+- **daemon: a background process the daemon stops does not say "context canceled"** [#5461](https://github.com/reliant-labs/reliant/pull/5461)
+- **workflow: a node output that is a list of strings can be read as a list** [#5460](https://github.com/reliant-labs/reliant/pull/5460)
+- **llm: a Claude call is one gen_ai span, and cached tokens count as its input** [#5468](https://github.com/reliant-labs/reliant/pull/5468)
+- **db: the attempt cut off at the end of the wait does not hide the last refusal** [#5471](https://github.com/reliant-labs/reliant/pull/5471)
+- **questions: "Continue" is an answer when the question lists it** [#5472](https://github.com/reliant-labs/reliant/pull/5472)
+- **rc: a start test no longer runs beside the resume tests whose wake it hands test-users session** [#5477](https://github.com/reliant-labs/reliant/pull/5477)
+- **daemon: a quote inside a substitution no longer turns quoted text into a heavy command** [#5479](https://github.com/reliant-labs/reliant/pull/5479)
+- **brief: read self-managed environments, and keep their alerts** [#5483](https://github.com/reliant-labs/reliant/pull/5483)
+
+</Update>
+
 <Update label="v1.97.0" description="December 30, 2026">
 ### 4 new features, 14 fixes and 3 other changes
 
