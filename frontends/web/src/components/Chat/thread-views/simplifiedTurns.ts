@@ -26,6 +26,7 @@
  * `ProcessedMessage.segments` it renders (a MessageSlice).
  */
 
+import { isLegacySpawnCompletion } from "@reliantlabs/app-core/legacy-activity";
 import type { Message } from "../../../gen/reliant/v1/chat_pb";
 import { AgentMessageKind, ContentBlockType, DisplayStyle, MessageRole } from "../../../gen/reliant/v1/chat_pb";
 import { getProcessedMessage } from "../../../lib/messageProcessor";
@@ -189,7 +190,7 @@ export function isRoutineActivityMessage(message: ActivityMessage): boolean {
   // Match its entire Go %q notification grammar, never arbitrary completion prose.
   if (message.role !== MessageRole.SYSTEM || message.displayStyle !== DisplayStyle.INFO) return false;
   if (message.contentBlocks?.length !== 1 || message.contentBlocks[0].type !== ContentBlockType.TEXT) return false;
-  return /^spawn "(?:[^"\\\n]|\\.)*" completed$/.test(message.contentBlocks[0].content ?? "");
+  return isLegacySpawnCompletion(message.contentBlocks[0].content ?? "");
 }
 
 /**

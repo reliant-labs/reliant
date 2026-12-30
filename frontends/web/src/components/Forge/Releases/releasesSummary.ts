@@ -24,11 +24,16 @@ export function releasesSummary(model: ReleaseModel, env: string | null): Summar
   const row = model.rows.find((candidate) => candidate.release.version === target.base);
   const by = target.by ? `, promoted by ${target.by}` : "";
   const checks = row?.checks;
+  const undetermined = checks?.undetermined ? `, ${checks.undetermined} not determined` : "";
   const verdict = !checks || !checks.total
     ? ""
     : checks.failed
-      ? ` ${checks.failed === 1 ? "One of its checks" : `${checks.failed} of its ${checks.total} checks`} failed.`
-      : ` Its ${checks.total === 1 ? "check" : `${checks.total} checks`} passed.`;
+      ? ` ${checks.failed === 1 ? "One of its checks" : `${checks.failed} of its ${checks.total} checks`} failed${undetermined}.`
+      : !checks.undetermined
+        ? ` Its ${checks.total === 1 ? "check" : `${checks.total} checks`} passed.`
+        : checks.total === 1
+          ? " Its check was not determined."
+          : ` ${checks.passed} of its ${checks.total} checks passed${undetermined}.`;
   const newer = target.relation.kind === "newer" ? ` ${target.relation.count === 1 ? "A newer release is" : `${target.relation.count} newer releases are`} ready to promote.` : "";
-  return { tone: checks?.failed ? "bad" : "good", text: `${name} runs ${shortVersion(target.base)}${by}.${verdict}${newer}` };
+  return { tone: checks?.failed ? "bad" : checks?.undetermined ? "warn" : "good", text: `${name} runs ${shortVersion(target.base)}${by}.${verdict}${newer}` };
 }

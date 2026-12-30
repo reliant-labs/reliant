@@ -102,7 +102,7 @@ function overrideWords(o: MemberSpendCap): string {
   return "The default limit";
 }
 
-export function SpendCard({ value, onChange, editable, org, changed, violations, members }: PolicyCardProps<SpendPolicy> & { members: OrgMember[] }) {
+export function SpendCard({ value, onChange, editable, enforcement, org, changed, violations, members }: PolicyCardProps<SpendPolicy> & { members: OrgMember[] }) {
   const [adding, setAdding] = useState("");
   const byId = new Map(members.map((m) => [m.userId, memberLabel(m)]));
   const nameOf = (id: string) => byId.get(id) ?? "A former member";
@@ -123,6 +123,7 @@ export function SpendCard({ value, onChange, editable, org, changed, violations,
       section="spend"
       enabled={value !== undefined}
       mode={value?.mode}
+      enforcement={enforcement}
       editable={editable}
       changed={changed}
       violations={violations}

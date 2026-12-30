@@ -272,6 +272,10 @@ func (brokenStore) CompleteIntegrationWrite(context.Context, string, core.Integr
 	return false, errors.New("database is down")
 }
 
+func (brokenStore) ListIntegrationWritesByID(context.Context, []string) ([]*core.IntegrationWrite, error) {
+	return nil, errors.New("database is down")
+}
+
 func TestTheLedgerRecordsWhoTheWriteWasMadeAs(t *testing.T) {
 	repo := db.NewTestRepo(t)
 	ctx := context.Background()

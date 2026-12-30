@@ -14,6 +14,8 @@ description: >-
 keywords: [label, labels, create, ensure, setup, color, repository, idempotent, triage]
 placement: server
 mutates: true
+# A label that already exists is left as it is.
+repeatable: true
 target_params: [owner, repo]
 tool:
   expose: true

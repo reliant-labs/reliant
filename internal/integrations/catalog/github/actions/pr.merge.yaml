@@ -19,6 +19,8 @@ description: >-
 keywords: [pull request, pr, merge, auto-merge, merge queue, enqueue, dequeue, squash]
 placement: server
 mutates: true
+# A merge or an auto-merge setting made twice is made once.
+repeatable: true
 target_params: [owner, repo, pull_number, action]
 executor: go:github.pr_merge
 tool:

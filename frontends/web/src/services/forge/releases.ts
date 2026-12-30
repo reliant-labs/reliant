@@ -117,6 +117,8 @@ export interface ReleaseGate {
   /** The raw status, when it was not one of the four (historical rows). */
   rawStatus: string;
   summary: string;
+  /** The gate details' `outcome` ("rollback" on a rollback's would-refuse record); absent or "" when it has none. */
+  outcome?: string;
   url: string;
   recordedBy: string;
   finishedAt?: string;
@@ -336,6 +338,7 @@ function toGate(msg: DeployGate, source: ReleaseGate["source"]): ReleaseGate {
     status,
     rawStatus: status === raw ? "" : msg.status,
     summary: msg.summary,
+    outcome: typeof msg.details?.outcome === "string" ? msg.details.outcome : "",
     url: msg.url,
     recordedBy: msg.recordedBy,
     finishedAt: toISO(msg.finishedAt) ?? toISO(msg.recordedAt),

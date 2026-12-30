@@ -31,7 +31,7 @@ export function mcpSummary(value: McpPolicy): string {
   return `Agents may use the tools of ${listWords(value.allowedServers)} only. Other servers' tools are hidden from them and refused if called.`;
 }
 
-export function McpCard({ value, onChange, editable, changed, violations }: PolicyCardProps<McpPolicy>) {
+export function McpCard({ value, onChange, editable, enforcement, changed, violations }: PolicyCardProps<McpPolicy>) {
   const [name, setName] = useState("");
   const trimmed = name.trim();
   const valid = trimmed !== "" && isMcpServerName(trimmed);
@@ -47,6 +47,7 @@ export function McpCard({ value, onChange, editable, changed, violations }: Poli
       section="mcp"
       enabled={value !== undefined}
       mode={value?.mode}
+      enforcement={enforcement}
       editable={editable}
       changed={changed}
       violations={violations}

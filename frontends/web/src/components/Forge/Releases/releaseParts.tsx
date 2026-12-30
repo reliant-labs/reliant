@@ -98,7 +98,7 @@ export function PreviewsMark({ names }: { names: string[] }) {
 
 // ── Checks ──────────────────────────────────────────────────────────────────
 
-/** "26/26" as a status, tinted only when something failed; a dash when nothing was recorded. */
+/** "26/26" as a status (plus any not determined), tinted only when something failed; a dash when nothing was recorded. */
 export function ChecksMark({ checks }: { checks: ChecksSummary | null }) {
   if (!checks) {
     return (
@@ -109,9 +109,10 @@ export function ChecksMark({ checks }: { checks: ChecksSummary | null }) {
   }
   const title = checks.gates.map((gate) => `${gate.name}: ${gate.status}${gate.summary ? ` (${gate.summary})` : ""}`).join("\n");
   const tone = checks.failed > 0 ? "danger" : checks.passed === checks.total ? "success" : "neutral";
+  const undetermined = checks.undetermined > 0 ? ` · ${checks.undetermined} not determined` : "";
   return (
     <span title={title}>
-      <Status tone={tone} label={<span className="tabular-nums">{`${checks.passed}/${checks.total}`}</span>} />
+      <Status tone={tone} label={<span className="tabular-nums">{`${checks.passed}/${checks.total}${undetermined}`}</span>} />
     </span>
   );
 }

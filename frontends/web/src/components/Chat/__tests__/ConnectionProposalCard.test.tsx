@@ -147,12 +147,17 @@ describe("ConnectionProposalCard", () => {
     expect(mocks.deny).not.toHaveBeenCalled();
   });
 
-  it("answers not completed when the dialog closes without a connection", () => {
+  it("stays, undecided, when the dialog closes without a connection, and opens again", () => {
     renderPanel(proposal(ConnectionProposalScope.PERSONAL));
     fireEvent.click(screen.getByRole("button", { name: "Connect Slack…" }));
     fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
-    expect(mocks.deny).toHaveBeenCalledWith(expect.objectContaining({ requestId: "appr-proposal", actionTaken: "not_completed" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mocks.deny).not.toHaveBeenCalled();
     expect(mocks.approve).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Connect Slack…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Finish sign-in" }));
+    expect(mocks.approve).toHaveBeenCalledWith({ requestId: "appr-proposal", connectionId: "conn-1" });
   });
 
   it("declines", () => {

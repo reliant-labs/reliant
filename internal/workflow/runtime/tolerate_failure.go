@@ -3,6 +3,7 @@ package runtime
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"go.temporal.io/sdk/log"
@@ -47,7 +48,8 @@ func toleratedFailure(node *reliantv1.Node, err error) (map[string]interface{}, 
 	}
 	return map[string]interface{}{
 		toleratedFailedKey: true,
-		toleratedErrorKey:  oneLineError(err),
+		// The run goes on, so nothing is there to continue.
+		toleratedErrorKey: strings.TrimSuffix(oneLineError(err), strings.TrimSuffix(types.WriteCutOffResume, ".")),
 	}, true
 }
 
