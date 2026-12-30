@@ -90,6 +90,10 @@ const runRowsSQL = `
     LEFT JOIN chats pc ON pc.id = pe.parent_chat_id AND pc.user_id = c.user_id
     WHERE c.user_id = ?0`
 
+// runEndUserChatsSQL narrows the list to one end user's chats, from the
+// chats' own rows (idx_chats_end_user).
+const runEndUserChatsSQL = `r.chat_id IN (SELECT ec.id FROM chats ec WHERE ec.end_user_id = ?)`
+
 // runChildOfSQL narrows runRowsSQL to the runs an agent started from chat
 // ?1: the reverse direction of the parent lookup, driven from
 // idx_trigger_events_parent_chat.
@@ -353,6 +357,9 @@ func listRunsPageQuery(db orm.Context, filters core.RunListFilters) *bun.SelectQ
 	q = whereRunOrgs(q, "r.org_id", filters.Orgs)
 	if filters.TriggerID != nil {
 		q = q.Where("r.trigger_id = ?", *filters.TriggerID).Where(runTriggerChatsSQL, *filters.TriggerID)
+	}
+	if filters.EndUserID != nil {
+		q = q.Where(runEndUserChatsSQL, *filters.EndUserID)
 	}
 	// A chat with no launch event is an interactive start, as ListChats
 	// treats it. With no kind named, builder test runs are left out: they are
