@@ -1,7 +1,8 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * Models: which managed models the org's calls may use (§4.1). Ids are the
+ * Models: which managed models the org's calls may use (§4.1); a call on a
+ * member's own account or a local model is not covered. Ids are the
  * gateway's api_model ids, from ListAvailableModels, the same list the server
  * validates against. An empty allow-list would stop every chat, so the last
  * ticked model cannot be unticked.
@@ -20,10 +21,10 @@ export function modelsSummary(value: ModelsPolicy): string {
   if (value.allowAll) return "Every model the organization's plan includes may be used.";
   const n = value.allowed.length;
   const which = n <= 3 ? listWords(value.allowed) : `${n} models`;
-  return `Chats may use only ${which}. A chat on another model pauses at its next message until someone picks an allowed one.`;
+  return `On Reliant credits, chats may use only ${which}. A chat on another model pauses at its next message until someone picks an allowed one.`;
 }
 
-export function ModelsCard({ value, onChange, editable, org, changed, violations }: PolicyCardProps<ModelsPolicy>) {
+export function ModelsCard({ value, onChange, editable, enforcement, org, changed, violations }: PolicyCardProps<ModelsPolicy>) {
   // Read up front for an editor, so turning the rule on starts from every model ticked.
   const models = useAvailableModels(org.id, editable);
   // A stored id the gateway no longer lists stays visible, so it can be removed.
@@ -36,6 +37,7 @@ export function ModelsCard({ value, onChange, editable, org, changed, violations
       section="models"
       enabled={value !== undefined}
       mode={value?.mode}
+      enforcement={enforcement}
       editable={editable}
       changed={changed}
       violations={violations}

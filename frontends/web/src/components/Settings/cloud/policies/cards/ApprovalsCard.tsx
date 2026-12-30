@@ -32,12 +32,13 @@ export function approvalsSummary(value: ApprovalsPolicy): string {
 const FLOORS = [AutomationApprovalFloor.UNSPECIFIED, AutomationApprovalFloor.ON_CAPABILITY_CHANGE, AutomationApprovalFloor.ALWAYS];
 const MODES = [ChatModeFloor.ANY, ChatModeFloor.NO_AUTO];
 
-export function ApprovalsCard({ value, onChange, editable, changed, violations }: PolicyCardProps<ApprovalsPolicy>) {
+export function ApprovalsCard({ value, onChange, editable, enforcement, changed, violations }: PolicyCardProps<ApprovalsPolicy>) {
   return (
     <PolicyCardShell
       section="approvals"
       enabled={value !== undefined}
       mode={value?.mode}
+      enforcement={enforcement}
       editable={editable}
       changed={changed}
       violations={violations}
