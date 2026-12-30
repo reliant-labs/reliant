@@ -4,6 +4,7 @@ package machinecatalog_test
 import (
 	"context"
 	"maps"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -28,8 +29,13 @@ var writesReader = sync.OnceValue(func() *sdkmetric.ManualReader {
 	return reader
 })
 
-// writesNow reads the counter as part/result.
+// writesNow reads the counter of writes as part/result.
 func writesNow(t *testing.T) map[string]int64 {
+	t.Helper()
+	return counterNow(t, "reliant.config_snapshot.writes")
+}
+
+func counterNow(t *testing.T, name string) map[string]int64 {
 	t.Helper()
 	var rm metricdata.ResourceMetrics
 	require.NoError(t, writesReader().Collect(context.Background(), &rm))
@@ -37,7 +43,7 @@ func writesNow(t *testing.T) map[string]int64 {
 	for _, sm := range rm.ScopeMetrics {
 		for _, m := range sm.Metrics {
 			sum, ok := m.Data.(metricdata.Sum[int64])
-			if m.Name != "reliant.config_snapshot.writes" || !ok {
+			if m.Name != name || !ok {
 				continue
 			}
 			for _, dp := range sum.DataPoints {
@@ -115,6 +121,78 @@ func TestSyncProjectConfigSnapshot_CountsWhatItWrote(t *testing.T) {
 	require.Equal(t, wrote("unchanged", "same_size", "unchanged", "same_size"), push(true, same))
 	require.Equal(t, wrote("unchanged", "changed", "unchanged", "changed"),
 		push(true, func(r *core.ProjectConfigRecord) { same(r); r.ProjectSkillsJSON = text(`[{"name":"longer"}]`) }))
+}
+
+// The bytes are those of every text a part writes. Each text here has a length
+// no sum of the others reaches, so one that is left out shows.
+//
+// Not parallel: the counter is the process's.
+func TestSyncProjectConfigSnapshot_CountsTheBytesItWrote(t *testing.T) {
+	f := newSyncFixture(t)
+	ctx := context.Background()
+	pad := func(prefix, suffix string, n int) *string {
+		s := prefix + strings.Repeat("x", n-len(prefix)-len(suffix)) + suffix
+		return &s
+	}
+	snap := f.snapshot(f.project)
+	snap.UserConfigYAML, snap.ProjectConfigYAML, snap.LocalConfigYAML = pad("#", "", 1<<8), pad("#", "", 1<<9), pad("#", "", 1<<10)
+	snap.GlobalMemoryMD, snap.ProjectMemoryMD = pad("", "", 1<<11), pad("", "", 1<<12)
+	snap.MCPConfigs, snap.RuntimeType = pad(`{"user":"`, `"}`, 1<<13), pad("", "", 1<<14)
+	snap.RepoMemoriesJSON = pad(`{"r":"`, `"}`, 1<<15)
+	snap.RepoStatesJSON = pad(`[{"path":"`, `"}]`, 1<<16)
+	snap.ProjectWorkflowsJSON = pad(`[{"slug":"a","name":"a","relative_path":"a.yaml","yaml_content":"`, `"}]`, 1<<17)
+	snap.ProjectPresetsJSON = pad(`[{"name":"p","relative_path":"p.yaml","yaml_content":"`, `"}]`, 1<<18)
+	snap.ProjectSkillsJSON = pad(`[{"skill_path":"s","name":"s","body":"`, `"}]`, 1<<19)
+	snap.ProjectScenariosJSON = pad(`[{"workflow_slug":"a","name":"c","yaml_content":"`, `"}]`, 1<<20)
+
+	push := func() map[string]int64 {
+		t.Helper()
+		snap.PushedAt = snap.PushedAt.Add(time.Minute)
+		before := counterNow(t, "reliant.config_snapshot.written_bytes")
+		stored, err := f.svc.SyncProjectConfigSnapshot(ctx, snap, false, nil)
+		require.NoError(t, err)
+		require.True(t, stored)
+		after := counterNow(t, "reliant.config_snapshot.written_bytes")
+		for k, n := range before {
+			after[k] -= n
+		}
+		maps.DeleteFunc(after, func(_ string, n int64) bool { return n == 0 })
+		return after
+	}
+	// What the tables hold is what the counter must say.
+	size := func(table string, columns ...string) int64 {
+		t.Helper()
+		var n int64
+		require.NoError(t, f.repo.ORM().QueryRow(ctx, `SELECT COALESCE(octet_length(`+strings.Join(columns, `), 0) + COALESCE(octet_length(`)+`), 0) FROM `+table+` WHERE project_id = $1`, f.project).Scan(&n))
+		return n
+	}
+	texts := []string{"user_config_yaml", "project_config_yaml", "local_config_yaml", "global_memory_md", "project_memory_md", "mcp_configs", "repo_memories_json", "runtime_type"}
+	stored := func(catalog, config, repoStates, record string) map[string]int64 {
+		return map[string]int64{
+			"catalog/" + catalog:        size("project_machine_catalogs", "workflows_json", "presets_json", "removed_json"),
+			"config/" + config:          size("project_machine_catalogs", append([]string{"skills_json", "scenarios_json"}, texts...)...),
+			"repo_states/" + repoStates: size("project_machine_catalogs", "repo_states_json"),
+			"record/" + record:          size("project_configs", append([]string{"project_workflows_json", "project_presets_json", "project_skills_json", "project_scenarios_json"}, texts...)...),
+		}
+	}
+	got := push()
+	require.Equal(t, stored("first", "first", "first", "first"), got)
+	require.Greater(t, got["record/first"], int64(1<<20))
+	got = push()
+	require.Equal(t, stored("unchanged", "same_size", "unchanged", "same_size"), got, "the same bytes are written again")
+
+	// A workflow that is gone moves to the history of removed files.
+	workflows := snap.ProjectWorkflowsJSON
+	snap.ProjectWorkflowsJSON = nil
+	got = push()
+	require.Positive(t, size("project_machine_catalogs", "removed_json"))
+	require.Equal(t, stored("changed", "same_size", "unchanged", "changed"), got)
+
+	// Back again, but older than the record's last push: the union alone is written.
+	snap.ProjectWorkflowsJSON = workflows
+	f.exec(t, `UPDATE project_configs SET pushed_at = '2027-01-01' WHERE project_id = ?`, f.project)
+	got = push()
+	require.Equal(t, size("project_configs", "project_workflows_json", "project_presets_json", "project_skills_json", "project_scenarios_json", "repo_memories_json"), got["record/changed"])
 }
 
 // A write that fails is rolled back, so nothing is counted.

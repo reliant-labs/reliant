@@ -137,9 +137,11 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 		}); err != nil {
 			return err
 		}
-		wrote.catalog = catalogWrite(prevRow, record, removedJSON)
-		wrote.repoStates = repoStatesWrite(prevRow, record)
-		if wrote.config, err = st.SetProjectMachineConfig(txCtx, &store.ProjectMachineConfig{
+		wrote.catalog = partWrite{catalogWrite(prevRow, record, removedJSON), textBytes(record.ProjectWorkflowsJSON, record.ProjectPresetsJSON, removedJSON)}
+		wrote.repoStates = partWrite{repoStatesWrite(prevRow, record), textBytes(record.RepoStatesJSON)}
+		wrote.config.bytes = textBytes(record.UserConfigYAML, record.ProjectConfigYAML, record.LocalConfigYAML, record.GlobalMemoryMD, record.ProjectMemoryMD,
+			record.MCPConfigs, record.ProjectScenariosJSON, record.ProjectSkillsJSON, record.RepoMemoriesJSON, record.RuntimeType)
+		if wrote.config.result, err = st.SetProjectMachineConfig(txCtx, &store.ProjectMachineConfig{
 			ProjectID:         record.ProjectID,
 			DaemonID:          record.DaemonID,
 			UserConfigYAML:    record.UserConfigYAML,
@@ -184,7 +186,8 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 			return err
 		}
 		if hasRecord && !force && !record.PushedAt.After(recordPushedAt) {
-			wrote.record, err = st.SetProjectConfigCatalogUnion(txCtx, record.ProjectID, union, now)
+			wrote.record.bytes = textBytes(workflowsJSON, presetsJSON, union.SkillsJSON, union.RepoMemoriesJSON, union.ScenariosJSON)
+			wrote.record.result, err = st.SetProjectConfigCatalogUnion(txCtx, record.ProjectID, union, now)
 			return err
 		}
 		whole := *record
@@ -196,7 +199,9 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 		whole.ProjectSkillsJSON = union.SkillsJSON
 		whole.RepoMemoriesJSON = union.RepoMemoriesJSON
 		whole.ProjectScenariosJSON = union.ScenariosJSON
-		wrote.record, err = st.WriteProjectConfigRecord(txCtx, &whole)
+		wrote.record.bytes = textBytes(whole.UserConfigYAML, whole.ProjectConfigYAML, whole.LocalConfigYAML, whole.GlobalMemoryMD, whole.ProjectMemoryMD, whole.MCPConfigs,
+			whole.ProjectWorkflowsJSON, whole.ProjectPresetsJSON, whole.ProjectSkillsJSON, whole.RepoMemoriesJSON, whole.ProjectScenariosJSON, whole.RuntimeType)
+		wrote.record.result, err = st.WriteProjectConfigRecord(txCtx, &whole)
 		return err
 	})
 	if err != nil {
@@ -212,27 +217,55 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 // catalog and the repo states are compared with the row the sync read anyway;
 // of the others only the size is compared (store.SnapshotSameSize).
 type snapshotWrites struct {
-	catalog, config, repoStates, record store.SnapshotWrite
+	catalog, config, repoStates, record partWrite
+}
+
+// partWrite is one part: what its write did, and the bytes of text it wrote,
+// changed or not.
+type partWrite struct {
+	result store.SnapshotWrite
+	bytes  int64
 }
 
 // count counts the parts, once the transaction that wrote them has committed.
 func (w snapshotWrites) count(ctx context.Context) {
-	for part, wrote := range map[string]store.SnapshotWrite{
+	c := snapshotWriteCounters()
+	for part, wrote := range map[string]partWrite{
 		"catalog": w.catalog, "config": w.config, "repo_states": w.repoStates, "record": w.record,
 	} {
-		snapshotWritesCounter().Add(ctx, 1, metric.WithAttributes(attribute.String("part", part), attribute.String("result", string(wrote))))
+		labels := metric.WithAttributes(attribute.String("part", part), attribute.String("result", string(wrote.result)))
+		c.writes.Add(ctx, 1, labels)
+		c.bytes.Add(ctx, wrote.bytes, labels)
 	}
 }
 
-var snapshotWritesCounter = sync.OnceValue(func() metric.Int64Counter {
-	c, err := otel.GetMeterProvider().Meter("github.com/reliant-labs/reliant/internal/machinecatalog").
-		Int64Counter("reliant.config_snapshot.writes",
-			metric.WithUnit("{write}"),
-			metric.WithDescription("Parts of machines' project config snapshots written, by part (catalog, config, repo_states: the machine's row; record: the project's) and result: first, changed, and unchanged (catalog, repo_states) or same_size (config, record: only the length of each column is compared)."))
+type writeCounters struct {
+	writes, bytes metric.Int64Counter
+}
+
+var snapshotWriteCounters = sync.OnceValue(func() writeCounters {
+	meter := otel.GetMeterProvider().Meter("github.com/reliant-labs/reliant/internal/machinecatalog")
+	writes, err := meter.Int64Counter("reliant.config_snapshot.writes",
+		metric.WithUnit("{write}"),
+		metric.WithDescription("Parts of machines' project config snapshots written, by part (catalog, config, repo_states: the machine's row; record: the project's) and result: first, changed, and unchanged (catalog, repo_states) or same_size (config, record: only the length of each column is compared)."))
 	// An instrument the SDK refuses still comes back usable (a no-op).
 	otel.Handle(err)
-	return c
+	bytes, err := meter.Int64Counter("reliant.config_snapshot.written_bytes",
+		metric.WithUnit("By"),
+		metric.WithDescription("Bytes of text, uncompressed, that the writes counted in reliant.config_snapshot.writes carried, by the same labels."))
+	otel.Handle(err)
+	return writeCounters{writes: writes, bytes: bytes}
 })
+
+func textBytes(texts ...*string) int64 {
+	var n int64
+	for _, t := range texts {
+		if t != nil {
+			n += int64(len(*t))
+		}
+	}
+	return n
+}
 
 func catalogWrite(prev *store.ProjectMachineCatalog, record *core.ProjectConfigRecord, removedJSON *string) store.SnapshotWrite {
 	if prev == nil {
