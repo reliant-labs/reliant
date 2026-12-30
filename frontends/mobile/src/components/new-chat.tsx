@@ -3,16 +3,7 @@ import { ValueSchema } from "@bufbuild/protobuf/wkt";
 import { useQuery } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import {
-  Alert,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { MessageRole, type Chat } from "../gen/reliant/v1/chat_pb";
 import { WorkflowDraftStatus } from "../gen/reliant/v1/workflow_pb";
@@ -23,6 +14,7 @@ import { usePalette } from "../lib/theme";
 import { useAttachments } from "../lib/use-attachments";
 import { Action } from "./action";
 import { AttachmentControls, useAttachmentPicker } from "./attachment-controls";
+import { ChatSheet } from "./chat-sheet";
 import { NativeIcon, NativeIconButton } from "./native-icon";
 
 export type NewChatHandle = {
@@ -251,155 +243,135 @@ export function NewChat({
           <NativeIcon name="chevron.down" size={12} color={colors.quiet} />
         </Pressable>
       </View>
-      <Modal
-        visible={showContext}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setShowContext(false)}
-      >
-        <View style={[styles.sheet, { backgroundColor: colors.background }]}>
-          <View style={styles.sheetHeader}>
-            <Text accessibilityRole="header" style={[styles.sheetTitle, { color: colors.ink }]}>
-              Chat context
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Done"
-              onPress={() => setShowContext(false)}
-              hitSlop={12}
-            >
-              <Text style={[styles.done, { color: colors.action }]}>Done</Text>
-            </Pressable>
+      <ChatSheet visible={showContext} onClose={() => setShowContext(false)} title="Chat context">
+        <View style={styles.settings}>
+          <View style={[styles.choices, { backgroundColor: colors.surface }]}>
+            {setting("project", "Project", project?.name || "Required")}
+            {!project || section === "project"
+              ? ownedProjects.map((item) =>
+                  choice(item.name, item.id === projectId, () => changeProject(item.id), item.id),
+                )
+              : null}
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.settings}>
-            <View style={[styles.choices, { backgroundColor: colors.surface }]}>
-              {setting("project", "Project", project?.name || "Required")}
-              {!project || section === "project"
-                ? ownedProjects.map((item) =>
-                    choice(item.name, item.id === projectId, () => changeProject(item.id), item.id),
-                  )
-                : null}
-            </View>
-            {list.isPending ? <Text style={{ color: colors.quiet }}>Loading projects…</Text> : null}
-            {list.isError ? (
-              <Action
-                label="Retry loading projects"
-                colors={colors}
-                onPress={() => void list.refetch()}
-              />
-            ) : null}
-            {list.isSuccess && !ownedProjects.length ? (
-              <Text style={{ color: colors.quiet }}>
-                Add a project in Reliant before starting an agent chat.
-              </Text>
-            ) : null}
-            {project ? (
-              <>
-                <View style={[styles.choices, { backgroundColor: colors.surface }]}>
-                  {project.noCheckout ? (
-                    <View style={styles.setting}>
-                      <Text style={[styles.settingLabel, { color: colors.ink }]}>Workspace</Text>
-                      <Text style={[styles.settingValue, { color: colors.quiet }]}>No machine</Text>
-                    </View>
-                  ) : (
-                    setting("workspace", "Workspace", workspaceName)
-                  )}
-                  {section === "workspace" && !project.noCheckout
-                    ? choice("Main workspace", !worktreeId, () => {
-                        if (worktreeId) {
-                          setWorktreeId("");
-                          setWorkflow("");
-                        }
-                        setSection(null);
-                      })
-                    : null}
-                  {section === "workspace"
-                    ? workspaces.map((item) =>
-                        choice(
-                          item.name || item.branch,
-                          worktreeId === item.id,
-                          () => {
-                            if (item.id !== worktreeId) {
-                              setWorktreeId(item.id);
-                              setWorkflow("");
-                            }
-                            setSection(null);
-                          },
-                          item.id,
-                        ),
-                      )
-                    : null}
-                </View>
-                {section === "workspace" && workspaceList.isError ? (
-                  <Action
-                    label="Retry loading workspaces"
-                    colors={colors}
-                    onPress={() => void workspaceList.refetch()}
-                  />
-                ) : null}
-                <View style={[styles.choices, { backgroundColor: colors.surface }]}>
-                  {setting("agent", "Agent", agentName)}
-                  {section === "agent"
-                    ? choice("Default agent", !workflow, () => {
+          {list.isPending ? <Text style={{ color: colors.quiet }}>Loading projects…</Text> : null}
+          {list.isError ? (
+            <Action
+              label="Retry loading projects"
+              colors={colors}
+              onPress={() => void list.refetch()}
+            />
+          ) : null}
+          {list.isSuccess && !ownedProjects.length ? (
+            <Text style={{ color: colors.quiet }}>
+              Add a project in Reliant before starting an agent chat.
+            </Text>
+          ) : null}
+          {project ? (
+            <>
+              <View style={[styles.choices, { backgroundColor: colors.surface }]}>
+                {project.noCheckout ? (
+                  <View style={styles.setting}>
+                    <Text style={[styles.settingLabel, { color: colors.ink }]}>Workspace</Text>
+                    <Text style={[styles.settingValue, { color: colors.quiet }]}>No machine</Text>
+                  </View>
+                ) : (
+                  setting("workspace", "Workspace", workspaceName)
+                )}
+                {section === "workspace" && !project.noCheckout
+                  ? choice("Main workspace", !worktreeId, () => {
+                      if (worktreeId) {
+                        setWorktreeId("");
                         setWorkflow("");
-                        setSection(null);
-                      })
-                    : null}
-                  {section === "agent"
-                    ? visibleAgents.map((item) =>
-                        choice(
-                          item.title || item.name,
-                          workflow === item.name,
-                          () => {
-                            setWorkflow(item.name);
-                            setSection(null);
-                          },
-                          item.name,
-                        ),
-                      )
-                    : null}
-                </View>
-                {section === "agent" && agentList.isError ? (
-                  <Action
-                    label="Retry loading agents"
-                    colors={colors}
-                    onPress={() => void agentList.refetch()}
-                  />
-                ) : null}
-                <View style={[styles.choices, { backgroundColor: colors.surface }]}>
-                  {setting("model", "Model", modelName)}
-                  {section === "model"
-                    ? choice("Workflow default model", !modelKey, () => {
-                        setModelKey("");
-                        setSection(null);
-                      })
-                    : null}
-                  {section === "model"
-                    ? models.map((item) =>
-                        choice(
-                          item.label,
-                          item.key === modelKey,
-                          () => {
-                            setModelKey(item.key);
-                            setSection(null);
-                          },
-                          item.key,
-                        ),
-                      )
-                    : null}
-                </View>
-                {section === "model" && modelList.isError ? (
-                  <Action
-                    label="Retry loading models"
-                    colors={colors}
-                    onPress={() => void modelList.refetch()}
-                  />
-                ) : null}
-              </>
-            ) : null}
-          </ScrollView>
+                      }
+                      setSection(null);
+                    })
+                  : null}
+                {section === "workspace"
+                  ? workspaces.map((item) =>
+                      choice(
+                        item.name || item.branch,
+                        worktreeId === item.id,
+                        () => {
+                          if (item.id !== worktreeId) {
+                            setWorktreeId(item.id);
+                            setWorkflow("");
+                          }
+                          setSection(null);
+                        },
+                        item.id,
+                      ),
+                    )
+                  : null}
+              </View>
+              {section === "workspace" && workspaceList.isError ? (
+                <Action
+                  label="Retry loading workspaces"
+                  colors={colors}
+                  onPress={() => void workspaceList.refetch()}
+                />
+              ) : null}
+              <View style={[styles.choices, { backgroundColor: colors.surface }]}>
+                {setting("agent", "Agent", agentName)}
+                {section === "agent"
+                  ? choice("Default agent", !workflow, () => {
+                      setWorkflow("");
+                      setSection(null);
+                    })
+                  : null}
+                {section === "agent"
+                  ? visibleAgents.map((item) =>
+                      choice(
+                        item.title || item.name,
+                        workflow === item.name,
+                        () => {
+                          setWorkflow(item.name);
+                          setSection(null);
+                        },
+                        item.name,
+                      ),
+                    )
+                  : null}
+              </View>
+              {section === "agent" && agentList.isError ? (
+                <Action
+                  label="Retry loading agents"
+                  colors={colors}
+                  onPress={() => void agentList.refetch()}
+                />
+              ) : null}
+              <View style={[styles.choices, { backgroundColor: colors.surface }]}>
+                {setting("model", "Model", modelName)}
+                {section === "model"
+                  ? choice("Workflow default model", !modelKey, () => {
+                      setModelKey("");
+                      setSection(null);
+                    })
+                  : null}
+                {section === "model"
+                  ? models.map((item) =>
+                      choice(
+                        item.label,
+                        item.key === modelKey,
+                        () => {
+                          setModelKey(item.key);
+                          setSection(null);
+                        },
+                        item.key,
+                      ),
+                    )
+                  : null}
+              </View>
+              {section === "model" && modelList.isError ? (
+                <Action
+                  label="Retry loading models"
+                  colors={colors}
+                  onPress={() => void modelList.refetch()}
+                />
+              ) : null}
+            </>
+          ) : null}
         </View>
-      </Modal>
+      </ChatSheet>
       <View style={[styles.composerWrap, { backgroundColor: colors.background }]}>
         {project ? <AttachmentControls hidePicker state={uploads} disabled={busy} /> : null}
         {error ? (
@@ -479,27 +451,7 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   contextValue: { flexShrink: 1, fontSize: 13, fontWeight: "600" },
-  sheet: { flex: 1 },
-  sheetHeader: {
-    width: "100%",
-    maxWidth: 640,
-    alignSelf: "center",
-    minHeight: 56,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-  },
-  sheetTitle: { fontSize: 17, fontWeight: "600" },
-  done: { fontSize: 17, fontWeight: "600" },
-  settings: {
-    width: "100%",
-    maxWidth: 640,
-    alignSelf: "center",
-    paddingHorizontal: 20,
-    paddingBottom: 32,
-    gap: 8,
-  },
+  settings: { gap: 8 },
   setting: {
     minHeight: 50,
     flexDirection: "row",

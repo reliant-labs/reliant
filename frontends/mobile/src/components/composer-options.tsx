@@ -1,7 +1,7 @@
 import type { JsonValue } from "@bufbuild/protobuf";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { Chat } from "../gen/reliant/v1/chat_pb";
 import { catalog, presets, workflows } from "../lib/chats";
 import {
@@ -12,9 +12,12 @@ import {
 } from "../lib/composer-options";
 import { modelChoice } from "../lib/model-choice";
 import { usePalette } from "../lib/theme";
+import { ChatSheet } from "./chat-sheet";
 import { NativeIcon } from "./native-icon";
 
 export type ModelSelection = { path: string[]; value: JsonValue };
+
+type Page = "root" | "mode" | "preset" | "model";
 
 export function ComposerOptions({
   chat,
@@ -39,6 +42,7 @@ export function ComposerOptions({
 }) {
   const colors = usePalette();
   const [open, setOpen] = useState(false);
+  const [page, setPage] = useState<Page>("root");
   const name = chat.selection?.workflowName || chat.workflowName || "";
   const definition = useQuery({
     queryKey: ["composer-workflow", chat.projectId, chat.worktreeId, name],
@@ -68,8 +72,6 @@ export function ComposerOptions({
   if (disabled || (!path && !mode && !tag)) return null;
   const choices =
     models.data?.models.flatMap((model) => {
-      // The first slice offers available remote models only. Machine-scoped
-      // and endpoint models need their own verified routing and picker UX.
       if (model.local) return [];
       const choice = modelChoice(model, chat.noMachine);
       return choice ? [{ ...choice, model }] : [];
@@ -92,173 +94,208 @@ export function ComposerOptions({
       : path?.length === 1 && path[0] in params
         ? params[path[0]]
         : current;
+  const modeLabel = (value: string) =>
+    value === "plan" ? "Plan" : value === "manual" ? "Manual" : value;
+  const close = () => {
+    setOpen(false);
+    setPage("root");
+  };
+  const setting = (target: Page, label: string, value: string) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${value}`}
+      onPress={() => setPage(target)}
+      style={[styles.row, { borderBottomColor: colors.border }]}
+    >
+      <Text style={[styles.label, { color: colors.ink }]}>{label}</Text>
+      <Text numberOfLines={1} style={[styles.value, { color: colors.quiet }]}>
+        {value}
+      </Text>
+      <NativeIcon name="chevron.right" size={12} color={colors.quiet} />
+    </Pressable>
+  );
+  const choice = (
+    label: string,
+    checked: boolean,
+    select: () => void,
+    description?: string,
+    key = label,
+  ) => (
+    <Pressable
+      key={key}
+      accessibilityRole="radio"
+      accessibilityState={{ checked }}
+      onPress={select}
+      style={[styles.row, { borderBottomColor: colors.border }]}
+    >
+      <View style={styles.choiceText}>
+        <Text style={[styles.label, { color: colors.ink }]}>{label}</Text>
+        {description ? (
+          <Text numberOfLines={2} style={{ color: colors.quiet }}>
+            {description}
+          </Text>
+        ) : null}
+      </View>
+      {checked ? <NativeIcon name="checkmark" size={17} color={colors.action} /> : null}
+    </Pressable>
+  );
   return (
     <>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Chat options"
-        onPress={() => setOpen(true)}
+        onPress={() => {
+          setPage("root");
+          setOpen(true);
+        }}
         style={styles.button}
       >
         <Text style={{ color: colors.quiet }}>Options</Text>
       </Pressable>
-      <Modal
+      <ChatSheet
         visible={open}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setOpen(false)}
+        onClose={close}
+        onBack={page === "root" ? undefined : () => setPage("root")}
+        title={
+          page === "root"
+            ? "Chat options"
+            : page === "mode"
+              ? "Mode"
+              : page === "preset"
+                ? "Preset"
+                : "Model"
+        }
       >
-        <View style={[styles.sheet, { backgroundColor: colors.background }]}>
-          <View style={styles.header}>
-            <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-              Chat options
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Done"
-              onPress={() => setOpen(false)}
-            >
-              <Text style={{ color: colors.action }}>Done</Text>
-            </Pressable>
+        {page === "root" ? (
+          <View style={[styles.group, { backgroundColor: colors.surface }]}>
+            {mode
+              ? setting(
+                  "mode",
+                  "Mode",
+                  mode.choices.includes(String(currentMode))
+                    ? modeLabel(String(currentMode))
+                    : "Default",
+                )
+              : null}
+            {tag ? setting("preset", "Preset", selectedPresets[""] || "None") : null}
+            {path
+              ? setting(
+                  "model",
+                  "Model",
+                  choices.find((c) => JSON.stringify(chosen) === c.key)?.label ||
+                    (chosen == null ? "Default" : "Selected model"),
+                )
+              : null}
           </View>
-          {models.isLoading ? <Text style={{ color: colors.quiet }}>Loading models…</Text> : null}
-          {models.isError ? (
-            <Pressable accessibilityRole="button" onPress={() => void models.refetch()}>
-              <Text style={{ color: colors.danger }}>Couldn’t load models. Tap to retry.</Text>
-            </Pressable>
-          ) : null}
-          <ScrollView>
-            {mode ? (
-              <>
-                <Text style={{ color: colors.ink }}>Mode</Text>
-                <Pressable
-                  accessibilityRole="radio"
-                  accessibilityState={{
-                    checked: !mode.choices.includes(String(currentMode)),
-                  }}
-                  style={styles.choice}
-                  onPress={() =>
-                    onOptionsChange({ ...params, [mode.name]: null }, selectedPresets, false)
-                  }
-                >
-                  <Text style={{ color: colors.ink }}>Default</Text>
-                </Pressable>
-                {mode.choices.map((value) => {
-                  return (
-                    <Pressable
-                      key={value}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: currentMode === value }}
-                      style={styles.choice}
-                      onPress={() =>
-                        onOptionsChange(
-                          { ...params, [mode.name]: currentMode === value ? null : value },
-                          selectedPresets,
-                          false,
-                        )
-                      }
-                    >
-                      <Text style={{ color: colors.ink }}>
-                        {value === "plan" ? "Plan" : value === "manual" ? "Manual" : value}
-                      </Text>
-                    </Pressable>
+        ) : null}
+        {page === "mode" && mode ? (
+          <View style={[styles.group, { backgroundColor: colors.surface }]}>
+            {choice("Default", !mode.choices.includes(String(currentMode)), () => {
+              onOptionsChange({ ...params, [mode.name]: null }, selectedPresets, false);
+              setPage("root");
+            })}
+            {mode.choices.map((value) =>
+              choice(
+                modeLabel(value),
+                currentMode === value,
+                () => {
+                  onOptionsChange(
+                    { ...params, [mode.name]: currentMode === value ? null : value },
+                    selectedPresets,
+                    false,
                   );
-                })}
-              </>
+                  setPage("root");
+                },
+                undefined,
+                value,
+              ),
+            )}
+          </View>
+        ) : null}
+        {page === "preset" && tag ? (
+          <>
+            {presetList.isLoading ? (
+              <Text style={{ color: colors.quiet }}>Loading presets…</Text>
             ) : null}
-            {tag ? (
-              <>
-                <Text style={{ color: colors.ink }}>Preset: {selectedPresets[""] || "None"}</Text>
-                {presetList.isLoading ? (
-                  <Text style={{ color: colors.quiet }}>Loading presets…</Text>
-                ) : null}
-                {presetList.isError ? (
-                  <Pressable accessibilityRole="button" onPress={() => void presetList.refetch()}>
-                    <Text style={{ color: colors.danger }}>
-                      Couldn’t load presets. Tap to retry.
-                    </Text>
-                  </Pressable>
-                ) : null}
-                {selectedPresets[""]?.includes("{{") ? (
-                  <Text style={{ color: colors.quiet }}>
-                    This preset uses an expression. Change it on the web.
-                  </Text>
-                ) : null}
-                {!selectedPresets[""]?.includes("{{") &&
-                  presetList.data?.presets
-                    .filter((preset) => preset.tag === tag && !preset.isHidden)
-                    .map((preset) => (
-                      <Pressable
-                        key={preset.name}
-                        accessibilityRole="radio"
-                        accessibilityState={{ checked: selectedPresets[""] === preset.name }}
-                        style={styles.choice}
-                        onPress={() => {
-                          const additions = presetParams(preset);
-                          onOptionsChange(
-                            { ...params, ...additions },
-                            { ...selectedPresets, "": preset.name },
-                            "model" in additions,
-                          );
-                        }}
-                      >
-                        <View>
-                          <Text style={{ color: colors.ink }}>{preset.name}</Text>
-                          {preset.description ? (
-                            <Text style={{ color: colors.quiet }}>{preset.description}</Text>
-                          ) : null}
-                        </View>
-                      </Pressable>
-                    ))}
-              </>
+            {presetList.isError ? (
+              <Pressable accessibilityRole="button" onPress={() => void presetList.refetch()}>
+                <Text style={{ color: colors.danger }}>Couldn’t load presets. Tap to retry.</Text>
+              </Pressable>
             ) : null}
-            {path ? <Text style={{ color: colors.ink }}>Model</Text> : null}
-            {path &&
-              choices.map((choice) => {
-                const checked = JSON.stringify(chosen) === choice.key;
-                return (
-                  <Pressable
-                    key={choice.key}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked }}
-                    onPress={() => {
-                      onSelect({
-                        path,
-                        value: selectedModelValue(chosen, choice.selector, choice.model),
-                      });
-                      setOpen(false);
-                    }}
-                    style={[styles.choice, { borderBottomColor: colors.border }]}
-                  >
-                    <Text style={{ color: colors.ink, flex: 1 }}>{choice.label}</Text>
-                    {checked ? (
-                      <NativeIcon name="checkmark" size={17} color={colors.action} />
-                    ) : null}
-                  </Pressable>
-                );
-              })}
-          </ScrollView>
-        </View>
-      </Modal>
+            {selectedPresets[""]?.includes("{{") ? (
+              <Text style={{ color: colors.quiet }}>
+                This preset uses an expression. Change it on the web.
+              </Text>
+            ) : (
+              <View style={[styles.group, { backgroundColor: colors.surface }]}>
+                {presetList.data?.presets
+                  .filter((preset) => preset.tag === tag && !preset.isHidden)
+                  .map((preset) =>
+                    choice(
+                      preset.name,
+                      selectedPresets[""] === preset.name,
+                      () => {
+                        const additions = presetParams(preset);
+                        onOptionsChange(
+                          { ...params, ...additions },
+                          { ...selectedPresets, "": preset.name },
+                          "model" in additions,
+                        );
+                        setPage("root");
+                      },
+                      preset.description,
+                      preset.name,
+                    ),
+                  )}
+              </View>
+            )}
+          </>
+        ) : null}
+        {page === "model" && path ? (
+          <>
+            {models.isLoading ? <Text style={{ color: colors.quiet }}>Loading models…</Text> : null}
+            {models.isError ? (
+              <Pressable accessibilityRole="button" onPress={() => void models.refetch()}>
+                <Text style={{ color: colors.danger }}>Couldn’t load models. Tap to retry.</Text>
+              </Pressable>
+            ) : null}
+            <View style={[styles.group, { backgroundColor: colors.surface }]}>
+              {choices.map((item) =>
+                choice(
+                  item.label,
+                  JSON.stringify(chosen) === item.key,
+                  () => {
+                    onSelect({
+                      path,
+                      value: selectedModelValue(chosen, item.selector, item.model),
+                    });
+                    close();
+                  },
+                  undefined,
+                  item.key,
+                ),
+              )}
+            </View>
+          </>
+        ) : null}
+      </ChatSheet>
     </>
   );
 }
 
 const styles = StyleSheet.create({
   button: { minHeight: 44, paddingHorizontal: 10, justifyContent: "center" },
-  sheet: { flex: 1, padding: 20 },
-  header: {
+  group: { borderRadius: 12, overflow: "hidden" },
+  row: {
+    minHeight: 50,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 20,
-  },
-  title: { fontSize: 20, fontWeight: "600" },
-  choice: {
-    minHeight: 48,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+    gap: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  label: { fontSize: 16, fontWeight: "500" },
+  value: { flex: 1, textAlign: "right", fontSize: 15 },
+  choiceText: { flex: 1, gap: 3 },
 });

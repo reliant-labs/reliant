@@ -13,6 +13,12 @@ const mockUploads = {
 };
 const mockStart = jest.fn<() => Promise<never>>();
 
+jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
+  useSafeAreaInsets: () => ({ top: 20, bottom: 10, left: 0, right: 0 }),
+}));
+jest.mock("expo-status-bar", () => ({ useVerticalBarEdgeIOS: () => null }));
+
 jest.mock("@tanstack/react-query", () => ({
   useQuery: ({ queryKey }: { queryKey: string[] }) => ({
     data:
@@ -77,7 +83,7 @@ it("requires a project and edits context in a sheet", async () => {
   expect(
     tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.accessibilityState.disabled,
   ).toBe(true);
-  const sheet = tree.root.findByProps({ presentationStyle: "pageSheet" });
+  const sheet = tree.root.findByProps({ transparent: true });
   expect(sheet.props.visible).toBe(false);
   await act(async () => {
     tree.root.findByProps({ accessibilityLabel: "Choose a project, required" }).props.onPress();
