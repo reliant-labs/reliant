@@ -334,6 +334,7 @@ type ChildWorkflowTracker struct {
 	children        map[string]bool                   // Map of child workflow IDs that are currently active
 	threadInputs    map[string]map[string]interface{} // Map of thread -> subInputs for per-thread param access
 	inheritedInputs []*inheritedInputs                // Running inline bodies with args, outermost first (inline_body_inputs.go)
+	argInputs       []*argInputs                      // Live input maps with values an inline body's args set (inline_body_inputs.go)
 
 	// threadOwnedKeys records, per thread, the input keys that thread set
 	// EXPLICITLY for itself — from its preset or from its node args. A global

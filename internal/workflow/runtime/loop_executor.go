@@ -1467,6 +1467,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 	if err != nil {
 		return nil, err
 	}
+	defer e.childTracker.holdArgKeys(iterInputs, e.iterationArgKeys(e.iterationOwnedKeys))()
 	e.logger.Debug("[InlineLoop] Built iteration inputs",
 		"loopID", e.loopID,
 		"iteration", e.iteration,

@@ -844,7 +844,15 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 		subInputs["mode"] = getModeFromInputs(e.workflowInputs)
 	}
 	e.bodyInputs, e.bodyNodeOutputs = subInputs, subNodeOutputs
-	e.childTracker.captureThreadResetInputs(subThread, subInputs, ownedKeys)
+	// The args of an inline body around this one stay the thread's too.
+	inline := e.inputPolicy() == core.InputPolicyInlineInheritParentInputs
+	var heldKeys map[string]bool
+	if inline {
+		heldKeys = e.childTracker.argKeys(e.workflowInputs)
+	} else {
+		heldKeys = e.childTracker.passedArgKeys(e.workflowInputs, e.evalResult)
+	}
+	e.childTracker.captureThreadResetInputs(subThread, subInputs, withArgKeys(ownedKeys, heldKeys))
 	// What the user set on this thread alone wins over everything the thread
 	// started with — the model they switched a stopped agent to, above all.
 	// Only for a body with inputs of its own (ownedKeys is set): the map of an
@@ -852,15 +860,17 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 	// leak into the parent.
 	if ownedKeys != nil {
 		e.childTracker.applyThreadInputOverrides(subThread, subInputs, ownedKeys)
-		if e.inputPolicy() == core.InputPolicyInlineInheritParentInputs {
+		if inline {
 			defer e.childTracker.followParentInputs(e.workflowInputs, subInputs, ownedKeys)()
+			heldKeys = withArgKeys(ownedKeys, heldKeys)
 		}
+		defer e.childTracker.holdArgKeys(subInputs, heldKeys)()
 	}
 
 	// Register thread inputs for per-thread param queries and updates.
 	// This allows the root workflow's query/signal handlers to access this thread's inputs.
 	if e.childTracker != nil && subThread != "" {
-		e.childTracker.RegisterThreadInputs(subThread, subInputs, ownedKeys)
+		e.childTracker.RegisterThreadInputs(subThread, subInputs, withArgKeys(ownedKeys, heldKeys))
 		defer e.childTracker.UnregisterThreadInputs(subThread)
 	}
 

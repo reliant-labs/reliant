@@ -9,6 +9,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/workflow/core"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
@@ -140,6 +141,78 @@ func (i *inheritedInputs) sync() {
 		}
 	}
 	i.seen = maps.Clone(i.parent)
+}
+
+// argInputs names the keys of a live input map whose values come from the args
+// of an inline body around it. Whatever runs on the map, or on one made from
+// it, keeps them when the run's own inputs change.
+type argInputs struct {
+	inputs map[string]interface{}
+	keys   map[string]bool
+}
+
+// holdArgKeys records keys for inputs until the returned func is called.
+func (t *ChildWorkflowTracker) holdArgKeys(inputs map[string]interface{}, keys map[string]bool) func() {
+	if t == nil || len(keys) == 0 {
+		return func() {}
+	}
+	held := &argInputs{inputs: inputs, keys: keys}
+	t.argInputs = append(t.argInputs, held)
+	return func() {
+		t.argInputs = slices.DeleteFunc(t.argInputs, func(a *argInputs) bool { return a == held })
+	}
+}
+
+// argKeys is what holdArgKeys recorded for this very map, nil for any other:
+// nothing changes for a run without inline args.
+func (t *ChildWorkflowTracker) argKeys(inputs map[string]interface{}) map[string]bool {
+	if t == nil || inputs == nil {
+		return nil
+	}
+	at := reflect.ValueOf(inputs).Pointer()
+	for _, held := range t.argInputs {
+		if reflect.ValueOf(held.inputs).Pointer() == at {
+			return held.keys
+		}
+	}
+	return nil
+}
+
+// withArgKeys is owned and inherited together. Neither is changed.
+func withArgKeys(owned, inherited map[string]bool) map[string]bool {
+	if len(inherited) == 0 {
+		return owned
+	}
+	all := make(map[string]bool, len(owned)+len(inherited))
+	maps.Copy(all, inherited)
+	maps.Copy(all, owned)
+	return all
+}
+
+// passedArgKeys are the keys a ref'd child's inputs take by passthrough from
+// values an inline body's args set, and that its node's own args do not set.
+func (t *ChildWorkflowTracker) passedArgKeys(parent map[string]interface{}, node *reliantv1.Node) map[string]bool {
+	held := t.argKeys(parent)
+	if len(held) == 0 {
+		return nil
+	}
+	args := model.NodeMergedSubWorkflowInputs(node)
+	passed := map[string]bool{}
+	for _, name := range model.NodePassthrough(node) {
+		if _, set := args[name]; held[name] && !set {
+			passed[name] = true
+		}
+	}
+	return passed
+}
+
+// iterationArgKeys are the keys of one iteration's inputs that args set: the
+// loop's own (own), and those of the bodies around it.
+func (e *InlineLoopExecutor) iterationArgKeys(own map[string]bool) map[string]bool {
+	if e.inputPolicy() == core.InputPolicyInlineInheritParentInputs {
+		return withArgKeys(own, e.childTracker.argKeys(e.workflowInputs))
+	}
+	return e.childTracker.passedArgKeys(e.workflowInputs, e.loopStep.Node)
 }
 
 // inlineLoopBodyInputs is one iteration's inputs for an inline loop body, and

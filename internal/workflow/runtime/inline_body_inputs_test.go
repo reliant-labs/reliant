@@ -3,10 +3,13 @@ package runtime
 
 import (
 	"context"
+	"maps"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"go.temporal.io/sdk/workflow"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/workflow/core"
@@ -244,6 +247,78 @@ outputs:
 		e.env.SignalWorkflow("update_workflow_state", map[string]interface{}{"tone": "after", "topic": "after"})
 	})
 	s.Equal("after mine", result.Outputs["got"])
+}
+
+// What an inline body's args set stays set in everything nested in it when the
+// user changes that input on the run: a body with args of its own, one with
+// none, a loop's iteration, and a body inside that. Each shares the thread, so
+// the innermost is the one the update is written to. What no args set follows
+// the run.
+func (s *MachineBlipRunSuite) TestNestedBodiesKeepTheOuterBodysArgsOnALaterInputUpdate() {
+	const innermost = `
+entry: [gate]
+nodes:
+  - {id: gate, type: run, command: "true"}
+  - {id: c, type: compute, outputs: {got: "{{ inputs.tone + ' ' + inputs.topic }}"}}
+edges:
+  - {from: gate, default: c}
+outputs: {got: "{{ nodes.c.got }}"}`
+	nest := func(header, body string) string {
+		indent := func(text, by string) string {
+			return strings.ReplaceAll(strings.TrimPrefix(text, "\n"), "\n", "\n"+by)
+		}
+		return `
+entry: [n]
+nodes:
+  - id: n
+    ` + indent(header, "    ") + `
+    inline:
+      ` + indent(body, "      ") + `
+outputs: {got: "{{ nodes.n.got }}"}`
+	}
+	const (
+		plain    = "type: workflow"
+		withArgs = "type: workflow\nargs: {extra: x}"
+		loop     = "type: loop\nwhile: iter.iteration < 1"
+	)
+	for name, body := range map[string]string{
+		"a body with args":               nest(withArgs, innermost),
+		"a body without args":            nest(plain, innermost),
+		"a body without args in another": nest(withArgs, nest(plain, innermost)),
+		"a body in a loop":               nest(loop, nest(plain, innermost)),
+		"a body with args in a loop":     nest(loop+"\nargs: {extra: x}", nest(withArgs, innermost)),
+	} {
+		s.Run(name, func() {
+			outer := nest("type: workflow\nargs: {topic: mine}", "\ninputs: {topic: {type: string}}"+body)
+			result := s.runInlineBody(`
+name: agent
+daemon:
+  id: daemon-1
+inputs:
+  tone: {type: string, default: before}
+  topic: {type: string, default: before}`+outer[:strings.Index(outer, "\noutputs:")]+`
+outputs: {got: "{{ nodes.n.got }}"}
+`, false, func(e *subAgentFailureEnv) {
+				e.env.SignalWorkflow("update_workflow_state", map[string]interface{}{"tone": "after", "topic": "after"})
+			})
+			s.Equal("after mine", result.Outputs["got"])
+		})
+	}
+}
+
+func TestPassedArgKeys_FollowAnArgIntoARefdChild(t *testing.T) {
+	t.Parallel()
+	tracker := &ChildWorkflowTracker{}
+	parent := map[string]interface{}{"topic": "mine", "tone": "mine", "mode": "a"}
+	release := tracker.holdArgKeys(parent, map[string]bool{"topic": true, "tone": true})
+	node := &reliantv1.Node{Type: "workflow", Args: &reliantv1.Node_Workflow{Workflow: &reliantv1.SubWorkflowArgs{
+		Passthrough: []string{"topic", "tone", "mode"},
+		Args:        map[string]*structpb.Value{"tone": structpb.NewStringValue("own")},
+	}}}
+	assert.Equal(t, map[string]bool{"topic": true}, tracker.passedArgKeys(parent, node))
+	assert.Nil(t, tracker.passedArgKeys(maps.Clone(parent), node), "another map with the same values is not this one")
+	release()
+	assert.Nil(t, tracker.argKeys(parent))
 }
 
 func TestInlineBodyInputs_ArgsCannotChangeWhatTheRunIs(t *testing.T) {
