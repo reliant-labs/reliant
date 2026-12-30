@@ -44,7 +44,7 @@
       "#gen/*": ["./src/gen/*"]
     }
   },
-  "references": [{ "path": "./tsconfig.gen.json" }, { "path": "../../sdk/ts" }],
+  "references": [{ "path": "./tsconfig.gen.json" }, { "path": "../../sdk/ts" }, { "path": "../../packages/app-core" }],
   "include": ["src"],
   "exclude": ["src/**/__tests__/**/*", "src/**/__live__/**/*", "src/**/*.test.*", "src/**/*.spec.*", "src/test/**/*", "src/gen/**/*"]
 }

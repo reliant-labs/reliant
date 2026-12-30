@@ -249,6 +249,8 @@ actions:
     keywords: [create, new, open, file, ticket, bug, task]
     placement: server
     mutates: true
+    # The step chooses the issue's id, so a second request finds the first's issue.
+    repeatable: true
     target_params: [team_id]
     params:
       type: object
@@ -282,6 +284,7 @@ actions:
     keywords: [comment, reply]
     placement: server
     mutates: true
+    repeatable: false
     params:
       type: object
       additionalProperties: false
@@ -309,6 +312,7 @@ actions:
     keywords: [update, state, status, label, assign]
     placement: server
     mutates: true
+    repeatable: true
     params:
       type: object
       additionalProperties: false

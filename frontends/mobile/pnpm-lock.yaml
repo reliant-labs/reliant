@@ -181,6 +181,9 @@ importers:
       '@opentelemetry/api':
         specifier: ^1.9.0
         version: 1.10.0
+      '@reliantlabs/app-core':
+        specifier: link:../../packages/app-core
+        version: link:../../packages/app-core
       '@reliantlabs/forge-web-runtime':
         specifier: ^0.14.11
         version: 0.14.11(@bufbuild/protobuf@2.17.0)(@connectrpc/connect@2.4.2(@bufbuild/protobuf@2.17.0))(@opentelemetry/api@1.10.0)(@tanstack/react-query@5.108.11(@types/react@19.3.4)(react@19.3.0))(react@19.3.0)
