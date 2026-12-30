@@ -180,6 +180,10 @@ func (errThreadStore) GetThread(context.Context, string) (*db.Thread, error) {
 	return nil, errors.New("connection reset")
 }
 
+func (errThreadStore) GetChat(context.Context, string) (*db.Chat, error) {
+	return nil, errors.New("connection reset")
+}
+
 // A thread read that fails is an error, never a verdict: scoping does not
 // call a task foreign because the ancestry could not be read (review B1).
 func TestScopeTaskForThread_ReadFailureIsAnError(t *testing.T) {
