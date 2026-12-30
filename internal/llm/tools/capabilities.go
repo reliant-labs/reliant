@@ -113,6 +113,10 @@ type Capabilities struct {
 	// back door to that memory, are neither offered nor loadable (owner
 	// decision D7, MEMORY_DESIGN.md §5.3).
 	ExcludeAmbientMemory bool
+	// EndUserRun: the run's chat acts for an Engine end user, so the tools
+	// such a run does not have are neither offered nor loadable. Carried on
+	// the wire like EntitledFeatures.
+	EndUserRun bool
 	// TrialWithheld are the tools the free trial's AI credit does not cover
 	// and no other account of the run's owner serves, sorted: neither offered
 	// nor loadable.
@@ -205,6 +209,9 @@ type CapabilityInputs struct {
 	// (call_llm resolves it before assembling anything): the memory tools are
 	// withheld.
 	ExcludeAmbientMemory bool
+	// EndUserRun is whether the run's chat acts for an Engine end user
+	// (authz.ChatEndUser).
+	EndUserRun bool
 	// TrialWithheld are the tools the free trial's AI credit does not cover
 	// (drivers.TrialWithheldTools).
 	TrialWithheld []string
@@ -235,6 +242,7 @@ func ResolveCapabilities(in CapabilityInputs) *Capabilities {
 		NoControlPlane:      in.NoControlPlane,
 
 		ExcludeAmbientMemory: in.ExcludeAmbientMemory,
+		EndUserRun:           in.EndUserRun,
 		TrialWithheld:        sortedUnique(in.TrialWithheld),
 	}
 	if in.Unattended {
@@ -398,6 +406,9 @@ const (
 	// excludedAmbientMemory: a memory tool (MemoryTool) in a thread that
 	// excludes ambient memory. Holds however it is named.
 	excludedAmbientMemory
+	// excludedEndUser: a tool an end user's run does not have. Holds however
+	// it is named.
+	excludedEndUser
 	// excludedTrial: the free trial's AI credit does not cover it
 	// (TrialWithheld). Holds however it is named.
 	excludedTrial
@@ -431,6 +442,8 @@ func (c *Capabilities) exclusion(registry map[string]ToolDefinition, name string
 		return excludedUnusableIntegration
 	case c.withheldUnattended(name) != "":
 		return excludedUnattended
+	case c.EndUserRun && MemoryTool(name):
+		return excludedEndUser
 	case c.ExcludeAmbientMemory && MemoryTool(name):
 		return excludedAmbientMemory
 	case containsSorted(c.TrialWithheld, name):
@@ -586,6 +599,8 @@ func (c *Capabilities) LoadRefusal(name string) string {
 		return fmt.Sprintf("Tool '%s' was not loaded: %s. %s", name, c.withheldUnattended(name), unattendedNote)
 	case excludedAmbientMemory:
 		return fmt.Sprintf("Tool '%s' was not loaded: %s.", name, memoryExcludedReason)
+	case excludedEndUser:
+		return fmt.Sprintf("Tool '%s' was not loaded: %s.", name, endUserMemoryReason)
 	case excludedTrial:
 		return fmt.Sprintf("Tool '%s' was not loaded: %s.", name, trialExcludedReason)
 	}
@@ -634,6 +649,8 @@ func (c *Capabilities) Explain(name string) string {
 			name, c.withheldUnattended(name), unattendedNote)
 	case excludedAmbientMemory:
 		return fmt.Sprintf("Tool '%s' is not available in this thread, so the call was not run: %s.", name, memoryExcludedReason)
+	case excludedEndUser:
+		return fmt.Sprintf("Tool '%s' is not available in this run, so the call was not run: %s.", name, endUserMemoryReason)
 	case excludedTrial:
 		return fmt.Sprintf("Tool '%s' is not available in this run, so the call was not run: %s.", name, trialExcludedReason)
 	case excludedTier:
@@ -725,6 +742,7 @@ func (c *Capabilities) Proto() *reliantv1.ToolCapabilities {
 		EntitledFeatures:     c.EntitledFeatures,
 		NoControlPlane:       c.NoControlPlane,
 		ExcludeAmbientMemory: c.ExcludeAmbientMemory,
+		EndUserRun:           c.EndUserRun,
 		TrialWithheld:        c.TrialWithheld,
 	}
 }
@@ -832,6 +850,7 @@ func CapabilitiesFromProto(p *reliantv1.ToolCapabilities) *Capabilities {
 		NoControlPlane:      p.GetNoControlPlane(),
 
 		ExcludeAmbientMemory: p.GetExcludeAmbientMemory(),
+		EndUserRun:           p.GetEndUserRun(),
 		TrialWithheld:        sortedUnique(p.GetTrialWithheld()),
 	}
 	if caps.Unattended {

@@ -177,7 +177,10 @@ func (l *ListTasksTool) Execute(rctx *rctx.ToolContext, params ListTasksParams) 
 	// Say whose board this is. "No task is assigned to me" and "I am reading
 	// my parent's plan" call for different next moves, and only the agent can
 	// tell them apart if the plan says which it is.
-	if resolved.inherited {
+	switch {
+	case resolved.branchedFrom:
+		responseText += branchedPlanNote + "\n\n"
+	case resolved.inherited:
 		responseText += fmt.Sprintf(
 			"This plan belongs to an ancestor thread (%s) — you are reading the board you were spawned from.\n"+
 				"You cannot modify it; update the task you were given, or create_plan for work of your own.\n\n",
@@ -492,6 +495,9 @@ func (u *UpdateTaskTool) apply(ctx context.Context, threadID string, params Upda
 	} else {
 		// It's a UUID, get by ID
 		task, err = u.plans.GetTask(ctx, params.TaskID)
+		if svcerr.IsNotFound(err) {
+			return nil, respond(NewTextErrorResponse(foreignTaskRefusal(params.TaskID))), nil
+		}
 		if err != nil {
 			return nil, respond(NewTextErrorResponse(fmt.Sprintf("Failed to find task: %v", err))), nil
 		}
@@ -509,6 +515,8 @@ func (u *UpdateTaskTool) apply(ctx context.Context, threadID string, params Upda
 	switch scope {
 	case taskPlanForeign:
 		return nil, respond(NewTextErrorResponse(foreignTaskRefusal(params.TaskID))), nil
+	case taskPlanBranchedFrom:
+		return nil, respond(NewTextErrorResponse(branchedTaskRefusal)), nil
 	case taskPlanInherited:
 		if refusal := inheritedTaskRefusal(task, params, threadID, ownerThreadID, claim); refusal != "" {
 			return nil, respond(NewTextErrorResponse(refusal)), nil
@@ -691,6 +699,9 @@ func (c *CreateSubtaskTool) Execute(rctx *rctx.ToolContext, params CreateSubtask
 
 	// Get parent task to get plan ID
 	parentTask, err := c.plans.GetTask(rctx.Context, params.ParentTaskID)
+	if svcerr.IsNotFound(err) {
+		return NewTextErrorResponse(foreignTaskRefusal(params.ParentTaskID)), nil
+	}
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Failed to find parent task: %v", err)), nil
 	}
@@ -704,6 +715,8 @@ func (c *CreateSubtaskTool) Execute(rctx *rctx.ToolContext, params CreateSubtask
 	switch scope {
 	case taskPlanForeign:
 		return NewTextErrorResponse(foreignTaskRefusal(params.ParentTaskID)), nil
+	case taskPlanBranchedFrom:
+		return NewTextErrorResponse(branchedTaskRefusal), nil
 	case taskPlanInherited:
 		return NewTextErrorResponse(inheritedPlanWriteRefusal(ownerThreadID)), nil
 	}

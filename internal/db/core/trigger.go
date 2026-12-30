@@ -190,6 +190,17 @@ func ChatOriginOf(kind TriggerEventKind) ChatOrigin {
 	return ChatOriginAutomation
 }
 
+// LaunchOrigin is who started the chat: what its launch event's kind says, or
+// the origin stored with the chat when there is no such event, or one of a
+// kind this build does not know (a later release's, during a rollout).
+// Unspecified only for a chat that was not read from the database.
+func (c *Chat) LaunchOrigin() ChatOrigin {
+	if origin, known := eventKindOrigin[TriggerEventKind(c.LaunchKind)]; known {
+		return origin
+	}
+	return c.Origin
+}
+
 // TriggerEventOutcome records what a firing did.
 type TriggerEventOutcome string
 
@@ -700,7 +711,8 @@ type TriggerEvent struct {
 	CapacityRunningKey *string
 	// CapacityPriority is the evaluated concurrency.priority, fixed when the
 	// event enrolls: waiting events are admitted highest first, then by
-	// CapacityOrder. Nil is 0.
+	// CapacityOrder. Nil is 0. Waiting raises it in the order, never here,
+	// under concurrency.max_aged_priority.
 	CapacityPriority *int64
 	// PlacementPriority is the placement priority this firing was resolved
 	// to, once: a FireTrigger request's own at creation, else the

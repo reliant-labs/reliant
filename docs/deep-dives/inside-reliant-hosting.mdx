@@ -134,7 +134,7 @@ Traffic is metered exactly once per request. The origin counts the bytes of ever
 [`--claimable`](/forge/deploy-without-an-account) publishes with no account, so the platform treats an unclaimed deploy as untrusted:
 
 - It is served on a separate registered domain, `reliantpreview.dev`, which is on the Public Suffix List and sends `X-Robots-Tag: noindex`. An abuse report against one preview name can't reach customers' sites on `reliantlabs.dev`.
-- Its service has no outbound internet and its resolver answers only cluster names. Its database gets no backups. Claiming restores the normal network.
+- Its service has no outbound internet and its resolver answers only cluster names. Its database gets no backups. The normal network opens once the deploy is claimed and billing is set up.
 - Its artifacts are scanned before anything goes live, and only a clean result is admitted. Today the scan is static inspection: phishing-kit and crypto-miner heuristics, a refusal of any form field that collects a credential (a password, card number or one-time code), and a reputation lookup of the URLs the files contain. A refusal comes back as `claimable_content_refused`, and when the scanner can't run the deploy is refused, never admitted. Signature-based antivirus scanning is built but switched off in production.
 
 A claimed organization is never scanned: its deploys are attributable to an account.
@@ -163,9 +163,9 @@ For an organization on pay-as-you-go app hosting, that ceiling is 2,000m of CPU 
 - **No operators, CRDs or RBAC.** There is no Kubernetes API access on shared machines.
 - **Outbound is TCP 80 and 443 to public addresses only.** Private addresses and other ports are blocked. An unclaimed service has no outbound internet at all.
 - **The database is reachable only from inside the environment.** You can't connect to it from a laptop with a connection string; use `forge db query`.
-- **Hosted URLs are public.** The platform proxy runs no authentication on a deployment's request path, so every environment's URL, previews included, is served to anyone who has it. Access protection for deployments is coming, and a protection setting you declare is not enforced yet. Sign people in inside your app, or bind the environment to a cluster you run behind your own access proxy ([Who can open a preview](/hosting/preview-environments#who-can-open-a-preview)).
+- **Don't count on a hosted URL being private.** A URL with no access gate is public, and a URL with one, such as a preview's default, may or may not ask for a sign-in ([Who can open a preview](/hosting/preview-environments#who-can-open-a-preview)). Sign people in inside your app, or bind the environment to a cluster you run behind your own access proxy.
 - **One API workload.** Every service and worker runs in the one `api` workload, reached at `/_api` on the site's host. A service split out on its own gets no origin the frontend can reach ([what gets hosted](/hosting/overview#what-gets-hosted)).
-- **Deleting an environment doesn't delete the project.** `forge env delete <env> --yes` removes the environment, its workloads, URLs and databases (unless `--keep-data`). The project's release images stay in the registry, and there is no command that deletes a hosted project.
+- **Deleting an environment doesn't delete the project.** `forge env delete <env> --yes` removes the environment, its workloads, URLs and databases (unless `--keep-data`). If it has sign-in, its users' accounts can be deleted 30 days later, or earlier if the app is deleted. The project's release images stay in the registry. [`forge app delete`](/reference/cli#reliant-forge-app-delete) deletes the whole app: it stops now and is purged after 7 days.
 - **Static responses can't set cookies, cache policy or HSTS.** The platform owns those headers. HSTS `includeSubDomains` is set per custom domain, with [`forge cloud domain add --hsts-include-subdomains`](/reference/cli#reliant-forge-domain-add).
 - **Content scanning is static inspection** and applies only to unclaimed deploys. It can't see URLs or form fields that are built at run time.
 

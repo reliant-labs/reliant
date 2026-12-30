@@ -2,9 +2,11 @@ package tools
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
@@ -137,13 +139,38 @@ func TestStopChangeArmJudgesAgainAfterARevisionConflict(t *testing.T) {
 }
 
 func TestStopChangeArmReportsAFailedStop(t *testing.T) {
+	const not, unknown = "Change new-checkout was NOT stopped: a person has to stop it.", "It is not known whether change new-checkout was stopped: a person has to check it"
+	for name, tc := range map[string]struct {
+		err  error
+		says string
+	}{
+		"no sign-in":               {svcerr.FailedPrecondition("no live sign-in to act as the user"), not},
+		"refused":                  {&ChangeAPIError{Code: "permission_denied"}, not},
+		"the connection broke off": {errors.New("controlplane: StopChange: EOF"), unknown},
+		"the control plane failed": {&ChangeAPIError{Code: "internal"}, unknown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := armStopChanges()
+			f.applyErr = tc.err
+			resp, out := runArmStop(t, f, armStopInput)
+			require.True(t, resp.IsError)
+			require.Equal(t, ArmStopFailed, out.Status)
+			require.Equal(t, "error", out.Why)
+			require.True(t, strings.HasPrefix(out.Detail, tc.says), out.Detail)
+		})
+	}
+
+	// Nor when the change, or the calling chat, cannot even be read.
 	f := armStopChanges()
-	f.applyErr = &ChangeAPIError{Code: "unavailable", Message: "no live sign-in to act as the user"}
-	resp, out := runArmStop(t, f, armStopInput)
-	require.True(t, resp.IsError)
+	f.listErr = errors.New("control plane unreachable")
+	_, out := runArmStop(t, f, armStopInput)
 	require.Equal(t, ArmStopFailed, out.Status)
-	require.Equal(t, "error", out.Why)
-	require.Contains(t, out.Detail, "Could not stop change new-checkout")
+	require.True(t, strings.HasPrefix(out.Detail, not), out.Detail)
+	resp, err := NewStopChangeArmTool(nil, f).Run(changeCtx(automationpolicy.Execution{Unattended: true}), ToolCall{ID: "call", Name: ToolStopChangeArm, Input: armStopInput})
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &out))
+	require.Equal(t, ArmStopFailed, out.Status)
+	require.True(t, strings.HasPrefix(out.Detail, not), out.Detail)
 }
 
 func TestStopChangeArmWithoutAControlPlane(t *testing.T) {
@@ -154,6 +181,7 @@ func TestStopChangeArmWithoutAControlPlane(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &out))
 	require.Equal(t, ArmStopFailed, out.Status)
 	require.Equal(t, "unavailable", out.Why)
+	require.Contains(t, out.Detail, "was NOT stopped: a person has to stop it")
 }
 
 // An unattended agent is never handed it unless its step names it: the arm to

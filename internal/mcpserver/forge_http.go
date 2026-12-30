@@ -449,13 +449,12 @@ func NewForgeServer(sess *ForgeSession, deps ForgeServerDeps) (*mcp.Server, erro
 	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "reliant-forge", Title: "Reliant Cloud", Version: serverVersion},
 		&mcp.ServerOptions{Instructions: forgecli.HostedInstructions()})
-	srv.AddReceivingMiddleware(forgeCallMiddleware(sess, deps))
 
 	consoleURL := deps.ConsoleURL
 	if consoleURL == "" {
 		consoleURL = "https://app.reliantlabs.io"
 	}
-	err := forgecli.AddHostedTools(srv, forgecli.AccountToolsOptions{
+	err := mountForgeTools(srv, forgecli.AccountToolsOptions{
 		ControlPlaneURL: deps.ControlPlaneURL,
 		ConsoleURL:      consoleURL,
 		HTTPClient:      deps.HTTPClient,
@@ -474,7 +473,7 @@ func NewForgeServer(sess *ForgeSession, deps ForgeServerDeps) (*mcp.Server, erro
 			}
 			return g.OrgID, nil
 		},
-	})
+	}, forgeCallMiddleware(sess, deps))
 	if err != nil {
 		return nil, err
 	}

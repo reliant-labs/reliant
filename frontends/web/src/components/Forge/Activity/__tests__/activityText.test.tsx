@@ -169,3 +169,34 @@ describe("other verbs", () => {
     expect(activityText(event({ verb: "set_run_state" })).action).toBe("set run state");
   });
 });
+
+describe("restart", () => {
+  const backups = event({
+    verb: "restart",
+    actor: { id: "reliant", name: "reliant", kind: "system" },
+    via: "reliant",
+    target: { kind: "managed_database", id: "dep-1", label: "notes" },
+    env: { id: "env-prod", name: "production" },
+    detail: { reason: "backups_turned_on" },
+  });
+
+  it("says why Reliant restarted a database, and names the environment once", () => {
+    const sentence = "Reliant restarted the database notes in production to turn on its backups";
+    expect(activitySentence(backups)).toBe(sentence);
+    render(
+      <ol>
+        <ActivityRow event={backups} now={T + 60_000} />
+      </ol>
+    );
+    const row = screen.getByTestId("activity-a1");
+    expect(row).toHaveAccessibleName(sentence);
+    expect(within(row).getByText(/^Reliant/).closest("p")).toHaveTextContent(new RegExp(`^${sentence}$`));
+    expect(activitySentence({ ...backups, env: null })).toBe("Reliant restarted the database notes to turn on its backups");
+  });
+
+  it("words every other restart as before", () => {
+    expect(activitySentence({ ...backups, detail: {} })).toBe("Reliant restarted notes in production");
+    expect(activitySentence({ ...backups, detail: { reason: "something_else" } })).toBe("Reliant restarted notes in production");
+    expect(activitySentence(event({ verb: "restart", target: { kind: "deployment", id: "d1", label: "api" } }))).toBe("Ada restarted api in prod");
+  });
+});

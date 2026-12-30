@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
@@ -195,38 +194,17 @@ func (s *Service) persistStoredMCPConfigScopes(
 		return nil
 	}
 
-	record, err := s.deps.ProjectConfigs.GetProjectConfigRecord(ctx, projectID)
-	if err != nil {
-		if svcerr.IsNotFound(err) {
-			return nil
+	err := s.deps.ProjectConfigs.UpdateProjectMCPConfigs(ctx, projectID, func(stored *string) (*string, error) {
+		var err error
+		for scope, scopeCfg := range updatedScopes {
+			if stored, err = s.buildUpdatedStoredMCPConfigs(stored, scope, scopeCfg); err != nil {
+				return nil, err
+			}
 		}
-		return fmt.Errorf("failed to load stored MCP configuration snapshot: %w", err)
-	}
-	if record == nil {
-		return nil
-	}
-
-	updatedMCPConfigs := record.MCPConfigs
-	for _, scope := range []reliantv1.ConfigScope{
-		reliantv1.ConfigScope_CONFIG_SCOPE_GLOBAL,
-		reliantv1.ConfigScope_CONFIG_SCOPE_PROJECT,
-		reliantv1.ConfigScope_CONFIG_SCOPE_PROJECT_LOCAL,
-	} {
-		scopeCfg, ok := updatedScopes[scope]
-		if !ok {
-			continue
-		}
-
-		updatedMCPConfigs, err = s.buildUpdatedStoredMCPConfigs(updatedMCPConfigs, scope, scopeCfg)
-		if err != nil {
-			return fmt.Errorf("failed to update stored MCP configuration snapshot: %w", err)
-		}
-	}
-
-	record.MCPConfigs = updatedMCPConfigs
-	record.PushedAt = time.Now().UTC()
-	if err := s.deps.ProjectConfigs.UpsertProjectConfigRecord(ctx, record); err != nil {
-		return fmt.Errorf("failed to persist stored MCP configuration snapshot: %w", err)
+		return stored, nil
+	})
+	if err != nil && !svcerr.IsNotFound(err) {
+		return fmt.Errorf("failed to update stored MCP configuration snapshot: %w", err)
 	}
 
 	return nil
@@ -265,23 +243,11 @@ func (s *Service) persistGlobalScopeSnapshotAcrossProjects(
 			continue
 		}
 
-		record, recErr := s.deps.ProjectConfigs.GetProjectConfigRecord(ctx, project.ID)
-		if recErr != nil {
-			if svcerr.IsNotFound(recErr) {
-				continue
-			}
-			return fmt.Errorf("failed to load project config record for global MCP propagation (project_id=%s): %w", project.ID, recErr)
-		}
-
-		updatedMCPConfigs, buildErr := s.buildUpdatedStoredMCPConfigs(record.MCPConfigs, reliantv1.ConfigScope_CONFIG_SCOPE_GLOBAL, globalCfg)
-		if buildErr != nil {
-			return fmt.Errorf("failed to update global MCP snapshot for project %s: %w", project.ID, buildErr)
-		}
-
-		record.MCPConfigs = updatedMCPConfigs
-		record.PushedAt = time.Now().UTC()
-		if err := s.deps.ProjectConfigs.UpsertProjectConfigRecord(ctx, record); err != nil {
-			return fmt.Errorf("failed to persist propagated global MCP snapshot for project %s: %w", project.ID, err)
+		err := s.deps.ProjectConfigs.UpdateProjectMCPConfigs(ctx, project.ID, func(stored *string) (*string, error) {
+			return s.buildUpdatedStoredMCPConfigs(stored, reliantv1.ConfigScope_CONFIG_SCOPE_GLOBAL, globalCfg)
+		})
+		if err != nil && !svcerr.IsNotFound(err) {
+			return fmt.Errorf("failed to update global MCP snapshot for project %s: %w", project.ID, err)
 		}
 	}
 

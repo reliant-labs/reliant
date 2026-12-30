@@ -43,9 +43,13 @@ import (
 // runDirPrefix names a command's run directory under the temp directory.
 const runDirPrefix = "reliant-credsandbox-run-"
 
+// probeDirPrefix names a probe's directory there.
+const probeDirPrefix = "reliant-credsandbox-probe-"
+
 // runDirOwnerFile, inside a run directory, names the process that owns it:
 // the daemon that made it, then the init that uses it. Its pid in the
-// daemon's PID namespace and its start time.
+// daemon's PID namespace and its start time. A probe's directory has one too:
+// the process that probes, and its PID namespace (probeOwner).
 const runDirOwnerFile = "owner"
 
 // sweepInterval is how often newRunDir looks for run directories whose owner
@@ -347,9 +351,28 @@ func checkRunDir(fd int) error {
 // daemon that made one (until its init records itself) or the init that used
 // it. A run directory with no owner record is left alone, whatever its age:
 // newRunDir writes the record before returning, so one without it is in the
-// middle of being made, and age says nothing about that.
+// middle of being made, and age says nothing about that. The same goes for the
+// directories of probes; one of another PID namespace is left alone as well,
+// since its owner cannot be seen from here.
 func sweepRunDirs(tmp string) {
-	matches, _ := filepath.Glob(filepath.Join(tmp, runDirPrefix+"*"))
+	dead := ownedDirs(tmp, runDirPrefix, func(owner string) bool {
+		pid, start, ok := strings.Cut(owner, " ")
+		return ok && processStart(pid) != start // else it still runs, or the record is not one we wrote
+	})
+	ns := pidNamespace()
+	dead = append(dead, ownedDirs(tmp, probeDirPrefix, func(owner string) bool {
+		f := strings.Fields(owner)
+		return len(f) == 3 && ns != "" && f[2] == ns && processStart(f[0]) != f[1]
+	})...)
+	for _, dir := range dead {
+		_ = removeOwnedDir(dir)
+	}
+}
+
+// ownedDirs are this user's directories under tmp that start with prefix and
+// whose owner record match accepts. One without a record is never among them.
+func ownedDirs(tmp, prefix string, match func(owner string) bool) (dirs []string) {
+	matches, _ := filepath.Glob(filepath.Join(tmp, prefix+"*"))
 	for _, dir := range matches {
 		fi, err := os.Lstat(dir)
 		if err != nil || !fi.IsDir() || !ownedByUs(fi) {
@@ -359,12 +382,66 @@ func sweepRunDirs(tmp string) {
 		if err != nil {
 			continue
 		}
-		pid, start, ok := strings.Cut(strings.TrimSpace(string(raw)), " ")
-		if !ok || processStart(pid) == start {
-			continue // its owner is still running, or the record is not one we wrote
+		if match(strings.TrimSpace(string(raw))) {
+			dirs = append(dirs, dir)
 		}
-		_ = removeTree(dir)
 	}
+	return dirs
+}
+
+// pidNamespace names this process's PID namespace ("pid:[4026531836]"), or is
+// "" when it cannot be read. A variable for the tests.
+var pidNamespace = func() string {
+	ns, _ := os.Readlink("/proc/self/ns/pid")
+	return ns
+}
+
+// probeOwner is this process in the record of a probe's directory: pid, start
+// time and PID namespace, or "" when one of them cannot be read.
+func probeOwner() string {
+	pid, ns := strconv.Itoa(os.Getpid()), pidNamespace()
+	start := processStart(pid)
+	if start == "" || ns == "" {
+		return ""
+	}
+	return pid + " " + start + " " + ns
+}
+
+// recordProbeOwner records this process as the owner of dir, the directory of
+// a probe that it just made.
+func recordProbeOwner(dir string) error {
+	owner := probeOwner()
+	if owner == "" {
+		return errors.New("reading this process's start time and PID namespace")
+	}
+	fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	return writeRecordAt(fd, owner)
+}
+
+// removeOwned is removeOwnedDir's removal of one part. A variable for the tests.
+var removeOwned = removeTree
+
+// removeOwnedDir is removeTree for a directory with an owner record, which goes
+// last: a removal that is cut off leaves one that a sweep still removes.
+func removeOwnedDir(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	var failed error
+	for _, e := range entries {
+		if e.Name() != runDirOwnerFile {
+			failed = errors.Join(failed, removeOwned(filepath.Join(dir, e.Name())))
+		}
+	}
+	if failed != nil {
+		return failed
+	}
+	return removeOwned(dir)
 }
 
 // ownedByUs reports whether fi is this user's. A FileInfo without an owner
@@ -382,13 +459,17 @@ func writeOwnerAt(dirFD int, pid string) error {
 	if start == "" {
 		return fmt.Errorf("reading the start time of pid %s", pid)
 	}
+	return writeRecordAt(dirFD, pid+" "+start)
+}
+
+func writeRecordAt(dirFD int, owner string) error {
 	tmp := runDirOwnerFile + ".new"
 	_ = unix.Unlinkat(dirFD, tmp, 0)
 	fd, err := unix.Openat(dirFD, tmp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 	if err != nil {
 		return err
 	}
-	_, werr := unix.Write(fd, []byte(pid+" "+start+"\n"))
+	_, werr := unix.Write(fd, []byte(owner+"\n"))
 	cerr := unix.Close(fd)
 	if werr != nil {
 		return werr

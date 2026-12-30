@@ -6,22 +6,18 @@ import { logger } from "../../lib/logger";
 import { authProvider, FORGE_AUTH_API_BASE } from "../../lib/desktop-forge-sign-in";
 
 /**
- * Desktop sign-in consent (`/auth/handoff?req=…`): the browser half of forge's
- * sign-in handoff (lib/desktop-forge-sign-in.ts).
- *
- * The desktop app opens this page in the system browser. The page:
+ * Native sign-in consent (`/auth/handoff?req=…`): the browser half of forge's
+ * sign-in handoff. The desktop or mobile app opens it in the system browser.
  *
  *   1. asks reliant-api which account this browser is signed in as and who is
  *      asking (GET /auth/handoff/authorize), and follows the server's sign-in
  *      link first when there is no session;
  *   2. shows the account and the app it would sign in;
  *   3. on Continue — never on its own: the click is the consent — POSTs the
- *      request id and hands the browser to the loopback URL the server returns,
- *      which carries the one-time code to the waiting app.
+ *      request id and returns the one-time code to the waiting app.
  *
- * The server decides everything; the page only refuses to navigate anywhere
- * but this origin (sign-in) or a loopback listener (the code), as defence in
- * depth behind the server's allowlist.
+ * The server validates its own allowlist. The page separately permits only
+ * same-origin sign-in and the expected loopback or exact mobile callback.
  */
 
 interface HandoffAccount {
@@ -43,8 +39,8 @@ interface HandoffResponse {
 type Phase =
   | { kind: "loading" }
   | { kind: "unsupported" }
-  | { kind: "ready"; who: string; appName: string; submitting: boolean }
-  | { kind: "done" }
+  | { kind: "ready"; who: string; appName: string; mobile: boolean; submitting: boolean }
+  | { kind: "done"; mobile: boolean }
   | { kind: "cancelled" }
   | { kind: "error"; title: string; message: string };
 
@@ -76,7 +72,23 @@ function loopbackURL(raw: string): string | null {
   }
 }
 
+// The app ID and callback match the native bundle and dev broker allowlist.
+// Do not open arbitrary schemes, hosts, or paths with a handoff code.
+const mobileCallback = "com.reliant.mobile:/auth/handoff/callback";
+
+function mobileURL(raw: string): string | null {
+  try {
+    const url = new URL(raw);
+    if (url.host || url.username || url.password || url.hash) return null;
+    if (url.protocol + url.pathname !== mobileCallback) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 function appNameFor(data: HandoffResponse): string {
+  if (data.redirect === mobileCallback) return "Reliant Mobile";
   if (data.kind === "native") return "the Reliant desktop app";
   return data.destination || "an app on this device";
 }
@@ -168,6 +180,7 @@ export function HandoffConsent() {
           kind: "ready",
           who: account.email || account.name || "your account",
           appName: appNameFor(data),
+          mobile: data.redirect === mobileCallback,
           submitting: false,
         });
       } catch (err) {
@@ -197,18 +210,21 @@ export function HandoffConsent() {
         setPhase(errorPhase(response.status, data));
         return;
       }
-      const target = data.redirect ? loopbackURL(data.redirect) : null;
+      const target = data.redirect ? (phase.mobile ? mobileURL(data.redirect) : loopbackURL(data.redirect)) : null;
       if (!target) {
-        logger.error("[HandoffConsent] refused a non-loopback redirect", { redirect: data.redirect });
+        // The response may contain a one-time code. Never put it in a log.
+        logger.error("[HandoffConsent] refused a redirect outside the expected app");
         setPhase({
           kind: "error",
           title: "Sign-in refused",
-          message: `The app's address is not on this device, so the sign-in was not sent to it. ${START_AGAIN}`,
+          message: phase.mobile
+            ? "The callback did not match Reliant Mobile. Start signing in again from the app."
+            : `The app's address is not on this device, so the sign-in was not sent to it. ${START_AGAIN}`,
         });
         return;
       }
-      setPhase({ kind: "done" });
-      // Hand the one-time code to the desktop app's loopback listener.
+      setPhase({ kind: "done", mobile: phase.mobile });
+      // Hand the one-time code to the app that asked for it.
       hardNavigate(target);
     } catch (err) {
       logger.error("[HandoffConsent] authorize failed", err);
@@ -246,15 +262,16 @@ export function HandoffConsent() {
   }
 
   if (phase.kind === "done" || phase.kind === "cancelled") {
+    const appName = phase.kind === "done" && phase.mobile ? "Reliant Mobile" : "the desktop app";
     return (
       <div className="flex items-center justify-center min-h-screen bg-background px-6">
         <div className="max-w-md w-full space-y-4 text-center">
           <h1 className="text-section">
-            {phase.kind === "done" ? "Return to the desktop app" : "Sign-in cancelled"}
+            {phase.kind === "done" ? `Return to ${appName}` : "Sign-in cancelled"}
           </h1>
           <p className="text-ui text-muted-foreground" data-testid="handoff-message">
             {phase.kind === "done"
-              ? "The desktop app is finishing signing in. You can close this tab."
+              ? "Sign-in is finishing in the app. You can close this tab."
               : "Nothing was shared with the desktop app. You can close this tab."}
           </p>
         </div>

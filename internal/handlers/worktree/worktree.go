@@ -470,49 +470,53 @@ func (s *Service) validateWorktreeForGitOps(ctx context.Context, userID string, 
 }
 
 // gitReadOnDisk runs read, the rest of a read-only git rpc on worktree's
-// directory, with the worktree.validate_path probe that
-// validateWorktreeForGitOps sends before a mutation running beside it rather
-// than first. A read that succeeds found the directory, so its answer stands
-// without waiting for the probe; when read fails, the probe's verdict on a
-// missing or unreadable directory comes first, exactly as
-// validateWorktreeForGitOps would have answered before read ran. The polled
-// read paths (GetWorktreeChanges, ListWorktreeRepoStatuses, ...) so lose a
-// serial daemon round trip: in prod the probe alone was p50 60ms, p95 1.1s,
-// p99 5.1s (2026-11-06, gateway spans).
+// directory, and asks the machine about the directory (worktree.validate_path)
+// only when read fails: the probe's verdict on a missing or unreadable
+// directory then replaces read's own error, exactly as
+// validateWorktreeForGitOps answers before a mutation runs. A read that
+// answers found the directory, so the polled reads (GetWorktreeChanges,
+// GetWorktreePR, ...) cost one daemon round trip.
+//
+// The probe is an existence check and guards nothing: what a caller may touch
+// is decided on the daemon, for every command it receives
+// (daemonpolicy.Policy.Check), the read included.
 //
 // A read that answered without proving the directory is there (a per-repo
 // failure it reports in its answer, or no repo to read) returns
 // errDirUnverified: the probe decides, and the caller treats the sentinel as
 // success.
 //
-// The probe never wakes the machine and a failed send is no verdict: read's
-// own send wakes it, and reports that, so one request wakes a machine once.
-//
-// The probe never outlives the call: a read that succeeds cancels it and
-// waits for it to return. The router's send returns as soon as its context is
-// cancelled and tells the daemon to drop the command
-// (TestSendDaemonCommand_CancelReturnsAndCancelsOnTheDaemon in
-// internal/toolexec), so that wait costs no round trip.
+// A machine that did not take the read is not asked again: the probe would
+// meet the same silence and wait out a second budget. The probe never wakes
+// the machine and a failed send is no verdict: read's own send wakes it, and
+// reports that, so one request wakes a machine once.
 func (s *Service) gitReadOnDisk(ctx context.Context, userID string, worktree *db.Worktree, read func() error) error {
 	if worktree.DeletedAt != nil {
 		return errWorktreeArchived()
 	}
-	probeCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	verdict := make(chan error, 1)
-	go func() { verdict <- s.probeWorktreeDir(probeCtx, userID, worktree) }()
+	if worktree.Path == "" {
+		// git given no directory runs in the daemon's own.
+		return validatePathAnswer{Error: "not_found"}.verdict(worktree.Path)
+	}
 	err := read()
-	if err == nil {
-		cancel() // the read answered: stop the probe, then wait for it below
+	if err == nil || ctx.Err() != nil {
+		return err
 	}
-	v := <-verdict
-	if err == nil {
-		return nil
+	if unanswered(err) {
+		return err
 	}
-	if v != nil {
-		return v
+	if verdict := s.probeWorktreeDir(ctx, userID, worktree); verdict != nil {
+		return verdict
 	}
 	return err
+}
+
+// unanswered reports whether a command failed for the machine's state (not
+// connected, reconnecting, too busy to answer in time) rather than with an
+// answer about the checkout.
+func unanswered(err error) bool {
+	_, ok := daemonerr.MachineState("", err)
+	return ok
 }
 
 // errDirUnverified is what a gitReadOnDisk read returns when its answer does

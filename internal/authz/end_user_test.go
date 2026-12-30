@@ -58,6 +58,8 @@ func endUserChatDecisions(ctx context.Context, caller string, c *core.Chat, r *c
 		"CanReadChat(row)":    CanReadChat(ctx, caller, r),
 		"CanOwnChat":          CanOwnChat(ctx, caller, c),
 		"CanOwnChat(row)":     CanOwnChat(ctx, caller, r),
+		"CanStopOwnChat":      CanStopOwnChat(ctx, caller, c),
+		"CanStopOwnChat(row)": CanStopOwnChat(ctx, caller, r),
 		"CanReplyChat":        CanReplyChat(ctx, caller, c),
 		"CanManageChat":       CanManageChat(ctx, caller, c),
 		"ReadChatAccess":      accErr == nil,

@@ -4,6 +4,7 @@ package runs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -13,6 +14,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
@@ -284,4 +287,256 @@ func TestTerminate_ClosedRunIsNotCancelled(t *testing.T) {
 
 	assert.Empty(t, temporal.cancelled)
 	assert.Empty(t, temporal.terminated)
+}
+
+// queuedFixture is a run that failed waiting for its machine, whose message is
+// queued: a delivery starts it again when the machine connects.
+func queuedFixture(t *testing.T) (*fakeRepo, *cancellingTemporal, *Service) {
+	t.Helper()
+	repo, temporal, svc, _ := cancelFixture(t)
+	repo.workflow.Status = db.Failed()
+	repo.workflow.Thread = "thread-1"
+	repo.queued = true
+	temporal.status = enumspb.WORKFLOW_EXECUTION_STATUS_FAILED
+	return repo, temporal, svc
+}
+
+func TestTerminate_QueuedRunIsCancelledAndNoLongerQueued(t *testing.T) {
+	repo, temporal, svc := queuedFixture(t)
+
+	require.NoError(t, svc.Terminate(context.Background(), "chat-1"))
+
+	assert.Equal(t, db.Cancelled(), repo.workflow.Status)
+	assert.False(t, repo.queued)
+	assert.Equal(t, db.StopReasonCancelled, repo.cascadedReason)
+	assert.Equal(t, db.StopReasonCancelled, repo.cascadedThread)
+	assert.Equal(t, []string{"chat-1|thread-1"}, repo.unreadMail, "no run will read what was waiting for it")
+	assert.Equal(t, []string{"wf-1"}, repo.deletedCheckpoints)
+	assert.Equal(t, 1, repo.locks, "status and marker change under the lock a delivery holds")
+	assert.Zero(t, repo.held)
+	assert.Empty(t, temporal.cancelled, "nothing is executing")
+	assert.Empty(t, temporal.terminated)
+}
+
+// A failed run that is not queued has ended; the cancel does not rewrite how.
+func TestTerminate_FailedRunThatIsNotQueuedStaysFailed(t *testing.T) {
+	repo, _, svc := queuedFixture(t)
+	repo.queued = false
+
+	require.NoError(t, svc.Terminate(context.Background(), "chat-1"))
+
+	assert.Equal(t, db.Failed(), repo.workflow.Status)
+	assert.Empty(t, repo.casCalls)
+	assert.Zero(t, repo.cascadedReason)
+	assert.Empty(t, repo.unreadMail)
+	assert.Zero(t, repo.held)
+}
+
+// A cancel that could not be recorded says so: the run would still start when
+// its machine connects. Nothing else has been touched, so it can be repeated.
+func TestTerminate_QueuedRunThatCannotBeCancelledIsAnError(t *testing.T) {
+	for name, breakIt := range map[string]func(*fakeRepo){
+		"the marker cannot be cleared": func(r *fakeRepo) { r.queuedErr = errors.New("db down") },
+		"the status cannot be written": func(r *fakeRepo) { r.casErr = errors.New("db down") },
+		"the mail cannot be resolved":  func(r *fakeRepo) { r.mailErr = errors.New("db down") },
+		"the lock cannot be had":       func(r *fakeRepo) { r.lockErr = errors.New("lock timeout") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, _, svc := queuedFixture(t)
+			breakIt(repo)
+
+			require.Error(t, svc.Terminate(context.Background(), "chat-1"))
+
+			assert.True(t, repo.queued, "as it was: all of it is one commit")
+			assert.Equal(t, db.Failed(), repo.workflow.Status)
+			assert.Empty(t, repo.deletedCheckpoints)
+			assert.Zero(t, repo.held)
+		})
+	}
+}
+
+// The cancel of a live run waits for it to stop, up to 45 seconds, and holds
+// no lock meanwhile: a person's send would wait behind it.
+func TestTerminate_HoldsNoLockWhileARunStops(t *testing.T) {
+	repo, temporal, svc, _ := cancelFixture(t)
+	temporal.closeOnQuery = 2
+	held := 0
+	temporal.onQuery = func(int) { held += repo.held }
+
+	require.NoError(t, svc.Terminate(context.Background(), "chat-1"))
+
+	assert.NotZero(t, temporal.queries)
+	assert.Zero(t, held)
+}
+
+// queuesItself is a live run that gives up on its machine, and is queued for
+// it, as it is cancelled.
+func queuesItself(t *testing.T) (*fakeRepo, *cancellingTemporal, *Service) {
+	t.Helper()
+	repo, temporal, svc, _ := cancelFixture(t)
+	repo.workflow.Thread = "thread-1"
+	temporal.runID = "run-1"
+	temporal.closeOnQuery = 1
+	temporal.onQuery = func(int) {
+		repo.workflow.Status = db.Failed()
+		repo.queued = true
+	}
+	return repo, temporal, svc
+}
+
+func TestTerminate_RunThatQueuesItselfAsItIsCancelledDoesNotStayQueued(t *testing.T) {
+	repo, _, svc := queuesItself(t)
+
+	require.NoError(t, svc.Terminate(context.Background(), "chat-1"))
+
+	assert.Equal(t, db.Cancelled(), repo.workflow.Status)
+	assert.False(t, repo.queued)
+	assert.Equal(t, []string{"chat-1|thread-1"}, repo.unreadMail)
+	assert.Equal(t, 1, repo.locks)
+	assert.Zero(t, repo.held)
+}
+
+// If that cannot be put right, the caller is told, and a second cancel does it.
+func TestTerminate_RunThatQueuesItselfAndCannotBeSettledIsAnErrorUntilCancelledAgain(t *testing.T) {
+	down := errors.New("down")
+	for name, tc := range map[string]struct {
+		fail, recover func(*fakeRepo, *cancellingTemporal)
+	}{
+		"the marker cannot be cleared": {
+			func(r *fakeRepo, _ *cancellingTemporal) { r.queuedErr = down },
+			func(r *fakeRepo, _ *cancellingTemporal) { r.queuedErr = nil },
+		},
+		"the lock cannot be had": {
+			func(r *fakeRepo, _ *cancellingTemporal) { r.lockErr = down },
+			func(r *fakeRepo, _ *cancellingTemporal) { r.lockErr = nil },
+		},
+		"the row cannot be read": {
+			func(r *fakeRepo, _ *cancellingTemporal) { r.workflowErr = down },
+			func(r *fakeRepo, _ *cancellingTemporal) { r.workflowErr = nil },
+		},
+		// It stays down: the second cancel needs no answer from it.
+		"Temporal cannot say which execution it is": {
+			func(r *fakeRepo, c *cancellingTemporal) { r.onLock = func() { c.err = down } },
+			func(*fakeRepo, *cancellingTemporal) {},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, temporal, svc := queuesItself(t)
+			queue := temporal.onQuery
+			temporal.onQuery = func(n int) {
+				queue(n)
+				if n == 1 {
+					tc.fail(repo, temporal)
+				}
+			}
+
+			require.Error(t, svc.Terminate(context.Background(), "chat-1"))
+
+			assert.True(t, repo.queued)
+			assert.Equal(t, db.Failed(), repo.workflow.Status)
+			assert.Empty(t, repo.unreadMail)
+			assert.Zero(t, repo.held)
+
+			tc.recover(repo, temporal)
+			require.NoError(t, svc.Terminate(context.Background(), "chat-1"))
+			assert.False(t, repo.queued)
+			assert.Equal(t, db.Cancelled(), repo.workflow.Status)
+		})
+	}
+}
+
+// The same when Temporal could not be read at the start, so that it is not
+// known which execution was stopped.
+func TestTerminate_RunThatQueuesItselfWithTemporalDownIsAnErrorUntilCancelledAgain(t *testing.T) {
+	repo, temporal, svc, _ := cancelFixture(t)
+	temporal.runID = "run-1"
+	temporal.err = errors.New("temporal down")
+	temporal.onDescribe = func(n int) {
+		if n == 1 {
+			repo.workflow.Status = db.Failed()
+			repo.queued = true
+		}
+	}
+
+	// Temporal is back for the second look: that still does not say which
+	// execution was stopped.
+	repo.onLock = func() { temporal.err = nil }
+
+	require.Error(t, svc.Terminate(context.Background(), "chat-1"))
+	assert.Equal(t, []string{"wf-1"}, temporal.terminated, "it is stopped all the same")
+	assert.True(t, repo.queued)
+
+	require.NoError(t, svc.Terminate(context.Background(), "chat-1"))
+	assert.False(t, repo.queued)
+	assert.Equal(t, db.Cancelled(), repo.workflow.Status)
+}
+
+// A row that cannot be read does not keep a live run from being stopped; the
+// caller learns that how it ended is not known.
+func TestTerminate_StopsALiveRunWhoseRowCannotBeRead(t *testing.T) {
+	repo, temporal, svc, _ := cancelFixture(t)
+	repo.workflowErr = errors.New("db down")
+	temporal.closeOnQuery = 1
+
+	require.Error(t, svc.Terminate(context.Background(), "chat-1"))
+
+	assert.Equal(t, []string{"wf-1"}, temporal.cancelled)
+}
+
+// A failed run that is not queued is a success whatever Temporal can say.
+func TestTerminate_FailedRunThatIsNotQueuedNeedsNoTemporal(t *testing.T) {
+	repo, temporal, svc := queuedFixture(t)
+	repo.queued = false
+	temporal.err = errors.New("temporal down")
+
+	require.NoError(t, svc.Terminate(context.Background(), "chat-1"))
+
+	assert.Equal(t, db.Failed(), repo.workflow.Status)
+}
+
+// A chat whose run has no row has nothing to cancel.
+func TestTerminate_NoRowIsNothingToCancel(t *testing.T) {
+	repo, temporal, svc := queuedFixture(t)
+	repo.workflowErr = fmt.Errorf("%w: wf-1", svcerr.NotFound("workflow"))
+	temporal.notFound = true
+
+	require.NoError(t, svc.Terminate(context.Background(), "chat-1"))
+
+	assert.Empty(t, repo.casCalls)
+}
+
+// A message sent while the run was being stopped can have started another run
+// under the same workflow id. That one is not this cancel's.
+func TestTerminate_LeavesTheRunStartedSince(t *testing.T) {
+	repo, temporal, svc, _ := cancelFixture(t)
+	temporal.runID = "run-1"
+	temporal.closeOnQuery = 1
+	temporal.onDescribe = func(int) {
+		if temporal.status != enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING {
+			temporal.runID = "run-2"
+			repo.workflow.Status = db.Failed()
+			repo.queued = true
+		}
+	}
+
+	require.NoError(t, svc.Terminate(context.Background(), "chat-1"))
+
+	assert.Equal(t, db.Failed(), repo.workflow.Status)
+	assert.True(t, repo.queued)
+	assert.Empty(t, repo.unreadMail)
+	assert.Zero(t, repo.held)
+}
+
+// A marker left on a run that completed owes nothing: the run stays completed.
+func TestTerminate_CompletedRunWithALeftoverMarkerStaysCompleted(t *testing.T) {
+	repo, _, svc := queuedFixture(t)
+	// It completes between the first read of the row and the one under the lock.
+	repo.onLock = func() { repo.workflow.Status = db.Completed() }
+
+	require.NoError(t, svc.Terminate(context.Background(), "chat-1"))
+
+	assert.Equal(t, 1, repo.locks)
+	assert.Equal(t, db.Completed(), repo.workflow.Status)
+	assert.True(t, repo.queued)
+	assert.Zero(t, repo.cascadedReason)
 }

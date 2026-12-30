@@ -2,6 +2,7 @@
 package daemonruntime
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -277,7 +278,7 @@ func isTerminalActivity(msg *reliantv1.ServerMessage) bool {
 func (u *upgradeDrain) beginCommand(commandType string) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.sealed || u.exited {
+	if u.sealed || u.exited || u.stopping {
 		return false
 	}
 	if u.draining && drainHoldsCommand(commandType) {
@@ -319,15 +320,15 @@ func (d *daemonClient) runningWork() int {
 }
 
 // backgroundRunning counts the background processes still alive that an
-// install would stop: one that survives the exec (SurvivesSelfUpdate) does
-// not count.
+// install would stop (HoldsSelfUpdate): one that survives the exec does not
+// count.
 func (d *daemonClient) backgroundRunning() int {
 	if d.upgrade.backgroundCount != nil {
 		return d.upgrade.backgroundCount()
 	}
 	n := 0
 	for _, p := range shell.GetBackgroundManager().GetAllProcesses() {
-		if p.StatusSafe() == "running" && !p.SurvivesSelfUpdate() {
+		if p.HoldsSelfUpdate() {
 			n++
 		}
 	}
@@ -859,6 +860,11 @@ func (d *daemonClient) exitForSwap(ctx context.Context) {
 		case <-ticker.C:
 		}
 	}
+	if ctx.Err() != nil {
+		return
+	}
+	// The terminals go on in the next image from where their output was sent.
+	d.finishSessions(cmp.Or(u.outputWait, lastOutputWait))
 	if ctx.Err() != nil {
 		return
 	}

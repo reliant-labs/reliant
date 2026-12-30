@@ -366,6 +366,9 @@ func (s *service) Remember(ctx context.Context, req RememberRequest) (*Memory, e
 	if err != nil {
 		return nil, err
 	}
+	if scope.EndUser() {
+		return nil, ErrEndUserRun
+	}
 	ns, writeScope, err := s.writeNamespace(ctx, scope, req.ChatID, req.ThreadID, req.Namespace, agentPath(req.ByPerson, source))
 	if err != nil {
 		return nil, err
@@ -823,6 +826,9 @@ func (r *reviser) init(ctx context.Context) error {
 	scope, err := r.s.ScopeFor(ctx, ScopeRequest{ActorUserID: r.actor, ChatID: r.chatID, ThreadID: r.threadID})
 	if err != nil {
 		return err
+	}
+	if scope.EndUser() {
+		return ErrEndUserRun
 	}
 	r.scope, r.all = scope, scope.WithNamespaces(nil, true)
 	return nil

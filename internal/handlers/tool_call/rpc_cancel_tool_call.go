@@ -43,12 +43,12 @@ func (s *Service) CancelToolCall(
 
 	chatID := msg.ChatID
 
-	// Get the chat and verify ownership
+	// Get the chat and check the caller may stop its work
 	chat, err := s.deps.Chats.GetChatRow(ctx, chatID)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
-	if !authz.CanOwnChat(ctx, userID, chat) {
+	if !authz.CanStopOwnChat(ctx, userID, chat) {
 		return nil, svcerr.NotFound("chat")
 	}
 
@@ -65,11 +65,12 @@ func (s *Service) CancelToolCall(
 	// The daemon registers a per-execution cancel func under the tool call id,
 	// so this reaches exactly the one running tool. Best-effort by design: if
 	// the daemon is offline or the tool runs server-side, the tool runs to
-	// completion and reports its real outcome. When the call's machine is not
-	// connected, the answer and the row say so.
-	message, rowError := "Tool call cancellation requested", ""
+	// completion and reports its real outcome. The row says that the user
+	// stopped the call, which tells this cancel from a clean-up's. When the
+	// call's machine is not connected, the answer and the row say that instead.
+	message, rowError := "Tool call cancellation requested", callmachine.UserCancelledCall
 	if s.deps.Router != nil {
-		if err := s.deps.Router.SendToolExecutionCancel(s.withCallMachine(ctx, chatID, toolCallID), userID, toolCallID, "user cancelled tool call"); err != nil {
+		if err := s.deps.Router.SendToolExecutionCancel(s.withCallMachine(ctx, chatID, toolCallID), userID, toolCallID, callmachine.UserCancelledCall); err != nil {
 			logging.WarnContext(ctx, "[CancelToolCall] Could not deliver cancel to daemon; relying on cancel signal",
 				"error", err, "toolCallID", toolCallID)
 			if callmachine.IsNotConnected(err) {

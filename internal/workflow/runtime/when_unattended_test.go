@@ -69,6 +69,10 @@ func runGateWorkflow(t *testing.T, gate *reliantv1.Node, inputs map[string]inter
 		run.created = in
 		return map[string]interface{}{"question_id": "gate-1", "already_resolved": false, "response_data": ""}, nil
 	})
+	reg("QuestionAsync", func(_ context.Context, in map[string]interface{}) (map[string]interface{}, error) {
+		run.created = in
+		return map[string]interface{}{"question_id": "gate-1", "status": "pending"}, nil
+	})
 	reg("QuestionResolve", func(_ context.Context, _ map[string]interface{}) (map[string]interface{}, error) {
 		return map[string]interface{}{"resolved": true}, nil
 	})

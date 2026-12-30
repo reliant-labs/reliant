@@ -1,6 +1,9 @@
 package core
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // Attachment represents a file attachment.
 //
@@ -21,7 +24,17 @@ type Attachment struct {
 	// verified, or stored before attachments recorded one. It does not say
 	// which chat the attachment came from. An org-scoped read
 	// (store.GetAttachmentForUserInOrg) never matches a nil one.
-	OrgID     *string
+	OrgID *string
+	// EndUserID is the Engine end user the run that made the file acted for
+	// (attachments.end_user_id), or nil: none. It outlives the end user.
+	EndUserID *string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// UnavailableAttachmentNote stands in a message for an attachment its chat may
+// not hold (store.GetAttachmentsForChat). It reads the same whether the id is
+// missing or someone else's, so it says nothing about which.
+func UnavailableAttachmentNote(attachmentID string) string {
+	return fmt.Sprintf("[Attachment %s is not available in this chat and was not attached.]", attachmentID)
 }

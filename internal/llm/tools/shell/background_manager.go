@@ -146,10 +146,18 @@ type BackgroundProcess struct {
 	// signal that ends it was ours and is not to be explained as a stranger's
 	// (signalExitNote).
 	stopping atomic.Bool
+	// survivedKill is set once a stop gave up on the command: it was sent
+	// SIGKILL and has not ended.
+	survivedKill atomic.Bool
 	// stopNote is why this daemon is stopping the command, written into its
 	// output when it ends (StopProcess); "" says nothing. Set before
 	// stopping, guarded by outputMu.
 	stopNote string
+	// tooLate is set, before the process is registered, when a handoff has
+	// stopped waiting for its start: it is stopped, never handed over
+	// (startGate). stopLate is that stop.
+	tooLate  atomic.Bool
+	stopLate sync.Once
 
 	// activity is when the process last wrote output or an agent touched
 	// it. Nil for a process recovered from the database, which the reaper
@@ -613,6 +621,9 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	// Journaled with the pid, so a later daemon can tell this process from a
 	// later holder of its pid (background_survive.go).
 	process.identity, _ = osutil.IdentifyProcess(cmd.Process.Pid)
+	if m.starts.started(process); process.tooLate.Load() {
+		_ = process.stopTooLate() // said below
+	}
 
 	// Steer the kernel OOM killer toward the workload (and its descendants,
 	// which inherit the score) rather than the daemon. No-op outside Linux;
@@ -645,6 +656,7 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	m.mu.Lock()
 	m.processes[processID] = process
 	m.mu.Unlock()
+	m.starts.registered(process)
 
 	logging.DebugContext(ctx, "Started background process",
 		"id", processID,
@@ -679,6 +691,12 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 		Ports:      process.Ports,
 	})
 
+	// The caller must not take it for a command that runs.
+	if process.tooLate.Load() {
+		if err := process.stopTooLate(); err != nil {
+			return nil, err
+		}
+	}
 	return process, nil
 }
 
@@ -1312,8 +1330,19 @@ var KillGraceTimeout = 3 * time.Second
 
 // killSettleTimeout is how long a SIGKILLed group gets to disappear: the
 // kernel delivers SIGKILL at once, but each member must still be scheduled to
-// exit and be reaped.
-const killSettleTimeout = 2 * time.Second
+// exit and be reaped. A var only so tests can shorten it.
+var killSettleTimeout = 2 * time.Second
+
+// ErrSurvivedKill is a kill's answer when part of the command outlived SIGKILL,
+// as a process stuck in the kernel does.
+var ErrSurvivedKill = errors.New("it did not end, not even on SIGKILL, and may still be running")
+
+// forceKill and killLeader send SIGKILL; the tests replace them to play a
+// process that it does not end.
+var (
+	forceKill  = forceKillProcessGroup
+	killLeader = (*os.Process).Kill
+)
 
 // groupPollInterval is how often a kill looks whether the group is empty.
 const groupPollInterval = 100 * time.Millisecond
@@ -1337,7 +1366,7 @@ func stopProcessGroup(w *groupWatch, leaderDone <-chan struct{}, onTerm func()) 
 	}
 	// alive() just proved the id is still the command's.
 	logging.Warn("Process group did not terminate gracefully, force killing", "pgid", pgid)
-	if err := forceKillProcessGroup(pgid); err != nil {
+	if err := forceKill(pgid); err != nil {
 		logging.Error("Failed to force kill process group", "pgid", pgid, "error", err)
 	}
 	return waitProcessGroupGone(w, leaderDone, killSettleTimeout)
@@ -1447,7 +1476,8 @@ func (m *BackgroundManager) KillProcess(processID string) error {
 // command, written into its output as it ends and journaled before this
 // returns, so shell_wait, shell_output and the record a restarted daemon
 // restores all say it was stopped and why. "" writes none (a kill an agent
-// asked for explains itself).
+// asked for explains itself). An error that is ErrSurvivedKill means that it
+// was sent SIGKILL and has not ended.
 func (m *BackgroundManager) StopProcess(processID, note string) error {
 	process, err := m.GetProcess(processID)
 	if err != nil {
@@ -1478,7 +1508,7 @@ func (m *BackgroundManager) StopProcess(processID, note string) error {
 			logging.Info("Killing what an exited background command left running in its process group",
 				"id", processID, "pgid", pid, "status", status)
 			if !stopTree(w, process.tree, process.done, nil) {
-				return fmt.Errorf("process %s (%s) left processes in its group %d that did not die on SIGKILL", processID, status, pid)
+				return fmt.Errorf("process %s (%s) left something running: %w (process group %d)", processID, status, ErrSurvivedKill, pid)
 			}
 			return nil
 		}
@@ -1506,11 +1536,16 @@ func (m *BackgroundManager) StopProcess(processID, note string) error {
 	// kill of the leader), then wait until the GROUP is empty — not just the
 	// leader. A leader that dies at once used to end the wait while children
 	// that trapped or ignored SIGTERM ran on with nothing left to kill them.
+	var survived error
 	if pid > 0 {
 		// Recorded now, while the leader is unreaped and the group id is
 		// therefore certainly this command's.
-		if !stopTree(watchGroup(pid), process.tree, process.done, process.cancelFunc) {
+		w := watchGroup(pid)
+		// Not gone can also mean that only the output is still being read: a
+		// child that left the group holds it open. Then nothing survived.
+		if !stopTree(w, process.tree, process.done, process.cancelFunc) && (w.alive() || process.tree.Populated()) {
 			logging.Error("Process group survived SIGKILL", "id", processID, "pgid", pid)
+			survived = fmt.Errorf("process %s: %w (process group %d)", processID, ErrSurvivedKill, pid)
 		}
 	} else {
 		process.cancelFunc()
@@ -1519,12 +1554,19 @@ func (m *BackgroundManager) StopProcess(processID, note string) error {
 		case <-time.After(KillGraceTimeout):
 		}
 	}
-	// The leader itself, if the group could not be signalled at all.
 	select {
 	case <-process.done:
 	default:
+		// The leader itself, if the group could not be signalled at all.
 		if process.cmd.Process != nil {
-			_ = process.cmd.Process.Kill()
+			_ = killLeader(process.cmd.Process)
+		}
+		if survived != nil {
+			// Still running, and listed as such, so that it can be seen and
+			// killed again. handleProcessCompletion records the kill once
+			// the command has ended.
+			process.survivedKill.Store(true)
+			return survived
 		}
 	}
 
@@ -1570,7 +1612,7 @@ func (m *BackgroundManager) StopProcess(processID, note string) error {
 	// Emit killed event
 	m.emitEvent(event)
 
-	return nil
+	return survived
 }
 
 func (m *BackgroundManager) killRecoveredProcessByPID(processID string) error {

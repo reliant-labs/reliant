@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/orm"
@@ -13,8 +14,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonchoice"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/machinewait"
 )
+
+// moveSignalTimeout bounds how long a move waits to tell the chat's waiting
+// run about it.
+const moveSignalTimeout = 3 * time.Second
 
 // SetChatDaemon sets the active daemon for a chat session.
 func (s *Service) SetChatDaemon(
@@ -97,6 +104,16 @@ func (s *Service) SetChatDaemon(
 	updatedChat, err := s.chatViews().GetChat(ctx, chat.ID)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to reload chat"))
+	}
+
+	// A run parked waiting for the old machine reads the chat's machine again
+	// at each check, so ask it to check now: its next one can be minutes away.
+	// The move is committed by here, and stands whether or not the signal
+	// arrives.
+	if daemonID != nil && ptr.From(chat.ActiveDaemonID) != *daemonID && waitingForMachine(updatedChat) {
+		signalCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), moveSignalTimeout)
+		s.nudgeMachineWait(signalCtx, updatedChat, machinewait.ReasonChatMoved)
+		cancel()
 	}
 
 	return connect.NewResponse(&reliantv1.SetChatDaemonResponse{

@@ -226,3 +226,137 @@ func TestListRunsStateFilterReadsOnlyRunsInThoseStates(t *testing.T) {
 	finished(3001, 9000)
 	measure(9000)
 }
+
+// The runs of one automation, and the runs that are not archived, are read
+// without the account's other runs: list_runs asks for both, most recently
+// active first, so no page limit ends the walk early.
+func TestListRunsReadsOnlyTheRunsItsFiltersName(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	mustExec(t, env, `INSERT INTO triggers (id, user_id, project_id, name, kind, workflow)
+		SELECT 'trg-' || n, $1, $2, 'trg-' || n, 'schedule', 'wf' FROM generate_series(0, 1) n`, storetest.SeedUserID, storetest.SeedProjectID)
+	// Every 1000th run is trg-1's, and every 1000th from 500 on is not archived.
+	mustExec(t, env, `INSERT INTO chats (id, title, project_id, user_id, workflow_id, state, created_at, updated_at, last_active)
+		SELECT 'c-' || n, 'run', $1, $2, 'c-' || n, CASE WHEN n % 1000 = 500 THEN 2 ELSE 3 END,
+			now() - n * interval '1 minute', now(), now() - n * interval '1 minute' FROM generate_series(1, 6000) n`,
+		storetest.SeedProjectID, storetest.SeedUserID)
+	mustExec(t, env, `INSERT INTO workflows (id, chat_id, workflow_name, thread, created_at, completed_at, state, stop_reason)
+		SELECT 'c-' || n, 'c-' || n, 'wf', 'c-' || n, now(), now() - n * interval '1 minute', 3, 1 FROM generate_series(1, 6000) n`)
+	mustExec(t, env, `INSERT INTO trigger_events (id, trigger_id, user_id, kind, dedupe_key, occurred_at, outcome, chat_id)
+		SELECT 'e-' || n, CASE WHEN n % 1000 = 0 THEN 'trg-1' ELSE 'trg-0' END, $1, 'schedule', 'd-' || n,
+			now() - n * interval '1 minute', 'launched', 'c-' || n FROM generate_series(1, 6000) n`, storetest.SeedUserID)
+	mustExec(t, env, `ANALYZE chats, workflows, trigger_events, triggers`)
+
+	const most = 200 // a handful for each of six runs
+	for name, c := range map[string]struct {
+		filters core.RunListFilters
+		want    string
+	}{
+		"one automation's": {core.RunListFilters{TriggerID: ptr("trg-1"), IncludeArchived: true, DisplayStates: []core.RunDisplayState{core.RunDisplayCompleted}},
+			"[c-1000 c-2000 c-3000 c-4000 c-5000 c-6000]"},
+		"not archived": {core.RunListFilters{}, "[c-500 c-1500 c-2500 c-3500 c-4500 c-5500]"},
+	} {
+		c.filters.UserID, c.filters.Limit, c.filters.ByLastActive = storetest.SeedUserID, 20, true
+		got, _, err := store.ListRuns(ctx, env.ORM, c.filters)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ids := fmt.Sprint(runIDs(got)); ids != c.want {
+			t.Errorf("%s runs = %s, want %s", name, ids, c.want)
+		}
+		var lines []string
+		if err := env.ORM.Bun().NewRaw(`EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) ?`, store.ListRunsQuery(env.ORM, c.filters)).Scan(ctx, &lines); err != nil {
+			t.Fatal(err)
+		}
+		var plan []struct{ Plan planNode }
+		if err := json.Unmarshal([]byte(strings.Join(lines, "\n")), &plan); err != nil {
+			t.Fatal(err)
+		}
+		read := plan[0].Plan.read()
+		t.Logf("%s runs: %.0f rows read", name, read)
+		if read == 0 || read > most {
+			t.Errorf("%s runs read %.0f rows, want at most %d. Plan:\n%s", name, read, most, strings.Join(lines, "\n"))
+		}
+	}
+}
+
+// The trigger and archived filters list exactly the runs whose own row carries
+// the trigger and the state, in the same order: what the plan starts from
+// (runTriggerChatsSQL, the live chats index) must never show.
+func TestListRunsTriggerAndArchivedFiltersListWhatTheRowsSay(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	mustExec(t, env, `INSERT INTO triggers (id, user_id, project_id, name, kind, workflow)
+		SELECT id, $1, $2, id, 'schedule', 'wf' FROM unnest(ARRAY['trg-a', 'trg-b', 'trg-skips', 'trg-none']) id`,
+		storetest.SeedUserID, storetest.SeedProjectID)
+	seedRuns(t, env, []runSeed{
+		{id: "a-done", status: core.Completed()}, {id: "a-archived", status: core.Completed(), archived: true},
+		{id: "a-failed", status: core.Failed()}, {id: "a-failed-archived", status: core.Failed(), archived: true},
+		{id: "a-running", status: core.Active()}, {id: "a-no-root", noRoot: true},
+		{id: "b-done", status: core.Completed()}, {id: "b-archived", status: core.Completed(), archived: true},
+		{id: "a-then-b", status: core.Completed()}, {id: "theirs", status: core.Completed(), user: "someone-else"},
+		{id: "typed", status: core.Completed()}, {id: "typed-archived", status: core.Completed(), archived: true},
+	})
+	event := func(id, trigger, user string, chat any, outcome string, after time.Duration) {
+		mustExec(t, env, `INSERT INTO trigger_events (id, trigger_id, user_id, kind, dedupe_key, occurred_at, created_at, outcome, chat_id)
+			VALUES ($1, $2, $3, 'schedule', $1, $4, $4, $5, $6)`, id, trigger, user, l2Base.Add(after), outcome, chat)
+	}
+	for _, id := range []string{"a-done", "a-archived", "a-failed", "a-failed-archived", "a-running", "a-no-root", "a-then-b"} {
+		event("e-"+id, "trg-a", storetest.SeedUserID, id, "launched", 0)
+	}
+	event("e-b-done", "trg-b", storetest.SeedUserID, "b-done", "launched", 0)
+	event("e-b-archived", "trg-b", storetest.SeedUserID, "b-archived", "launched", 0)
+	// A run is its first event's, whichever trigger names it later.
+	event("e-a-then-b-2", "trg-b", storetest.SeedUserID, "a-then-b", "launched", time.Hour)
+	event("e-theirs", "trg-a", "someone-else", "theirs", "launched", 0)
+	event("e-skipped", "trg-skips", storetest.SeedUserID, nil, "skipped", 0)
+
+	states := map[string][]core.RunDisplayState{
+		"any": nil, "completed": {core.RunDisplayCompleted}, "failed": {core.RunDisplayFailed},
+		"live": {core.RunDisplayQueued, core.RunDisplayRunning, core.RunDisplayNeedsInput, core.RunDisplayWaitingForMachine},
+	}
+	sizes := map[string]int{}
+	for _, byLastActive := range []bool{false, true} {
+		all, _, err := store.ListRuns(ctx, env.ORM, core.RunListFilters{UserID: storetest.SeedUserID, Limit: 50, IncludeArchived: true, ByLastActive: byLastActive})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(all) != 11 {
+			t.Fatalf("unfiltered = %v, want the owner's 11 runs", runIDs(all))
+		}
+		for _, trigger := range []string{"", "trg-a", "trg-b", "trg-skips", "trg-none", "trg-unknown"} {
+			for _, archived := range []bool{false, true} {
+				for name, displayed := range states {
+					filters := core.RunListFilters{UserID: storetest.SeedUserID, Limit: 50, IncludeArchived: archived, ByLastActive: byLastActive, DisplayStates: displayed}
+					if trigger != "" {
+						filters.TriggerID = ptr(trigger)
+					}
+					want := []string{}
+					for _, run := range all {
+						if (trigger == "" || run.TriggerID == trigger) && (archived || !run.Archived) &&
+							(displayed == nil || slices.Contains(displayed, run.DisplayState)) {
+							want = append(want, run.ChatID)
+						}
+					}
+					got, _, err := store.ListRuns(ctx, env.ORM, filters)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if !slices.Equal(runIDs(got), want) {
+						t.Errorf("trigger %q, archived %t, %s, by last active %t = %v, want %v", trigger, archived, name, byLastActive, runIDs(got), want)
+					}
+					if name == "any" && byLastActive {
+						sizes[fmt.Sprintf("%s/%t", trigger, archived)] = len(got)
+					}
+				}
+			}
+		}
+	}
+	want := map[string]int{"/false": 7, "/true": 11, "trg-a/false": 5, "trg-a/true": 7, "trg-b/false": 1, "trg-b/true": 2,
+		"trg-skips/false": 0, "trg-skips/true": 0, "trg-none/false": 0, "trg-none/true": 0, "trg-unknown/false": 0, "trg-unknown/true": 0}
+	if fmt.Sprint(sizes) != fmt.Sprint(want) {
+		t.Errorf("runs listed per trigger = %v, want %v", sizes, want)
+	}
+}

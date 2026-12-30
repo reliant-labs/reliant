@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/ctxkeys"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -142,6 +143,16 @@ func (s *startRunTool) Execute(rctx *rctx.ToolContext, params StartRunParams) (T
 			live, MaxConcurrentAgentStartedRuns)), nil
 	}
 
+	// The app's id is on the chat's row alone, and only an end user's run
+	// needs it: the app's own runs start theirs as before.
+	var engineAppID string
+	if authz.ChatEndUser(caller.chat) != "" {
+		row, err := s.repo.GetChatRow(rctx.Context, caller.chat.ID)
+		if err != nil {
+			return NewTextErrorResponse("Could not start the run: " + err.Error()), nil
+		}
+		engineAppID = ptr.From(row.EngineAppID)
+	}
 	started, err := s.starter.StartRun(rctx.Context, StartRunRequest{
 		OwnerUserID:  caller.userID,
 		ProjectID:    projectID,
@@ -155,6 +166,8 @@ func (s *startRunTool) Execute(rctx *rctx.ToolContext, params StartRunParams) (T
 		NoMachine:    caller.chat.NoMachine,
 		ParentChatID: rctx.ChatID,
 		OrgID:        ptr.From(caller.chat.OrgID),
+		EndUserID:    authz.ChatEndUser(caller.chat),
+		EngineAppID:  engineAppID,
 		DedupeKey:    dedupeKey,
 	})
 	if err != nil {

@@ -30,6 +30,24 @@ func (r Reads) GetAttachment(ctx context.Context, id string) (*core.Attachment, 
 	return r.fileAttachments.GetAttachment(ctx, id)
 }
 
+// GetAttachmentsForChat reads those of ids a message of chatID may hold, by id
+// (store.GetAttachmentsForChat).
+func (r Reads) GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*core.Attachment, error) {
+	if r.fileAttachments == nil {
+		return nil, ErrNoDatabase
+	}
+	return r.fileAttachments.GetAttachmentsForChat(ctx, chatID, ids)
+}
+
+// ChatRunNamesEndUser reports whether a run in chatID was started for an end
+// user (store.ChatRunNamesEndUser): chatattach.Stamp asks it.
+func (r Reads) ChatRunNamesEndUser(ctx context.Context, chatID string) (bool, error) {
+	if r.engineRuns == nil {
+		return false, ErrNoDatabase
+	}
+	return r.engineRuns.ChatRunNamesEndUser(ctx, chatID)
+}
+
 // GetAttachmentsByIDs reads the attachments among ids that exist.
 func (r Reads) GetAttachmentsByIDs(ctx context.Context, ids []string) ([]*core.Attachment, error) {
 	if r.fileAttachments == nil {

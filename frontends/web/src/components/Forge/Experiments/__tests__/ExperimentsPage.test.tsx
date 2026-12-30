@@ -8,16 +8,18 @@
  * approval-code flow, a revision conflict, and Stop.
  */
 
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderHook, screen, waitFor, within } from "@testing-library/react";
+import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import { renderWithQuery } from "@/test/renderWithQuery";
+import { createTestQueryClient } from "@/test/renderWithQuery";
 import { useRouteOrgScope } from "@/lib/routeOrg";
 
 import { ChangeDetail } from "../ChangeDetail";
+import { useDeclaredChanges } from "@/hooks/changes-queries";
 import { ExperimentsPage, useChangeLinks } from "../ExperimentsPage";
 import type { Change } from "@/services/controlPlane/changes/changesTypes";
 import { consolePath, withSearch, type ConsolePage } from "../../Console/paths";
@@ -85,10 +87,17 @@ function wireChange(overrides: Record<string, unknown> = {}) {
 
 let installed: FakeChangesService | null = null;
 
-/** The fake service: one handler per method, every call recorded. */
-function fakeService(handlers: Record<string, FakeHandler>) {
+/** Every environment asked about was read and declares nothing. */
+const declaresNothing: FakeHandler = (body) => ({ environments: (body.environmentIds as string[]).map((environmentId) => ({ environmentId })) });
+
+/**
+ * The fake service: one handler per method, every call recorded. Releases
+ * declare nothing unless a test says otherwise; `ListDeclaredChanges:
+ * undefined` is a control plane without the rpc.
+ */
+function fakeService(handlers: Record<string, FakeHandler | undefined>) {
   installed?.restore();
-  installed = installFakeChangesService(handlers);
+  installed = installFakeChangesService({ ListDeclaredChanges: declaresNothing, ...handlers } as Record<string, FakeHandler>);
   return installed;
 }
 
@@ -108,12 +117,23 @@ function roster() {
   };
 }
 
+/**
+ * The declarations read sets its own retry, so a failed one is tried again
+ * whatever the test client says. No wait between tries: the real backoff (1s,
+ * then 2s) outlasts findBy's budget on a quiet machine.
+ */
+function renderNow(ui: ReactElement) {
+  const client = createTestQueryClient();
+  client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retryDelay: 0 } });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
 function renderPage(_service: FakeChangesService) {
-  return renderWithQuery(<ExperimentsPage />);
+  return renderNow(<ExperimentsPage />);
 }
 
 function renderDetail(_service: FakeChangesService) {
-  return renderWithQuery(<ChangeDetail changeId="chg-1" envs={ENVS} backHref="/forge/p/shop/experiments" />);
+  return renderNow(<ChangeDetail changeId="chg-1" envs={ENVS} backHref="/forge/p/shop/experiments" />);
 }
 
 beforeEach(() => {
@@ -396,7 +416,7 @@ describe("ChangeDetail", () => {
       }),
       ListChangeEvents: () => ({ events: [] }),
     });
-    renderWithQuery(
+    renderNow(
       <ChangeDetail
         changeId="chg-1"
         envs={ENVS}
@@ -452,7 +472,7 @@ function flag(overrides: Record<string, unknown> = {}) {
   return wireChange({ declaration: BOOL_FLAG, split: [], metric: undefined, percentBp: 0, ...overrides });
 }
 
-function detail(change: Record<string, unknown>, handlers: Record<string, FakeHandler> = {}) {
+function detail(change: Record<string, unknown>, handlers: Record<string, FakeHandler | undefined> = {}) {
   const service = fakeService({ GetChange: () => ({ change }), ListChangeEvents: () => ({ events: [] }), ...handlers });
   renderDetail(service);
   return service;
@@ -685,5 +705,195 @@ describe("A flag's page", () => {
     expect(history).toHaveTextContent("Reliant, automatically, turned it off");
     expect(history).toHaveTextContent("Why: release v1.4.0 doesn't declare this flag");
     expect(history).not.toHaveTextContent("none → none");
+  });
+});
+
+describe("Flags a release declares that nobody has created", () => {
+  const declaredIn = (environmentId: string, key: string, extra: Record<string, unknown> = {}, declaration: Record<string, unknown> = BOOL_FLAG) => ({
+    environmentId,
+    project: "shop",
+    changes: [{ key, declaration: { ...declaration, description: "Gift notes at checkout" } }],
+    ...extra,
+  });
+  const created = (body: Record<string, unknown>) => ({
+    change: flag({ id: "chg-new", key: body.key, environmentId: body.environmentId, mode: "CHANGE_MODE_OFF", revision: "1", approvalRequired: body.environmentId === "env-prod" }),
+  });
+  const turnedOn = () => ({ change: flag({ id: "chg-new", key: "gift-notes", mode: "CHANGE_MODE_EVERYONE", everyoneVariant: "on", revision: "2" }) });
+  const page = (environments: Record<string, unknown>[], handlers: Record<string, FakeHandler | undefined> = {}) => {
+    const service = fakeService({ ListChanges: () => ({ changes: [] }), ListDeclaredChanges: () => ({ environments }), CreateChange: created, RollOutChange: turnedOn, ...handlers });
+    renderPage(service);
+    return service;
+  };
+
+  it("lists it, off, and turns it on with one click where no approval is required", async () => {
+    const service = page([{ environmentId: "env-prod" }, declaredIn("env-staging", "gift-notes")]);
+    const row = await screen.findByTestId("change-row-gift-notes");
+    expect(row).toHaveTextContent("Off");
+    expect(row).toHaveTextContent("Gift notes at checkout");
+    expect(row).toHaveTextContent("Everyone gets the default");
+    expect(row).not.toHaveTextContent("Not declared yet");
+    // No record yet, so there is no page to open.
+    expect(within(row).queryByRole("link", { name: "gift-notes" })).not.toBeInTheDocument();
+    expect(service.of("ListDeclaredChanges")[0]!.body).toEqual({ environmentIds: ["env-prod", "env-staging"] });
+
+    await userEvent.click(within(row).getByRole("button", { name: "Turn on gift-notes in staging" }));
+    await waitFor(() => expect(service.of("RollOutChange")).toHaveLength(1));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(service.of("CreateChange")[0]!.body).toEqual({ environmentId: "env-staging", key: "gift-notes", unit: "CHANGE_UNIT_USER", description: "Gift notes at checkout" });
+    expect(service.of("RollOutChange")[0]!.body).toEqual({ changeId: "chg-new", expectedRevision: "1", variant: "on", everyone: true });
+  });
+
+  it("asks once where approval is required, creating nothing until the answer", async () => {
+    // As the console builds its links: they already carry the environment.
+    state.console = { ...state.console, href: (target: ConsolePage, extra: Record<string, unknown> = {}) => withSearch(consolePath("shop", target), { env: "all", ...extra }) };
+    const service = page([declaredIn("env-prod", "gift-notes", { approvalRequired: true })]);
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on gift-notes in prod" }));
+    let dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Turn on for everyone in prod?");
+    expect(dialog).toHaveTextContent("Everyone in prod gets gift-notes.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(service.of("CreateChange")).toHaveLength(0);
+
+    await userEvent.click(screen.getByRole("button", { name: "Turn on gift-notes in prod" }));
+    dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Start with a percentage" }));
+    await waitFor(() => expect(state.navigate).toHaveBeenCalledWith({ href: "/forge/p/shop/experiments/chg-new?env=all&who=some" }));
+    expect(service.of("RollOutChange")).toHaveLength(0);
+  });
+
+  it("turns it on for everyone once that is confirmed", async () => {
+    const service = page([declaredIn("env-prod", "gift-notes", { approvalRequired: true })]);
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on gift-notes in prod" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByTestId("turn-on-confirm"));
+    await waitFor(() => expect(service.of("RollOutChange")).toHaveLength(1));
+    expect(service.of("RollOutChange")[0]!.body).toEqual({ changeId: "chg-new", expectedRevision: "1", variant: "on", everyone: true });
+  });
+
+  it("turns nothing on unasked when the environment came to need approval after the list was read", async () => {
+    // The list says prod needs none; the flag it creates says it does.
+    const service = page([declaredIn("env-prod", "gift-notes")]);
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on gift-notes in prod" }));
+    await waitFor(() => expect(state.navigate).toHaveBeenCalledWith({ href: "/forge/p/shop/experiments/chg-new" }));
+    expect(service.of("RollOutChange")).toHaveLength(0);
+  });
+
+  it("does not turn on a flag someone else has just created", async () => {
+    const service = page([declaredIn("env-staging", "gift-notes")], {
+      CreateChange: () => {
+        throw reason("change_exists", Code.AlreadyExists);
+      },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on gift-notes in staging" }));
+    expect(await screen.findByTestId("declared-flag-error")).toHaveTextContent("Someone just created gift-notes in staging.");
+    expect(service.of("RollOutChange")).toHaveLength(0);
+    await waitFor(() => expect(service.of("ListDeclaredChanges").length).toBeGreaterThan(1));
+  });
+
+  it("says a flag is still off when turning it on is refused", async () => {
+    page([declaredIn("env-staging", "gift-notes")], {
+      RollOutChange: () => {
+        throw new ConnectError("billing is paused", Code.FailedPrecondition);
+      },
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on gift-notes in staging" }));
+    expect(await screen.findByTestId("declared-flag-error")).toHaveTextContent("gift-notes is still off in staging. billing is paused");
+  });
+
+  it("offers no one-click for a flag that is not on/off: Set up creates it and opens it", async () => {
+    const copy = { type: "string", defaultVariant: "a", variants: [{ name: "a", valueJson: '"a"' }, { name: "b", valueJson: '"b"' }] };
+    const service = page([declaredIn("env-staging", "headline", {}, copy)]);
+    await userEvent.click(await screen.findByRole("button", { name: "Set up headline in staging" }));
+    await waitFor(() => expect(state.navigate).toHaveBeenCalledWith({ href: "/forge/p/shop/experiments/chg-new" }));
+    expect(screen.queryByRole("button", { name: /Turn on headline/ })).not.toBeInTheDocument();
+    expect(service.of("RollOutChange")).toHaveLength(0);
+  });
+
+  it("lists a declared default-on flag as on by default, never off", async () => {
+    page([declaredIn("env-staging", "new-checkout-off-switch", {}, { ...BOOL_FLAG, defaultVariant: "on" })]);
+    const row = await screen.findByTestId("change-row-new-checkout-off-switch");
+    expect(within(row).getByText("Default (on)")).toBeInTheDocument();
+    expect(within(row).queryByText("Off")).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: /Turn on/ })).not.toBeInTheDocument();
+  });
+
+  it("lists a created flag once, from its record", async () => {
+    page([{ environmentId: "env-prod", changes: [{ key: "new-checkout", declaration: BOOL_FLAG, changeId: "chg-1" }] }], { ListChanges: () => ({ changes: [wireChange()] }) });
+    await screen.findByTestId("change-row-new-checkout");
+    expect(screen.getAllByTestId("change-row-new-checkout")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Turn on/ })).not.toBeInTheDocument();
+  });
+
+  it("says an older control plane can't list declared flags, never that there are none", async () => {
+    renderPage(fakeService({ ListChanges: () => ({ changes: [] }), ListDeclaredChanges: undefined }));
+    expect(await screen.findByTestId("declaration-gaps")).toHaveTextContent("This control plane can't list the flags your releases declare");
+    expect(screen.getByText("No flags to show")).toBeInTheDocument();
+    expect(screen.queryByText("No flags yet")).not.toBeInTheDocument();
+  });
+
+  it("tells an unreadable release and a hidden environment from one that declares nothing", async () => {
+    // prod's release can't be read; staging is left out of the answer (no access).
+    page([{ environmentId: "env-prod", unreadable: true }], { ListChanges: () => ({ changes: [wireChange({ declaration: undefined })] }) });
+    const row = await screen.findByTestId("change-row-new-checkout");
+    expect(within(row).getByText("Unknown")).toBeInTheDocument();
+    expect(row).not.toHaveTextContent("Not declared yet");
+    const gaps = screen.getByTestId("declaration-gaps");
+    expect(gaps).toHaveTextContent("Couldn't read what's declared in prod, so flags may be missing here.");
+    expect(gaps).toHaveTextContent("You don't have access to what's declared in staging");
+  });
+
+  it("calls a key not declared in New flag only where that is known", async () => {
+    page([declaredIn("env-staging", "gift-notes")], { ListChanges: () => ({ changes: [wireChange()] }) });
+    await screen.findByTestId("change-row-gift-notes");
+    await userEvent.click(screen.getByRole("button", { name: /New flag/ }));
+    await userEvent.type(screen.getByTestId("new-change-key"), "pricing-page");
+    // prod was left out of the answer: nothing is claimed about it.
+    expect(screen.queryByTestId("new-change-undeclared")).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByTestId("new-change-env"), "env-staging");
+    expect(screen.getByTestId("new-change-undeclared")).toHaveTextContent("Not declared yet");
+    await userEvent.clear(screen.getByTestId("new-change-key"));
+    await userEvent.type(screen.getByTestId("new-change-key"), "gift-notes");
+    expect(screen.queryByTestId("new-change-undeclared")).not.toBeInTheDocument();
+  });
+
+  it("says on the flag's page that the release couldn't be read, not that it lacks the flag", async () => {
+    detail(flag({ declaration: undefined }), { ListDeclaredChanges: () => ({ environments: [{ environmentId: "env-prod", unreadable: true }] }) });
+    expect(await screen.findByText("Couldn't read the release")).toBeInTheDocument();
+    expect(screen.queryByText("Not declared yet")).not.toBeInTheDocument();
+  });
+
+  const unknownReads: [string, FakeHandler | undefined][] = [
+    ["Unimplemented", undefined],
+    ["failed request", () => { throw new ConnectError("offline", Code.Unavailable); }],
+    ["omitted environment", () => ({ environments: [] })],
+  ];
+
+  it.each(unknownReads)("keeps an existing flag's table declaration unknown after %s", async (_name, read) => {
+    page([], { ListChanges: () => ({ changes: [wireChange({ declaration: undefined })] }), ListDeclaredChanges: read });
+    const row = await screen.findByTestId("change-row-new-checkout");
+    expect(within(row).getByText("Unknown")).toBeInTheDocument();
+    expect(row).not.toHaveTextContent("Not declared yet");
+    expect(screen.getByTestId("declaration-gaps")).toBeInTheDocument();
+  });
+
+  it.each(unknownReads)("keeps an existing flag's detail declaration unknown after %s", async (_name, read) => {
+    detail(flag({ declaration: undefined }), { ListDeclaredChanges: read });
+    expect(await screen.findByText("Couldn't read the release")).toBeInTheDocument();
+    expect(screen.queryByText("Not declared yet")).not.toBeInTheDocument();
+  });
+
+  it("confirms absence on the detail page only after a successful read", async () => {
+    detail(flag({ declaration: undefined }), { ListDeclaredChanges: () => ({ environments: [{ environmentId: "env-prod", changes: [] }] }) });
+    expect(await screen.findByText("Not declared yet")).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't read the release")).not.toBeInTheDocument();
+  });
+
+  it("asks for at most 100 environments at a time", async () => {
+    const service = fakeService({});
+    const ids = Array.from({ length: 101 }, (_, i) => `env-${String(i).padStart(3, "0")}`);
+    const { result } = renderHook(() => useDeclaredChanges(ids), {
+      wrapper: ({ children }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(result.current.data).toHaveLength(101));
+    expect(service.of("ListDeclaredChanges").map((c) => (c.body.environmentIds as string[]).length)).toEqual([100, 1]);
   });
 });

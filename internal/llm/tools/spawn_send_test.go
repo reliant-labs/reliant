@@ -311,6 +311,8 @@ func TestSpawnSend_ToFinishedAgent_FailsWithGuidance(t *testing.T) {
 	require.True(t, resp.IsError, "sending to a finished agent must fail, not silently succeed")
 	require.Contains(t, resp.Content, "spawn(agent_id=")
 	require.Contains(t, resp.Content, "already finished")
+	require.Contains(t, resp.Content, "Nothing was queued")
+	require.Contains(t, resp.Content, "declined its last turn, do not resume it")
 
 	queued, err := store.ListQueuedAgentMessagesForThread(ctx, repo.ORM(), childID)
 	require.NoError(t, err)

@@ -171,6 +171,27 @@ export interface ChangeApprovalCode {
   expiresAt: Date | null;
 }
 
+// ── What releases declare ───────────────────────────────────────────────────
+
+/** One key an environment's current release declares (DeclaredChange). */
+export interface DeclaredChange {
+  key: string;
+  declaration: ChangeDeclaration | null;
+  /** The environment's flag for this key; "" when nobody has created one, so everyone gets the code's default. */
+  changeId: string;
+}
+
+/** ListDeclaredChanges' answer for one environment the caller may read. */
+export interface DeclaredEnvironment {
+  environmentId: string;
+  /** The environment's forge project; "" for a project-less one. */
+  project: string;
+  approvalRequired: boolean;
+  /** The release's declarations could not be read: `changes` is empty and says nothing about what it declares. */
+  unreadable: boolean;
+  changes: DeclaredChange[];
+}
+
 // ── Delivery ────────────────────────────────────────────────────────────────
 
 /** Where the platform writes an environment's snapshot: a hosted static site, or the hosted workloads' ConfigMap. */

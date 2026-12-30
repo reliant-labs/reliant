@@ -115,11 +115,13 @@ func (s *Service) resumeFailedQuestionWorkflow(
 	// Deliver the answer. The run service reset-replays the dead run (honoring
 	// the reset guard), re-sends the signal on the new run, and refreshes the
 	// chat's run id. The owner's current sign-in rides with the answer when
-	// the owner sent it (auth.OwnerSession): the run acts as the user with it.
+	// the owner sent it (auth.OwnerSession) and may hand it
+	// (withHandedSession): the run acts as the user with it.
 	signal := map[string]interface{}{
 		"status":        "resolved",
 		"response_data": responseData,
 	}
+	ctx, _ = s.withHandedSession(ctx, chat)
 	if session := auth.OwnerSession(ctx, chat.UserID); session != "" {
 		signal[auth.SessionSignalKey] = session
 	}
@@ -159,6 +161,9 @@ func (s *Service) resumeFailedQuestionWorkflow(
 //
 // This is a defensive recovery mechanism that ensures the system always strives toward
 // a working state, even after Temporal data loss or server restarts.
+//
+// answerAs is who the run acts as when it is started for a question's answer
+// (answerIdentity).
 func (s *Service) resurrectGhostWorkflow(
 	ctx context.Context,
 	req *connect.Request[reliantv1.SendMessageRequest],
@@ -166,6 +171,7 @@ func (s *Service) resurrectGhostWorkflow(
 	existingWorkflow *db.Workflow,
 	workflowID string,
 	userID string,
+	answerAs runIdentity,
 ) (*connect.Response[reliantv1.SendMessageResponse], error) {
 	// Restart the workflow the CHAT currently points at, not the (possibly
 	// stale) db.Workflow ROW name. After a transition_to handoff the row still
@@ -252,9 +258,8 @@ func (s *Service) resurrectGhostWorkflow(
 		Thread:       targetThread,
 		ThreadMode:   model.ThreadModeInherit, // Inherit existing thread context
 	}
-	if jwt, ok := auth.GetUserJWT(userID); ok {
-		execContext.UserJWT = jwt
-	}
+	s.handSession(ctx, chat, execContext, initialData)
+	answerAs.keepIn(initialData)
 
 	// Note: Message was already saved above before ghost recovery
 

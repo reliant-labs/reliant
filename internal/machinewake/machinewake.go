@@ -88,7 +88,7 @@ func (w waker) wake(ctx context.Context, userID string, target Target) (string, 
 	if w.resumer == nil {
 		return "", false
 	}
-	if jwt, ok := auth.GetUserJWT(userID); !ok || jwt == "" {
+	if jwt, ok := auth.SessionFor(ctx, userID); !ok || jwt == "" {
 		return "", false
 	}
 	var selector *toolexec.DaemonSelector

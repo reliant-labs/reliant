@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=95a87d5425b6a052ef26abcee3f4b6120cdbda89cbe92a450fd090b963a577f2
+// forge:hash=c1edf2363606db1df75c7fe54ec58f82af1a8f33fefa86dca389bafb23761f11
 
 // MockService is a test mock for the Service interface.
 //
@@ -29,11 +29,13 @@ import (
 type MockService struct {
 	contractkit.Recorder
 	CreateWorkflowFunc               func(context.Context, *core.Workflow) error
+	StartCompactionFunc              func(context.Context, *core.Workflow) error
 	AbandonFailedWorkflowStartFunc   func(context.Context, string) (bool, error)
 	PauseRunningWorkflowsByChatFunc  func(context.Context, string) error
 	ResumeWorkflowsByChatFunc        func(context.Context, string) error
 	CompareAndSwapWorkflowStatusFunc func(context.Context, string, core.WorkflowStatus, core.WorkflowStatus) (bool, error)
 	CancelStoppedSpawnFunc           func(context.Context, string) (bool, error)
+	ResolveUnreadMailFunc            func(context.Context, string, string) error
 }
 
 // CreateWorkflow records the call and delegates to CreateWorkflowFunc when set.
@@ -43,6 +45,15 @@ func (m *MockService) CreateWorkflow(ctx context.Context, workflow *core.Workflo
 		return m.CreateWorkflowFunc(ctx, workflow)
 	}
 	return contractkit.MockNotSet("MockService", "CreateWorkflow")
+}
+
+// StartCompaction records the call and delegates to StartCompactionFunc when set.
+func (m *MockService) StartCompaction(ctx context.Context, workflow *core.Workflow) error {
+	m.Recorder.Record("StartCompaction", ctx, workflow)
+	if m.StartCompactionFunc != nil {
+		return m.StartCompactionFunc(ctx, workflow)
+	}
+	return contractkit.MockNotSet("MockService", "StartCompaction")
 }
 
 // AbandonFailedWorkflowStart records the call and delegates to AbandonFailedWorkflowStartFunc when set.
@@ -90,6 +101,15 @@ func (m *MockService) CancelStoppedSpawn(ctx context.Context, workflowID string)
 	return false, contractkit.MockNotSet("MockService", "CancelStoppedSpawn")
 }
 
+// ResolveUnreadMail records the call and delegates to ResolveUnreadMailFunc when set.
+func (m *MockService) ResolveUnreadMail(ctx context.Context, chatID string, threadID string) error {
+	m.Recorder.Record("ResolveUnreadMail", ctx, chatID, threadID)
+	if m.ResolveUnreadMailFunc != nil {
+		return m.ResolveUnreadMailFunc(ctx, chatID, threadID)
+	}
+	return contractkit.MockNotSet("MockService", "ResolveUnreadMail")
+}
+
 // MockServiceCreateWorkflowCall is one recorded call of MockService.CreateWorkflow, one
 // field per parameter.
 type MockServiceCreateWorkflowCall struct {
@@ -103,6 +123,26 @@ func (m *MockService) CreateWorkflowCalls() []MockServiceCreateWorkflowCall {
 	var out []MockServiceCreateWorkflowCall
 	for _, c := range m.Recorder.Calls("CreateWorkflow") {
 		var r MockServiceCreateWorkflowCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Workflow, _ = c.Args[1].(*core.Workflow)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceStartCompactionCall is one recorded call of MockService.StartCompaction, one
+// field per parameter.
+type MockServiceStartCompactionCall struct {
+	Ctx      context.Context
+	Workflow *core.Workflow
+}
+
+// StartCompactionCalls returns every recorded StartCompaction call, oldest first, with
+// its arguments typed. It reads the same log as Calls("StartCompaction").
+func (m *MockService) StartCompactionCalls() []MockServiceStartCompactionCall {
+	var out []MockServiceStartCompactionCall
+	for _, c := range m.Recorder.Calls("StartCompaction") {
+		var r MockServiceStartCompactionCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Workflow, _ = c.Args[1].(*core.Workflow)
 		out = append(out, r)
@@ -214,6 +254,28 @@ func (m *MockService) CancelStoppedSpawnCalls() []MockServiceCancelStoppedSpawnC
 	return out
 }
 
+// MockServiceResolveUnreadMailCall is one recorded call of MockService.ResolveUnreadMail, one
+// field per parameter.
+type MockServiceResolveUnreadMailCall struct {
+	Ctx      context.Context
+	ChatID   string
+	ThreadID string
+}
+
+// ResolveUnreadMailCalls returns every recorded ResolveUnreadMail call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ResolveUnreadMail").
+func (m *MockService) ResolveUnreadMailCalls() []MockServiceResolveUnreadMailCall {
+	var out []MockServiceResolveUnreadMailCall
+	for _, c := range m.Recorder.Calls("ResolveUnreadMail") {
+		var r MockServiceResolveUnreadMailCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ThreadID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // Compile-time check.
 var _ Service = (*MockService)(nil)
 
@@ -267,7 +329,7 @@ func (m *MockTx) RunTxCalls() []MockTxRunTxCall {
 var _ Tx = (*MockTx)(nil)
 
 // forge:section MockWorkflows
-// forge:hash=24b9dabc2757908c28011b907474ab8c89e5653a0eff007b2836ff995b094bba
+// forge:hash=a7207ab0c2cbcba590f7158b7b84fc84f1d420df72b13774201a07e384ed9ea1
 
 // MockWorkflows is a test mock for the Workflows interface.
 //
@@ -279,6 +341,7 @@ var _ Tx = (*MockTx)(nil)
 type MockWorkflows struct {
 	contractkit.Recorder
 	InsertWorkflowIfAbsentFunc       func(context.Context, *core.Workflow) error
+	StartCompactionWorkflowFunc      func(context.Context, *core.Workflow) error
 	LoadWorkflowFunc                 func(context.Context, string) (*core.Workflow, error)
 	AbandonFailedWorkflowStartFunc   func(context.Context, string) (bool, error)
 	CompareAndSwapWorkflowStatusFunc func(context.Context, string, core.WorkflowStatus, core.WorkflowStatus) (bool, error)
@@ -293,6 +356,15 @@ func (m *MockWorkflows) InsertWorkflowIfAbsent(ctx context.Context, w *core.Work
 		return m.InsertWorkflowIfAbsentFunc(ctx, w)
 	}
 	return contractkit.MockNotSet("MockWorkflows", "InsertWorkflowIfAbsent")
+}
+
+// StartCompactionWorkflow records the call and delegates to StartCompactionWorkflowFunc when set.
+func (m *MockWorkflows) StartCompactionWorkflow(ctx context.Context, w *core.Workflow) error {
+	m.Recorder.Record("StartCompactionWorkflow", ctx, w)
+	if m.StartCompactionWorkflowFunc != nil {
+		return m.StartCompactionWorkflowFunc(ctx, w)
+	}
+	return contractkit.MockNotSet("MockWorkflows", "StartCompactionWorkflow")
 }
 
 // LoadWorkflow records the call and delegates to LoadWorkflowFunc when set.
@@ -353,6 +425,26 @@ func (m *MockWorkflows) InsertWorkflowIfAbsentCalls() []MockWorkflowsInsertWorkf
 	var out []MockWorkflowsInsertWorkflowIfAbsentCall
 	for _, c := range m.Recorder.Calls("InsertWorkflowIfAbsent") {
 		var r MockWorkflowsInsertWorkflowIfAbsentCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.W, _ = c.Args[1].(*core.Workflow)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWorkflowsStartCompactionWorkflowCall is one recorded call of MockWorkflows.StartCompactionWorkflow, one
+// field per parameter.
+type MockWorkflowsStartCompactionWorkflowCall struct {
+	Ctx context.Context
+	W   *core.Workflow
+}
+
+// StartCompactionWorkflowCalls returns every recorded StartCompactionWorkflow call, oldest first, with
+// its arguments typed. It reads the same log as Calls("StartCompactionWorkflow").
+func (m *MockWorkflows) StartCompactionWorkflowCalls() []MockWorkflowsStartCompactionWorkflowCall {
+	var out []MockWorkflowsStartCompactionWorkflowCall
+	for _, c := range m.Recorder.Calls("StartCompactionWorkflow") {
+		var r MockWorkflowsStartCompactionWorkflowCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.W, _ = c.Args[1].(*core.Workflow)
 		out = append(out, r)
@@ -596,7 +688,7 @@ func (m *MockStatuses) CascadeTerminalStatusToThreadSubtreeCalls() []MockStatuse
 var _ Statuses = (*MockStatuses)(nil)
 
 // forge:section MockMailboxes
-// forge:hash=4b151f835b9ebcd28c2e8ca891b280a0fec2c791f968e7733d5d36093151fb5f
+// forge:hash=7080ce5649c15fb3b1a7e00ce0324db822e44a55ffaef37bbba0641e4b0c96cd
 
 // MockMailboxes is a test mock for the Mailboxes interface.
 //
@@ -608,6 +700,7 @@ var _ Statuses = (*MockStatuses)(nil)
 type MockMailboxes struct {
 	contractkit.Recorder
 	MarkQueuedAgentMessagesUndeliveredForWorkflowSubtreeFunc func(context.Context, string) (int64, error)
+	MarkQueuedAgentMessagesUndeliveredForThreadFunc          func(context.Context, string) (int64, error)
 }
 
 // MarkQueuedAgentMessagesUndeliveredForWorkflowSubtree records the call and delegates to MarkQueuedAgentMessagesUndeliveredForWorkflowSubtreeFunc when set.
@@ -617,6 +710,15 @@ func (m *MockMailboxes) MarkQueuedAgentMessagesUndeliveredForWorkflowSubtree(ctx
 		return m.MarkQueuedAgentMessagesUndeliveredForWorkflowSubtreeFunc(ctx, workflowID)
 	}
 	return 0, contractkit.MockNotSet("MockMailboxes", "MarkQueuedAgentMessagesUndeliveredForWorkflowSubtree")
+}
+
+// MarkQueuedAgentMessagesUndeliveredForThread records the call and delegates to MarkQueuedAgentMessagesUndeliveredForThreadFunc when set.
+func (m *MockMailboxes) MarkQueuedAgentMessagesUndeliveredForThread(ctx context.Context, toThreadID string) (int64, error) {
+	m.Recorder.Record("MarkQueuedAgentMessagesUndeliveredForThread", ctx, toThreadID)
+	if m.MarkQueuedAgentMessagesUndeliveredForThreadFunc != nil {
+		return m.MarkQueuedAgentMessagesUndeliveredForThreadFunc(ctx, toThreadID)
+	}
+	return 0, contractkit.MockNotSet("MockMailboxes", "MarkQueuedAgentMessagesUndeliveredForThread")
 }
 
 // MockMailboxesMarkQueuedAgentMessagesUndeliveredForWorkflowSubtreeCall is one recorded call of MockMailboxes.MarkQueuedAgentMessagesUndeliveredForWorkflowSubtree, one
@@ -634,6 +736,26 @@ func (m *MockMailboxes) MarkQueuedAgentMessagesUndeliveredForWorkflowSubtreeCall
 		var r MockMailboxesMarkQueuedAgentMessagesUndeliveredForWorkflowSubtreeCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.WorkflowID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMailboxesMarkQueuedAgentMessagesUndeliveredForThreadCall is one recorded call of MockMailboxes.MarkQueuedAgentMessagesUndeliveredForThread, one
+// field per parameter.
+type MockMailboxesMarkQueuedAgentMessagesUndeliveredForThreadCall struct {
+	Ctx        context.Context
+	ToThreadID string
+}
+
+// MarkQueuedAgentMessagesUndeliveredForThreadCalls returns every recorded MarkQueuedAgentMessagesUndeliveredForThread call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkQueuedAgentMessagesUndeliveredForThread").
+func (m *MockMailboxes) MarkQueuedAgentMessagesUndeliveredForThreadCalls() []MockMailboxesMarkQueuedAgentMessagesUndeliveredForThreadCall {
+	var out []MockMailboxesMarkQueuedAgentMessagesUndeliveredForThreadCall
+	for _, c := range m.Recorder.Calls("MarkQueuedAgentMessagesUndeliveredForThread") {
+		var r MockMailboxesMarkQueuedAgentMessagesUndeliveredForThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ToThreadID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

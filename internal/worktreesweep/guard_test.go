@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/diskwatch"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
@@ -87,4 +88,21 @@ func TestSweep_DiskGuardEpisodeRechecksHeldRowsOnce_Fake(t *testing.T) {
 	assert.Equal(t, 2, asked(), "the guard's episode re-checks it now")
 	require.NoError(t, s.Sweep(context.Background()))
 	assert.Equal(t, 2, asked(), "and not again in the same episode")
+}
+
+// An episode's start is stored in whole milliseconds: a row checked earlier in
+// that same millisecond was checked before the episode, and is asked again.
+func TestDue_CheckedInTheMillisecondTheGuardEpisodeBegan(t *testing.T) {
+	t.Parallel()
+
+	began := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	s := New(newFakeStore("d"), nil)
+	s.now = func() time.Time { return began.Add(time.Second) }
+	due := func(checked time.Time) bool {
+		return s.due(&core.Worktree{DeletedAt: &began, CleanupMetadata: &core.CleanupMetadata{
+			CheckedAt: &checked, HeldReason: string(worktreereclaim.ReasonDirty),
+		}}, began)
+	}
+	assert.True(t, due(began.Add(400*time.Microsecond)), "checked in the episode's first millisecond")
+	assert.False(t, due(began.Add(time.Millisecond)), "checked since the episode began")
 }

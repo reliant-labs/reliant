@@ -103,6 +103,16 @@ func TestOnCallAI_ThePublishedIssueSaysWhatWasReadAndWhatWasStopped(t *testing.T
 		assert.Contains(t, got, "METADATA ONLY")
 		assert.Contains(t, got, want, status)
 	}
+	// A failed stop, answered or not, tells a person to act.
+	for want, output := range map[string]map[string]any{
+		"**Could not stop the change:** Change p was NOT stopped": {"is_error": true, "data": map[string]any{"status": "failed", "detail": "Change p was NOT stopped"}},
+		"**Could not stop the change:** the stop step failed":     {"failed": true, "error": "timed out"},
+	} {
+		nodes["arm_stop"] = output
+		got := oncallCtx{item: oncallAIItem(), nodes: nodes}.eval(t, body)
+		assert.Contains(t, got, want)
+		assert.Contains(t, got, "A person has to check it")
+	}
 	delete(nodes, "arm_stop")
 	got := oncallCtx{item: oncallAIItem(), nodes: nodes}.eval(t, body)
 	assert.NotContains(t, got, "Change stopped")

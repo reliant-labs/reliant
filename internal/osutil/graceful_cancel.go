@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -129,6 +130,15 @@ func ApplyGracefulCancel(cmd *exec.Cmd, grace time.Duration) (stop func()) {
 	return ApplyGracefulCancelIn(cmd, grace, nil)
 }
 
+// cancelsInGrace counts the superviseGrace goroutines.
+var cancelsInGrace atomic.Int64
+
+// CancelsInGrace is how many cancelled commands may still leave a process that
+// is killed at the end of their grace. The kill is this process's to make, so
+// one that is about to exit waits for it. A command that was cancelled counts
+// from before its Wait returns.
+func CancelsInGrace() int { return int(cancelsInGrace.Load()) }
+
 // Containment is an OS-enforced boundary around a command and everything it
 // starts: internal/proctree's Tree, the command's own cgroup. Its methods must
 // be safe on a command that has no such boundary (Populated false, Kill
@@ -173,7 +183,11 @@ func ApplyGracefulCancelIn(cmd *exec.Cmd, grace time.Duration, contain Containme
 		err := terminateGracefully(proc)
 		tree.terminate()
 
-		go superviseGrace(proc, members, tree, contain, grace, done)
+		cancelsInGrace.Add(1)
+		go func() {
+			defer cancelsInGrace.Add(-1)
+			superviseGrace(proc, members, tree, contain, grace, done)
+		}()
 
 		return err
 	}

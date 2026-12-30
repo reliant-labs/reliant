@@ -25,7 +25,7 @@ import (
 )
 
 // mcpReadRepo is the repository the MCP read RPCs run against, in memory,
-// counting reads of the whole project config record. Any other method falls
+// counting reads of the stored MCP configs. Any other method falls
 // through to the embedded MockRepository, which fails it as "Func not set".
 type mcpReadRepo struct {
 	MockRepository
@@ -33,7 +33,6 @@ type mcpReadRepo struct {
 
 	project      *db.Project
 	mcpConfigs   string
-	recordReads  atomic.Int32
 	columnReads  atomic.Int32
 	machineReads atomic.Int32
 }
@@ -54,15 +53,6 @@ func (r *mcpReadRepo) ListProjectDaemonsForProject(_ context.Context, projectID 
 
 func (r *mcpReadRepo) GetDaemon(_ context.Context, id string) (*db.Daemon, error) {
 	return &db.Daemon{ID: id, UserID: r.project.UserID}, nil
-}
-
-func (r *mcpReadRepo) GetProjectConfigRecord(_ context.Context, projectID string) (*core.ProjectConfigRecord, error) {
-	r.recordReads.Add(1)
-	if projectID != r.project.ID {
-		return nil, svcerr.NotFound("project config")
-	}
-	cfg := r.mcpConfigs
-	return &core.ProjectConfigRecord{ProjectID: projectID, MCPConfigs: &cfg}, nil
 }
 
 // The listing machine's own synced copy: the same file, unless a test says it
@@ -192,7 +182,6 @@ func TestMCPListServers_OneDaemonRoundTripAndOneRecordRead(t *testing.T) {
 	assert.Zero(t, router.count("mcp.list_tools"), "tool counts are in the status answer")
 	assert.EqualValues(t, 1, repo.columnReads.Load(), "the mcp_configs column is read once, not once per scope")
 	assert.EqualValues(t, 1, repo.machineReads.Load(), "the machine's own copy is read once, not once per server")
-	assert.Zero(t, repo.recordReads.Load(), "the full config row (18 MB in prod) is not read on the list path")
 }
 
 // The status is the daemon's, the configuration is the database's. A page

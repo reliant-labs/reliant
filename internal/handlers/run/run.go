@@ -24,6 +24,18 @@ import (
 // A run whose chat the caller does not own reports NotFound rather than
 // PermissionDenied, matching ChatService — existence is not disclosed.
 func (s *Service) runOwnedBy(ctx context.Context, userID, runID string) (*core.Workflow, *core.Chat, error) {
+	return s.runWhere(ctx, userID, runID, authz.CanOwnChat[*core.Chat])
+}
+
+// runToStop is runOwnedBy for pausing, interrupting or cancelling a run, which
+// its owner can always do (authz.CanStopOwnChat). Nothing that shows or
+// advances a run uses it.
+func (s *Service) runToStop(ctx context.Context, userID, runID string) (*core.Workflow, *core.Chat, error) {
+	return s.runWhere(ctx, userID, runID, authz.CanStopOwnChat[*core.Chat])
+}
+
+// runWhere loads a run and its chat when may allows userID that chat.
+func (s *Service) runWhere(ctx context.Context, userID, runID string, may func(context.Context, string, *core.Chat) bool) (*core.Workflow, *core.Chat, error) {
 	if runID == "" {
 		return nil, nil, svcerr.InvalidArgument("run_id is required")
 	}
@@ -40,7 +52,7 @@ func (s *Service) runOwnedBy(ctx context.Context, userID, runID string) (*core.W
 	if err != nil {
 		return nil, nil, svcerr.WrapOr(err, svcerr.Internal("failed to get run"))
 	}
-	if !authz.CanOwnChat(ctx, userID, chat) {
+	if !may(ctx, userID, chat) {
 		return nil, nil, svcerr.NotFound("run")
 	}
 

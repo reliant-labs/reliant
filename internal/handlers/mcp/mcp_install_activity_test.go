@@ -17,7 +17,6 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/db/core"
 	mcp "github.com/reliant-labs/reliant/internal/handlers/mcp"
 )
 
@@ -105,20 +104,19 @@ func TestInstallServer_ActivityMatchesPersistedOutcome(t *testing.T) {
 			stored := string(storedJSON)
 			writes, upserts, bundles, starts := 0, 0, 0, 0
 			store := ownedProjectRepo(t, stored)
-			store.GetProjectConfigRecordFunc = func(_ context.Context, id string) (*core.ProjectConfigRecord, error) {
+			store.UpdateProjectMCPConfigsFunc = func(_ context.Context, _ string, change func(*string) (*string, error)) error {
 				stateMu.Lock()
 				defer stateMu.Unlock()
 				copy := stored
-				return &core.ProjectConfigRecord{ProjectID: id, MCPConfigs: &copy}, nil
-			}
-			store.UpsertProjectConfigRecordFunc = func(_ context.Context, record *core.ProjectConfigRecord) error {
-				stateMu.Lock()
-				defer stateMu.Unlock()
+				next, err := change(&copy)
+				if err != nil {
+					return err
+				}
 				upserts++
 				if upserts == 2 && tt.storeRollbackFails {
 					return errors.New("snapshot transport failed: " + secret)
 				}
-				stored = *record.MCPConfigs
+				stored = *next
 				return nil
 			}
 			router := daemonFunc(func(command string, payload []byte) ([]byte, error) {

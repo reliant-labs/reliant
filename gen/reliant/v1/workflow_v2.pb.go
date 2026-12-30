@@ -3643,11 +3643,11 @@ func (*ComputeOutput) Descriptor() ([]byte, []int) {
 //	message
 type CompactArgs struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Model used to summarize the conversation. Wire the agent loop's own model
-	// here: summarizing a thread with a SMALLER-window model than the one that
-	// filled it cannot work, because the history that tripped the compaction
-	// threshold by definition does not fit the smaller window. Unset falls back
-	// to the built-in summarization tier list.
+	// Deprecated: explicit selectors still choose the summarization model.
+	// Omit this to repeat the thread's own last model request with a summary
+	// instruction added, reusing the thread's model and prompt cache.
+	//
+	// Deprecated: Marked as deprecated in reliant/v1/workflow_v2.proto.
 	Model *CelModelSelector `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
 	// Compact even when it would remove little of the context. Unset, the node
 	// declines a compaction that cannot shrink the context (the fixed base —
@@ -3689,6 +3689,7 @@ func (*CompactArgs) Descriptor() ([]byte, []int) {
 	return file_reliant_v1_workflow_v2_proto_rawDescGZIP(), []int{35}
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/workflow_v2.proto.
 func (x *CompactArgs) GetModel() *CelModelSelector {
 	if x != nil {
 		return x.Model
@@ -7471,6 +7472,11 @@ type ToolCapabilities struct {
 	// out of offered, so an execute_tools that predates the field still refuses
 	// a call.
 	TrialWithheld []string `protobuf:"bytes,17,rep,name=trial_withheld,json=trialWithheld,proto3" json:"trial_withheld,omitempty"`
+	// EndUserRun: the run's chat acts for a Reliant Engine end user, so the
+	// tools such a run does not have (the memory tools) are neither offered nor
+	// loadable, and a call to one is refused. Absent is false; a call_llm that
+	// set it also left them out of offered.
+	EndUserRun    bool `protobuf:"varint,18,opt,name=end_user_run,json=endUserRun,proto3" json:"end_user_run,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7615,6 +7621,13 @@ func (x *ToolCapabilities) GetTrialWithheld() []string {
 		return x.TrialWithheld
 	}
 	return nil
+}
+
+func (x *ToolCapabilities) GetEndUserRun() bool {
+	if x != nil {
+		return x.EndUserRun
+	}
+	return false
 }
 
 // ToolBoundParams are one tool's bound parameters, keyed by parameter name.
@@ -10957,7 +10970,8 @@ type WorkflowConcurrency struct {
 	// firing when it starts waiting, that yields an integer. Waiting firings
 	// are admitted highest priority first, then in arrival order. Unset, or a
 	// firing whose expression fails to evaluate: priority 0. A low-priority
-	// firing can wait behind higher ones until it expires (a day).
+	// firing can wait behind higher ones until it expires (a day), unless
+	// max_aged_priority is set.
 	Priority string `protobuf:"bytes,5,opt,name=priority,proto3" json:"priority,omitempty"`
 	// MaxRunningPerKey caps the running runs of one key (requires key), e.g. 1
 	// for one run per pull request. A waiting firing whose key is at its cap
@@ -10988,8 +11002,17 @@ type WorkflowConcurrency struct {
 	// <id>". The new firing then takes the slot under waiting. Unset or never:
 	// running runs are never touched.
 	CancelRunning WorkflowConcurrencyCancelRunning `protobuf:"varint,7,opt,name=cancel_running,json=cancelRunning,proto3,enum=reliant.v1.WorkflowConcurrencyCancelRunning" json:"cancel_running,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// MaxAgedPriority lets waiting raise a firing's priority, and is the highest
+	// it raises it to (requires priority). A waiting firing then counts one
+	// priority higher for every 15 minutes it has waited, up to this, so newer,
+	// higher ones up to it cannot starve it; a firing of a higher priority still
+	// goes first however long others waited. A firing declared above it keeps its
+	// own priority. Of equals the one that has waited longest goes first. Under
+	// waiting: latest a firing takes over the waiting time of the one it replaces.
+	// Unset: waiting raises nothing.
+	MaxAgedPriority *int64 `protobuf:"varint,8,opt,name=max_aged_priority,json=maxAgedPriority,proto3,oneof" json:"max_aged_priority,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *WorkflowConcurrency) Reset() {
@@ -11069,6 +11092,13 @@ func (x *WorkflowConcurrency) GetCancelRunning() WorkflowConcurrencyCancelRunnin
 		return x.CancelRunning
 	}
 	return WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_UNSPECIFIED
+}
+
+func (x *WorkflowConcurrency) GetMaxAgedPriority() int64 {
+	if x != nil && x.MaxAgedPriority != nil {
+		return *x.MaxAgedPriority
+	}
+	return 0
 }
 
 var File_reliant_v1_workflow_v2_proto protoreflect.FileDescriptor
@@ -11416,10 +11446,10 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01:\xe0\x03\x8a\xb5\x18\xdb\x03\n" +
 	"\acompute\x12\aCompute\x1a\xaf\x03Compute named values from CEL expressions: no model, no shell, no worker round trip. Each output is {{ expr }} (or a literal); a value that is exactly one {{ }} keeps its type. Read them as nodes.<id>.<name>. Outputs cannot read each other: chain two compute nodes when one feeds the next. A failing expression fails the node. Use it for deterministic logic (labels, sizes, expiry, parsing a node's JSON stdout) instead of a script \x01*\autility2\n" +
 	"Calculator\"\x0f\n" +
-	"\rComputeOutput\"\xb7\x03\n" +
-	"\vCompactArgs\x12\xa9\x01\n" +
-	"\x05model\x18\x02 \x01(\v2\x1c.reliant.v1.CelModelSelectorBu\x82\xb5\x18q\n" +
-	"VModel used to summarize the conversation (defaults to the built-in summarization tier)*\x05ModelJ\x05Model\x82\x01\bflagshipR\x05model\x12\x9b\x01\n" +
+	"\rComputeOutput\"\xd1\x03\n" +
+	"\vCompactArgs\x12\xc3\x01\n" +
+	"\x05model\x18\x02 \x01(\v2\x1c.reliant.v1.CelModelSelectorB\x8e\x01\x82\xb5\x18\x87\x01\n" +
+	"lDeprecated: selects the summarization model when supplied. Omit to reuse the thread's model and prompt cache*\x05ModelJ\x05Model\x82\x01\bflagship\x18\x01R\x05model\x12\x9b\x01\n" +
 	"\x05force\x18\x03 \x01(\v2\x13.reliant.v1.CelBoolBp\x82\xb5\x18l\n" +
 	"YCompact even when it would remove little of the context (a compaction the user asked for)J\x05ForceZ\badvancedR\x05force:^\x8a\xb5\x18Z\n" +
 	"\acompact\x12\aCompact\x1a2Compact conversation context to reduce token usage*\aagentic2\tMinimize2\"\x92\x06\n" +
@@ -11871,7 +11901,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x0fGroupFolderLink\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06target\x18\x02 \x01(\tR\x06target\x12\x14\n" +
-	"\x05ready\x18\x03 \x01(\bR\x05ready\"\x9e\a\n" +
+	"\x05ready\x18\x03 \x01(\bR\x05ready\"\xc0\a\n" +
 	"\x10ToolCapabilities\x12\x18\n" +
 	"\aoffered\x18\x01 \x03(\tR\aoffered\x12!\n" +
 	"\floadable_all\x18\x02 \x01(\bR\vloadableAll\x12\x1a\n" +
@@ -11894,7 +11924,9 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x11entitled_features\x18\x0e \x03(\tR\x10entitledFeatures\x12(\n" +
 	"\x10no_control_plane\x18\x0f \x01(\bR\x0enoControlPlane\x124\n" +
 	"\x16exclude_ambient_memory\x18\x10 \x01(\bR\x14excludeAmbientMemory\x12%\n" +
-	"\x0etrial_withheld\x18\x11 \x03(\tR\rtrialWithheld\x1aG\n" +
+	"\x0etrial_withheld\x18\x11 \x03(\tR\rtrialWithheld\x12 \n" +
+	"\fend_user_run\x18\x12 \x01(\bR\n" +
+	"endUserRun\x1aG\n" +
 	"\x19WithheldIntegrationsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a[\n" +
@@ -12188,7 +12220,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x14WorkflowRequirements\x12\x14\n" +
 	"\x05tools\x18\x01 \x03(\tR\x05tools\x12\"\n" +
 	"\fintegrations\x18\x02 \x03(\tR\fintegrations\x12\x14\n" +
-	"\x05repos\x18\x03 \x03(\tR\x05reposJ\x04\b\x04\x10\x05R\tcli_login\"\xc9\x02\n" +
+	"\x05repos\x18\x03 \x03(\tR\x05reposJ\x04\b\x04\x10\x05R\tcli_login\"\x90\x03\n" +
 	"\x13WorkflowConcurrency\x12\x1f\n" +
 	"\vmax_running\x18\x01 \x01(\rR\n" +
 	"maxRunning\x12@\n" +
@@ -12198,7 +12230,9 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"per_member\x18\x04 \x01(\rR\tperMember\x12\x1a\n" +
 	"\bpriority\x18\x05 \x01(\tR\bpriority\x12-\n" +
 	"\x13max_running_per_key\x18\x06 \x01(\rR\x10maxRunningPerKey\x12S\n" +
-	"\x0ecancel_running\x18\a \x01(\x0e2,.reliant.v1.WorkflowConcurrencyCancelRunningR\rcancelRunning*\x9a\x01\n" +
+	"\x0ecancel_running\x18\a \x01(\x0e2,.reliant.v1.WorkflowConcurrencyCancelRunningR\rcancelRunning\x12/\n" +
+	"\x11max_aged_priority\x18\b \x01(\x03H\x00R\x0fmaxAgedPriority\x88\x01\x01B\x14\n" +
+	"\x12_max_aged_priority*\x9a\x01\n" +
 	"\x1aWorkflowConcurrencyWaiting\x12,\n" +
 	"(WORKFLOW_CONCURRENCY_WAITING_UNSPECIFIED\x10\x00\x12%\n" +
 	"!WORKFLOW_CONCURRENCY_WAITING_FIFO\x10\x01\x12'\n" +
@@ -12761,6 +12795,7 @@ func file_reliant_v1_workflow_v2_proto_init() {
 		(*BoundParam_Global)(nil),
 		(*BoundParam_OneOf)(nil),
 	}
+	file_reliant_v1_workflow_v2_proto_msgTypes[113].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

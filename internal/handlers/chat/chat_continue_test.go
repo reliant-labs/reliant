@@ -52,11 +52,25 @@ type endedRunTemporalClient struct {
 	onStart    func()
 	// runID is the current run's id, "run-ended" until a test changes it.
 	runID string
+	// gone makes Temporal know no such run.
+	gone bool
+	// startInput is what the ended run's start event holds, made from
+	// lastInputs when nil; historyErr fails reading it.
+	startInput *commonpb.Payloads
+	// startedAt is when that event says the run started, nothing when zero.
+	startedAt    time.Time
+	historyErr   error
+	historyReads int
+	// capacityWakes are the capacity wakes sent to the run.
+	capacityWakes []v2.CapacityWakeSignal
 }
 
 func (c *endedRunTemporalClient) DescribeWorkflowExecution(_ context.Context, workflowID, _ string) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.gone {
+		return nil, serviceerror.NewNotFound("workflow execution not found")
+	}
 	runID := c.runID
 	if runID == "" {
 		runID = "run-ended"
@@ -100,6 +114,9 @@ func (c *endedRunTemporalClient) SignalWorkflow(_ context.Context, _, _, name st
 	if s, ok := arg.(machinewait.Signal); ok && name == machinewait.SignalName {
 		c.signals = append(c.signals, s)
 	}
+	if s, ok := arg.(v2.CapacityWakeSignal); ok && name == v2.CapacityWakeSignalName {
+		c.capacityWakes = append(c.capacityWakes, s)
+	}
 	return nil
 }
 
@@ -120,22 +137,37 @@ type resetPause struct {
 
 	mu     sync.Mutex
 	resets int
+	// resumed are the sessions the resumes were marked with
+	// (workflow.ResumeSession), answered the payloads sent with
+	// SignalWithRecovery.
+	resumed  []string
+	answered []interface{}
+	// updates are the input updates handed to the replayed runs.
+	updates []map[string]interface{}
 }
 
 func (p *resetPause) PauseWorkflow(context.Context, string, string, string) error { return nil }
-func (p *resetPause) ResumeWorkflow(context.Context, string, string, map[string]interface{}) error {
+func (p *resetPause) ResumeWorkflow(ctx context.Context, _, _ string, _ map[string]interface{}) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.resumed = append(p.resumed, workflow.ResumeSession(ctx))
 	return nil
 }
-func (p *resetPause) SignalWithRecovery(context.Context, string, string, interface{}, map[string]interface{}) error {
+func (p *resetPause) SignalWithRecovery(_ context.Context, _, _ string, data interface{}, _ map[string]interface{}) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.answered = append(p.answered, data)
 	return nil
 }
 
-func (p *resetPause) ResumeInterruptedWorkflow(ctx context.Context, workflowID, _ string, _ map[string]interface{}) (string, error) {
+func (p *resetPause) ResumeInterruptedWorkflow(ctx context.Context, workflowID, _ string, update map[string]interface{}) (string, error) {
 	if !p.replays {
 		return "", workflow.ErrReplayDiverged
 	}
 	p.mu.Lock()
 	p.resets++
+	p.resumed = append(p.resumed, workflow.ResumeSession(ctx))
+	p.updates = append(p.updates, update)
 	p.mu.Unlock()
 	if p.onReset != nil {
 		p.onReset()
@@ -167,12 +199,20 @@ type continueFixture struct {
 // and closed in Temporal, with the user's message as its latest turn.
 func newContinueFixture(t *testing.T, replays bool) continueFixture {
 	t.Helper()
+	f := newMessagelessContinueFixture(t, replays)
+	_, err := messagewrite.Over(f.repo).SaveMessageToThread(f.ctx, f.chatID, f.threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER),
+		"fix the failing test", &f.threadID, nil, nil)
+	require.NoError(t, err)
+	return f
+}
+
+// newMessagelessContinueFixture is newContinueFixture for a run started
+// without a message.
+func newMessagelessContinueFixture(t *testing.T, replays bool) continueFixture {
+	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	ctx, fx := setupAbsorbFixture(t, repo, "test-user", db.Failed())
-	_, err := messagewrite.Over(repo).SaveMessageToThread(ctx, fx.chatID, fx.rootThreadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER),
-		"fix the failing test", &fx.rootThreadID, nil, nil)
-	require.NoError(t, err)
 
 	temporal := &endedRunTemporalClient{
 		status: enums.WORKFLOW_EXECUTION_STATUS_FAILED,
@@ -185,7 +225,7 @@ func newContinueFixture(t *testing.T, replays bool) continueFixture {
 	// run itself is never queried (it would be replayed to answer).
 	seedSelection(t, ctx, repo, fx.chatID, "test-user", "builtin://agent", map[string]any{"model": map[string]any{"id": "claude-opus"}})
 	pause := &resetPause{repo: repo, replays: replays}
-	svc := &Service{deps: Deps{Writer: messagewrite.Over(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: pause})}
+	svc := &Service{deps: Deps{Writer: messagewrite.Over(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Temporal: temporal, Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM()), PersonTurns: store.NewChatExtStore(repo.ORM())}, runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: pause})}
 	return continueFixture{ctx: ctx, repo: repo, chatID: fx.chatID, threadID: fx.rootThreadID,
 		temporal: temporal, pause: pause, svc: svc}
 }
@@ -250,6 +290,26 @@ func TestContinueQueued_MessageQueuedForTheMachineIsDeliveredOnce(t *testing.T) 
 	require.NoError(t, err)
 	assert.False(t, again, "a later deliverer finds the run live")
 	assert.Equal(t, 1, f.pause.resetCount())
+}
+
+// A run started without a message (through the API, say) is queued for its
+// machine all the same: it starts again by itself, once, on either path.
+func TestContinueQueued_ARunWithoutAMessageStartsAgainOnce(t *testing.T) {
+	t.Parallel()
+
+	for name, replays := range map[string]bool{"resumed in place": true, "started afresh": false} {
+		t.Run(name, func(t *testing.T) {
+			f := newMessagelessContinueFixture(t, replays)
+			f.queueForMachine(t)
+
+			assert.Equal(t, 1, f.continueConcurrently(t, 5))
+			assert.Equal(t, 1, f.pause.resetCount()+len(f.temporal.runsStarted()))
+
+			again, err := f.svc.ContinueQueued(f.ctx, f.chatID)
+			require.NoError(t, err)
+			assert.False(t, again)
+		})
+	}
 }
 
 // Chat 97654413: the user's "continue" was saved, and the run that took it in

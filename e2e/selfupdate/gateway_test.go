@@ -52,6 +52,7 @@ type gateway struct {
 	ended    map[int]time.Time    // when each stream ended
 	current  *gatewayStream       // nil while no stream is open
 	refuse   string               // the version whose registrations are refused
+	deny     bool                 // the next registration is denied permission
 	accept   func(version string) // called, with mu held, before a registration is accepted
 	nextID   int
 	changed  chan struct{} // closed, and replaced, on every change
@@ -59,6 +60,7 @@ type gateway struct {
 
 type gatewayStream struct {
 	send chan *reliantv1.ServerMessage
+	drop chan struct{} // closed by denyNext
 	done chan struct{}
 }
 
@@ -100,7 +102,7 @@ func (g *gateway) ConnectDaemon(ctx context.Context, stream *connect.BidiStream[
 		return connect.NewError(connect.CodeInvalidArgument, errors.New("the first message is not a registration"))
 	}
 
-	s := &gatewayStream{send: make(chan *reliantv1.ServerMessage, 256), done: make(chan struct{})}
+	s := &gatewayStream{send: make(chan *reliantv1.ServerMessage, 256), drop: make(chan struct{}), done: make(chan struct{})}
 	g.mu.Lock()
 	if accept := g.accept; accept != nil {
 		accept(register.GetVersion())
@@ -108,6 +110,11 @@ func (g *gateway) ConnectDaemon(ctx context.Context, stream *connect.BidiStream[
 	if g.refuse != "" && register.GetVersion() == g.refuse {
 		g.mu.Unlock()
 		return connect.NewError(connect.CodeUnavailable, errors.New("this gateway accepts no registration of this build"))
+	}
+	if g.deny {
+		g.deny = false
+		g.mu.Unlock()
+		return connect.NewError(connect.CodePermissionDenied, errors.New("this sign-in has no permission"))
 	}
 	g.streams++
 	n := g.streams
@@ -175,6 +182,8 @@ func (g *gateway) ConnectDaemon(ctx context.Context, stream *connect.BidiStream[
 		select {
 		case <-g.stop:
 			return connect.NewError(connect.CodeUnavailable, errors.New("the test is over"))
+		case <-s.drop:
+			return connect.NewError(connect.CodeUnavailable, errors.New("this gateway dropped the stream"))
 		case <-ctx.Done():
 			return ctx.Err()
 		case err := <-ended:
@@ -256,6 +265,19 @@ func (g *gateway) refuseBuild(version string) {
 	g.mu.Lock()
 	g.refuse = version
 	g.mu.Unlock()
+}
+
+// denyNext drops the open stream and denies the next registration permission,
+// once.
+func (g *gateway) denyNext(t *testing.T) {
+	t.Helper()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.current == nil {
+		t.Fatal("the daemon has no stream open to drop")
+	}
+	g.deny = true
+	close(g.current.drop)
 }
 
 // all is every message received so far that pick selects, oldest first.

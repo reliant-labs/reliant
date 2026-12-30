@@ -294,7 +294,8 @@ func rewriteProjectCatalogUnion(ctx context.Context, db orm.Context, projectID s
 	if union.PresetsJSON, err = config.EncodeCatalogJSON(config.UnionPresets(catalogs)); err != nil {
 		return err
 	}
-	return SetProjectConfigCatalogUnion(ctx, db, projectID, union, time.Now().UTC())
+	_, err = SetProjectConfigCatalogUnion(ctx, db, projectID, union, time.Now().UTC())
+	return err
 }
 
 // WithMachineCheckoutsLocked runs fn in a transaction holding the machine's

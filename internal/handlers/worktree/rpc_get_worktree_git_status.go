@@ -2,6 +2,7 @@ package worktree
 
 import (
 	"context"
+	"errors"
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -42,6 +43,7 @@ func (s *Service) GetWorktreeGitStatus(
 		UntrackedFiles []string `json:"untracked_files"`
 		Ahead          int32    `json:"ahead"`
 		Behind         int32    `json:"behind"`
+		Error          string   `json:"error,omitempty"`
 	}
 	var repoPath string
 	if err := s.gitReadOnDisk(ctx, userID, worktree, func() error {
@@ -56,8 +58,12 @@ func (s *Service) GetWorktreeGitStatus(
 		}, &statusResp, worktreeReadCommandTimeoutMs); err != nil {
 			return daemonerr.Error("get git status", err)
 		}
+		if statusResp.Error != "" {
+			// git found no repository there, or no directory.
+			return errDirUnverified
+		}
 		return nil
-	}); err != nil {
+	}); err != nil && !errors.Is(err, errDirUnverified) {
 		return nil, err
 	}
 

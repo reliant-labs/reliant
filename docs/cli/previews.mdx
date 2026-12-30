@@ -12,7 +12,7 @@ Every cloud machine has its own preview address, and the port becomes part of th
 ```text
 $ reliant preview-url 5173
 https://5173-<machine-id>.workspaces.reliantapi.com
-access: openable by the workspace owner (authenticated); to share it beyond the owner: reliant preview access set <machine> 5173 public
+access: openable by the workspace owner (authenticated); to share it beyond the owner, make port 5173 public in the web app: the Detected ports menu, or Settings -> Machines -> Port Access
 ```
 
 The URL is built on the machine from an address Reliant gives it when the machine starts, so the command makes no network call and works the same way every time. The URL goes to stdout and the note about access goes to stderr, so `URL=$(reliant preview-url 5173)` captures only the URL.
@@ -22,7 +22,7 @@ The URL is built on the machine from an address Reliant gives it when the machin
 By default a preview opens only for you, signed in to Reliant. To share a port, open the **Detected ports** menu in the app header, which appears as soon as the machine reports a listening port, and switch the port to **Public**. Anyone with the link can then open it, until you switch it back. A token rule, for a caller that can't sign in, is added under **Settings → Machines → Port Access**. [Share a dev server](/guides/machines/share-dev-server-preview-url) walks through both.
 
 <Note>
-  `reliant preview-url` suggests `reliant preview access set`. That command doesn't work yet: it fails with `unauthenticated: missing owner`, even after `reliant auth login`. Change access in the app.
+  Access is changed only in the app, by you, signed in. `reliant preview access list <machine>` shows a machine's rules in a terminal. `reliant preview access set`, `remove` and `default` are refused to every CLI login and access token.
 </Note>
 
 ## On your own computer

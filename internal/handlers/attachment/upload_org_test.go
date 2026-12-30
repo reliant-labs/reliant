@@ -15,7 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
-	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -201,7 +201,7 @@ func TestUploadsAndAgentMediaStampTheSameOrgs(t *testing.T) {
 			} else {
 				assert.Equal(t, connect.CodeNotFound, svcerr.ToConnect(err).Code(), "only a non-member's upload is refused")
 			}
-			agentOrg := tools.AttachmentOrg(ctx, "owner", &db.Chat{ID: "chat-1", UserID: "owner", OrgID: ptr.Of("org-a")})
+			agentOrg := chatattach.Org(ctx, "owner", &db.Chat{ID: "chat-1", UserID: "owner", OrgID: ptr.Of("org-a")})
 
 			if src.member && src.err == nil {
 				assert.Equal(t, ptr.Of("org-a"), uploadOrg)

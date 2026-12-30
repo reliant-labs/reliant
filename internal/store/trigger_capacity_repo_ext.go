@@ -258,6 +258,22 @@ RETURNING `+columnsOf[TriggerEvent]("trigger_events"),
 			}
 			superseded = append(superseded, settled)
 		}
+		if len(rows) == 0 {
+			return nil
+		}
+		// It takes over the longest wait among the events it replaced
+		// (capacityWaitingSinceOf).
+		since := rows[0].CreatedAt
+		for _, row := range rows {
+			for _, t := range []*time.Time{&row.CreatedAt, row.CapacityCheckedAt} {
+				if t != nil && t.Before(since) {
+					since = *t
+				}
+			}
+		}
+		if _, err := db.Bun().NewRaw(`UPDATE trigger_events SET capacity_checked_at = ? WHERE id = ?`, since, row.ID).Exec(ctx); err != nil {
+			return fmt.Errorf("keep the waiting time of superseded trigger events: %w", err)
+		}
 		return nil
 	})
 	if err != nil {
@@ -283,6 +299,18 @@ type TriggerCapacityLimits struct {
 	// (ExpirePendingTriggerCapacityEvents); admission only refuses them, so an
 	// event the redriver has not reached yet can never launch late.
 	ExpiredBefore time.Time
+	// MaxAgedPriority is the highest priority waiting raises a firing to
+	// (concurrency.max_aged_priority). Nil: waiting raises none.
+	MaxAgedPriority *int64
+}
+
+// maxAgedPriority is MaxAgedPriority as the admission query binds it: NULL for
+// none.
+func (l TriggerCapacityLimits) maxAgedPriority() any {
+	if l.MaxAgedPriority == nil {
+		return nil
+	}
+	return *l.MaxAgedPriority
 }
 
 // expiredBefore is ExpiredBefore as the admission query binds it: NULL for
@@ -348,7 +376,8 @@ func capacityTargetOf(alias string) string {
 // never admitted: it is the redriver's to settle.
 //
 // Parameters: ?0 user, ?1 project, ?2 workflow ref, ?3 MaxRunning,
-// ?4 MaxRunningPerKey, ?5 ExpiredBefore (NULL for none). The waiting scan is
+// ?4 MaxRunningPerKey, ?5 ExpiredBefore (NULL for none), ?6 MaxAgedPriority
+// (NULL for none; read by the order, admissionMaxAged). The waiting scan is
 // trigger_events_capacity_waiting; the occupied counts read
 // trigger_events_capacity_occupied, a handful of rows. The slot count is the
 // scope's, over every target: max_running bounds the workflow, not a pool.
@@ -366,26 +395,65 @@ WHERE event.user_id = ?0 AND event.capacity_project_id = ?1 AND event.capacity_w
       AND ` + occupiedForKey + `
   ) < ?4)`
 
-// capacityAdmissionOrder is a queue's admission order, over the alias event:
-// highest capacity_priority (NULL being 0), then oldest capacity_order. With
-// no priority this is FIFO.
-const capacityAdmissionOrder = `COALESCE(event.capacity_priority, 0) DESC, event.capacity_order`
+// capacityAdmissionOrderOf is a queue's admission order, as SQL over the
+// trigger event aliased alias: highest effective priority, then oldest
+// capacity_order. It is the only spelling of that order.
+//
+// The effective priority is capacity_priority (NULL being 0), raised by waiting
+// as a machine pool's queue raises its waiters (machinepool.EffectivePriority):
+// one more for every core.PriorityAgingInterval since the firing began to wait
+// (capacityWaitingSinceOf). maxAged, a SQL value, is the highest priority
+// waiting raises a firing to (TriggerCapacityLimits.MaxAgedPriority): a firing
+// declared above it keeps its own, and NULL ages nothing, so a higher-priority
+// firing always goes first. With no priority this is FIFO. The sum is numeric:
+// a priority may be any int64.
+//
+// With maxAged, equals go by who has waited longest before capacity_order: at
+// the limit nothing rises further, and a firing that keeps being replaced
+// (waiting: latest) gets a new capacity_order each time, so by that alone it
+// would lose every tie there.
+func capacityAdmissionOrderOf(alias, maxAged string) string {
+	declared := `COALESCE(` + alias + `.capacity_priority, 0)`
+	return fmt.Sprintf(`GREATEST(%[1]s, LEAST(COALESCE(%[2]s, %[1]s),
+  %[1]s + GREATEST(0, floor(extract(epoch FROM now() - %[3]s)::numeric / %[4]d)))) DESC,
+  CASE WHEN %[2]s IS NOT NULL THEN %[3]s END, %[5]s.capacity_order`,
+		declared, maxAged, capacityWaitingSinceOf(alias), int(core.PriorityAgingInterval.Seconds()), alias)
+}
+
+// admissionMaxAged is capacityAdmissionOrderOf's maxAged in the queries built
+// on admissibleTriggerCapacitySQL.
+const admissionMaxAged = `?6::bigint`
+
+// capacityWaitingSinceOf is when the waiting trigger event aliased alias began
+// to wait, as SQL: its created_at, or, for one that replaced an older waiting
+// event of its key (waiting: latest), when that one began to. Without that a
+// key replaced more often than every core.PriorityAgingInterval never ages.
+// Only the order counts from here; an event still expires a day after its own
+// created_at.
+//
+// The inherited time is kept in capacity_checked_at, which otherwise only a
+// launched event has (ListTriggerCapacityExecutionBatch, when its slot was last
+// checked). Once the event launches, its old value only means that its slot has
+// not been checked yet, and the first check overwrites it.
+func capacityWaitingSinceOf(alias string) string {
+	return fmt.Sprintf(`LEAST(%[1]s.created_at, %[1]s.capacity_checked_at)`, alias)
+}
 
 // nextAdmissibleTriggerCapacitySQL selects the waiting event the queue of one
 // placement target admits next, or no row: the first admissible event of that
-// target in admission order. ?6 is the target (capacityTargetOf), or NULL for
+// target in admission order. ?7 is the target (capacityTargetOf), or NULL for
 // the first admissible event of any target. With no priority, no per-key cap
 // and one target this is exactly the FIFO head, when a slot is free.
 var nextAdmissibleTriggerCapacitySQL = admissibleTriggerCapacitySQL + `
-  AND (?6::text IS NULL OR ` + capacityTargetOf("event") + ` = ?6::text)
-ORDER BY ` + capacityAdmissionOrder + `
+  AND (?7::text IS NULL OR ` + capacityTargetOf("event") + ` = ?7::text)
+ORDER BY ` + capacityAdmissionOrderOf("event", admissionMaxAged) + `
 LIMIT 1`
 
 // admissibleTriggerCapacityHeadsSQL selects the head of every placement
 // target's queue: for each target, the event nextAdmissibleTriggerCapacitySQL
 // names for it. The selected columns are prefixed by the caller.
 var admissibleTriggerCapacityHeadsSQL = admissibleTriggerCapacitySQL + `
-ORDER BY ` + capacityTargetOf("event") + `, ` + capacityAdmissionOrder
+ORDER BY ` + capacityTargetOf("event") + `, ` + capacityAdmissionOrderOf("event", admissionMaxAged)
 
 // NextAdmissibleTriggerCapacityEvent returns the first waiting event, of any
 // placement target, the scope would admit now, or nil when nothing waits,
@@ -399,7 +467,7 @@ func NextAdmissibleTriggerCapacityEvent(ctx context.Context, db orm.Context, sco
 	}
 	var rows []*TriggerEvent
 	err := db.Bun().NewRaw(`SELECT `+columnsOf[TriggerEvent]("event")+nextAdmissibleTriggerCapacitySQL,
-		scope.UserID, scope.ProjectID, scope.WorkflowRef, limits.MaxRunning, limits.MaxRunningPerKey, limits.expiredBefore(), nil).Scan(ctx, &rows)
+		scope.UserID, scope.ProjectID, scope.WorkflowRef, limits.MaxRunning, limits.MaxRunningPerKey, limits.expiredBefore(), limits.maxAgedPriority(), nil).Scan(ctx, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("find the next admissible trigger capacity event: %w", err)
 	}
@@ -411,7 +479,7 @@ func NextAdmissibleTriggerCapacityEvent(ctx context.Context, db orm.Context, sco
 
 // NextAdmissibleTriggerCapacityEvents returns the event each placement
 // target's queue would admit now, at most one per target, in admission order
-// (highest priority, then oldest): the events CanLaunchTriggerCapacity may
+// (capacityAdmissionOrderOf): the events CanLaunchTriggerCapacity may
 // admit. Empty when nothing waits, every waiting event is held by its key's
 // cap, or the scope is full. Outside the launch lock it is a hint: each
 // event's own fire decides, under the lock.
@@ -421,8 +489,8 @@ func NextAdmissibleTriggerCapacityEvents(ctx context.Context, db orm.Context, sc
 	}
 	var rows []*TriggerEvent
 	err := db.Bun().NewRaw(`SELECT `+columnsOf[TriggerEvent]("heads")+` FROM (SELECT DISTINCT ON (`+capacityTargetOf("event")+`) event.*`+admissibleTriggerCapacityHeadsSQL+`) heads
-ORDER BY COALESCE(heads.capacity_priority, 0) DESC, heads.capacity_order`,
-		scope.UserID, scope.ProjectID, scope.WorkflowRef, limits.MaxRunning, limits.MaxRunningPerKey, limits.expiredBefore()).Scan(ctx, &rows)
+ORDER BY `+capacityAdmissionOrderOf("heads", admissionMaxAged),
+		scope.UserID, scope.ProjectID, scope.WorkflowRef, limits.MaxRunning, limits.MaxRunningPerKey, limits.expiredBefore(), limits.maxAgedPriority()).Scan(ctx, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("find the admissible trigger capacity events: %w", err)
 	}
@@ -468,7 +536,7 @@ func CanLaunchTriggerCapacity(ctx context.Context, db orm.Context, eventID strin
 	}
 	var next []string
 	err := db.Bun().NewRaw(`SELECT event.id`+nextAdmissibleTriggerCapacitySQL,
-		scope.UserID, scope.ProjectID, scope.WorkflowRef, limits.MaxRunning, limits.MaxRunningPerKey, limits.expiredBefore(), target[0]).Scan(ctx, &next)
+		scope.UserID, scope.ProjectID, scope.WorkflowRef, limits.MaxRunning, limits.MaxRunningPerKey, limits.expiredBefore(), limits.maxAgedPriority(), target[0]).Scan(ctx, &next)
 	if err != nil {
 		return false, fmt.Errorf("check trigger capacity: %w", err)
 	}

@@ -55,6 +55,12 @@ func (r RepoWithChats) GetChat(ctx context.Context, id string) (*db.Chat, error)
 	return chatviews.Of(r.Client).GetChat(ctx, id)
 }
 
+// GetChatRow reads a chat's own row (store.GetChatRow), which carries the
+// columns the chat view leaves out.
+func (r RepoWithChats) GetChatRow(ctx context.Context, id string) (*core.ChatRow, error) {
+	return store.GetChatRow(ctx, r.Client, id)
+}
+
 // ListPendingApprovalsByChat lists the chat's approvals that wait on a person.
 func (r RepoWithChats) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*db.Approval, error) {
 	return chatviews.PendingApprovals(ctx, r.Client, chatID)
@@ -76,6 +82,12 @@ func (r RepoWithChats) ChatPersonTurnAt(ctx context.Context, chatID string) (*ti
 // exclusion once and answers the value in force.
 func (r RepoWithChats) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
 	return chatviews.AmbientMemory(r.Client)(ctx, chatID, threadID, requested)
+}
+
+// CountUnreadRunMessages counts the messages other runs sent to an ended run's
+// thread that it never answered (store.CountUnreadRunMessages), for get_run.
+func (r RepoWithChats) CountUnreadRunMessages(ctx context.Context, threadID string) (int64, error) {
+	return store.CountUnreadRunMessages(ctx, r.Client, threadID)
 }
 
 // ListInboxPending lists everything pending on userID across their chats

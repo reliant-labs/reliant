@@ -230,7 +230,7 @@ export function EnvLifecycleControls({
         onManageDomains={onManageDomains}
         databases={
           // Known only when every workload states its tier: an unstated one
-          // may be a database, and "no data to keep" must never be a guess.
+          // may be a database, and "no database to keep" must never be a guess.
           status && workloads.every((workload) => !!workload.tier)
             ? workloads.filter((workload) => workload.tier === "database").map((workload) => workload.name ?? "")
             : null

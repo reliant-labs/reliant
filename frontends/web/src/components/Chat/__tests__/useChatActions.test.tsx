@@ -9,6 +9,7 @@ import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { createTestQueryClient } from "@/test/renderWithQuery";
 import { mockTransport } from "@/lib/test-utils";
 import { setTransport } from "@/lib/connect";
@@ -20,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   archive: vi.fn(async () => {}),
   unarchive: vi.fn(),
   rename: vi.fn(async () => {}),
+  compactChat: vi.fn(async () => {}),
+  toastError: vi.fn(),
   notify: vi.fn(),
   createSession: vi.fn(),
   showTerminal: vi.fn(),
@@ -41,7 +44,7 @@ vi.mock("../../../hooks/chat-queries", () => ({
 vi.mock("../../../hooks/message-queries", () => ({
   useMessages: () => ({ data: { messages: [] } }),
 }));
-vi.mock("../../../hooks/chat-actions", () => ({ compactChat: vi.fn() }));
+vi.mock("../../../hooks/chat-actions", () => ({ compactChat: mocks.compactChat }));
 vi.mock("../../../hooks/worktree-queries", () => ({
   resolveWorktree: mocks.resolveWorktree,
   resolveMainWorktree: mocks.resolveMainWorktree,
@@ -60,7 +63,7 @@ vi.mock("../../../store/terminalStore", () => ({
   },
 }));
 vi.mock("../../../lib/toast-manager", () => ({
-  toast: { notify: mocks.notify, success: vi.fn(), error: vi.fn(), info: vi.fn() },
+  toast: { notify: mocks.notify, success: vi.fn(), error: mocks.toastError, info: vi.fn() },
 }));
 
 // ChatHeader's own collaborators, for the desktop-menu case below.
@@ -73,7 +76,7 @@ vi.mock("../../../hooks/run-queries", () => ({ useChildRuns: () => ({ data: unde
 vi.mock("../NoMachine", () => ({ NoMachinePill: () => null }));
 vi.mock("../WorkspaceRecoveryMenuItems", () => ({ WorkspaceRecoveryMenuItems: () => null }));
 
-const { useChatActions } = await import("../useChatActions");
+const { compactChatWithFeedback, useChatActions } = await import("../useChatActions");
 const { ChatHeader } = await import("../ChatHeader");
 
 function wrapperFor(surface: Surface) {
@@ -122,6 +125,18 @@ describe("useChatActions terminal capability", () => {
     const { result } = renderHook(() => useChatActions("chat-1"), { wrapper: wrapperFor(surface) });
     await waitFor(() => expect(result.current.worktree).not.toBeNull());
     expect(result.current.openTerminal).toBeUndefined();
+  });
+});
+
+describe("compactChatWithFeedback", () => {
+  it.each([
+    [new ConnectError("Send a message first, then compact it.", Code.FailedPrecondition), "Send a message first, then compact it."],
+    [new ConnectError("pq: connection refused", Code.Internal), "Could not compact the conversation"],
+    [new Error("offline"), "Could not compact the conversation"],
+  ])("explains a refusal, and only a refusal: %s", async (error, shown) => {
+    mocks.compactChat.mockRejectedValueOnce(error);
+    await compactChatWithFeedback("chat-1", "");
+    expect(mocks.toastError).toHaveBeenCalledWith(shown);
   });
 });
 

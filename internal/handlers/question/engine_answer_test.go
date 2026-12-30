@@ -46,7 +46,8 @@ func newAnswerFixture(t *testing.T) *answerFixture {
 	f.key, err = tokenauthority.MintMemoryServiceAccountKey(f.authority, "acme", "svc-acme", fat.ScopeRunsStart, fat.ScopeRunsRead)
 	require.NoError(t, err)
 	f.svc = NewTestQuestion(t, WithQuestionDeps(Deps{
-		Logger: slog.Default(), Config: &config.Config{},
+		Attendance: &MockChatAttendance{},
+		Logger:     slog.Default(), Config: &config.Config{},
 		Writer: &MockMessageWriter{}, Refetch: &MockUserRefetch{}, ChatRows: &MockChatRows{},
 		Questions: &MockQuestions{}, Mailbox: &MockMailbox{}, Messages: &MockMessenger{},
 		Repo: &MockRepository{GetQuestionByIDFunc: func(_ context.Context, id string) (*db.Question, error) {
@@ -112,6 +113,17 @@ func (f *answerFixture) as(t *testing.T, endUserID string) context.Context {
 	require.NoError(t, err)
 	ctx := auth.VerifiedAccessToken(claims, p, authn.ChannelAuthorization).Bind(context.Background())
 	return authz.WithMembership(ctx, memberOf{"acme": true})
+}
+
+// endUserSession is a request with endUserID's session token of the app that
+// runs as serviceAccount.
+func endUserSession(t *testing.T, serviceAccount, endUserID string) context.Context {
+	t.Helper()
+	f := &answerFixture{authority: tokenauthority.NewMemory()}
+	var err error
+	f.key, err = tokenauthority.MintMemoryServiceAccountKey(f.authority, "acme", serviceAccount, fat.ScopeRunsStart, fat.ScopeRunsRead)
+	require.NoError(t, err)
+	return f.as(t, endUserID)
 }
 
 func TestConcurrentEndUserAnswers(t *testing.T) {

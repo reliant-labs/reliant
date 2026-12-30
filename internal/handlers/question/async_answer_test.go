@@ -58,6 +58,8 @@ type recordingMessenger struct {
 	// continuesRun records, per send, whether it asked for the run to act on
 	// it (threadwake.ContinuesRun on its ctx).
 	continuesRun []bool
+	// askers are who SendMessage was told had asked (threadwake.AskerFrom).
+	askers []threadwake.Asker
 
 	// agentReply answers SendAgentMessage; nil accepts it.
 	agentReply func(*reliantv1.SendAgentMessageRequest) (*reliantv1.SendAgentMessageResponse, error)
@@ -104,6 +106,7 @@ func (m *recordingMessenger) SendAgentMessage(ctx context.Context, req *connect.
 func (m *recordingMessenger) SendMessage(ctx context.Context, req *connect.Request[reliantv1.SendMessageRequest]) (*connect.Response[reliantv1.SendMessageResponse], error) {
 	m.mu.Lock()
 	m.mainSends = append(m.mainSends, req.Msg)
+	m.askers = append(m.askers, threadwake.AskerFrom(ctx))
 	m.yielded = append(m.yielded, threadwake.YieldsQuestions(ctx))
 	m.llmOnly = append(m.llmOnly, db.LLMOnlyDelivery(ctx))
 	m.continuesRun = append(m.continuesRun, threadwake.ContinuesRun(ctx))
@@ -148,7 +151,7 @@ func newAsyncAnswerFixture(t *testing.T) *asyncAnswerFixture {
 	}))
 
 	messages := &recordingMessenger{}
-	svc := NewTestQuestion(t, WithQuestionDeps(Deps{Writer: &MockMessageWriter{}, Repo: rowreads.WithRepo(repo), ChatRows: store.NewChatExtStore(repo.ORM()), Resolver: questions.NewFromRepo(repo), ChatViews: store.NewChatsWithActivityExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), Messages: messages, Signals: noSignals{t}}))
+	svc := NewTestQuestion(t, WithQuestionDeps(Deps{Attendance: &MockChatAttendance{}, Writer: &MockMessageWriter{}, Repo: rowreads.WithRepo(repo), ChatRows: store.NewChatExtStore(repo.ORM()), Resolver: questions.NewFromRepo(repo), ChatViews: store.NewChatsWithActivityExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), Messages: messages, Signals: noSignals{t}}))
 	return &asyncAnswerFixture{
 		repo: repo, chatID: chatID, mainID: chatID, spawnID: "spawn-" + uuid.NewString(),
 		svc: svc, messages: messages,

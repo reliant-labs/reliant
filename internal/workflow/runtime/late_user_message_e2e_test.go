@@ -348,35 +348,39 @@ func (s *LateUserMessageE2ESuite) TestQueuedMessageWhileTheRunFinishesGetsARun()
 	s.Require().True(next.readInThisRun(msg))
 }
 
-// A wait's result that lands in the same window continues the automation's run
-// as the bot, as one started for it a moment later would be. Any other input
-// beside it may be a person's, and makes the successor the owner's.
-func (s *LateUserMessageE2ESuite) TestAWaitResultWhileTheRunFinishesKeepsTheRunsIdentity() {
+// Input no person sent (a wait's result, another run's or agent's message) that
+// lands in the same window continues the automation's run as who it was. Any
+// other input beside it may be a person's, and makes the successor the owner's.
+// An automation that acts as its owner stays that.
+func (s *LateUserMessageE2ESuite) TestInputNoPersonSentWhileTheRunFinishesKeepsTheRunsIdentity() {
 	for _, tc := range []struct {
 		name       string
 		alsoPerson bool
-	}{{name: "the result alone"}, {name: "a person's message beside it", alsoPerson: true}} {
+		asOwner    bool
+	}{{name: "alone"}, {name: "a person's message beside it", alsoPerson: true}, {name: "acting as the owner", asOwner: true}} {
 		s.Run(tc.name, func() {
 			var ts temporaltest.WorkflowTestSuite
 			env := ts.NewTestWorkflowEnvironment()
 			e := newLateUserMessageEnv(s.T(), env)
 			e.onCompleted = func(thread string) {
-				e.mailbox.enqueue(thread, "Wait resolved")
+				e.mailbox.enqueue(thread, "for the automation")
 				env.SignalWorkflow(ThreadWakeSignalName, ThreadWakeSignal{Thread: thread, Reason: threadwake.ReasonMailbox, KeepsRunIdentity: true})
 				if tc.alsoPerson {
 					e.sendMessage(thread, "wait, also this")
 				}
 			}
-			input := spawnE2EWorkflowInput("chat-late-wait-result")
-			input.Inputs[InputKeyActingIdentity] = "app"
-			input.Inputs[InputKeyAutomation] = "pr-shepherd"
+			input := spawnE2EWorkflowInput("chat-late-no-person")
+			if !tc.asOwner {
+				input.Inputs[InputKeyActingIdentity] = "app"
+				input.Inputs[InputKeyAutomation] = "pr-shepherd"
+			}
 			input.Inputs[InputKeyUnattended] = true
 			input.Inputs[InputKeyLaunchRun] = true
 			e.parentThread = input.ExecContext.Thread
 			env.ExecuteWorkflow(DynamicWorkflow, input)
 
 			carried := requireContinuedAsFreshRun(s.T(), env)
-			if tc.alsoPerson {
+			if tc.alsoPerson || tc.asOwner {
 				s.Require().NotContains(carried.Inputs, InputKeyActingIdentity)
 				s.Require().NotContains(carried.Inputs, InputKeyAutomation)
 				return

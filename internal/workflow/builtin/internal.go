@@ -19,6 +19,9 @@ var internalWorkflowYAML = map[string][]byte{
 	"compact": []byte(`name: compact
 apiVersion: "0.0.5"
 description: "Manual context compaction workflow - summarizes conversation history to free up context window"
+# The chat takes no message while it runs, so it may not run on: past this it
+# ends as failed, with the conversation as it was.
+timeout: "30m"
 entry:
   - compact
 nodes:

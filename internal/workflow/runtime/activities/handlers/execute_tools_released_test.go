@@ -66,6 +66,8 @@ type singleCall struct {
 	attempt                 int
 	executor                *endingExecutor
 	store                   ExecuteToolsStore
+	calls                   ToolCalls             // nil for the store's
+	router                  toolexec.DaemonRouter // nil for none
 	// endsDuring ends the context with this cause while the tool runs,
 	// endsBefore before the call starts.
 	endsDuring, endsBefore error
@@ -87,8 +89,14 @@ func (f *durableStatusFixture) runSingleCall(t *testing.T, c singleCall) singleC
 	if c.store == nil {
 		c.store = rowreads.WithRepo(f.h.Repo())
 	}
+	if c.calls == nil {
+		c.calls = toolCallsOf(f.h.Repo())
+	}
 	usage := &captureToolUsage{}
-	a := NewExecuteToolsActivity(ExecuteToolsDeps{Store: c.store, Rows: workspaceRowsOf(f.h.Repo()), ToolCalls: toolCallsOf(f.h.Repo()), ToolExecutor: c.executor}).WithToolUsage(usage)
+	a := NewExecuteToolsActivity(ExecuteToolsDeps{Store: c.store, Rows: workspaceRowsOf(f.h.Repo()), ToolCalls: c.calls, ToolExecutor: c.executor}).WithToolUsage(usage)
+	if c.router != nil {
+		a.WithDaemonRouter(c.router)
+	}
 	run := func(ctx context.Context) (message.ToolResult, error) {
 		ctx, cancel := context.WithCancelCause(ctx)
 		defer cancel(nil)
@@ -347,17 +355,18 @@ func TestEndedBeforeStart(t *testing.T) {
 	assert.Zero(t, executor.runs.Load())
 }
 
-// failingStartStore fails the first `failures` writes of an EXECUTING row.
+// failingStartStore fails the first `failures` writes of EXECUTING, which find
+// the PENDING row.
 type failingStartStore struct {
 	ExecuteToolsStore
 	failures atomic.Int32
 }
 
-func (s *failingStartStore) UpsertToolCall(ctx context.Context, call *core.ToolCall) error {
+func (s *failingStartStore) UpdateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
 	if call.Status == core.ToolCallStatusExecuting && s.failures.Add(-1) >= 0 {
 		return errors.New("connection refused")
 	}
-	return s.ExecuteToolsStore.UpsertToolCall(ctx, call)
+	return s.ExecuteToolsStore.UpdateToolCallStatus(ctx, call)
 }
 
 // No start without a row: a write that recovers starts the call, one that does

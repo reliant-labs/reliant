@@ -330,7 +330,7 @@ func TestCallLLM_TruncatedTurnIsContinuedWithANudge(t *testing.T) {
 
 	// The nudge is in the thread, hidden, so the next turn is well-formed
 	// and counts it.
-	history, err := activityInstance.loadConversationHistory(ctx, chat.ID, chat.ID, nil)
+	history, err := activityInstance.loadConversationHistory(ctx, RuntimeContext{ChatID: chat.ID}, chat.ID)
 	require.NoError(t, err)
 	kind, ok := isContinuationNudge(history[len(history)-1])
 	require.True(t, ok, "the saved nudge must read back as a hidden continuation nudge")
@@ -606,4 +606,38 @@ func TestAppendContinuationNudge_DedupesARetriedAttempt(t *testing.T) {
 
 	unsaved := nudge(continuationTruncated)
 	assert.Len(t, appendContinuationNudge(history, unsaved), 4, "a nudge whose save failed still goes on the request")
+}
+
+// A turn asked to continue gets its nudge once: a dispatch that repeats one a
+// pause or an interrupt cancelled sends another only when nothing else gives
+// the model something to go on from.
+func TestRedispatchKeepsNudge(t *testing.T) {
+	t.Parallel()
+	msg := func(role message.MessageRole, id, text string) message.Message {
+		return message.Message{ID: id, Role: role, Parts: []message.ContentPart{message.TextContent{Text: text}}}
+	}
+	half, partial := msg(message.Assistant, "half", "half"), msg(message.Assistant, "partial", "partial")
+	nudge := msg(message.User, "nudge", truncationNudgeText)
+	person := msg(message.User, "person", "do this instead")
+	paused, interrupted := RuntimeContext{CutOffMessageID: "partial"}, RuntimeContext{InterruptedTurn: true}
+
+	for name, tc := range map[string]struct {
+		rtx     RuntimeContext
+		history []message.Message
+		want    bool
+	}{
+		"first dispatch":                         {RuntimeContext{}, []message.Message{half}, false},
+		"first dispatch, new input":              {RuntimeContext{}, []message.Message{half, person}, false},
+		"paused before the nudge was saved":      {paused, []message.Message{half}, false},
+		"paused before anything streamed":        {paused, []message.Message{half, nudge}, true},
+		"paused mid-reply":                       {paused, []message.Message{half, nudge, partial}, true},
+		"interrupted, the person's message last": {interrupted, []message.Message{half, nudge, partial, person}, true},
+	} {
+		assert.Equal(t, tc.want, redispatchKeepsNudge(tc.rtx, tc.history), name)
+	}
+
+	// The continue message is part of the turn, so the nudges before it count.
+	carryOn := msg(message.User, "continue", resumeContinueText)
+	nudge.Hidden, carryOn.Hidden = true, true
+	assert.Equal(t, 1, trailingNudges([]message.Message{person, half, nudge, partial, carryOn, half})[continuationTruncated])
 }

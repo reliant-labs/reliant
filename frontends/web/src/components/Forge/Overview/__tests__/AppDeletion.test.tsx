@@ -164,6 +164,10 @@ describe("Delete app (danger zone)", () => {
     // True for an app that never had a public page: it says what happens to one, never that there was one.
     expect(now).toContain("Any public status page of its environments becomes private");
     expect(now).not.toMatch(/your (public )?status page (is|was)/i);
+    // The accounts head the list of what the purge takes, not what happens now.
+    expect(within(dialog).getByTestId("delete-app-purged").querySelector("li")).toHaveTextContent(
+      "If the app has sign-in, its users' accounts"
+    );
     const purged = within(dialog).getByTestId("delete-app-purged").textContent ?? "";
     for (const part of ["After 7 days", "Every environment and its data", "retained", "Release history", "images", "Custom domains", "certificates", "Secrets", "frees the name"]) {
       expect(purged).toContain(part);
@@ -314,6 +318,7 @@ describe("a scheduled deletion", () => {
     renderUi(<AppDeletionBanner project="shop" />);
     const banner = await screen.findByTestId("app-deletion-banner");
     expect(banner.textContent).toContain("is being purged");
+    expect(banner.textContent).toContain("If it has sign-in, its users' accounts go too.");
     expect(screen.getByTestId("app-deletion-purge-started").textContent).toBe(formatDeletionTime("2026-12-05T11:00:00.000Z"));
     expect(screen.queryByTestId("app-deletion-cancel-open")).toBeNull();
   });

@@ -80,6 +80,9 @@ const maxRecallFacts = 10
 // memoryUnavailable answers every call where there is no memory store.
 const memoryUnavailable = "Memory is not available here: it needs the Reliant server."
 
+// endUserMemoryReason is why an end user's run has no memory tools.
+const endUserMemoryReason = "an end user's run has no shared memory, so Reliant's memory tools are not available in it. Work from the conversation alone"
+
 // memoryExcludedReason is why a thread that excludes ambient memory has no
 // memory tools.
 const memoryExcludedReason = "this thread excludes ambient memory (exclude_ambient_memory), so Reliant's memory tools are withheld. Work from the conversation alone"

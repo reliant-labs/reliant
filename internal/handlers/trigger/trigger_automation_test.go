@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,6 +15,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -40,7 +43,7 @@ func TestTriggerCreateMintsDaemonBoundResumeToken(t *testing.T) {
 	env.createNamed(t, "a")
 
 	require.Len(t, cp.mints, 1)
-	assert.Equal(t, mintCall{JWT: "jwt-1", DaemonID: env.daemonID, Name: automationcred.KeyName}, cp.mints[0])
+	assert.Equal(t, mintCall{JWT: "jwt-1", DaemonID: env.daemonID, Name: automationcred.KeyName(env.daemonID)}, cp.mints[0])
 	got, err := env.stored(t)
 	require.NoError(t, err)
 	assert.Equal(t, "rlat_resume_"+env.daemonID, got)
@@ -49,6 +52,53 @@ func TestTriggerCreateMintsDaemonBoundResumeToken(t *testing.T) {
 	all, err := db.TestAccounts(t, env.repo).ListProviderAccounts(env.ctx, env.userID)
 	require.NoError(t, err)
 	assert.Empty(t, all)
+}
+
+// Two machines' tokens never share a name: the control plane rotates by name,
+// so the second mint would revoke the first machine's token.
+func TestTriggerCreateMintsEachMachineItsOwnTokenName(t *testing.T) {
+	env := setupTriggerTest(t)
+	auth.SetUserJWT(env.userID, "jwt-1")
+	t.Cleanup(func() { auth.SetUserJWT(env.userID, "") })
+	cp := &fakeControlPlaneClient{}
+	env.configure(t, func(d *Deps) { d.ControlPlane = cp })
+	second := uuid.NewString()
+	require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(env.ctx, &db.Daemon{ID: second, UserID: env.userID}))
+
+	env.createNamed(t, "a")
+	env.create(t, env.definition(func(d *reliantv1.TriggerDefinition) { d.Name, d.DaemonId = "b", second }))
+	// Saving again on the first machine replaces that machine's token only.
+	env.createNamed(t, "c")
+
+	require.Len(t, cp.mints, 3)
+	assert.Equal(t, []string{env.daemonID, second, env.daemonID}, []string{cp.mints[0].DaemonID, cp.mints[1].DaemonID, cp.mints[2].DaemonID})
+	assert.NotEqual(t, cp.mints[0].Name, cp.mints[1].Name)
+	assert.Equal(t, cp.mints[0].Name, cp.mints[2].Name)
+}
+
+// A self-hosted machine is never asleep and cannot be woken, so it gets no
+// token; one whose type is not known yet gets one.
+func TestTriggerCreateMintsOnlyForAMachineATokenCanWake(t *testing.T) {
+	for name, tc := range map[string]struct {
+		daemonType *string
+		mints      int
+	}{
+		"cloud":       {ptr.Of("managed"), 1},
+		"self-hosted": {ptr.Of("self_hosted"), 0},
+		"external":    {ptr.Of("external"), 0},
+		"unknown":     {nil, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := setupTriggerTest(t)
+			auth.SetUserJWT(env.userID, "jwt-1")
+			t.Cleanup(func() { auth.SetUserJWT(env.userID, "") })
+			cp := &fakeControlPlaneClient{}
+			env.configure(t, func(d *Deps) { d.ControlPlane = cp })
+			require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(env.ctx, &db.Daemon{ID: env.daemonID, UserID: env.userID, DaemonType: tc.daemonType}))
+			env.createNamed(t, "a")
+			assert.Len(t, cp.mints, tc.mints)
+		})
+	}
 }
 
 func TestTriggerCreateSelfHostedMintsNothing(t *testing.T) {

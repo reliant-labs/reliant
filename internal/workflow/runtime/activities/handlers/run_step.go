@@ -248,7 +248,11 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 	// all (a worker that died or was released by its drain, a heartbeat
 	// timeout) and may have started the command.
 	//
-	// The retry never sends it. It reattaches, best effort: the command went
+	// One such attempt does have proof: released while it still held the
+	// command for a machine that was away. It leaves the proof for the next
+	// attempt (recordNeverSent), which then is as good as a first one.
+	//
+	// Any other retry never sends it. It reattaches, best effort: the command went
 	// out under requestID, the same on every attempt, and the machine keeps
 	// it — running, or finished with its result held — so the retry waits for
 	// THAT command and returns its real output and exit status. When the
@@ -268,7 +272,7 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 	// result of; it sends the command only once the machine has said it has
 	// none of them (reattachUnsettled). A dispatch after a pause first makes
 	// sure the commands the pause told to stop have ended (settleStopped).
-	retry := attempt > 1
+	retry := attempt > 1 && !previousAttemptsNeverSent(ctx, attempt)
 	refuse := func() (ExecuteRunStepOutput, error) {
 		msg := "Error: the previous attempt at this command ended without a result and may have started it; it was not run again"
 		return ExecuteRunStepOutput{
@@ -457,6 +461,7 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 			// next dispatch asks again.
 			reattached = true
 		default:
+			withdrawNeverSent(ctx, attempt)
 			result, err = executeUntilDelivered(withRunRequestID(execSpanCtx, requestID), executor, wait, observe, input.Command, commandDir, timeout)
 			result, reattached, err = reattachAfterTransportDrop(execSpanCtx, executor, input, requestID, timeout, result, err)
 		}
@@ -500,6 +505,19 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 		// attempt itself was released while it waited (runStepReleased).
 		var transportErr *toolexec.TransportError
 		if errors.As(err, &transportErr) {
+			// A reattach proves nothing about the command it asked after.
+			if attemptReleased(ctx) && transportErr.NotDispatched && !reattached {
+				activity.GetLogger(ctx).Info("[RunStep] attempt released before its command reached the machine; the retry sends it",
+					"chat_id", input.ChatID,
+					"step_id", input.StepID,
+					"attempt", attempt,
+					"request_id", requestID,
+					"cause", context.Cause(ctx),
+				)
+				recordNeverSent(ctx, attempt)
+				return ExecuteRunStepOutput{}, runStepReleased(transportErr,
+					"this attempt was released before the command reached its machine; the retry sends it once the machine is back")
+			}
 			if attemptReleased(ctx) {
 				activity.GetLogger(ctx).Info("[RunStep] attempt released while its command runs; the retry reattaches to it",
 					"chat_id", input.ChatID,
@@ -508,7 +526,8 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 					"request_id", requestID,
 					"cause", context.Cause(ctx),
 				)
-				return ExecuteRunStepOutput{}, runStepReleased(transportErr)
+				return ExecuteRunStepOutput{}, runStepReleased(transportErr,
+					"this attempt was released before the command's result came back; the command keeps running on its machine and the retry reattaches to it")
 			}
 			activity.GetLogger(ctx).Warn("[RunStep] no result came back from the machine",
 				"chat_id", input.ChatID,
@@ -751,7 +770,8 @@ const (
 	// back; it may have run.
 	runStepOutcomeUnknownErrType = "RunStepOutcomeUnknown"
 	// runStepReleasedErrType: the attempt was released (its worker stopped)
-	// while the command ran. Retryable: the retry reattaches to it.
+	// before it had the command's result. Retryable: the retry reattaches to
+	// the command, or sends it if it was never sent.
 	runStepReleasedErrType = "RunStepReleased"
 )
 
@@ -956,24 +976,64 @@ func stoppedByRequest(ctx context.Context) bool {
 	return errors.Is(ctx.Err(), context.Canceled) && !attemptReleased(ctx)
 }
 
-// runStepReleased is the activity error for an attempt released while its
-// command ran: retryable, so the retry reattaches to the command (and is
-// refused, as any retry is, if the machine cannot vouch for it).
-func runStepReleased(transportErr *toolexec.TransportError) error {
-	return temporal.NewApplicationErrorWithOptions(
-		"this attempt was released before the command's result came back; the command keeps running on its machine and the retry reattaches to it",
-		runStepReleasedErrType, temporal.ApplicationErrorOptions{
-			Cause: transportErr,
-			// Benign: a worker rollout is not a fault of the step.
-			Category: temporal.ApplicationErrorCategoryBenign,
-		})
+// runStepReleased is the activity error for an attempt released before it had
+// its command's result: retryable, so the retry reattaches to the command (and
+// is refused, as any retry is, if the machine cannot vouch for it), or sends
+// it when this attempt never did (recordNeverSent).
+func runStepReleased(transportErr *toolexec.TransportError, msg string) error {
+	return temporal.NewApplicationErrorWithOptions(msg, runStepReleasedErrType, temporal.ApplicationErrorOptions{
+		Cause: transportErr,
+		// Benign: a worker rollout is not a fault of the step.
+		Category: temporal.ApplicationErrorCategoryBenign,
+	})
+}
+
+// neverSentProof is the heartbeat a released attempt ends with when neither it
+// nor any attempt before it got the step's command to a machine. Temporal
+// hands an attempt the last heartbeat of the ones before it, the only thing it
+// tells a retry about them.
+//
+// Attempt is the attempt that left it, and it speaks for no later one: an
+// attempt that sent the command and died before its first heartbeat leaves its
+// predecessor's proof in place.
+type neverSentProof struct {
+	NeverSent bool  `json:"command_never_sent"`
+	Attempt   int32 `json:"attempt"`
+}
+
+// recordNeverSent leaves that proof for the next attempt. Call it last: the
+// attempt must not send the command after it. A proof that is lost on the way
+// only makes the retry refuse, as it does without one.
+func recordNeverSent(ctx context.Context, attempt int32) {
+	// The attempt's context has ended, and the heartbeat would with it.
+	activity.RecordHeartbeat(context.WithoutCancel(ctx), neverSentProof{NeverSent: true, Attempt: attempt})
+}
+
+// previousAttemptsNeverSent reports whether the attempt right before this one
+// proved that no attempt has sent the command.
+func previousAttemptsNeverSent(ctx context.Context, attempt int32) bool {
+	var proof neverSentProof
+	if !activity.HasHeartbeatDetails(ctx) || activity.GetHeartbeatDetails(ctx, &proof) != nil {
+		return false
+	}
+	return proof.NeverSent && proof.Attempt == attempt-1
+}
+
+// withdrawNeverSent replaces an inherited proof before the command is sent.
+// The attempt number already keeps it from speaking for this attempt, except
+// after an operator's activity reset, which starts the numbers again.
+func withdrawNeverSent(ctx context.Context, attempt int32) {
+	if activity.HasHeartbeatDetails(ctx) {
+		activity.RecordHeartbeat(ctx, neverSentProof{Attempt: attempt})
+	}
 }
 
 // A command that provably never reached a machine (TransportError.
 // NotDispatched) is held, inside the attempt that knows it never ran, until
-// the machine is back, and then sent again. Only this attempt can do it: a
-// Temporal retry starts with no record of how the attempt before it ended, so
-// it could not tell this failure from one where the command started.
+// the machine is back, and then sent again. A Temporal retry does it only
+// when the attempt before it was released during this wait and could say so
+// (recordNeverSent): it cannot tell any other end from one where the command
+// started.
 //
 // It is infrastructure, not the command failing, so it spends none of the
 // node's retries and does not pause the run. It watches the machine the way

@@ -21,7 +21,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/credsandbox/credsandboxtest"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/hotswap/hotswaptest"
@@ -43,7 +43,13 @@ func carryingDaemon(t *testing.T, dir string) *daemonClient {
 // previous image's calls and before it goes on with them.
 func startingDaemon(t *testing.T, dir string) *daemonClient {
 	t.Helper()
-	d := newSelfUpdatingDaemon(t, &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.27.0"}).d
+	return shellDaemon(t, dir, &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.27.0"})
+}
+
+func shellDaemon(t *testing.T, dir string, su *fakeSelfUpdate) *daemonClient {
+	t.Helper()
+	d := newSelfUpdatingDaemon(t, su).d
+	tools.GetToolRegistry() // its first use in a process takes up to 24 s with -race on a busy machine: not in a test's wait
 	exec := toolexec.NewLocalToolExecutor(newDaemonToolsFactory(Host{}))
 	exec.SetDaemonClient(daemon.NewLocalClient())
 	d.localExecutor = exec
@@ -307,9 +313,7 @@ func TestACallWithoutItsOutputSoFarIsInterrupted(t *testing.T) {
 // forced one stops it, and if the exec then fails its call is answered.
 func TestASandboxedCallThatCannotCrossIsAnswered(t *testing.T) {
 	testkit.Slow(t, "starts a command in the credential sandbox")
-	if !credsandbox.Enabled() {
-		t.Skip("this host does not allow the sandbox")
-	}
+	credsandboxtest.Require(t)
 	dir := t.TempDir()
 	d := carryingDaemon(t, t.TempDir())
 	command, started, _ := gatedCommand(dir, "call")

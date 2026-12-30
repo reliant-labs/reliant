@@ -658,6 +658,8 @@ func questionToRow(q *core.Question) *Question {
 		OwnerID:            q.OwnerID,
 		DedupeKey:          q.DedupeKey,
 		RecordAnswerOnly:   q.RecordAnswerOnly,
+		ActingIdentity:     q.ActingIdentity,
+		Automation:         q.Automation,
 	}
 	if q.LoopIteration != nil {
 		it := int64(*q.LoopIteration)
@@ -686,6 +688,8 @@ func questionFromRow(row *Question) *core.Question {
 		OwnerID:            row.OwnerID,
 		DedupeKey:          row.DedupeKey,
 		RecordAnswerOnly:   row.RecordAnswerOnly,
+		ActingIdentity:     row.ActingIdentity,
+		Automation:         row.Automation,
 	}
 	if row.Status != nil {
 		q.Status = int(*row.Status)

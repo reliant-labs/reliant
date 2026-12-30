@@ -105,4 +105,26 @@ describe("ComposerWakeStatus: a run held for its machine", () => {
     );
     expect(screen.getByTestId("status-slot-line-wake")).toHaveTextContent("Your machine failed to start");
   });
+
+  it("does not call the collapsed exits only Continue without machine: a move may be among them", () => {
+    renderWithQuery(
+      <ComposerStatusSlot
+        layout="compact"
+        upper={null}
+        approvals={null}
+        lower={
+          <StatusSlotItem id="wake">
+            <ComposerWakeStatus
+              sending={false}
+              daemonId="d-1"
+              waitingOnMachine
+              machineStatusInTranscript
+              continueWithoutMachine={<button>Move this chat to studio.local</button>}
+            />
+          </StatusSlotItem>
+        }
+      />,
+    );
+    expect(screen.getByTestId("status-slot-line-wake")).toHaveTextContent("Machine options");
+  });
 });

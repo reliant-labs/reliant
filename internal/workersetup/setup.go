@@ -59,6 +59,7 @@ import (
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
@@ -770,7 +771,9 @@ func TaskQueueName(suffix string) string {
 type poolMemberWaker struct{ w toolexec.RunWaker }
 
 func (p poolMemberWaker) WakeMember(ctx context.Context, userID, daemonID string) error {
-	_, err := p.w.WakeForRun(automationcred.Allow(ctx), userID, &toolexec.DaemonSelector{ID: daemonID})
+	// No session: a fire has none, and one this process holds is another run's.
+	ctx = automationcred.Allow(auth.WithRunSession(ctx, userID, ""))
+	_, err := p.w.WakeForRun(ctx, userID, &toolexec.DaemonSelector{ID: daemonID})
 	if toolexec.IsDaemonPending(err) {
 		return nil
 	}

@@ -350,3 +350,24 @@ func TestDeliveryInboxKeepsTheConnectionScope(t *testing.T) {
 	f.drain(t, 1)
 	f.count(t, "SELECT count(*) FROM trigger_events", 1)
 }
+
+// Against Postgres: an id it refuses is an unknown trigger, a read that fails
+// is not.
+func TestHooksReadFailureIsNotAnUnknownTrigger(t *testing.T) {
+	f := newReceiptFixture(t)
+	f.trigger(t, "plain", core.TriggerKindWebhook, f.now, true)
+	post := func(id string) int {
+		w := httptest.NewRecorder()
+		f.mux.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/hooks/"+id+"/"+hookToken, strings.NewReader(`{}`)))
+		return w.Code
+	}
+	for _, id := range []string{"nope", "plain%00", "plain%ff"} {
+		assert.Equal(t, http.StatusNotFound, post(id), id)
+	}
+	_, err := f.SQL.ExecContext(t.Context(), `ALTER TABLE triggers RENAME TO triggers_away`)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusServiceUnavailable, post("plain"))
+	_, err = f.SQL.ExecContext(t.Context(), `ALTER TABLE triggers_away RENAME TO triggers`)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusAccepted, post("plain"))
+}

@@ -3,10 +3,12 @@ package inbox
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/controlplane"
@@ -108,7 +110,12 @@ func (s *Service) orgMlRemediations(ctx context.Context, jwt, orgID, slug string
 			// instead be specific to this caller's membership or credential.
 			s.mlOff.Store(orgID, now.Add(mlOffTTL))
 		case connect.CodePermissionDenied:
-			// Never turn a caller's denial into an org-wide capability decision.
+			// The control plane checks the caller's membership first, so this
+			// reason is about the org. Never turn any other denial, which may
+			// be this caller's alone, into an org-wide capability decision.
+			if orgNotEntitled(err) {
+				s.mlOff.Store(orgID, now.Add(mlOffTTL))
+			}
 		default:
 			if ctx.Err() == nil {
 				logging.WarnContext(ctx, "Failed to list ML remediation proposals for inbox", "org_id", orgID, "error", err)
@@ -121,6 +128,17 @@ func (s *Service) orgMlRemediations(ctx context.Context, jwt, orgID, slug string
 		items = append(items, mlRemediationItem(a, slug))
 	}
 	return items
+}
+
+// reasonFeatureNotEntitled is the control plane's reason for refusing an org
+// that does not have the feature (its internal/entitlement).
+const reasonFeatureNotEntitled = "FEATURE_NOT_ENTITLED"
+
+// orgNotEntitled reports whether the control plane refused because the org
+// does not have the feature, whoever in it asks.
+func orgNotEntitled(err error) bool {
+	var ce *connect.Error
+	return errors.As(err, &ce) && ce.Meta().Get(svcerr.ReasonHeader) == reasonFeatureNotEntitled
 }
 
 // mlOffFor reports whether orgID answered "nothing to ask" within mlOffTTL.

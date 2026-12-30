@@ -34,6 +34,7 @@ type ReadScope struct {
 	sealed        bool
 	actor         string
 	empty         bool
+	endUser       bool
 	personal      bool
 	personalOrg   *string
 	projects      []string
@@ -56,6 +57,10 @@ type Grant struct {
 	// Empty is memory switched off for Actor (memory_user_settings.mode =
 	// 'off'): every query answers nothing, without an error.
 	Empty bool
+	// EndUser is a chat that acts for an Engine end user. Its run has no
+	// shared memory: nothing is readable (Seal empties the scope) and
+	// internal/memory refuses a write with that reason.
+	EndUser bool
 	// Personal admits Actor's own user-scope rows (§3.2 rule 1: never in a
 	// chat another person can see).
 	Personal bool
@@ -100,7 +105,8 @@ func Seal(g Grant) ReadScope {
 	return ReadScope{
 		sealed:        g.Actor != "",
 		actor:         g.Actor,
-		empty:         g.Empty,
+		empty:         g.Empty || g.EndUser,
+		endUser:       g.EndUser,
 		personal:      g.Personal,
 		personalOrg:   org,
 		projects:      uniq(g.Projects),
@@ -138,6 +144,9 @@ func (s ReadScope) Actor() string { return s.actor }
 
 // Empty reports memory switched off for the actor: read nothing.
 func (s ReadScope) Empty() bool { return s.empty }
+
+// EndUser reports whether the scope is of an end user's chat (Grant.EndUser).
+func (s ReadScope) EndUser() bool { return s.endUser }
 
 // Personal reports whether the actor's own user-scope rows are readable.
 func (s ReadScope) Personal() bool { return s.personal }

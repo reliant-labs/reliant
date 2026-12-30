@@ -68,7 +68,7 @@ export function isAtMemberCap(memberCount: number): boolean {
 
 /** Why SharingService refused a change of members, in words. */
 const MEMBER_REASON_WORDS: Record<string, string> = {
-  chat_collaboration_disabled: "Adding people to a chat is not turned on for this deployment yet.",
+  chat_collaboration_disabled: "Adding people to a chat isn't available yet.",
   needs_manage: "Only the chat's owner and people with Manage can change who has access.",
   owner_not_member: "The chat's owner always has full access; they cannot be added or removed.",
   not_org_member: "That person is not a member of this chat's organization.",

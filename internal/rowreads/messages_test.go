@@ -46,18 +46,10 @@ func TestMessageRows(t *testing.T) {
 		return msg
 	}
 	user := write(thread, cwID, reliantv1.MessageRole_MESSAGE_ROLE_USER, nil)
-	awaits, err := r.ThreadAwaitsReply(ctx, thread)
-	require.NoError(t, err)
-	require.True(t, awaits, "a thread whose latest turn is the user's awaits a reply")
-
 	reply := write(thread, cwID, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, &tokens)
 	write(other, chatID+":"+other+":0", reliantv1.MessageRole_MESSAGE_ROLE_USER, nil)
 	block := &db.MessageContentBlock{ID: uuid.NewString(), MessageID: reply.ID, BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL, ToolCallID: ptr("call-1"), CreatedAt: now, UpdatedAt: now}
 	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, block))
-
-	awaits, err = r.ThreadAwaitsReply(ctx, thread)
-	require.NoError(t, err)
-	require.False(t, awaits)
 
 	got, err := r.GetMessage(ctx, reply.ID)
 	require.NoError(t, err)
@@ -98,6 +90,15 @@ func TestMessageRows(t *testing.T) {
 	n, err := r.CountMessagesByContextWindowUpToSeq(ctx, cwID, user.Seq)
 	require.NoError(t, err)
 	require.Equal(t, 1, n)
+
+	for except, want := range map[string]int64{"": reply.Seq, reply.ID: user.Seq, user.ID: reply.Seq} {
+		seq, err := r.HighestMessageSeqInThread(ctx, thread, except)
+		require.NoError(t, err)
+		require.Equal(t, want, seq, "without %q", except)
+	}
+	seq, err := r.HighestMessageSeqInThread(ctx, "no-such-thread", "")
+	require.NoError(t, err)
+	require.EqualValues(t, -1, seq)
 
 	found, err := r.GetContentBlockByToolCallID(ctx, "call-1")
 	require.NoError(t, err)

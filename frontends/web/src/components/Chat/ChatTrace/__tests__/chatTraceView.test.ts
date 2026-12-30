@@ -48,5 +48,6 @@ describe("partialReasonText", () => {
   it("says something for a reason this build does not know", () => {
     expect(partialReasonText(99 as ChatTracePartialReason)).toBe("Part of this trace is missing.");
     expect(partialReasonText(ChatTracePartialReason.SPANS_MISSING)).toMatch(/not exported or not kept/);
+    expect(partialReasonText(ChatTracePartialReason.SPANS_UNAVAILABLE)).toBe("Steps could not be read. Model calls are still listed.");
   });
 });

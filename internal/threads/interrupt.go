@@ -16,8 +16,6 @@ import (
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
 
-const interruptToolCancelReason = "user interrupted the agent"
-
 // ErrInterruptUndeliverable means the workflow could not be told to observe
 // the interrupt. Its text is what the client reads; the signal's own failure is
 // the withheld cause.
@@ -95,7 +93,7 @@ func (s *Service) InterruptThread(ctx context.Context, opts InterruptThreadOpts)
 	if s.chats == nil {
 		return InterruptThreadResult{}, fmt.Errorf("threads: Deps.Chats is required to interrupt a thread")
 	}
-	chat, err := s.chats.GetChatRowWithUserCheck(ctx, opts.ChatID, opts.UserID)
+	chat, err := s.chats.GetChatRowToStop(ctx, opts.ChatID, opts.UserID)
 	if err != nil {
 		return InterruptThreadResult{}, fmt.Errorf("load chat: %w", err)
 	}
@@ -123,7 +121,7 @@ func (s *Service) InterruptThread(ctx context.Context, opts InterruptThreadOpts)
 		return InterruptThreadResult{}, fmt.Errorf("failed to read tool calls: %w", err)
 	}
 
-	outcome := s.cancelToolCalls(ctx, opts.UserID, executing, interruptToolCancelReason)
+	outcome := s.cancelToolCalls(ctx, opts.UserID, executing, callmachine.UserInterruptedAgent)
 	result := InterruptThreadResult(outcome)
 
 	// A cancel push that failed to reach the daemon must not strand the

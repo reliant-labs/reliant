@@ -17,6 +17,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -327,7 +328,7 @@ var (
 	probeLimit     = 2 * time.Minute
 	probePause     = 5 * time.Second
 	helperProbe    = runHelperProbe
-	removeProbeDir = removeTree
+	removeProbeDir = removeOwnedDir
 	probeAfterFunc = func(d time.Duration, f func()) probeTimer { return time.AfterFunc(d, f) }
 )
 
@@ -347,6 +348,7 @@ var (
 // The steps of a probe, as the log names them.
 const (
 	probeMakesDir = "making the probe directory"
+	probeRecords  = "recording the probe directory's owner"
 	probeStarts   = "starting the helper"
 	probeWaits    = "waiting for the helper"
 	probeRemoves  = "removing the probe directory"
@@ -355,6 +357,8 @@ const (
 // hostProbe is one run of the helper to learn whether this machine allows the
 // sandbox.
 type hostProbe struct {
+	// first says that this image made no probe before it.
+	first bool
 	// answered is closed once err and retryAt are set: the machine's answer,
 	// or a noAnswer error and when the next probe may start.
 	answered chan struct{}
@@ -379,7 +383,7 @@ func startProbe(self string) *hostProbe {
 	if lastProbe != nil && !lastProbe.over() {
 		return lastProbe
 	}
-	lastProbe = &hostProbe{answered: make(chan struct{}), ended: make(chan struct{}), removed: make(chan struct{})}
+	lastProbe = &hostProbe{first: lastProbe == nil, answered: make(chan struct{}), ended: make(chan struct{}), removed: make(chan struct{})}
 	go lastProbe.run(self, probeSlow, probeLimit)
 	return lastProbe
 }
@@ -411,17 +415,31 @@ func (p *hostProbe) run(self string, slowAfter, limit time.Duration) {
 	go func() {
 		defer close(p.removed)
 		p.enter(probeMakesDir, 0)
-		dir, dirErr := os.MkdirTemp("", "reliant-credsandbox-probe-")
+		dir, dirErr := os.MkdirTemp("", probeDirPrefix)
 		var overlay, err error
 		if dirErr != nil {
 			err = notRun(probeMakesDir, dirErr)
 		} else {
+			p.enter(probeRecords, 0)
+			_ = recordProbeOwner(dir) // for a sweep only: without it the directory may stay
 			overlay, err = helperProbe(ctx, self, dir, p)
 		}
 		p.enter(probeRemoves, 0)
 		answers <- answer{overlay, err}
+		// A self-update keeps the pid and the start time, so to a sweep the
+		// image before this one still runs. What is recorded as this process's
+		// at its first probe, but for that probe's own, is that image's. Listed
+		// before ended lets a second probe make one.
+		var left []string
+		if self := probeOwner(); p.first && self != "" {
+			left = ownedDirs(os.TempDir(), probeDirPrefix, func(owner string) bool { return owner == self })
+			left = slices.DeleteFunc(left, func(d string) bool { return d == dir })
+		}
 		close(p.ended)
 		if dirErr == nil {
+			_ = removeProbeDir(dir)
+		}
+		for _, dir := range left {
 			_ = removeProbeDir(dir)
 		}
 	}()

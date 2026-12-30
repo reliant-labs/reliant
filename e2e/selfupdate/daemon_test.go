@@ -41,6 +41,26 @@ const swapWait = 3 * time.Minute
 // is not the daemon's time, so what the daemon has to do is timed after it.
 const kernelWait = 3 * time.Minute
 
+// maxDaemons is how many daemons run at once, whatever -parallel says: it is
+// the CPU count where nothing sets it, and on a machine with 48 up to 24 tests
+// copied, hashed and synced their binaries at the same time. 13 of them waited
+// in vain for swapWait.
+const maxDaemons = 4
+
+// daemonPlaces holds one element for each daemon that runs.
+var daemonPlaces = make(chan struct{}, maxDaemons)
+
+// takeDaemonPlace waits, outside every bound of the test, until another daemon
+// may run, and gives the place back at the test's end, passed or failed. A
+// test takes one at most: two that each wait for a second would wait for ever.
+func takeDaemonPlace(t *testing.T) {
+	t.Helper()
+	began := time.Now()
+	daemonPlaces <- struct{}{}
+	t.Cleanup(func() { <-daemonPlaces })
+	t.Logf("waited %s for one of the %d places for a daemon", time.Since(began).Round(time.Second), maxDaemons)
+}
+
 // daemonOpts are what a scenario changes about the daemon it starts.
 type daemonOpts struct {
 	// confirmWithin is how long a swapped-in build has to register before it
@@ -109,6 +129,7 @@ func startDaemon(t *testing.T, opts daemonOpts) *daemon {
 		opts.installWithin = time.Second
 	}
 
+	takeDaemonPlace(t) // before TempDir, so given back once the binaries in it are gone
 	root := t.TempDir()
 	d := &daemon{t: t, root: root, home: filepath.Join(root, "home"), exe: filepath.Join(root, "bin", cliupdate.Binary),
 		dataDir: filepath.Join(root, "data"), gateway: startGateway(t), releases: startReleases(t)}
@@ -127,24 +148,12 @@ func startDaemon(t *testing.T, opts daemonOpts) *daemon {
 		t.Fatal(err)
 	}
 
-	// Well formed, which --token checks, and nobody's.
-	token := accesstoken.Prefix + strings.Repeat("0", accesstoken.TokenLen-len(accesstoken.Prefix))
 	d.args = []string{"daemon", "start", "--verbose", "--auto-update", "--non-interactive", "--no-preview-tunnel", "--no-trace-relay",
 		"--data-dir", d.dataDir, "--grpc-url", d.gateway.url}
 	if opts.token {
-		d.args, d.stdin = append(d.args, "--token"), token+"\n"
+		d.args, d.stdin = append(d.args, "--token"), testToken+"\n"
 	} else {
-		cred := map[string]any{"pat": token, "server_url": d.gateway.url, "gateway_url": d.gateway.url, "registered_at": time.Now().UTC(), "sub": testUserID}
-		store, err := json.Marshal(map[string]any{
-			"origins":          map[string]any{d.gateway.url: map[string]any{testUserID: cred}},
-			"default_accounts": map[string]string{d.gateway.url: testUserID},
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(d.home, ".reliant", "daemon.json"), store, 0o600); err != nil {
-			t.Fatal(err)
-		}
+		d.signIn()
 	}
 	d.env = []string{
 		"PATH=/usr/local/bin:/usr/bin:/bin", "SHELL=/bin/bash", "LANG=C.UTF-8",
@@ -168,6 +177,25 @@ func startDaemon(t *testing.T, opts daemonOpts) *daemon {
 	d.start()
 	d.waitStream(1)
 	return d
+}
+
+// testToken is well formed, which --token checks, and nobody's.
+var testToken = accesstoken.Prefix + strings.Repeat("0", accesstoken.TokenLen-len(accesstoken.Prefix))
+
+// signIn stores a sign-in for the daemon, as the desktop app does.
+func (d *daemon) signIn() {
+	d.t.Helper()
+	cred := map[string]any{"pat": testToken, "server_url": d.gateway.url, "gateway_url": d.gateway.url, "registered_at": time.Now().UTC(), "sub": testUserID}
+	store, err := json.Marshal(map[string]any{
+		"origins":          map[string]any{d.gateway.url: map[string]any{testUserID: cred}},
+		"default_accounts": map[string]string{d.gateway.url: testUserID},
+	})
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d.home, ".reliant", "daemon.json"), store, 0o600); err != nil {
+		d.t.Fatal(err)
+	}
 }
 
 func (d *daemon) crashFile() string { return filepath.Join(d.root, "crash") }
@@ -245,9 +273,6 @@ func (d *daemon) start() {
 
 // cleanup stops the daemon, then whatever it left running.
 func (d *daemon) cleanup() {
-	if d.t.Failed() {
-		d.t.Logf("the end of the daemon's log:\n%s", tail(d.logs(), 120))
-	}
 	if d.run != nil {
 		// Through os.Process, which signals nothing once Wait reaped it.
 		_ = d.run.process.Signal(syscall.SIGTERM)
@@ -258,6 +283,9 @@ func (d *daemon) cleanup() {
 			_ = d.run.process.Kill()
 			<-d.run.exited
 		}
+	}
+	if d.t.Failed() { // after the stop, whose lines may be what explains it
+		d.t.Logf("the end of the daemon's log:\n%s", tail(d.logs(), 150))
 	}
 	testkit.Eventually(d.t, "every process the daemon started is gone", func() bool {
 		left := d.processes()
@@ -392,9 +420,12 @@ func (d *daemon) wait(what string, within time.Duration, pick func(received) boo
 // registration.
 func (d *daemon) waitStream(n int) *reliantv1.DaemonRegister {
 	d.t.Helper()
-	return d.wait(fmt.Sprintf("stream %d", n), swapWait, func(r received) bool {
+	began := time.Now()
+	r := d.wait(fmt.Sprintf("stream %d", n), swapWait, func(r received) bool {
 		return r.stream == n && r.msg.GetRegister() != nil
-	}).msg.GetRegister()
+	})
+	d.t.Logf("stream %d arrived after %s, of at most %s", n, time.Since(began).Round(100*time.Millisecond), swapWait)
+	return r.msg.GetRegister()
 }
 
 // requireImage waits for stream n and checks who opened it: the build of

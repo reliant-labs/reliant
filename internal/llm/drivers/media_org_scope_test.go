@@ -62,9 +62,6 @@ func TestMediaResolvesInTheRunsScope(t *testing.T) {
 	_, _, scope, err = resolveMediaModel(onlyManaged, policyUser, models.ModelSelector{Tags: []string{mediaImageTag}}, models.ModalityImage)
 	require.NoError(t, err)
 	assert.True(t, scope.Personal(), "a call that belongs to no run is the person's own")
-
-	_, _, scope, err = resolveMediaModel(inRun(onlyManaged, orgScope(true)), "someone-else", models.ModelSelector{Tags: []string{mediaImageTag}}, models.ModalityImage)
-	assert.True(t, scope.Personal(), "a run's scope is never another person's: %v", err)
 }
 
 func TestMediaTheOrgsPolicyForbidsIsRefusedWithItsReason(t *testing.T) {
@@ -102,29 +99,36 @@ func TestMediaTheOrgsPolicyForbidsIsRefusedWithItsReason(t *testing.T) {
 func TestRunScopeIsOnlyTheActorsWhenItSpendsTheActor(t *testing.T) {
 	// The activity executes the call as u2, in a chat policyUser owns.
 	ctx := WithRunScope(context.Background(), "u2", func() (Scope, RunFunding) { return orgScope(true), RunFunding{PersonalFirst: true} })
-	scope, funding := runScopeFor(ctx, "u2")
-	assert.Equal(t, PersonalScope("u2"), scope, "a call made as someone other than the chat's owner never gets its org")
-	assert.Equal(t, RunFunding{}, funding, "nor the owner's funding choices")
-	scope, _ = runScopeFor(ctx, policyUser)
-	assert.Equal(t, PersonalScope(policyUser), scope, "nor does the owner's id, when the call executes as someone else")
-	scope, _ = runScopeFor(WithRunScope(context.Background(), "", func() (Scope, RunFunding) { return Scope{}, RunFunding{} }), "")
-	assert.Equal(t, PersonalScope(""), scope)
+	for who, userID := range map[string]string{
+		"a call made as someone other than the chat's owner never gets its org": "u2",
+		"nor does the owner's id, when the call executes as someone else":       policyUser,
+		"nor no one": "",
+	} {
+		scope, funding, err := runScopeFor(ctx, userID, models.ModalityImage)
+		var refused *models.MediaRunScopeError
+		assert.ErrorAs(t, err, &refused, who)
+		assert.Zero(t, scope, who)
+		assert.Zero(t, funding, who)
+	}
 }
 
 func TestRunScopeResolvesOnceAndOnlyWhenAsked(t *testing.T) {
 	calls := 0
 	ctx := WithRunScope(context.Background(), policyUser, func() (Scope, RunFunding) { calls++; return orgScope(true), RunFunding{OrgOnly: true} })
 	assert.Zero(t, calls, "a tool call that spends nothing reads nothing")
+	_, _, err := runScopeFor(ctx, "u2", models.ModalityImage)
+	assert.Error(t, err)
+	assert.Zero(t, calls, "nor does a call refused for who makes it")
 	for range 2 {
-		scope, funding := runScopeFor(ctx, policyUser)
+		scope, funding, err := runScopeFor(ctx, policyUser, models.ModalityImage)
+		require.NoError(t, err)
 		assert.Equal(t, orgScope(true), scope)
 		assert.Equal(t, RunFunding{OrgOnly: true}, funding)
 	}
 	assert.Equal(t, 1, calls)
-	scope, _ := runScopeFor(ctx, "u2")
-	assert.Equal(t, PersonalScope("u2"), scope)
-	scope, _ = runScopeFor(context.Background(), policyUser)
-	assert.Equal(t, PersonalScope(policyUser), scope)
+	scope, _, err := runScopeFor(context.Background(), policyUser, models.ModalityImage)
+	require.NoError(t, err)
+	assert.Equal(t, PersonalScope(policyUser), scope, "a call that belongs to no run is the person's own")
 }
 
 // Who may pay for a generation in an org chat follows the person's choice,

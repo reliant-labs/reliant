@@ -21,6 +21,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/attachment"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
@@ -175,8 +176,8 @@ func (t *presentImageTool) Execute(tc *rctx.ToolContext, params PresentImagePara
 	if tc.Daemon == nil {
 		return NewTextErrorResponse("Reading a file from the machine requires a connected daemon, and none is available in this context."), nil
 	}
-	userID, orgID := t.owner(tc)
-	if userID == "" {
+	chat := t.owner(tc)
+	if chat == nil {
 		return NewTextErrorResponse("unable to determine the user to show the image to"), nil
 	}
 
@@ -204,7 +205,7 @@ func (t *presentImageTool) Execute(tc *rctx.ToolContext, params PresentImagePara
 			}
 		}
 
-		presented, reason := t.present(tc, userID, orgID, path)
+		presented, reason := t.present(tc, chat, path)
 		if reason != "" {
 			output.Skipped = append(output.Skipped, PresentImageSkip{Path: display, Reason: reason})
 			continue
@@ -231,7 +232,7 @@ func (t *presentImageTool) Execute(tc *rctx.ToolContext, params PresentImagePara
 
 // present reads one file and stores it, returning the image or the reason it
 // was not shown.
-func (t *presentImageTool) present(tc *rctx.ToolContext, userID string, orgID *string, path string) (PresentedImage, string) {
+func (t *presentImageTool) present(tc *rctx.ToolContext, chat *db.Chat, path string) (PresentedImage, string) {
 	if strings.EqualFold(filepath.Ext(path), ".svg") {
 		return PresentedImage{}, "SVG is not shown (it can carry script); render it to PNG first, e.g. `rsvg-convert -o out.png in.svg`"
 	}
@@ -274,7 +275,7 @@ func (t *presentImageTool) present(tc *rctx.ToolContext, userID string, orgID *s
 	}
 
 	filename := filepath.Base(path)
-	id, err := t.store(tc.Context, userID, orgID, filename, mimeType, data)
+	id, err := t.store(tc.Context, chat, filename, mimeType, data)
 	if err != nil {
 		return PresentedImage{}, fmt.Sprintf("could not be stored: %v", err)
 	}
@@ -292,24 +293,25 @@ func (t *presentImageTool) present(tc *rctx.ToolContext, userID string, orgID *s
 // store writes the image as a user-only attachment row. The database is the
 // substrate: neither the api server nor the worker can see the machine's
 // disk, and /api/attachments/{id} is served from the row.
-func (t *presentImageTool) store(ctx context.Context, userID string, orgID *string, filename, mimeType string, data []byte) (string, error) {
+func (t *presentImageTool) store(ctx context.Context, chat *db.Chat, filename, mimeType string, data []byte) (string, error) {
 	id := uuid.New().String()
 	hash := sha256.Sum256(data)
 	fileHash := hex.EncodeToString(hash[:])
 	now := time.Now().UTC()
 	att := &db.Attachment{
 		ID:             id,
-		UserID:         userID,
 		Filename:       filename,
 		Size:           int64(len(data)),
 		MimeType:       mimeType,
 		FileHash:       &fileHash,
-		FilePath:       filepath.Join(userID, id, filename),
+		FilePath:       filepath.Join(chat.UserID, id, filename),
 		AttachmentType: string(attachment.TypeDisplay),
 		Content:        data,
-		OrgID:          orgID,
 		CreatedAt:      now,
 		UpdatedAt:      now,
+	}
+	if err := chatattach.Stamp(ctx, t.repo, chat, att); err != nil {
+		return "", err
 	}
 	if err := t.repo.CreateAttachment(ctx, att); err != nil {
 		return "", err
@@ -342,18 +344,17 @@ func presentImageSummary(output PresentImageOutput) string {
 	return b.String()
 }
 
-// owner resolves the owner of the chat receiving the attachment reference,
-// and the org stamped on the attachment (AttachmentOrg: the chat's, once the
-// owner is verified a member of it now; nil otherwise).
+// owner is the chat receiving the attachment reference, whose owner, org and
+// end user the attachment is stamped with (chatattach.Stamp), or nil.
 // Never substitute the request-context identity: it may belong to another
 // user, and a missing chat or failed lookup must not create an attachment.
-func (t *presentImageTool) owner(tc *rctx.ToolContext) (string, *string) {
+func (t *presentImageTool) owner(tc *rctx.ToolContext) *db.Chat {
 	if tc.ChatID == "" {
-		return "", nil
+		return nil
 	}
 	chat, err := t.repo.GetChat(tc.Context, tc.ChatID)
-	if err != nil || chat == nil {
-		return "", nil
+	if err != nil || chat == nil || chat.UserID == "" {
+		return nil
 	}
-	return chat.UserID, AttachmentOrg(tc.Context, chat.UserID, chat)
+	return chat
 }

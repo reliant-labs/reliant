@@ -18,6 +18,8 @@
 import { useEffect } from "react";
 import { useNavigate, useParams } from "@tanstack/react-router";
 
+import { useProjectCatalog } from "@/hooks/project-catalog-queries";
+
 import { consolePath } from "../Forge/Console/paths";
 import { deployedAppOf, rowForRef } from "../Layout/sidebar/shellProject";
 import { ProjectPage } from "./ProjectPage";
@@ -26,13 +28,16 @@ import { useSelectorCatalog } from "./ProjectSelector";
 export function ProjectHomePage() {
   const { projectId = "" } = useParams({ strict: false }) as { projectId?: string };
   const { catalog } = useSelectorCatalog(undefined);
+  const { isLoading: appsLoading } = useProjectCatalog();
   const row = rowForRef(catalog, { kind: "project", id: projectId });
-  const deployed = deployedAppOf(row);
+  // A row of the plain project list does not know its apps: deployedAppOf only guesses from it.
+  const guessing = appsLoading && row?.kind === "project" && !!row.partial;
+  const deployed = guessing ? null : deployedAppOf(row);
   const navigate = useNavigate();
   useEffect(() => {
     if (deployed) void navigate({ href: consolePath(deployed, { kind: "overview" }), replace: true });
   }, [deployed, navigate]);
   // Until the catalog answers, nothing: the landing must not flash the project's page before redirecting.
-  if (deployed || !catalog) return null;
+  if (deployed || guessing || !catalog) return null;
   return <ProjectPage />;
 }

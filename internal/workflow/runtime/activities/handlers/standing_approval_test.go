@@ -62,7 +62,7 @@ func (f *standingFixture) decide(ctx context.Context, tool string, unattended bo
 		LatestHumanTurnAuthorFunc: func(context.Context, string) (string, bool, error) { return f.author, f.stamped, f.turnErr },
 		OwnerPromptedLastFunc:     func(context.Context, string) (bool, error) { return !f.notLast, f.lastErr },
 	}
-	a := NewAutomationApprovalActivity(tools.NewToolsFactory(nil)).WithExecutionStore(repo, nil)
+	a := NewAutomationApprovalActivity(tools.NewToolsFactory(nil)).WithExecutionStore(repo, nil, nil)
 	return a.standingApproval(ctx, types.AutomationApprovalInput{ChatID: "chat", ToolName: tool, Unattended: unattended}, preview)
 }
 

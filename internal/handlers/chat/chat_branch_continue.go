@@ -292,7 +292,7 @@ func (s *Service) startOnHeldMessage(ctx context.Context, userID string, branch 
 		NoMachine:   true,
 		AnswerHeld:  true,
 	}
-	if jwt, ok := auth.GetUserJWT(userID); ok {
+	if jwt, ok := auth.SessionFor(ctx, userID); ok {
 		spec.UserJWT = jwt
 	}
 	result, err := s.launcher().Launch(ctx, launch.Event{

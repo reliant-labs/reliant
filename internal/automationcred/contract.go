@@ -17,9 +17,11 @@ import "context"
 
 // Service picks the Bearer for a control-plane call.
 type Service interface {
-	// BearerFor returns, in order: the user's live JWT; the stored automation
+	// BearerFor returns the user's live session, else the stored automation
 	// token for exactly daemonID (only when daemonID != "" and ctx is
-	// Allow-marked); otherwise "".
+	// Allow-marked), else "". A run held to its own session
+	// (auth.WithRunSession) gets them the other way round: the token made for
+	// it first, then the session it was given, if any.
 	BearerFor(ctx context.Context, userID, daemonID string) (string, error)
 }
 
@@ -32,6 +34,6 @@ type KeyStore interface {
 // Deps are the resolver's collaborators.
 type Deps struct {
 	// Keys holds each daemon's stored automation token. nil serves only the
-	// user's live JWT.
+	// user's live session.
 	Keys KeyStore
 }

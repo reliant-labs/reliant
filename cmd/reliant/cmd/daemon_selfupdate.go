@@ -124,6 +124,7 @@ func runSelfUpdating(dataDir string, start func() error, su selfUpdateExec) erro
 		hotswap.ReleaseStashes() // the drain's; the exec may not have been reached
 		if errors.Is(execErr, hotswap.ErrStopping) {
 			logging.Info("Told to stop during an update: the next start runs the new version")
+			daemonruntime.EndCommands() // the calls', which the swap did not take or gave back
 			if err := daemonstate.Clear(dataDir); err != nil {
 				logging.Warn("Could not clear the daemon's runtime state", "error", err)
 			}

@@ -22,6 +22,7 @@ type fakeChanges struct {
 	ops        []ChangeOp
 	creates    []ChangeCreate
 	applyErr   error
+	listErr    error
 	// onApply, when set, runs after an op is recorded: a person's edit
 	// racing the caller.
 	onApply func(*fakeChanges)
@@ -37,6 +38,9 @@ func newFakeChanges() *fakeChanges {
 }
 
 func (f *fakeChanges) ListChanges(context.Context, string, string, ChangeFilter) ([]ChangeSummary, error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
 	return []ChangeSummary{f.change}, nil
 }
 func (f *fakeChanges) GetChange(_ context.Context, _ string, id string, _ int) (ChangeSummary, []ChangeEvent, error) {

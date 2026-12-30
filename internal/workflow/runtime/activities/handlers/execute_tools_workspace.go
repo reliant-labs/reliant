@@ -48,6 +48,9 @@ type batchWorkspace struct {
 	noteIndex int
 	// blocked refuses machine calls without failing the conversation activity.
 	blocked string
+	// folderBlocked says blocked is about the group folder alone, which a
+	// call naming its project never starts in: such a call runs.
+	folderBlocked bool
 	// groupFolder is the group chat's folder of its projects on the batch's
 	// machine, where its calls in the primary's checkout start; "" for none.
 	groupFolder string
@@ -58,10 +61,14 @@ type batchWorkspace struct {
 	recheck tools.WorkspaceGate
 }
 
-// refusalFor is the refusal of the batch's call to the tool name: blocked,
-// except for a wait_for_machine that can wait the block out (recheck).
-func (w batchWorkspace) refusalFor(name string) string {
-	if w.recheck != nil && name == tools.ToolWaitForMachine {
+// refusalFor is the refusal of one of the batch's calls: blocked, except for a
+// wait_for_machine that can wait the block out (recheck), and for a call that
+// names its project while only the group folder is in the way.
+func (w batchWorkspace) refusalFor(call message.ToolCall) string {
+	if w.recheck != nil && call.Name == tools.ToolWaitForMachine {
+		return ""
+	}
+	if w.folderBlocked && namesProject(call) {
 		return ""
 	}
 	return w.blocked
@@ -142,7 +149,12 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 	if threadBound && worktree != nil {
 		// A group chat's thread at home in an attached project: its
 		// worktree is checked, and recreated, as that project's.
-		if home := threadHome(ctx, a.rows, chat, project, worktree.ID); home != nil {
+		home, err := threadHome(ctx, a.rows, chat, project, worktree.ID)
+		if err != nil {
+			out.blocked = err.Error()
+			return out
+		}
+		if home != nil {
 			project = home
 		}
 	}
@@ -327,7 +339,12 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 	if inBranch {
 		chatRoot = worktree.Path
 	}
-	if !threadBound && !boundToMain && (resp.Status == toolexec.WorkspacePresent || resp.Status == toolexec.WorkspaceRepaired) && samePath(runningIn, chatRoot) {
+	//
+	// An incomplete workspace is there too (a nested checkout is missing),
+	// and the turn's prompt stated the folder for it: without the folder
+	// here, every call of every turn would be refused.
+	inPlace := resp.Status == toolexec.WorkspacePresent || resp.Status == toolexec.WorkspaceRepaired || resp.Status == toolexec.WorkspaceIncomplete
+	if !threadBound && !boundToMain && inPlace && samePath(runningIn, chatRoot) {
 		// The folder links each attached project's branch workspace: put
 		// back any that went missing first, so the links lead somewhere.
 		// Not asked of a machine that just gave no answer: a call to such a
@@ -345,7 +362,7 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 		}
 		if err != nil && advertised != "" {
 			a.trackDaemonPending(ctx, rtx.ChatID, nil, err)
-			out.blocked = groupFolderPendingRefusal(err)
+			out.blocked, out.folderBlocked = groupFolderPendingRefusal(err), true
 			// Any answer ends the wait: the next turn states it.
 			out.recheck = func(ctx context.Context) string {
 				if _, err := a.ensureChatGroupFolder(ctx, chat, project, selector, mainPath); err != nil {

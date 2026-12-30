@@ -25,10 +25,11 @@ func (s *Service) TerminateChat(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
-	if !authz.CanOwnChat(ctx, userID, chat) {
+	if !authz.CanStopOwnChat(ctx, userID, chat) {
 		return nil, svcerr.NotFound("chat")
 	}
 
+	s.cancelCompactionLocked(ctx, req.Msg.ChatId)
 	if err := s.runs.Terminate(ctx, req.Msg.ChatId); err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to terminate workflow"))
 	}

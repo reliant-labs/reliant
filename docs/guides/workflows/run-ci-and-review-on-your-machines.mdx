@@ -36,10 +36,9 @@ A **machine pool** is a named set of machines picked by label. A workflow that n
 
     Pair the box first with an access token, and keep the daemon up with systemd, as in [Run the daemon headless on a server](/guides/machines/run-agents-on-your-own-server). The daemon needs `git` and `bash`, and whatever your gate command runs (`go`, `node`, `docker`).
 
-    For a Reliant cloud machine, create one and label it:
+    For a Reliant cloud machine, create one in **Settings → Machines** (here `ci-1`, size M) and label it:
 
     ```bash terminal
-    reliant machine create ci-1 --size m
     reliant machine label ci-1 pool=ci
     ```
 

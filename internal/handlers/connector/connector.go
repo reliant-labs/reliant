@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
 	"github.com/reliant-labs/reliant/internal/mcpserver"
 	"github.com/reliant-labs/reliant/internal/ospath"
@@ -48,6 +49,9 @@ func (s *Service) createGrantWithCredential(ctx context.Context, grant *connecto
 	})
 	if err != nil {
 		_, _ = s.deps.Grants.RevokeGrant(ctx, grant.UserID, grant.ID)
+		if refused := accesstokenclient.AccountRequired(err); refused != nil {
+			return "", refused
+		}
 		return "", fmt.Errorf("mint connector credential: %w", err)
 	}
 	grant.TokenPrefix = minted.DisplayPrefix

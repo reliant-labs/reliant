@@ -27,7 +27,13 @@ const continuationAnswer = "Q: Merge it?\nA: Fix"
 // on_answer: continue question, under one client message id per call to
 // continuationSend.
 func sendRunContinuation(ctx context.Context, svc *Service, req *connect.Request[reliantv1.SendMessageRequest]) (*connect.Response[reliantv1.SendMessageResponse], error) {
-	return svc.SendMessage(threadwake.WithRunContinuation(threadwake.WithoutQuestionYield(ctx)), req)
+	return sendAnswerTo(ctx, svc, threadwake.Asker{AskedAt: time.Now(), Identified: true}, req)
+}
+
+// sendAnswerTo is sendRunContinuation for a question another run than one of
+// the owner's asked.
+func sendAnswerTo(ctx context.Context, svc *Service, asker threadwake.Asker, req *connect.Request[reliantv1.SendMessageRequest]) (*connect.Response[reliantv1.SendMessageResponse], error) {
+	return svc.SendMessage(threadwake.WithRunContinuation(threadwake.WithoutQuestionYield(ctx), asker), req)
 }
 
 func continuationSend(chatID string) *connect.Request[reliantv1.SendMessageRequest] {

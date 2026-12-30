@@ -221,6 +221,9 @@ func (a *InvokeToolActivity) Execute(ctx context.Context, input ActivityInput) (
 		ctx = automationpolicy.WithExecution(ctx, automationpolicy.Execution{Unattended: rtx.Unattended})
 	}
 	ctx = tools.WithNodeCall(ctx)
+	// The run's user session token, as ExecuteTools hands it to an agent's
+	// calls; see withRunSession.
+	ctx = context.WithValue(ctx, runUserJWTKey{}, rtx.UserJWT)
 
 	activityInfo := activity.GetInfo(ctx)
 	callScope := rtx.WorkflowID

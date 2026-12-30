@@ -2006,7 +2006,7 @@
               "TargetKind": "run",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CancelRun hard-stops a run. Terminal by intent: a canceled run cannot be\nresumed. Canceling a run that has already ended changes nothing and\nanswers with the run as it is."
+            "Description": "CancelRun hard-stops a run. Terminal by intent: a canceled run cannot be\nresumed. Canceling a run that has already ended changes nothing and\nanswers with the run as it is, with one exception: a run that failed\nbecause its machine was not available starts again when the machine\nconnects. Canceling it then prevents that, and its status becomes canceled."
           },
           {
             "Name": "StreamRunEvents",
@@ -69906,7 +69906,7 @@
               "TargetKind": "run",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CancelRun hard-stops a run. Terminal by intent: the position checkpoint is\ndropped, so there is nothing to resume."
+            "Description": "CancelRun hard-stops a run. Terminal by intent: the position checkpoint is\ndropped, so there is nothing to resume. A run that has already ended keeps\nhow it ended, except a FAILED run queued for its machine (activity\nQUEUED_FOR_MACHINE): it becomes CANCELLED and does not start when the\nmachine connects."
           },
           {
             "Name": "InterruptRun",
@@ -92605,6 +92605,10 @@
               "name": "trial_withheld",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "end_user_run",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ToolResultMsg": [
@@ -93032,6 +93036,11 @@
               "name": "cancel_running",
               "kind": "enum",
               "type_name": "reliant.v1.WorkflowConcurrencyCancelRunning"
+            },
+            {
+              "name": "max_aged_priority",
+              "kind": "int64",
+              "optional": true
             }
           ],
           "reliant.v1.WorkflowEventSource": [
@@ -98401,7 +98410,7 @@
       "id": "OrgPolicyAttendance",
       "name": "OrgPolicyAttendance",
       "kind": "provider",
-      "type": "github.com/reliant-labs/reliant/internal/handlers/org_policy_impact.ChatAttendance",
+      "type": "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers.Attendance",
       "source": {
         "path": "internal/app/providers_api.go",
         "symbol": "NewOrgPolicyAttendance"
@@ -100915,6 +100924,19 @@
     },
     {
       "consumer": "Chat",
+      "field": "Attendance",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.ChatAttendance",
+      "methods": [],
+      "candidates": [
+        "OrgPolicyAttendance"
+      ],
+      "providers": [
+        "OrgPolicyAttendance"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "Backoff",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Backoff",
       "methods": [],
@@ -100994,6 +101016,17 @@
     },
     {
       "consumer": "Chat",
+      "field": "DataConverter",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.DataConverter",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "TemporalClient"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "FundingLeases",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.FundingLeases",
       "methods": [],
@@ -101011,6 +101044,17 @@
       "candidates": [],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "Chat",
+      "field": "LastRequests",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.LastRequests",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "Chat",
@@ -105085,6 +105129,19 @@
       "candidates": [],
       "providers": [
         "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Question",
+      "field": "Attendance",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/question.ChatAttendance",
+      "methods": [],
+      "candidates": [
+        "OrgPolicyAttendance"
+      ],
+      "providers": [
+        "OrgPolicyAttendance"
       ],
       "resolution": "composition_expression"
     },

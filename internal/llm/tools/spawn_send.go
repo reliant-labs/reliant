@@ -171,7 +171,8 @@ func (s *spawnSendTool) Execute(rctx *rctx.ToolContext, params SpawnSendParams) 
 	if core.ThreadStatusIsTerminal(target.Status) && !resumesStoppedAgent {
 		return NewTextErrorResponse(fmt.Sprintf(
 			"Agent %q has already finished (status: %s) — its loop has exited and there is nothing to deliver into. "+
-				"Use spawn(agent_id=%q, ...) to resume it instead; spawn_send never silently resurrects a finished agent.",
+				"Nothing was queued. Use spawn(agent_id=%q, ...) to resume it instead; spawn_send never silently resurrects a finished agent. "+
+				"If its report says the model provider declined its last turn, do not resume it: follow that report.",
 			params.AgentID, core.ThreadStatusLabel(target.Status), params.AgentID)), nil
 	}
 

@@ -64,6 +64,11 @@ type StartRunRequest struct {
 	// same org's money, so it may start only in a project of that org (or
 	// one with none). Empty when the calling chat has no org.
 	OrgID string
+	// EndUserID and EngineAppID are the calling chat's, set only when it acts
+	// for an Engine end user: the run its agent starts acts for the same end
+	// user and app.
+	EndUserID   string
+	EngineAppID string
 	// DedupeKey makes the launch idempotent: the same key never launches
 	// twice, so a retried tool call attaches to the run it already started.
 	DedupeKey string
@@ -128,6 +133,10 @@ type RunDelivery struct {
 	// (errreason.RunNoListeningAgent: no agent is running in it). "" when it
 	// was delivered, or the run was not live.
 	NotDeliveredReason string
+	// StoppedSubAgents is how many of the run's sub-agents are stopped on a
+	// failure. The message resumed none of them. Set on a delivery only, and
+	// 0 when it could not be read.
+	StoppedSubAgents int
 }
 
 // Limits on agents starting agents. An agent that can start a run that can
@@ -174,6 +183,13 @@ func runWaitLabel(activity int) string {
 	return ""
 }
 
+// queuedForMachine reports a run that has not started because its machine is
+// down, and starts when the machine connects. Its root state reads "failed":
+// the attempt that waited for the machine did fail.
+func queuedForMachine(chat *db.Chat) bool {
+	return chat.Activity != nil && pb.ChatActivity(*chat.Activity) == pb.ChatActivity_CHAT_ACTIVITY_QUEUED_FOR_MACHINE
+}
+
 func formatRunTime(t time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
@@ -209,6 +225,19 @@ func resolveRunCaller(rctx *rctx.ToolContext, repo runCallerStore) (*runCaller, 
 // A run that does not exist and a run someone else owns produce the SAME
 // response, so the tool cannot be used to probe for other users' chat ids.
 func resolveOwnedRun(rctx *rctx.ToolContext, repo runCallerStore, caller *runCaller, runID string) (*db.Chat, *ToolResponse) {
+	return resolveRunWhere(rctx, repo, caller, runID, authz.CanOwnChat[*db.Chat])
+}
+
+// resolveRunToStop is resolveOwnedRun for pausing or cancelling a run, which
+// its owner can always do (authz.CanStopOwnChat).
+func resolveRunToStop(rctx *rctx.ToolContext, repo runCallerStore, caller *runCaller, runID string) (*db.Chat, *ToolResponse) {
+	return resolveRunWhere(rctx, repo, caller, runID, authz.CanStopOwnChat[*db.Chat])
+}
+
+// resolveRunWhere loads the run runID when may allows the caller's user its chat.
+func resolveRunWhere(rctx *rctx.ToolContext, repo runCallerStore, caller *runCaller, runID string,
+	may func(context.Context, string, *db.Chat) bool,
+) (*db.Chat, *ToolResponse) {
 	notFound := func() (*db.Chat, *ToolResponse) {
 		resp := NewTextErrorResponse(fmt.Sprintf("Run %q not found. list_runs shows the runs you can manage.", runID))
 		return nil, &resp
@@ -228,7 +257,7 @@ func resolveOwnedRun(rctx *rctx.ToolContext, repo runCallerStore, caller *runCal
 		resp := NewTextErrorResponse("Could not look up the run: " + err.Error())
 		return nil, &resp
 	}
-	if !authz.CanOwnChat(rctx.Context, caller.userID, chat) {
+	if !may(rctx.Context, caller.userID, chat) {
 		return notFound()
 	}
 	return chat, nil

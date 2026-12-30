@@ -190,3 +190,31 @@ func TestSelectedOptions(t *testing.T) {
 	assert.Equal(t, []interface{}{"A", "B"}, selectedOptions(`{"answers":[{"selected":["A","Continue","B"]}]}`))
 	assert.Equal(t, []interface{}{}, selectedOptions("plain text"))
 }
+
+// The question is posted with who the run that asks acts as, from a node of the
+// workflow or of a workflow inside it. The owner's says so too: only an older
+// worker sends nothing.
+func TestAsyncAskQuestion_SendsWhoTheRunActsAs(t *testing.T) {
+	t.Parallel()
+	ask := questionGate("", "")
+	ask.GetAskQuestion().Async = &reliantv1.CelBool{Value: &reliantv1.CelBool_Literal{Literal: true}}
+	ask.GetAskQuestion().Key = lit("k")
+	nested := &reliantv1.Node{Id: "sub", Type: model.NodeTypeWorkflow, Args: &reliantv1.Node_Workflow{Workflow: &reliantv1.SubWorkflowArgs{
+		Inline: &reliantv1.Workflow{Name: "sub", Entry: []string{"ask"}, Nodes: []*reliantv1.Node{ask}},
+	}}}
+	for name, node := range map[string]*reliantv1.Node{"top level": ask, "nested": nested} {
+		for _, asBot := range []bool{true, false} {
+			inputs := map[string]interface{}{InputKeyUnattended: true}
+			identity, automation := "", ""
+			if asBot {
+				identity, automation = "app", "nightly"
+				inputs[InputKeyActingIdentity], inputs[InputKeyAutomation] = identity, automation
+			}
+
+			got := runGateWorkflow(t, node, inputs, nil).created
+
+			assert.Equal(t, identity, got["acting_identity"], name)
+			assert.Equal(t, automation, got["automation"], name)
+		}
+	}
+}

@@ -143,7 +143,7 @@ func (a *AddTaskTool) Execute(rctx *rctx.ToolContext, params AddTaskParams) (Too
 	if err != nil {
 		if svcerr.IsNotFound(err) {
 			if inherited, resolveErr := resolvePlanForRead(rctx.Context, a.plans, a.repo, threadID); resolveErr == nil && inherited.inherited {
-				return NewTextErrorResponse(inheritedPlanWriteRefusal(inherited.ownerThreadID)), nil
+				return NewTextErrorResponse(inherited.writeRefusal()), nil
 			}
 			return NewTextErrorResponse("No plan found for this thread. Use create_plan to create one."), nil
 		}
@@ -158,6 +158,15 @@ func (a *AddTaskTool) Execute(rctx *rctx.ToolContext, params AddTaskParams) (Too
 	// Create the task
 	var parentTaskID *string
 	if params.ParentID != "" {
+		// A parent is a task of the plan the new one goes on. Any other id is
+		// answered as one that names no task.
+		parent, err := a.plans.GetTask(rctx.Context, params.ParentID)
+		if err != nil && !svcerr.IsNotFound(err) {
+			return NewTextErrorResponse(fmt.Sprintf("Failed to find parent task: %v", err)), nil
+		}
+		if err != nil || parent.PlanID != plan.ID {
+			return NewTextErrorResponse(fmt.Sprintf("Parent task %s is not on this thread's plan.\nUse list_tasks to see its tasks.", params.ParentID)), nil
+		}
 		parentTaskID = &params.ParentID
 	}
 	desc := params.Description

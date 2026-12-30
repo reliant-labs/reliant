@@ -147,6 +147,15 @@ func (w Workflows) CreateWorkflow(ctx context.Context, workflow *core.Workflow) 
 	return svc.CreateWorkflow(ctx, workflow)
 }
 
+// StartCompaction records that a chat's compaction is starting.
+func (w Workflows) StartCompaction(ctx context.Context, workflow *core.Workflow) error {
+	svc, err := w.service()
+	if err != nil {
+		return err
+	}
+	return svc.StartCompaction(ctx, workflow)
+}
+
 // AbandonFailedWorkflowStart stops a PENDING root whose start is recorded as
 // failed; false means it is not stranded (any more).
 func (w Workflows) AbandonFailedWorkflowStart(ctx context.Context, id string) (bool, error) {
@@ -214,6 +223,16 @@ func (w Workflows) UpdateWorkflowName(ctx context.Context, id string, workflowNa
 		return ErrNoDatabase
 	}
 	return w.workflows.RenamePendingWorkflow(ctx, id, workflowName)
+}
+
+// ResolveUnreadMail marks what is still queued for a cancelled run's thread
+// undelivered and tells the chat's clients.
+func (w Workflows) ResolveUnreadMail(ctx context.Context, chatID, threadID string) error {
+	svc, err := w.service()
+	if err != nil {
+		return err
+	}
+	return svc.ResolveUnreadMail(ctx, chatID, threadID)
 }
 
 // CancelStoppedSpawn cancels a stopped spawn's workflow with its subtree in

@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -51,9 +52,10 @@ type HooksOptions struct {
 //	POST /hooks/{trigger_id}           Authorization: Bearer <token>, or an
 //	                                   HMAC signature when configured
 //
-// Any one credential is enough. Every failure — unknown trigger, wrong kind,
+// Any one credential is enough. Every refusal — unknown trigger, wrong kind,
 // wrong token, bad signature — is the same 404, so the endpoint does not
-// reveal which trigger ids exist.
+// reveal which trigger ids exist. A trigger that could not be read is a 503:
+// a sender takes a 404 for good and does not retry it.
 type HooksReceiver struct {
 	opts HooksOptions
 	now  func() time.Time
@@ -106,7 +108,12 @@ func (h *HooksReceiver) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	trigger, cfg, ok := h.authenticate(ctx, triggerID, r, body)
+	trigger, cfg, ok, err := h.authenticate(ctx, triggerID, r, body)
+	if err != nil {
+		logging.WarnContext(ctx, "webhook delivery could not be checked", "trigger_id", triggerID, "error", err)
+		writeStatus(w, http.StatusServiceUnavailable, "could not check the delivery; retry")
+		return
+	}
 	if !ok {
 		writeStatus(w, http.StatusNotFound, "not found")
 		return
@@ -177,24 +184,33 @@ func webhookSender(trigger *core.Trigger) *core.TriggerSender {
 }
 
 // authenticate resolves the trigger and checks the request carries one of
-// its credentials.
-func (h *HooksReceiver) authenticate(ctx context.Context, triggerID string, r *http.Request, body []byte) (*core.Trigger, core.WebhookConfig, bool) {
+// its credentials. An error means the trigger could not be read, so neither is
+// known.
+func (h *HooksReceiver) authenticate(ctx context.Context, triggerID string, r *http.Request, body []byte) (*core.Trigger, core.WebhookConfig, bool, error) {
 	var cfg core.WebhookConfig
-	if triggerID == "" {
-		return nil, cfg, false
+	// Postgres refuses text that is not UTF-8 or holds a NUL, which would read
+	// as a failure: no trigger has such an id.
+	if triggerID == "" || !utf8.ValidString(triggerID) || strings.ContainsRune(triggerID, 0) {
+		return nil, cfg, false, nil
 	}
 	trigger, err := h.opts.Store.GetTrigger(ctx, triggerID)
+	if err != nil && !errors.Is(err, core.ErrTriggerNotFound) {
+		return nil, cfg, false, err
+	}
 	if err != nil || trigger == nil || trigger.Kind != core.TriggerKindWebhook {
-		return nil, cfg, false
+		return nil, cfg, false, nil
 	}
 	cfg, err = triggers.WebhookConfigFor(trigger)
 	if err != nil {
 		logging.WarnContext(ctx, "webhook trigger config does not parse", "trigger_id", triggerID, "error", err)
-		return nil, cfg, false
+		return nil, cfg, false, nil
 	}
 	creds, err := h.opts.Store.GetTriggerWebhookCredentials(ctx, triggerID)
+	if err != nil && !errors.Is(err, core.ErrTriggerNotFound) {
+		return nil, cfg, false, err
+	}
 	if err != nil || creds == nil {
-		return nil, cfg, false
+		return nil, cfg, false, nil
 	}
 
 	// A pending token is one handed to its sender whose promotion has not
@@ -204,21 +220,21 @@ func (h *HooksReceiver) authenticate(ctx context.Context, triggerID string, r *h
 		return triggers.WebhookTokenMatches(creds.TokenHash, token) || triggers.WebhookTokenMatches(creds.PendingTokenHash, token)
 	}
 	if token := r.PathValue("token"); token != "" {
-		return trigger, cfg, tokenMatches(token)
+		return trigger, cfg, tokenMatches(token), nil
 	}
 	if token, ok := bearerToken(r.Header); ok {
-		return trigger, cfg, tokenMatches(token)
+		return trigger, cfg, tokenMatches(token), nil
 	}
 	if cfg.HMAC != nil && len(creds.SecretSealed) > 0 && h.opts.Opener != nil {
 		secret, err := h.opts.Opener.Open(ctx, vault.UserTenant(trigger.UserID), creds.SecretSealed, triggers.WebhookSecretAAD(trigger.ID))
 		if err != nil {
 			logging.ErrorContext(ctx, "webhook trigger secret does not open", "trigger_id", triggerID, "error", err)
-			return nil, cfg, false
+			return nil, cfg, false, nil
 		}
 		defer clear(secret)
-		return trigger, cfg, VerifyHMAC(cfg.HMAC, secret, body, r.Header.Get(hmacHeader(cfg.HMAC)))
+		return trigger, cfg, VerifyHMAC(cfg.HMAC, secret, body, r.Header.Get(hmacHeader(cfg.HMAC))), nil
 	}
-	return nil, cfg, false
+	return nil, cfg, false, nil
 }
 
 func bearerToken(header http.Header) (string, bool) {

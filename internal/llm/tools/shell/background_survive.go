@@ -52,6 +52,13 @@ func (p *BackgroundProcess) SurvivesSelfUpdate() bool {
 	return (p.crosses || p.fileOut != nil) && p.StatusSafe() == "running"
 }
 
+// HoldsSelfUpdate reports whether a self-update waits for the process: it runs,
+// and the restart would stop it. One that survived its SIGKILL does not: no
+// stop ends it, and a wait for it may never end.
+func (p *BackgroundProcess) HoldsSelfUpdate() bool {
+	return p.StatusSafe() == "running" && !p.SurvivesSelfUpdate() && !p.survivedKill.Load()
+}
+
 // attachOutput gives cmd its output: pipes hotswap.Child reads when the
 // process is to survive a self-update, returned for the caller to watch or
 // close, else the pipes os/exec makes and copies from.
@@ -98,6 +105,25 @@ func (m *BackgroundManager) flushProcessOutput(process *BackgroundProcess) bool 
 // starting it again once the daemon is back works.
 var ErrRestartingForUpdate = errors.New("the daemon is restarting for an update; start the command again once it is back")
 
+// ErrStoppedForUpdate is a background process that ran for a moment and was
+// stopped, because its start had not finished when the daemon handed its
+// processes to the next image of itself.
+var ErrStoppedForUpdate = errors.New("the daemon is restarting for an update and stopped this command while it was still starting: " +
+	"it did not finish, but may have done part of its work. Check that before you start it again once the daemon is back")
+
+// survivedUpdateStop is ErrStoppedForUpdate for a process that outlived the
+// stop: it is ErrSurvivedKill as well.
+type survivedUpdateStop struct{}
+
+func (survivedUpdateStop) Error() string {
+	return "the daemon is restarting for an update and tried to stop this command while it was still starting: " +
+		ErrSurvivedKill.Error() + ". Check that before you start it again once the daemon is back"
+}
+
+func (survivedUpdateStop) Is(target error) bool {
+	return target == ErrStoppedForUpdate || target == ErrSurvivedKill
+}
+
 // startGate admits new background processes, and closes for a handoff: a
 // closed gate refuses them (ErrRestartingForUpdate), and closing waits for
 // every start already admitted to register (and journal) its process, so the
@@ -107,6 +133,10 @@ type startGate struct {
 	cond     *sync.Cond
 	closed   bool
 	inFlight int
+	// starting are the processes that run and are not registered yet. expired
+	// says that close has stopped waiting for them.
+	starting map[*BackgroundProcess]struct{}
+	expired  bool
 	// closedC closes when the gate closes; a test's signal.
 	closedC chan struct{}
 }
@@ -139,14 +169,40 @@ func (g *startGate) done() {
 	}
 }
 
+// started says that an admitted start's process runs, and registered that a
+// handoff finds it among the manager's. One that starts once close has stopped
+// waiting is tooLate, and its start stops it.
+func (g *startGate) started(process *BackgroundProcess) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.expired {
+		process.tooLate.Store(true)
+		return
+	}
+	if g.starting == nil {
+		g.starting = make(map[*BackgroundProcess]struct{})
+	}
+	g.starting[process] = struct{}{}
+}
+
+func (g *startGate) registered(process *BackgroundProcess) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	delete(g.starting, process)
+}
+
 // startGateWait bounds how long close waits: a start stuck in the kernel must
 // not hold an update back for good. A variable for the tests.
 var startGateWait = 30 * time.Second
 
-// close refuses new starts and waits for the admitted ones to finish. One that
-// does not within startGateWait is left behind, as a crash would leave it: if
-// the exec comes first, its caller is gone and its output has no reader.
-func (g *startGate) close() {
+// close refuses new starts and waits for the admitted ones to finish. It
+// returns the processes that run and were not registered within startGateWait:
+// they are tooLate, and the caller stops them, since after the exec nobody
+// would know of them. A start still in the kernel by then has none to return,
+// though its child may exist: Start says so only once that runs the command.
+// It stops its own if Start returns before the exec. If not, the command may
+// begin after it, and nobody knows of it.
+func (g *startGate) close() (left []*BackgroundProcess) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.init()
@@ -154,19 +210,27 @@ func (g *startGate) close() {
 		g.closed = true
 		close(g.closedC)
 	}
-	expired := false
+	over := false
 	defer time.AfterFunc(startGateWait, func() {
 		g.mu.Lock()
 		defer g.mu.Unlock()
-		expired = true
+		over = true
 		g.cond.Broadcast()
 	}).Stop()
-	for g.inFlight > 0 && !expired {
+	for g.inFlight > 0 && !over {
 		g.cond.Wait()
 	}
-	if g.inFlight > 0 {
-		logging.Warn("A background process start did not finish; the update does not wait for it", "starts", g.inFlight)
+	if g.inFlight == 0 {
+		return nil
 	}
+	g.expired = true
+	for process := range g.starting {
+		process.tooLate.Store(true)
+		left = append(left, process)
+	}
+	clear(g.starting)
+	logging.Warn("A background process start did not finish; the update does not wait for it", "starts", g.inFlight, "stopping", len(left))
+	return left
 }
 
 // reopen admits starts again.
@@ -174,6 +238,7 @@ func (g *startGate) reopen() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.init()
+	g.expired = false
 	if g.closed {
 		g.closed = false
 		g.closedC = make(chan struct{})
@@ -210,8 +275,9 @@ const fileLines = "lines"
 // journal has not taken by then may be lost. The exec itself still waits for a
 // thread the kernel cannot interrupt, such as one stuck in a disk write.
 func (m *BackgroundManager) HandOff(canTake bool) (procs []hotswap.Process, takeBack func()) {
-	// Before the snapshot, so no process can be registered after it.
-	m.starts.close()
+	// Before the snapshot, so no process can be registered after it but one
+	// that is tooLate.
+	left := m.starts.close()
 
 	m.persistenceMu.RLock()
 	cb := m.persistenceCallback
@@ -231,6 +297,7 @@ func (m *BackgroundManager) HandOff(canTake bool) (procs []hotswap.Process, take
 	for _, process := range candidates {
 		switch {
 		case process.StatusSafe() != "running":
+		case process.tooLate.Load(): // stopped below, or by its start
 		case process.child != nil && canTake && hotswap.CanHandOver(process.GetPID()):
 			cross = append(cross, process)
 		case process.fileOut != nil && cb != nil && cb.OnHandOff != nil:
@@ -247,7 +314,12 @@ func (m *BackgroundManager) HandOff(canTake bool) (procs []hotswap.Process, take
 			stop = append(stop, process.ID)
 		}
 	}
+	lateStopped := make(chan bool, 1)
+	go func() { lateStopped <- concurrently(len(left), func(i int) { _ = left[i].stopTooLate() }) }()
 	m.killConcurrently(stop, updateStopNote, "Failed to stop background process before a self-update")
+	if !<-lateStopped {
+		logging.Warn("A background process whose start did not finish was not seen to stop before a self-update")
+	}
 
 	// One that has just ended may still be journaling its end, which the exec
 	// would cut off. One that survived its kill never gets there.
@@ -299,7 +371,7 @@ func (m *BackgroundManager) HandOffStashes() int {
 	defer m.mu.RUnlock()
 	n := 0
 	for _, process := range m.processes {
-		if process.crosses && process.StatusSafe() == "running" {
+		if process.crosses && !process.tooLate.Load() && process.StatusSafe() == "running" {
 			n++
 		}
 	}
@@ -527,24 +599,74 @@ const updateStopNote = "[reliant] Stopped this background process: the daemon is
 // waits up to KillGraceTimeout, and they are independent (KillAllRunning). One
 // that is still journaling its kill long after that is not waited for.
 func (m *BackgroundManager) killConcurrently(ids []string, note, failure string) {
+	if !concurrently(len(ids), func(i int) {
+		if err := m.StopProcess(ids[i], note); err != nil {
+			logging.Warn(failure, "id", ids[i], "error", err)
+		}
+	}) {
+		logging.Warn(failure, "ids", ids, "error", context.DeadlineExceeded)
+	}
+}
+
+// concurrently runs stop for 0 to n-1 at once, and reports whether all of them
+// returned within twice what stopping one process may take.
+func concurrently(n int, stop func(i int)) bool {
 	var wg sync.WaitGroup
-	for _, id := range ids {
+	for i := range n {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := m.StopProcess(id, note); err != nil {
-				logging.Warn(failure, "id", id, "error", err)
-			}
+			stop(i)
 		}()
 	}
-	killed := make(chan struct{})
+	stopped := make(chan struct{})
 	go func() {
-		defer close(killed)
+		defer close(stopped)
 		wg.Wait()
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*(KillGraceTimeout+killSettleTimeout))
 	defer cancel()
-	if !closedBy(ctx, killed) {
-		logging.Warn(failure, "ids", ids, "error", ctx.Err())
+	return closedBy(ctx, stopped)
+}
+
+// stopTooLate stops a process whose start is still under way, so it is not
+// StopProcess's to find, nor is its end reported before that start goes on. It
+// returns what that start answers: nil when there was nothing to stop, as a
+// command that was over is reported as it ended. The handoff and the start may
+// both call it: the first stops it, the other waits.
+func (p *BackgroundProcess) stopTooLate() error {
+	p.stopLate.Do(p.stopStarting)
+	switch {
+	case !p.stopping.Load():
+		return nil
+	case p.survivedKill.Load():
+		return survivedUpdateStop{}
 	}
+	return ErrStoppedForUpdate
+}
+
+func (p *BackgroundProcess) stopStarting() {
+	pid := p.cmd.Process.Pid
+	p.outputMu.RLock()
+	w := &groupWatch{pgid: pid, members: p.survivors, listable: true}
+	p.outputMu.RUnlock()
+	// The group is the command's while its leader is not reaped, and after
+	// that while a process it left is still in it (StopProcess).
+	if id, ok := osutil.IdentifyProcess(pid); ok && id.Start == p.identity.Start {
+		w = watchGroup(pid)
+	}
+	unidentified := p.identity.Start == 0 // the leader's own handle still reaches it
+	if !w.alive() && !p.tree.Populated() && !unidentified {
+		return
+	}
+	p.outputMu.Lock()
+	p.stopNote = updateStopNote
+	p.outputMu.Unlock()
+	p.stopping.Store(true)
+	logging.Info("Stopping a background process whose start did not finish before a self-update", "id", p.ID, "pid", pid)
+	if !stopTree(w, p.tree, nil, nil) || p.tree.Populated() {
+		p.survivedKill.Store(true)
+		logging.Warn("Process group survived SIGKILL", "id", p.ID, "pgid", pid)
+	}
+	p.cancelFunc()
 }

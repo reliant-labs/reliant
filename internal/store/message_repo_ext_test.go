@@ -281,8 +281,21 @@ func TestMessageReads_AgreeWithRepository(t *testing.T) {
 	if turn, err := store.LatestTurnInThread(ctx, o, f.main); err != nil || turn.ID != "m4" {
 		t.Fatalf("LatestTurnInThread = %v, %v; want m4", turn, err)
 	}
-	if awaits, err := rowreads.Of(f.env.Repo).ThreadAwaitsReply(ctx, f.main); err != nil || !awaits {
-		t.Fatalf("Repo.ThreadAwaitsReply = %v, %v; want true", awaits, err)
+	// No reply follows m4; one does on the spawn thread. On a thread without a
+	// reply every user message is unanswered.
+	for thread, want := range map[string]string{f.main: "[m4]", f.node: "[n5]", f.spawn: "[]"} {
+		if turns, replied, err := store.ListUnansweredTurns(ctx, o, thread); err != nil || !replied || ids(turns) != want {
+			t.Fatalf("ListUnansweredTurns(%s) = %s, %v, %v; want %s, true", thread, ids(turns), replied, err, want)
+		}
+	}
+	unreplied := newMsgFixture(t, "ur-chat")
+	for i, id := range []string{"ur-0", "ur-1"} {
+		if err := store.InsertMessage(ctx, unreplied.env.ORM, unreplied.msg(id, unreplied.main, unreplied.mainCW0, int64(i), reliantv1.MessageRole_MESSAGE_ROLE_USER)); err != nil {
+			t.Fatalf("InsertMessage(%s): %v", id, err)
+		}
+	}
+	if turns, replied, err := store.ListUnansweredTurns(ctx, unreplied.env.ORM, unreplied.main); err != nil || replied || ids(turns) != "[ur-0 ur-1]" {
+		t.Fatalf("ListUnansweredTurns(no reply) = %s, %v, %v; want [ur-0 ur-1], false", ids(turns), replied, err)
 	}
 	if none, err := store.LatestMessageInThread(ctx, o, "no-thread"); err != nil || none != nil {
 		t.Fatalf("LatestMessageInThread(empty) = %v, %v; want nil", none, err)

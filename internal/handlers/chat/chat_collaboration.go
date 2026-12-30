@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -19,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/orgfunding"
 	"github.com/reliant-labs/reliant/internal/runstart"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // A chat's reply and manage members may send into it (control-plane
@@ -133,30 +135,62 @@ func (s *Service) lockMemberAdmission(ctx context.Context, chatID string) (func(
 	return release, nil
 }
 
-// queueMemberMessage queues msg, a member's message to one thread
-// (SendAgentMessage), within the member's bound: under the chat's
-// run-control lock, a retry of a message already queued under its client id
-// finds its row and is never refused for the bound; anything else is
-// counted, and queued only with room. The lock is let go before it returns,
-// so nothing the caller does next (resuming a paused run or a stopped agent,
-// which take the lock themselves) waits on it.
-func (s *Service) queueMemberMessage(ctx context.Context, chatID, sender string, msg *db.AgentMessage, named bool) (*db.AgentMessage, bool, error) {
-	release, err := s.lockMemberAdmission(ctx, chatID)
-	if err != nil {
+// queueThreadMessage queues msg, sender's message to one thread
+// (SendAgentMessage), under the chat's run-control lock: the message is queued
+// before the chat's compaction starts, or refused while one runs
+// (refuseWhileCompacting). A member's is also queued within their bound: a
+// retry of a message already queued under its client id finds its row and is
+// never refused for the bound; anything else is counted, and queued only with
+// room. revive readies the thread for the row, once it is sure to be queued.
+//
+// The lock is let go before it returns, so nothing the caller does next
+// (resuming a paused run or a stopped agent, which take the lock themselves)
+// waits on it.
+func (s *Service) queueThreadMessage(ctx context.Context, chat *db.Chat, sender string, member bool, msg *db.AgentMessage, named bool, revive func()) (*db.AgentMessage, bool, error) {
+	if member {
+		release, err := s.lockMemberAdmission(ctx, chat.ID)
+		if err != nil {
+			return nil, false, err
+		}
+		defer release()
+	} else if s.runs != nil {
+		release := s.runs.LockRunControl(ctx, chat.ID)
+		defer release()
+	}
+	if err := s.refuseWhileCompacting(ctx, chat.ID); err != nil {
 		return nil, false, err
 	}
-	defer release()
-	if err := s.memberQueueRoomFor(ctx, chatID, sender, msg.ID, named); err != nil {
-		return nil, false, err
+	if member {
+		if err := s.memberQueueRoomFor(ctx, chat.ID, sender, msg.ID, named); err != nil {
+			return nil, false, err
+		}
 	}
-	return s.enqueueHumanMessage(ctx, msg, named)
+	revive()
+	if member {
+		return s.enqueueHumanMessage(ctx, msg, named)
+	}
+	// The owner's own message is their turn in a launched chat, as one sent
+	// with SendMessage is (queueIncomingMessage). A hidden one is their answer
+	// to a sub-agent's async question, which is none.
+	var queued *db.AgentMessage
+	var inserted bool
+	err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) (err error) {
+		if msg.DisplayStyle == nil {
+			if err := s.recordPersonTurn(txCtx, sender, chat); err != nil {
+				return err
+			}
+		}
+		queued, inserted, err = s.enqueueHumanMessage(txCtx, msg, named)
+		return err
+	})
+	return queued, inserted, err
 }
 
 // memberQueueRoomFor refuses a member's message id while they hold
 // maxQueuedPerMember undelivered messages in the chat, unless it is a retry:
 // a named id already queued is a message accepted before, and re-sending it
 // queues nothing more (§6.3, §7). Only under the run-control lock is its
-// answer the bound (queueMemberMessage); outside it, it is an early refusal
+// answer the bound (queueThreadMessage); outside it, it is an early refusal
 // that spares a send the work before it is queued.
 func (s *Service) memberQueueRoomFor(ctx context.Context, chatID, sender, id string, named bool) error {
 	if named {

@@ -76,14 +76,17 @@ func (s *Service) resumePausedRun(
 	// dead-but-replayable one, and refreshes the chat's run id when a reset
 	// minted a new one — and whichever run wakes gets the input update first.
 	before, known := workflow.StatusBeforeWake(ctx, s.deps.Workflows, workflowID)
-	outcome, err := s.runs.Resume(ctx, chat.ID, inputUpdate)
+	outcome, err := s.runs.Resume(s.withResumeSession(ctx, chat), chat.ID, inputUpdate)
 	if err != nil || outcome.Kind != runs.OutcomeResumed {
 		return outcome, err
 	}
-	// A message that resumes the chat resumes all of it: every sub-agent a
-	// provider stopped goes on too, without a message of its own.
-	if err := s.resumeWholeChat(ctx, chat); err != nil {
-		logging.WarnContext(ctx, "Could not wake every unfinished thread after a message resumed the chat", "chatID", chat.ID, "error", err)
+	// A person's message that resumes the chat resumes all of it: every
+	// sub-agent a provider stopped goes on too, without a message of its own.
+	// Another run's message resumes the paused run and no stopped agent.
+	if !sentByRun(ctx) {
+		if err := s.resumeWholeChat(ctx, chat); err != nil {
+			logging.WarnContext(ctx, "Could not wake every unfinished thread after a message resumed the chat", "chatID", chat.ID, "error", err)
+		}
 	}
 
 	// Told only now: the run that has the moved models is awake. A fresh run
@@ -127,6 +130,10 @@ func (s *Service) resumePausedRunForMessage(ctx context.Context, userID string, 
 	}
 	release := s.runs.LockRunControl(ctx, chat.ID)
 	defer release()
+	if err := s.refuseWhileCompacting(ctx, chat.ID); err != nil {
+		s.withdrawQueuedAgentMessage(ctx, chat, messageID)
+		return nil, err
+	}
 
 	root, err := s.deps.Workflows.LoadWorkflow(ctx, chat.MainThreadID())
 	if err != nil || root == nil || root.Status != db.Paused() {

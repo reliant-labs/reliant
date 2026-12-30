@@ -300,11 +300,21 @@ func TestContinueAsNewWaits_RootWaitStartedAfterSpawnsParked(t *testing.T) {
 	w.e.scripts[w.parent] = []scriptedToolCallsResponse{spawnTurn(), toolTurn("tc-root-wait", "spawn_status")}
 	w.e.scripts[w.child] = []scriptedToolCallsResponse{toolTurn("tc-child", "view")}
 	spawnParked := w.afterTools(w.child)
+	// The handoff is requested only once the parent has begun its second turn:
+	// a spawn that parked before then would let the run hand off at the
+	// parent's first boundary, with no wait to release.
+	parentTurn := make(chan struct{})
 	w.e.onLLM = func(thread string, n int) {
 		switch {
-		case thread == w.child:
+		case thread == w.child && n == 1:
+			select {
+			case <-parentTurn:
+			case <-time.After(waitBudget):
+				t.Error("the parent never took its second turn")
+			}
 			w.pressure.set(historyPressureSoft)
 		case thread == w.parent && n == 2:
+			close(parentTurn)
 			// Answer only once the spawn has parked.
 			select {
 			case <-spawnParked:

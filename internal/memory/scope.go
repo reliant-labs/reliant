@@ -41,6 +41,8 @@ type shareAnswer struct {
 // (store.memoryScopePredicate):
 //
 //   - A chat the actor may not read fails closed (NotFound).
+//   - An end user's chat has no shared memory: an empty scope marked
+//     EndUser, whatever the actor owns (authz.ChatEndUser).
 //   - Personal facts are readable only in a chat the actor owns that no one
 //     else can see (not shared, no member granted on it), or on the actor's own
 //     surfaces (no chat); in a chat of an org, only the personal facts
@@ -228,6 +230,12 @@ func (s *service) chatGrant(ctx context.Context, g *memscope.Grant, chatID strin
 	access, err := authz.ReadChatAccess(ctx, g.Actor, row)
 	if err != nil {
 		return nil, svcerr.NotFound("chat")
+	}
+	// Shared memory belongs to the account, so an end user's chat neither
+	// reads nor writes it.
+	if authz.ChatEndUser(row) != "" {
+		g.EndUser = true
+		return nil, nil
 	}
 	cc, err := store.GetMemoryChatContext(ctx, s.deps.DB, chatID)
 	if err != nil {

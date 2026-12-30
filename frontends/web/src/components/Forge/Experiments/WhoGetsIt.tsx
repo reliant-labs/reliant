@@ -41,6 +41,8 @@ export type ChangeWrite = (label: string, write: (stepUpCode?: string) => Promis
 
 export interface WhoGetsItProps {
   change: Change;
+  /** The release's declarations could not be read, so a missing one says nothing. */
+  unreadable?: boolean;
   envName: string;
   initialWho?: Who;
   busy: string | null;
@@ -134,7 +136,7 @@ export function draftEdit(change: Change, d: Draft, who: Who): ChangeDraftEdit |
   return Object.keys(edit).length > 0 ? edit : null;
 }
 
-export function WhoGetsIt({ change, envName, initialWho, busy, onWrite, onTurnOff }: WhoGetsItProps) {
+export function WhoGetsIt({ change, unreadable, envName, initialWho, busy, onWrite, onTurnOff }: WhoGetsItProps) {
   const writes = useChangeWrites();
   const id = useId();
   // The demo console: every write is off, and the action row says why (obsReadOnly.tsx).
@@ -262,7 +264,9 @@ export function WhoGetsIt({ change, envName, initialWho, busy, onWrite, onTurnOf
     who === "off"
       ? null
       : !declared
-        ? "Turning this on waits for a release that declares the flag."
+        ? unreadable
+          ? "Turning this on waits until the release can be read."
+          : "Turning this on waits for a release that declares the flag."
         : percentBp === null && who !== "everyone"
           ? "Enter a percentage from 0 to 100."
           : audienceInvalid

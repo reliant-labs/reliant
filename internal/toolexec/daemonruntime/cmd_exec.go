@@ -141,6 +141,12 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	// LocalClient.RunCommand — see daemon.ExecDeadline.
 	deadline := daemon.StartExecDeadline(ctx, time.Duration(timeoutMs)*time.Millisecond)
 	defer deadline.Release()
+	// A stop of the daemon ends the command, unless it ended by itself.
+	running, err := daemon.BeginCommand(ctx, deadline)
+	if err != nil {
+		return nil, err
+	}
+	defer running.End()
 
 	cmd := buildExecCommand(deadline.Context(), execReq)
 	cmd.ExtraFiles = approvedFiles
@@ -243,6 +249,7 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	// The child holds its own copies of the sandbox's descriptors now.
 	credsandbox.Release(cmd)
 	if err == nil {
+		running.Started(cmd.Process)
 		// Steer the OOM killer toward the workload, away from the daemon.
 		steerOOMKiller(cmd)
 

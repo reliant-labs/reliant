@@ -30,7 +30,10 @@
 // what lets both senders be honest; Reason records which cause it was.
 package threadwake
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // SignalName is the Temporal signal a sender rings to wake a parked thread.
 // Changing it breaks delivery silently — a signal to a name nothing listens on
@@ -79,10 +82,11 @@ const (
 // gate actually wakes. A signal naming a sub-thread must not wake its parent.
 //
 // FromUser marks input a person sent (SendMessage, SendAgentMessage), as
-// opposed to another agent (spawn_send). Unlike Reason it IS dispatch: a
-// thread waiting on the user's answer to an ask_user question stops waiting
-// for the user's own new input, and keeps waiting through an agent's. A
-// signal from before the field existed decodes as false.
+// opposed to another agent (spawn_send) or another run (send_to_run). Unlike
+// Reason it IS dispatch: a thread waiting on the user's answer to an ask_user
+// question stops waiting for the user's own new input, and keeps waiting
+// through anyone else's; and the user's input resumes the chat's stopped
+// sub-agents. A signal from before the field existed decodes as false.
 //
 // UserJWT is the chat owner's current session token when the owner is the
 // one whose input rang the doorbell (auth.OwnerSession), so a long run's
@@ -92,23 +96,41 @@ const (
 // Empty for anyone else's input, an
 // agent's, and every signal from before the field existed. Never log it.
 //
-// KeepsRunIdentity marks the result of a wait (wait_for) the run's automation
-// registered, with no person's turn in the chat since: a run continued for
-// nothing else keeps the acting identity it had, instead of the owner's
-// (runtime late_wake.go). It names no identity, so it cannot give a run one.
-// A signal from before the field existed decodes as false.
+// KeepsRunIdentity marks input that is no person's: another run's message
+// (send_to_run), another agent's of the same chat (spawn_send), and the result
+// of a wait (wait_for) the run's automation registered, with no person's turn
+// in the chat since. A run continued for nothing else keeps the acting identity
+// it had, instead of the owner's (runtime late_wake.go). It names no identity,
+// so it cannot give a run one. A signal from before the field existed decodes
+// as false.
 //
 // ContinuesRun marks input the run itself must act on even when no agent of it
 // reads the thread: the answer to a question a workflow node asked with
 // on_answer: continue. A root run that ends without an agent loop having read
 // it continues as a fresh run (runtime late_wake.go), for any workflow shape.
 // A signal from before the field existed decodes as false.
+//
+// LeavesUnattended marks input in an automation's chat that its owner did not
+// send in person: the command-line login's, a chat member's, an end user's. A
+// run that continues for a question's answer is unattended unless some of its
+// unread input is a person's without the mark (runtime late_wake.go), as is
+// one started for the same answer once the run has ended. A signal from before
+// the field existed decodes as false.
+//
+// OwnerPresent marks input for which a run started once this one has ended
+// would be attended: the owner's in person, or a person's or the command-line
+// login's in a chat the owner has written in. An unattended run that continues
+// for it is attended too (runtime late_wake.go). It is not the opposite of
+// LeavesUnattended: a signal from before the field existed decodes as false,
+// and so leaves the run as it was.
 type Signal struct {
 	Thread           string `json:"thread,omitempty"`
 	Reason           Reason `json:"reason,omitempty"`
 	FromUser         bool   `json:"from_user,omitempty"`
 	KeepsRunIdentity bool   `json:"keeps_run_identity,omitempty"`
 	ContinuesRun     bool   `json:"continues_run,omitempty"`
+	LeavesUnattended bool   `json:"leaves_unattended,omitempty"`
+	OwnerPresent     bool   `json:"owner_present,omitempty"`
 	UserJWT          string `json:"user_jwt,omitempty"`
 }
 
@@ -165,15 +187,36 @@ type continuesRunKey struct{}
 // whatever agents are running, a run that is not live is followed by a fresh
 // one (workflow.continuation), and the doorbells rung under it say
 // ContinuesRun. Only the question service's in-process delivery asks for it, so
-// it is a context value no client can set.
-func WithRunContinuation(ctx context.Context) context.Context {
-	return context.WithValue(ctx, continuesRunKey{}, true)
+// it is a context value no client can set. asker is what the question keeps of
+// the run that asked it.
+func WithRunContinuation(ctx context.Context, asker Asker) context.Context {
+	return context.WithValue(ctx, continuesRunKey{}, asker)
 }
 
 // ContinuesRun reports whether WithRunContinuation marked ctx.
 func ContinuesRun(ctx context.Context) bool {
-	continues, _ := ctx.Value(continuesRunKey{}).(bool)
+	_, continues := ctx.Value(continuesRunKey{}).(Asker)
 	return continues
+}
+
+// Asker is the run that asked the question whose answer is being delivered: an
+// unattended run that continues for the answer acts as it did. The zero value
+// says nothing about it.
+type Asker struct {
+	// AskedAt is when the question was asked.
+	AskedAt time.Time
+	// Identified says that ActingIdentity and Automation were recorded with
+	// the question. They were not for one asked before the server did that.
+	Identified bool
+	// ActingIdentity is who the run acted as, "" for its owner, and Automation
+	// the automation it belonged to, if any.
+	ActingIdentity, Automation string
+}
+
+// AskerFrom is the asker WithRunContinuation put on ctx.
+func AskerFrom(ctx context.Context) Asker {
+	asker, _ := ctx.Value(continuesRunKey{}).(Asker)
+	return asker
 }
 
 // AnswerReceipt is what the delivery of a node question's answer

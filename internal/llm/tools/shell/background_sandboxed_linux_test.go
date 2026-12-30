@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/credsandbox/credsandboxtest"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/procledger"
@@ -36,9 +37,7 @@ func TestMain(m *testing.M) {
 // unaccounted one holds every worktree reclaim on the machine.
 func TestBackgroundCredentialsNoneSurvivesSelfUpdate(t *testing.T) {
 	testkit.Slow(t, "starts a command in the credential sandbox")
-	if !credsandbox.Enabled() {
-		t.Skip("this host does not allow the sandbox")
-	}
+	credsandboxtest.Require(t)
 	dir := filepath.Join(t.TempDir(), "journal")
 	work := t.TempDir()
 	first := survivingManager(t, dir)
@@ -75,21 +74,23 @@ func TestBackgroundCredentialsNoneSurvivesSelfUpdate(t *testing.T) {
 	require.Equal(t, "before\nafter\n", stdout)
 }
 
-// A start that never finishes does not hold the handoff back for good.
+// A start that never finishes does not hold the handoff back for good. Its
+// process is stopped, not left to run where nobody can stop it.
 func TestBackgroundStuckStartDoesNotBlockTheHandOff(t *testing.T) {
 	old := startGateWait
 	startGateWait = 50 * time.Millisecond
 	t.Cleanup(func() { startGateWait = old })
 	m := survivingManager(t, filepath.Join(t.TempDir(), "journal"))
 	release := make(chan struct{})
-	started := startBlockedBeforeRegistration(t, m, newFIFO(t, "gate").wait(), release)
+	proc, returned := startBlockedBeforeRegistration(t, m, newFIFO(t, "gate").wait(), release)
 	awaitReturn(t, "the handoff", func() error {
 		_, takeBack := m.HandOff(true)
 		takeBack()
 		return nil
 	})
+	require.False(t, alive(proc.GetPID()))
 	close(release)
-	proc := <-started
-	require.NoError(t, m.KillProcess(proc.ID))
-	waitDone(t, proc)
+	require.ErrorIs(t, testkit.Receive(t, "the start to return", returned), ErrStoppedForUpdate)
+	status, _ := waitDone(t, proc)
+	require.Equal(t, "killed", status)
 }

@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/interceptor"
+
+	"github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
 
 // blockingActivity runs until its context ends, or returns at once when
@@ -81,4 +83,11 @@ func TestActivityReleaseKeepsTheCallersCancellation(t *testing.T) {
 	_, err := a.ExecuteActivity(ctx, &interceptor.ExecuteActivityInput{})
 	require.ErrorIs(t, err, context.Canceled)
 	require.NotErrorIs(t, <-next.cause, errReleasedOnDrain, "a server cancel is not a release")
+}
+
+// A node's message may still be saved for a while after the worker began to
+// stop, and the activity then has the report reserve left to say how it ended.
+func TestMessageSaveFitsIntoTheWorkerStop(t *testing.T) {
+	t.Parallel()
+	require.LessOrEqual(t, runtime.MessageSaveAfterStop, activityReleaseGrace)
 }

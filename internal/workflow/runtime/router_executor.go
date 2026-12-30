@@ -748,9 +748,10 @@ func (r *RouterExecutor) executeSelectedWorkflow() (map[string]interface{}, erro
 				WorkflowID:   r.workflowID,
 			}
 			rtx := types.RuntimeContext{
-				ChatID:     r.chatID,
-				Thread:     r.execContext.Thread,
-				WorkflowID: r.workflowID,
+				ChatID:      r.chatID,
+				Thread:      r.execContext.Thread,
+				WorkflowID:  r.workflowID,
+				Attribution: runAttributionFrom(r.ctx),
 			}
 			saveInput := types.ActivityInput{Runtime: rtx, Node: buildSaveMessageNode(flatInput)}
 			if err := workflow.ExecuteActivity(activityCtx, "SaveMessage", saveInput).Get(r.ctx, nil); err != nil {
