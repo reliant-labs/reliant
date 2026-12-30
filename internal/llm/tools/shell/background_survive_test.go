@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -605,6 +606,141 @@ func endStartGateWaitAtOnce(t *testing.T) {
 	wait := startGateWait
 	startGateWait = time.Millisecond
 	t.Cleanup(func() { startGateWait = wait })
+}
+
+// Both sides of the moment the handoff stops waiting for unfinished starts: a
+// process registered by then crosses, one that is not is stopped, once. When
+// the exec then fails, the stopped one stays stopped, its start says so, and
+// new starts work.
+func TestBackgroundHandOffTakesRegisteredStartsAndStopsTheOthers(t *testing.T) {
+	endStartGateWaitAtOnce(t)
+	m := newTestBGManager()
+	journaling, release := make(chan string, 2), make(chan struct{})
+	var killed atomic.Int32
+	m.SetPersistenceCallback(&PersistenceCallback{
+		OnCreate: func(p *BackgroundProcess) error {
+			journaling <- p.ID
+			<-release
+			return nil
+		},
+		OnStatusChange: func(_, status string, _ *int, _ *time.Time) error {
+			if status == "killed" {
+				killed.Add(1)
+			}
+			return nil
+		},
+	})
+	m.EnableHandOver()
+	gate, ready := newFIFO(t, "gate"), newFIFO(t, "ready")
+	registered := make(chan error, 1)
+	go func() {
+		_, err := m.StartProcess(context.Background(), StartProcessOptions{Command: gate.wait(), WorkingDir: t.TempDir()})
+		registered <- err
+	}()
+	inTime := testkit.Receive(t, "a start to be registered", journaling)
+	signals := filepath.Join(t.TempDir(), "signals")
+	late, returned := startBlockedBeforeRegistration(t, m,
+		fmt.Sprintf("trap 'echo TERM >> %s; exit 0' TERM; %s; %s", signals, ready.signal(), newFIFO(t, "never").wait()), release)
+	ready.awaitSignal(t)
+
+	var procs []hotswap.Process
+	var takeBack func()
+	awaitReturn(t, "the handoff", func() error {
+		procs, takeBack = m.HandOff(true)
+		return nil
+	})
+	require.Len(t, procs, 1)
+	require.Equal(t, inTime, procs[0].ID)
+	require.False(t, alive(late.GetPID()), "it still runs, and the next image does not know of it")
+
+	takeBack() // the exec failed
+	close(release)
+	require.NoError(t, testkit.Receive(t, "the registered start to return", registered))
+	require.ErrorIs(t, testkit.Receive(t, "the late start to return", returned), ErrStoppedForUpdate)
+	status, _ := waitDone(t, late)
+	require.Equal(t, "killed", status)
+	require.Equal(t, []string{updateStopNote}, texts(t, m, late.ID, 0))
+	got, err := os.ReadFile(signals)
+	require.NoError(t, err)
+	require.Equal(t, "TERM\n", string(got))
+	require.EqualValues(t, 1, killed.Load())
+
+	gate.open(t)
+	crossed, err := m.GetProcess(inTime)
+	require.NoError(t, err)
+	status, _ = waitDone(t, crossed)
+	require.Equal(t, "completed", status, "the one that would have crossed goes on here")
+	m.beforeRegister = nil
+	next := newFIFO(t, "next")
+	again, err := m.StartProcess(context.Background(), StartProcessOptions{Command: next.wait(), WorkingDir: t.TempDir()})
+	require.NoError(t, err)
+	next.open(t)
+	status, _ = waitDone(t, again)
+	require.Equal(t, "completed", status)
+}
+
+// A stopped command that exited 0, and whose exit is collected only after the
+// stop cancelled it, says why it was stopped and nothing of that cancel, and
+// keeps its exit code. Something it started, in a process group of its own,
+// holds its output until the cancel has landed, so the order is always this one.
+func TestBackgroundStopOfACleanExitSaysOnlyWhy(t *testing.T) {
+	// letGoOnceCancelled must be called before the stop.
+	letGoOnceCancelled := func(p *BackgroundProcess, letGo fifo) {
+		cancel, kill, landed := p.cancelFunc, p.cmd.Cancel, make(chan struct{})
+		p.cmd.Cancel = func() error { defer close(landed); return kill() }
+		p.cancelFunc = func() {
+			cancel()
+			<-landed
+			// Not letGo.open, which waits for a reader: a stop that reaches the
+			// command's whole cgroup has ended it.
+			if w, err := os.OpenFile(string(letGo), os.O_RDWR, 0); err == nil {
+				_, _ = w.WriteString("go\n")
+				_ = w.Close()
+			}
+		}
+	}
+	stopped := func(t *testing.T, m *BackgroundManager, p *BackgroundProcess, note string) {
+		t.Helper()
+		status, code := waitDone(t, p)
+		require.Equal(t, "killed", status)
+		require.Equal(t, []string{note}, texts(t, m, p.ID, 0))
+		require.NotNil(t, code)
+		require.Zero(t, *code)
+	}
+
+	t.Run("StopProcess", func(t *testing.T) {
+		m := newTestBGManager()
+		m.EnableHandOver()
+		ready, letGo := newFIFO(t, "ready"), newFIFO(t, "let-go")
+		// It has exited before the stop: StopProcess cancels, which kills the
+		// leader, as soon as it has sent the SIGTERM.
+		p, err := m.StartProcess(context.Background(), StartProcessOptions{
+			Command: fmt.Sprintf("set -m; (%s; %s) & exit 0", ready.signal(), letGo.wait()), WorkingDir: t.TempDir()})
+		require.NoError(t, err)
+		ready.awaitSignal(t)
+		testkit.Eventually(t, "the command to exit", func() bool {
+			id, ok := osutil.IdentifyProcess(p.GetPID())
+			return ok && id.Exited
+		})
+		letGoOnceCancelled(p, letGo)
+		require.NoError(t, m.StopProcess(p.ID, "the reason"))
+		stopped(t, m, p, "the reason")
+	})
+	t.Run("a start that did not finish before a handoff", func(t *testing.T) {
+		endStartGateWaitAtOnce(t)
+		m := newTestBGManager()
+		m.EnableHandOver()
+		ready, letGo, release := newFIFO(t, "ready"), newFIFO(t, "let-go"), make(chan struct{})
+		// It exits on the SIGTERM: this stop cancels once the group is gone.
+		p, returned := startBlockedBeforeRegistration(t, m, fmt.Sprintf("set -m; (%s) & set +m; trap 'exit 0' TERM; %s; %s",
+			letGo.wait(), ready.signal(), newFIFO(t, "never").wait()), release)
+		ready.awaitSignal(t)
+		letGoOnceCancelled(p, letGo)
+		m.HandOff(true)
+		close(release)
+		require.ErrorIs(t, testkit.Receive(t, "the start to return", returned), ErrStoppedForUpdate)
+		stopped(t, m, p, updateStopNote)
+	})
 }
 
 // The handoff and the start may both come to stop the process: it gets one

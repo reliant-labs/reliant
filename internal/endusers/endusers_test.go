@@ -167,8 +167,8 @@ func TestListPages(t *testing.T) {
 }
 
 // A chat started for an end user carries it, every run inserted into that
-// chat inherits it, and deleting the end user nulls both while the chat and
-// its runs stay.
+// chat inherits it, and deleting the end user leaves both, on the chat and
+// its runs, which stay.
 func TestEndUserAttributionAndDelete(t *testing.T) {
 	t.Parallel()
 	svc, env := newService(t)
@@ -201,10 +201,10 @@ func TestEndUserAttributionAndDelete(t *testing.T) {
 
 	chat, err = store.GetChatRow(ctx, env.ORM, "chat-eu")
 	require.NoError(t, err, "the chat stays")
-	require.Nil(t, chat.EndUserID, "its attribution is gone")
+	require.Equal(t, &eu.ID, chat.EndUserID, "it keeps the id")
 	run, err = store.LoadWorkflow(ctx, env.ORM, "run-eu")
 	require.NoError(t, err, "the run stays")
-	require.Nil(t, run.EndUserID)
+	require.Equal(t, &eu.ID, run.EndUserID)
 }
 
 // A deleted end user's id is never used again, even when the app creates the

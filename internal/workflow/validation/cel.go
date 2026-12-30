@@ -1127,10 +1127,20 @@ func protoFieldDescriptorToFieldInfo(fd protoreflect.FieldDescriptor) *FieldInfo
 	}
 
 	if fd.IsList() {
-		info.IsSlice = true
+		markDynamicList(info)
 	}
 
 	return info
+}
+
+// markDynamicList types info, a list set up with its element's kind, as
+// dynamic. The element's kind would have the list checked as one element: 'a'
+// in nodes.ask.selected was refused as a search in a string. Not a list type,
+// because a workflow that compares the list to a string starts today.
+func markDynamicList(info *FieldInfo) {
+	info.Kind = reflect.Interface
+	info.IsSlice = true
+	info.IsDynamic = true
 }
 
 // v2celFieldInfoToValidation converts a wfcel.FieldInfo to validation FieldInfo.
@@ -1161,6 +1171,9 @@ func v2celFieldInfoToValidation(rf *wfcel.FieldInfo) *FieldInfo {
 		// message, enum, unknown — treat as dynamic
 		info.Kind = reflect.Interface
 		info.IsDynamic = true
+	}
+	if rf.IsRepeated {
+		markDynamicList(info)
 	}
 	return info
 }

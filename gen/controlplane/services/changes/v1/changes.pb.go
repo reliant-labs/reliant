@@ -213,6 +213,67 @@ func (ChangeUnit) EnumDescriptor() ([]byte, []int) {
 	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{1}
 }
 
+// ChangeVisibility is who may read a declared change (changes.yaml `public`).
+// Everything about a public change, its audience included, is readable by
+// anyone who can open a static site of the environment.
+type ChangeVisibility int32
+
+const (
+	// Only a control plane that predates the field answers this, and it
+	// publishes every change: read it as public.
+	ChangeVisibility_CHANGE_VISIBILITY_UNSPECIFIED ChangeVisibility = 0
+	// Backends only: left out of the browser's snapshot.
+	ChangeVisibility_CHANGE_VISIBILITY_PRIVATE ChangeVisibility = 1
+	// Declared `public: true`.
+	ChangeVisibility_CHANGE_VISIBILITY_PUBLIC ChangeVisibility = 2
+	// The release does not say (cut before the field, or an unmarked version 1
+	// changes.yaml), so it is public.
+	ChangeVisibility_CHANGE_VISIBILITY_PUBLIC_UNMARKED ChangeVisibility = 3
+)
+
+// Enum value maps for ChangeVisibility.
+var (
+	ChangeVisibility_name = map[int32]string{
+		0: "CHANGE_VISIBILITY_UNSPECIFIED",
+		1: "CHANGE_VISIBILITY_PRIVATE",
+		2: "CHANGE_VISIBILITY_PUBLIC",
+		3: "CHANGE_VISIBILITY_PUBLIC_UNMARKED",
+	}
+	ChangeVisibility_value = map[string]int32{
+		"CHANGE_VISIBILITY_UNSPECIFIED":     0,
+		"CHANGE_VISIBILITY_PRIVATE":         1,
+		"CHANGE_VISIBILITY_PUBLIC":          2,
+		"CHANGE_VISIBILITY_PUBLIC_UNMARKED": 3,
+	}
+)
+
+func (x ChangeVisibility) Enum() *ChangeVisibility {
+	p := new(ChangeVisibility)
+	*p = x
+	return p
+}
+
+func (x ChangeVisibility) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ChangeVisibility) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_changes_v1_changes_proto_enumTypes[2].Descriptor()
+}
+
+func (ChangeVisibility) Type() protoreflect.EnumType {
+	return &file_services_changes_v1_changes_proto_enumTypes[2]
+}
+
+func (x ChangeVisibility) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ChangeVisibility.Descriptor instead.
+func (ChangeVisibility) EnumDescriptor() ([]byte, []int) {
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{2}
+}
+
 // ChangeReadoutVerdict is what an experiment run's data supports
 // (forge pkg/experimentstats.Verdict).
 type ChangeReadoutVerdict int32
@@ -265,11 +326,11 @@ func (x ChangeReadoutVerdict) String() string {
 }
 
 func (ChangeReadoutVerdict) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_changes_v1_changes_proto_enumTypes[2].Descriptor()
+	return file_services_changes_v1_changes_proto_enumTypes[3].Descriptor()
 }
 
 func (ChangeReadoutVerdict) Type() protoreflect.EnumType {
-	return &file_services_changes_v1_changes_proto_enumTypes[2]
+	return &file_services_changes_v1_changes_proto_enumTypes[3]
 }
 
 func (x ChangeReadoutVerdict) Number() protoreflect.EnumNumber {
@@ -278,7 +339,7 @@ func (x ChangeReadoutVerdict) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ChangeReadoutVerdict.Descriptor instead.
 func (ChangeReadoutVerdict) EnumDescriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{2}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{3}
 }
 
 // ChangeDeliveryTargetKind is where the platform writes a snapshot.
@@ -319,11 +380,11 @@ func (x ChangeDeliveryTargetKind) String() string {
 }
 
 func (ChangeDeliveryTargetKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_services_changes_v1_changes_proto_enumTypes[3].Descriptor()
+	return file_services_changes_v1_changes_proto_enumTypes[4].Descriptor()
 }
 
 func (ChangeDeliveryTargetKind) Type() protoreflect.EnumType {
-	return &file_services_changes_v1_changes_proto_enumTypes[3]
+	return &file_services_changes_v1_changes_proto_enumTypes[4]
 }
 
 func (x ChangeDeliveryTargetKind) Number() protoreflect.EnumNumber {
@@ -332,7 +393,7 @@ func (x ChangeDeliveryTargetKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ChangeDeliveryTargetKind.Descriptor instead.
 func (ChangeDeliveryTargetKind) EnumDescriptor() ([]byte, []int) {
-	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{3}
+	return file_services_changes_v1_changes_proto_rawDescGZIP(), []int{4}
 }
 
 // Change is one change in one environment.
@@ -1138,7 +1199,8 @@ type ChangeDeclaration struct {
 	// changes.yaml, with {variant} standing for the URL-escaped variant name.
 	// Empty when the change declares none (a backend change) or the release
 	// predates the field. Clients expand it per variant and show it as a link.
-	PreviewUrl    string `protobuf:"bytes,5,opt,name=preview_url,json=previewUrl,proto3" json:"preview_url,omitempty"`
+	PreviewUrl    string           `protobuf:"bytes,5,opt,name=preview_url,json=previewUrl,proto3" json:"preview_url,omitempty"`
+	Visibility    ChangeVisibility `protobuf:"varint,6,opt,name=visibility,proto3,enum=controlplane.v1.ChangeVisibility" json:"visibility,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1206,6 +1268,13 @@ func (x *ChangeDeclaration) GetPreviewUrl() string {
 		return x.PreviewUrl
 	}
 	return ""
+}
+
+func (x *ChangeDeclaration) GetVisibility() ChangeVisibility {
+	if x != nil {
+		return x.Visibility
+	}
+	return ChangeVisibility_CHANGE_VISIBILITY_UNSPECIFIED
 }
 
 // ChangeRun is one randomization epoch: its id is the salt.
@@ -3308,6 +3377,10 @@ func (x *ListChangeEventsResponse) GetNextPageToken() string {
 type GetChangesSnapshotRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
+	// Render only what a browser may read: the public changes the current
+	// release declares. Set it for anything sent to a page. Unset renders every
+	// change, private ones included, for a server's own evaluation.
+	PublicOnly    bool `protobuf:"varint,2,opt,name=public_only,json=publicOnly,proto3" json:"public_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3347,6 +3420,13 @@ func (x *GetChangesSnapshotRequest) GetEnvironmentId() string {
 		return x.EnvironmentId
 	}
 	return ""
+}
+
+func (x *GetChangesSnapshotRequest) GetPublicOnly() bool {
+	if x != nil {
+		return x.PublicOnly
+	}
+	return false
 }
 
 // ChangeSnapshotProblem is a change delivered off, or left out, and why.
@@ -3410,8 +3490,11 @@ type GetChangesSnapshotResponse struct {
 	// promotion of the environment.
 	Revision int64 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
 	// A strong validator of snapshot_json (hex SHA-256).
-	Etag          string                   `protobuf:"bytes,3,opt,name=etag,proto3" json:"etag,omitempty"`
-	Problems      []*ChangeSnapshotProblem `protobuf:"bytes,4,rep,name=problems,proto3" json:"problems,omitempty"`
+	Etag     string                   `protobuf:"bytes,3,opt,name=etag,proto3" json:"etag,omitempty"`
+	Problems []*ChangeSnapshotProblem `protobuf:"bytes,4,rep,name=problems,proto3" json:"problems,omitempty"`
+	// Echoes the request's public_only. Absent from an answer to a request that
+	// set it means the control plane predates it and sent every change.
+	PublicOnly    bool `protobuf:"varint,5,opt,name=public_only,json=publicOnly,proto3" json:"public_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3472,6 +3555,13 @@ func (x *GetChangesSnapshotResponse) GetProblems() []*ChangeSnapshotProblem {
 		return x.Problems
 	}
 	return nil
+}
+
+func (x *GetChangesSnapshotResponse) GetPublicOnly() bool {
+	if x != nil {
+		return x.PublicOnly
+	}
+	return false
 }
 
 type GetChangeReadoutRequest struct {
@@ -4418,14 +4508,17 @@ const file_services_changes_v1_changes_proto_rawDesc = "" +
 	"\fChangePrompt\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x16\n" +
 	"\x06sha256\x18\x02 \x01(\tR\x06sha256\x12\x14\n" +
-	"\x05bytes\x18\x03 \x01(\x03R\x05bytes\"\xcf\x01\n" +
+	"\x05bytes\x18\x03 \x01(\x03R\x05bytes\"\x92\x02\n" +
 	"\x11ChangeDeclaration\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12'\n" +
 	"\x0fdefault_variant\x18\x02 \x01(\tR\x0edefaultVariant\x12:\n" +
 	"\bvariants\x18\x03 \x03(\v2\x1e.controlplane.v1.ChangeVariantR\bvariants\x12 \n" +
 	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x1f\n" +
 	"\vpreview_url\x18\x05 \x01(\tR\n" +
-	"previewUrl\"\x8b\x05\n" +
+	"previewUrl\x12A\n" +
+	"\n" +
+	"visibility\x18\x06 \x01(\x0e2!.controlplane.v1.ChangeVisibilityR\n" +
+	"visibility\"\x8b\x05\n" +
 	"\tChangeRun\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tchange_id\x18\x02 \x01(\tR\bchangeId\x12\x12\n" +
@@ -4595,17 +4688,21 @@ const file_services_changes_v1_changes_proto_rawDesc = "" +
 	"page_token\x18\x03 \x01(\tR\tpageToken\"x\n" +
 	"\x18ListChangeEventsResponse\x124\n" +
 	"\x06events\x18\x01 \x03(\v2\x1c.controlplane.v1.ChangeEventR\x06events\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"B\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"c\n" +
 	"\x19GetChangesSnapshotRequest\x12%\n" +
-	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\"C\n" +
+	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x1f\n" +
+	"\vpublic_only\x18\x02 \x01(\bR\n" +
+	"publicOnly\"C\n" +
 	"\x15ChangeSnapshotProblem\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\xb5\x01\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\xd6\x01\n" +
 	"\x1aGetChangesSnapshotResponse\x12#\n" +
 	"\rsnapshot_json\x18\x01 \x01(\tR\fsnapshotJson\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x12\n" +
 	"\x04etag\x18\x03 \x01(\tR\x04etag\x12B\n" +
-	"\bproblems\x18\x04 \x03(\v2&.controlplane.v1.ChangeSnapshotProblemR\bproblems\"]\n" +
+	"\bproblems\x18\x04 \x03(\v2&.controlplane.v1.ChangeSnapshotProblemR\bproblems\x12\x1f\n" +
+	"\vpublic_only\x18\x05 \x01(\bR\n" +
+	"publicOnly\"]\n" +
 	"\x17GetChangeReadoutRequest\x12\x1b\n" +
 	"\tchange_id\x18\x01 \x01(\tR\bchangeId\x12\x1a\n" +
 	"\x06run_id\x18\x02 \x01(\tH\x00R\x05runId\x88\x01\x01B\t\n" +
@@ -4699,7 +4796,12 @@ const file_services_changes_v1_changes_proto_rawDesc = "" +
 	"\x17CHANGE_UNIT_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10CHANGE_UNIT_USER\x10\x01\x12\x17\n" +
 	"\x13CHANGE_UNIT_ACCOUNT\x10\x02\x12\x17\n" +
-	"\x13CHANGE_UNIT_VISITOR\x10\x03*\x8b\x02\n" +
+	"\x13CHANGE_UNIT_VISITOR\x10\x03*\x99\x01\n" +
+	"\x10ChangeVisibility\x12!\n" +
+	"\x1dCHANGE_VISIBILITY_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19CHANGE_VISIBILITY_PRIVATE\x10\x01\x12\x1c\n" +
+	"\x18CHANGE_VISIBILITY_PUBLIC\x10\x02\x12%\n" +
+	"!CHANGE_VISIBILITY_PUBLIC_UNMARKED\x10\x03*\x8b\x02\n" +
 	"\x14ChangeReadoutVerdict\x12&\n" +
 	"\"CHANGE_READOUT_VERDICT_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eCHANGE_READOUT_VERDICT_NO_DATA\x10\x01\x12%\n" +
@@ -4745,164 +4847,166 @@ func file_services_changes_v1_changes_proto_rawDescGZIP() []byte {
 	return file_services_changes_v1_changes_proto_rawDescData
 }
 
-var file_services_changes_v1_changes_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_services_changes_v1_changes_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
 var file_services_changes_v1_changes_proto_msgTypes = make([]protoimpl.MessageInfo, 53)
 var file_services_changes_v1_changes_proto_goTypes = []any{
 	(ChangeMode)(0),                          // 0: controlplane.v1.ChangeMode
 	(ChangeUnit)(0),                          // 1: controlplane.v1.ChangeUnit
-	(ChangeReadoutVerdict)(0),                // 2: controlplane.v1.ChangeReadoutVerdict
-	(ChangeDeliveryTargetKind)(0),            // 3: controlplane.v1.ChangeDeliveryTargetKind
-	(*Change)(nil),                           // 4: controlplane.v1.Change
-	(*ChangeAudience)(nil),                   // 5: controlplane.v1.ChangeAudience
-	(*ChangeSplitArm)(nil),                   // 6: controlplane.v1.ChangeSplitArm
-	(*ChangeSplit)(nil),                      // 7: controlplane.v1.ChangeSplit
-	(*ChangePreviewEntry)(nil),               // 8: controlplane.v1.ChangePreviewEntry
-	(*ChangePreviewInput)(nil),               // 9: controlplane.v1.ChangePreviewInput
-	(*ChangeMetric)(nil),                     // 10: controlplane.v1.ChangeMetric
-	(*ChangeVariant)(nil),                    // 11: controlplane.v1.ChangeVariant
-	(*ChangePrompt)(nil),                     // 12: controlplane.v1.ChangePrompt
-	(*ChangeDeclaration)(nil),                // 13: controlplane.v1.ChangeDeclaration
-	(*ChangeRun)(nil),                        // 14: controlplane.v1.ChangeRun
-	(*ChangeEvent)(nil),                      // 15: controlplane.v1.ChangeEvent
-	(*ListChangesRequest)(nil),               // 16: controlplane.v1.ListChangesRequest
-	(*ListChangesResponse)(nil),              // 17: controlplane.v1.ListChangesResponse
-	(*ListDeclaredChangesRequest)(nil),       // 18: controlplane.v1.ListDeclaredChangesRequest
-	(*DeclaredChange)(nil),                   // 19: controlplane.v1.DeclaredChange
-	(*EnvironmentDeclaredChanges)(nil),       // 20: controlplane.v1.EnvironmentDeclaredChanges
-	(*ListDeclaredChangesResponse)(nil),      // 21: controlplane.v1.ListDeclaredChangesResponse
-	(*GetChangeRequest)(nil),                 // 22: controlplane.v1.GetChangeRequest
-	(*GetChangeResponse)(nil),                // 23: controlplane.v1.GetChangeResponse
-	(*CreateChangeRequest)(nil),              // 24: controlplane.v1.CreateChangeRequest
-	(*CreateChangeResponse)(nil),             // 25: controlplane.v1.CreateChangeResponse
-	(*UpdateChangeDraftRequest)(nil),         // 26: controlplane.v1.UpdateChangeDraftRequest
-	(*UpdateChangeDraftResponse)(nil),        // 27: controlplane.v1.UpdateChangeDraftResponse
-	(*SetChangePreviewRequest)(nil),          // 28: controlplane.v1.SetChangePreviewRequest
-	(*SetChangePreviewResponse)(nil),         // 29: controlplane.v1.SetChangePreviewResponse
-	(*RequestChangeApprovalRequest)(nil),     // 30: controlplane.v1.RequestChangeApprovalRequest
-	(*RequestChangeApprovalResponse)(nil),    // 31: controlplane.v1.RequestChangeApprovalResponse
-	(*GrantChangeApprovalRequest)(nil),       // 32: controlplane.v1.GrantChangeApprovalRequest
-	(*GrantChangeApprovalResponse)(nil),      // 33: controlplane.v1.GrantChangeApprovalResponse
-	(*LaunchChangeRequest)(nil),              // 34: controlplane.v1.LaunchChangeRequest
-	(*LaunchChangeResponse)(nil),             // 35: controlplane.v1.LaunchChangeResponse
-	(*RampChangeRequest)(nil),                // 36: controlplane.v1.RampChangeRequest
-	(*RampChangeResponse)(nil),               // 37: controlplane.v1.RampChangeResponse
-	(*RollOutChangeRequest)(nil),             // 38: controlplane.v1.RollOutChangeRequest
-	(*RollOutChangeResponse)(nil),            // 39: controlplane.v1.RollOutChangeResponse
-	(*StopChangeRequest)(nil),                // 40: controlplane.v1.StopChangeRequest
-	(*StopChangeResponse)(nil),               // 41: controlplane.v1.StopChangeResponse
-	(*EndChangeRunRequest)(nil),              // 42: controlplane.v1.EndChangeRunRequest
-	(*EndChangeRunResponse)(nil),             // 43: controlplane.v1.EndChangeRunResponse
-	(*ListChangeEventsRequest)(nil),          // 44: controlplane.v1.ListChangeEventsRequest
-	(*ListChangeEventsResponse)(nil),         // 45: controlplane.v1.ListChangeEventsResponse
-	(*GetChangesSnapshotRequest)(nil),        // 46: controlplane.v1.GetChangesSnapshotRequest
-	(*ChangeSnapshotProblem)(nil),            // 47: controlplane.v1.ChangeSnapshotProblem
-	(*GetChangesSnapshotResponse)(nil),       // 48: controlplane.v1.GetChangesSnapshotResponse
-	(*GetChangeReadoutRequest)(nil),          // 49: controlplane.v1.GetChangeReadoutRequest
-	(*ChangeReadoutArm)(nil),                 // 50: controlplane.v1.ChangeReadoutArm
-	(*ChangeReadoutComparison)(nil),          // 51: controlplane.v1.ChangeReadoutComparison
-	(*ChangeReadoutSrm)(nil),                 // 52: controlplane.v1.ChangeReadoutSrm
-	(*GetChangeReadoutResponse)(nil),         // 53: controlplane.v1.GetChangeReadoutResponse
-	(*GetChangesDeliveryStatusRequest)(nil),  // 54: controlplane.v1.GetChangesDeliveryStatusRequest
-	(*ChangeDeliveryTarget)(nil),             // 55: controlplane.v1.ChangeDeliveryTarget
-	(*GetChangesDeliveryStatusResponse)(nil), // 56: controlplane.v1.GetChangesDeliveryStatusResponse
-	(*timestamppb.Timestamp)(nil),            // 57: google.protobuf.Timestamp
+	(ChangeVisibility)(0),                    // 2: controlplane.v1.ChangeVisibility
+	(ChangeReadoutVerdict)(0),                // 3: controlplane.v1.ChangeReadoutVerdict
+	(ChangeDeliveryTargetKind)(0),            // 4: controlplane.v1.ChangeDeliveryTargetKind
+	(*Change)(nil),                           // 5: controlplane.v1.Change
+	(*ChangeAudience)(nil),                   // 6: controlplane.v1.ChangeAudience
+	(*ChangeSplitArm)(nil),                   // 7: controlplane.v1.ChangeSplitArm
+	(*ChangeSplit)(nil),                      // 8: controlplane.v1.ChangeSplit
+	(*ChangePreviewEntry)(nil),               // 9: controlplane.v1.ChangePreviewEntry
+	(*ChangePreviewInput)(nil),               // 10: controlplane.v1.ChangePreviewInput
+	(*ChangeMetric)(nil),                     // 11: controlplane.v1.ChangeMetric
+	(*ChangeVariant)(nil),                    // 12: controlplane.v1.ChangeVariant
+	(*ChangePrompt)(nil),                     // 13: controlplane.v1.ChangePrompt
+	(*ChangeDeclaration)(nil),                // 14: controlplane.v1.ChangeDeclaration
+	(*ChangeRun)(nil),                        // 15: controlplane.v1.ChangeRun
+	(*ChangeEvent)(nil),                      // 16: controlplane.v1.ChangeEvent
+	(*ListChangesRequest)(nil),               // 17: controlplane.v1.ListChangesRequest
+	(*ListChangesResponse)(nil),              // 18: controlplane.v1.ListChangesResponse
+	(*ListDeclaredChangesRequest)(nil),       // 19: controlplane.v1.ListDeclaredChangesRequest
+	(*DeclaredChange)(nil),                   // 20: controlplane.v1.DeclaredChange
+	(*EnvironmentDeclaredChanges)(nil),       // 21: controlplane.v1.EnvironmentDeclaredChanges
+	(*ListDeclaredChangesResponse)(nil),      // 22: controlplane.v1.ListDeclaredChangesResponse
+	(*GetChangeRequest)(nil),                 // 23: controlplane.v1.GetChangeRequest
+	(*GetChangeResponse)(nil),                // 24: controlplane.v1.GetChangeResponse
+	(*CreateChangeRequest)(nil),              // 25: controlplane.v1.CreateChangeRequest
+	(*CreateChangeResponse)(nil),             // 26: controlplane.v1.CreateChangeResponse
+	(*UpdateChangeDraftRequest)(nil),         // 27: controlplane.v1.UpdateChangeDraftRequest
+	(*UpdateChangeDraftResponse)(nil),        // 28: controlplane.v1.UpdateChangeDraftResponse
+	(*SetChangePreviewRequest)(nil),          // 29: controlplane.v1.SetChangePreviewRequest
+	(*SetChangePreviewResponse)(nil),         // 30: controlplane.v1.SetChangePreviewResponse
+	(*RequestChangeApprovalRequest)(nil),     // 31: controlplane.v1.RequestChangeApprovalRequest
+	(*RequestChangeApprovalResponse)(nil),    // 32: controlplane.v1.RequestChangeApprovalResponse
+	(*GrantChangeApprovalRequest)(nil),       // 33: controlplane.v1.GrantChangeApprovalRequest
+	(*GrantChangeApprovalResponse)(nil),      // 34: controlplane.v1.GrantChangeApprovalResponse
+	(*LaunchChangeRequest)(nil),              // 35: controlplane.v1.LaunchChangeRequest
+	(*LaunchChangeResponse)(nil),             // 36: controlplane.v1.LaunchChangeResponse
+	(*RampChangeRequest)(nil),                // 37: controlplane.v1.RampChangeRequest
+	(*RampChangeResponse)(nil),               // 38: controlplane.v1.RampChangeResponse
+	(*RollOutChangeRequest)(nil),             // 39: controlplane.v1.RollOutChangeRequest
+	(*RollOutChangeResponse)(nil),            // 40: controlplane.v1.RollOutChangeResponse
+	(*StopChangeRequest)(nil),                // 41: controlplane.v1.StopChangeRequest
+	(*StopChangeResponse)(nil),               // 42: controlplane.v1.StopChangeResponse
+	(*EndChangeRunRequest)(nil),              // 43: controlplane.v1.EndChangeRunRequest
+	(*EndChangeRunResponse)(nil),             // 44: controlplane.v1.EndChangeRunResponse
+	(*ListChangeEventsRequest)(nil),          // 45: controlplane.v1.ListChangeEventsRequest
+	(*ListChangeEventsResponse)(nil),         // 46: controlplane.v1.ListChangeEventsResponse
+	(*GetChangesSnapshotRequest)(nil),        // 47: controlplane.v1.GetChangesSnapshotRequest
+	(*ChangeSnapshotProblem)(nil),            // 48: controlplane.v1.ChangeSnapshotProblem
+	(*GetChangesSnapshotResponse)(nil),       // 49: controlplane.v1.GetChangesSnapshotResponse
+	(*GetChangeReadoutRequest)(nil),          // 50: controlplane.v1.GetChangeReadoutRequest
+	(*ChangeReadoutArm)(nil),                 // 51: controlplane.v1.ChangeReadoutArm
+	(*ChangeReadoutComparison)(nil),          // 52: controlplane.v1.ChangeReadoutComparison
+	(*ChangeReadoutSrm)(nil),                 // 53: controlplane.v1.ChangeReadoutSrm
+	(*GetChangeReadoutResponse)(nil),         // 54: controlplane.v1.GetChangeReadoutResponse
+	(*GetChangesDeliveryStatusRequest)(nil),  // 55: controlplane.v1.GetChangesDeliveryStatusRequest
+	(*ChangeDeliveryTarget)(nil),             // 56: controlplane.v1.ChangeDeliveryTarget
+	(*GetChangesDeliveryStatusResponse)(nil), // 57: controlplane.v1.GetChangesDeliveryStatusResponse
+	(*timestamppb.Timestamp)(nil),            // 58: google.protobuf.Timestamp
 }
 var file_services_changes_v1_changes_proto_depIdxs = []int32{
 	0,  // 0: controlplane.v1.Change.mode:type_name -> controlplane.v1.ChangeMode
 	1,  // 1: controlplane.v1.Change.unit:type_name -> controlplane.v1.ChangeUnit
-	5,  // 2: controlplane.v1.Change.audience:type_name -> controlplane.v1.ChangeAudience
-	6,  // 3: controlplane.v1.Change.split:type_name -> controlplane.v1.ChangeSplitArm
-	8,  // 4: controlplane.v1.Change.preview:type_name -> controlplane.v1.ChangePreviewEntry
-	10, // 5: controlplane.v1.Change.metric:type_name -> controlplane.v1.ChangeMetric
-	14, // 6: controlplane.v1.Change.current_run:type_name -> controlplane.v1.ChangeRun
-	57, // 7: controlplane.v1.Change.created_at:type_name -> google.protobuf.Timestamp
-	57, // 8: controlplane.v1.Change.updated_at:type_name -> google.protobuf.Timestamp
-	13, // 9: controlplane.v1.Change.declaration:type_name -> controlplane.v1.ChangeDeclaration
-	6,  // 10: controlplane.v1.ChangeSplit.arms:type_name -> controlplane.v1.ChangeSplitArm
-	12, // 11: controlplane.v1.ChangeVariant.prompt:type_name -> controlplane.v1.ChangePrompt
-	11, // 12: controlplane.v1.ChangeDeclaration.variants:type_name -> controlplane.v1.ChangeVariant
-	1,  // 13: controlplane.v1.ChangeRun.unit:type_name -> controlplane.v1.ChangeUnit
-	5,  // 14: controlplane.v1.ChangeRun.audience:type_name -> controlplane.v1.ChangeAudience
-	6,  // 15: controlplane.v1.ChangeRun.split:type_name -> controlplane.v1.ChangeSplitArm
-	11, // 16: controlplane.v1.ChangeRun.variants:type_name -> controlplane.v1.ChangeVariant
-	10, // 17: controlplane.v1.ChangeRun.metric:type_name -> controlplane.v1.ChangeMetric
-	57, // 18: controlplane.v1.ChangeRun.started_at:type_name -> google.protobuf.Timestamp
-	57, // 19: controlplane.v1.ChangeRun.ended_at:type_name -> google.protobuf.Timestamp
-	57, // 20: controlplane.v1.ChangeEvent.created_at:type_name -> google.protobuf.Timestamp
-	4,  // 21: controlplane.v1.ListChangesResponse.changes:type_name -> controlplane.v1.Change
-	13, // 22: controlplane.v1.DeclaredChange.declaration:type_name -> controlplane.v1.ChangeDeclaration
-	19, // 23: controlplane.v1.EnvironmentDeclaredChanges.changes:type_name -> controlplane.v1.DeclaredChange
-	20, // 24: controlplane.v1.ListDeclaredChangesResponse.environments:type_name -> controlplane.v1.EnvironmentDeclaredChanges
-	4,  // 25: controlplane.v1.GetChangeResponse.change:type_name -> controlplane.v1.Change
-	1,  // 26: controlplane.v1.CreateChangeRequest.unit:type_name -> controlplane.v1.ChangeUnit
-	4,  // 27: controlplane.v1.CreateChangeResponse.change:type_name -> controlplane.v1.Change
-	1,  // 28: controlplane.v1.UpdateChangeDraftRequest.unit:type_name -> controlplane.v1.ChangeUnit
-	5,  // 29: controlplane.v1.UpdateChangeDraftRequest.audience:type_name -> controlplane.v1.ChangeAudience
-	7,  // 30: controlplane.v1.UpdateChangeDraftRequest.split:type_name -> controlplane.v1.ChangeSplit
-	10, // 31: controlplane.v1.UpdateChangeDraftRequest.metric:type_name -> controlplane.v1.ChangeMetric
-	4,  // 32: controlplane.v1.UpdateChangeDraftResponse.change:type_name -> controlplane.v1.Change
-	9,  // 33: controlplane.v1.SetChangePreviewRequest.entries:type_name -> controlplane.v1.ChangePreviewInput
-	4,  // 34: controlplane.v1.SetChangePreviewResponse.change:type_name -> controlplane.v1.Change
-	57, // 35: controlplane.v1.RequestChangeApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
-	57, // 36: controlplane.v1.GrantChangeApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
-	4,  // 37: controlplane.v1.LaunchChangeResponse.change:type_name -> controlplane.v1.Change
-	4,  // 38: controlplane.v1.RampChangeResponse.change:type_name -> controlplane.v1.Change
-	4,  // 39: controlplane.v1.RollOutChangeResponse.change:type_name -> controlplane.v1.Change
-	4,  // 40: controlplane.v1.StopChangeResponse.change:type_name -> controlplane.v1.Change
-	4,  // 41: controlplane.v1.EndChangeRunResponse.change:type_name -> controlplane.v1.Change
-	15, // 42: controlplane.v1.ListChangeEventsResponse.events:type_name -> controlplane.v1.ChangeEvent
-	47, // 43: controlplane.v1.GetChangesSnapshotResponse.problems:type_name -> controlplane.v1.ChangeSnapshotProblem
-	2,  // 44: controlplane.v1.ChangeReadoutComparison.verdict:type_name -> controlplane.v1.ChangeReadoutVerdict
-	14, // 45: controlplane.v1.GetChangeReadoutResponse.run:type_name -> controlplane.v1.ChangeRun
-	2,  // 46: controlplane.v1.GetChangeReadoutResponse.verdict:type_name -> controlplane.v1.ChangeReadoutVerdict
-	50, // 47: controlplane.v1.GetChangeReadoutResponse.arms:type_name -> controlplane.v1.ChangeReadoutArm
-	51, // 48: controlplane.v1.GetChangeReadoutResponse.comparisons:type_name -> controlplane.v1.ChangeReadoutComparison
-	52, // 49: controlplane.v1.GetChangeReadoutResponse.srm:type_name -> controlplane.v1.ChangeReadoutSrm
-	57, // 50: controlplane.v1.GetChangeReadoutResponse.readout_start:type_name -> google.protobuf.Timestamp
-	57, // 51: controlplane.v1.GetChangeReadoutResponse.readout_end:type_name -> google.protobuf.Timestamp
-	10, // 52: controlplane.v1.GetChangeReadoutResponse.metric:type_name -> controlplane.v1.ChangeMetric
-	3,  // 53: controlplane.v1.ChangeDeliveryTarget.kind:type_name -> controlplane.v1.ChangeDeliveryTargetKind
-	57, // 54: controlplane.v1.ChangeDeliveryTarget.delivered_at:type_name -> google.protobuf.Timestamp
-	55, // 55: controlplane.v1.GetChangesDeliveryStatusResponse.targets:type_name -> controlplane.v1.ChangeDeliveryTarget
-	16, // 56: controlplane.v1.ChangesService.ListChanges:input_type -> controlplane.v1.ListChangesRequest
-	18, // 57: controlplane.v1.ChangesService.ListDeclaredChanges:input_type -> controlplane.v1.ListDeclaredChangesRequest
-	22, // 58: controlplane.v1.ChangesService.GetChange:input_type -> controlplane.v1.GetChangeRequest
-	24, // 59: controlplane.v1.ChangesService.CreateChange:input_type -> controlplane.v1.CreateChangeRequest
-	26, // 60: controlplane.v1.ChangesService.UpdateChangeDraft:input_type -> controlplane.v1.UpdateChangeDraftRequest
-	28, // 61: controlplane.v1.ChangesService.SetChangePreview:input_type -> controlplane.v1.SetChangePreviewRequest
-	30, // 62: controlplane.v1.ChangesService.RequestChangeApproval:input_type -> controlplane.v1.RequestChangeApprovalRequest
-	32, // 63: controlplane.v1.ChangesService.GrantChangeApproval:input_type -> controlplane.v1.GrantChangeApprovalRequest
-	34, // 64: controlplane.v1.ChangesService.LaunchChange:input_type -> controlplane.v1.LaunchChangeRequest
-	36, // 65: controlplane.v1.ChangesService.RampChange:input_type -> controlplane.v1.RampChangeRequest
-	38, // 66: controlplane.v1.ChangesService.RollOutChange:input_type -> controlplane.v1.RollOutChangeRequest
-	40, // 67: controlplane.v1.ChangesService.StopChange:input_type -> controlplane.v1.StopChangeRequest
-	42, // 68: controlplane.v1.ChangesService.EndChangeRun:input_type -> controlplane.v1.EndChangeRunRequest
-	44, // 69: controlplane.v1.ChangesService.ListChangeEvents:input_type -> controlplane.v1.ListChangeEventsRequest
-	46, // 70: controlplane.v1.ChangesService.GetChangesSnapshot:input_type -> controlplane.v1.GetChangesSnapshotRequest
-	49, // 71: controlplane.v1.ChangesService.GetChangeReadout:input_type -> controlplane.v1.GetChangeReadoutRequest
-	54, // 72: controlplane.v1.ChangesService.GetChangesDeliveryStatus:input_type -> controlplane.v1.GetChangesDeliveryStatusRequest
-	17, // 73: controlplane.v1.ChangesService.ListChanges:output_type -> controlplane.v1.ListChangesResponse
-	21, // 74: controlplane.v1.ChangesService.ListDeclaredChanges:output_type -> controlplane.v1.ListDeclaredChangesResponse
-	23, // 75: controlplane.v1.ChangesService.GetChange:output_type -> controlplane.v1.GetChangeResponse
-	25, // 76: controlplane.v1.ChangesService.CreateChange:output_type -> controlplane.v1.CreateChangeResponse
-	27, // 77: controlplane.v1.ChangesService.UpdateChangeDraft:output_type -> controlplane.v1.UpdateChangeDraftResponse
-	29, // 78: controlplane.v1.ChangesService.SetChangePreview:output_type -> controlplane.v1.SetChangePreviewResponse
-	31, // 79: controlplane.v1.ChangesService.RequestChangeApproval:output_type -> controlplane.v1.RequestChangeApprovalResponse
-	33, // 80: controlplane.v1.ChangesService.GrantChangeApproval:output_type -> controlplane.v1.GrantChangeApprovalResponse
-	35, // 81: controlplane.v1.ChangesService.LaunchChange:output_type -> controlplane.v1.LaunchChangeResponse
-	37, // 82: controlplane.v1.ChangesService.RampChange:output_type -> controlplane.v1.RampChangeResponse
-	39, // 83: controlplane.v1.ChangesService.RollOutChange:output_type -> controlplane.v1.RollOutChangeResponse
-	41, // 84: controlplane.v1.ChangesService.StopChange:output_type -> controlplane.v1.StopChangeResponse
-	43, // 85: controlplane.v1.ChangesService.EndChangeRun:output_type -> controlplane.v1.EndChangeRunResponse
-	45, // 86: controlplane.v1.ChangesService.ListChangeEvents:output_type -> controlplane.v1.ListChangeEventsResponse
-	48, // 87: controlplane.v1.ChangesService.GetChangesSnapshot:output_type -> controlplane.v1.GetChangesSnapshotResponse
-	53, // 88: controlplane.v1.ChangesService.GetChangeReadout:output_type -> controlplane.v1.GetChangeReadoutResponse
-	56, // 89: controlplane.v1.ChangesService.GetChangesDeliveryStatus:output_type -> controlplane.v1.GetChangesDeliveryStatusResponse
-	73, // [73:90] is the sub-list for method output_type
-	56, // [56:73] is the sub-list for method input_type
-	56, // [56:56] is the sub-list for extension type_name
-	56, // [56:56] is the sub-list for extension extendee
-	0,  // [0:56] is the sub-list for field type_name
+	6,  // 2: controlplane.v1.Change.audience:type_name -> controlplane.v1.ChangeAudience
+	7,  // 3: controlplane.v1.Change.split:type_name -> controlplane.v1.ChangeSplitArm
+	9,  // 4: controlplane.v1.Change.preview:type_name -> controlplane.v1.ChangePreviewEntry
+	11, // 5: controlplane.v1.Change.metric:type_name -> controlplane.v1.ChangeMetric
+	15, // 6: controlplane.v1.Change.current_run:type_name -> controlplane.v1.ChangeRun
+	58, // 7: controlplane.v1.Change.created_at:type_name -> google.protobuf.Timestamp
+	58, // 8: controlplane.v1.Change.updated_at:type_name -> google.protobuf.Timestamp
+	14, // 9: controlplane.v1.Change.declaration:type_name -> controlplane.v1.ChangeDeclaration
+	7,  // 10: controlplane.v1.ChangeSplit.arms:type_name -> controlplane.v1.ChangeSplitArm
+	13, // 11: controlplane.v1.ChangeVariant.prompt:type_name -> controlplane.v1.ChangePrompt
+	12, // 12: controlplane.v1.ChangeDeclaration.variants:type_name -> controlplane.v1.ChangeVariant
+	2,  // 13: controlplane.v1.ChangeDeclaration.visibility:type_name -> controlplane.v1.ChangeVisibility
+	1,  // 14: controlplane.v1.ChangeRun.unit:type_name -> controlplane.v1.ChangeUnit
+	6,  // 15: controlplane.v1.ChangeRun.audience:type_name -> controlplane.v1.ChangeAudience
+	7,  // 16: controlplane.v1.ChangeRun.split:type_name -> controlplane.v1.ChangeSplitArm
+	12, // 17: controlplane.v1.ChangeRun.variants:type_name -> controlplane.v1.ChangeVariant
+	11, // 18: controlplane.v1.ChangeRun.metric:type_name -> controlplane.v1.ChangeMetric
+	58, // 19: controlplane.v1.ChangeRun.started_at:type_name -> google.protobuf.Timestamp
+	58, // 20: controlplane.v1.ChangeRun.ended_at:type_name -> google.protobuf.Timestamp
+	58, // 21: controlplane.v1.ChangeEvent.created_at:type_name -> google.protobuf.Timestamp
+	5,  // 22: controlplane.v1.ListChangesResponse.changes:type_name -> controlplane.v1.Change
+	14, // 23: controlplane.v1.DeclaredChange.declaration:type_name -> controlplane.v1.ChangeDeclaration
+	20, // 24: controlplane.v1.EnvironmentDeclaredChanges.changes:type_name -> controlplane.v1.DeclaredChange
+	21, // 25: controlplane.v1.ListDeclaredChangesResponse.environments:type_name -> controlplane.v1.EnvironmentDeclaredChanges
+	5,  // 26: controlplane.v1.GetChangeResponse.change:type_name -> controlplane.v1.Change
+	1,  // 27: controlplane.v1.CreateChangeRequest.unit:type_name -> controlplane.v1.ChangeUnit
+	5,  // 28: controlplane.v1.CreateChangeResponse.change:type_name -> controlplane.v1.Change
+	1,  // 29: controlplane.v1.UpdateChangeDraftRequest.unit:type_name -> controlplane.v1.ChangeUnit
+	6,  // 30: controlplane.v1.UpdateChangeDraftRequest.audience:type_name -> controlplane.v1.ChangeAudience
+	8,  // 31: controlplane.v1.UpdateChangeDraftRequest.split:type_name -> controlplane.v1.ChangeSplit
+	11, // 32: controlplane.v1.UpdateChangeDraftRequest.metric:type_name -> controlplane.v1.ChangeMetric
+	5,  // 33: controlplane.v1.UpdateChangeDraftResponse.change:type_name -> controlplane.v1.Change
+	10, // 34: controlplane.v1.SetChangePreviewRequest.entries:type_name -> controlplane.v1.ChangePreviewInput
+	5,  // 35: controlplane.v1.SetChangePreviewResponse.change:type_name -> controlplane.v1.Change
+	58, // 36: controlplane.v1.RequestChangeApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
+	58, // 37: controlplane.v1.GrantChangeApprovalResponse.expires_at:type_name -> google.protobuf.Timestamp
+	5,  // 38: controlplane.v1.LaunchChangeResponse.change:type_name -> controlplane.v1.Change
+	5,  // 39: controlplane.v1.RampChangeResponse.change:type_name -> controlplane.v1.Change
+	5,  // 40: controlplane.v1.RollOutChangeResponse.change:type_name -> controlplane.v1.Change
+	5,  // 41: controlplane.v1.StopChangeResponse.change:type_name -> controlplane.v1.Change
+	5,  // 42: controlplane.v1.EndChangeRunResponse.change:type_name -> controlplane.v1.Change
+	16, // 43: controlplane.v1.ListChangeEventsResponse.events:type_name -> controlplane.v1.ChangeEvent
+	48, // 44: controlplane.v1.GetChangesSnapshotResponse.problems:type_name -> controlplane.v1.ChangeSnapshotProblem
+	3,  // 45: controlplane.v1.ChangeReadoutComparison.verdict:type_name -> controlplane.v1.ChangeReadoutVerdict
+	15, // 46: controlplane.v1.GetChangeReadoutResponse.run:type_name -> controlplane.v1.ChangeRun
+	3,  // 47: controlplane.v1.GetChangeReadoutResponse.verdict:type_name -> controlplane.v1.ChangeReadoutVerdict
+	51, // 48: controlplane.v1.GetChangeReadoutResponse.arms:type_name -> controlplane.v1.ChangeReadoutArm
+	52, // 49: controlplane.v1.GetChangeReadoutResponse.comparisons:type_name -> controlplane.v1.ChangeReadoutComparison
+	53, // 50: controlplane.v1.GetChangeReadoutResponse.srm:type_name -> controlplane.v1.ChangeReadoutSrm
+	58, // 51: controlplane.v1.GetChangeReadoutResponse.readout_start:type_name -> google.protobuf.Timestamp
+	58, // 52: controlplane.v1.GetChangeReadoutResponse.readout_end:type_name -> google.protobuf.Timestamp
+	11, // 53: controlplane.v1.GetChangeReadoutResponse.metric:type_name -> controlplane.v1.ChangeMetric
+	4,  // 54: controlplane.v1.ChangeDeliveryTarget.kind:type_name -> controlplane.v1.ChangeDeliveryTargetKind
+	58, // 55: controlplane.v1.ChangeDeliveryTarget.delivered_at:type_name -> google.protobuf.Timestamp
+	56, // 56: controlplane.v1.GetChangesDeliveryStatusResponse.targets:type_name -> controlplane.v1.ChangeDeliveryTarget
+	17, // 57: controlplane.v1.ChangesService.ListChanges:input_type -> controlplane.v1.ListChangesRequest
+	19, // 58: controlplane.v1.ChangesService.ListDeclaredChanges:input_type -> controlplane.v1.ListDeclaredChangesRequest
+	23, // 59: controlplane.v1.ChangesService.GetChange:input_type -> controlplane.v1.GetChangeRequest
+	25, // 60: controlplane.v1.ChangesService.CreateChange:input_type -> controlplane.v1.CreateChangeRequest
+	27, // 61: controlplane.v1.ChangesService.UpdateChangeDraft:input_type -> controlplane.v1.UpdateChangeDraftRequest
+	29, // 62: controlplane.v1.ChangesService.SetChangePreview:input_type -> controlplane.v1.SetChangePreviewRequest
+	31, // 63: controlplane.v1.ChangesService.RequestChangeApproval:input_type -> controlplane.v1.RequestChangeApprovalRequest
+	33, // 64: controlplane.v1.ChangesService.GrantChangeApproval:input_type -> controlplane.v1.GrantChangeApprovalRequest
+	35, // 65: controlplane.v1.ChangesService.LaunchChange:input_type -> controlplane.v1.LaunchChangeRequest
+	37, // 66: controlplane.v1.ChangesService.RampChange:input_type -> controlplane.v1.RampChangeRequest
+	39, // 67: controlplane.v1.ChangesService.RollOutChange:input_type -> controlplane.v1.RollOutChangeRequest
+	41, // 68: controlplane.v1.ChangesService.StopChange:input_type -> controlplane.v1.StopChangeRequest
+	43, // 69: controlplane.v1.ChangesService.EndChangeRun:input_type -> controlplane.v1.EndChangeRunRequest
+	45, // 70: controlplane.v1.ChangesService.ListChangeEvents:input_type -> controlplane.v1.ListChangeEventsRequest
+	47, // 71: controlplane.v1.ChangesService.GetChangesSnapshot:input_type -> controlplane.v1.GetChangesSnapshotRequest
+	50, // 72: controlplane.v1.ChangesService.GetChangeReadout:input_type -> controlplane.v1.GetChangeReadoutRequest
+	55, // 73: controlplane.v1.ChangesService.GetChangesDeliveryStatus:input_type -> controlplane.v1.GetChangesDeliveryStatusRequest
+	18, // 74: controlplane.v1.ChangesService.ListChanges:output_type -> controlplane.v1.ListChangesResponse
+	22, // 75: controlplane.v1.ChangesService.ListDeclaredChanges:output_type -> controlplane.v1.ListDeclaredChangesResponse
+	24, // 76: controlplane.v1.ChangesService.GetChange:output_type -> controlplane.v1.GetChangeResponse
+	26, // 77: controlplane.v1.ChangesService.CreateChange:output_type -> controlplane.v1.CreateChangeResponse
+	28, // 78: controlplane.v1.ChangesService.UpdateChangeDraft:output_type -> controlplane.v1.UpdateChangeDraftResponse
+	30, // 79: controlplane.v1.ChangesService.SetChangePreview:output_type -> controlplane.v1.SetChangePreviewResponse
+	32, // 80: controlplane.v1.ChangesService.RequestChangeApproval:output_type -> controlplane.v1.RequestChangeApprovalResponse
+	34, // 81: controlplane.v1.ChangesService.GrantChangeApproval:output_type -> controlplane.v1.GrantChangeApprovalResponse
+	36, // 82: controlplane.v1.ChangesService.LaunchChange:output_type -> controlplane.v1.LaunchChangeResponse
+	38, // 83: controlplane.v1.ChangesService.RampChange:output_type -> controlplane.v1.RampChangeResponse
+	40, // 84: controlplane.v1.ChangesService.RollOutChange:output_type -> controlplane.v1.RollOutChangeResponse
+	42, // 85: controlplane.v1.ChangesService.StopChange:output_type -> controlplane.v1.StopChangeResponse
+	44, // 86: controlplane.v1.ChangesService.EndChangeRun:output_type -> controlplane.v1.EndChangeRunResponse
+	46, // 87: controlplane.v1.ChangesService.ListChangeEvents:output_type -> controlplane.v1.ListChangeEventsResponse
+	49, // 88: controlplane.v1.ChangesService.GetChangesSnapshot:output_type -> controlplane.v1.GetChangesSnapshotResponse
+	54, // 89: controlplane.v1.ChangesService.GetChangeReadout:output_type -> controlplane.v1.GetChangeReadoutResponse
+	57, // 90: controlplane.v1.ChangesService.GetChangesDeliveryStatus:output_type -> controlplane.v1.GetChangesDeliveryStatusResponse
+	74, // [74:91] is the sub-list for method output_type
+	57, // [57:74] is the sub-list for method input_type
+	57, // [57:57] is the sub-list for extension type_name
+	57, // [57:57] is the sub-list for extension extendee
+	0,  // [0:57] is the sub-list for field type_name
 }
 
 func init() { file_services_changes_v1_changes_proto_init() }
@@ -4924,7 +5028,7 @@ func file_services_changes_v1_changes_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_changes_v1_changes_proto_rawDesc), len(file_services_changes_v1_changes_proto_rawDesc)),
-			NumEnums:      4,
+			NumEnums:      5,
 			NumMessages:   53,
 			NumExtensions: 0,
 			NumServices:   1,

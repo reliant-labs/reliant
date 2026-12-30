@@ -12,8 +12,10 @@ import (
 // this file is where it is compared with the chat that asks for it. A run of a
 // chat with no end user has none, and a file of none is not an end user's.
 //
-// The mark outlives the end user on purpose: deleting one clears the chat's
-// end_user_id and keeps the file's, so the file is then no chat's to take.
+// Both marks outlive the end user. Deleting one changes neither the chat's
+// end_user_id nor the file's, so that end user's chats, and branches of them,
+// go on taking the files by id, and no other chat ever does: the id is never
+// used again. A chat that no longer names them takes none of their files.
 
 type runEndUserKey struct{}
 

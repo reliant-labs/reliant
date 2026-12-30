@@ -76,6 +76,19 @@ func TestARecordedCoreBlockIsNotSentToAnEndUsersRun(t *testing.T) {
 	require.Empty(t, w.core("app", "later", "cw", nil).Text)
 }
 
+// Deleting the end user changes nothing about their chats: no recall, no
+// block, and nothing is learned from them.
+func TestADeletedEndUsersChatStaysWithoutSharedMemory(t *testing.T) {
+	w := appAccount(t)
+	w.talk("theirs", "Please ship it", "Use the staging database", "And tell me when done")
+	w.clock.advance(time.Minute)
+	w.exec(`DELETE FROM engine_end_users WHERE id = 'eu-a'`)
+
+	require.Empty(t, w.recall(w.agent(), "app", "theirs", "release"))
+	require.Empty(t, w.core("app", "theirs", "cw-theirs", nil).Text)
+	require.Empty(t, w.prepare("app").Threads)
+}
+
 func TestMemoryStepsFailInAnEndUsersRun(t *testing.T) {
 	w := appAccount(t)
 	d, err := serveraction.NewDispatcher(serveraction.Config{

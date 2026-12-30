@@ -1451,7 +1451,7 @@
               "TargetKind": "end_user",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "DeleteEndUser deletes an end user: its session tokens stop working at\nonce, its chats and runs keep running as the app's but no longer name it,\nand its stored data is destroyed. A missing end user is NOT_FOUND."
+            "Description": "DeleteEndUser deletes an end user. Its session tokens stop working at\nonce. Its chats, runs and files stay with the app and keep that end user's\nlimits. Runs and pending items still name it by external_id; usage rows\nstill carry its id, which can no longer be looked up. A missing end user\nis NOT_FOUND."
           },
           {
             "Name": "CreateSessionToken",

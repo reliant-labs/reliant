@@ -799,6 +799,13 @@ func (m *BackgroundManager) waitForProcess(process *BackgroundProcess, wait func
 		logging.Debug("Background process output drain cut off by a lingering child", "id", process.ID)
 		err = nil
 	}
+	if process.stopping.Load() && errors.Is(err, context.Canceled) {
+		// This daemon stopped it: the SIGTERM ended it (a trap that exits 0)
+		// and the cancel that follows reached Wait before the reap, which
+		// then answers the cancel instead of the exit. Its stop note says
+		// what happened; "context canceled" in its output says nothing.
+		err = nil
+	}
 	m.handleProcessCompletion(process, err)
 }
 

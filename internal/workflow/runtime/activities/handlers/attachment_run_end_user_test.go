@@ -142,17 +142,15 @@ func (f *endUserToolChat) saveInjectedFile(t *testing.T, attribution *types.RunA
 	}})
 }
 
-// A file a run's activity stores is its end user's or is not stored: what the
-// run was started for is on its input, so it holds though the end user is
-// deleted before or during the work.
+// A file a run's activity stores is its end user's or is not stored. Deleting
+// the end user before or during the work changes neither: the chat and the run
+// keep naming them. A run that names none, or another, stores nothing.
 func TestRunAttachmentsAreTheEndUsersOrNotStored(t *testing.T) {
 	t.Parallel()
 	attributed := func(f *endUserToolChat) *types.RunAttribution {
 		return &types.RunAttribution{OrgID: "org", RunID: f.chat, EndUserID: f.endUser}
 	}
-	// theirsOrNone is for a call the chat was read before: what it stores may
-	// be kept for the end user, or be refused.
-	const theirs, theirsOrNone, none = "theirs", "theirs or none", "none"
+	const theirs, none = "theirs", "none"
 	for name, tc := range map[string]struct {
 		run  func(t *testing.T, f *endUserToolChat)
 		want string
@@ -163,18 +161,18 @@ func TestRunAttachmentsAreTheEndUsersOrNotStored(t *testing.T) {
 		"a tool's picture, the run not attributed": {want: theirs, run: func(t *testing.T, f *endUserToolChat) {
 			f.view(t, nil, func() {})
 		}},
-		"a tool's picture, deleted during the call": {want: theirsOrNone, run: func(t *testing.T, f *endUserToolChat) {
+		"a tool's picture, deleted during the call": {want: theirs, run: func(t *testing.T, f *endUserToolChat) {
 			f.view(t, attributed(f), func() { f.deleteEndUser(t) })
 		}},
-		"a tool's picture, deleted during the call, the run not attributed": {want: theirsOrNone, run: func(t *testing.T, f *endUserToolChat) {
+		"a tool's picture, deleted during the call, the run not attributed": {want: theirs, run: func(t *testing.T, f *endUserToolChat) {
 			f.view(t, nil, func() { f.deleteEndUser(t) })
 		}},
-		"a tool's picture, deleted before the step": {want: none, run: func(t *testing.T, f *endUserToolChat) {
+		"a tool's picture, deleted before the step": {want: theirs, run: func(t *testing.T, f *endUserToolChat) {
 			before := attributed(f)
 			f.deleteEndUser(t)
 			f.view(t, before, func() {})
 		}},
-		"a tool's picture, deleted before the run loaded again": {want: none, run: func(t *testing.T, f *endUserToolChat) {
+		"a tool's picture, deleted, the run naming no end user": {want: none, run: func(t *testing.T, f *endUserToolChat) {
 			f.deleteEndUser(t)
 			f.view(t, &types.RunAttribution{OrgID: "org", RunID: f.chat}, func() {})
 		}},
@@ -184,21 +182,21 @@ func TestRunAttachmentsAreTheEndUsersOrNotStored(t *testing.T) {
 		"an integration step's file, the run not attributed": {want: theirs, run: func(t *testing.T, f *endUserToolChat) {
 			f.integrationStep(t, nil, func() {})
 		}},
-		"an integration step's file, deleted during the call": {want: theirsOrNone, run: func(t *testing.T, f *endUserToolChat) {
+		"an integration step's file, deleted during the call": {want: theirs, run: func(t *testing.T, f *endUserToolChat) {
 			f.integrationStep(t, attributed(f), func() { f.deleteEndUser(t) })
 		}},
-		"an integration step's file, deleted during the call, the run not attributed": {want: theirsOrNone, run: func(t *testing.T, f *endUserToolChat) {
+		"an integration step's file, deleted during the call, the run not attributed": {want: theirs, run: func(t *testing.T, f *endUserToolChat) {
 			f.integrationStep(t, nil, func() { f.deleteEndUser(t) })
 		}},
 		"an injected file": {want: theirs, run: func(t *testing.T, f *endUserToolChat) {
 			f.saveInjectedFile(t, attributed(f))
 		}},
-		"an injected file, deleted before the save": {want: none, run: func(t *testing.T, f *endUserToolChat) {
+		"an injected file, deleted before the save": {want: theirs, run: func(t *testing.T, f *endUserToolChat) {
 			before := attributed(f)
 			f.deleteEndUser(t)
 			f.saveInjectedFile(t, before)
 		}},
-		"an injected file, deleted before the run loaded again": {want: none, run: func(t *testing.T, f *endUserToolChat) {
+		"an injected file, deleted, the run naming no end user": {want: none, run: func(t *testing.T, f *endUserToolChat) {
 			f.deleteEndUser(t)
 			f.saveInjectedFile(t, &types.RunAttribution{OrgID: "org", RunID: f.chat})
 		}},
@@ -213,10 +211,6 @@ func TestRunAttachmentsAreTheEndUsersOrNotStored(t *testing.T) {
 			switch stored := f.storedFor(t); tc.want {
 			case theirs:
 				assert.Equal(t, []string{f.endUser}, stored)
-			case theirsOrNone:
-				for _, got := range stored {
-					assert.Equal(t, f.endUser, got)
-				}
 			default:
 				assert.Empty(t, stored)
 			}

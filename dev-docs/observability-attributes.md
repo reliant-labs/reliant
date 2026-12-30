@@ -421,7 +421,7 @@ driver's HTTP spans are its children.
 | `gen_ai.response.id` | string | The provider's request id. |
 | `reliant.gateway.call_id` | string | The LLM gateway's id for the call: LiteLLM's `x-litellm-call-id`, which control-plane's wallet ledger stores as the call's `provider_request_id`. Set only by the `reliant` driver, on every call the gateway answered, failed and streamed ones included; after retries it is the last answered attempt's. Never set on any other provider's call. It is the exact join to the gateway's billed cost; `gen_ai.response.id` is the upstream provider's id, a different value (`dev-docs/design/agent-analytics.md` §3.2, §4). |
 | `gen_ai.response.finish_reasons` | string[] | One value. |
-| `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` | int | Token counts. |
+| `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` | int | Token counts. Input is the whole prompt, cache reads and writes included (`llm.TokenUsage.PromptTokens`). |
 | `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.cache_creation.input_tokens`, `gen_ai.usage.reasoning.output_tokens` | int | Set only when non-zero. |
 | `forge.ai.cost.usd`, `reliant.cost_usd` | float | The cost the provider or gateway reported, never an estimate. Both names are emitted. |
 | `reliant.tool_calls` | int | How many tool calls the response asked for. |

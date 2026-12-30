@@ -1220,7 +1220,7 @@ func (m *MockLocks) LockUserOrgsSharedCalls() []MockLocksLockUserOrgsSharedCall 
 var _ Locks = (*MockLocks)(nil)
 
 // forge:section MockRepository
-// forge:hash=5c2bf3d4d31d5ab00f4e696eb5afdf568dba4ae660bc30d1bcabfaaee0371b41
+// forge:hash=3b3347c5a64a56da5914d3a9e48f3f6cbb2b53ce26acb2a14f515598bd5b6af3
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -1329,6 +1329,7 @@ type MockRepository struct {
 	GetSettingFunc                                           func(context.Context, string, *string, string) (*db.Setting, error)
 	GetUsableWorkflowBySlugFunc                              func(context.Context, string, string) (*db.WorkflowDraft, error)
 	GetWorkflowDraftBySlugFunc                               func(context.Context, string, string) (*db.WorkflowDraft, error)
+	HoldEndUserFunc                                          func(context.Context, string) (bool, error)
 	ListWorktreesFunc                                        func(context.Context, db.WorktreeFilters) ([]*db.Worktree, error)
 	MarkWorkflowStartFailedFunc                              func(context.Context, string) (bool, error)
 	PinProjectCatalogFunc                                    func(context.Context, db.CatalogPinScope) (string, error)
@@ -2223,6 +2224,15 @@ func (m *MockRepository) GetWorkflowDraftBySlug(ctx context.Context, userID stri
 		return m.GetWorkflowDraftBySlugFunc(ctx, userID, slug)
 	}
 	return nil, contractkit.MockNotSet("MockRepository", "GetWorkflowDraftBySlug")
+}
+
+// HoldEndUser records the call and delegates to HoldEndUserFunc when set.
+func (m *MockRepository) HoldEndUser(ctx context.Context, endUserID string) (bool, error) {
+	m.Recorder.Record("HoldEndUser", ctx, endUserID)
+	if m.HoldEndUserFunc != nil {
+		return m.HoldEndUserFunc(ctx, endUserID)
+	}
+	return false, contractkit.MockNotSet("MockRepository", "HoldEndUser")
 }
 
 // ListWorktrees records the call and delegates to ListWorktreesFunc when set.
@@ -4406,6 +4416,26 @@ func (m *MockRepository) GetWorkflowDraftBySlugCalls() []MockRepositoryGetWorkfl
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.UserID, _ = c.Args[1].(string)
 		r.Slug, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryHoldEndUserCall is one recorded call of MockRepository.HoldEndUser, one
+// field per parameter.
+type MockRepositoryHoldEndUserCall struct {
+	Ctx       context.Context
+	EndUserID string
+}
+
+// HoldEndUserCalls returns every recorded HoldEndUser call, oldest first, with
+// its arguments typed. It reads the same log as Calls("HoldEndUser").
+func (m *MockRepository) HoldEndUserCalls() []MockRepositoryHoldEndUserCall {
+	var out []MockRepositoryHoldEndUserCall
+	for _, c := range m.Recorder.Calls("HoldEndUser") {
+		var r MockRepositoryHoldEndUserCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.EndUserID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

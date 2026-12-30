@@ -309,7 +309,7 @@ func (m *MockOrgLocks) LockUserOrgsSharedCalls() []MockOrgLocksLockUserOrgsShare
 var _ OrgLocks = (*MockOrgLocks)(nil)
 
 // forge:section MockChatWriter
-// forge:hash=b441825f379993a572cd0f17a4be5e5cce11faff62f914cfe81f43160b32b015
+// forge:hash=8459cdfb975919a75f039751033ab68561db7ed8c78f4cd07e4d7452dd6443af
 
 // MockChatWriter is a test mock for the ChatWriter interface.
 //
@@ -321,6 +321,7 @@ var _ OrgLocks = (*MockOrgLocks)(nil)
 type MockChatWriter struct {
 	contractkit.Recorder
 	CreateChatFunc          func(context.Context, *db.Chat) error
+	HoldEndUserFunc         func(context.Context, string) (bool, error)
 	UpdateChatFunc          func(context.Context, *db.Chat) error
 	CountMessagesInChatFunc func(context.Context, string) (int, error)
 	CreateUserUpdateFunc    func(context.Context, *db.UserUpdate) error
@@ -333,6 +334,15 @@ func (m *MockChatWriter) CreateChat(ctx context.Context, chat *db.Chat) error {
 		return m.CreateChatFunc(ctx, chat)
 	}
 	return contractkit.MockNotSet("MockChatWriter", "CreateChat")
+}
+
+// HoldEndUser records the call and delegates to HoldEndUserFunc when set.
+func (m *MockChatWriter) HoldEndUser(ctx context.Context, endUserID string) (bool, error) {
+	m.Recorder.Record("HoldEndUser", ctx, endUserID)
+	if m.HoldEndUserFunc != nil {
+		return m.HoldEndUserFunc(ctx, endUserID)
+	}
+	return false, contractkit.MockNotSet("MockChatWriter", "HoldEndUser")
 }
 
 // UpdateChat records the call and delegates to UpdateChatFunc when set.
@@ -377,6 +387,26 @@ func (m *MockChatWriter) CreateChatCalls() []MockChatWriterCreateChatCall {
 		var r MockChatWriterCreateChatCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Chat, _ = c.Args[1].(*db.Chat)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatWriterHoldEndUserCall is one recorded call of MockChatWriter.HoldEndUser, one
+// field per parameter.
+type MockChatWriterHoldEndUserCall struct {
+	Ctx       context.Context
+	EndUserID string
+}
+
+// HoldEndUserCalls returns every recorded HoldEndUser call, oldest first, with
+// its arguments typed. It reads the same log as Calls("HoldEndUser").
+func (m *MockChatWriter) HoldEndUserCalls() []MockChatWriterHoldEndUserCall {
+	var out []MockChatWriterHoldEndUserCall
+	for _, c := range m.Recorder.Calls("HoldEndUser") {
+		var r MockChatWriterHoldEndUserCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.EndUserID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -1432,7 +1462,7 @@ func (m *MockTransactor) RunTxCalls() []MockTransactorRunTxCall {
 var _ Transactor = (*MockTransactor)(nil)
 
 // forge:section MockStore
-// forge:hash=af9f2679dcbe04594566ae2155424cd1df3fc3e8ffd0be55da1c7dae89445e38
+// forge:hash=744ee84ab0365f5df4afbec120823bb523e0544a8d466d0c3b9b120371244154
 
 // MockStore is a test mock for the Store interface.
 //
@@ -1444,6 +1474,7 @@ var _ Transactor = (*MockTransactor)(nil)
 type MockStore struct {
 	contractkit.Recorder
 	CreateChatFunc                     func(context.Context, *db.Chat) error
+	HoldEndUserFunc                    func(context.Context, string) (bool, error)
 	UpdateChatFunc                     func(context.Context, *db.Chat) error
 	CountMessagesInChatFunc            func(context.Context, string) (int, error)
 	CreateUserUpdateFunc               func(context.Context, *db.UserUpdate) error
@@ -1474,6 +1505,15 @@ func (m *MockStore) CreateChat(ctx context.Context, chat *db.Chat) error {
 		return m.CreateChatFunc(ctx, chat)
 	}
 	return contractkit.MockNotSet("MockStore", "CreateChat")
+}
+
+// HoldEndUser records the call and delegates to HoldEndUserFunc when set.
+func (m *MockStore) HoldEndUser(ctx context.Context, endUserID string) (bool, error) {
+	m.Recorder.Record("HoldEndUser", ctx, endUserID)
+	if m.HoldEndUserFunc != nil {
+		return m.HoldEndUserFunc(ctx, endUserID)
+	}
+	return false, contractkit.MockNotSet("MockStore", "HoldEndUser")
 }
 
 // UpdateChat records the call and delegates to UpdateChatFunc when set.
@@ -1680,6 +1720,26 @@ func (m *MockStore) CreateChatCalls() []MockStoreCreateChatCall {
 		var r MockStoreCreateChatCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Chat, _ = c.Args[1].(*db.Chat)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreHoldEndUserCall is one recorded call of MockStore.HoldEndUser, one
+// field per parameter.
+type MockStoreHoldEndUserCall struct {
+	Ctx       context.Context
+	EndUserID string
+}
+
+// HoldEndUserCalls returns every recorded HoldEndUser call, oldest first, with
+// its arguments typed. It reads the same log as Calls("HoldEndUser").
+func (m *MockStore) HoldEndUserCalls() []MockStoreHoldEndUserCall {
+	var out []MockStoreHoldEndUserCall
+	for _, c := range m.Recorder.Calls("HoldEndUser") {
+		var r MockStoreHoldEndUserCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.EndUserID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

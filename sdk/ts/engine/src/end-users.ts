@@ -117,8 +117,10 @@ export class EndUsersClient {
   }
 
   /**
-   * Delete an end user: its session tokens stop working at once and its
-   * stored data is destroyed. Its runs keep running, no longer naming it.
+   * Delete an end user. Its session tokens stop working at once. Its chats,
+   * runs and files stay with the app and keep that end user's limits. Runs and
+   * pending items still name it by your id; usage rows still carry Reliant's
+   * id, which can no longer be looked up.
    */
   async delete(endUser: EndUserRef, options?: CallOptions): Promise<{ endUserId: string; revokedTokens: number }> {
     const res = await call(

@@ -764,10 +764,10 @@ service DeployService {
   // URL for a person). A bypass token is NOT an API credential: it admits a
   // request past one environment's gate and authenticates nothing else.
   //
-  // DECLARED IS NOT ENFORCED until the control plane advertises the
-  // enforces-protection capability (GetDeployProtectionResponse.enforced):
-  // until then the gate is recorded and these credentials are minted, but
-  // the proxy serves every URL publicly.
+  // The proxy applies a recorded gate. The enforces-protection capability
+  // (GetDeployProtectionResponse.enforced) is advertised separately, once
+  // every serving proxy runs enforcement; until then a replica that predates
+  // enforcement may still serve a gated URL publicly.
 
   // GetDeployProtection returns the effective gate of each protected hosted
   // workload and frontend of an environment, from its current release. A
@@ -3076,9 +3076,9 @@ message GetDeployProtectionResponse {
   // target. One that is absent is public; empty means the whole environment
   // is public.
   repeated DeployProtectionTarget targets = 1;
-  // enforced is whether this control plane's proxy enforces the gates
-  // (it advertises enforces-protection). False: they are declared and
-  // recorded, and every URL is still served publicly.
+  // enforced is whether this control plane advertises enforces-protection:
+  // every serving proxy runs enforcement. False does not mean the URLs are
+  // public: a proxy that runs enforcement applies the gates regardless.
   bool enforced = 2;
 }
 
