@@ -130,11 +130,12 @@ what is left. The declines are recorded with `forge project disown --absent`.
 
 | Scaffold has | reliant | Decision |
 | --- | --- | --- |
+| connect-go v2 (`connectrpc.com/connect/v2`) | connect v1: 788 hand-written non-test Go files import it, most of them under `internal/handlers` | **Adopt, scheduled last (owner, 2026-12-30)**: after control-plane's processes run on composition-graph roots, reliant first. forge allows one major per project, so the generated code changes in one step. Two things need care: v2 reads at most 4 MiB per message by default where reliant sets no limit, and the published Go SDK is on v1 (`sdk/go`, whose `Error.Code` is a v1 `connect.Code`), a public surface that must keep compiling. |
 | `gen/` as its own module, joined by a `replace` and `go.work` | `gen/` is part of the root module | **Keep.** `go install …/cmd/reliant@<version>` refuses a module whose go.mod has a `replace`. The one reliant has, for `sdk/go`, already needs `scripts/sdk-release-pin.sh` at every release. control-plane also imports `gen/reliant/...`. |
 | `internal/app/auth.go`, `internal/middleware/middleware.go` | `internal/auth`, the `NewUserAuth` provider, `internal/middleware/claims.go` | **Keep** (`auth.go` declined). Authentication is a product seam: JWTs, API keys and `rlat_` tokens, per audience. |
 | `cmd/<bin>/cmd/metrics.go`, `internal/metrics` | metrics declared in `internal/observability` and the packages that own them | **Keep** (declined). They add a `reliant metrics` command to a CLI surface pinned by tests. |
 | `cmd/<bin>/cmd/commands.go` and `usercmd` | every command in `cmd/reliant/cmd` | **Adopt later, in slices.** 57 non-test files there do not import `internal/app`, but their tests link the whole server graph because the package does. Move one command family at a time; command names, flags and exit codes stay. `commands.go` is declined until the first slice. |
-| Listeners, chain and auth in `internal/app/providers.go`; interceptors in `internal/middleware` | `internal/grpc`: 3,176 non-test lines in 20 files | **Adopt in three moves**, below. |
+| Listeners, chain and auth in `internal/app/providers.go`; interceptors in `internal/middleware` | `internal/grpc`: 3,176 non-test lines in 21 files, and its `interceptors` package | **Adopt in four moves**, below: two before connect v2, two with or after it. |
 | Generated config in `internal/config` | generated `pkg/config`; `internal/config` is hand-written product config | **Pending** a plan of its own: control-plane imports `pkg/config`, and the hand package has to be renamed first. |
 | `deploy/kcl/{staging,prod}`, `base/env.k`, ingress, k3d files | `dev`, `desktop`, `preview`, `release` | **Keep.** control-plane deploys reliant's workloads. |
 | `docker-compose.yml`, OTel collector files, `secrets/dev.yaml` | host Postgres, NATS and Temporal from forge | **Keep** (compose and collector files declined). The dev stack runs no containers. |
@@ -150,16 +151,28 @@ what is left. The declines are recorded with `forge project disown --absent`.
 | Linters `funlen`, `gocognit`, `gocritic`, `interfacebloat`, `nestif`, `noctx` | not enabled | **Open.** Their findings here have not been counted. |
 | 242 scaffolded test files, five `*_repo_ext.go`, `deploy/kcl/demo` | absent | **Keep.** The tests are one-time stubs, the stores' tables were dropped, and the demo env was retired (#4110). |
 
-`internal/grpc`, each move its own PR, no route or status changing:
+`internal/grpc`, each move its own PR, no route or status changing. connect v2
+replaces interceptor types and the chain builder, so the files that use them
+move with it and are not rewritten twice:
 
-1. `client_version.go`, `forge_api_disabled.go`, `activity_principal.go` and
-   `membership.go` to `internal/middleware`. Nothing but `internal/grpc`
-   imports that package outside tests, so there is no import cycle.
-2. The 12 handlers control-plane calls with the internal-service secret (about
-   1,500 lines) to a package of their own.
-3. The listeners, chains and HTTP routes that are left, beside their providers
-   in `internal/app`, or a package named for them if `internal/app` grows too
-   large. Decide after the first two.
+1. **Before v2:** the 12 handlers control-plane calls with the internal-service
+   secret (about 1,500 lines) to a package of their own. They are plain
+   `net/http` and import no connect package.
+2. **Before v2:** `activity_principal.go` and `membership.go` to
+   `internal/middleware`. Neither imports connect, and nothing but
+   `internal/grpc` imports `internal/middleware` outside tests, so there is no
+   import cycle.
+3. **With v2:** `client_version.go`, `forge_api_disabled.go` and the
+   `internal/grpc/interceptors` package to `internal/middleware`, and
+   `user_chain.go` and `daemon_listener.go` beside their providers in
+   `internal/app`.
+4. **After 3:** what is left (`api_listener.go`, `server.go`,
+   `stream_compression.go`) to `internal/app`, or a package named for them if
+   `internal/app` grows too large.
+
+The other open rows do not depend on v2. The config package move changes import
+lines in many of the same handler files but no signature, so it goes before v2;
+`usercmd` can go at any time.
 
 ## Decisions needed before broader implementation
 
