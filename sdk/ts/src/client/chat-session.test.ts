@@ -332,6 +332,29 @@ describe("sending", () => {
     expect(session.getState().messages.some((m) => m.id === failed.id)).toBe(false);
   });
 
+  it("captures settings in the send identity and retries the original payload", async () => {
+    const calls: Array<Record<string, unknown>> = [];
+    let fail = true;
+    const session = open({ SendMessage: (request: Record<string, unknown>) => {
+      calls.push(request);
+      if (fail) throw new ConnectError("down", Code.Unavailable);
+      return { chatId: CHAT, messageId: "sent", queued: false };
+    } });
+    const params = { model: { id: "first" } };
+    const presets = { "": "careful" };
+    await expect(session.send("hello", { workflowParams: params, selectedPresets: presets, retries: 0 })).rejects.toThrow();
+    const failed = session.getState().messages.find((m) => m.id.startsWith("optimistic-failed-"))!;
+    params.model.id = "changed";
+    presets[""] = "different";
+    await expect(session.send("hello", { workflowParams: params, selectedPresets: presets, retries: 0 })).rejects.toThrow();
+    expect(calls[1]!.clientMessageId).not.toBe(calls[0]!.clientMessageId);
+    fail = false;
+    await session.retry(failed.id);
+    expect(calls[2]!.clientMessageId).toBe(calls[0]!.clientMessageId);
+    expect(calls[2]!.workflowParams).toEqual(calls[0]!.workflowParams);
+    expect(calls[2]!.selectedPresets).toEqual({ "": "careful" });
+  });
+
   it("does not retry a refusal", async () => {
     const calls: unknown[] = [];
     const session = open({

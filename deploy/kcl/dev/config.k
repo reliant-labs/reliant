@@ -26,9 +26,8 @@ api_server_config: config_gen.ApiServerConfig = {
     # One shared bearer key: there is no identity provider in this stack.
     auth_mode = "apikey"
     auth_api_key = config_gen.ConfigSecretRef {name = "reliant-secrets", key = "AUTH_API_KEY"}
-    # The desktop app signs in by a handoff from the web app's session
-    # (inert until the identity's broker is configured).
-    handoff_redirects = idn.DESKTOP_HANDOFF_REDIRECTS
+    # Keep Electron's loopback and allow only the exact iOS/Android dev callback.
+    handoff_redirects = idn.DESKTOP_HANDOFF_REDIRECTS + ",com.reliant.mobile:/auth/handoff/callback"
 }
 
 # Every process at or below `reliant auth`, `reliant daemon`, `reliant project`, `reliant trigger`, `reliant workflow`.
@@ -154,4 +153,8 @@ reliant_web_config: frontend_config_gen.ReliantWebConfig = {
     # origin presigned URLs name. Loopback, so a built bundle allows it
     # anyway; stated so dev exercises the key prod sets.
     gtm_assets_origin = "http://localhost:${ports.minio}"
+}
+
+mobile_config: frontend_config_gen.MobileConfig = {
+    api_url = "http://localhost:" + str(plugin.resolve_port("reliant-dev-api", 8085))
 }
