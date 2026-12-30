@@ -13,7 +13,7 @@ import { create } from "@bufbuild/protobuf";
 
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
-import { ListInboxResponseSchema } from "@/gen/reliant/v1/inbox_pb";
+import { InboxApprovalSchema, ListInboxResponseSchema } from "@/gen/reliant/v1/inbox_pb";
 import { ApprovalStatus, ApprovalType, ConnectionProposalScope } from "@/gen/reliant/v1/approval_pb";
 import { useInboxScopeStore } from "@/hooks/inbox-queries";
 import { useProjectStore } from "@/store/projectStore";
@@ -70,13 +70,17 @@ function respond({ readable }: { readable: boolean }) {
   setTransport(
     mockTransport({
       "InboxService.ListInbox": () =>
-        create(ListInboxResponseSchema, { items: [
+        create(ListInboxResponseSchema, {
+          items: [
             approvalItem({
-              payload: { case: "approval", value: { approvalId: "card", approvalType: ApprovalType.TOOL_CALL, title } },
+              payload: {
+                case: "approval",
+                value: create(InboxApprovalSchema, { approvalId: "card", approvalType: ApprovalType.TOOL_CALL, title }),
+              },
             }),
           ],
           blockingCount: 1,
-         }),
+        }),
       "ApprovalService.ListApprovalsByChat": () => ({
         approvals: readable
           ? [
