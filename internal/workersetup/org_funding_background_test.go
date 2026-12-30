@@ -74,9 +74,10 @@ func (w *orgFundingWorld) compact() (*handlers.CompactOutput, error) {
 	w.t.Helper()
 	w.recordTurn()
 	activity := handlers.NewCompactActivity(handlers.CompactDeps{
-		Store:    tools.WithChats(w.repo),
-		Threads:  threads.New(threads.Deps{Repo: rowreads.WithRepo(w.repo), Messages: store.NewMessageExtStore(w.repo.ORM()), Senders: store.NewThreadExtStore(w.repo.ORM())}),
-		Requests: w.activity,
+		Store:     tools.WithChats(w.repo),
+		Workflows: store.NewWorkflowExtStore(w.repo.ORM()),
+		Threads:   threads.New(threads.Deps{Repo: rowreads.WithRepo(w.repo), Messages: store.NewMessageExtStore(w.repo.ORM()), Senders: store.NewThreadExtStore(w.repo.ORM())}),
+		Requests:  w.activity,
 	})
 	env := backgroundActivityEnv()
 	env.RegisterActivity(activity.Execute)

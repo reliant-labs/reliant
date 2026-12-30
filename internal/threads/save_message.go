@@ -168,12 +168,33 @@ type SaveMessageResult struct {
 
 // SaveMessage saves a message to a thread with all content blocks.
 // This is the primary method for persisting messages in the threads system.
+//
+// A compaction can open a new context window while the message is saved. The
+// save then starts over from its first read, since all it reads depends on the
+// window or on what was saved meanwhile.
 func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveMessageResult, error) {
-	// Validate inputs
 	if err := validateSaveMessageOpts(opts); err != nil {
 		return nil, err
 	}
+	for range maxWindowChoices {
+		result, err := s.saveInNewestWindow(ctx, opts)
+		if !errors.Is(err, store.ErrContextWindowMoved) {
+			return result, err
+		}
+		slog.InfoContext(ctx, "SaveMessage: The thread was compacted meanwhile; saving into its new context window",
+			"kind", opts.Kind, "thread", opts.Thread)
+	}
+	return nil, fmt.Errorf("message not saved: thread %s got a new context window during each of %d tries", opts.Thread, maxWindowChoices)
+}
 
+// maxWindowChoices bounds how often one save chooses its context window. Each
+// further choice takes another compaction of the same thread within a few reads.
+const maxWindowChoices = 5
+
+// saveInNewestWindow is one try of SaveMessage. It fails with
+// store.ErrContextWindowMoved, having written nothing, when the window it chose
+// is no longer the newest.
+func (s *Service) saveInNewestWindow(ctx context.Context, opts SaveMessageOpts) (*SaveMessageResult, error) {
 	// Get context window for thread - thread must already exist
 	cw, err := s.GetLatestContextWindow(ctx, opts.Thread)
 	if err != nil {

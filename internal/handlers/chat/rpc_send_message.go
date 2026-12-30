@@ -117,6 +117,16 @@ func (s *Service) saveIncomingMessages(
 			}
 		}
 
+		// Taken before anything is saved: it needs the thread's counters first
+		// (store.TakeUnreadTranscript).
+		var spoken string
+		if hasMessage {
+			var err error
+			if spoken, err = spokencontext.Take(txCtx, s.deps.Repo, req.Msg.ChatId, thread); err != nil {
+				return err
+			}
+		}
+
 		for _, sysMsg := range systemMessages {
 			if _, err := s.deps.Writer.SaveMessageToThread(txCtx, req.Msg.ChatId, thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), sysMsg.Content, &workflowID, nil, displayStyleProtoToInt32Ptr(sysMsg.DisplayStyle)); err != nil {
 				return fmt.Errorf("failed to save system message: %w", err)
@@ -124,7 +134,7 @@ func (s *Service) saveIncomingMessages(
 		}
 
 		if hasMessage {
-			if err := s.saveSpokenContext(txCtx, req.Msg.ChatId, thread, workflowID); err != nil {
+			if err := s.saveSpokenContext(txCtx, req.Msg.ChatId, thread, workflowID, spoken); err != nil {
 				return err
 			}
 			if clientID == "" {
@@ -160,12 +170,11 @@ func (s *Service) saveIncomingMessages(
 
 // saveSpokenContext writes, LLM-only and before the message a send saves in
 // the same transaction, what was said in the chat's voice calls since the
-// agent's last turn (internal/spokencontext). A send that is queued instead
-// gets it when the mailbox is drained.
-func (s *Service) saveSpokenContext(ctx context.Context, chatID, thread, workflowID string) error {
-	spoken, err := spokencontext.Take(ctx, s.deps.Repo, chatID, thread)
-	if err != nil || spoken == "" {
-		return err
+// agent's last turn (spokencontext.Take), if anything. A send that is queued
+// instead gets it when the mailbox is drained.
+func (s *Service) saveSpokenContext(ctx context.Context, chatID, thread, workflowID, spoken string) error {
+	if spoken == "" {
+		return nil
 	}
 	hidden := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
 	// What was said on the owner's call is no one's message here, least of
@@ -482,6 +491,12 @@ func (s *Service) SendMessage(
 		return replayResponse(chat, early), nil
 	}
 
+	// Before the writes below, which a refused send must not leave behind. It
+	// is asked again under the run-control lock, where the answer holds.
+	if err := s.refuseWhileCompacting(ctx, chat.ID); err != nil {
+		return nil, err
+	}
+
 	// Naming a phone chat asks a model paid for as the owner's turns are, so
 	// only the owner's own words start it; a member's reply does not.
 	if !member && !strings.HasPrefix(userContent, core.PhoneChatRequestPrefix) {
@@ -589,10 +604,14 @@ func (s *Service) SendMessage(
 		}
 	} else if member {
 		// Under the lock, so no two of a member's sends, here or through
-		// SendAgentMessage (queueMemberMessage), both pass it.
+		// SendAgentMessage (queueThreadMessage), both pass it.
 		if err := s.requireMemberQueueRoom(ctx, chat.ID, sender); err != nil {
 			return nil, err
 		}
+	}
+
+	if err := s.settleCompaction(ctx, chat); err != nil {
+		return nil, err
 	}
 
 	// Check workflow status to decide: resume paused, send to running, or start

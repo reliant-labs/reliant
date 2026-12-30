@@ -55,6 +55,10 @@ func (s *Service) ContinueQueued(ctx context.Context, chatID string) (bool, erro
 	if err != nil || chat == nil {
 		return false, fmt.Errorf("load chat %s: %w", chatID, err)
 	}
+	// Before anything is claimed: the message stays owed, for the next pass.
+	if err := s.settleCompaction(ctx, chat); err != nil {
+		return false, err
+	}
 	workflowID := chat.MainThreadID()
 	if workflowID == "" {
 		return false, nil
@@ -197,6 +201,9 @@ func (s *Service) ResumePausedForMachine(ctx context.Context, chatID string) (bo
 	chat, err := s.chatViews().GetChat(ctx, chatID)
 	if err != nil || chat == nil {
 		return false, fmt.Errorf("load chat %s: %w", chatID, err)
+	}
+	if err := s.settleCompaction(ctx, chat); err != nil {
+		return false, err
 	}
 	workflowID := chat.MainThreadID()
 	if workflowID == "" {

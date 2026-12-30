@@ -130,6 +130,10 @@ func (s *Service) resumePausedRunForMessage(ctx context.Context, userID string, 
 	}
 	release := s.runs.LockRunControl(ctx, chat.ID)
 	defer release()
+	if err := s.refuseWhileCompacting(ctx, chat.ID); err != nil {
+		s.withdrawQueuedAgentMessage(ctx, chat, messageID)
+		return nil, err
+	}
 
 	root, err := s.deps.Workflows.LoadWorkflow(ctx, chat.MainThreadID())
 	if err != nil || root == nil || root.Status != db.Paused() {

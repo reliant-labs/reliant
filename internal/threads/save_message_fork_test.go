@@ -70,11 +70,17 @@ func (r *turnRig) once(fn func(tx context.Context) error) error {
 // waitForLock returns once a statement of this test's database waits for a lock.
 func (r *turnRig) waitForLock() {
 	r.t.Helper()
+	r.waitForLocks(1)
+}
+
+// waitForLocks returns once n statements of this test's database wait for a lock.
+func (r *turnRig) waitForLocks(n int) {
+	r.t.Helper()
 	testkit.Eventually(r.t, "a statement waits for a lock", func() bool {
 		var waiting int
 		err := r.repo.ORM().QueryRow(context.Background(),
 			`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting)
-		return err == nil && waiting > 0
+		return err == nil && waiting >= n
 	})
 }
 

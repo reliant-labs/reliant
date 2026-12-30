@@ -596,6 +596,16 @@ func CountMessagesInThread(ctx context.Context, db orm.Context, threadID string)
 	return countMessages(ctx, db, orm.WhereEq(MessageFieldThreadID, threadID))
 }
 
+// HighestMessageSeqInThread is the highest seq of threadID's messages, that of
+// exceptID ("" for none) left out, or -1 when there is none.
+func HighestMessageSeqInThread(ctx context.Context, db orm.Context, threadID, exceptID string) (int64, error) {
+	var seq int64
+	if err := db.Bun().NewRaw(`SELECT COALESCE(MAX(seq), -1) FROM messages WHERE thread_id = ? AND id <> ?`, threadID, exceptID).Scan(ctx, &seq); err != nil {
+		return 0, fmt.Errorf("failed to read the highest message seq: %w", err)
+	}
+	return seq, nil
+}
+
 // CountMessagesInContextWindow is how many messages one context window holds,
 // counted: the window-chain totals add these up without fetching rows.
 func CountMessagesInContextWindow(ctx context.Context, db orm.Context, contextWindowID string) (int, error) {

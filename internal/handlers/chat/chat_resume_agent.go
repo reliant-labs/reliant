@@ -3,6 +3,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -182,6 +183,9 @@ func (s *Service) startRunResumingStoppedAgent(ctx context.Context, userID strin
 		logging.WarnContext(ctx, "Could not start a run to resume a stopped sub-agent; withdrawing the message queued to it",
 			"error", cause, "chatID", chat.ID, "threadID", threadID, "messageID", messageID)
 		s.withdrawQueuedAgentMessage(ctx, chat, messageID)
+		if errors.Is(cause, errCompacting) {
+			return nil, cause
+		}
 		return connect.NewResponse(&reliantv1.SendAgentMessageResponse{Success: false, Message: message}), nil
 	}
 	const tryAgain = "This agent stopped on an error, and the chat's run could not be started to resume it. Try sending again in a moment."

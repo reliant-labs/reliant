@@ -5758,7 +5758,7 @@ func (m *MockCleanupStore) UpdateToolCallStatusCalls() []MockCleanupStoreUpdateT
 var _ CleanupStore = (*MockCleanupStore)(nil)
 
 // forge:section MockCompactStore
-// forge:hash=a8b1bf49700a14574a08ecccc3a7291e296293b07a79541737927fa7d7142847
+// forge:hash=7a67acc18461d5dc9e71620270f982918b2ac13bbace658ef52c9fb526077757
 
 // MockCompactStore is a test mock for the CompactStore interface.
 //
@@ -5771,6 +5771,7 @@ type MockCompactStore struct {
 	contractkit.Recorder
 	GetThreadFunc                                            func(context.Context, string) (*db.Thread, error)
 	SetCompactionSummaryMessageFunc                          func(context.Context, string, string) (*db.ContextWindow, error)
+	HighestMessageSeqInThreadFunc                            func(context.Context, string, string) (int64, error)
 	CreateChatUpdateFunc                                     func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
 	CreateThreadFunc                                         func(context.Context, *db.Thread) (*db.Thread, error)
 	GetThreadWithParentFunc                                  func(context.Context, string) (*db.Thread, *string, error)
@@ -5832,6 +5833,15 @@ func (m *MockCompactStore) SetCompactionSummaryMessage(ctx context.Context, cwID
 		return m.SetCompactionSummaryMessageFunc(ctx, cwID, messageID)
 	}
 	return nil, contractkit.MockNotSet("MockCompactStore", "SetCompactionSummaryMessage")
+}
+
+// HighestMessageSeqInThread records the call and delegates to HighestMessageSeqInThreadFunc when set.
+func (m *MockCompactStore) HighestMessageSeqInThread(ctx context.Context, threadID string, exceptID string) (int64, error) {
+	m.Recorder.Record("HighestMessageSeqInThread", ctx, threadID, exceptID)
+	if m.HighestMessageSeqInThreadFunc != nil {
+		return m.HighestMessageSeqInThreadFunc(ctx, threadID, exceptID)
+	}
+	return 0, contractkit.MockNotSet("MockCompactStore", "HighestMessageSeqInThread")
 }
 
 // CreateChatUpdate records the call and delegates to CreateChatUpdateFunc when set.
@@ -6258,6 +6268,28 @@ func (m *MockCompactStore) SetCompactionSummaryMessageCalls() []MockCompactStore
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.CwID, _ = c.Args[1].(string)
 		r.MessageID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockCompactStoreHighestMessageSeqInThreadCall is one recorded call of MockCompactStore.HighestMessageSeqInThread, one
+// field per parameter.
+type MockCompactStoreHighestMessageSeqInThreadCall struct {
+	Ctx      context.Context
+	ThreadID string
+	ExceptID string
+}
+
+// HighestMessageSeqInThreadCalls returns every recorded HighestMessageSeqInThread call, oldest first, with
+// its arguments typed. It reads the same log as Calls("HighestMessageSeqInThread").
+func (m *MockCompactStore) HighestMessageSeqInThreadCalls() []MockCompactStoreHighestMessageSeqInThreadCall {
+	var out []MockCompactStoreHighestMessageSeqInThreadCall
+	for _, c := range m.Recorder.Calls("HighestMessageSeqInThread") {
+		var r MockCompactStoreHighestMessageSeqInThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ThreadID, _ = c.Args[1].(string)
+		r.ExceptID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out
