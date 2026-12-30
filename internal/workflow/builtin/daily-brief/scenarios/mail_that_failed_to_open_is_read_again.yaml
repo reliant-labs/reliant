@@ -1,0 +1,32 @@
+name: mail_that_failed_to_open_is_read_again
+description: >-
+  One of two emails could not be opened. The brief is written from the other, and leaves no mark that the mail was
+  read, so the next brief starts where this one did.
+inputs:
+  sections: [email]
+  investigate: false
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:daily", "brief-date:2026-12-15"], body: "shown: ", created_at: "2026-12-15T08:03:00Z"}, {tags: ["brief:mail", "brief-date:2026-12-15"], body: "2026-12-15T08:00:00Z", created_at: "2026-12-15T08:03:00Z"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: bb01, thread_id: bb01}, {id: bb02, thread_id: bb02}]}}
+  - node: mail_msgs.msg
+    iteration: 0
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: bb01, thread_id: bb01, from: "Dana <dana@acme.test>", to: "me@home.test", subject: "Delivery date", snippet: "Is Tuesday fine?", internal_date: "2026-12-15T19:00:00Z"}}
+  - node: mail_msgs.msg
+    iteration: 1
+    output: {uses: gmail/message.get@1, is_error: true, content: "Gmail returned rate limited"}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    mail_facts: {read_to: ""}
+  messages:
+    save_brief: {content_contains: ["Delivery date"]}

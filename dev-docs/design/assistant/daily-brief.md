@@ -73,15 +73,20 @@ every node so that no source can fail the run:
   runs waiting on the person or on their machine.
 - **prs** (`prs_mine`, `prs_review`, then a `pr_checks` loop): GitHub
   `issue.search` for the person's open pull requests, the reviews asked of
-  them and what they merged in the last seven days, then `pr.get` and `check_run.list` per pull request to find red checks and
+  them, and, once memory has said when the last brief was, what they merged since (seven days on a
+  Monday and for the first brief). Then `pr.get` and `check_run.list` per pull request to find red checks and
   merge conflicts.
-- **email** (`mail`, `mail_msgs`): Gmail `message.list` and `message.get`
-  restricted to metadata, at most 15 threads, using a query the person can edit
-  (`email_query`).
+- **email** (`since_kind`, `since`, `mail`, `mail_msgs`): Gmail `message.list` and `message.get`
+  restricted to metadata, at most 50 threads, using a query the person can edit (`email_query`)
+  and the time the last brief stopped. See [Email is read once](#1b-email-is-read-once-and-followed).
 - **calendar** (`calendar`, `week`): Google Calendar `event.list` for the next 24
   hours, and for the six days after.
 - **cloud** (`cloud_*`, `code`): Reliant Cloud errors, alerts, latency, releases,
-  coverage and users, and code facts for the top three errors.
+  coverage and users, and code facts for the top three errors. `cloud_scope` asks for environments of
+  every kind and keeps the ones meant to last, so production on a person's own cluster counts; previews and
+  local ones are `excluded`. An alert is dropped only when its environment is on that list, never
+  because the environment is unknown. Every open error is read, not only a new one, and one that reaches users
+  ranks above one counted in traces.
 - **started**: the chats an earlier brief started, read back with `get_run` so this
   one reports what came of them.
 - **memory** (`memory_prepare`): the consolidation read described in
@@ -112,13 +117,51 @@ item only after two hours, all of them as one, and one automation's failures are
 newest failure's stored reason. GTM posts and emails waiting for the person's review are one tier B item
 (`gtm:review`) with their number, for people with GTM only; the investigation skips it.
 
+### 1b. Email is read once, and followed
+
+The mail starts where the last brief that was written stopped. `memory_note` saves that moment as `brief:mail`,
+with the ids it read (at most 55), only when all the mail was read and the brief was written from it. A brief that
+failed leaves no mark, so the next one covers its mail too. The window starts an hour before the mark, and the ids drop what
+was already read.
+
+| What memory says | The mail read |
+|---|---|
+| A mark | From the mark, at most seven days back |
+| No earlier brief | Seven days |
+| Memory did not answer, or holds no mark although an earlier run exists | One day (three on a Monday), and the brief says so |
+
+More than 50 threads: the newest 50 are read, and the brief gives the number it left out.
+
+`brief:mail-thread` keeps what is worth following: an email with a date, an answer the person owes or a problem that is
+open. The chief lists them, `mail_list` accepts only a thread the facts hold, and the date must be a real one. A followed
+thread comes back when somebody else wrote, three days and one day before its date, when it is overdue (then
+on Mondays), or on the day the chief set to check it. In between it is silent. It ends when the person
+answered, dismissed it, or the chief calls it done. It is at most sixteen lines, in two facts of eight.
+
+Errors, users, latency and the calendar are still read by the week on purpose: they are the present
+state or a comparison, not news.
+
+### 1c. What could catch the person out
+
+`platforms` lists what the person is using now: GitHub when it is connected, and the registered domain of an address that
+sends automated mail. Nothing else of an address, a display name or a subject is used. A domain alone can say
+something private (a clinic, a bank), so with `web_heads_up: work`, the default, one counts only when the person's
+own pull requests, runs, topics or wishes name it.
+
+The plan answers with the number of a platform and one to three of eight fixed topics. `dives` writes the
+searches from a table, and the engine refuses any other (`tool_params`). The agent holds `websearch` and nothing else, and
+its assignment has the platform and the topics alone. What was searched for is kept 14 days (`brief:searched`).
+
+`check` shows a warning only with a way to check it, something to do instead, and a page the tool returned. A platform known
+from mail needs two different sites, because whoever sends the mail can write a page.
+
 ### 2. Plan and closer looks
 
 `plan` is one tool-less call on `investigate_model`. It sees every item (tier C too, such as a
 count of open pull requests, with the failing checks behind it), what `from_week` counted (merged, released, used), the unread
 email's subjects and snippets, the week's meetings, what the brief is following, what the last brief said
 and the person's standing instructions, and picks at most `max_deep_dives` questions
-(default 2, at most 6). `plan_input.worth` skips it, and everything after it, on a
+(default 3, at most 8). `plan_input.worth` skips it, and everything after it, on a
 day with nothing to look at.
 
 A look the plan leaves unused goes to a new failure nobody looks into, or, when nothing is on
@@ -132,10 +175,18 @@ the tools come from `agenda.tools`, written in the YAML and limited by `sections
 | engineering | `list_runs`, `get_run`, 11 GitHub reads, 3 Sentry reads |
 | product | the same, and `read_product_analytics` where the account has it |
 | people | Gmail search and read, Calendar list, search and read, Drive search and read, Docs read |
+| security | four GitHub reads, Gmail search and read |
 | growth | six GTM list tools where the account has them, Apollo people search (free) |
 | market | `websearch`, only for the person's own `focus` topics |
+| heads_up | `websearch`, only for the searches `dives` wrote |
 
-Each gets `deep_dive_turns` turns (10 by default, 4 to 20), the market agent at most 6.
+Each gets `deep_dive_turns` turns (14 by default, 4 to 20), one that searches the web at most 6. After four
+turns (two on the web) `check_in_turns` tells the agent once to submit if there is nothing to report, so a look that finds
+nothing does not use them all.
+
+**Security** has a slot for what no source gives yet. `security_facts.findings` is empty and `blind` names
+what the look cannot see (vulnerability findings in Reliant Cloud, and GitHub's own alerts), which the brief prints. An
+action that reads findings fills the first and takes its name out of the second.
 
 `desks` runs them in parallel, each `builtin://autopilot-agent` in a new thread with
 no ambient memory. A tool whose service is not connected is withheld by the engine. A
@@ -147,8 +198,8 @@ on proof of recovery are kept word for word.
 has no tools and Attio's only read is a generic request marked as mutating, so no
 agent holds them. Reliant Cloud reaches the agents as facts gathered by nodes.
 
-**The market agent** is the one whose tool sends words out of Reliant: a search
-provider sees its queries. A node writes its assignment from `focus` alone, and
+**The market agent** and the heads-up agent are the ones whose tool sends words out of Reliant: a search
+provider sees their queries. The heads-up agent is described [above](#1c-what-could-catch-the-person-out). For the market agent a node writes the assignment from `focus` alone, and
 `tool_params` binds `websearch.query` to a `one_of` list of those topics, so the
 engine refuses any other query. Nothing the plan wrote reaches it.
 
@@ -168,7 +219,7 @@ depended on them, and a fixed sentence when it does not say.
 
 ### 2b. The chief: one model, no tools
 
-One `call_llm` on `model` (tag `flagship`) writes the brief in a thread of its own,
+One `call_llm` on `model` (tag `moderate`) writes the brief in a thread of its own,
 with only its response tool, no ambient memory and no skills. It reads the facts, the
 agents' reports, the last brief, what was asked and is being followed, and the standing
 instructions, each as `untrustedJson` between tags.
@@ -206,6 +257,11 @@ The chief proposes work as words and a workflow name. `startable` lists what `li
 is complete, runnable, has no required input, and is not automation-only, hidden or the brief itself.
 Names and descriptions reach the chief as untrusted data, and `check` accepts only an exact listed name,
 else `builtin://agent`. Each option's `preview` holds the workflow and the whole message.
+
+Offered work must change something. The chief names what (`changes.kind`: code, config or data, and `changes.thing`) and
+the items it is about, and `check` drops an offer without them. Reading is a closer look's work, done before the
+brief. A model can still call a reading task "code", so the message a started chat gets also says that a report
+alone is not the result.
 
 A reply run reads the card back with `mode: get`. `qa_picked` takes the picked options from the stored
 questions by label; `qa_start` starts exactly their workflow and message with `start_run`, under a
@@ -316,6 +372,9 @@ as data, never tools, delivery or approvals.
 | `brief:asked` | the decisions put to the person | 30 days |
 | `brief:thread` | everything it follows, one fact a day with the whole list | 30 days |
 | `brief:pref` | standing instructions | until forgotten |
+| `brief:mail` | where the mail stopped, with the ids it read | 9 days |
+| `brief:mail-thread` | the email it follows, the whole list each day | see [above](#1b-email-is-read-once-and-followed) |
+| `brief:searched` | the platforms and topics looked up | 14 days |
 | `brief:hint` | that it once said what a connection would add | for good |
 
 
@@ -334,16 +393,17 @@ user without the brief gets none of it, which is intended.
 |---|---|---|
 | `sections` | work, cloud, prs, email, calendar | Which sources to read; it limits the agents' tools too. `growth` is opt-in |
 | `focus` | none | Topics to search the web for, at most 5 |
-| `max_deep_dives` | 2 (0 to 6) | The most questions looked into |
-| `deep_dive_turns` | 10 (4 to 20) | The most turns for one question |
+| `max_deep_dives` | 3 (0 to 8) | The most questions looked into |
+| `deep_dive_turns` | 14 (4 to 20) | The most turns for one question |
 | `investigate` | on | Off skips the plan and the closer looks |
-| `investigate_model` | tag `flagship` | The plan and the closer looks |
-| `model` | tag `flagship` | The chief (one call, no tools) |
+| `investigate_model` | tag `moderate` | The plan and the closer looks |
+| `model` | tag `moderate` | The chief (one call, no tools) |
 | `qa_model` | tag `moderate` | Answers replies in the chat |
 | `memory_model` | tag `cheap` | Learns from recent chats after delivery |
 | `synthesis` | on | Off sends the plain list; with `investigate` on, one agent still looks into what broke |
 | `max_items` | 12 (3 to 30) | Numbered items; tier A is always included |
-| `email_query` | unread inbox of the last day, minus promotions, social, forums and updates | The Gmail search |
+| `email_query` | the inbox, minus promotions and social | The Gmail search, without a time |
+| `web_heads_up` | `work` | Which platforms may be looked up: `work`, `any` or `off` |
 | `qa_max_turns` | 12 (3 to 40) | Agent turns for one answer |
 
 A single `daily` trigger fires weekdays at 08:00 in the person's time zone, on by
@@ -366,6 +426,8 @@ surfaces, each of which the owner approved by name.
 | Memory steps in the brief | `memory_prepare`, `memory_note` to `memory_apply`, `qa_memory`, `qa_remember`, `act_remember` | #4781 | shipped |
 | Slack DM, SMS and quiet hours | inputs and nodes added to `daily-brief.yaml`; `slack/message.post` user-id channels | #4758 | shipped |
 | `collect_links` on `builtin://autopilot-agent`: the addresses an agent's tools returned | `internal/workflow/builtin/autopilot-agent.yaml` | with this version | additive, off by default |
+| `check_in_turns` on `builtin://autopilot-agent`: tells an agent once to stop when it has nothing | the same file | with this version | additive, off by default |
+| `iteration` on a scenario event: which iteration of a loop it answers | `internal/workflow/scenario/types.go` | with this version | additive |
 
 Notes on a few of these. `workflow.continuation` is true only for a run that
 `SendMessage` starts at graph entry because a person replied after the chat's
@@ -395,7 +457,7 @@ An agent that reads outside text never holds a tool that writes, sends, starts a
 or requests an address of its choosing. Each kind's tools are pinned by
 `TestDailyBrief_EachDeskHoldsOnlyItsPinnedReadOnlyTools`, and what reaches each by
 `TestDailyBrief_EachDeskGetsOnlyItsOwnFacts`: email reaches the people agent and the
-two tool-less calls, and nothing private reaches the market agent. An agent can
+two tool-less calls, the security agent gets it too, and nothing private reaches the two agents that search the web. An agent can
 mislabel a lower-tier item but never hide a tier A one. The follow-up agent holds only
 the two read-only run tools. Work starts from two nodes no model controls: behind the
 approval card of `fix N`, or from what the owner picked on the brief's stored card. Every
@@ -416,12 +478,12 @@ run and bills like any chat; Slack and Twilio charges are on their own connectio
 
 The most model calls one brief can make:
 
-| Step | Default | At most (`max_deep_dives: 6`, `deep_dive_turns: 20`) |
+| Step | Default | At most (`max_deep_dives: 8`, `deep_dive_turns: 20`) |
 |---|---|---|
 | Plan | 1 | 1 |
-| Closer looks | 2 agents of at most 10 turns: 20 | 6 of at most 20: 120 |
+| Closer looks | 3 agents of at most 14 turns: 42 | 8 of at most 20: 160 |
 | Chief | 1 | 1 |
-| **Flagship total** | **22** | **122** |
+| **Moderate total** | **44** | **162** |
 | Memory learning (cheap tag) | up to 40 | up to 40 |
 
 A long agent thread adds a call each time it is compacted, at most one per turn; the
@@ -431,6 +493,10 @@ at most `qa_max_turns` (12) calls.
 ## Open follow-ups and gaps
 
 - **Settings by reply need memory on.** A run cannot see who sent the reply that started it.
+- **Vulnerability findings.** The security look has a place for them and no action that reads them.
+- **Connected services other than GitHub are not platforms.** A node cannot see which connections exist.
+- **An email is followed only when the chief lists it.** Its date alone does not do it.
+- **A mail read that fails in part every day saves no mark**, so a new user's week would be read again each time.
 - **Reliant Cloud, Linear and Attio reads for the agents.** See "What the agents cannot
   read".
 - **No settings page, on purpose.** It is an activation in Automations; its inputs are
@@ -453,7 +519,7 @@ at most `qa_max_turns` (12) calls.
 |---|---|---|---|
 | Brief design (rev 3), B1 to B4, B6 and B3 | Approved; merged | in the record | the PRs above |
 | Chief of staff, not a digest | The brief must not restate the Inbox; deep work, few questions, a recommendation with its counter-argument | 2026-12-25 | `plan`, `desks`, `synth` |
-| Synthesis model | `flagship` tag by default; users change the model, enable or disable it, edit or fork the workflow | in the record | `model` input |
+| Models | `moderate` tag for the plan, the closer looks and the writing; a person picks `flagship` for either. Replaces `flagship` | 2026-12-30 | `model`, `investigate_model` |
 | SEO | Out of scope; another agent owns it | in the record | no SEO nodes |
 | Reuse existing primitives | No BriefService, no brief tables, no brief display style | in the record | the whole design |
 | Generic surfaces (O-BRIEF-API) | CEL `workflow.continuation`; `list_runs` and `start_run` in `invoke_tool`; `reliant_cloud` read actions with the `controlplane-user` broker; memory consolidation actions and routine-fact fields | in the record | #4687, #4692, #4682 |

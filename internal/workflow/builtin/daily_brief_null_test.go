@@ -59,7 +59,7 @@ func TestDailyBrief_OnlyAssemblyStepsMayFailTheBrief(t *testing.T) {
 			strict = append(strict, n["id"].(string))
 		}
 	}
-	assert.ElementsMatch(t, []string{"route", "lists", "work", "parts", "sources", "probe_input", "agenda", "reports", "facts",
+	assert.ElementsMatch(t, []string{"route", "lists", "work", "security_facts", "parts", "sources", "probe_input", "agenda", "reports", "facts",
 		"evidence", "used", "order", "doc", "render", "deliver", "delivered"}, strict)
 	for _, id := range strict {
 		for name, raw := range mapAt(t, nodeByID(t, doc, id), "outputs") {

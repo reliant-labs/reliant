@@ -71,16 +71,17 @@ func TestDailyBrief_IsAForkableWorkflowWithAWeekdaySchedule(t *testing.T) {
 	assert.NotEmpty(t, daily["prompt"], "enabling needs no prompt of the user's")
 }
 
-// The settled model choice: the brief is written by the flagship tag unless
-// the user picks another model, and Q&A turns by the moderate tag.
-func TestDailyBrief_SynthesisModelDefaultsToTheFlagshipTag(t *testing.T) {
+// The settled model choice: everything runs on the moderate tag unless the
+// person picks another model. The brief runs every working day for everyone, so
+// a dearer default is a cost each of them pays, and writing better is a setting.
+func TestDailyBrief_ModelsDefaultToTheModerateTag(t *testing.T) {
 	t.Parallel()
 	doc := loadWorkflowYAML(t, dailyBriefFile)
 	inputs := mapAt(t, doc, "inputs")
-	for name, tag := range map[string]string{"model": "flagship", "qa_model": "moderate"} {
+	for _, name := range []string{"model", "investigate_model", "qa_model"} {
 		in := mapAt(t, inputs, name)
 		assert.Equal(t, "model", in["type"], "%s is a model input the user can change", name)
-		assert.Equal(t, []any{tag}, mapAt(t, in, "default")["tags"], name)
+		assert.Equal(t, []any{"moderate"}, mapAt(t, in, "default")["tags"], name)
 	}
 
 	write := synthCall(t, doc)
@@ -158,6 +159,9 @@ var deskTools = map[string][]any{
 		"google_drive__search_files", "google_drive__read_file_content", "google_docs__read_doc"},
 	"growth": {"list_gtm_campaigns", "list_gtm_calendar", "list_gtm_prospects", "list_gtm_metrics", "list_gtm_signals", "list_gtm_events", "apollo__people_search"},
 	"market": {"websearch"},
+	"security": {"github__issue_search", "github__issue_get", "github__pr_get", "github__check_run_list",
+		"gmail__search_threads", "gmail__get_thread"},
+	"heads_up": {"websearch"},
 }
 
 func briefEvalSections(t *testing.T, expr string, sections []any, nodes map[string]any) any {
@@ -347,7 +351,8 @@ func TestDailyBrief_AContinuationGoesToTheQAWithoutGathering(t *testing.T) {
 		qaCase = c["condition"].(string)
 		gather = strings.Join(toStrings(e["default"]), ",")
 	}
-	assert.Equal(t, "runs_failed,runs_live,inbox,earlier,cloud_envs,prs_mine,prs_review,prs_merged,mail,calendar,week,memory_prepare", gather)
+	assert.Equal(t, "runs_failed,runs_live,inbox,earlier,cloud_envs,prs_mine,prs_review,calendar,week,memory_prepare", gather,
+		"mail and merged pull requests are read from the last brief on, so they wait for memory")
 
 	for _, continuation := range []bool{true, false} {
 		wc := &model.WorkflowContext{ID: "wf-1", Name: "daily-brief", Continuation: continuation}

@@ -1,0 +1,26 @@
+name: mail_over_the_limit_is_counted
+description: >-
+  Fifty-three conversations came. The newest fifty are read, and the brief says that three are left out.
+inputs:
+  sections: [email]
+  investigate: false
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:daily", "brief-date:2026-12-15"], body: "shown: ", created_at: "2026-12-15T08:03:00Z"}, {tags: ["brief:mail", "brief-date:2026-12-15"], body: "2026-12-15T08:00:00Z", created_at: "2026-12-15T08:03:00Z"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: cc00, thread_id: cc00}, {id: cc01, thread_id: cc01}, {id: cc02, thread_id: cc02}, {id: cc03, thread_id: cc03}, {id: cc04, thread_id: cc04}, {id: cc05, thread_id: cc05}, {id: cc06, thread_id: cc06}, {id: cc07, thread_id: cc07}, {id: cc08, thread_id: cc08}, {id: cc09, thread_id: cc09}, {id: cc10, thread_id: cc10}, {id: cc11, thread_id: cc11}, {id: cc12, thread_id: cc12}, {id: cc13, thread_id: cc13}, {id: cc14, thread_id: cc14}, {id: cc15, thread_id: cc15}, {id: cc16, thread_id: cc16}, {id: cc17, thread_id: cc17}, {id: cc18, thread_id: cc18}, {id: cc19, thread_id: cc19}, {id: cc20, thread_id: cc20}, {id: cc21, thread_id: cc21}, {id: cc22, thread_id: cc22}, {id: cc23, thread_id: cc23}, {id: cc24, thread_id: cc24}, {id: cc25, thread_id: cc25}, {id: cc26, thread_id: cc26}, {id: cc27, thread_id: cc27}, {id: cc28, thread_id: cc28}, {id: cc29, thread_id: cc29}, {id: cc30, thread_id: cc30}, {id: cc31, thread_id: cc31}, {id: cc32, thread_id: cc32}, {id: cc33, thread_id: cc33}, {id: cc34, thread_id: cc34}, {id: cc35, thread_id: cc35}, {id: cc36, thread_id: cc36}, {id: cc37, thread_id: cc37}, {id: cc38, thread_id: cc38}, {id: cc39, thread_id: cc39}, {id: cc40, thread_id: cc40}, {id: cc41, thread_id: cc41}, {id: cc42, thread_id: cc42}, {id: cc43, thread_id: cc43}, {id: cc44, thread_id: cc44}, {id: cc45, thread_id: cc45}, {id: cc46, thread_id: cc46}, {id: cc47, thread_id: cc47}, {id: cc48, thread_id: cc48}, {id: cc49, thread_id: cc49}, {id: cc50, thread_id: cc50}, {id: cc51, thread_id: cc51}, {id: cc52, thread_id: cc52}]}}
+  - node: mail_msgs
+    black_box: true
+    output: {_results: {}, _iterations: 50}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  messages:
+    save_brief: {content_contains: ["More email came than I read at once: 3 older conversations are not in this brief."]}

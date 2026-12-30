@@ -216,6 +216,19 @@ events:
 
 To mock a **loop** as a unit — its body does not run — set `black_box: true` on its event; the event's output is the loop's aggregate output (`_results`, `_iterations`, declared outputs) exactly as downstream nodes read it.
 
+The iterations of a **parallel** loop run at the same time, so they take a node's events in no fixed order. When they need different answers, set `iteration` (from 0) on each event:
+
+```yaml
+- node: looks.agent
+  iteration: 0
+  output: {response: "the first item's answer"}
+- node: looks.agent
+  iteration: 1
+  output: {response: "the second item's answer"}
+```
+
+An event without `iteration` answers the calls left over, in order. In nested loops it is the iteration of the closest loop around the node.
+
 Events are always keyed by **node path**. Keying an event by a workflow ref (`node: builtin://agent`) is a validation error: one ref can back many nodes, so name the node that references it.
 
 ### Expectations

@@ -3,6 +3,7 @@ package builtin_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -76,6 +77,38 @@ func TestDailyBrief_CloudReadsAreReadOnlyStepsWithNoModel(t *testing.T) {
 	for _, id := range []string{"cloud_issues", "cloud_alerts", "cloud_users", "cloud_env"} {
 		assert.Equal(t, "nodes.?cloud_scope.?state.orValue('') == 'ok'", nodeByID(t, doc, id)["condition"], id)
 	}
+}
+
+// `kind` asks for one kind, and production may be recorded as self_managed as
+// well as persistent: the list asks for every kind, and cloud_scope drops the
+// previews and local environments. A scenario mocks the answer, so only the
+// step's parameters show a filter. Previews pile up, one per open pull request,
+// so leaving them out must stay within an expression's cost limit.
+func TestDailyBrief_EnvironmentsOfEveryKindAreListed(t *testing.T) {
+	t.Parallel()
+	doc := loadWorkflowYAML(t, dailyBriefFile)
+	assert.NotContains(t, nodeByID(t, doc, "cloud_envs"), "with")
+
+	envs := []any{map[string]any{"id": "env-prod", "name": "prod", "project": "shop"}}
+	for i := range 1000 {
+		envs = append(envs, map[string]any{"id": fmt.Sprintf("env-%d", i), "name": fmt.Sprintf("preview-pr-%d", i),
+			"project": "shop", "lifetime": "DEPLOY_ENVIRONMENT_LIFETIME_PREVIEW"})
+	}
+	var alerts []any
+	for i := range 100 {
+		alerts = append(alerts, map[string]any{"envId": "env-prod", "rule": "HighErrorRate", "fingerprint": fmt.Sprint(i), "state": "firing"})
+	}
+	nodes := hostileCloudNodes(t, doc)
+	nodes["cloud_envs"] = map[string]any{"uses": "reliant_cloud/environment.list@1", "is_error": false, "data": map[string]any{"environments": envs}}
+	nodes["cloud_alerts"] = map[string]any{"uses": "reliant_cloud/alert.list@1", "is_error": false, "data": map[string]any{"alerts": alerts}}
+	scope := map[string]any{}
+	for name, expr := range mapAt(t, nodeByID(t, doc, "cloud_scope"), "outputs") {
+		scope[name] = cloudEval(t, expr.(string), nodes, nil)
+	}
+	nodes["cloud_scope"] = scope
+	assert.Len(t, scope["envs"], 1)
+	assert.Len(t, scope["excluded"], 1000)
+	assert.NotEmpty(t, productionItems(t, doc, nodes))
 }
 
 // THE INJECTION BOUNDARY, for the cloud section. An error's title, culprit

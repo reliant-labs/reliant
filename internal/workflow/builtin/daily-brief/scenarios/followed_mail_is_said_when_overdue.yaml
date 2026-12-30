@@ -1,6 +1,6 @@
 name: followed_mail_is_said_when_overdue
 description: >-
-  The date passed and nobody answered: it is said once that it is overdue.
+  The date passed and nobody answered: it is said once that it is overdue, among what is urgent.
 inputs:
   sections: [email]
   investigate: false
@@ -21,5 +21,7 @@ events:
     output: {tool: notify, is_error: false, data: {created: true}}
 expect:
   outcome: completed
+  node_outputs:
+    follow_items: {items: [{key: "email:bb01", section: email, tier: A, kind: email_follow, icon: "✉️", title: "Tax form for Lumen Works", detail: "due 2026-12-30 · overdue · waits for you", snippet: "Send the signed form", url: "https://mail.google.com/mail/u/0/#inbox/bb01", fp: "mail-bb01-late", at: "2026-12-31T08:00:00Z", action: "", seed: ""}]}
   messages:
     save_brief: {content_contains: ["1. ✉️ Tax form for Lumen Works · due 2026-12-30 · overdue · waits for you"]}

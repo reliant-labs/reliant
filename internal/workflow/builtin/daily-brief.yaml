@@ -1380,7 +1380,7 @@ nodes:
                  + (size(sus) > 0 ? ' · suspect ' + sus[0].sha.substring(0, 7) + ' by ' + sus[0].who
                     : (size(owners) > 0 ? ' · owner ' + owners.join(' ') : ''))
                  + (cov == 'no' ? ' · line not covered' : (cov == 'yes' ? ' · line covered' : '')),
-               'fp': i.event == 'regressed' ? 'regressed-' + regex.replace(i.at, '[^0-9]', '').substring(0, 8) : 'new',
+               'fp': i.event == 'regressed' ? 'regressed-' + regex.replace(i.at.split('T')[0], '[^0-9]', '') : 'new',
                'snippet': i.culprit.substring(0, math.least(160, size(i.culprit))),
                'url': '', 'at': i.at,
                'action': i.repo != '' ? 'fix' : 'investigate',
@@ -1596,8 +1596,8 @@ nodes:
                'said': hidden ? t.said : stage, 'check': look && !hidden ? '' : t.check, 'near': stage != '' && (stage != t.said || (stage == 'late' && nodes.route.label.startsWith('Mon '))),
                'news': [stage != '' && (stage != t.said || (stage == 'late' && nodes.route.label.startsWith('Mon '))) ? {'late': 'overdue', 'now': 'due now', 'soon': 'due soon'}[stage] : '',
                         moved && !mine ? 'they wrote' : '', look ? 'time to look again' : ''].filter(n, n != '').join(', '),
-               'snippet': moved ? untrustedText(string(l.?snippet.orValue('')), 200).replace('[', '(').replace(']', ')') : '',
-               'at': moved && string(l.?at.orValue('')).matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T') ? string(l.at) : nodes.route.at
+               'snippet': moved ? untrustedText(string(coalesce(l.?snippet.orValue(null), '')), 200).replace('[', '(').replace(']', ')') : '',
+               'at': moved && string(coalesce(l.?at.orValue(null), '')).matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T') ? string(l.at) : nodes.route.at
              }))))))))))))) }}
 
   - id: follow_items

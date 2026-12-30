@@ -48,6 +48,7 @@ events:
       data:
         issues:
           - {id: iss_1, envId: env-prod, envName: null, service: null, title: null, culprit: null, exceptionType: null, status: ISSUE_STATUS_NEW, firstSeenAt: "2026-12-15T21:04:00Z", regressedAt: null, events: null, affected: null, affectedUnit: null}
+          - {id: iss_2, envId: env-prod, title: "the total is wrong", status: ISSUE_STATUS_REGRESSED, firstSeenAt: null, regressedAt: null}
           - {id: null, envId: null, status: null}
   - node: cloud_alerts
     output:
@@ -69,6 +70,8 @@ events:
     output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: [{service: null, requestCount: null, p95Ms: null, group: null}, {service: web, requestCount: "40", p95Ms: 1500, group: {http.route: null}}]}}
   - node: cloud_env.week
     output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: null}}
+  - node: code.issue
+    output: {uses: reliant_cloud/issue.get@1, is_error: false, data: {issue: null, latest_event: null, frames: [{function: null, file: null, line: null, inApp: null}, {function: null, file: src/cart.go, line: null, inApp: true}], first_release: {version: null, gitCommit: null, commitRange: null}}}
   - node: code.issue
     output: {uses: reliant_cloud/issue.get@1, is_error: false, data: {issue: null, latest_event: null, frames: [{function: null, file: null, line: null, inApp: null}, {function: null, file: src/cart.go, line: null, inApp: true}], first_release: {version: null, gitCommit: null, commitRange: null}}}
   - node: prs_mine
@@ -138,5 +141,5 @@ expect:
   messages:
     save_brief:
       count: 1
-      content_contains: ["(untitled run)", "(untitled error)", "HighErrorRate is firing", "Promoted v1.42.0 to prod", "acme/app#7: 1 check(s) failing (go test)", "acme/api#12: your review is requested", "(no subject)", "Company holiday"]
+      content_contains: ["(untitled run)", "(untitled error)", "the total is wrong", "HighErrorRate is firing", "Promoted v1.42.0 to prod", "acme/app#7: 1 check(s) failing (go test)", "acme/api#12: your review is requested", "(no subject)", "Company holiday"]
       content_not_contains: ["null", "could not finish"]

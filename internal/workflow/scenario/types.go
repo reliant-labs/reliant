@@ -94,11 +94,12 @@ type SimulatedEvent struct {
 	// declared outputs, …) exactly as downstream nodes read it.
 	BlackBox bool `json:"black_box,omitempty" yaml:"black_box,omitempty"`
 
-	// Iteration names the loop iteration, from 0, this event answers. Without it
-	// the iterations of a parallel loop take a node's events in whatever order
-	// they happen to run, so a scenario whose iterations need different answers
-	// gives each event its own. It is the iteration of the closest loop around
-	// the node; events that name none answer the calls left over, in order.
+	// Iteration is the loop iteration, from 0, that this event answers.
+	// Without it the iterations of a parallel loop take a node's events in
+	// whatever order they happen to run, so a scenario whose iterations need
+	// different answers gives each event its own. It is the iteration of the
+	// closest loop around the node; events that name none answer the calls left
+	// over, in order.
 	Iteration *int `json:"iteration,omitempty" yaml:"iteration,omitempty"`
 }
 

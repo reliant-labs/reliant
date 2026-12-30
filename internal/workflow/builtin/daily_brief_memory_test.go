@@ -41,7 +41,9 @@ func TestDailyBrief_MemoryStepsArePresentAndOrdered(t *testing.T) {
 	assert.Contains(t, next["route"], "memory_prepare", "memory is read with the other sources")
 	assert.Equal(t, []string{"gathered"}, next["memory_prepare"])
 	assert.Equal(t, []string{"memory"}, next["gathered"])
-	assert.Equal(t, []string{"started"}, next["memory"])
+	for i, chain := 0, []string{"memory", "since_kind", "since", "prs_merged", "mail", "followed"}; i < len(chain)-1; i++ {
+		assert.Equal(t, []string{chain[i+1]}, next[chain[i]], "memory says where the last brief stopped, and the mail is read from there")
+	}
 	assert.Equal(t, []string{"list_prs"}, next["started"], "the chats an earlier brief started are read back")
 
 	var chain []string
