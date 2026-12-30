@@ -2,10 +2,15 @@
 package tools
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 // A run an agent starts from an end user's chat acts for the same end user.
@@ -35,4 +40,81 @@ func TestStartRun_CarriesTheCallersEndUser(t *testing.T) {
 	assert.Empty(t, calls[0].EngineAppID)
 	assert.Equal(t, "eu-a", calls[1].EndUserID)
 	assert.Equal(t, runTestUser, calls[1].EngineAppID)
+}
+
+// launchRows answers the launch-event reads start_run makes, from memory.
+type launchRows struct {
+	LaunchedRunCounter
+	events map[core.TriggerEventKind]*core.TriggerEvent
+	err    error
+}
+
+func (r launchRows) GetTriggerEventByChat(_ context.Context, kind core.TriggerEventKind, _ string) (*core.TriggerEvent, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+	if ev, ok := r.events[kind]; ok {
+		return ev, nil
+	}
+	return nil, core.ErrTriggerEventNotFound
+}
+
+// A run started by a run that came from an end user's run carries the mark.
+func TestStartedFromEndUserRun(t *testing.T) {
+	t.Parallel()
+	marked := &core.TriggerEvent{Payload: map[string]any{"end_user_run": true}}
+	unmarked := &core.TriggerEvent{Payload: map[string]any{"parent_chat_id": "p"}}
+	call := func(rows launchRows) (bool, error) {
+		return startedFromEndUserRun(callerRC("chat", "toolu_1"), rows, "chat")
+	}
+	for name, tc := range map[string]struct {
+		events map[core.TriggerEventKind]*core.TriggerEvent
+		want   bool
+	}{
+		"a person's run":          {},
+		"a marked workflow event": {events: map[core.TriggerEventKind]*core.TriggerEvent{core.TriggerEventKindWorkflowEvent: marked}, want: true},
+		"a marked agent start":    {events: map[core.TriggerEventKind]*core.TriggerEvent{core.TriggerEventKindAgentStartRun: marked}, want: true},
+		"an unmarked agent start": {events: map[core.TriggerEventKind]*core.TriggerEvent{core.TriggerEventKindAgentStartRun: unmarked}},
+	} {
+		got, err := call(launchRows{events: tc.events})
+		require.NoError(t, err, name)
+		assert.Equal(t, tc.want, got, name)
+	}
+	_, err := call(launchRows{err: errors.New("database unavailable")})
+	require.Error(t, err, "an unread launch event refuses the start")
+}
+
+// startRows is start_run's store in memory: a calling chat and no earlier start.
+type startRows struct{ startRunStore }
+
+func (startRows) GetChat(_ context.Context, id string) (*db.Chat, error) {
+	return &db.Chat{ID: id, UserID: "owner", ProjectID: "proj"}, nil
+}
+
+func (startRows) GetTriggerEventByDedupe(context.Context, core.TriggerEventKind, string) (*core.TriggerEvent, error) {
+	return nil, core.ErrTriggerEventNotFound
+}
+
+func (launchRows) CountLiveLaunchedRuns(context.Context, string, core.TriggerEventKind) (int, error) {
+	return 0, nil
+}
+
+// The calling run has no end user of its own; its launch event is what says
+// the new run is to be marked.
+func TestStartRun_PassesTheEndUserRunMarkOn(t *testing.T) {
+	t.Parallel()
+	for name, marked := range map[string]bool{"from a marked run": true, "from a person's run": false} {
+		rows := launchRows{}
+		if marked {
+			rows.events = map[core.TriggerEventKind]*core.TriggerEvent{
+				core.TriggerEventKindWorkflowEvent: {Payload: map[string]any{"end_user_run": true}},
+			}
+		}
+		starter := &fakeRunStarter{}
+		resp := callRunTool(t, NewStartRunTool(startRows{}, rows, starter), callerRC("chat", "toolu_1"),
+			StartRunToolName, StartRunParams{Workflow: "builtin://agent", Message: "go"})
+		require.False(t, resp.IsError, "%s: %s", name, resp.Content)
+		require.Len(t, starter.calls(), 1, name)
+		assert.Equal(t, marked, starter.calls()[0].EndUserRun, name)
+	}
 }

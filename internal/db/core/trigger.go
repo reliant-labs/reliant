@@ -506,6 +506,8 @@ type WorkflowEventConfig struct {
 	Workflows []string `json:"workflows,omitempty"`
 	// Outcomes are finished | failed | blocked; empty matches all three.
 	Outcomes []string `json:"outcomes,omitempty"`
+	// EndUserRuns also runs the trigger for runs of the owner's end users.
+	EndUserRuns bool `json:"end_user_runs,omitempty"`
 }
 
 // RecordDueConfig is Trigger.Config for TriggerKindRecordDue.

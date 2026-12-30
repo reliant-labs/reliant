@@ -40,6 +40,44 @@ const (
 	TriggerEventKind = core.TriggerEventKindWorkflowEvent
 )
 
+// EndUserRunKey is the payload key that marks a run for an Engine end user,
+// or started from such a run; EndUserFieldsKey names the fields of its
+// payload that may then carry that user's words.
+const (
+	EndUserRunKey    = "end_user_run"
+	EndUserFieldsKey = "end_user_fields"
+)
+
+// endUserFields are the payload's free-text fields about the run.
+var endUserFields = []string{"summary", "prompt", "error", "chat_title"}
+
+// MarkEndUserRun sets payload's two end-user keys.
+func MarkEndUserRun(payload map[string]any, endUser bool) {
+	fields := []any{}
+	if endUser {
+		for _, field := range endUserFields {
+			fields = append(fields, field)
+		}
+	}
+	payload[EndUserRunKey] = endUser
+	payload[EndUserFieldsKey] = fields
+}
+
+// IsEndUserRun reports whether payload is marked (MarkEndUserRun).
+func IsEndUserRun(payload map[string]any) bool {
+	marked, _ := payload[EndUserRunKey].(bool)
+	return marked
+}
+
+// DropEndUserWords empties the payload's free-text fields.
+func DropEndUserWords(payload map[string]any) {
+	for _, field := range endUserFields {
+		if _, ok := payload[field]; ok {
+			payload[field] = ""
+		}
+	}
+}
+
 // MaxTextBytes bounds every free-text payload field (summary, error, blocked
 // prompt). Payloads are templated into prompts and evaluated by CEL filters;
 // an unbounded transcript in either place is a cost and an injection surface.
@@ -190,7 +228,7 @@ func basePayload(chat *core.Chat, workflowID, workflowName string, outcome core.
 	if name == "" && chat.WorkflowName != nil {
 		name = *chat.WorkflowName
 	}
-	return map[string]any{
+	payload := map[string]any{
 		"run_id":        chat.ID,
 		"chat_id":       chat.ID,
 		"workflow_id":   workflowID,
@@ -204,6 +242,8 @@ func basePayload(chat *core.Chat, workflowID, workflowName string, outcome core.
 		"blocked_on":    "",
 		"prompt":        "",
 	}
+	MarkEndUserRun(payload, chat.EndUserID != nil && *chat.EndUserID != "")
+	return payload
 }
 
 // WorkflowRef is the comparable reference of a workflow name: builtin

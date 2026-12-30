@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
 
 type StartRunParams struct {
@@ -143,6 +144,11 @@ func (s *startRunTool) Execute(rctx *rctx.ToolContext, params StartRunParams) (T
 			live, MaxConcurrentAgentStartedRuns)), nil
 	}
 
+	endUserRun, err := startedFromEndUserRun(rctx, s.launched, rctx.ChatID)
+	if err != nil {
+		return NewTextErrorResponse("Could not start the run: " + err.Error()), nil
+	}
+
 	// The app's id is on the chat's row alone, and only an end user's run
 	// needs it: the app's own runs start theirs as before.
 	var engineAppID string
@@ -168,6 +174,7 @@ func (s *startRunTool) Execute(rctx *rctx.ToolContext, params StartRunParams) (T
 		OrgID:        ptr.From(caller.chat.OrgID),
 		EndUserID:    authz.ChatEndUser(caller.chat),
 		EngineAppID:  engineAppID,
+		EndUserRun:   endUserRun,
 		DedupeKey:    dedupeKey,
 	})
 	if err != nil {
@@ -251,6 +258,23 @@ func agentStartRunDepth(rctx *rctx.ToolContext, repo LaunchedRunCounter, chatID 
 		current = parent
 	}
 	return depth, nil
+}
+
+// startedFromEndUserRun reports whether the event that launched chatID marks
+// its run as started from an end user's run. Only a workflow event and an
+// agent's start carry the mark.
+func startedFromEndUserRun(rctx *rctx.ToolContext, repo LaunchedRunCounter, chatID string) (bool, error) {
+	for _, kind := range []core.TriggerEventKind{core.TriggerEventKindWorkflowEvent, core.TriggerEventKindAgentStartRun} {
+		event, err := repo.GetTriggerEventByChat(rctx.Context, kind, chatID)
+		if errors.Is(err, core.ErrTriggerEventNotFound) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		return runevents.IsEndUserRun(event.Payload), nil
+	}
+	return false, nil
 }
 
 // callerDaemonID is the daemon the calling chat is bound to, or "" when it has

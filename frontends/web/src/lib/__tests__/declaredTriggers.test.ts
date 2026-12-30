@@ -14,6 +14,8 @@ import {
   withInput,
   withIntegration,
   withSchedule,
+  withWorkflowEvent,
+  workflowEventOf,
   type DeclaredTrigger,
 } from '../declaredTriggers'
 
@@ -34,6 +36,15 @@ describe('declared triggers', () => {
       source: { case: 'integration', value: { integration: 'github', events: ['issues.opened', 'issues.labeled'], match: { repository: 'acme/app' } } },
     })
     expect(withInput(t, 'issue_number', '').inputs).toEqual({})
+  })
+
+  it.each([
+    ['workflowEvent', (t: DeclaredTrigger) => withWorkflowEvent(t, { ...workflowEventOf(t)!, outcomes: ['failed'] })],
+    ['integration', (t: DeclaredTrigger) => withIntegration(t, { ...integrationOf(t)!, events: ['issues.labeled'] })],
+    ['schedule', (t: DeclaredTrigger) => withSchedule(t, { cron: ['0 3 * * *'], timezone: 'UTC' })],
+  ])('keeps a %s source field the editor does not show', (kind, edit) => {
+    const t = newDeclaredTrigger({ name: 'kept', source: { case: kind, value: { notShown: true } } as unknown as NonNullable<DeclaredTrigger['source']> })
+    expect(edit(t).source?.value).toMatchObject({ notShown: true })
   })
 
   it('round-trips a schedule and drops blank cron lines', () => {

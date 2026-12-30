@@ -35,6 +35,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/capacitywake"
 )
 
@@ -169,11 +170,15 @@ func (r *Runs) StartRun(ctx context.Context, req tools.StartRunRequest) (tools.S
 		spec.UserJWT = jwt
 	}
 
+	payload := map[string]any{"parent_chat_id": req.ParentChatID}
+	if req.EndUserRun {
+		runevents.MarkEndUserRun(payload, true)
+	}
 	result, err := r.launcher.Launch(ctx, launch.Event{
 		Kind:       core.TriggerEventKindAgentStartRun,
 		DedupeKey:  req.DedupeKey,
 		OccurredAt: r.now(),
-		Payload:    map[string]any{"parent_chat_id": req.ParentChatID},
+		Payload:    payload,
 	}, spec)
 	if err != nil {
 		var already *launch.AlreadyLaunchedError
