@@ -1,6 +1,40 @@
-import type { JsonObject, JsonValue } from "@bufbuild/protobuf";
+import { toJson, type JsonObject, type JsonValue } from "@bufbuild/protobuf";
+import { ValueSchema } from "@bufbuild/protobuf/wkt";
+import type { PresetInfo } from "../gen/reliant/v1/preset_pb";
 import type { Input } from "../gen/reliant/v1/workflow_v2_pb";
 import type { ModelInfo } from "../gen/reliant/v1/catalog_pb";
+
+export function modeInput(inputs: Record<string, Input> | undefined) {
+  for (const [name, input] of Object.entries(inputs ?? {})) {
+    if (input.config.case !== "enumInput") continue;
+    const config = input.config.value;
+    const values = config.enumValues;
+    if (
+      !config.multi &&
+      config.base?.ui === "toolbar" &&
+      values.includes("auto") &&
+      (values.includes("manual") || values.includes("plan"))
+    ) {
+      const choices = values.filter((value) => value !== "auto");
+      if (choices.length >= 2)
+        return {
+          name,
+          choices,
+          defaultValue: config.default ? toJson(ValueSchema, config.default) : undefined,
+        };
+    }
+  }
+  return null;
+}
+
+export function presetParams(preset: PresetInfo): Record<string, JsonValue> {
+  return Object.fromEntries(
+    Object.entries(preset.params).map(([key, value]) => {
+      const json = toJson(ValueSchema, value);
+      return [key, key === "model" && typeof json === "string" && json ? { id: json } : json];
+    }),
+  );
+}
 
 /** Match the web composer's first model input, including one-level groups. */
 export function modelInputPath(inputs: Record<string, Input> | undefined): string[] | null {

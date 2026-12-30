@@ -3,8 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Chat } from "../gen/reliant/v1/chat_pb";
-import { catalog, workflows } from "../lib/chats";
-import { modelInputPath, selectedModelValue } from "../lib/composer-options";
+import { catalog, presets, workflows } from "../lib/chats";
+import {
+  modeInput,
+  modelInputPath,
+  presetParams,
+  selectedModelValue,
+} from "../lib/composer-options";
 import { modelChoice } from "../lib/model-choice";
 import { usePalette } from "../lib/theme";
 import { NativeIcon } from "./native-icon";
@@ -15,11 +20,21 @@ export function ComposerOptions({
   chat,
   disabled,
   selected,
+  params,
+  selectedPresets,
+  onOptionsChange,
   onSelect,
 }: {
   chat: Chat;
   disabled: boolean;
   selected: ModelSelection | null;
+  params: Record<string, JsonValue>;
+  selectedPresets: Record<string, string>;
+  onOptionsChange: (
+    params: Record<string, JsonValue>,
+    presets: Record<string, string>,
+    replacesModel: boolean,
+  ) => void;
   onSelect: (selection: ModelSelection) => void;
 }) {
   const colors = usePalette();
@@ -42,7 +57,15 @@ export function ComposerOptions({
     enabled: !disabled && !!path,
     queryFn: ({ signal }) => catalog.listModels({ orgId: chat.orgId || undefined }, { signal }),
   });
-  if (!path || disabled) return null;
+  const workflow = definition.data?.parseError ? undefined : definition.data?.workflow;
+  const mode = modeInput(workflow?.inputs);
+  const tag = workflow?.presets?.tag;
+  const presetList = useQuery({
+    queryKey: ["composer-presets", chat.projectId],
+    enabled: !disabled && !!tag && !!chat.projectId,
+    queryFn: ({ signal }) => presets.listPresets({ projectId: chat.projectId }, { signal }),
+  });
+  if (disabled || (!path && !mode && !tag)) return null;
   const choices =
     models.data?.models.flatMap((model) => {
       // The first slice offers available remote models only. Machine-scoped
@@ -52,21 +75,32 @@ export function ComposerOptions({
       return choice ? [{ ...choice, model }] : [];
     }) ?? [];
   let current: JsonValue | undefined = chat.selection?.params;
-  for (const part of path) {
+  for (const part of path ?? []) {
     current =
       current && typeof current === "object" && !Array.isArray(current) ? current[part] : undefined;
   }
+  const currentMode = mode
+    ? mode.name in params
+      ? params[mode.name] === null
+        ? mode.defaultValue
+        : params[mode.name]
+      : (chat.selection?.params?.[mode.name] ?? mode.defaultValue)
+    : undefined;
   const chosen =
-    selected && JSON.stringify(selected.path) === JSON.stringify(path) ? selected.value : current;
+    selected && JSON.stringify(selected.path) === JSON.stringify(path)
+      ? selected.value
+      : path?.length === 1 && path[0] in params
+        ? params[path[0]]
+        : current;
   return (
     <>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Model options"
+        accessibilityLabel="Chat options"
         onPress={() => setOpen(true)}
         style={styles.button}
       >
-        <Text style={{ color: colors.quiet }}>Model</Text>
+        <Text style={{ color: colors.quiet }}>Options</Text>
       </Pressable>
       <Modal
         visible={open}
@@ -77,7 +111,7 @@ export function ComposerOptions({
         <View style={[styles.sheet, { backgroundColor: colors.background }]}>
           <View style={styles.header}>
             <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-              Model
+              Chat options
             </Text>
             <Pressable
               accessibilityRole="button"
@@ -94,27 +128,115 @@ export function ComposerOptions({
             </Pressable>
           ) : null}
           <ScrollView>
-            {choices.map((choice) => {
-              const checked = JSON.stringify(chosen) === choice.key;
-              return (
+            {mode ? (
+              <>
+                <Text style={{ color: colors.ink }}>Mode</Text>
                 <Pressable
-                  key={choice.key}
                   accessibilityRole="radio"
-                  accessibilityState={{ checked }}
-                  onPress={() => {
-                    onSelect({
-                      path,
-                      value: selectedModelValue(chosen, choice.selector, choice.model),
-                    });
-                    setOpen(false);
+                  accessibilityState={{
+                    checked: !mode.choices.includes(String(currentMode)),
                   }}
-                  style={[styles.choice, { borderBottomColor: colors.border }]}
+                  style={styles.choice}
+                  onPress={() =>
+                    onOptionsChange({ ...params, [mode.name]: null }, selectedPresets, false)
+                  }
                 >
-                  <Text style={{ color: colors.ink, flex: 1 }}>{choice.label}</Text>
-                  {checked ? <NativeIcon name="checkmark" size={17} color={colors.action} /> : null}
+                  <Text style={{ color: colors.ink }}>Default</Text>
                 </Pressable>
-              );
-            })}
+                {mode.choices.map((value) => {
+                  return (
+                    <Pressable
+                      key={value}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: currentMode === value }}
+                      style={styles.choice}
+                      onPress={() =>
+                        onOptionsChange(
+                          { ...params, [mode.name]: currentMode === value ? null : value },
+                          selectedPresets,
+                          false,
+                        )
+                      }
+                    >
+                      <Text style={{ color: colors.ink }}>
+                        {value === "plan" ? "Plan" : value === "manual" ? "Manual" : value}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </>
+            ) : null}
+            {tag ? (
+              <>
+                <Text style={{ color: colors.ink }}>Preset: {selectedPresets[""] || "None"}</Text>
+                {presetList.isLoading ? (
+                  <Text style={{ color: colors.quiet }}>Loading presets…</Text>
+                ) : null}
+                {presetList.isError ? (
+                  <Pressable accessibilityRole="button" onPress={() => void presetList.refetch()}>
+                    <Text style={{ color: colors.danger }}>
+                      Couldn’t load presets. Tap to retry.
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {selectedPresets[""]?.includes("{{") ? (
+                  <Text style={{ color: colors.quiet }}>
+                    This preset uses an expression. Change it on the web.
+                  </Text>
+                ) : null}
+                {!selectedPresets[""]?.includes("{{") &&
+                  presetList.data?.presets
+                    .filter((preset) => preset.tag === tag && !preset.isHidden)
+                    .map((preset) => (
+                      <Pressable
+                        key={preset.name}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: selectedPresets[""] === preset.name }}
+                        style={styles.choice}
+                        onPress={() => {
+                          const additions = presetParams(preset);
+                          onOptionsChange(
+                            { ...params, ...additions },
+                            { ...selectedPresets, "": preset.name },
+                            "model" in additions,
+                          );
+                        }}
+                      >
+                        <View>
+                          <Text style={{ color: colors.ink }}>{preset.name}</Text>
+                          {preset.description ? (
+                            <Text style={{ color: colors.quiet }}>{preset.description}</Text>
+                          ) : null}
+                        </View>
+                      </Pressable>
+                    ))}
+              </>
+            ) : null}
+            {path ? <Text style={{ color: colors.ink }}>Model</Text> : null}
+            {path &&
+              choices.map((choice) => {
+                const checked = JSON.stringify(chosen) === choice.key;
+                return (
+                  <Pressable
+                    key={choice.key}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked }}
+                    onPress={() => {
+                      onSelect({
+                        path,
+                        value: selectedModelValue(chosen, choice.selector, choice.model),
+                      });
+                      setOpen(false);
+                    }}
+                    style={[styles.choice, { borderBottomColor: colors.border }]}
+                  >
+                    <Text style={{ color: colors.ink, flex: 1 }}>{choice.label}</Text>
+                    {checked ? (
+                      <NativeIcon name="checkmark" size={17} color={colors.action} />
+                    ) : null}
+                  </Pressable>
+                );
+              })}
           </ScrollView>
         </View>
       </Modal>

@@ -16,7 +16,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ApprovalService } from "../gen/reliant/v1/approval_pb";
-import { ChatActivity, ContentBlockType, MessageRole, type Chat } from "../gen/reliant/v1/chat_pb";
+import {
+  ChatAccessLevel,
+  ChatActivity,
+  ContentBlockType,
+  MessageRole,
+  type Chat,
+} from "../gen/reliant/v1/chat_pb";
 import { activityLabel } from "../lib/agent-history";
 import { chats, openConversation } from "../lib/chats";
 import type { ReviewFocus } from "../lib/inbox-item";
@@ -96,6 +102,11 @@ function Transcript({
   const error = useSyncExternalStore(session.subscribe, session.getError);
   const [text, setText] = useState("");
   const [model, setModel] = useState<(ModelSelection & { workflow: string }) | null>(null);
+  const [options, setOptions] = useState<{
+    workflow: string;
+    params: Record<string, JsonValue>;
+    presets: Record<string, string>;
+  } | null>(null);
   const [contentWidth, setContentWidth] = useState(0);
   const [selectedWorkId, setSelectedWorkId] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -106,6 +117,7 @@ function Transcript({
   const pendingSend = useRef<{
     draftKey: string;
     workflowParams: Record<string, JsonValue> | undefined;
+    selectedPresets: Record<string, string> | undefined;
   }>(null);
   const mounted = useRef(false);
   const runInFlight = useRef<AbortController>(null);
@@ -127,6 +139,7 @@ function Transcript({
   const current = meta.data ?? chat;
   const workflowName = current.selection?.workflowName || current.workflowName || "";
   const activeModel = model?.workflow === workflowName ? model : null;
+  const activeOptions = options?.workflow === workflowName ? options : null;
   const approvalKey = useMemo(() => ["chat-approvals", chat.id], [chat.id]);
   const pendingApprovals = useQuery({
     queryKey: approvalKey,
@@ -150,7 +163,13 @@ function Transcript({
       : null;
   const canWrite = !readOnly && !current.viewerAccess && !meta.isError;
   // Placeholder chat metadata is not authoritative for access or selection.
-  const canConfigure = canWrite && !!meta.data && !meta.isPlaceholderData;
+  const canConfigure =
+    canWrite &&
+    !!meta.data &&
+    !meta.isPlaceholderData &&
+    (current.accessLevel === undefined ||
+      current.accessLevel === ChatAccessLevel.UNSPECIFIED ||
+      current.accessLevel === ChatAccessLevel.MANAGE);
   const uploads = useAttachments(current.orgId);
   const openAttachments = useAttachmentPicker(uploads);
   const canSend =
@@ -251,19 +270,29 @@ function Transcript({
 
   async function send() {
     if (!canSend || sendInFlight.current || runInFlight.current) return;
+    if (!canConfigure && (activeModel || activeOptions)) return;
     const body = text.trim();
     const ids = uploads.attachmentIds;
-    const draftKey = JSON.stringify([body, ids, activeModel]);
+    const draftKey = JSON.stringify([body, ids, activeModel, activeOptions]);
     if (pendingSend.current?.draftKey !== draftKey) {
-      const workflowParams = activeModel
-        ? modelOverride(activeModel.path, activeModel.value, current.selection?.params)
-        : undefined;
+      const workflowParams = {
+        ...activeOptions?.params,
+        ...(activeModel
+          ? modelOverride(activeModel.path, activeModel.value, {
+              ...current.selection?.params,
+              ...activeOptions?.params,
+            })
+          : {}),
+      };
       pendingSend.current = {
         draftKey,
-        workflowParams: workflowParams ? JSON.parse(JSON.stringify(workflowParams)) : undefined,
+        workflowParams: Object.keys(workflowParams).length
+          ? JSON.parse(JSON.stringify(workflowParams))
+          : undefined,
+        selectedPresets: activeOptions ? { ...activeOptions.presets } : undefined,
       };
     }
-    const workflowParams = pendingSend.current.workflowParams;
+    const { workflowParams, selectedPresets } = pendingSend.current;
     sendInFlight.current = true;
     setSending(true);
     setSendError("");
@@ -274,10 +303,12 @@ function Transcript({
       const result = await session.send(body, {
         attachments: ids,
         workflowParams,
+        selectedPresets,
       });
       pendingSend.current = null;
       setText("");
       setModel(null);
+      setOptions(null);
       uploads.clear();
       setQueued(result.queued);
     } catch {
@@ -477,6 +508,13 @@ function Transcript({
                     chat={current}
                     disabled={sending || !canConfigure}
                     selected={activeModel}
+                    params={activeOptions?.params ?? {}}
+                    selectedPresets={activeOptions?.presets ?? current.selectedPresets}
+                    onOptionsChange={(params, presets, replacesModel) => {
+                      pendingSend.current = null;
+                      if (replacesModel) setModel(null);
+                      setOptions({ workflow: workflowName, params, presets });
+                    }}
                     onSelect={(selection) => {
                       pendingSend.current = null;
                       setModel({ ...selection, workflow: workflowName });

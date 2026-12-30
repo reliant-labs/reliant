@@ -6,6 +6,7 @@ import { CatalogService } from "../gen/reliant/v1/catalog_pb";
 import { ChatService } from "../gen/reliant/v1/chat_pb";
 import { InboxService } from "../gen/reliant/v1/inbox_pb";
 import { ProjectService } from "../gen/reliant/v1/project_pb";
+import { PresetService } from "../gen/reliant/v1/preset_pb";
 import { RunService } from "../gen/reliant/v1/run_pb";
 import { WorkflowService } from "../gen/reliant/v1/workflow_pb";
 import { WorktreeService } from "../gen/reliant/v1/worktree_pb";
@@ -27,6 +28,7 @@ function openClient() {
 export const catalog = connectClient(CatalogService);
 export const chats = connectClient(ChatService);
 export const projects = connectClient(ProjectService);
+export const presets = connectClient(PresetService);
 export const runs = connectClient(RunService);
 export const workflows = connectClient(WorkflowService);
 export const worktrees = connectClient(WorktreeService);
