@@ -87,6 +87,42 @@ func Migrate(ctx context.Context, dsn string) (MigrateResult, error) {
 	return MigrateDB(ctx, pool)
 }
 
+// WaitForConnection returns once the database at dsn accepts a login, and
+// fails with the last refusal once wait is over. It is for a migrate Job that
+// may start before what it connects through or as: a proxy sidecar, or a login
+// that another Job of the same deploy creates. Every refusal is retried, since
+// a login that does not exist yet and a wrong password look the same.
+func WaitForConnection(ctx context.Context, dsn string, wait time.Duration) error {
+	pool, err := dbtrace.Open("pgx", dsn)
+	if err != nil {
+		return fmt.Errorf("open migration connection: %w", err)
+	}
+	defer func() { _ = pool.Close() }()
+
+	const (
+		retryInterval  = time.Second
+		attemptTimeout = 10 * time.Second
+	)
+	deadline := time.Now().Add(wait)
+	for {
+		attempt, cancel := context.WithTimeout(ctx, attemptTimeout)
+		err := pool.PingContext(attempt)
+		cancel()
+		if err == nil {
+			return nil
+		}
+		if time.Now().Add(retryInterval).After(deadline) {
+			return fmt.Errorf("no connection to the database within %s: %w", wait, err)
+		}
+		logging.InfoContext(ctx, "Waiting for a connection to the database", "error", err)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(retryInterval):
+		}
+	}
+}
+
 // ApplyOnBoot is the migrating server's boot step — the api-server's process
 // policy runs it before its root is built (migrate=apply) — on pool, a
 // connection of its own opened for it on DatabaseConfig.MigrationURL: Migrate,
