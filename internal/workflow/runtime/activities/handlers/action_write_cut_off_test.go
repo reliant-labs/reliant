@@ -210,7 +210,7 @@ func TestWriteCutOffByTheStepsOwnTimeFailsTheStep(t *testing.T) {
 		errType    string
 		message    string
 	}{
-		"a person is there": {errType: types.WriteCutOffErrType, message: types.WriteCutOffMessage + " Continuing sends it again."},
+		"a person is there": {errType: types.WriteCutOffErrType, message: types.WriteCutOffMessage + types.WriteCutOffResume},
 		"nobody is there":   {unattended: true, errType: types.WriteCutOffUnattendedErrType, message: types.WriteCutOffMessage},
 	} {
 		t.Run(name, func(t *testing.T) {

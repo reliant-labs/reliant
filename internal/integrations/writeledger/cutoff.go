@@ -100,14 +100,18 @@ func (r *Recorder) earlierAttempt(ctx context.Context, m *reliantv1.IntegrationM
 }
 
 // repeatable reports whether making the call twice leaves what making it once
-// does: a GET, PUT or DELETE, and the executors that see to it themselves. An
-// executor this does not know is not.
+// does: a GET, PUT or DELETE, an http/request that carries an idempotency key,
+// and the executors that see to it themselves. An executor this does not know
+// is not.
 func repeatable(a *reliantv1.ActionSpec, params map[string]any) bool {
 	method := a.GetRequest().GetMethod()
 	switch executor := strings.TrimPrefix(a.GetExecutor(), "go:"); executor {
 	case "":
 		// http/request, whose method defaults to GET.
 		if strings.Contains(method, "{{") {
+			if hasIdempotencyKey(params) {
+				return true
+			}
 			if method = paramMethod(params); method == "" {
 				method = http.MethodGet
 			}
@@ -131,6 +135,19 @@ func repeatable(a *reliantv1.ActionSpec, params map[string]any) bool {
 func paramMethod(params map[string]any) string {
 	method, _ := params["method"].(string)
 	return strings.TrimSpace(method)
+}
+
+// hasIdempotencyKey reports whether the request names itself to the service,
+// which then takes a second one with the same key for the first. A step's
+// attempts all send the same headers.
+func hasIdempotencyKey(params map[string]any) bool {
+	headers, _ := params["headers"].(map[string]any)
+	for name, value := range headers {
+		if key, _ := value.(string); strings.EqualFold(name, "Idempotency-Key") && strings.TrimSpace(key) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // createIntent records w. An id that is taken means that this very attempt was

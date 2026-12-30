@@ -33,7 +33,7 @@ func TestWriteCutOffIsShownInItsOwnWords(t *testing.T) {
 	}
 
 	assert.Equal(t, "Step 'send' failed: The request was sent, but the step was cut off before an answer arrived, so it may or may not have gone through. "+
-		"It was not sent again. Check with the service before you repeat it. Continuing sends it again. Workflow paused — send a message to retry.",
+		"It was not sent again. Check with the service before you repeat it. Continuing, with Resume or with any message, sends the request again. If it went through, stop the run instead. Workflow paused — send a message to retry.",
 		humanizeRetryError("send", paused))
 	assert.Equal(t, writeCutOffSummary(paused.Error()), extractLLMErrorSummary(paused.Error()))
 	assert.Empty(t, writeCutOffSummary("Request timed out"))

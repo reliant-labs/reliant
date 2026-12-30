@@ -19,6 +19,6 @@ const (
 	WriteCutOffMessage = "The request was sent, but the step was cut off before an answer arrived, so it may or may not have gone through. " +
 		"It was not sent again. Check with the service before you repeat it."
 	// WriteCutOffResume follows WriteCutOffMessage where a person can continue
-	// the run.
-	WriteCutOffResume = " Continuing sends it again."
+	// the run: what Resume or a message does, and the way out.
+	WriteCutOffResume = " Continuing, with Resume or with any message, sends the request again. If it went through, stop the run instead."
 )

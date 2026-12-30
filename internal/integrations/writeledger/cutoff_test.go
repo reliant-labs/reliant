@@ -237,6 +237,27 @@ func TestWhichWritesAreHeldBack(t *testing.T) {
 	}
 }
 
+// A POST that carries an idempotency key is sent again: the service takes the
+// second for the first. An empty key names nothing.
+func TestARequestWithAnIdempotencyKeyIsSentAgain(t *testing.T) {
+	t.Parallel()
+	action, err := catalog.MustBuiltin().ResolveStep(post)
+	require.NoError(t, err)
+	for name, tc := range map[string]struct {
+		headers map[string]any
+		again   bool
+	}{
+		"a key":               {headers: map[string]any{"Idempotency-Key": "order-42"}, again: true},
+		"a key in lower case": {headers: map[string]any{"idempotency-key": "order-42"}, again: true},
+		"an empty key":        {headers: map[string]any{"Idempotency-Key": " "}},
+		"another header":      {headers: map[string]any{"X-Request-Id": "order-42"}},
+	} {
+		params := posting()
+		params["headers"] = tc.headers
+		assert.Equal(t, tc.again, sendsAgain(t, action.Manifest, action.Spec, params), name)
+	}
+}
+
 // sendsAgain reports whether a second attempt calls the action after a first
 // that may have.
 func sendsAgain(t *testing.T, m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, params map[string]any) bool {
