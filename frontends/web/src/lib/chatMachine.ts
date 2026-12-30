@@ -16,6 +16,7 @@
 import { DaemonStatus, type DaemonInfo } from "@/gen/reliant/v1/daemon_registry_pb";
 import { ProjectInstallState } from "@/gen/reliant/v1/project_pb";
 import { daemonLabel, daemonStatusLabel, NO_MACHINE } from "@/components/Automations/daemonChoices";
+import { defaultMachineDaemon as rankDefaultMachine } from "@reliantlabs/app-core/machine-filter";
 
 export { NO_MACHINE };
 
@@ -161,15 +162,11 @@ export function installedDaemonIds(
 export function defaultMachineDaemon<
   T extends Pick<DaemonInfo, "status" | "daemonId"> & Partial<Pick<DaemonInfo, "daemonType" | "isDefault">>,
 >(daemons: ReadonlyArray<T>, installedOn?: ReadonlySet<string>): T | undefined {
-  const narrowed = installedOn ? daemons.filter((d) => installedOn.has(d.daemonId)) : daemons;
-  const candidates = narrowed.length > 0 ? narrowed : daemons;
-  const connected = candidates.filter(isAwakeMachine);
-  return (
-    candidates.find((d) => d.isDefault) ??
-    connected.find((d) => d.daemonType === "self_hosted") ??
-    connected[0] ??
-    candidates.find((d) => isStartingMachine(d) || d.status === DaemonStatus.SUSPENDED) ??
-    candidates[0]
+  return rankDefaultMachine(
+    daemons,
+    isAwakeMachine,
+    (d) => isStartingMachine(d) || d.status === DaemonStatus.SUSPENDED,
+    installedOn,
   );
 }
 
