@@ -125,3 +125,20 @@ func TestBoundWritableCheckouts_UnboundAsBefore(t *testing.T) {
 	require.Empty(t, refusal)
 	assert.Equal(t, []string{"credentials"}, tec.boundParams, "writable_checkouts is the model's, so not bound")
 }
+
+// A bound network reaches the shell only when it is none, so a workflow whose
+// setting defaults to inherit still runs on a daemon older than the parameter.
+func TestBoundNetwork_InheritIsNotSent(t *testing.T) {
+	t.Parallel()
+	for network, want := range map[string]string{
+		"inherit": `{"command":"true","credentials":"none"}`,
+		"none":    `{"command":"true","credentials":"none","network":"none"}`,
+	} {
+		caps := &tools.Capabilities{BoundParams: map[string]map[string]tools.BoundParam{tools.ShellToolName: {
+			"credentials": {Value: tools.LiteralBinding("none")}, "network": {Value: tools.LiteralBinding(network)}}}}
+		tec := &toolExecutionContext{toolName: tools.ShellToolName, toolInput: `{"command":"true"}`}
+		input, refusal := (&ExecuteToolsActivity{}).boundToolInput(context.Background(), caps, tec)
+		require.Empty(t, refusal)
+		assert.JSONEq(t, want, input)
+	}
+}
