@@ -121,7 +121,7 @@ var deprecatedReadableHome = []homeEntry{
 
 // DeprecatedReadableHiddenFrom is the release that hides the entries of
 // deprecatedReadableHome.
-const DeprecatedReadableHiddenFrom = "v1.99.0"
+const DeprecatedReadableHiddenFrom = "v1.100.0"
 
 // protectedSocketPaths are sockets whose holder can read any file on the
 // machine as root (a container engine).
