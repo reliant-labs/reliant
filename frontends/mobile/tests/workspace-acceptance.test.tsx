@@ -64,7 +64,7 @@ jest.mock("../src/lib/organizations", () => {
     listMyOrganizations: async () => ({
       organizations: [
         { id: "a", name: "Acme", isDefault: true },
-        { id: "b", name: "Beta", isDefault: false },
+        { id: "b", name: "Beta", slug: "beta-team", isDefault: false },
       ],
       defaultOrgId: "a",
     }),
@@ -201,7 +201,10 @@ it("opens an organization-targeted Inbox notification in that organization", asy
   });
   await flush();
   expect(mockInbox.mock.calls.at(-1)?.[0].orgId).toBe("a");
-  await act(async () => mockNotify?.({ kind: "inbox", orgSegment: "b" }));
+  await act(async () => mockNotify?.({ kind: "inbox", orgSegment: "not-a-member" }));
+  expect(mockInbox.mock.calls.at(-1)?.[0].orgId).toBe("a");
+  expect(tree.root.findAllByType(ChatInbox)).toHaveLength(0);
+  await act(async () => mockNotify?.({ kind: "inbox", orgSegment: "Beta-Team" }));
   await flush();
   expect(mockInbox.mock.calls.at(-1)?.[0].orgId).toBe("b");
   expect(tree.root.findByType(ChatInbox).props.query.data.items[0].chatId).toBe("b-inbox");
