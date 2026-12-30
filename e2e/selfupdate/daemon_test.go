@@ -300,20 +300,27 @@ func (d *daemon) cleanup() {
 // openRunDirs makes what a killed sandbox or probe leaves removable: the
 // directories an overlay works in have no permissions. The next daemon removes
 // the sandboxes' (credsandbox's sweepRunDirs); a test's daemon has none.
+// It removes them, again until none is left: a probe's helper is no process
+// processes finds (its environment has no HOME), and one the stopped daemon
+// left may still be mounting, and making a work directory, after a walk.
 func (d *daemon) openRunDirs() {
-	runs, err := filepath.Glob(filepath.Join(d.root, "tmp", "reliant-credsandbox-*"))
-	if err != nil {
-		d.t.Fatal(err)
-	}
-	for _, run := range runs {
-		// WalkDir calls this before it reads the directory.
-		_ = filepath.WalkDir(run, func(path string, e fs.DirEntry, err error) error {
-			if err == nil && e.IsDir() {
-				_ = os.Chmod(path, 0o700)
-			}
-			return nil
-		})
-	}
+	testkit.Eventually(d.t, "the sandboxes' and probes' directories are removed", func() bool {
+		runs, err := filepath.Glob(filepath.Join(d.root, "tmp", "reliant-credsandbox-*"))
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		for _, run := range runs {
+			// WalkDir calls this before it reads the directory.
+			_ = filepath.WalkDir(run, func(path string, e fs.DirEntry, err error) error {
+				if err == nil && e.IsDir() {
+					_ = os.Chmod(path, 0o700)
+				}
+				return nil
+			})
+			_ = os.RemoveAll(run)
+		}
+		return len(runs) == 0
+	})
 }
 
 // processes are the live processes with this daemon's HOME in their
