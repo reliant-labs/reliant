@@ -101,6 +101,8 @@ type Reads struct {
 	questions       store.QuestionExtStore
 	// chats serves the chat row's plain writes (chat_writes.go).
 	chats store.ChatExtStore
+	// engineRuns answers for Engine's record of a run (attachments.go).
+	engineRuns store.EngineRunExtStore
 	// threadActivity serves a chat's per-thread progress marker (threads.go).
 	threadActivity store.MessageExtStore
 }
@@ -120,6 +122,7 @@ func New(db orm.Context) Reads {
 		fileAttachments: store.NewAttachmentExtStore(db), visibility: store.NewVisibilityOverrideExtStore(db),
 		itemDefaults: store.NewItemDefaultExtStore(db), questions: store.NewQuestionExtStore(db),
 		attachments: store.NewDaemonAttachmentExtStore(db), chats: store.NewChatExtStore(db),
+		engineRuns:     store.NewEngineRunExtStore(db),
 		threadActivity: store.NewMessageExtStore(db),
 		projectDaemons: store.NewProjectDaemonExtStore(db), generalChat: store.NewGeneralChatExtStore(db), db: db}
 }

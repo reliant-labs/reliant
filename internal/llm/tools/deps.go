@@ -16,6 +16,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/planning"
 	repopkg "github.com/reliant-labs/reliant/internal/repo"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -356,34 +357,40 @@ type listReadyTasksStore interface {
 // --- attachment and media tools -------------------------------------------
 
 // readAttachmentStore is read_attachment's store: the attachment, and the
-// calling chat it is authorized against.
+// calling chat it is authorized against (chatattach.Get).
 type readAttachmentStore interface {
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error)
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
 // saveAttachmentStore is save_attachment's store.
 type saveAttachmentStore interface {
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error)
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
 // presentImageStore is present_image's store.
 type presentImageStore interface {
+	chatattach.Runs
 	CreateAttachment(ctx context.Context, attachment *db.Attachment) error
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
 // generateImageStore is generate_image's store.
 type generateImageStore interface {
+	chatattach.Runs
 	CreateAttachment(ctx context.Context, attachment *db.Attachment) error
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
 // generateVideoStore is generate_video's store.
 type generateVideoStore interface {
+	chatattach.Runs
 	CreateAttachment(ctx context.Context, attachment *db.Attachment) error
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error)
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 

@@ -318,7 +318,7 @@ func (w *ActivityWrapper[I, O]) saveActivityMessage(
 		PartialKey: types.ActivityMessageKey(info.WorkflowExecution.ID, info.WorkflowExecution.RunID,
 			info.ActivityID, types.MessageKindPartial),
 	}
-	rtx := saveMessageRuntimeContext(saveInput)
+	rtx := saveMessageRuntimeContext(saveInput, inputAttribution(input))
 	args := buildSaveMessageNode(saveInput).GetSaveMessageNode()
 
 	start := time.Now()

@@ -150,7 +150,8 @@ func TestReadAttachmentWithNoChatReadsNothing(t *testing.T) {
 	assert.True(t, noChatID.IsError)
 	assert.NotContains(t, noChatID.Content, "secret")
 
-	unreadableChat, err := tool.Execute(newReadAttachmentCtx(), ReadAttachmentParams{AttachmentID: "a"}) // repo.chat is nil
+	repo.chat = nil
+	unreadableChat, err := tool.Execute(newReadAttachmentCtx(), ReadAttachmentParams{AttachmentID: "a"})
 	require.NoError(t, err)
 	assert.True(t, unreadableChat.IsError)
 	assert.NotContains(t, unreadableChat.Content, "secret")

@@ -309,13 +309,19 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 	// that transaction — not the amount of work in it — was what produced the
 	// 40001 storms.
 	write := func() (*db.AtomicMessageResult, error) {
-		blocks, err := s.buildContentBlocks(ctx, messageID, opts, timestamp)
+		var blocks []db.MessageContentBlock
+		build := func(ctx context.Context, held []string) (_ []db.MessageContentBlock, err error) {
+			if blocks, err = s.buildContentBlocks(ctx, messageID, opts, timestamp, held); err != nil {
+				return nil, err
+			}
+			for i := range blocks {
+				blocks[i].AttemptNumber = int(opts.AttemptNumber)
+			}
+			return blocks, nil
+		}
+		first, err := build(ctx, nil)
 		if err != nil {
 			return nil, err
-		}
-
-		for i := range blocks {
-			blocks[i].AttemptNumber = int(opts.AttemptNumber)
 		}
 
 		message := db.AtomicMessageWrite{
@@ -352,6 +358,20 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 			ChatUpdateData: func(ordinal, seq, _ int64) (string, error) {
 				return s.buildChatUpdateData(ctx, opts, messageID, blocks, ordinal, seq, cw.Sequence, threadTokenCount, compactionThreshold, timestamp)
 			},
+		}
+		// A rewrite of a row keeps the attachments that row already holds,
+		// whatever the chat would take by id now.
+		if replace != nil && saveNamesAttachments(opts) {
+			message.Rewrite = func(ctx context.Context, held []string) ([]db.MessageContentBlock, error) {
+				// Built again only when the row holds a file the build above
+				// left out, so the row's lock is not held over the reads
+				// otherwise.
+				if !slices.ContainsFunc(held, func(id string) bool { return saveNames(opts, id) && !namedBy(first, id) }) {
+					blocks = first
+					return first, nil
+				}
+				return build(ctx, held)
+			}
 		}
 		return s.repo.SaveMessageAtomic(ctx, message)
 	}
@@ -624,7 +644,8 @@ func (s *Service) savedContentDiffers(ctx context.Context, opts SaveMessageOpts,
 	if err != nil {
 		return false, fmt.Errorf("read the saved message %s: %w", messageID, err)
 	}
-	incoming, err := s.buildContentBlocks(ctx, messageID, opts, now())
+	// What the row holds counts as this save's: a rewrite would keep it.
+	incoming, err := s.buildContentBlocks(ctx, messageID, opts, now(), attachmentIDsIn(saved))
 	if err != nil {
 		return false, err
 	}
@@ -635,15 +656,85 @@ func (s *Service) savedContentDiffers(ctx context.Context, opts SaveMessageOpts,
 	}), nil
 }
 
+// saveNamesAttachments reports whether this save names any attachment.
+func saveNamesAttachments(opts SaveMessageOpts) bool {
+	return len(opts.Attachments) > 0 || slices.ContainsFunc(opts.ToolResults, func(r ToolResult) bool { return len(r.AttachmentIDs) > 0 })
+}
+
+// saveNames reports whether this save names attachment id.
+func saveNames(opts SaveMessageOpts, id string) bool {
+	return slices.Contains(opts.Attachments, id) ||
+		slices.ContainsFunc(opts.ToolResults, func(r ToolResult) bool { return slices.Contains(r.AttachmentIDs, id) })
+}
+
+// namedBy reports whether one of blocks is id's.
+func namedBy(blocks []db.MessageContentBlock, id string) bool {
+	return slices.ContainsFunc(blocks, func(b db.MessageContentBlock) bool {
+		switch b.BlockType {
+		case reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE,
+			reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_DOCUMENT,
+			reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_FILE_REFERENCE:
+			return ptr.From(b.Content) == id
+		}
+		return false
+	})
+}
+
+// attachmentIDsIn is the attachment ids blocks name.
+func attachmentIDsIn(blocks []*db.MessageContentBlock) []string {
+	var ids []string
+	for _, b := range blocks {
+		switch b.BlockType {
+		case reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE,
+			reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_DOCUMENT,
+			reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_FILE_REFERENCE:
+			if b.Content != nil && *b.Content != "" {
+				ids = append(ids, *b.Content)
+			}
+		}
+	}
+	return ids
+}
+
+// attachmentsFor is those of ids a block of this save may name, by id: what
+// the chat may hold (GetAttachmentsForChat), and of held, what the row being
+// written again already holds.
+func (s *Service) attachmentsFor(ctx context.Context, chatID string, ids, held []string) (map[string]*db.Attachment, error) {
+	usable, err := s.repo.GetAttachmentsForChat(ctx, chatID, ids)
+	if err != nil {
+		return nil, err
+	}
+	var kept []string
+	for _, id := range ids {
+		if usable[id] == nil && slices.Contains(held, id) {
+			kept = append(kept, id)
+		}
+	}
+	if len(kept) == 0 {
+		return usable, nil
+	}
+	atts, err := s.repo.GetAttachmentsByIDs(ctx, kept)
+	if err != nil {
+		return nil, err
+	}
+	if usable == nil {
+		usable = make(map[string]*db.Attachment, len(atts))
+	}
+	for _, att := range atts {
+		usable[att.ID] = att
+	}
+	return usable, nil
+}
+
 // createContentBlocks creates the appropriate content blocks based on message role.
-func (s *Service) buildContentBlocks(ctx context.Context, messageID string, opts SaveMessageOpts, timestamp time.Time) ([]db.MessageContentBlock, error) {
+func (s *Service) buildContentBlocks(ctx context.Context, messageID string, opts SaveMessageOpts, timestamp time.Time, held []string) ([]db.MessageContentBlock, error) {
 	switch reliantv1.MessageRole(opts.Role) {
 	case reliantv1.MessageRole_MESSAGE_ROLE_USER:
-		return s.buildUserContentBlocks(ctx, messageID, opts, timestamp)
+		return s.buildUserContentBlocks(ctx, messageID, opts, timestamp, held)
 	case reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT:
 		return s.buildAssistantContentBlocks(messageID, opts, timestamp), nil
 	case reliantv1.MessageRole_MESSAGE_ROLE_TOOL:
-		return s.buildToolContentBlocks(ctx, messageID, opts, timestamp)
+		return s.buildToolContentBlocks(ctx, messageID, opts, timestamp, held)
 	case reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM:
 		return s.buildSystemContentBlocks(messageID, opts, timestamp), nil
 	}
@@ -656,7 +747,7 @@ func (s *Service) buildContentBlocks(ctx context.Context, messageID string, opts
 // must happen BEFORE the write statement rather than inside it. Reading here
 // keeps the durable write a single round trip with no lookups holding locks
 // open.
-func (s *Service) buildUserContentBlocks(ctx context.Context, messageID string, opts SaveMessageOpts, timestamp time.Time) ([]db.MessageContentBlock, error) {
+func (s *Service) buildUserContentBlocks(ctx context.Context, messageID string, opts SaveMessageOpts, timestamp time.Time, held []string) ([]db.MessageContentBlock, error) {
 	var blocks []db.MessageContentBlock
 	position := 0
 
@@ -681,7 +772,7 @@ func (s *Service) buildUserContentBlocks(ctx context.Context, messageID string, 
 	// says which, rather than failing the save: a mailbox drain or a
 	// workflow's save step that failed on it would retry the same ids forever
 	// and wedge the thread.
-	usable, err := s.repo.GetAttachmentsForChat(ctx, opts.ChatID, opts.Attachments)
+	usable, err := s.attachmentsFor(ctx, opts.ChatID, opts.Attachments, held)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the message's attachments: %w", err)
 	}
@@ -863,7 +954,7 @@ func (s *Service) buildAssistantContentBlocks(messageID string, opts SaveMessage
 // `position` is therefore explicit and no longer the loop index: an attachment
 // block occupies a position of its own, so with any attachment present the
 // tool_result for result i is no longer at position i.
-func (s *Service) buildToolContentBlocks(ctx context.Context, messageID string, opts SaveMessageOpts, timestamp time.Time) ([]db.MessageContentBlock, error) {
+func (s *Service) buildToolContentBlocks(ctx context.Context, messageID string, opts SaveMessageOpts, timestamp time.Time, held []string) ([]db.MessageContentBlock, error) {
 	blocks := make([]db.MessageContentBlock, 0, len(opts.ToolResults))
 	position := 0
 
@@ -876,7 +967,7 @@ func (s *Service) buildToolContentBlocks(ctx context.Context, messageID string, 
 	var usable map[string]*db.Attachment
 	var readErr error
 	if len(attachmentIDs) > 0 {
-		if usable, readErr = s.repo.GetAttachmentsForChat(ctx, opts.ChatID, attachmentIDs); readErr != nil {
+		if usable, readErr = s.attachmentsFor(ctx, opts.ChatID, attachmentIDs, held); readErr != nil {
 			slog.WarnContext(ctx, "[SaveMessage] Failed to load tool result attachments; skipping their content blocks",
 				"error", readErr, "message_id", messageID)
 		}

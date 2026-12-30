@@ -617,8 +617,9 @@ func resolveSaveMessage(
 
 // saveMessageRuntimeContext is the RuntimeContext a resolved message is
 // written under — the same shape the SaveMessage activity receives.
-func saveMessageRuntimeContext(saveInput *types.SaveMessageInput) types.RuntimeContext {
+func saveMessageRuntimeContext(saveInput *types.SaveMessageInput, attribution *types.RunAttribution) types.RuntimeContext {
 	rtx := types.RuntimeContext{
+		Attribution:        attribution,
 		ChatID:             saveInput.ChatID,
 		Thread:             saveInput.Thread,
 		WorkflowID:         saveInput.WorkflowID,
@@ -752,7 +753,7 @@ func executeSaveMessageInline(
 		"loopIteration", loopIteration,
 	)
 
-	v3Input := types.ActivityInput{Runtime: saveMessageRuntimeContext(saveInput), Node: buildSaveMessageNode(saveInput)}
+	v3Input := types.ActivityInput{Runtime: saveMessageRuntimeContext(saveInput, runAttributionFrom(ctx)), Node: buildSaveMessageNode(saveInput)}
 	v3Input.Runtime.Telemetry = runTelemetryFrom(ctx)
 
 	// Execute SaveMessage activity
