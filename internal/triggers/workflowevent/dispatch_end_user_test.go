@@ -39,6 +39,8 @@ type memory struct {
 	// how many times launchReadErr is answered, negative for always.
 	chatReadErr, launchReadErr error
 	failures                   int
+	// launchErr is what Launch answers instead of launching.
+	launchErr error
 }
 
 func newMemory() *memory {
@@ -98,6 +100,9 @@ func (m *memory) GetChatRow(_ context.Context, id string) (*core.ChatRow, error)
 
 // Launch records the launch event the way the launcher does.
 func (m *memory) Launch(_ context.Context, ev launch.Event, spec launch.Spec) (*launch.Result, error) {
+	if m.launchErr != nil {
+		return nil, m.launchErr
+	}
 	m.launched[spec.NewChatID] = &core.TriggerEvent{Kind: ev.Kind, TriggerID: &ev.TriggerID, Payload: ev.Payload}
 	m.specs[spec.NewChatID] = spec
 	return &launch.Result{Chat: &db.Chat{ID: spec.NewChatID}}, nil

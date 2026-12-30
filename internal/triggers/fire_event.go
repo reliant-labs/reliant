@@ -281,6 +281,7 @@ func (f *EventFirer) fire(ctx context.Context, in EventFireInput) (*FireOutput, 
 	}
 	spec, err := f.buildSpec(ctx, trigger, ev, decl)
 	if err != nil {
+		err = runevents.ErrorFor(ev.Payload, "the run's inputs or prompt could not be built from this event", err)
 		return f.refuse(ctx, ev, def, workflows, trigger, decl, err.Error(), err)
 	}
 	if def != nil {
@@ -397,21 +398,26 @@ func (f *EventFirer) fire(ctx context.Context, in EventFireInput) (*FireOutput, 
 		}
 		return f.settle(ctx, ev, def, core.TriggerEventSkipped, reason, nil)
 	}
+	// Which failure it was is read from launchErr; kept is what may be
+	// recorded, logged or returned of it.
+	const launchFailed = "the run could not be launched"
+	kept := runevents.ErrorFor(ev.Payload, launchFailed, launchErr)
 	if launch.OwnerLeftOrg(launchErr) {
-		return f.refuseCreatorLeftOrg(ctx, ev, def, trigger, launchErr)
+		return f.refuseCreatorLeftOrg(ctx, ev, def, trigger, kept)
 	}
 	if errors.Is(launchErr, launch.ErrNoOrgAccount) {
-		detail, err := f.pause.RefuseNoOrgAccount(ctx, f.repo, trigger, launchErr)
+		// With kept, the detail of a marked firing names no model.
+		detail, err := f.pause.RefuseNoOrgAccount(ctx, f.repo, trigger, kept)
 		if err != nil {
 			return nil, err
 		}
-		return f.settle(ctx, ev, def, core.TriggerEventFailed, detail, launchErr)
+		return f.settle(ctx, ev, def, core.TriggerEventFailed, detail, kept)
 	}
 	var validation *launch.ValidationError
 	if errors.As(launchErr, &validation) || errors.Is(launchErr, launch.ErrNotFound) {
-		return f.settle(ctx, ev, def, core.TriggerEventFailed, launchErr.Error(), launchErr)
+		return f.settle(ctx, ev, def, core.TriggerEventFailed, kept.Error(), kept)
 	}
-	return nil, fmt.Errorf("launch trigger %s event %s: %w", trigger.ID, ev.ID, launchErr)
+	return nil, fmt.Errorf("launch trigger %s event %s: %w", trigger.ID, ev.ID, kept)
 }
 
 // refuseCreatorLeftOrg settles an event whose trigger's creator has left its

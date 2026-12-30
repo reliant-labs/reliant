@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 )
 
@@ -56,7 +57,7 @@ func placementPriority(ctx context.Context, workflows WorkflowResolver, ev *core
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "machine pool: placement priority did not evaluate; the firing waits at priority 0",
-			"trigger_id", t.ID, "error", err)
+			"trigger_id", t.ID, "error", runevents.ErrorFor(scopePayload(scopeOf()), "placement priority", err))
 		return 0, true
 	}
 	return int32(max(math.MinInt32, min(math.MaxInt32, value))), true
@@ -106,7 +107,7 @@ func placementDisk(ctx context.Context, workflows WorkflowResolver, t *core.Trig
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "machine pool: placement.min_free_disk did not evaluate; the firing asks for no free disk",
-			"trigger_id", t.ID, "error", err)
+			"trigger_id", t.ID, "error", runevents.ErrorFor(scopePayload(scopeOf()), "placement.min_free_disk", err))
 	}
 	if perRun != "" {
 		if disk.PerRunBytes, err = triggerspec.ParseDiskSize(perRun); err != nil {
@@ -331,4 +332,10 @@ func refireWaiters(ctx context.Context, events capacityEvents, starter WorkflowS
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// scopePayload is the trigger.payload a scope holds.
+func scopePayload(scope triggerspec.Scope) map[string]any {
+	payload, _ := scope.Trigger["payload"].(map[string]any)
+	return payload
 }

@@ -7,17 +7,19 @@ import (
 	"log/slog"
 	"time"
 
+	enums "go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/serviceerror"
+	"go.temporal.io/api/workflowservice/v1"
+	"go.temporal.io/sdk/converter"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
-	enums "go.temporal.io/api/enums/v1"
-	"go.temporal.io/api/serviceerror"
-	"go.temporal.io/api/workflowservice/v1"
-	"go.temporal.io/sdk/converter"
 )
 
 const capacityWaiting = "waiting for workflow capacity"
@@ -106,7 +108,7 @@ func capacityAdmission(ctx context.Context, policy *reliantv1.WorkflowConcurrenc
 		key, err := triggerspec.RenderConcurrencyKey(policy.GetKey(), render())
 		if err != nil {
 			slog.WarnContext(ctx, "workflow capacity: concurrency key did not render; the event waits FIFO, is never superseded and counts only against the workflow-wide cap",
-				"event_id", event.ID, "error", err)
+				"event_id", event.ID, "error", runevents.ErrorFor(event.Payload, "concurrency key", err))
 		} else {
 			if latest {
 				event.CapacityKey = &key
@@ -124,7 +126,7 @@ func capacityAdmission(ctx context.Context, policy *reliantv1.WorkflowConcurrenc
 		}
 		if err != nil {
 			slog.WarnContext(ctx, "workflow capacity: concurrency priority did not evaluate; the event waits at priority 0",
-				"event_id", event.ID, "error", err)
+				"event_id", event.ID, "error", runevents.ErrorFor(event.Payload, "concurrency priority", err))
 			return
 		}
 		event.CapacityPriority = &value

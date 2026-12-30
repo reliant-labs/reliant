@@ -27,6 +27,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -77,6 +79,32 @@ func DropEndUserWords(payload map[string]any) {
 		}
 	}
 }
+
+// endUserErrorText stands for the text of an error about an end user's run.
+const endUserErrorText = "its text is left out, because it can quote what an end user wrote"
+
+// ErrorFor is err as a firing of payload may keep it: in its record, a log, a
+// span or the error it returns. An evaluation, validation or launch error can
+// quote the values it was given, so for a marked payload the result says only
+// kind (what failed) and that the text is left out. It is still err to
+// errors.Is; it neither unwraps to it nor answers errors.As.
+func ErrorFor(payload map[string]any, kind string, err error) error {
+	if err == nil || !IsEndUserRun(payload) {
+		return err
+	}
+	return &endUserError{text: kind + ": " + endUserErrorText, cause: err}
+}
+
+type endUserError struct {
+	text  string
+	cause error
+}
+
+func (e *endUserError) Error() string        { return e.text }
+func (e *endUserError) Is(target error) bool { return errors.Is(e.cause, target) }
+
+// ErrorClass is the cause's, so who has to act on it does not change.
+func (e *endUserError) ErrorClass() svcerr.Class { return svcerr.Classify(e.cause) }
 
 // MaxTextBytes bounds every free-text payload field (summary, error, blocked
 // prompt). Payloads are templated into prompts and evaluated by CEL filters;

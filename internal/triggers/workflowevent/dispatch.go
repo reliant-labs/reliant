@@ -31,6 +31,12 @@ const (
 	sourceRunUnread   = "Not run: the run that caused this event could not be read, and Reliant stopped retrying."
 )
 
+// What failed, where an error's own text is left out (runevents.ErrorFor).
+const (
+	buildFailed  = "the run's inputs or prompt could not be built from this event"
+	launchFailed = "the run could not be launched"
+)
+
 // Repo is the slice of the repository dispatch reads and writes. The
 // signatures match rowreads.Repo's, so it satisfies it structurally.
 type Repo interface {
@@ -423,7 +429,7 @@ func (d *Dispatcher) fire(ctx context.Context, workflows triggers.WorkflowResolv
 		scope := triggers.ActivationScope(ctx, d.repo, trigger, spec.Declaration, triggerRoot(launchEv))
 		launchSpec, err := d.buildSpec(trigger, ev, launchEv, spec, scope)
 		if err != nil {
-			return nil, fmt.Errorf("rebuild the recorded launch of trigger %s: %w", trigger.ID, err)
+			return nil, fmt.Errorf("rebuild the recorded launch of trigger %s: %w", trigger.ID, runevents.ErrorFor(ev.Payload, buildFailed, err))
 		}
 		launchSpec.CatalogPin = recorded.CatalogPin
 		return d.launch(ctx, trigger, ev, chain, recorded, launchEv, launchSpec)
@@ -484,7 +490,8 @@ func (d *Dispatcher) fire(ctx context.Context, workflows triggers.WorkflowResolv
 	scope := triggers.ActivationScope(ctx, d.repo, trigger, spec.Declaration, triggerRoot(launchEv))
 	pass, err := d.filter(spec.Filter, scope)
 	if err != nil {
-		return d.record(ctx, trigger, ev, chain, def, core.TriggerEventFailed, "filter error: "+err.Error())
+		err = runevents.ErrorFor(ev.Payload, "filter error", fmt.Errorf("filter error: %w", err))
+		return d.record(ctx, trigger, ev, chain, def, core.TriggerEventFailed, err.Error())
 	}
 	if !pass {
 		reason := "filter did not match"
@@ -496,6 +503,7 @@ func (d *Dispatcher) fire(ctx context.Context, workflows triggers.WorkflowResolv
 
 	launchSpec, err := d.buildSpec(trigger, ev, launchEv, spec, scope)
 	if err != nil {
+		err = runevents.ErrorFor(ev.Payload, buildFailed, err)
 		return d.record(ctx, trigger, ev, chain, def, core.TriggerEventFailed, err.Error())
 	}
 	if def != nil {
@@ -590,9 +598,9 @@ func (d *Dispatcher) launch(ctx context.Context, trigger *core.Trigger, ev *core
 	var validation *launch.ValidationError
 	if errors.As(launchErr, &validation) || errors.Is(launchErr, launch.ErrNotFound) {
 		// Retrying cannot fix a spec that can never launch; record why.
-		return d.record(ctx, trigger, ev, chain, def, core.TriggerEventFailed, launchErr.Error())
+		return d.record(ctx, trigger, ev, chain, def, core.TriggerEventFailed, runevents.ErrorFor(ev.Payload, launchFailed, launchErr).Error())
 	}
-	return nil, fmt.Errorf("launch trigger %s for run event %s: %w", trigger.ID, ev.ID, launchErr)
+	return nil, fmt.Errorf("launch trigger %s for run event %s: %w", trigger.ID, ev.ID, runevents.ErrorFor(ev.Payload, launchFailed, launchErr))
 }
 
 // refuseCreatorLeftOrg records a firing whose trigger's creator has left its
@@ -679,7 +687,10 @@ func (d *Dispatcher) buildSpec(trigger *core.Trigger, ev *core.RunEvent, launchE
 
 // record writes the trigger_events row for a firing that did NOT launch.
 // Launched events are written by the launcher in the chat's transaction.
-// The row it writes for an end user's run keeps none of their words.
+// The row it writes for an end user's run has none of their words in its
+// payload, and a caller whose detail comes from an error passes it through
+// runevents.ErrorFor. A firing that was queued first keeps the payload it was
+// to launch with.
 func (d *Dispatcher) record(
 	ctx context.Context,
 	trigger *core.Trigger,
