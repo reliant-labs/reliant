@@ -247,7 +247,8 @@ WITH RECURSIVE history_windows AS (
            END AS max_seq
     FROM history_windows w
     CROSS JOIN LATERAL (
-        SELECT * FROM context_windows WHERE id = w.parent_context_window_id OFFSET 0
+        SELECT id, parent_context_window_id, fork_at_message_id, compaction_summary_message_id, thread_id
+        FROM context_windows WHERE id = w.parent_context_window_id OFFSET 0
     ) parent
     CROSS JOIN LATERAL (
         SELECT 1
