@@ -554,6 +554,89 @@ func (m *MockMachineAlerts) ListMachineAlertsCalls() []MockMachineAlertsListMach
 // Compile-time check.
 var _ MachineAlerts = (*MockMachineAlerts)(nil)
 
+// forge:section MockMachineDrives
+// forge:hash=f8d0b1e4e7563fcdd7e76fbbbccbb8c155222090850ef06f76114ae1b6af5732
+
+// MockMachineDrives is a test mock for the MachineDrives interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockMachineDrives.<Method>Func not set" error.
+type MockMachineDrives struct {
+	contractkit.Recorder
+	GetMachineDrivesFunc    func(context.Context, string, string) (core.MachineDrives, error)
+	SetMachineDriveSudoFunc func(context.Context, string, string, bool) error
+}
+
+// GetMachineDrives records the call and delegates to GetMachineDrivesFunc when set.
+func (m *MockMachineDrives) GetMachineDrives(ctx context.Context, userID string, daemonID string) (core.MachineDrives, error) {
+	m.Recorder.Record("GetMachineDrives", ctx, userID, daemonID)
+	if m.GetMachineDrivesFunc != nil {
+		return m.GetMachineDrivesFunc(ctx, userID, daemonID)
+	}
+	return *new(core.MachineDrives), contractkit.MockNotSet("MockMachineDrives", "GetMachineDrives")
+}
+
+// SetMachineDriveSudo records the call and delegates to SetMachineDriveSudoFunc when set.
+func (m *MockMachineDrives) SetMachineDriveSudo(ctx context.Context, userID string, daemonID string, allowed bool) error {
+	m.Recorder.Record("SetMachineDriveSudo", ctx, userID, daemonID, allowed)
+	if m.SetMachineDriveSudoFunc != nil {
+		return m.SetMachineDriveSudoFunc(ctx, userID, daemonID, allowed)
+	}
+	return contractkit.MockNotSet("MockMachineDrives", "SetMachineDriveSudo")
+}
+
+// MockMachineDrivesGetMachineDrivesCall is one recorded call of MockMachineDrives.GetMachineDrives, one
+// field per parameter.
+type MockMachineDrivesGetMachineDrivesCall struct {
+	Ctx      context.Context
+	UserID   string
+	DaemonID string
+}
+
+// GetMachineDrivesCalls returns every recorded GetMachineDrives call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetMachineDrives").
+func (m *MockMachineDrives) GetMachineDrivesCalls() []MockMachineDrivesGetMachineDrivesCall {
+	var out []MockMachineDrivesGetMachineDrivesCall
+	for _, c := range m.Recorder.Calls("GetMachineDrives") {
+		var r MockMachineDrivesGetMachineDrivesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.DaemonID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMachineDrivesSetMachineDriveSudoCall is one recorded call of MockMachineDrives.SetMachineDriveSudo, one
+// field per parameter.
+type MockMachineDrivesSetMachineDriveSudoCall struct {
+	Ctx      context.Context
+	UserID   string
+	DaemonID string
+	Allowed  bool
+}
+
+// SetMachineDriveSudoCalls returns every recorded SetMachineDriveSudo call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetMachineDriveSudo").
+func (m *MockMachineDrives) SetMachineDriveSudoCalls() []MockMachineDrivesSetMachineDriveSudoCall {
+	var out []MockMachineDrivesSetMachineDriveSudoCall
+	for _, c := range m.Recorder.Calls("SetMachineDriveSudo") {
+		var r MockMachineDrivesSetMachineDriveSudoCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.DaemonID, _ = c.Args[2].(string)
+		r.Allowed, _ = c.Args[3].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ MachineDrives = (*MockMachineDrives)(nil)
+
 // forge:section MockMirror
 // forge:hash=bbe3b8ba5c731dd54770301b9b6383c182c34355668abb8e9756aa5f4622d4a7
 

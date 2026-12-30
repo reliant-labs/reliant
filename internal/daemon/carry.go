@@ -507,7 +507,7 @@ func (c *LocalClient) resumeCommand(ctx context.Context, req *RunCommandRequest,
 	stopGrace()
 	return commandResult(commandEnd{
 		err: err, deadline: deadline, stdout: run.stdout.String(), stderr: run.stderr.String(),
-		oomSnap: oomSnap, heavy: run.meta.Heavy, tree: run.tree, duration: ExecWallClock().Sub(run.meta.Start),
+		oomSnap: oomSnap, heavy: run.meta.Heavy, tree: run.tree, state: run.child.State(), duration: ExecWallClock().Sub(run.meta.Start),
 	}), true, nil
 }
 

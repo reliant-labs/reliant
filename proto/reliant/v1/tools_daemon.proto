@@ -461,6 +461,63 @@ message DaemonHeartbeat {
   // Unset outside cgroup v2 (macOS, Windows, cgroup v1 hosts) and from a
   // daemon that predates it.
   DaemonCgroupStats cgroup_stats = 14;
+  // The wear and health of the machine's drives, as last read (once a day).
+  // Unset before the first reading, on a managed machine, whose disks are not
+  // drives, and from a daemon that predates it.
+  DriveReport drives = 15;
+}
+
+// DriveReport is what the machine's drives say of their own wear and health
+// (SMART), read once a day.
+message DriveReport {
+  repeated DriveHealth drives = 1;
+  // When the drives were read (unix ms, the machine's clock).
+  int64 read_at_ms = 2;
+  // Whether the owner had let the daemon use sudo for this reading
+  // (ServerHeartbeat.read_drives_with_sudo).
+  bool sudo_allowed = 3;
+  // When the system's weekly trim (systemd's fstrim.timer) last ran (unix
+  // ms); 0 when that is not known. A drive mounted to trim as it deletes
+  // needs none.
+  int64 last_trim_at_ms = 4;
+}
+
+// DriveHealth is one drive. A figure the drive does not report is unset.
+message DriveHealth {
+  // The kernel's name for it: "nvme0n1", "sda".
+  string name = 1;
+  string model = 2;
+  DriveReadStatus status = 3;
+  // The share of the drive's rated life used, in percent. It can pass 100:
+  // the drive is then past what its maker promises, not necessarily broken.
+  optional uint32 percentage_used = 4;
+  // The spare blocks left, in percent, and the level at which the drive
+  // itself calls that critical.
+  optional uint32 available_spare = 5;
+  optional uint32 available_spare_threshold = 6;
+  // Times the drive could not read back or write data correctly.
+  optional uint64 media_errors = 7;
+  // NVMe's critical warning bits; 0 is none.
+  optional uint32 critical_warning = 8;
+  // Whether the drive's own overall health check says it is failing.
+  optional bool failing = 9;
+  optional uint64 bytes_written = 10;
+}
+
+// DriveReadStatus is whether a drive could be read, and if not, why.
+enum DriveReadStatus {
+  DRIVE_READ_STATUS_UNSPECIFIED = 0;
+  DRIVE_READ_STATUS_OK = 1;
+  // The daemon's user may not read it, and the owner has not let the daemon
+  // use sudo.
+  DRIVE_READ_STATUS_NEEDS_ROOT = 2;
+  // The owner has, and sudo refused: it is not installed, or asks for a
+  // password.
+  DRIVE_READ_STATUS_SUDO_REFUSED = 3;
+  // smartctl (smartmontools) is not installed.
+  DRIVE_READ_STATUS_NO_SMARTCTL = 4;
+  // smartctl gave no health for it.
+  DRIVE_READ_STATUS_FAILED = 5;
 }
 
 // MachineStats is the whole host's load and memory at one moment: what the
@@ -1051,6 +1108,12 @@ message ServerHeartbeat {
   // neither notices a gateway that has stopped reading. A daemon that sees
   // this stop advancing ends the session and redials.
   int64 acked_daemon_heartbeat = 2;
+  // Whether the machine's owner lets the daemon run its one read-only
+  // smartctl command with sudo (DaemonRegistryService.SetMachineDriveSudo).
+  // Unset while the gateway does not know the setting (not read yet, or it
+  // could not be read), and from a gateway that predates it; the daemon then
+  // uses no sudo, whatever it was told before.
+  optional bool read_drives_with_sudo = 3;
 }
 
 // RegistrationAck contains daemon registration status and requested config pushes.

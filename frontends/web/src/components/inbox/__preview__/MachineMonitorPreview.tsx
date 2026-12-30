@@ -4,9 +4,10 @@
  * DEV-ONLY proving harness for machine alerts. NOT a product surface.
  *
  * The real Inbox rows (InboxItem) and the machine page's real History card,
- * over the shop fixture pack plus a GetMachineHistory overlay: a build server
- * whose disk stood still twice in one evening, one whose cache volume is
- * nearly full, and one that stopped reporting. Mock data only.
+ * and Drives card, over the shop fixture pack plus an overlay: a build server
+ * whose disk stood still twice in one evening, whose cache volume is nearly
+ * full and one of whose two drives is worn, one that stopped reporting, and
+ * one whose drives cannot be read without root. Mock data only.
  *
  *   /machine-monitor-preview              light
  *   …?dark=1&scheme=pure-black            dark
@@ -17,8 +18,10 @@ import { useSearch } from "@tanstack/react-router";
 import { create } from "@bufbuild/protobuf";
 import { timestampDate, timestampFromMs } from "@bufbuild/protobuf/wkt";
 
-import { DaemonRegistryService, GetMachineHistoryResponseSchema } from "@/gen/reliant/v1/daemon_registry_pb";
+import { DaemonRegistryService, GetMachineDrivesResponseSchema, GetMachineHistoryResponseSchema } from "@/gen/reliant/v1/daemon_registry_pb";
+import { DriveReadStatus } from "@/gen/reliant/v1/tools_daemon_pb";
 import { InboxCategory, InboxItemKind, InboxItemSchema, MachineAlertKind, type InboxItem as InboxItemData } from "@/gen/reliant/v1/inbox_pb";
+import { MachineDrivesCard } from "@/components/Settings/cloud/MachineDrivesCard";
 import { MachineHistoryCard } from "@/components/Settings/cloud/MachineHistoryCard";
 import { answering } from "@/fixtures/overlay";
 import { FixturePreview } from "@/fixtures/preview";
@@ -40,9 +43,35 @@ const STALL_MS = 7 * MINUTE;
 const FULL_AGO = 3 * HOUR;
 const CACHES = "build caches & docker";
 
+/** build-1's two drives, read with sudo; any other machine's, which its owner has not allowed. */
+function drives(daemonId: string, now: number) {
+  const readAtMs = BigInt(now - 5 * HOUR);
+  if (daemonId !== "d-1") {
+    const locked = ["nvme0n1", "nvme1n1"].map((name) => ({ name, status: DriveReadStatus.NEEDS_ROOT }));
+    return create(GetMachineDrivesResponseSchema, { report: { drives: locked, readAtMs } });
+  }
+  const drive = (name: string, percentageUsed: number, petabytes: number) => ({
+    name,
+    model: "EXAMPLE NVMe 960GB",
+    status: DriveReadStatus.OK,
+    percentageUsed,
+    availableSpare: 100,
+    availableSpareThreshold: 10,
+    mediaErrors: 0n,
+    criticalWarning: 0,
+    failing: false,
+    bytesWritten: BigInt(petabytes * 1e15),
+  });
+  return create(GetMachineDrivesResponseSchema, {
+    sudoAllowed: true,
+    report: { drives: [drive("nvme0n1", 18, 1.02), drive("nvme1n1", 80, 4.49)], readAtMs, sudoAllowed: true, lastTrimAtMs: BigInt(now - 124 * HOUR) },
+  });
+}
+
 function overlay(now: number) {
-  const { getMachineHistory } = DaemonRegistryService.method;
-  return answering("machine-monitor", [getMachineHistory], (_method, request) => {
+  const { getMachineDrives, getMachineHistory } = DaemonRegistryService.method;
+  return answering("machine-monitor", [getMachineDrives, getMachineHistory], (method, request) => {
+    if (method === getMachineDrives) return drives((request as { daemonId: string }).daemonId, now);
     const range = Number((request as { rangeSeconds: bigint }).rangeSeconds) || 86_400;
     const history = machineHistory(range, true, now);
     const stepMs = Number(history.stepSeconds) * 1000;
@@ -83,11 +112,11 @@ function items(now: number): InboxItemData[] {
       payload: { case: "machineAlert", value },
     });
   return [
-    alert("gone", now - 6 * MINUTE, { daemonId: "d-ns", daemonName: "ns5005941", kind: MachineAlertKind.DISCONNECTED }),
-    alert("full", now - FULL_AGO, { daemonId: "d-cicd", daemonName: "cicd", kind: MachineAlertKind.DISK_FULL, value: 0.93, peak: 0.93, volume: CACHES }),
+    alert("gone", now - 6 * MINUTE, { daemonId: "d-2", daemonName: "build-2", kind: MachineAlertKind.DISCONNECTED }),
+    alert("full", now - FULL_AGO, { daemonId: "d-1", daemonName: "build-1", kind: MachineAlertKind.DISK_FULL, value: 0.93, peak: 0.93, volume: CACHES }),
     alert("busy", now - STALLS[0]!.ago, {
-      daemonId: "d-cicd",
-      daemonName: "cicd",
+      daemonId: "d-1",
+      daemonName: "build-1",
       kind: MachineAlertKind.DISK_SATURATED,
       value: 0.06,
       peak: STALLS[0]!.peak,
@@ -123,8 +152,11 @@ export default function MachineMonitorPreview() {
               <InboxItem key={item.itemId} item={item} showProject={false} onDismiss={() => {}} />
             ))}
           </ul>
-          <h1 className="mb-3 mt-10 text-title">cicd</h1>
-          <MachineHistoryCard daemonId="d-cicd" />
+          <h1 className="mb-3 mt-10 text-title">build-1</h1>
+          <MachineHistoryCard daemonId="d-1" />
+          <MachineDrivesCard daemonId="d-1" />
+          <h1 className="mb-3 mt-10 text-title">build-2</h1>
+          <MachineDrivesCard daemonId="d-2" />
         </div>
       </div>
     </FixturePreview>

@@ -3214,7 +3214,10 @@ var generatedToolParams = map[string]ToolParams{
 		Unbindable: map[string]string{},
 	},
 	"get_run": {
-		Bindable: map[string]struct{}{},
+		Bindable: map[string]struct{}{
+			"attempts": {},
+			"skip":     {},
+		},
 		Unbindable: map[string]string{
 			"run_id": "identifies one run, which is chosen per call and cannot be known in advance",
 		},

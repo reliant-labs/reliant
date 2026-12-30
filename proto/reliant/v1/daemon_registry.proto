@@ -34,6 +34,30 @@ service DaemonRegistryService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
+  // GetMachineDrives returns the wear and health of the drives of one of the
+  // caller's machines, as its daemon last read them, and whether the daemon
+  // may use sudo to read them. NotFound for a machine the caller does not own.
+  rpc GetMachineDrives(GetMachineDrivesRequest) returns (GetMachineDrivesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // SetMachineDriveSudo lets the daemon of one of the caller's machines run
+  // its one read-only smartctl command with sudo, or stops it. Off until set.
+  // Only the machine's owner, signed in to the app, can change it: an agent's
+  // or a machine's own credential is refused (person_required). It takes
+  // effect within about two minutes on a connected machine.
+  rpc SetMachineDriveSudo(SetMachineDriveSudoRequest) returns (SetMachineDriveSudoResponse) {
+    option (forge.v1.method) = {
+      activity: {
+        verb: "set_machine_drive_sudo"
+        target: {
+          kind: "daemon"
+          id: "daemon_id"
+        }
+      }
+    };
+  }
+
   // ResolveDaemon picks the right daemon for routing given optional selectors.
   // Used by distributed OSS routers.
   rpc ResolveDaemon(ResolveDaemonRequest) returns (ResolveDaemonResponse) {
@@ -448,6 +472,25 @@ message MachineAlert {
   // Unset while it lasts.
   google.protobuf.Timestamp ended_at = 7;
 }
+
+message GetMachineDrivesRequest {
+  string daemon_id = 1;
+}
+
+message GetMachineDrivesResponse {
+  // Unset when the machine has reported none.
+  DriveReport report = 1;
+  // Whether the owner lets the daemon use sudo to read the drives.
+  // report.sudo_allowed says whether the reading was already made so.
+  bool sudo_allowed = 2;
+}
+
+message SetMachineDriveSudoRequest {
+  string daemon_id = 1;
+  bool allowed = 2;
+}
+
+message SetMachineDriveSudoResponse {}
 
 message ResolveDaemonRequest {
   string daemon_id = 1; // Exact daemon ID (highest priority)

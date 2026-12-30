@@ -35,6 +35,10 @@ type Deps struct {
 	Samples MachineSamples
 	// forge:optional-dep
 	Alerts MachineAlerts
+	// Drives is the wear and health of the machines' drives
+	// (GetMachineDrives, SetMachineDriveSudo; Unavailable without it).
+	// forge:optional-dep
+	Drives MachineDrives
 	// Mirror writes a renamed machine's name onto its registry row.
 	Mirror Mirror
 	// Router reaches the caller's attached daemons. ListDaemons nudges it

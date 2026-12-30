@@ -32,6 +32,8 @@ export function daemonHandlers() {
   return {
     ...serve(DaemonRegistryService, {
       listDaemons: () => ({ daemons: daemons() }),
+      // Neither machine has drives of its own to report: one is in the cloud, the other has an older Reliant.
+      getMachineDrives: () => ({ sudoAllowed: false }),
       getMachineHistory: (req) => machineHistory(Number(req.rangeSeconds) || 86_400, req.daemonId === DAEMON_IDS.cloud, demoNow()),
     }),
     ...serve(DaemonService, {

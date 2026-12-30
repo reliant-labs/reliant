@@ -2,24 +2,30 @@
 package tools
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/rundiagnostics"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
 
 type GetRunParams struct {
-	RunID string `json:"run_id" jsonschema:"required,description=The run id (chat id), from start_run or list_runs."`
+	RunID    string `json:"run_id" jsonschema:"required,description=The run id (chat id), from start_run or list_runs."`
+	Attempts int    `json:"attempts,omitempty" jsonschema:"description=How many node attempts to list, newest first (default 10, max 200). 1 shows that attempt's output whole."`
+	Skip     int    `json:"skip,omitempty" jsonschema:"description=Skip this many of the newest node attempts (default 0), to page back through older ones."`
 }
 
 const (
 	GetRunToolName    = "get_run"
-	getRunDescription = `Check on one top-level run: its state, title, workflow, when it was created and last active, an excerpt of the last thing its agent said, and a nodes section with per-attempt status, timing and errors. Command nodes include exit codes and redacted stdout/stderr tails (up to 50 lines each). The newest 200 attempts are shown; older attempts are explicitly marked omitted.
+	getRunDescription = `Check on one top-level run: its state, title, workflow, when it was created and last active, an excerpt of the last thing its agent said, and a nodes section with per-attempt status, timing and errors. Command nodes include exit codes and redacted stdout/stderr tails. It lists the newest 10 attempts, then up to 10 older ones that failed (fewer when their texts are long), each with the end of its output, and says how many it left out. For more, pass attempts and skip; attempts: 1 shows one attempt's output whole (up to 50 lines a stream) and leaves out the last message. Only the newest 200 attempts can be read.
 
 The state is the run's root workflow: pending, running, paused, completed, failed or cancelled. "completed" means the workflow reached its end, not that the work was right — read the excerpt. An ended run also has an outcome: succeeded, failed, failure_handled when it completed only because a node failed and its failure path ran, or skipped when it completed into a node that declares outcome: skipped (it chose not to do its work this time; not a failure). A live run blocked outside itself also says what it is waiting for (usage limit with when it retries, machine, or input) and how many of its threads are working.
 
@@ -28,6 +34,11 @@ Only runs the user owns can be inspected. To check on a sub-agent you spawned, u
 	// getRunExcerptLimit bounds the assistant excerpt in runes. It is a
 	// glance, not a transcript: the human opens the chat for the rest.
 	getRunExcerptLimit = 1500
+
+	// getRunNodesTimeout bounds the read of the run's node attempts. On a run
+	// with very many it can take minutes, and the answer without them (state,
+	// failure, outcome, last message) is worth more than that wait.
+	getRunNodesTimeout = 10 * time.Second
 )
 
 type getRunTool struct {
@@ -84,6 +95,10 @@ type RunDetail struct {
 	LastMessage    string                 `json:"last_message,omitempty"`
 	Nodes          []*pb.RunNodeExecution `json:"nodes"`
 	NodesTruncated bool                   `json:"nodes_truncated,omitempty"`
+	// NodesOmitted is set when reading the attempts took longer than
+	// getRunNodesTimeout: Nodes is then empty whatever the run did, and says
+	// nothing about whether a node ran or failed.
+	NodesOmitted bool `json:"nodes_omitted,omitempty"`
 }
 
 func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolResponse, error) {
@@ -146,8 +161,15 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 				detail.Outcome = *root.RunOutcome
 			}
 		}
-		rows, err := g.repo.ListRunNodeExecutions(rctx.Context, *chat.WorkflowID, rundiagnostics.RecordLimit+1)
-		if err != nil {
+		nodesCtx, cancel := context.WithTimeout(rctx.Context, getRunNodesTimeout)
+		defer cancel()
+		rows, err := g.repo.ListRunNodeExecutions(nodesCtx, *chat.WorkflowID, rundiagnostics.RecordLimit+1)
+		// Only this read's own limit leaves the nodes out: a cancelled or
+		// expired call, or any other database error, is still an error.
+		if errors.Is(err, context.DeadlineExceeded) && nodesCtx.Err() != nil && rctx.Err() == nil {
+			logging.WarnContext(rctx.Context, "get_run: node attempts left out, reading them took too long", "chat_id", chat.ID)
+			detail.NodesOmitted = true
+		} else if err != nil {
 			return NewTextErrorResponse("Could not read the run's nodes: " + err.Error()), nil
 		}
 		detail.NodesTruncated = len(rows) > rundiagnostics.RecordLimit
@@ -156,6 +178,8 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 		}
 		detail.Nodes = rundiagnostics.Nodes(rows)
 	}
+
+	listing := listRunNodes(detail.Nodes, params.Attempts, params.Skip, runIsLive(detail.State))
 
 	var sb strings.Builder
 	title := detail.Title
@@ -177,8 +201,13 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 		// The read omits an oversized output whole, is_error with it, and
 		// lists only the newest attempts: don't point at a node not there.
 		where := "Look for the failed node below."
-		if !slices.ContainsFunc(detail.Nodes, func(n *pb.RunNodeExecution) bool { return n.Status == "failed" }) {
+		switch {
+		case detail.NodesOmitted:
+			where = "Which one is not known here, because the nodes were left out."
+		case !slices.ContainsFunc(detail.Nodes, attemptFailed):
 			where = "No attempt listed below shows it: its output may be over the diagnostic read limit, or the attempt may not be listed."
+		case !listing.showsFailure():
+			where = "It is not among the attempts listed below: call again without attempts and skip."
 		}
 		fmt.Fprintf(&sb, "Outcome: failure_handled: the run completed, but a node in it failed and its failure path ran. %s\n", where)
 	case core.RunOutcomeSkipped:
@@ -201,12 +230,18 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 	}
 	fmt.Fprintf(&sb, "Workflow: %s\nProject: %s\nCreated: %s\nLast active: %s\n",
 		detail.Workflow, detail.ProjectID, detail.CreatedAt, detail.LastActiveAt)
-	if detail.LastMessage != "" {
+	if detail.LastMessage != "" && params.Attempts == 1 && !detail.NodesOmitted {
+		sb.WriteString("\nLast assistant message: left out, to make room for the attempt. Call again without attempts to read it.\n")
+	} else if detail.LastMessage != "" {
 		fmt.Fprintf(&sb, "\nLast assistant message:\n%s\n", detail.LastMessage)
 	} else {
 		sb.WriteString("\nNo assistant message yet.\n")
 	}
-	writeRunNodes(&sb, detail.Nodes, detail.NodesTruncated, detail.State == "failed", runIsLive(detail.State))
+	if detail.NodesOmitted {
+		fmt.Fprintf(&sb, "\nNodes: left out, because reading them took longer than %s. This does not say whether any node ran or failed.\n", getRunNodesTimeout)
+	} else {
+		listing.write(&sb, detail.NodesTruncated, detail.State == "failed")
+	}
 	return WithResponseMetadata(NewTextResponse(sb.String()), detail), nil
 }
 
@@ -220,67 +255,6 @@ func runIsLive(state string) bool {
 // the command and records its own row only when the command finishes.
 func releasedAttempt(n *pb.RunNodeExecution) bool {
 	return n.Status == "failed" && strings.Contains(n.Error, "RunStepReleased")
-}
-
-// writeRunNodes lists the run's node attempts. A node attempt row is written
-// only when the attempt finishes, so in a live run the retry of a released
-// attempt has no row: without a line saying a retry is expected, the released
-// attempt reads as the node's last word (bug report 709aa4d4: a 13-minute
-// reattached deploy read as a lost result). The line states only that
-// inference; a stalled retry and a healthy one read the same here.
-func writeRunNodes(sb *strings.Builder, nodes []*pb.RunNodeExecution, truncated, failed, live bool) {
-	sb.WriteString("\nNodes (newest attempts first):\n")
-	newest := map[string]bool{} // node instances whose newest attempt has been listed
-	switch {
-	case len(nodes) == 0 && failed:
-		sb.WriteString("None: the run failed before its first node ran (the Failure line says why).\n")
-	case len(nodes) == 0:
-		sb.WriteString("No recorded nodes yet.\n")
-	}
-	for _, n := range nodes {
-		id := n.NodePath
-		if id == "" {
-			id = n.NodeId
-		}
-		key := n.WorkflowId + "\x00" + id
-		if n.LoopIteration != nil {
-			key += fmt.Sprintf("\x00%d", *n.LoopIteration)
-		}
-		if !newest[key] {
-			newest[key] = true
-			if live && releasedAttempt(n) {
-				// Only what the rows establish: the attempt was released and the
-				// run is live, so a retry is expected. Whether it has started,
-				// reattached, or its command still runs is not recorded until
-				// the retry finishes, so this line never claims it.
-				fmt.Fprintf(sb, "- %s [retry expected] (workflow %s, attempt %d: attempt %d was released before its command's result came back and no newer attempt is recorded; whether the retry has started, reattached to the command, or the command is still running is unknown until that attempt finishes)\n",
-					id, n.WorkflowId, n.Attempt+1, n.Attempt)
-			}
-		}
-		fmt.Fprintf(sb, "- %s [%s] (workflow %s, attempt %d", id, n.Status, n.WorkflowId, n.Attempt)
-		if n.LoopIteration != nil {
-			fmt.Fprintf(sb, ", iteration %d", *n.LoopIteration)
-		}
-		if n.DurationMs != nil {
-			fmt.Fprintf(sb, ", %d ms", *n.DurationMs)
-		}
-		if n.ExitCode != nil {
-			fmt.Fprintf(sb, ", exit %d", *n.ExitCode)
-		}
-		sb.WriteString(")\n")
-		if n.Error != "" {
-			fmt.Fprintf(sb, "  Error: %s\n", n.Error)
-		}
-		if n.StdoutTail != "" {
-			fmt.Fprintf(sb, "  stdout (tail):\n%s\n", n.StdoutTail)
-		}
-		if n.StderrTail != "" {
-			fmt.Fprintf(sb, "  stderr (tail):\n%s\n", n.StderrTail)
-		}
-	}
-	if truncated {
-		sb.WriteString("Older node attempts omitted (response limit).\n")
-	}
 }
 
 // excerpt cuts s to at most limit runes, saying so when it cut.

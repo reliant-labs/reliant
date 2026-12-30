@@ -955,7 +955,7 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 			stopGrace()
 			return commandResult(commandEnd{
 				err: waitErr, deadline: deadline, stdout: run.stdout.String(), stderr: run.stderr.String(),
-				oomSnap: oomSnap, heavy: heavy, tree: tree, duration: time.Since(start),
+				oomSnap: oomSnap, heavy: heavy, tree: tree, state: run.child.State(), duration: time.Since(start),
 			}), nil
 		}
 
@@ -999,7 +999,7 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	stopGrace()
 	return commandResult(commandEnd{
 		err: err, deadline: deadline, stdout: stdoutBuf.String(), stderr: stderrBuf.String(),
-		oomSnap: oomSnap, heavy: heavy, tree: tree, duration: time.Since(start),
+		oomSnap: oomSnap, heavy: heavy, tree: tree, state: cmd.ProcessState, duration: time.Since(start),
 	}), nil
 }
 
@@ -1011,6 +1011,7 @@ type commandEnd struct {
 	oomSnap        cgroupmem.OOMSnapshot
 	heavy          bool
 	tree           *proctree.Tree
+	state          *os.ProcessState // nil when it never ran
 	duration       time.Duration
 }
 
@@ -1030,6 +1031,7 @@ func commandResult(end commandEnd) *CommandResult {
 		TimedOut:         outcome.TimedOut,
 		OOMKilled:        outcome.OOMKilled,
 		OutputIncomplete: outcome.OutputIncomplete,
+		Usage:            end.tree.Usage(end.state),
 	}
 }
 

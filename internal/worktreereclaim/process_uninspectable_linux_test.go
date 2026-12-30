@@ -207,6 +207,9 @@ func TestUninspectable_DaemonAccountedProcess(t *testing.T) {
 func liveProc(t *testing.T, pids ...int) string {
 	t.Helper()
 	proc := t.TempDir()
+	if err := os.Symlink("/proc/self", filepath.Join(proc, "self")); err != nil {
+		t.Fatal(err)
+	}
 	for _, pid := range pids {
 		if err := os.Symlink(filepath.Join("/proc", strconv.Itoa(pid)), filepath.Join(proc, strconv.Itoa(pid))); err != nil {
 			t.Fatal(err)

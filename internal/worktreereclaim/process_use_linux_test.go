@@ -30,6 +30,14 @@ func procUseFixture(t *testing.T) (string, string) {
 	if err := os.WriteFile(filepath.Join(base, "maps"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(proc, "self"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{base, filepath.Join(proc, "self")} {
+		if err := os.WriteFile(filepath.Join(dir, "mountinfo"), []byte("1 0 9:3 / / rw - ext4 /dev/md3 rw\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return proc, base
 }
 func TestRecoveryProcessUseCwdFDExeMappedAndDeleted(t *testing.T) {

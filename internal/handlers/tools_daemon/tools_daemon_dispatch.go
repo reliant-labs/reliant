@@ -195,6 +195,7 @@ func newServerHeartbeat(conn *daemonConnection, now time.Time) *reliantv1.Server
 			Heartbeat: &reliantv1.ServerHeartbeat{
 				Timestamp:            now.Unix(),
 				AckedDaemonHeartbeat: conn.ackedDaemonHeartbeat.Load(),
+				ReadDrivesWithSudo:   conn.readDrivesWithSudo.Load(),
 			},
 		},
 	}

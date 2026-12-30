@@ -138,6 +138,9 @@ func TestRunStepSurvivesAWorkerRestart(t *testing.T) {
 // scenarios; each scenario has its own task queue, workers and command.
 type restartRig struct {
 	repo      *db.TestDB
+	dsn       string
+	gatewayNC *nats.Conn
+	hostPort  string
 	temporal  client.Client
 	natsURL   string
 	userID    string
@@ -162,8 +165,10 @@ func newRestartRig(t *testing.T) *restartRig {
 	prevDataDir := daemonpolicy.DaemonDataDir()
 	t.Cleanup(func() { daemonpolicy.SetDaemonDataDir(prevDataDir) })
 
+	pool, dsn := db.NewTestDatabase(t)
 	rig := &restartRig{
-		repo:     db.NewTestRepo(t),
+		repo:     db.TestDBOver(t, pool),
+		dsn:      dsn,
 		userID:   "restart-user-" + uuid.NewString()[:8],
 		checkout: t.TempDir(),
 		dataDir:  t.TempDir(),
@@ -185,6 +190,7 @@ func newRestartRig(t *testing.T) *restartRig {
 	bridge := toolexec.NewNATSToolBridge(gatewayNATS, nil, toolsSvc)
 	toolsSvc.AddConnectionListener(bridge)
 	require.NoError(t, bridge.Start())
+	rig.gatewayNC = gatewayNATS
 	t.Cleanup(func() { _ = bridge.Close() })
 	authority := tokenauthority.NewMemory()
 	rig.gateway = serveGateway(t, authority, toolsSvc)
@@ -208,7 +214,7 @@ func newRestartRig(t *testing.T) *restartRig {
 		UserID: rig.userID, CreatedAt: now, UpdatedAt: now}))
 
 	// Temporal.
-	devOpts := testsuite.DevServerOptions{LogLevel: "never", ClientOptions: &client.Options{Namespace: "reliant-run-step-restart"}}
+	devOpts := testsuite.DevServerOptions{LogLevel: "never", ClientOptions: &client.Options{Namespace: restartNamespace}}
 	if path, err := exec.LookPath("temporal"); err == nil {
 		devOpts.ExistingPath = path
 	}
@@ -218,6 +224,7 @@ func newRestartRig(t *testing.T) *restartRig {
 	require.NoError(t, err, "start Temporal dev server")
 	t.Cleanup(func() { _ = dev.Stop() })
 	rig.temporal = dev.Client()
+	rig.hostPort = dev.FrontendHostPort()
 	return rig
 }
 

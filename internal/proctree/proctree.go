@@ -435,6 +435,8 @@ type Tree struct {
 	// note is LimitNote's answer, kept by Release before the cgroup goes.
 	note  string
 	noted bool
+	// used is what the command used by its cgroup, read by Release with note.
+	used cgroupUsage
 	// stopNote is why the daemon ended the command (Info.Stop); nil when it
 	// did not.
 	stopNote atomic.Pointer[string]

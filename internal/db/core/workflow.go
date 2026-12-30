@@ -152,6 +152,12 @@ type StepExecution struct {
 	// on rows written before it, and by an activity that names no run. It is
 	// a write-side column only: not part of the JSON shape (legacy_json.go).
 	RunID *string `json:"-"`
+	// CPUMs, PeakMemoryBytes and WrittenBytes are what the commands the attempt ran
+	// used of their machine (commandusage.Usage); nil when not known,
+	// or when it ran none. Not part of the JSON shape either.
+	CPUMs           *int64 `json:"-"`
+	PeakMemoryBytes *int64 `json:"-"`
+	WrittenBytes    *int64 `json:"-"`
 }
 
 // ChatStepExecution is one step of one workflow of a chat, as the chat's
