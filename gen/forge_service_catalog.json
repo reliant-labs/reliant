@@ -82576,6 +82576,11 @@
               "name": "disk_writers",
               "kind": "message",
               "type_name": "reliant.v1.DiskWriterReport"
+            },
+            {
+              "name": "background_chat_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.DaemonKillProcessRequest": [
@@ -83946,6 +83951,11 @@
               "name": "read_drives_with_sudo",
               "kind": "bool",
               "optional": true
+            },
+            {
+              "name": "deleted_chat_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ServerMessage": [
@@ -106979,6 +106989,17 @@
       "consumer": "ToolsDaemon",
       "field": "Checkouts",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.MachineCheckouts",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ToolsDaemon",
+      "field": "DeletedChats",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.DeletedChats",
       "methods": [],
       "candidates": [],
       "providers": [

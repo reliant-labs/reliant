@@ -68,6 +68,10 @@ import (
 const (
 	logPrefix              = "[🔧 ToolsDaemonClient]"
 	defaultProjectScanPath = "."
+	// maxBackgroundChats bounds the chats one heartbeat names
+	// (DaemonHeartbeat.background_chat_ids). The rest wait until some of
+	// these have no command left.
+	maxBackgroundChats = 200
 )
 
 type daemonClient struct {
@@ -1786,6 +1790,7 @@ func (d *daemonClient) handleServerMessage(ctx context.Context, s *gatewaySessio
 	case *reliantv1.ServerMessage_Heartbeat:
 		if m.Heartbeat != nil {
 			d.drives.SetSudo(m.Heartbeat.ReadDrivesWithSudo)
+			shell.GetBackgroundManager().RecordDeletedChats(m.Heartbeat.DeletedChatIds)
 		}
 		return nil
 
@@ -2368,6 +2373,7 @@ func (d *daemonClient) runHeartbeats(ctx context.Context, s *gatewaySession, liv
 		hb.MachineStats, hb.ProcessStats, hb.CgroupStats = d.resources.Read()
 		hb.Drives = d.drives.Report()
 		hb.DiskWriters = d.writers.Report()
+		hb.BackgroundChatIds = shell.GetBackgroundManager().ChatsWithProcesses(maxBackgroundChats)
 		if err := s.send(&reliantv1.DaemonMessage{
 			Message: &reliantv1.DaemonMessage_Heartbeat{Heartbeat: hb},
 		}); err != nil {
