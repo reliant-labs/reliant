@@ -119,11 +119,13 @@ func waitForConnection(ctx context.Context, wait time.Duration, ping func(contex
 	defer cancelWait()
 	deadline, _ := waitCtx.Deadline()
 	var lastErr error
+	// A dial can reach the deadline just before the context reports it.
+	waitOver := func() bool { return waitCtx.Err() != nil || !time.Now().Before(deadline) }
 	exhausted := func() error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if waitCtx.Err() != nil || !time.Now().Before(deadline) {
+		if waitOver() {
 			if lastErr == nil {
 				lastErr = context.DeadlineExceeded
 			}
@@ -138,9 +140,9 @@ func waitForConnection(ctx context.Context, wait time.Duration, ping func(contex
 		attempt, cancel := context.WithTimeout(waitCtx, attemptTimeout)
 		err := ping(attempt)
 		cancel()
-		// A bare overall-context error contains no new connection diagnostic.
-		// Keep wrapped driver errors, which can explain the failed connection.
-		if err != nil && (lastErr == nil || err != waitCtx.Err()) {
+		// An attempt the overall wait cut off says only that, and the driver
+		// wraps it. The refusal before it says why there is no connection.
+		if err != nil && (lastErr == nil || !waitOver()) {
 			lastErr = err
 		}
 		if err := exhausted(); err != nil {

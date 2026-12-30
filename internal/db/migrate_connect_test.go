@@ -77,7 +77,7 @@ func (p *testProxy) cut() {
 
 func TestWaitForConnectionExpiration(t *testing.T) {
 	t.Parallel()
-	for _, scenario := range []string{"after retry timer", "during ping", "wrapped driver error"} {
+	for _, scenario := range []string{"after retry timer", "during ping", "wrapped driver error", "at the deadline"} {
 		t.Run(scenario, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				refusal := errors.New("connection refused")
@@ -87,6 +87,12 @@ func TestWaitForConnectionExpiration(t *testing.T) {
 					attempts++
 					if attempts == 1 {
 						return refusal
+					}
+					if scenario == "at the deadline" {
+						// The dial's own timer, which may fire before the context's.
+						deadline, _ := ctx.Deadline()
+						time.Sleep(time.Until(deadline))
+						return wrapped
 					}
 					// Expiration after the pre-attempt check must not erase the refusal.
 					<-ctx.Done()
@@ -102,11 +108,7 @@ func TestWaitForConnectionExpiration(t *testing.T) {
 					}
 				})
 				require.ErrorContains(t, err, "no connection to the database within 3s: ")
-				if scenario == "wrapped driver error" {
-					require.ErrorIs(t, err, wrapped, "retain new driver diagnostics at expiry")
-				} else {
-					require.ErrorIs(t, err, refusal)
-				}
+				require.ErrorIs(t, err, refusal, "the attempt cut off at expiry does not replace the refusal")
 				if scenario == "after retry timer" {
 					require.Equal(t, 1, attempts, "do not ping with an expired overall context")
 				} else {
@@ -115,6 +117,38 @@ func TestWaitForConnectionExpiration(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestWaitForConnectionOnlyErrorAtExpiry(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		wrapped := fmt.Errorf("failed to receive message: %w", context.DeadlineExceeded)
+		attempts := 0
+		err := waitForConnection(context.Background(), 3*time.Second, func(ctx context.Context) error {
+			attempts++
+			<-ctx.Done()
+			return wrapped
+		}, waitConnectionRetry)
+		require.ErrorContains(t, err, "no connection to the database within 3s: ")
+		require.ErrorIs(t, err, wrapped, "with no refusal before it, the cut-off attempt is shown")
+		require.Equal(t, 1, attempts)
+	})
+}
+
+func TestWaitForConnectionRetriesInTheLastInterval(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		attempts := 0
+		err := waitForConnection(context.Background(), 800*time.Millisecond, func(context.Context) error {
+			attempts++
+			if attempts == 1 {
+				return errors.New("connection refused")
+			}
+			return nil
+		}, waitConnectionRetry)
+		require.NoError(t, err, "retry even when less than one retry interval remains")
+		require.Equal(t, 2, attempts)
+	})
 }
 
 func TestWaitForConnectionStalledHandshake(t *testing.T) {
