@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -23,6 +24,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
+
+	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
@@ -56,12 +59,13 @@ var rpcs = map[string]string{
 	"release_tests.get":   "/controlplane.v1.TestsService/GetReleaseTests",
 	"file_coverage.get":   "/controlplane.v1.TestsService/GetFileCoverage",
 	"flaky.list":          "/controlplane.v1.TestsService/ListFlakyTests",
+	"vulnerability.list":  "/controlplane.v1.VulnerabilityService/ListVulnerabilities",
 	"user_activity.get":   "/controlplane.v1.ObservabilityService/GetUserActivity",
 }
 
 // untrustedOutput are the actions whose output carries text an outside
 // party writes (an error's message, an alert's labels, a span's name).
-var untrustedOutput = []string{"issue.list", "issue.get", "alert.list", "alert.history", "trace.list", "release_health.get"}
+var untrustedOutput = []string{"issue.list", "issue.get", "alert.list", "alert.history", "trace.list", "release_health.get", "vulnerability.list"}
 
 func shipped(t *testing.T) *reliantv1.IntegrationManifest {
 	t.Helper()
@@ -82,7 +86,7 @@ func action(t *testing.T, m *reliantv1.IntegrationManifest, id string) *reliantv
 }
 
 // The broker the worker registers is the one the manifest names; it is
-// scoped to exactly the scopes the broker mints; and the ways to connect are
+// scoped to exactly the scopes the broker's two kinds of token carry; and the ways to connect are
 // exactly today's, so the connect dialog leads to the token the trigger
 // polls through.
 func TestDelegatedMethodIsScopedToWhatTheBrokerMints(t *testing.T) {
@@ -91,7 +95,7 @@ func TestDelegatedMethodIsScopedToWhatTheBrokerMints(t *testing.T) {
 	require.True(t, ok, "reliant_cloud declares a delegated method")
 	assert.Equal(t, reliantcloud.BrokerID, m.GetDelegated().GetBroker())
 	var minted []string
-	for _, s := range reliantcloud.BrokerScopes {
+	for _, s := range append(slices.Clone(reliantcloud.BrokerScopes), reliantcloud.VulnScopes...) {
 		minted = append(minted, string(s))
 	}
 	assert.ElementsMatch(t, minted, m.GetDelegated().GetScopes())
@@ -109,7 +113,8 @@ func TestDelegatedMethodIsScopedToWhatTheBrokerMints(t *testing.T) {
 // A minted connection asks for events:read, the platform event log's
 // umbrella read, and still for every scope a read action needs: a step that
 // names the connection reads with it, and events:read reads only the log.
-// All of them are optional, so a person who holds none still connects.
+// All of them are optional, so a person who holds none still connects, but
+// vuln:read, the trigger's, which the connection always asks for.
 func TestMintedConnectionAsksForEventsReadAndEveryActionScope(t *testing.T) {
 	m := shipped(t)
 	key, ok := manifest.Method(m.GetConnection(), manifest.AuthAPIKey)
@@ -118,15 +123,19 @@ func TestMintedConnectionAsksForEventsReadAndEveryActionScope(t *testing.T) {
 	assert.Contains(t, optional, "events:read")
 	for _, a := range m.GetActions() {
 		for _, scope := range a.GetRequiredScopes() {
-			assert.Contains(t, optional, scope, "action %s needs %s, so a minted connection asks for it", a.GetId(), scope)
+			asked := optional
+			if scope == "vuln:read" {
+				asked = key.GetApiKey().GetReliantToken().GetScopes()
+			}
+			assert.Contains(t, asked, scope, "action %s needs %s, so a minted connection asks for it", a.GetId(), scope)
 		}
 	}
 }
 
-// Nothing is written: every action is one List/Get rpc run by the read
+// Nothing is written: every action is a List/Get rpc run by the read
 // executor, declares no mutation, needs only scopes the broker mints, and is
-// a workflow step only, never an agent tool. The trigger needs vuln:read,
-// which the broker does not grant, so the broker never serves it.
+// a workflow step only, never an agent tool. The trigger names no scope, so
+// the broker never serves it.
 func TestEveryActionIsARead(t *testing.T) {
 	m := shipped(t)
 	delegated, _ := manifest.Method(m.GetConnection(), manifest.AuthDelegated)
@@ -166,7 +175,17 @@ func TestEveryActionIsARead(t *testing.T) {
 		assert.True(t, seenIDs[id], "the manifest lost action %q", id)
 	}
 	assert.Len(t, procedures, len(rpcs), "the executor serves no action the manifest does not declare")
-	assert.False(t, manifest.DelegatedServes(delegated, []string{"vuln:read"}), "the vulnerability trigger's scope")
+	assert.Equal(t, map[string]string{"vulnerability.list": summaryRPC}, reliantcloud.FirstProcedures(), "the one action that reads twice, and only reads")
+	// vuln:read is served for the one action that declares it, alone: no
+	// other action's token carries it.
+	for _, a := range m.GetActions() {
+		if a.GetId() == "vulnerability.list" {
+			assert.Equal(t, []string{"vuln:read"}, a.GetRequiredScopes())
+		} else {
+			assert.NotContains(t, a.GetRequiredScopes(), "vuln:read", a.GetId())
+		}
+	}
+	assert.NotContains(t, reliantcloud.BrokerScopes, fat.ScopeVulnRead, "the token every other read gets")
 	assert.False(t, manifest.DelegatedServes(delegated, nil), "a call that names no scope (a trigger, a picker)")
 }
 
@@ -221,8 +240,20 @@ func minter() *accesstokenclient.MockService {
 
 type brokerSource struct{ b *reliantcloud.Broker }
 
-func (s brokerSource) Credential(ctx context.Context, _ httpaction.CredentialRequest) (httpaction.Credential, error) {
-	return s.b.OrgCredential(ctx, "alice", org)
+func (s brokerSource) Credential(ctx context.Context, req httpaction.CredentialRequest) (httpaction.Credential, error) {
+	return s.b.CallCredential(ctx, "alice", org, req.RequiredScopes)
+}
+
+// newBroker is the broker as credwire builds it: a token source for the reads
+// and one for vulnerability findings.
+func newBroker(t *testing.T, m *accesstokenclient.MockService, cpURL string) *reliantcloud.Broker {
+	t.Helper()
+	b, err := reliantcloud.NewBroker(reliantcloud.BrokerDeps{
+		Tokens: reliantcloud.NewBrokerMinter(m, "test", nil), VulnTokens: reliantcloud.NewVulnMinter(m, "test vuln", nil),
+		ControlPlaneURL: cpURL,
+	})
+	require.NoError(t, err)
+	return b
 }
 
 // controlPlane is a fake of the deployment's own control plane at a plain
@@ -233,9 +264,7 @@ func controlPlane(t *testing.T, response func() (int, string)) (*seen, brokerSou
 	got := &seen{}
 	srv := httptest.NewServer(got.handler(response))
 	t.Cleanup(srv.Close)
-	b, err := reliantcloud.NewBroker(reliantcloud.BrokerDeps{Tokens: reliantcloud.NewBrokerMinter(minter(), "test", nil), ControlPlaneURL: srv.URL})
-	require.NoError(t, err)
-	return got, brokerSource{b}
+	return got, brokerSource{newBroker(t, minter(), srv.URL)}
 }
 
 func ok(body string) func() (int, string) {
@@ -271,6 +300,7 @@ var minimal = map[string]map[string]any{
 	"release_tests.get":   {"project": "shop", "version": "v1.2.0"},
 	"file_coverage.get":   {"project": "shop", "file": "internal/orders/service.go", "release_version": "v1.2.0"},
 	"flaky.list":          {"projects": []any{"shop"}},
+	"vulnerability.list":  {"project": "shop"},
 }
 
 // Each action maps to its rpc: with the delegated credential the request
@@ -285,8 +315,20 @@ func TestEachActionCallsItsRPCOnTheConfiguredControlPlane(t *testing.T) {
 			if params == nil {
 				params = map[string]any{}
 			}
-			_, got := read(t, id, params, `{}`)
-			assert.Equal(t, path, got.paths[0])
+			var got *seen
+			if id == "vulnerability.list" {
+				// It reads the summary first, which must name an environment.
+				var src brokerSource
+				got, src = controlPlane(t, ok(`{"environments": [{"environmentId": "env-1"}]}`))
+				res, err := run(t, nil, src, shipped(t), id, params)
+				require.NoError(t, err)
+				require.False(t, res.IsError, res.Content)
+				require.Equal(t, []string{summaryRPC, path}, got.paths)
+				assert.Equal(t, org, got.body[1]["orgId"])
+			} else {
+				_, got = read(t, id, params, `{}`)
+				assert.Equal(t, path, got.paths[0])
+			}
 			assert.Equal(t, "Bearer rlat_alice_"+org, got.auth[0])
 			if noOrg[id] {
 				return

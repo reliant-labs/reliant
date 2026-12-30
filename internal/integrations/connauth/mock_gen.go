@@ -1032,6 +1032,119 @@ func (m *MockOrgScopedBroker) CredentialCalls() []MockOrgScopedBrokerCredentialC
 // Compile-time check.
 var _ OrgScopedBroker = (*MockOrgScopedBroker)(nil)
 
+// forge:section MockCallScopedBroker
+// forge:hash=20f1c1643fe0e3b1a14f4352812dabc407575288dd4ab15acc0983b5aebd5bd2
+
+// MockCallScopedBroker is a test mock for the CallScopedBroker interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockCallScopedBroker.<Method>Func not set" error.
+type MockCallScopedBroker struct {
+	contractkit.Recorder
+	CallCredentialFunc func(context.Context, string, string, []string) (httpaction.Credential, error)
+	OrgCredentialFunc  func(context.Context, string, string) (httpaction.Credential, error)
+	CredentialFunc     func(context.Context, string) (httpaction.Credential, error)
+}
+
+// CallCredential records the call and delegates to CallCredentialFunc when set.
+func (m *MockCallScopedBroker) CallCredential(ctx context.Context, ownerUserID string, orgID string, required []string) (httpaction.Credential, error) {
+	m.Recorder.Record("CallCredential", ctx, ownerUserID, orgID, required)
+	if m.CallCredentialFunc != nil {
+		return m.CallCredentialFunc(ctx, ownerUserID, orgID, required)
+	}
+	return *new(httpaction.Credential), contractkit.MockNotSet("MockCallScopedBroker", "CallCredential")
+}
+
+// OrgCredential records the call and delegates to OrgCredentialFunc when set.
+func (m *MockCallScopedBroker) OrgCredential(ctx context.Context, ownerUserID string, orgID string) (httpaction.Credential, error) {
+	m.Recorder.Record("OrgCredential", ctx, ownerUserID, orgID)
+	if m.OrgCredentialFunc != nil {
+		return m.OrgCredentialFunc(ctx, ownerUserID, orgID)
+	}
+	return *new(httpaction.Credential), contractkit.MockNotSet("MockCallScopedBroker", "OrgCredential")
+}
+
+// Credential records the call and delegates to CredentialFunc when set.
+func (m *MockCallScopedBroker) Credential(ctx context.Context, ownerUserID string) (httpaction.Credential, error) {
+	m.Recorder.Record("Credential", ctx, ownerUserID)
+	if m.CredentialFunc != nil {
+		return m.CredentialFunc(ctx, ownerUserID)
+	}
+	return *new(httpaction.Credential), contractkit.MockNotSet("MockCallScopedBroker", "Credential")
+}
+
+// MockCallScopedBrokerCallCredentialCall is one recorded call of MockCallScopedBroker.CallCredential, one
+// field per parameter.
+type MockCallScopedBrokerCallCredentialCall struct {
+	Ctx         context.Context
+	OwnerUserID string
+	OrgID       string
+	Required    []string
+}
+
+// CallCredentialCalls returns every recorded CallCredential call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CallCredential").
+func (m *MockCallScopedBroker) CallCredentialCalls() []MockCallScopedBrokerCallCredentialCall {
+	var out []MockCallScopedBrokerCallCredentialCall
+	for _, c := range m.Recorder.Calls("CallCredential") {
+		var r MockCallScopedBrokerCallCredentialCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OwnerUserID, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		r.Required, _ = c.Args[3].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockCallScopedBrokerOrgCredentialCall is one recorded call of MockCallScopedBroker.OrgCredential, one
+// field per parameter.
+type MockCallScopedBrokerOrgCredentialCall struct {
+	Ctx         context.Context
+	OwnerUserID string
+	OrgID       string
+}
+
+// OrgCredentialCalls returns every recorded OrgCredential call, oldest first, with
+// its arguments typed. It reads the same log as Calls("OrgCredential").
+func (m *MockCallScopedBroker) OrgCredentialCalls() []MockCallScopedBrokerOrgCredentialCall {
+	var out []MockCallScopedBrokerOrgCredentialCall
+	for _, c := range m.Recorder.Calls("OrgCredential") {
+		var r MockCallScopedBrokerOrgCredentialCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OwnerUserID, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockCallScopedBrokerCredentialCall is one recorded call of MockCallScopedBroker.Credential, one
+// field per parameter.
+type MockCallScopedBrokerCredentialCall struct {
+	Ctx         context.Context
+	OwnerUserID string
+}
+
+// CredentialCalls returns every recorded Credential call, oldest first, with
+// its arguments typed. It reads the same log as Calls("Credential").
+func (m *MockCallScopedBroker) CredentialCalls() []MockCallScopedBrokerCredentialCall {
+	var out []MockCallScopedBrokerCredentialCall
+	for _, c := range m.Recorder.Calls("Credential") {
+		var r MockCallScopedBrokerCredentialCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OwnerUserID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ CallScopedBroker = (*MockCallScopedBroker)(nil)
+
 // forge:section MockPreferredBroker
 // forge:hash=25560abfdd98fd049055cdb03e884350e1410b4966bfd654db1ff5ca8312b3cf
 

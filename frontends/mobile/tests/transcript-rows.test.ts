@@ -8,7 +8,7 @@ import {
   MessageRole as R,
   MessageSchema,
 } from "../src/gen/reliant/v1/chat_pb";
-import { transcriptMessages } from "../src/lib/transcript-rows";
+import { isRoutineAgentMail, transcriptMessages } from "../src/lib/transcript-rows";
 import { groupTurnWork } from "../src/lib/turn-work";
 
 const text = (content: string) => ({ type: B.TEXT, content });
@@ -106,6 +106,20 @@ it("folds ordinary reports alongside work but keeps warnings and standalone mail
   expect(byMessage.get("tool")?.reports).toEqual([
     { id: "routine", text: "routine", afterTools: 1 },
   ]);
+});
+
+it.each([
+  ['spawn "research" completed', true],
+  ['spawn "say \\"hello\\"" completed', true],
+  ['spawn "research" failed', false],
+  ['spawn "research" completed extra', false],
+  ['spawn "unclosed completed', false],
+  ['spawn "two\nlines" completed', false],
+])("classifies legacy completion grammar %s", (body, expected) => {
+  const event = message("notice", [text(body)], { role: R.SYSTEM, displayStyle: DisplayStyle.INFO });
+  expect(isRoutineAgentMail(event)).toBe(expected);
+  const { foldedReports } = groupTurnWork(stateOf([message("tool", [call("one")]), event]));
+  expect(foldedReports.has("notice")).toBe(expected);
 });
 
 it("exposes authorized body descriptors only for visible, unambiguous tool calls", () => {

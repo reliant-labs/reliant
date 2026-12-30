@@ -1,5 +1,6 @@
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+import { parseDestination } from "./destinations";
 
 export type NotificationTarget =
   | { kind: "chat"; chatId: string }
@@ -11,6 +12,11 @@ export function notificationTarget(data: unknown): NotificationTarget | null {
   if (!data || typeof data !== "object" || !("path" in data)) return null;
   const path = data.path;
   if (typeof path !== "string" || path.length > 512) return null;
+  // Canonical Inbox paths share the typed destination model. Other paths still
+  // use the notification allowlist below: notably chat IDs follow moved chats,
+  // and the historical org prefix on a chat is intentionally not decoded.
+  const destination = parseDestination(path);
+  if (destination?.kind === "inbox") return destination;
   const org = /^\/o\/((?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}){1,192})(?=\/)/.exec(path);
   const route = org ? path.slice(org[0].length) : path;
   const chat = /^\/c\/([A-Za-z0-9_-]{1,64})$/.exec(route);
