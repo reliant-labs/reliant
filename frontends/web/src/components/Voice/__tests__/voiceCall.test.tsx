@@ -10,7 +10,7 @@
  */
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { create } from "@bufbuild/protobuf";
 import {
   ChatSchema,
@@ -202,8 +202,25 @@ beforeEach(() => {
   useLiveTranscript.setState({ chatId: null, rows: [], unheard: {} });
 });
 
+/** The real timers a test started. */
+const started: Array<ReturnType<typeof setTimeout>> = [];
+const { setTimeout: startTimer } = globalThis;
+beforeAll(() => {
+  globalThis.setTimeout = ((...args: Parameters<typeof startTimer>) => {
+    const timer = startTimer(...args);
+    started.push(timer);
+    return timer;
+  }) as typeof startTimer;
+});
+afterAll(() => {
+  globalThis.setTimeout = startTimer;
+});
+
 afterEach(() => {
   configureVoiceCall(null);
+  // None outlives its test: the six seconds of an earlier "Call ended" ran out in a later test, and took the
+  // place of the notice that test held.
+  for (const timer of started.splice(0)) clearTimeout(timer);
 });
 
 /** Starts a call the way only the store can now: nothing in the app starts one in an ordinary chat. */
