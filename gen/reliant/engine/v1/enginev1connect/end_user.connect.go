@@ -68,9 +68,11 @@ type EngineEndUserServiceClient interface {
 	// ListEndUsers lists the key's organization's end users, by external_id.
 	// forge:custom — pages the app key's organization's end users by external id
 	ListEndUsers(context.Context, *connect.Request[v1.ListEndUsersRequest]) (*connect.Response[v1.ListEndUsersResponse], error)
-	// DeleteEndUser deletes an end user: its session tokens stop working at
-	// once, its chats and runs keep running, limited as that end user's, and
-	// its stored data is destroyed. A missing end user is NOT_FOUND.
+	// DeleteEndUser deletes an end user. Its session tokens stop working at
+	// once. Its chats, runs and files stay with the app and keep that end user's
+	// limits. Runs and pending items still name it by external_id; usage rows
+	// still carry its id, which can no longer be looked up. A missing end user
+	// is NOT_FOUND.
 	// forge:custom — revokes the end user's session tokens, then deletes it
 	DeleteEndUser(context.Context, *connect.Request[v1.DeleteEndUserRequest]) (*connect.Response[v1.DeleteEndUserResponse], error)
 	// CreateSessionToken mints an END-USER SESSION TOKEN: an `rlat_` access
@@ -183,9 +185,11 @@ type EngineEndUserServiceHandler interface {
 	// ListEndUsers lists the key's organization's end users, by external_id.
 	// forge:custom — pages the app key's organization's end users by external id
 	ListEndUsers(context.Context, *connect.Request[v1.ListEndUsersRequest]) (*connect.Response[v1.ListEndUsersResponse], error)
-	// DeleteEndUser deletes an end user: its session tokens stop working at
-	// once, its chats and runs keep running, limited as that end user's, and
-	// its stored data is destroyed. A missing end user is NOT_FOUND.
+	// DeleteEndUser deletes an end user. Its session tokens stop working at
+	// once. Its chats, runs and files stay with the app and keep that end user's
+	// limits. Runs and pending items still name it by external_id; usage rows
+	// still carry its id, which can no longer be looked up. A missing end user
+	// is NOT_FOUND.
 	// forge:custom — revokes the end user's session tokens, then deletes it
 	DeleteEndUser(context.Context, *connect.Request[v1.DeleteEndUserRequest]) (*connect.Response[v1.DeleteEndUserResponse], error)
 	// CreateSessionToken mints an END-USER SESSION TOKEN: an `rlat_` access
