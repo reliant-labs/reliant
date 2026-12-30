@@ -72,8 +72,10 @@
 #     tests:read and vuln:read, so it serves ONLY the actions whose
 #     required_scopes it covers, and is not a way to connect. The trigger, the
 #     connect dialog and anything else that names no scope resolve and show
-#     exactly as without it. For the reads it covers, the worker mints a short-lived token as the
-#     run's owner, in the run's organization, clipped by control-plane to
+#     exactly as without it. For the reads it covers, the worker mints a
+#     short-lived token as the run's owner, in the run's organization, carrying
+#     either vuln:read alone (an action that declares it) or the other three
+#     (every other read), never both, and clipped by control-plane to
 #     what the owner holds there (internal/integrations/reliantcloud/broker.go),
 #     and sends it only to the control plane reliant is configured with
 #     (RELIANT_CONTROL_PLANE_URL). It is asked before a saved connection,

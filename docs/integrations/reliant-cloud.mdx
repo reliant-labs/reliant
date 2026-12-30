@@ -65,6 +65,8 @@ Issue, alert, trace and release-health output carries text whoever makes your ap
 
 `reliant_cloud/vulnerability.list@1` lists the known vulnerabilities in the releases one forge project's environments run now, one finding per advisory and package, most severe first. It needs `vuln:read`, which no other scope implies: without it the step fails with a permission error.
 
+On Reliant's hosted platform, the step reads with a token minted for it that carries `vuln:read` and nothing else. The tokens of the other Reliant Cloud reads never carry `vuln:read`. A step that names a saved connection reads with that connection's scopes.
+
 ```yaml
 nodes:
   - id: findings

@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -83,7 +84,7 @@ func action(t *testing.T, m *reliantv1.IntegrationManifest, id string) *reliantv
 }
 
 // The broker the worker registers is the one the manifest names; it is
-// scoped to exactly the scopes the broker mints; and the ways to connect are
+// scoped to exactly the scopes the broker's two kinds of token carry; and the ways to connect are
 // exactly today's, so the connect dialog leads to the token the trigger
 // polls through.
 func TestDelegatedMethodIsScopedToWhatTheBrokerMints(t *testing.T) {
@@ -92,7 +93,7 @@ func TestDelegatedMethodIsScopedToWhatTheBrokerMints(t *testing.T) {
 	require.True(t, ok, "reliant_cloud declares a delegated method")
 	assert.Equal(t, reliantcloud.BrokerID, m.GetDelegated().GetBroker())
 	var minted []string
-	for _, s := range reliantcloud.BrokerScopes {
+	for _, s := range append(slices.Clone(reliantcloud.BrokerScopes), reliantcloud.VulnScopes...) {
 		minted = append(minted, string(s))
 	}
 	assert.ElementsMatch(t, minted, m.GetDelegated().GetScopes())
@@ -170,6 +171,15 @@ func TestEveryActionIsARead(t *testing.T) {
 	}
 	assert.Len(t, procedures, len(rpcs), "the executor serves no action the manifest does not declare")
 	assert.Equal(t, map[string]string{"vulnerability.list": summaryRPC}, reliantcloud.FirstProcedures(), "the one action that reads twice, and only reads")
+	// vuln:read is served for the one action that declares it, alone: no
+	// other action's token carries it.
+	for _, a := range m.GetActions() {
+		if a.GetId() == "vulnerability.list" {
+			assert.Equal(t, []string{"vuln:read"}, a.GetRequiredScopes())
+		} else {
+			assert.NotContains(t, a.GetRequiredScopes(), "vuln:read", a.GetId())
+		}
+	}
 	assert.False(t, manifest.DelegatedServes(delegated, nil), "a call that names no scope (a trigger, a picker)")
 }
 
@@ -224,8 +234,20 @@ func minter() *accesstokenclient.MockService {
 
 type brokerSource struct{ b *reliantcloud.Broker }
 
-func (s brokerSource) Credential(ctx context.Context, _ httpaction.CredentialRequest) (httpaction.Credential, error) {
-	return s.b.OrgCredential(ctx, "alice", org)
+func (s brokerSource) Credential(ctx context.Context, req httpaction.CredentialRequest) (httpaction.Credential, error) {
+	return s.b.CallCredential(ctx, "alice", org, req.RequiredScopes)
+}
+
+// newBroker is the broker as credwire builds it: a token source for the reads
+// and one for vulnerability findings.
+func newBroker(t *testing.T, m *accesstokenclient.MockService, cpURL string) *reliantcloud.Broker {
+	t.Helper()
+	b, err := reliantcloud.NewBroker(reliantcloud.BrokerDeps{
+		Tokens: reliantcloud.NewBrokerMinter(m, "test", nil), VulnTokens: reliantcloud.NewVulnMinter(m, "test vuln", nil),
+		ControlPlaneURL: cpURL,
+	})
+	require.NoError(t, err)
+	return b
 }
 
 // controlPlane is a fake of the deployment's own control plane at a plain
@@ -236,9 +258,7 @@ func controlPlane(t *testing.T, response func() (int, string)) (*seen, brokerSou
 	got := &seen{}
 	srv := httptest.NewServer(got.handler(response))
 	t.Cleanup(srv.Close)
-	b, err := reliantcloud.NewBroker(reliantcloud.BrokerDeps{Tokens: reliantcloud.NewBrokerMinter(minter(), "test", nil), ControlPlaneURL: srv.URL})
-	require.NoError(t, err)
-	return got, brokerSource{b}
+	return got, brokerSource{newBroker(t, minter(), srv.URL)}
 }
 
 func ok(body string) func() (int, string) {
@@ -332,10 +352,7 @@ func TestReadActionsWithOnlyTheirRequiredScope(t *testing.T) {
 				m.MintForUserFunc = func(_ context.Context, req accesstokenclient.MintRequest) (accesstokenclient.Minted, error) {
 					return accesstokenclient.Minted{Plaintext: "rlat_clipped", Scopes: []string{scope}, ExpiresAt: req.ExpiresAt}, nil
 				}
-				b, err := reliantcloud.NewBroker(reliantcloud.BrokerDeps{
-					Tokens: reliantcloud.NewBrokerMinter(m, "test", nil), ControlPlaneURL: srv.URL,
-				})
-				require.NoError(t, err)
+				b := newBroker(t, m, srv.URL)
 				params := minimal[id]
 				if params == nil {
 					params = map[string]any{}

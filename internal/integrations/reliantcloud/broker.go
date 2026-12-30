@@ -32,11 +32,14 @@ import (
 //     through control-plane's internal MintForUser: the pattern hosted
 //     GitHub's broker follows (internal/integrations/ghdelegated), with the
 //     minting and caching of analytics.MintedTokens.
-//   - It is short-lived (BrokerTokenTTL) and asks only for read scopes
-//     (BrokerScopes). Control-plane checks the owner is a live member of the
-//     org and clips the scopes to what they hold there, so the token never
-//     carries more than the owner could read themselves; an owner who is not
-//     a member, or holds nothing the reads need, is refused.
+//   - It is short-lived (BrokerTokenTTL) and asks only for read scopes, and
+//     only the ones the call's action declares call for: BrokerScopes, or
+//     VulnScopes for a read of vulnerability findings. The two are separate
+//     tokens from separate caches, so a token carrying vuln:read is never
+//     sent with any other read. Control-plane checks the owner is a live
+//     member of the org and clips the scopes to what they hold there, so a
+//     token never carries more than the owner could read themselves; an owner
+//     who is not a member, or holds nothing the call needs, is refused.
 //   - The token goes to THIS deployment's control plane: the origin of
 //     ControlPlaneConfig.url (RELIANT_CONTROL_PLANE_URL), the URL every other
 //     control-plane call of reliant uses, so dev's token reaches dev's
@@ -45,8 +48,9 @@ import (
 //     credential applies itself to that scheme and host alone.
 //   - The credential's params carry the org it was minted in (OrgParam),
 //     which the read executor puts in each request (reads.go).
-//   - The manifest's delegated method declares BrokerScopes, so connauth
-//     asks the broker only for an action whose required_scopes they cover
+//   - The manifest's delegated method declares BrokerScopes and VulnScopes,
+//     so connauth asks the broker only for an action whose required_scopes
+//     they cover
 //     (manifest.DelegatedServes), and before a saved connection for those
 //     (connauth.PreferredBroker): a reliant_cloud connection saved for the
 //     vulnerability trigger holds vuln:read alone. A step that names a saved
@@ -71,14 +75,19 @@ const (
 	defaultOrgTTL = 5 * time.Minute
 )
 
-// BrokerScopes are what a minted token asks for: reads only. obs:read covers
-// issues, alerts, traces, service overviews, release health and product
-// analytics; deploy:read environments, promotions and deploy attempts;
-// tests:read coverage, release tests and flaky tests; vuln:read vulnerability
-// findings, which no other scope implies. Control-plane mints only those the
-// owner holds. No write scope is ever asked for, so nothing a reliant_cloud action does through the broker can
-// change Reliant Cloud.
-var BrokerScopes = []fat.Scope{fat.ScopeObsRead, fat.ScopeDeployRead, fat.ScopeTestsRead, fat.ScopeVulnRead}
+// BrokerScopes are what a minted token asks for, unless the call's action
+// declares VulnScopes: reads only. obs:read covers issues, alerts, traces,
+// service overviews, release health and product analytics; deploy:read
+// environments, promotions and deploy attempts; tests:read coverage, release
+// tests and flaky tests. No write scope is ever asked for, so nothing a
+// reliant_cloud action does through the broker can change Reliant Cloud.
+var BrokerScopes = []fat.Scope{fat.ScopeObsRead, fat.ScopeDeployRead, fat.ScopeTestsRead}
+
+// VulnScopes are what the token of a vulnerability read asks for, and all it
+// asks for. A list of exploitable vulnerabilities is an attack map with a grant
+// of its own, so vuln:read is not in BrokerScopes: only a call whose action
+// declares it gets a token carrying it.
+var VulnScopes = []fat.Scope{fat.ScopeVulnRead}
 
 // TokenSource is where the broker's tokens come from: analytics.MintedTokens
 // over control-plane's MintForUser.
@@ -94,8 +103,12 @@ type DefaultOrgs interface {
 
 // BrokerDeps are the broker's collaborators.
 type BrokerDeps struct {
-	// Tokens mints the owner's token in an org.
+	// Tokens mints the owner's token of BrokerScopes in an org.
 	Tokens TokenSource
+	// VulnTokens mints the owner's token of VulnScopes, for a call whose
+	// action declares them; nil refuses such a call.
+	// forge:optional-dep
+	VulnTokens TokenSource
 	// Orgs resolves the owner's default org for a run of no org.
 	Orgs DefaultOrgs
 	// ControlPlaneURL is ControlPlaneConfig.url: where the tokens are minted,
@@ -145,12 +158,22 @@ func BrokerAvailable(cpURL, internalSecret string) (bool, string) {
 // MintForUser: tokens of BrokerScopes, living BrokerTokenTTL, named name
 // (each process gives its own, so two never rotate each other's).
 func NewBrokerMinter(minter analytics.Minter, name string, log *slog.Logger) TokenSource {
+	return newMinter(minter, name, BrokerScopes, log)
+}
+
+// NewVulnMinter is NewBrokerMinter for VulnScopes, with a cache of its own.
+// name must differ from the NewBrokerMinter's.
+func NewVulnMinter(minter analytics.Minter, name string, log *slog.Logger) TokenSource {
+	return newMinter(minter, name, VulnScopes, log)
+}
+
+func newMinter(minter analytics.Minter, name string, ask []fat.Scope, log *slog.Logger) TokenSource {
 	return analytics.NewMintedTokens(analytics.MintedTokensDeps{
-		Minter: minter, Name: name, TTL: BrokerTokenTTL, Scopes: BrokerScopes, Purpose: "reliant_cloud broker", Log: log,
+		Minter: minter, Name: name, TTL: BrokerTokenTTL, Scopes: ask, Purpose: "reliant_cloud broker", Log: log,
 		CheckScopes: func(scopes []string) error {
-			// Any granted broker read scope suffices to obtain a credential;
-			// each RPC enforces its own scope at use.
-			for _, scope := range BrokerScopes {
+			// Any granted scope of the ones asked for suffices to obtain a
+			// credential; each RPC enforces its own scope at use.
+			for _, scope := range ask {
 				if slices.Contains(scopes, string(scope)) {
 					return nil
 				}
@@ -161,10 +184,11 @@ func NewBrokerMinter(minter analytics.Minter, name string, log *slog.Logger) Tok
 }
 
 // Broker is the delegated broker registered under BrokerID. It satisfies
-// connauth.DelegatedBroker, connauth.OrgScopedBroker and
-// connauth.PreferredBroker.
+// connauth.DelegatedBroker, connauth.OrgScopedBroker,
+// connauth.CallScopedBroker and connauth.PreferredBroker.
 type Broker struct {
 	tokens TokenSource
+	vuln   TokenSource
 	orgs   DefaultOrgs
 	origin *url.URL
 	client *http.Client
@@ -202,7 +226,7 @@ func NewBroker(d BrokerDeps) (*Broker, error) {
 	}
 	noRedirects := *client
 	noRedirects.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Broker{tokens: d.Tokens, orgs: d.Orgs, origin: origin, client: &noRedirects, logger: logger, now: time.Now, defaults: map[string]defaultOrg{}}, nil
+	return &Broker{tokens: d.Tokens, vuln: d.VulnTokens, orgs: d.Orgs, origin: origin, client: &noRedirects, logger: logger, now: time.Now, defaults: map[string]defaultOrg{}}, nil
 }
 
 // PreferredOverSavedConnections implements connauth.PreferredBroker.
@@ -214,13 +238,32 @@ func (b *Broker) Credential(ctx context.Context, ownerUserID string) (httpaction
 	return b.OrgCredential(ctx, ownerUserID, "")
 }
 
-// OrgCredential implements connauth.OrgScopedBroker.
+// OrgCredential implements connauth.OrgScopedBroker: the owner's token of
+// BrokerScopes.
 func (b *Broker) OrgCredential(ctx context.Context, ownerUserID, orgID string) (httpaction.Credential, error) {
+	return b.CallCredential(ctx, ownerUserID, orgID, nil)
+}
+
+// CallCredential implements connauth.CallScopedBroker: the owner's token for a
+// call needing required, of VulnScopes when those cover it and BrokerScopes do
+// not, else of BrokerScopes.
+func (b *Broker) CallCredential(ctx context.Context, ownerUserID, orgID string, required []string) (httpaction.Credential, error) {
 	ownerUserID, orgID = strings.TrimSpace(ownerUserID), strings.TrimSpace(orgID)
 	if ownerUserID == "" {
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition, Message: "the run has no owner to act as"}
 	}
-	if b.tokens == nil {
+	tokens, refused := b.tokens, b.mintError
+	switch {
+	case covers(BrokerScopes, required):
+	case covers(VulnScopes, required):
+		tokens, refused = b.vuln, b.vulnMintError
+	default:
+		// No action needs both kinds: asking for their union would widen
+		// one token, so it is not done.
+		return nil, &httpaction.CredentialError{Code: httpaction.CodeInternal,
+			Message: "no Reliant Cloud token carries " + strings.Join(required, " and ") + " together"}
+	}
+	if tokens == nil {
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
 			Message: "Reliant Cloud reads are not available on this deployment: it cannot mint control-plane tokens"}
 	}
@@ -231,9 +274,9 @@ func (b *Broker) OrgCredential(ctx context.Context, ownerUserID, orgID string) (
 		}
 		orgID = org
 	}
-	tok, err := b.tokens.Token(ctx, ownerUserID, orgID)
+	tok, err := tokens.Token(ctx, ownerUserID, orgID)
 	if err != nil {
-		return nil, b.mintError(ctx, err)
+		return nil, refused(ctx, err)
 	}
 	return &credential{token: tok, origin: b.origin, client: b.client, orgID: orgID}, nil
 }
@@ -295,6 +338,27 @@ func (b *Broker) mintError(ctx context.Context, err error) error {
 		return &httpaction.CredentialError{Code: httpaction.CodeUnavailable, Err: err,
 			Message: "could not get a Reliant Cloud token right now; try again"}
 	}
+}
+
+// vulnMintError is mintError for a token of VulnScopes, whose refusal names
+// the grant it takes.
+func (b *Broker) vulnMintError(ctx context.Context, err error) error {
+	if errors.Is(err, analytics.ErrMintRefused()) {
+		return &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition, Err: err,
+			Message: "your Reliant account cannot read vulnerability findings in this run's organization: you are not a member of it, " +
+				"or hold no vuln:read there, which no other permission implies. Ask an organization admin for it"}
+	}
+	return b.mintError(ctx, err)
+}
+
+// covers reports whether every scope of required is one of scopes.
+func covers(scopes []fat.Scope, required []string) bool {
+	for _, r := range required {
+		if !slices.Contains(scopes, fat.Scope(r)) {
+			return false
+		}
+	}
+	return true
 }
 
 // credential applies a minted token to requests for exactly one origin: the

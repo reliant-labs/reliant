@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	fat "github.com/reliant-labs/forge/pkg/accesstoken"
+
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/integrations/connauth"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
@@ -21,9 +23,10 @@ import (
 )
 
 var (
-	_ connauth.DelegatedBroker = (*reliantcloud.Broker)(nil)
-	_ connauth.OrgScopedBroker = (*reliantcloud.Broker)(nil)
-	_ connauth.PreferredBroker = (*reliantcloud.Broker)(nil)
+	_ connauth.DelegatedBroker  = (*reliantcloud.Broker)(nil)
+	_ connauth.OrgScopedBroker  = (*reliantcloud.Broker)(nil)
+	_ connauth.PreferredBroker  = (*reliantcloud.Broker)(nil)
+	_ connauth.CallScopedBroker = (*reliantcloud.Broker)(nil)
 )
 
 // minter is control-plane's MintForUser and ResolveOrgMembership, as the
@@ -168,7 +171,7 @@ func TestBrokerRefusesAnOwnerWithoutAccess(t *testing.T) {
 			wantCode: httpaction.CodeFailedPrecondition, wantText: "no access to Reliant Cloud",
 		},
 		"only unrelated scopes": {
-			clip:     []string{"billing:read", "deploy:write"},
+			clip:     []string{"vuln:read", "deploy:write"},
 			wantCode: httpaction.CodeFailedPrecondition, wantText: "no access to Reliant Cloud",
 		},
 		"belongs to no org": {
@@ -270,4 +273,55 @@ func TestBrokerRefusesAControlPlaneURLATokenMayNotCross(t *testing.T) {
 	assert.True(t, ok)
 	ok, _ = reliantcloud.BrokerAvailable("http://127.0.0.1:8090", "secret")
 	assert.True(t, ok, "dev's loopback control plane")
+}
+
+// vuln:read is on a token of its own: the ordinary credential, the one a call
+// with no vulnerability read gets (ForgeReader's included), asks for exactly
+// the three read scopes, and each kind is cached apart from the other.
+func TestBrokerAsksForVulnReadOnlyForACallThatNeedsIt(t *testing.T) {
+	m := minter(t, nil)
+	b, err := reliantcloud.NewBroker(reliantcloud.BrokerDeps{
+		Tokens: reliantcloud.NewBrokerMinter(m, "reads", nil), VulnTokens: reliantcloud.NewVulnMinter(m, "vuln", nil),
+		Orgs: m, ControlPlaneURL: inCluster,
+	})
+	require.NoError(t, err)
+	ctx := context.Background()
+	bearer := func(cred httpaction.Credential, err error) string {
+		t.Helper()
+		require.NoError(t, err)
+		got, err := authOf(t, cred, inCluster+"/x")
+		require.NoError(t, err)
+		return got
+	}
+
+	for range 2 {
+		assert.Equal(t, "Bearer rlat_minted_alice_org-1_1", bearer(b.OrgCredential(ctx, "alice", "org-1")))
+		assert.Equal(t, "Bearer rlat_minted_alice_org-1_2", bearer(b.CallCredential(ctx, "alice", "org-1", []string{"vuln:read"})))
+		for _, required := range [][]string{nil, {"obs:read"}, {"deploy:read"}, {"tests:read"}} {
+			assert.Equal(t, "Bearer rlat_minted_alice_org-1_1", bearer(b.CallCredential(ctx, "alice", "org-1", required)), "%v", required)
+		}
+	}
+
+	calls := m.MintForUserCalls()
+	require.Len(t, calls, 2, "one mint of each kind")
+	assert.Equal(t, []fat.Scope{fat.ScopeObsRead, fat.ScopeDeployRead, fat.ScopeTestsRead}, calls[0].Req.Scopes)
+	assert.Equal(t, []fat.Scope{fat.ScopeVulnRead}, calls[1].Req.Scopes)
+	assert.NotEqual(t, calls[0].Req.Name, calls[1].Req.Name)
+
+	// No token carries both, and a broker given no source for vuln:read
+	// refuses rather than falling back to the reads' token.
+	for name, refused := range map[string]func() (httpaction.Credential, error){
+		"both kinds at once": func() (httpaction.Credential, error) {
+			return b.CallCredential(ctx, "alice", "org-1", []string{"obs:read", "vuln:read"})
+		},
+		"no vuln source": func() (httpaction.Credential, error) {
+			return broker(m).CallCredential(ctx, "alice", "org-1", []string{"vuln:read"})
+		},
+	} {
+		cred, err := refused()
+		assert.Nil(t, cred, name)
+		var ce *httpaction.CredentialError
+		require.ErrorAs(t, err, &ce, name)
+	}
+	assert.Len(t, m.MintForUserCalls(), 2, "nothing is minted for a refusal")
 }
