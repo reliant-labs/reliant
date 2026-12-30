@@ -55,6 +55,12 @@ func (r RepoWithChats) GetChat(ctx context.Context, id string) (*db.Chat, error)
 	return chatviews.Of(r.Client).GetChat(ctx, id)
 }
 
+// GetChatRow reads a chat's own row (store.GetChatRow), which carries the
+// columns the chat view leaves out.
+func (r RepoWithChats) GetChatRow(ctx context.Context, id string) (*core.ChatRow, error) {
+	return store.GetChatRow(ctx, r.Client, id)
+}
+
 // ListPendingApprovalsByChat lists the chat's approvals that wait on a person.
 func (r RepoWithChats) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*db.Approval, error) {
 	return chatviews.PendingApprovals(ctx, r.Client, chatID)

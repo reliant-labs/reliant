@@ -2383,6 +2383,11 @@ message ToolCapabilities {
   // out of offered, so an execute_tools that predates the field still refuses
   // a call.
   repeated string trial_withheld = 17;
+  // EndUserRun: the run's chat acts for a Reliant Engine end user, so the
+  // tools such a run does not have (the memory tools) are neither offered nor
+  // loadable, and a call to one is refused. Absent is false; a call_llm that
+  // set it also left them out of offered.
+  bool end_user_run = 18;
 }
 
 // ToolBoundParams are one tool's bound parameters, keyed by parameter name.

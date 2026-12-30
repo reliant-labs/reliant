@@ -34,6 +34,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/workflow/capacitywake"
 )
 
@@ -149,7 +150,9 @@ func (r *Runs) StartRun(ctx context.Context, req tools.StartRunRequest) (tools.S
 			Role:    reliantv1.MessageRole_MESSAGE_ROLE_USER,
 			Content: req.Message,
 		}},
-		Unattended: false,
+		Unattended:  false,
+		EndUserID:   ptr.StringIfNotEmpty(req.EndUserID),
+		EngineAppID: ptr.StringIfNotEmpty(req.EngineAppID),
 	}
 	// Never a generated title: an agent's message is an instruction to the
 	// run ("Run the X workflow …"), and a title made from it says only that.

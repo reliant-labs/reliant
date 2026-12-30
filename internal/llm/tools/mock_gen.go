@@ -6787,7 +6787,7 @@ func (m *MockspawnStopStore) GetThreadCalls() []MockspawnStopStoreGetThreadCall 
 var _ spawnStopStore = (*MockspawnStopStore)(nil)
 
 // forge:section MockstartRunStore
-// forge:hash=5be9b30a771abcc4389e1391acfe309e8c199da8416ec8ae6d7a0b0e1a0c9b23
+// forge:hash=e2d9ad5845168d21fb2f7eaf547e1da5c9e6b323c321fe2f7de5c8e9c8201aa6
 
 // MockstartRunStore is a test mock for the startRunStore interface.
 //
@@ -6799,6 +6799,7 @@ var _ spawnStopStore = (*MockspawnStopStore)(nil)
 type MockstartRunStore struct {
 	contractkit.Recorder
 	GetTriggerEventByDedupeFunc func(context.Context, core.TriggerEventKind, string) (*core.TriggerEvent, error)
+	GetChatRowFunc              func(context.Context, string) (*core.ChatRow, error)
 	GetChatFunc                 func(context.Context, string) (*db.Chat, error)
 }
 
@@ -6809,6 +6810,15 @@ func (m *MockstartRunStore) GetTriggerEventByDedupe(ctx context.Context, kind co
 		return m.GetTriggerEventByDedupeFunc(ctx, kind, dedupeKey)
 	}
 	return nil, contractkit.MockNotSet("MockstartRunStore", "GetTriggerEventByDedupe")
+}
+
+// GetChatRow records the call and delegates to GetChatRowFunc when set.
+func (m *MockstartRunStore) GetChatRow(ctx context.Context, id string) (*core.ChatRow, error) {
+	m.Recorder.Record("GetChatRow", ctx, id)
+	if m.GetChatRowFunc != nil {
+		return m.GetChatRowFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockstartRunStore", "GetChatRow")
 }
 
 // GetChat records the call and delegates to GetChatFunc when set.
@@ -6837,6 +6847,26 @@ func (m *MockstartRunStore) GetTriggerEventByDedupeCalls() []MockstartRunStoreGe
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Kind, _ = c.Args[1].(core.TriggerEventKind)
 		r.DedupeKey, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockstartRunStoreGetChatRowCall is one recorded call of MockstartRunStore.GetChatRow, one
+// field per parameter.
+type MockstartRunStoreGetChatRowCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetChatRowCalls returns every recorded GetChatRow call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetChatRow").
+func (m *MockstartRunStore) GetChatRowCalls() []MockstartRunStoreGetChatRowCall {
+	var out []MockstartRunStoreGetChatRowCall
+	for _, c := range m.Recorder.Calls("GetChatRow") {
+		var r MockstartRunStoreGetChatRowCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

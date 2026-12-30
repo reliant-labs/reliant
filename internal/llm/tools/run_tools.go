@@ -64,6 +64,11 @@ type StartRunRequest struct {
 	// same org's money, so it may start only in a project of that org (or
 	// one with none). Empty when the calling chat has no org.
 	OrgID string
+	// EndUserID and EngineAppID are the calling chat's, set only when it acts
+	// for an Engine end user: the run its agent starts acts for the same end
+	// user and app.
+	EndUserID   string
+	EngineAppID string
 	// DedupeKey makes the launch idempotent: the same key never launches
 	// twice, so a retried tool call attaches to the run it already started.
 	DedupeKey string
