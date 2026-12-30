@@ -4049,6 +4049,10 @@ func splitProtoToolCalls(toolCalls []*reliantv1.ToolCallMsg) protoToolCallSplit 
 // whole unattended run on a gate nobody will ever answer.
 func buildSpawnChildInputs(workflowInputs map[string]interface{}) map[string]interface{} {
 	childInputs := map[string]interface{}{}
+	// The spawn, not the author, chose what a sub-agent runs.
+	if isEndUserRun(workflowInputs) {
+		childInputs[InputKeyWrittenInputs] = writtenNothing
+	}
 	if excludesAmbientMemory(workflowInputs) {
 		childInputs[ambientMemoryInput] = true
 	}
@@ -5234,6 +5238,10 @@ func prepareSpawnRelaunch(
 		childInputs = copyMap(childInputs)
 		childInputs[ambientMemoryInput] = true
 	}
+	if isEndUserRun(workflowInputs) {
+		childInputs = copyMap(childInputs)
+		childInputs[InputKeyWrittenInputs] = writtenNothing
+	}
 	threadTitle := config.title
 	if threadTitle == "" {
 		threadTitle = config.presetName
@@ -5454,6 +5462,9 @@ func executeToolsWithSpawnSupport(
 	}
 	for _, spawnToolCall := range spawnToolCalls {
 		config, err := parseSpawnToolCall(ctx, spawnToolCall, rtx.WorkflowID)
+		if err == nil && rtx.EndUserRun && (config.worktree != "" || config.worktreeProject != "") {
+			err = errors.New("`worktree` and `project` are not available in an end user's run: leave them out")
+		}
 		if err != nil {
 			// Return error as a tool result so the LLM can learn and retry
 			spawnParseErrors = append(spawnParseErrors, map[string]interface{}{
