@@ -64,7 +64,7 @@ func installMaskTestServer(t *testing.T) (context.Context, *Service, string) {
 	ctx, base, manager, projectID := setupMCPServiceToggleTest(t)
 	manager.startErr = nil
 	svc := newMCPService(t, base.deps.Repo, newFakeMCPDaemonRouter(manager))
-	require.NoError(t, svc.deps.ProjectConfigs.UpsertProjectConfigRecord(ctx, &core.ProjectConfigRecord{
+	require.NoError(t, storedConfigs(svc).UpsertProjectConfigRecord(ctx, &core.ProjectConfigRecord{
 		ProjectID: projectID,
 		DaemonID:  "daemon-test",
 		PushedAt:  time.Now().UTC(),
