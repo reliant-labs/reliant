@@ -378,6 +378,27 @@ func collaboratorSpan(ctx context.Context, store AttendanceStore, trig Attendanc
 	return true
 }
 
+// startedBy is the chat whose run started chat (agent.start_run), nil when it
+// cannot be read. throughAPI says that chat names none, because it was started
+// through the API.
+func startedBy(ctx context.Context, store AttendanceStore, trig AttendanceTriggers, chat *db.Chat) (parent *db.Chat, throughAPI bool) {
+	event, err := trig.GetTriggerEventByChat(ctx, core.TriggerEventKindAgentStartRun, chat.ID)
+	if err != nil {
+		logging.WarnContext(ctx, "Could not read an agent-started run's launch; treating it as nobody's", "chatID", chat.ID, "error", err)
+		return nil, false
+	}
+	id, _ := event.Payload["parent_chat_id"].(string)
+	if id == "" {
+		logging.WarnContext(ctx, "An agent-started run names no parent; treating it as nobody's", "chatID", chat.ID)
+		return nil, true
+	}
+	if parent, err = store.GetChat(ctx, id); err != nil {
+		logging.WarnContext(ctx, "Could not read an agent-started run's parent chat; treating the run as nobody's", "chatID", id, "error", err)
+		return nil, false
+	}
+	return parent, false
+}
+
 func chatAttended(ctx context.Context, store AttendanceStore, trig AttendanceTriggers, chat *db.Chat) attendanceVerdict {
 	verdict, _ := attendedFrom(ctx, store, trig, chat)
 	return verdict
@@ -416,20 +437,14 @@ func attendedFrom(ctx context.Context, store AttendanceStore, trig AttendanceTri
 			return verdictUnattended, chat
 		}
 		// agent.start_run: the lineage root decides.
-		event, err := trig.GetTriggerEventByChat(ctx, core.TriggerEventKindAgentStartRun, chat.ID)
-		if err != nil {
-			logging.WarnContext(ctx, "Could not read an agent-started run's launch; using only the org's sources", "chatID", chat.ID, "error", err)
-			return verdictUnknown, nil
-		}
-		parent, _ := event.Payload["parent_chat_id"].(string)
-		if parent == "" {
-			logging.WarnContext(ctx, "An agent-started run names no parent; using only the org's sources", "chatID", chat.ID)
+		parent, throughAPI := startedBy(ctx, store, trig, chat)
+		if throughAPI {
 			return verdictUnknown, chat
 		}
-		if chat, err = store.GetChat(ctx, parent); err != nil {
-			logging.WarnContext(ctx, "Could not read an agent-started run's parent chat; using only the org's sources", "chatID", parent, "error", err)
+		if parent == nil {
 			return verdictUnknown, nil
 		}
+		chat = parent
 	}
 	logging.WarnContext(ctx, "An agent-started run's lineage is too deep to walk; using only the org's sources")
 	return verdictUnknown, nil

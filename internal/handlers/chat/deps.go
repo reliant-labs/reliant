@@ -313,6 +313,9 @@ type ChatAttendance interface {
 	// AutomationsChat reports, of a chat nobody attends, that a run started
 	// there has no one to ask; one started through the API has.
 	AutomationsChat(ctx context.Context, chat *db.Chat) bool
+	// RunMayHandSession reports that another run's message to the chat, or a
+	// resume it asks for, may hand the chat's run the owner's session.
+	RunMayHandSession(ctx context.Context, chat *db.Chat) bool
 }
 
 // ChatRows reads a chat's own row from the chats table alone: its ownership

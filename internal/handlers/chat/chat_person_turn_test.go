@@ -32,6 +32,7 @@ import (
 
 // A person's send into a chat a trigger or an agent launched makes it
 // attended from then on (org-provider-accounts §11.1, I2); nothing else does.
+// In one started from the command line it is recorded too.
 func TestRecordPersonTurn(t *testing.T) {
 	person := auth.WithCredential(context.Background(), auth.CredentialSession)
 	cli := auth.WithCredential(context.Background(), auth.CredentialAccessToken)
@@ -39,6 +40,8 @@ func TestRecordPersonTurn(t *testing.T) {
 	sentByRun := db.WithMessageOrigin(context.Background(), db.MessageOrigin{ThreadID: "sender-run", Kind: core.AgentMessageKindRunMessage})
 	spawned := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindAgentStartRun)}
 	started := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindChatStart)}
+	commandLine := &db.Chat{ID: "c1", UserID: "alice", LaunchKind: string(core.TriggerEventKindCLIRun)}
+	branch := &db.Chat{ID: "c1", UserID: "alice"}
 
 	for _, tc := range []struct {
 		name   string
@@ -49,7 +52,10 @@ func TestRecordPersonTurn(t *testing.T) {
 	}{
 		{"the owner's send into a trigger's chat", person, "alice", triggered, true},
 		{"the owner's send into an agent-started chat", person, "alice", spawned, true},
+		{"the owner's send into a command-line chat", person, "alice", commandLine, true},
+		{"the CLI login's into a command-line chat", cli, "alice", commandLine, false},
 		{"a chat a person started needs no mark", person, "alice", started, false},
+		{"a branch needs no mark", person, "alice", branch, false},
 		{"a credential software can hold is not a person", cli, "alice", triggered, false},
 		{"another run's message, sent as the owner, is not a person", sentByRun, "alice", triggered, false},
 		{"a sender other than the owner is not the person whose accounts it spends", person, "bob", triggered, false},

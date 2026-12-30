@@ -5,6 +5,8 @@ import (
 	"context"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/logging"
 )
 
 // Attendance answers whether a chat's next call has nobody behind it, by the
@@ -33,4 +35,46 @@ func (a Attendance) ChatUnattended(ctx context.Context, chat *db.Chat) bool {
 func (a Attendance) AutomationsChat(ctx context.Context, chat *db.Chat) bool {
 	verdict, root := attendedFrom(ctx, a.Store, a.Triggers, chat)
 	return verdict == verdictUnattended || verdict == verdictUnknown && root == nil
+}
+
+// RunMayHandSession reports that another run's message to chat, or a resume it
+// asks for, may hand chat's run the owner's session. That needs a chat its
+// owner is behind: one a person started in the app; or one started from the
+// command line, or by an agent, once the owner has written in it. Until then
+// an agent's chat follows the one whose run started it. Never a chat a stored
+// trigger launched, even after its owner wrote there: from then on the owner
+// hands the session themselves. What cannot be read may not.
+//
+// It is narrower than ChatUnattended, which decides what the run may do with
+// a session it has.
+func (a Attendance) RunMayHandSession(ctx context.Context, chat *db.Chat) bool {
+	for range maxAttendanceLineage {
+		if chat == nil {
+			return false
+		}
+		kind := core.TriggerEventKind(chat.LaunchKind)
+		switch {
+		case kind == "":
+			// No launch event: a branch, or a chat that predates them. The
+			// stored origin says whether it was a person's.
+			return chat.Origin == core.ChatOriginUser
+		case kind.StartedByPerson():
+			return true
+		case kind.Unattended(), a.Store == nil, a.Triggers == nil:
+			return false
+		}
+		at, err := a.Store.ChatPersonTurnAt(ctx, chat.ID)
+		if err != nil {
+			logging.WarnContext(ctx, "Could not read whether a chat's owner has written in it; another run hands it no session", "chatID", chat.ID, "error", err)
+			return false
+		}
+		if at != nil {
+			return true
+		}
+		if kind != core.TriggerEventKindAgentStartRun {
+			return false
+		}
+		chat, _ = startedBy(ctx, a.Store, a.Triggers, chat)
+	}
+	return false
 }

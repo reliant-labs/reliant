@@ -445,9 +445,10 @@ func (s *Service) notifyThreadWake(ctx context.Context, chat *db.Chat, threadID 
 	// When that person is the chat's owner, the doorbell also hands the run
 	// their current sign-in, so tools that act as the user keep working in a
 	// run that has outlived the session it started with (run_session.go). In a
-	// chat nobody attends, only the owner in person hands it one
+	// chat nobody attends, only the owner in person hands it one, and in an
+	// automation's chat anyone else's input leaves the run unattended
 	// (withHandedSession).
-	ctx, _ = s.withHandedSession(ctx, chat)
+	ctx, unattended := s.withHandedSession(ctx, chat)
 	if err := s.deps.Temporal.SignalWorkflow(ctx, workflowID, "", v2.ThreadWakeSignalName, v2.ThreadWakeSignal{
 		Thread:   threadID,
 		Reason:   reason,
@@ -456,8 +457,9 @@ func (s *Service) notifyThreadWake(ctx context.Context, chat *db.Chat, threadID 
 		// neither makes the run a person's.
 		KeepsRunIdentity: threadwake.KeepsRunIdentity(ctx) || sentByRun(ctx),
 		// A node question's answer only (routeRunContinuation).
-		ContinuesRun: threadwake.ContinuesRun(ctx),
-		UserJWT:      auth.OwnerSession(ctx, chat.UserID),
+		ContinuesRun:     threadwake.ContinuesRun(ctx),
+		LeavesUnattended: unattended,
+		UserJWT:          auth.OwnerSession(ctx, chat.UserID),
 	}); err != nil {
 		logging.WarnContext(ctx, "Could not wake thread",
 			"error", err, "chatID", chat.ID, "threadID", threadID, "workflowID", workflowID, "reason", string(reason))
