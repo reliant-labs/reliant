@@ -386,6 +386,48 @@ edges:
 	require.ErrorContains(t, err, "fixed privilege choices")
 }
 
+// An inline body runs with its node's args over the workflow's inputs, so the
+// approval resolves the body's privileges from them too: what it shows is what
+// runs, and an arg only a run can supply never picks a privilege unseen.
+func TestActivationSnapshotReadsAnInlineBodysArgs(t *testing.T) {
+	body := func(kind, args string) string {
+		return `name: inline-args
+inputs:
+  tools: {type: tools, default: [view]}
+entry: [pick]
+nodes:
+  - id: pick
+    type: compute
+    outputs:
+      tools: "{{ ['shell'] }}"
+  - id: body
+    ` + kind + `
+    args: {tools: ` + args + `}
+    inline:
+      inputs: {tools: {type: tools}}
+      entry: [agent]
+      nodes:
+        - id: agent
+          type: call_llm
+          args:
+            model: {tags: [fast]}
+            tools_config:
+              preloaded_tools: "{{ inputs.tools }}"
+              loadable_tools: []
+edges:
+  - {from: pick, default: body}
+`
+	}
+	for _, kind := range []string{"type: workflow", "type: loop\n    while: iter.iteration < 2"} {
+		snap, err := snapshotFor(t, body(kind, "[github__pr_get]"), "", nil)
+		require.NoError(t, err, kind)
+		require.Contains(t, strings.Join(snap.Summary, "\n"), "Agent tool privileges: github__pr_get;", kind)
+
+		_, err = snapshotFor(t, body(kind, `'{{ nodes.pick.tools }}'`), "", nil)
+		require.ErrorContains(t, err, "fixed privilege choices", kind)
+	}
+}
+
 func TestActivationSnapshotRefusesAChildRefARunChooses(t *testing.T) {
 	// The ref picks the child: a run-time value may never stand in for it.
 	yaml := `name: run-picks-child

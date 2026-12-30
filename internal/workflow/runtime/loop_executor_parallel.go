@@ -315,11 +315,12 @@ func (e *InlineLoopExecutor) executeParallelIteration(
 	)
 
 	// Build iteration inputs
-	iterInputs, err := e.buildParallelIterationInputs(gCtx, index, resolvedItem, key)
+	iterInputs, ownedKeys, err := e.buildParallelIterationInputs(gCtx, index, resolvedItem, key)
 	if err != nil {
 		result.Error = fmt.Errorf("failed to build iteration inputs: %w", err)
 		return result
 	}
+	defer e.childTracker.holdArgKeys(iterInputs, e.iterationArgKeys(ownedKeys))()
 
 	// Create isolated node outputs for this iteration
 	iterNodeOutputs := make(map[string]interface{})
@@ -755,21 +756,22 @@ func (e *InlineLoopExecutor) executeParallelIteration(
 	}
 }
 
-// buildParallelIterationInputs builds the inputs for a single parallel iteration.
+// buildParallelIterationInputs builds the inputs for a single parallel
+// iteration, and the keys the loop's args set for an inline body.
 func (e *InlineLoopExecutor) buildParallelIterationInputs(
 	ctx workflow.Context,
 	index int,
 	item interface{},
 	key string,
-) (map[string]interface{}, error) {
+) (map[string]interface{}, map[string]bool, error) {
 	if e.inputPolicy() == core.InputPolicyInlineInheritParentInputs {
-		iterInputs := make(map[string]interface{}, len(e.workflowInputs)+2)
-		for k, v := range e.workflowInputs {
-			iterInputs[k] = v
+		iterInputs, ownedKeys, err := e.inlineLoopBodyInputs(ctx, model.BuildParallelIterContext(index, item, key), nil)
+		if err != nil {
+			return nil, nil, fmt.Errorf("failed to evaluate loop args for iteration %d: %w", index, err)
 		}
 		iterInputs["loop"] = map[string]interface{}{"iteration": index}
 		iterInputs["iter"] = model.BuildParallelIterContext(index, item, key)
-		return iterInputs, nil
+		return iterInputs, ownedKeys, nil
 	}
 
 	// For ref-based loops, evaluate the node config with the iteration context
@@ -785,7 +787,7 @@ func (e *InlineLoopExecutor) buildParallelIterationInputs(
 		e.execContext,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("failed to evaluate loop config for iteration %d: %w", index, err)
+		return nil, nil, fmt.Errorf("failed to evaluate loop config for iteration %d: %w", index, err)
 	}
 
 	iterInputs := make(map[string]interface{})
@@ -845,7 +847,7 @@ func (e *InlineLoopExecutor) buildParallelIterationInputs(
 	iterInputs["loop"] = map[string]interface{}{"iteration": index}
 	iterInputs["iter"] = model.BuildParallelIterContext(index, item, key)
 	setChildWrittenInputs(e.workflowInputs, iterInputs, e.childInputSources(evalResult, fromPresets))
-	return iterInputs, nil
+	return iterInputs, nil, nil
 }
 
 // buildParallelIterExecContext creates an execution context for a parallel iteration.

@@ -50,6 +50,10 @@ type InlineLoopExecutor struct {
 	// rather than calling the LLM (ask_user_handoff.go).
 	pendingToolBatch *PendingToolBatch
 
+	// iterationOwnedKeys are the input keys the loop's args set for an inline
+	// body in this iteration (syncIterationInputs leaves them alone).
+	iterationOwnedKeys map[string]bool
+
 	// prevIterOutputs holds the outputs from the previous loop iteration,
 	// made available as outputs.* in CEL expressions for inner nodes.
 	prevIterOutputs map[string]interface{}
@@ -1318,10 +1322,11 @@ func (e *InlineLoopExecutor) childInputSources(evalResult *reliantv1.Node, fromP
 
 func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, error) {
 	if e.inputPolicy() == core.InputPolicyInlineInheritParentInputs {
-		iterInputs := make(map[string]interface{}, len(e.workflowInputs)+2)
-		for key, value := range e.workflowInputs {
-			iterInputs[key] = value
+		iterInputs, ownedKeys, err := e.inlineLoopBodyInputs(e.ctx, e.buildIterCtx(), e.prevIterOutputs)
+		if err != nil {
+			return nil, fmt.Errorf("failed to evaluate loop args: %w", err)
 		}
+		e.iterationOwnedKeys = ownedKeys
 		iterInputs["loop"] = map[string]interface{}{"iteration": e.iteration}
 		iterInputs["iter"] = e.buildIterCtx()
 		return iterInputs, nil
@@ -1413,7 +1418,7 @@ func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, err
 // update landed, and the resumed step still asked for gpt-5.6-sol@codex.
 //
 //   - Inline body (inherit parent inputs): every parent key except the
-//     iteration's own loop/iter context.
+//     iteration's own loop/iter context and the keys the loop's args set.
 //   - Ref'd body (presets, args, defaults): only keys the body already has —
 //     the body's own inputs are not the parent's.
 //
@@ -1426,7 +1431,7 @@ func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, err
 func (e *InlineLoopExecutor) syncIterationInputs(iterInputs map[string]interface{}) {
 	inherit := e.inputPolicy() == core.InputPolicyInlineInheritParentInputs
 	for key, parentValue := range e.workflowInputs {
-		if key == "loop" || key == "iter" {
+		if key == "loop" || key == "iter" || key == InputKeyWrittenInputs || e.iterationOwnedKeys[key] {
 			continue
 		}
 		current, exists := iterInputs[key]
@@ -1434,6 +1439,21 @@ func (e *InlineLoopExecutor) syncIterationInputs(iterInputs map[string]interface
 			continue
 		}
 		if !exists || !reflect.DeepEqual(current, parentValue) {
+			iterInputs[key] = parentValue
+		}
+	}
+}
+
+// syncRefdIterationInputs copies onto a ref'd body's inputs what the parent has
+// for the same names. Not which of them are written: that is said for the
+// body's own values (setChildWrittenInputs), and the parent's would count an
+// arg made from a node's output.
+func syncRefdIterationInputs(parent, iterInputs map[string]interface{}) {
+	for key, parentValue := range parent {
+		if key == InputKeyWrittenInputs {
+			continue
+		}
+		if current, exists := iterInputs[key]; exists && !reflect.DeepEqual(current, parentValue) {
 			iterInputs[key] = parentValue
 		}
 	}
@@ -1481,6 +1501,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 	if err != nil {
 		return nil, err
 	}
+	defer e.childTracker.holdArgKeys(iterInputs, e.iterationArgKeys(e.iterationOwnedKeys))()
 	e.logger.Debug("[InlineLoop] Built iteration inputs",
 		"loopID", e.loopID,
 		"iteration", e.iteration,
@@ -1581,13 +1602,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 		// step re-dispatched in place after a pause, which syncIterationInputs
 		// covers at the re-dispatch.
 		if e.inputPolicy() == core.InputPolicyRefPresetsArgsDefaults {
-			for key, parentValue := range e.workflowInputs {
-				if _, exists := iterInputs[key]; exists {
-					if !reflect.DeepEqual(iterInputs[key], parentValue) {
-						iterInputs[key] = parentValue
-					}
-				}
-			}
+			syncRefdIterationInputs(e.workflowInputs, iterInputs)
 		}
 
 		// Process join events
