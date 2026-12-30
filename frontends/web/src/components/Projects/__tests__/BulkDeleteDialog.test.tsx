@@ -159,6 +159,7 @@ describe("BulkDeleteDialog", () => {
     expect(within(screen.getByTestId("bulk-delete-apps")).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["ledger"]);
     const restore = screen.getByTestId("bulk-delete-restore");
     expect(restore).toHaveTextContent("purged after 7 days");
+    expect(restore).toHaveTextContent("If it has sign-in, its users' accounts go too.");
     expect(restore).toHaveTextContent("reliant project restore");
     expect(screen.getByTestId("bulk-delete-codes-note")).toHaveTextContent("needs a confirmation code");
     const proceed = screen.getByTestId("bulk-delete-proceed");

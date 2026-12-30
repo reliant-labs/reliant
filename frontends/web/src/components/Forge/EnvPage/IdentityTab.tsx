@@ -185,7 +185,7 @@ function DeployedIdentity({
         </Frame>
       );
     }
-    return <ManagedIdentityIntro envName={envName} />;
+    return <ManagedIdentityIntro envName={envName} exportEnabled={s.exportEnabled} />;
   }
 
   const readOnlyNote = !s.callerCanManage && (
@@ -263,7 +263,8 @@ function UsersPageLink({ envName }: { envName: string }) {
 /** Where managed identity is explained. */
 export const MANAGED_IDENTITY_DOCS = "https://docs.reliantlabs.io/forge/deploy/what-gets-deployed#on-reliant-hosting";
 
-const INTRO_POINTS: { icon: ReactNode; title: string; body: string }[] = [
+/** `needsExport`: only true where this deployment can export identities. */
+const INTRO_POINTS: { icon: ReactNode; title: string; body: string; needsExport?: boolean }[] = [
   {
     icon: <Fingerprint className="h-4 w-4" />,
     title: "Sign-in you don't host",
@@ -283,6 +284,7 @@ const INTRO_POINTS: { icon: ReactNode; title: string; body: string }[] = [
     icon: <Download className="h-4 w-4" />,
     title: "Yours to take",
     body: "Export every user, password hashes included, in a form another sign-in service can import.",
+    needsExport: true,
   },
 ];
 
@@ -290,7 +292,7 @@ const INTRO_POINTS: { icon: ReactNode; title: string; body: string }[] = [
  * An environment that declares no managed identity: what declaring one gives
  * you and the one line that does it — not a blank page.
  */
-function ManagedIdentityIntro({ envName }: { envName: string }) {
+function ManagedIdentityIntro({ envName, exportEnabled }: { envName: string; exportEnabled: boolean }) {
   return (
     <Card padding="lg" data-testid="identity-none" role="status" className="space-y-5">
       <div className="space-y-1.5">
@@ -301,7 +303,7 @@ function ManagedIdentityIntro({ envName }: { envName: string }) {
         </p>
       </div>
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="identity-none-points">
-        {INTRO_POINTS.map((point) => (
+        {INTRO_POINTS.filter((point) => exportEnabled || !point.needsExport).map((point) => (
           <li key={point.title} className="flex items-start gap-3">
             <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border/60 bg-surface-sunken text-ink-muted" aria-hidden="true">
               {point.icon}
@@ -412,7 +414,11 @@ function StatusPanel({
     <Panel
       title="Sign-in service"
       description="The identity provider Reliant runs for this environment, as of the reconciler's last pass."
-      actions={<Badge label={STATE_LABEL[s.state]} variant={STATE_VARIANT[s.state]} dot />}
+      actions={
+        <span className="whitespace-nowrap">
+          <Badge label={STATE_LABEL[s.state]} variant={STATE_VARIANT[s.state]} dot />
+        </span>
+      }
       testId="identity-status"
     >
       <div className="space-y-4">
@@ -484,9 +490,10 @@ function StatusPanel({
           )}
           {s.graceUntilMs && (
             <>
-              <dt className="text-xs text-ink-muted">Deleted after</dt>
+              <dt className="text-xs text-ink-muted">Can be deleted from</dt>
               <dd className="text-ink">
-                {new Date(s.graceUntilMs).toLocaleString()} — this environment no longer declares it.
+                {new Date(s.graceUntilMs).toLocaleString()} — this environment no longer declares it. Its users&apos; accounts go
+                with it.
               </dd>
             </>
           )}
@@ -593,8 +600,8 @@ function ExportPanel({ orgId, envId, status: s }: { orgId: string; envId: string
   if (!s.exportEnabled) {
     body = (
       <p data-testid="identity-export-not-enabled">
-        Export isn&apos;t enabled for this deployment yet. When it is, an environment&apos;s users and roles can be downloaded
-        here, and an export is written automatically before a withdrawn identity is deleted.
+        Export isn&apos;t enabled for this deployment. If this environment stops declaring its sign-in or is deleted, its
+        users&apos; accounts can be deleted 30 days later, or earlier if the app is deleted, without an export.
       </p>
     );
   } else if (serving) {
