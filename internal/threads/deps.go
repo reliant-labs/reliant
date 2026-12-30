@@ -19,7 +19,7 @@ type Deps struct {
 	// Repo is everything the service reads and writes.
 	Repo Repository
 	// Chats reads the chat a pause or interrupt names, as a chat the caller
-	// may write (chataccess). Required by InterruptThread and
+	// may stop (chataccess). Required by InterruptThread and
 	// CancelChatToolCalls; a service built without it refuses them.
 	Chats chataccess.Service
 	// Messages answers SaveMessage's idempotency checks: whether a message

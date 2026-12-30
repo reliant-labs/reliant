@@ -220,6 +220,19 @@ func resolveRunCaller(rctx *rctx.ToolContext, repo runCallerStore) (*runCaller, 
 // A run that does not exist and a run someone else owns produce the SAME
 // response, so the tool cannot be used to probe for other users' chat ids.
 func resolveOwnedRun(rctx *rctx.ToolContext, repo runCallerStore, caller *runCaller, runID string) (*db.Chat, *ToolResponse) {
+	return resolveRunWhere(rctx, repo, caller, runID, authz.CanOwnChat[*db.Chat])
+}
+
+// resolveRunToStop is resolveOwnedRun for pausing or cancelling a run, which
+// its owner can always do (authz.CanStopOwnChat).
+func resolveRunToStop(rctx *rctx.ToolContext, repo runCallerStore, caller *runCaller, runID string) (*db.Chat, *ToolResponse) {
+	return resolveRunWhere(rctx, repo, caller, runID, authz.CanStopOwnChat[*db.Chat])
+}
+
+// resolveRunWhere loads the run runID when may allows the caller's user its chat.
+func resolveRunWhere(rctx *rctx.ToolContext, repo runCallerStore, caller *runCaller, runID string,
+	may func(context.Context, string, *db.Chat) bool,
+) (*db.Chat, *ToolResponse) {
 	notFound := func() (*db.Chat, *ToolResponse) {
 		resp := NewTextErrorResponse(fmt.Sprintf("Run %q not found. list_runs shows the runs you can manage.", runID))
 		return nil, &resp
@@ -239,7 +252,7 @@ func resolveOwnedRun(rctx *rctx.ToolContext, repo runCallerStore, caller *runCal
 		resp := NewTextErrorResponse("Could not look up the run: " + err.Error())
 		return nil, &resp
 	}
-	if !authz.CanOwnChat(rctx.Context, caller.userID, chat) {
+	if !may(rctx.Context, caller.userID, chat) {
 		return notFound()
 	}
 	return chat, nil

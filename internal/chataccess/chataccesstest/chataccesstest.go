@@ -51,6 +51,7 @@ func Bind(repo any, row RowFunc, view ViewFunc) *chataccess.MockService {
 	}
 	if row != nil {
 		svc.GetChatRowWithUserCheckFunc = row
+		svc.GetChatRowToStopFunc = row
 	}
 	if view != nil {
 		svc.GetChatWithUserCheckFunc = view
@@ -83,6 +84,7 @@ func For(repo any) chataccess.Service {
 		GetChatRowWithUserCheck(ctx context.Context, id, userID string) (*core.ChatRow, error)
 	}); ok {
 		svc.GetChatRowWithUserCheckFunc = r.GetChatRowWithUserCheck
+		svc.GetChatRowToStopFunc = r.GetChatRowWithUserCheck
 	}
 	if r, ok := repo.(interface {
 		GetChatWithUserCheck(ctx context.Context, id, userID string) (*core.Chat, error)
@@ -95,9 +97,9 @@ func For(repo any) chataccess.Service {
 	return Failing(errors.New("chataccesstest: no chat read is bound to this repository"))
 }
 
-// Func answers every read from the given functions.
+// Func answers every read from the given functions; row answers both row reads.
 func Func(row RowFunc, view ViewFunc) chataccess.Service {
-	return &chataccess.MockService{GetChatRowWithUserCheckFunc: row, GetChatWithUserCheckFunc: view}
+	return &chataccess.MockService{GetChatRowWithUserCheckFunc: row, GetChatRowToStopFunc: row, GetChatWithUserCheckFunc: view}
 }
 
 // Failing answers every read with err.

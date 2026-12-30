@@ -31,7 +31,7 @@ func (s *Service) PauseChat(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
-	if !authz.CanOwnChat(ctx, userID, chat) {
+	if !authz.CanStopOwnChat(ctx, userID, chat) {
 		return nil, svcerr.NotFound("chat")
 	}
 
