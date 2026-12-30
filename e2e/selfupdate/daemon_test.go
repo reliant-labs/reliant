@@ -325,6 +325,9 @@ func (d *daemon) openRunDirs() {
 
 // processes are the live processes with this daemon's HOME in their
 // environment: its own and all it started, which no other process can have.
+// A probe's helper has no HOME, and outlives a daemon that crashed or was
+// killed: it is the one whose program is one of the builds under root. Left
+// running, it makes its probe's directory again after openRunDirs removed it.
 // Each is opened before it is checked, so a pid reused since is never one.
 func (d *daemon) processes() []*os.Process {
 	entries, err := os.ReadDir("/proc")
@@ -332,6 +335,7 @@ func (d *daemon) processes() []*os.Process {
 		d.t.Fatal(err)
 	}
 	marker := []byte("HOME=" + d.home)
+	program := []byte(d.root + string(filepath.Separator))
 	var out []*os.Process
 	for _, e := range entries {
 		pid, err := strconv.Atoi(e.Name())
@@ -343,7 +347,9 @@ func (d *daemon) processes() []*os.Process {
 			continue
 		}
 		env, err := os.ReadFile(filepath.Join("/proc", e.Name(), "environ"))
-		if err == nil && slices.ContainsFunc(bytes.Split(env, []byte{0}), func(kv []byte) bool { return bytes.Equal(kv, marker) }) {
+		cmdline, cmdErr := os.ReadFile(filepath.Join("/proc", e.Name(), "cmdline"))
+		if err == nil && slices.ContainsFunc(bytes.Split(env, []byte{0}), func(kv []byte) bool { return bytes.Equal(kv, marker) }) ||
+			cmdErr == nil && bytes.HasPrefix(cmdline, program) {
 			out = append(out, p)
 		} else {
 			_ = p.Release()
