@@ -113,6 +113,12 @@ type TokenUsage struct {
 	CacheCreationInputTokens int64 // prompt tokens WRITTEN to cache
 }
 
+// PromptTokens is the whole prompt: InputTokens leaves out what a driver
+// reports as read from or written to the cache.
+func (u TokenUsage) PromptTokens() int64 {
+	return u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens
+}
+
 // DriverResponse represents a complete response from a driver
 type DriverResponse struct {
 	Content           string

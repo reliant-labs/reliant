@@ -88,10 +88,16 @@ func withoutOpenAIEnvironment() []openaiopt.RequestOption {
 // those would serve one tenant's request with the operator's credential, or
 // send its traffic where the operator's environment points. A driver passes
 // every credential and endpoint it means to use as an option.
+//
+// And it turns off the span the SDK writes for each call. The call already has
+// one (GenAISpan), and a reader of gen_ai spans would count it and its tokens
+// twice. The request still carries the trace headers: the HTTP transport sets
+// them.
 func NewAnthropicSDKClient(opts ...anthropicopt.RequestOption) anthropicsdk.Client {
-	withDefaults := make([]anthropicopt.RequestOption, 0, len(opts)+2)
+	withDefaults := make([]anthropicopt.RequestOption, 0, len(opts)+3)
 	withDefaults = append(withDefaults,
 		anthropicopt.WithoutEnvironmentDefaults(),
+		anthropicopt.WithoutOpenTelemetry(),
 		anthropicopt.WithHTTPClient(StreamingHTTPClient()))
 	withDefaults = append(withDefaults, opts...)
 	return anthropicsdk.NewClient(withDefaults...)

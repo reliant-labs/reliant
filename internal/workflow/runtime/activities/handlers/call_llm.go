@@ -3372,8 +3372,7 @@ func (a *CallLLMActivity) logLLMUsage(ctx context.Context, chat *db.Chat, driver
 	// Providers whose drivers don't populate the cache split report 0; see
 	// llm.TokenUsage. Logged for failures too — a stall that ends in an error
 	// still tells you how much prompt was processed first.
-	cachedIn := usage.CacheReadInputTokens + usage.CacheCreationInputTokens
-	promptTotal := usage.InputTokens + cachedIn
+	promptTotal := usage.PromptTokens()
 	cacheReadPct := 0
 	if promptTotal > 0 {
 		cacheReadPct = int(usage.CacheReadInputTokens * 100 / promptTotal)
