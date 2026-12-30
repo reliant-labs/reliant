@@ -278,7 +278,7 @@ func isTerminalActivity(msg *reliantv1.ServerMessage) bool {
 func (u *upgradeDrain) beginCommand(commandType string) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.sealed || u.exited {
+	if u.sealed || u.exited || u.stopping {
 		return false
 	}
 	if u.draining && drainHoldsCommand(commandType) {

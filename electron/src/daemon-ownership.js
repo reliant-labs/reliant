@@ -93,8 +93,8 @@ const systemProcesses = {
       return parseProbeError(error);
     }
   },
-  // SIGTERM only: the daemon drains its running tool calls on it. SIGKILL
-  // strands them.
+  // SIGTERM only: the daemon ends the commands it runs on it, and its next
+  // start answers their calls as interrupted. SIGKILL leaves them running.
   terminate(pid) {
     process.kill(pid, 'SIGTERM');
   },

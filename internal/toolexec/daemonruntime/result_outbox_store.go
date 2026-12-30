@@ -136,6 +136,16 @@ func (s *outboxStore) clearRunning(requestID string) {
 	}
 }
 
+// touchRunning sets a running marker's time, from which its answer after a
+// restart is kept for the hold window. It never makes the file: a call that has
+// just finished has its result there instead.
+func (s *outboxStore) touchRunning(requestID string, at time.Time) error {
+	if !s.storable(requestID) {
+		return nil
+	}
+	return os.Chtimes(s.path(requestID, runningFileExt), at, at)
+}
+
 // putResult durably records a finished call's result. A failure is logged and
 // returned; the in-memory outbox still holds the result.
 func (s *outboxStore) putResult(requestID string, msg *reliantv1.DaemonMessage, heldAt time.Time) error {
