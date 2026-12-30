@@ -88,6 +88,20 @@ func failedTries(logs *bytes.Buffer) int {
 	return strings.Count(logs.String(), `msg="direct (session) database pool not reachable yet`)
 }
 
+func TestSessionPoolGetsWhatIsLeftOfTheConnectTimeout(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct{ limit, spent, want time.Duration }{
+		"the serving pool was there at once": {5 * time.Minute, 0, 5 * time.Minute},
+		"it took a part":                     {5 * time.Minute, 2 * time.Minute, 3 * time.Minute},
+		"it left less than the minimum":      {5 * time.Minute, 5*time.Minute - time.Second, sessionPoolMinTimeout},
+		"it took more than the limit":        {5 * time.Minute, 7 * time.Minute, sessionPoolMinTimeout},
+		"no limit set: the default":          {0, time.Minute, serverkit.DefaultDBConnectTimeout - time.Minute},
+	} {
+		require.Equal(t, tt.want, sessionPoolTimeout(tt.limit, tt.spent), name)
+	}
+}
+
 func TestSessionPoolWaitsForAFreeConnection(t *testing.T) {
 	t.Parallel()
 
