@@ -311,7 +311,7 @@ func TestMCPService_SetServerEnabled_UpdatesStoredSnapshot(t *testing.T) {
 	// Seed stored snapshot with enabled=true so we can verify write-through update.
 	now := time.Now().UTC()
 	storedMCP := `{"project":"{\"mcpServers\":{\"toggle-server\":{\"command\":\"go\",\"args\":[\"version\"],\"enabled\":true}}}"}`
-	require.NoError(t, svc.deps.ProjectConfigs.UpsertProjectConfigRecord(ctx, &core.ProjectConfigRecord{
+	require.NoError(t, storedConfigs(svc).UpsertProjectConfigRecord(ctx, &core.ProjectConfigRecord{
 		ProjectID:  projectID,
 		DaemonID:   "daemon-test",
 		MCPConfigs: &storedMCP,
@@ -325,7 +325,7 @@ func TestMCPService_SetServerEnabled_UpdatesStoredSnapshot(t *testing.T) {
 	}))
 	require.NoError(t, err)
 
-	record, err := svc.deps.ProjectConfigs.GetProjectConfigRecord(ctx, projectID)
+	record, err := storedConfigs(svc).GetProjectConfigRecord(ctx, projectID)
 	require.NoError(t, err)
 	require.NotNil(t, record)
 	require.NotNil(t, record.MCPConfigs)
@@ -342,7 +342,7 @@ func TestMCPService_UpdateServerConfig_UpdatesStoredSnapshot(t *testing.T) {
 
 	now := time.Now().UTC()
 	storedMCP := `{"project":"{\"mcpServers\":{\"toggle-server\":{\"command\":\"go\",\"args\":[\"version\"],\"enabled\":true}}}"}`
-	require.NoError(t, svc.deps.ProjectConfigs.UpsertProjectConfigRecord(ctx, &core.ProjectConfigRecord{
+	require.NoError(t, storedConfigs(svc).UpsertProjectConfigRecord(ctx, &core.ProjectConfigRecord{
 		ProjectID:  projectID,
 		DaemonID:   "daemon-test",
 		MCPConfigs: &storedMCP,
@@ -358,7 +358,7 @@ func TestMCPService_UpdateServerConfig_UpdatesStoredSnapshot(t *testing.T) {
 	}))
 	require.NoError(t, err)
 
-	record, err := svc.deps.ProjectConfigs.GetProjectConfigRecord(ctx, projectID)
+	record, err := storedConfigs(svc).GetProjectConfigRecord(ctx, projectID)
 	require.NoError(t, err)
 	storedServers := readMergedScopedServersFromStoredRecord(record)
 	require.Contains(t, storedServers, "toggle-server")
@@ -370,7 +370,7 @@ func TestMCPService_InstallServer_PersistsToStoredSnapshot(t *testing.T) {
 	manager.startErr = nil
 
 	now := time.Now().UTC()
-	require.NoError(t, svc.deps.ProjectConfigs.UpsertProjectConfigRecord(ctx, &core.ProjectConfigRecord{
+	require.NoError(t, storedConfigs(svc).UpsertProjectConfigRecord(ctx, &core.ProjectConfigRecord{
 		ProjectID: projectID,
 		DaemonID:  "daemon-test",
 		PushedAt:  now,
@@ -388,7 +388,7 @@ func TestMCPService_InstallServer_PersistsToStoredSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, resp.Msg.Success)
 
-	record, err := svc.deps.ProjectConfigs.GetProjectConfigRecord(ctx, projectID)
+	record, err := storedConfigs(svc).GetProjectConfigRecord(ctx, projectID)
 	require.NoError(t, err)
 	storedServers := readMergedScopedServersFromStoredRecord(record)
 	require.Contains(t, storedServers, "installed-server")
@@ -402,7 +402,7 @@ func TestMCPService_MoveServerScope_UsesStoredSnapshotAndPersistsMove(t *testing
 	// Stored snapshot has server in project scope and empty local scope.
 	now := time.Now().UTC()
 	storedMCP := `{"project":"{\"mcpServers\":{\"toggle-server\":{\"command\":\"go\",\"args\":[\"version\"],\"enabled\":true}}}","local":"{\"mcpServers\":{}}"}`
-	require.NoError(t, svc.deps.ProjectConfigs.UpsertProjectConfigRecord(ctx, &core.ProjectConfigRecord{
+	require.NoError(t, storedConfigs(svc).UpsertProjectConfigRecord(ctx, &core.ProjectConfigRecord{
 		ProjectID:  projectID,
 		DaemonID:   "daemon-test",
 		MCPConfigs: &storedMCP,
@@ -418,7 +418,7 @@ func TestMCPService_MoveServerScope_UsesStoredSnapshotAndPersistsMove(t *testing
 	require.True(t, resp.Msg.Success)
 	require.Equal(t, reliantv1.ConfigScope_CONFIG_SCOPE_PROJECT_LOCAL, resp.Msg.Scope)
 
-	record, err := svc.deps.ProjectConfigs.GetProjectConfigRecord(ctx, projectID)
+	record, err := storedConfigs(svc).GetProjectConfigRecord(ctx, projectID)
 	require.NoError(t, err)
 	require.NotNil(t, record)
 	servers := readMergedScopedServersFromStoredRecord(record)
@@ -432,7 +432,7 @@ func TestMCPService_UninstallServer_RemovesFromStoredSnapshot(t *testing.T) {
 
 	now := time.Now().UTC()
 	storedMCP := `{"project":"{\"mcpServers\":{\"toggle-server\":{\"command\":\"go\",\"args\":[\"version\"],\"enabled\":true}}}"}`
-	require.NoError(t, svc.deps.ProjectConfigs.UpsertProjectConfigRecord(ctx, &core.ProjectConfigRecord{
+	require.NoError(t, storedConfigs(svc).UpsertProjectConfigRecord(ctx, &core.ProjectConfigRecord{
 		ProjectID:  projectID,
 		DaemonID:   "daemon-test",
 		MCPConfigs: &storedMCP,
@@ -446,7 +446,7 @@ func TestMCPService_UninstallServer_RemovesFromStoredSnapshot(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, resp.Msg.Success)
 
-	record, err := svc.deps.ProjectConfigs.GetProjectConfigRecord(ctx, projectID)
+	record, err := storedConfigs(svc).GetProjectConfigRecord(ctx, projectID)
 	require.NoError(t, err)
 	require.NotNil(t, record)
 	servers := readMergedScopedServersFromStoredRecord(record)
@@ -458,7 +458,7 @@ func TestMCPService_ReadMergedScopedServers_GlobalScopeUsesStoredRecord(t *testi
 
 	now := time.Now().UTC()
 	storedGlobal := `{"user":"{\"mcpServers\":{\"shared-global\":{\"command\":\"global-cmd\",\"args\":[\"--from-db\"],\"enabled\":true}}}"}`
-	require.NoError(t, svc.deps.ProjectConfigs.UpsertProjectConfigRecord(ctx, &core.ProjectConfigRecord{
+	require.NoError(t, storedConfigs(svc).UpsertProjectConfigRecord(ctx, &core.ProjectConfigRecord{
 		ProjectID:  projectID,
 		DaemonID:   "daemon-test",
 		MCPConfigs: &storedGlobal,
@@ -544,7 +544,7 @@ func seedMCPServerConfig(t *testing.T, svc *Service, ctx context.Context, projec
 	}
 	storedMCP := fmt.Sprintf(`{"project":"{\"mcpServers\":{\"toggle-server\":{\"command\":\"go\",\"args\":[\"version\"],\"enabled\":%s}}}"}`, enabledStr)
 	now := time.Now().UTC()
-	require.NoError(t, svc.deps.ProjectConfigs.UpsertProjectConfigRecord(ctx, &core.ProjectConfigRecord{
+	require.NoError(t, storedConfigs(svc).UpsertProjectConfigRecord(ctx, &core.ProjectConfigRecord{
 		ProjectID:  projectID,
 		DaemonID:   "daemon-test",
 		MCPConfigs: &storedMCP,
