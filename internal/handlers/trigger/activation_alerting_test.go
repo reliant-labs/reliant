@@ -18,6 +18,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -60,7 +62,12 @@ func (e *agentAlertingEnv) stored(t *testing.T, id string) *core.Trigger {
 
 func (e *agentAlertingEnv) tokenHeld(t *testing.T) bool {
 	t.Helper()
-	token, err := e.tokens.GetAutomationToken(e.ctx, e.userID, e.daemonID)
+	return e.tokenHeldFor(t, e.daemonID)
+}
+
+func (e *agentAlertingEnv) tokenHeldFor(t *testing.T, daemonID string) bool {
+	t.Helper()
+	token, err := e.tokens.GetAutomationToken(e.ctx, e.userID, daemonID)
 	if svcerr.IsNotFound(err) {
 		return false
 	}
@@ -156,6 +163,54 @@ func TestAgentCreateThatCannotConnectLeavesNothing(t *testing.T) {
 	assert.Contains(t, said(t, err), "The automation was not created because it could not be connected to your alerts")
 	assert.Empty(t, e.storedTriggers(t))
 	assert.False(t, e.tokenHeld(t))
+}
+
+// poolOfTwo is a pool of the env's machine and a second cloud machine, and the
+// activation that runs on it.
+func (e *agentAlertingEnv) poolOfTwo(t *testing.T) (second string, p tools.ActivationParams) {
+	t.Helper()
+	second = uuid.NewString()
+	require.NoError(t, rowreads.Of(e.repo).UpsertDaemon(e.ctx, &db.Daemon{ID: second, UserID: e.userID, DaemonType: ptr.Of("managed")}))
+	pool := e.addPool(t, "pipeline", e.daemonID, second)
+	return second, tools.ActivationParams{Name: "oncall-pool", Workflow: "oncall", WorkflowTrigger: "alerts",
+		ProjectID: e.projectID, MachinePoolID: &pool.ID}
+}
+
+// A pool activation has a wake token per member, so each is given back.
+func TestAgentPoolCreateThatCannotConnectGivesBackEveryMembersToken(t *testing.T) {
+	e := newAgentAlertingEnv(t)
+	second, p := e.poolOfTwo(t)
+
+	e.alerting.err = errNotConnected
+	_, err := e.act(tools.ToolCreateTriggerActivation, p)
+	assert.Contains(t, said(t, err), "The automation was not created")
+	assert.Empty(t, e.storedTriggers(t))
+	assert.Len(t, e.cp.mints, 2, "every member's token was minted")
+	assert.ElementsMatch(t, []string{e.daemonID, second}, e.cp.revokes)
+	assert.False(t, e.tokenHeld(t))
+	assert.False(t, e.tokenHeldFor(t, second))
+}
+
+func TestAgentPoolResumeThatCannotConnectGivesBackUnusedTokens(t *testing.T) {
+	e := newAgentAlertingEnv(t)
+	second, p := e.poolOfTwo(t)
+	created, err := e.act(tools.ToolCreateTriggerActivation, p)
+	require.NoError(t, err)
+	id := tools.ActivationParams{TriggerID: created.ID}
+	_, err = e.act(tools.ToolPauseTrigger, id)
+	require.NoError(t, err)
+	// Another automation that is on uses the first member.
+	_, err = e.create()
+	require.NoError(t, err)
+
+	e.alerting.err, e.cp.mints, e.cp.revokes = errNotConnected, nil, nil
+	_, err = e.act(tools.ToolEnableTrigger, id)
+	assert.Contains(t, said(t, err), "The automation was switched off again")
+	assert.False(t, e.stored(t, created.ID).Enabled)
+	assert.Len(t, e.cp.mints, 2)
+	assert.Equal(t, []string{second}, e.cp.revokes)
+	assert.False(t, e.tokenHeldFor(t, second))
+	assert.True(t, e.tokenHeld(t), "the other automation still needs it")
 }
 
 // An edit of an automation that is on: like the app's, it is kept and the

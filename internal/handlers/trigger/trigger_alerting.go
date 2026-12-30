@@ -84,7 +84,7 @@ func (s *Service) updateNotConnected(_ context.Context, cause error) error {
 }
 
 // undoNotConnected runs undo on a context the request's end does not cancel,
-// gives back the wake token, and says what became of the trigger.
+// gives back the wake tokens, and says what became of the trigger.
 func (s *Service) undoNotConnected(ctx context.Context, t *core.Trigger, cause error, undone string, undo func(context.Context) error) error {
 	undoCtx, cancel := enableUndoContext(ctx)
 	defer cancel()
@@ -98,7 +98,7 @@ func (s *Service) undoNotConnected(ctx context.Context, t *core.Trigger, cause e
 				"Do not retry: tell the user, and ask a person to check this automation in the app.")
 		}
 	}
-	s.grants.releaseIfUnused(undoCtx, t.UserID, t.DaemonID)
+	s.releaseGrants(undoCtx, t)
 	return notConnected(undone+" because it could not be connected to your alerts", cause, "")
 }
 
