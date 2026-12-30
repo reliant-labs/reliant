@@ -1,3 +1,4 @@
+import { isLegacySpawnCompletion } from "@reliantlabs/app-core/legacy-activity";
 import type { ChatState } from "@reliantlabs/sdk/client";
 
 import {
@@ -87,6 +88,6 @@ export function isRoutineAgentMail(message: Message): boolean {
     message.displayStyle === DisplayStyle.INFO &&
     message.contentBlocks.length === 1 &&
     block?.type === ContentBlockType.TEXT &&
-    /^spawn "(?:[^"\\\n]|\\.)*" completed$/.test(block.content ?? "")
+    isLegacySpawnCompletion(block.content ?? "")
   );
 }

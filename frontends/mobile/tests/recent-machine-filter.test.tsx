@@ -1,0 +1,111 @@
+import { expect, it, jest } from "@jest/globals";
+import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { create as createMessage } from "@bufbuild/protobuf";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { ChatActivity, ChatSchema } from "../src/gen/reliant/v1/chat_pb";
+import { DaemonStatus } from "../src/gen/reliant/v1/daemon_registry_pb";
+import { NO_MACHINE } from "@reliantlabs/app-core/machine-filter";
+import { useRecentMachineFilter } from "../src/lib/recent-machine-filter";
+
+const mockRegistry = jest.fn<() => Promise<unknown>>();
+const mockOrgs = jest.fn<() => Promise<ReadonlyMap<string, string>>>();
+jest.mock("../src/lib/connect", () => ({
+  connectClient: () => ({ listDaemons: mockRegistry }),
+  transportForIdentity: jest.fn(),
+}));
+notifyManager.setScheduler((callback) => callback());
+jest.mock("../src/lib/control-plane-read", () => ({ listMachineOrganizations: () => mockOrgs() }));
+jest.mock("../src/lib/auth/person", () => ({ PERSON_MODE: true }));
+
+type Result = ReturnType<typeof useRecentMachineFilter>;
+const machines = [
+  { daemonId: "a", status: DaemonStatus.IDLE, daemonType: "self_hosted" },
+  { daemonId: "b", status: DaemonStatus.ACTIVE, isDefault: true },
+  { daemonId: "c", status: DaemonStatus.ACTIVE },
+];
+const chats = [
+  createMessage(ChatSchema, { id: "general", generalChat: true, activeDaemonId: "b" }),
+  createMessage(ChatSchema, { id: "branch", worktreeId: "branch", activity: ChatActivity.ERROR }),
+  createMessage(ChatSchema, { id: "implicit", unread: true }),
+  createMessage(ChatSchema, { id: "none", noMachine: true }),
+];
+
+async function mount(enabled = true) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  let result!: Result;
+  function Probe() {
+    result = useRecentMachineFilter({
+      enabled,
+      activeOrgId: "org-a",
+      defaultOrgId: "org-a",
+      multiOrg: true,
+      chats,
+    });
+    return null;
+  }
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = create(
+      <QueryClientProvider client={client}>
+        <Probe />
+      </QueryClientProvider>,
+    );
+  });
+  return { client, tree, result: () => result };
+}
+
+it("uses all-org ownership, full-registry default, cached full worktrees and keeps general chats", async () => {
+  mockRegistry.mockResolvedValue({ daemons: machines });
+  mockOrgs.mockResolvedValue(
+    new Map([
+      ["a", "org-a"],
+      ["b", "org-b"],
+      ["c", "org-a"],
+    ]),
+  );
+  const { client, tree, result } = await mount();
+  await act(async () => {
+    client.setQueryData(["chat-worktrees", "project"], {
+      worktrees: [{ id: "branch", isMain: false, daemonId: "a" }],
+    });
+  });
+  expect(result().menu?.machines.map((d) => d.daemonId)).toEqual(["a", "c"]);
+  expect(result().menu?.includeNoMachine).toBe(true);
+  expect(result().menu?.counts.get("a")).toBe(1);
+  expect(result().menu?.counts.get("b")).toBe(1);
+  await act(async () => {
+    result().menu?.setFilter(["a"]);
+  });
+  expect(result().chats.map((c) => c.id)).toEqual(["general", "branch"]);
+  await act(async () => {
+    result().menu?.setFilter([NO_MACHINE]);
+  });
+  expect(result().chats.map((c) => c.id)).toEqual(["general", "none"]);
+  await act(async () => {
+    tree.unmount();
+  });
+  client.clear();
+});
+
+it("never reads either source in preview and hides menu on unavailable mapping", async () => {
+  mockRegistry.mockClear();
+  mockOrgs.mockClear();
+  const preview = await mount(false);
+  expect(mockRegistry).not.toHaveBeenCalled();
+  expect(mockOrgs).not.toHaveBeenCalled();
+  expect(preview.result().menu).toBeUndefined();
+  expect(preview.result().chats).toBe(chats);
+  await act(async () => {
+    preview.tree.unmount();
+  });
+  preview.client.clear();
+  mockRegistry.mockResolvedValue({ daemons: machines });
+  mockOrgs.mockRejectedValue(new Error("offline"));
+  const failed = await mount();
+  expect(failed.result().menu).toBeUndefined();
+  expect(failed.result().chats).toBe(chats);
+  await act(async () => {
+    failed.tree.unmount();
+  });
+  failed.client.clear();
+});

@@ -77,6 +77,24 @@ export const WAITING_FOR_MACHINE = `Waiting for your ${MACHINE_NOUN}`;
 export const QUEUED_UNTIL_MACHINE_IS_BACK = `Queued — will send when your ${MACHINE_NOUN} is back`;
 
 /**
+ * What the server ends a run's error with when it queued the chat for its
+ * machine (queuedForMachineNote and queuedRunNote in
+ * internal/workflow/runtime/activities/handlers/preflight_daemon.go). The error
+ * is stored, so it goes on saying this after the queue was cancelled or
+ * delivered.
+ */
+const QUEUED_NOTES = [
+  "Your message is queued and will be sent as soon as your machine connects",
+  "This run starts again by itself as soon as your machine connects, so don't start it a second time",
+];
+
+/** A run's error without its promise about the queue, for a chat that is no longer queued. */
+export function withoutQueuedNote(message: string): string {
+  const note = QUEUED_NOTES.find((n) => message.endsWith(`. ${n}`));
+  return note ? message.slice(0, -note.length - 1) : message;
+}
+
+/**
  * The transcript footer while the chat's machine is down and the chat has work
  * waiting on it (lib/chatMachineNotice). Said whatever the run is doing —
  * held for the machine, retrying, resuming, still replaying — because what the

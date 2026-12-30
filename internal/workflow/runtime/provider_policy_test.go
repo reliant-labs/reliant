@@ -149,7 +149,7 @@ func TestPolicyReachesEveryChildCallSite(t *testing.T) {
 		assert.Equal(t, want, readProviderPolicy(inputs))
 	})
 	t.Run("parallel loop branch", func(t *testing.T) {
-		inputs, err := newLoop().buildParallelIterationInputs(nil, 0, "item", "k")
+		inputs, _, err := newLoop().buildParallelIterationInputs(nil, 0, "item", "k")
 		require.NoError(t, err)
 		assert.Equal(t, want, readProviderPolicy(inputs))
 	})

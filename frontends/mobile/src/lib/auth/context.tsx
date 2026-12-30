@@ -19,6 +19,7 @@ import { AppState, Platform } from "react-native";
 import { fetch as expoFetch } from "expo/fetch";
 
 import { queryClient } from "../query-client";
+import { emitAuthRecovered } from "../events";
 import { apiBaseUrl } from "../connect";
 import { EventBusContext } from "../use-event";
 import { openAuthSession } from "./browser";
@@ -275,7 +276,10 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
               rotateSessionToken(session.accessToken, session.expiresAt);
               // Recover active reads kicked off before credentials were usable;
               // never replay writes or discard cached conversation data.
-              if (recovered) void queryClient.invalidateQueries();
+              if (recovered) {
+                void queryClient.invalidateQueries();
+                emitAuthRecovered();
+              }
             } else {
               setSessionToken(session.accessToken, session.expiresAt);
             }

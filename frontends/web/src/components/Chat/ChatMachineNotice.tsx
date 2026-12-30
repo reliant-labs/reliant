@@ -19,6 +19,7 @@ import { useResumeDaemon } from "@/hooks/useOnboardingQueries";
 import { markWaking } from "@/lib/machineWake";
 import { resumeErrorMessage } from "@/lib/daemon-resume";
 import { formatWaitElapsed, type ChatMachineNotice } from "@/lib/chatMachineNotice";
+import { CancelMachineWaitButton } from "./CancelMachineWaitButton";
 
 /** Ticks once a second while there is a wait to time. */
 function useElapsedSince(since: number | undefined): string | null {
@@ -32,7 +33,8 @@ function useElapsedSince(since: number | undefined): string | null {
   return since === undefined ? null : formatWaitElapsed(now - since);
 }
 
-export function ChatMachineNoticeLine({ notice }: { notice: ChatMachineNotice }) {
+/** `cancelChatId`: the chat whose work waits for this machine, to offer to cancel it. */
+export function ChatMachineNoticeLine({ notice, cancelChatId }: { notice: ChatMachineNotice; cancelChatId?: string }) {
   const elapsed = useElapsedSince(notice.since);
   const [error, setError] = useState<string | null>(null);
   // Resume is the one action for both: it wakes an asleep machine, and the
@@ -79,6 +81,7 @@ export function ChatMachineNoticeLine({ notice }: { notice: ChatMachineNotice })
             {resume.isPending ? "Starting…" : notice.offerRetry ? "Try again" : "Start it"}
           </button>
         )}
+        {cancelChatId && <CancelMachineWaitButton chatId={cancelChatId} />}
       </div>
       {notice.detail && <p className="pl-5 text-xs text-muted-foreground">{notice.detail}</p>}
       {error && (

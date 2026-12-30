@@ -650,6 +650,10 @@ func (c *classifier) attributeToWeb(ch Change) {
 	if c.g.Web == nil {
 		return
 	}
+	if strings.HasPrefix(ch.Path, "packages/app-core/") && (c.g.Web.AppCoreUnknown || !isWebCode("frontends/web/"+ch.Path)) {
+		c.full[laneWeb] = append(c.full[laneWeb], ch.Path+": shared package exports or source type cannot be resolved safely; native Jest must run separately")
+		return
+	}
 	// A deleted module needs no full run. Every module that imported it had
 	// to change too (or it no longer resolves), and each of those changes
 	// selects its own tests. What is left is a module that STILL imports the

@@ -1,7 +1,9 @@
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
-export type NotificationTarget = { kind: "chat"; chatId: string } | { kind: "inbox" };
+export type NotificationTarget =
+  | { kind: "chat"; chatId: string }
+  | { kind: "inbox"; orgSegment?: string };
 
 // The backend's notify/text.go emits these paths. Never hand a payload URL to
 // Linking or the router: a notification can only select a known app screen.
@@ -9,17 +11,24 @@ export function notificationTarget(data: unknown): NotificationTarget | null {
   if (!data || typeof data !== "object" || !("path" in data)) return null;
   const path = data.path;
   if (typeof path !== "string" || path.length > 512) return null;
-  const org = "(?:/o/(?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}){1,192})?";
-  const chat = new RegExp(`^${org}/c/([A-Za-z0-9_-]{1,64})$`).exec(path);
+  const org = /^\/o\/((?:[A-Za-z0-9_-]|%[0-9A-Fa-f]{2}){1,192})(?=\/)/.exec(path);
+  const route = org ? path.slice(org[0].length) : path;
+  const chat = /^\/c\/([A-Za-z0-9_-]{1,64})$/.exec(route);
   if (chat) return { kind: "chat", chatId: chat[1] };
-  // Workflow and GTM screens are not yet available on mobile; open the list.
+  // Workflow and GTM screens are not yet available on mobile; open the list
+  // in the notification's org, not whichever org the user was viewing.
   if (
-    new RegExp(`^${org}/inbox(?:\\?projects=all)?$`).test(path) ||
-    new RegExp(`^${org}/(?:gtm|workflows)(?:/[A-Za-z0-9_-]{1,64}){0,5}$`).test(path)
-  ) {
-    return { kind: "inbox" };
+    !/^\/inbox(?:\?projects=all)?$/.test(route) &&
+    !/^\/(?:gtm|workflows)(?:\/[A-Za-z0-9_-]{1,64}){0,5}$/.test(route)
+  )
+    return null;
+  if (!org) return { kind: "inbox" };
+  try {
+    const orgSegment = decodeURIComponent(org[1]);
+    return /^[A-Za-z0-9_-]{1,192}$/.test(orgSegment) ? { kind: "inbox", orgSegment } : null;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 // Match the server's one-day push TTL, including time spent awaiting sign-in.
