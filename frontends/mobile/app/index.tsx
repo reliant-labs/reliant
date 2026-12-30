@@ -1,8 +1,16 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { isDevice, modelId } from "expo-device";
 import { Stack } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   AccessibilityInfo,
   Animated,
@@ -11,6 +19,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -32,11 +41,28 @@ import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import type { Chat } from "../src/gen/reliant/v1/chat_pb";
 import { useAuth } from "../src/lib/auth/use-auth";
+import { PERSON_MODE } from "../src/lib/auth/person";
+import {
+  defaultOrganization,
+  listMyOrganizations,
+  movedOrganization,
+  organizationForSegment,
+  type Organization,
+} from "../src/lib/organizations";
+import { createQueryClient } from "../src/lib/query-client";
+import { onAuthRecovered } from "../src/lib/events";
+import {
+  loadOrganizationPreference,
+  saveOrganizationPreference,
+} from "../src/lib/organization-preference";
 import { chatLayout, isDuoDisplay } from "../src/lib/chat-layout";
 import { chats, projects, type openConversation } from "../src/lib/chats";
 import type { ReviewFocus } from "../src/lib/inbox-item";
 import { loadLastConversation, saveLastConversation } from "../src/lib/last-conversation";
-import { subscribeNotificationTarget } from "../src/lib/notification-routing";
+import {
+  subscribeNotificationTarget,
+  type NotificationTarget,
+} from "../src/lib/notification-routing";
 import { useSidebarEdgeSwipe } from "../src/lib/sidebar-edge-swipe";
 import { usePalette } from "../src/lib/theme";
 
@@ -50,7 +76,7 @@ export default function HomeScreen() {
   const readOnly = !!identity.readOnly;
   const scope = readOnly ? JSON.stringify([subject, identity.orgId ?? ""]) : subject;
   return (
-    <Agents
+    <Organizations
       key={scope}
       subject={scope}
       email={identity.email}
@@ -60,16 +86,181 @@ export default function HomeScreen() {
   );
 }
 
+function Organizations({
+  subject,
+  email,
+  readOnly,
+  logout,
+}: {
+  subject: string;
+  email?: string;
+  readOnly: boolean;
+  logout: () => void;
+}) {
+  const c = usePalette();
+  const [chosen, setChosen] = useState<string>();
+  const [preferenceReady, setPreferenceReady] = useState(!PERSON_MODE || readOnly);
+  const [switched, setSwitched] = useState(false);
+  const [currentScreen, setCurrentScreen] = useState<Screen>("new");
+  const [switchDestination, setSwitchDestination] = useState<Screen>();
+  const [lastOrg, setLastOrg] = useState<{
+    id?: string;
+    restore: boolean;
+    initialScreen: Screen;
+  } | null>(null);
+  useEffect(() => {
+    if (!PERSON_MODE || readOnly) return;
+    let live = true;
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (live) {
+        settled = true;
+        setPreferenceReady(true);
+      }
+    }, 1000);
+    void loadOrganizationPreference(subject).then((id) => {
+      if (!live || settled) return;
+      settled = true;
+      clearTimeout(timer);
+      setChosen((current) => current ?? id ?? undefined);
+      setPreferenceReady(true);
+    });
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [subject, readOnly]);
+  const orgs = useQuery({
+    queryKey: ["my-organizations", subject],
+    queryFn: ({ signal }) => listMyOrganizations(signal),
+    enabled: PERSON_MODE && !readOnly,
+    refetchOnWindowFocus: true,
+  });
+  useEffect(() => {
+    if (orgs.isSuccess && chosen && !orgs.data.organizations.some((org) => org.id === chosen)) {
+      saveOrganizationPreference(subject, null);
+      queueMicrotask(() => setChosen((current) => (current === chosen ? undefined : current)));
+    }
+  }, [orgs.isSuccess, orgs.data, chosen, subject]);
+  if (PERSON_MODE && !readOnly && (orgs.isPending || !preferenceReady))
+    return (
+      <View style={styles.root}>
+        <Text style={{ color: c.ink }}>Loading organizations…</Text>
+        <Action colors={c} label="Sign out" onPress={logout} />
+      </View>
+    );
+  if (PERSON_MODE && !readOnly && orgs.isError && !orgs.data)
+    return (
+      <View style={styles.root}>
+        <Text style={{ color: c.ink }}>Organizations unavailable.</Text>
+        <Action colors={c} label="Retry" onPress={() => void orgs.refetch()} />
+        <Action colors={c} label="Sign out" onPress={logout} />
+      </View>
+    );
+  const organizations = orgs.data?.organizations ?? [];
+  const orgId = organizations.some((org) => org.id === chosen)
+    ? chosen
+    : orgs.data
+      ? defaultOrganization(orgs.data)
+      : undefined;
+  if (PERSON_MODE && !readOnly && organizations.length && !orgId)
+    return (
+      <ScrollView style={styles.root}>
+        <Text style={{ color: c.ink }}>Choose an organization</Text>
+        {organizations.map((org) => (
+          <Action
+            key={org.id}
+            colors={c}
+            label={org.name || org.id}
+            onPress={() => {
+              setSwitched(true);
+              setChosen(org.id);
+              saveOrganizationPreference(subject, org.id);
+            }}
+          />
+        ))}
+      </ScrollView>
+    );
+  let transition = lastOrg;
+  if (transition === null || transition.id !== orgId) {
+    const initial = transition === null;
+    transition = {
+      id: orgId,
+      restore: initial && !switched,
+      initialScreen:
+        switchDestination ?? (!initial && currentScreen !== "conversation" ? currentScreen : "new"),
+    };
+    setLastOrg(transition);
+    if (switchDestination) setSwitchDestination(undefined);
+  }
+  return (
+    <ScopedAgents
+      key={JSON.stringify([subject, orgId])}
+      subject={subject}
+      email={email}
+      readOnly={readOnly}
+      logout={logout}
+      orgId={orgId}
+      organizations={organizations}
+      selectOrg={(id, destination) => {
+        if (id === orgId || !organizations.some((org) => org.id === id)) return;
+        setSwitchDestination(destination === "conversation" ? "new" : destination);
+        setSwitched(true);
+        setChosen(id);
+        saveOrganizationPreference(subject, id);
+      }}
+      initialScreen={transition.initialScreen}
+      onScreenChange={setCurrentScreen}
+      restore={transition.restore}
+    />
+  );
+}
+
+function ScopedAgents(props: Parameters<typeof Agents>[0]) {
+  const [client] = useState(createQueryClient);
+  useEffect(
+    () =>
+      onAuthRecovered(() => {
+        void client.invalidateQueries();
+      }),
+    [client],
+  );
+  useEffect(
+    () => () => {
+      void client.cancelQueries();
+      client.clear();
+    },
+    [client],
+  );
+  return (
+    <QueryClientProvider client={client}>
+      <Agents {...props} />
+    </QueryClientProvider>
+  );
+}
+
 function Agents({
   logout,
   subject,
   readOnly,
   email,
+  orgId,
+  organizations,
+  selectOrg,
+  initialScreen,
+  onScreenChange,
+  restore,
 }: {
   logout: () => void;
   subject: string;
   readOnly: boolean;
   email?: string;
+  orgId?: string;
+  organizations: Organization[];
+  selectOrg: (id: string, screen: Screen) => void;
+  initialScreen: Screen;
+  onScreenChange: (screen: Screen) => void;
+  restore: boolean;
 }) {
   const { width, height } = useWindowDimensions();
   const { left, right, top, bottom } = useSafeAreaInsets();
@@ -80,10 +271,14 @@ function Agents({
   const duo = nativeHeader && isDuoDisplay(modelId, isDevice, width, height);
   const duoPortrait = duo && split && height > width;
   const headerHeight = useHeaderHeight();
-  const [screen, setScreen] = useState<Screen>("new");
+  const [screen, setScreen] = useState<Screen>(initialScreen);
+  useEffect(() => {
+    onScreenChange(screen);
+  }, [screen, onScreenChange]);
   const [splitSidebar, setSplitSidebar] = useState(true);
   const [drawer, setDrawer] = useState(false);
   const [pickingProject, setPickingProject] = useState(false);
+  const [pickingOrg, setPickingOrg] = useState(false);
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
   const [lookup, setLookup] = useState("");
@@ -130,7 +325,7 @@ function Agents({
   const client = useQueryClient();
   const projectList = useQuery({
     queryKey: ["projects"],
-    queryFn: ({ signal }) => projects.listProjects({ limit: 50 }, { signal }),
+    queryFn: ({ signal }) => projects.listProjects({ orgId, limit: 50 }, { signal }),
   });
   const visibleProjects = useMemo(
     () => projectList.data?.projects?.filter((project) => !project.systemGeneralChat) ?? [],
@@ -143,7 +338,7 @@ function Agents({
   const projectName = (projectId && projectNames.get(projectId)) || "All projects";
   const recent = useQuery({
     queryKey: ["recent-chats", projectId ?? ""],
-    queryFn: ({ signal }) => chats.listChats({ projectId, limit: 40 }, { signal }),
+    queryFn: ({ signal }) => chats.listChats({ orgId, projectId, limit: 40 }, { signal }),
     refetchInterval: 15_000,
     refetchOnWindowFocus: true,
   });
@@ -155,7 +350,8 @@ function Agents({
   }, [readOnly, searching, term]);
   const search = useQuery({
     queryKey: ["search-chats", projectId ?? "", lookup],
-    queryFn: ({ signal }) => chats.searchChats({ projectId, query: lookup, limit: 50 }, { signal }),
+    queryFn: ({ signal }) =>
+      chats.searchChats({ orgId, projectId, query: lookup, limit: 50 }, { signal }),
     // The cloud preview grant deliberately lacks SearchChats. Never attempt it there.
     enabled: searching && !readOnly && !!term && term === lookup,
   });
@@ -171,7 +367,7 @@ function Agents({
         : [];
   const searchLoading = term && !readOnly ? term !== lookup || search.isPending : recent.isPending;
   const searchFailed = term && !readOnly ? term === lookup && search.isError : recent.isError;
-  const inbox = useChatInbox(!readOnly);
+  const inbox = useChatInbox(!readOnly, orgId);
   const attentionCount = readOnly
     ? 0
     : (inbox.data?.items.filter((item) => item.chatId).length ?? 0);
@@ -188,6 +384,7 @@ function Agents({
     setSearching(false);
     setDrawer(false);
     setPickingProject(false);
+    setPickingOrg(false);
   }, []);
   const showChat = useCallback(
     (chat: Chat, focus?: ReviewFocus) => {
@@ -196,9 +393,10 @@ function Agents({
       setSelected(chat);
       setReview(focus ? { focus } : undefined);
       setScreen("conversation");
-      if (subject) void saveLastConversation(subject, chat.id);
+      if (subject)
+        void saveLastConversation(orgId ? JSON.stringify([subject, orgId]) : subject, chat.id);
     },
-    [leaveOverlays, stopOpening, subject],
+    [leaveOverlays, stopOpening, subject, orgId],
   );
   const openChat = useCallback(
     (chatId: string, options?: { quietly?: boolean; focus?: ReviewFocus }) => {
@@ -245,26 +443,44 @@ function Agents({
     Keyboard.dismiss();
     setDrawer(false);
     setPickingProject(false);
+    setPickingOrg(false);
   }, []);
   useEffect(() => {
-    if (!searching && (split || !drawer)) return;
+    if (!pickingOrg && !searching && (split || !drawer)) return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (searching) closeSearch();
+      else if (pickingOrg) setPickingOrg(false);
       else if (pickingProject) setPickingProject(false);
       else closeDrawer();
       return true;
     });
     return () => sub.remove();
-  }, [closeDrawer, closeSearch, drawer, pickingProject, searching, split]);
+  }, [closeDrawer, closeSearch, drawer, pickingOrg, pickingProject, searching, split]);
+  const openNotification = useEffectEvent((target: NotificationTarget) => {
+    if (target.kind === "chat") {
+      openChat(target.chatId);
+    } else if (!readOnly) {
+      const named = target.orgSegment;
+      const targetOrg = named ? organizationForSegment(organizations, named) : undefined;
+      if (named && !targetOrg && PERSON_MODE) {
+        stopOpening();
+        setOpenError("Couldn’t open that Inbox. The organization may no longer be available.");
+        return;
+      }
+      if (targetOrg && targetOrg.id !== orgId) {
+        stopOpening();
+        selectOrg(targetOrg.id, "inbox");
+      } else {
+        showScreen("inbox");
+      }
+    }
+  });
   useEffect(() => {
     let disposed = false;
     const initialIntent = intent.current;
-    const unsubscribe = subscribeNotificationTarget((target) => {
-      if (target.kind === "chat") openChat(target.chatId);
-      else if (!readOnly) showScreen("inbox");
-    });
-    if (subject)
-      void loadLastConversation(subject).then((id) => {
+    const unsubscribe = subscribeNotificationTarget((target) => openNotification(target));
+    if (subject && restore)
+      void loadLastConversation(orgId ? JSON.stringify([subject, orgId]) : subject).then((id) => {
         if (!disposed && id && initialIntent === intent.current) openChat(id, { quietly: true });
       });
     return () => {
@@ -272,7 +488,7 @@ function Agents({
       unsubscribe();
       pending.current?.abort();
     };
-  }, [openChat, showScreen, subject, readOnly]);
+  }, [openChat, showScreen, subject, readOnly, orgId, restore]);
 
   function startSearch() {
     stopOpening();
@@ -287,6 +503,7 @@ function Agents({
       setSplitSidebar((current) => !current);
       setDrawer(false);
       setPickingProject(false);
+      setPickingOrg(false);
     } else if (drawer) closeDrawer();
     else setDrawer(true);
   }
@@ -329,7 +546,25 @@ function Agents({
   // in a trailing safe-area gutter. Upright unfolded uses a horizontal bar.
   const useSystemGutter = duo && !duoPortrait && right >= 48;
   const sidebar = (onClose?: () => void) =>
-    pickingProject ? (
+    pickingOrg ? (
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 12 }}>
+        <Text accessibilityRole="header" style={{ color: c.ink }}>
+          Organizations
+        </Text>
+        {organizations.map((org) => (
+          <Action
+            key={org.id}
+            colors={c}
+            label={org.name || org.id}
+            onPress={() => {
+              if (org.id === orgId) setPickingOrg(false);
+              else selectOrg(org.id, screen);
+            }}
+          />
+        ))}
+        <Action colors={c} label="Cancel" onPress={() => setPickingOrg(false)} />
+      </ScrollView>
+    ) : pickingProject ? (
       <ProjectPicker
         projects={visibleProjects}
         selected={projectId}
@@ -347,24 +582,33 @@ function Agents({
         }}
       />
     ) : (
-      <WorkspaceSidebar
-        chats={recentChats}
-        selected={screen === "conversation" ? selected?.id : undefined}
-        loading={recent.isPending}
-        failed={recent.isError}
-        open={showChat}
-        onSearch={nativeHeader ? undefined : startSearch}
-        onNew={readOnly || nativeHeader ? undefined : showNew}
-        onClose={nativeHeader ? undefined : onClose}
-        projectName={projectName}
-        projectNames={projectNames}
-        onProjects={() => setPickingProject(true)}
-        onInbox={readOnly ? undefined : () => showScreen("inbox")}
-        unreadCount={attentionCount}
-        onRuns={readOnly ? undefined : () => showScreen("runs")}
-        onSettings={() => showScreen("settings")}
-        onRetry={() => void recent.refetch()}
-      />
+      <View style={{ flex: 1 }}>
+        {organizations.length > 1 ? (
+          <Action
+            colors={c}
+            label={organizations.find((org) => org.id === orgId)?.name || "Organizations"}
+            onPress={() => setPickingOrg(true)}
+          />
+        ) : null}
+        <WorkspaceSidebar
+          chats={recentChats}
+          selected={screen === "conversation" ? selected?.id : undefined}
+          loading={recent.isPending}
+          failed={recent.isError}
+          open={showChat}
+          onSearch={nativeHeader ? undefined : startSearch}
+          onNew={readOnly || nativeHeader ? undefined : showNew}
+          onClose={nativeHeader ? undefined : onClose}
+          projectName={projectName}
+          projectNames={projectNames}
+          onProjects={() => setPickingProject(true)}
+          onInbox={readOnly ? undefined : () => showScreen("inbox")}
+          unreadCount={attentionCount}
+          onRuns={readOnly ? undefined : () => showScreen("runs")}
+          onSettings={() => showScreen("settings")}
+          onRetry={() => void recent.refetch()}
+        />
+      </View>
     );
   // Share the Conversation query so details follow refreshed access and run metadata.
   const selectedId = selected?.id;
@@ -380,6 +624,7 @@ function Agents({
     },
   });
   const headerChat = chatDetails.data ?? selected;
+  const moved = headerChat && movedOrganization(organizations, orgId, headerChat, subject);
   const currentTitle = recentChats.find(({ id }) => id === selectedId)?.title || headerChat?.title;
   const title =
     screen === "conversation"
@@ -640,6 +885,19 @@ function Agents({
                 sidebarVisible={sidebarVisible}
               />
             ) : null}
+            {screen === "conversation" && moved ? (
+              <View style={[styles.banner, { borderColor: c.border }]}>
+                <Text style={{ flex: 1, color: c.ink }}>
+                  This project is now in {moved.name}. Switch to see it with the rest of that
+                  organization’s work.
+                </Text>
+                <Action
+                  colors={c}
+                  label={`Switch to ${moved.name}`}
+                  onPress={() => selectOrg(moved.id, screen)}
+                />
+              </View>
+            ) : null}
             {opening || openError ? (
               <View style={[styles.banner, { borderColor: c.border }]}>
                 <Text
@@ -663,6 +921,7 @@ function Agents({
                   ref={newChat}
                   onStart={started}
                   initialProjectId={projectId}
+                  orgId={orgId}
                 />
               )}
             </View>
@@ -691,7 +950,12 @@ function Agents({
               <ChatInbox query={inbox} openChat={(id, focus) => openChat(id, { focus })} />
             ) : null}
             {screen === "runs" && !readOnly ? (
-              <RunsPanel projectId={projectId} projectNames={projectNames} openChat={openChat} />
+              <RunsPanel
+                orgId={orgId}
+                projectId={projectId}
+                projectNames={projectNames}
+                openChat={openChat}
+              />
             ) : null}
             {screen === "settings" ? <WorkspaceSettings email={email} logout={logout} /> : null}
           </View>
