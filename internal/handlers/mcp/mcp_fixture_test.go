@@ -28,3 +28,9 @@ func newMCPService(t *testing.T, repo Repository, router Router) *Service {
 	}
 	return NewTestMCP(t, WithMCPDeps(Deps{Repo: repo, ProjectRows: rows, Projects: projectaccesstest.For(repo), ProjectConfigs: configs, Router: router}))
 }
+
+// storedConfigs is the store behind a service newMCPService built over a real
+// database, for seeding and reading back whole config records.
+func storedConfigs(s *Service) store.ProjectConfigExtStore {
+	return s.deps.ProjectConfigs.(store.ProjectConfigExtStore)
+}

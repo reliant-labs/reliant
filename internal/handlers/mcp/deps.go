@@ -29,12 +29,11 @@ type Repository interface {
 // ProjectConfigs is the stored project config record the MCP configuration
 // is kept in step with. store.ProjectConfigExtStore satisfies it.
 type ProjectConfigs interface {
-	GetProjectConfigRecord(ctx context.Context, projectID string) (*core.ProjectConfigRecord, error)
 	GetProjectMCPConfigsJSON(ctx context.Context, projectID string) (*string, error)
 	// GetProjectMachineMCPConfigsJSON is what one machine itself declares
 	// (MCPServer.daemon_id).
 	GetProjectMachineMCPConfigsJSON(ctx context.Context, projectID, daemonID string) (*string, error)
-	UpsertProjectConfigRecord(ctx context.Context, rec *core.ProjectConfigRecord) error
+	UpdateProjectMCPConfigs(ctx context.Context, projectID string, change func(stored *string) (*string, error)) error
 }
 
 // Router sends commands to the machine holding a project's checkout.

@@ -16,7 +16,6 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/config"
-	"github.com/reliant-labs/reliant/internal/db/core"
 	mcp "github.com/reliant-labs/reliant/internal/handlers/mcp"
 )
 
@@ -77,16 +76,17 @@ func newAttentionProject(t *testing.T, scopes map[string]map[string]mcp.MCPServe
 	}
 	store := ownedProjectRepo(t, "")
 	store.GetProjectMCPConfigsJSONFunc = func(context.Context, string) (*string, error) { return snapshot(), nil }
-	store.GetProjectConfigRecordFunc = func(_ context.Context, id string) (*core.ProjectConfigRecord, error) {
-		return &core.ProjectConfigRecord{ProjectID: id, MCPConfigs: snapshot()}, nil
-	}
-	store.UpsertProjectConfigRecordFunc = func(ctx context.Context, record *core.ProjectConfigRecord) error {
+	store.UpdateProjectMCPConfigsFunc = func(ctx context.Context, _ string, change func(*string) (*string, error)) error {
 		if err := ctx.Err(); err != nil {
+			return err
+		}
+		next, err := change(snapshot())
+		if err != nil {
 			return err
 		}
 		p.mu.Lock()
 		defer p.mu.Unlock()
-		return json.Unmarshal([]byte(*record.MCPConfigs), &p.stored)
+		return json.Unmarshal([]byte(*next), &p.stored)
 	}
 	p.svc = newService(t, store, daemonFunc(func(command string, payload []byte) ([]byte, error) {
 		p.mu.Lock()
