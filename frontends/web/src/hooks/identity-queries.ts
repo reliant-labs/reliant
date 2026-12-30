@@ -92,9 +92,9 @@ export type EnvironmentAccounts = { kind: "own"; fromMs: number | null } | { kin
 export function useEnvironmentAccounts(envId: string, enabled: boolean): EnvironmentAccounts {
   const { orgId } = useIdentityOrg();
   const request = { orgId: orgId ?? "", environmentId: envId };
-  const options = { enabled: enabled && !!orgId && !!envId, retry: identityRetry, meta: { silenceErrorToast: true } };
-  const identities = useListIdentities(request, options);
-  const status = useGetIdentityStatus(request, { ...options, select: toIdentityStatus });
+  const quiet = { retry: identityRetry, meta: { silenceErrorToast: true } };
+  const identities = useListIdentities(request, { ...quiet, enabled: enabled && !!orgId && !!envId });
+  const status = useGetIdentityStatus(request, { ...quiet, enabled: enabled && !!orgId && !!envId, select: toIdentityStatus });
   if (!identities.isSuccess || !status.isSuccess || identities.data.identities.length > 1) return { kind: "unknown" };
   const s = status.data;
   if (!s.hasInstance) return { kind: s.notEnabledReason === "not-declared" ? "none" : "unknown" };
