@@ -56,7 +56,9 @@ type endedRunTemporalClient struct {
 	gone bool
 	// startInput is what the ended run's start event holds, made from
 	// lastInputs when nil; historyErr fails reading it.
-	startInput   *commonpb.Payloads
+	startInput *commonpb.Payloads
+	// startedAt is when that event says the run started, nothing when zero.
+	startedAt    time.Time
 	historyErr   error
 	historyReads int
 	// capacityWakes are the capacity wakes sent to the run.
@@ -140,6 +142,8 @@ type resetPause struct {
 	// SignalWithRecovery.
 	resumed  []string
 	answered []interface{}
+	// updates are the input updates handed to the replayed runs.
+	updates []map[string]interface{}
 }
 
 func (p *resetPause) PauseWorkflow(context.Context, string, string, string) error { return nil }
@@ -156,13 +160,14 @@ func (p *resetPause) SignalWithRecovery(_ context.Context, _, _ string, data int
 	return nil
 }
 
-func (p *resetPause) ResumeInterruptedWorkflow(ctx context.Context, workflowID, _ string, _ map[string]interface{}) (string, error) {
+func (p *resetPause) ResumeInterruptedWorkflow(ctx context.Context, workflowID, _ string, update map[string]interface{}) (string, error) {
 	if !p.replays {
 		return "", workflow.ErrReplayDiverged
 	}
 	p.mu.Lock()
 	p.resets++
 	p.resumed = append(p.resumed, workflow.ResumeSession(ctx))
+	p.updates = append(p.updates, update)
 	p.mu.Unlock()
 	if p.onReset != nil {
 		p.onReset()

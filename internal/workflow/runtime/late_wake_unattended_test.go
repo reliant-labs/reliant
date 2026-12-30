@@ -189,3 +189,26 @@ func continuedInput(t *testing.T, err error) WorkflowInput {
 	require.NoError(t, converter.GetDefaultDataConverter().FromPayloads(contErr.Input, &next))
 	return next
 }
+
+// The run that continues for an answer acts as the one that asked, for as long
+// as nobody attends it: the owner who answers in person acts as themselves.
+func TestLateWakeCheck_TheNextRunKeepsTheIdentityWhileUnattended(t *testing.T) {
+	t.Parallel()
+	for _, asBot := range []bool{true, false} {
+		for _, unattended := range []bool{true, false} {
+			input := WorkflowInput{ExecContext: &ExecutionContext{Thread: "t"}, Inputs: map[string]interface{}{InputKeyUnattended: true}}
+			if asBot {
+				input.Inputs[InputKeyActingIdentity], input.Inputs[InputKeyAutomation] = "app", "nightly"
+			}
+
+			next := answerContinuationInput(input, unattended).Inputs
+
+			identity, automation := "", ""
+			if asBot && unattended {
+				identity, automation = "app", "nightly"
+			}
+			require.Equal(t, identity, ActingIdentity(next), "bot %v, unattended %v", asBot, unattended)
+			require.Equal(t, automation, automationName(next), "bot %v, unattended %v", asBot, unattended)
+		}
+	}
+}

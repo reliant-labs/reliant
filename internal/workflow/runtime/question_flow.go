@@ -25,6 +25,10 @@ type askQuestionExecution struct {
 	NodePath   string
 	Metadata   string
 	Unattended bool
+	// ActingIdentity and Automation are who the run acts as (acting_identity.go).
+	// Only an async question keeps them, for the run that acts on its answer.
+	ActingIdentity string
+	Automation     string
 	// TimeoutStr is the node's timeout arg, evaluated; empty waits
 	// defaultQuestionTimeout.
 	TimeoutStr string

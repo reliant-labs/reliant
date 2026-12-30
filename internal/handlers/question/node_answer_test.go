@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
 )
 
 // A node's on_answer: continue question records its answer before the message
@@ -406,4 +407,33 @@ func TestNodeAnswer_AnEmptyOwedAnswerIsSettled(t *testing.T) {
 	assert.Zero(t, f.deliverOwed(t))
 	assert.False(t, f.owed(t, "q-empty"))
 	assert.Empty(t, f.messages.mainSends)
+}
+
+// The send says who asked, for the run that is started for the answer: as it
+// was recorded with the question, or that it was not.
+func TestNodeAnswer_TheSendSaysWhoAsked(t *testing.T) {
+	f := newAsyncAnswerFixture(t)
+	for _, tc := range []struct {
+		id string
+		// identity and automation are the question's columns, SQL.
+		identity, automation string
+		want                 threadwake.Asker
+	}{
+		{id: "q-bot", identity: "'app'", automation: "'nightly'", want: threadwake.Asker{Identified: true, ActingIdentity: "app", Automation: "nightly"}},
+		{id: "q-owner", identity: "''", automation: "''", want: threadwake.Asker{Identified: true}},
+		{id: "q-before", identity: "NULL", automation: "NULL"},
+	} {
+		f.askNodeContinue(t, tc.id, "k-"+tc.id)
+		_, err := f.repo.ORM().Bun().NewRaw(`UPDATE questions SET acting_identity = `+tc.identity+`, automation = `+tc.automation+` WHERE id = ?`, tc.id).Exec(context.Background())
+		require.NoError(t, err)
+		f.messages.askers = nil
+
+		require.NoError(t, f.answer(t, tc.id, fixAnswer))
+
+		require.Len(t, f.messages.askers, 1, tc.id)
+		got := f.messages.askers[0]
+		assert.WithinDuration(t, f.status(t, tc.id).CreatedAt, got.AskedAt, 0, tc.id)
+		got.AskedAt = time.Time{}
+		assert.Equal(t, tc.want, got, tc.id)
+	}
 }

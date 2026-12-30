@@ -66,7 +66,7 @@ func TestGenerateFixture_QuestionAnswerContinuesRun(t *testing.T) {
 					return
 				}
 				messageID := uuid.NewString()
-				_, err = h.ChatSvc.SendMessage(threadwake.WithRunContinuation(threadwake.WithoutQuestionYield(h.Ctx)),
+				_, err = h.ChatSvc.SendMessage(threadwake.WithRunContinuation(threadwake.WithoutQuestionYield(h.Ctx), threadwake.Asker{}),
 					connect.NewRequest(&reliantv1.SendMessageRequest{
 						ChatId:          id,
 						ClientMessageId: &messageID,
