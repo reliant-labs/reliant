@@ -2,7 +2,7 @@ import { expect, it, jest } from "@jest/globals";
 import { act, create } from "react-test-renderer";
 import { Text } from "react-native";
 
-import { WorkActivityDetails, WorkActivityRow } from "../src/components/work-activity";
+import { WorkActivityDetails, WorkActivityRow, workIsLive } from "../src/components/work-activity";
 
 const work = {
   id: "turn",
@@ -19,11 +19,41 @@ it("opens the quiet transcript trigger with an accessible summary", async () => 
     tree = create(<WorkActivityRow work={work} onPress={open} />);
   });
   const button = tree.root.findByProps({
-    accessibilityLabel: "View work, 1 tool · 1 sub-agent",
+    accessibilityLabel: "View work, 1 tool · 1 sub-agent, Running",
   });
   expect(button.props.accessibilityRole).toBe("button");
   act(() => button.props.onPress());
   expect(open).toHaveBeenCalledTimes(1);
+  act(() => tree.unmount());
+});
+
+it("derives live state only from live work statuses", () => {
+  expect(workIsLive(work)).toBe(true);
+  expect(workIsLive({ ...work, tools: [{ ...work.tools[0], status: "failed" }] })).toBe(false);
+  expect(workIsLive({ ...work, tools: [{ ...work.tools[0], status: "unknown" }] })).toBe(false);
+});
+
+it("reflects failure and selection, without claiming unknown work completed", async () => {
+  let tree!: ReturnType<typeof create>;
+  const failed = { ...work, tools: [{ ...work.tools[0], status: "failed" }] };
+  await act(async () => {
+    tree = create(<WorkActivityRow work={failed} onPress={() => {}} selected />);
+  });
+  expect(
+    tree.root.findByProps({ accessibilityLabel: "View work, 1 tool · 1 sub-agent, Failed" }).props
+      .accessibilityState.expanded,
+  ).toBe(true);
+  act(() =>
+    tree.update(
+      <WorkActivityRow
+        work={{ ...failed, tools: [{ ...failed.tools[0], status: "unknown" }] }}
+        onPress={() => {}}
+      />,
+    ),
+  );
+  expect(
+    tree.root.findByProps({ accessibilityLabel: "View work, 1 tool · 1 sub-agent" }),
+  ).toBeTruthy();
   act(() => tree.unmount());
 });
 

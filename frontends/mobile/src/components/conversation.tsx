@@ -19,6 +19,7 @@ import {
   ChatAccessLevel,
   ChatActivity,
   ContentBlockType,
+  DisplayStyle,
   MessageRole,
   type Chat,
 } from "../gen/reliant/v1/chat_pb";
@@ -30,6 +31,7 @@ import { modelOverride } from "../lib/composer-options";
 import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
 import { groupTurnWork } from "../lib/turn-work";
+import { transcriptKind } from "../lib/transcript-visibility";
 import { useAttachments } from "../lib/use-attachments";
 import { Action } from "./action";
 import { AttachmentControls, useAttachmentPicker } from "./attachment-controls";
@@ -243,8 +245,9 @@ function Transcript({
   const messages = useMemo(() => {
     const saved = new Set(state.messages.map(({ id }) => id));
     return [...state.messages, ...Object.values(state.streaming).filter(({ id }) => !saved.has(id))]
-      .filter(({ role }) => role === MessageRole.USER || role === MessageRole.ASSISTANT)
       .flatMap((message) => {
+        const kind = transcriptKind(message);
+        if (kind === "hidden") return [];
         const body = message.contentBlocks
           .filter(({ type }) => type === ContentBlockType.TEXT)
           .map(({ content }) => content ?? "")
@@ -253,7 +256,7 @@ function Transcript({
         const unconfirmed = message.id.startsWith(FAILED_SEND_PREFIX);
         const work = byMessage?.get(message.id);
         return body || filenames.length || unconfirmed || work
-          ? [{ ...message, body, filenames, unconfirmed, work }]
+          ? [{ ...message, body, filenames, unconfirmed, work, kind }]
           : [];
       })
       .reverse();
@@ -360,6 +363,21 @@ function Transcript({
               item.sender?.title ||
               item.authorName ||
               (isYou ? "You" : item.role === MessageRole.ASSISTANT ? "Agent" : "Participant");
+            if (item.kind === "notice" || item.kind === "compaction") {
+              const tone =
+                item.displayStyle === DisplayStyle.WARNING
+                  ? colors.attention
+                  : item.displayStyle === DisplayStyle.SUCCESS
+                    ? colors.success
+                    : colors.quiet;
+              return (
+                <Text selectable style={[styles.systemNote, { color: tone }]}>
+                  {item.kind === "compaction"
+                    ? "Conversation continued from earlier context"
+                    : item.body}
+                </Text>
+              );
+            }
             return (
               <View
                 style={[
@@ -368,7 +386,9 @@ function Transcript({
                   isYou ? { backgroundColor: colors.surface } : undefined,
                 ]}
               >
-                {!isYou && (item.body || item.filenames.length > 0) ? (
+                {!isYou &&
+                item.role === MessageRole.USER &&
+                (item.body || item.filenames.length > 0) ? (
                   <Text style={[styles.author, { color: colors.quiet }]}>{label}</Text>
                 ) : null}
                 {item.body ? (
@@ -387,6 +407,7 @@ function Transcript({
                 {item.work ? (
                   <WorkActivityRow
                     work={item.work}
+                    selected={selectedWork?.id === item.work.id}
                     onPress={() => {
                       Keyboard.dismiss();
                       setSelectedWorkId(item.work?.id);
@@ -560,7 +581,8 @@ const styles = StyleSheet.create({
   },
   notice: { paddingHorizontal: 16, paddingVertical: 8, fontSize: 13 },
   empty: { transform: [{ scaleY: -1 }], textAlign: "center", padding: 24 },
-  message: { paddingVertical: 4, maxWidth: "100%" },
+  message: { paddingVertical: 2, maxWidth: "100%" },
+  systemNote: { fontSize: 13, lineHeight: 19, paddingVertical: 4 },
   yours: {
     alignSelf: "flex-end",
     maxWidth: "90%",

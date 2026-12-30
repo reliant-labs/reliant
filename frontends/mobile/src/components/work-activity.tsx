@@ -12,7 +12,33 @@ function countLabel(count: number, singular: string, plural: string) {
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
-export function WorkActivityRow({ work, onPress }: { work: Work; onPress: () => void }) {
+const liveStatuses = new Set([
+  "pending",
+  "preparing",
+  "writing_input",
+  "requested",
+  "executing",
+  "running",
+  "active",
+  "started",
+  "cancelling",
+]);
+
+export function workIsLive(work: Work): boolean {
+  return [...work.tools, ...work.agents].some((item) =>
+    liveStatuses.has(item.status.toLowerCase()),
+  );
+}
+
+export function WorkActivityRow({
+  work,
+  onPress,
+  selected = false,
+}: {
+  work: Work;
+  onPress: () => void;
+  selected?: boolean;
+}) {
   const c = usePalette();
   const summary = [
     work.tools.length ? countLabel(work.tools.length, "tool", "tools") : null,
@@ -20,19 +46,31 @@ export function WorkActivityRow({ work, onPress }: { work: Work; onPress: () => 
   ]
     .filter(Boolean)
     .join(" · ");
+  const items = [...work.tools, ...work.agents];
+  const failed = items.some(({ status }) => ["failed", "denied"].includes(status.toLowerCase()));
+  const state = failed
+    ? "Failed"
+    : workIsLive(work)
+      ? "Running"
+      : items.length && items.every(({ status }) => status.toLowerCase() === "completed")
+        ? "Completed"
+        : "";
+  const tone = failed ? c.danger : selected ? c.ink : c.quiet;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`View work${summary ? `, ${summary}` : ""}`}
+      accessibilityLabel={`View work${summary ? `, ${summary}` : ""}${state ? `, ${state}` : ""}`}
       accessibilityHint="Show work details"
+      accessibilityState={{ expanded: selected }}
       onPress={onPress}
       style={({ pressed }) => [styles.trigger, { opacity: pressed ? 0.6 : 1 }]}
     >
-      <NativeIcon name="ellipsis.bubble" size={16} color={c.quiet} />
-      <Text style={[styles.triggerText, { color: c.quiet }]}>
-        View work{summary ? ` · ${summary}` : ""}
+      <NativeIcon name="ellipsis.bubble" size={16} color={tone} />
+      <Text style={[styles.triggerText, { color: tone }]}>
+        View work{state ? ` · ${state}` : ""}
+        {summary ? ` · ${summary}` : ""}
       </Text>
-      <NativeIcon name="chevron.right" size={13} color={c.quiet} />
+      <NativeIcon name={selected ? "chevron.down" : "chevron.right"} size={13} color={tone} />
     </Pressable>
   );
 }
@@ -79,16 +117,26 @@ function WorkSection({ title, items }: { title: string; items: readonly WorkItem
   );
 }
 
-export function WorkActivityDetails({ work, onClose }: { work: Work; onClose: () => void }) {
+export function WorkActivityDetails({
+  work,
+  onClose,
+  embedded = false,
+}: {
+  work: Work;
+  onClose: () => void;
+  embedded?: boolean;
+}) {
   const c = usePalette();
   return (
     <View style={[styles.details, { backgroundColor: c.surface }]}>
-      <View style={[styles.header, { borderColor: c.border }]}>
-        <Text accessibilityRole="header" style={[styles.heading, { color: c.ink }]}>
-          Work activity
-        </Text>
-        <NativeIconButton name="xmark" label="Close work activity" onPress={onClose} />
-      </View>
+      {!embedded ? (
+        <View style={[styles.header, { borderColor: c.border }]}>
+          <Text accessibilityRole="header" style={[styles.heading, { color: c.ink }]}>
+            Work activity
+          </Text>
+          <NativeIconButton name="xmark" label="Close work activity" onPress={onClose} />
+        </View>
+      ) : null}
       <ScrollView contentContainerStyle={styles.content}>
         <WorkSection title="Tools" items={work.tools} />
         <WorkSection title="Sub-agents" items={work.agents} />
