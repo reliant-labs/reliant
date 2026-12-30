@@ -66,17 +66,28 @@ import (
 // column but id and created_at of an existing one. A zero PushedAt or
 // CreatedAt is the time of the write; updated_at always is.
 func UpsertProjectConfigRecord(ctx context.Context, db orm.Context, rec *core.ProjectConfigRecord) error {
+	_, err := WriteProjectConfigRecord(ctx, db, rec)
+	return err
+}
+
+var recordSameSizeSQL = sameSizeSQL("project_configs", "prev.project_id = project_configs.project_id",
+	"user_config_yaml", "project_config_yaml", "local_config_yaml", "global_memory_md", "project_memory_md", "mcp_configs",
+	"project_workflows_json", "project_presets_json", "project_scenarios_json", "project_skills_json", "repo_memories_json", "runtime_type")
+
+// WriteProjectConfigRecord is UpsertProjectConfigRecord that reports whether
+// the size of the record's content changed (sameSizeSQL).
+func WriteProjectConfigRecord(ctx context.Context, db orm.Context, rec *core.ProjectConfigRecord) (SnapshotWrite, error) {
 	if rec == nil {
-		return fmt.Errorf("project config record cannot be nil")
+		return "", fmt.Errorf("project config record cannot be nil")
 	}
 	if rec.ID == "" {
 		rec.ID = uuid.New().String()
 	}
 	if rec.ProjectID == "" {
-		return fmt.Errorf("project ID cannot be empty")
+		return "", fmt.Errorf("project ID cannot be empty")
 	}
 	if rec.DaemonID == "" {
-		return fmt.Errorf("daemon ID cannot be empty")
+		return "", fmt.Errorf("daemon ID cannot be empty")
 	}
 	now := time.Now().UTC()
 	pushedAt := rec.PushedAt
@@ -87,7 +98,8 @@ func UpsertProjectConfigRecord(ctx context.Context, db orm.Context, rec *core.Pr
 	if createdAt.IsZero() {
 		createdAt = now
 	}
-	_, err := db.Bun().NewInsert().Model(&ProjectConfig{
+	var same sql.NullBool
+	err := db.Bun().NewInsert().Model(&ProjectConfig{
 		ID:                   rec.ID,
 		ProjectID:            rec.ProjectID,
 		DaemonID:             rec.DaemonID,
@@ -123,11 +135,12 @@ func UpsertProjectConfigRecord(ctx context.Context, db orm.Context, rec *core.Pr
 		Set("runtime_type = EXCLUDED.runtime_type").
 		Set("pushed_at = EXCLUDED.pushed_at").
 		Set("updated_at = EXCLUDED.updated_at").
-		Exec(ctx)
+		Returning(recordSameSizeSQL).
+		Scan(ctx, &same)
 	if err != nil {
-		return fmt.Errorf("failed to upsert project config record for project %s: %w", rec.ProjectID, err)
+		return "", fmt.Errorf("failed to upsert project config record for project %s: %w", rec.ProjectID, err)
 	}
-	return nil
+	return sizeCompared(same), nil
 }
 
 // GetProjectConfigRecord reads the project's whole record. See above for why
