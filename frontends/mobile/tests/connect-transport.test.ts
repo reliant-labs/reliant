@@ -203,10 +203,11 @@ describe("app transport over an injected fetch", () => {
     const cuts = [3, accent + 1, emoji + 2];
     const firstEnd = message("héllo 🌍").length;
 
-    let stream!: ReturnType<typeof streamingResponse>;
+    const started = Promise.withResolvers<ReturnType<typeof streamingResponse>>();
     const echo = client(
       fakeFetch(async (call) => {
-        stream = streamingResponse(call.signal);
+        const stream = streamingResponse(call.signal);
+        started.resolve(stream);
         return stream.response;
       }),
     );
@@ -214,7 +215,7 @@ describe("app transport over an injected fetch", () => {
     const iterator = echo.watch({ text: "go" })[Symbol.asyncIterator]();
     const first = iterator.next();
     // The request is issued lazily on the first read.
-    await new Promise((r) => setTimeout(r, 0));
+    const stream = await started.promise;
     stream.push(wire.slice(0, cuts[0]));
     stream.push(wire.slice(cuts[0], cuts[1]));
     stream.push(wire.slice(cuts[1], cuts[2]));
@@ -237,12 +238,13 @@ describe("app transport over an injected fetch", () => {
   });
 
   it("aborts an in-flight stream with Canceled and releases the response", async () => {
-    let stream!: ReturnType<typeof streamingResponse>;
+    const started = Promise.withResolvers<ReturnType<typeof streamingResponse>>();
     let seen: AbortSignal | undefined;
     const echo = client(
       fakeFetch(async (call) => {
         seen = call.signal;
-        stream = streamingResponse(call.signal);
+        const stream = streamingResponse(call.signal);
+        started.resolve(stream);
         return stream.response;
       }),
     );
@@ -251,7 +253,7 @@ describe("app transport over an injected fetch", () => {
       .watch({ text: "go" }, { signal: controller.signal })
       [Symbol.asyncIterator]();
     const first = iterator.next();
-    await new Promise((r) => setTimeout(r, 0));
+    const stream = await started.promise;
     stream.push(message("one"));
     expect((await first).value).toMatchObject({ text: "one" });
 
@@ -268,11 +270,13 @@ describe("app transport over an injected fetch", () => {
   });
 
   it("aborts a pending unary call with Canceled", async () => {
+    const started = Promise.withResolvers<void>();
     const echo = client(
       fakeFetch(
         (call) =>
           new Promise((_, reject) => {
             call.signal?.addEventListener("abort", () => reject(call.signal?.reason));
+            started.resolve();
           }),
       ),
     );
@@ -281,7 +285,7 @@ describe("app transport over an injected fetch", () => {
       () => null,
       (e: unknown) => e,
     );
-    await new Promise((r) => setTimeout(r, 0));
+    await started.promise;
     controller.abort();
     expect(ConnectError.from(await result).code).toBe(Code.Canceled);
   });
