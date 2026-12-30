@@ -260,6 +260,8 @@ describe("waiting for a machine overrides the lifecycle row (G7)", () => {
     });
     expect(status).toMatchObject({ label: "Queued for machine", dotVariant: "neutral", badgeVariant: "warning", pulse: false });
     expect(runStatusFromActivity(ChatActivity.QUEUED_FOR_MACHINE)?.label).toBe("Queued for machine");
+    // Live: the server starts it again when the machine connects.
+    expect(isLiveRunStatus(status)).toBe(true);
   });
 });
 

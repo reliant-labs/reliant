@@ -11,6 +11,8 @@ description: >-
 keywords: [check, check run, status, ci, complete, conclusion]
 placement: server
 mutates: true
+# GitHub appends an update's annotations to those already sent.
+repeatable: false
 target_params: [owner, repo, check_run_id]
 # Workflow-only, like check_run.create.
 params:

@@ -1,1 +1,1 @@
-{"absent_reported":true}
+{"declined":"CI is moving off GitHub Actions: the merge and release gates run e2e and buf breaking (scripts/check-compat.sh), and control-plane's rc-train deploys","absent_reported":true}

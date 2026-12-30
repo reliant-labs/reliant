@@ -38,6 +38,8 @@ execution. Keep steps independent so an expected denial does not skip later chec
 | Tests-only owner / A | `environment.list`, `issue.list` | Denied: neither deploy nor observability access was granted. |
 | A's owner / B | `environment.list`, `issue.list` | Denied; no B data returned. |
 | Non-member / A | `environment.list`, `issue.list` | Denied; no A data returned. |
+| Owner with `vuln:read` / A | `vulnerability.list` | Success with A's known findings. |
+| Owner without `vuln:read` / A | `vulnerability.list` | Denied, naming `vuln:read`; no empty list. |
 
 Also verify live membership enforcement with a cached credential: run an allowed
 read as the full-grant owner in A to populate the worker's delegated credential

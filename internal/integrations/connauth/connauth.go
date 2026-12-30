@@ -679,7 +679,7 @@ func (s *source) delegated(ctx context.Context, req httpaction.CredentialRequest
 	}
 	scoped, ok := broker.(OrgScopedBroker)
 	if !ok {
-		return brokerCredential(ctx, broker, owner)
+		return brokerCredential(ctx, broker, owner, req.RequiredScopes)
 	}
 	// The run's org, so the credential reads what the run belongs to and not
 	// whatever the owner's default org is. A process that cannot tell asks
@@ -690,10 +690,18 @@ func (s *source) delegated(ctx context.Context, req httpaction.CredentialRequest
 			return nil, ownerErr(err)
 		}
 	}
+	if byCall, ok := broker.(CallScopedBroker); ok {
+		return finalBrokerCredential(byCall.CallCredential(ctx, owner, orgID, req.RequiredScopes))
+	}
 	return finalBrokerCredential(scoped.OrgCredential(ctx, owner, orgID))
 }
 
-func brokerCredential(ctx context.Context, broker DelegatedBroker, owner string) (httpaction.Credential, error) {
+// brokerCredential is broker's credential for owner where there is no run:
+// their default org's, for a call needing required.
+func brokerCredential(ctx context.Context, broker DelegatedBroker, owner string, required []string) (httpaction.Credential, error) {
+	if byCall, ok := broker.(CallScopedBroker); ok {
+		return finalBrokerCredential(byCall.CallCredential(ctx, owner, "", required))
+	}
 	return finalBrokerCredential(broker.Credential(ctx, owner))
 }
 
@@ -785,7 +793,7 @@ func (u userSource) Credential(ctx context.Context, req httpaction.CredentialReq
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeInvalidArgument, Message: fmt.Sprintf("%s/%s changes external state, which a picker never does", req.IntegrationID, req.ActionID)}
 	}
 	if broker, ok := u.s.preferredBroker(req); ok {
-		return brokerCredential(ctx, broker, u.userID)
+		return brokerCredential(ctx, broker, u.userID, req.RequiredScopes)
 	}
 	resolved, err := u.s.resolver.ForUser(ctx, u.userID, refFor(req.ConnectionID, req.IntegrationID, req.Connection))
 	if err == nil {
@@ -793,7 +801,7 @@ func (u userSource) Credential(ctx context.Context, req httpaction.CredentialReq
 	}
 	if req.ConnectionID == "" && isNoConnection(err) {
 		if broker, ok := u.s.delegatedBrokerFor(req.Connection, req.RequiredScopes); ok {
-			return brokerCredential(ctx, broker, u.userID)
+			return brokerCredential(ctx, broker, u.userID, req.RequiredScopes)
 		}
 	}
 	return nil, mapError(err)

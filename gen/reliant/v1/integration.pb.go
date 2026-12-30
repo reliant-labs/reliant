@@ -2608,7 +2608,15 @@ type ActionSpec struct {
 	// only with each of them written by the workflow or the app, never chosen at
 	// run time; a mutating action that declares none is not available to such a
 	// run unless Reliant lists it as having no target to fix.
-	TargetParams  []string `protobuf:"bytes,18,rep,name=target_params,json=targetParams,proto3" json:"target_params,omitempty"`
+	TargetParams []string `protobuf:"bytes,18,rep,name=target_params,json=targetParams,proto3" json:"target_params,omitempty"`
+	// Repeatable says, for a mutating action, whether sending the same request
+	// twice leaves what sending it once does and notifies nobody twice: true for
+	// setting a title or adding a label, false for posting a comment. A workflow
+	// step whose write was cut off after it may have gone out is sent again only
+	// when this is true, so when in doubt it is false. Every mutating action
+	// declares it, except one whose method the caller chooses (http/request),
+	// which goes by that method.
+	Repeatable    *bool `protobuf:"varint,19,opt,name=repeatable,proto3,oneof" json:"repeatable,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2767,6 +2775,13 @@ func (x *ActionSpec) GetTargetParams() []string {
 		return x.TargetParams
 	}
 	return nil
+}
+
+func (x *ActionSpec) GetRepeatable() bool {
+	if x != nil && x.Repeatable != nil {
+		return *x.Repeatable
+	}
+	return false
 }
 
 // ToolSpec controls exposing an action to agents as a tool.
@@ -3885,7 +3900,7 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\x04body\x18\v \x01(\v2\x16.google.protobuf.ValueR\x04body\x1a:\n" +
 	"\fHeadersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe5\x04\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x99\x05\n" +
 	"\n" +
 	"ActionSpec\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
@@ -3907,7 +3922,11 @@ const file_reliant_v1_integration_proto_rawDesc = "" +
 	"\bmcp_tool\x18\x0f \x01(\tR\amcpTool\x12\x18\n" +
 	"\aconfirm\x18\x10 \x01(\tR\aconfirm\x12'\n" +
 	"\x0frequired_scopes\x18\x11 \x03(\tR\x0erequiredScopes\x12#\n" +
-	"\rtarget_params\x18\x12 \x03(\tR\ftargetParams\"\x96\x01\n" +
+	"\rtarget_params\x18\x12 \x03(\tR\ftargetParams\x12#\n" +
+	"\n" +
+	"repeatable\x18\x13 \x01(\bH\x00R\n" +
+	"repeatable\x88\x01\x01B\r\n" +
+	"\v_repeatable\"\x96\x01\n" +
 	"\bToolSpec\x12\x16\n" +
 	"\x06expose\x18\x01 \x01(\bR\x06expose\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
@@ -4141,6 +4160,7 @@ func file_reliant_v1_integration_proto_init() {
 		(*AuthMethod_McpOauth)(nil),
 	}
 	file_reliant_v1_integration_proto_msgTypes[16].OneofWrappers = []any{}
+	file_reliant_v1_integration_proto_msgTypes[25].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

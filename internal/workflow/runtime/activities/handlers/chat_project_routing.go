@@ -205,8 +205,9 @@ func (a *ExecuteToolsActivity) callProjects(ctx context.Context, tec *toolExecut
 // chatProjects is the chat's projects, its primary first and then its
 // attachments oldest first. A chat whose attachments cannot be read is its
 // primary alone, as every chat was before attachments; an attachment whose
-// project cannot be read is left out. Either way a call naming it is answered
-// with the projects that are left.
+// project cannot be read is left out, and so is one that was deleted, until it
+// is restored: the chat no longer lists it either. A call naming it is
+// answered with the projects that are left.
 func chatProjects(ctx context.Context, lister ChatProjectLister, projects projectReader, chat *db.Chat, primary *db.Project) []chatProject {
 	out := []chatProject{{project: primary, primary: true, home: true, branch: primaryBranch(ctx, projects, chat)}}
 	if lister != nil && projects != nil && chat != nil && !chat.NoMachine {
@@ -221,6 +222,9 @@ func chatProjects(ctx context.Context, lister ChatProjectLister, projects projec
 			p, err := projects.GetProject(ctx, cp.ProjectID)
 			if err != nil || p == nil {
 				logging.WarnContext(ctx, "[ChatProjects] An attached project could not be read; left out", "chatID", chat.ID, "projectID", cp.ProjectID, "error", err)
+				continue
+			}
+			if p.DeleteAfter != nil {
 				continue
 			}
 			out = append(out, chatProject{project: p, branch: attachedBranch(ctx, projects, chat, cp), branchBound: isGroupChat(chat) && ptrValue(cp.WorktreeID) != ""})

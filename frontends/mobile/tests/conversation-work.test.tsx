@@ -1,7 +1,9 @@
-import { expect, it, jest } from "@jest/globals";
+import { afterEach, expect, it, jest } from "@jest/globals";
 import { create as createMessage } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { act, create } from "react-test-renderer";
 import { FlatList, Modal, Text, TextInput } from "react-native";
+import { Action } from "../src/components/action";
 import { Conversation, type TranscriptNavigation } from "../src/components/conversation";
 import { WorkActivityFold, WorkActivityRow } from "../src/components/work-activity";
 import { ComposerOptions } from "../src/components/composer-options";
@@ -20,6 +22,10 @@ import {
 const mockChat = { id: "chat", activity: ChatActivity.IDLE } as Chat;
 let mockMeta: Chat | undefined = mockChat;
 let mockPlaceholder = false;
+let mockStatusError: Error | undefined;
+let mockStreamError: string | undefined;
+let mockConnection: "connected" | "error" = "connected";
+const mockRefetch = jest.fn();
 const mockStarted = jest.fn();
 const mockClosed = jest.fn();
 const mockSend = jest.fn(async (_text: string, _options: unknown) => ({ queued: false }));
@@ -61,7 +67,13 @@ jest.mock("@tanstack/react-query", () => {
   return {
     useQuery: ({ queryKey }: { queryKey: string[] }) =>
       queryKey[0] === "chat-detail"
-        ? { data: mockMeta, isPlaceholderData: mockPlaceholder }
+        ? {
+            data: mockMeta,
+            isPlaceholderData: mockPlaceholder,
+            isError: !!mockStatusError,
+            error: mockStatusError,
+            refetch: mockRefetch,
+          }
         : { data: undefined },
     useQueryClient: () => client,
   };
@@ -79,8 +91,8 @@ jest.mock("../src/lib/chats", () => ({
         send: mockSend,
         subscribe: () => () => {},
         getState: () => mockState,
-        getConnectionStatus: () => "connected",
-        getError: () => undefined,
+        getConnectionStatus: () => mockConnection,
+        getError: () => mockStreamError,
       };
     },
   }),
@@ -103,6 +115,51 @@ jest.mock("react-native-safe-area-context", () => ({
   SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
 }));
+
+afterEach(() => {
+  mockConnection = "connected";
+  mockStreamError = undefined;
+  mockStatusError = undefined;
+  mockRefetch.mockClear();
+});
+
+it("keeps a draft through live and status failures without displaying protocol errors", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => { tree = create(<Conversation chat={mockChat} />); });
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText("Keep this draft"));
+  mockConnection = "error";
+  mockStreamError = "[unknown] yield* delegate must have a .throw() method";
+  mockStatusError = new ConnectError("Network request failed", Code.Unavailable);
+  await act(async () => tree.update(<Conversation chat={mockChat} />));
+  const texts = () => tree.root.findAllByType(Text).map((node) => node.props.children);
+  expect(texts()).toContain("Reconnecting to chat…");
+  expect(texts()).not.toContain(mockStreamError);
+  expect(tree.root.findByType(TextInput).props.value).toBe("Keep this draft");
+  expect(tree.root.findByType(TextInput).props.editable).toBe(false);
+  const retry = tree.root.findAllByType(Action).find((row) => row.props.label === "Retry chat status");
+  expect(retry).toBeDefined();
+  await act(async () => retry!.props.onPress());
+  expect(mockRefetch).toHaveBeenCalledTimes(1);
+  mockConnection = "connected";
+  mockStreamError = undefined;
+  mockStatusError = undefined;
+  await act(async () => tree.update(<Conversation chat={mockChat} />));
+  expect(texts()).not.toContain("Reconnecting to chat…");
+  expect(tree.root.findByType(TextInput).props.value).toBe("Keep this draft");
+  expect(tree.root.findByType(TextInput).props.editable).toBe(true);
+  act(() => tree.unmount());
+});
+
+it("distinguishes definitive access loss from a temporary chat status failure", async () => {
+  mockStatusError = new ConnectError("Permission denied", Code.PermissionDenied);
+  let tree!: ReturnType<typeof create>;
+  await act(async () => { tree = create(<Conversation chat={mockChat} />); });
+  expect(tree.root.findAllByType(Text).map((node) => node.props.children)).toContain("This chat is no longer available.");
+  expect(tree.root.findAllByType(Action).some((row) => row.props.label === "Retry chat status")).toBe(false);
+  expect(tree.root.findAllByType(TextInput)).toHaveLength(0);
+  expect(tree.root.findAllByType(FlatList)).toHaveLength(0);
+  act(() => tree.unmount());
+});
 
 it("sends the selected model with attachments and hides options for viewers", async () => {
   let tree!: ReturnType<typeof create>;

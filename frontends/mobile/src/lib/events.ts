@@ -29,6 +29,7 @@ export interface EventMap {
   "auth:expired": undefined;
   "auth:login": undefined;
   "auth:logout": undefined;
+  "auth:recovered": undefined;
 
   // Network events
   "network:error": { status: number; message: string };
@@ -120,4 +121,12 @@ export function emitToast(toast: ToastEvent): void {
 export function emitAuthExpired(): void {
   if (!_bus) return;
   _bus.emit("auth:expired");
+}
+
+export function emitAuthRecovered(): void {
+  _bus?.emit("auth:recovered");
+}
+
+export function onAuthRecovered(listener: () => void): () => void {
+  return _bus?.on("auth:recovered", listener) ?? (() => {});
 }

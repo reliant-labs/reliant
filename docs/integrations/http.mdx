@@ -41,6 +41,26 @@ nodes:
       timeout: 10
 ```
 
+## Requests that write
+
+A step that makes a `POST` or `PATCH` request sends it once. If the step is cut off before the answer arrives, Reliant doesn't send it again by itself, because the service may already have acted on it. To have such a request retried, add an `Idempotency-Key` header with a value that names this one write, if the service supports it:
+
+```yaml
+  - id: order
+    type: action
+    uses: http/request@1
+    with:
+      url: https://api.example.com/orders
+      method: POST
+      headers:
+        Idempotency-Key: "order-{{ inputs.order_id }}"
+      body: { item: "{{ inputs.item }}" }
+```
+
+Build the key from what the write is about, such as an order number. Reliant's own retries all send the same key. When someone continues a paused run, the step starts again and its expressions are worked out again: a key made from `now()`, or from anything else that has changed by then, is a new key, and the service takes the request for a new write. An empty key counts as none.
+
+[When a write is cut off](/integrations/overview#when-a-write-is-cut-off) says what happens to a request without one.
+
 ## Credentials
 
 To authenticate, save an API-key or basic-auth connection for the `http` integration and name it with `connection:`. The credential is sent only to the host the request started at, so a redirect to another site does not carry it along. An API-key connection picks its header from a fixed list, because this integration does not know any particular API.

@@ -17,9 +17,6 @@ export function asConnectionProposal<A extends Approval>(approval: A): (A & Prop
   return approval.connectionProposal ? (approval as A & ProposalApproval) : undefined;
 }
 
-/** The action_taken of a card denied because its dialog was closed unconnected. */
-export const CONNECTION_NOT_COMPLETED = "not_completed";
-
 /** The return-path parameter naming the card a web sign-in approves. */
 export const CONNECTION_PROPOSAL_PARAM = "connection_proposal";
 
@@ -31,12 +28,7 @@ export function proposalReturnPath(approvalId: string): string {
   return `${url.pathname}${url.search}`;
 }
 
-/** The Deny request answering a proposal: declined, or its dialog closed unconnected. */
-export function proposalDenial(
-  requestId: string,
-  notCompleted: boolean,
-): { requestId: string; denialReason: string; actionTaken?: string } {
-  return notCompleted
-    ? { requestId, denialReason: "The connection dialog was closed without connecting", actionTaken: CONNECTION_NOT_COMPLETED }
-    : { requestId, denialReason: "Declined" };
+/** The Deny request answering a declined proposal. */
+export function proposalDenial(requestId: string): { requestId: string; denialReason: string } {
+  return { requestId, denialReason: "Declined" };
 }

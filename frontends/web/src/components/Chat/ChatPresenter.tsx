@@ -642,6 +642,9 @@ export const ChatPresenter = memo(function ChatPresenter({
     void onStopStreaming();
   }, [onStopStreaming]);
 
+  // Work that waits for the machine is the owner's to cancel.
+  const cancelChatId = heldForMachine && !isViewer && chatId ? chatId : undefined;
+
   // Memoized because it is a prop of the memo()'d timeline: a fresh element
   // on every render would re-render the whole transcript on each pass —
   // which, during streaming, is many times per second.
@@ -661,7 +664,7 @@ export const ChatPresenter = memo(function ChatPresenter({
       );
     }
     if (machineNotice) {
-      return <ChatMachineNoticeLine notice={machineNotice} />;
+      return <ChatMachineNoticeLine notice={machineNotice} cancelChatId={cancelChatId} />;
     }
     if (usageLimitWait && chatId) {
       return <UsageLimitWaitNote chatId={chatId} wait={usageLimitWait} onStop={handleStopRun} />;
@@ -676,10 +679,11 @@ export const ChatPresenter = memo(function ChatPresenter({
           progressKey={progressKey}
           onShowRunStatus={canShowRunStatus ? handleShowRunStatus : undefined}
           onStop={isViewer ? undefined : handleStopRun}
+          cancelChatId={cancelChatId}
         />
       );
     }
-    return hasQueuedForMachineFooter ? <QueuedForMachineNote /> : undefined;
+    return hasQueuedForMachineFooter ? <QueuedForMachineNote cancelChatId={cancelChatId} /> : undefined;
   }, [
     memberWait,
     currentChat?.usageLimitWaitReason,
@@ -696,6 +700,7 @@ export const ChatPresenter = memo(function ChatPresenter({
     canShowRunStatus,
     handleShowRunStatus,
     handleStopRun,
+    cancelChatId,
   ]);
   // A voice call in this chat: its turns, as they are said, until their saved
   // rows arrive (Voice/liveTranscript.ts).

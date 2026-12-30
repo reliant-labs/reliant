@@ -132,6 +132,42 @@ func setChildWrittenInputs(parent, child map[string]interface{}, from childInput
 	child[InputKeyWrittenInputs] = names
 }
 
+// setInlineWrittenInputs marks the inputs of an inline body of an end user's
+// run that receives args: what it inherits counts as it did for parent, an arg
+// (args, unevaluated) when what it reads does, and a declared default does.
+// The mark is the body's own (ownedKeys): parent's would count every arg.
+func setInlineWrittenInputs(parent, body map[string]interface{}, args map[string]*structpb.Value, declared map[string]*reliantv1.Input, ownedKeys map[string]bool) {
+	if !isEndUserRun(parent) {
+		return
+	}
+	ownedKeys[InputKeyWrittenInputs] = true
+	if parent[InputKeyWrittenInputs] == writtenNothing {
+		body[InputKeyWrittenInputs] = writtenNothing
+		return
+	}
+	parentWritten := writtenInputs(parent)
+	names := []string{}
+	for name := range body {
+		var written bool
+		arg, isArg := args[name]
+		_, inherited := parent[name]
+		_, isDeclared := declared[name]
+		switch {
+		case isArg:
+			written = valueWritten(arg, parentWritten)
+		case inherited:
+			written = parentWritten(name)
+		default:
+			written = isDeclared
+		}
+		if written {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	body[InputKeyWrittenInputs] = names
+}
+
 // templateWritten reports whether a string, possibly a template, is written.
 func templateWritten(s string, inputs func(string) bool) bool {
 	if !wfcel.ContainsTemplate(s) {

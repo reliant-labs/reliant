@@ -174,34 +174,37 @@ declare module "@tanstack/react-query" {
  *
  * Tune per-query via `useQuery({ staleTime, retry, ... })` as needed.
  */
-export const queryClient = new QueryClient({
-  mutationCache: new MutationCache({
-    onError: (error, _variables, _context, mutation) => {
-      if (mutation.meta?.silenceErrorToast) return;
-      // An Unauthenticated failure is a lapsed session, not an error the user
-      // can act on here: the transport emitted `auth:expired` and the app is
-      // on its way to sign-in, so a toast would only flash in front of it.
-      if (isUnauthenticated(error)) return;
-      emitToast({
-        message: userFacingMessage(error),
-        variant: "error",
-      });
+export const createQueryClient = () =>
+  new QueryClient({
+    mutationCache: new MutationCache({
+      onError: (error, _variables, _context, mutation) => {
+        if (mutation.meta?.silenceErrorToast) return;
+        // An Unauthenticated failure is a lapsed session, not an error the user
+        // can act on here: the transport emitted `auth:expired` and the app is
+        // on its way to sign-in, so a toast would only flash in front of it.
+        if (isUnauthenticated(error)) return;
+        emitToast({
+          message: userFacingMessage(error),
+          variant: "error",
+        });
+      },
+    }),
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,
+        gcTime: 5 * 60_000,
+        retry: (failureCount, error) => failureCount < 2 && isRetryable(error),
+        retryDelay: (attempt) => Math.min(200 * 2 ** attempt, 4_000),
+        refetchOnWindowFocus: false,
+        queryKeyHashFn: bigintSafeHashKey,
+      },
+      mutations: {
+        retry: 0,
+        // Write safety: never silently pause-and-replay a write. Applies to web
+        // and native alike; see the header comment above.
+        networkMode: "always",
+      },
     },
-  }),
-  defaultOptions: {
-    queries: {
-      staleTime: 30_000,
-      gcTime: 5 * 60_000,
-      retry: (failureCount, error) => failureCount < 2 && isRetryable(error),
-      retryDelay: (attempt) => Math.min(200 * 2 ** attempt, 4_000),
-      refetchOnWindowFocus: false,
-      queryKeyHashFn: bigintSafeHashKey,
-    },
-    mutations: {
-      retry: 0,
-      // Write safety: never silently pause-and-replay a write. Applies to web
-      // and native alike; see the header comment above.
-      networkMode: "always",
-    },
-  },
-});
+  });
+
+export const queryClient = createQueryClient();

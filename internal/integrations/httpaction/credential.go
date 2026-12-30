@@ -194,6 +194,10 @@ type CallSite struct {
 	// something keys it on this so a retry creates nothing more. "" for a
 	// call nothing retries.
 	ExecutionKey string
+	// Attempt is which attempt of that execution this call is, from 1; 0 for a
+	// call nothing retries. The write ledger recognises a write an earlier
+	// attempt may have sent by the two together.
+	Attempt int32
 	// ActingIdentity and Automation: see CredentialRequest.
 	ActingIdentity string
 	Automation     string

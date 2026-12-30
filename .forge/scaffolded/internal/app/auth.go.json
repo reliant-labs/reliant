@@ -1,1 +1,1 @@
-{"absent_reported":true}
+{"declined":"authentication is a product seam: internal/auth.NewAuthenticator and the NewUserAuth provider resolve JWTs, API keys and rlat_ tokens per audience","absent_reported":true}

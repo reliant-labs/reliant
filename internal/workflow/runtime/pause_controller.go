@@ -134,7 +134,10 @@ func (pc *PauseController) gaveUp() error {
 //     a resume nobody may send;
 //   - the step's own config cannot run (stepConfigFailedErrType): a resume
 //     re-evaluates the same definition over the same data and fails the
-//     same way.
+//     same way;
+//   - an unattended step ran out of time after its write may have gone out
+//     (types.WriteCutOffUnattendedErrType): a pause would resume by itself and
+//     send it again.
 //
 // Every executor's pause site asks this first.
 func (pc *PauseController) endsRunInsteadOfPausing(stepID string, err error) error {
@@ -165,6 +168,11 @@ func (pc *PauseController) endsRunInsteadOfPausing(stepID string, err error) err
 			return temporal.NewNonRetryableApplicationError(
 				fmt.Sprintf("step %s failed: %s", stepID, appErr.Message()),
 				types.OrgPolicyRefusedUnattendedErrType, nil)
+		}
+		if appErr.Type() == types.WriteCutOffUnattendedErrType {
+			return temporal.NewApplicationErrorWithOptions(
+				fmt.Sprintf("step %s failed: %s", stepID, appErr.Message()), types.WriteCutOffUnattendedErrType,
+				temporal.ApplicationErrorOptions{NonRetryable: true, Category: temporal.ApplicationErrorCategoryBenign})
 		}
 		e = appErr
 	}
