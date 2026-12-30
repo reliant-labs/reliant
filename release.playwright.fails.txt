@@ -1,0 +1,2 @@
+[chromium] › e2e/project-tabs.spec.ts:9:1 › every tab of an undeployed project opens on a click
+::error file=e2e/project-tabs.spec.ts,title=[chromium] › e2e/project-tabs.spec.ts:9:1 › every tab of an undeployed project opens on a click,line=13,col=52

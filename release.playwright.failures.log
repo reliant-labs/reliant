@@ -1,0 +1,43 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/05ad196b29b7.20261230T031155Z/playwright.log
+=== FAIL playwright 1) [chromium] › e2e/project-tabs.spec.ts:9:1 › every tab of an undeployed project opens on a click  (playwright.log)
+  1) [chromium] › e2e/project-tabs.spec.ts:9:1 › every tab of an undeployed project opens on a click 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('project-deploy')
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 15000ms
+      - waiting for getByTestId('project-deploy')
+
+
+      11 |   await page.goto('/projects', { waitUntil: 'domcontentloaded' });
+      12 |   await page.getByRole('link', { name: `Open ${PROJECT.name}` }).click({ timeout: 15_000 });
+    > 13 |   await expect(page.getByTestId('project-deploy')).toBeVisible({ timeout: 15_000 });
+         |                                                    ^
+      14 |
+      15 |   for (const tab of ['workspaces', 'overview', 'settings']) {
+      16 |     await page.getByTestId(`project-tab-${tab}`).click({ timeout: 5_000 });
+        at /home/workspace/.cache/main-gate/reliant/rl-gate/playwright/snap/frontends/web/e2e/project-tabs.spec.ts:13:52
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/project-tabs-every-tab-of--35988-ed-project-opens-on-a-click-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/project-tabs-every-tab-of--35988-ed-project-opens-on-a-click-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/project-tabs-every-tab-of--35988-ed-project-opens-on-a-click-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/project-tabs-every-tab-of--35988-ed-project-opens-on-a-click-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/project-tabs-every-tab-of--35988-ed-project-opens-on-a-click-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
