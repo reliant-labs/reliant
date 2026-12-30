@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"go.temporal.io/sdk/activity"
@@ -416,6 +417,16 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 			activity.GetLogger(ctx).Debug("[CallLLM] Skipping spawn tool for spawn-spawned workflow", "thread", thread)
 		}
 
+		// A tool no configuration gives an end user's run, written out by
+		// name, is a mistake in the workflow to report.
+		if authz.ChatEndUser(chat) != "" {
+			named := tools.ResolveToolAccess(toolFilter, loadable, nil).Named
+			named = slices.DeleteFunc(named, func(name string) bool { return !slices.Contains(writtenTools(rtx.Written), name) })
+			if refusal := tools.EndUserNamingRefusal(named); refusal != "" {
+				return nil, stepConfigFailed(refusal)
+			}
+		}
+
 		// MCP discovery runs on the run's daemon, resolved the way
 		// ExecuteTools resolves it: node/workflow selector over the worktree's
 		// owning daemon over default resolution.
@@ -438,6 +449,7 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 			ExcludeAmbientMemory: rtx.ExcludeAmbientMemory,
 			Withheld:             resolved.WithheldTools,
 			SpawnHistory:         src.compaction.spawnHistory(),
+			Written:              rtx.Written,
 		})
 		spawned = toolsResult.SpawnHistory
 		availableTools = toolsResult.Tools

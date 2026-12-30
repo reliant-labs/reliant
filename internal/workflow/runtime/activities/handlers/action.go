@@ -152,6 +152,11 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 		return nil, fmt.Errorf("action node %s: uses is required", rtx.StepID)
 	}
 	if serveraction.IsRef(uses) {
+		// An end user's run has none of Reliant's own actions. The memory
+		// ones refuse it themselves, as an output the graph reads.
+		if rtx.EndUserRun && !strings.HasPrefix(uses, "reliant/memory.") {
+			return nil, stepConfigFailed(fmt.Sprintf("action node %s: %s is not available in an end user's run", rtx.StepID, uses))
+		}
 		return a.executeServer(ctx, input, uses)
 	}
 	resolved, err := a.catalog.ResolveStep(uses)
@@ -168,6 +173,10 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 	}
 	if p := resolved.Spec.GetPlacement(); p != manifest.PlacementServer && p != manifest.PlacementAny {
 		return nil, fmt.Errorf("action node %s: %s is %s-placed, which has no executor yet", rtx.StepID, uses, p)
+	}
+
+	if refusal := endUserStepRefusal(rtx, manifest.ToolName(resolved.Manifest, resolved.Spec)); refusal != "" {
+		return nil, stepConfigFailed(fmt.Sprintf("action node %s: %s", rtx.StepID, refusal))
 	}
 
 	params := make(map[string]any, len(args.GetWith())+1)

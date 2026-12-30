@@ -46,6 +46,9 @@ type turnRuntime struct {
 	CatalogPin           string                 `json:"catalog_pin,omitempty"`
 	ProjectPath          string                 `json:"project_path,omitempty"`
 	DaemonSelector       *types.DaemonSelector  `json:"daemon_selector,omitempty"`
+	// Written is what the turn's node wrote, on an end user's run: which
+	// tools it has by name (RuntimeContext.Written).
+	Written *types.WrittenConfig `json:"written,omitempty"`
 
 	// What the turn's model was resolved with (forCompaction).
 	ProviderPreference []string           `json:"provider_preference,omitempty"`
@@ -76,6 +79,7 @@ func newTurnSnapshot(rtx RuntimeContext, args *reliantv1.CallLLMArgs, req *llmRe
 			CatalogPin:           rtx.CatalogPin,
 			ProjectPath:          rtx.ProjectPath,
 			DaemonSelector:       rtx.DaemonSelector,
+			Written:              rtx.Written,
 			ProviderPreference:   rtx.ProviderPreference,
 			ChatProvider:         rtx.ChatProvider,
 			Descendant:           rtx.Descendant,
@@ -198,6 +202,7 @@ func (s *turnSnapshot) forCompaction(live RuntimeContext) (RuntimeContext, *reli
 	rtx.CatalogPin = turn.CatalogPin
 	rtx.ProjectPath = turn.ProjectPath
 	rtx.DaemonSelector = turn.DaemonSelector
+	rtx.Written = turn.Written
 
 	rtx.Descendant = live.Descendant || turn.Descendant
 	if live.ManualFallback {
