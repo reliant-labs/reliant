@@ -21,14 +21,20 @@ export {
 /** The choice for a chat that deliberately has no machine. */
 export const NO_MACHINE = "__no_machine__";
 
-export function machineOrgId(daemonId: string, orgByMachine: ReadonlyMap<string, string> | undefined, defaultOrgId: string): string | undefined {
+export function machineOrgId(
+  daemonId: string,
+  orgByMachine: ReadonlyMap<string, string> | undefined,
+  defaultOrgId: string,
+): string | undefined {
   const org = orgByMachine?.get(daemonId);
   return org === undefined ? undefined : org || defaultOrgId || undefined;
 }
 
 export function machinesInOrg<T extends { daemonId: string }>(
-  machines: readonly T[], orgByMachine: ReadonlyMap<string, string> | undefined,
-  activeOrgId: string | null, defaultOrgId: string,
+  machines: readonly T[],
+  orgByMachine: ReadonlyMap<string, string> | undefined,
+  activeOrgId: string | null,
+  defaultOrgId: string,
   keep: ReadonlyArray<string | null | undefined> = [],
 ): T[] {
   if (!activeOrgId || !orgByMachine) return [...machines];

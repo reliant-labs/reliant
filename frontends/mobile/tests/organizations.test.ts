@@ -8,7 +8,10 @@ import { getSessionToken } from "../src/lib/auth/session-token";
 import { fetch } from "expo/fetch";
 
 jest.mock("expo/fetch", () => ({ fetch: jest.fn() }));
-jest.mock("../src/lib/auth/session-token", () => ({ getSessionToken: jest.fn(), getIdentityEpoch: jest.fn(() => 1) }));
+jest.mock("../src/lib/auth/session-token", () => ({
+  getSessionToken: jest.fn(),
+  getIdentityEpoch: jest.fn(() => 1),
+}));
 const request = jest.mocked(fetch);
 const token = jest.mocked(getSessionToken);
 
