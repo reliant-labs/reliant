@@ -123,6 +123,12 @@ type Plan struct {
 	Snapshots []Snapshot `json:",omitempty"`
 	// Hide are absolute paths made absent: files, sockets and directories.
 	Hide []string
+	// Empty are the Hide directories the command gets empty and private
+	// instead of absent, also when the host has none: one that appears there
+	// while the command runs stays out of its view. One that is a link is
+	// hidden as any other path is, and what it points at stays readable where
+	// it is.
+	Empty []string `json:",omitempty"`
 	// ReadOnly are absolute paths made read-only, under every path the disk
 	// they are on is mounted at. One that does not exist is skipped (see Seal).
 	ReadOnly []string
@@ -329,8 +335,12 @@ func DefaultPlan() Plan {
 	}
 	hide = append(hide, credentialEnvPaths()...)
 
-	var ro, seal []string
+	var ro, seal, empty []string
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		// Not absent: hiding it would make the rest of ~/.forge read-only
+		// (applyOverlays), and forge could not take the lock it reads its
+		// ledger under.
+		empty = append(empty, filepath.Join(home, ".forge", "idp"))
 		for _, rel := range readOnlyHomeRel {
 			ro = append(ro, filepath.Join(home, rel))
 		}
@@ -355,7 +365,7 @@ func DefaultPlan() Plan {
 	for _, c := range daemonpolicy.DeprecatedReadableCredentials() {
 		deprecated = append(deprecated, c.Path)
 	}
-	return Plan{Hide: cleanAbs(hide), ReadOnly: cleanAbs(ro), Seal: cleanAbs(seal), DeprecatedReadable: cleanAbs(deprecated)}
+	return Plan{Hide: cleanAbs(hide), Empty: cleanAbs(empty), ReadOnly: cleanAbs(ro), Seal: cleanAbs(seal), DeprecatedReadable: cleanAbs(deprecated)}
 }
 
 // credentialEnvPaths are the files and sockets the daemon's own credential
