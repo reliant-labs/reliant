@@ -9,13 +9,14 @@
  * (ListProjects), so a project shared with them never appears here.
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Project } from "@/store/projectStore";
 
 const config = vi.hoisted(() => ({ hasControlPlane: true }));
+const state = vi.hoisted(() => ({ share: vi.fn(async () => {}), unshare: vi.fn(async () => {}), update: vi.fn(async () => {}) }));
 vi.mock("@/services/controlPlane/config", () => ({
   get hasControlPlane() {
     return config.hasControlPlane;
@@ -24,6 +25,10 @@ vi.mock("@/services/controlPlane/config", () => ({
 vi.mock("@/components/forge-ui/tooltip", () => ({
   default: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
+vi.mock("@/hooks/sharing-queries", () => ({
+  useSetProjectShared: () => ({ share: state.share, unshare: state.unshare }),
+}));
+vi.mock("@/lib/toast-manager", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 // ProjectsSection's own reads, for the wiring test below.
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ orgs: [{ id: "acme", name: "Acme" }], canSwitch: false }) }));
@@ -34,11 +39,13 @@ vi.mock("@/hooks/sidebar-project-queries", () => ({
   useSidebarProjectPrefs: () => ({ prefs: { hidden: new Set() }, setHidden: vi.fn(), writable: true }),
 }));
 vi.mock("@/store/projectStore", () => ({
-  useProjectStore: (select: (s: unknown) => unknown) => select({ currentProject: null, setProjectFilter: vi.fn(), updateProject: vi.fn(), deleteProject: vi.fn() }),
+  useProjectStore: (select: (s: unknown) => unknown) => select({ currentProject: null, setProjectFilter: vi.fn(), updateProject: state.update, deleteProject: vi.fn() }),
 }));
 vi.mock("../ProjectMachines", () => ({ ProjectMachines: () => null }));
 vi.mock("../../../Projects/RemoveProjectModal", () => ({ RemoveProjectModal: () => null }));
 vi.mock("../../../Sharing/ShareProjectDialog", () => ({
+  SHARED_PROJECT_SEES: ["Its name"],
+  SHARED_PROJECT_DOES_NOT_SEE: ["Its chats"],
   ShareProjectDialog: ({ project }: { project: Project }) => <div data-testid="share-project-dialog" data-project={project.id} />,
 }));
 
@@ -76,11 +83,14 @@ describe("ProjectsTable's Sharing column", () => {
       />,
     );
     expect(screen.getByRole("columnheader", { name: "Sharing" })).toBeInTheDocument();
-    expect(screen.getByTestId("settings-project-share-private")).toHaveTextContent("Private·Share");
-    // Narrow: "Shared", the org in the accessible label; it still opens the dialog that stops sharing.
-    const shared = screen.getByTestId("settings-project-share-shared");
-    expect(shared).toHaveTextContent(/^Shared$/);
-    expect(shared).toHaveAccessibleName("Project shared is shared with Acme: stop sharing");
+    // The state in words, and a button that says what it does.
+    const share = screen.getByRole("button", { name: "Share Project private with Acme" });
+    expect(share).toHaveTextContent(/^Share$/);
+    expect(share).toHaveAttribute("data-testid", "settings-project-share-private");
+    expect(share.parentElement).toHaveTextContent("Private");
+    const shared = screen.getByRole("button", { name: "Stop sharing Project shared with Acme" });
+    expect(shared).toHaveTextContent(/^Stop sharing$/);
+    expect(shared.parentElement).toHaveTextContent("Shared");
     expect(screen.getByTestId("settings-project-sharing-no-org")).toHaveTextContent("—");
 
     fireEvent.click(screen.getByTestId("settings-project-share-private"));
@@ -107,5 +117,23 @@ describe("Settings › Projects", () => {
     render(<ProjectsSection />);
     fireEvent.click(screen.getByTestId("settings-project-share-a"));
     expect(screen.getByTestId("share-project-dialog")).toHaveAttribute("data-project", "a");
+  });
+
+  it("edits the name and the sharing from the pencil, saying what members will see first", async () => {
+    render(<ProjectsSection />);
+    fireEvent.click(screen.getByTestId("settings-project-edit-a"));
+    expect(screen.getByRole("radio", { name: /Only me/ })).toBeChecked();
+    expect(screen.queryByText("Members can see")).toBeNull();
+
+    fireEvent.click(screen.getByRole("radio", { name: /Everyone in Acme/ }));
+    expect(screen.getByText("Members can see")).toBeInTheDocument();
+    expect(screen.getByText("Members cannot see")).toBeInTheDocument();
+    expect(state.share).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByTestId("edit-project-name"), { target: { value: "Renamed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and share with Acme" }));
+
+    await waitFor(() => expect(state.share).toHaveBeenCalledWith("a"));
+    expect(state.update).toHaveBeenCalledWith("a", { name: "Renamed" });
+    await waitFor(() => expect(screen.queryByTestId("edit-project-save")).toBeNull());
   });
 });
