@@ -1418,6 +1418,10 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// than run without the step key (removed_definition_keys.go).
 	markRecordedLLMGateway(wfWithPlaceholders, loadedWf.WorkflowJSON)
 
+	// Before the handlers below are armed: one that runs after input
+	// validation fails is part of the run too (written.go).
+	setRootWrittenInputs(input.Inputs, loadedWf)
+
 	// The on_failure handler is armed as soon as the definition parses, before
 	// input validation or template resolution can fail: a run that dies there
 	// is still a failed run, and the handler is what tells someone. Template
@@ -3762,6 +3766,9 @@ func setupInputUpdateHandler(ctx workflow.Context, workflowInputs map[string]int
 				var update map[string]interface{}
 				c.Receive(ctx, &update)
 
+				// Which inputs are written is the runtime's to say (written.go).
+				delete(update, InputKeyWrittenInputs)
+
 				// Keys only: input values are user-supplied settings and prompts.
 				targetThread, isThreadScoped := update["__thread"].(string)
 				if isThreadScoped {
@@ -3906,6 +3913,10 @@ type LoadedWorkflow struct {
 	// (run_attribution.go). Empty from a worker that predates them.
 	EngineMetered bool   `json:"engine_metered,omitempty"`
 	EndUserID     string `json:"end_user_id,omitempty"`
+	// EndUserInputs is where an end user's run got its start inputs
+	// (types.EndUserInputsFromApp or FromElsewhere); "" for a run with no end
+	// user.
+	EndUserInputs string `json:"end_user_inputs,omitempty"`
 	EngineAppID   string `json:"engine_app_id,omitempty"`
 	// WorkflowSource is where the run's definitions come from (the
 	// db.RunWorkflowSource JSON), from a root load: the run records it with

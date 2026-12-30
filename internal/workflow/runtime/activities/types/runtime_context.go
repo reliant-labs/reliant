@@ -292,6 +292,27 @@ type RuntimeContext struct {
 	// its node executions under it. Set by the runtime, never authored; nil
 	// from a workflow that predates it (its calls are charged unattributed).
 	Attribution *RunAttribution `json:"attribution,omitempty"`
+
+	// EndUserRun: the run's chat acts for an Engine end user, so its steps
+	// may do only what such a run may (tools.EndUserStepRefusal).
+	EndUserRun bool `json:"end_user_run,omitempty"`
+	// Written is what the node wrote itself, on an end user's run; nil names
+	// and fixes nothing.
+	Written *WrittenConfig `json:"written,omitempty"`
+}
+
+// WrittenConfig is the part of a node's tool configuration that the workflow's
+// author wrote, or the app sent as the run's inputs, as opposed to what was
+// produced while it ran (runtime.writtenConfig).
+type WrittenConfig struct {
+	// Tools are the written entries of an agent turn's tool lists, and Params
+	// the parameters it bound to written values, per tool.
+	Tools  []string            `json:"tools,omitempty"`
+	Params map[string][]string `json:"params,omitempty"`
+	// Call: a step's tool, or action, is written.
+	Call bool `json:"call,omitempty"`
+	// Unwritten are the step's parameters whose value is not written.
+	Unwritten []string `json:"unwritten,omitempty"`
 }
 
 // RunAttribution is a run's billing identity (control-plane's run_id,
