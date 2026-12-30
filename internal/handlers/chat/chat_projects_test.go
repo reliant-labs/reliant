@@ -385,7 +385,8 @@ func TestStartChatAttachesProjects(t *testing.T) {
 // A start never attaches another person's project, checked out on the chat's
 // machine or not.
 func TestStartChatNeverAttachesAnotherPersonsProject(t *testing.T) {
-	t.Parallel()
+	// Not parallel: newStartDaemonEnv sets test-user's session for the whole
+	// process (auth.SetUserJWT), which a parallel test's wake would carry.
 	e := newStartDaemonEnv(t)
 	machine := e.daemon(t, "test-user")
 	require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(e.ctx, e.projectID, machine, "/work/primary", nil))

@@ -143,6 +143,7 @@ import {
   clearMessagesCache,
   clearAllMessagesCache,
   fanOutMessagesToThreadCaches,
+  OLDER_MESSAGES_PAGE_SIZE,
 } from "../hooks/message-queries";
 import { workflowExecutionsOfChat } from "../hooks/useWorkflowExecutions";
 import { chatServiceKeys } from "../hooks/chat-service-hooks_gen";
@@ -743,11 +744,6 @@ function getAttachmentsFromStore(attachmentIds: string[]): Attachment[] {
 
   return allAttachments;
 }
-
-// How many older messages loadOlderMessages fetches per scroll-back page.
-// Smaller than the 200-message initial snapshot bound: paging happens while the
-// user is actively scrolling, so a smaller page keeps each round-trip cheap.
-const OLDER_MESSAGES_PAGE_SIZE = 100;
 
 // Chats with an older-messages page in flight: the synchronous concurrency
 // guard. Its reactive mirror is the store's olderLoadingByChat, which the UI
