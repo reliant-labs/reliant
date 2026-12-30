@@ -253,7 +253,9 @@ export enum UsageGroupBy {
   UNSPECIFIED = 0,
 
   /**
-   * END_USER: the end user each run was started for (StartRunRequest.end_user).
+   * END_USER: the end user each run was started for, named by Reliant's id
+   * (EndUser.id in end_user.proto), not by the app's own id that
+   * StartRunRequest.end_user names.
    *
    * @generated from enum value: USAGE_GROUP_BY_END_USER = 1;
    */

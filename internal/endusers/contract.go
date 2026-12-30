@@ -56,7 +56,7 @@ type Service interface {
 	// the next page ("" on the last).
 	List(ctx context.Context, orgID string, pageSize int, pageToken string) ([]*core.EndUser, string, error)
 	// Delete deletes orgID's end user id and reports whether there was one.
-	// Its chats and runs stay, unattributed (ON DELETE SET NULL). Revoking
+	// Its chats and runs stay and keep its id. Revoking
 	// its session tokens and destroying its sealed data are the caller's,
 	// first (EngineEndUserService.DeleteEndUser).
 	Delete(ctx context.Context, orgID, id string) (bool, error)

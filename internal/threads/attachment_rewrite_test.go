@@ -17,7 +17,15 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/messageconv"
 )
 
-// deleteEndUser deletes an end user, which clears its chats' end_user_id.
+// unbindEndUser leaves endUser's chats naming none, so they no longer take
+// the end user's files by id. A chat can be in this state after a deletion
+// made while chats.end_user_id had a foreign key.
+func (h *testHelper) unbindEndUser(endUser string) {
+	h.t.Helper()
+	_, err := h.repo.ORM().Bun().NewRaw(`UPDATE chats SET end_user_id = NULL WHERE end_user_id = ?`, endUser).Exec(context.Background())
+	require.NoError(h.t, err)
+}
+
 func (h *testHelper) deleteEndUser(id string) {
 	h.t.Helper()
 	deleted, err := store.DeleteEngineEndUserInOrg(context.Background(), h.repo.ORM(), "org", id)
@@ -83,7 +91,7 @@ func TestAttachments_ARewriteKeepsWhatItsRowHolds(t *testing.T) {
 			first := h.saved(attempt(chat, thread, "key", 1, save(id)))
 			requireBlock(t, h.blocks(first.MessageID), blockImage, id)
 
-			h.deleteEndUser(endUser)
+			h.unbindEndUser(endUser)
 			again := h.saved(attempt(chat, thread, "key", 2, save(id)))
 
 			require.Equal(t, first.MessageID, again.MessageID)
@@ -112,7 +120,7 @@ func TestAttachments_ARowThatStaysLendsNothing(t *testing.T) {
 		ForkAtContextWindowID: cw.ID, ForkAtMessageID: &first.MessageID})
 	require.NoError(t, err)
 
-	h.deleteEndUser(endUser)
+	h.unbindEndUser(endUser)
 	again := h.saved(attempt(chat, thread, "key", 2, userSave("look again", id)))
 
 	require.NotEqual(t, first.MessageID, again.MessageID)
@@ -156,7 +164,7 @@ func TestAttachments_ARewriteReadsTheRowItReplaces(t *testing.T) {
 	defer h.Close()
 	endUser, chat, thread, id := h.endUsersFile()
 	first := h.saved(attempt(chat, thread, "key", 1, userSave("look", id)))
-	h.deleteEndUser(endUser)
+	h.unbindEndUser(endUser)
 
 	svc := *h.svc
 	svc.repo = writeHook{Repo: rowreads.WithRepo(h.repo), before: func() {
@@ -188,14 +196,14 @@ func TestAttachments_SavedContentDiffers(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, differs, "a note is not the file")
 
-	h.deleteEndUser(endUser)
+	h.unbindEndUser(endUser)
 	differs, err = h.svc.savedContentDiffers(ctx, held, holding.MessageID)
 	require.NoError(t, err)
 	require.False(t, differs, "what the row holds is what a rewrite keeps")
 }
 
-// After the end user is deleted neither their chat nor another of the app's
-// takes their files by id, and what is stored still replays.
+// After the end user is deleted their chat still takes their files by id,
+// another chat of the app's does not, and what is stored still replays.
 func TestAttachments_ADeletedEndUsersFiles(t *testing.T) {
 	t.Parallel()
 	h := newTestHelper(t)
@@ -207,11 +215,12 @@ func TestAttachments_ADeletedEndUsersFiles(t *testing.T) {
 
 	h.deleteEndUser(endUser)
 
-	for _, chatID := range []string{chat, appChat} {
-		usable, err := store.GetAttachmentsForChat(ctx, h.repo.ORM(), chatID, []string{id})
-		require.NoError(t, err)
-		require.Empty(t, usable)
-	}
+	usable, err := store.GetAttachmentsForChat(ctx, h.repo.ORM(), chat, []string{id})
+	require.NoError(t, err)
+	require.Len(t, usable, 1)
+	usable, err = store.GetAttachmentsForChat(ctx, h.repo.ORM(), appChat, []string{id})
+	require.NoError(t, err)
+	require.Empty(t, usable)
 	rows, err := rowreads.Of(h.repo).ListMessages(ctx, chat, db.MessageListOptions{})
 	require.NoError(t, err)
 	messages, err := messageconv.DbMessagesToMessages(ctx, rows, rowreads.WithRepo(h.repo))

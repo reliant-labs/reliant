@@ -429,10 +429,12 @@ export const EngineEndUserService: GenService<{
     output: typeof ListEndUsersResponseSchema;
   },
   /**
-   * DeleteEndUser deletes an end user: its session tokens stop working at
-   * once, its chats and runs keep running as the app's but no longer name it,
-   * and its stored data is destroyed. A missing end user is NOT_FOUND.
-   * forge:custom — revokes the end user's session tokens, then deletes it and its attribution
+   * DeleteEndUser deletes an end user. Its session tokens stop working at
+   * once. Its chats, runs and files stay with the app and keep that end user's
+   * limits. Runs and pending items still name it by external_id; usage rows
+   * still carry its id, which can no longer be looked up. A missing end user
+   * is NOT_FOUND.
+   * forge:custom — revokes the end user's session tokens, then deletes it
    *
    * @generated from rpc reliant.engine.v1.EngineEndUserService.DeleteEndUser
    */

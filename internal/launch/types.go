@@ -117,7 +117,9 @@ type Spec struct {
 	// endusers.Resolver.Resolve returned for the caller's org, never one a
 	// request named unchecked. An end-user session token then reaches the
 	// chat and its runs (internal/authz, END USERS). nil attributes nothing.
-	// Ignored for an existing chat, whose end user was fixed at creation.
+	// Ignored for an existing chat, whose end user was fixed at creation and
+	// is kept when that end user is deleted. A new chat for an end user that
+	// is gone by the time it is created is refused.
 	EndUserID *string
 	// EngineAppID attributes a new chat to the Reliant Engine app (the
 	// service-account user) that started it (core.Chat.EngineAppID), for
@@ -313,6 +315,11 @@ func (e *AlreadyLaunchedError) Unwrap() error { return svcerr.AlreadyExists(e.Er
 // the same message is not an error; it is answered with the chat it started.
 // Its text is what the client reads.
 var ErrClientMessageReused = svcerr.AlreadyExists("client_message_id was already used for a different message; use a new id for a new message")
+
+// errEndUserDeleted refuses a new chat for an end user deleted since the
+// caller resolved them. Nothing is written.
+var errEndUserDeleted = &ValidationError{Kind: ValidationFailedPrecondition,
+	Reason: "the end user this run is for was deleted; nothing was started"}
 
 // ErrDeclined reports that Spec.Guard declined the launch. Nothing was
 // written. Match with errors.Is; *DeclinedError carries the reason.

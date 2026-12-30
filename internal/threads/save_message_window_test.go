@@ -205,7 +205,7 @@ func TestSaveMessage_ARewriteCompactedMeanwhileKeepsItsFiles(t *testing.T) {
 			h.chatID = chat
 			r := &turnRig{testHelper: h, thread: thread}
 			first := h.saved(attempt(chat, thread, "key", 1, userSave("look", file)))
-			h.deleteEndUser(endUser)
+			h.unbindEndUser(endUser)
 
 			var res *SaveMessageResult
 			var err error

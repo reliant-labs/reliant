@@ -243,5 +243,5 @@ The SDK retries a call automatically only when repeating it cannot do anything t
 
 ## Not in this release yet
 
-- **Usage.** `engine.usage.get({ groupBy: ["end_user"], start, end })` reads what Reliant charged per end user, workflow, run, model or day. It needs `billing:read` on the key, and it works once the server ships its usage service.
+- **Usage.** `engine.usage.get({ groupBy: ["end_user"], start, end })` reads what Reliant charged per end user, workflow, run, model or day. A row names an end user by Reliant's id (`EndUser.id`), not yours. It needs `billing:read` on the key, and it works once the server ships its usage service.
 - **A console page and a CLI command for app keys.**

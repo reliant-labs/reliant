@@ -79,12 +79,19 @@ func (r *endUserRun) storedFor() []string {
 	return got
 }
 
-// requireTheEndUsersOrNothing is that whatever was stored is the end user's.
-func (r *endUserRun) requireTheEndUsersOrNothing() {
+// requireStoredForTheEndUser is that the call's one file was stored, and as
+// the end user's.
+func (r *endUserRun) requireStoredForTheEndUser() {
 	r.t.Helper()
-	for _, got := range r.storedFor() {
-		assert.Equal(r.t, r.endUser, got, "a file made for an end user is stored for them or not at all")
-	}
+	assert.Equal(r.t, []string{r.endUser}, r.storedFor())
+}
+
+// unbind leaves the chat naming no end user, as a deletion made while
+// chats.end_user_id had a foreign key did.
+func (r *endUserRun) unbind() {
+	r.t.Helper()
+	_, err := r.repo.ORM().Bun().NewRaw(`UPDATE chats SET end_user_id = NULL WHERE id = ?`, r.chat).Exec(context.Background())
+	require.NoError(r.t, err)
 }
 
 type waitingImageGenerator struct {
@@ -108,8 +115,7 @@ func (d waitingDaemon) ReadBinaryFile(ctx context.Context, path string, maxBytes
 }
 
 // A call that waits (on a provider, a machine, a vendor) stores its file for
-// the end user it was made for, or not at all, even when the chat has none by
-// the time the wait is over.
+// the end user it was made for, also when they are deleted while it waits.
 func TestAttachments_AFileIsStoredForItsEndUserAfterAWait(t *testing.T) {
 	t.Parallel()
 	calls := map[string]func(t *testing.T, r *endUserRun, meanwhile func()){
@@ -170,7 +176,7 @@ func TestAttachments_AFileIsStoredForItsEndUserAfterAWait(t *testing.T) {
 					deleted = true
 				})
 				require.True(t, deleted)
-				r.requireTheEndUsersOrNothing()
+				r.requireStoredForTheEndUser()
 			})
 		}
 	}
@@ -184,12 +190,13 @@ func (r *endUserRun) save(ctx context.Context) error {
 	return err
 }
 
-// Once an end user is deleted their chat names none, and neither does a run
-// that loads it from then on. It still stores nothing as no end user's.
-func TestAttachments_AChatStartedForAnEndUserStoresNothingAfterTheyAreDeleted(t *testing.T) {
+// A chat started for an end user that names none stores nothing: its runs say
+// whom they were started for (engine_runs), and no file of such a chat is
+// stored as no end user's.
+func TestAttachments_AChatStartedForAnEndUserThatNamesNoneStoresNothing(t *testing.T) {
 	t.Parallel()
 	for name, run := range map[string]func(t *testing.T, r *endUserRun) context.Context{
-		"the same run, loaded again": func(_ *testing.T, _ *endUserRun) context.Context {
+		"a run loaded from the chat": func(_ *testing.T, _ *endUserRun) context.Context {
 			return authz.WithRunEndUser(context.Background(), "")
 		},
 		// A person's run for an end user: its chat names no Engine app.
@@ -208,6 +215,7 @@ func TestAttachments_AChatStartedForAnEndUserStoresNothingAfterTheyAreDeleted(t 
 			t.Parallel()
 			r := newEndUserRun(t)
 			r.deleteEndUser()
+			r.unbind()
 			require.Error(t, r.save(run(t, r)))
 			require.Empty(t, r.storedFor())
 		})
@@ -226,7 +234,7 @@ func TestAttachments_ARunAndAChatThatDisagreeStoreNothing(t *testing.T) {
 			if chatKeepsIt {
 				runs = ""
 			} else {
-				r.deleteEndUser()
+				r.unbind()
 			}
 			require.Error(t, r.save(authz.WithRunEndUser(context.Background(), runs)))
 			require.Empty(t, r.storedFor())
@@ -252,6 +260,43 @@ func TestAttachments_AChatWithNoEndUserStores(t *testing.T) {
 			require.NoError(t, r.save(authz.WithRunEndUser(ctx, "")))
 			require.NoError(t, r.save(ctx))
 			require.Equal(t, []string{"", ""}, r.storedFor())
+		})
+	}
+}
+
+// Clearing engine_runs.end_user for a deleted end user's runs, found by the id
+// their runs carry, leaves both kinds of chat safe: one that names the end user
+// answers for itself, and one that no longer names them keeps its row, which
+// the check on its runs still reads.
+func TestAttachments_ClearingADeletedEndUsersRuns(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ unbound bool }{
+		"the chat names the end user":   {unbound: false},
+		"the chat no longer names them": {unbound: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newEndUserRun(t)
+			ctx := context.Background()
+			r.deleteEndUser()
+			if tc.unbound {
+				r.unbind()
+				_, err := r.repo.ORM().Bun().NewRaw(`UPDATE workflows SET end_user_id = NULL WHERE chat_id = ?`, r.chat).Exec(ctx)
+				require.NoError(t, err)
+			}
+			_, err := r.repo.ORM().Bun().NewRaw(`UPDATE engine_runs er SET end_user = NULL FROM workflows w
+				WHERE w.id = er.run_id AND w.end_user_id = ?`, r.endUser).Exec(ctx)
+			require.NoError(t, err)
+
+			err = r.save(context.Background())
+
+			if tc.unbound {
+				require.Error(t, err)
+				require.Empty(t, r.storedFor())
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, []string{r.endUser}, r.storedFor())
 		})
 	}
 }

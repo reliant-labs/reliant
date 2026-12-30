@@ -31,6 +31,16 @@ func (r Reads) CreateChat(ctx context.Context, chat *core.Chat) error {
 	return r.chats.InsertChat(ctx, chat)
 }
 
+// HoldEndUser holds the end user a chat is being created for until the
+// transaction ctx carries ends, and reports whether it is still there
+// (store.HoldEngineEndUser).
+func (r Reads) HoldEndUser(ctx context.Context, id string) (bool, error) {
+	if r.conn == nil {
+		return false, ErrNoDatabase
+	}
+	return store.HoldEngineEndUser(ctx, r.conn, id)
+}
+
 // UpdateChat saves a chat row's columns (store.SaveChat).
 func (r Reads) UpdateChat(ctx context.Context, chat *core.Chat) error {
 	if r.chats == nil {

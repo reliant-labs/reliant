@@ -31,7 +31,9 @@ type UsageGroupBy int32
 
 const (
 	UsageGroupBy_USAGE_GROUP_BY_UNSPECIFIED UsageGroupBy = 0
-	// END_USER: the end user each run was started for (StartRunRequest.end_user).
+	// END_USER: the end user each run was started for, named by Reliant's id
+	// (EndUser.id in end_user.proto), not by the app's own id that
+	// StartRunRequest.end_user names.
 	UsageGroupBy_USAGE_GROUP_BY_END_USER UsageGroupBy = 1
 	// WORKFLOW: the workflow each run executed.
 	UsageGroupBy_USAGE_GROUP_BY_WORKFLOW UsageGroupBy = 2

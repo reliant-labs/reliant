@@ -13,7 +13,7 @@ import (
 )
 
 // A render resumed by the same call after its end user was deleted is stored
-// for them or not at all.
+// for them.
 func TestGenerateVideo_AResumedRenderIsStoredForItsEndUser(t *testing.T) {
 	t.Parallel()
 	for name, deleted := range map[string]bool{"the end user stays": false, "the end user is deleted before the resume": true} {
@@ -36,11 +36,7 @@ func TestGenerateVideo_AResumedRenderIsStoredForItsEndUser(t *testing.T) {
 			_, err := tool.Execute(call, GenerateVideoParams{Prompt: "a red ball bouncing, single continuous shot"})
 			require.NoError(t, err)
 			require.Zero(t, generator.submits, "a resume never submits")
-			if !deleted {
-				require.Equal(t, []string{r.endUser}, r.storedFor())
-				return
-			}
-			r.requireTheEndUsersOrNothing()
+			r.requireStoredForTheEndUser()
 		})
 	}
 }
