@@ -1,0 +1,28 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/7372a0cc608f.20261230T135511Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-7372a0cc608f.20261230T135511Z.go.d0OqZ1/test-go.log
+=== FAIL go TestSessionsCrossAnExec (test-go.log)
+--- FAIL: TestSessionsCrossAnExec (30.50s)
+    handoff_test.go:335: 
+        	Error Trace:	github.com/reliant-labs/reliant/internal/terminal/handoff_test.go:308
+        	            				github.com/reliant-labs/reliant/internal/terminal/handoff_test.go:335
+        	Error:      	Received unexpected error:
+        	            	exit status 2
+        	Test:       	TestSessionsCrossAnExec
+        	Messages:   	2026/12/30 13:59:19 INFO Replacing the daemon's image path=/tmp/go-build912063470/b7302/terminal.test processes_handed_over=6 credentials_none_cross=true
+        	            	2026/12/30 13:59:19 INFO [Terminal] Took over a session from the previous daemon image sessionID=3ee6b482-fd67-416d-acaf-de5a554b45a1 pid=1604472
+        	            	2026/12/30 13:59:19 INFO [Terminal] Took over a session from the previous daemon image sessionID=d5a5977f-6b8d-4870-bc42-c0aa3d24972c pid=1604493
+        	            	2026/12/30 13:59:19 INFO [Terminal] Took over a session from the previous daemon image sessionID=3225191b-a5d8-43dd-b3ae-7de34f721763 pid=1604494
+        	            	2026/12/30 13:59:19 INFO [Terminal] Took over a session from the previous daemon image sessionID=57b0005c-6522-4e87-856f-4793f86e5215 pid=1604312
+        	            	2026/12/30 13:59:19 INFO [Terminal] Took over a session from the previous daemon image sessionID=6bf4adc6-fc17-42f3-b739-2b73cb9ba779 pid=1604445
+        	            	2026/12/30 13:59:19 WARN [Terminal] Session of the previous daemon image not taken over; its shell is ended sessionID=spoiled pid=1604628 error="read its description: json: cannot unmarshal string into Go value of type terminal.handoffMeta"
+        	            	image: never: shell prints back-2
+=== FAIL go package github.com/reliant-labs/reliant/internal/terminal (test-go.log)
+FAIL
+coverage: 80.3% of statements
+coverage: 81.5% of statements
+FAIL	github.com/reliant-labs/reliant/internal/terminal	36.901s
+=== FAIL go TestACrashingBuildTakesTheDaemonDown (test-go.log)
+--- FAIL: TestACrashingBuildTakesTheDaemonDown (213.16s)
+    selfupdate_test.go:554: waited 44s for one of the 4 places for a daemon
+    selfupdate_test.go:554: stream 1 arrived after 500ms, of at most 3m0s
+    selfupdate_test.go:570: stream 2 arrived after 5.5s, of at most 3m0s
+    testing.go:1619: TempDir RemoveAll cleanup: openfdat /tmp/TestACrashingBuildTakesTheDaemonDown1247002849/001/tmp/reliant-credsandbox-probe-4272837904/x/w/work: permission denied

@@ -1,0 +1,4 @@
+--- FAIL: TestSessionsCrossAnExec
+--- FAIL: TestACrashingBuildTakesTheDaemonDown
+FAIL github.com/reliant-labs/reliant/internal/terminal
+FAIL github.com/reliant-labs/reliant/e2e/selfupdate
