@@ -48,7 +48,7 @@ export interface RunStateView {
 
 export const BILLING_FIX =
   "Suspended — billing. Resolve Reliant Cloud billing in Settings → Billing, then start it again. A machine subscription does not enable Reliant Cloud billing.";
-export const NO_COMPUTE_PLAN_FIX = "Enable independent Reliant Cloud billing, then start it again. No machine purchase is required.";
+export const NO_COMPUTE_PLAN_FIX = "Set up Reliant Cloud billing to run it again. Data is kept. No machine purchase is required.";
 export const BILLING_LAPSED_FIX = "Settle the invoice in Billing, then start it again.";
 
 export const CLAIMABLE_EXPIRED_FIX = "This unclaimed preview expired. Claim it before it is deleted to bring it back.";

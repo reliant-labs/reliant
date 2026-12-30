@@ -642,6 +642,22 @@ message ChangePrompt {
   int64 bytes = 3;
 }
 
+// ChangeVisibility is who may read a declared change (changes.yaml `public`).
+// Everything about a public change, its audience included, is readable by
+// anyone who can open a static site of the environment.
+enum ChangeVisibility {
+  // Only a control plane that predates the field answers this, and it
+  // publishes every change: read it as public.
+  CHANGE_VISIBILITY_UNSPECIFIED = 0;
+  // Backends only: left out of the browser's snapshot.
+  CHANGE_VISIBILITY_PRIVATE = 1;
+  // Declared `public: true`.
+  CHANGE_VISIBILITY_PUBLIC = 2;
+  // The release does not say (cut before the field, or an unmarked version 1
+  // changes.yaml), so it is public.
+  CHANGE_VISIBILITY_PUBLIC_UNMARKED = 3;
+}
+
 // ChangeDeclaration is what a release declares for a key (changes.yaml).
 message ChangeDeclaration {
   // bool, string, number or json.
@@ -654,6 +670,7 @@ message ChangeDeclaration {
   // Empty when the change declares none (a backend change) or the release
   // predates the field. Clients expand it per variant and show it as a link.
   string preview_url = 5;
+  ChangeVisibility visibility = 6;
 }
 
 // ChangeRun is one randomization epoch: its id is the salt.
@@ -1032,6 +1049,10 @@ message GetChangesSnapshotRequest {
     min_len: 1
     max_len: 128
   }];
+  // Render only what a browser may read: the public changes the current
+  // release declares. Set it for anything sent to a page. Unset renders every
+  // change, private ones included, for a server's own evaluation.
+  bool public_only = 2;
 }
 
 // ChangeSnapshotProblem is a change delivered off, or left out, and why.
@@ -1049,6 +1070,9 @@ message GetChangesSnapshotResponse {
   // A strong validator of snapshot_json (hex SHA-256).
   string etag = 3;
   repeated ChangeSnapshotProblem problems = 4;
+  // Echoes the request's public_only. Absent from an answer to a request that
+  // set it means the control plane predates it and sent every change.
+  bool public_only = 5;
 }
 
 // ChangeReadoutVerdict is what an experiment run's data supports

@@ -1128,9 +1128,17 @@ type GetClaimResponse struct {
 	ExpiresAt  *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
 	PurgeAfter *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=purge_after,json=purgeAfter,proto3" json:"purge_after,omitempty"`
 	// When the claim happened; unset unless state is claimed.
-	ClaimedAt     *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=claimed_at,json=claimedAt,proto3" json:"claimed_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ClaimedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=claimed_at,json=claimedAt,proto3" json:"claimed_at,omitempty"`
+	// Whether it has a server, a database or a key-value store, which need
+	// billing to keep running once claimed. Unset when that could not be read, or
+	// the deploy is no longer unclaimed: then say nothing about it.
+	HasCompute *bool `protobuf:"varint,9,opt,name=has_compute,json=hasCompute,proto3,oneof" json:"has_compute,omitempty"`
+	// Until when those run free, at the least, if it is claimed now. Unset while
+	// the platform does not pause claimed apps, and for a deploy that has expired:
+	// its servers stay stopped until billing is set up.
+	ComputeFreeUntil *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=compute_free_until,json=computeFreeUntil,proto3" json:"compute_free_until,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GetClaimResponse) Reset() {
@@ -1215,6 +1223,20 @@ func (x *GetClaimResponse) GetPurgeAfter() *timestamppb.Timestamp {
 func (x *GetClaimResponse) GetClaimedAt() *timestamppb.Timestamp {
 	if x != nil {
 		return x.ClaimedAt
+	}
+	return nil
+}
+
+func (x *GetClaimResponse) GetHasCompute() bool {
+	if x != nil && x.HasCompute != nil {
+		return *x.HasCompute
+	}
+	return false
+}
+
+func (x *GetClaimResponse) GetComputeFreeUntil() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ComputeFreeUntil
 	}
 	return nil
 }
@@ -1808,7 +1830,7 @@ const file_services_claimable_v1_claimable_proto_rawDesc = "" +
 	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"2\n" +
 	"\x0fGetClaimRequest\x12\x1f\n" +
 	"\vclaim_token\x18\x01 \x01(\tR\n" +
-	"claimToken\"\xe4\x02\n" +
+	"claimToken\"\xe4\x03\n" +
 	"\x10GetClaimResponse\x125\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1f.controlplane.v1.ClaimableStateR\x05state\x12\x1c\n" +
 	"\tclaimable\x18\x02 \x01(\bR\tclaimable\x12\x18\n" +
@@ -1820,7 +1842,12 @@ const file_services_claimable_v1_claimable_proto_rawDesc = "" +
 	"\vpurge_after\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"purgeAfter\x129\n" +
 	"\n" +
-	"claimed_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tclaimedAt\"W\n" +
+	"claimed_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tclaimedAt\x12$\n" +
+	"\vhas_compute\x18\t \x01(\bH\x00R\n" +
+	"hasCompute\x88\x01\x01\x12H\n" +
+	"\x12compute_free_until\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\x10computeFreeUntilB\x0e\n" +
+	"\f_has_compute\"W\n" +
 	"\x17OpenClaimSessionRequest\x12\x1f\n" +
 	"\vclaim_token\x18\x01 \x01(\tR\n" +
 	"claimToken\x12\x1b\n" +
@@ -1941,35 +1968,36 @@ var file_services_claimable_v1_claimable_proto_depIdxs = []int32{
 	24, // 8: controlplane.v1.GetClaimResponse.expires_at:type_name -> google.protobuf.Timestamp
 	24, // 9: controlplane.v1.GetClaimResponse.purge_after:type_name -> google.protobuf.Timestamp
 	24, // 10: controlplane.v1.GetClaimResponse.claimed_at:type_name -> google.protobuf.Timestamp
-	18, // 11: controlplane.v1.FreeSiteChoiceRequired.existing_site:type_name -> controlplane.v1.FreeSite
-	18, // 12: controlplane.v1.FreeSiteChoiceRequired.claimed_site:type_name -> controlplane.v1.FreeSite
-	1,  // 13: controlplane.v1.CompleteClaimRequest.free_site:type_name -> controlplane.v1.FreeSiteChoice
-	18, // 14: controlplane.v1.GetClaimFreeSiteResponse.existing_site:type_name -> controlplane.v1.FreeSite
-	18, // 15: controlplane.v1.GetClaimFreeSiteResponse.claimed_site:type_name -> controlplane.v1.FreeSite
-	25, // 16: controlplane.v1.CompleteClaimResponse.holds:type_name -> controlplane.v1.DeployHold
-	2,  // 17: controlplane.v1.CompleteClaimResponse.free_site_outcome:type_name -> controlplane.v1.FreeSiteOutcome
-	18, // 18: controlplane.v1.CompleteClaimResponse.paused_site:type_name -> controlplane.v1.FreeSite
-	5,  // 19: controlplane.v1.ClaimableService.StartClaimableDeploy:input_type -> controlplane.v1.StartClaimableDeployRequest
-	8,  // 20: controlplane.v1.ClaimableService.GetClaimableChallenge:input_type -> controlplane.v1.GetClaimableChallengeRequest
-	9,  // 21: controlplane.v1.ClaimableService.GetClaimableAvailability:input_type -> controlplane.v1.GetClaimableAvailabilityRequest
-	14, // 22: controlplane.v1.ClaimableService.GetClaim:input_type -> controlplane.v1.GetClaimRequest
-	16, // 23: controlplane.v1.ClaimableService.OpenClaimSession:input_type -> controlplane.v1.OpenClaimSessionRequest
-	20, // 24: controlplane.v1.ClaimableService.CompleteClaim:input_type -> controlplane.v1.CompleteClaimRequest
-	21, // 25: controlplane.v1.ClaimableService.GetClaimFreeSite:input_type -> controlplane.v1.GetClaimFreeSiteRequest
-	3,  // 26: controlplane.v1.ClaimableService.IssueClaimableCanaryPass:input_type -> controlplane.v1.IssueClaimableCanaryPassRequest
-	6,  // 27: controlplane.v1.ClaimableService.StartClaimableDeploy:output_type -> controlplane.v1.StartClaimableDeployResponse
-	13, // 28: controlplane.v1.ClaimableService.GetClaimableChallenge:output_type -> controlplane.v1.GetClaimableChallengeResponse
-	10, // 29: controlplane.v1.ClaimableService.GetClaimableAvailability:output_type -> controlplane.v1.GetClaimableAvailabilityResponse
-	15, // 30: controlplane.v1.ClaimableService.GetClaim:output_type -> controlplane.v1.GetClaimResponse
-	17, // 31: controlplane.v1.ClaimableService.OpenClaimSession:output_type -> controlplane.v1.OpenClaimSessionResponse
-	23, // 32: controlplane.v1.ClaimableService.CompleteClaim:output_type -> controlplane.v1.CompleteClaimResponse
-	22, // 33: controlplane.v1.ClaimableService.GetClaimFreeSite:output_type -> controlplane.v1.GetClaimFreeSiteResponse
-	4,  // 34: controlplane.v1.ClaimableService.IssueClaimableCanaryPass:output_type -> controlplane.v1.IssueClaimableCanaryPassResponse
-	27, // [27:35] is the sub-list for method output_type
-	19, // [19:27] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	24, // 11: controlplane.v1.GetClaimResponse.compute_free_until:type_name -> google.protobuf.Timestamp
+	18, // 12: controlplane.v1.FreeSiteChoiceRequired.existing_site:type_name -> controlplane.v1.FreeSite
+	18, // 13: controlplane.v1.FreeSiteChoiceRequired.claimed_site:type_name -> controlplane.v1.FreeSite
+	1,  // 14: controlplane.v1.CompleteClaimRequest.free_site:type_name -> controlplane.v1.FreeSiteChoice
+	18, // 15: controlplane.v1.GetClaimFreeSiteResponse.existing_site:type_name -> controlplane.v1.FreeSite
+	18, // 16: controlplane.v1.GetClaimFreeSiteResponse.claimed_site:type_name -> controlplane.v1.FreeSite
+	25, // 17: controlplane.v1.CompleteClaimResponse.holds:type_name -> controlplane.v1.DeployHold
+	2,  // 18: controlplane.v1.CompleteClaimResponse.free_site_outcome:type_name -> controlplane.v1.FreeSiteOutcome
+	18, // 19: controlplane.v1.CompleteClaimResponse.paused_site:type_name -> controlplane.v1.FreeSite
+	5,  // 20: controlplane.v1.ClaimableService.StartClaimableDeploy:input_type -> controlplane.v1.StartClaimableDeployRequest
+	8,  // 21: controlplane.v1.ClaimableService.GetClaimableChallenge:input_type -> controlplane.v1.GetClaimableChallengeRequest
+	9,  // 22: controlplane.v1.ClaimableService.GetClaimableAvailability:input_type -> controlplane.v1.GetClaimableAvailabilityRequest
+	14, // 23: controlplane.v1.ClaimableService.GetClaim:input_type -> controlplane.v1.GetClaimRequest
+	16, // 24: controlplane.v1.ClaimableService.OpenClaimSession:input_type -> controlplane.v1.OpenClaimSessionRequest
+	20, // 25: controlplane.v1.ClaimableService.CompleteClaim:input_type -> controlplane.v1.CompleteClaimRequest
+	21, // 26: controlplane.v1.ClaimableService.GetClaimFreeSite:input_type -> controlplane.v1.GetClaimFreeSiteRequest
+	3,  // 27: controlplane.v1.ClaimableService.IssueClaimableCanaryPass:input_type -> controlplane.v1.IssueClaimableCanaryPassRequest
+	6,  // 28: controlplane.v1.ClaimableService.StartClaimableDeploy:output_type -> controlplane.v1.StartClaimableDeployResponse
+	13, // 29: controlplane.v1.ClaimableService.GetClaimableChallenge:output_type -> controlplane.v1.GetClaimableChallengeResponse
+	10, // 30: controlplane.v1.ClaimableService.GetClaimableAvailability:output_type -> controlplane.v1.GetClaimableAvailabilityResponse
+	15, // 31: controlplane.v1.ClaimableService.GetClaim:output_type -> controlplane.v1.GetClaimResponse
+	17, // 32: controlplane.v1.ClaimableService.OpenClaimSession:output_type -> controlplane.v1.OpenClaimSessionResponse
+	23, // 33: controlplane.v1.ClaimableService.CompleteClaim:output_type -> controlplane.v1.CompleteClaimResponse
+	22, // 34: controlplane.v1.ClaimableService.GetClaimFreeSite:output_type -> controlplane.v1.GetClaimFreeSiteResponse
+	4,  // 35: controlplane.v1.ClaimableService.IssueClaimableCanaryPass:output_type -> controlplane.v1.IssueClaimableCanaryPassResponse
+	28, // [28:36] is the sub-list for method output_type
+	20, // [20:28] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_services_claimable_v1_claimable_proto_init() }
@@ -1977,6 +2005,7 @@ func file_services_claimable_v1_claimable_proto_init() {
 	if File_services_claimable_v1_claimable_proto != nil {
 		return
 	}
+	file_services_claimable_v1_claimable_proto_msgTypes[12].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

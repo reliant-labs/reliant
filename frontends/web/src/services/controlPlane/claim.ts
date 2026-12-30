@@ -54,6 +54,10 @@ export interface ClaimSite {
   expiresAt?: Date;
   /** When the offline site is deleted for good. */
   purgeAfter?: Date;
+  /** It has a server, a database or a key-value store. Unset when the server could not say. */
+  hasCompute?: boolean;
+  /** Until when those run free if it is claimed now. Unset while nothing pauses them, and for an offline site. */
+  computeFreeUntil?: Date;
 }
 
 /** GetClaim's answer: a site that can be claimed, or the reason it cannot. */
@@ -217,6 +221,8 @@ export async function getClaim(claimToken: string): Promise<ClaimPreview> {
       hostnames: res.hostnames,
       expiresAt: date(res.expiresAt),
       purgeAfter: date(res.purgeAfter),
+      hasCompute: res.hasCompute,
+      computeFreeUntil: date(res.computeFreeUntil),
     },
   };
 }

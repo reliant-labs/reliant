@@ -93,6 +93,16 @@ export interface CloudEnv {
     /** The control plane's answer: the caller may turn billing on. */
     callerCanResolve: boolean;
   };
+  /**
+   * A claimed app whose organization has no billing: when its servers and
+   * databases pause, or that they are paused (DeployEnvironment.claimed_pause).
+   */
+  claimedPause?: {
+    /** The date the owner was told. It can be past while nothing is paused yet. */
+    pauseAt: string;
+    /** Set while it is paused. */
+    pausedAt?: string;
+  };
 }
 
 /** One artifact a promotion froze. Digest for an image; empty for a source pin. */
@@ -198,6 +208,8 @@ function toISO(ts: Timestamp | undefined): string | undefined {
 }
 
 export function toCloudEnv(msg: DeployEnvironment): CloudEnv {
+  const pauseAt = toISO(msg.claimedPause?.pauseAt);
+  const pausedAt = toISO(msg.claimedPause?.pausedAt);
   const billing = (msg.holds ?? []).filter((hold) => hold.kind === DeployHoldKind.BILLING);
   return {
     id: msg.id,
@@ -206,6 +218,7 @@ export function toCloudEnv(msg: DeployEnvironment): CloudEnv {
     kind: environmentKindOf(msg),
     createdAt: toISO(msg.createdAt),
     ...(billing.length > 0 ? { waitingOnBilling: { callerCanResolve: billing.some((hold) => hold.callerCanResolve) } } : {}),
+    ...(pauseAt ? { claimedPause: { pauseAt, ...(pausedAt ? { pausedAt } : {}) } } : {}),
   };
 }
 

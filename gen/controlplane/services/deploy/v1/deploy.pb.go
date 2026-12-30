@@ -7104,9 +7104,9 @@ type GetDeployProtectionResponse struct {
 	// target. One that is absent is public; empty means the whole environment
 	// is public.
 	Targets []*DeployProtectionTarget `protobuf:"bytes,1,rep,name=targets,proto3" json:"targets,omitempty"`
-	// enforced is whether this control plane's proxy enforces the gates
-	// (it advertises enforces-protection). False: they are declared and
-	// recorded, and every URL is still served publicly.
+	// enforced is whether this control plane advertises enforces-protection:
+	// every serving proxy runs enforcement. False does not mean the URLs are
+	// public: a proxy that runs enforcement applies the gates regardless.
 	Enforced      bool `protobuf:"varint,2,opt,name=enforced,proto3" json:"enforced,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

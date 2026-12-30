@@ -458,6 +458,21 @@ message DeployEnvironment {
   // advertises GetCapabilities.rollback_floors; empty from one that predates
   // them, which a client tells apart by the capability, never by emptiness.
   repeated DeployRollbackFloor rollback_floors = 28;
+  // READ-ONLY: the pause of this environment's servers and databases, when it
+  // is a CLAIMED app whose organization never set up billing. Set once the
+  // owner was told the date, and unset again as soon as billing is set up. Only
+  // GetEnvironment and ListEnvironments fill it.
+  DeployClaimedPause claimed_pause = 29;
+}
+
+// DeployClaimedPause is when a claimed app without billing pauses. Its data is
+// kept and its static site stays online; setting up billing starts it again.
+message DeployClaimedPause {
+  // The date the owner was told. It can lie in the past without paused_at: the
+  // pause also waits for a completed backup of every database.
+  google.protobuf.Timestamp pause_at = 1;
+  // Set while the environment is paused.
+  google.protobuf.Timestamp paused_at = 2;
 }
 
 // DeployEnvironmentLifetime is the environment-wide half of the retired

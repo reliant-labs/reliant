@@ -3498,9 +3498,9 @@ export type GetDeployProtectionResponse = Message<"controlplane.v1.GetDeployProt
   targets: DeployProtectionTarget[];
 
   /**
-   * enforced is whether this control plane's proxy enforces the gates
-   * (it advertises enforces-protection). False: they are declared and
-   * recorded, and every URL is still served publicly.
+   * enforced is whether this control plane advertises enforces-protection:
+   * every serving proxy runs enforcement. False does not mean the URLs are
+   * public: a proxy that runs enforcement applies the gates regardless.
    *
    * @generated from field: bool enforced = 2;
    */
