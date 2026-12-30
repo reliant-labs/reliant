@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -379,4 +380,27 @@ func TestStartChatAttachesProjects(t *testing.T) {
 		require.Len(t, rows, 1)
 		assert.Equal(t, attachable, rows[0].ProjectID)
 	})
+}
+
+// A start never attaches another person's project, checked out on the chat's
+// machine or not.
+func TestStartChatNeverAttachesAnotherPersonsProject(t *testing.T) {
+	t.Parallel()
+	e := newStartDaemonEnv(t)
+	machine := e.daemon(t, "test-user")
+	require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(e.ctx, e.projectID, machine, "/work/primary", nil))
+	theirs := &db.Project{ID: uuid.NewString(), UserID: "someone-else", Name: "theirs", Path: "/work/theirs"}
+	require.NoError(t, rowreads.Of(e.repo).CreateProject(e.ctx, theirs))
+	require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(e.ctx, theirs.ID, machine, "/work/theirs", nil))
+
+	_, err := e.start(t, func(r *reliantv1.StartChatRequest) {
+		r.DaemonId = ptr.Of(machine)
+		r.AttachedProjectIds = []string{theirs.ID}
+	})
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
+	assert.Empty(t, e.temporal.inputs, "a refused start launches nothing")
+	chats, err := store.ListChats(e.ctx, e.repo.ORM(), db.ChatFilters{UserID: "test-user", ProjectID: &e.projectID})
+	require.NoError(t, err)
+	assert.Empty(t, chats, "and writes no chat")
 }

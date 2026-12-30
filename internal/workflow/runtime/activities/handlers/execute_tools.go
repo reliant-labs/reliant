@@ -198,7 +198,14 @@ func (a *ExecuteToolsActivity) loadToolExecutionContext(
 		// A group chat's thread bound to a worktree of an attached project
 		// works as that project's: its checkout, repos and machine
 		// (threadHome). The chat's primary is still its primary.
-		if home := threadHome(ctx, a.rows, chat, project, wt.ID); home != nil {
+		home, err := threadHome(ctx, a.rows, chat, project, wt.ID)
+		switch {
+		case err != nil && tools.NeedsMachine(toolName):
+			return nil, err.Error()
+		case err != nil:
+			// As for an archived workspace above: it runs unbound.
+			tec.worktree, tec.worktreeThreadBound = &rctx.WorktreeInfo{}, false
+		case home != nil:
 			tec.chatPrimary, tec.project, project = project, home, home
 		}
 	}
