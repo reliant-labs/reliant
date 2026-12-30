@@ -10,7 +10,7 @@ const expo = require("jest-expo/jest-preset");
 // rather than replacing its native transforms (or transforming all dependencies).
 // pnpm's outer .pnpm directory is a container: the inner node_modules segment
 // still checks the actual package against Expo's and these exceptions.
-const esmPackages = "@reliantlabs/forge-web-runtime/|@connectrpc/connect-web/|@bufbuild/protobuf/";
+const esmPackages = "@reliantlabs/app-core/|@reliantlabs/forge-web-runtime/|@connectrpc/connect-web/|@bufbuild/protobuf/";
 const transformIgnorePatterns = expo.transformIgnorePatterns.map((pattern) =>
   pattern.replace("/node_modules/(?!", `/node_modules/(?!\\.pnpm/|${esmPackages}|`),
 );

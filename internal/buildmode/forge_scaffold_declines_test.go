@@ -27,6 +27,20 @@ import (
 // surface as new files on the next `forge generate`.
 var declinedScaffolds = []string{
 	".gitattributes",
+	// CI is moving off GitHub Actions: the merge and release gates run e2e
+	// and buf breaking, and control-plane's workflows deploy and refresh the
+	// profile.
+	".github/workflows/deploy.yml",
+	".github/workflows/e2e.yml",
+	".github/workflows/pgo-refresh.yml",
+	".github/workflows/proto-breaking.yml",
+	// Commands register through root.go, and the CLI has no metrics command.
+	"cmd/reliant/cmd/commands.go",
+	"cmd/reliant/cmd/metrics.go",
+	"internal/metrics/metrics.go",
+	// Authentication is reliant's own (internal/auth, the NewUserAuth
+	// provider).
+	"internal/app/auth.go",
 	"deploy/observability/dashboards/README.md",
 	"deploy/observability/otel-collector.yaml",
 	"deploy/observability/otel-profiles.yaml",
