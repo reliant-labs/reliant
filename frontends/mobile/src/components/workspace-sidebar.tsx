@@ -6,6 +6,7 @@ import { activityLabel, chatRecency } from "../lib/agent-history";
 import { sidebarGroups } from "../lib/sidebar-grouping";
 import { usePalette } from "../lib/theme";
 import { NativeIcon, NativeIconButton } from "./native-icon";
+import { RecentMachineFilter, type RecentMachineMenu } from "./recent-machine-filter";
 
 export type WorkspaceSidebarProps = {
   chats: Chat[];
@@ -25,6 +26,7 @@ export type WorkspaceSidebarProps = {
   onSettings?: () => void;
   onRetry?: () => void;
   projectNames?: ReadonlyMap<string, string>;
+  machineMenu?: RecentMachineMenu;
 };
 
 export function ChatRow({
@@ -129,6 +131,7 @@ export function WorkspaceSidebar({
   onSettings,
   onRetry,
   projectNames,
+  machineMenu,
 }: WorkspaceSidebarProps) {
   const c = usePalette();
   const { generalChats, projects } = sidebarGroups(chats, mainWorktrees);
@@ -170,9 +173,15 @@ export function WorkspaceSidebar({
           <NavRow icon="tray" label="Inbox" count={unreadCount} onPress={onInbox} />
         ) : null}
         {onRuns ? <NavRow icon="clock" label="Runs" onPress={onRuns} /> : null}
-        <Text accessibilityRole="header" style={[styles.section, { color: c.quiet }]}>
-          Recent chats
-        </Text>
+        <View style={machineMenu ? styles.sectionRow : undefined}>
+          <Text
+            accessibilityRole="header"
+            style={[styles.section, !machineMenu && styles.sectionStandalone, { color: c.quiet }]}
+          >
+            Recent chats
+          </Text>
+          {machineMenu ? <RecentMachineFilter menu={machineMenu} /> : null}
+        </View>
         {loading ? <Text style={[styles.message, { color: c.quiet }]}>Loading chats…</Text> : null}
         {failed ? (
           <View style={styles.message}>
@@ -185,7 +194,9 @@ export function WorkspaceSidebar({
           </View>
         ) : null}
         {!loading && !failed && chats.length === 0 ? (
-          <Text style={[styles.message, { color: c.quiet }]}>No recent chats</Text>
+          <Text style={[styles.message, { color: c.quiet }]}>
+            {machineMenu?.filter ? "No recent chats match this filter" : "No recent chats"}
+          </Text>
         ) : null}
         {generalChats.map((chat) => (
           <ChatRow key={chat.id} chat={chat} selected={chat.id === selected} open={open} />
@@ -197,9 +208,17 @@ export function WorkspaceSidebar({
             </Text>
             {project.workspaces.map((workspace) => (
               <View key={workspace.worktreeId}>
-                <Text accessibilityRole="header" style={[styles.caption, styles.workspaceLabel, { color: c.quiet }]}>
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.caption, styles.workspaceLabel, { color: c.quiet }]}
+                >
                   {workspace.worktreeName}
                 </Text>
+                {workspace.chats.length === 0 ? (
+                  <Text style={[styles.message, { color: c.quiet }]}>
+                    {machineMenu?.filter ? "No chats shown" : "No chats yet"}
+                  </Text>
+                ) : null}
                 {workspace.chats.map((chat) => (
                   <ChatRow key={chat.id} chat={chat} selected={chat.id === selected} open={open} />
                 ))}
@@ -233,13 +252,14 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   navLabel: { fontSize: 15, fontWeight: "600" },
+  sectionRow: { flexDirection: "row", alignItems: "center", paddingTop: 10 },
   section: {
+    flex: 1,
     fontSize: 13,
     fontWeight: "600",
     paddingHorizontal: 12,
-    paddingTop: 20,
-    paddingBottom: 6,
   },
+  sectionStandalone: { paddingTop: 20, paddingBottom: 6 },
   chatRow: {
     minHeight: 48,
     paddingVertical: 10,
