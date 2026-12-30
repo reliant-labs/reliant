@@ -247,7 +247,7 @@ args:
       http__request: {url: "https://api.example.com/tickets", method: POST, connection: ""}
 ```
 
-A binding can be a value or `{one_of: [...]}`. An empty `cc`, `bcc` or guest list means nobody, and `connection: ""` means no saved connection. A step writes the same parameters in its `with`. Some parameters, such as an issue's labels or `replyAll` on a reply, are yours to set: bind them, or the run leaves them unset. When a call is refused, the message says what to write.
+A binding can be a value or `{one_of: [...]}`. An empty `cc`, `bcc` or guest list means nobody, and `connection: ""` means no saved connection. A step writes the same parameters in its `with`. It may leave one out only where that reaches nobody new: a reply's `to`, a calendar, a branch, a folder or a task list has to be written. Name every parameter exactly as the action declares it. Some parameters, such as an issue's labels or `replyAll` on a reply, are yours to set: bind them, or the run leaves them unset. When a call is refused, the message says what to write.
 
 A value counts when it is written in the workflow, or is an input your app gave the run when it started it. A value another step produced, the trigger's event and a preset a node applies do not count. **Bind a target only to a value your backend decides, never to text your user typed.**
 

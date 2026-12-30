@@ -882,13 +882,6 @@ func (a *ExecuteToolsActivity) runToolCall(
 		}
 	}
 
-	// In an end user's run some parameters are the workflow's to set, also on
-	// a tool the node gives.
-	if reason := caps.EndUserParamRefusal(toolCall.Name, toolCall.Input); reason != "" {
-		noteToolError(ctx, store.ToolErrorRefused)
-		return a.refuseToolCall(ctx, rtx, toolCall, reason)
-	}
-
 	// The one capability check: was this tool offered in the
 	// request that produced this call? That set includes what
 	// load_tool granted on earlier turns, so a legitimately

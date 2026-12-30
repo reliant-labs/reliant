@@ -313,6 +313,9 @@ type integrationTool struct {
 	manifest *reliantv1.IntegrationManifest
 	action   *reliantv1.ActionSpec
 	bindings Bindings
+	// hidden are parameters left out of the model-facing schema besides the
+	// bound ones (HideEndUserParams).
+	hidden []string
 	// credentials resolves the `connection` param for the run's owner. The
 	// owner is read from the run record by the source, never taken from the
 	// model's arguments.
@@ -401,7 +404,13 @@ func (t *integrationTool) Description() string {
 }
 
 func (t *integrationTool) ParamSchema() *jsonschema.Schema {
-	return withoutBoundParams(t.fullSchema(), t.bindings)
+	schema := withoutBoundParams(t.fullSchema(), t.bindings)
+	if schema.Properties != nil {
+		for _, param := range t.hidden {
+			schema.Properties.Delete(param)
+		}
+	}
+	return schema
 }
 
 // RequiresPermission asks for approval exactly when the manifest says the
@@ -476,6 +485,8 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 	if err != nil {
 		return NewTextErrorResponse(err.Error()), nil
 	}
+	// The parameters as the call named them, before repair may rename one.
+	asked := normalizeModelInput(input, t.ParamSchema())
 	if input, err = t.repairModelInput(input); err != nil {
 		return NewTextErrorResponse(err.Error()), nil
 	}
@@ -506,6 +517,11 @@ func (t *integrationTool) Run(rc *rctx.ToolContext, call ToolCall) (ToolResponse
 		}
 	}
 	params = stampOwningChat(t.manifest.GetId(), t.action.GetId(), params, rc.ChatID)
+	// An end user's run is held to its rule here, on the final parameters:
+	// after repair, bindings and defaults, before any card or send.
+	if refusal := endUserSendRefusal(ctx, t.Name(), t.fullSchema(), asked, params); refusal != "" {
+		return NewTextErrorResponse(refusal), nil
+	}
 	// The confirm policy runs before the ledger: a call that pauses or is
 	// declined was never made, so there is nothing to record.
 	ctx, stop := t.confirmGate(ctx, call.ID, params)

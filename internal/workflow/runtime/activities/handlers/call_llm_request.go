@@ -481,6 +481,9 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 		// registry tool anyone can configure globally.
 		bindingScopes = a.resolveToolBindingScopes(ctx, chat.UserID, tc)
 		availableTools = applyToolBindings(ctx, availableTools, bindingScopes)
+		if caps.EndUserRun {
+			availableTools = tools.HideEndUserParams(availableTools)
+		}
 	}
 
 	// Add custom response tool defined in the workflow

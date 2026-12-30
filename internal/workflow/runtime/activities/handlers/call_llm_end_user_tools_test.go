@@ -25,6 +25,8 @@ import (
 func TestCallLLM_AnEndUsersRunIsSentWhatTheNodeWrote(t *testing.T) {
 	t.Parallel()
 
+	// offered is each sent tool's definition, of the last turn.
+	offered := map[string]string{}
 	// run sends one turn of an end user's chat, in its own database.
 	run := func(names []string, written *activitytypes.WrittenConfig) ([]string, *tools.Capabilities, error) {
 		t.Helper()
@@ -56,7 +58,9 @@ func TestCallLLM_AnEndUsersRunIsSentWhatTheNodeWrote(t *testing.T) {
 		require.Len(t, driver.sent, 1)
 		var sent []string
 		for _, tool := range driver.sent[0].Tools {
-			sent = append(sent, strings.SplitN(tool, "\n", 2)[0])
+			name := strings.SplitN(tool, "\n", 2)[0]
+			sent = append(sent, name)
+			offered[name] = tool
 		}
 		return sent, tools.CapabilitiesFromProto(out.GetCapabilities()), nil
 	}
@@ -77,6 +81,17 @@ func TestCallLLM_AnEndUsersRunIsSentWhatTheNodeWrote(t *testing.T) {
 
 	_, _, err = run([]string{tools.ToolRemember}, &activitytypes.WrittenConfig{Tools: []string{tools.ToolRemember}})
 	require.ErrorContains(t, err, "the node names the tool 'remember'")
+
+	// A turn is not offered what only the workflow may set.
+	_, caps, err = run([]string{"http__request"}, &activitytypes.WrittenConfig{
+		Tools:  []string{"http__request"},
+		Params: map[string][]string{"http__request": {"connection", "method", "url"}},
+	})
+	require.NoError(t, err)
+	require.True(t, caps.Offers("http__request"))
+	require.Contains(t, offered["http__request"], `"body"`)
+	require.NotContains(t, offered["http__request"], `"headers"`)
+	require.NotContains(t, offered["http__request"], `"query"`)
 
 	// A name from elsewhere is left out, not an error.
 	sent, _, err = run([]string{tools.ToolGetPlan, tools.ToolRemember}, nil)

@@ -2,12 +2,17 @@
 package tools
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/invopop/jsonschema"
+
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
@@ -235,11 +240,26 @@ var endUserEmptyIsNone = map[string]bool{
 	"attendees": true, "attendeeEmails": true, "addedAttendees": true, "addedAttendeeEmails": true,
 }
 
-// endUserStepMustSet are targets a step writes even though it may leave other
-// targets out: left out, the values are parsed as formulas.
+// endUserStepMustSet are the targets a step may not leave out, because the
+// vendor then chooses: a recipient, a branch, a calendar, a folder, a list, or
+// how values are parsed (as formulas). Leaving any other target out reaches
+// nobody, changes nothing or fails.
 var endUserStepMustSet = map[string][]string{
-	"google_sheets__values_append": {"value_input_option"},
-	"google_sheets__values_update": {"value_input_option"},
+	"github__content_put": {"branch"},
+	// A draft made as a reply may be addressed to the message's sender.
+	"gmail__create_draft":               {"to"},
+	"gmail__reply":                      {"to"},
+	"google_calendar__create_event":     {"calendarId"},
+	"google_calendar__delete_event":     {"calendarId"},
+	"google_calendar__event_create":     {"calendar_id"},
+	"google_calendar__event_delete":     {"calendar_id"},
+	"google_calendar__event_update":     {"calendar_id"},
+	"google_calendar__respond_to_event": {"calendarId"},
+	"google_calendar__update_event":     {"calendarId"},
+	"google_drive__create_file":         {"parentId"},
+	"google_sheets__values_append":      {"value_input_option"},
+	"google_sheets__values_update":      {"value_input_option"},
+	"google_tasks__create_task":         {"taskListId"},
 }
 
 // toolAction is what an end user's run needs to know of an integration action.
@@ -248,6 +268,8 @@ type toolAction struct {
 	mutates     bool
 	// targets are the parameters that say where a write goes.
 	targets []string
+	// params are the parameters the action declares.
+	params map[string]bool
 }
 
 // toolActions maps every integration action's tool name, agent tool or step
@@ -260,7 +282,11 @@ var toolActions = sync.OnceValue(func() map[string]toolAction {
 	}
 	for _, m := range cat.Manifests() {
 		for _, a := range m.GetActions() {
-			byTool[manifest.ToolName(m, a)] = toolAction{integration: m.GetId(), mutates: a.GetMutates(), targets: a.GetTargetParams()}
+			params := map[string]bool{}
+			for param := range a.GetParams().GetFields()["properties"].GetStructValue().GetFields() {
+				params[param] = true
+			}
+			byTool[manifest.ToolName(m, a)] = toolAction{integration: m.GetId(), mutates: a.GetMutates(), targets: a.GetTargetParams(), params: params}
 		}
 	}
 	return byTool
@@ -408,6 +434,9 @@ func EndUserStepRefusal(name string, call bool, params map[string]any, unwritten
 	})
 	switch endUserRule(name, named, true) {
 	case reachable:
+		if param := endUserUndeclared(name, slices.Sorted(maps.Keys(params))); param != "" {
+			return fmt.Sprintf("'%s': '%s' is not one of its parameters: in an end user's run a parameter is named exactly as declared", name, param)
+		}
 		for _, param := range endUserOnlyBound[name] {
 			if slices.Contains(unwritten, param) {
 				return fmt.Sprintf("'%s': in an end user's run '%s' is the workflow's to set: write it in the workflow, or leave it out", name, param)
@@ -420,26 +449,140 @@ func EndUserStepRefusal(name string, call bool, params map[string]any, unwritten
 	return fmt.Sprintf("'%s': %s", name, endUserReason(name))
 }
 
-// EndUserParamRefusal is why an agent's call to name may not run in an end
-// user's run, or "": it sets a parameter that only the workflow may
-// (endUserOnlyBound). input is the call's arguments as the model wrote them.
-func (c *Capabilities) EndUserParamRefusal(name, input string) string {
-	if c == nil || !c.EndUserRun || len(endUserOnlyBound[name]) == 0 {
-		return ""
+// endUserDeclares are the parameters name declares, or nil for a tool whose
+// parameters say nothing about where a call goes.
+func endUserDeclares(name string) map[string]bool {
+	if action, ok := toolActions()[name]; ok {
+		return action.params
 	}
-	var args map[string]any
-	if err := json.Unmarshal([]byte(input), &args); err != nil {
-		// Not an object: the call cannot set a parameter, and its own
-		// decoding reports it.
-		return ""
+	def, ok := registryIndex()[name]
+	if _, step := endUserStepTargets[name]; !ok || !step {
+		return nil
 	}
-	for _, param := range endUserOnlyBound[name] {
-		if _, set := args[param]; !set {
-			continue
+	declared := map[string]bool{}
+	if schema := def.Factory(NewToolsFactory(&ToolsOptions{})).ParamSchema(); schema != nil && schema.Properties != nil {
+		for pair := schema.Properties.Oldest(); pair != nil; pair = pair.Next() {
+			declared[pair.Key] = true
 		}
-		if _, bound := c.BoundParams[name][param]; !bound {
-			return fmt.Sprintf("Tool '%s' was not run: in an end user's run '%s' is the workflow's to set. Leave it out; the workflow binds it with tools_config.tools or tool_params.", name, param)
+	}
+	return declared
+}
+
+// endUserUndeclared is the first of params that name does not declare, or "".
+// Another spelling of a declared one ("Headers", "reply_all") counts: input
+// repair or the vendor may read it as that one.
+func endUserUndeclared(name string, params []string) string {
+	declared := endUserDeclares(name)
+	if declared == nil {
+		return ""
+	}
+	for _, param := range params {
+		// The saved connection, which every integration tool takes.
+		if !declared[param] && param != "connection" {
+			return param
 		}
 	}
 	return ""
+}
+
+// endUserSendRefusal is why an integration tool may not send a call of an end
+// user's run, or "". asked is the argument object the call named its
+// parameters in and sent what the vendor would get: input repair may have
+// rewritten one into the other, so this is checked after it, not on the
+// model's text.
+func endUserSendRefusal(ctx context.Context, name string, schema *jsonschema.Schema, asked string, sent map[string]any) string {
+	caps := CapabilitiesFrom(ctx)
+	endUser, _ := authz.RunEndUser(ctx)
+	if endUser == "" && (caps == nil || !caps.EndUserRun) {
+		return ""
+	}
+	refused := func(format string, args ...any) string {
+		return fmt.Sprintf("Tool '%s' was not run: in an end user's run ", name) + fmt.Sprintf(format, args...)
+	}
+	var named map[string]any
+	if strings.TrimSpace(asked) != "" {
+		if err := json.Unmarshal([]byte(asked), &named); err != nil {
+			return refused("its arguments are one JSON object.")
+		}
+	}
+	if param := endUserUndeclared(name, slices.Sorted(maps.Keys(named))); param != "" {
+		return refused("a parameter is named exactly as the schema names it, and '%s' is not one.", param)
+	}
+	var bound map[string]BoundParam
+	if caps != nil {
+		bound = caps.BoundParams[name]
+	}
+	for _, param := range endUserOnlyBound[name] {
+		// Asked for counts too: repair may have moved it to another name.
+		_, inCall := named[param]
+		if _, set := sent[param]; !set && !inCall {
+			continue
+		}
+		if _, ok := bound[param]; !ok {
+			return refused("'%s' is the workflow's to set. Leave it out; the workflow binds it with tools_config.tools or tool_params.", param)
+		}
+	}
+	for _, target := range endUserMustFix(name) {
+		if _, ok := bound[target]; !ok {
+			return refused("'%s' is the workflow's to set, and it did not.", target)
+		}
+	}
+	for _, param := range slices.Sorted(maps.Keys(bound)) {
+		// A global setting's value is not recorded; execution applied it.
+		if bound[param].Global {
+			continue
+		}
+		if value, set := sent[param]; !set || !sentAsBound(schema, param, bound[param].Value, value) {
+			return refused("'%s' is fixed by the workflow, and the call would send something else.", param)
+		}
+	}
+	return ""
+}
+
+// sentAsBound reports whether value is what binding fixes param to, or one it
+// allows, read as input repair reads an argument.
+func sentAsBound(schema *jsonschema.Schema, param string, binding BoundValue, value any) bool {
+	allowed := binding.OneOf
+	if !binding.IsConstraint() {
+		allowed = []any{binding.Literal}
+	}
+	return slices.ContainsFunc(allowed, func(v any) bool {
+		if sameJSONValue(value, v) {
+			return true
+		}
+		raw, err := json.Marshal(map[string]any{param: v})
+		if err != nil {
+			return false
+		}
+		var repaired map[string]any
+		if err := json.Unmarshal([]byte(normalizeModelInput(string(raw), schema)), &repaired); err != nil {
+			return false
+		}
+		return sameJSONValue(value, repaired[param])
+	})
+}
+
+// HideEndUserParams takes out of each integration tool's model-facing schema
+// the parameters only the workflow may set and did not bind, so an end user's
+// turn is not offered them.
+func HideEndUserParams(list []Tool) []Tool {
+	out := slices.Clone(list)
+	for i, tool := range out {
+		t, ok := tool.(*integrationTool)
+		if !ok {
+			continue
+		}
+		var hidden []string
+		for _, param := range endUserOnlyBound[t.Name()] {
+			if _, bound := t.bindings[param]; !bound {
+				hidden = append(hidden, param)
+			}
+		}
+		if len(hidden) > 0 {
+			clone := *t
+			clone.hidden = hidden
+			out[i] = &clone
+		}
+	}
+	return out
 }

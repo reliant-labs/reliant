@@ -2,6 +2,9 @@
 package tools
 
 import (
+	"context"
+	"encoding/json"
+	"maps"
 	"slices"
 	"testing"
 
@@ -9,8 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
+	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
 // An end user's run has a closed list of tools: one nobody has classed is
@@ -303,10 +308,6 @@ func TestEndUserRun_ParametersOnlyTheWorkflowSets(t *testing.T) {
 	}
 	caps := ResolveCapabilities(inputs)
 	require.True(t, caps.Offers(name))
-	assert.Empty(t, caps.EndUserParamRefusal(name, `{"messageId":"m","body":"hi"}`))
-	assert.Contains(t, caps.EndUserParamRefusal(name, `{"messageId":"m","replyAll":true}`), "replyAll")
-	caps.RecordBoundParams(map[string]map[string]BoundParam{name: {"replyAll": {Value: LiteralBinding(false)}}})
-	assert.Empty(t, caps.EndUserParamRefusal(name, `{"replyAll":false}`), "the workflow binds it")
 
 	inputs.ProducedParams = map[string][]string{name: {"replyAll"}}
 	assert.False(t, ResolveCapabilities(inputs).Offers(name))
@@ -320,8 +321,6 @@ func TestEndUserRun_ParametersOnlyTheWorkflowSets(t *testing.T) {
 	assert.NotEmpty(t, EndUserStepRefusal("google_sheets__values_update", true, sheet, nil))
 	sheet["value_input_option"] = "RAW"
 	assert.Empty(t, EndUserStepRefusal("google_sheets__values_update", true, sheet, nil))
-
-	assert.Empty(t, endUserCaps(nil, nil, nil, nil).EndUserParamRefusal("notify", `{}`))
 }
 
 // Writes an end user's run does not have, however named; the integration's
@@ -347,4 +346,126 @@ func TestEndUserRun_WithheldWrites(t *testing.T) {
 		}
 	}
 	assert.Positive(t, reads)
+}
+
+// A step may leave a target out only where the vendor then reaches nobody,
+// changes nothing or fails.
+func TestEndUserStepRefusal_ATargetTheVendorWouldChoose(t *testing.T) {
+	t.Parallel()
+
+	step := func(name string, params map[string]any) string {
+		return EndUserStepRefusal(name, true, params, nil)
+	}
+	for name, params := range endUserStepMustSet {
+		require.Contains(t, toolActions(), name)
+		for _, param := range params {
+			assert.Contains(t, endUserTargets(name), param, "%s: %s is not a target", name, param)
+		}
+		assert.NotEmpty(t, step(name, map[string]any{}), "%s with %v left out", name, params)
+	}
+	// Each of these with every target but the one the vendor would choose.
+	chosen := map[string]map[string]any{
+		"gmail__create_draft":           {"cc": []any{}, "bcc": []any{}},
+		"github__content_put":           {"owner": "acme", "repo": "web", "path": "a.md"},
+		"google_drive__create_file":     {"title": "notes"},
+		"google_tasks__create_task":     {"title": "call"},
+		"google_calendar__delete_event": {"eventId": "e"},
+		"google_sheets__values_append":  {"spreadsheet_id": "s"},
+	}
+	for name, params := range chosen {
+		assert.NotEmpty(t, step(name, params), name)
+	}
+	assert.NotEmpty(t, step("gmail__reply", map[string]any{"messageId": "m", "cc": []any{}}), "the sender of the message would get it")
+	assert.Empty(t, step("gmail__reply", map[string]any{"messageId": "m", "to": []any{"a@example.com"}}))
+	assert.NotEmpty(t, step("google_calendar__event_create", map[string]any{"attendees": []any{}}), "the account's own calendar")
+	assert.Empty(t, step("google_calendar__event_create", map[string]any{"calendar_id": "team@example.com"}), "it invites and emails nobody")
+}
+
+// A parameter spelled otherwise than declared is refused in a step too: repair
+// or the vendor could read it as the declared one.
+func TestEndUserStepRefusal_UndeclaredParameters(t *testing.T) {
+	t.Parallel()
+
+	params := map[string]any{"owner": "acme", "repo": "web", "title": "t"}
+	require.Empty(t, EndUserStepRefusal("github__issue_create", true, params, nil))
+	params["Labels"] = []any{"deploy"}
+	assert.Contains(t, EndUserStepRefusal("github__issue_create", true, params, []string{"Labels"}), "'Labels' is not one of its parameters")
+
+	start := map[string]any{"workflow": "triage", "message": "m"}
+	require.Empty(t, EndUserStepRefusal(ToolStartRun, true, start, []string{"message"}))
+	for _, near := range []string{"Project_ID", "project"} {
+		params := maps.Clone(start)
+		params[near] = "other"
+		assert.NotEmpty(t, EndUserStepRefusal(ToolStartRun, true, params, []string{"message", near}), near)
+	}
+}
+
+// An integration tool of an end user's run checks what it is about to send,
+// however the call was encoded or spelled.
+func TestEndUserRun_AToolChecksWhatItWouldSend(t *testing.T) {
+	t.Parallel()
+
+	const name = "gmail__reply"
+	def, ok := registryIndex()[name]
+	require.True(t, ok)
+	tool := def.Factory(NewToolsFactory(&ToolsOptions{}))
+	caps := &Capabilities{Offered: []string{name}, EndUserRun: true}
+	bound := map[string]BoundParam{}
+	for param, value := range map[string]any{"to": []any{"a@example.com"}, "cc": []any{}, "bcc": []any{}} {
+		bound[param] = BoundParam{Value: LiteralBinding(value)}
+	}
+	caps.RecordBoundParams(map[string]map[string]BoundParam{name: bound})
+	ctx := WithCapabilities(authz.WithRunEndUser(context.Background(), "end-user"), caps)
+
+	run := func(ctx context.Context, input string) string {
+		response, err := tool.Run(&rctx.ToolContext{Context: ctx}, ToolCall{ID: "call", Name: name, Input: input})
+		require.NoError(t, err)
+		return response.Content
+	}
+	encode := func(s string) string {
+		b, err := json.Marshal(s)
+		require.NoError(t, err)
+		return string(b)
+	}
+	// The input the executor hands the tool: the bound values merged in.
+	const fixed = `"to":["a@example.com"],"cc":[],"bcc":[],"messageId":"m","body":"hi"`
+	with := func(extra string) string { return "{" + fixed + "," + extra + "}" }
+	const refused = "was not run: in an end user's run"
+	for label, input := range map[string]string{
+		"as written":       with(`"replyAll":true`),
+		"encoded once":     encode(with(`"replyAll":true`)),
+		"encoded twice":    encode(encode(with(`"replyAll":true`))),
+		"surrounded space": "  \n" + with(`"replyAll":true`) + " \n ",
+		"other case":       with(`"ReplyAll":true`),
+		"vendor spelling":  with(`"reply_all":true`),
+		"another target":   `{"to":["b@example.com"],"cc":[],"bcc":[],"messageId":"m","body":"hi"}`,
+		"a target beside":  with(`"To":["b@example.com"]`),
+		"a target gone":    `{"cc":[],"bcc":[],"messageId":"m","body":"hi"}`,
+	} {
+		assert.Contains(t, run(ctx, input), refused, label)
+	}
+	assert.NotContains(t, run(ctx, "{"+fixed+"}"), refused, "a call as the workflow allows it goes on")
+	assert.NotContains(t, run(context.Background(), with(`"replyAll":true`)), refused, "a run with no end user")
+}
+
+// An end user's turn is not offered the parameters only the workflow may set.
+func TestEndUserRun_TheSchemaLeavesOutWhatOnlyTheWorkflowSets(t *testing.T) {
+	t.Parallel()
+
+	def, ok := registryIndex()["http__request"]
+	require.True(t, ok)
+	tool := def.Factory(NewToolsFactory(&ToolsOptions{}))
+	has := func(tool Tool, param string) bool {
+		_, ok := tool.ParamSchema().Properties.Get(param)
+		return ok
+	}
+	hidden := HideEndUserParams([]Tool{tool})[0]
+	assert.False(t, has(hidden, "headers"))
+	assert.False(t, has(hidden, "query"))
+	assert.True(t, has(hidden, "body"))
+	assert.True(t, has(tool, "headers"), "the tool given is not changed")
+
+	bound, err := BindTool(tool, Bindings{"url": LiteralBinding("https://api.example.com")})
+	require.NoError(t, err)
+	assert.False(t, has(HideEndUserParams([]Tool{bound})[0], "url"), "a bound parameter stays out")
 }
