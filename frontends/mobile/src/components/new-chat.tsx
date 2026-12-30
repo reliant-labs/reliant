@@ -3,7 +3,7 @@ import { ValueSchema } from "@bufbuild/protobuf/wkt";
 import { useQuery } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { Alert, Image, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { MessageRole, type Chat } from "../gen/reliant/v1/chat_pb";
 import { WorkflowDraftStatus } from "../gen/reliant/v1/workflow_pb";
@@ -223,12 +223,6 @@ export function NewChat({
   return (
     <View style={styles.root}>
       <View style={styles.canvas}>
-        <Image
-          source={require("../../assets/icons/reliant-mark.png")}
-          resizeMode="contain"
-          style={styles.brand}
-          accessible={false}
-        />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={
@@ -474,7 +468,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     gap: 18,
   },
-  brand: { width: 80, height: 46, marginBottom: 6 },
   context: {
     flexDirection: "row",
     alignItems: "center",

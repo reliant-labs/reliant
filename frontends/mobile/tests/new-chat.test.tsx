@@ -93,22 +93,20 @@ jest.mock("../src/components/native-icon", () => {
   };
 });
 
-it("shows the Reliant mark without a headline before and after choosing general chat", async () => {
+it("keeps the new-chat screen free of a logo and headline in either destination state", async () => {
   let tree!: ReturnType<typeof create>;
   await act(async () => {
     tree = create(<NewChat onStart={jest.fn()} />);
   });
-  const assertBrand = () => {
-    expect(tree.root.findByType(Image).props.source).toBe(
-      require("../assets/icons/reliant-mark.png"),
-    );
+  const assertNoHero = () => {
+    expect(tree.root.findAllByType(Image)).toHaveLength(0);
     expect(tree.root.findAllByProps({ accessibilityRole: "header" })).toHaveLength(0);
   };
-  assertBrand();
+  assertNoHero();
   await act(async () => {
     tree.root.findByProps({ label: "Chat without a project" }).props.onPress();
   });
-  assertBrand();
+  assertNoHero();
   act(() => tree.unmount());
 });
 
