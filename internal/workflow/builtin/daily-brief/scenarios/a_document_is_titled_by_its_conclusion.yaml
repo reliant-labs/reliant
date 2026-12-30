@@ -1,10 +1,11 @@
 name: a_document_is_titled_by_its_conclusion
 description: >-
-  Two looks bring back a document. The first was asked why every export fails, and found that most of them finish: its
-  own title is shown, never the question's. The second gives no title, so the question stands in as what the document is
-  about, not as what it says.
+  Two looks bring back a reading. The first was asked why every export fails, and found that most of them finish: what
+  it concluded is the title, never the question, although it titled the document with the question. The second says no
+  conclusion, so the question stands in as what the document is about, not as what it says.
 inputs:
   sections: [work]
+  max_deep_dives: 2
 trigger:
   name: daily
   payload: {scheduled_for: "2026-12-16T08:00:00Z"}
@@ -24,18 +25,20 @@ events:
           - {kind: engineering, title: "The import backlog", assignment: "Write up the import backlog."}
   - node: desks.dive
     black_box: true
+    iteration: 0
     output:
       completed: true
       response:
         findings: [{claim: "Eleven of the twelve exports finished.", source: "the export's runs", status: checked}]
-        document: {title: "Eleven of twelve exports finish; one customer's is too large", markdown: "**Conclusion.** The exports work, except for one customer whose file is over the limit. Raise the limit for that customer."}
+        document: {form: reading, title: "Every export fails", conclusion: "Eleven of twelve exports finish; one customer's is too large", markdown: "**Conclusion.** The exports work, except for one customer whose file is over the limit. Raise the limit for that customer."}
   - node: desks.dive
     black_box: true
+    iteration: 1
     output:
       completed: true
       response:
         findings: [{claim: "The backlog is two days long.", source: "the import's runs", status: checked}]
-        document: {markdown: "**Conclusion.** The backlog is two days long and shrinking. Nothing has to be done about it before Friday."}
+        document: {form: reading, title: "The import backlog", markdown: "**Conclusion.** The backlog is two days long and shrinking. Nothing has to be done about it before Friday."}
   - node: synth.write
     output:
       response_data:

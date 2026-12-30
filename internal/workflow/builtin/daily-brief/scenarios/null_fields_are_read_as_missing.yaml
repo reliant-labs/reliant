@@ -138,5 +138,5 @@ expect:
   messages:
     save_brief:
       count: 1
-      content_contains: ["(untitled run)", "(untitled error)", "HighErrorRate is firing", "Released v1.42.0 to prod", "acme/app#7: 1 check(s) failing (go test)", "acme/api#12: your review is requested", "(no subject)", "Company holiday"]
+      content_contains: ["(untitled run)", "(untitled error)", "HighErrorRate is firing", "Promoted v1.42.0 to prod", "acme/app#7: 1 check(s) failing (go test)", "acme/api#12: your review is requested", "(no subject)", "Company holiday"]
       content_not_contains: ["null", "could not finish"]

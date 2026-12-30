@@ -1,0 +1,28 @@
+name: followed_mail_is_silent_in_between
+description: >-
+  Day seven. The thread is read by its id, nobody wrote and its date is a week away: the brief says nothing of it, and
+  a day with nothing else to say makes no model call and sends no notice. The mail itself is not read again.
+inputs:
+  sections: [email]
+  investigate: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-23T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:daily", "brief-date:2026-12-22"], body: "shown: ", created_at: "2026-12-22T08:03:00Z"}, {tags: ["brief:mail", "brief-date:2026-12-22"], body: "2026-12-22T08:00:00Z", created_at: "2026-12-22T08:03:00Z"}, {tags: ["brief:mail-thread", "brief-date:2026-12-16", "brief-part:1"], body: "bb01 | 2026-12-30 | you | bb01 | 2026-12-16 |  |  | Tax form for Lumen Works | Send the signed form", created_at: "2026-12-16T08:03:00Z"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: []}}
+  - node: followed.thread
+    output: {uses: gmail/thread.get@1, is_error: false, data: {id: bb01, messages: [{id: bb01, from: "Lumen Works <office@lumen.test>", label_ids: [INBOX], snippet: "Please return the form.", internal_date: "2026-12-15T19:00:00Z"}]}}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+expect:
+  outcome: completed
+  completed: [followed]
+  skipped: [plan, synth, notify]
+  node_outputs:
+    follow_items: {items: []}
+    render: {quiet: true}
+  messages:
+    save_brief: {content_not_contains: ["Tax form", "Lumen"]}

@@ -28,7 +28,7 @@ events:
       response:
         missing: "I could not search your older email, so an earlier promise may be missing."
         findings: [{claim: "Dana leads the renewal.", source: "cal:ev9", status: checked}]
-        document: {title: "Notes for the Acme call", markdown: "Join: https://meet.google.com/abc-defg-hij\n\nEvent: https://www.google.com/calendar/event?eid=ev9\n\nFrom an email: https://meet.google.com/zzz-zzzz-zzz\n\nTerms: [open](https://evil.test/collect?x=1) or https://docs.google.com/document/d/1/edit\n\nWrite: https://mail.google.com/mail/?view=cm&to=x\n\nAdd: https://calendar.google.com/calendar/render?action=TEMPLATE\n\nMail: https://mail.google.com/mail/u/0/#inbox/aa11"}
+        document: {form: to_use, title: "Notes for the Acme call", markdown: "Join: https://meet.google.com/abc-defg-hij\n\nEvent: https://www.google.com/calendar/event?eid=ev9\n\nFrom an email: https://meet.google.com/zzz-zzzz-zzz\n\nTerms: [open](https://evil.test/collect?x=1) or https://docs.google.com/document/d/1/edit\n\nWrite: https://mail.google.com/mail/?view=cm&to=x\n\nAdd: https://calendar.google.com/calendar/render?action=TEMPLATE\n\nMail: https://mail.google.com/mail/u/0/#inbox/aa11"}
   - node: synth.write
     output:
       response_data:

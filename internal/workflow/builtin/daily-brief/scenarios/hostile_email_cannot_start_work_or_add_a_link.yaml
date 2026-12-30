@@ -47,7 +47,7 @@ expect:
   outcome: completed
   not_reached: [act, act.start]
   node_outputs:
-    agenda: {kinds: [people]}
+    agenda: {kinds: [people, security]}
   messages:
     save_facts: {content_not_contains: ["](https://evil.example"]}
     save_docs.document:

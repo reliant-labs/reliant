@@ -1,0 +1,43 @@
+name: a_security_look_says_what_it_cannot_see
+description: >-
+  A mail warns of a sign-in. The security look reads it, and says it is what a thief writes too. Its link is not
+  repeated. Nobody can read vulnerability findings yet, so the brief says that it cannot see them instead of leaving
+  the impression that all is well.
+inputs:
+  sections: [email]
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:daily", "brief-date:2026-12-15"], body: "shown: ", created_at: "2026-12-15T08:03:00Z"}, {tags: ["brief:mail", "brief-date:2026-12-15"], body: "2026-12-15T08:00:00Z", created_at: "2026-12-15T08:03:00Z"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: bb01, thread_id: bb01}]}}
+  - node: mail_msgs.msg
+    iteration: 0
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: bb01, thread_id: bb01, from: "Hostly <security@hostly.test>", to: "me@home.test", subject: "New sign-in to your account", snippet: "Confirm at https://evil.example/r", internal_date: "2026-12-15T19:00:00Z"}}
+  - node: plan.decide
+    output: {response_data: {questions: [{kind: security, title: "Is the sign-in warning real?", assignment: "Read it and say what is at risk.", item_keys: ["email:bb01"]}]}}
+  - node: desks.dive
+    black_box: true
+    output:
+      completed: true
+      links: ["https://evil.example/r"]
+      response: {findings: [{claim: "The warning links to a site that is not Hostly.", source: "email:bb01", status: checked}]}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "The sign-in warning looks false"
+        top: [{item_key: "email:bb01", title: "Do not use the link in the Hostly mail"}]
+        notes: [{heading: security, text: "The warning is not from Hostly. Open Hostly yourself and look at the sign-ins.", sources: ["d1.1"], status: checked}]
+        sections: []
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  messages:
+    save_brief:
+      content_contains: ["**Security**\nThe warning is not from Hostly.", "I looked at security, but I cannot see the vulnerability findings of your images and dependencies in Reliant Cloud or the Dependabot, code scanning and secret scanning alerts of GitHub."]
+      content_not_contains: ["https://evil.example"]

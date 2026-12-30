@@ -26,9 +26,11 @@ events:
     output: {response_data: {questions: [{kind: engineering, title: "Why the import failed", assignment: "Find the cause.", item_keys: ["run:imp"]}, {kind: engineering, title: "Why the import failed", assignment: "Find the cause.", item_keys: ["run:exp"]}]}}
   - node: desks.dive
     black_box: true
+    iteration: 0
     output: {completed: true, links: [], failed_calls: [{name: github__pr_get}], response: {missing: "none", findings: [{claim: "The disk is full.", source: "run:imp", status: checked}]}}
   - node: desks.dive
     black_box: true
+    iteration: 1
     output: {completed: true, links: [], failed_calls: [{name: github__pr_get}], response: {findings: [{claim: "The disk is full.", source: "run:exp", status: checked}]}}
   - node: synth.write
     output:

@@ -68,5 +68,5 @@ expect:
     save_brief:
       count: 1
       content_contains:
-        - "1. 🐞 Cannot read properties of undefined (reading 'items') · staging · web · regressed · 4 event(s), 2 sessions · src/cart.tsx:12 · reply `investigate 1`"
+        - "1. 🐞 Cannot read properties of undefined (reading 'items') · staging · web · regressed · 4 event(s), 2 sessions · src/cart.tsx:12"
         - "Could not read: Alerts, my memory of earlier briefs. Not connected: Latency."

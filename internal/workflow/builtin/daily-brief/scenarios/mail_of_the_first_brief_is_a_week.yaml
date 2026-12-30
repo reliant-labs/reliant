@@ -1,0 +1,32 @@
+name: mail_of_the_first_brief_is_a_week
+description: >-
+  The first brief ever: memory was read and holds nothing, and no brief ran before. It reads a week, once, and leaves
+  the mark the next one starts from.
+inputs:
+  sections: [email]
+  investigate: false
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: []}}
+  - node: earlier
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: bb01, thread_id: bb01}]}}
+  - node: mail_msgs.msg
+    iteration: 0
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: bb01, thread_id: bb01, from: "Dana <dana@acme.test>", to: "me@home.test", subject: "Delivery date", snippet: "Is Tuesday fine?", internal_date: "2026-12-11T19:00:00Z"}}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    since: {mail: "2026-12-09T08:00:00Z"}
+    mail_facts: {read_to: "2026-12-16T08:00:00Z bb01"}
+  messages:
+    save_brief: {content_contains: ["Delivery date"], content_not_contains: ["I could not tell where the last brief stopped"]}

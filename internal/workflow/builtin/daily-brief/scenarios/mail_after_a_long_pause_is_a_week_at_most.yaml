@@ -1,0 +1,21 @@
+name: mail_after_a_long_pause_is_a_week_at_most
+description: >-
+  The brief was paused for two weeks. The mail goes back a week, no further.
+inputs:
+  sections: [email]
+  investigate: false
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:mail", "brief-date:2026-12-01"], body: "2026-12-01T08:00:00Z aa01", created_at: "2026-12-01T08:03:00Z"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: []}}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+expect:
+  outcome: completed
+  node_outputs:
+    since: {mail: "2026-12-09T08:00:00Z"}

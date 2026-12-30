@@ -2,8 +2,9 @@ name: cloud_items_dedupe_against_the_last_brief
 description: >-
   Yesterday's brief showed one error and one alert (its routine note). Today the error is still new and the
   alert still firing since the same time: both are carried ("still open since"), not news. An error first seen
-  after yesterday's brief is new; one first seen before it that no brief showed is old news and left out; one the
-  person dismissed stays hidden while it is unchanged. "New" starts at yesterday's brief, not the schedule.
+  after yesterday's brief is new; an older one that is still open and that no brief showed is shown too, since an open
+  error is open whatever its age; the one shown yesterday comes after them; one the person dismissed stays hidden while
+  it is unchanged.
 trigger:
   name: daily
   payload:
@@ -73,13 +74,14 @@ expect:
   node_outputs:
     memory: {status: ok, since: "2026-12-15T06:30:00Z"}
     facts: {hidden: {snoozed: 0, dismissed: 1}}
-    order: {keys: ["error:iss_carried", "error:iss_fresh", "alert:a1"]}
+    order: {keys: ["error:iss_fresh", "error:iss_stale", "alert:a1", "error:iss_carried"]}
   messages:
     save_brief:
       count: 1
       content_contains:
-        - "1. 🐞 pq: deadlock detected · prod · api · new · 12 event(s), 4 users · reply `investigate 1` · still open since 2026-12-14"
-        - "2. 🐞 EOF reading the upload · prod · api · new · 3 event(s), 2 users · reply `investigate 2`"
-        - "HighLatency is firing · prod · since 2026-12-15 07:00 · warning · reply `investigate 3` · still open since 2026-12-15"
+        - "4. 🐞 pq: deadlock detected · prod · api · new · 12 event(s), 4 users · still open since 2026-12-14"
+        - "1. 🐞 EOF reading the upload · prod · api · new · 3 event(s), 2 users"
+        - "HighLatency is firing · prod · since 2026-12-15 07:00 · warning · still open since 2026-12-15"
+        - "2. 🐞 an old one nobody saw · prod"
         - "Since the last brief: 2 still open · 1 dismissed"
-      content_not_contains: ["an old one nobody saw", "a dismissed one", "changed since the last brief"]
+      content_not_contains: ["a dismissed one", "changed since the last brief"]

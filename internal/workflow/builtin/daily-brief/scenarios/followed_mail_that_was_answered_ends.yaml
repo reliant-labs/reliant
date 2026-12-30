@@ -1,0 +1,27 @@
+name: followed_mail_that_was_answered_ends
+description: >-
+  The person answered the email. The thread shows their own message as the newest, so the brief stops following it and
+  does not mention it, although its date is tomorrow.
+inputs:
+  sections: [email]
+  investigate: false
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-29T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:daily", "brief-date:2026-12-28"], body: "shown: ", created_at: "2026-12-28T08:03:00Z"}, {tags: ["brief:mail", "brief-date:2026-12-28"], body: "2026-12-28T08:00:00Z", created_at: "2026-12-28T08:03:00Z"}, {tags: ["brief:mail-thread", "brief-date:2026-12-28", "brief-part:1"], body: "bb01 | 2026-12-30 | you | bb01 | 2026-12-16 |  | soon | Tax form for Lumen Works | Send the signed form", created_at: "2026-12-28T08:03:00Z"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: []}}
+  - node: followed.thread
+    output: {uses: gmail/thread.get@1, is_error: false, data: {id: bb01, messages: [{id: bb01, from: "Lumen Works <office@lumen.test>", label_ids: [INBOX], snippet: "Please return the form.", internal_date: "2026-12-15T19:00:00Z"}, {id: cc01, from: "me@home.test", label_ids: [SENT], snippet: "Here is the form.", internal_date: "2026-12-28T15:00:00Z"}]}}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+expect:
+  outcome: completed
+  node_outputs:
+    follow_items: {items: []}
+    mail_facts: {bodies: ["none", "none"]}
+  messages:
+    save_brief: {content_not_contains: ["Tax form"]}

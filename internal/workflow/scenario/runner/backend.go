@@ -33,6 +33,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -877,10 +878,41 @@ func newEventTable(events []scenario.SimulatedEvent) *eventTable {
 // existing, deliberate "empty output" contract (an unmocked save_message must
 // stay free). Only exhausting a node the author DID mock is under-specification.
 func (t *eventTable) next(nodeID string) map[string]interface{} {
+	return t.nextIn(nodeID, -1)
+}
+
+// nextIn is next for a node inside a loop's iteration: an event written for
+// that iteration (SimulatedEvent.Iteration) answers it before one written for
+// none, and never answers another.
+func (t *eventTable) nextIn(nodeID string, iteration int) map[string]interface{} {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
 	events, mocked := t.byNode[nodeID]
+	if mocked && slices.ContainsFunc(events, func(e scenario.SimulatedEvent) bool { return e.Iteration != nil }) {
+		pick := -1
+		for i, e := range events {
+			if t.taken[nodeID][i] {
+				continue
+			}
+			if e.Iteration != nil && *e.Iteration == iteration {
+				pick = i
+				break
+			}
+			if e.Iteration == nil && pick < 0 {
+				pick = i
+			}
+		}
+		if pick < 0 {
+			t.overrun[nodeID]++
+			return map[string]interface{}{}
+		}
+		if t.taken[nodeID] == nil {
+			t.taken[nodeID] = map[int]bool{}
+		}
+		t.taken[nodeID][pick] = true
+		return scenario.EventOutput(events[pick])
+	}
 	if mocked {
 		if i := t.nodeIdx[nodeID]; i < len(events) {
 			t.nodeIdx[nodeID] = i + 1
@@ -2586,7 +2618,7 @@ func (r *Runner) registerActivities(
 					// iteration i (see nextAt).
 					out = events.nextAt(refPath, in.Runtime.LoopIteration)
 				} else {
-					out = events.next(refPath)
+					out = events.nextIn(refPath, in.Runtime.LoopIteration)
 				}
 				if !mocked && len(out) == 0 {
 					rec.recordUnmockedRef(refPath)
@@ -2594,7 +2626,7 @@ func (r *Runner) registerActivities(
 				rec.recordCompleted(refPath, out)
 				return out, nil
 			}
-			out := normalizeOutput(events.next(id), activityName)
+			out := normalizeOutput(events.nextIn(id, in.Runtime.LoopIteration), activityName)
 			// in.Node is the node with its args already CEL-evaluated by
 			// the real runtime, which is what carries the explicit
 			// compaction_threshold when the workflow sets one.

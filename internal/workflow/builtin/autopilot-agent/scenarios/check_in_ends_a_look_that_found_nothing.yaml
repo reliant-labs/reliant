@@ -1,0 +1,43 @@
+name: check_in_ends_a_look_that_found_nothing
+description: >-
+  With check_in_turns 1, the agent is told after its first turn to submit when there is nothing to report, and it
+  does, long before its turns run out.
+inputs:
+  max_turns: 14
+  check_in_turns: 1
+  response_tool_name: submit_result
+events:
+- node: agent_loop.call_llm
+  output:
+    message: {role: assistant, text: ''}
+    response_text: ''
+    stop_reason: tool_use
+    tool_calls: [{id: c0, name: view, input: '{"file_path":"a.go"}'}]
+- node: agent_loop.execute_tools
+  output:
+    message: {role: tool, text: ''}
+    tool_results: [{tool_call_id: c0, content: 'package a'}]
+    thread_token_count: 1000
+- node: agent_loop.check_in
+  output: {}
+- node: agent_loop.call_llm
+  output:
+    message: {role: assistant, text: ''}
+    response_text: ''
+    stop_reason: tool_use
+    tool_calls: [{id: c1, name: submit_result, input: '{"summary":"nothing"}'}]
+- node: agent_loop.execute_tools
+  output:
+    message: {role: tool, text: ''}
+    tool_results: [{tool_call_id: c1, content: 'ok'}]
+    response_data: {submit_result: {summary: nothing}}
+    thread_token_count: 1000
+expect:
+  outcome: completed
+  completed: [agent_loop.check_in]
+  outputs:
+    completed: true
+    turns: 2
+  messages:
+    agent_loop.check_in:
+      content_contains: ["1 turns used.", "nothing here worth reporting, call `submit_result` now"]

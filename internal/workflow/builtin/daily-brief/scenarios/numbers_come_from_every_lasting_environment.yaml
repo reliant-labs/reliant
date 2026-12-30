@@ -1,0 +1,51 @@
+name: numbers_come_from_every_lasting_environment
+description: >-
+  Production runs on a cluster of the person's own, and only a hosted demo is listed as persistent. The users of
+  production are counted, not the demo's zero. An error open for a month is shown although nothing is new. There are
+  more than the page held, and the brief says so.
+inputs:
+  sections: [cloud]
+  investigate: false
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:daily", "brief-date:2026-12-15"], body: "shown: ", created_at: "2026-12-15T08:03:00Z"}]}}
+  - node: cloud_envs
+    output:
+      uses: reliant_cloud/environment.list@1
+      is_error: false
+      data:
+        environments:
+          - {id: env-demo, name: demo, project: shop, lifetime: DEPLOY_ENVIRONMENT_LIFETIME_PERSISTENT, secretPosture: DEPLOY_SECRET_POSTURE_WRITE_ONLY, hostedSlot: true}
+          - {id: env-own, name: prod, project: shop, lifetime: DEPLOY_ENVIRONMENT_LIFETIME_PERSISTENT, secretPosture: DEPLOY_SECRET_POSTURE_WRITE_ONLY}
+  - node: cloud_issues
+    output: {uses: reliant_cloud/issue.list@1, is_error: false, data: {next_page_token: more, issues: [{id: iss_t, envId: env-own, service: web, title: "a slow span", status: ISSUE_STATUS_UNRESOLVED, firstSeenAt: "2026-11-10T09:00:00Z", events: "900", affected: "800", affectedUnit: traces}, {id: iss_u, envId: env-own, service: web, title: "the cart is empty", status: ISSUE_STATUS_UNRESOLVED, firstSeenAt: "2026-11-12T09:00:00Z", events: "40", affected: "31", affectedUnit: users}]}}
+  - node: cloud_alerts
+    output: {uses: reliant_cloud/alert.list@1, is_error: false, data: {alerts: []}}
+  - node: cloud_users
+    output: {uses: reliant_cloud/user_activity.get@1, is_error: false, data: {envs: [{envId: env-demo, current: {active: "0"}, previous: {active: "0"}}, {envId: env-own, current: {active: "310", new: "20"}, previous: {active: "300"}}]}}
+  - {node: cloud_env.promos, output: {uses: reliant_cloud/promotion.list@1, is_error: false, data: {promotions: []}}}
+  - {node: cloud_env.day, output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: []}}}
+  - {node: cloud_env.week, output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: []}}}
+  - {node: cloud_env.promos, output: {uses: reliant_cloud/promotion.list@1, is_error: false, data: {promotions: []}}}
+  - {node: cloud_env.day, output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: []}}}
+  - {node: cloud_env.week, output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: []}}}
+  - {node: code.issue, iteration: 0, output: {uses: reliant_cloud/issue.get@1, is_error: false, data: {issue: {}, frames: [], first_release: null}}}
+  - {node: code.issue, iteration: 1, output: {uses: reliant_cloud/issue.get@1, is_error: false, data: {issue: {}, frames: [], first_release: null}}}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    from_week:
+      items:
+        - {key: "week:users:env-demo", what: "active users of shop demo in the last seven days, and in the seven before", now: 0, before: 0, new: 0}
+        - {key: "week:users:env-own", what: "active users of shop prod in the last seven days, and in the seven before", now: 310, before: 300, new: 20}
+  messages:
+    save_brief:
+      content_contains: ["1. 🐞 the cart is empty · prod · web · open · 40 event(s), 31 users", "2. 🐞 a slow span · prod · web · open", "There are more open errors than the hundred I read at once"]

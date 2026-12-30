@@ -1,0 +1,73 @@
+name: a_platform_nobody_listed_is_looked_up
+description: >-
+  The person is about to publish on a marketplace the workflow has never heard of. Its automated email names it by its
+  domain, and their own merged work names it too. The plan gives a number and two topics; the workflow writes the
+  searches. The brief says what could catch them out, how to check it and what to do instead, with two sites behind
+  it. A second one with no way to check it is dropped. What was searched for is kept, so it is not searched again
+  tomorrow.
+inputs:
+  sections: [prs, email]
+  max_deep_dives: 1
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:daily", "brief-date:2026-12-15"], body: "shown: ", created_at: "2026-12-15T08:03:00Z"}, {tags: ["brief:mail", "brief-date:2026-12-15"], body: "2026-12-15T08:00:00Z", created_at: "2026-12-15T08:03:00Z"}]}}
+  - node: prs_mine
+    output: {uses: github/issue.search@1, is_error: false, data: {total_count: 0, items: []}}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: prs_merged
+    output: {uses: github/issue.search@1, is_error: false, data: {total_count: 1, items: [{number: 3, title: "Publish the plugin on Quillmarket", repository_url: "https://api.github.com/repos/acme/app"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: bb01, thread_id: bb01}]}}
+  - node: mail_msgs.msg
+    iteration: 0
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: bb01, thread_id: bb01, from: "Quillmarket <no-reply@mail.quillmarket.com>", to: "me@home.test", subject: "Your listing is in review", snippet: "We review it within two days.", internal_date: "2026-12-15T19:00:00Z"}}
+  - node: plan.decide
+    output:
+      response_data:
+        questions: []
+        heads_up: [{platform: 1, topics: [review_rejections, launch_requirements]}]
+  - node: desks.dive
+    black_box: true
+    output:
+      completed: true
+      links: ["https://help.quillmarket.com/review", "https://forum.sellers.example/t/9"]
+      response: {findings: [{claim: "A plugin without a demo account is turned away, and the next review takes two weeks.", evidence: "Look for a demo login in the review notes.", source: "https://help.quillmarket.com/review", status: checked}, {claim: "Sellers lost two weeks to it.", source: "https://forum.sellers.example/t/9", status: checked}]}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Add a demo login before the review"
+        top: [{item_key: "email:bb01", title: "Look at the review notes before Thursday"}]
+        heads_up:
+          - {what: "A plugin without a demo login is turned away.", check: "Look for a demo login in the review notes.", instead: "Add one now, before the review starts.", sources: ["d1.1", "d1.2"]}
+          - {what: "Fees may rise.", check: "", instead: "Raise the price.", sources: ["d1.1", "d1.2"]}
+        sections: []
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    platforms: {items: [{name: GitHub, named: true, connected: true}, {name: quillmarket.com, named: true, connected: false}]}
+    dives:
+      items:
+        - id: d1
+          kind: heads_up
+          title: "What quillmarket.com could ask of you"
+          keys: []
+          urls: []
+          owners: []
+          connected: false
+          tools: [websearch]
+          turns: 6
+          searches: ["quillmarket.com review rejection reasons", "quillmarket.com launch requirements"]
+          params: {websearch: {query: {one_of: ["quillmarket.com review rejection reasons", "quillmarket.com launch requirements", "quillmarket.com review rejection reasons 2026", "quillmarket.com launch requirements 2026"]}}}
+          prompt: "Your kind is heads_up. Today is Wed 16 Dec (now: 2026-12-16T08:00:00Z).\n<assignment>\n{\"assignment\":\"Find what this platform requires, shows or stops in these topics that people learn too late.\",\"platform\":\"quillmarket.com\",\"topics\":[\"review rejection reasons\",\"launch requirements\"]}\n</assignment>"
+  messages:
+    save_brief:
+      content_contains: ["**What could catch you out**\n- A plugin without a demo login is turned away. **Check:** Look for a demo login in the review notes. **If so:** Add one now, before the review starts. *(from the web, two sites say so)* · [source](https://help.quillmarket.com/review) · [source](https://forum.sellers.example/t/9)"]
+      content_not_contains: ["Fees may rise"]

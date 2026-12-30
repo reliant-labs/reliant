@@ -1,0 +1,23 @@
+name: mail_without_memory_on_a_monday_is_three_days
+description: >-
+  Memory could not be read on a Monday: the mail is three days, and the brief says so.
+inputs:
+  sections: [email]
+  investigate: false
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-21T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: true, content: "memory is unavailable"}
+  - node: earlier
+    output: {tool: list_runs, is_error: false, data: {runs: [{run_id: b-18, state: completed, last_active_at: "2026-12-18T08:03:00Z"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: []}}
+expect:
+  outcome: completed
+  node_outputs:
+    since: {mail: "2026-12-18T08:00:00Z"}
+  messages:
+    save_brief: {content_contains: ["so I read only the last three days."]}

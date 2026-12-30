@@ -81,6 +81,9 @@ func ValidateScenario(scenario *Scenario, workflow *reliantv1.Workflow) *Validat
 
 	// Validate event node references
 	for i, event := range scenario.Events {
+		if event.Iteration != nil && (*event.Iteration < 0 || event.Node == "") {
+			result.AddError("event[%d]: iteration is 0 or more, on an event with a node", i)
+		}
 		if event.Node != "" {
 			if strings.Contains(event.Node, "://") {
 				// A ref URL names a workflow, not a position in this graph: one

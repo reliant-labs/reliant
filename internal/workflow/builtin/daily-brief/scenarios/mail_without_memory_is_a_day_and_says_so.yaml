@@ -1,0 +1,29 @@
+name: mail_without_memory_is_a_day_and_says_so
+description: >-
+  Memory could not be read, and an earlier brief ran. The mail is the last day's, never a week again, and the brief
+  says that it could not tell where the last one stopped.
+inputs:
+  sections: [email]
+  investigate: false
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: true, content: "memory is unavailable"}
+  - node: earlier
+    output: {tool: list_runs, is_error: false, data: {runs: [{run_id: b-15, state: completed, last_active_at: "2026-12-15T08:03:00Z"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: bb01, thread_id: bb01}]}}
+  - node: mail_msgs.msg
+    iteration: 0
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: bb01, thread_id: bb01, from: "Dana <dana@acme.test>", to: "me@home.test", subject: "Delivery date", snippet: "Is Tuesday fine?", internal_date: "2026-12-15T19:00:00Z"}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    since: {mail: "2026-12-15T08:00:00Z"}
+  messages:
+    save_brief: {content_contains: ["I could not tell where the last brief stopped reading your email, so I read only the last day."]}

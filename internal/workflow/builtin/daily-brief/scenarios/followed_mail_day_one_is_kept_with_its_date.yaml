@@ -1,0 +1,38 @@
+name: followed_mail_day_one_is_kept_with_its_date
+description: >-
+  Day one of fourteen. An email asks for a signed form by the 30th. The brief mentions it and keeps one short line:
+  the thread, its date, who it waits on and where it stands, for a month past its date. The words of the email are not
+  kept.
+inputs:
+  sections: [email]
+  investigate: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:daily", "brief-date:2026-12-15"], body: "shown: ", created_at: "2026-12-15T08:03:00Z"}, {tags: ["brief:mail", "brief-date:2026-12-15"], body: "2026-12-15T08:00:00Z", created_at: "2026-12-15T08:03:00Z"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: bb01, thread_id: bb01}]}}
+  - node: mail_msgs.msg
+    iteration: 0
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: bb01, thread_id: bb01, from: "Lumen Works <office@lumen.test>", to: "me@home.test", subject: "Tax form 2026", snippet: "Please return the signed form by 30 December. Our bank details are inside.", internal_date: "2026-12-15T19:00:00Z"}}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "A form is due on the 30th"
+        top: [{item_key: "email:bb01", title: "Sign the form for Lumen Works"}]
+        follow_mail: [{item_key: "email:bb01", what: "Tax form for Lumen Works", status: "Send the signed form", due: "2026-12-30", waits_on: you}, {item_key: "email:ffff", what: "An email nobody has", waits_on: you}]
+        sections: []
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    mail_facts:
+      bodies: ["bb01 | 2026-12-30 | you | bb01 | 2026-12-16 |  |  | Tax form for Lumen Works | Send the signed form", "none"]
+      until: "2027-01-31T00:00:00Z"
+  messages:
+    save_brief: {content_contains: ["Sign the form for Lumen Works"]}

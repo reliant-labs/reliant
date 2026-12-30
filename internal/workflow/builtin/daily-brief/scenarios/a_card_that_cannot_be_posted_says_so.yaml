@@ -26,7 +26,7 @@ events:
       response_data:
         headline: "Free space on the import host"
         top: [{item_key: "run:imp", title: "Free space"}]
-        work: [{label: "Find what fills the disk", why: "It stops failing.", message: "Find what fills the disk of the import host, and tell me."}]
+        work: [{label: "Free the import disk", why: "It stops failing.", changes: {kind: config, thing: "how long the import host keeps its logs"}, item_keys: ["run:imp"], message: "The disk of the import host is full of old logs. Keep them for a week only."}]
         sections: []
   - node: ask
     output: {status: none}

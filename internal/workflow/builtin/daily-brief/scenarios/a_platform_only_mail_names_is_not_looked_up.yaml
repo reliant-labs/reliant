@@ -1,0 +1,49 @@
+name: a_platform_only_mail_names_is_not_looked_up
+description: >-
+  A clinic sends an automated reminder. Nothing the person works on names it, so its name is not on the list the plan
+  picks from and never leaves Reliant.
+inputs:
+  sections: [prs, email]
+  max_deep_dives: 1
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:daily", "brief-date:2026-12-15"], body: "shown: ", created_at: "2026-12-15T08:03:00Z"}, {tags: ["brief:mail", "brief-date:2026-12-15"], body: "2026-12-15T08:00:00Z", created_at: "2026-12-15T08:03:00Z"}]}}
+  - node: prs_mine
+    output: {uses: github/issue.search@1, is_error: false, data: {total_count: 0, items: []}}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: prs_merged
+    output: {uses: github/issue.search@1, is_error: false, data: {total_count: 1, items: [{number: 3, title: "Publish the plugin on Quillmarket", repository_url: "https://api.github.com/repos/acme/app"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: bb01, thread_id: bb01}]}}
+  - node: mail_msgs.msg
+    iteration: 0
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: bb01, thread_id: bb01, from: "Clinic <no-reply@city-clinic.example>", to: "me@home.test", subject: "Your appointment", snippet: "Tomorrow at ten.", internal_date: "2026-12-15T19:00:00Z"}}
+  - node: plan.decide
+    output:
+      response_data:
+        questions: []
+        heads_up: [{platform: 1, topics: [pricing]}]
+  - node: desks.dive
+    black_box: true
+    output:
+      completed: true
+      links: []
+      response: {findings: []}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "An appointment tomorrow"
+        top: [{item_key: "email:bb01", title: "Go to the appointment"}]
+        sections: []
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    platforms: {items: [{name: GitHub, named: true, connected: true}]}

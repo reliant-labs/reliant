@@ -20,13 +20,14 @@ events:
     output: {uses: reliant_cloud/alert.list@1, is_error: false, data: {alerts: []}}
   - node: cloud_users
     output: {uses: reliant_cloud/user_activity.get@1, is_error: false, data: {envs: []}}
-  # The two environments are read at once, so either one may get the 503.
   - node: cloud_env.promos
+    iteration: 0
     output: {uses: reliant_cloud/promotion.list@1, is_error: true, status_code: 503, content: "Reliant Cloud failed on its side (HTTP 503): unavailable; retry."}
   - node: cloud_env.promos
+    iteration: 1
     output: {uses: reliant_cloud/promotion.list@1, is_error: false, data: {promotions: [{id: p1, releaseVersion: v1.4.0, createdAt: "2026-12-15T20:00:00Z"}]}}
   - node: cloud_env.health
-    output: {uses: reliant_cloud/release_health.get@1, is_error: false, data: {verdict: RELEASE_VERDICT_HEALTHY}}
+    output: {uses: reliant_cloud/release_health.get@1, is_error: false, data: {verdict: RELEASE_VERDICT_PASS}}
   - node: cloud_env.day
     output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: []}}
   - node: cloud_env.day
@@ -46,5 +47,5 @@ expect:
       cloud: {errors: ok, alerts: ok, latency: ok, deploys: partial, coverage: ok, users: ok}
   messages:
     save_brief:
-      content_contains: ["Released v1.4.0", "Could not read: the releases of "]
+      content_contains: ["Released v1.4.0", "Could not read: the releases of shop prod."]
       content_not_contains: ["Could not read: Releases", "Every source answered."]

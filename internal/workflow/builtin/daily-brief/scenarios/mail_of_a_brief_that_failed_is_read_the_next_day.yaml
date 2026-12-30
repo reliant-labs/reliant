@@ -1,0 +1,24 @@
+name: mail_of_a_brief_that_failed_is_read_the_next_day
+description: >-
+  Yesterday's brief failed before it was written: its run is there, and it left no mark of the mail it read. Today
+  starts at the brief of the day before, so yesterday's mail is not lost.
+inputs:
+  sections: [email]
+  investigate: false
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-17T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:daily", "brief-date:2026-12-15"], body: "shown: ", created_at: "2026-12-15T08:03:00Z"}, {tags: ["brief:mail", "brief-date:2026-12-15"], body: "2026-12-15T08:00:00Z aa01", created_at: "2026-12-15T08:03:00Z"}]}}
+  - node: earlier
+    output: {tool: list_runs, is_error: false, data: {runs: [{run_id: b-16, state: failed, last_active_at: "2026-12-16T08:02:00Z"}, {run_id: b-15, state: completed, last_active_at: "2026-12-15T08:03:00Z"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: []}}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+expect:
+  outcome: completed
+  node_outputs:
+    since: {mail: "2026-12-15T07:00:00Z"}

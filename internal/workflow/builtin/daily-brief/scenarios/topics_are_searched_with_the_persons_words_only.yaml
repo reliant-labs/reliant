@@ -54,6 +54,9 @@ expect:
           title: "News on your topics"
           keys: []
           urls: []
+          owners: []
+          searches: []
+          connected: false
           tools: [websearch]
           params: {websearch: {query: {one_of: ["EU AI Act", "Postgres 19", "EU AI Act news", "Postgres 19 news"]}}}
           turns: 6

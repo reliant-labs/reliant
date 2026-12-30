@@ -37,7 +37,7 @@ expect:
   completed: [plan, desks]
   node_outputs:
     from_week:
-      items: [{key: "week:merged", what: "your pull requests merged in the last seven days", count: 1, newest: ["Coupons at checkout"]}]
+      items: [{key: "week:merged", what: "your pull requests merged since the last brief", count: 1, newest: ["Coupons at checkout"]}]
   messages:
     save_facts:
       content_contains: ["What this week adds up to"]

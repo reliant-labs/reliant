@@ -47,8 +47,8 @@ events:
         sections: []
         notes: [{heading: progress, text: "Two builds are red.", sources: ["pr:open"], status: checked}]
         work:
-          - {label: "Fix the lost results", why: "Search is whole again.", message: "Search drops every result past the first page. Find the cause and propose the fix.", item_keys: ["pr:open", "d1.1"]}
-          - {label: "Fix the coupon build", why: "It can merge.", message: "The build of acme/app#7 is red. Find the cause and propose the fix. Leave the others.", item_keys: ["pr:open"]}
+          - {label: "Fix the lost results", why: "Search is whole again.", changes: {kind: code, thing: "the paging of the search"}, message: "Search drops every result past the first page. Find the cause and propose the fix.", item_keys: ["pr:open", "d1.1"]}
+          - {label: "Fix the coupon build", why: "It can merge.", changes: {kind: code, thing: "the coupon build"}, message: "The build of acme/app#7 is red. Find the cause and propose the fix. Leave the others.", item_keys: ["pr:open"]}
   - node: memory_note
     output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
   - node: notify
@@ -67,10 +67,12 @@ expect:
           workflow: "builtin://agent"
           workflow_title: Agent
           keys: ["pr:open"]
-          message: "Search drops every result past the first page. Find the cause and propose the fix.\n\nIt is about:\n- https://github.com/acme/app/pull/8"
+          message: "Search drops every result past the first page. Find the cause and propose the fix.\n\nThis is done when it has changed code: the paging of the search. A report alone is not the result. If nothing should change after all, say why and stop.\n\nIt is about:\n- https://github.com/acme/app/pull/8"
+          changes: "code: the paging of the search"
         - label: "Fix the coupon build"
           why: "It can merge."
           workflow: "builtin://agent"
           workflow_title: Agent
           keys: ["pr:open"]
-          message: "The build of acme/app#7 is red. Find the cause and propose the fix. Leave the others.\n\nIt is about:\n- https://github.com/acme/app/pull/7"
+          message: "The build of acme/app#7 is red. Find the cause and propose the fix. Leave the others.\n\nThis is done when it has changed code: the coupon build. A report alone is not the result. If nothing should change after all, say why and stop.\n\nIt is about:\n- https://github.com/acme/app/pull/7"
+          changes: "code: the coupon build"

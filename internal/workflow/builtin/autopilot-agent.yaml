@@ -69,6 +69,14 @@ inputs:
       When this many turns are left, the agent is told to submit with what it has. 0 never warns.
       An agent that spends its whole budget reading context ends with no response at all, which
       its caller can only treat as a failure; a late, partial answer is worth more.
+  check_in_turns:
+    type: integer
+    default: 0
+    min: 0
+    max: 50
+    description: >-
+      After this many turns the agent is told, once, to submit now if there is nothing to report, so a question with
+      no answer does not use up its turns. 0 never asks.
   collect_links:
     type: boolean
     default: false
@@ -191,6 +199,13 @@ nodes:
           timeout: 10m
           args:
             model: "{{ inputs.model }}"
+        - id: check_in
+          type: save_message
+          args:
+            role: system
+            content: >-
+              {{ string(inputs.check_in_turns) }} turns used. If what you read so far shows that there is nothing here worth
+              reporting, call `{{ inputs.response_tool_name }}` now and say so. Else go on, and submit as soon as you have the answer.
         - id: budget
           type: save_message
           args:
@@ -224,6 +239,9 @@ nodes:
             - to: budget
               condition: inputs.finish_warning_turns > 0 && inputs.max_turns - iter.iteration - 1 == inputs.finish_warning_turns
               label: budget
+            - to: check_in
+              condition: inputs.check_in_turns > 0 && iter.iteration + 1 == inputs.check_in_turns
+              label: check_in
         - from: links
           default: failures
         - from: failures
@@ -234,9 +252,15 @@ nodes:
             - to: budget
               condition: inputs.finish_warning_turns > 0 && inputs.max_turns - iter.iteration - 1 == inputs.finish_warning_turns
               label: budget
+            - to: check_in
+              condition: inputs.check_in_turns > 0 && iter.iteration + 1 == inputs.check_in_turns
+              label: check_in
         # A turn that compacts still warns: the warning comes after the summary.
         - from: compact
           cases:
             - to: budget
               condition: inputs.finish_warning_turns > 0 && inputs.max_turns - iter.iteration - 1 == inputs.finish_warning_turns
               label: budget
+            - to: check_in
+              condition: inputs.check_in_turns > 0 && iter.iteration + 1 == inputs.check_in_turns
+              label: check_in

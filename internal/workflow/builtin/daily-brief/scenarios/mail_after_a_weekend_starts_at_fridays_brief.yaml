@@ -1,0 +1,22 @@
+name: mail_after_a_weekend_starts_at_fridays_brief
+description: >-
+  Monday. The last brief was Friday's, so the mail starts there: the weekend is read once and Friday morning is not
+  read again.
+inputs:
+  sections: [email]
+  investigate: false
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-21T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:daily", "brief-date:2026-12-18"], body: "shown: ", created_at: "2026-12-18T08:03:00Z"}, {tags: ["brief:mail", "brief-date:2026-12-18"], body: "2026-12-18T08:00:00Z aa01", created_at: "2026-12-18T08:03:00Z"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: []}}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+expect:
+  outcome: completed
+  node_outputs:
+    since: {mail: "2026-12-18T07:00:00Z"}

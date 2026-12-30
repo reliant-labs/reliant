@@ -52,9 +52,9 @@ events:
         questions:
           - {kind: engineering, title: "Why the import failed", assignment: "Find the cause and whether data is missing.", item_keys: ["run:imp"]}
           - {kind: people, title: "The Acme renewal", assignment: "Prepare the call and a reply to Dana.", item_keys: ["email:aa11", "cal:ev9", "run:imp"]}
-  # The two agents run at once and may take these answers in either order; nothing below depends on which.
   - node: desks.dive
     black_box: true
+    iteration: 0
     output:
       completed: true
       links: []
@@ -63,12 +63,13 @@ events:
         items: [{item_key: "run:imp", status: open, cause: "The disk of host-1 is full.", next_step: "Free space, then run it again."}]
   - node: desks.dive
     black_box: true
+    iteration: 1
     output:
       completed: true
       links: []
       response:
         findings: [{claim: "Dana was promised an answer by Friday.", evidence: "Your email of 9 December.", source: "email:aa11", status: checked}]
-        document: {title: "Notes for the Acme call", markdown: "**Aim:** agree the renewal for twelve months.\n\n1. Ask what changed since the spring.\n2. Ask who else signs.\n3. Ask what would make them leave."}
+        document: {form: to_use, title: "Notes for the Acme call", markdown: "**Aim:** agree the renewal for twelve months.\n\n1. Ask what changed since the spring.\n2. Ask who else signs.\n3. Ask what would make them leave."}
         unknown: ["Whether legal has seen the terms."]
   - node: synth.write
     output:

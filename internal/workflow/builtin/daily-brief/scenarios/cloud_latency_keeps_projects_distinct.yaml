@@ -71,5 +71,5 @@ expect:
     save_brief:
       count: 1
       content_contains:
-        - "1. 🐢 Slower: checkout /api/cart/checkout · prod · p95 900 ms over the last day against 300 ms over the week · 1200 request(s) · reply `investigate 1`"
-        - "2. 🐢 Slower: checkout /api/cart/checkout · prod · p95 800 ms over the last day against 300 ms over the week · 1500 request(s) · reply `investigate 2`"
+        - "1. 🐢 Slower: checkout /api/cart/checkout · prod · p95 900 ms over the last day against 300 ms over the week · 1200 request(s)"
+        - "2. 🐢 Slower: checkout /api/cart/checkout · prod · p95 800 ms over the last day against 300 ms over the week · 1500 request(s)"
