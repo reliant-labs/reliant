@@ -356,8 +356,17 @@ var _ Runner = (*MockRunner)(nil)
 // canonical "MockStore.<Method>Func not set" error.
 type MockStore struct {
 	contractkit.Recorder
-	CreateIntegrationWriteFunc   func(context.Context, *core.IntegrationWrite) error
-	CompleteIntegrationWriteFunc func(context.Context, string, core.IntegrationWriteResult) (bool, error)
+	CreateIntegrationWriteFunc    func(context.Context, *core.IntegrationWrite) error
+	CompleteIntegrationWriteFunc  func(context.Context, string, core.IntegrationWriteResult) (bool, error)
+	ListIntegrationWritesByIDFunc func(context.Context, []string) ([]*core.IntegrationWrite, error)
+}
+
+func (m *MockStore) ListIntegrationWritesByID(ctx context.Context, ids []string) ([]*core.IntegrationWrite, error) {
+	m.Recorder.Record("ListIntegrationWritesByID", ctx, ids)
+	if m.ListIntegrationWritesByIDFunc != nil {
+		return m.ListIntegrationWritesByIDFunc(ctx, ids)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListIntegrationWritesByID")
 }
 
 // CreateIntegrationWrite records the call and delegates to CreateIntegrationWriteFunc when set.

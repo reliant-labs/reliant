@@ -67,6 +67,57 @@ Actions are also offered to agents as tools. An agent can look up what exists wi
 
 Each integration classifies the service's errors so a workflow can tell a retry from a dead end. Rate limits and server errors are retried; a revoked token tells you to reconnect; a missing permission or a missing repository tells you what to check. In a workflow step, an action that only reads is also tried once more after a `retryable` failure that isn't a rate limit. An action that writes is not.
 
+### When a write is cut off
+
+A step that writes can be cut off after its request went out and before the answer arrived. The write may or may not have gone through, so Reliant does not send it again by itself. What happens next depends on what cut the step off:
+
+- **The step's own `timeout` passed.** The step fails and the run pauses. Continuing the run sends the request again, so check with the service first. A run nobody is attending, such as a scheduled one, ends instead. When the step belongs to a sub-agent, that agent stops and its parent is told; any message that resumes the agent sends the request again.
+- **The server running the step was lost.** The step ends with `is_error: true` and `error_code: outcome_unknown`, and the run goes on.
+
+A `timeout` shorter than the service needs is therefore not a way to repeat a slow write: it is sent once.
+
+This applies to actions that create or change something with a `POST` or `PATCH` request, and to sending mail and creating drafts with Gmail. Reads are made again, and so are `PUT` and `DELETE` requests, which leave the same result when made twice. Creating a Linear issue is [safe to retry](/integrations/linear), and so is merging a pull request. An `http/request` step goes by its `method`. A `run` step that calls a service with a command of its own is not covered, and neither is an action with `hosted_use`, which has its own protection.
+
+Pausing a run cuts off the step that is working, and resuming the run starts that step again. This can send a write a second time.
+
+To let a person decide, ask before repeating:
+
+```yaml
+nodes:
+  - id: order
+    type: action
+    args:
+      uses: http/request@1
+      with:
+        url: https://api.example.com/orders
+        method: POST
+        body: {item: "{{inputs.item}}"}
+  - id: check
+    type: approval
+    args:
+      title: "The order may or may not have been placed. Look it up at the shop. Place it again?"
+  - id: done
+    type: compute
+    outputs: {placed: "{{ true }}"}
+  - id: failed
+    type: compute
+    outcome: failure
+    outputs: {placed: "{{ false }}"}
+edges:
+  - from: order
+    cases:
+      - to: check
+        condition: nodes.order.error_code == 'outcome_unknown'
+      - to: failed
+        condition: nodes.order.is_error
+    default: done
+  - from: check
+    cases:
+      - to: order
+        condition: nodes.check.status == 'approved'
+    default: failed
+```
+
 ## Related topics
 
 - [Connectors](/integrations/connectors): the page where you manage accounts and tools

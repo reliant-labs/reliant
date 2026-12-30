@@ -35,6 +35,10 @@ type IntegrationWriteExtStore interface {
 	// actor the owner (the column DEFAULT); a nil correlation is the empty object.
 	InsertIntegrationWrite(ctx context.Context, w *core.IntegrationWrite) error
 
+	// ListIntegrationWritesByID returns the entries with these ids; one that does
+	// not exist is left out.
+	ListIntegrationWritesByID(ctx context.Context, ids []string) ([]*core.IntegrationWrite, error)
+
 	// ListRecentIntegrationWrites lists the writes into one scope since a time,
 	// newest first, that could still be the cause of an arriving event: pending,
 	// completed, or failed with an unknown outcome. A definite rejection (a 4xx)
@@ -72,6 +76,10 @@ func (s integrationWriteExtStore) GetIntegrationWriteByObject(ctx context.Contex
 
 func (s integrationWriteExtStore) InsertIntegrationWrite(ctx context.Context, w *core.IntegrationWrite) error {
 	return InsertIntegrationWrite(ctx, s.db, w)
+}
+
+func (s integrationWriteExtStore) ListIntegrationWritesByID(ctx context.Context, ids []string) ([]*core.IntegrationWrite, error) {
+	return ListIntegrationWritesByID(ctx, s.db, ids)
 }
 
 func (s integrationWriteExtStore) ListRecentIntegrationWrites(ctx context.Context, integration string, scope string, since time.Time, limit int) ([]*core.IntegrationWrite, error) {

@@ -349,7 +349,7 @@ message Node {
 
   // Timeout overrides the default activity timeout for this node.
   // Format: Go duration string (e.g., "5m", "1h30m", "30s").
-  CelString timeout = 5 [(reliant) = {description: "Overrides the node's default timeout, as a duration such as 30s, 5m or 1h30m"}];
+  CelString timeout = 5 [(reliant) = {description: "Overrides the node's default timeout, as a duration such as 30s, 5m or 1h30m. An action that writes is sent once: when its timeout passes, the step fails and the run pauses (an unattended run ends)"}];
 
   // SaveMessage automatically saves a message to the thread after node completion.
   SaveMessageConfig save_message = 6 [(reliant) = {description: "A message to save to the thread when the node completes, as a template over output.*"}];
@@ -2475,7 +2475,9 @@ message ActionOutput {
   // for audit. Empty when the call was unauthenticated.
   string connection_id = 7;
   // ErrorCode classifies a connection failure ("failed_precondition",
-  // "needs_reauth", "unavailable"); empty otherwise.
+  // "needs_reauth", "unavailable"), or is "outcome_unknown" for a write that
+  // was cut off after it may have gone out and was not sent again; empty
+  // otherwise.
   string error_code = 8;
 }
 
