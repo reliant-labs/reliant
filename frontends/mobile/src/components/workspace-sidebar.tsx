@@ -1,13 +1,15 @@
-import { sortChats } from "@reliantlabs/app-core";
 import type { SFSymbol } from "expo-symbols";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
+import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
 import { activityLabel, chatRecency } from "../lib/agent-history";
+import { sidebarProjects } from "../lib/sidebar-grouping";
 import { usePalette } from "../lib/theme";
 import { NativeIcon, NativeIconButton } from "./native-icon";
 
 export type WorkspaceSidebarProps = {
   chats: Chat[];
+  mainWorktrees?: readonly WorktreeSummary[];
   selected?: string;
   loading?: boolean;
   failed?: boolean;
@@ -111,6 +113,7 @@ function NavRow({
 
 export function WorkspaceSidebar({
   chats,
+  mainWorktrees,
   selected,
   loading,
   failed,
@@ -128,6 +131,7 @@ export function WorkspaceSidebar({
   projectNames,
 }: WorkspaceSidebarProps) {
   const c = usePalette();
+  const projects = sidebarProjects(chats, mainWorktrees);
   return (
     <View style={styles.root}>
       {onSearch || onNew || onClose ? (
@@ -183,14 +187,22 @@ export function WorkspaceSidebar({
         {!loading && !failed && chats.length === 0 ? (
           <Text style={[styles.message, { color: c.quiet }]}>No recent chats</Text>
         ) : null}
-        {sortChats(chats, "newest_first", () => false).map((chat) => (
-          <ChatRow
-            key={chat.id}
-            chat={chat}
-            selected={chat.id === selected}
-            open={open}
-            projectName={projectNames?.get(chat.projectId)}
-          />
+        {projects.map((project) => (
+          <View key={project.id}>
+            <Text accessibilityRole="header" style={[styles.section, { color: c.quiet }]}>
+              {projectNames?.get(project.id) ?? "Project"}
+            </Text>
+            {project.workspaces.map((workspace) => (
+              <View key={workspace.worktreeId}>
+                <Text accessibilityRole="header" style={[styles.caption, styles.workspaceLabel, { color: c.quiet }]}>
+                  {workspace.worktreeName}
+                </Text>
+                {workspace.chats.map((chat) => (
+                  <ChatRow key={chat.id} chat={chat} selected={chat.id === selected} open={open} />
+                ))}
+              </View>
+            ))}
+          </View>
         ))}
       </ScrollView>
       {onSettings ? (
@@ -237,6 +249,7 @@ const styles = StyleSheet.create({
   chatBody: { flex: 1, minWidth: 0, gap: 3 },
   chatTitle: { fontSize: 15, lineHeight: 21, fontWeight: "500" },
   caption: { fontSize: 13 },
+  workspaceLabel: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 },
   time: { fontSize: 11, paddingTop: 3, fontVariant: ["tabular-nums"] },
   badge: {
     minWidth: 22,
