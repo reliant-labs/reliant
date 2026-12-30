@@ -296,6 +296,12 @@ func (w *ActivityWrapper[I, O]) saveActivityMessage(
 		})()
 	}
 
+	// Nobody takes the answer of an attempt whose deadline has passed. saveCtx
+	// ends at the same deadline, but on a timer of its own that may fire later.
+	if deadline, ok := ctx.Deadline(); ok && !time.Now().Before(deadline) {
+		return fmt.Errorf("save_message for %s: %w", stepID, context.DeadlineExceeded)
+	}
+
 	writer := w.writer()
 	if writer == nil {
 		return fmt.Errorf("save_message for %s: no message writer registered", stepID)
