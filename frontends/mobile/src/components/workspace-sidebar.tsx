@@ -1,3 +1,4 @@
+import { sortChats } from "@reliantlabs/app-core";
 import type { SFSymbol } from "expo-symbols";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
@@ -182,7 +183,7 @@ export function WorkspaceSidebar({
         {!loading && !failed && chats.length === 0 ? (
           <Text style={[styles.message, { color: c.quiet }]}>No recent chats</Text>
         ) : null}
-        {chats.map((chat) => (
+        {sortChats(chats, "newest_first", () => false).map((chat) => (
           <ChatRow
             key={chat.id}
             chat={chat}
