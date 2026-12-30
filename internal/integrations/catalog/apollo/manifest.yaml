@@ -274,6 +274,8 @@ actions:
     keywords: [companies, organizations, accounts, firms, search, find, headcount, industry, credits]
     placement: server
     mutates: true
+    # Every call spends a credit.
+    repeatable: false
     tool:
       expose: true
     params:
@@ -399,6 +401,8 @@ actions:
     keywords: [enrich, enrichment, email, work email, contact details, person, lookup, match, credits]
     placement: server
     mutates: true
+    # Every call can spend a credit.
+    repeatable: false
     tool:
       expose: true
     params:

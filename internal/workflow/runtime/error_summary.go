@@ -429,6 +429,10 @@ func extractActivityFailureSummary(activityType string, err error) string {
 // timeout means: only an activity that calls an AI provider can have timed
 // out at the provider.
 func extractActivityErrorSummary(activityType, errMsg string) string {
+	// Exact text of ours, which no pattern below describes.
+	if summary := writeCutOffSummary(errMsg); summary != "" {
+		return summary
+	}
 	// A provider usage window names its own reset time; the generic
 	// "Rate limited by the AI provider" below would drop it.
 	if summary := chatmarkers.ProviderUsageLimitSummary(errMsg); summary != "" {
