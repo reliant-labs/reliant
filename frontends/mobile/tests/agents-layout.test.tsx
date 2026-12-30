@@ -4,8 +4,15 @@ import { act, create } from "react-test-renderer";
 import HomeScreen from "../app/index";
 import { KeyboardAvoidingView, StyleSheet, TextInput } from "react-native";
 import { ChatSearch } from "../src/components/chat-search";
+import { NewChat, type NewChatHandle } from "../src/components/new-chat";
+import { TranscriptJumpControls } from "../src/components/transcript-jump-controls";
+import { ProjectPicker } from "../src/components/workspace-panels";
+import { Conversation, type TranscriptNavigation } from "../src/components/conversation";
 
+let mockModelId = "iPhone18,3";
 let mockWidth = 466;
+let mockHeight = 950;
+let mockRightInset: number | undefined;
 let mockSideInset = 0;
 let mockReadOnly = false;
 let mockTop = 0;
@@ -16,8 +23,16 @@ const mockChat = { id: "chat-1", title: "Review the launch" };
 const mockOpen = jest.fn();
 const mockInbox = jest.fn();
 const mockQueries = jest.fn<(key: string[], enabled?: boolean) => void>();
+const mockInvalidate = jest.fn();
+let mockProjects: { id: string; name: string; systemGeneralChat?: boolean }[] = [];
 
-jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 0 }));
+jest.mock("expo-device", () => ({
+  isDevice: true,
+  get modelId() {
+    return mockModelId;
+  },
+}));
+jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 60 }));
 jest.mock("expo-router", () => {
   const { Pressable } = jest.requireActual<typeof import("react-native")>("react-native");
   const Toolbar = Object.assign(({ children }: { children: React.ReactNode }) => children, {
@@ -29,13 +44,13 @@ jest.mock("expo-router", () => {
 });
 
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
-  default: () => ({ width: mockWidth }),
+  default: () => ({ width: mockWidth, height: mockHeight }),
 }));
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
   useSafeAreaInsets: () => ({
     left: mockSideInset,
-    right: mockSideInset,
+    right: mockRightInset ?? mockSideInset,
     top: mockTop,
     bottom: mockBottom,
   }),
@@ -61,10 +76,13 @@ jest.mock("@tanstack/react-query", () => ({
   useQuery: (options: { queryKey: string[]; enabled?: boolean }) => {
     mockQueries(options.queryKey, options.enabled);
     return {
-      data: options.queryKey[0] === "chat-detail" ? mockChat : { chats: [mockChat], projects: [] },
+      data:
+        options.queryKey[0] === "chat-detail"
+          ? mockChat
+          : { chats: [mockChat], projects: mockProjects },
     };
   },
-  useQueryClient: () => ({}),
+  useQueryClient: () => ({ invalidateQueries: mockInvalidate }),
 }));
 jest.mock("../src/components/inbox", () => ({
   useChatInbox: (enabled: boolean) => {
@@ -73,7 +91,13 @@ jest.mock("../src/components/inbox", () => ({
   },
   ChatInbox: () => null,
 }));
-jest.mock("../src/components/new-chat", () => ({ NewChat: () => null }));
+jest.mock("../src/components/new-chat", () => ({
+  NewChat: ({ ref }: { ref: React.Ref<NewChatHandle> }) => {
+    const { useImperativeHandle } = jest.requireActual<typeof import("react")>("react");
+    useImperativeHandle(ref, () => ({ changeProject: (_id, accept) => accept?.() }), []);
+    return null;
+  },
+}));
 jest.mock("../src/components/read-only-landing", () => ({ ReadOnlyLanding: () => null }));
 jest.mock("../src/components/native-icon", () => ({
   NativeIcon: () => null,
@@ -95,18 +119,32 @@ jest.mock("../src/components/native-icon", () => ({
 jest.mock("../src/components/conversation", () => {
   const { TextInput } = jest.requireActual<typeof import("react-native")>("react-native");
   const { useEffect, useState } = jest.requireActual<typeof import("react")>("react");
-  function Conversation({ chat }: { chat: { id: string } }) {
+  function Conversation({
+    chat,
+    transcriptJumpControls,
+  }: {
+    chat: { id: string };
+    transcriptJumpControls?: React.ReactNode;
+  }) {
     const [draft, setDraft] = useState("");
     useEffect(() => {
       mockOpen(chat.id);
     }, [chat.id]);
-    return <TextInput accessibilityLabel="Agent draft" value={draft} onChangeText={setDraft} />;
+    return (
+      <>
+        {transcriptJumpControls}
+        <TextInput accessibilityLabel="Agent draft" value={draft} onChangeText={setDraft} />
+      </>
+    );
   }
   return { Conversation };
 });
 
 beforeEach(() => {
+  mockModelId = "iPhone18,3";
   mockWidth = 466;
+  mockHeight = 950;
+  mockRightInset = undefined;
   mockSideInset = 0;
   mockOpen.mockClear();
   mockLoad.mockClear();
@@ -115,6 +153,83 @@ beforeEach(() => {
   mockTop = 0;
   mockBottom = 0;
   mockOrgId = "org-a";
+  mockProjects = [];
+  mockInvalidate.mockClear();
+});
+
+it("opens a new general chat and returns recents to All projects", async () => {
+  const project = { id: "project", name: "Project" };
+  mockProjects = [project, { id: "backing", name: "General chats", systemGeneralChat: true }];
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen />);
+  });
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Projects" }).props.onPress());
+  const picker = tree.root.findByType(ProjectPicker);
+  expect(picker.props.projects).toEqual([project]);
+  await act(async () => picker.props.onPick(project.id));
+  expect(tree.root.findByType(NewChat).props.initialProjectId).toBe(project.id);
+  await act(async () => {
+    tree.root.findByType(NewChat).props.onStart({ id: "general", generalChat: true });
+  });
+  expect(mockOpen).toHaveBeenLastCalledWith("general");
+  expect(tree.root.findByType(NewChat).props.initialProjectId).toBeUndefined();
+  expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ["recent-chats"] });
+  act(() => tree.unmount());
+});
+
+it("puts transcript jumps on Duo’s right rail in either posture without losing the chat", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen />);
+  });
+  const nav: TranscriptNavigation = {
+    canJumpToBottom: true,
+    canJumpToLastUserMessage: true,
+    jumpToBottom: jest.fn(),
+    jumpToLastUserMessage: jest.fn(),
+  };
+  const publish = (id: string) =>
+    tree.root.findByType(Conversation).props.onTranscriptNavigationChange(id, nav);
+  const jumpControls = () => tree.root.findByType(TranscriptJumpControls);
+  await act(async () => publish("other-chat"));
+  expect(tree.root.findAllByType(TranscriptJumpControls)).toHaveLength(0);
+  await act(async () => publish(mockChat.id));
+  expect(jumpControls().props.placement).toBe("inline");
+
+  mockModelId = "iPhone19,4";
+  mockHeight = 678;
+  mockRightInset = 82;
+  await act(async () => tree.update(<HomeScreen />));
+  expect(jumpControls().props.placement).toBe("rail");
+  const railRight = () => {
+    const [rail] = tree.root.findAllByProps({ testID: "duo-transcript-rail" });
+    return StyleSheet.flatten(rail.props.style).right;
+  };
+  expect(railRight()).toBeLessThan(mockRightInset);
+  await act(async () => jumpControls().props.onJumpToBottom());
+  expect(nav.jumpToBottom).toHaveBeenCalledTimes(1);
+
+  mockWidth = 951;
+  mockHeight = 669;
+  mockRightInset = 82;
+  await act(async () => tree.update(<HomeScreen />));
+  expect(jumpControls().props.placement).toBe("rail");
+  await act(async () => jumpControls().props.onJumpToLastUserMessage());
+  expect(nav.jumpToLastUserMessage).toHaveBeenCalledTimes(1);
+  expect(railRight()).toBeLessThan(mockRightInset);
+
+  mockModelId = "iPad17,3";
+  mockWidth = 834;
+  mockHeight = 1194;
+  mockRightInset = 0;
+  await act(async () => tree.update(<HomeScreen />));
+  expect(jumpControls().props.placement).toBe("inline");
+  expect(mockOpen.mock.calls).toEqual([[mockChat.id]]);
+  act(() => tree.unmount());
 });
 
 it("isolates read-only organizations and hides new chat", async () => {
@@ -178,16 +293,44 @@ it("puts native navigation on the left and search and compose on the right at ei
   } = tree.root.findByType(KeyboardAvoidingView).props.children.props;
   expect(StyleSheet.flatten(style).paddingTop).toBeUndefined();
   expect(StyleSheet.flatten(rail.props.style)).toMatchObject({
-    paddingTop: 54,
+    paddingTop: 60,
     paddingBottom: 30,
     paddingLeft: 8,
     backgroundColor: expect.any(String),
   });
   expect(StyleSheet.flatten(pane.props.style)).toMatchObject({
-    paddingTop: 54,
+    paddingTop: 60,
     paddingLeft: 0,
     paddingRight: 8,
   });
+  act(() => tree.unmount());
+});
+
+it("aligns the conversation beside the status bar and moves actions left on portrait Duo", async () => {
+  mockModelId = "iPhone19,4";
+  mockWidth = 669;
+  mockHeight = 951;
+  mockTop = 12;
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen />);
+  });
+  const leftActions = () =>
+    tree.root
+      .findAllByType(Stack.Toolbar)
+      .find((node) => node.props.placement === "left")!
+      .findAllByType(Stack.Toolbar.Button)
+      .map((node) => node.props.accessibilityLabel);
+  const content = () => tree.root.findByType(KeyboardAvoidingView).props.children;
+  const chatTop = () => StyleSheet.flatten(content().props.children[1].props.style).paddingTop;
+  expect(leftActions()).toEqual(["Hide sidebar", "Search chats", "New chat"]);
+  expect(chatTop()).toBe(0);
+
+  await act(async () => {
+    tree.root.findByProps({ accessibilityLabel: "Hide sidebar" }).props.onPress();
+  });
+  expect(leftActions()).toEqual(["Show sidebar"]);
+  expect(chatTop()).toBe(60);
   act(() => tree.unmount());
 });
 

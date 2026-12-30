@@ -1,8 +1,8 @@
 import { expect, it, jest } from "@jest/globals";
 import { create as createMessage } from "@bufbuild/protobuf";
 import { act, create } from "react-test-renderer";
-import { FlatList, Modal, TextInput } from "react-native";
-import { Conversation } from "../src/components/conversation";
+import { FlatList, Modal, Text, TextInput } from "react-native";
+import { Conversation, type TranscriptNavigation } from "../src/components/conversation";
 import { WorkActivityFold, WorkActivityRow } from "../src/components/work-activity";
 import { ComposerOptions } from "../src/components/composer-options";
 import { ChatRunningIndicator } from "../src/components/chat-running-indicator";
@@ -11,6 +11,7 @@ import {
   ChatActivity,
   ChatSelectionSchema,
   ContentBlockType,
+  DisplayStyle,
   MessageRole,
   ToolCallStatus,
   type Chat,
@@ -219,6 +220,133 @@ it("disables configuration until authoritative metadata arrives", async () => {
   await act(async () => tree.update(<Conversation chat={mockChat} />));
   expect(tree.root.findByType(ComposerOptions).props.canConfigure).toBe(true);
   act(() => tree.unmount());
+});
+
+it("publishes transcript navigation, preserves the draft and stops following after a jump", async () => {
+  const original = mockState.messages;
+  mockState.messages = [
+    {
+      id: "user",
+      role: MessageRole.USER,
+      attachments: [],
+      contentBlocks: [{ type: ContentBlockType.TEXT, content: "Question" }],
+    },
+    ...original,
+    {
+      id: "hidden",
+      role: MessageRole.USER,
+      displayStyle: DisplayStyle.HIDDEN,
+      attachments: [],
+      contentBlocks: [{ type: ContentBlockType.TEXT, content: "hidden" }],
+    },
+  ] as typeof original;
+  let navigation: TranscriptNavigation | null = null;
+  const onNavigation = jest.fn((_id: string, value: TranscriptNavigation | null) => {
+    navigation = value;
+  });
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <Conversation
+        chat={mockChat}
+        onTranscriptNavigationChange={onNavigation}
+        transcriptJumpControls={<Text>Jump controls</Text>}
+      />,
+    );
+  });
+  const list = tree.root.findByType(FlatList);
+  const instance = list.instance as unknown as { scrollToIndex: jest.Mock; scrollToEnd: jest.Mock };
+  instance.scrollToIndex = jest.fn();
+  instance.scrollToEnd = jest.fn();
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText("Draft"));
+  expect(navigation!.canJumpToLastUserMessage).toBe(true);
+  expect(navigation!.canJumpToBottom).toBe(false);
+  expect(
+    tree.root.findAllByType(Text).some((node) => node.props.children === "Jump controls"),
+  ).toBe(true);
+  act(() => navigation!.jumpToLastUserMessage());
+  expect(instance.scrollToIndex).toHaveBeenCalledWith({
+    index: 0,
+    animated: true,
+    viewPosition: 0,
+  });
+  act(() => list.props.onContentSizeChange());
+  expect(instance.scrollToEnd).not.toHaveBeenCalled();
+  expect(navigation!.canJumpToBottom).toBe(true);
+  act(() => navigation!.jumpToBottom());
+  expect(instance.scrollToEnd).toHaveBeenCalled();
+  expect(navigation!.canJumpToBottom).toBe(false);
+  expect(tree.root.findByType(TextInput).props.value).toBe("Draft");
+  act(() => tree.unmount());
+  expect(onNavigation).toHaveBeenLastCalledWith("chat", null);
+  mockState.messages = original;
+});
+
+it("bounds unmeasured row retries and cancels them when jumping to bottom", async () => {
+  const original = mockState.messages;
+  mockState.messages = [
+    ...original,
+    {
+      id: "attachment-only",
+      role: MessageRole.USER,
+      attachments: [{ id: "a" }],
+      contentBlocks: [],
+    },
+  ] as unknown as typeof original;
+  let navigation: TranscriptNavigation | null = null;
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <Conversation
+        chat={mockChat}
+        onTranscriptNavigationChange={(_id, value) => {
+          navigation = value;
+        }}
+      />,
+    );
+  });
+  jest.useFakeTimers();
+  const list = tree.root.findByType(FlatList);
+  const instance = list.instance as unknown as {
+    scrollToIndex: jest.Mock;
+    scrollToOffset: jest.Mock;
+    scrollToEnd: jest.Mock;
+  };
+  instance.scrollToIndex = jest.fn();
+  instance.scrollToOffset = jest.fn();
+  instance.scrollToEnd = jest.fn();
+  act(() => navigation!.jumpToLastUserMessage());
+  expect(instance.scrollToIndex).toHaveBeenCalledWith({
+    index: 2,
+    animated: true,
+    viewPosition: 0,
+  });
+  for (let i = 0; i < 7; i++) {
+    act(() => {
+      list.props.onScrollToIndexFailed({ index: 2, averageItemLength: 80 });
+      jest.advanceTimersByTime(100);
+    });
+  }
+  expect(instance.scrollToOffset).toHaveBeenCalledTimes(5);
+  expect(instance.scrollToIndex).toHaveBeenCalledTimes(6);
+  act(() => navigation!.jumpToLastUserMessage());
+  act(() => list.props.onScrollToIndexFailed({ index: 2, averageItemLength: 80 }));
+  act(() => navigation!.jumpToBottom());
+  act(() => jest.advanceTimersByTime(100));
+  expect(instance.scrollToIndex).toHaveBeenCalledTimes(7);
+  act(() =>
+    list.props.onScroll({
+      nativeEvent: {
+        contentOffset: { y: 0 },
+        contentSize: { height: 1000 },
+        layoutMeasurement: { height: 300 },
+      },
+    }),
+  );
+  expect(navigation!.canJumpToBottom).toBe(true);
+  act(() => tree.unmount());
+  mockState.messages = original;
+  jest.useRealTimers();
 });
 
 it("expands Activity inline before the reply without losing the draft or session", async () => {

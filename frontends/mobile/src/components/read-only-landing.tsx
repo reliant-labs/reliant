@@ -11,6 +11,7 @@ export function ReadOnlyLanding() {
     queryKey: ["projects"],
     queryFn: ({ signal }) => projects.listProjects({ limit: 50 }, { signal }),
   });
+  const visibleProjects = list.data?.projects.filter((project) => !project.systemGeneralChat) ?? [];
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
@@ -30,8 +31,8 @@ export function ReadOnlyLanding() {
           <Text style={{ color: colors.quiet }}>Projects unavailable.</Text>
           <Action label="Retry projects" colors={colors} onPress={() => void list.refetch()} />
         </View>
-      ) : list.data?.projects.length ? (
-        list.data.projects.map((project) => (
+      ) : visibleProjects.length ? (
+        visibleProjects.map((project) => (
           <Text
             key={project.id}
             style={[styles.project, { color: colors.ink, borderColor: colors.border }]}

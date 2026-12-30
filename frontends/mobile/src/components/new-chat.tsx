@@ -35,9 +35,13 @@ export function NewChat({
     queryKey: ["projects"],
     queryFn: ({ signal }) => projects.listProjects({ limit: 50 }, { signal }),
   });
-  const [projectId, setProjectId] = useState(initialProjectId);
-  const ownedProjects = list.data?.projects.filter((item) => !item.viewerAccess) ?? [];
+  // null is an explicit general chat; "" means no destination has been chosen.
+  const [projectId, setProjectId] = useState<string | null>(initialProjectId);
+  const general = projectId === null;
+  const ownedProjects =
+    list.data?.projects.filter((item) => !item.viewerAccess && !item.systemGeneralChat) ?? [];
   const project = ownedProjects.find(({ id }) => id === projectId);
+  const hasDestination = general || !!project;
   const [worktreeId, setWorktreeId] = useState("");
   const [workflow, setWorkflow] = useState("");
   const [showContext, setShowContext] = useState(false);
@@ -51,7 +55,7 @@ export function NewChat({
   useEffect(() => () => inFlight.current?.abort(), []);
   const uploads = useAttachments(project?.orgId);
   const openAttachments = useAttachmentPicker(uploads);
-  function changeProject(id: string, onAccepted?: () => void) {
+  function changeDestination(id: string | null, onAccepted?: () => void) {
     if (inFlight.current) return;
     if (id === projectId) {
       onAccepted?.();
@@ -71,24 +75,25 @@ export function NewChat({
       onAccepted?.();
     };
     if (uploads.attachments.length) {
-      Alert.alert("Change project?", "Attachments will be removed from this draft.", [
+      Alert.alert("Change chat destination?", "Attachments will be removed from this draft.", [
         { text: "Cancel", style: "cancel" },
-        { text: "Change project", style: "destructive", onPress: select },
+        { text: "Change destination", style: "destructive", onPress: select },
       ]);
     } else select();
   }
-  useImperativeHandle(ref, () => ({ changeProject }));
+  useImperativeHandle(ref, () => ({ changeProject: changeDestination }));
   const workspaceList = useQuery({
     queryKey: ["chat-worktrees", projectId],
     enabled: !!project && !project.noCheckout,
-    queryFn: ({ signal }) => worktrees.listWorktrees({ projectId, limit: 20 }, { signal }),
+    queryFn: ({ signal }) =>
+      worktrees.listWorktrees({ projectId: project?.id ?? "", limit: 20 }, { signal }),
   });
   const agentList = useQuery({
     queryKey: ["chat-agents", projectId, worktreeId, project?.orgId],
     enabled: !!project,
     queryFn: ({ signal }) =>
       workflows.listWorkflows(
-        { projectId, worktreeId: worktreeId || undefined, orgId: project?.orgId },
+        { projectId: project?.id, worktreeId: worktreeId || undefined, orgId: project?.orgId },
         { signal },
       ),
   });
@@ -113,7 +118,7 @@ export function NewChat({
   const selectedModel = models.find((item) => item.key === modelKey);
   const sendable = !!text.trim() || uploads.attachmentIds.length > 0;
   const disabled =
-    !project ||
+    !hasDestination ||
     busy ||
     uploads.isPending ||
     uploads.hasErrors ||
@@ -121,10 +126,22 @@ export function NewChat({
     (!!modelKey && !selectedModel);
 
   async function start() {
-    if (!project || disabled || inFlight.current) return;
+    if (disabled || inFlight.current || (!general && !project)) return;
     const attachments = uploads.attachmentIds;
     const content = text.trim();
-    const key = JSON.stringify([project.id, worktreeId, workflow, modelKey, content, attachments]);
+    const destination = project
+      ? {
+          projectId: project.id,
+          orgId: project.orgId || undefined,
+          worktreeId: worktreeId || undefined,
+          noMachine: project.noCheckout,
+          workflow,
+          workflowParams: selectedModel
+            ? { model: fromJson(ValueSchema, selectedModel.selector) }
+            : undefined,
+        }
+      : { generalChat: true };
+    const key = JSON.stringify([destination, content, attachments]);
     const id = attempt.current?.key === key ? attempt.current.id : randomUUID();
     attempt.current = { key, id };
     const request = new AbortController();
@@ -135,14 +152,7 @@ export function NewChat({
     try {
       const result = await chats.startChat(
         {
-          projectId: project.id,
-          orgId: project.orgId || undefined,
-          worktreeId: worktreeId || undefined,
-          noMachine: project.noCheckout,
-          workflow,
-          workflowParams: selectedModel
-            ? { model: fromJson(ValueSchema, selectedModel.selector) }
-            : undefined,
+          ...destination,
           attachments,
           messages: [{ role: MessageRole.USER, content }],
           clientMessageId: id,
@@ -156,7 +166,9 @@ export function NewChat({
     } catch {
       if (!request.signal.aborted)
         setError(
-          "Couldn’t start the chat. Check that the project’s machine and model are available, then try again.",
+          general
+            ? "Couldn’t start the chat. Check that an AI model is available, then try again."
+            : "Couldn’t start the chat. Check that the project’s machine and model are available, then try again.",
         );
     } finally {
       inFlight.current = null;
@@ -184,6 +196,8 @@ export function NewChat({
   const agentName = agent?.title || agent?.name || workflow || "Default agent";
   const modelName =
     selectedModel?.label || (modelKey ? "Selected model unavailable" : "Default model");
+  const destinationName = project?.name || (general ? "No project" : "Choose a project");
+  const chooseGeneral = () => changeDestination(null, () => setShowContext(false));
 
   function setting(key: NonNullable<typeof section>, label: string, value: string) {
     return (
@@ -213,14 +227,16 @@ export function NewChat({
           <Text style={[styles.brandLetter, { color: colors.background }]}>R</Text>
         </View>
         <Text accessibilityRole="header" style={[styles.title, { color: colors.ink }]}>
-          What are we working on?
+          {general ? "What can I help with?" : "What are we working on?"}
         </Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={
             project
               ? `Change chat context, ${project.name}, ${workspaceName}, ${agentName}, ${modelName}`
-              : "Choose a project, required"
+              : general
+                ? "Change chat context, No project"
+                : "Choose a project"
           }
           accessibilityState={{ disabled: busy }}
           disabled={busy}
@@ -231,26 +247,37 @@ export function NewChat({
           style={[styles.context, { backgroundColor: colors.surface, borderColor: colors.border }]}
         >
           <Text numberOfLines={1} style={[styles.contextValue, { color: colors.ink }]}>
-            {project ? `${project.name} · ${workspaceName}` : "Choose a project to start"}
+            {project ? `${project.name} · ${workspaceName}` : destinationName}
           </Text>
           <NativeIcon name="chevron.down" size={12} color={colors.quiet} />
         </Pressable>
+        {!hasDestination ? (
+          <Action label="Chat without a project" colors={colors} onPress={chooseGeneral} />
+        ) : null}
       </View>
       <ChatSheet visible={showContext} onClose={() => setShowContext(false)} title="Chat context">
         <View style={styles.settings}>
           <View style={[styles.choices, { backgroundColor: colors.surface }]}>
-            {setting("project", "Project", project?.name || "Required")}
-            {!project || section === "project"
-              ? ownedProjects.map((item) => (
+            {setting("project", "Project", destinationName)}
+            {!project || section === "project" ? (
+              <>
+                <ContextChoice
+                  label="Chat without a project"
+                  checked={general}
+                  disabled={busy}
+                  onPress={chooseGeneral}
+                />
+                {ownedProjects.map((item) => (
                   <ContextChoice
                     key={item.id}
                     label={item.name}
                     checked={item.id === projectId}
                     disabled={busy}
-                    onPress={() => changeProject(item.id)}
+                    onPress={() => changeDestination(item.id)}
                   />
-                ))
-              : null}
+                ))}
+              </>
+            ) : null}
           </View>
           {list.isPending ? <Text style={{ color: colors.quiet }}>Loading projects…</Text> : null}
           {list.isError ? (
@@ -261,9 +288,7 @@ export function NewChat({
             />
           ) : null}
           {list.isSuccess && !ownedProjects.length ? (
-            <Text style={{ color: colors.quiet }}>
-              Add a project in Reliant before starting an agent chat.
-            </Text>
+            <Text style={{ color: colors.quiet }}>No projects available.</Text>
           ) : null}
           {project ? (
             <>
@@ -372,7 +397,7 @@ export function NewChat({
         </View>
       </ChatSheet>
       <View style={[styles.composerWrap, { backgroundColor: colors.background }]}>
-        {project ? <AttachmentControls hidePicker state={uploads} disabled={busy} /> : null}
+        {hasDestination ? <AttachmentControls hidePicker state={uploads} disabled={busy} /> : null}
         {error ? (
           <Text accessibilityRole="alert" style={{ color: colors.danger }}>
             {error}
@@ -396,7 +421,7 @@ export function NewChat({
               name="plus"
               label="Add attachment"
               tone="quiet"
-              disabled={busy || !project}
+              disabled={busy || !hasDestination}
               onPress={openAttachments}
             />
             <View style={styles.composerSpacer} />

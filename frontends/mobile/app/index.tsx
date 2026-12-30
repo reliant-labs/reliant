@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { isDevice, modelId } from "expo-device";
 import { Stack } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -19,17 +20,18 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { Action } from "../src/components/action";
 import { ChatHeader } from "../src/components/chat-header";
 import { ChatSearch } from "../src/components/chat-search";
-import { Conversation } from "../src/components/conversation";
+import { Conversation, type TranscriptNavigation } from "../src/components/conversation";
 import { ChatInbox, useChatInbox } from "../src/components/inbox";
 import { NativeIconButton } from "../src/components/native-icon";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 import { ReadOnlyLanding } from "../src/components/read-only-landing";
+import { TranscriptJumpControls } from "../src/components/transcript-jump-controls";
 import { ProjectPicker, RunsPanel, WorkspaceSettings } from "../src/components/workspace-panels";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import type { Chat } from "../src/gen/reliant/v1/chat_pb";
 import { useAuth } from "../src/lib/auth/use-auth";
-import { chatLayout } from "../src/lib/chat-layout";
+import { chatLayout, isDuoDisplay } from "../src/lib/chat-layout";
 import { chats, projects, type openConversation } from "../src/lib/chats";
 import type { ReviewFocus } from "../src/lib/inbox-item";
 import { loadLastConversation, saveLastConversation } from "../src/lib/last-conversation";
@@ -68,12 +70,14 @@ function Agents({
   readOnly: boolean;
   email?: string;
 }) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const { left, right, top, bottom } = useSafeAreaInsets();
   const usableWidth = width - left - right;
   const { split, listWidth } = chatLayout(usableWidth);
   const c = usePalette();
   const nativeHeader = Platform.OS === "ios";
+  const duo = nativeHeader && isDuoDisplay(modelId, isDevice, width, height);
+  const duoPortrait = duo && split && height > width;
   const headerHeight = useHeaderHeight();
   const [screen, setScreen] = useState<Screen>("new");
   const [splitSidebar, setSplitSidebar] = useState(true);
@@ -90,6 +94,18 @@ function Agents({
   const showSession = useCallback(
     (chatId: string, session: ReturnType<typeof openConversation> | null) => {
       setConversationSession((current) => session ?? (current?.chatId === chatId ? null : current));
+    },
+    [],
+  );
+  const [transcriptNavigation, setTranscriptNavigation] = useState<{
+    chatId: string;
+    navigation: TranscriptNavigation;
+  }>();
+  const showTranscriptNavigation = useCallback(
+    (chatId: string, navigation: TranscriptNavigation | null) => {
+      setTranscriptNavigation((current) =>
+        navigation ? { chatId, navigation } : current?.chatId === chatId ? undefined : current,
+      );
     },
     [],
   );
@@ -115,9 +131,13 @@ function Agents({
     queryKey: ["projects"],
     queryFn: ({ signal }) => projects.listProjects({ limit: 50 }, { signal }),
   });
-  const projectNames = useMemo(
-    () => new Map(projectList.data?.projects?.map(({ id, name }) => [id, name])),
+  const visibleProjects = useMemo(
+    () => projectList.data?.projects?.filter((project) => !project.systemGeneralChat) ?? [],
     [projectList.data?.projects],
+  );
+  const projectNames = useMemo(
+    () => new Map(visibleProjects.map(({ id, name }) => [id, name])),
+    [visibleProjects],
   );
   const projectName = (projectId && projectNames.get(projectId)) || "All projects";
   const recent = useQuery({
@@ -274,6 +294,8 @@ function Agents({
   }
   function started(chat: Chat) {
     showChat(chat);
+    // A general chat must be findable in recents even if the drawer was filtered.
+    if (chat.generalChat) setProjectId(undefined);
     setNewForm((n) => n + 1);
     void client.invalidateQueries({ queryKey: ["recent-chats"] });
   }
@@ -289,10 +311,26 @@ function Agents({
     !sidebarVisible && !searching && !pickingProject,
     openSidebar,
   );
+  const navigation =
+    screen === "conversation" && transcriptNavigation?.chatId === selected?.id
+      ? transcriptNavigation?.navigation
+      : undefined;
+  const transcriptJumps =
+    navigation && (navigation.canJumpToBottom || navigation.canJumpToLastUserMessage)
+      ? {
+          canJumpToBottom: navigation.canJumpToBottom,
+          canJumpToLastUserMessage: navigation.canJumpToLastUserMessage,
+          onJumpToBottom: navigation.jumpToBottom,
+          onJumpToLastUserMessage: navigation.jumpToLastUserMessage,
+        }
+      : undefined;
+  // Both the cover and the landscape inner display can put UIKit's controls
+  // in a trailing safe-area gutter. Upright unfolded uses a horizontal bar.
+  const useSystemGutter = duo && !duoPortrait && right >= 48;
   const sidebar = (onClose?: () => void) =>
     pickingProject ? (
       <ProjectPicker
-        projects={projectList.data?.projects ?? []}
+        projects={visibleProjects}
         selected={projectId}
         loading={projectList.isPending}
         failed={projectList.isError}
@@ -365,8 +403,17 @@ function Agents({
   const showBackAction = screen === "new" && !!selected;
   // Expo reports the UIKit header's height including the status region.
   const chromeTop = nativeHeader ? Math.max(headerHeight, top) : 0;
+  const sidebarToolbar = duoPortrait && sidebarVisible && !searching;
+  const alignChatHeader = sidebarToolbar && screen === "conversation";
   const contentInsets = nativeHeader
-    ? { paddingTop: chromeTop, paddingLeft: left, paddingRight: right, paddingBottom: bottom }
+    ? {
+        // The status cluster sits at the far right in Duo portrait, so the
+        // chat header can share the toolbar row instead of starting below it.
+        paddingTop: alignChatHeader ? Math.max(0, chromeTop - 60) : chromeTop,
+        paddingLeft: left,
+        paddingRight: right + (duo && !useSystemGutter && screen === "conversation" ? 54 : 0),
+        paddingBottom: bottom,
+      }
     : undefined;
 
   return (
@@ -412,7 +459,22 @@ function Agents({
                   accessibilityLabel={sidebarLabel}
                   accessibilityHint={sidebarHint}
                   onPress={toggleSidebar}
+                  separateBackground={sidebarToolbar}
                 />
+                {sidebarToolbar ? (
+                  <Stack.Toolbar.Button
+                    icon="magnifyingglass"
+                    accessibilityLabel="Search chats"
+                    onPress={startSearch}
+                  />
+                ) : null}
+                {sidebarToolbar && !readOnly ? (
+                  <Stack.Toolbar.Button
+                    icon="square.and.pencil"
+                    accessibilityLabel="New chat"
+                    onPress={showNew}
+                  />
+                ) : null}
               </Stack.Toolbar>
               <Stack.Toolbar placement="right">
                 {showBackAction && !sidebarVisible ? (
@@ -424,12 +486,14 @@ function Agents({
                     }}
                   />
                 ) : null}
-                <Stack.Toolbar.Button
-                  icon="magnifyingglass"
-                  accessibilityLabel="Search chats"
-                  onPress={startSearch}
-                />
-                {!readOnly ? (
+                {!sidebarToolbar ? (
+                  <Stack.Toolbar.Button
+                    icon="magnifyingglass"
+                    accessibilityLabel="Search chats"
+                    onPress={startSearch}
+                  />
+                ) : null}
+                {!sidebarToolbar && !readOnly ? (
                   <Stack.Toolbar.Button
                     icon="square.and.pencil"
                     accessibilityLabel="New chat"
@@ -511,6 +575,7 @@ function Agents({
             {screen === "conversation" && headerChat ? (
               <ChatHeader
                 key={headerChat.id}
+                trailingClearance={alignChatHeader ? Math.max(0, 116 - right - 54) : undefined}
                 chat={headerChat}
                 title={title}
                 projectName={subtitle}
@@ -594,6 +659,14 @@ function Agents({
                   active={screen === "conversation" && !covered}
                   onContextUsage={showContextUsage}
                   onSessionChange={showSession}
+                  onTranscriptNavigationChange={showTranscriptNavigation}
+                  transcriptJumpControls={
+                    !duo && !covered && transcriptJumps ? (
+                      <View style={styles.inlineJumps}>
+                        <TranscriptJumpControls placement="inline" {...transcriptJumps} />
+                      </View>
+                    ) : undefined
+                  }
                 />
               </View>
             ) : null}
@@ -605,6 +678,20 @@ function Agents({
             ) : null}
             {screen === "settings" ? <WorkspaceSettings email={email} logout={logout} /> : null}
           </View>
+          {duo && !covered && transcriptJumps ? (
+            <View
+              testID="duo-transcript-rail"
+              style={[
+                styles.jumpRail,
+                useSystemGutter ? { right: Math.max(2, (right - 45) / 2) } : { right: right + 5 },
+                useSystemGutter
+                  ? { top: Math.max(chromeTop + 12, height * (height > width ? 0.53 : 0.49)) }
+                  : { bottom: bottom + 80 },
+              ]}
+            >
+              <TranscriptJumpControls placement="rail" {...transcriptJumps} />
+            </View>
+          ) : null}
           {searching ? (
             <View
               style={[styles.search, contentInsets, { backgroundColor: c.background }]}
@@ -720,6 +807,14 @@ const styles = StyleSheet.create({
   sidebar: { minHeight: 0, borderRightWidth: StyleSheet.hairlineWidth },
   pane: { flex: 1, minWidth: 0, minHeight: 0 },
   hidden: { display: "none" },
+  inlineJumps: {
+    width: "100%",
+    maxWidth: 752,
+    alignSelf: "center",
+    alignItems: "flex-end",
+    paddingHorizontal: 16,
+  },
+  jumpRail: { position: "absolute", zIndex: 2 },
   appBar: {
     minHeight: 53,
     flexDirection: "row",

@@ -3,7 +3,7 @@ import { Text } from "react-native";
 import { act, create } from "react-test-renderer";
 import { ReadOnlyLanding } from "../src/components/read-only-landing";
 
-let mockProjects: { id: string; name: string }[] = [];
+let mockProjects: { id: string; name: string; systemGeneralChat?: boolean }[] = [];
 jest.mock("@tanstack/react-query", () => ({
   useQuery: () => ({ data: { projects: mockProjects }, isPending: false, isError: false }),
 }));
@@ -25,8 +25,8 @@ it("shows projects and read-only guidance without starting a chat", async () => 
   act(() => tree.unmount());
 });
 
-it("provides an empty projects state", async () => {
-  mockProjects = [];
+it("shows the empty projects state when only the general-chat backing project exists", async () => {
+  mockProjects = [{ id: "backing", name: "General chats", systemGeneralChat: true }];
   let tree!: ReturnType<typeof create>;
   await act(async () => {
     tree = create(<ReadOnlyLanding />);

@@ -1,9 +1,17 @@
-import { expect, it, jest } from "@jest/globals";
+import { beforeEach, expect, it, jest } from "@jest/globals";
 import { createRef } from "react";
 import { Alert, Modal, TextInput } from "react-native";
 import { act, create } from "react-test-renderer";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
+import { MessageRole } from "../src/gen/reliant/v1/chat_pb";
 
+const mockProjects = [
+  { id: "p", name: "Project", orgId: "o", noCheckout: true },
+  { id: "q", name: "Other", orgId: "o", noCheckout: true },
+  { id: "backing", name: "General chats", orgId: "o", systemGeneralChat: true },
+];
+let mockProjectRows = mockProjects;
+const mockQuery = jest.fn<(key: unknown[], enabled?: boolean) => void>();
 const mockUploads = {
   attachments: [] as unknown[],
   attachmentIds: [] as string[],
@@ -11,8 +19,20 @@ const mockUploads = {
   retain: jest.fn(),
   clear: jest.fn(),
 };
-const mockStart = jest.fn<() => Promise<never>>();
+const mockStart =
+  jest.fn<(...args: unknown[]) => Promise<{ chat: { id: string; generalChat: boolean } }>>();
+const mockUUID = jest.fn<() => string>();
 
+beforeEach(() => {
+  mockProjectRows = mockProjects;
+  mockUploads.attachments = [];
+  mockUploads.attachmentIds = [];
+  mockStart.mockReset();
+  mockQuery.mockClear();
+  mockUUID.mockReset().mockReturnValueOnce("general-attempt").mockReturnValue("new-attempt");
+});
+
+jest.mock("expo-crypto", () => ({ randomUUID: () => mockUUID() }));
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
@@ -20,22 +40,20 @@ jest.mock("react-native-safe-area-context", () => ({
 jest.mock("expo-status-bar", () => ({ useVerticalBarEdgeIOS: () => null }));
 
 jest.mock("@tanstack/react-query", () => ({
-  useQuery: ({ queryKey }: { queryKey: string[] }) => ({
-    data:
-      queryKey[0] === "projects"
-        ? {
-            projects: [
-              { id: "p", name: "Project", orgId: "o", noCheckout: true },
-              { id: "q", name: "Other", orgId: "o", noCheckout: true },
-            ],
-          }
-        : { workflows: [{ name: "helper", title: "Helper" }], worktrees: [], models: [] },
-    isSuccess: true,
-  }),
+  useQuery: ({ queryKey, enabled }: { queryKey: unknown[]; enabled?: boolean }) => {
+    mockQuery(queryKey, enabled);
+    return {
+      data:
+        queryKey[0] === "projects"
+          ? { projects: mockProjectRows }
+          : { workflows: [{ name: "helper", title: "Helper" }], worktrees: [], models: [] },
+      isSuccess: true,
+    };
+  },
 }));
 jest.mock("../src/lib/chats", () => ({
   catalog: {},
-  chats: { startChat: (...args: unknown[]) => mockStart(...(args as [])) },
+  chats: { startChat: (...args: unknown[]) => mockStart(...args) },
   projects: {},
   workflows: {},
   worktrees: {},
@@ -75,7 +93,7 @@ jest.mock("../src/components/native-icon", () => {
   };
 });
 
-it("requires a project and edits context in a sheet", async () => {
+it("lets you choose a project and hides general chats' backing project", async () => {
   let tree!: ReturnType<typeof create>;
   await act(async () => {
     tree = create(<NewChat onStart={jest.fn()} />);
@@ -86,12 +104,11 @@ it("requires a project and edits context in a sheet", async () => {
   const sheet = tree.root.findByType(Modal);
   expect(sheet.props.visible).toBe(false);
   await act(async () => {
-    tree.root.findByProps({ accessibilityLabel: "Choose a project, required" }).props.onPress();
+    tree.root.findByProps({ accessibilityLabel: "Choose a project" }).props.onPress();
   });
   expect(sheet.props.visible).toBe(true);
-  await act(async () => {
-    tree.root.findAllByProps({ accessibilityRole: "radio" })[0].props.onPress();
-  });
+  expect(tree.root.findAllByProps({ children: "General chats" })).toHaveLength(0);
+  await act(async () => pressContext(tree, "radio", "Project"));
   expect(
     tree.root.findAll(
       (node) =>
@@ -103,6 +120,48 @@ it("requires a project and edits context in a sheet", async () => {
     tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress();
   });
   expect(sheet.props.visible).toBe(false);
+  act(() => tree.unmount());
+});
+
+function pressContext(tree: ReturnType<typeof create>, role: "radio" | "button", label: string) {
+  const [control] = tree.root.findAll(
+    (node) =>
+      node.props.accessibilityRole === role && node.findAllByProps({ children: label }).length > 0,
+  );
+  control.props.onPress();
+}
+
+it("starts a general chat without any available projects and reuses the retry ID", async () => {
+  mockProjectRows = [];
+  const chat = { id: "general-chat", generalChat: true };
+  mockStart.mockRejectedValueOnce(new Error("Lost response")).mockResolvedValueOnce({ chat });
+  const onStart = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat onStart={onStart} />);
+  });
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText("  Hello  "));
+  await act(async () => {
+    tree.root.findByProps({ label: "Chat without a project" }).props.onPress();
+  });
+  const send = () => tree.root.findByProps({ accessibilityLabel: "Start chat" });
+  expect(send().props.accessibilityState.disabled).toBe(false);
+  expect(mockQuery).toHaveBeenLastCalledWith(["chat-models", undefined], false);
+  expect(mockQuery).toHaveBeenCalledWith(["chat-agents", null, "", undefined], false);
+  await act(async () => send().props.onPress());
+  expect(tree.root.findByType(TextInput).props.value).toBe("  Hello  ");
+  expect(onStart).not.toHaveBeenCalled();
+  await act(async () => send().props.onPress());
+  const request = mockStart.mock.calls[0][0];
+  expect(request).toEqual({
+    generalChat: true,
+    messages: [{ role: MessageRole.USER, content: "Hello" }],
+    attachments: [],
+    clientMessageId: expect.any(String),
+  });
+  expect(mockStart.mock.calls[1][0]).toEqual(request);
+  expect(mockUUID).toHaveBeenCalledTimes(1);
+  expect(onStart).toHaveBeenCalledWith(chat);
   act(() => tree.unmount());
 });
 
@@ -121,22 +180,18 @@ it("switches an explicit destination without losing text and clears it for All",
       })
       .props.onPress(),
   );
-  const agentSetting = tree.root.findAll(
-    (node) =>
-      node.props.accessibilityRole === "button" &&
-      node.findAllByProps({ children: "Agent" }).length > 0,
-  )[0];
-  await act(async () => agentSetting.props.onPress());
-  const helper = tree.root.findAll(
-    (node) =>
-      node.props.accessibilityRole === "radio" &&
-      node.findAllByProps({ children: "Helper" }).length > 0,
-  )[0];
-  await act(async () => helper.props.onPress());
+  await act(async () => pressContext(tree, "button", "Agent"));
+  await act(async () => pressContext(tree, "radio", "Helper"));
   expect(
     tree.root.findByProps({
       accessibilityLabel: "Change chat context, Project, No machine, Helper, Default model",
     }),
+  ).toBeDefined();
+  await act(async () => pressContext(tree, "button", "Project"));
+  await act(async () => pressContext(tree, "radio", "Chat without a project"));
+  expect(tree.root.findByType(TextInput).props.value).toBe("A draft");
+  expect(
+    tree.root.findByProps({ accessibilityLabel: "Change chat context, No project" }),
   ).toBeDefined();
   await act(async () => ref.current?.changeProject("q"));
   expect(tree.root.findByType(TextInput).props.value).toBe("A draft");

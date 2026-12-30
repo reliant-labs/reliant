@@ -1,7 +1,15 @@
 import type { JsonValue } from "@bufbuild/protobuf";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FAILED_SEND_PREFIX } from "@reliantlabs/sdk/client";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { FlatList, StyleSheet, Text, TextInput, View } from "react-native";
 import { ApprovalService } from "../gen/reliant/v1/approval_pb";
 import {
@@ -38,6 +46,14 @@ const approvals = connectClient(ApprovalService);
 
 type ContextUsageListener = (chatId: string, usage: { used: number; limit: number } | null) => void;
 
+export type TranscriptNavigation = {
+  canJumpToBottom: boolean;
+  canJumpToLastUserMessage: boolean;
+  jumpToBottom: () => void;
+  jumpToLastUserMessage: () => void;
+};
+type NavigationListener = (chatId: string, navigation: TranscriptNavigation | null) => void;
+
 export function Conversation({
   chat,
   review,
@@ -45,6 +61,8 @@ export function Conversation({
   active = true,
   onContextUsage,
   onSessionChange,
+  onTranscriptNavigationChange,
+  transcriptJumpControls,
 }: {
   chat: Chat;
   review?: { focus: ReviewFocus };
@@ -52,6 +70,8 @@ export function Conversation({
   active?: boolean;
   onContextUsage?: ContextUsageListener;
   onSessionChange?: (chatId: string, session: ReturnType<typeof openConversation> | null) => void;
+  onTranscriptNavigationChange?: NavigationListener;
+  transcriptJumpControls?: ReactNode;
 }) {
   const chatId = chat.id;
   const [session, setSession] = useState<ReturnType<typeof openConversation>>();
@@ -83,6 +103,8 @@ export function Conversation({
       readOnly={readOnly}
       active={active}
       onContextUsage={onContextUsage}
+      onTranscriptNavigationChange={onTranscriptNavigationChange}
+      transcriptJumpControls={transcriptJumpControls}
     />
   ) : null;
 }
@@ -94,6 +116,8 @@ function Transcript({
   readOnly,
   active,
   onContextUsage,
+  onTranscriptNavigationChange,
+  transcriptJumpControls,
 }: {
   session: ReturnType<typeof openConversation>;
   chat: Chat;
@@ -101,6 +125,8 @@ function Transcript({
   readOnly: boolean;
   active: boolean;
   onContextUsage?: ContextUsageListener;
+  onTranscriptNavigationChange?: NavigationListener;
+  transcriptJumpControls?: ReactNode;
 }) {
   const colors = usePalette();
   const state = useSyncExternalStore(session.subscribe, session.getState);
@@ -110,11 +136,21 @@ function Transcript({
   const list = useRef<FlatList<(typeof messages)[number]>>(null);
   const followLatest = useRef(true);
   const readingActivity = useRef(false);
+  const [canJumpToBottom, setCanJumpToBottom] = useState(false);
+  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingJump = useRef<{ id: string; attempts: number } | null>(null);
+  const cancelJump = useCallback(() => {
+    if (retry.current) clearTimeout(retry.current);
+    retry.current = null;
+    pendingJump.current = null;
+  }, []);
+  useEffect(() => cancelJump, [cancelJump]);
   const holdTranscript = useCallback(() => {
     // Opening a fold, and then loading its tool details, should grow below
     // the tapped line rather than making the composer pull the list to its end.
     readingActivity.current = true;
     followLatest.current = false;
+    setCanJumpToBottom(true);
   }, []);
   const [model, setModel] = useState<(ModelSelection & { workflow: string }) | null>(null);
   const [options, setOptions] = useState<{
@@ -288,9 +324,61 @@ function Transcript({
     });
   }, [byMessage, foldedReports, timeline]);
 
+  const messagesRef = useRef(messages);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+  const lastUserId = messages.findLast(
+    (message) =>
+      message.role === MessageRole.USER &&
+      message.kind === "message" &&
+      transcriptKind(message) === "message" &&
+      !message.sender &&
+      (!!message.body.trim() || message.attachments.length > 0),
+  )?.id;
+  const jumpToBottom = useCallback(() => {
+    cancelJump();
+    readingActivity.current = false;
+    followLatest.current = true;
+    setCanJumpToBottom(false);
+    list.current?.scrollToEnd({ animated: true });
+  }, [cancelJump]);
+  const jumpToLastUserMessage = useCallback(() => {
+    if (!lastUserId) return;
+    const index = messagesRef.current.findIndex((message) => message.id === lastUserId);
+    if (index < 0) return;
+    cancelJump();
+    readingActivity.current = true;
+    followLatest.current = false;
+    setCanJumpToBottom(true);
+    pendingJump.current = { id: lastUserId, attempts: 0 };
+    list.current?.scrollToIndex({ index, animated: true, viewPosition: 0 });
+  }, [cancelJump, lastUserId]);
+  useEffect(() => {
+    onTranscriptNavigationChange?.(chat.id, {
+      canJumpToBottom,
+      canJumpToLastUserMessage: !!lastUserId,
+      jumpToBottom,
+      jumpToLastUserMessage,
+    });
+  }, [
+    chat.id,
+    onTranscriptNavigationChange,
+    canJumpToBottom,
+    lastUserId,
+    jumpToBottom,
+    jumpToLastUserMessage,
+  ]);
+  useEffect(
+    () => () => onTranscriptNavigationChange?.(chat.id, null),
+    [chat.id, onTranscriptNavigationChange],
+  );
+
   async function send() {
     if (!canSend || sendInFlight.current || runInFlight.current) return;
     if (!canConfigure && (activeModel || activeOptions)) return;
+    cancelJump();
+    setCanJumpToBottom(false);
     readingActivity.current = false;
     followLatest.current = true;
     list.current?.scrollToEnd({ animated: false });
@@ -387,14 +475,37 @@ function Transcript({
         keyboardShouldPersistTaps="handled"
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         onScrollBeginDrag={() => {
+          cancelJump();
           readingActivity.current = false;
           followLatest.current = false;
         }}
         onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+          const atBottom = contentSize.height - layoutMeasurement.height - contentOffset.y < 72;
           if (!readingActivity.current) {
-            followLatest.current =
-              contentSize.height - layoutMeasurement.height - contentOffset.y < 72;
+            followLatest.current = atBottom;
+            setCanJumpToBottom(!atBottom);
           }
+        }}
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          const pending = pendingJump.current;
+          if (!pending || pending.attempts >= 5) {
+            cancelJump();
+            return;
+          }
+          pending.attempts++;
+          // Jump near the unmeasured row, let the list render there, then retry.
+          list.current?.scrollToOffset({
+            offset: Math.max(0, averageItemLength * index),
+            animated: false,
+          });
+          if (retry.current) clearTimeout(retry.current);
+          retry.current = setTimeout(() => {
+            retry.current = null;
+            if (pendingJump.current !== pending) return;
+            const nextIndex = messagesRef.current.findIndex((message) => message.id === pending.id);
+            if (nextIndex < 0) return cancelJump();
+            list.current?.scrollToIndex({ index: nextIndex, animated: true, viewPosition: 0 });
+          }, 100);
         }}
         scrollEventThrottle={32}
         onContentSizeChange={() => {
@@ -481,6 +592,7 @@ function Transcript({
           );
         }}
       />
+      {transcriptJumpControls}
       {!current.viewerAccess ? (
         <ChatActions
           chatId={chat.id}

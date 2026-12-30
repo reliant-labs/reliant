@@ -62,6 +62,7 @@ export function ChatHeader({
   onRenamed,
   contextUsage,
   session,
+  trailingClearance = 0,
 }: {
   chat: Chat;
   title: string;
@@ -72,6 +73,7 @@ export function ChatHeader({
   onRenamed?: (chat: Chat) => void;
   contextUsage?: { used: number; limit: number } | null;
   session?: ReturnType<typeof openConversation>;
+  trailingClearance?: number;
 }) {
   const c = usePalette();
   const [panel, setPanel] = useState<"details" | "rename" | "agents">();
@@ -147,7 +149,9 @@ export function ChatHeader({
   }
   return (
     <View style={[styles.container, { borderColor: c.border, backgroundColor: c.background }]}>
-      <View style={styles.row}>
+      <View
+        style={[styles.row, trailingClearance ? { paddingRight: 14 + trailingClearance } : null]}
+      >
         {onToggleSidebar ? (
           <NativeIconButton
             name="sidebar.leading"
@@ -164,13 +168,16 @@ export function ChatHeader({
           style={styles.titleButton}
         >
           <View style={styles.heading}>
-            <Text
-              numberOfLines={1}
-              accessibilityRole="header"
-              style={[styles.title, { color: c.ink }]}
-            >
-              {title}
-            </Text>
+            <View style={styles.titleLine}>
+              <Text
+                numberOfLines={1}
+                accessibilityRole="header"
+                style={[styles.title, { color: c.ink }]}
+              >
+                {title}
+              </Text>
+              <NativeIcon name="chevron.down" size={13} color={c.quiet} />
+            </View>
             {headerContext ? (
               <View style={styles.statusLine}>
                 {chat.activity === ChatActivity.RUNNING ? (
@@ -182,14 +189,7 @@ export function ChatHeader({
               </View>
             ) : null}
           </View>
-          <NativeIcon name="chevron.down" size={13} color={c.quiet} />
         </Pressable>
-        <NativeIconButton
-          name="ellipsis"
-          label="More options"
-          expanded={panel === "details"}
-          onPress={open}
-        />
       </View>
       <ChatSheet
         visible={!!panel}
@@ -307,7 +307,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   heading: { flexShrink: 1, minWidth: 0 },
-  title: { fontSize: 17, fontWeight: "600" },
+  titleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
+  title: { fontSize: 17, fontWeight: "600", flexShrink: 1 },
   statusLine: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: 2 },
   statusIcon: { transform: [{ scale: 0.65 }], width: 15 },
   subtitle: { fontSize: 12, flexShrink: 1 },

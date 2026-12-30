@@ -13,6 +13,7 @@ const fallback: Partial<Record<SFSymbol, string>> = {
   "chevron.down": "⌄",
   xmark: "×",
   "arrow.up": "↑",
+  "arrow.down.to.line": "↓",
   plus: "+",
   magnifyingglass: "⌕",
   ellipsis: "⋯",
