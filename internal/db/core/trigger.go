@@ -190,6 +190,17 @@ func ChatOriginOf(kind TriggerEventKind) ChatOrigin {
 	return ChatOriginAutomation
 }
 
+// LaunchOrigin is who started the chat: what its launch event's kind says, or
+// the origin stored with the chat when there is no such event, or one of a
+// kind this build does not know (a later release's, during a rollout).
+// Unspecified only for a chat that was not read from the database.
+func (c *Chat) LaunchOrigin() ChatOrigin {
+	if origin, known := eventKindOrigin[TriggerEventKind(c.LaunchKind)]; known {
+		return origin
+	}
+	return c.Origin
+}
+
 // TriggerEventOutcome records what a firing did.
 type TriggerEventOutcome string
 

@@ -157,7 +157,7 @@ func (s *Service) addTurns(ctx context.Context, u *unread, turns []*core.Message
 // automationAlone reports whether a stored trigger launched the chat and
 // nobody has written in it since.
 func (s *Service) automationAlone(ctx context.Context, chat *db.Chat) (bool, error) {
-	if !core.TriggerEventKind(chat.LaunchKind).Unattended() {
+	if chat.LaunchOrigin() != core.ChatOriginAutomation {
 		return false, nil
 	}
 	if s.deps.PersonTurns == nil {

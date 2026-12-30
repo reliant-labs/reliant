@@ -52,15 +52,15 @@ func (a Attendance) RunMayHandSession(ctx context.Context, chat *db.Chat) bool {
 		if chat == nil {
 			return false
 		}
-		kind := core.TriggerEventKind(chat.LaunchKind)
-		switch {
-		case kind == "":
-			// No launch event: a branch, or a chat that predates them. The
-			// stored origin says whether it was a person's.
-			return chat.Origin == core.ChatOriginUser
-		case kind.StartedByPerson():
+		origin := chat.LaunchOrigin()
+		switch origin {
+		case core.ChatOriginUser, core.ChatOriginManualRun, core.ChatOriginBuilderTest:
 			return true
-		case kind.Unattended(), a.Store == nil, a.Triggers == nil:
+		case core.ChatOriginCLI, core.ChatOriginAgent:
+		default:
+			return false
+		}
+		if a.Store == nil || a.Triggers == nil {
 			return false
 		}
 		at, err := a.Store.ChatPersonTurnAt(ctx, chat.ID)
@@ -71,7 +71,7 @@ func (a Attendance) RunMayHandSession(ctx context.Context, chat *db.Chat) bool {
 		if at != nil {
 			return true
 		}
-		if kind != core.TriggerEventKindAgentStartRun {
+		if origin != core.ChatOriginAgent {
 			return false
 		}
 		chat, _ = startedBy(ctx, a.Store, a.Triggers, chat)

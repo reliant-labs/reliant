@@ -14,17 +14,12 @@ import (
 )
 
 // Another run hands a run the owner's session only in a chat its owner is
-// behind. What cannot be read is a no, a kind this build does not know included
-// until the owner has written.
+// behind. What cannot be read is a no.
 func TestRunMayHandSession(t *testing.T) {
 	t.Parallel()
 	const started, cli, unknown = string(core.TriggerEventKindAgentStartRun), string(core.TriggerEventKindCLIRun), "added.later"
 	wrote := map[string]time.Time{"c": time.Now()}
-	origin := func(o core.ChatOrigin) *db.Chat {
-		c := chatOf("c", "", nil)
-		c.Origin = o
-		return c
-	}
+	origin := func(o core.ChatOrigin) *db.Chat { return storedOrigin(chatOf("c", "", nil), o) }
 	for _, tc := range []struct {
 		name  string
 		chat  *db.Chat
@@ -38,9 +33,14 @@ func TestRunMayHandSession(t *testing.T) {
 		{"an automation's whose launch event is gone", origin(core.ChatOriginAutomation), &attendanceStore{turns: wrote}, false},
 		{"no launch event and no origin", origin(core.ChatOriginUnspecified), &attendanceStore{turns: wrote}, false},
 		{"a command-line run", chatOf("c", cli, nil), &attendanceStore{}, false},
+		{"a command-line run is no other run's", chatOf("c", cli, nil), &attendanceStore{
+			chats: map[string]*db.Chat{"p": chatOf("p", string(core.TriggerEventKindChatStart), nil)}, parents: map[string]string{"c": "p"},
+		}, false},
 		{"a command-line run the owner wrote in", chatOf("c", cli, nil), &attendanceStore{turns: wrote}, true},
-		{"an unknown kind", chatOf("c", unknown, nil), &attendanceStore{}, false},
-		{"an unknown kind the owner wrote in", chatOf("c", unknown, nil), &attendanceStore{turns: wrote}, true},
+		{"a command-line run whose launch event is gone", origin(core.ChatOriginCLI), &attendanceStore{}, false},
+		{"a command-line run whose launch event is gone, the owner wrote in it", origin(core.ChatOriginCLI), &attendanceStore{turns: wrote}, true},
+		{"an unknown kind, stored as a person's", storedOrigin(chatOf("c", unknown, nil), core.ChatOriginUser), nil, true},
+		{"an unknown kind, stored as an automation's", storedOrigin(chatOf("c", unknown, nil), core.ChatOriginAutomation), &attendanceStore{turns: wrote}, false},
 		{"a trigger's the owner wrote in", chatOf("c", string(core.TriggerEventKindWebhook), nil), &attendanceStore{turns: wrote}, false},
 		{"through the API", chatOf("c", started, nil), &attendanceStore{parents: map[string]string{"c": ""}}, false},
 		{"through the API, the owner wrote in it", chatOf("c", started, nil), &attendanceStore{turns: wrote}, true},
