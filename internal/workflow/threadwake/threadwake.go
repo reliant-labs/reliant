@@ -30,7 +30,10 @@
 // what lets both senders be honest; Reason records which cause it was.
 package threadwake
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // SignalName is the Temporal signal a sender rings to wake a parked thread.
 // Changing it breaks delivery silently — a signal to a name nothing listens on
@@ -184,15 +187,36 @@ type continuesRunKey struct{}
 // whatever agents are running, a run that is not live is followed by a fresh
 // one (workflow.continuation), and the doorbells rung under it say
 // ContinuesRun. Only the question service's in-process delivery asks for it, so
-// it is a context value no client can set.
-func WithRunContinuation(ctx context.Context) context.Context {
-	return context.WithValue(ctx, continuesRunKey{}, true)
+// it is a context value no client can set. asker is what the question keeps of
+// the run that asked it.
+func WithRunContinuation(ctx context.Context, asker Asker) context.Context {
+	return context.WithValue(ctx, continuesRunKey{}, asker)
 }
 
 // ContinuesRun reports whether WithRunContinuation marked ctx.
 func ContinuesRun(ctx context.Context) bool {
-	continues, _ := ctx.Value(continuesRunKey{}).(bool)
+	_, continues := ctx.Value(continuesRunKey{}).(Asker)
 	return continues
+}
+
+// Asker is the run that asked the question whose answer is being delivered: an
+// unattended run that continues for the answer acts as it did. The zero value
+// says nothing about it.
+type Asker struct {
+	// AskedAt is when the question was asked.
+	AskedAt time.Time
+	// Identified says that ActingIdentity and Automation were recorded with
+	// the question. They were not for one asked before the server did that.
+	Identified bool
+	// ActingIdentity is who the run acted as, "" for its owner, and Automation
+	// the automation it belonged to, if any.
+	ActingIdentity, Automation string
+}
+
+// AskerFrom is the asker WithRunContinuation put on ctx.
+func AskerFrom(ctx context.Context) Asker {
+	asker, _ := ctx.Value(continuesRunKey{}).(Asker)
+	return asker
 }
 
 // AnswerReceipt is what the delivery of a node question's answer

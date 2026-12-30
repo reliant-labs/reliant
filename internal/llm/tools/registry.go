@@ -5,6 +5,7 @@ import (
 	"maps"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 )
@@ -682,8 +683,52 @@ func matchGlob(pattern, name string) bool {
 	return matched
 }
 
-// GetToolRegistry returns all tool definitions
+// GetToolRegistry returns all tool definitions: the built-in tools, then the
+// integrations'. The first call loads the integration catalog, which takes most
+// of a second and 12 MiB. A daemon needs it neither at its start nor to look up
+// a tool that is no integration's (toolDefinition); only a tool that reads the
+// whole registry (load_tool) or the catalog itself loads it there.
 func GetToolRegistry() []ToolDefinition {
+	return append(builtinToolDefinitions(), integrationToolDefinitions()...)
+}
+
+// toolDefinition is name's registry entry. Only a name that is no built-in
+// tool's and no MCP tool's loads the integration catalog.
+func toolDefinition(name string) (ToolDefinition, bool) {
+	defs := builtinToolDefinitions
+	if !IsBuiltinTool(name) {
+		if strings.HasPrefix(name, MCPToolPrefix) {
+			return ToolDefinition{}, false
+		}
+		defs = integrationToolDefinitions
+	}
+	for _, def := range defs() {
+		if def.Name == name {
+			return def, true
+		}
+	}
+	return ToolDefinition{}, false
+}
+
+var (
+	builtinToolNamesOnce sync.Once
+	builtinToolNames     map[string]bool
+)
+
+// IsBuiltinTool reports whether name is a registry tool that is not an
+// integration's.
+func IsBuiltinTool(name string) bool {
+	builtinToolNamesOnce.Do(func() {
+		builtinToolNames = map[string]bool{}
+		for _, def := range builtinToolDefinitions() {
+			builtinToolNames[def.Name] = true
+		}
+	})
+	return builtinToolNames[name]
+}
+
+// builtinToolDefinitions is the registry without the integrations' tools.
+func builtinToolDefinitions() []ToolDefinition {
 	// Columns: name, factory, tags, placement, preemptable.
 	tools := []ToolDefinition{
 		// File tools
@@ -1092,9 +1137,7 @@ func GetToolRegistry() []ToolDefinition {
 		{ToolRunScenario, (*ToolsFactory).RunScenario, []ToolTag{TagWorkflow}, PlacementServer, false},
 	}
 
-	tools = append(tools, projectAnalyzerDefinition())
-
-	return append(tools, integrationToolDefinitions()...)
+	return append(tools, projectAnalyzerDefinition())
 }
 
 // projectAnalyzerDefinition is split out so tests can inspect its placement. It walks the

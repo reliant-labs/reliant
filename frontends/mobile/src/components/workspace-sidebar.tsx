@@ -1,0 +1,253 @@
+import type { SFSymbol } from "expo-symbols";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ChatActivity, type Chat } from "../gen/reliant/v1/chat_pb";
+import { activityLabel, chatRecency } from "../lib/agent-history";
+import { usePalette } from "../lib/theme";
+import { NativeIcon, NativeIconButton } from "./native-icon";
+
+export type WorkspaceSidebarProps = {
+  chats: Chat[];
+  selected?: string;
+  loading?: boolean;
+  failed?: boolean;
+  open: (chat: Chat) => void;
+  onSearch?: () => void;
+  onNew?: () => void;
+  onClose?: () => void;
+  onProjects?: () => void;
+  projectName?: string;
+  onInbox?: () => void;
+  unreadCount?: number;
+  onRuns?: () => void;
+  onSettings?: () => void;
+  onRetry?: () => void;
+  projectNames?: ReadonlyMap<string, string>;
+};
+
+export function ChatRow({
+  chat,
+  selected,
+  open,
+  projectName,
+}: {
+  chat: Chat;
+  selected?: boolean;
+  open: (chat: Chat) => void;
+  projectName?: string;
+}) {
+  const c = usePalette();
+  const status = activityLabel[chat.activity];
+  const time = chatRecency(chat.lastActive || chat.updatedAt);
+  const tone =
+    chat.activity === ChatActivity.RUNNING
+      ? c.success
+      : chat.activity === ChatActivity.ERROR
+        ? c.danger
+        : chat.activity === ChatActivity.AWAITING_INPUT
+          ? c.attention
+          : c.quiet;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!selected }}
+      onPress={() => open(chat)}
+      style={({ pressed }) => [
+        styles.chatRow,
+        (selected || pressed) && { backgroundColor: selected ? c.selected : c.surface },
+      ]}
+    >
+      <View style={styles.chatBody}>
+        <Text style={[styles.chatTitle, { color: c.ink }]}>{chat.title || "Untitled chat"}</Text>
+        {projectName ? (
+          <Text style={[styles.caption, { color: c.quiet }]}>{projectName}</Text>
+        ) : null}
+        {status ? <Text style={[styles.caption, { color: tone }]}>{status}</Text> : null}
+      </View>
+      {time ? <Text style={[styles.time, { color: c.quiet }]}>{time}</Text> : null}
+    </Pressable>
+  );
+}
+
+function NavRow({
+  icon,
+  label,
+  detail,
+  count,
+  onPress,
+}: {
+  icon: SFSymbol;
+  label: string;
+  detail?: string;
+  count?: number;
+  onPress: () => void;
+}) {
+  const c = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={count && count > 0 ? `${label}, ${count} unread` : label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.navRow, pressed && { backgroundColor: c.surface }]}
+    >
+      <NativeIcon name={icon} color={c.quiet} size={18} />
+      <View style={styles.chatBody}>
+        <Text
+          style={[detail ? styles.caption : styles.navLabel, { color: detail ? c.quiet : c.ink }]}
+        >
+          {label}
+        </Text>
+        {detail ? <Text style={[styles.navLabel, { color: c.ink }]}>{detail}</Text> : null}
+      </View>
+      {count != null && count > 0 ? (
+        <Text style={[styles.badge, { backgroundColor: c.action, color: c.onAction }]}>
+          {count}
+        </Text>
+      ) : null}
+      {detail ? <NativeIcon name="chevron.down" color={c.quiet} size={14} /> : null}
+    </Pressable>
+  );
+}
+
+export function WorkspaceSidebar({
+  chats,
+  selected,
+  loading,
+  failed,
+  open,
+  onSearch,
+  onNew,
+  onClose,
+  onProjects,
+  projectName,
+  onInbox,
+  unreadCount,
+  onRuns,
+  onSettings,
+  onRetry,
+  projectNames,
+}: WorkspaceSidebarProps) {
+  const c = usePalette();
+  return (
+    <View style={styles.root}>
+      {onSearch || onNew || onClose ? (
+        <View style={styles.header}>
+          {onClose ? (
+            <NativeIconButton name="xmark" label="Close sidebar" onPress={onClose} size={17} />
+          ) : null}
+          <View style={styles.spacer} />
+          {onSearch ? (
+            <NativeIconButton
+              name="magnifyingglass"
+              label="Search chats"
+              onPress={onSearch}
+              size={17}
+            />
+          ) : null}
+          {onNew ? (
+            <NativeIconButton name="square.and.pencil" label="New chat" onPress={onNew} size={17} />
+          ) : null}
+        </View>
+      ) : null}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        {onProjects ? (
+          <NavRow
+            icon="folder"
+            label="Projects"
+            detail={projectName || "All projects"}
+            onPress={onProjects}
+          />
+        ) : null}
+        {onInbox ? (
+          <NavRow icon="tray" label="Inbox" count={unreadCount} onPress={onInbox} />
+        ) : null}
+        {onRuns ? <NavRow icon="clock" label="Runs" onPress={onRuns} /> : null}
+        <Text accessibilityRole="header" style={[styles.section, { color: c.quiet }]}>
+          Recent chats
+        </Text>
+        {loading ? <Text style={[styles.message, { color: c.quiet }]}>Loading chats…</Text> : null}
+        {failed ? (
+          <View style={styles.message}>
+            <Text style={{ color: c.quiet }}>Chats unavailable</Text>
+            {onRetry ? (
+              <Pressable accessibilityRole="button" onPress={onRetry} style={styles.retry}>
+                <Text style={{ color: c.action }}>Retry</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+        {!loading && !failed && chats.length === 0 ? (
+          <Text style={[styles.message, { color: c.quiet }]}>No recent chats</Text>
+        ) : null}
+        {chats.map((chat) => (
+          <ChatRow
+            key={chat.id}
+            chat={chat}
+            selected={chat.id === selected}
+            open={open}
+            projectName={projectNames?.get(chat.projectId)}
+          />
+        ))}
+      </ScrollView>
+      {onSettings ? (
+        <View style={[styles.footer, { borderColor: c.border }]}>
+          <NavRow icon="gearshape" label="Settings" onPress={onSettings} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, minHeight: 0 },
+  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, minHeight: 56 },
+  spacer: { flex: 1 },
+  scroll: { flex: 1, minHeight: 0 },
+  scrollContent: { paddingHorizontal: 10, paddingBottom: 20 },
+  navRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 48,
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  navLabel: { fontSize: 15, fontWeight: "600" },
+  section: {
+    fontSize: 13,
+    fontWeight: "600",
+    paddingHorizontal: 12,
+    paddingTop: 20,
+    paddingBottom: 6,
+  },
+  chatRow: {
+    minHeight: 48,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+  },
+  chatBody: { flex: 1, minWidth: 0, gap: 3 },
+  chatTitle: { fontSize: 15, lineHeight: 21, fontWeight: "500" },
+  caption: { fontSize: 13 },
+  time: { fontSize: 11, paddingTop: 3, fontVariant: ["tabular-nums"] },
+  badge: {
+    minWidth: 22,
+    overflow: "hidden",
+    textAlign: "center",
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    borderRadius: 12,
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, paddingVertical: 6 },
+  message: { paddingHorizontal: 12, paddingVertical: 10 },
+  retry: { minHeight: 44, justifyContent: "center" },
+});

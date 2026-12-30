@@ -12,6 +12,7 @@ assets/*.webp
 electron/build/*.png
 electron/build/*.ico
 electron/build/*.icns
+frontends/mobile/assets/icons/*.png
 frontends/web/public/*.png
 frontends/web/public/*.ico
 frontends/web/public/*.woff2

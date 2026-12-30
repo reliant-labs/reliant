@@ -1476,15 +1476,17 @@ func (e *InlineWorkflowExecutor) executeAskQuestion(
 	}
 
 	return executeAskQuestionSignalFlow(e.ctx, askQuestionExecutionArgs(askQuestionExecution{
-		ChatID:        e.chatID,
-		WorkflowID:    e.workflowID,
-		ThreadID:      threadID,
-		StepID:        node.GetId(),
-		LoopNodeID:    e.loopNodeID,
-		LoopIteration: e.loopIteration,
-		NodePath:      joinNodePath(e.nodePath(), node.GetId()),
-		Unattended:    IsUnattended(workflowInputs),
-		Logger:        e.logger,
+		ChatID:         e.chatID,
+		WorkflowID:     e.workflowID,
+		ThreadID:       threadID,
+		StepID:         node.GetId(),
+		LoopNodeID:     e.loopNodeID,
+		LoopIteration:  e.loopIteration,
+		NodePath:       joinNodePath(e.nodePath(), node.GetId()),
+		Unattended:     IsUnattended(workflowInputs),
+		ActingIdentity: ActingIdentity(workflowInputs),
+		Automation:     automationName(workflowInputs),
+		Logger:         e.logger,
 	}, evalResult))
 }
 

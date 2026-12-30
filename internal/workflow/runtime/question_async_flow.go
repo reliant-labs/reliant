@@ -94,6 +94,7 @@ func executeAskQuestionAsync(ctx workflow.Context, input askQuestionExecution) (
 		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: humanWaitCreateMaxAttempts},
 	})
 	var state askQuestionAsyncState
+	// A stored "" says that the run acts as its owner, which no value does not.
 	if err := workflow.ExecuteActivity(actCtx, "QuestionAsync", map[string]interface{}{
 		"chat_id":              input.ChatID,
 		"workflow_id":          input.WorkflowID,
@@ -108,6 +109,8 @@ func executeAskQuestionAsync(ctx workflow.Context, input askQuestionExecution) (
 		"mode":                 input.Mode,
 		"withdraw_reason":      input.WithdrawReason,
 		"on_answer":            input.OnAnswer,
+		"acting_identity":      input.ActingIdentity,
+		"automation":           input.Automation,
 	}).Get(ctx, &state); err != nil {
 		return nil, fmt.Errorf("QuestionAsync failed: %w", err)
 	}

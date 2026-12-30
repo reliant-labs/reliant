@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"go.temporal.io/api/serviceerror"
@@ -191,7 +192,8 @@ func (s *Service) restartIdentity(ctx context.Context, chat *db.Chat, root *db.W
 	if !u.automation {
 		return runIdentity{}, nil
 	}
-	return s.endedRunIdentity(ctx, root.ID)
+	as, _, err := s.latestRunIdentity(ctx, root.ID)
+	return as, err
 }
 
 // errStartInputGone says that who an ended run acted as cannot be read any
@@ -199,14 +201,14 @@ func (s *Service) restartIdentity(ctx context.Context, chat *db.Chat, root *db.W
 // as the owner instead would give it more than it had.
 var errStartInputGone = errors.New("the start input of the ended run is gone")
 
-// endedRunIdentity is the identity the workflow's latest, ended run was started
-// with. Its inputs are stored nowhere else: the chat's own leave the identity
-// out. Nothing but the identity is taken from them, in particular not the
-// session.
-func (s *Service) endedRunIdentity(ctx context.Context, workflowID string) (runIdentity, error) {
-	payloads, err := rtemporal.StartInput(ctx, s.deps.Temporal, workflowID, "")
+// latestRunIdentity is the identity the workflow's latest run was started with,
+// and when it started (zero when that is not known). Its inputs are stored
+// nowhere else: the chat's own leave the identity out. Nothing but the identity
+// is taken from them, in particular not the session.
+func (s *Service) latestRunIdentity(ctx context.Context, workflowID string) (_ runIdentity, startedAt time.Time, _ error) {
+	payloads, startedAt, err := rtemporal.Start(ctx, s.deps.Temporal, workflowID, "")
 	if err != nil {
-		return runIdentity{}, startInputError(err)
+		return runIdentity{}, time.Time{}, startInputError(err)
 	}
 	decoder := s.deps.DataConverter
 	if decoder == nil {
@@ -214,10 +216,10 @@ func (s *Service) endedRunIdentity(ctx context.Context, workflowID string) (runI
 	}
 	var input v2.WorkflowInput
 	if err := decoder.FromPayloads(payloads, &input); err != nil {
-		return runIdentity{}, startInputError(fmt.Errorf("decode the start input of %s: %w", workflowID, err))
+		return runIdentity{}, time.Time{}, startInputError(fmt.Errorf("decode the start input of %s: %w", workflowID, err))
 	}
 	automation, _ := input.Inputs[v2.InputKeyAutomation].(string)
-	return heldIdentity(v2.IsUnattended(input.Inputs), v2.ActingIdentity(input.Inputs), automation), nil
+	return heldIdentity(v2.IsUnattended(input.Inputs), v2.ActingIdentity(input.Inputs), automation), startedAt, nil
 }
 
 // startInputError marks err as errStartInputGone unless reading again may

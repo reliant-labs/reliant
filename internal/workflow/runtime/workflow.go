@@ -319,11 +319,11 @@ type ChildWorkflowTracker struct {
 	lateCandidateChecks int
 	refusedAgents       int
 	// durableLookupRunning and durableLookupAgain coalesce chat-wide stopped
-	// lookups (reviveDurableStoppedAsync); durableLookupKeepsIdentity is
-	// whether every call waiting for the next one was another run's.
-	durableLookupRunning       bool
-	durableLookupAgain         bool
-	durableLookupKeepsIdentity bool
+	// lookups (reviveDurableStoppedAsync); durableLookupAsker is who the
+	// calls waiting for the next one are from.
+	durableLookupRunning bool
+	durableLookupAgain   bool
+	durableLookupAsker   resumeAsker
 	// resumeWholeChat resumes every unfinished thread for a user's message;
 	// switchProvider re-routes them after a binding change; retryWaits only
 	// retries every usage-limit wait and provider-switch hold now. Set by the
@@ -752,10 +752,7 @@ func (t *ChildWorkflowTracker) recordThreadWake(sig ThreadWakeSignal) {
 		t.personWakes[sig.Thread]++
 	}
 	if sig.OwnerPresent {
-		if t.ownerWakes == nil {
-			t.ownerWakes = make(map[string]int)
-		}
-		t.ownerWakes[sig.Thread]++
+		t.recordOwnerWake(sig.Thread)
 	}
 	if sig.ContinuesRun {
 		if t.continuationWakes == nil {
@@ -770,6 +767,15 @@ func (t *ChildWorkflowTracker) recordThreadWake(sig ThreadWakeSignal) {
 		t.userInputs = make(map[string]int)
 	}
 	t.userInputs[sig.Thread]++
+}
+
+// recordOwnerWake counts one wake of thread that makes a run continued for it
+// attended (ThreadWakeSignal.OwnerPresent).
+func (t *ChildWorkflowTracker) recordOwnerWake(thread string) {
+	if t.ownerWakes == nil {
+		t.ownerWakes = make(map[string]int)
+	}
+	t.ownerWakes[thread]++
 }
 
 // userInputCount returns how many of thread's wakes were input from a person
@@ -2039,7 +2045,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	childTracker.resumeWholeChat = func(wakeCtx workflow.Context) {
 		usageLimitWaiter.retryEpoch++
 		wakeBlockedThreads(wakeCtx, pauser, childTracker, workflowID, true)
-		childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID, false)
+		childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID, resumeAsker{})
 	}
 	// A binding change also drops every fallback lease: a stay on another
 	// provider is exactly what the switched (or unbound) chat replaces.
@@ -2061,7 +2067,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		usageLimitWaiter.listenFromStart(func(wakeCtx workflow.Context, sig CapacityWakeSignal) {
 			wakeBlockedThreads(wakeCtx, pauser, childTracker, workflowID, sig.AllStopped)
 			if sig.AllStopped {
-				childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID, sig.KeepsRunIdentity)
+				childTracker.reviveDurableStoppedAsync(wakeCtx, input.ChatID, resumeAsker{run: sig.KeepsRunIdentity, ownerPresent: sig.OwnerPresent})
 			}
 		})
 	}
@@ -2301,7 +2307,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 
 	if input.Resume != nil && input.Resume.ResumeAllStopped {
 		// Who this run acts as was settled when it was started.
-		childTracker.reviveDurableStopped(ctx, input.ChatID, true)
+		childTracker.reviveDurableStopped(ctx, input.ChatID, resumeAsker{run: true})
 	}
 
 	// STEP 9: Main workflow loop

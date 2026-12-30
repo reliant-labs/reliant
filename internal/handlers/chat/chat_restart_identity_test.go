@@ -14,6 +14,7 @@ import (
 	historypb "go.temporal.io/api/history/v1"
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/client"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/reliant-labs/forge/pkg/testkit"
 
@@ -51,8 +52,13 @@ func (c *endedRunTemporalClient) GetWorkflowHistory(context.Context, string, str
 			return failedHistory{err}
 		}
 	}
+	var at *timestamppb.Timestamp
+	if !c.startedAt.IsZero() {
+		at = timestamppb.New(c.startedAt)
+	}
 	return &closeEventIterator{event: &historypb.HistoryEvent{
 		EventType: enums.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED,
+		EventTime: at,
 		Attributes: &historypb.HistoryEvent_WorkflowExecutionStartedEventAttributes{
 			WorkflowExecutionStartedEventAttributes: &historypb.WorkflowExecutionStartedEventAttributes{Input: input},
 		},

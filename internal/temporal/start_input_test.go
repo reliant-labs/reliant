@@ -5,12 +5,14 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/api/enums/v1"
 	historypb "go.temporal.io/api/history/v1"
 	"go.temporal.io/sdk/client"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // events is a history: its events, then err if there is one.
@@ -36,7 +38,9 @@ func TestStartInput(t *testing.T) {
 	t.Parallel()
 	input, err := NewFlexibleDataConverter().ToPayloads("the input")
 	require.NoError(t, err)
+	at := time.Date(2026, 1, 2, 9, 0, 0, 0, time.UTC)
 	started := &historypb.HistoryEvent{
+		EventTime: timestamppb.New(at),
 		EventType: enums.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED,
 		Attributes: &historypb.HistoryEvent_WorkflowExecutionStartedEventAttributes{
 			WorkflowExecutionStartedEventAttributes: &historypb.WorkflowExecutionStartedEventAttributes{Input: input},
@@ -49,6 +53,15 @@ func TestStartInput(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, input, got)
 	assert.Equal(t, 1, history.read, "only the first event is read")
+
+	got, startedAt, err := Start(context.Background(), &events{list: []*historypb.HistoryEvent{started}}, "wf", "")
+	require.NoError(t, err)
+	assert.Equal(t, input, got)
+	assert.Equal(t, at, startedAt)
+	started.EventTime = nil
+	_, startedAt, err = Start(context.Background(), &events{list: []*historypb.HistoryEvent{started}}, "wf", "")
+	require.NoError(t, err)
+	assert.True(t, startedAt.IsZero(), "a history that does not say when")
 
 	for name, history := range map[string]*events{"empty": {}, "begins later": {list: []*historypb.HistoryEvent{other}}} {
 		_, err := StartInput(context.Background(), history, "wf", "")

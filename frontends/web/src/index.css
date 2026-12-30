@@ -1420,13 +1420,6 @@
     box-shadow: none;
   }
 
-  /* Subtle background pattern for chat interface */
-  .chat-background {
-    background-image:
-      radial-gradient(circle at 1px 1px, hsl(var(--border) / 0.1) 1px, transparent 0);
-    background-size: 20px 20px;
-  }
-
   /* Improved focus states */
   .focus-ring {
     transition: box-shadow 0.2s ease-in-out;

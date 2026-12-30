@@ -14,7 +14,6 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/config"
-	"github.com/reliant-labs/reliant/internal/db/core"
 	mcp "github.com/reliant-labs/reliant/internal/handlers/mcp"
 )
 
@@ -35,16 +34,15 @@ func newRecommendedInstall(t *testing.T) *recommendedInstall {
 	r := &recommendedInstall{}
 	stored := `{"project":"{\"mcpServers\":{}}"}`
 	store := ownedProjectRepo(t, stored)
-	store.GetProjectConfigRecordFunc = func(_ context.Context, id string) (*core.ProjectConfigRecord, error) {
+	store.UpdateProjectMCPConfigsFunc = func(_ context.Context, _ string, change func(*string) (*string, error)) error {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		snapshot := stored
-		return &core.ProjectConfigRecord{ProjectID: id, MCPConfigs: &snapshot}, nil
-	}
-	store.UpsertProjectConfigRecordFunc = func(_ context.Context, record *core.ProjectConfigRecord) error {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		stored = *record.MCPConfigs
+		next, err := change(&snapshot)
+		if err != nil {
+			return err
+		}
+		stored = *next
 		return nil
 	}
 	r.svc = newService(t, store, daemonFunc(func(command string, payload []byte) ([]byte, error) {

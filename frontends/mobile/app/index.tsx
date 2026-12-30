@@ -1,0 +1,856 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { isDevice, modelId } from "expo-device";
+import { Stack } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  AccessibilityInfo,
+  Animated,
+  BackHandler,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { Action } from "../src/components/action";
+import { ChatHeader } from "../src/components/chat-header";
+import { ChatSearch } from "../src/components/chat-search";
+import { Conversation, type TranscriptNavigation } from "../src/components/conversation";
+import { ChatInbox, useChatInbox } from "../src/components/inbox";
+import { NativeIconButton } from "../src/components/native-icon";
+import { NewChat, type NewChatHandle } from "../src/components/new-chat";
+import { ReadOnlyLanding } from "../src/components/read-only-landing";
+import { TranscriptJumpControls } from "../src/components/transcript-jump-controls";
+import { ProjectPicker, RunsPanel, WorkspaceSettings } from "../src/components/workspace-panels";
+import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
+import { useHeaderHeight } from "expo-router/react-navigation";
+import type { Chat } from "../src/gen/reliant/v1/chat_pb";
+import { useAuth } from "../src/lib/auth/use-auth";
+import { chatLayout, isDuoDisplay } from "../src/lib/chat-layout";
+import { chats, projects, type openConversation } from "../src/lib/chats";
+import type { ReviewFocus } from "../src/lib/inbox-item";
+import { loadLastConversation, saveLastConversation } from "../src/lib/last-conversation";
+import { subscribeNotificationTarget } from "../src/lib/notification-routing";
+import { useSidebarEdgeSwipe } from "../src/lib/sidebar-edge-swipe";
+import { usePalette } from "../src/lib/theme";
+
+type Screen = "conversation" | "new" | "inbox" | "runs" | "settings";
+
+export default function HomeScreen() {
+  const { isAuthenticated, identity, logout } = useAuth();
+  const colors = usePalette();
+  if (!isAuthenticated) return <View style={{ flex: 1, backgroundColor: colors.background }} />;
+  const subject = identity.subject ?? "";
+  const readOnly = !!identity.readOnly;
+  const scope = readOnly ? JSON.stringify([subject, identity.orgId ?? ""]) : subject;
+  return (
+    <Agents
+      key={scope}
+      subject={scope}
+      email={identity.email}
+      readOnly={readOnly}
+      logout={() => void logout()}
+    />
+  );
+}
+
+function Agents({
+  logout,
+  subject,
+  readOnly,
+  email,
+}: {
+  logout: () => void;
+  subject: string;
+  readOnly: boolean;
+  email?: string;
+}) {
+  const { width, height } = useWindowDimensions();
+  const { left, right, top, bottom } = useSafeAreaInsets();
+  const usableWidth = width - left - right;
+  const { split, listWidth } = chatLayout(usableWidth);
+  const c = usePalette();
+  const nativeHeader = Platform.OS === "ios";
+  const duo = nativeHeader && isDuoDisplay(modelId, isDevice, width, height);
+  const duoPortrait = duo && split && height > width;
+  const headerHeight = useHeaderHeight();
+  const [screen, setScreen] = useState<Screen>("new");
+  const [splitSidebar, setSplitSidebar] = useState(true);
+  const [drawer, setDrawer] = useState(false);
+  const [pickingProject, setPickingProject] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState("");
+  const [lookup, setLookup] = useState("");
+  const [projectId, setProjectId] = useState<string>();
+  const [selected, setSelected] = useState<Chat>();
+  const [conversationSession, setConversationSession] = useState<ReturnType<
+    typeof openConversation
+  > | null>(null);
+  const showSession = useCallback(
+    (chatId: string, session: ReturnType<typeof openConversation> | null) => {
+      setConversationSession((current) => session ?? (current?.chatId === chatId ? null : current));
+    },
+    [],
+  );
+  const [transcriptNavigation, setTranscriptNavigation] = useState<{
+    chatId: string;
+    navigation: TranscriptNavigation;
+  }>();
+  const showTranscriptNavigation = useCallback(
+    (chatId: string, navigation: TranscriptNavigation | null) => {
+      setTranscriptNavigation((current) =>
+        navigation ? { chatId, navigation } : current?.chatId === chatId ? undefined : current,
+      );
+    },
+    [],
+  );
+  const [contextUsage, setContextUsage] = useState<{
+    chatId: string;
+    usage: { used: number; limit: number } | null;
+  }>();
+  const showContextUsage = useCallback(
+    (chatId: string, usage: { used: number; limit: number } | null) => {
+      setContextUsage({ chatId, usage });
+    },
+    [],
+  );
+  const [review, setReview] = useState<{ focus: ReviewFocus }>();
+  const [newForm, setNewForm] = useState(0);
+  const newChat = useRef<NewChatHandle>(null);
+  const [opening, setOpening] = useState(false);
+  const [openError, setOpenError] = useState<string>();
+  const intent = useRef(0);
+  const pending = useRef<AbortController>(null);
+  const client = useQueryClient();
+  const projectList = useQuery({
+    queryKey: ["projects"],
+    queryFn: ({ signal }) => projects.listProjects({ limit: 50 }, { signal }),
+  });
+  const visibleProjects = useMemo(
+    () => projectList.data?.projects?.filter((project) => !project.systemGeneralChat) ?? [],
+    [projectList.data?.projects],
+  );
+  const projectNames = useMemo(
+    () => new Map(visibleProjects.map(({ id, name }) => [id, name])),
+    [visibleProjects],
+  );
+  const projectName = (projectId && projectNames.get(projectId)) || "All projects";
+  const recent = useQuery({
+    queryKey: ["recent-chats", projectId ?? ""],
+    queryFn: ({ signal }) => chats.listChats({ projectId, limit: 40 }, { signal }),
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
+  });
+  const term = query.trim();
+  useEffect(() => {
+    if (!searching || !term || readOnly) return;
+    const timer = setTimeout(() => setLookup(term), 200);
+    return () => clearTimeout(timer);
+  }, [readOnly, searching, term]);
+  const search = useQuery({
+    queryKey: ["search-chats", projectId ?? "", lookup],
+    queryFn: ({ signal }) => chats.searchChats({ projectId, query: lookup, limit: 50 }, { signal }),
+    // The cloud preview grant deliberately lacks SearchChats. Never attempt it there.
+    enabled: searching && !readOnly && !!term && term === lookup,
+  });
+  const recentChats = recent.data?.chats ?? [];
+  const searchResults = !term
+    ? recentChats
+    : readOnly
+      ? recentChats.filter((chat) =>
+          (chat.title || "Untitled chat").toLocaleLowerCase().includes(term.toLocaleLowerCase()),
+        )
+      : term === lookup
+        ? (search.data?.chats ?? [])
+        : [];
+  const searchLoading = term && !readOnly ? term !== lookup || search.isPending : recent.isPending;
+  const searchFailed = term && !readOnly ? term === lookup && search.isError : recent.isError;
+  const inbox = useChatInbox(!readOnly);
+  const attentionCount = readOnly
+    ? 0
+    : (inbox.data?.items.filter((item) => item.chatId).length ?? 0);
+
+  const stopOpening = useCallback(() => {
+    intent.current++;
+    pending.current?.abort();
+    pending.current = null;
+    setOpening(false);
+    setOpenError(undefined);
+  }, []);
+  const leaveOverlays = useCallback(() => {
+    Keyboard.dismiss();
+    setSearching(false);
+    setDrawer(false);
+    setPickingProject(false);
+  }, []);
+  const showChat = useCallback(
+    (chat: Chat, focus?: ReviewFocus) => {
+      stopOpening();
+      leaveOverlays();
+      setSelected(chat);
+      setReview(focus ? { focus } : undefined);
+      setScreen("conversation");
+      if (subject) void saveLastConversation(subject, chat.id);
+    },
+    [leaveOverlays, stopOpening, subject],
+  );
+  const openChat = useCallback(
+    (chatId: string, options?: { quietly?: boolean; focus?: ReviewFocus }) => {
+      const { quietly = false, focus } = options ?? {};
+      stopOpening();
+      if (!quietly) leaveOverlays();
+      const request = new AbortController();
+      pending.current = request;
+      setOpening(!quietly);
+      void chats
+        .getChat({ chatId }, { signal: request.signal })
+        .then(({ chat }) => {
+          if (request.signal.aborted) return;
+          if (!chat || chat.id !== chatId) throw new Error("Chat unavailable");
+          showChat(chat, focus);
+        })
+        .catch(() => {
+          if (!request.signal.aborted && !quietly)
+            setOpenError("Couldn’t open that chat. It may no longer be available.");
+        })
+        .finally(() => {
+          if (pending.current === request) {
+            pending.current = null;
+            setOpening(false);
+          }
+        });
+    },
+    [leaveOverlays, showChat, stopOpening],
+  );
+  const showScreen = useCallback(
+    (next: Screen) => {
+      stopOpening();
+      leaveOverlays();
+      setScreen(next);
+    },
+    [leaveOverlays, stopOpening],
+  );
+  const closeSearch = useCallback(() => {
+    Keyboard.dismiss();
+    setSearching(false);
+    if (!split) setDrawer(true);
+  }, [split]);
+  const closeDrawer = useCallback(() => {
+    Keyboard.dismiss();
+    setDrawer(false);
+    setPickingProject(false);
+  }, []);
+  useEffect(() => {
+    if (!searching && (split || !drawer)) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (searching) closeSearch();
+      else if (pickingProject) setPickingProject(false);
+      else closeDrawer();
+      return true;
+    });
+    return () => sub.remove();
+  }, [closeDrawer, closeSearch, drawer, pickingProject, searching, split]);
+  useEffect(() => {
+    let disposed = false;
+    const initialIntent = intent.current;
+    const unsubscribe = subscribeNotificationTarget((target) => {
+      if (target.kind === "chat") openChat(target.chatId);
+      else if (!readOnly) showScreen("inbox");
+    });
+    if (subject)
+      void loadLastConversation(subject).then((id) => {
+        if (!disposed && id && initialIntent === intent.current) openChat(id, { quietly: true });
+      });
+    return () => {
+      disposed = true;
+      unsubscribe();
+      pending.current?.abort();
+    };
+  }, [openChat, showScreen, subject, readOnly]);
+
+  function startSearch() {
+    stopOpening();
+    setQuery("");
+    setLookup("");
+    setSearching(true);
+  }
+  function toggleSidebar() {
+    stopOpening();
+    Keyboard.dismiss();
+    if (split) {
+      setSplitSidebar((current) => !current);
+      setDrawer(false);
+      setPickingProject(false);
+    } else if (drawer) closeDrawer();
+    else setDrawer(true);
+  }
+  function showNew() {
+    showScreen("new");
+  }
+  function started(chat: Chat) {
+    showChat(chat);
+    // A general chat must be findable in recents even if the drawer was filtered.
+    if (chat.generalChat) setProjectId(undefined);
+    setNewForm((n) => n + 1);
+    void client.invalidateQueries({ queryKey: ["recent-chats"] });
+  }
+
+  const sidebarVisible = split ? splitSidebar : drawer;
+  const openSidebar = useCallback(() => {
+    stopOpening();
+    Keyboard.dismiss();
+    if (split) setSplitSidebar(true);
+    else setDrawer(true);
+  }, [split, stopOpening]);
+  const edgeSwipe = useSidebarEdgeSwipe(
+    !sidebarVisible && !searching && !pickingProject,
+    openSidebar,
+  );
+  const navigation =
+    screen === "conversation" && transcriptNavigation?.chatId === selected?.id
+      ? transcriptNavigation?.navigation
+      : undefined;
+  const transcriptJumps =
+    navigation && (navigation.canJumpToBottom || navigation.canJumpToLastUserMessage)
+      ? {
+          canJumpToBottom: navigation.canJumpToBottom,
+          canJumpToLastUserMessage: navigation.canJumpToLastUserMessage,
+          onJumpToBottom: navigation.jumpToBottom,
+          onJumpToLastUserMessage: navigation.jumpToLastUserMessage,
+        }
+      : undefined;
+  // Both the cover and the landscape inner display can put UIKit's controls
+  // in a trailing safe-area gutter. Upright unfolded uses a horizontal bar.
+  const useSystemGutter = duo && !duoPortrait && right >= 48;
+  const sidebar = (onClose?: () => void) =>
+    pickingProject ? (
+      <ProjectPicker
+        projects={visibleProjects}
+        selected={projectId}
+        loading={projectList.isPending}
+        failed={projectList.isError}
+        onRetry={() => void projectList.refetch()}
+        onCancel={() => setPickingProject(false)}
+        onPick={(id) => {
+          const accept = () => {
+            setProjectId(id);
+            setPickingProject(false);
+          };
+          if (!readOnly) newChat.current?.changeProject(id ?? "", accept);
+          else accept();
+        }}
+      />
+    ) : (
+      <WorkspaceSidebar
+        chats={recentChats}
+        selected={screen === "conversation" ? selected?.id : undefined}
+        loading={recent.isPending}
+        failed={recent.isError}
+        open={showChat}
+        onSearch={nativeHeader ? undefined : startSearch}
+        onNew={readOnly || nativeHeader ? undefined : showNew}
+        onClose={nativeHeader ? undefined : onClose}
+        projectName={projectName}
+        projectNames={projectNames}
+        onProjects={() => setPickingProject(true)}
+        onInbox={readOnly ? undefined : () => showScreen("inbox")}
+        unreadCount={attentionCount}
+        onRuns={readOnly ? undefined : () => showScreen("runs")}
+        onSettings={() => showScreen("settings")}
+        onRetry={() => void recent.refetch()}
+      />
+    );
+  // Share the Conversation query so details follow refreshed access and run metadata.
+  const selectedId = selected?.id;
+  const chatDetails = useQuery({
+    queryKey: ["chat-detail", selectedId],
+    enabled: screen === "conversation" && !!selectedId,
+    placeholderData: selected,
+    queryFn: async ({ signal }) => {
+      if (!selectedId) throw new Error("No chat selected");
+      const { chat } = await chats.getChat({ chatId: selectedId }, { signal });
+      if (chat?.id !== selectedId) throw new Error("Chat unavailable");
+      return chat;
+    },
+  });
+  const headerChat = chatDetails.data ?? selected;
+  const currentTitle = recentChats.find(({ id }) => id === selectedId)?.title || headerChat?.title;
+  const title =
+    screen === "conversation"
+      ? currentTitle || "Conversation"
+      : screen === "new"
+        ? readOnly
+          ? "Projects"
+          : "Reliant"
+        : screen === "inbox"
+          ? "Inbox"
+          : screen === "runs"
+            ? "Runs"
+            : "Settings";
+  const subtitle =
+    screen === "conversation" && selected?.projectId
+      ? projectNames.get(selected.projectId)
+      : undefined;
+  const covered = searching || (!split && drawer);
+  const sidebarLabel = sidebarVisible ? "Hide sidebar" : split ? "Show sidebar" : "Open sidebar";
+  const sidebarHint =
+    attentionCount && !sidebarVisible ? `${attentionCount} pending in Inbox` : undefined;
+  const showBackAction = screen === "new" && !!selected;
+  // Expo reports the UIKit header's height including the status region.
+  const chromeTop = nativeHeader ? Math.max(headerHeight, top) : 0;
+  const sidebarToolbar = duoPortrait && sidebarVisible && !searching;
+  const alignChatHeader = sidebarToolbar && screen === "conversation";
+  const contentInsets = nativeHeader
+    ? {
+        // The status cluster sits at the far right in Duo portrait, so the
+        // chat header can share the toolbar row instead of starting below it.
+        paddingTop: alignChatHeader ? Math.max(0, chromeTop - 60) : chromeTop,
+        paddingLeft: left,
+        paddingRight: right + (duo && !useSystemGutter && screen === "conversation" ? 54 : 0),
+        paddingBottom: bottom,
+      }
+    : undefined;
+
+  return (
+    // Extend the pane surfaces beneath UIKit's transparent chrome. Only the
+    // content takes insets, so the drawer spans the full height without
+    // placing an interactive element under the status bar or cover camera.
+    <SafeAreaView
+      edges={nativeHeader ? [] : undefined}
+      style={[styles.root, { backgroundColor: c.background }]}
+      {...edgeSwipe}
+    >
+      {nativeHeader ? (
+        <>
+          <Stack.Screen
+            options={{
+              // Keep UIKit's bar visible during search too: it reserves the
+              // cover camera and moves items beside the system status region.
+              headerShown: true,
+              headerTransparent: true,
+              headerBackVisible: false,
+              headerShadowVisible: false,
+              headerStyle: { backgroundColor: "transparent" },
+              headerTintColor: c.action,
+              headerTitleStyle: { color: c.ink },
+              title: searching
+                ? "Search"
+                : (!split && drawer) || screen === "conversation" || screen === "new"
+                  ? ""
+                  : title,
+            }}
+          />
+          {searching ? (
+            <Stack.Toolbar placement="right">
+              <Stack.Toolbar.Button accessibilityLabel="Cancel search" onPress={closeSearch}>
+                Cancel
+              </Stack.Toolbar.Button>
+            </Stack.Toolbar>
+          ) : (
+            <>
+              <Stack.Toolbar placement="left">
+                <Stack.Toolbar.Button
+                  icon="sidebar.leading"
+                  accessibilityLabel={sidebarLabel}
+                  accessibilityHint={sidebarHint}
+                  onPress={toggleSidebar}
+                  separateBackground={sidebarToolbar}
+                />
+                {sidebarToolbar ? (
+                  <Stack.Toolbar.Button
+                    icon="magnifyingglass"
+                    accessibilityLabel="Search chats"
+                    onPress={startSearch}
+                  />
+                ) : null}
+                {sidebarToolbar && !readOnly ? (
+                  <Stack.Toolbar.Button
+                    icon="square.and.pencil"
+                    accessibilityLabel="New chat"
+                    onPress={showNew}
+                  />
+                ) : null}
+              </Stack.Toolbar>
+              <Stack.Toolbar placement="right">
+                {showBackAction && !sidebarVisible ? (
+                  <Stack.Toolbar.Button
+                    icon="chevron.left"
+                    accessibilityLabel="Back to conversation"
+                    onPress={() => {
+                      if (selected) showChat(selected);
+                    }}
+                  />
+                ) : null}
+                {!sidebarToolbar ? (
+                  <Stack.Toolbar.Button
+                    icon="magnifyingglass"
+                    accessibilityLabel="Search chats"
+                    onPress={startSearch}
+                  />
+                ) : null}
+                {!sidebarToolbar && !readOnly ? (
+                  <Stack.Toolbar.Button
+                    icon="square.and.pencil"
+                    accessibilityLabel="New chat"
+                    onPress={showNew}
+                  />
+                ) : null}
+                {useSystemGutter && !covered && transcriptJumps ? (
+                  <Stack.Toolbar.Button
+                    icon="text.bubble"
+                    accessibilityLabel="Scroll to last user message"
+                    disabled={!transcriptJumps.canJumpToLastUserMessage}
+                    onPress={transcriptJumps.onJumpToLastUserMessage}
+                  />
+                ) : null}
+                {useSystemGutter && !covered && transcriptJumps ? (
+                  <Stack.Toolbar.Button
+                    icon="arrow.down.to.line"
+                    accessibilityLabel="Scroll to bottom"
+                    disabled={!transcriptJumps.canJumpToBottom}
+                    onPress={transcriptJumps.onJumpToBottom}
+                  />
+                ) : null}
+              </Stack.Toolbar>
+            </>
+          )}
+        </>
+      ) : null}
+      <KeyboardAvoidingView style={styles.shell} behavior={nativeHeader ? "padding" : undefined}>
+        <View style={styles.content}>
+          {split ? (
+            <View
+              style={[
+                styles.sidebar,
+                {
+                  width: listWidth + (nativeHeader ? left : 0),
+                  paddingLeft: nativeHeader ? left : 0,
+                  paddingTop: chromeTop,
+                  paddingBottom: nativeHeader ? bottom : 0,
+                  backgroundColor: c.rail,
+                  borderColor: c.border,
+                },
+                !splitSidebar && styles.hidden,
+              ]}
+              accessibilityElementsHidden={searching}
+              importantForAccessibility={searching ? "no-hide-descendants" : "auto"}
+            >
+              {sidebar()}
+            </View>
+          ) : null}
+          <View
+            style={[
+              styles.pane,
+              contentInsets,
+              nativeHeader && splitSidebar && split && { paddingLeft: 0 },
+            ]}
+            accessibilityElementsHidden={covered}
+            importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+          >
+            {!nativeHeader && screen !== "conversation" ? (
+              <View style={styles.appBar}>
+                <NativeIconButton
+                  name="sidebar.leading"
+                  label={sidebarLabel}
+                  expanded={sidebarVisible}
+                  hint={sidebarHint}
+                  onPress={toggleSidebar}
+                />
+                <View style={styles.heading}>
+                  <Text
+                    numberOfLines={2}
+                    accessibilityRole="header"
+                    style={[styles.title, { color: c.ink }]}
+                  >
+                    {title}
+                  </Text>
+                  {subtitle ? (
+                    <Text numberOfLines={1} style={[styles.subtitle, { color: c.quiet }]}>
+                      {subtitle}
+                    </Text>
+                  ) : null}
+                </View>
+                {!readOnly && !sidebarVisible && screen !== "new" ? (
+                  <NativeIconButton name="square.and.pencil" label="New chat" onPress={showNew} />
+                ) : screen === "new" && selected ? (
+                  <NativeIconButton
+                    name="chevron.left"
+                    label="Back to conversation"
+                    onPress={() => showChat(selected)}
+                  />
+                ) : (
+                  <View style={styles.barBalance} />
+                )}
+              </View>
+            ) : null}
+            {screen === "conversation" && headerChat ? (
+              <ChatHeader
+                key={headerChat.id}
+                trailingClearance={alignChatHeader ? Math.max(0, 116 - right - 54) : undefined}
+                chat={headerChat}
+                title={title}
+                projectName={subtitle}
+                session={
+                  !readOnly &&
+                  !headerChat.viewerAccess &&
+                  !chatDetails.isError &&
+                  conversationSession?.chatId === headerChat.id
+                    ? conversationSession
+                    : undefined
+                }
+                contextUsage={
+                  contextUsage &&
+                  contextUsage.chatId === headerChat.id &&
+                  !headerChat.viewerAccess &&
+                  !readOnly &&
+                  !chatDetails.isError
+                    ? contextUsage.usage
+                    : null
+                }
+                readOnly={readOnly || chatDetails.isError}
+                onRenamed={(chat) => {
+                  client.setQueryData<Chat>(["chat-detail", chat.id], (current) =>
+                    current ? { ...current, title: chat.title } : current,
+                  );
+                  setSelected((current) =>
+                    current?.id === chat.id ? { ...current, title: chat.title } : current,
+                  );
+                  client.setQueriesData<{ chats: Chat[] }>(
+                    { queryKey: ["recent-chats"] },
+                    (data) =>
+                      data
+                        ? {
+                            ...data,
+                            chats: data.chats.map((item) =>
+                              item.id === chat.id ? { ...item, title: chat.title } : item,
+                            ),
+                          }
+                        : data,
+                  );
+                  void client.invalidateQueries({ queryKey: ["recent-chats"] });
+                  void client.invalidateQueries({ queryKey: ["search-chats"] });
+                }}
+                onToggleSidebar={nativeHeader ? undefined : toggleSidebar}
+                sidebarVisible={sidebarVisible}
+              />
+            ) : null}
+            {opening || openError ? (
+              <View style={[styles.banner, { borderColor: c.border }]}>
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={{ flex: 1, color: openError ? c.danger : c.quiet }}
+                >
+                  {openError ?? "Opening chat…"}
+                </Text>
+                {openError ? (
+                  <Action label="Dismiss" colors={c} onPress={() => setOpenError(undefined)} />
+                ) : null}
+              </View>
+            ) : null}
+            {/* Keep both composers mounted across drawer/search and width changes. */}
+            <View style={[styles.pane, screen !== "new" && styles.hidden]}>
+              {readOnly ? (
+                <ReadOnlyLanding />
+              ) : (
+                <NewChat
+                  key={newForm}
+                  ref={newChat}
+                  onStart={started}
+                  initialProjectId={projectId}
+                />
+              )}
+            </View>
+            {selected ? (
+              <View style={[styles.pane, screen !== "conversation" && styles.hidden]}>
+                <Conversation
+                  key={selected.id}
+                  chat={selected}
+                  review={review}
+                  readOnly={readOnly}
+                  active={screen === "conversation" && !covered}
+                  onContextUsage={showContextUsage}
+                  onSessionChange={showSession}
+                  onTranscriptNavigationChange={showTranscriptNavigation}
+                  transcriptJumpControls={
+                    !duo && !covered && transcriptJumps ? (
+                      <View style={styles.inlineJumps}>
+                        <TranscriptJumpControls placement="inline" {...transcriptJumps} />
+                      </View>
+                    ) : undefined
+                  }
+                />
+              </View>
+            ) : null}
+            {screen === "inbox" && !readOnly ? (
+              <ChatInbox query={inbox} openChat={(id, focus) => openChat(id, { focus })} />
+            ) : null}
+            {screen === "runs" && !readOnly ? (
+              <RunsPanel projectId={projectId} projectNames={projectNames} openChat={openChat} />
+            ) : null}
+            {screen === "settings" ? <WorkspaceSettings email={email} logout={logout} /> : null}
+          </View>
+          {duo && !useSystemGutter && !covered && transcriptJumps ? (
+            <View
+              testID="duo-transcript-rail"
+              style={[styles.jumpRail, { right: right + 5, bottom: bottom + 80 }]}
+            >
+              <TranscriptJumpControls placement="rail" {...transcriptJumps} />
+            </View>
+          ) : null}
+          {searching ? (
+            <View
+              style={[styles.search, contentInsets, { backgroundColor: c.background }]}
+              accessibilityViewIsModal
+            >
+              <ChatSearch
+                query={query}
+                onChange={setQuery}
+                chats={searchResults}
+                open={showChat}
+                onCancel={nativeHeader ? undefined : closeSearch}
+                loading={!!searchLoading}
+                failed={!!searchFailed}
+                onRetry={() => void (term && !readOnly ? search.refetch() : recent.refetch())}
+                projectNames={projectNames}
+                scopeLabel={readOnly ? "Recent chats only" : projectName}
+              />
+            </View>
+          ) : null}
+        </View>
+      </KeyboardAvoidingView>
+      {!split && drawer && !searching ? (
+        <Drawer
+          width={Math.min(342, Math.round(usableWidth * 0.9)) + (nativeHeader ? left : 0)}
+          chromeTop={chromeTop}
+          safeLeft={nativeHeader ? left : 0}
+          safeRight={nativeHeader ? right : 0}
+          safeBottom={nativeHeader ? bottom : 0}
+          onClose={closeDrawer}
+        >
+          {sidebar(closeDrawer)}
+        </Drawer>
+      ) : null}
+    </SafeAreaView>
+  );
+}
+
+function Drawer({
+  width,
+  chromeTop,
+  safeLeft,
+  safeRight,
+  safeBottom,
+  onClose,
+  children,
+}: {
+  width: number;
+  chromeTop: number;
+  safeLeft: number;
+  safeRight: number;
+  safeBottom: number;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const c = usePalette();
+  const [progress] = useState(() => new Animated.Value(0));
+  const translateX = useMemo(
+    () => progress.interpolate({ inputRange: [0, 1], outputRange: [-width, 0] }),
+    [progress, width],
+  );
+  useEffect(() => {
+    let active = true;
+    // Do not start a motion until the accessibility setting is known.
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => true)
+      .then((reduce) => {
+        if (!active) return;
+        if (reduce) progress.setValue(1);
+        else
+          Animated.timing(progress, {
+            toValue: 1,
+            duration: 210,
+            useNativeDriver: Platform.OS !== "web",
+          }).start();
+      });
+    return () => {
+      active = false;
+      progress.stopAnimation();
+    };
+  }, [progress]);
+  return (
+    <View style={styles.overlay} pointerEvents="box-none" testID="workspace-drawer">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Dismiss sidebar"
+        onPress={onClose}
+        style={[styles.scrim, { top: chromeTop, right: safeRight }]}
+      />
+      <Animated.View
+        style={[
+          styles.drawer,
+          {
+            width,
+            paddingTop: chromeTop,
+            paddingLeft: safeLeft,
+            paddingBottom: safeBottom,
+            backgroundColor: c.rail,
+            borderColor: c.border,
+            transform: [{ translateX }],
+          },
+        ]}
+      >
+        {children}
+      </Animated.View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  shell: { flex: 1 },
+  content: { flex: 1, flexDirection: "row" },
+  sidebar: { minHeight: 0, borderRightWidth: StyleSheet.hairlineWidth },
+  pane: { flex: 1, minWidth: 0, minHeight: 0 },
+  hidden: { display: "none" },
+  inlineJumps: {
+    width: "100%",
+    maxWidth: 752,
+    alignSelf: "center",
+    alignItems: "flex-end",
+    paddingHorizontal: 16,
+  },
+  jumpRail: { position: "absolute", zIndex: 2 },
+  appBar: {
+    minHeight: 53,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    gap: 6,
+  },
+  heading: { flex: 1, minWidth: 0, alignItems: "center", paddingVertical: 5 },
+  title: { fontSize: 17, fontWeight: "600", textAlign: "center" },
+  subtitle: { fontSize: 12, marginTop: 1 },
+  barBalance: { width: 44 },
+  banner: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  overlay: { ...StyleSheet.absoluteFill, zIndex: 3 },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(12, 14, 24, 0.32)" },
+  drawer: {
+    height: "100%",
+    borderRightWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+  },
+  search: { ...StyleSheet.absoluteFill, zIndex: 4 },
+});

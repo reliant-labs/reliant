@@ -1,0 +1,19 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "paths": {
+      "@/*": ["./src/*"],
+      "@reliantlabs/sdk/client": ["../../sdk/ts/src/client/index.ts"],
+      "#gen/*": ["./src/gen/*"],
+      "@bufbuild/protobuf": ["./node_modules/@bufbuild/protobuf"],
+      "@bufbuild/protobuf/wire": ["./node_modules/@bufbuild/protobuf/dist/esm/wire/index.d.ts"],
+      "@bufbuild/protobuf/wkt": ["./node_modules/@bufbuild/protobuf/dist/esm/wkt/index.d.ts"],
+      "@connectrpc/connect": ["./node_modules/@connectrpc/connect"],
+      "@reliantlabs/forge-web-runtime/interceptors": [
+        "./node_modules/@reliantlabs/forge-web-runtime/dist/interceptors.d.ts"
+      ]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx"]
+}
