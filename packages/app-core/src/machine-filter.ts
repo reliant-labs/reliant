@@ -1,5 +1,12 @@
 // Copyright (c) 2025 Reliant Labs
 
+export {
+  isManagedMachine,
+  machineDisplayName,
+  machineDisplayNameOr,
+  type NameableMachine,
+} from "./machine-name";
+
 /**
  * Shared policy for the chat sidebar and keyboard navigation. A chat resolves
  * to its explicit no-machine choice, its pin, its cached branch workspace's
@@ -13,6 +20,24 @@
 
 /** The choice for a chat that deliberately has no machine. */
 export const NO_MACHINE = "__no_machine__";
+
+export function machineOrgId(daemonId: string, orgByMachine: ReadonlyMap<string, string> | undefined, defaultOrgId: string): string | undefined {
+  const org = orgByMachine?.get(daemonId);
+  return org === undefined ? undefined : org || defaultOrgId || undefined;
+}
+
+export function machinesInOrg<T extends { daemonId: string }>(
+  machines: readonly T[], orgByMachine: ReadonlyMap<string, string> | undefined,
+  activeOrgId: string | null, defaultOrgId: string,
+  keep: ReadonlyArray<string | null | undefined> = [],
+): T[] {
+  if (!activeOrgId || !orgByMachine) return [...machines];
+  return machines.filter((m) => {
+    if (keep.includes(m.daemonId)) return true;
+    const org = machineOrgId(m.daemonId, orgByMachine, defaultOrgId);
+    return org === undefined || org === activeOrgId;
+  });
+}
 
 export type MachineFilter = readonly string[] | null;
 export interface MachineFilterableChat {
