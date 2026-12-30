@@ -26,19 +26,21 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
-// slowReceiver counts the requests that reach it and answers none while hold
-// is set.
+// slowReceiver counts the requests that reach it, keeps their idempotency keys
+// and answers none while hold is set.
 type slowReceiver struct {
 	*httptest.Server
 	got  atomic.Int32
 	hold atomic.Bool
+	keys chan string
 }
 
 func newSlowReceiver(t *testing.T) *slowReceiver {
-	r := &slowReceiver{}
+	r := &slowReceiver{keys: make(chan string, 100)}
 	r.hold.Store(true)
 	r.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		r.got.Add(1)
+		r.keys <- req.Header.Get("Idempotency-Key")
 		if r.hold.Load() {
 			<-req.Context().Done()
 			return
@@ -50,7 +52,7 @@ func newSlowReceiver(t *testing.T) *slowReceiver {
 }
 
 // sendRig runs a workflow whose one step makes method requests to srv, with 2
-// seconds for each.
+// seconds for each. method may carry further params of the step.
 func sendRig(t *testing.T, srv *slowReceiver, method string) *msgRig {
 	guard := netguard.New()
 	guard.AllowLoopback = true
@@ -119,6 +121,28 @@ func TestAPutOutOfTimeIsMadeAgain(t *testing.T) {
 	srv.hold.Store(false)
 
 	r.complete(run)
+}
+
+// A step's retries all send the idempotency key its first attempt sent, also
+// one made from the time. Continuing the run works the key out again.
+func TestAnIdempotencyKeyIsTheSameUntilSomeoneContinues(t *testing.T) {
+	testkit.Slow(t, "runs a Temporal dev server")
+	srv := newSlowReceiver(t)
+	r := sendRig(t, srv, `POST, headers: {Idempotency-Key: "order-{{ now() }}"}`)
+	run := r.start()
+
+	r.waitError("") // the retries are used up
+
+	require.Greater(t, len(srv.keys), 1, "the step was retried")
+	first := <-srv.keys
+	require.Greater(t, len(first), len("order-"))
+	for len(srv.keys) > 0 {
+		require.Equal(t, first, <-srv.keys)
+	}
+	srv.hold.Store(false)
+	r.signal(wf.SignalResume)
+	r.complete(run)
+	require.NotEqual(t, first, <-srv.keys)
 }
 
 // waitError waits until the chat shows an error with text.

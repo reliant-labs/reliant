@@ -543,7 +543,8 @@ edges:
 - **A write that was cut off is sent once.** An `action` that writes (POST, PATCH, a Gmail send) is not repeated when its worker is lost:
   it ends with `is_error` and `error_code: outcome_unknown`; branch on that to ask a person before repeating it. When the step's own
   `timeout` passes, the step fails: the run pauses and continuing sends it again; an unattended run ends. Do not use a short `timeout` as a retry:
-  allow more time, or make the write safe to repeat (PUT, or an `Idempotency-Key` header on `http/request`), which is retried as before.
+  allow more time, or make the write safe to repeat (PUT, or an `Idempotency-Key` header on `http/request`
+  whose value stays the same when the run is continued, so not from `now()`), which is retried as before.
 - **It is not a success.** The failure is logged, and an activity's failed attempt stays in the run's node diagnostics (`get_run`). Use it for work the run can do without, not to hide a step it needs: a required step that fails should fail the run (and reach `on_failure`).
 
 ### When a run fails: `on_failure:`

@@ -57,6 +57,8 @@ A step that makes a `POST` or `PATCH` request sends it once. If the step is cut 
       body: { item: "{{ inputs.item }}" }
 ```
 
+Build the key from what the write is about, such as an order number. Reliant's own retries all send the same key. When someone continues a paused run, the step starts again and its expressions are worked out again: a key made from `now()`, or from anything else that has changed by then, is a new key, and the service takes the request for a new write. An empty key counts as none.
+
 [When a write is cut off](/integrations/overview#when-a-write-is-cut-off) says what happens to a request without one.
 
 ## Credentials
