@@ -72,6 +72,38 @@ func (p *testProxy) cut() {
 	}
 }
 
+func TestWaitForConnectionStalledHandshake(t *testing.T) {
+	t.Parallel()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	accepted := make(chan struct{})
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		close(accepted)
+		// Accept TCP and consume the startup packet, but never answer it.
+		_, _ = io.Copy(io.Discard, conn)
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	start := time.Now()
+	err = WaitForConnection(ctx, "postgres://test:test@"+ln.Addr().String()+"/test?sslmode=disable", 100*time.Millisecond)
+	elapsed := time.Since(start)
+	require.ErrorContains(t, err, "no connection to the database within 100ms: ")
+	require.ErrorContains(t, err, "failed to connect")
+	// forge:lint-disable-next-line forge-test-wall-clock-bound: tests the 100ms overall deadline against a stalled handshake, not ordinary operation speed; allows ten times the budget.
+	require.Less(t, elapsed, time.Second, "the wait budget must cap a stalled handshake")
+	select {
+	case <-accepted:
+	default:
+		t.Fatal("no connection reached the stalled server")
+	}
+}
+
 func TestWaitForConnection(t *testing.T) {
 	t.Parallel()
 	_, dsn, cleanup := newTestDatabase(t)
@@ -84,11 +116,18 @@ func TestWaitForConnection(t *testing.T) {
 		require.NoError(t, WaitForConnection(ctx, late.dsn, time.Minute))
 		require.Greater(t, late.seen.Load(), int32(1), "the first connection was dropped, so there was a second")
 	})
+	t.Run("readiness in the final retry interval is not missed", func(t *testing.T) {
+		t.Parallel()
+		late := newTestProxy(t, dsn, 1)
+		require.NoError(t, WaitForConnection(ctx, late.dsn, 800*time.Millisecond))
+		require.Greater(t, late.seen.Load(), int32(1), "retry even when less than one retry interval remains")
+	})
 	t.Run("one that never answers fails with the last refusal", func(t *testing.T) {
 		t.Parallel()
 		never := newTestProxy(t, dsn, 1<<30)
 		err := WaitForConnection(ctx, never.dsn, 1500*time.Millisecond)
 		require.ErrorContains(t, err, "no connection to the database within 1.5s: ")
+		require.ErrorContains(t, err, "failed to connect", "preserve the connection refusal, not just the wait context error")
 		require.Positive(t, never.seen.Load())
 	})
 	t.Run("a cancelled run stops waiting", func(t *testing.T) {

@@ -116,7 +116,7 @@ func TestResumeChat_LiveRunIsWokenNotResumed(t *testing.T) {
 	assert.True(t, resp.Msg.Success)
 	assert.Equal(t, []string{chatID + ":" + v2.CapacityWakeSignalName}, temporal.signals,
 		"only the capacity wake: every blocked thread goes on, and no resume is left held")
-	assert.Equal(t, v2.CapacityWakeSignal{AllStopped: true}, temporal.payloads[0],
+	assert.Equal(t, v2.CapacityWakeSignal{AllStopped: true, OwnerPresent: true}, temporal.payloads[0],
 		"Resume brings back every stopped sub-agent, not only those a provider stopped")
 }
 
@@ -139,5 +139,5 @@ func TestResumeChat_PausedRunResumesThenWakesEveryThread(t *testing.T) {
 	assert.True(t, resp.Msg.Success)
 	assert.Equal(t, []string{chatID + ":" + v2.CapacityWakeSignalName}, temporal.signals,
 		"after the resume (the pause controller's), the whole chat is woken")
-	assert.Equal(t, v2.CapacityWakeSignal{AllStopped: true}, temporal.payloads[0])
+	assert.Equal(t, v2.CapacityWakeSignal{AllStopped: true, OwnerPresent: true}, temporal.payloads[0])
 }

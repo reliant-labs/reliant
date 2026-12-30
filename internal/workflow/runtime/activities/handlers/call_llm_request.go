@@ -3,10 +3,12 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"go.temporal.io/sdk/activity"
+	"go.temporal.io/sdk/temporal"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/authz"
@@ -169,7 +171,14 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 		// Resolve the thread's home before main clears branch routing state:
 		// an attached project's main row still belongs to that project.
 		if worktreeThreadBound {
-			if home := threadHome(ctx, a.repo, chat, project, worktree.ID); home != nil {
+			home, err := threadHome(ctx, a.repo, chat, project, worktree.ID)
+			if errors.Is(err, errThreadHomeUnchecked) {
+				return nil, err
+			}
+			if err != nil {
+				return nil, temporal.NewNonRetryableApplicationError(err.Error(), "TerminalError", err)
+			}
+			if home != nil {
 				project = home
 			}
 		}

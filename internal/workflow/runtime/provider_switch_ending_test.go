@@ -3,6 +3,7 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"testing"
 	"time"
@@ -176,4 +177,66 @@ func TestEndingRunWithAnOlderHistoryAnswersAPersonAsTheOwner(t *testing.T) {
 func countTurns(e *subAgentResumeEnv, thread string) int {
 	turns, _ := e.threadTurns(thread)
 	return turns
+}
+
+// Whether the successor is attended when Resume was pressed as an unattended
+// run ended: when the owner is there for one of the resumes, in whichever
+// order they arrived.
+func TestEndingRunResumedByItsOwnerContinuesAttended(t *testing.T) {
+	t.Parallel()
+	owner := map[string]interface{}{"all_stopped": true, "owner_present": true}
+	other := map[string]interface{}{"all_stopped": true}
+	run := map[string]interface{}{"all_stopped": true, "keeps_run_identity": true}
+	capacity := map[string]interface{}{}
+	for _, tc := range []struct {
+		name     string
+		resumes  []map[string]interface{}
+		attended bool
+	}{
+		{"the owner", []map[string]interface{}{owner}, true},
+		{"someone else, or a sender from before the mark", []map[string]interface{}{other}, false},
+		{"another run", []map[string]interface{}{run}, false},
+		{"the owner, then another run", []map[string]interface{}{owner, run}, true},
+		{"another run, then the owner", []map[string]interface{}{run, owner}, true},
+		{"someone else, then the owner", []map[string]interface{}{other, owner}, true},
+		{"another run, the owner, another run", []map[string]interface{}{run, owner, run}, true},
+		{"another run, someone else, another run", []map[string]interface{}{run, other, run}, false},
+		{"another run, then an account with capacity", []map[string]interface{}{run, capacity}, false},
+	} {
+		for _, inline := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, inline lookup %v", tc.name, inline), func(t *testing.T) {
+				t.Parallel()
+				inputs := map[string]interface{}{InputKeyUnattended: true}
+				successor, _, completed := endingBotRunWithDurableSibling(t, "chat-ending-attended", inputs, func(e *subAgentResumeEnv) {
+					if inline {
+						e.env.OnGetVersion(providerSwitchChangeID+"/async-stopped-lookup", workflow.DefaultVersion, workflow.Version(1)).Return(workflow.DefaultVersion)
+					}
+					for _, resume := range tc.resumes {
+						e.env.SignalWorkflow(CapacityWakeSignalName, resume)
+					}
+				})
+				require.False(t, completed)
+				requireSiblingKept(t, successor)
+				require.Equal(t, !tc.attended, IsUnattended(successor.Inputs))
+			})
+		}
+	}
+}
+
+// An agent another run's resume rang first is resumed for the owner too, once
+// they press Resume, without the lookup finding it again. One nobody rang is
+// not woken by that.
+func TestStoppedWakesBecomeTheOwners(t *testing.T) {
+	t.Parallel()
+	for _, ownerPresent := range []bool{true, false} {
+		tracker := &ChildWorkflowTracker{}
+		tracker.seedStoppedSpawns([]SpawnHandoff{{ToolCallID: "tc-rung", ChildThread: "rung", ParentThread: "root"}, {ToolCallID: "tc-left", ChildThread: "left", ParentThread: "root"}})
+		tracker.recordThreadWake(ThreadWakeSignal{Thread: "rung", KeepsRunIdentity: true})
+
+		tracker.stoppedWakesAreAPersons(ownerPresent)
+
+		require.Equal(t, ownerPresent, tracker.unreadOwnerWake("rung"))
+		require.False(t, tracker.unreadOwnerWake("left"))
+		require.False(t, tracker.wakeSinceLastTurn("left"))
+	}
 }

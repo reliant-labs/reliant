@@ -304,12 +304,16 @@ func mediaToolUnavailable(ctx context.Context, name string) (message string, mod
 	}
 	var unavailable *models.MediaUnavailableError
 	var funding *models.MediaPersonalFundingError
+	var otherPerson *models.MediaRunScopeError
 	err := check(ctx, userID, modality)
 	if errors.As(err, &unavailable) {
 		return unavailable.Message, modality
 	}
 	if errors.As(err, &funding) {
 		return funding.Message, modality
+	}
+	if errors.As(err, &otherPerson) {
+		return otherPerson.Message, modality
 	}
 	if refusal, ok := orgpolicy.RefusalOf(err); ok {
 		return refusal.ToolResult(mediaGenerationLabel(modality)), modality
@@ -330,6 +334,10 @@ func mediaResolveFailure(prefix string, modality models.Modality, err error) str
 	if errors.As(err, &funding) {
 		return funding.Message
 	}
+	var otherPerson *models.MediaRunScopeError
+	if errors.As(err, &otherPerson) {
+		return otherPerson.Message
+	}
 	if msg, ok := mediaPolicyRefused(modality, err); ok {
 		return msg
 	}
@@ -337,12 +345,13 @@ func mediaResolveFailure(prefix string, modality models.Modality, err error) str
 }
 
 // mediaVerdict reports whether a resolver error is a decision about who may
-// pay (an org policy's refusal, or spending the person's own accounts
-// without their say) rather than a tier the providers lack: no other tier
-// is offered for it.
+// pay (an org policy's refusal, spending the person's own accounts without
+// their say, or a call that is not the run's person's) rather than a tier the
+// providers lack: no other tier is offered for it.
 func mediaVerdict(err error) bool {
 	var funding *models.MediaPersonalFundingError
-	return orgpolicy.IsRefusal(err) || errors.As(err, &funding)
+	var otherPerson *models.MediaRunScopeError
+	return orgpolicy.IsRefusal(err) || errors.As(err, &funding) || errors.As(err, &otherPerson)
 }
 
 // mediaPolicyRefused is the tool result for a generation the org's policy

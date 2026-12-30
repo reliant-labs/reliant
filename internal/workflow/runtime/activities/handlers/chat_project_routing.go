@@ -4,12 +4,14 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -147,21 +149,46 @@ func homeValue(projects []chatProject) string {
 // threadHome is the project a thread is at home in when it is bound to
 // worktreeID, a worktree of one of the chat's projects other than the primary
 // (resolveThreadWorktree resolves spawn(worktree: …) across them, in a group
-// chat and in a chat of attachments alike); nil when that is the primary.
-func threadHome(ctx context.Context, rows projectReader, chat *db.Chat, primary *db.Project, worktreeID string) *db.Project {
+// chat and in a chat of attachments alike); nil when that is the primary. A
+// call there runs as that project's owner, so the chat's owner must be one who
+// may work in it (authz.WriteProjectDenial); otherwise the error says why, and
+// the thread works nowhere else in its place. A worktree or project that is
+// gone is no home; one that could not be read is errThreadHomeUnchecked.
+func threadHome(ctx context.Context, rows projectReader, chat *db.Chat, primary *db.Project, worktreeID string) (*db.Project, error) {
 	if rows == nil || primary == nil || worktreeID == "" || chat == nil || chat.NoMachine {
-		return nil
+		return nil, nil
 	}
 	wt, err := rows.GetWorktree(ctx, worktreeID)
+	if err != nil && !svcerr.IsNotFound(err) {
+		return nil, uncheckedThreadHome(err)
+	}
 	if err != nil || wt == nil || wt.ProjectID == "" || wt.ProjectID == primary.ID {
-		return nil
+		return nil, nil
 	}
 	home, err := rows.GetProject(ctx, wt.ProjectID)
-	if err != nil || home == nil {
-		logging.WarnContext(ctx, "[ChatProjects] The project of a thread's worktree could not be read; the thread works as the primary's", "chatID", chat.ID, "worktreeID", worktreeID, "error", err)
-		return nil
+	if err != nil && !svcerr.IsNotFound(err) {
+		return nil, uncheckedThreadHome(err)
 	}
-	return home
+	if err != nil || home == nil {
+		logging.WarnContext(ctx, "[ChatProjects] The project of a thread's worktree is gone; the thread works as the primary's", "chatID", chat.ID, "worktreeID", worktreeID, "error", err)
+		return nil, nil
+	}
+	if err := authz.WriteProjectDenial(ctx, chat.UserID, home); err != nil {
+		if errors.Is(err, authz.ErrMembershipUnavailable) {
+			return nil, uncheckedThreadHome(err)
+		}
+		return nil, fmt.Errorf("the chat's owner has no confirmed access to the project of this agent's workspace, so its tools cannot run there: %w", err)
+	}
+	return home, nil
+}
+
+// errThreadHomeUnchecked: whose project a thread's workspace is, or whether
+// the chat's owner may work there, could not be read. Nothing is decided: a
+// model turn retries, and machine tools are refused until it can be read.
+var errThreadHomeUnchecked = errors.New("could not check the project of this agent's workspace")
+
+func uncheckedThreadHome(cause error) error {
+	return fmt.Errorf("%w, so its tools cannot run there for now; this is temporary, try again shortly: %w", errThreadHomeUnchecked, cause)
 }
 
 // callProjects is the chat's projects as tec's call sees them: its primary

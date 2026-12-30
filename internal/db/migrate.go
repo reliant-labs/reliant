@@ -103,22 +103,41 @@ func WaitForConnection(ctx context.Context, dsn string, wait time.Duration) erro
 		retryInterval  = time.Second
 		attemptTimeout = 10 * time.Second
 	)
-	deadline := time.Now().Add(wait)
+	waitCtx, cancelWait := context.WithTimeout(ctx, wait)
+	defer cancelWait()
+	deadline, _ := waitCtx.Deadline()
+	var lastErr error
 	for {
-		attempt, cancel := context.WithTimeout(ctx, attemptTimeout)
+		attempt, cancel := context.WithTimeout(waitCtx, attemptTimeout)
 		err := pool.PingContext(attempt)
 		cancel()
+		if err != nil {
+			lastErr = err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if waitCtx.Err() != nil || !time.Now().Before(deadline) {
+			if lastErr == nil {
+				lastErr = context.DeadlineExceeded
+			}
+			return fmt.Errorf("no connection to the database within %s: %w", wait, lastErr)
+		}
 		if err == nil {
 			return nil
 		}
-		if time.Now().Add(retryInterval).After(deadline) {
-			return fmt.Errorf("no connection to the database within %s: %w", wait, err)
-		}
 		logging.InfoContext(ctx, "Waiting for a connection to the database", "error", err)
+		// Leave time for another attempt even in the final retry interval.
+		delay := min(retryInterval, time.Until(deadline)/2)
+		timer := time.NewTimer(delay)
 		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(retryInterval):
+		case <-waitCtx.Done():
+			timer.Stop()
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return fmt.Errorf("no connection to the database within %s: %w", wait, lastErr)
+		case <-timer.C:
 		}
 	}
 }

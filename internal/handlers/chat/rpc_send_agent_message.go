@@ -460,10 +460,8 @@ func (s *Service) notifyThreadWake(ctx context.Context, chat *db.Chat, threadID 
 		// A node question's answer only (routeRunContinuation).
 		ContinuesRun:     threadwake.ContinuesRun(ctx),
 		LeavesUnattended: unattended,
-		// Not for a wait's result, which is nobody's. The answer to an async
-		// question is not a person's new input either, but it is a person's.
-		OwnerPresent: !unattended && (fromUser || auth.RequirePerson(ctx, "answer") == nil),
-		UserJWT:      auth.OwnerSession(ctx, chat.UserID),
+		OwnerPresent:     ownerPresent(ctx, unattended),
+		UserJWT:          auth.OwnerSession(ctx, chat.UserID),
 	}); err != nil {
 		logging.WarnContext(ctx, "Could not wake thread",
 			"error", err, "chatID", chat.ID, "threadID", threadID, "workflowID", workflowID, "reason", string(reason))

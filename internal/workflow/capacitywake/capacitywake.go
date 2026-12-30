@@ -47,6 +47,12 @@ type Signal struct {
 	// the owner's (runtime late_wake.go). It names no identity, so it cannot
 	// give a run one. A signal from before the field existed decodes as false.
 	KeepsRunIdentity bool `json:"keeps_run_identity,omitempty"`
+	// OwnerPresent marks an AllStopped wake whose Resume the chat's owner
+	// asked for in a way that makes a run started for it attended. A run that
+	// ends as it arrives continues attended for the agents it resumes
+	// (threadwake.Signal.OwnerPresent). A signal from before the field existed
+	// decodes as false, which leaves the run as it was.
+	OwnerPresent bool `json:"owner_present,omitempty"`
 	// UserJWT is the chat owner's current session when the owner sent the
 	// wake (Resume, "Retry now"): the run acts as the user with it from now
 	// on, instead of with a session it started with that may have expired
