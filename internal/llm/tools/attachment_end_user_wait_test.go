@@ -263,3 +263,40 @@ func TestAttachments_AChatWithNoEndUserStores(t *testing.T) {
 		})
 	}
 }
+
+// Clearing engine_runs.end_user for a deleted end user's runs, found by the id
+// their runs carry, leaves both kinds of chat safe: one that names the end user
+// answers for itself, and one that no longer names them keeps its row, which
+// the check on its runs still reads.
+func TestAttachments_ClearingADeletedEndUsersRuns(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ unbound bool }{
+		"the chat names the end user":   {unbound: false},
+		"the chat no longer names them": {unbound: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newEndUserRun(t)
+			ctx := context.Background()
+			r.deleteEndUser()
+			if tc.unbound {
+				r.unbind()
+				_, err := r.repo.ORM().Bun().NewRaw(`UPDATE workflows SET end_user_id = NULL WHERE chat_id = ?`, r.chat).Exec(ctx)
+				require.NoError(t, err)
+			}
+			_, err := r.repo.ORM().Bun().NewRaw(`UPDATE engine_runs er SET end_user = NULL FROM workflows w
+				WHERE w.id = er.run_id AND w.end_user_id = ?`, r.endUser).Exec(ctx)
+			require.NoError(t, err)
+
+			err = r.save(context.Background())
+
+			if tc.unbound {
+				require.Error(t, err)
+				require.Empty(t, r.storedFor())
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, []string{r.endUser}, r.storedFor())
+		})
+	}
+}
