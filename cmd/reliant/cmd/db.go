@@ -72,7 +72,8 @@ A database with reliant's tables but no migration record is refused with
 nothing applied. ` + "`db migrate status`" + ` previews what ` + "`up`" + ` will do.
 
 --connect-wait keeps trying to connect for that long, for a Job that may start
-before its proxy is up or its login exists. Once connected, nothing is retried.`,
+before its proxy is up or its login exists. Once connected, only a migration
+that times out waiting for a lock is retried, up to five attempts in all.`,
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
