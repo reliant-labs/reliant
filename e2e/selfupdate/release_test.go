@@ -45,6 +45,9 @@ var built struct {
 }
 
 func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[1] == directoryMaker {
+		makeDirectories(os.Args[2])
+	}
 	code := m.Run()
 	if built.dir != "" {
 		_ = os.RemoveAll(built.dir)

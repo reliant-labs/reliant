@@ -60,11 +60,22 @@ func TestHeavyClassification(t *testing.T) {
 		"cat Makefile # go test lives here",
 		"gotest ./...",
 		"echo $(go env GOPATH)",
+		// A substitution in double quotes has quotes of its own, and an odd one
+		// there ends nothing outside it. Both waited for a slot: a workflow step
+		// that publishes a report, until its time ran out.
+		`die "$(tr -d '"\\' <<<"$WHY")"; bash publish.sh --report '1. ran:
+go test ./internal/x/ passed'`,
+		"die \"`tr -d '\"' <why`\"; echo 'first; go test ./...'",
+		`echo "$(printf '%s' "é; go test ./...")"`,
 	}
 	heavy = append(heavy,
 		// ...but a heavy command on the opening line, or after the heredoc, is.
 		"cat <<EOF && go test ./...\nbody\nEOF",
 		"cat > x <<'EOF'\nbody\nEOF\ngo build ./...",
+		// ...and so is one after a quoted substitution, closed or not.
+		`die "$(tr -d '"' <<<"$WHY")"; go test ./...`,
+		`echo "$((1+2))" "$(date)" && go test ./...`,
+		`echo "costs $(5" ; go test ./...`,
 	)
 	for _, line := range heavy {
 		if !g.Heavy(Job{Command: line}) {
