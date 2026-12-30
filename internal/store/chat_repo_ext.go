@@ -605,8 +605,11 @@ func UnpinChatsFromDaemon(ctx context.Context, db orm.Context, daemonID string) 
 }
 
 // RemoveChat deletes the chat for good with everything stored under it, its
-// approvals included, in one transaction, treating one that does not exist as
-// already deleted.
+// approvals included, treating one that does not exist as already deleted.
+//
+// The output of its background commands goes first, in slices, each its own
+// transaction, and the rest in one. So it must not be called inside a
+// transaction, which would join every slice into it.
 func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 	// Not the generated DeleteChat (`DELETE FROM chats`), which failed for
 	// most chats that had done any work and left rows behind for the rest:
