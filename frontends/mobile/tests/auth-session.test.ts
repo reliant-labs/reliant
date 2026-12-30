@@ -13,9 +13,13 @@ import {
 } from "../src/lib/auth/session-token";
 
 const mockKeychain = new Map<string, string>();
+let mockKeychainLocked = false;
 jest.mock("expo-secure-store", () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 6,
-  getItemAsync: async (k: string) => mockKeychain.get(k) ?? null,
+  getItemAsync: async (k: string) => {
+    if (mockKeychainLocked) throw new Error("Keychain unavailable");
+    return mockKeychain.get(k) ?? null;
+  },
   setItemAsync: async (k: string, v: string) => void mockKeychain.set(k, v),
   deleteItemAsync: async (k: string) => void mockKeychain.delete(k),
 }));
@@ -71,7 +75,22 @@ describe("guardDecision", () => {
 });
 
 describe("session storage", () => {
-  beforeEach(() => mockKeychain.clear());
+  beforeEach(() => {
+    mockKeychain.clear();
+    mockKeychainLocked = false;
+  });
+
+  it("distinguishes a locked Keychain from a missing first-party login", async () => {
+    const api = "https://api.test";
+    const issuer = "https://issuer.test";
+    const person = { accessToken: "old-access", refreshToken: "refresh", expiresAt: 1 };
+    expect(await store.loadPersonSession(api, issuer)).toBeNull();
+    await store.savePersonSession(api, issuer, person);
+    mockKeychainLocked = true;
+    expect(await store.loadPersonSession(api, issuer)).toBeUndefined();
+    mockKeychainLocked = false;
+    expect(await store.loadPersonSession(api, issuer)).toEqual(person);
+  });
 
   it("keeps one session per API origin", async () => {
     await store.saveSession("http://a.test:8080", { session: SESSION, expiresAt: "" });

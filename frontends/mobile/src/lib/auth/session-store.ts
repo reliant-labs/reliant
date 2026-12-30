@@ -117,13 +117,20 @@ export async function clearCloudSession(apiUrl: string, issuer: string): Promise
 
 const personKey = (apiUrl: string, issuer: string) =>
   `reliant.person.${sessionKey(issuer)}.${sessionKey(apiUrl)}`;
+// undefined means the Keychain could not be read (e.g. the phone is locked),
+// not that the person signed out or the stored entry was missing.
 export async function loadPersonSession(
   apiUrl: string,
   issuer: string,
-): Promise<PersonSession | null> {
+): Promise<PersonSession | null | undefined> {
+  let raw: string | null;
   try {
-    const raw = await SecureStore.getItemAsync(personKey(apiUrl, issuer), OPTIONS);
-    if (!raw) return null;
+    raw = await SecureStore.getItemAsync(personKey(apiUrl, issuer), OPTIONS);
+  } catch {
+    return undefined;
+  }
+  if (!raw) return null;
+  try {
     const v = JSON.parse(raw);
     if (
       typeof v.accessToken === "string" &&
@@ -134,7 +141,7 @@ export async function loadPersonSession(
     )
       return v;
   } catch {
-    /* Missing or locked keychain. */
+    /* Invalid stored value. */
   }
   return null;
 }

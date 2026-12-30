@@ -248,7 +248,7 @@ export default function SignIn() {
         subtitle={
           incomplete
             ? "Finish setting up your account on the web, then come back to Reliant."
-            : "We couldn’t check your account setup right now. Try again in a moment."
+            : "We’re having trouble restoring your session. Reliant will retry automatically, or you can retry now."
         }
       >
         <View style={styles.actions}>
