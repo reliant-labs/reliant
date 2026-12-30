@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/serverkit"
 
+	"github.com/reliant-labs/reliant/internal/dbconn"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
@@ -183,7 +184,7 @@ func Open(cfg DatabaseConfig) (client *orm.Client, sessions *sql.DB, err error) 
 	if cfg.DirectURL == "" {
 		return client, pool, nil
 	}
-	sessions, err = openSessionPool(cfg.DirectURL)
+	sessions, err = openSessionPool(cfg.DirectURL, serverkit.ConnectPolicy{Timeout: cfg.Pool.ConnectTimeout})
 	if err != nil {
 		_ = client.Close()
 		return nil, nil, err
@@ -269,9 +270,17 @@ const sessionPoolMaxOpen = 2
 // openSessionPool opens the pool DatabaseConfig.DirectURL names. It keeps no
 // idle connections: a caller takes one, holds it exactly as long as its session
 // state must live, and closes it, so between uses the pool costs the database
-// nothing. It pings once so a wrong DirectURL fails startup, not the first
-// sweep an hour later.
-func openSessionPool(url string) (*sql.DB, error) {
+// nothing. It runs one statement so a wrong DirectURL fails startup, not the
+// first sweep an hour later.
+//
+// PgBouncer has few server connections for this pool, and a job in another
+// process can hold one for minutes. A client past them logs in, and its first
+// statement waits: with a single try of 15s, two pods of the v1.90.0 rollout
+// failed their first start (2026-12-30). So a try that gets no connection is
+// repeated within policy's Timeout, the serving pool's, with a log line for
+// each. A refusal that waiting does not change (a wrong password, no such
+// database) is returned at once.
+func openSessionPool(url string, policy serverkit.ConnectPolicy) (*sql.DB, error) {
 	pool, err := dbtrace.Open("pgx", url)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open the direct (session) database pool: %w", err)
@@ -279,13 +288,46 @@ func openSessionPool(url string) (*sql.DB, error) {
 	pool.SetMaxOpenConns(sessionPoolMaxOpen)
 	pool.SetMaxIdleConns(0)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	if err := pool.PingContext(ctx); err != nil {
+	policy.Name = "direct (session) database pool"
+	policy.LogEvery = time.Nanosecond // every failed try
+	if policy.AttemptTimeout == 0 {
+		// Longer than the default: a new try goes to the back of PgBouncer's queue.
+		policy.AttemptTimeout = 15 * time.Second
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	var refused error
+	err = serverkit.RetryConnect(ctx, policy, func(ctx context.Context) error {
+		// Not a ping: pgx reports every failed one as "driver: bad connection".
+		_, err := pool.ExecContext(ctx, "SELECT 1")
+		if err != nil && !noConnectionYet(err) {
+			refused = err
+			stop()
+		}
+		return err
+	})
+	if refused != nil {
+		err = refused
+	}
+	if err != nil {
 		_ = pool.Close()
 		return nil, fmt.Errorf("failed to connect to the direct (session) database URL: %w", err)
 	}
 	return pool, nil
+}
+
+// noConnectionYet reports whether err means that no connection could be had,
+// which a later try may change. pgx wraps a refused login in the error it also
+// uses for an unreachable server, so the login's SQLSTATE is read first; and
+// PgBouncer refuses an unknown database or login with the SQLSTATE of its "try
+// again later", so those go by their text.
+func noConnectionYet(err error) bool {
+	for _, final := range []string{"no such database", "no such user", "password authentication failed"} {
+		if strings.Contains(err.Error(), final) {
+			return false
+		}
+	}
+	return errors.Is(err, context.DeadlineExceeded) || dbconn.Unavailable(err)
 }
 
 // idleWarmInterval is how often keepIdleWarm tops the pool up. Short: a
