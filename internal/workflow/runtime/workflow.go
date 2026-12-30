@@ -1678,7 +1678,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 			return fmt.Errorf("failed to place the workflow on a machine: %w", err)
 		}
 		if ds == nil {
-			// Placed nowhere (the chat has no machine, or a scenario): the
+			// Placed nowhere (the chat has an end user, or a scenario): the
 			// workflow configures no machine after all, so the chat's pin
 			// applies as it would.
 			ds = sessionDaemonSelector(input.Inputs)

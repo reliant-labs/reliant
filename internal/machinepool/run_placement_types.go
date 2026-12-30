@@ -58,7 +58,7 @@ type PlaceRunInput struct {
 
 // PlaceRunOutput is one placement answer. At most one of DaemonID and Waiting
 // is set, and neither with Exhausted. A zero answer places nothing: the run's
-// chat has no machine (PlaceRunActivity), or a stub stands in (a scenario).
+// chat has an end user (PlaceRunActivity), or a stub stands in (a scenario).
 // The runtime then leaves the selector unpinned.
 type PlaceRunOutput struct {
 	// DaemonID is the member the run (or node) is placed on.
