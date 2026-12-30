@@ -18,6 +18,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Action } from "../src/components/action";
+import { ChatHeader } from "../src/components/chat-header";
 import { ChatSearch } from "../src/components/chat-search";
 import { Conversation } from "../src/components/conversation";
 import { ChatInbox, useChatInbox } from "../src/components/inbox";
@@ -355,7 +356,9 @@ function Agents({
                   ? verticalBar
                     ? "Reliant"
                     : ""
-                  : title,
+                  : split && screen === "conversation"
+                    ? ""
+                    : title,
             }}
           />
           {searching ? (
@@ -423,7 +426,7 @@ function Agents({
             accessibilityElementsHidden={covered}
             importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
           >
-            {!nativeHeader ? (
+            {!nativeHeader && !(split && screen === "conversation") ? (
               <View style={styles.appBar}>
                 <NativeIconButton
                   name="sidebar.leading"
@@ -458,6 +461,16 @@ function Agents({
                   <View style={styles.barBalance} />
                 )}
               </View>
+            ) : null}
+            {split && screen === "conversation" && selected ? (
+              <ChatHeader
+                key={selected.id}
+                chat={selected}
+                title={title}
+                projectName={subtitle}
+                onToggleSidebar={nativeHeader ? undefined : toggleSidebar}
+                sidebarVisible={sidebarVisible}
+              />
             ) : null}
             {opening || openError ? (
               <View style={[styles.banner, { borderColor: c.border }]}>
