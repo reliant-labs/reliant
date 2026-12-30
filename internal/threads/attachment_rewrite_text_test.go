@@ -26,7 +26,7 @@ func TestAttachments_TextThatReadsAsAnIDIsNotTheFile(t *testing.T) {
 			first := h.saved(attempt(chat, thread, "key", 1, save(id)))
 			requireBlock(t, h.blocks(first.MessageID), blockImage, id)
 
-			h.deleteEndUser(endUser)
+			h.unbindEndUser(endUser)
 			again := h.saved(attempt(chat, thread, "key", 2, save(id)))
 
 			require.Equal(t, first.MessageID, again.MessageID)

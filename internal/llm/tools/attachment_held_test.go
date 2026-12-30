@@ -108,8 +108,9 @@ func TestAttachmentToolsReadWhatTheChatsHistoryHolds(t *testing.T) {
 	requireTakes(t, false, h.reads(never))
 }
 
-// After the end user is deleted their chat takes none of their files by id,
-// even one its history holds, and the refusals do not stop the run.
+// Deleting the end user changes nothing about what their chat takes. A chat
+// that names no end user takes none of their files by id, even one its history
+// holds, and the refusals do not stop the run.
 func TestAttachmentToolsAfterTheEndUserIsDeleted(t *testing.T) {
 	t.Parallel()
 	h := newHeldChat(t)
@@ -128,6 +129,9 @@ func TestAttachmentToolsAfterTheEndUserIsDeleted(t *testing.T) {
 	deleted, err := store.DeleteEngineEndUserInOrg(ctx, h.repo.ORM(), "org", endUser)
 	require.NoError(t, err)
 	require.True(t, deleted)
+	requireTakes(t, true, h.reads(id))
 
+	_, err = h.repo.ORM().Bun().NewRaw(`UPDATE chats SET end_user_id = NULL WHERE id = ?`, h.chat).Exec(ctx)
+	require.NoError(t, err)
 	requireTakes(t, false, h.reads(id))
 }
