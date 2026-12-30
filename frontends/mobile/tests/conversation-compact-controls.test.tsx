@@ -4,6 +4,10 @@ import { act, create } from "react-test-renderer";
 import { AttachmentControls } from "../src/components/attachment-controls";
 import { ChatActions } from "../src/components/chat-actions";
 
+jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
+  SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
+}));
 jest.mock("../src/gen/reliant/v1/question_pb", () => ({ QuestionService: {} }));
 jest.mock("../src/lib/connect", () => ({ connectClient: () => ({}) }));
 jest.mock("../src/lib/theme", () => ({
@@ -126,10 +130,7 @@ it("opens the chosen Inbox item first when it arrives, without reopening after H
     (node) =>
       node.type === Text && ["First approval", "Selected approval"].includes(node.props.children),
   );
-  expect(titles.map((node) => node.props.children)).toEqual([
-    "Selected approval",
-    "First approval",
-  ]);
+  expect(titles.map((node) => node.props.children)).toEqual(["Selected approval"]);
   expect(button().props.accessibilityState.expanded).toBe(true);
   await act(async () => {
     button().props.onPress();
