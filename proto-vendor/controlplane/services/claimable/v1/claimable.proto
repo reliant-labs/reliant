@@ -418,6 +418,14 @@ message GetClaimResponse {
   google.protobuf.Timestamp purge_after = 7;
   // When the claim happened; unset unless state is claimed.
   google.protobuf.Timestamp claimed_at = 8;
+  // Whether it has a server, a database or a key-value store, which need
+  // billing to keep running once claimed. Unset when that could not be read, or
+  // the deploy is no longer unclaimed: then say nothing about it.
+  optional bool has_compute = 9;
+  // Until when those run free, at the least, if it is claimed now. Unset while
+  // the platform does not pause claimed apps, and for a deploy that has expired:
+  // its servers stay stopped until billing is set up.
+  google.protobuf.Timestamp compute_free_until = 10;
 }
 
 message OpenClaimSessionRequest {

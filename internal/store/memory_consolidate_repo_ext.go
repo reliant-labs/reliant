@@ -282,10 +282,40 @@ const memoryThreadTree = `WITH RECURSIVE tree(id, depth) AS (
   UNION ALL
     SELECT x.id, tree.depth + 1 FROM threads x JOIN tree ON x.parent_thread_id = tree.id WHERE x.chat_id = ?1 AND tree.depth < 8 AND NOT x.exclude_ambient_memory)`
 
+// memoryTouchedMessages is how many of a thread's and its sub-agents' newest
+// messages ListMemoryThreadTouches reads. An episode keeps 50 refs, the newest
+// files first, so what a long thread touched before these is left out. Without
+// a bound the consolidation step reads every block of every thread it offers,
+// large tool results included, however long the thread ran.
+const memoryTouchedMessages = 1000
+
+// memoryRecentMessages is memoryThreadTree and, as a CTE named recent, the
+// newest ?4 messages of its threads, without those saved after ?3. The threads
+// are all of one chat, whose seq numbers its messages in the order they were
+// saved, so idx_messages_thread_seq finds the newest eligible messages, at most
+// ?4 of each thread. The cutoff is checked before either limit, so messages
+// saved after the cut cannot evict the batch's references. The scalar SELECT
+// in the per-thread limit keeps the planner from choosing a bitmap scan and
+// sorting the entire history of smaller sub-agent threads to check the cutoff.
+// The rows are looked up by messages_chat_seq_key and nothing else (OFFSET 0):
+// given the thread too, Postgres can read the whole thread for each row. A
+// message's time is taken just before its seq, so two saved at the same moment
+// can disagree; what reads recent orders by the time. MATERIALIZED, so the
+// bound applies before any block is read.
+const memoryRecentMessages = memoryThreadTree + `, recent AS MATERIALIZED (
+    SELECT m.id, m.created_at FROM (
+      SELECT tree.id AS thread_id, s.seq FROM tree CROSS JOIN LATERAL (
+        SELECT x.seq FROM messages x WHERE x.thread_id = tree.id AND x.created_at <= ?3
+        ORDER BY x.seq DESC LIMIT (SELECT ?4)) s
+      ORDER BY s.seq DESC LIMIT ?4) n
+    CROSS JOIN LATERAL (
+      SELECT x.id, x.thread_id, x.created_at FROM messages x WHERE x.chat_id = ?1 AND x.seq = n.seq OFFSET 0) m
+    WHERE m.thread_id = n.thread_id AND m.created_at <= ?3)`
+
 // ListMemoryThreadTouches reads what threadID of chatID (a chat the scope's
-// owner owns) and its sub-agents touched up to cut: at most maxCalls calls of
-// tools, and at most maxPRs pull request URLs. A thread of another person's
-// chat reads as nothing.
+// owner owns) and its sub-agents touched up to cut, in their newest
+// memoryTouchedMessages messages: at most maxCalls calls of tools, and at most
+// maxPRs pull request URLs. A thread of another person's chat reads as nothing.
 func ListMemoryThreadTouches(ctx context.Context, db orm.Context, scope memscope.ReadScope, chatID, threadID string, cut time.Time, tools []string, maxCalls, maxPRs int) (*MemoryThreadTouches, error) {
 	if err := memoryOwnerScope(scope); err != nil {
 		return nil, err
@@ -295,12 +325,12 @@ func ListMemoryThreadTouches(ctx context.Context, db orm.Context, scope memscope
 		return out, nil
 	}
 	if len(tools) > 0 && maxCalls > 0 {
-		if err := db.Bun().NewRaw(memoryThreadTree+`
+		if err := db.Bun().NewRaw(memoryRecentMessages+`
 SELECT b.tool_name AS name, b.tool_input AS input
-FROM tree JOIN messages m ON m.thread_id = tree.id JOIN message_content_blocks b ON b.message_id = m.id
-WHERE m.chat_id = ?1 AND m.created_at <= ?3 AND b.block_type = 2 AND b.tool_name = ANY(?4::text[]) AND b.tool_input IS NOT NULL
+FROM recent m JOIN message_content_blocks b ON b.message_id = m.id
+WHERE b.block_type = 2 AND b.tool_name = ANY(?5::text[]) AND b.tool_input IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM message_content_blocks r WHERE r.tool_call_id = b.tool_call_id AND r.block_type = 3 AND r.is_error)
-ORDER BY m.created_at DESC, b.position DESC LIMIT ?5`, threadID, chatID, scope.Actor(), cut, orm.Arg(tools), maxCalls).
+ORDER BY m.created_at DESC, b.position DESC LIMIT ?6`, threadID, chatID, scope.Actor(), cut, memoryTouchedMessages, orm.Arg(tools), maxCalls).
 			Scan(ctx, &out.Calls); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("thread tool calls: %w", err)
 		}
@@ -311,16 +341,16 @@ ORDER BY m.created_at DESC, b.position DESC LIMIT ?5`, threadID, chatID, scope.A
 		}
 		// Text (1) and tool results (3) that did not fail; the LIKE keeps the
 		// regex off every block that cannot match.
-		if err := db.Bun().NewRaw(memoryThreadTree+`
+		if err := db.Bun().NewRaw(memoryRecentMessages+`
 SELECT u.url FROM (
   SELECT DISTINCT ON (x.url) x.url, x.at FROM (
     SELECT mt[1] AS url, m.created_at AS at
-    FROM tree JOIN messages m ON m.thread_id = tree.id JOIN message_content_blocks b ON b.message_id = m.id
+    FROM recent m JOIN message_content_blocks b ON b.message_id = m.id
       CROSS JOIN LATERAL regexp_matches(b.content, '`+memoryPRURL+`', 'g') AS mt
-    WHERE m.chat_id = ?1 AND m.created_at <= ?3 AND b.block_type IN (1, 3) AND NOT COALESCE(b.is_error, false)
+    WHERE b.block_type IN (1, 3) AND NOT COALESCE(b.is_error, false)
       AND b.content LIKE '%github.com/%/pull/%') x
   ORDER BY x.url, x.at) u
-ORDER BY u.at, u.url LIMIT ?4`, threadID, chatID, scope.Actor(), cut, maxPRs).Scan(ctx, &prs); err != nil && !errors.Is(err, sql.ErrNoRows) {
+ORDER BY u.at, u.url LIMIT ?5`, threadID, chatID, scope.Actor(), cut, memoryTouchedMessages, maxPRs).Scan(ctx, &prs); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("thread pull requests: %w", err)
 		}
 		for _, p := range prs {

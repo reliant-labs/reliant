@@ -143,7 +143,7 @@ func TestPruneNodeObservations(t *testing.T) {
 		}
 	}
 
-	res, err := retentionPasses(t, env).PruneNodeObservations(ctx, retentionCutoff, 0)
+	res, err := retentionPasses(t, env).PruneNodeObservations(ctx, retentionCutoff, retention.Pace{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,10 +175,10 @@ func TestPruneNodeObservations(t *testing.T) {
 
 	// The live child finishes; only the deferral brings its root back.
 	mustExec(t, env, `UPDATE workflows SET state = 3, stop_reason = 1, completed_at = $1 WHERE id = 'wf-o-live-child'`, old)
-	if res, err = retentionPasses(t, env).PruneNodeObservations(ctx, retentionCutoff, 0); err != nil || res.Deleted != 3 || res.Deferred != 0 {
+	if res, err = retentionPasses(t, env).PruneNodeObservations(ctx, retentionCutoff, retention.Pace{}); err != nil || res.Deleted != 3 || res.Deferred != 0 {
 		t.Fatalf("revisit = %+v, %v; want the live child's 3 rows and nothing deferred", res, err)
 	}
-	if res, err := retentionPasses(t, env).PruneNodeObservations(ctx, retentionCutoff, 0); err != nil || res != (retention.StepRetentionResult{}) {
+	if res, err := retentionPasses(t, env).PruneNodeObservations(ctx, retentionCutoff, retention.Pace{}); err != nil || res != (retention.StepRetentionResult{}) {
 		t.Fatalf("idle pass = %+v, %v; want nothing", res, err)
 	}
 }

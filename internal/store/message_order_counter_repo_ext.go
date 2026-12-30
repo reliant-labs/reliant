@@ -41,18 +41,19 @@ const (
 // messageOrderCTEs allocate a message's ordinal ($1 = thread id) and seq ($2
 // = chat id) as the CTEs `ord` and `sq`, each RETURNING last_assigned. A
 // scope's first number is 0. SaveMessageAtomic's one statement and
-// AllocateMessageOrder share them.
+// AllocateMessageOrder share them. They need a CTE `cur` of at most one row
+// before them: without a row, no number is taken.
 const messageOrderCTEs = `
 ord AS (
     INSERT INTO message_order_counters (counter_kind, scope_id, last_assigned)
-    VALUES ('ordinal', $1, 0)
+    SELECT 'ordinal', $1, 0 FROM cur
     ON CONFLICT (counter_kind, scope_id) DO UPDATE
     SET last_assigned = message_order_counters.last_assigned + 1
     RETURNING last_assigned
 ),
 sq AS (
     INSERT INTO message_order_counters (counter_kind, scope_id, last_assigned)
-    VALUES ('seq', $2, 0)
+    SELECT 'seq', $2, 0 FROM cur
     ON CONFLICT (counter_kind, scope_id) DO UPDATE
     SET last_assigned = message_order_counters.last_assigned + 1
     RETURNING last_assigned
@@ -60,7 +61,7 @@ sq AS (
 
 const allocateMessageOrderSQL = `
 WITH
-` + messageOrderCTEs + `
+cur AS (SELECT 1),` + messageOrderCTEs + `
 SELECT ord.last_assigned, sq.last_assigned FROM ord, sq
 `
 

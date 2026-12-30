@@ -8,7 +8,6 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
 
-	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -39,6 +38,11 @@ type MachineResumeWakeInput struct {
 	// the last one saw none. As in preflight, a Failed report is believed
 	// only once it has held for machinefailure.Settle, longer than a slice.
 	FailedSince *time.Time `json:"failed_since,omitempty"`
+	// UserJWT is the session the run holds, "" for none. The worker wakes the
+	// machine as itself; only if it cannot, and the wake falls back to a token,
+	// does an unattended run use this, after its trigger's own token
+	// (withWakeSession).
+	UserJWT string `json:"user_jwt,omitempty"`
 }
 
 // MachineResumeWakeOutput says how the slice ended.
@@ -73,7 +77,7 @@ type MachineResumeWakeOutput struct {
 // is doing, exactly as before.
 type MachineResumeWakeActivity struct {
 	repo         MachineResumeWakeStore
-	launches     LaunchEvents
+	triggers     AttendanceTriggers
 	rows         WorkspaceRows
 	toolExecutor toolexec.ToolExecutor
 	// pollInterval is how often a slice re-checks the machine; zero means
@@ -85,8 +89,8 @@ type MachineResumeWakeActivity struct {
 }
 
 // NewMachineResumeWakeActivity creates a MachineResumeWakeActivity.
-func NewMachineResumeWakeActivity(repo MachineResumeWakeStore, launches LaunchEvents, rows WorkspaceRows, toolExecutor toolexec.ToolExecutor) *MachineResumeWakeActivity {
-	return &MachineResumeWakeActivity{repo: repo, launches: launches, rows: rows, toolExecutor: toolExecutor}
+func NewMachineResumeWakeActivity(repo MachineResumeWakeStore, triggers AttendanceTriggers, rows WorkspaceRows, toolExecutor toolexec.ToolExecutor) *MachineResumeWakeActivity {
+	return &MachineResumeWakeActivity{repo: repo, triggers: triggers, rows: rows, toolExecutor: toolExecutor}
 }
 
 func (a *MachineResumeWakeActivity) Name() string { return "MachineResumeWake" }
@@ -141,11 +145,10 @@ func (a *MachineResumeWakeActivity) Execute(ctx context.Context, input MachineRe
 		return MachineResumeWakeOutput{Ready: true, NotComing: notComing.Error()}, nil
 	}
 	if waker, ok := router.(toolexec.RunWaker); ok {
-		// Only used if the control plane predates the run-resume door and the
-		// wake falls back to a token: an unattended run's is its trigger's.
-		if ev, evErr := a.launches.GetTriggerEventByChatID(ctx, input.ChatID); evErr == nil && ev != nil && ev.Kind.Unattended() {
-			ctx = automationcred.Allow(ctx)
-		}
+		// Only used if this worker or the control plane has no run-resume
+		// door and the wake falls back to a token: an unattended run's is its
+		// trigger's, else the session it holds.
+		ctx, _ = withWakeSession(ctx, a.repo, a.triggers, chat, input.UserJWT)
 		res, wakeErr := waker.WakeForRun(ctx, userID, selector)
 		switch {
 		case wakeErr == nil:

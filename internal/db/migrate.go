@@ -87,6 +87,77 @@ func Migrate(ctx context.Context, dsn string) (MigrateResult, error) {
 	return MigrateDB(ctx, pool)
 }
 
+// WaitForConnection returns once the database at dsn accepts a login, and
+// fails with the last refusal once wait is over. It is for a migrate Job that
+// may start before what it connects through or as: a proxy sidecar, or a login
+// that another Job of the same deploy creates. Every refusal is retried, since
+// a login that does not exist yet and a wrong password look the same.
+func WaitForConnection(ctx context.Context, dsn string, wait time.Duration) error {
+	pool, err := dbtrace.Open("pgx", dsn)
+	if err != nil {
+		return fmt.Errorf("open migration connection: %w", err)
+	}
+	defer func() { _ = pool.Close() }()
+	return waitForConnection(ctx, wait, pool.PingContext, waitConnectionRetry)
+}
+
+func waitConnectionRetry(ctx context.Context, delay time.Duration) {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+	case <-timer.C:
+	}
+}
+
+func waitForConnection(ctx context.Context, wait time.Duration, ping func(context.Context) error, retry func(context.Context, time.Duration)) error {
+	const (
+		retryInterval  = time.Second
+		attemptTimeout = 10 * time.Second
+	)
+	waitCtx, cancelWait := context.WithTimeout(ctx, wait)
+	defer cancelWait()
+	deadline, _ := waitCtx.Deadline()
+	var lastErr error
+	// A dial can reach the deadline just before the context reports it.
+	waitOver := func() bool { return waitCtx.Err() != nil || !time.Now().Before(deadline) }
+	exhausted := func() error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if waitOver() {
+			if lastErr == nil {
+				lastErr = context.DeadlineExceeded
+			}
+			return fmt.Errorf("no connection to the database within %s: %w", wait, lastErr)
+		}
+		return nil
+	}
+	for {
+		if err := exhausted(); err != nil {
+			return err
+		}
+		attempt, cancel := context.WithTimeout(waitCtx, attemptTimeout)
+		err := ping(attempt)
+		cancel()
+		// An attempt the overall wait cut off says only that, and the driver
+		// wraps it. The refusal before it says why there is no connection.
+		if err != nil && (lastErr == nil || !waitOver()) {
+			lastErr = err
+		}
+		if err := exhausted(); err != nil {
+			return err
+		}
+		if err == nil {
+			return nil
+		}
+		logging.InfoContext(ctx, "Waiting for a connection to the database", "error", err)
+		// Leave time for another attempt even in the final retry interval.
+		delay := min(retryInterval, time.Until(deadline)/2)
+		retry(waitCtx, delay)
+	}
+}
+
 // ApplyOnBoot is the migrating server's boot step — the api-server's process
 // policy runs it before its root is built (migrate=apply) — on pool, a
 // connection of its own opened for it on DatabaseConfig.MigrationURL: Migrate,

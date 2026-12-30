@@ -10,13 +10,16 @@
  * footer or the composer would speak about the machine in.
  */
 
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { toast } from "sonner";
 import { create } from "@bufbuild/protobuf";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatActivity, MessageRole } from "../../../gen/reliant/v1/chat_pb";
 import { DaemonInfoSchema, DaemonStatus, type DaemonInfo } from "../../../gen/reliant/v1/daemon_registry_pb";
+import { ProjectInstallState } from "../../../gen/reliant/v1/project_pb";
 import { useActivityStore } from "../../../store/activityStore";
+import { useChatStore } from "../../../store/chatStore";
 import { renderWithQuery } from "../../../test/renderWithQuery";
 import { SurfaceProvider } from "../../../lib/surfaceContext";
 import { clearWaking } from "../../../lib/machineWake";
@@ -29,13 +32,14 @@ const state = vi.hoisted(() => ({
     | undefined,
   daemons: [] as DaemonInfo[],
   resumed: [] as string[],
+  installs: [] as { project_id: string; daemon_id: string; install_state: ProjectInstallState }[],
 }));
 
 // Where the project is installed decides which machine a new chat names
 // (lib/chatMachine defaultMachineDaemon); these suites are not about that.
 vi.mock("@/hooks/project-queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/project-queries")>()),
-  useProjectDaemonInstalls: () => ({ data: [], isLoading: false }),
+  useProjectDaemonInstalls: () => ({ data: state.installs, isLoading: false }),
 }));
 vi.mock("../../../hooks/chat-queries", () => ({
   useChat: () => ({ data: state.chat }),
@@ -140,6 +144,7 @@ beforeEach(() => {
   state.chat = { id: "chat-1", workflowId: "chat-1", activeDaemonId: "d-1", launchKind: "chat.start" };
   state.daemons = [machine(DaemonStatus.PENDING, { lastStatusMessage: RESUMING })];
   state.resumed = [];
+  state.installs = [];
   clearWaking("d-1");
   // The run was resumed and is retrying its workflow task: RUNNING, not
   // WAITING_FOR_DAEMON.
@@ -177,7 +182,7 @@ describe("ChatPresenter: the machine's state under a wedged or retrying run", ()
     state.daemons = [machine(DaemonStatus.DISCONNECTED)];
     renderPresenter([message("m1", MessageRole.USER), message("m2", MessageRole.ASSISTANT)], { isChatBusy: true });
     expect(screen.getByTestId("chat-machine-notice")).toHaveTextContent(
-      "Reconnecting to your machine — the run continues when it connects",
+      "Reconnecting to Cloud box — the run continues when it connects",
     );
   });
 
@@ -186,7 +191,7 @@ describe("ChatPresenter: the machine's state under a wedged or retrying run", ()
     renderPresenter(unansweredContinue(), { isChatBusy: true });
 
     const notice = screen.getByTestId("chat-machine-notice");
-    expect(notice).toHaveTextContent("Your machine failed to start");
+    expect(notice).toHaveTextContent("Cloud box failed to start");
     expect(notice).toHaveTextContent("image pull failed: manifest unknown");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(state.resumed).toEqual(["d-1"]);
@@ -204,6 +209,57 @@ describe("ChatPresenter: the machine's state under a wedged or retrying run", ()
     expect(state.resumed).toEqual(["d-1"]);
     // Resume recorded the wake: it now reads as starting.
     expect(screen.getByTestId("chat-machine-notice")).toHaveTextContent("Your machine is asleep — starting it");
+  });
+});
+
+// REL-49: a chat started on a laptop, opened on another computer that is
+// connected, sat on "Reconnecting to your machine".
+describe("ChatPresenter: the chat's machine is offline and another is connected", () => {
+  beforeEach(() => {
+    state.daemons = [
+      machine(DaemonStatus.DISCONNECTED, { hostname: "Jo-MacBook-Pro.local", daemonType: "self_hosted" }),
+      machine(DaemonStatus.ACTIVE, { daemonId: "d-2", hostname: "studio.local", daemonType: "self_hosted" }),
+    ];
+    state.installs = ["d-1", "d-2"].map((daemon_id) => ({
+      project_id: "project-1",
+      daemon_id,
+      install_state: ProjectInstallState.INSTALLED,
+    }));
+  });
+
+  it.each([
+    [ChatActivity.WAITING_FOR_DAEMON, "held"],
+    [ChatActivity.QUEUED_FOR_MACHINE, "queued"],
+  ])("names the offline machine and offers the connected one (activity %s: %s)", (activity) => {
+    useActivityStore.getState().setActivity("chat-1", activity);
+    renderPresenter(unansweredContinue(), { isChatBusy: false });
+
+    expect(screen.getByTestId("chat-machine-notice")).toHaveTextContent(
+      "Reconnecting to Jo-MacBook-Pro.local — your message will send when it connects",
+    );
+    const exits = within(screen.getByTestId("composer-machine-exit"));
+    expect(exits.getByRole("button", { name: "Move this chat to studio.local" })).toBeInTheDocument();
+    expect(exits.getByText("Continue without machine")).toBeInTheDocument();
+  });
+
+  it.each([
+    [ChatActivity.WAITING_FOR_DAEMON, /should run there/],
+    [ChatActivity.QUEUED_FOR_MACHINE, /Send any message to continue there/],
+  ])("says what becomes of the waiting message once moved (activity %s)", async (activity, description) => {
+    const connectChatToMachine = vi.fn(async () => ({}) as never);
+    useChatStore.setState({ connectChatToMachine });
+    const success = vi.spyOn(toast, "success");
+    useActivityStore.getState().setActivity("chat-1", activity);
+    renderPresenter(unansweredContinue(), { isChatBusy: false });
+
+    expect(connectChatToMachine).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("move-chat-to-machine"));
+    await waitFor(() =>
+      expect(success).toHaveBeenLastCalledWith("Moved this chat to studio.local", {
+        description: expect.stringMatching(description),
+      }),
+    );
+    expect(connectChatToMachine).toHaveBeenCalledWith("chat-1", "d-2");
   });
 });
 

@@ -45,7 +45,7 @@ This is `autopilot-issue-worker`, one of the [Autopilot](/guides/autopilot) buil
     mention      enabled  guides-sandbox-autopilot · issue-worker · mention (c175e840-...)
     ```
 
-    Only you and the accounts in `trusted_ids` can start work; anyone else's label or mention is skipped. Other settings, such as `max_turns` and `lease_minutes`, are in [Autopilot settings](/guides/autopilot#issue-worker).
+    Only you and the accounts in `trusted_ids` can start work; anyone else's label or mention is skipped. To also limit whose issues are worked, set `trusted_author_ids`. Other settings, such as `max_turns` and `lease_minutes`, are in [Autopilot settings](/guides/autopilot#issue-worker).
   </Step>
   <Step title="Create the label">
     The workflow creates its other labels on its first run, but that run starts from this one, so create `agent:ready` yourself:

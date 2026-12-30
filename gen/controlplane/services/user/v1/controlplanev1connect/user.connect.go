@@ -54,6 +54,9 @@ const (
 	// UserServiceDeleteCurrentUserAccountProcedure is the fully-qualified name of the UserService's
 	// DeleteCurrentUserAccount RPC.
 	UserServiceDeleteCurrentUserAccountProcedure = "/controlplane.v1.UserService/DeleteCurrentUserAccount"
+	// UserServiceSendFeedbackProcedure is the fully-qualified name of the UserService's SendFeedback
+	// RPC.
+	UserServiceSendFeedbackProcedure = "/controlplane.v1.UserService/SendFeedback"
 )
 
 // UserServiceClient is a client for the controlplane.v1.UserService service.
@@ -83,6 +86,16 @@ type UserServiceClient interface {
 	// nothing else was deleted, and retrying is safe (it replays the same
 	// refund rather than issuing another).
 	DeleteCurrentUserAccount(context.Context, *connect.Request[v1.DeleteCurrentUserAccountRequest]) (*connect.Response[v1.DeleteCurrentUserAccountResponse], error)
+	// SendFeedback stores one message from the Help menu's "Send feedback" box
+	// (internal/feedback). Success means stored: it never waits on delivery,
+	// which a worker does later (to the CRM workflow at FEEDBACK_WEBHOOK_URL).
+	//
+	// The sender's email, name and id come from the caller's own account,
+	// never the request. A temporary (anonymous) account may send; it has no
+	// email. Sending the same client_id again (Try again) succeeds and stores
+	// nothing twice. RESOURCE_EXHAUSTED: more than 10 messages in an hour or 30
+	// in a day; a repeat of a stored client_id is never limited.
+	SendFeedback(context.Context, *connect.Request[v1.SendFeedbackRequest]) (*connect.Response[v1.SendFeedbackResponse], error)
 }
 
 // NewUserServiceClient constructs a client for the controlplane.v1.UserService service. By default,
@@ -127,6 +140,12 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(userServiceMethods.ByName("DeleteCurrentUserAccount")),
 			connect.WithClientOptions(opts...),
 		),
+		sendFeedback: connect.NewClient[v1.SendFeedbackRequest, v1.SendFeedbackResponse](
+			httpClient,
+			baseURL+UserServiceSendFeedbackProcedure,
+			connect.WithSchema(userServiceMethods.ByName("SendFeedback")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -137,6 +156,7 @@ type userServiceClient struct {
 	completeOnboarding       *connect.Client[v1.CompleteOnboardingRequest, v1.CompleteOnboardingResponse]
 	previewAccountDeletion   *connect.Client[v1.PreviewAccountDeletionRequest, v1.PreviewAccountDeletionResponse]
 	deleteCurrentUserAccount *connect.Client[v1.DeleteCurrentUserAccountRequest, v1.DeleteCurrentUserAccountResponse]
+	sendFeedback             *connect.Client[v1.SendFeedbackRequest, v1.SendFeedbackResponse]
 }
 
 // GetCurrentUser calls controlplane.v1.UserService.GetCurrentUser.
@@ -162,6 +182,11 @@ func (c *userServiceClient) PreviewAccountDeletion(ctx context.Context, req *con
 // DeleteCurrentUserAccount calls controlplane.v1.UserService.DeleteCurrentUserAccount.
 func (c *userServiceClient) DeleteCurrentUserAccount(ctx context.Context, req *connect.Request[v1.DeleteCurrentUserAccountRequest]) (*connect.Response[v1.DeleteCurrentUserAccountResponse], error) {
 	return c.deleteCurrentUserAccount.CallUnary(ctx, req)
+}
+
+// SendFeedback calls controlplane.v1.UserService.SendFeedback.
+func (c *userServiceClient) SendFeedback(ctx context.Context, req *connect.Request[v1.SendFeedbackRequest]) (*connect.Response[v1.SendFeedbackResponse], error) {
+	return c.sendFeedback.CallUnary(ctx, req)
 }
 
 // UserServiceHandler is an implementation of the controlplane.v1.UserService service.
@@ -191,6 +216,16 @@ type UserServiceHandler interface {
 	// nothing else was deleted, and retrying is safe (it replays the same
 	// refund rather than issuing another).
 	DeleteCurrentUserAccount(context.Context, *connect.Request[v1.DeleteCurrentUserAccountRequest]) (*connect.Response[v1.DeleteCurrentUserAccountResponse], error)
+	// SendFeedback stores one message from the Help menu's "Send feedback" box
+	// (internal/feedback). Success means stored: it never waits on delivery,
+	// which a worker does later (to the CRM workflow at FEEDBACK_WEBHOOK_URL).
+	//
+	// The sender's email, name and id come from the caller's own account,
+	// never the request. A temporary (anonymous) account may send; it has no
+	// email. Sending the same client_id again (Try again) succeeds and stores
+	// nothing twice. RESOURCE_EXHAUSTED: more than 10 messages in an hour or 30
+	// in a day; a repeat of a stored client_id is never limited.
+	SendFeedback(context.Context, *connect.Request[v1.SendFeedbackRequest]) (*connect.Response[v1.SendFeedbackResponse], error)
 }
 
 // NewUserServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -231,6 +266,12 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(userServiceMethods.ByName("DeleteCurrentUserAccount")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userServiceSendFeedbackHandler := connect.NewUnaryHandler(
+		UserServiceSendFeedbackProcedure,
+		svc.SendFeedback,
+		connect.WithSchema(userServiceMethods.ByName("SendFeedback")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/controlplane.v1.UserService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case UserServiceGetCurrentUserProcedure:
@@ -243,6 +284,8 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 			userServicePreviewAccountDeletionHandler.ServeHTTP(w, r)
 		case UserServiceDeleteCurrentUserAccountProcedure:
 			userServiceDeleteCurrentUserAccountHandler.ServeHTTP(w, r)
+		case UserServiceSendFeedbackProcedure:
+			userServiceSendFeedbackHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -270,4 +313,8 @@ func (UnimplementedUserServiceHandler) PreviewAccountDeletion(context.Context, *
 
 func (UnimplementedUserServiceHandler) DeleteCurrentUserAccount(context.Context, *connect.Request[v1.DeleteCurrentUserAccountRequest]) (*connect.Response[v1.DeleteCurrentUserAccountResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.UserService.DeleteCurrentUserAccount is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) SendFeedback(context.Context, *connect.Request[v1.SendFeedbackRequest]) (*connect.Response[v1.SendFeedbackResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.UserService.SendFeedback is not implemented"))
 }

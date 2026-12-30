@@ -82,7 +82,11 @@ var storeCallAllowlist = map[string][]string{
 	"internal/handlers/workflow":    {"RetryTxAborted"},
 	// ListInboxPending and ListDismissedInboxItemIDs (list_inbox) take the
 	// run owner's id, scope every row by it and refuse an empty one.
-	"internal/llm/tools": {"RetryTxAborted", "ListInboxPending", "ListDismissedInboxItemIDs"},
+	// CountUnreadRunMessages (get_run) takes the root thread of a run
+	// resolveOwnedRun has authorized, and refuses an empty one.
+	// GetChatRow (start_run) reads the calling run's own chat, and finds
+	// nothing for an empty id.
+	"internal/llm/tools": {"RetryTxAborted", "ListInboxPending", "ListDismissedInboxItemIDs", "CountUnreadRunMessages", "GetChatRow"},
 }
 
 // storeIdents classifies the exported identifiers of internal/store.

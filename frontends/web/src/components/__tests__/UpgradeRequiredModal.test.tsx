@@ -22,8 +22,9 @@
  *   3. A compute reason mounts the compute checkout in the modal; after it
  *      settles, ONE explicit button repeats the refused request. Nothing
  *      billable re-runs on its own.
- *   4. A missing email (account_required, billing_email_missing) is the one
- *      account prompt, and the refused request re-runs once it is linked.
+ *   4. A missing email is the one account prompt. For billing_email_missing
+ *      the refused request re-runs once it is linked; for account_required
+ *      nothing does (Modals/__tests__/accountEmailPrompt.test.tsx).
  */
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -43,8 +44,8 @@ vi.mock("../forge-ui/modal", () => ({
 }));
 
 vi.mock("../Billing/LinkIdentityModal", () => ({
-  LinkIdentityModal: ({ intro, onLinked }: { intro?: string; onLinked: () => void }) => (
-    <div data-testid="link-identity-modal">
+  LinkIdentityModal: ({ intro, returnTo, onLinked }: { intro?: string; returnTo?: string; onLinked: () => void }) => (
+    <div data-testid="link-identity-modal" data-return-to={returnTo}>
       {intro}
       <button type="button" onClick={onLinked}>
         Link account
@@ -141,15 +142,19 @@ describe("UpgradeRequiredModal", () => {
     expect(screen.getByText("wallet balance is 0")).toBeTruthy();
   });
 
-  it("is the one account prompt for account_required and billing_email_missing, and re-runs the call once linked", async () => {
-    for (const reason of ["account_required", "billing_email_missing"]) {
-      const retry = vi.fn().mockResolvedValue(undefined);
-      const { unmount } = renderModal(reason, "needs an email", { retry });
-      expect(screen.getByTestId("link-identity-modal").textContent).toMatch(/add an email/i);
-      fireEvent.click(screen.getByRole("button", { name: "Link account" }));
-      await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
-      unmount();
-    }
+  it("brings a person who links with GitHub or Google back to the page that was refused", () => {
+    window.history.replaceState(null, "", "/oauth/cli?client_id=forge-cli&state=st#top");
+    renderModal("account_required", "needs an email");
+    expect(screen.getByTestId("link-identity-modal").dataset.returnTo).toBe("/oauth/cli?client_id=forge-cli&state=st#top");
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("is the one account prompt for billing_email_missing, and re-runs the call once linked", async () => {
+    const retry = vi.fn().mockResolvedValue(undefined);
+    renderModal("billing_email_missing", "needs an email", { retry });
+    expect(screen.getByTestId("link-identity-modal").textContent).toMatch(/add an email/i);
+    fireEvent.click(screen.getByRole("button", { name: "Link account" }));
+    await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
     expect(goToBilling).not.toHaveBeenCalled();
   });
 });

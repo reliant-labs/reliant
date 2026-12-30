@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
 
@@ -58,6 +59,9 @@ type Deps struct {
 	ChatLists ChatLists
 	// StepExecutions reads a workflow node's step execution records.
 	StepExecutions StepExecutions
+	// LastRequests says whether a thread has a turn to compact with
+	// (LastRequests, deps.go).
+	LastRequests LastRequests
 	// QuestionResolver resolves a question when a chat resumes past it.
 	QuestionResolver QuestionResolver
 	// Backoff reads and releases the provider-backoff markers of the chats' runs.
@@ -105,6 +109,12 @@ type Deps struct {
 	Senders Senders
 	// Temporal starts, queries, signals and cancels chat runs.
 	Temporal Temporal
+	// DataConverter decodes the start input of an ended run, which holds who
+	// it acted as: the Temporal client's own converter, claim-check store
+	// included. nil: a converter with no store, which fails on an input above
+	// the claim-check threshold.
+	// forge:optional-dep
+	DataConverter DataConverter
 	// Pause pauses and resumes runs. runs.Service drives it; the handlers
 	// never call it themselves.
 	Pause runs.PauseController
@@ -172,15 +182,20 @@ type Deps struct {
 	// Waits reads the waits whose results DeliverWaitResult brings into
 	// their chats, and records each delivery (WaitDeliveries, deps.go).
 	// Nil delivers nothing: DeliverWaitResult refuses, and a run
-	// ContinueQueued starts for a wait's result runs as the owner, as for
-	// any other message.
+	// ContinueQueued starts for a wait's result runs as the one that ended
+	// (restartIdentity).
 	// forge:optional-dep
 	Waits WaitDeliveries
 	// PersonTurns reads when a person last spoke in a chat (PersonTurns,
-	// deps.go). Nil cannot tell, so a wait's result resumes its chat as the
-	// owner (fail closed: never the bot without proof no person spoke).
+	// deps.go). Nil cannot tell, so an automation's wait result is not
+	// delivered, nor its run started again. DeliverWaitResult fails, and is
+	// retried. So does ContinueQueued, which is called again only for a chat
+	// queued for its machine; any other is told to send a message.
 	// forge:optional-dep
 	PersonTurns PersonTurns
+	// Attendance tells an automation's chat from a person's
+	// (ChatAttendance, deps.go) when a run is started that nobody asked for.
+	Attendance ChatAttendance
 }
 
 // Temporal is the slice of the Temporal client the chat handlers use, and
@@ -194,6 +209,8 @@ type Temporal interface {
 	SignalWorkflow(ctx context.Context, workflowID string, runID string, signalName string, arg interface{}) error
 	CancelWorkflow(ctx context.Context, workflowID string, runID string) error
 	DescribeWorkflowExecution(ctx context.Context, workflowID, runID string) (*workflowservice.DescribeWorkflowExecutionResponse, error)
+	// GetWorkflowHistory reads the start event of an ended run.
+	GetWorkflowHistory(ctx context.Context, workflowID, runID string, isLongPoll bool, filterType enums.HistoryEventFilterType) client.HistoryEventIterator
 }
 
 // Router is the slice of the daemon router the chat handlers use: it cancels
@@ -236,6 +253,9 @@ func (d Deps) validateDeps() error {
 	if d.Plans == nil {
 		return fmt.Errorf("chat: Deps.Plans is required")
 	}
+	if d.Attendance == nil {
+		return fmt.Errorf("chat: Deps.Attendance is required")
+	}
 	if d.Chats == nil {
 		return fmt.Errorf("chat: Deps.Chats is required")
 	}
@@ -253,6 +273,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.StepExecutions == nil {
 		return fmt.Errorf("chat: Deps.StepExecutions is required")
+	}
+	if d.LastRequests == nil {
+		return fmt.Errorf("chat: Deps.LastRequests is required")
 	}
 	if d.QuestionResolver == nil {
 		return fmt.Errorf("chat: Deps.QuestionResolver is required")
@@ -471,6 +494,19 @@ func (s *Service) triggerReads() TriggerReads {
 		return fixtureTriggerReads(s.deps.Repo, s.deps.TriggerReads)
 	}
 	return s.deps.TriggerReads
+}
+
+// fixtureAttendance fills Attendance for the tests (nil in every binary:
+// validateDeps refuses a nil one), as fixtureTriggerReads fills TriggerReads.
+var fixtureAttendance func(Repository, ChatAttendance) ChatAttendance
+
+// attendance is Deps.Attendance; in this package's tests a fixture that left
+// it unnamed (the harness's mock) decides from its own repository.
+func (s *Service) attendance() ChatAttendance {
+	if fixtureAttendance != nil {
+		return fixtureAttendance(s.deps.Repo, s.deps.Attendance)
+	}
+	return s.deps.Attendance
 }
 
 // fixtureChatProjects fills ChatProjects for the tests (nil in every binary:

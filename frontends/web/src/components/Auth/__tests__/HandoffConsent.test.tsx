@@ -80,7 +80,29 @@ describe("HandoffConsent", () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith("http://[::1]:53111/callback?code=c"));
   });
 
+  it("returns a mobile handoff to the exact callback after consent", async () => {
+    const callback = "com.reliant.mobile:/auth/handoff/callback";
+    const redirect = `${callback}?code=c&state=s`;
+    fetchMock.mockResolvedValueOnce(reply(200, { ...READY, redirect: callback }))
+      .mockResolvedValueOnce(reply(200, { redirect }));
+    render(<HandoffConsent />);
+    expect(await screen.findByText("Continue as alice@example.test to Reliant Mobile")).toBeInTheDocument();
+    expect(assign).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith(redirect));
+  });
+
+  it("does not return mobile consent to another path", async () => {
+    fetchMock.mockResolvedValueOnce(reply(200, { ...READY, redirect: "com.reliant.mobile:/auth/handoff/callback" }))
+      .mockResolvedValueOnce(reply(200, { redirect: "com.reliant.mobile:/another-path?code=c" }));
+    render(<HandoffConsent />);
+    await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("Sign-in refused")).toBeInTheDocument();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   it.each([
+    ["com.reliant.mobile:/auth/handoff/callback?code=c"],
     ["https://evil.example/callback?code=c"],
     ["http://localhost:53111/callback?code=c"],
     ["https://127.0.0.1:53111/callback?code=c"],

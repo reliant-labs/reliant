@@ -262,6 +262,9 @@ func (s *Service) listMessagesUnbounded(
 			continue
 		}
 		childMsgs, err := threadsSvc.LoadDisplayMessages(ctx, thread.ID)
+		if svcerr.IsPermissionDenied(err) {
+			return nil, fmt.Errorf("failed to load child thread messages: %w", err)
+		}
 		if err != nil {
 			logging.WarnContext(ctx, "Failed to load child thread messages", "error", err, "threadID", thread.ID)
 			continue

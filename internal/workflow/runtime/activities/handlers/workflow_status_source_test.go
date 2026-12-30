@@ -166,6 +166,7 @@ func TestWorkflowStatus_StartedRecordsTheSourceEvenWhenTheStatusWriteFails(t *te
 	}
 	build := func(s *sourceStore) *WorkflowStatusActivity {
 		s.UpdateWorkflowStatusFunc = func(context.Context, string, db.WorkflowStatus) error { return errors.New("status write failed") }
+		s.GetThreadFunc = func(context.Context, string) (*db.Thread, error) { return &db.Thread{ID: "run", ChatID: "chat"}, nil }
 		s.CreateChatUpdateFunc = func(context.Context, string, reliantv1.ChatUpdateType, string, string) error { return nil }
 		return NewWorkflowStatusActivity(WorkflowStatusDeps{
 			Repo: s, Triggers: &MockStatusTriggers{}, Runs: &MockRunRecords{}, Workflows: workflows, RunEvents: runevents.NewStore(nil), Sources: s,
@@ -224,6 +225,7 @@ func TestWorkflowStatus_StartedFailureAfterTheSourceLandedIsTyped(t *testing.T) 
 	outage := errors.New("failed to create chat_update: terminating connection due to administrator command (SQLSTATE 57P01)")
 	build := func(s *sourceStore, chatUpdate error) *WorkflowStatusActivity {
 		s.UpdateWorkflowStatusFunc = func(context.Context, string, db.WorkflowStatus) error { return nil }
+		s.GetThreadFunc = func(context.Context, string) (*db.Thread, error) { return &db.Thread{ID: "run", ChatID: "chat"}, nil }
 		s.CreateChatUpdateFunc = func(context.Context, string, reliantv1.ChatUpdateType, string, string) error { return chatUpdate }
 		return NewWorkflowStatusActivity(WorkflowStatusDeps{
 			Repo: s, Triggers: &MockStatusTriggers{}, Runs: &MockRunRecords{}, Workflows: workflows, RunEvents: runevents.NewStore(nil), Sources: s,

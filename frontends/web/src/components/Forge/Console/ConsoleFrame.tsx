@@ -29,6 +29,7 @@ import { SectionIntro } from "@/components/Onboarding/SectionIntro";
 import { consolePageIntro } from "@/components/Onboarding/SectionIntroRegistry";
 
 import { LearnLink } from "@/lib/learnLinks";
+import { cn } from "@/lib/utils";
 import { useApps } from "@/hooks/apps-queries";
 
 import { appDisplayName } from "../Sample/sampleApp";
@@ -86,9 +87,15 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
         testId="forge-console-header"
         actions={
           <>
-          {ScopeActions && <ScopeActions />}
+          {/* Narrowed to one app, a phone has room for the way back or the group's actions, not both. */}
+          {ScopeActions && (
+            <div className={cn("contents", severalScope?.only && "max-sm:hidden")}>
+              <ScopeActions />
+            </div>
+          )}
           <ShowAllApps scope={severalScope} />
-          {learn && <LearnLink section={learn} />}
+          {/* On a phone the project's name needs the room; the docs are in the nav's Help. */}
+          {learn && <LearnLink section={learn} className="max-sm:hidden" />}
           {envScoped && blended ? (
             <BlendedEnvScopeControl apps={several!.apps} value={env} onChange={onEnvChange} pinnedEnv={pinnedEnvOf(page)} />
           ) : envScoped && (

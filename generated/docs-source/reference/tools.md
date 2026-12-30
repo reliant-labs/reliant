@@ -63,7 +63,7 @@ _Tools for creating plans, managing tasks, and tracking progress._
 | [`get_plan`](#get_plan) | planning, readonly, coding:plan | Retrieve the current plan for this session. |
 | [`list_ready_tasks`](#list_ready_tasks) | planning, readonly, coding:plan | List tasks that are ready to work on — no unresolved blockers. |
 | [`list_tasks`](#list_tasks) | planning, readonly, coding:plan, coding:default | List all tasks for the current plan. |
-| [`remove_dependency`](#remove_dependency) | planning, coding:plan | Remove a dependency between two tasks. |
+| [`remove_dependency`](#remove_dependency) | planning, coding:plan | Remove a dependency between two tasks in the current plan. |
 | [`update_plan`](#update_plan) | planning, coding:plan | Update an existing plan's details or status. |
 | [`update_task`](#update_task) | planning, coding:plan, coding:default | Update a task's status, details, or metadata. |
 
@@ -72,6 +72,9 @@ _Tools for creating plans, managing tasks, and tracking progress._
 **Tags:** `planning`, `coding:plan`
 
 Create a dependency between two tasks in the current plan.
+
+Only the thread that owns a plan changes its dependencies. On a plan you were
+spawned from they are read-only, as with create_subtask.
 
 DEPENDENCY TYPES:
 - blocks: from_task must complete before to_task can start
@@ -325,9 +328,13 @@ update the status of a task assigned to you.
 
 **Tags:** `planning`, `coding:plan`
 
-Remove a dependency between two tasks.
+Remove a dependency between two tasks in the current plan.
 
-Specify from_task, to_task, and type to identify which dependency to remove.
+Specify from_task (task ID or position), to_task (task ID or position), and type
+to identify which dependency to remove.
+
+Only the thread that owns a plan changes its dependencies. On a plan you were
+spawned from they are read-only, as with create_subtask.
 
 ---
 
@@ -687,6 +694,8 @@ PARAMETERS THAT MATTER:
   stay in place for both runs.
 - command: as narrow as possible — one package, one test
   ('go test -run TestX ./pkg/foo', 'npx vitest run src/x.test.ts'). It runs twice.
+  Queued behind the machine's heavy work? Start it with FORGE_SLOT_LANE=express
+  and keep timeout at 5 minutes or less.
 - Working in another git worktree of a project repo (one made with the worktree
   tool or 'git worktree add', e.g. under ~/.reliant/worktrees)? Give files as
   ABSOLUTE paths in that worktree: the files are reverted there and the command
@@ -2033,14 +2042,14 @@ _Miscellaneous tools and utilities._
 | [`growth__agent_run_list`](#growth__agent_run_list) | integration | List the agent runs recorded in the tenant, newest first by default. A run holds the workflow nam... |
 | [`growth__inbox_status`](#growth__inbox_status) | integration | Read the approval inbox, redacted: counts of pending, expired, approved and rejected actions and ... |
 | [`http__request`](#http__request) | integration | Send an HTTP request to a public http(s) URL and return the status, headers and body. Private, lo... |
-| [`list_changes`](#list_changes) | readonly | List the Forge Changes of a project: remote config, gradual rollouts and A/B tests, the same list... |
+| [`list_changes`](#list_changes) | readonly | List the Forge Changes of a project, its feature flags: on/off and remote config, percentage roll... |
 | [`list_inbox`](#list_inbox) | runs, readonly | List what is waiting on the user across all their chats and automations: the pending items of the... |
 | [`list_machines`](#list_machines) | readonly | List the user's machines (Settings -> Machines): each one's id, name, type (managed or connected)... |
 | [`list_pending_questions`](#list_pending_questions) | readonly | List the questions you and your sub-agents have asked the user (ask_user) that are still unanswered. |
 | [`list_runs`](#list_runs) | runs, readonly | List the user's recent top-level runs (chats), most recently active first, with the state of each... |
 | [`list_secrets`](#list_secrets) | readonly | List the stored secrets the user can use — by NAME, never by value — across every org, forge ... |
 | [`load_tool`](#load_tool) | coding:default, coding:core, readonly, coding:plan | Load a tool that isn't loaded yet, or search for one. Loaded tools are available on your next turn. |
-| [`manage_change`](#manage_change) | - | Draft, preview, launch, ramp, roll out or stop one Forge Change (remote config, gradual rollout o... |
+| [`manage_change`](#manage_change) | - | Draft, preview, launch, ramp, roll out or stop one Forge Change (a feature flag: on/off or remote... |
 | [`manage_machine`](#manage_machine) | - | Start, stop, resize or label one of the user's own machines (from list_machines), exactly as Sett... |
 | [`manage_machine_pool`](#manage_machine_pool) | - | Define or delete one of the user's machine pools: a named set of their machines (those whose labe... |
 | [`metadata_writer`](#metadata_writer) | - | Writes and updates project metadata YAML file |
@@ -2053,7 +2062,7 @@ _Miscellaneous tools and utilities._
 | [`request_machine`](#request_machine) | - | Offer the user the choice to connect a machine, when the task genuinely needs their computer. |
 | [`revise_memory`](#revise_memory) | memory | Change one fact in Reliant's memory, by the id recall returned. |
 | [`run_with_secrets`](#run_with_secrets) | - | Run one command on this chat's machine with stored secrets in its environment, after the person a... |
-| [`send_to_run`](#send_to_run) | runs | Send a message to another top-level run that is still going, as if the user had typed it into tha... |
+| [`send_to_run`](#send_to_run) | runs | Send a message to another top-level run that is still going. The run sees it as a message from yo... |
 | [`sentry__event_get`](#sentry__event_get) | integration | Fetch one event of an issue: by default the latest; "recommended" is Sentry's pick of the most us... |
 | [`sentry__issue_get`](#sentry__issue_get) | integration | Fetch an issue by its numeric id: title, culprit, level, status, priority, event and user counts,... |
 | [`sentry__issue_list`](#sentry__issue_list) | integration | Search issues with Sentry's search syntax (default is:unresolved), newest activity first unless s... |
@@ -2194,7 +2203,7 @@ Pause, resume or cancel another top-level run the user owns.
 
 - pause: park the run at its next step boundary. It stays alive and resumable.
 - resume: continue a paused (or interrupted) run from where it stopped.
-- cancel: stop the run for good. Its in-flight steps are cancelled (a running command is stopped on its machine), then its workflow's finally: handler runs, so it releases what it holds. This is terminal — a cancelled run is not resumed; sending it a message starts a fresh run in the same chat.
+- cancel: stop the run for good. Its in-flight steps are cancelled (a running command is stopped on its machine), then its workflow's finally: handler runs, so it releases what it holds. This is terminal — a cancelled run is not resumed; sending it a message starts a fresh run in the same chat. A failed run that is queued for its machine can be cancelled too: it then does not start when the machine connects.
 
 THE RECEIPT IS HONEST: pause and cancel REQUEST the stop. A run in the middle of a long tool call stops when that call returns. Confirm with get_run.
 
@@ -2310,7 +2319,7 @@ Show one Forge Change in full: its declared variants (from the environment's cur
 
 Check on one top-level run: its state, title, workflow, when it was created and last active, an excerpt of the last thing its agent said, and a nodes section with per-attempt status, timing and errors. Command nodes include exit codes and redacted stdout/stderr tails. It lists the newest 10 attempts, then up to 10 older ones that failed (fewer when their texts are long), each with the end of its output, and says how many it left out. For more, pass attempts and skip; attempts: 1 shows one attempt's output whole (up to 50 lines a stream) and leaves out the last message. Only the newest 200 attempts can be read.
 
-The state is the run's root workflow: pending, running, paused, completed, failed or cancelled. "completed" means the workflow reached its end, not that the work was right — read the excerpt. An ended run also has an outcome: succeeded, failed, failure_handled when it completed only because a node failed and its failure path ran, or skipped when it completed into a node that declares outcome: skipped (it chose not to do its work this time; not a failure). A live run blocked outside itself also says what it is waiting for (usage limit with when it retries, machine, or input) and how many of its threads are working.
+The state is the run's root workflow: pending, running, paused, completed, failed or cancelled. "completed" means the workflow reached its end, not that the work was right — read the excerpt. An ended run also has an outcome: succeeded, failed, failure_handled when it completed only because a node failed and its failure path ran, or skipped when it completed into a node that declares outcome: skipped (it chose not to do its work this time; not a failure). A live run blocked outside itself also says what it is waiting for (usage limit with when it retries, machine, or input) and how many of its threads are working. An ended run that left messages from send_to_run unread says how many.
 
 Only runs the user owns can be inspected. To check on a sub-agent you spawned, use spawn_status.
 
@@ -4234,7 +4243,7 @@ Send an HTTP request to a public http(s) URL and return the status, headers and 
 
 **Tags:** `readonly`
 
-List the Forge Changes of a project: remote config, gradual rollouts and A/B tests, the same list as the console's Experiments page. Each change shows its key, id, environment, mode (off, preview, everyone, rollout, experiment), the share of its audience that gets it, how long its current run has been open, whether the environment's current release declares it, and its revision. Use get_change for one change's variants, audience, metric and audit trail, and manage_change to draft, preview, launch, ramp, roll out or stop one.
+List the Forge Changes of a project, its feature flags: on/off and remote config, percentage rollouts and A/B tests, the same list as the console's Feature flags & experiments page. Each change shows its key, id, environment, mode (off, preview, everyone, rollout, experiment), the share of its audience that gets it, how long its current run has been open, whether the environment's current release declares it, and its revision. Use get_change for one change's variants, audience, metric and audit trail, and manage_change to draft, preview, launch, ramp, roll out or stop one.
 
 ---
 
@@ -4320,9 +4329,9 @@ Load a tool that isn't loaded yet, or search for one. Loaded tools are available
 
 ### manage_change
 
-Draft, preview, launch, ramp, roll out or stop one Forge Change (remote config, gradual rollout or A/B test), exactly as the console's Experiments page does, as the user, with the same audit trail. The release declares what a change can be (changes.yaml: key, variants, default); this decides who gets it.
+Draft, preview, launch, ramp, roll out or stop one Forge Change (a feature flag: on/off or remote config, a percentage rollout, or an A/B test), exactly as the console's Feature flags & experiments page does, as the user, with the same audit trail. The release declares what a change can be (changes.yaml: key, variants, default); this decides who gets it.
 
-- draft: without change_id, create a change (key + environment; it starts off). With change_id, edit what the next launch freezes: description, unit, audience (or clear_audience), split, metric (or clear_metric). A running experiment keeps its frozen copy until the next launch. No card.
+- draft: without change_id, create a change (key + environment; it starts off). With change_id, edit what the next launch freezes: description, unit, audience (or clear_audience), split, metric (or clear_metric). A running experiment or rollout keeps its frozen copy. autopilot_may_stop is the exception: it applies at once and lets Reliant Autopilot stop the change on its own (off by default). No card.
 - preview: replace the preview list (teammates by unit id, each with a variant; ids are hashed server-side and never measured). activate moves an off change to preview. No card.
 - launch: start an experiment (a new run) at percent of the audience with the draft's split and metric. Launching while a run is open ends that run. Needs the user's approval card.
 - ramp: move a running experiment or rollout to percent. Raising it only adds people; it needs an approval card. Lowering it needs none.
@@ -4331,7 +4340,7 @@ Draft, preview, launch, ramp, roll out or stop one Forge Change (remote config, 
 - end_run: conclude an experiment or rollout without shipping a variant (back to preview). Never needs approval.
 - request_approval: email the user a one-time code for one launch, ramp up or roll-out in a protected environment.
 
-Once the user approves its card, a launch, ramp up or roll-out runs. In a protected environment (prod) the card must be approved in the Reliant app (web or desktop), which is the user's own approval there; if the call is refused because the card was approved some other way, or the control plane answers approval_required, run request_approval and retry with the code the user reads to you as step_up_code. A control plane older than v1.55.0 cannot verify either, so a protected launch, ramp up or roll-out is refused there: tell the user. Ramping down never needs approval. Launching or rolling out a variant the environment's current release does not declare is refused until a release that declares it is deployed. Unattended runs may only draft, preview, stop, end_run and ramp down.
+Once the user approves its card, a launch, ramp up or roll-out runs. In a protected environment (prod) the card must be approved in the Reliant app (web or desktop), which is the user's own approval there; if the call is refused because the card was approved some other way, or the control plane answers approval_required, run request_approval and retry with the code the user reads to you as step_up_code. A control plane older than v1.55.0 cannot verify either, so a protected launch, ramp up or roll-out is refused there: tell the user. Ramping down never needs approval. Launching or rolling out a variant the environment's current release does not declare is refused until a release that declares it is deployed. Unattended runs may only draft, preview, stop, end_run and ramp down, and may not set autopilot_may_stop.
 
 ---
 
@@ -4481,11 +4490,13 @@ NEVER look for secret values anywhere else: not in Kubernetes Secrets, GCP Secre
 
 **Tags:** `runs`
 
-Send a message to another top-level run that is still going, as if the user had typed it into that chat.
+Send a message to another top-level run that is still going. The run sees it as a message from your run, not as its user's words.
 
 ONLY LIVE RUNS: a run that is running or paused. If the run has finished, or has not started yet, this delivers nothing and says so (delivered: false) — it never starts or restarts a run. Use start_run for new work.
 
-A PAUSED run is resumed by the message, exactly as if the user had typed into the paused chat. If you do not want that, do not send it.
+A PAUSED run is resumed by the message. If you do not want that, do not send it.
+
+NOT THE USER'S WORD: the message does not answer a question the run asked its user; an agent waiting on one keeps waiting, and reads your message after it. It does not resume sub-agents of the run that stopped on a failure either; the receipt says when there are any.
 
 THE RECEIPT IS HONEST: delivered means the message was saved to the run's thread and the run was nudged to look. It does NOT mean the run has read it or acted on it. Check with get_run.
 

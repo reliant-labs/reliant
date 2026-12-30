@@ -75,22 +75,25 @@ afterEach(() => {
 describe("Experiments on the demo", () => {
   it("lists the shop's changes in every environment, and offers no new one", async () => {
     demo(<ExperimentsPage />);
-    const table = await screen.findByRole("table", { name: "Changes" });
+    const table = await screen.findByRole("table", { name: "Flags" });
     const rows = within(table).getAllByRole("row").slice(1);
     const cells = (row: HTMLElement) => within(row).getAllByRole("cell");
     // The change's own link is its row's first; the environment links beside it.
-    expect(rows.map((row) => [within(row).getAllByRole("link")[0].textContent, cells(row)[1].textContent, cells(row)[2].textContent])).toEqual([
+    expect(rows.map((row) => [cells(row)[0].firstElementChild!.textContent, cells(row)[1].textContent, cells(row)[2].textContent])).toEqual([
       ["banner.free_shipping", "prod", "Off"],
-      ["checkout.payment_retry", "dev", "Preview"],
-      ["checkout.payment_retry", "prod", "Everyone"],
-      ["confirmation.order_status", "prod", "Rolling out"],
-      ["express-checkout", "prod", "Experiment"],
-      ["home.hero", "prod", "Preview"],
+      // Declared by prod's release and never created: off, with what can be done to it (off on the demo).
+      ["checkout.gift_notes", "prod", "OffTurn onSet up"],
+      ["checkout.payment_retry", "dev", "Preview only"],
+      ["checkout.payment_retry", "prod", "Off"],
+      ["confirmation.order_status", "prod", "25%"],
+      ["express-checkout", "prod", "Comparing"],
+      ["home.hero", "prod", "Preview only"],
     ]);
     expect(within(rows[0]).getAllByRole("link")[0]).toHaveAttribute("href", "/forge/p/shop/experiments/chg-free-shipping-prod");
     expect(within(screen.getByTestId("change-row-confirmation.order_status")).getByText("25% of users get on")).toBeInTheDocument();
-    expect(screen.queryByText("Experiments aren't available here yet")).toBeNull();
-    expect(screen.getByRole("button", { name: /New change/ })).toBeDisabled();
+    expect(screen.queryByText("Feature flags aren't available here yet")).toBeNull();
+    expect(screen.getByRole("button", { name: /New flag/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Turn on checkout.gift_notes in prod" })).toBeDisabled();
   });
 
   it("opens the A/B test with its delivery, a readout the new version wins, and its history", async () => {
@@ -100,9 +103,9 @@ describe("Experiments on the demo", () => {
     expect(screen.getByTestId("results-arm-control")).toHaveTextContent("33.3%");
     expect(screen.getByTestId("results-arm-on")).toHaveTextContent("37.1%");
     expect(await screen.findByTestId("change-delivery-state")).toHaveTextContent("Delivered");
-    expect(await screen.findByTestId("change-history")).toHaveTextContent("jon@example.com launched it, approved in the console");
+    expect(await screen.findByTestId("change-history")).toHaveTextContent("jon@example.com started comparing versions, approved in the console");
     // Every write is off: the kill switch, the ramp and the relaunch.
-    expect(screen.getByRole("button", { name: /Stop/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Turn off/ })).toBeDisabled();
     for (const button of within(screen.getByTestId("who-actions")).getAllByRole("button")) expect(button).toBeDisabled();
     expect(screen.getByTestId("who-read-only")).toHaveTextContent("Read-only demo");
   });
@@ -110,8 +113,9 @@ describe("Experiments on the demo", () => {
   it("opens the incident's mitigation: everyone gets off, and there is no experiment to read", async () => {
     demo(<ChangeDetail changeId="chg-payment-retry-prod" envs={ENVS} backHref="/forge/p/shop/experiments" />);
     expect(await screen.findByText("Everyone gets off")).toBeInTheDocument();
-    expect(await screen.findByTestId("results-no-experiment")).toBeInTheDocument();
-    expect(await screen.findByTestId("change-history")).toHaveTextContent("maya@example.com rolled it out, approved in the console");
+    expect(await screen.findByTestId("change-history")).toHaveTextContent("maya@example.com changed who gets it, approved in the console");
+    // Nothing was ever compared, so there is no Results card.
+    expect(screen.queryByTestId("change-results")).not.toBeInTheDocument();
   });
 
   it("reads the finished test's final readout: no clear difference", async () => {
@@ -132,6 +136,6 @@ describe("Experiments on the demo", () => {
 
   it("says a change the story has none of no longer exists", async () => {
     demo(<ChangeDetail changeId="chg-nope" envs={ENVS} backHref="/forge/p/shop/experiments" />);
-    expect(await screen.findByText("Couldn't open this change")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't open this flag")).toBeInTheDocument();
   });
 });

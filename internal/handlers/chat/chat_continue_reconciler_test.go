@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -159,4 +160,25 @@ func TestReconciler_RunEndedByOthers_RacingADeliveryStartsOneRun(t *testing.T) {
 			assert.Len(t, f.temporal.runsStarted(), 1, "one run, never two")
 		})
 	}
+}
+
+// When only another run's message is unread, the reconciler starts nothing. The
+// owner is told that the run ended, and that the message was not read.
+func TestReconciler_RunEndedByOthers_AnotherRunsMessageStartsNothing(t *testing.T) {
+	t.Parallel()
+
+	f, rec := newTerminatedRunFixture(t)
+	f.reply(t)
+	id := f.queueMail(t, core.AgentMessageKindRunMessage)
+
+	for range 3 {
+		_, errs := rec.ReconcileRunningWorkflows(f.ctx)
+		require.Empty(t, errs)
+	}
+
+	assert.Empty(t, f.temporal.runsStarted())
+	row, err := store.GetAgentMessage(f.ctx, f.repo.ORM(), id)
+	require.NoError(t, err)
+	assert.Equal(t, core.AgentMessageStatusUndelivered, row.Status)
+	assert.Equal(t, []string{"1 message from another run was not read, because this run had ended."}, f.systemNotes(t))
 }

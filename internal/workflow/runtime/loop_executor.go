@@ -1820,9 +1820,10 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 							},
 						})
 						rtx := types.RuntimeContext{
-							ChatID:     e.chatID,
-							Thread:     childExecCtx.Thread,
-							WorkflowID: e.workflowID,
+							ChatID:      e.chatID,
+							Thread:      childExecCtx.Thread,
+							WorkflowID:  e.workflowID,
+							Attribution: runAttributionFrom(e.ctx),
 						}
 						saveInput := types.ActivityInput{Runtime: rtx, Node: buildSaveMessageNode(flatInput)}
 						_ = workflow.ExecuteActivity(activityCtx, "SaveMessage", saveInput).Get(e.ctx, nil)
@@ -2034,6 +2035,9 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 						// A genuine CancelWorkflow (not a pause) must still unwind.
 						if e.ctx.Err() != nil {
 							return nil, e.ctx.Err()
+						}
+						if stoppedMidStep(e.ctx, e.pauseCtrl) {
+							return nil, ErrThreadCancelled
 						}
 						// Yield so replay does not trip deadlock detection.
 						_ = workflow.Sleep(e.ctx, 0)

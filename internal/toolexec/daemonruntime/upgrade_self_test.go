@@ -24,10 +24,13 @@ import (
 type fakeSelfUpdate struct {
 	auto, selfOwned bool
 	version         string
-	stageErr        error // guarded by mu once the daemon runs
+	stageErr        error  // guarded by mu once the daemon runs
+	awaits          string // the release AwaitsRestart names
 	// beforeDrain runs inside Apply, before the drain: a test makes work
 	// arrive "as the quiet moment was seen" there.
 	beforeDrain func()
+	// place stands in for putting the drained-for binary in place.
+	place func() error
 
 	stages   atomic.Int64
 	applies  atomic.Int64
@@ -40,6 +43,10 @@ func (f *fakeSelfUpdate) AutoUpdate() bool { return f.auto }
 func (f *fakeSelfUpdate) SelfOwned() bool  { return f.selfOwned }
 func (f *fakeSelfUpdate) Advice() string   { return "reliant update" }
 func (f *fakeSelfUpdate) Confirm()         { f.confirms.Add(1) }
+
+func (f *fakeSelfUpdate) AwaitsRestart() (string, error) {
+	return f.awaits, errors.New("no space left")
+}
 
 func (f *fakeSelfUpdate) Stage(context.Context) (string, error) {
 	f.stages.Add(1)
@@ -72,6 +79,11 @@ func (f *fakeSelfUpdate) Apply(ctx context.Context, req cliupdate.ApplyRequest) 
 	}
 	if _, err := req.Drain(ctx, req.Deadline); err != nil {
 		return fmt.Errorf("selfupdate: the drain declined the upgrade: %w", err)
+	}
+	if f.place != nil {
+		if err := f.place(); err != nil {
+			return err
+		}
 	}
 	req.Shutdown()
 	return nil
@@ -306,4 +318,23 @@ func TestConnectedStreamConfirmsTheSwap(t *testing.T) {
 	s := newSelfUpdatingDaemon(t, &fakeSelfUpdate{})
 	s.d.recordStream(daemonstate.StreamConnected, "")
 	assert.EqualValues(t, 1, s.su.confirms.Load())
+}
+
+// A daemon that did not start the release it put on disk says so where its
+// owner looks, also after the platform asked for the upgrade: only a restart
+// installs it.
+func TestADaemonSaysThatAReleaseAwaitsItsRestart(t *testing.T) {
+	d := newSelfUpdatingDaemon(t, &fakeSelfUpdate{selfOwned: true, awaits: "1.49.0"}).d
+	d.startSelfUpdate(t.Context())
+	requireDetail := func(want reliantv1.DaemonUpgradeState) {
+		t.Helper()
+		st := d.upgrade.heartbeatStatus(0)
+		require.Equal(t, want, st.GetState())
+		require.Contains(t, st.GetDetail(), "1.49.0 is on disk and runs once this daemon is restarted")
+		require.Contains(t, st.GetDetail(), "no space left")
+	}
+	requireDetail(reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_FAILED)
+	require.Equal(t, "1.49.0", d.upgrade.heartbeatStatus(0).GetTargetVersion())
+	d.handleRestartRequested(t.Context(), &reliantv1.RestartRequested{TargetVersion: "1.50.0"})
+	requireDetail(reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_AWAITING_OWNER)
 }

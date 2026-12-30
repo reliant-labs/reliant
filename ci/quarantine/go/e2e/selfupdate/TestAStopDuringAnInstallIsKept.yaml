@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/reliant/e2e/selfupdate
+test: TestAStopDuringAnInstallIsKept
+issue: https://github.com/reliant-labs/reliant/issues/5469
+reason: failed, then passed on the same tree
+signature: 224776e52b5ac0ff
+quarantined_at: 2026-12-30T13:40:10Z
+expires_at: 2027-01-01T13:40:10Z
+commit: d6b4fd8abc1ae7d9bb612303f10c0996eb030093
+run: tests-run-27323

@@ -45,6 +45,7 @@ type PoolQueues interface {
 // store.MachineSampleExtStore satisfies it.
 type MachineSamples interface {
 	MachineHistory(ctx context.Context, userID, daemonID string, from, to time.Time, step time.Duration) ([]core.MachineHistoryPoint, error)
+	MachineWriters(ctx context.Context, userID, daemonID string, windows []core.WriterWindow, limit int) (map[string][]core.DiskWriter, error)
 }
 
 // MachineAlerts reads what was wrong with a machine, on the same terms.

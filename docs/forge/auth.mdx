@@ -77,14 +77,14 @@ The Sign-in tab is the sign-in service itself, as of the platform's last reconci
 
 | Field | Meaning |
 |---|---|
-| State | **Ready** is healthy. **Pending**, **Creating** and **Provisioning** are on the way. **Degraded** still serves. **Failing** is an error, shown with the failed attempts, the last error and the next retry. **Withdrawn**, **In grace period**, **Deleting** and **Deleted** follow when an environment stops declaring an identity. |
+| State | **Ready** is healthy. **Pending**, **Creating** and **Provisioning** are on the way. **Degraded** still serves. **Failing** is an error, shown with the failed attempts, the last error and the next retry. **Withdrawn**, **In grace period**, **Deleting** and **Deleted** follow when an environment stops declaring an identity. Declaring it again before the deletion brings the accounts back, as long as the environment itself still exists. |
 | Issuer | `https://<slug>.reliantidentity.com`. The slug is assigned once when the instance is created and never recomputed, so renaming an environment or project can't move your issuer. |
 | Reachable | **Private** (only from your clusters, the default) or **Public** (anyone can reach the sign-in pages) |
 | Email | How the instance sends mail: your own SMTP server, the platform's delivery, or none |
 | Owner and sharers | If this environment shares another's users, which environment owns them |
 | Applications | One row per application: name, client id and **broker token** (when it renews, or `expired`) |
 | Deliveries | Where the issuer and credentials were written for your workloads, with each delivery's state, when it was written and when it was verified |
-| Export | **Export users** (admins) writes every user, password hashes included, in Zitadel's import format and gives you a download link that works for a few minutes for whoever holds it. Asking again within 15 minutes returns the same export. |
+| Export | **Export users** (admins) writes every user, password hashes included, in Zitadel's import format and gives you a download link that works for a few minutes for whoever holds it. Asking again within 15 minutes returns the same export. Only where export is enabled (see [Limits](#limits)). |
 
 A side panel, **Configure sign-in**, says what the page can't do: sign-in is declared in the repo (`deploy/kcl/identity.k`), so changing it is a reviewed change and a deploy, not a setting here.
 
@@ -101,7 +101,8 @@ Managed identity is the default, not a requirement. For Auth0, Okta, Keycloak, S
 ## Limits
 
 - **Hosted login isn't built.** `login.mode = "hosted"` is accepted and recorded, but nothing provides it. Sign-in is your app's own form.
-- **Some features depend on the platform's switches, which were off in the control plane's production configuration when this was written:** the user export (the panel says "Export isn't enabled for this deployment yet", and `forge cloud identity export` is refused), social sign-in with Google and GitHub (the declaration is accepted but not yet admitted), and the platform's mail relay. Until then, declare your own `smtp` if you need the service to send email. A withdrawn instance also waits rather than being deleted unexported. Check the Sign-in tab, which reports what is on for your environment.
+- **Some features depend on the platform's switches, which were off in the control plane's production configuration when this was written:** the user export (the panel says "Export isn't enabled for this deployment", and `forge cloud identity export` is refused), social sign-in with Google and GitHub (the declaration is accepted but not yet admitted), and the platform's mail relay. Until then, declare your own `smtp` if you need the service to send email. Check the Sign-in tab, which reports what is on for your environment.
+- **Don't count on an export before a deletion.** When an environment is deleted or stops declaring its identity, its users' accounts can be deleted 30 days later, or earlier if the app is deleted.
 - **No invite or admin screen is scaffolded for your own app.** The console's Users tab is for you, the builder. To let your end users invite each other, you build that screen and call the control plane's API or the broker yourself.
 - **Forge authenticates, never authorizes.** Nothing in the framework flags a missing permission check on a row.
 - **Passwords are never shown.** There is no password option, seeded production user or implicit recipient. A password reset issues a code, and the person's current password keeps working until it is redeemed.

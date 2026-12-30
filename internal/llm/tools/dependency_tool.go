@@ -2,6 +2,7 @@
 package tools
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -29,6 +30,9 @@ func (t *AddDependencyTool) Name() string { return "add_dependency" }
 
 func (t *AddDependencyTool) Description() string {
 	return `Create a dependency between two tasks in the current plan.
+
+Only the thread that owns a plan changes its dependencies. On a plan you were
+spawned from they are read-only, as with create_subtask.
 
 DEPENDENCY TYPES:
 - blocks: from_task must complete before to_task can start
@@ -93,15 +97,15 @@ func (t *AddDependencyTool) Execute(rctx *rctx.ToolContext, params AddDependency
 		return NewTextErrorResponse("No thread context available"), nil
 	}
 
-	// Resolve task IDs (support ordinal lookup)
-	fromID, fromTask, err := t.resolveTask(rctx, params.FromTask)
-	if err != nil {
-		return NewTextErrorResponse(fmt.Sprintf("Failed to resolve from_task: %v", err)), nil
+	fromTask, refusal := resolveDependencyTask(rctx.Context, t.repo, t.plans, rctx.Thread, "from_task", params.FromTask)
+	if refusal != "" {
+		return NewTextErrorResponse(refusal), nil
 	}
-	toID, toTask, err := t.resolveTask(rctx, params.ToTask)
-	if err != nil {
-		return NewTextErrorResponse(fmt.Sprintf("Failed to resolve to_task: %v", err)), nil
+	toTask, refusal := resolveDependencyTask(rctx.Context, t.repo, t.plans, rctx.Thread, "to_task", params.ToTask)
+	if refusal != "" {
+		return NewTextErrorResponse(refusal), nil
 	}
+	fromID, toID := fromTask.ID, toTask.ID
 
 	if fromID == toID {
 		return NewTextErrorResponse("A task cannot depend on itself"), nil
@@ -148,33 +152,68 @@ To: %s (%s)`,
 	return NewTextResponse(responseText), nil
 }
 
-func (t *AddDependencyTool) resolveTask(rctx *rctx.ToolContext, taskRef string) (string, *db.Task, error) {
-	// Try ordinal lookup first
+// dependencyTaskReads is what resolveDependencyTask reads.
+type dependencyTaskReads interface {
+	planByThread
+	planReader
+	taskReader
+	GetTaskByPosition(ctx context.Context, planID string, position int) (*db.Task, error)
+}
+
+// resolveDependencyTask is the task ref names, by id or by its position on the
+// thread's plan, when threadID may change its dependencies; otherwise it says
+// why not. param is the parameter ref came in.
+//
+// Dependencies are part of a plan's shape, which only the thread that owns the
+// plan changes (as for add_task and create_subtask). Ids resolve on the
+// thread's chain of plans, as update_task's do.
+func resolveDependencyTask(ctx context.Context, threads threadReader, plans dependencyTaskReads, threadID, param, ref string) (*db.Task, string) {
+	fail := func(err error) (*db.Task, string) {
+		return nil, fmt.Sprintf("Failed to resolve %s: %v", param, err)
+	}
+	notFound := fmt.Errorf("task %s not found", ref)
+
+	var task *db.Task
 	position := 0
 	extra := ""
-	if n, _ := fmt.Sscanf(taskRef, "%d%s", &position, &extra); n == 1 && extra == "" {
-		plan, err := t.plans.GetPlanByThreadID(rctx.Context, rctx.Thread)
+	if n, _ := fmt.Sscanf(ref, "%d%s", &position, &extra); n == 1 && extra == "" {
+		resolved, err := resolvePlanForRead(ctx, plans, threads, threadID)
 		if err != nil {
-			return "", nil, err
+			return fail(err)
 		}
 		// 1-indexed, as list_tasks displays and create_plan documents;
 		// GetTaskByPosition slices 0-indexed.
 		if position < 1 {
-			return "", nil, fmt.Errorf("task position %d is out of range: task numbering starts at 1", position)
+			return fail(fmt.Errorf("task position %d is out of range: task numbering starts at 1", position))
 		}
-		task, err := t.plans.GetTaskByPosition(rctx.Context, plan.ID, position-1)
+		if task, err = plans.GetTaskByPosition(ctx, resolved.plan.ID, position-1); err != nil {
+			return fail(err)
+		}
+	} else {
+		var err error
+		task, err = plans.GetTask(ctx, ref)
+		if svcerr.IsNotFound(err) {
+			return fail(notFound)
+		}
 		if err != nil {
-			return "", nil, err
+			return fail(err)
 		}
-		return task.ID, task, nil
 	}
 
-	// UUID lookup
-	task, err := t.plans.GetTask(rctx.Context, taskRef)
+	scope, ownerThreadID, err := scopeTaskForThread(ctx, threads, plans, threadID, task)
 	if err != nil {
-		return "", nil, err
+		return fail(err)
 	}
-	return task.ID, task, nil
+	switch scope {
+	case taskPlanOwn:
+		return task, ""
+	case taskPlanBranchedFrom:
+		return nil, branchedTaskRefusal
+	case taskPlanInherited:
+		return nil, inheritedPlanWriteRefusal(ownerThreadID)
+	default:
+		return fail(notFound)
+	}
 }
 
 // RemoveDependencyTool allows agents to remove dependencies between tasks
@@ -191,14 +230,18 @@ func NewRemoveDependencyTool(repo removeDependencyStore, plans removeDependencyP
 func (t *RemoveDependencyTool) Name() string { return "remove_dependency" }
 
 func (t *RemoveDependencyTool) Description() string {
-	return `Remove a dependency between two tasks.
+	return `Remove a dependency between two tasks in the current plan.
 
-Specify from_task, to_task, and type to identify which dependency to remove.`
+Specify from_task (task ID or position), to_task (task ID or position), and type
+to identify which dependency to remove.
+
+Only the thread that owns a plan changes its dependencies. On a plan you were
+spawned from they are read-only, as with create_subtask.`
 }
 
 type RemoveDependencyParams struct {
-	FromTask string `json:"from_task"`
-	ToTask   string `json:"to_task"`
+	FromTask string `json:"from_task"` // Task ID (or ordinal) that is the source
+	ToTask   string `json:"to_task"`   // Task ID (or ordinal) that is the target
 	Type     string `json:"type"`
 }
 
@@ -220,7 +263,20 @@ func (t *RemoveDependencyTool) Execute(rctx *rctx.ToolContext, params RemoveDepe
 		return NewTextErrorResponse(fmt.Sprintf("Invalid dependency type: %s. Must be one of: blocks, related, parallel_with", params.Type)), nil
 	}
 
-	if err := t.plans.DeleteTaskDependencyByPair(rctx.Context, params.FromTask, params.ToTask, removeDepType); err != nil {
+	if rctx.Thread == "" {
+		return NewTextErrorResponse("No thread context available"), nil
+	}
+
+	fromTask, refusal := resolveDependencyTask(rctx.Context, t.repo, t.plans, rctx.Thread, "from_task", params.FromTask)
+	if refusal != "" {
+		return NewTextErrorResponse(refusal), nil
+	}
+	toTask, refusal := resolveDependencyTask(rctx.Context, t.repo, t.plans, rctx.Thread, "to_task", params.ToTask)
+	if refusal != "" {
+		return NewTextErrorResponse(refusal), nil
+	}
+
+	if err := t.plans.DeleteTaskDependencyByPair(rctx.Context, fromTask.ID, toTask.ID, removeDepType); err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Failed to remove dependency: %v", err)), nil
 	}
 

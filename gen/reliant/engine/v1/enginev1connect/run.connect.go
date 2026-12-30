@@ -93,7 +93,9 @@ type EngineRunServiceClient interface {
 	ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error)
 	// CancelRun hard-stops a run. Terminal by intent: a canceled run cannot be
 	// resumed. Canceling a run that has already ended changes nothing and
-	// answers with the run as it is.
+	// answers with the run as it is, with one exception: a run that failed
+	// because its machine was not available starts again when the machine
+	// connects. Canceling it then prevents that, and its status becomes canceled.
 	CancelRun(context.Context, *connect.Request[v1.CancelRunRequest]) (*connect.Response[v1.CancelRunResponse], error)
 	// StreamRunEvents streams a run's event log (§3.4) from after_seq on, in
 	// seq order, then each new event as it is written. A reader that
@@ -215,7 +217,9 @@ type EngineRunServiceHandler interface {
 	ListRuns(context.Context, *connect.Request[v1.ListRunsRequest]) (*connect.Response[v1.ListRunsResponse], error)
 	// CancelRun hard-stops a run. Terminal by intent: a canceled run cannot be
 	// resumed. Canceling a run that has already ended changes nothing and
-	// answers with the run as it is.
+	// answers with the run as it is, with one exception: a run that failed
+	// because its machine was not available starts again when the machine
+	// connects. Canceling it then prevents that, and its status becomes canceled.
 	CancelRun(context.Context, *connect.Request[v1.CancelRunRequest]) (*connect.Response[v1.CancelRunResponse], error)
 	// StreamRunEvents streams a run's event log (§3.4) from after_seq on, in
 	// seq order, then each new event as it is written. A reader that

@@ -22,6 +22,12 @@ type LastAssistantMessageResult struct {
 	// Content is the concatenated text of the assistant message's text
 	// blocks. Empty if the message carried no text (e.g. tool-call-only).
 	Content string
+	// CalledTools reports whether the assistant message called tools.
+	CalledTools bool
+	// Unanswered reports whether input came after the assistant message: a
+	// user message or a tool result the thread's agent has not answered. The
+	// message is then from an earlier turn, not what the agent ended with.
+	Unanswered bool
 	// Warning is the text of a display_style=warning message immediately
 	// following the assistant message -- the thread ended abnormally (e.g.
 	// max turns reached). Empty when there was none.
@@ -54,6 +60,13 @@ func (s *Service) LastAssistantMessage(ctx context.Context, threadID string) (La
 		return LastAssistantMessageResult{}, fmt.Errorf("failed to load assistant message content: %w", err)
 	}
 	result := LastAssistantMessageResult{Found: true, Content: joinTextBlocks(blocks)}
+	for _, b := range blocks {
+		result.CalledTools = result.CalledTools || b.BlockType == reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL
+	}
+	for _, m := range messages[lastIndex+1:] {
+		isInput := m.Role == reliantv1.MessageRole_MESSAGE_ROLE_USER || m.Role == reliantv1.MessageRole_MESSAGE_ROLE_TOOL
+		result.Unanswered = result.Unanswered || (isInput && !m.TranscriptOnly())
+	}
 
 	for i := lastIndex + 1; i < len(messages); i++ {
 		if messages[i].DisplayStyle != nil && *messages[i].DisplayStyle == reliantv1.DisplayStyle_DISPLAY_STYLE_WARNING {

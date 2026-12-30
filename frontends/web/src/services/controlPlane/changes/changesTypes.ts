@@ -132,6 +132,8 @@ export interface Change {
   approvalRequired: boolean;
   /** The forge project of the change's environment; "" for a project-less one, and from servers before control-plane#4015. */
   project: string;
+  /** Reliant Autopilot may stop this change on its own. False from a server that predates the opt-in. */
+  autopilotMayStop: boolean;
 }
 
 /** One entry of a change's audit trail. */
@@ -142,10 +144,10 @@ export interface ChangeEvent {
   /** "person", "agent" (a token acting as a person) or "token" (org automation). */
   actorKind: string;
   actorId: string;
-  /** create, update_draft, set_preview, launch, ramp, roll_out, stop, end_run. */
+  /** create, update_draft, set_preview, launch, ramp, roll_out, stop, end_run, stop_undeclared. */
   action: string;
-  /** `{"<field>": {"from": …, "to": …}}`, parsed; null when it does not parse. */
-  diff: Record<string, { from?: unknown; to?: unknown }> | null;
+  /** `{"<field>": {"from": …, "to": …}}`, parsed, plus the notes `reason` (a string) and `cause`; null when it does not parse. */
+  diff: Record<string, unknown> | null;
   runId: string;
   approvalMethod: string;
   approvedBy: string;
@@ -167,6 +169,27 @@ export interface ChangeApprovalCode {
   /** Masked: j***@example.com. */
   sentTo: string;
   expiresAt: Date | null;
+}
+
+// ── What releases declare ───────────────────────────────────────────────────
+
+/** One key an environment's current release declares (DeclaredChange). */
+export interface DeclaredChange {
+  key: string;
+  declaration: ChangeDeclaration | null;
+  /** The environment's flag for this key; "" when nobody has created one, so everyone gets the code's default. */
+  changeId: string;
+}
+
+/** ListDeclaredChanges' answer for one environment the caller may read. */
+export interface DeclaredEnvironment {
+  environmentId: string;
+  /** The environment's forge project; "" for a project-less one. */
+  project: string;
+  approvalRequired: boolean;
+  /** The release's declarations could not be read: `changes` is empty and says nothing about what it declares. */
+  unreadable: boolean;
+  changes: DeclaredChange[];
 }
 
 // ── Delivery ────────────────────────────────────────────────────────────────
@@ -210,6 +233,8 @@ export interface ChangeDraftEdit {
   split?: ChangeSplitArm[];
   /** A new metric; `null` removes it (clear_metric). */
   metric?: ChangeMetric | null;
+  /** Not draft state: applies at once, in any mode. */
+  autopilotMayStop?: boolean;
 }
 
 // ── The readout (results) ───────────────────────────────────────────────────

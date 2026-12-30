@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver
 	"github.com/spf13/cobra"
@@ -57,6 +58,7 @@ locks, which a transaction-pooling PgBouncer on DATABASE_URL cannot keep.`,
 		Short: "Manage database migrations",
 	}
 
+	var connectWait time.Duration
 	upCmd := &cobra.Command{
 		Use:   "up",
 		Short: "Apply every pending migration",
@@ -67,7 +69,10 @@ Exits 0 when the schema is already current, so it is safe to run on every
 deploy and safe to re-run after a failure.
 
 A database with reliant's tables but no migration record is refused with
-nothing applied. ` + "`db migrate status`" + ` previews what ` + "`up`" + ` will do.`,
+nothing applied. ` + "`db migrate status`" + ` previews what ` + "`up`" + ` will do.
+
+--connect-wait keeps trying to connect for that long, for a Job that may start
+before its proxy is up or its login exists. Once connected, nothing is retried.`,
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -76,6 +81,11 @@ nothing applied. ` + "`db migrate status`" + ` previews what ` + "`up`" + ` will
 				return err
 			}
 			migrationURL := migrationURL(cfg)
+			if connectWait > 0 {
+				if err := db.WaitForConnection(cmd.Context(), migrationURL, connectWait); err != nil {
+					return err
+				}
+			}
 
 			out := cmd.OutOrStdout()
 			// The migrator's report, one fact per line.
@@ -118,6 +128,7 @@ nothing applied. ` + "`db migrate status`" + ` previews what ` + "`up`" + ` will
 			return nil
 		},
 	}
+	upCmd.Flags().DurationVar(&connectWait, "connect-wait", 0, "keep trying to connect for this long before giving up (0: one attempt)")
 	migrateCmd.AddCommand(upCmd)
 
 	statusCmd := &cobra.Command{
@@ -203,6 +214,7 @@ records it without checking that the schema is the one it builds.`,
 	config.RegisterDatabaseConfigFlags(migrateCmd)
 	dbCmd.AddCommand(migrateCmd)
 	dbCmd.AddCommand(newDBVaultCmd())
+	dbCmd.AddCommand(newDBRetentionCmd())
 	return dbCmd
 }
 

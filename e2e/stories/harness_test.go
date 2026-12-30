@@ -71,6 +71,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	typedconfig "github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -458,6 +459,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		Locks:            locks.NewFromORM(s.Repo.ORM()),
 		ChatLists:        store.NewChatsWithActivityExtStore(s.Repo.ORM()),
 		StepExecutions:   store.NewStepExecutionExtStore(s.Repo.ORM()),
+		LastRequests:     store.NewThreadRequestSnapshotExtStore(s.Repo.ORM()),
 		Logger:           slog.Default(),
 		Config:           &typedconfig.Config{},
 		Repo:             catalogpin.WithRepo(s.Repo, pins),
@@ -484,19 +486,21 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		ContentBlockReads: store.NewMessageContentBlockExtStore(s.Repo.ORM()),
 		Senders:           store.NewThreadExtStore(s.Repo.ORM()),
 		Plans:             planningtest.New(t, s.Repo),
+		Attendance:        handlers.Attendance{Store: rowreads.WithRepo(s.Repo), Triggers: handlers.NewTriggerReads(s.Repo.ORM())},
 		Temporal:          s.Temporal,
 		Pause:             pause,
 	})
 	require.NoError(t, err, "chat service")
 	questionSvc, err := question.New(question.Deps{
-		Writer:    messagewrite.Over(s.Repo),
-		Refetch:   chatupdates.NewFromORM(s.Repo.ORM(), s.Repo, nil),
-		Logger:    slog.Default(),
-		Config:    &typedconfig.Config{},
-		Repo:      rowreads.WithRepo(s.Repo),
-		ChatRows:  store.NewChatExtStore(s.Repo.ORM()),
-		ChatViews: store.NewChatsWithActivityExtStore(s.Repo.ORM()),
-		Resolver:  questions.NewFromRepo(s.Repo), Questions: store.NewQuestionExtStore(s.Repo.ORM()),
+		Attendance: handlers.Attendance{Store: rowreads.WithRepo(s.Repo), Triggers: handlers.NewTriggerReads(s.Repo.ORM())},
+		Writer:     messagewrite.Over(s.Repo),
+		Refetch:    chatupdates.NewFromORM(s.Repo.ORM(), s.Repo, nil),
+		Logger:     slog.Default(),
+		Config:     &typedconfig.Config{},
+		Repo:       rowreads.WithRepo(s.Repo),
+		ChatRows:   store.NewChatExtStore(s.Repo.ORM()),
+		ChatViews:  store.NewChatsWithActivityExtStore(s.Repo.ORM()),
+		Resolver:   questions.NewFromRepo(s.Repo), Questions: store.NewQuestionExtStore(s.Repo.ORM()),
 		Mailbox:  agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: chatupdates.Over(s.Repo)}),
 		Signals:  pause,
 		Messages: chatSvc,

@@ -31,7 +31,7 @@ func (s *Service) PauseChat(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
-	if !authz.CanOwnChat(ctx, userID, chat) {
+	if !authz.CanStopOwnChat(ctx, userID, chat) {
 		return nil, svcerr.NotFound("chat")
 	}
 
@@ -46,6 +46,9 @@ func (s *Service) PauseChat(
 	// order they take effect. See runs.Service.LockRunControl.
 	release := s.runs.LockRunControl(ctx, req.Msg.ChatId)
 	defer release()
+
+	// Stopping the chat stops its compaction, which the chat does not name.
+	s.cancelCompaction(ctx, req.Msg.ChatId)
 
 	// Kill the tools BEFORE freeing the workflow to re-dispatch. The pause
 	// signal below cancels the ExecuteTools activity at its next step

@@ -186,9 +186,27 @@ func WithEngineEndUserLifecycle(ctx context.Context, db orm.Context, orgID, id s
 	})
 }
 
+// HoldEngineEndUser locks the end user id FOR KEY SHARE until the caller's
+// transaction ends, and reports whether it is there. Deleting the row, by
+// whatever path, waits for that transaction; and while a deletion holds the
+// row, this waits for it and then finds nothing. It takes no org: id is the
+// one endusers.Service.Resolve answered for the caller's.
+func HoldEngineEndUser(ctx context.Context, db orm.Context, id string) (bool, error) {
+	var row EngineEndUser
+	if err := db.Bun().NewSelect().Model(&row).
+		Where("id = ?", id).
+		For("KEY SHARE").Scan(ctx); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, fmt.Errorf("hold end user: %w", err)
+	}
+	return true, nil
+}
+
 // DeleteEngineEndUserInOrg deletes the end user id of orgID and reports
-// whether there was one. The chats and runs attributed to it keep running,
-// unattributed: their end_user_id foreign keys are ON DELETE SET NULL.
+// whether there was one. The chats and runs attributed to it keep running and
+// keep its id, so they stay limited as an end user's.
 func DeleteEngineEndUserInOrg(ctx context.Context, db orm.Context, orgID, id string) (bool, error) {
 	res, err := db.Bun().NewDelete().Model((*EngineEndUser)(nil)).
 		Where("org_id = ?", orgID).

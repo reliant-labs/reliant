@@ -6,14 +6,13 @@ import (
 	"fmt"
 	"strings"
 
-	"go.temporal.io/sdk/activity"
-
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/stopreason"
 )
 
@@ -110,7 +109,7 @@ func isContinuationNudge(m message.Message) (string, bool) {
 
 // trailingNudges counts the nudges of each kind in the run that history ends
 // with: walking back past system framing, text-only assistant turns and our
-// own nudges, and stopping at anything else (new input, a tool result, an
+// own hidden messages, and stopping at anything else (new input, a tool result, an
 // assistant turn that called tools). That stop is the reset.
 func trailingNudges(history []message.Message) map[string]int {
 	counts := map[string]int{}
@@ -120,12 +119,33 @@ func trailingNudges(history []message.Message) map[string]int {
 			counts[kind]++
 			continue
 		}
-		if m.Role == message.System || (m.Role == message.Assistant && len(m.ToolCalls()) == 0) {
+		if m.Role == message.System || isResumeContinue(m) || (m.Role == message.Assistant && len(m.ToolCalls()) == 0) {
 			continue
 		}
 		break
 	}
 	return counts
+}
+
+// isResumeContinue reports whether m is the hidden message that continues a
+// turn a pause cut off (resumeCutOffTurn): the same turn going on, not new
+// input.
+func isResumeContinue(m message.Message) bool {
+	return m.Hidden && m.Role == message.User && strings.TrimSpace(m.Content().String()) == resumeContinueText
+}
+
+// redispatchKeepsNudge reports whether a turn asked to continue needs no nudge
+// because this dispatch repeats one a pause or an interrupt cancelled, and
+// history gives the model something to go on from: the nudge the first dispatch
+// saved, the message the user interrupted with, a tool result, or its own
+// partial, which the hidden continue message follows. Only an assistant turn
+// that is not this step's partial still needs the nudge.
+func redispatchKeepsNudge(rtx RuntimeContext, history []message.Message) bool {
+	if rtx.CutOffMessageID == "" && !rtx.InterruptedTurn {
+		return false
+	}
+	_, assistantTail := cutOffAssistantTail(history)
+	return !assistantTail || endsWithCutOffTurn(rtx, history)
 }
 
 // planContinuation decides, from a finished turn, whether the harness
@@ -191,8 +211,8 @@ func appendContinuationNudge(history []message.Message, nudge message.Message) [
 
 // continuationNudge saves the hidden nudge for kind and returns it for this
 // request. Saved, not only sent, so later turns stay well-formed and the
-// counts above can read it back. Keyed on the turn's position, so a retry of
-// this activity finds the row it already wrote.
+// counts above can read it back. Keyed on this activity, so its retry finds the
+// row it already wrote and a later turn or run saves its own.
 //
 // A failed save is an error, unlike resumeCutOffTurn's: the saved nudges are
 // what planContinuation counts to cap continuations, so a nudge sent but not
@@ -207,12 +227,8 @@ func (a *CallLLMActivity) continuationNudge(ctx context.Context, rtx RuntimeCont
 		Hidden: true,
 		Parts:  []message.ContentPart{message.TextContent{Text: text}},
 	}
-	key := rtx.MessageIdempotencyKey
-	if key == "" && activity.IsActivity(ctx) {
-		info := activity.GetInfo(ctx)
-		key = info.WorkflowExecution.ID + "-" + info.ActivityID
-	}
-	key += "|continuation-" + kind
+	messageKind := types.MessageKindNudge + "-" + kind
+	key := activityMessageKey(ctx, messageKind)
 	var workflowID *string
 	if rtx.WorkflowID != "" {
 		workflowID = &rtx.WorkflowID
@@ -225,6 +241,7 @@ func (a *CallLLMActivity) continuationNudge(ctx context.Context, rtx RuntimeCont
 		WorkflowID:   workflowID,
 		StepID:       rtx.StepID,
 		ActivityID:   &key,
+		Kind:         messageKind,
 		DisplayStyle: int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN),
 	})
 	if err != nil {

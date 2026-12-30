@@ -34,7 +34,8 @@ func mediaProviders(availableDrivers models.AvailableDrivers, _ models.Modality)
 // a *models.MediaUnavailableError carrying the one shared message when not,
 // the org policy's *orgpolicy.Refusal when the policy is why, or a
 // *models.MediaPersonalFundingError when only the person's own accounts could
-// and they have not chosen to spend them in the org.
+// and they have not chosen to spend them in the org, or a
+// *models.MediaRunScopeError when userID is not the person of that run.
 func CheckMediaAvailable(ctx context.Context, userID string, modality models.Modality) error {
 	if _, err := models.GetRegistry(); err != nil {
 		return nil
@@ -104,8 +105,9 @@ func mediaBaseTag(modality models.Modality) string {
 // who is behind it, as its model calls resolve. A user with no provider for
 // the modality gets *models.MediaUnavailableError, the same error
 // CheckMediaAvailable returns; the org policy's *orgpolicy.Refusal when the
-// policy is why; and *models.MediaPersonalFundingError when only the person's
-// own accounts could serve and they have not chosen to spend them in the org.
+// policy is why; *models.MediaPersonalFundingError when only the person's
+// own accounts could serve and they have not chosen to spend them in the org;
+// and *models.MediaRunScopeError when userID is not the person of that run.
 func resolveMediaModel(ctx context.Context, userID string, selector models.ModelSelector, modality models.Modality) (*models.ResolvedModel, models.AvailableDrivers, Scope, error) {
 	return resolveMedia(ctx, userID, selector, modality, true)
 }
@@ -116,7 +118,10 @@ func resolveMediaModel(ctx context.Context, userID string, selector models.Model
 func resolveMedia(ctx context.Context, userID string, selector models.ModelSelector, modality models.Modality, counted bool) (*models.ResolvedModel, models.AvailableDrivers, Scope, error) {
 	selector.RequireOutputModality = modality
 
-	scope, funding := runScopeFor(ctx, userID)
+	scope, funding, err := runScopeFor(ctx, userID, modality)
+	if err != nil {
+		return nil, models.AvailableDrivers{}, scope, err
+	}
 	all := GetAvailableDrivers(ctx, scope)
 	resolved, candidates, err := resolveMediaFrom(ctx, userID, scope, funding, all, selector, modality, counted)
 	return resolved, candidates, scope, err

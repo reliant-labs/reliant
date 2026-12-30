@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
 )
 
 // A node's on_answer: continue question records its answer before the message
@@ -216,6 +217,61 @@ func TestNodeAnswer_ALaterSendIsMadeAsTheAnswerer(t *testing.T) {
 	assert.NoError(t, personErr)
 }
 
+// An answer software gives with the owner's account (the command-line login),
+// or an app's end user gives through its account, is sent as that account's
+// and nobody's in person, so the run that acts on it stays unattended.
+func TestNodeAnswer_OnlyAPersonsAnswerIsSentAsOne(t *testing.T) {
+	software := func(ctx context.Context) context.Context {
+		return auth.WithCredential(ctx, auth.CredentialAccessToken)
+	}
+	for _, tc := range []struct {
+		name   string
+		answer func(t *testing.T, f *asyncAnswerFixture) error
+		person bool
+	}{
+		{name: "the owner", person: true, answer: func(t *testing.T, f *asyncAnswerFixture) error {
+			return f.answerIn(auth.WithCredential(AuthedContext(t), auth.CredentialSession), "q-who")
+		}},
+		{name: "the command-line login", answer: func(t *testing.T, f *asyncAnswerFixture) error {
+			return f.answerIn(software(AuthedContext(t)), "q-who")
+		}},
+		{name: "an end user", answer: func(t *testing.T, f *asyncAnswerFixture) error {
+			_, err := f.repo.ORM().Exec(context.Background(), `INSERT INTO engine_end_users (id, org_id, external_id) VALUES ('eu', 'acme', 'cust-1')`)
+			require.NoError(t, err)
+			_, err = f.repo.ORM().Exec(context.Background(), `UPDATE chats SET end_user_id = 'eu', org_id = 'acme' WHERE id = $1`, f.chatID)
+			require.NoError(t, err)
+			_, _, err = f.svc.AnswerAsEndUser(endUserSession(t, "test-user", "eu"), "q-who", fixAnswer)
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newAsyncAnswerFixture(t)
+			f.askNodeContinue(t, "q-who", "k-who")
+			var sender string
+			var personErr error
+			f.messages.onMain = func(ctx context.Context, _ *reliantv1.SendMessageRequest) error {
+				sender = auth.MustGetUserID(ctx)
+				personErr = auth.RequirePerson(ctx, "answer")
+				return nil
+			}
+
+			require.NoError(t, tc.answer(t, f))
+
+			require.Len(t, f.messages.mainSends, 1)
+			assert.Equal(t, "test-user", sender)
+			assert.Equal(t, tc.person, personErr == nil, "%v", personErr)
+			assert.True(t, f.messages.continuesRun[0])
+		})
+	}
+}
+
+func (f *asyncAnswerFixture) answerIn(ctx context.Context, id string) error {
+	_, err := f.svc.ResolveQuestion(ctx, connect.NewRequest(&reliantv1.ResolveQuestionRequest{
+		QuestionId: id, Action: "reply", ResponseData: proto.String(fixAnswer),
+	}))
+	return err
+}
+
 // hookedResolver is the question service with a hook before an answer is
 // recorded: it has read its question pending by then.
 type hookedResolver struct {
@@ -351,4 +407,33 @@ func TestNodeAnswer_AnEmptyOwedAnswerIsSettled(t *testing.T) {
 	assert.Zero(t, f.deliverOwed(t))
 	assert.False(t, f.owed(t, "q-empty"))
 	assert.Empty(t, f.messages.mainSends)
+}
+
+// The send says who asked, for the run that is started for the answer: as it
+// was recorded with the question, or that it was not.
+func TestNodeAnswer_TheSendSaysWhoAsked(t *testing.T) {
+	f := newAsyncAnswerFixture(t)
+	for _, tc := range []struct {
+		id string
+		// identity and automation are the question's columns, SQL.
+		identity, automation string
+		want                 threadwake.Asker
+	}{
+		{id: "q-bot", identity: "'app'", automation: "'nightly'", want: threadwake.Asker{Identified: true, ActingIdentity: "app", Automation: "nightly"}},
+		{id: "q-owner", identity: "''", automation: "''", want: threadwake.Asker{Identified: true}},
+		{id: "q-before", identity: "NULL", automation: "NULL"},
+	} {
+		f.askNodeContinue(t, tc.id, "k-"+tc.id)
+		_, err := f.repo.ORM().Bun().NewRaw(`UPDATE questions SET acting_identity = `+tc.identity+`, automation = `+tc.automation+` WHERE id = ?`, tc.id).Exec(context.Background())
+		require.NoError(t, err)
+		f.messages.askers = nil
+
+		require.NoError(t, f.answer(t, tc.id, fixAnswer))
+
+		require.Len(t, f.messages.askers, 1, tc.id)
+		got := f.messages.askers[0]
+		assert.WithinDuration(t, f.status(t, tc.id).CreatedAt, got.AskedAt, 0, tc.id)
+		got.AskedAt = time.Time{}
+		assert.Equal(t, tc.want, got, tc.id)
+	}
 }

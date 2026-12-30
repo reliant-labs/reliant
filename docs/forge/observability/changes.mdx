@@ -50,7 +50,7 @@ Every release carries the declaration. The control plane uses it to refuse launc
 
 ### Link each version to its page
 
-A change that renders somewhere can say where, so the change's page in the Experiments view can open each version. Add an optional `preview_url` to the change: a URL in which `{variant}` stands for a variant's name. It needs forge v1.26.0 or later; on Reliant Cloud the control plane returns it to the console from v1.52.0.
+A change that renders somewhere can say where, so the flag's page can open each version. Add an optional `preview_url` to the change: a URL in which `{variant}` stands for a variant's name. It needs forge v1.26.0 or later; on Reliant Cloud the control plane returns it to the console from v1.52.0.
 
 ```yaml
 changes:
@@ -126,11 +126,11 @@ On Reliant Cloud the platform writes each environment's snapshot for you wheneve
 - A static site serves it at `/_forge/changes.json` on its own origin. A page reads it once, so a new revision applies on the page's next load and a treatment never switches mid-interaction.
 - A hosted backend reads it from the file `FORGE_CHANGES_FILE` names and re-reads it every 10 seconds.
 
-Stop takes effect as fast as that refresh.
+Turning a flag off reaches your apps no faster than any other change. A static site applies it on the next page load, and a tab that is already open keeps what it loaded. A hosted backend picks it up in about 70 to 100 seconds: the file takes about a minute to update inside the running workload, and the SDK re-reads it every 10 seconds.
 
 ### Check that a change reached your apps
 
-Saving a change and delivering it are two steps. The change's page in the Experiments view says whether its saved revision has reached the environment's apps, and it works from the control plane's `GetChangesDeliveryStatus` call (control plane v1.31.0 and later; the page itself is in Reliant v1.33.0). It compares against the environment's latest snapshot revision rather than the change's own, because a snapshot also moves when another change in the environment moves, so "waiting" can outlast this change's own delivery.
+Saving a change and delivering it are two steps. The flag's page says whether its saved revision has reached the environment's apps, and it works from the control plane's `GetChangesDeliveryStatus` call (control plane v1.31.0 and later; the page itself is in Reliant v1.33.0). It compares against the environment's latest snapshot revision rather than the change's own, because a snapshot also moves when another change in the environment moves, so "waiting" can outlast this change's own delivery.
 
 | State | Meaning |
 |---|---|
@@ -149,7 +149,22 @@ An app that runs on your own cluster, a VM or another host fetches the same snap
 
 ## Run a change
 
-Run changes from the **Experiments** page of the [Forge console](https://app.reliantlabs.io), one per app, under **Analytics** in the project sidebar. If your sidebar does not list it yet, open `/forge/p/<app>/experiments`. It lists each change with its environment, mode and share, and lets you draft, preview, launch, ramp, roll out and stop one.
+Run changes from **Feature flags & experiments** in the [Forge console](https://app.reliantlabs.io), one page per app, under **Insights** in the project sidebar. If your sidebar does not list it yet, open `/forge/p/<app>/experiments`. The console calls each change a flag. The page lists every flag with its environment, state and release, and a flag's page asks who gets it.
+
+A flag appears there as soon as a release that declares it is running in an environment, with everyone on your code's default, so you never retype its key. **Turn on** beside an on/off flag turns it on for everyone in that environment, asking first where the environment is protected; **Set up** opens the flag to choose a percentage, a version or a comparison. Preview environments are listed when you pick one in the top bar. This needs a control plane that can list what releases declare; on an older one the page says so and lists only flags someone has already created, and **New flag** creates one by key. **New flag** also lets you prepare a flag before the release that declares it is deployed.
+
+A flag's page offers:
+
+| Choice | What it does |
+|---|---|
+| **Off** | everyone gets the default. **Turn off** needs no approval, covers previews and ends any open run |
+| **On** | everyone gets the version you pick. In a protected environment the page asks you to confirm before it turns a flag on for everyone, here or as a percentage of 100 |
+| **Percentage** | a stable share of users or accounts gets it. Raising the share only adds people |
+| **Compare versions** | an experiment: a random split measured against one success metric |
+
+Who can be included is set before a rollout or an experiment starts and does not change while it runs. To change it, end the run and start a new one, which picks different people. For an on/off flag whose default is on, such as a kill switch, the page says **Default (on)** and **Return to default** instead of Off and Turn off, because stopping it leaves it on. **End rollout** or **End comparison** closes a run without giving any version to everyone.
+
+Each flag's page also has a preview list, its delivery status, its history (including why it was turned off) and the **Autopilot** opt-in, which lets [Reliant Autopilot](/guides/autopilot) turn the flag off when it traces an AI alert to one of its versions. It is off by default.
 
 An agent can do the same with the [`list_changes`](/reference/tools#list_changes), [`get_change`](/reference/tools#get_change) and [`manage_change`](/reference/tools#manage_change) tools, as you and with the same audit trail. Every move is recorded with who made it and how it was approved.
 
@@ -175,7 +190,8 @@ A release that no longer declares a variant a running change delivers, or the ch
 
 These are outside the first version of Forge Changes:
 
-- no automatic ramps, and no automatic stop on a metric
+- no automatic ramps, and no automatic stop on a product metric (the one automatic stop is Autopilot's, for AI alerts, opt-in per flag)
+- no change to who is included while a rollout or an experiment is running
 - no segment query language: an audience is one attribute and a list of values
 - no mutual exclusion layers between experiments
 - no sequential testing

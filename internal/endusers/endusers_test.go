@@ -167,8 +167,8 @@ func TestListPages(t *testing.T) {
 }
 
 // A chat started for an end user carries it, every run inserted into that
-// chat inherits it, and deleting the end user nulls both while the chat and
-// its runs stay.
+// chat inherits it, and deleting the end user leaves both, on the chat and
+// its runs, which stay.
 func TestEndUserAttributionAndDelete(t *testing.T) {
 	t.Parallel()
 	svc, env := newService(t)
@@ -201,8 +201,34 @@ func TestEndUserAttributionAndDelete(t *testing.T) {
 
 	chat, err = store.GetChatRow(ctx, env.ORM, "chat-eu")
 	require.NoError(t, err, "the chat stays")
-	require.Nil(t, chat.EndUserID, "its attribution is gone")
+	require.Equal(t, &eu.ID, chat.EndUserID, "it keeps the id")
 	run, err = store.LoadWorkflow(ctx, env.ORM, "run-eu")
 	require.NoError(t, err, "the run stays")
-	require.Nil(t, run.EndUserID)
+	require.Equal(t, &eu.ID, run.EndUserID)
+}
+
+// A deleted end user's id is never used again, even when the app creates the
+// same external_id once more: what still names it (an attachment's
+// end_user_id) matches no one.
+func TestADeletedEndUsersIDIsNeverUsedAgain(t *testing.T) {
+	t.Parallel()
+	svc, _ := newService(t)
+	ctx := context.Background()
+	seen := map[string]bool{}
+	for _, create := range []func() (*core.EndUser, error){
+		func() (*core.EndUser, error) { return svc.Resolve(ctx, "acme", "cust-1") },
+		func() (*core.EndUser, error) { return svc.Resolve(ctx, "acme", "cust-1") },
+		func() (*core.EndUser, error) {
+			eu, _, err := svc.Upsert(ctx, "acme", endusers.Upsert{ExternalID: "cust-1"})
+			return eu, err
+		},
+	} {
+		eu, err := create()
+		require.NoError(t, err)
+		require.False(t, seen[eu.ID], "the id of a deleted end user came back")
+		seen[eu.ID] = true
+		deleted, err := svc.Delete(ctx, "acme", eu.ID)
+		require.NoError(t, err)
+		require.True(t, deleted)
+	}
 }

@@ -439,6 +439,10 @@ type DeployServiceClient interface {
 	// UpdateDeployment replaces the DECLARED state. Reserved capacity changes
 	// here rather than through Scale, because changing what a replica reserves
 	// changes the bill in a way that adding replicas at a known size does not.
+	//
+	// A release-managed deployment's spec changes only through a release: a
+	// change to one is refused with FailedPrecondition, reason
+	// deployment_release_managed. Sending its current spec is a no-op.
 	UpdateDeployment(context.Context, *connect.Request[v1.UpdateDeploymentRequest]) (*connect.Response[v1.UpdateDeploymentResponse], error)
 	DeleteDeployment(context.Context, *connect.Request[v1.DeleteDeploymentRequest]) (*connect.Response[v1.DeleteDeploymentResponse], error)
 	// Promote re-points an environment at an ALREADY-BUILT release.
@@ -660,9 +664,11 @@ type DeployServiceClient interface {
 	// (promotion_id, name, run_id), so a CI retry of the same step returns the
 	// existing row rather than duplicating it.
 	//
-	// Authorized at deploy:write — below promote's admin, so a test job's token
-	// needs no promote authority. See DeployGate: that is safe only because
-	// these rows are evidence and nothing enforces on them.
+	// A check's evidence is authorized at deploy:write (a person: org member),
+	// below promote's authority, so a test job's token needs none of it. A
+	// deploy's own gates ("apply", "cluster-rollout", "external_upload/<name>")
+	// are read as fact, so they take what promoting to the promotion's
+	// environment takes: deploy:write on that environment. See DeployGate.
 	RecordGate(context.Context, *connect.Request[v1.RecordDeployGateRequest]) (*connect.Response[v1.RecordDeployGateResponse], error)
 	// ListGates returns a promotion's whole evidence trail: the gates claimed at
 	// promote time first, then the recorded ones oldest-first.
@@ -2121,6 +2127,10 @@ type DeployServiceHandler interface {
 	// UpdateDeployment replaces the DECLARED state. Reserved capacity changes
 	// here rather than through Scale, because changing what a replica reserves
 	// changes the bill in a way that adding replicas at a known size does not.
+	//
+	// A release-managed deployment's spec changes only through a release: a
+	// change to one is refused with FailedPrecondition, reason
+	// deployment_release_managed. Sending its current spec is a no-op.
 	UpdateDeployment(context.Context, *connect.Request[v1.UpdateDeploymentRequest]) (*connect.Response[v1.UpdateDeploymentResponse], error)
 	DeleteDeployment(context.Context, *connect.Request[v1.DeleteDeploymentRequest]) (*connect.Response[v1.DeleteDeploymentResponse], error)
 	// Promote re-points an environment at an ALREADY-BUILT release.
@@ -2342,9 +2352,11 @@ type DeployServiceHandler interface {
 	// (promotion_id, name, run_id), so a CI retry of the same step returns the
 	// existing row rather than duplicating it.
 	//
-	// Authorized at deploy:write — below promote's admin, so a test job's token
-	// needs no promote authority. See DeployGate: that is safe only because
-	// these rows are evidence and nothing enforces on them.
+	// A check's evidence is authorized at deploy:write (a person: org member),
+	// below promote's authority, so a test job's token needs none of it. A
+	// deploy's own gates ("apply", "cluster-rollout", "external_upload/<name>")
+	// are read as fact, so they take what promoting to the promotion's
+	// environment takes: deploy:write on that environment. See DeployGate.
 	RecordGate(context.Context, *connect.Request[v1.RecordDeployGateRequest]) (*connect.Response[v1.RecordDeployGateResponse], error)
 	// ListGates returns a promotion's whole evidence trail: the gates claimed at
 	// promote time first, then the recorded ones oldest-first.

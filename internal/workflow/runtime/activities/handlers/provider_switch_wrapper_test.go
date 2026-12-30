@@ -132,17 +132,6 @@ func TestProviderSwitchHold_SurvivesTheRealActivityWrapper(t *testing.T) {
 		assert.Equal(t, 1, strings.Count(runErr.Error(), "This thread is waiting"), "the explanation is rendered once, not once per wrap layer: %v", runErr)
 	})
 
-	t.Run("a compaction hold goes through the same wrapper", func(t *testing.T) {
-		probe := &holdProbe{name: "HoldProbeCompact", run: func(ctx context.Context) error {
-			_, _, err := resolveCompactionModelForCall(ctx,
-				&reliantv1.ModelSelector{Tags: []string{models.TagFast}}, compactSpec("codex", true))
-			return err
-		}}
-		app := rootCause(t, executeThroughRealWrapper(t, probe))
-		assert.Equal(t, "ProviderSwitchHold", app.Type())
-		assert.True(t, app.NonRetryable())
-	})
-
 	t.Run("control: an ordinary failure is not reported as a hold", func(t *testing.T) {
 		probe := &holdProbe{name: "HoldProbeOrdinary", run: func(context.Context) error {
 			return errors.New("connection reset by peer")

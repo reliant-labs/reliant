@@ -25,7 +25,7 @@ import (
 // list_changes, get_change and manage_change run Forge Changes — remote
 // config, gradual rollouts and A/B tests — through the control plane's
 // ChangesService, as the user: the same API, rules and audit trail as the
-// console's Experiments page (forge docs/proposals/changes.md).
+// console's Feature flags & experiments page (forge docs/proposals/changes.md).
 //
 // Agents may draft, preview, read and stop. What widens who gets a change —
 // a launch, a ramp UP, a roll-out — raises an approval card in an
@@ -198,6 +198,10 @@ type ChangeOp struct {
 	Split         []ChangeSplitArm
 	Metric        *ChangeMetric
 	ClearMetric   bool
+	// update_draft: not draft state. Whether Reliant Autopilot may stop the
+	// change on its own; applies at once. A control plane that predates the
+	// opt-in ignores it.
+	AutopilotMayStop *bool
 	// set_preview.
 	Preview  []ChangePreviewInput
 	Activate bool
@@ -298,7 +302,7 @@ type ListChangesParams struct {
 	OrgID       string `json:"org_id,omitempty" jsonschema:"description=The org to list. Default: the calling chat's project's org."`
 }
 
-const listChangesDescription = `List the Forge Changes of a project: remote config, gradual rollouts and A/B tests, the same list as the console's Experiments page. Each change shows its key, id, environment, mode (off, preview, everyone, rollout, experiment), the share of its audience that gets it, how long its current run has been open, whether the environment's current release declares it, and its revision. Use get_change for one change's variants, audience, metric and audit trail, and manage_change to draft, preview, launch, ramp, roll out or stop one.`
+const listChangesDescription = `List the Forge Changes of a project, its feature flags: on/off and remote config, percentage rollouts and A/B tests, the same list as the console's Feature flags & experiments page. Each change shows its key, id, environment, mode (off, preview, everyone, rollout, experiment), the share of its audience that gets it, how long its current run has been open, whether the environment's current release declares it, and its revision. Use get_change for one change's variants, audience, metric and audit trail, and manage_change to draft, preview, launch, ramp, roll out or stop one.`
 
 type listChangesTool struct {
 	repo       runCallerStore
@@ -462,6 +466,8 @@ type ManageChangeParams struct {
 	Split         []ChangeSplitParam   `json:"split,omitempty" jsonschema:"description=draft only: how an experiment splits the enrolled units across variants."`
 	Metric        *ChangeMetricParam   `json:"metric,omitempty" jsonschema:"description=draft only: the experiment's one success metric."`
 	ClearMetric   bool                 `json:"clear_metric,omitempty" jsonschema:"description=draft only: remove the success metric."`
+	// The opt-in travels with a draft edit but applies at once.
+	AutopilotMayStop *bool `json:"autopilot_may_stop,omitempty" jsonschema:"description=draft only: whether Reliant Autopilot may stop this change on its own when an AI alert attributes a regression to one of its arms. Off by default; applies at once. Set it only when the user asks."`
 	// preview.
 	Preview  []ChangePreviewParam `json:"preview,omitempty" jsonschema:"description=preview only: the whole new preview list (empty clears it)."`
 	Activate bool                 `json:"activate,omitempty" jsonschema:"description=preview only: move a change that is off to preview so the listed teammates see it now."`
@@ -474,9 +480,9 @@ type ManageChangeParams struct {
 	ExpectedRevision int64  `json:"expected_revision,omitempty" jsonschema:"description=The revision you last read (list_changes/get_change). The call is refused if the change has moved since. Default: the current revision."`
 }
 
-const manageChangeDescription = `Draft, preview, launch, ramp, roll out or stop one Forge Change (remote config, gradual rollout or A/B test), exactly as the console's Experiments page does, as the user, with the same audit trail. The release declares what a change can be (changes.yaml: key, variants, default); this decides who gets it.
+const manageChangeDescription = `Draft, preview, launch, ramp, roll out or stop one Forge Change (a feature flag: on/off or remote config, a percentage rollout, or an A/B test), exactly as the console's Feature flags & experiments page does, as the user, with the same audit trail. The release declares what a change can be (changes.yaml: key, variants, default); this decides who gets it.
 
-- draft: without change_id, create a change (key + environment; it starts off). With change_id, edit what the next launch freezes: description, unit, audience (or clear_audience), split, metric (or clear_metric). A running experiment keeps its frozen copy until the next launch. No card.
+- draft: without change_id, create a change (key + environment; it starts off). With change_id, edit what the next launch freezes: description, unit, audience (or clear_audience), split, metric (or clear_metric). A running experiment or rollout keeps its frozen copy. autopilot_may_stop is the exception: it applies at once and lets Reliant Autopilot stop the change on its own (off by default). No card.
 - preview: replace the preview list (teammates by unit id, each with a variant; ids are hashed server-side and never measured). activate moves an off change to preview. No card.
 - launch: start an experiment (a new run) at percent of the audience with the draft's split and metric. Launching while a run is open ends that run. Needs the user's approval card.
 - ramp: move a running experiment or rollout to percent. Raising it only adds people; it needs an approval card. Lowering it needs none.
@@ -485,7 +491,7 @@ const manageChangeDescription = `Draft, preview, launch, ramp, roll out or stop 
 - end_run: conclude an experiment or rollout without shipping a variant (back to preview). Never needs approval.
 - request_approval: email the user a one-time code for one launch, ramp up or roll-out in a protected environment.
 
-Once the user approves its card, a launch, ramp up or roll-out runs. In a protected environment (prod) the card must be approved in the Reliant app (web or desktop), which is the user's own approval there; if the call is refused because the card was approved some other way, or the control plane answers approval_required, run request_approval and retry with the code the user reads to you as step_up_code. A control plane older than v1.55.0 cannot verify either, so a protected launch, ramp up or roll-out is refused there: tell the user. Ramping down never needs approval. Launching or rolling out a variant the environment's current release does not declare is refused until a release that declares it is deployed. Unattended runs may only draft, preview, stop, end_run and ramp down.`
+Once the user approves its card, a launch, ramp up or roll-out runs. In a protected environment (prod) the card must be approved in the Reliant app (web or desktop), which is the user's own approval there; if the call is refused because the card was approved some other way, or the control plane answers approval_required, run request_approval and retry with the code the user reads to you as step_up_code. A control plane older than v1.55.0 cannot verify either, so a protected launch, ramp up or roll-out is refused there: tell the user. Ramping down never needs approval. Launching or rolling out a variant the environment's current release does not declare is refused until a release that declares it is deployed. Unattended runs may only draft, preview, stop, end_run and ramp down, and may not set autopilot_may_stop.`
 
 type changeTool struct {
 	Tool
@@ -531,6 +537,8 @@ type normalizedChange struct {
 	hasPct    bool
 	variant   string
 	everyone  bool
+	// optIn: the draft sets autopilot_may_stop.
+	optIn bool
 }
 
 // normalize validates p: each action's required fields, and no field that
@@ -541,6 +549,7 @@ func (p ManageChangeParams) normalize() (normalizedChange, error) {
 		changeID: strings.TrimSpace(p.ChangeID),
 		variant:  strings.TrimSpace(p.Variant),
 		everyone: p.Everyone,
+		optIn:    p.AutopilotMayStop != nil,
 	}
 	known := false
 	for _, a := range changeActions {
@@ -556,14 +565,14 @@ func (p ManageChangeParams) normalize() (normalizedChange, error) {
 		}
 		n.percentBP, n.hasPct = int32(math.Round(pct*100)), true
 	}
-	drafting := p.Description != "" || p.Unit != "" || p.Audience != nil || p.ClearAudience || len(p.Split) > 0 || p.Metric != nil || p.ClearMetric
+	drafting := p.Description != "" || p.Unit != "" || p.Audience != nil || p.ClearAudience || len(p.Split) > 0 || p.Metric != nil || p.ClearMetric || n.optIn
 	creating := p.Key != "" || p.Environment != "" || p.Project != ""
 	previewing := len(p.Preview) > 0 || p.Activate
 	misplaced := func(what string) error { return fmt.Errorf("%s does not apply to %s", what, n.action) }
 	if n.action != "draft" {
 		switch {
 		case drafting:
-			return n, misplaced("description, unit, audience, split and metric (draft fields)")
+			return n, misplaced("description, unit, audience, split, metric and autopilot_may_stop (draft fields)")
 		case creating:
 			return n, misplaced("key, environment and project (fields of a draft that creates a change)")
 		}
@@ -713,8 +722,13 @@ func (t *changeTool) decode(call ToolCall) (ManageChangeParams, error) {
 }
 
 // unattendedAllowed is nil for what an unattended run may do: draft,
-// preview, reduce exposure. It reads the change only for a ramp.
+// preview, reduce exposure. It reads the change only for a ramp. Who may stop
+// a change is a person's choice, which no unattended run makes: Autopilot is
+// one, and must not opt a change in for itself.
 func (t *changeTool) unattendedAllowed(ctx context.Context, userID string, n normalizedChange) error {
+	if n.optIn {
+		return errors.New("unattended runs cannot change autopilot_may_stop; ask the user in an interactive chat")
+	}
 	switch n.action {
 	case "draft", "preview", "stop", "end_run":
 		return nil
@@ -888,7 +902,8 @@ func (t *changeTypedTool) Execute(ctx *rctx.ToolContext, p ManageChangeParams) (
 func (t *changeTool) draft(ctx *rctx.ToolContext, caller *runCaller, p ManageChangeParams, n normalizedChange) ToolResponse {
 	split, _ := splitBP(p.Split) // validated by normalize
 	op := ChangeOp{Action: "update_draft", ChangeID: n.changeID, ExpectedRevision: p.ExpectedRevision,
-		Unit: strings.ToLower(strings.TrimSpace(p.Unit)), ClearAudience: p.ClearAudience, Split: split, ClearMetric: p.ClearMetric}
+		Unit: strings.ToLower(strings.TrimSpace(p.Unit)), ClearAudience: p.ClearAudience, Split: split, ClearMetric: p.ClearMetric,
+		AutopilotMayStop: p.AutopilotMayStop}
 	if p.Audience != nil {
 		op.Audience = &ChangeAudience{Attribute: strings.TrimSpace(p.Audience.Attribute), In: p.Audience.In}
 	}
@@ -909,7 +924,7 @@ func (t *changeTool) draft(ctx *rctx.ToolContext, caller *runCaller, p ManageCha
 		if c.Declaration == nil {
 			created += " The environment's current release does not declare it yet: it can be previewed, but not launched until a release whose changes.yaml declares it is deployed."
 		}
-		if op.Audience == nil && !op.ClearAudience && op.Split == nil && op.Metric == nil && !op.ClearMetric {
+		if op.Audience == nil && !op.ClearAudience && op.Split == nil && op.Metric == nil && !op.ClearMetric && op.AutopilotMayStop == nil {
 			return WithResponseMetadata(NewTextResponse(created+fmt.Sprintf(" Revision %d.", c.Revision)), c)
 		}
 		op.ChangeID, op.ExpectedRevision, op.Unit = c.ID, c.Revision, ""
@@ -940,6 +955,9 @@ func (t *changeTool) draft(ctx *rctx.ToolContext, caller *runCaller, p ManageCha
 		b.WriteString(created + " ")
 	}
 	fmt.Fprintf(&b, "Draft saved (revision %d); the next launch uses it.\n", c.Revision)
+	if want := op.AutopilotMayStop; want != nil && *want != c.AutopilotMayStop {
+		b.WriteString("autopilot_may_stop was not saved: this control plane does not support the opt-in yet. Tell the user.\n")
+	}
 	writeChangeDetail(&b, c, time.Now())
 	return WithResponseMetadata(NewTextResponse(strings.TrimRight(b.String(), "\n")), c)
 }
@@ -976,7 +994,7 @@ func describeChangeError(err error, action string) string {
 	case "control_plane_too_old":
 		return apiErr.Message + ". A code cannot help either; tell the user, and do not retry"
 	case "approval_unavailable":
-		return "there is no person to send an approval code to for this credential; the user has to approve it in the Experiments page of the Forge console"
+		return "there is no person to send an approval code to for this credential; the user has to approve it in the Feature flags & experiments page of the Forge console"
 	case "change_revision_conflict":
 		return "the change moved since it was read. Read it again with get_change and retry against its new revision"
 	case "change_not_declared":
@@ -1073,8 +1091,11 @@ func writeChangeDetail(b *strings.Builder, c ChangeSummary, now time.Time) {
 		}
 		b.WriteString("\n")
 	}
+	if c.AutopilotMayStop {
+		b.WriteString("Reliant Autopilot may stop it on its own (autopilot_may_stop).\n")
+	}
 	if c.ApprovalRequired {
-		b.WriteString("Protected environment: a launch, ramp up or roll-out needs the user's approval in the Experiments page or an emailed code.\n")
+		b.WriteString("Protected environment: a launch, ramp up or roll-out needs the user's approval in the Feature flags & experiments page or an emailed code.\n")
 	}
 }
 

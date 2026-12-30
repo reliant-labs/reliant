@@ -3,6 +3,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -63,8 +64,8 @@ func (f *fakeLifecycle) SetDefaultPortAccess(_ context.Context, req *connect.Req
 	return connect.NewResponse(&daemonv1.SetDefaultPortAccessResponse{}), nil
 }
 
-// A cloud machine's whole lifecycle and its preview access are scriptable,
-// and an agent's shell is refused every write (north-star AW-25, AW-24).
+// Each lifecycle and preview-access verb sends exactly its request (the control
+// plane decides who is served), and an agent's shell is refused every write.
 func TestMachineLifecycleAndPreviewAccess(t *testing.T) {
 	isolateControlPlaneEnv(t)
 	fake := &fakeLifecycle{}
@@ -142,4 +143,81 @@ func TestMachineLifecycleAndPreviewAccess(t *testing.T) {
 	_, err = executeRoot(t, "preview", "access", "list", "cicd")
 	assert.NoError(t, err, "an agent may read who can open a preview")
 	assert.Len(t, fake.calls, 6, "a refused write reached the control plane")
+}
+
+// webAppOnly is a control plane that serves a CLI login the machine list and
+// refuses what needs a person in the web app, with err.
+type webAppOnly struct {
+	fakeDaemons
+	err error
+}
+
+func (f *webAppOnly) CreateDaemon(context.Context, *connect.Request[daemonv1.CreateDaemonRequest]) (*connect.Response[daemonv1.CreateDaemonResponse], error) {
+	return nil, f.err
+}
+
+func (f *webAppOnly) DeleteDaemon(context.Context, *connect.Request[daemonv1.DeleteDaemonRequest]) (*connect.Response[daemonv1.DeleteDaemonResponse], error) {
+	return nil, f.err
+}
+
+func (f *webAppOnly) GrowDaemonDisk(context.Context, *connect.Request[daemonv1.GrowDaemonDiskRequest]) (*connect.Response[daemonv1.GrowDaemonDiskResponse], error) {
+	return nil, f.err
+}
+
+func (f *webAppOnly) UpdateDaemon(context.Context, *connect.Request[daemonv1.UpdateDaemonRequest]) (*connect.Response[daemonv1.UpdateDaemonResponse], error) {
+	return nil, f.err
+}
+
+func (f *webAppOnly) SetPortAccess(context.Context, *connect.Request[daemonv1.SetPortAccessRequest]) (*connect.Response[daemonv1.SetPortAccessResponse], error) {
+	return nil, f.err
+}
+
+func (f *webAppOnly) RemovePortAccess(context.Context, *connect.Request[daemonv1.RemovePortAccessRequest]) (*connect.Response[daemonv1.RemovePortAccessResponse], error) {
+	return nil, f.err
+}
+
+func (f *webAppOnly) SetDefaultPortAccess(context.Context, *connect.Request[daemonv1.SetDefaultPortAccessRequest]) (*connect.Response[daemonv1.SetDefaultPortAccessResponse], error) {
+	return nil, f.err
+}
+
+// The verbs no CLI login may use say so in their help, and their refusal sends
+// the reader to the web app, never to another login: as Unauthenticated (what
+// the control plane answered first) and as PermissionDenied with its own words.
+func TestWebAppOnlyVerbsSendTheReaderToTheWebApp(t *testing.T) {
+	isolateControlPlaneEnv(t)
+	fake := &webAppOnly{}
+	mux := http.NewServeMux()
+	path, handler := controlplanev1connect.NewDaemonServiceHandler(fake)
+	mux.Handle(path, handler)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	mux.Handle(oauth2.AuthorizationServerMetadataPath, cliauth.MetadataHandler(srv.URL))
+	t.Setenv(envServerURL, srv.URL)
+	t.Setenv(envToken, "rlat_login")
+	t.Setenv(daemonpolicy.AgentShellEnv, "")
+
+	for _, args := range [][]string{
+		{"machine", "create", "x"},
+		{"machine", "delete", "cicd", "--yes"},
+		{"machine", "grow-disk", "cicd", "200"},
+		{"machine", "rename", "cicd", "build-box"},
+		{"preview", "access", "set", "cicd", "5173", "public"},
+		{"preview", "access", "remove", "cicd", "5173"},
+		{"preview", "access", "default", "cicd", "public"},
+	} {
+		cmd, _, err := NewRootCmd().Find(args)
+		require.NoError(t, err)
+		assert.Contains(t, cmd.Short, "(refused: use the web app)", args)
+		assert.Contains(t, cmd.Long, "refuses this to every CLI login and access token", args)
+
+		fake.err = connect.NewError(connect.CodeUnauthenticated, errors.New("missing owner in context"))
+		_, err = executeRoot(t, args...)
+		assert.ErrorContains(t, err, "use the web app, Settings -> Machines", args)
+		assert.NotContains(t, err.Error(), "reliant auth login", args)
+
+		fake.err = connect.NewError(connect.CodePermissionDenied, errors.New("do it in Settings -> Machines"))
+		_, err = executeRoot(t, args...)
+		assert.ErrorContains(t, err, "do it in Settings -> Machines", args)
+		assert.NotContains(t, err.Error(), "hint:", args)
+	}
 }

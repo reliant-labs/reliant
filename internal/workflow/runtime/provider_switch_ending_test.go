@@ -3,6 +3,8 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
+	"maps"
 	"testing"
 	"time"
 
@@ -26,6 +28,13 @@ import (
 // its own "completed" status (the run has left its graph and is ending).
 func endingRunWithDurableSibling(t *testing.T, chatID string, ring func(e *subAgentResumeEnv)) (successor WorkflowInput, e *subAgentResumeEnv, completedNormally bool) {
 	t.Helper()
+	return endingBotRunWithDurableSibling(t, chatID, nil, ring)
+}
+
+// endingBotRunWithDurableSibling is endingRunWithDurableSibling for a run that
+// also has the inputs in extra.
+func endingBotRunWithDurableSibling(t *testing.T, chatID string, extra map[string]interface{}, ring func(e *subAgentResumeEnv)) (successor WorkflowInput, e *subAgentResumeEnv, completedNormally bool) {
+	t.Helper()
 	var suite temporaltest.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
 	env.SetTestTimeout(20 * time.Second)
@@ -33,6 +42,7 @@ func endingRunWithDurableSibling(t *testing.T, chatID string, ring func(e *subAg
 
 	input := spawnE2EWorkflowInput(chatID)
 	input.ExecContext.ThreadMode = model.ThreadModeInherit
+	maps.Copy(input.Inputs, extra)
 	e.durableStopped["sibling"] = stoppedBefore(chatID, "sibling", "tc-sibling", 1)
 	e.parentToolCalls[1] = func(string) []map[string]interface{} { return nil }
 	e.onRootFinishing = func(string) { ring(e) }
@@ -104,7 +114,129 @@ func TestEndingRunWithoutRevivalCompletesAndLeavesStoppedSiblingAlone(t *testing
 	require.Zero(t, countTurns(e, "sibling"))
 }
 
+// Who the successor acts as when the sibling was revived as the run ended: the
+// run it follows, when only another run asked for it (control_run); the owner
+// as soon as a person did, in whichever order the two arrived.
+func TestEndingRunRevivedByAnotherRunKeepsItsIdentity(t *testing.T) {
+	t.Parallel()
+	person := map[string]interface{}{"all_stopped": true}
+	run := map[string]interface{}{"all_stopped": true, "keeps_run_identity": true}
+	for _, tc := range []struct {
+		name    string
+		resumes []map[string]interface{}
+		keeps   bool
+	}{
+		{"a run", []map[string]interface{}{run}, true},
+		{"two runs", []map[string]interface{}{run, run}, true},
+		{"a person, or a sender from before the mark", []map[string]interface{}{person}, false},
+		{"a person, then a run", []map[string]interface{}{person, run}, false},
+		{"a run, then a person", []map[string]interface{}{run, person}, false},
+		{"a run, a person, a run", []map[string]interface{}{run, person, run}, false},
+		{"two runs, then a person", []map[string]interface{}{run, run, person}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bot := map[string]interface{}{InputKeyActingIdentity: "app", InputKeyAutomation: "nightly"}
+			successor, _, completed := endingBotRunWithDurableSibling(t, "chat-ending-identity", bot, func(e *subAgentResumeEnv) {
+				for _, resume := range tc.resumes {
+					e.env.SignalWorkflow(CapacityWakeSignalName, resume)
+				}
+			})
+			require.False(t, completed)
+			requireSiblingKept(t, successor)
+			if tc.keeps {
+				require.Equal(t, "app", ActingIdentity(successor.Inputs), "no person asked for this run")
+				require.Equal(t, "nightly", successor.Inputs[InputKeyAutomation])
+				return
+			}
+			require.NotContains(t, successor.Inputs, InputKeyActingIdentity, "a person's resume is answered as the owner")
+			require.NotContains(t, successor.Inputs, InputKeyAutomation)
+		})
+	}
+}
+
+// A run whose history predates the asynchronous lookup looks up inline. Who
+// asked decides there too.
+func TestEndingRunWithAnOlderHistoryAnswersAPersonAsTheOwner(t *testing.T) {
+	t.Parallel()
+	for keeps, resume := range map[bool]map[string]interface{}{
+		false: {"all_stopped": true},
+		true:  {"all_stopped": true, "keeps_run_identity": true},
+	} {
+		bot := map[string]interface{}{InputKeyActingIdentity: "app"}
+		successor, _, completed := endingBotRunWithDurableSibling(t, "chat-ending-older-history", bot, func(e *subAgentResumeEnv) {
+			e.env.OnGetVersion(providerSwitchChangeID+"/async-stopped-lookup", workflow.DefaultVersion, workflow.Version(1)).Return(workflow.DefaultVersion)
+			e.env.SignalWorkflow(CapacityWakeSignalName, resume)
+		})
+		require.False(t, completed)
+		requireSiblingKept(t, successor)
+		require.Equal(t, keeps, ActingIdentity(successor.Inputs) == "app")
+	}
+}
+
 func countTurns(e *subAgentResumeEnv, thread string) int {
 	turns, _ := e.threadTurns(thread)
 	return turns
+}
+
+// Whether the successor is attended when Resume was pressed as an unattended
+// run ended: when the owner is there for one of the resumes, in whichever
+// order they arrived.
+func TestEndingRunResumedByItsOwnerContinuesAttended(t *testing.T) {
+	t.Parallel()
+	owner := map[string]interface{}{"all_stopped": true, "owner_present": true}
+	other := map[string]interface{}{"all_stopped": true}
+	run := map[string]interface{}{"all_stopped": true, "keeps_run_identity": true}
+	capacity := map[string]interface{}{}
+	for _, tc := range []struct {
+		name     string
+		resumes  []map[string]interface{}
+		attended bool
+	}{
+		{"the owner", []map[string]interface{}{owner}, true},
+		{"someone else, or a sender from before the mark", []map[string]interface{}{other}, false},
+		{"another run", []map[string]interface{}{run}, false},
+		{"the owner, then another run", []map[string]interface{}{owner, run}, true},
+		{"another run, then the owner", []map[string]interface{}{run, owner}, true},
+		{"someone else, then the owner", []map[string]interface{}{other, owner}, true},
+		{"another run, the owner, another run", []map[string]interface{}{run, owner, run}, true},
+		{"another run, someone else, another run", []map[string]interface{}{run, other, run}, false},
+		{"another run, then an account with capacity", []map[string]interface{}{run, capacity}, false},
+	} {
+		for _, inline := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, inline lookup %v", tc.name, inline), func(t *testing.T) {
+				t.Parallel()
+				inputs := map[string]interface{}{InputKeyUnattended: true}
+				successor, _, completed := endingBotRunWithDurableSibling(t, "chat-ending-attended", inputs, func(e *subAgentResumeEnv) {
+					if inline {
+						e.env.OnGetVersion(providerSwitchChangeID+"/async-stopped-lookup", workflow.DefaultVersion, workflow.Version(1)).Return(workflow.DefaultVersion)
+					}
+					for _, resume := range tc.resumes {
+						e.env.SignalWorkflow(CapacityWakeSignalName, resume)
+					}
+				})
+				require.False(t, completed)
+				requireSiblingKept(t, successor)
+				require.Equal(t, !tc.attended, IsUnattended(successor.Inputs))
+			})
+		}
+	}
+}
+
+// An agent another run's resume rang first is resumed for the owner too, once
+// they press Resume, without the lookup finding it again. One nobody rang is
+// not woken by that.
+func TestStoppedWakesBecomeTheOwners(t *testing.T) {
+	t.Parallel()
+	for _, ownerPresent := range []bool{true, false} {
+		tracker := &ChildWorkflowTracker{}
+		tracker.seedStoppedSpawns([]SpawnHandoff{{ToolCallID: "tc-rung", ChildThread: "rung", ParentThread: "root"}, {ToolCallID: "tc-left", ChildThread: "left", ParentThread: "root"}})
+		tracker.recordThreadWake(ThreadWakeSignal{Thread: "rung", KeepsRunIdentity: true})
+
+		tracker.stoppedWakesAreAPersons(ownerPresent)
+
+		require.Equal(t, ownerPresent, tracker.unreadOwnerWake("rung"))
+		require.False(t, tracker.unreadOwnerWake("left"))
+		require.False(t, tracker.wakeSinceLastTurn("left"))
+	}
 }

@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * Experiments across several apps, BLENDED (dev-docs/design/group-console.md):
- * the one-app page's changes table with every shown app's changes in it, one
- * row per change per environment, each tagged with its app and environment.
+ * Feature flags and experiments across several apps, BLENDED
+ * (dev-docs/design/group-console.md): the one-app page's table with every
+ * shown app's flags in it, one row per flag per environment, each tagged with
+ * its app and environment.
  *
  * ONE ListChanges read over the shown apps (ListChangesRequest.projects,
  * hooks/changes-queries.ts useChangesAcross), each change naming its app
@@ -11,8 +12,11 @@
  * when its environment is one of the shown apps' environments of that name
  * (strict: no app is shown in another environment); All keeps every one.
  *
- * "New change" asks which app, then opens that app's new-change form
- * (NewChangeDialog) over its environments: a change lives in one app's
+ * A flag an app's release declares is listed, off, before anyone creates it
+ * (declaredFlags.ts).
+ *
+ * "New flag" asks which app, then opens that app's new-flag form
+ * (NewChangeDialog) over its environments: a flag lives in one app's
  * environment.
  */
 
@@ -31,11 +35,13 @@ import { changeErrorKind, describeChangeError } from "@/services/controlPlane/ch
 
 import { AppTag, BlendHeader, blendTagged, useBlendScope, type BlendedApp, type BlendedPageProps } from "../Console/blend";
 import { ENV_ALL } from "../Console/envScope";
-import { consolePath } from "../Console/paths";
+import { consolePath, withSearch } from "../Console/paths";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
 import type { ChangeLinks } from "./changeLinks";
-import { ChangeTable } from "./ExperimentsPage";
+import { undraftedFlags, useDeclarations } from "./declaredFlags";
+import { ChangeTable, DeclarationGaps } from "./ExperimentsPage";
 import { NewChangeDialog, type NewChangeEnv } from "./NewChangeDialog";
+import { useDeclaredFlagActions } from "./useDeclaredFlagActions";
 
 /** An app's environments a change can live in: its long-lived ones (useApps), prod first. */
 function liveEnvsOf(app: BlendedApp): NewChangeEnv[] {
@@ -61,9 +67,30 @@ export function ExperimentsBlendedPage(props: BlendedPageProps) {
     () => (list.data?.changes ?? []).filter((change) => appByName.has(change.project ?? "") && (scope.env === ENV_ALL || inScope.has(change.environmentId))),
     [list.data, appByName, scope.env, inScope]
   );
+  // Previews are asked about only when selected, just as on the single-app page.
+  const declarationEnvs = useMemo(
+    () => (list.tooMany ? [] : scope.shown.flatMap((app) => (app.summary?.envs ?? [])
+      .filter((env) => !!env.id && (!env.preview || env.name === scope.env))
+      .map((env) => ({ id: env.id, name: scope.shown.length > 1 ? `${app.name} ${env.name}` : env.name })))),
+    [scope.shown, scope.env, list.tooMany]
+  );
+  const declarations = useDeclarations(declarationEnvs);
+  const shownIds = useMemo(() => new Set(declarationEnvs.filter((env) => scope.env === ENV_ALL || inScope.has(env.id)).map((env) => env.id)), [declarationEnvs, scope.env, inScope]);
+  const declared = useMemo(
+    () =>
+      undraftedFlags(declarations.environments, list.data?.changes ?? [])
+        .filter((flag) => shownIds.has(flag.environmentId))
+        .map((flag) => ({ ...flag, project: envById.get(flag.environmentId)?.app.app ?? flag.project })),
+    [declarations.environments, list.data, shownIds, envById]
+  );
+  const gaps = declarations.gaps(shownIds);
+  const actions = useDeclaredFlagActions({
+    hrefOf: (flag, changeId, search) => withSearch(consolePath(flag.project, { kind: "experiment", changeId }), search),
+    envNameOf: (id) => envNameById.get(id) ?? id,
+  });
   const linksOf = useMemo(
     () =>
-      (change: Change): ChangeLinks => {
+      (change: Pick<Change, "environmentId">): ChangeLinks => {
         const env = envById.get(change.environmentId);
         if (!env) return {};
         const app = env.app.app;
@@ -86,8 +113,16 @@ export function ExperimentsBlendedPage(props: BlendedPageProps) {
   };
   const createEnvs = creatingFor ? liveEnvsOf(creatingFor) : [];
   const declaredKeys = useMemo(
-    () => (creatingFor ? [...new Set(changes.filter((c) => c.project === creatingFor.app && c.declaration).map((c) => c.key))].sort() : []),
-    [changes, creatingFor]
+    () =>
+      creatingFor
+        ? [
+            ...new Set([
+              ...changes.filter((c) => c.project === creatingFor.app && c.declaration).map((c) => c.key),
+              ...declarations.environments.filter((e) => envById.get(e.environmentId)?.app.app === creatingFor.app).flatMap((e) => e.changes.map((c) => c.key)),
+            ]),
+          ].sort()
+        : [],
+    [changes, creatingFor, declarations.environments, envById]
   );
   const unavailable = !!list.error && changeErrorKind(list.error) === "not-available";
 
@@ -98,44 +133,49 @@ export function ExperimentsBlendedPage(props: BlendedPageProps) {
       <p className="text-ui text-ink-muted" data-testid="experiments-too-many">{`One list covers at most ${CHANGES_MAX_PROJECTS} apps. Narrow the selection to see their changes together.`}</p>
     );
   } else if (!org.isLoading && !org.orgId) {
-    body = <p className="text-ui text-ink-muted">Experiments need an organization. Yours is still being set up; try again in a moment.</p>;
+    body = <p className="text-ui text-ink-muted">Feature flags need an organization. Yours is still being set up; try again in a moment.</p>;
   } else if (list.error && !list.data) {
     body = (
       <EmptyState
         icon={<FlaskConical className="h-7 w-7" aria-hidden="true" />}
-        title={unavailable ? "Experiments aren't available here yet" : "Couldn't load experiments"}
-        description={unavailable ? "This control plane doesn't run Forge Changes yet. Once it does, every app's changes appear here." : describeChangeError(list.error)}
+        title={unavailable ? "Feature flags aren't available here yet" : "Couldn't load feature flags"}
+        description={unavailable ? "This control plane doesn't run feature flags yet. Once it does, every app's flags appear here." : describeChangeError(list.error)}
       />
     );
-  } else if (org.isLoading || scope.loading || !list.data) {
+  } else if (org.isLoading || scope.loading || !list.data || declarations.loading) {
     body = (
       <Card padding="none" aria-label="Loading" aria-busy="true">
         <SkeletonLoader variant="table-row" count={4} />
       </Card>
     );
-  } else if (changes.length === 0 && list.data.incomplete) {
+  } else if (changes.length === 0 && declared.length === 0 && list.data.incomplete) {
     body = (
       <EmptyState
         icon={<FlaskConical className="h-7 w-7" aria-hidden="true" />}
-        title="Changes across apps aren't available here yet"
-        description="This control plane lists changes one app at a time. Each app's own Experiments page lists its changes."
+        title="Flags across apps aren't available here yet"
+        description="This control plane lists flags one app at a time. Each app's own page lists its flags."
       />
     );
-  } else if (changes.length === 0) {
+  } else if (changes.length === 0 && declared.length === 0) {
     body = (
-      <EmptyState
-        icon={<FlaskConical className="h-7 w-7" aria-hidden="true" />}
-        title="No changes yet"
-        description="A change lets you turn something on for everyone, for a share of your users, or compare two versions — without a deploy. Declare it in an app's changes.yaml, then decide who gets it here."
-        actionLabel={canCreate ? "New change" : undefined}
-        onAction={startNew}
-      />
+      <>
+        <EmptyState
+          icon={<FlaskConical className="h-7 w-7" aria-hidden="true" />}
+          title={gaps.length > 0 ? "No flags to show" : "No flags yet"}
+          description="A flag turns something on or off for your users without a deploy: for everyone, for a percentage, or as two versions you compare. Declare it in an app's changes.yaml and deploy: it appears here, off."
+          actionLabel={canCreate ? "New flag" : undefined}
+          onAction={startNew}
+        />
+        <DeclarationGaps gaps={gaps} />
+      </>
     );
   } else {
     body = (
       <>
         <ChangeTable
           changes={changes}
+          declared={{ flags: declared, actions, readOnly: lock.readOnly }}
+          declares={declarations.declares}
           showEnv
           envNameById={envNameById}
           href={(change) => consolePath(change.project ?? "", { kind: "experiment", changeId: change.id })}
@@ -143,23 +183,24 @@ export function ExperimentsBlendedPage(props: BlendedPageProps) {
           app={
             blendTagged(scope)
               ? {
-                  key: (change) => change.project ?? "",
-                  tag: (change) => {
-                    const app = appByName.get(change.project ?? "");
+                  key: (row) => row.project,
+                  tag: (row) => {
+                    const app = appByName.get(row.project);
                     return app ? <AppTag app={app} href={consolePath(app.app, props.page)} /> : null;
                   },
                 }
               : undefined
           }
         />
+        <DeclarationGaps gaps={gaps} />
         {list.data.incomplete && (
           <p className="mt-3 text-meta text-ink-muted" data-testid="changes-incomplete">
-            This control plane lists changes one app at a time, so this list may miss some. Each app&apos;s own Experiments page lists all of its changes.
+            This control plane lists flags one app at a time, so this list may miss some. Each app&apos;s own page lists all of its flags.
           </p>
         )}
         {list.data.truncated && (
           <p className="mt-3 text-meta text-ink-muted" data-testid="changes-truncated">
-            {`Showing the first ${list.data.changes.length} changes. Pick an environment in the top bar or narrow the apps.`}
+            {`Showing the first ${list.data.changes.length} flags. Pick an environment in the top bar or narrow the apps.`}
           </p>
         )}
       </>
@@ -169,16 +210,17 @@ export function ExperimentsBlendedPage(props: BlendedPageProps) {
   return (
     <div className="min-w-0 space-y-4" data-testid="experiments-blended">
       <BlendHeader
-        title="Experiments"
+        title="Feature flags & experiments"
         scope={scope}
         controls={
           <Button variant="primary" size="sm" onClick={startNew} disabled={!canCreate} data-testid="experiments-new" leftIcon={<Plus />}>
-            New change
+            New flag
           </Button>
         }
       />
+      {actions.ui}
       {body}
-      <Modal open={picking} onClose={() => setPicking(false)} title="New change" description="A change lives in one app's environment. Which app is it for?" size="sm">
+      <Modal open={picking} onClose={() => setPicking(false)} title="New flag" description="A flag lives in one app's environment. Which app is it for?" size="sm">
         <ul className="space-y-1" data-testid="experiments-pick-app">
           {creatable.map((app) => (
             <li key={app.key}>
@@ -206,6 +248,7 @@ export function ExperimentsBlendedPage(props: BlendedPageProps) {
           envs={createEnvs}
           defaultEnvId={createEnvs.find((env) => env.name === scope.env)?.id ?? createEnvs[0]?.id ?? ""}
           declaredKeys={declaredKeys}
+          declares={declarations.declares}
           changeHref={(changeId) => consolePath(creatingFor.app, { kind: "experiment", changeId })}
         />
       )}

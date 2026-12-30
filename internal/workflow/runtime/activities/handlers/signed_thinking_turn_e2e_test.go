@@ -31,6 +31,9 @@ type signedThinkingDriver struct {
 	thinking  string
 	signature string
 	redacted  string
+	toolCalls []message.ToolCall
+	// finish is why the turn ended, end_turn when empty.
+	finish message.FinishReason
 }
 
 func (m *signedThinkingDriver) Name() string                          { return "mock" }
@@ -43,6 +46,10 @@ func (m *signedThinkingDriver) SendMessages(ctx context.Context, prompts []strin
 
 func (m *signedThinkingDriver) StreamResponse(ctx context.Context, prompts []string, messages []message.Message, availableTools []tools.Tool) <-chan llm.DriverEvent {
 	ch := make(chan llm.DriverEvent, 1)
+	finish := m.finish
+	if finish == "" {
+		finish = message.FinishReasonEndTurn
+	}
 	// No content deltas and no thinking deltas — only the authoritative
 	// completion. This is the shape that used to vanish.
 	ch <- llm.DriverEvent{
@@ -51,7 +58,8 @@ func (m *signedThinkingDriver) StreamResponse(ctx context.Context, prompts []str
 			Thinking:          m.thinking,
 			ThinkingSignature: m.signature,
 			RedactedThinking:  m.redacted,
-			FinishReason:      message.FinishReasonEndTurn,
+			ToolCalls:         m.toolCalls,
+			FinishReason:      finish,
 			Usage:             llm.TokenUsage{TokenCount: 704059},
 		},
 	}

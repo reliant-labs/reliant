@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=561f1b463535396eccaaed75e78728175563800f8a9be440ff36e7b5bc011307
+// forge:hash=81daa7ca55c6beaebec5b098b55fceabce3003d4d5a45080083aae1146828b68
 
 // MockService is a test mock for the Service interface.
 //
@@ -28,36 +28,36 @@ import (
 // canonical "MockService.<Method>Func not set" error.
 type MockService struct {
 	contractkit.Recorder
-	CompactChatUpdatesFunc    func(context.Context, time.Time, Pause) (ChatCompactionResult, error)
-	PruneStepExecutionsFunc   func(context.Context, time.Time, Pause) (StepRetentionResult, error)
-	PruneNodeObservationsFunc func(context.Context, time.Time, Pause) (StepRetentionResult, error)
+	CompactChatUpdatesFunc    func(context.Context, time.Time, Pace) (ChatCompactionResult, error)
+	PruneStepExecutionsFunc   func(context.Context, time.Time, Pace) (StepRetentionResult, error)
+	PruneNodeObservationsFunc func(context.Context, time.Time, Pace) (StepRetentionResult, error)
 	PruneRunEventLogsFunc     func(context.Context, time.Time, RunBatches, Pause) (RunLogRetentionResult, error)
 	PruneRunStartKeysFunc     func(context.Context, time.Time, time.Time, RunBatches, Pause) (int64, error)
 }
 
 // CompactChatUpdates records the call and delegates to CompactChatUpdatesFunc when set.
-func (m *MockService) CompactChatUpdates(ctx context.Context, cutoff time.Time, pause Pause) (ChatCompactionResult, error) {
-	m.Recorder.Record("CompactChatUpdates", ctx, cutoff, pause)
+func (m *MockService) CompactChatUpdates(ctx context.Context, cutoff time.Time, pace Pace) (ChatCompactionResult, error) {
+	m.Recorder.Record("CompactChatUpdates", ctx, cutoff, pace)
 	if m.CompactChatUpdatesFunc != nil {
-		return m.CompactChatUpdatesFunc(ctx, cutoff, pause)
+		return m.CompactChatUpdatesFunc(ctx, cutoff, pace)
 	}
 	return ChatCompactionResult{}, contractkit.MockNotSet("MockService", "CompactChatUpdates")
 }
 
 // PruneStepExecutions records the call and delegates to PruneStepExecutionsFunc when set.
-func (m *MockService) PruneStepExecutions(ctx context.Context, cutoff time.Time, pause Pause) (StepRetentionResult, error) {
-	m.Recorder.Record("PruneStepExecutions", ctx, cutoff, pause)
+func (m *MockService) PruneStepExecutions(ctx context.Context, cutoff time.Time, pace Pace) (StepRetentionResult, error) {
+	m.Recorder.Record("PruneStepExecutions", ctx, cutoff, pace)
 	if m.PruneStepExecutionsFunc != nil {
-		return m.PruneStepExecutionsFunc(ctx, cutoff, pause)
+		return m.PruneStepExecutionsFunc(ctx, cutoff, pace)
 	}
 	return StepRetentionResult{}, contractkit.MockNotSet("MockService", "PruneStepExecutions")
 }
 
 // PruneNodeObservations records the call and delegates to PruneNodeObservationsFunc when set.
-func (m *MockService) PruneNodeObservations(ctx context.Context, cutoff time.Time, pause Pause) (StepRetentionResult, error) {
-	m.Recorder.Record("PruneNodeObservations", ctx, cutoff, pause)
+func (m *MockService) PruneNodeObservations(ctx context.Context, cutoff time.Time, pace Pace) (StepRetentionResult, error) {
+	m.Recorder.Record("PruneNodeObservations", ctx, cutoff, pace)
 	if m.PruneNodeObservationsFunc != nil {
-		return m.PruneNodeObservationsFunc(ctx, cutoff, pause)
+		return m.PruneNodeObservationsFunc(ctx, cutoff, pace)
 	}
 	return StepRetentionResult{}, contractkit.MockNotSet("MockService", "PruneNodeObservations")
 }
@@ -85,7 +85,7 @@ func (m *MockService) PruneRunStartKeys(ctx context.Context, cutoff time.Time, n
 type MockServiceCompactChatUpdatesCall struct {
 	Ctx    context.Context
 	Cutoff time.Time
-	Pause  Pause
+	Pace   Pace
 }
 
 // CompactChatUpdatesCalls returns every recorded CompactChatUpdates call, oldest first, with
@@ -96,7 +96,7 @@ func (m *MockService) CompactChatUpdatesCalls() []MockServiceCompactChatUpdatesC
 		var r MockServiceCompactChatUpdatesCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Cutoff, _ = c.Args[1].(time.Time)
-		r.Pause, _ = c.Args[2].(Pause)
+		r.Pace, _ = c.Args[2].(Pace)
 		out = append(out, r)
 	}
 	return out
@@ -107,7 +107,7 @@ func (m *MockService) CompactChatUpdatesCalls() []MockServiceCompactChatUpdatesC
 type MockServicePruneStepExecutionsCall struct {
 	Ctx    context.Context
 	Cutoff time.Time
-	Pause  Pause
+	Pace   Pace
 }
 
 // PruneStepExecutionsCalls returns every recorded PruneStepExecutions call, oldest first, with
@@ -118,7 +118,7 @@ func (m *MockService) PruneStepExecutionsCalls() []MockServicePruneStepExecution
 		var r MockServicePruneStepExecutionsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Cutoff, _ = c.Args[1].(time.Time)
-		r.Pause, _ = c.Args[2].(Pause)
+		r.Pace, _ = c.Args[2].(Pace)
 		out = append(out, r)
 	}
 	return out
@@ -129,7 +129,7 @@ func (m *MockService) PruneStepExecutionsCalls() []MockServicePruneStepExecution
 type MockServicePruneNodeObservationsCall struct {
 	Ctx    context.Context
 	Cutoff time.Time
-	Pause  Pause
+	Pace   Pace
 }
 
 // PruneNodeObservationsCalls returns every recorded PruneNodeObservations call, oldest first, with
@@ -140,7 +140,7 @@ func (m *MockService) PruneNodeObservationsCalls() []MockServicePruneNodeObserva
 		var r MockServicePruneNodeObservationsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Cutoff, _ = c.Args[1].(time.Time)
-		r.Pause, _ = c.Args[2].(Pause)
+		r.Pace, _ = c.Args[2].(Pace)
 		out = append(out, r)
 	}
 	return out
@@ -705,7 +705,7 @@ func (m *MockObservations) ClearObservationRetentionRootCalls() []MockObservatio
 var _ Observations = (*MockObservations)(nil)
 
 // forge:section MockCursors
-// forge:hash=65ad70da48373c257842ba8319223840296f302a662919ec1469090ccd72b21a
+// forge:hash=808ab9ab4b76c380dae2ee6f60f59e48642da8105c99a3a338dad66e56aa1319
 
 // MockCursors is a test mock for the Cursors interface.
 //
@@ -718,6 +718,7 @@ type MockCursors struct {
 	contractkit.Recorder
 	ReadLedgerRetentionCursorFunc    func(context.Context, string) (time.Time, string, error)
 	AdvanceLedgerRetentionCursorFunc func(context.Context, string, time.Time, string) error
+	SetLedgerRetentionCursorFunc     func(context.Context, string, string) error
 }
 
 // ReadLedgerRetentionCursor records the call and delegates to ReadLedgerRetentionCursorFunc when set.
@@ -736,6 +737,15 @@ func (m *MockCursors) AdvanceLedgerRetentionCursor(ctx context.Context, name str
 		return m.AdvanceLedgerRetentionCursorFunc(ctx, name, at, id)
 	}
 	return contractkit.MockNotSet("MockCursors", "AdvanceLedgerRetentionCursor")
+}
+
+// SetLedgerRetentionCursor records the call and delegates to SetLedgerRetentionCursorFunc when set.
+func (m *MockCursors) SetLedgerRetentionCursor(ctx context.Context, name string, id string) error {
+	m.Recorder.Record("SetLedgerRetentionCursor", ctx, name, id)
+	if m.SetLedgerRetentionCursorFunc != nil {
+		return m.SetLedgerRetentionCursorFunc(ctx, name, id)
+	}
+	return contractkit.MockNotSet("MockCursors", "SetLedgerRetentionCursor")
 }
 
 // MockCursorsReadLedgerRetentionCursorCall is one recorded call of MockCursors.ReadLedgerRetentionCursor, one
@@ -777,6 +787,28 @@ func (m *MockCursors) AdvanceLedgerRetentionCursorCalls() []MockCursorsAdvanceLe
 		r.Name, _ = c.Args[1].(string)
 		r.At, _ = c.Args[2].(time.Time)
 		r.ID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockCursorsSetLedgerRetentionCursorCall is one recorded call of MockCursors.SetLedgerRetentionCursor, one
+// field per parameter.
+type MockCursorsSetLedgerRetentionCursorCall struct {
+	Ctx  context.Context
+	Name string
+	ID   string
+}
+
+// SetLedgerRetentionCursorCalls returns every recorded SetLedgerRetentionCursor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetLedgerRetentionCursor").
+func (m *MockCursors) SetLedgerRetentionCursorCalls() []MockCursorsSetLedgerRetentionCursorCall {
+	var out []MockCursorsSetLedgerRetentionCursorCall
+	for _, c := range m.Recorder.Calls("SetLedgerRetentionCursor") {
+		var r MockCursorsSetLedgerRetentionCursorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Name, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out

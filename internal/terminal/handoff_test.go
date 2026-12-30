@@ -25,6 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/credsandbox/credsandboxtest"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/procledger"
 	"github.com/reliant-labs/reliant/internal/testcmd"
@@ -367,9 +368,7 @@ func TestSessionsAreTakenBackWhenTheExecFails(t *testing.T) {
 // machine for as long as the terminal is open.
 func TestACredentialsNoneSessionCrosses(t *testing.T) {
 	testkit.Slow(t, "starts a shell in the credential sandbox")
-	if !credsandbox.Enabled() {
-		t.Skip("this host does not allow the sandbox")
-	}
+	credsandboxtest.Require(t)
 	first := NewManager()
 	t.Cleanup(first.Cleanup)
 	s, err := first.CreateSessionWith(t.TempDir(), "", SessionOptions{CredentialsNone: true})

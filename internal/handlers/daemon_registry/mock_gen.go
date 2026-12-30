@@ -447,7 +447,7 @@ func (m *MockPoolQueues) ListMachinePoolWaitersCalls() []MockPoolQueuesListMachi
 var _ PoolQueues = (*MockPoolQueues)(nil)
 
 // forge:section MockMachineSamples
-// forge:hash=75b5db78c6592a7ef9d4ad7ba6e07ca817503a4e9c49a5fd4129e91cf7efb835
+// forge:hash=55af068f5bd31674882967d2508f5d34d8f9cb8c253095658706e1f29eef7be2
 
 // MockMachineSamples is a test mock for the MachineSamples interface.
 //
@@ -459,6 +459,7 @@ var _ PoolQueues = (*MockPoolQueues)(nil)
 type MockMachineSamples struct {
 	contractkit.Recorder
 	MachineHistoryFunc func(context.Context, string, string, time.Time, time.Time, time.Duration) ([]core.MachineHistoryPoint, error)
+	MachineWritersFunc func(context.Context, string, string, []core.WriterWindow, int) (map[string][]core.DiskWriter, error)
 }
 
 // MachineHistory records the call and delegates to MachineHistoryFunc when set.
@@ -468,6 +469,15 @@ func (m *MockMachineSamples) MachineHistory(ctx context.Context, userID string, 
 		return m.MachineHistoryFunc(ctx, userID, daemonID, from, to, step)
 	}
 	return nil, contractkit.MockNotSet("MockMachineSamples", "MachineHistory")
+}
+
+// MachineWriters records the call and delegates to MachineWritersFunc when set.
+func (m *MockMachineSamples) MachineWriters(ctx context.Context, userID string, daemonID string, windows []core.WriterWindow, limit int) (map[string][]core.DiskWriter, error) {
+	m.Recorder.Record("MachineWriters", ctx, userID, daemonID, windows, limit)
+	if m.MachineWritersFunc != nil {
+		return m.MachineWritersFunc(ctx, userID, daemonID, windows, limit)
+	}
+	return nil, contractkit.MockNotSet("MockMachineSamples", "MachineWriters")
 }
 
 // MockMachineSamplesMachineHistoryCall is one recorded call of MockMachineSamples.MachineHistory, one
@@ -493,6 +503,32 @@ func (m *MockMachineSamples) MachineHistoryCalls() []MockMachineSamplesMachineHi
 		r.From, _ = c.Args[3].(time.Time)
 		r.To, _ = c.Args[4].(time.Time)
 		r.Step, _ = c.Args[5].(time.Duration)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMachineSamplesMachineWritersCall is one recorded call of MockMachineSamples.MachineWriters, one
+// field per parameter.
+type MockMachineSamplesMachineWritersCall struct {
+	Ctx      context.Context
+	UserID   string
+	DaemonID string
+	Windows  []core.WriterWindow
+	Limit    int
+}
+
+// MachineWritersCalls returns every recorded MachineWriters call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MachineWriters").
+func (m *MockMachineSamples) MachineWritersCalls() []MockMachineSamplesMachineWritersCall {
+	var out []MockMachineSamplesMachineWritersCall
+	for _, c := range m.Recorder.Calls("MachineWriters") {
+		var r MockMachineSamplesMachineWritersCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.DaemonID, _ = c.Args[2].(string)
+		r.Windows, _ = c.Args[3].([]core.WriterWindow)
+		r.Limit, _ = c.Args[4].(int)
 		out = append(out, r)
 	}
 	return out

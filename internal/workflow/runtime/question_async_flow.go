@@ -8,6 +8,8 @@ import (
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
+
+	"github.com/reliant-labs/reliant/internal/askuser"
 )
 
 // An async ask_question node (async: true) asks without waiting: the
@@ -97,6 +99,7 @@ func executeAskQuestionAsync(ctx workflow.Context, input askQuestionExecution) (
 		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: humanWaitCreateMaxAttempts},
 	})
 	var state askQuestionAsyncState
+	// A stored "" says that the run acts as its owner, which no value does not.
 	if err := workflow.ExecuteActivity(actCtx, "QuestionAsync", map[string]interface{}{
 		"chat_id":              input.ChatID,
 		"workflow_id":          input.WorkflowID,
@@ -111,18 +114,21 @@ func executeAskQuestionAsync(ctx workflow.Context, input askQuestionExecution) (
 		"mode":                 input.Mode,
 		"withdraw_reason":      input.WithdrawReason,
 		"on_answer":            input.OnAnswer,
+		"acting_identity":      input.ActingIdentity,
+		"automation":           input.Automation,
 	}).Get(ctx, &state); err != nil {
 		return nil, fmt.Errorf("QuestionAsync failed: %w", err)
 	}
 	input.Logger.Info("[AskQuestion] Async question",
 		"stepID", input.StepID, "questionID", state.QuestionID, "status", state.Status, "mode", input.Mode)
-	return asyncQuestionOutput(state), nil
+	return asyncQuestionOutput(ctx, state), nil
 }
 
 // asyncQuestionOutput is the node's output for state. An answered question's
 // has_feedback and response are what the blocking path's parseQuestionResponse
-// makes of the same answer; selected and response_data carry the rest of it.
-func asyncQuestionOutput(state askQuestionAsyncState) map[string]interface{} {
+// makes of the same answer, a "Continue" the question lists included; selected
+// and response_data carry the rest of it.
+func asyncQuestionOutput(ctx workflow.Context, state askQuestionAsyncState) map[string]interface{} {
 	out := map[string]interface{}{
 		"has_feedback":      false,
 		"response":          "",
@@ -146,27 +152,54 @@ func asyncQuestionOutput(state askQuestionAsyncState) map[string]interface{} {
 		out[k] = v
 	}
 	out["response_data"] = state.ResponseData
-	out["selected"] = selectedOptions(state.ResponseData)
+	selected := selectedOptions(state.ResponseData, askedQuestions(state.Questions))
+	// Only an answer the card changes asks the version, so no other run
+	// records a marker.
+	if before := selectedOptions(state.ResponseData, nil); len(before) != len(selected) &&
+		workflow.GetVersion(ctx, continueOptionChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		selected = before
+	}
+	out["selected"] = selected
 	return out
 }
 
+// continueOptionChangeID gates "Continue" in the selected output, when the
+// question lists it as an option. A history recorded before it left it out,
+// and may have branched on that.
+const continueOptionChangeID = "continue-option-is-selected"
+
 // selectedOptions is the option labels picked for the first question of a
-// ResolveQuestion answer, "Continue" (no answer) left out: the labels
-// parseQuestionResponse's response loses when the person also typed text.
-func selectedOptions(responseData string) []interface{} {
+// ResolveQuestion answer to asked: the labels parseQuestionResponse's response
+// loses when the person also typed text, and "Continue" when the question lists
+// it (askuser.PickedOptions).
+func selectedOptions(responseData string, asked []askuser.Question) []interface{} {
 	selected := []interface{}{}
 	var answer struct {
 		Answers []struct {
+			Question any      `json:"question"`
 			Selected []string `json:"selected"`
 		} `json:"answers"`
 	}
 	if json.Unmarshal([]byte(responseData), &answer) != nil || len(answer.Answers) == 0 {
 		return selected
 	}
-	for _, s := range answer.Answers[0].Selected {
-		if s != "" && s != "Continue" {
-			selected = append(selected, s)
-		}
+	first := askuser.Answer{Selected: answer.Answers[0].Selected}
+	first.Question, _ = answer.Answers[0].Question.(string)
+	for _, label := range askuser.PickedOptions(first, asked, 0) {
+		selected = append(selected, label)
 	}
 	return selected
+}
+
+// askedQuestions is a posted card's questions, as the activity returned them.
+func askedQuestions(cards []interface{}) []askuser.Question {
+	raw, err := json.Marshal(cards)
+	if err != nil {
+		return nil
+	}
+	var asked []askuser.Question
+	if json.Unmarshal(raw, &asked) != nil {
+		return nil
+	}
+	return asked
 }

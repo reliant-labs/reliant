@@ -30,8 +30,12 @@ func (r toolCallStatusRepo) GetToolCall(ctx context.Context, id string) (*core.T
 	return call, err
 }
 
-func (r toolCallStatusRepo) UpsertToolCall(ctx context.Context, call *core.ToolCall) error {
-	return store.UpsertToolCall(ctx, r.ORM(), call)
+func (r toolCallStatusRepo) CreateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
+	return store.CreateToolCallStatus(ctx, r.ORM(), call)
+}
+
+func (r toolCallStatusRepo) UpdateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
+	return store.UpdateToolCallStatus(ctx, r.ORM(), call)
 }
 
 func (r toolCallStatusRepo) GetContentBlockByToolCallID(ctx context.Context, toolCallID string) (*MessageContentBlock, error) {
@@ -198,7 +202,7 @@ func TestUpsertToolCallStatusTerminalIsOneWay(t *testing.T) {
 	require.NotNil(t, got.CompletedAt)
 
 	// Nor may a later TERMINAL write rewrite it: the first terminal write is
-	// the call's outcome (pinTerminalOutcome). A cancel landing after a
+	// the call's outcome (store.UpdateToolCallStatus). A cancel landing after a
 	// failure describes a call that was already over.
 	failedCallID := "toolu_" + uuid.New().String()
 	require.NoError(t, UpsertToolCallStatus(ctx, toolCallStatusRepo{repo}, &core.ToolCall{

@@ -241,7 +241,12 @@ function ReliantAIPanel({ orgId }: { orgId: string }) {
 
   const rotate = async (key: LLMKey) => {
     const operation = ++secretOperation.current;
-    const res = await rotateMut.mutateAsync({ keyId: key.id });
+    let res;
+    try {
+      res = await rotateMut.mutateAsync({ keyId: key.id });
+    } catch {
+      return; // rotateMut.error is on the page
+    }
     if (!live.current || (getActiveOrgId() ?? "") !== orgId || secretOperation.current !== operation) return;
     setRevealedKey({ name: key.name, secret: res.plaintextKey, kind: "rotated" });
   };
@@ -255,6 +260,15 @@ function ReliantAIPanel({ orgId }: { orgId: string }) {
       {fatalError && (
         <div className="rounded-md border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive-ink">
           {fatalError}
+        </div>
+      )}
+
+      {rotateMut.error && (
+        <div
+          role="alert"
+          className="rounded-md border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive-ink"
+        >
+          The key was not rotated. {rotateMut.error.message}
         </div>
       )}
 

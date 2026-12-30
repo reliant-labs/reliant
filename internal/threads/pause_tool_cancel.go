@@ -6,10 +6,9 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/callmachine"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
-
-const pauseToolCancelReason = "user paused the agent"
 
 // CancelChatToolCallsOpts contains the target chat and authenticated caller.
 type CancelChatToolCallsOpts struct {
@@ -49,7 +48,7 @@ func (s *Service) CancelChatToolCalls(ctx context.Context, opts CancelChatToolCa
 	if s.chats == nil {
 		return CancelChatToolCallsResult{}, fmt.Errorf("threads: Deps.Chats is required to cancel a chat's tool calls")
 	}
-	chat, err := s.chats.GetChatRowWithUserCheck(ctx, opts.ChatID, opts.UserID)
+	chat, err := s.chats.GetChatRowToStop(ctx, opts.ChatID, opts.UserID)
 	if err != nil {
 		return CancelChatToolCallsResult{}, fmt.Errorf("load chat: %w", err)
 	}
@@ -64,7 +63,7 @@ func (s *Service) CancelChatToolCalls(ctx context.Context, opts CancelChatToolCa
 		return CancelChatToolCallsResult{}, fmt.Errorf("failed to read tool calls: %w", err)
 	}
 
-	outcome := s.cancelToolCalls(ctx, opts.UserID, inFlight, pauseToolCancelReason)
+	outcome := s.cancelToolCalls(ctx, opts.UserID, inFlight, callmachine.UserPausedAgent)
 	result := CancelChatToolCallsResult(outcome)
 
 	logging.InfoContext(ctx, "Pause cancelled in-flight tool calls",

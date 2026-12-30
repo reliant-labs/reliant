@@ -1166,17 +1166,18 @@ message CompactArgs {
     icon: "Minimize2"
   };
 
-  // Model used to summarize the conversation. Wire the agent loop's own model
-  // here: summarizing a thread with a SMALLER-window model than the one that
-  // filled it cannot work, because the history that tripped the compaction
-  // threshold by definition does not fit the smaller window. Unset falls back
-  // to the built-in summarization tier list.
-  CelModelSelector model = 2 [(reliant) = {
-    description: "Model used to summarize the conversation (defaults to the built-in summarization tier)"
-    label: "Model"
-    example: "flagship"
-    category: "Model"
-  }];
+  // Deprecated: explicit selectors still choose the summarization model.
+  // Omit this to repeat the thread's own last model request with a summary
+  // instruction added, reusing the thread's model and prompt cache.
+  CelModelSelector model = 2 [
+    deprecated = true,
+    (reliant) = {
+      description: "Deprecated: selects the summarization model when supplied. Omit to reuse the thread's model and prompt cache"
+      label: "Model"
+      example: "flagship"
+      category: "Model"
+    }
+  ];
 
   // Compact even when it would remove little of the context. Unset, the node
   // declines a compaction that cannot shrink the context (the fixed base —
@@ -2383,6 +2384,11 @@ message ToolCapabilities {
   // out of offered, so an execute_tools that predates the field still refuses
   // a call.
   repeated string trial_withheld = 17;
+  // EndUserRun: the run's chat acts for a Reliant Engine end user, so the
+  // tools such a run does not have (the memory tools) are neither offered nor
+  // loadable, and a call to one is refused. Absent is false; a call_llm that
+  // set it also left them out of offered.
+  bool end_user_run = 18;
 }
 
 // ToolBoundParams are one tool's bound parameters, keyed by parameter name.
@@ -2651,7 +2657,7 @@ message AskQuestionOutput {
   string status = 4; // none (get/withdraw found no question by the key), pending, answered or withdrawn
   string answered_by = 5; // The user id of whoever answered ("" unless answered)
   string answered_at = 6; // When it was answered or withdrawn, RFC 3339 ("" while pending)
-  repeated string selected = 7; // The option labels the person picked, first question ("Continue" left out)
+  repeated string selected = 7; // The option labels the person picked, first question ("Continue" only when the question lists it as an option)
   string response_data = 8; // The stored answer verbatim: the form's {"answers":[{question, selected, freetext}]} JSON, or plain text ("" unless answered)
   bool dismissed = 9; // Still pending, and the owner dismissed it from their Inbox without answering (false once it is answered or withdrawn)
   // The questions on the card as it was posted, in order, whatever the
@@ -3158,7 +3164,8 @@ message WorkflowConcurrency {
   // firing when it starts waiting, that yields an integer. Waiting firings
   // are admitted highest priority first, then in arrival order. Unset, or a
   // firing whose expression fails to evaluate: priority 0. A low-priority
-  // firing can wait behind higher ones until it expires (a day).
+  // firing can wait behind higher ones until it expires (a day), unless
+  // max_aged_priority is set.
   string priority = 5;
   // MaxRunningPerKey caps the running runs of one key (requires key), e.g. 1
   // for one run per pull request. A waiting firing whose key is at its cap
@@ -3189,6 +3196,15 @@ message WorkflowConcurrency {
   // <id>". The new firing then takes the slot under waiting. Unset or never:
   // running runs are never touched.
   WorkflowConcurrencyCancelRunning cancel_running = 7;
+  // MaxAgedPriority lets waiting raise a firing's priority, and is the highest
+  // it raises it to (requires priority). A waiting firing then counts one
+  // priority higher for every 15 minutes it has waited, up to this, so newer,
+  // higher ones up to it cannot starve it; a firing of a higher priority still
+  // goes first however long others waited. A firing declared above it keeps its
+  // own priority. Of equals the one that has waited longest goes first. Under
+  // waiting: latest a firing takes over the waiting time of the one it replaces.
+  // Unset: waiting raises nothing.
+  optional int64 max_aged_priority = 8;
 }
 
 // WorkflowConcurrencyWaiting is how a capacity-bound workflow treats waiting

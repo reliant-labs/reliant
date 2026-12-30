@@ -85,6 +85,15 @@ type gatewaySession struct {
 	// cannot be ended early (the gateway-dials-daemon server mode).
 	retire     func()
 	retireOnce sync.Once
+
+	// closeSend ends the daemon's half of the stream, once the writer has
+	// stopped. Nil where finish does not apply (server mode).
+	closeSend func() error
+	// finishing is set by finish: the end of the stream is then the end of
+	// this runtime, not a reason to redial.
+	finishing atomic.Bool
+	gone      chan struct{} // closed when Receive failed: the stream is over
+	goneOnce  sync.Once
 }
 
 // sessionSendBuffer is how many messages may queue for one session's writer.
@@ -97,6 +106,7 @@ func newGatewaySession() *gatewaySession {
 		outputCh:   make(chan terminalChunk),
 		done:       make(chan struct{}),
 		sendDone:   make(chan struct{}),
+		gone:       make(chan struct{}),
 	}
 }
 
@@ -301,6 +311,51 @@ func (s *gatewaySession) drain(timeout time.Duration) bool {
 			"timeout", timeout.String())
 		return false
 	}
+}
+
+// lastOutputWait bounds how long the exit for a swap waits for the gateway to
+// have read what was sent.
+const lastOutputWait = 2 * time.Second
+
+// finish ends the session with everything it sent read by the gateway, or
+// gives up after timeout. A Send returns when the transport has the message,
+// and cancelling the stream drops what the gateway has not read yet: terminal
+// output lost that way was read from the terminal for good. So the daemon ends
+// its half and waits for the gateway to end the other, which it does on
+// reading the end of the stream, after everything before it.
+func (s *gatewaySession) finish(timeout time.Duration) {
+	if s.closeSend == nil || !s.open() {
+		return
+	}
+	s.finishing.Store(true)
+	deadline := time.Now().Add(timeout)
+	if !s.drain(timeout) {
+		return
+	}
+	_ = s.closeSend()
+	select {
+	case <-s.gone:
+	case <-time.After(time.Until(deadline)):
+		logging.Warn(logPrefix+" The gateway did not confirm the last output in time", "timeout", timeout.String())
+	}
+}
+
+// finishSessions finishes every open stream, a draining one included.
+func (d *daemonClient) finishSessions(timeout time.Duration) {
+	d.drainingMu.Lock()
+	sessions := make(map[*gatewaySession]struct{}, len(d.drainingSessions)+1)
+	for s := range d.drainingSessions {
+		sessions[s] = struct{}{}
+	}
+	d.drainingMu.Unlock()
+	if s := d.session.Load(); s != nil {
+		sessions[s] = struct{}{}
+	}
+	var wg sync.WaitGroup
+	for s := range sessions {
+		wg.Go(func() { s.finish(timeout) })
+	}
+	wg.Wait()
 }
 
 // retireNow ends the stream from this side, once.
@@ -569,6 +624,8 @@ type resultOutbox struct {
 	budget int
 	// clock is the outbox's time; nil is time.Now. Tests fix it.
 	clock func() time.Time
+	// touch replaces the store's touchRunning in tests.
+	touch func(requestID string, at time.Time) error
 }
 
 // later has f, which changes the store's files, run once o.mu is released
@@ -670,6 +727,42 @@ func (o *resultOutbox) start(requestID string) {
 func (o *resultOutbox) persistRunning(requestID string) {
 	o.store.markRunning(requestID)
 }
+
+// refreshMarkers sets the time of the running markers of ids to now, all at
+// once, and returns why for each it could not, or not within limit: the disk may
+// be what hangs, and the caller goes on without it.
+func (o *resultOutbox) refreshMarkers(ids []string, limit time.Duration) map[string]error {
+	touch, now := o.touch, o.now()
+	if touch == nil {
+		touch = o.store.touchRunning
+	}
+	type outcome struct {
+		id  string
+		err error
+	}
+	outcomes := make(chan outcome, len(ids))
+	failed := make(map[string]error, len(ids))
+	for _, id := range ids {
+		failed[id] = errMarkerTooSlow
+		go func() { outcomes <- outcome{id, touch(id, now)} }()
+	}
+	timeout := time.NewTimer(limit)
+	defer timeout.Stop()
+	for range ids {
+		select {
+		case o := <-outcomes:
+			if failed[o.id] = o.err; o.err == nil {
+				delete(failed, o.id)
+			}
+		case <-timeout.C:
+			return failed
+		}
+	}
+	return failed
+}
+
+// errMarkerTooSlow is a marker whose time was not set within the limit.
+var errMarkerTooSlow = errors.New("the disk did not answer in time")
 
 // hold keeps a finished call's result until it is acknowledged.
 //

@@ -160,6 +160,17 @@ func (c *Carry) CanCross() bool {
 	return c.cmd != nil && c.cmd.deadline.Err() == nil && hotswap.CanHandOver(c.cmd.child.PID())
 }
 
+// Resuming reports whether the call has a command of a previous image that is
+// not taken over yet.
+func (c *Carry) Resuming() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.resume != nil
+}
+
 // Ending reports whether this image is about to answer the call.
 func (c *Carry) Ending() bool {
 	if c == nil {
@@ -310,15 +321,10 @@ func (c *Carry) HandOff() (p *hotswap.Process, ok bool) {
 	}
 	c.handed = true
 	frozen.Meta, _ = json.Marshal(f.meta) // strings and times: cannot fail
-	for name, buf := range map[string]*bytes.Buffer{fileReadStdout: f.stdout, fileReadStderr: f.stderr} {
-		stash, err := hotswap.Stash(buf.Bytes())
-		if err != nil {
-			// The next image stops the command: its result would be wrong.
-			logging.Warn("The output a command already printed could not be kept for the next daemon image", "pid", frozen.PID, "stream", name, "error", err)
-			continue
-		}
-		frozen.Files[name] = stash
-	}
+	// Where one cannot be stored, an update is not made and the command comes
+	// back (hotswap.ErrNotHandedOver).
+	frozen.Stash(fileReadStdout, f.stdout.Bytes())
+	frozen.Stash(fileReadStderr, f.stderr.Bytes())
 	return &frozen, true
 }
 
@@ -344,15 +350,9 @@ func newCarriedRun(c *Carry) *carriedRun {
 // the context of a started command does.
 func (r *carriedRun) adopt(ctx context.Context, p *hotswap.Process, owner proctree.Owner) (stopGrace func(), err error) {
 	for name, buf := range map[string]*bytes.Buffer{fileReadStdout: r.stdout, fileReadStderr: r.stderr} {
-		stash := p.Files[name]
-		delete(p.Files, name)
-		if stash == nil {
-			// Never a result with a gap in it: a workflow reads it as data.
-			hotswap.Abandon(*p)
-			return nil, fmt.Errorf("the command's output so far (%s) was not handed over", name)
-		}
-		read, err := hotswap.ReadStash(stash)
+		read, err := p.ReadStash(name)
 		if err != nil {
+			// Never a result with a gap in it: a workflow reads it as data.
 			hotswap.Abandon(*p)
 			return nil, fmt.Errorf("reading the command's output so far: %w", err)
 		}
@@ -477,6 +477,8 @@ func (c *LocalClient) resumeCommand(ctx context.Context, req *RunCommandRequest,
 	var oomSnap cgroupmem.OOMSnapshot
 	var deadline *ExecDeadline
 	var stopGrace func()
+	var running *openCommand
+	defer func() { running.End() }()
 	resumed, err = carry.takeOver(func(p *hotswap.Process) (*foreground, error) {
 		if err := json.Unmarshal(p.Meta, &run.meta); err != nil {
 			hotswap.Abandon(*p)
@@ -485,12 +487,16 @@ func (c *LocalClient) resumeCommand(ctx context.Context, req *RunCommandRequest,
 		// Never zero, which is no timeout at all.
 		left := max(run.meta.Start.Add(timeout).Sub(ExecWallClock()), time.Millisecond)
 		deadline = StartExecDeadline(ctx, left)
+		// One that a stop came before is taken over all the same: ctx is
+		// cancelled then, which ends it.
+		running, _ = openOn(ctx, deadline)
 		oomSnap = localMemReader.SnapshotOOMKills()
 		var err error
 		if stopGrace, err = run.adopt(deadline.Context(), p, treeOwner(req)); err != nil {
 			deadline.Release()
 			return nil, fmt.Errorf("taking over the running command after the daemon updated itself: %w", err)
 		}
+		running.Started(run.child.Process())
 		logging.InfoContext(ctx, "Took over a running command from the previous daemon image", "pid", p.PID, "time_left", left.Round(time.Second))
 		return run.foreground(ctx, deadline), nil
 	})

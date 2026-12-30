@@ -2,6 +2,15 @@ package core
 
 import "time"
 
+// PriorityAgingInterval raises a waiting run's effective priority by one for
+// each interval it has waited, so a stream of newer, higher-priority arrivals
+// cannot starve it: after W of waiting it is ahead of every newer arrival below
+// priority + W/PriorityAgingInterval. A machine pool's queue
+// (machinepool.EffectivePriority) and a workflow's own
+// (store.capacityAdmissionOrderOf, up to concurrency.max_aged_priority) age by
+// the same step.
+const PriorityAgingInterval = 15 * time.Minute
+
 // MachinePoolWaiter is one run waiting for a slot on a machine pool: a row of
 // machine_pool_waiters (dev-docs/design/machine-pools.md, "Priority and
 // reserved slots"). Exactly one of TriggerEventID (a trigger firing) and

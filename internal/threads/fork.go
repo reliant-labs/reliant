@@ -44,6 +44,30 @@ func (s *Service) forkThreadInternal(ctx context.Context, opts ForkThreadOpts, w
 
 	threadID := generateID(opts.ID)
 
+	// Raise this chat's seq allocator to cover the history the fork INHERITS.
+	//
+	// The allocator only sees rows carrying this chat_id, and a branch's
+	// inherited messages carry the PARENT's. Without this the branch restarts
+	// at seq 0 and every reply the user sends sorts beneath the inherited
+	// transcript above it — the message is saved and streamed correctly but
+	// renders at the top, which reads as "my message never arrived".
+	//
+	// Best-effort by design: a fork whose counter could not be seeded is
+	// recoverable (the next seed, or a save, raises it), whereas failing the
+	// fork outright loses the branch the user just asked for.
+	//
+	// Before the thread is created: a message writer takes this counter first
+	// and message rows after it (clearReplacedMessage), and the new thread's
+	// foreign key locks the message it forks at. The other way round, a fork
+	// and a message replaced in the same chat deadlock.
+	if err := s.repo.SeedSeqCounterForFork(ctx, opts.ChatID, opts.ForkAtContextWindowID); err != nil {
+		logging.WarnContext(ctx, "[ForkThread] Failed to seed seq counter for fork",
+			"error", err,
+			"chatID", opts.ChatID,
+			"threadID", threadID,
+			"forkAtContextWindowID", opts.ForkAtContextWindowID)
+	}
+
 	// Every thread this path creates is a fork; whether it is also what the UI
 	// calls a BRANCH is the separate question "did it cross into another
 	// chat", which ListBranches answers by comparing the parent's chat_id
@@ -84,25 +108,6 @@ func (s *Service) forkThreadInternal(ctx context.Context, opts ForkThreadOpts, w
 	createdCW, err := s.repo.CreateContextWindow(ctx, cw)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to create context window: %w", err)
-	}
-
-	// Raise this chat's seq allocator to cover the history the fork INHERITS.
-	//
-	// The allocator only sees rows carrying this chat_id, and a branch's
-	// inherited messages carry the PARENT's. Without this the branch restarts
-	// at seq 0 and every reply the user sends sorts beneath the inherited
-	// transcript above it — the message is saved and streamed correctly but
-	// renders at the top, which reads as "my message never arrived".
-	//
-	// Best-effort by design: a fork whose counter could not be seeded is
-	// recoverable (the next seed, or a save, raises it), whereas failing the
-	// fork outright loses the branch the user just asked for.
-	if err := s.repo.SeedSeqCounterForFork(ctx, opts.ChatID, opts.ForkAtContextWindowID); err != nil {
-		logging.WarnContext(ctx, "[ForkThread] Failed to seed seq counter for fork",
-			"error", err,
-			"chatID", opts.ChatID,
-			"threadID", threadID,
-			"forkAtContextWindowID", opts.ForkAtContextWindowID)
 	}
 
 	// FORK-DEBUG: Log forked thread and context window creation

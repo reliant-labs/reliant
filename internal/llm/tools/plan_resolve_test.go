@@ -18,11 +18,26 @@ import (
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
+// ensureThread gives threadID its row, which plan tests keyed by a chat's id
+// otherwise do without.
+func ensureThread(t *testing.T, repo *db.TestDB, chatID, threadID string) {
+	t.Helper()
+	if _, err := rowreads.Of(repo).GetThread(context.Background(), threadID); err == nil {
+		return
+	}
+	_, err := rowreads.Of(repo).CreateThread(context.Background(), &db.Thread{
+		ID: threadID, ChatID: chatID, Origin: core.ThreadOriginNode,
+		Status: core.ThreadStatusRunning, CreatedAt: time.Now().UTC(),
+	})
+	require.NoError(t, err)
+}
+
 // spawnChildThread creates a thread parented to parentID, the shape the spawn
 // path produces: a fresh thread of its own, linked to the thread that spawned
 // it.
 func spawnChildThread(t *testing.T, repo *db.TestDB, chatID, parentID string) string {
 	t.Helper()
+	ensureThread(t, repo, chatID, parentID)
 	childID := uuid.New().String()
 	_, err := rowreads.Of(repo).CreateThread(context.Background(), &db.Thread{
 		ID:             childID,

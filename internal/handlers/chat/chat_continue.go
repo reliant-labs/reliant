@@ -3,6 +3,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -34,7 +35,9 @@ import (
 // without the new message: SendMessage's resume of an interrupted run —
 // reset-and-replay when the history still replays, otherwise a fresh run at
 // the last checkpoint (#672's path) — which reads the message on its first
-// turn, from history or by draining the mailbox.
+// turn, from history or by draining the mailbox. Who it acts as depends on who
+// the message is from (restartIdentity). Messages other runs sent start
+// nothing by themselves (settleUnreadRunMessages).
 //
 // It is idempotent and never delivers twice. It holds the chat's run-control
 // lock, as SendMessage does, so it and a send (or a second caller: the sweep,
@@ -51,6 +54,10 @@ func (s *Service) ContinueQueued(ctx context.Context, chatID string) (bool, erro
 	chat, err := s.chatViews().GetChat(ctx, chatID)
 	if err != nil || chat == nil {
 		return false, fmt.Errorf("load chat %s: %w", chatID, err)
+	}
+	// Before anything is claimed: the message stays owed, for the next pass.
+	if err := s.settleCompaction(ctx, chat); err != nil {
+		return false, err
 	}
 	workflowID := chat.MainThreadID()
 	if workflowID == "" {
@@ -92,11 +99,13 @@ func (s *Service) ContinueQueued(ctx context.Context, chatID string) (bool, erro
 			}
 		}
 	}
-	if !queued {
-		owed, err := s.awaitsDelivery(ctx, root.Thread)
-		if err != nil || !owed {
-			return false, err
-		}
+	owed, err := s.unreadInput(ctx, chat, root.Thread, queued)
+	if err != nil {
+		requeue(err)
+		return false, err
+	}
+	if owed.nothing() {
+		return false, nil
 	}
 
 	inspection, err := s.runs.Inspect(ctx, chatID)
@@ -109,6 +118,16 @@ func (s *Service) ContinueQueued(ctx context.Context, chatID string) (bool, erro
 		// run now would terminate a live one. The reconciler converges that
 		// state, and the next pass delivers.
 		requeue(fmt.Errorf("run %s is still running in Temporal", workflowID))
+		return false, nil
+	}
+
+	if owed.onlyRunMessages() {
+		// Another run's message starts no run (errRunNotLive), so neither
+		// does one that came just before the run ended.
+		if err := s.settleUnreadRunMessages(ctx, chatID, root, owed); err != nil {
+			requeue(err)
+			return false, err
+		}
 		return false, nil
 	}
 
@@ -131,10 +150,20 @@ func (s *Service) ContinueQueued(ctx context.Context, chatID string) (bool, erro
 		}
 	}
 
-	// A run that answers only wait results continues as the run that
-	// registered them (queuedWaitIdentity); any other owed input is a
-	// person's, answered as the owner.
-	runID, err := s.restartAtCheckpoint(ctx, chat, root, s.queuedWaitIdentity(ctx, chat.ID, root.Thread))
+	as, err := s.restartIdentity(ctx, chat, root, owed)
+	if errors.Is(err, errStartInputGone) {
+		// No later attempt could read it either, so the message is not queued
+		// again.
+		logging.WarnContext(ctx, "[ContinueQueued] Not starting an automation's run again: who it acted as can no longer be read",
+			"chatID", chatID, "workflowID", workflowID, "error", err)
+		s.noteOnce(ctx, chatID, root, "identity-gone:"+owed.lastID, identityGoneNote)
+		return false, nil
+	}
+	if err != nil {
+		requeue(err)
+		return false, err
+	}
+	runID, err := s.restartAtCheckpoint(ctx, chat, root, as)
 	if err != nil {
 		requeue(err)
 		return false, err
@@ -172,6 +201,9 @@ func (s *Service) ResumePausedForMachine(ctx context.Context, chatID string) (bo
 	chat, err := s.chatViews().GetChat(ctx, chatID)
 	if err != nil || chat == nil {
 		return false, fmt.Errorf("load chat %s: %w", chatID, err)
+	}
+	if err := s.settleCompaction(ctx, chat); err != nil {
+		return false, err
 	}
 	workflowID := chat.MainThreadID()
 	if workflowID == "" {
@@ -233,19 +265,6 @@ func (s *Service) ResumePausedForMachine(ctx context.Context, chatID string) (bo
 	return true, nil
 }
 
-// awaitsDelivery reports whether a thread holds input that no turn has read:
-// a queued mailbox row, or a user message that is its latest turn.
-func (s *Service) awaitsDelivery(ctx context.Context, threadID string) (bool, error) {
-	queuedRows, err := s.deps.AgentMessages.CountQueuedAgentMessagesForThread(ctx, threadID)
-	if err != nil {
-		return false, fmt.Errorf("count queued mailbox rows for %s: %w", threadID, err)
-	}
-	if queuedRows > 0 {
-		return true, nil
-	}
-	return s.deps.Repo.ThreadAwaitsReply(ctx, threadID)
-}
-
 // dropQueuedMessage clears a queued-for-machine marker nothing will deliver
 // (see ContinueQueued). Best-effort.
 func (s *Service) dropQueuedMessage(ctx context.Context, chatID, why string) {
@@ -268,8 +287,7 @@ func (s *Service) dropQueuedMessage(ctx context.Context, chatID, why string) {
 // (inputsAfterClosedRun): presets plus the chat's stored selection, which is
 // what every send and param edit recorded. They are not read back from the
 // closed run — Temporal would replay its whole history to answer. as is who
-// the run acts as: the owner (the zero runIdentity) unless it continues a
-// wait's registering run (runIdentity.apply).
+// the run acts as (restartIdentity).
 func (s *Service) restartAtCheckpoint(ctx context.Context, chat *db.Chat, root *db.Workflow, as runIdentity) (string, error) {
 	return s.startAfterClosedRun(ctx, chat, root, as, true)
 }
@@ -280,6 +298,12 @@ func (s *Service) restartAtCheckpoint(ctx context.Context, chat *db.Chat, root *
 // Either way Resume is set, so the run's preflight wakes a suspended machine
 // on the owner's behalf (toolexec.RunWaker) without the user's sign-in. It
 // returns the new run's id.
+//
+// Nobody asked for this run just now, so the chat decides whose it is. In a
+// person's chat it gets the owner's session, as the run their own send would
+// have started. An automation's, in a chat nobody attends (ChatAttendance) or
+// for a wait an unattended run registered, stays unattended and gets no
+// session: the one this process holds is another run's or request's.
 func (s *Service) startAfterClosedRun(ctx context.Context, chat *db.Chat, root *db.Workflow, as runIdentity, atCheckpoint bool) (string, error) {
 	workflowID := root.ID
 	workflowName := activeWorkflowNameForResume(chat, root)
@@ -287,12 +311,17 @@ func (s *Service) startAfterClosedRun(ctx context.Context, chat *db.Chat, root *
 		return "", fmt.Errorf("chat %s has no workflow", chat.ID)
 	}
 
+	ctx, unattended := s.withHandedSession(ctx, chat)
+	if as.Unattended = as.Unattended || unattended; as.Unattended {
+		ctx = auth.WithRunSession(ctx, chat.UserID, "")
+	}
+
 	inputs, err := s.inputsAfterClosedRun(ctx, chat, workflowName)
 	if err != nil {
 		return "", err
 	}
-	// This run answers a person, not whatever launched the chat — unless it
-	// is the continuation of the run that held an identity (as).
+	// Not the run whatever launched the chat asked for — unless it is the
+	// continuation of the run that held an identity (as).
 	as.apply(inputs)
 	launch.InjectSessionDaemonID(inputs, chat)
 
@@ -302,6 +331,13 @@ func (s *Service) startAfterClosedRun(ctx context.Context, chat *db.Chat, root *
 	if _, err := s.deps.Repo.ReviveThread(ctx, root.Thread); err != nil {
 		logging.WarnContext(ctx, "[ContinueQueued] Could not revive the root thread before restarting its run; starting it anyway",
 			"chatID", chat.ID, "threadID", root.Thread, "error", err)
+	}
+
+	// After the revive, so a read that fails leaves what is queued on a live
+	// thread, queued for the next attempt.
+	trigger, err := launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID)
+	if err != nil {
+		return "", err
 	}
 
 	execContext := &v2.ExecutionContext{
@@ -316,15 +352,15 @@ func (s *Service) startAfterClosedRun(ctx context.Context, chat *db.Chat, root *
 		execContext.ThreadMode = model.ThreadModeInherit
 		resume = v2.ResumeInputFromDurableState(ctx, s.durable(), chat.ID, workflowID)
 	}
-	if jwt, ok := auth.GetUserJWT(chat.UserID); ok {
+	if jwt, ok := auth.SessionFor(ctx, chat.UserID); ok {
 		execContext.UserJWT = jwt
 	}
-	run, err := s.deps.Temporal.ExecuteWorkflow(ctx, s.newRunOptions(workflowID), v2.DynamicWorkflow, v2.WorkflowInput{
+	run, err := s.startChatRun(ctx, s.newRunOptions(workflowID), v2.WorkflowInput{
 		ChatID:       chat.ID,
 		WorkflowName: workflowName,
 		Inputs:       inputs,
 		ExecContext:  execContext,
-		Trigger:      launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID),
+		Trigger:      trigger,
 		Resume:       resumeWholeChatInput(resume),
 	})
 	if err != nil {
@@ -365,15 +401,16 @@ func (s *Service) inputsAfterClosedRun(ctx context.Context, chat *db.Chat, workf
 }
 
 // nudgeMachineWait asks the chat's run, if it is parked waiting for its
-// machine, to check the machine now rather than at its next recheck.
-// Best-effort: a run that misses it checks on its own timer.
-func (s *Service) nudgeMachineWait(ctx context.Context, chat *db.Chat) {
+// machine, to check the machine now rather than at its next recheck. reason is
+// the machinewait reason, diagnostic only. Best-effort: a run that misses it
+// checks on its own timer.
+func (s *Service) nudgeMachineWait(ctx context.Context, chat *db.Chat, reason string) {
 	workflowID := chat.MainThreadID()
 	if workflowID == "" || s.deps.Temporal == nil {
 		return
 	}
 	if err := s.deps.Temporal.SignalWorkflow(ctx, workflowID, "", machinewait.SignalName, machinewait.Signal{
-		Reason: machinewait.ReasonUserMessage,
+		Reason: reason,
 	}); err != nil {
 		logging.WarnContext(ctx, "Could not ask the chat's run to check its machine", "chatID", chat.ID, "workflowID", workflowID, "error", err)
 	}

@@ -920,7 +920,7 @@ func (s *SpawnTestSuite) TestFetchSpawnResult() {
 	s.registerActivityStubs(env)
 
 	env.ExecuteWorkflow(func(ctx workflow.Context) error {
-		result := fetchSpawnResult(ctx, "chat-123", "child-thread-456", "tc-789")
+		result := fetchSpawnResult(ctx, "chat-123", "child-thread-456", "tc-789", agentEnd{})
 
 		// Verify result structure
 		if result.ToolCallID != "tc-789" {

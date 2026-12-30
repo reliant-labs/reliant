@@ -40,9 +40,12 @@ import (
 // thread's doorbell, and the agent's next CallLLM drains the row.
 
 // subAgentResumeYAML is spawnBackgroundE2EYAML with call_llm reporting the
-// model it was dispatched with, through an arg the stub can read back.
+// model it was dispatched with, through an arg the stub can read back, and
+// saying why its last turn ended, as builtin://agent does.
 const subAgentResumeYAML = `
 name: agent
+outputs:
+  stop_reason: "{{nodes.agent_loop.stop_reason}}"
 entry: [agent_loop]
 nodes:
   - id: agent_loop
@@ -51,6 +54,7 @@ nodes:
     inline:
       outputs:
         tool_calls: "{{nodes.call_llm.tool_calls}}"
+        stop_reason: "{{has(nodes.call_llm.stop_reason) ? nodes.call_llm.stop_reason : ''}}"
       entry: [call_llm]
       nodes:
         - id: call_llm
@@ -670,6 +674,140 @@ func (s *SubAgentResumeE2ESuite) TestMessageForAStoppedAgentAsTheRunEndsIsLeftTo
 	s.Require().Equal(1, e.agentTurns("tc1"), "the ending run must not start the agent itself")
 	_, queued := e.mailbox.snapshot(agent)
 	s.Require().Equal([]string{msg}, queued, "the message is the successor's agent's to read")
+}
+
+// The same successor acts as the run it continues while nobody but another
+// agent asked for it. A person's message at that moment, to the root or to a
+// stopped agent, makes it the owner's.
+func (s *SubAgentResumeE2ESuite) TestSuccessorForAStoppedAgentKeepsTheRunsIdentityUnlessAPersonWrote() {
+	for _, tc := range []struct {
+		name   string
+		person func(e *subAgentResumeEnv, agent string) // rings beside the agent's message
+		keeps  bool
+	}{
+		{name: "another agent's message", keeps: true},
+		{name: "a person writes to the chat too", person: func(e *subAgentResumeEnv, _ string) {
+			e.env.SignalWorkflow(ThreadWakeSignalName, ThreadWakeSignal{Thread: e.parentThread, Reason: threadwake.ReasonMailbox, FromUser: true})
+		}},
+		{name: "a person writes to the agent too", person: func(e *subAgentResumeEnv, agent string) {
+			e.env.SignalWorkflow(ThreadWakeSignalName, ThreadWakeSignal{Thread: agent, Reason: threadwake.ReasonMailbox, FromUser: true})
+		}},
+	} {
+		s.Run(tc.name, func() {
+			var ts temporaltest.WorkflowTestSuite
+			env := ts.NewTestWorkflowEnvironment()
+			e := newSubAgentResumeEnv(s.T(), env, false)
+			e.failingAgentWaitsFor[1] = milestoneParentTurnDelivered(2)
+			e.failTurns[1] = classifyError(stoppingFailureErr())
+			e.onRootFinishing = func(agent string) {
+				e.mailbox.enqueue(agent, "carry on")
+				env.SignalWorkflow(ThreadWakeSignalName, ThreadWakeSignal{Thread: agent, Reason: threadwake.ReasonMailbox, KeepsRunIdentity: true})
+				if tc.person != nil {
+					tc.person(e, agent)
+				}
+			}
+			input := spawnE2EWorkflowInput("chat-stopped-agent-identity")
+			input.Inputs[InputKeyActingIdentity] = "app"
+			input.Inputs[InputKeyAutomation] = "pr-shepherd"
+			input.Inputs[InputKeyUnattended] = true
+			e.parentThread = input.ExecContext.Thread
+			env.ExecuteWorkflow(DynamicWorkflow, input)
+
+			var contErr *workflow.ContinueAsNewError
+			s.Require().True(errors.As(env.GetWorkflowError(), &contErr), "got %v", env.GetWorkflowError())
+			var successor WorkflowInput
+			s.Require().NoError(converter.GetDefaultDataConverter().FromPayloads(contErr.Input, &successor))
+			s.Require().NotNil(successor.Resume)
+			s.Require().Len(successor.Resume.ResumeStopped, 1)
+			if !tc.keeps {
+				s.Require().NotContains(successor.Inputs, InputKeyActingIdentity)
+				s.Require().NotContains(successor.Inputs, InputKeyAutomation)
+				return
+			}
+			s.Require().Equal("app", successor.Inputs[InputKeyActingIdentity])
+			s.Require().Equal("pr-shepherd", successor.Inputs[InputKeyAutomation])
+		})
+	}
+}
+
+// That successor, too, is attended when the owner wrote, to the root or to the
+// agent, and so are the agents it resumes: each brings the inputs it was started
+// with. An older sender's message leaves both unattended.
+func (s *SubAgentResumeE2ESuite) TestSuccessorForAStoppedAgentIsAttendedWhenTheOwnerWrote() {
+	for _, tc := range []struct {
+		name       string
+		toAgent    ThreadWakeSignal
+		toRoot     *ThreadWakeSignal
+		unattended bool
+	}{
+		{name: "the owner writes to the agent", toAgent: ThreadWakeSignal{FromUser: true, OwnerPresent: true}},
+		{name: "the owner writes to the chat, another run to the agent", toAgent: ThreadWakeSignal{KeepsRunIdentity: true}, toRoot: &ThreadWakeSignal{FromUser: true, OwnerPresent: true}},
+		{name: "someone else writes to the agent", toAgent: ThreadWakeSignal{FromUser: true, LeavesUnattended: true}, unattended: true},
+		{name: "an older sender", toAgent: ThreadWakeSignal{FromUser: true}, unattended: true},
+	} {
+		s.Run(tc.name, func() {
+			var ts temporaltest.WorkflowTestSuite
+			env := ts.NewTestWorkflowEnvironment()
+			e := newSubAgentResumeEnv(s.T(), env, false)
+			e.failingAgentWaitsFor[1] = milestoneParentTurnDelivered(2)
+			e.failTurns[1] = classifyError(stoppingFailureErr())
+			ring := func(sig ThreadWakeSignal, thread string) {
+				sig.Thread, sig.Reason = thread, threadwake.ReasonMailbox
+				env.SignalWorkflow(ThreadWakeSignalName, sig)
+			}
+			e.onRootFinishing = func(agent string) {
+				e.mailbox.enqueue(agent, "carry on")
+				ring(tc.toAgent, agent)
+				if tc.toRoot != nil {
+					ring(*tc.toRoot, e.parentThread)
+				}
+			}
+			input := spawnE2EWorkflowInput("chat-stopped-agent-attended")
+			input.Inputs[InputKeyUnattended] = true
+			e.parentThread = input.ExecContext.Thread
+			env.ExecuteWorkflow(DynamicWorkflow, input)
+
+			successor := continuedInput(s.T(), env.GetWorkflowError())
+			s.Require().NotNil(successor.Resume)
+			s.Require().Len(successor.Resume.ResumeStopped, 1)
+			s.Require().NotNil(successor.Resume.ResumeStopped[0].ChildInputs)
+			s.Require().Equal(tc.unattended, IsUnattended(successor.Inputs), "the run")
+			s.Require().Equal(tc.unattended, IsUnattended(successor.Resume.ResumeStopped[0].ChildInputs), "the agent")
+		})
+	}
+}
+
+// attendedHandoffs changes copies: a run's own record of its agents stays.
+func TestAttendedHandoffs(t *testing.T) {
+	t.Parallel()
+	marked := SpawnHandoff{ToolCallID: "marked", ChildInputs: map[string]interface{}{InputKeyUnattended: true, "mode": "auto"}}
+	in := []SpawnHandoff{marked, {ToolCallID: "rebuilt"}}
+	got := attendedHandoffs(in)
+	require.Equal(t, []SpawnHandoff{{ToolCallID: "marked", ChildInputs: map[string]interface{}{"mode": "auto"}}, {ToolCallID: "rebuilt"}}, got,
+		"one without inputs has them rebuilt from the run's")
+	require.True(t, IsUnattended(in[0].ChildInputs))
+}
+
+// The stopped agents nobody wrote to yet are resumed later, by the same attended
+// run, so they lose the mark too.
+func TestStoppedAgentsSuccessor_RememberedAgentsAreAttendedToo(t *testing.T) {
+	t.Parallel()
+	for _, present := range []bool{true, false} {
+		tracker := &ChildWorkflowTracker{}
+		handoff := func(id string) SpawnHandoff {
+			return SpawnHandoff{ToolCallID: id, ParentThread: "t", ChildThread: id, ChildInputs: map[string]interface{}{InputKeyUnattended: true}}
+		}
+		written, other := handoff("written"), handoff("other")
+		tracker.seedStoppedSpawns([]SpawnHandoff{written, other})
+		tracker.recordThreadWake(ThreadWakeSignal{Thread: "written", FromUser: true, OwnerPresent: present})
+
+		got := stoppedAgentsSuccessorInput(WorkflowInput{Inputs: map[string]interface{}{InputKeyUnattended: true}, ExecContext: &ExecutionContext{Thread: "t"}},
+			[]SpawnHandoff{written}, tracker, false)
+
+		require.Len(t, got.Resume.StoppedSpawns, 1)
+		require.Equal(t, "other", got.Resume.StoppedSpawns[0].ChildThread)
+		require.Equal(t, !present, IsUnattended(got.Resume.StoppedSpawns[0].ChildInputs))
+	}
 }
 
 // The run a stopped agent's message starts — by SendAgentMessage for a chat

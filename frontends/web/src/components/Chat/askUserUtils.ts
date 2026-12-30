@@ -248,17 +248,25 @@ export function askUserQuestionItemsFromInput(
 }
 
 /**
- * The answers in a ResolveQuestion response_data, as "question → answer"
- * lines for display. A bare "Continue" is no answer. Empty when there is none.
+ * The answers in a ResolveQuestion response_data to the card's `asked`
+ * questions, as "question → answer" lines for display. "Continue" is an answer
+ * only when its question lists it as an option (the server's
+ * askuser.PickedOptions). Empty when there is none.
  */
-export function askUserAnswerLines(responseData: string | undefined | null): Array<{ question: string; answer: string }> {
+export function askUserAnswerLines(
+  responseData: string | undefined | null,
+  asked: Array<{ question: string; options: AskUserQuestionOption[] }> | null = null,
+): Array<{ question: string; answer: string }> {
   if (!responseData) return [];
   try {
     const parsed = JSON.parse(responseData) as { answers?: Array<{ question?: string; selected?: string[]; freetext?: string }> };
     if (!Array.isArray(parsed?.answers)) return [{ question: "", answer: responseData }];
     return parsed.answers
-      .map((a) => {
-        const said = [...(a.selected ?? []).filter((s) => s && s !== "Continue")];
+      .map((a, i) => {
+        const at = asked?.[i];
+        const from = a.question && at?.question !== a.question ? asked?.find((q) => q.question === a.question) : at;
+        const listsContinue = from?.options.some((o) => o.label === "Continue") ?? false;
+        const said = [...(a.selected ?? []).filter((s) => s && (s !== "Continue" || listsContinue))];
         if (a.freetext?.trim()) said.push(a.freetext.trim());
         return { question: a.question ?? "", answer: said.join(" — ") };
       })

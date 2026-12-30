@@ -47,7 +47,14 @@ describe("chatMachineNotice", () => {
     );
     expect(
       chatMachineNotice({ daemon: machine(DaemonStatus.DISCONNECTED), messageUnanswered: false })?.title,
-    ).toBe("Reconnecting to your machine — the run continues when it connects");
+    ).toBe("Reconnecting to box — the run continues when it connects");
+  });
+
+  it("names the machine it is reconnecting to: the reader may be at another one", () => {
+    const laptop = machine(DaemonStatus.DISCONNECTED, { hostname: "Jo-MacBook-Pro.local", daemonType: "self_hosted" });
+    expect(chatMachineNotice({ daemon: laptop, messageUnanswered: true })?.title).toBe(
+      "Reconnecting to Jo-MacBook-Pro.local — your message will send when it connects",
+    );
   });
 
   it("says a failed machine failed, with its reason and Try again", () => {
@@ -57,7 +64,7 @@ describe("chatMachineNotice", () => {
     });
     expect(notice).toMatchObject({
       kind: "failed",
-      title: "Your machine failed to start",
+      title: "box failed to start",
       detail: "image pull failed: manifest unknown",
       offerRetry: true,
     });

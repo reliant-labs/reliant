@@ -568,7 +568,7 @@ func (u *UpdatePlanTool) Execute(rctx *rctx.ToolContext, params UpdatePlanParams
 	if err != nil {
 		if svcerr.IsNotFound(err) {
 			if inherited, resolveErr := resolvePlanForRead(rctx.Context, u.plans, u.repo, threadID); resolveErr == nil && inherited.inherited {
-				return NewTextErrorResponse(inheritedPlanWriteRefusal(inherited.ownerThreadID)), nil
+				return NewTextErrorResponse(inherited.writeRefusal()), nil
 			}
 			return NewTextErrorResponse("No plan found for this thread. Use create_plan to create one."), nil
 		}
@@ -774,7 +774,10 @@ Description:
 		responseText += fmt.Sprintf("\nCompleted: %s", plan.CompletedAt.Format("2006-01-02 15:04:05"))
 	}
 
-	if resolved.inherited {
+	switch {
+	case resolved.branchedFrom:
+		responseText += "\n\n" + branchedPlanNote
+	case resolved.inherited:
 		responseText += fmt.Sprintf(
 			"\n\nThis plan belongs to an ancestor thread (%s) — you are reading the board you were spawned from, and cannot modify it.",
 			resolved.ownerThreadID)

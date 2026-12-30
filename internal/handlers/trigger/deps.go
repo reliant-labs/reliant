@@ -151,6 +151,7 @@ type Pools interface {
 // daemon:resume token of each (user, daemon) with an enabled trigger.
 // credentials/automationtokens.Service satisfies it.
 type AutomationKeyStore interface {
+	GetAutomationToken(ctx context.Context, userID, daemonID string) (string, error)
 	SetAutomationToken(ctx context.Context, userID, daemonID, token string) error
 	DeleteAutomationToken(ctx context.Context, userID, daemonID string) error
 }

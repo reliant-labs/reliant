@@ -49,4 +49,12 @@ type Question struct {
 	// it (by key) on a later run. An ask_user async question has it false,
 	// and its answer is delivered to the thread that asked.
 	RecordAnswerOnly bool
+	// ActingIdentity is who the run that asked an async ask_question node's
+	// question acted as (Trigger.ActingIdentity; "" for its owner), and
+	// Automation the automation it belonged to: an unattended run that
+	// continues for the answer acts the same. The server writes them from the
+	// run's inputs, never from model or client input. ActingIdentity is nil
+	// when it was not recorded, and on every other question.
+	ActingIdentity *string
+	Automation     *string
 }

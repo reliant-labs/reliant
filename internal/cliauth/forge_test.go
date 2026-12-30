@@ -46,6 +46,9 @@ func TestForgeScopes_IsEveryControlPlaneCapability(t *testing.T) {
 		// The hosted Reliant Cloud MCP server's OAuth token (forge #2706):
 		// the same shape as mcp:oauth, for another resource.
 		fat.ScopeMCPForge,
+		// The mobile read credential: issued only to reliant-mobile, with
+		// an expiry and no other scope, never bound to a daemon.
+		fat.ScopeReliantMobileRead,
 		// Marking a hosted runbook revision reviewed (forge #3431): a
 		// person's sign-off, so forge never binds it to a daemon.
 		fat.ScopeRunbooksReview,

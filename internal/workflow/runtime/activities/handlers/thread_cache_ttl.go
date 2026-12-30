@@ -63,3 +63,26 @@ func (a *CallLLMActivity) threadCacheTTL(ctx context.Context, chatID, thread, pr
 	}
 	return cache.TTL1h
 }
+
+// heldCacheTTL is the prompt-cache TTL the thread is already on, for a request
+// that is not a turn of it: it never moves the thread to the 1-hour cache.
+func (a *CallLLMActivity) heldCacheTTL(ctx context.Context, chatID, thread, provider string) string {
+	if !slices.Contains(extendedCacheProviders, provider) {
+		return ""
+	}
+	if a.threadCache == nil || thread == "" || !cache.IdleUpgradeEnabled() {
+		return cache.TTL5m
+	}
+	ctx, cancel := context.WithTimeout(ctx, threadCacheTimeout)
+	defer cancel()
+	state, err := a.threadCache.GetThreadCacheState(ctx, chatID, thread, extendedCacheProviders, time.Now().Add(-cache.ExtendedLifetime))
+	if err != nil {
+		logging.WarnContext(ctx, "[Compact] Could not read the thread's prompt-cache state; using the 5-minute cache",
+			"chatID", chatID, "thread", thread, "error", err)
+		return cache.TTL5m
+	}
+	if state.ExtendedSince != nil {
+		return cache.TTL1h
+	}
+	return cache.TTL5m
+}

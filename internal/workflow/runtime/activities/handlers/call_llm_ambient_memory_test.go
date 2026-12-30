@@ -27,6 +27,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers/openai"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
@@ -461,6 +462,73 @@ func TestCallLLM_ExcludeAmbientMemoryWithholdsMemoryTools(t *testing.T) {
 				} else {
 					require.Contains(t, sent, name)
 				}
+			}
+		})
+	}
+}
+
+// An end user's run is sent no memory tool and no core block, and keeps the
+// rule files of its project.
+func TestCallLLM_AnEndUsersRunHasNoSharedMemory(t *testing.T) {
+	t.Parallel()
+	memoryTools := []string{tools.ToolRecall, tools.ToolRemember, tools.ToolReviseMemory}
+	for _, endUser := range []string{"", "eu-a"} {
+		t.Run(fmt.Sprintf("end user=%q", endUser), func(t *testing.T) {
+			h := NewIdempotencyTestHelper(t)
+			defer h.Cleanup()
+			ctx := context.Background()
+			project := h.CreateTestProject(ctx, uuid.NewString(), uuid.NewString())
+			chat := h.CreateTestChat(ctx, uuid.NewString(), project.ID, project.UserID)
+			h.CreateTestUserMessageWithText(ctx, chat.ID, chat.ID, approvedBriefCanary)
+			if endUser != "" {
+				_, err := h.Repo().DB().Exec(`INSERT INTO engine_end_users (id, org_id, external_id) VALUES ($1, 'o1', $1)`, endUser)
+				require.NoError(t, err)
+				_, err = h.Repo().DB().Exec(`UPDATE chats SET end_user_id = $2 WHERE id = $1`, chat.ID, endUser)
+				require.NoError(t, err)
+			}
+			_, err := h.Repo().DB().Exec(`INSERT INTO memory_items (id, scope, namespace, owner_user_id, project_id, kind, subject, body, status, author_kind, content_hash)
+				VALUES ($1, 'project', 'general', $2, $3, 'fact', 'core block canary', 'core block canary', 'active', 'user', $1)`, uuid.NewString(), project.UserID, project.ID)
+			require.NoError(t, err)
+			memories, err := memory.New(memory.Deps{DB: h.Repo().ORM()})
+			require.NoError(t, err)
+			driver := &ambientCaptureDriver{}
+			handler := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: newThreadsFor(h), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: nil, ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo().ORM()}), ConfigProvider: ambientConfigProvider{&cfgpkg.Config{ProjectMemoryMD: "rule file canary"}}, DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
+				return driver, nil
+			}, MCPBinder: nil}).WithCoreMemory(memories)
+			input := callLLMInput(chat.ID, chat.ID, "mock-model")
+			input.Node.GetCallLlm().ToolsConfig = &reliantv1.ToolsConfig{
+				PreloadedTools: &reliantv1.CelStringList{Value: &reliantv1.CelStringList_Literal{Literal: &reliantv1.StringList{Values: append([]string{tools.ToolGetPlan}, memoryTools...)}}},
+				LoadableTools:  &reliantv1.CelStringList{Value: &reliantv1.CelStringList_Literal{Literal: &reliantv1.StringList{Values: []string{"*"}}}},
+			}
+			var out CallLLMOutput
+			require.NoError(t, h.ExecuteActivity(handler.Execute, input, &out))
+			require.Len(t, driver.sent, 1)
+			var sent []string
+			for _, tool := range driver.sent[0].Tools {
+				sent = append(sent, strings.SplitN(tool, "\n", 2)[0])
+			}
+			var wire string
+			for _, m := range driver.sent[0].Messages {
+				wire += m.Content().Text + "\n"
+			}
+			require.Contains(t, sent, tools.ToolGetPlan)
+			require.Contains(t, wire, "rule file canary")
+			caps := tools.CapabilitiesFromProto(out.GetCapabilities())
+			require.NotNil(t, caps)
+			require.Equal(t, endUser != "", caps.EndUserRun)
+			for _, name := range memoryTools {
+				if endUser != "" {
+					require.NotContains(t, sent, name)
+					require.Contains(t, caps.LoadRefusal(name), "an end user's run has no shared memory")
+					require.Contains(t, caps.Explain(name), "an end user's run has no shared memory")
+				} else {
+					require.Contains(t, sent, name)
+				}
+			}
+			if endUser != "" {
+				require.NotContains(t, wire, "core block canary")
+			} else {
+				require.Contains(t, wire, "core block canary")
 			}
 		})
 	}

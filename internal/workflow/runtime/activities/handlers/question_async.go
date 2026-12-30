@@ -75,6 +75,11 @@ type QuestionAsyncInput struct {
 	// OnAnswer is read when the question is posted, and fixed with it: a
 	// later ask by the same key reports the question as it was posted.
 	OnAnswer string `json:"on_answer,omitempty" reliant:"-"`
+	// ActingIdentity and Automation are the asking run's, kept with the
+	// question for the run that acts on its answer (core.Question). nil from a
+	// worker that does not send them.
+	ActingIdentity *string `json:"acting_identity,omitempty" reliant:"-"`
+	Automation     *string `json:"automation,omitempty" reliant:"-"`
 }
 
 // QuestionAsyncOutput is the question's state after the activity: Status is
@@ -317,6 +322,8 @@ func (a *QuestionAsyncActivity) create(ctx context.Context, owner string, input 
 		OwnerID:            &owner,
 		DedupeKey:          key,
 		RecordAnswerOnly:   input.OnAnswer != AsyncQuestionOnAnswerContinue,
+		ActingIdentity:     input.ActingIdentity,
+		Automation:         input.Automation,
 		CreatedAt:          time.Now().UTC(),
 	}
 

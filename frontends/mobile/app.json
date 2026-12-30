@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "Reliant",
+    "slug": "reliant-mobile",
+    "version": "1.0.0",
+    "orientation": "default",
+    "scheme": "com.reliant.mobile",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "icon": {
+        "light": "./assets/icons/ios-light.png",
+        "dark": "./assets/icons/ios-dark.png"
+      },
+      "supportsTablet": true,
+      "bundleIdentifier": "com.reliant.mobile",
+      "appleTeamId": "23P64LQTZD"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#ffffff"
+      },
+      "package": "com.reliant.mobile"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-web-browser",
+      ["expo-notifications", { "enableRemoteNotifications": false }],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Reliant to choose screenshots or photos to attach to a chat.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      "./plugins/with-forge-links"
+    ]
+  }
+}

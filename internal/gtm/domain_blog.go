@@ -126,6 +126,7 @@ type BlogSite struct {
 type BlogHost interface {
 	// Publish replaces the org's blog site with exactly siteTarGz.
 	// ErrBlogHeld when the org's hosting holds it (no plan, a limit);
+	// ErrBlogNeedsEmail when the org's owner has no email;
 	// ErrBlogUnavailable when the platform cannot host it.
 	Publish(ctx context.Context, orgID string, siteTarGz []byte) (site BlogSite, unchanged bool, err error)
 	// Site reads where it lives; ErrNotFound when it was never published.
@@ -143,6 +144,10 @@ var (
 	// ErrBlogHeld is a publish the org's hosting did not admit
 	// (FailedPrecondition): the org needs a plan, or room under a limit.
 	ErrBlogHeld = svcerr.FailedPrecondition("the org's hosting did not admit the blog: it needs a plan, or room under its hosting limits; nothing was published")
+	// ErrBlogNeedsEmail is a publish refused because the org's owner has no
+	// email on their account (FailedPrecondition). Nothing on the site changes
+	// until there is one, so a post taken off the blog stays online.
+	ErrBlogNeedsEmail = svcerr.FailedPrecondition("the organization's owner has no email address on their account, and publishing needs one; nothing on the blog was changed")
 	// ErrBlogPublishFailed is a publish the platform did not complete
 	// (Unavailable): nothing new went live; pressing again retries.
 	ErrBlogPublishFailed = svcerr.Unavailable("the blog could not be published just now; nothing new went live, try again")

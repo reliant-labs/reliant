@@ -2,6 +2,8 @@
 // into a ChatState with the pure reducer, and sends messages with ids that
 // make a retry safe. Any framework binds to it through subscribe/getState.
 
+import { fromJson, type JsonValue } from "@bufbuild/protobuf";
+import { ValueSchema } from "@bufbuild/protobuf/wkt";
 import { ConnectError, Code, type Client } from "@connectrpc/connect";
 import { MessageRole, type ChatService } from "#gen/reliant/v1/chat_pb.js";
 import { createChatState, reduceChat } from "./chat-reducer.js";
@@ -58,6 +60,10 @@ export interface SendOptions {
   attachments?: string[];
   /** Send to a spawned thread instead of the main one. */
   targetThread?: string;
+  /** Workflow input overrides for this send, as JSON values. */
+  workflowParams?: Record<string, JsonValue>;
+  /** Preset selections keyed by workflow target. */
+  selectedPresets?: Record<string, string>;
   /** Transient failures retried under the same id before the send is reported failed. Default 3. */
   retries?: number;
 }
@@ -75,8 +81,24 @@ interface PendingSend {
   text: string;
   attachments: string[];
   targetThread: string | undefined;
+  workflowParams: Record<string, JsonValue>;
+  selectedPresets: Record<string, string>;
   /** The send's key in the id cache. */
   key: string;
+}
+
+/** Sort object keys so equivalent settings identify the same logical send. */
+function canonical(value: JsonValue): JsonValue {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key]!)]));
+  }
+  return value;
+}
+
+function sendKey(chatId: string, request: PendingSend): string {
+  return JSON.stringify([chatId, request.targetThread ?? "", request.text, request.attachments,
+    canonical(request.workflowParams), canonical(request.selectedPresets)]);
 }
 
 /** Codes a repeat of the same send can succeed after. */
@@ -202,11 +224,13 @@ export class ChatSession {
   async send(text: string, options: SendOptions = {}): Promise<SendResult> {
     const request: PendingSend = {
       text,
-      attachments: options.attachments ?? [],
+      attachments: [...(options.attachments ?? [])],
       targetThread: options.targetThread,
+      workflowParams: JSON.parse(JSON.stringify(options.workflowParams ?? {})),
+      selectedPresets: { ...options.selectedPresets },
       key: "",
     };
-    request.key = JSON.stringify([this.chatId, request.targetThread ?? "", text, request.attachments]);
+    request.key = sendKey(this.chatId, request);
     return this.deliver(this.ids.idFor(request.key), request, options.retries);
   }
 
@@ -222,12 +246,14 @@ export class ChatSession {
     if (!clientMessageId || !entry) throw new Error(`${failedMessageId} is not a failed send of this chat`);
     const request: PendingSend = this.failedSends.get(clientMessageId) ?? {
       text: entry.contentBlocks.map((b) => b.content ?? "").join(""),
-      attachments: options.attachments ?? [],
+      attachments: [...(options.attachments ?? [])],
       targetThread: options.targetThread,
+      workflowParams: JSON.parse(JSON.stringify(options.workflowParams ?? {})),
+      selectedPresets: { ...options.selectedPresets },
       key: "",
     };
     if (!request.key) {
-      request.key = JSON.stringify([this.chatId, request.targetThread ?? "", request.text, request.attachments]);
+      request.key = sendKey(this.chatId, request);
     }
     return this.deliver(clientMessageId, request, options.retries);
   }
@@ -247,6 +273,8 @@ export class ChatSession {
           messages: [{ role: MessageRole.USER, content: text }],
           attachments,
           targetThread,
+          workflowParams: Object.fromEntries(Object.entries(request.workflowParams).map(([name, value]) => [name, fromJson(ValueSchema, value)])),
+          selectedPresets: request.selectedPresets,
         });
         this.ids.end(key);
         // A queued message is in the thread's mailbox, not the transcript: it

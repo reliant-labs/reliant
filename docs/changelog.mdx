@@ -13,6 +13,234 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.97.0" description="December 30, 2026">
+### 4 new features, 14 fixes and 3 other changes
+
+Every pull request merged since v1.96.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **engine: attachments record the end user of their run** [#5430](https://github.com/reliant-labs/reliant/pull/5430)
+- **sync: count how many configuration snapshots change nothing, and the bytes they write** [#5438](https://github.com/reliant-labs/reliant/pull/5438)
+- **engine: runs for an end user work without shared memory** [#5439](https://github.com/reliant-labs/reliant/pull/5439)
+- **web: deleting an app or environment says what happens to its users' sign-in accounts** [#5442](https://github.com/reliant-labs/reliant/pull/5442)
+
+#### Changed
+
+- **pin: forge@fe5c203b0ec3 (newest full-green forge main)** [#5424](https://github.com/reliant-labs/reliant/pull/5424)
+- **automations: workflow event text fields may hold outside text** [#5428](https://github.com/reliant-labs/reliant/pull/5428)
+- **quarantine flaky TestWrapperSave_Stops (internal/workflow/runtime)** [#5432](https://github.com/reliant-labs/reliant/pull/5432)
+
+#### Fixed
+
+- **gtm: a post paused while live comes off the blog like any other** [#5425](https://github.com/reliant-labs/reliant/pull/5425)
+- **store: bound what memory consolidation and list_runs read** [#5423](https://github.com/reliant-labs/reliant/pull/5423)
+- **tools: task dependencies are resolved in the thread's own plan** [#5427](https://github.com/reliant-labs/reliant/pull/5427)
+- **daemon: a background command whose start is not finished in time is stopped before a self-update** [#5433](https://github.com/reliant-labs/reliant/pull/5433)
+- **workflow: a message is never saved after its step's deadline** [#5435](https://github.com/reliant-labs/reliant/pull/5435)
+- **daemon: a stop ends the commands of the calls that are still running** [#5436](https://github.com/reliant-labs/reliant/pull/5436)
+- **tools: a branch reads its source chat's plan and changes only its own** [#5437](https://github.com/reliant-labs/reliant/pull/5437)
+- **daemon: a denied sign-in ends the commands of the calls that are still running** [#5441](https://github.com/reliant-labs/reliant/pull/5441)
+- **webhooks: a trigger that could not be read is a 503, not a 404** [#5440](https://github.com/reliant-labs/reliant/pull/5440)
+- **chat: /compact keeps the chat's own run** [#5426](https://github.com/reliant-labs/reliant/pull/5426)
+- **web: a project with nothing deployed opens its own page, not an empty console** [#5445](https://github.com/reliant-labs/reliant/pull/5445)
+- **runs: only the owner in person brings their session, and attendance, to another run** [#5444](https://github.com/reliant-labs/reliant/pull/5444)
+- **runs: the owner's message as an automation's run ends makes the next run attended** [#5446](https://github.com/reliant-labs/reliant/pull/5446)
+- **chat: the owner of a chat can always stop it** [#5447](https://github.com/reliant-labs/reliant/pull/5447)
+
+</Update>
+
+<Update label="v1.96.0" description="December 29, 2026">
+### 1 new feature, 5 fixes and 6 other changes
+
+Every pull request merged since v1.95.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **settings: the server makes the managed Reliant key, and a refusal for want of an email asks for one** [#5420](https://github.com/reliant-labs/reliant/pull/5420)
+
+#### Changed
+
+- **pin: forge@4f54ca786d6a (newest full-green forge main)** [#5410](https://github.com/reliant-labs/reliant/pull/5410)
+- **say that a preview's access gate also stops CI checks** [#5412](https://github.com/reliant-labs/reliant/pull/5412)
+- **pin: forge@3c2718f83f9b (newest full-green forge main)** [#5413](https://github.com/reliant-labs/reliant/pull/5413)
+- **pin: @reliantlabs/forge-web-runtime@0.14.11, as promoted in v1.87.0-rc.2** [#5415](https://github.com/reliant-labs/reliant/pull/5415)
+- **pin: forge@02dc4a5d38b7 (newest full-green forge main)** [#5417](https://github.com/reliant-labs/reliant/pull/5417)
+- **pin: forge@2bafc2223af4 (newest full-green forge main)** [#5422](https://github.com/reliant-labs/reliant/pull/5422)
+
+#### Fixed
+
+- **automations: an automation uses only its own session** [#5411](https://github.com/reliant-labs/reliant/pull/5411)
+- **chat: a run started again acts as the run that ended** [#5414](https://github.com/reliant-labs/reliant/pull/5414)
+- **mcp: environment, issue and release are names** [#5418](https://github.com/reliant-labs/reliant/pull/5418)
+- **workflow: a finished reply is saved when a stop lands before its save** [#5421](https://github.com/reliant-labs/reliant/pull/5421)
+- **chat: one read decides a message's attachments** [#5419](https://github.com/reliant-labs/reliant/pull/5419)
+
+</Update>
+
+<Update label="v1.95.0" description="December 29, 2026">
+### 5 new features, 31 fixes and 16 other changes
+
+Every pull request merged since v1.94.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **workflows: structured-agent takes loadable_tools, so a caller can hold it to its tools** [#5368](https://github.com/reliant-labs/reliant/pull/5368)
+- **web: the activity feed says why Reliant restarted a database** [#5356](https://github.com/reliant-labs/reliant/pull/5356)
+- **compact a thread with its own request, so it reads the prompt cache** [#5331](https://github.com/reliant-labs/reliant/pull/5331)
+- **workflows: concurrency.max_aged_priority lets waiting raise a firing up to a limit** [#5387](https://github.com/reliant-labs/reliant/pull/5387)
+- **auth: authorize mobile read credentials** [#5392](https://github.com/reliant-labs/reliant/pull/5392)
+
+#### Changed
+
+- **pin: forge@fb576c611f3c (newest full-green forge main)** [#5389](https://github.com/reliant-labs/reliant/pull/5389)
+- **privacy: workflow run history is kept for 30 days, with its exceptions** [#5358](https://github.com/reliant-labs/reliant/pull/5358)
+- **pgo: refresh default.pgo from prod profiles** [#5388](https://github.com/reliant-labs/reliant/pull/5388)
+- **worktree: reading a workspace's pull request, changes, status or commits asks its machine once** [#5362](https://github.com/reliant-labs/reliant/pull/5362)
+- **web: re-capture the 142 visual baselines main drifted from** [#5364](https://github.com/reliant-labs/reliant/pull/5364)
+- **workflows: validating a workflow parses each expression once** [#5372](https://github.com/reliant-labs/reliant/pull/5372)
+- **forge: identical topology requests share one forge run on the machine** [#5376](https://github.com/reliant-labs/reliant/pull/5376)
+- **credsandbox: tests that need the sandbox fail instead of being skipped when a run requires it** [#5351](https://github.com/reliant-labs/reliant/pull/5351)
+- **chat: showing a chat no longer loads its attachments' files** [#5380](https://github.com/reliant-labs/reliant/pull/5380)
+- **workflow: the root wait released after its spawn parked always starts before the handoff** [#5383](https://github.com/reliant-labs/reliant/pull/5383)
+- **task test takes a package's declared time budget** [#5384](https://github.com/reliant-labs/reliant/pull/5384)
+- **pin: forge@3039d8700776 (newest full-green forge main)** [#5403](https://github.com/reliant-labs/reliant/pull/5403)
+- **daemonruntime: the process scope test waits for each process's output** [#5405](https://github.com/reliant-labs/reliant/pull/5405)
+- **changelog: v1.94.0 says that a daemon stopped under systemd stays stopped** [#5407](https://github.com/reliant-labs/reliant/pull/5407)
+- **pin: forge@1d717ffbee12 (newest full-green forge main)** [#5406](https://github.com/reliant-labs/reliant/pull/5406)
+- **quarantine flaky TestCallLLMRetryKeepsAnAnsweredPartial (internal/workflow/runtime/activities)** [#5409](https://github.com/reliant-labs/reliant/pull/5409)
+
+#### Fixed
+
+- **web: a project's Workspaces and Settings tabs open again when nothing is deployed** [#5361](https://github.com/reliant-labs/reliant/pull/5361)
+- **desktop: the logo keeps clear of the Mac window buttons, and the scope's name fits beside it** [#5363](https://github.com/reliant-labs/reliant/pull/5363)
+- **tools: a call that names its project runs when a group chat's folder is unavailable** [#5359](https://github.com/reliant-labs/reliant/pull/5359)
+- **heavyjob: a slot lane named in the command line takes effect** [#5360](https://github.com/reliant-labs/reliant/pull/5360)
+- **web: say a feature isn't available yet instead of naming a deployment** [#5369](https://github.com/reliant-labs/reliant/pull/5369)
+- **web: the disk banner names the chat's machine, and waits until its disk is almost full** [#5367](https://github.com/reliant-labs/reliant/pull/5367)
+- **inbox: an organization without ML is not asked for its proposals on every read** [#5373](https://github.com/reliant-labs/reliant/pull/5373)
+- **web: the console's top bar is readable on a phone** [#5357](https://github.com/reliant-labs/reliant/pull/5357)
+- **web: name the machine a chat waits for, and say why it can't move to another** [#5375](https://github.com/reliant-labs/reliant/pull/5375)
+- **daemon: MCP commands are refused only while their own project is being cleaned up** [#5370](https://github.com/reliant-labs/reliant/pull/5370)
+- **chat: a run waiting for its machine goes on as soon as its chat is moved** [#5386](https://github.com/reliant-labs/reliant/pull/5386)
+- **daemon: a kill that ends nothing says so, and the process stays listed** [#5347](https://github.com/reliant-labs/reliant/pull/5347)
+- **daemon: poll a checkout's file tree fast only while somebody looks at it** [#5366](https://github.com/reliant-labs/reliant/pull/5366)
+- **workflows: a step can read whether an optional step before it failed** [#5371](https://github.com/reliant-labs/reliant/pull/5371)
+- **tools: the first end of a tool call stays, whatever is written at the same time** [#5336](https://github.com/reliant-labs/reliant/pull/5336)
+- **triggers: each machine keeps its own wake token** [#5393](https://github.com/reliant-labs/reliant/pull/5393)
+- **spawn: a stopped sub-agent that hangs can be resumed** [#5365](https://github.com/reliant-labs/reliant/pull/5365)
+- **cli: workflow run --project-path works from a project's worktree** [#5377](https://github.com/reliant-labs/reliant/pull/5377)
+- **cli: machine and preview commands say what only the web app can do** [#5378](https://github.com/reliant-labs/reliant/pull/5378)
+- **workflow: a run step that never reached its machine is sent on retry, not refused** [#5381](https://github.com/reliant-labs/reliant/pull/5381)
+- **worktrees: a folder checked in the millisecond a disk guard episode began is checked again** [#5382](https://github.com/reliant-labs/reliant/pull/5382)
+- **runs: cancelling a run queued for its machine keeps it from starting** [#5399](https://github.com/reliant-labs/reliant/pull/5399)
+- **daemon: the last terminal output before a self-update reaches the gateway** [#5385](https://github.com/reliant-labs/reliant/pull/5385)
+- **tools: write knows a file was read again when another worker answered the view** [#5374](https://github.com/reliant-labs/reliant/pull/5374)
+- **runs: a message from another run no longer counts as the user's** [#5394](https://github.com/reliant-labs/reliant/pull/5394)
+- **llm: log why the provider ended an empty turn** [#5395](https://github.com/reliant-labs/reliant/pull/5395)
+- **approvals: a client that hangs up does not keep a decision from its run** [#5396](https://github.com/reliant-labs/reliant/pull/5396)
+- **approvals: wait on the card that was saved, not on the one that lost** [#5397](https://github.com/reliant-labs/reliant/pull/5397)
+- **workflow: an agent the provider declined is reported as that** [#5400](https://github.com/reliant-labs/reliant/pull/5400)
+- **runs: a message from another run or agent keeps an automation's identity** [#5402](https://github.com/reliant-labs/reliant/pull/5402)
+- **threads: messages a call_llm saves itself belong to one activity of one run** [#5401](https://github.com/reliant-labs/reliant/pull/5401)
+
+</Update>
+
+<Update label="v1.94.0" description="December 28, 2026">
+### 22 new features, 31 fixes and 26 other changes
+
+Every pull request merged since v1.93.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **voice: the voice answers first, says each thing once, and does not defend itself** [#5267](https://github.com/reliant-labs/reliant/pull/5267)
+- **collab: reply composer for members, answering as a member, author labels (chat collaboration C6.3)** [#5184](https://github.com/reliant-labs/reliant/pull/5184)
+- **workflow: try a read once more after a transient failure, and don't blame a run on a recovered attempt** [#5263](https://github.com/reliant-labs/reliant/pull/5263)
+- **machines: every connected machine has a history and tells its owner when something is wrong** [#5260](https://github.com/reliant-labs/reliant/pull/5260)
+- **chat: start new chats on the least busy machine** [#5264](https://github.com/reliant-labs/reliant/pull/5264)
+- **notifications: push notifications for the Inbox, and settings on desktop and phone** [#5181](https://github.com/reliant-labs/reliant/pull/5181)
+- **inbox: one row per organization for the GTM work waiting on you** [#5207](https://github.com/reliant-labs/reliant/pull/5207)
+- **websearch: search with Brave when a key is set, DuckDuckGo as the fallback** [#5271](https://github.com/reliant-labs/reliant/pull/5271)
+- **approvals: a Skip all approvals setting for chats their owner prompts** [#5262](https://github.com/reliant-labs/reliant/pull/5262)
+- **brief: one line for the GTM work waiting on your review** [#5211](https://github.com/reliant-labs/reliant/pull/5211)
+- **workflow: validation refuses a definition that would fail every run at its start** [#5306](https://github.com/reliant-labs/reliant/pull/5306)
+- **machines: a machine's page shows its drives' wear and health, and says when one is failing** [#5268](https://github.com/reliant-labs/reliant/pull/5268)
+- **tools: get_run lists the newest and failed attempts and answers within its time limit** [#5310](https://github.com/reliant-labs/reliant/pull/5310)
+- **runs: a run's page shows what its commands used of the machine** [#5295](https://github.com/reliant-labs/reliant/pull/5295)
+- **cli: workflow status and terminate accept --daemon-session** [#5319](https://github.com/reliant-labs/reliant/pull/5319)
+- **workflow: a question's answer can continue the chat, and a workflow can manage its own activation** [#5253](https://github.com/reliant-labs/reliant/pull/5253)
+- **retention: a speed limit and a stop switch for the clean-up of old run data** [#5314](https://github.com/reliant-labs/reliant/pull/5314)
+- **daemon: an update installs as soon as everything running can go on across it** [#5133](https://github.com/reliant-labs/reliant/pull/5133)
+- **autopilot: choose whose issues the issue worker takes, and work the issue as it was opted in** [#5325](https://github.com/reliant-labs/reliant/pull/5325)
+- **machines: an overloaded disk's alert lists what wrote to it** [#5315](https://github.com/reliant-labs/reliant/pull/5315)
+- **web: call it a feature flag, and lead with Off, On and Percentage** [#5340](https://github.com/reliant-labs/reliant/pull/5340)
+- **web: list the flags a release declares, off, with one click to turn them on** [#5343](https://github.com/reliant-labs/reliant/pull/5343)
+
+#### Changed
+
+- **restore the tests lost to the shared test Postgres going away** [#5274](https://github.com/reliant-labs/reliant/pull/5274)
+- **web: press Retry before the app has saved the words itself** [#5279](https://github.com/reliant-labs/reliant/pull/5279)
+- **sandbox: the secret snapshot tests do not fail when a sandbox starts slowly** [#5281](https://github.com/reliant-labs/reliant/pull/5281)
+- **daemon: the process scope test that needs the sandbox builds on Linux only** [#5283](https://github.com/reliant-labs/reliant/pull/5283)
+- **pin: forge@3dce0643ee02 (newest full-green forge main)** [#5219](https://github.com/reliant-labs/reliant/pull/5219)
+- **web: answer the calls of the voice tests** [#5285](https://github.com/reliant-labs/reliant/pull/5285)
+- **web: dictation tests that are not about sound use a microphone that keeps up** [#5289](https://github.com/reliant-labs/reliant/pull/5289)
+- **db: drop two redundant user_updates indexes without blocking the table (~538 MB)** [#5300](https://github.com/reliant-labs/reliant/pull/5300)
+- **a command a test started ends by itself when the test binary is killed** [#5304](https://github.com/reliant-labs/reliant/pull/5304)
+- **heavyjob: the sandbox tests' cgroup no longer depends on another heavy command** [#5305](https://github.com/reliant-labs/reliant/pull/5305)
+- **heavyjob: the wrapper's tests wait for the command, not for ten seconds** [#5311](https://github.com/reliant-labs/reliant/pull/5311)
+- **secret scan, vulnerability gate, DORA and status page pages say what the product does today** [#5317](https://github.com/reliant-labs/reliant/pull/5317)
+- **cgroups: tests no longer make cgroups inside a command's own** [#5320](https://github.com/reliant-labs/reliant/pull/5320)
+- **pin: forge@20fbe49b3d78 (newest full-green forge main)** [#5312](https://github.com/reliant-labs/reliant/pull/5312)
+- **pin: forge@c7e641d5759b (newest full-green forge main)** [#5322](https://github.com/reliant-labs/reliant/pull/5322)
+- **pin: forge@cbbe811f5bd4 (newest full-green forge main)** [#5326](https://github.com/reliant-labs/reliant/pull/5326)
+- **gate: the self-update end-to-end package gets twice its slowest measured run** [#5332](https://github.com/reliant-labs/reliant/pull/5332)
+- **pin: forge@2dcbfd9e2cf5 (newest full-green forge main)** [#5330](https://github.com/reliant-labs/reliant/pull/5330)
+- **pin: forge@3e67dbb6176d (newest full-green forge main)** [#5335](https://github.com/reliant-labs/reliant/pull/5335)
+- **daemon: a workflow run step across a self-update, byte for byte** [#5338](https://github.com/reliant-labs/reliant/pull/5338)
+- **web: the Connect AI prompt's test clicks only once the prompt has reported itself shown** [#5339](https://github.com/reliant-labs/reliant/pull/5339)
+- **selfupdate: at most four daemons run at once** [#5342](https://github.com/reliant-labs/reliant/pull/5342)
+- **web: the sign-in test clicks Google only once its button is enabled** [#5345](https://github.com/reliant-labs/reliant/pull/5345)
+- **a claimed server gets outbound internet once billing is set up** [#5348](https://github.com/reliant-labs/reliant/pull/5348)
+- **web: the declared-flags failure tests retry without waiting** [#5352](https://github.com/reliant-labs/reliant/pull/5352)
+- **inject attachments: take id and data only** [#5379](https://github.com/reliant-labs/reliant/pull/5379)
+
+#### Fixed
+
+- **chat: continue without machine never answers a chat member's turn as the owner** [#5265](https://github.com/reliant-labs/reliant/pull/5265)
+- **git: the config reader for old gits leaves out the system file when git does** [#5280](https://github.com/reliant-labs/reliant/pull/5280)
+- **questions: a second answer learns that the question is answered, not to try again** [#5286](https://github.com/reliant-labs/reliant/pull/5286)
+- **chat: a chat continued in a project keeps who wrote each message, and its owner's first message is the owner's turn** [#5284](https://github.com/reliant-labs/reliant/pull/5284)
+- **ci: a cold lint of the whole module has 40 minutes, and a lint out of time says so** [#5293](https://github.com/reliant-labs/reliant/pull/5293)
+- **selfupdate: decline an update that could not hand over the running commands' output** [#5282](https://github.com/reliant-labs/reliant/pull/5282)
+- **daemon: commands with secrets get the same sandbox version as other credentialed commands** [#5296](https://github.com/reliant-labs/reliant/pull/5296)
+- **heavyjob: a heavy command in a nested sandbox starts without waiting for a cap it cannot get** [#5292](https://github.com/reliant-labs/reliant/pull/5292)
+- **workflow: leave observe for the node's end when a run starts** [#5294](https://github.com/reliant-labs/reliant/pull/5294)
+- **machines: a machine's history and alerts are read by its owner as well as its id** [#5303](https://github.com/reliant-labs/reliant/pull/5303)
+- **sandbox: a sandbox check that could not run is made again** [#5301](https://github.com/reliant-labs/reliant/pull/5301)
+- **cli: the trigger tables print one line per row** [#5302](https://github.com/reliant-labs/reliant/pull/5302)
+- **streaming: an api-server or worker that starts while NATS restarts waits for its stream** [#5299](https://github.com/reliant-labs/reliant/pull/5299)
+- **scenarios: a scenario resolves the definition's templates at the start, as a run does** [#5298](https://github.com/reliant-labs/reliant/pull/5298)
+- **sandbox: a check that runs in a sandbox can start a nested one** [#5307](https://github.com/reliant-labs/reliant/pull/5307)
+- **tools: wait for a rate token that is due soon, return a long Inbox question whole, say what a GitHub search needs** [#5287](https://github.com/reliant-labs/reliant/pull/5287)
+- **worktreereclaim: a mounted worktree is in use** [#5309](https://github.com/reliant-labs/reliant/pull/5309)
+- **tools: a tool call whose worker stopped is no longer reported as cancelled** [#5308](https://github.com/reliant-labs/reliant/pull/5308)
+- **idlereclaim: try a scratch directory whose lease was refused once more at the end of the pass** [#5316](https://github.com/reliant-labs/reliant/pull/5316)
+- **merge-gate: size the gate to its cgroup's memory.high** [#5313](https://github.com/reliant-labs/reliant/pull/5313)
+- **tools: a command moved to the background keeps its process id and is not closed while its chat runs** [#5318](https://github.com/reliant-labs/reliant/pull/5318)
+- **tools: stop, pause and move to background reach the machine the command runs on** [#5323](https://github.com/reliant-labs/reliant/pull/5323)
+- **chat: resolve a run's thread within its own chat** [#5321](https://github.com/reliant-labs/reliant/pull/5321)
+- **runs: what a background command used is not erased by a write that did not know it** [#5324](https://github.com/reliant-labs/reliant/pull/5324)
+- **compaction: a summary is keyed by its run, so a later run saves its own** [#5327](https://github.com/reliant-labs/reliant/pull/5327)
+- **daemon: a daemon told to stop stays stopped when it runs out of time** [#5333](https://github.com/reliant-labs/reliant/pull/5333). With `Restart=on-failure` in systemd, a daemon that you stop with `reliant daemon stop` now stays stopped, also when stopping takes longer than ten seconds.
+- **threads: pause and interrupt keep a finished call's result, and say when a stop was not delivered** [#5329](https://github.com/reliant-labs/reliant/pull/5329)
+- **daemon: a stop that was held up still ends the background commands before it exits** [#5334](https://github.com/reliant-labs/reliant/pull/5334)
+- **threads: a stopped call's result no longer says that its command ended** [#5337](https://github.com/reliant-labs/reliant/pull/5337)
+- **credsandbox: a probe that was cut off no longer leaves its directory behind** [#5349](https://github.com/reliant-labs/reliant/pull/5349)
+- **approvals: key an approval by its run as well** [#5350](https://github.com/reliant-labs/reliant/pull/5350)
+
+</Update>
+
 <Update label="v1.93.0" description="December 26, 2026">
 ### 26 new features, 35 fixes and 21 other changes
 

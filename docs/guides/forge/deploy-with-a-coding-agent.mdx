@@ -76,7 +76,7 @@ The agent does it with [Forge](/forge/overview), through its MCP server or its C
 
 The claimable plan is small on purpose. It fits one static site (Vite or Next.js), or one service built from your app's own Dockerfile with one managed Postgres database. A Next.js app has to build as a static export (`output: "export"`).
 
-**An unclaimed service has no outbound internet.** It answers requests and uses its own database, but every call out of it fails: payments, webhooks, email, model APIs and DNS for names outside the cluster. A static site is not affected, because its requests come from the browser. This is the platform, not a bug in your app, so neither you nor the agent should try to work around it. It ends when you claim the deploy.
+**An unclaimed service has no outbound internet.** It answers requests and uses its own database, but every call out of it fails: payments, webhooks, email, model APIs and DNS for names outside the cluster. A static site is not affected, because its requests come from the browser. This is the platform, not a bug in your app, so neither you nor the agent should try to work around it. It ends once you claim the deploy and set up billing.
 
 Workers, cron jobs, a second service or database, custom domains and remote builds are refused, and the refusal names what to change. The exact limits, the `--json` fields, and every refusal with its exit code are in [Deploy a Vite or Next.js app without an account](/forge/deploy-without-an-account#limits) and in [Forge's MCP reference](https://github.com/reliant-labs/forge/blob/main/docs/mcp.md): this guide does not repeat them.
 
@@ -86,7 +86,7 @@ The claim link is a credential: whoever opens it first owns the deploy. Tell the
 
 ## Claim it
 
-Open the claim link and sign up, or sign in. The deploy moves into your account and stops expiring. A static site stays free in your free hosting organization (one per person, any number of sites). A service and its managed Postgres get their outbound internet back, and need [paid hosting](/hosting/overview#billing) to keep running long term. [What claiming gives you](/forge/deploy-without-an-account#what-claiming-gives-you) has the detail.
+Open the claim link and sign up, or sign in. The deploy moves into your account and stops expiring. A static site stays free in your free hosting organization (one per person, any number of sites). A service and its managed Postgres need [paid hosting](/hosting/overview#billing) to keep running long term, and the service gets outbound internet only once billing is set up. [What claiming gives you](/forge/deploy-without-an-account#what-claiming-gives-you) has the detail.
 
 ## Troubleshooting
 
@@ -101,7 +101,7 @@ Open the claim link and sign up, or sign in. The deploy moves into your account 
     A rate limit. Wait until the `retry_at` it prints, and do not retry in a loop: Forge never retries on its own.
   </Accordion>
   <Accordion title="The app deploys but its service never comes up">
-    If it calls an outside API at startup, it cannot, because an unclaimed service has no outbound internet. Claim the deploy first.
+    If it calls an outside API at startup, it cannot, because an unclaimed service has no outbound internet. Claim the deploy and set up billing first.
   </Accordion>
 </AccordionGroup>
 

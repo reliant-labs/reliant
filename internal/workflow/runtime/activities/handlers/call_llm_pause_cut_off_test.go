@@ -55,7 +55,9 @@ type scriptedDriver struct {
 	mu      sync.Mutex
 	scripts []turnScript
 	replies []string
-	sent    [][]message.Message
+	// toolCalls are what every answer turn asks for besides its reply.
+	toolCalls []message.ToolCall
+	sent      [][]message.Message
 	// streaming is closed once a streamThenHang turn has streamed its text.
 	streaming chan struct{}
 }
@@ -103,7 +105,7 @@ func (d *scriptedDriver) StreamResponse(ctx context.Context, _ []string, msgs []
 		ch <- llm.DriverEvent{Type: llm.EventContentDelta, Content: reply}
 		ch <- llm.DriverEvent{
 			Type:     llm.EventComplete,
-			Response: &llm.DriverResponse{Content: reply, FinishReason: message.FinishReasonEndTurn, Usage: llm.TokenUsage{TokenCount: 30}},
+			Response: &llm.DriverResponse{Content: reply, ToolCalls: d.toolCalls, FinishReason: message.FinishReasonEndTurn, Usage: llm.TokenUsage{TokenCount: 30}},
 		}
 		close(ch)
 	}

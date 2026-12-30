@@ -52,6 +52,14 @@ func TestLoadWorkflowActivity_RootLoadReportsTheEngineAttribution(t *testing.T) 
 	require.Equal(t, endUser, out.EndUserID)
 	require.Equal(t, app, out.EngineAppID)
 
+	// A run that goes on after the end user was deleted loads again from the
+	// chat (continue-as-new): it is still theirs.
+	_, err = repo.ORM().Bun().NewRaw(`DELETE FROM engine_end_users WHERE id = ?0`, endUser).Exec(ctx)
+	require.NoError(t, err)
+	out, err = loads.Execute(ctx, LoadWorkflowInput{WorkflowName: "builtin://agent", ChatID: engineChat, Root: true})
+	require.NoError(t, err)
+	require.Equal(t, endUser, out.EndUserID)
+
 	out, err = loads.Execute(ctx, LoadWorkflowInput{WorkflowName: "builtin://agent", ChatID: engineChat})
 	require.NoError(t, err)
 	require.Empty(t, out.EndUserID, "only the root load reports it")

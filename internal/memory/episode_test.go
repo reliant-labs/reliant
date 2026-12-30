@@ -186,6 +186,130 @@ func TestEpisodeReferencesPruneExcludedSubtrees(t *testing.T) {
 	}
 }
 
+// fill adds n empty messages to thread, ago in the past, after every message
+// already written.
+func (w *world) fill(chat, thread string, n int, ago time.Duration) {
+	w.t.Helper()
+	w.exec(`INSERT INTO messages (id, chat_id, ordinal, thread_id, context_window_id, role, created_at, updated_at, seq)
+		SELECT $2 || '-fill-' || s, $1, s, $2, $2 || '-cw', 2, $3, $3, s FROM generate_series($4::int + 1, $4::int + $5::int) s`,
+		chat, thread, w.clock.now().Add(-ago), w.seq, n)
+	w.seq += n
+}
+
+// Refs come from a thread's newest messages: a long thread is not read whole.
+func TestEpisodeReferencesComeFromTheNewestMessages(t *testing.T) {
+	w := newWorld(t)
+	w.project("pl", "ada", "", false, "")
+	w.chat("cl", "ada", "pl", "", false)
+	w.talk("cl", "Fix checkout", "Check the payment mock", "Ship the fix")
+	w.toolCall("cl", "cl-t", "edit", map[string]any{"file_path": "old.go"}, "https://github.com/acme/api/pull/1", false, 5*time.Hour)
+	w.fill("cl", "cl-t", 1000, 4*time.Hour)
+	w.toolCall("cl", "cl-t", "edit", map[string]any{"file_path": "new.go"}, "https://github.com/acme/api/pull/2", false, 3*time.Hour)
+
+	b := w.prepare("ada")
+	require.Equal(t, []string{"cl-t"}, threadIDs(b))
+	require.Equal(t, []memory.EpisodeRef{
+		{Kind: memory.RefFile, Ref: "new.go"},
+		{Kind: memory.RefPR, Ref: "https://github.com/acme/api/pull/2"},
+	}, b.Threads[0].Episode.Refs)
+}
+
+func TestEpisodeReferencesSurvivePostCutMessages(t *testing.T) {
+	for _, writes := range []string{"parent", "subagent", "both"} {
+		t.Run(writes, func(t *testing.T) {
+			w := newWorld(t)
+			w.clock.t = time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+			w.project("pc", "ada", "", false, "")
+			w.chat("cc", "ada", "pc", "", false)
+			w.talk("cc", "Fix checkout", "Check the payment mock", "Ship the fix")
+			w.exec(`INSERT INTO threads (id, chat_id, origin, parent_thread_id, created_at)
+				VALUES ('cc-sub', 'cc', 'spawn', 'cc-t', now())`)
+			w.toolCall("cc", "cc-t", "edit", map[string]any{"file_path": "checkout.go"}, "ok", false, time.Hour)
+			w.toolCall("cc", "cc-sub", "edit", map[string]any{"file_path": "checkout_test.go"},
+				"https://github.com/acme/api/pull/12", false, 30*time.Minute)
+			b := w.prepare("ada")
+			require.Equal(t, []string{"cc-t"}, threadIDs(b))
+			want := []memory.EpisodeRef{
+				{Kind: memory.RefFile, Ref: "checkout_test.go"},
+				{Kind: memory.RefFile, Ref: "checkout.go"},
+				{Kind: memory.RefPR, Ref: "https://github.com/acme/api/pull/12"},
+			}
+			require.Equal(t, want, b.Threads[0].Episode.Refs)
+			w.clock.advance(time.Hour)
+			if writes != "subagent" {
+				w.fill("cc", "cc-t", 1001, 0)
+			}
+			if writes != "parent" {
+				w.fill("cc", "cc-sub", 1001, 0)
+			}
+			w.toolCall("cc", "cc-sub", "edit", map[string]any{"file_path": "post-cut.go"},
+				"https://github.com/acme/api/pull/13", false, 0)
+			rep := w.apply("ada", memory.ApplyConsolidationRequest{BatchID: b.BatchID, Results: []memory.ThreadResult{{
+				ThreadID: "cc-t", Episode: memory.EpisodeDigest{Title: "Checkout fix", Summary: "Fixed checkout", Outcome: "done"},
+			}}})
+			require.Equal(t, 1, rep.Episodes)
+			got := w.episodes("ada", "checkout")
+			require.Len(t, got, 1)
+			require.Equal(t, want, got[0].Refs)
+		})
+	}
+}
+
+// The newest messages are taken across a thread and its sub-agents by time,
+// whichever thread holds them.
+func TestEpisodeReferencesOfInterleavedThreads(t *testing.T) {
+	w := newWorld(t)
+	w.project("pi", "ada", "", false, "")
+	w.chat("ci", "ada", "pi", "", false)
+	w.talk("ci", "Fix checkout", "Check the payment mock", "Ship the fix")
+	w.exec(`INSERT INTO threads (id, chat_id, origin, parent_thread_id, created_at) VALUES ('ci-sub', 'ci', 'spawn', 'ci-t', now())`)
+	edit := func(thread, file string, ago time.Duration) {
+		w.toolCall("ci", thread, "edit", map[string]any{"file_path": file}, "ok", false, ago)
+	}
+	edit("ci-t", "main-old.go", 9*time.Hour)
+	edit("ci-sub", "sub-old.go", 8*time.Hour)
+	// 600 each: neither thread reaches the bound of 1000 alone, both do together.
+	w.fill("ci", "ci-t", 600, 7*time.Hour)
+	w.fill("ci", "ci-sub", 600, 6*time.Hour)
+	edit("ci-t", "main-1.go", 5*time.Hour)
+	edit("ci-sub", "sub-1.go", 4*time.Hour)
+	edit("ci-t", "main-2.go", 3*time.Hour)
+	edit("ci-sub", "sub-2.go", 2*time.Hour)
+
+	b := w.prepare("ada")
+	require.Equal(t, []string{"ci-t"}, threadIDs(b))
+	require.Equal(t, []memory.EpisodeRef{
+		{Kind: memory.RefFile, Ref: "sub-2.go"},
+		{Kind: memory.RefFile, Ref: "main-2.go"},
+		{Kind: memory.RefFile, Ref: "sub-1.go"},
+		{Kind: memory.RefFile, Ref: "main-1.go"},
+	}, b.Threads[0].Episode.Refs)
+}
+
+// A message whose seq and time disagree is ordered by its time, and seqs that
+// are missing change nothing.
+func TestEpisodeReferencesFollowTimeNotSeq(t *testing.T) {
+	w := newWorld(t)
+	w.project("pg", "ada", "", false, "")
+	w.chat("cg", "ada", "pg", "", false)
+	w.talk("cg", "Fix checkout", "Check the payment mock", "Ship the fix")
+	edit := func(file string, ago time.Duration) {
+		w.toolCall("cg", "cg-t", "edit", map[string]any{"file_path": file}, "ok", false, ago)
+	}
+	edit("second.go", 2*time.Hour)
+	edit("first.go", 3*time.Hour) // saved later, with the earlier time
+	w.seq += 5000
+	edit("third.go", 90*time.Minute)
+
+	b := w.prepare("ada")
+	require.Equal(t, []string{"cg-t"}, threadIDs(b))
+	require.Equal(t, []memory.EpisodeRef{
+		{Kind: memory.RefFile, Ref: "third.go"},
+		{Kind: memory.RefFile, Ref: "second.go"},
+		{Kind: memory.RefFile, Ref: "first.go"},
+	}, b.Threads[0].Episode.Refs)
+}
+
 func TestShortChatsGetAnEpisodeOnly(t *testing.T) {
 	w := newWorld(t)
 	w.project("ps", "ada", "", false, "")

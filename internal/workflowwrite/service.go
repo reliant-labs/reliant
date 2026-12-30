@@ -84,6 +84,20 @@ func (s *service) CreateWorkflow(ctx context.Context, workflow *core.Workflow) e
 	})
 }
 
+// StartCompaction records that a chat's compaction is starting (see
+// store.StartCompactionWorkflow) and announces the chat's activity.
+func (s *service) StartCompaction(ctx context.Context, workflow *core.Workflow) error {
+	if workflow == nil || workflow.ChatID == "" {
+		return fmt.Errorf("a compaction needs a workflow with a chat")
+	}
+	return s.deps.Tx.RunTx(ctx, statusWrite, func(txCtx context.Context) error {
+		if err := s.deps.Workflows.StartCompactionWorkflow(txCtx, workflow); err != nil {
+			return err
+		}
+		return s.deps.Activity.EmitChatActivityIfChanged(txCtx, workflow.ChatID)
+	})
+}
+
 // AbandonFailedWorkflowStart moves a PENDING workflow whose start failed to
 // STOPPED/FAILED, reporting whether it did (see
 // store.AbandonFailedWorkflowStart). Inside a caller's transaction it joins
@@ -219,6 +233,24 @@ func (s *service) CancelStoppedSpawn(ctx context.Context, workflowID string) (bo
 		return nil
 	})
 	return swapped, err
+}
+
+// ResolveUnreadMail marks what is still queued for threadID undelivered,
+// because its run was cancelled and no other will read it, and tells the
+// chat's open clients. It resolves this one thread, not the run's subtree: a
+// sub-agent that stopped on an error keeps its mail, since a message still
+// resumes it. Inside a caller's transaction it joins it.
+func (s *service) ResolveUnreadMail(ctx context.Context, chatID, threadID string) error {
+	return s.deps.Tx.RunTx(ctx, statusWrite, func(txCtx context.Context) error {
+		resolved, err := s.deps.Mailboxes.MarkQueuedAgentMessagesUndeliveredForThread(txCtx, threadID)
+		if err != nil {
+			return fmt.Errorf("resolve the unread mail of thread %s: %w", threadID, err)
+		}
+		if resolved > 0 {
+			s.announceAgentMailboxChanged(txCtx, chatID)
+		}
+		return nil
+	})
 }
 
 // announceAgentMailboxChanged tells the chat's open clients that one of its

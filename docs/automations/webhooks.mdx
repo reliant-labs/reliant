@@ -108,7 +108,7 @@ triggers:
 | `404` | Unknown trigger, wrong token or bad signature (all the same answer, so ids are not revealed) |
 | `409` | The trigger is disabled |
 | `413` | Body larger than 1 MiB |
-| `503` | The delivery could not be recorded; retry |
+| `503` | The delivery could not be checked or recorded; retry |
 
 By default the `202` body contains `event_id`, `outcome`, and `duplicate`. The event has been recorded and evaluated, but a run may not have started.
 

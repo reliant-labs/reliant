@@ -18,10 +18,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/models/message"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
-	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // countingSummaryDriver counts summarization requests.
@@ -33,6 +31,14 @@ type countingSummaryDriver struct {
 func (d *countingSummaryDriver) StreamResponse(ctx context.Context, prompts []string, messages []message.Message, tls []tools.Tool) <-chan llm.DriverEvent {
 	d.calls.Add(1)
 	return d.mockLLMDriverForIdempotency.StreamResponse(ctx, prompts, messages, tls)
+}
+
+func (d *countingSummaryDriver) Model() models.Model {
+	m := d.mockLLMDriverForIdempotency.Model()
+	// These fixtures record turns of up to 247k tokens. The summarizer must
+	// have room for their complete history, not the mock's zero-size window.
+	m.ContextWindow = 1_000_000
+	return m
 }
 
 func (d *countingSummaryDriver) resolver() drivers.DriverResolver {
@@ -94,7 +100,8 @@ func TestCompact_SkipsCompactionThatCannotShrinkTheContext(t *testing.T) {
 
 	driver := &countingSummaryDriver{}
 	captured := &capturedSkips{}
-	compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: catalogpintest.Repo(t, h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: driver.resolver()})
+	compact := newTestCompact(t, h, driver.resolver())
+	recordTurnOn(t, h, thread, "mock-model")
 	compact.skips = captured.notices()
 
 	input := CompactInput{ChatID: chatID, Thread: thread}
@@ -131,7 +138,8 @@ func TestCompact_ForceCompactsEvenWhenItCannotShrinkTheContext(t *testing.T) {
 
 	driver := &countingSummaryDriver{}
 	captured := &capturedSkips{}
-	compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: catalogpintest.Repo(t, h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: driver.resolver()})
+	compact := newTestCompact(t, h, driver.resolver())
+	recordTurnOn(t, h, thread, "mock-model")
 	compact.skips = captured.notices()
 
 	input := CompactInput{ChatID: chatID, Thread: thread}.V3()
@@ -161,7 +169,8 @@ func TestCompact_CompactsWhenHistoryIsReclaimable(t *testing.T) {
 
 	driver := &countingSummaryDriver{}
 	captured := &capturedSkips{}
-	compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: catalogpintest.Repo(t, h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: driver.resolver()})
+	compact := newTestCompact(t, h, driver.resolver())
+	recordTurnOn(t, h, thread, "mock-model")
 	compact.skips = captured.notices()
 
 	var out CompactOutput
@@ -201,4 +210,25 @@ func TestNewCompactionSkip_NamesTheWindowAndModel(t *testing.T) {
 	}, message.CompactionReclaim{})
 	assert.Equal(t, int64(4), skip.ContextSequence)
 	assert.Equal(t, "gpt-5.6-terra", skip.Model)
+}
+
+// Compact summarizes a thread of its own chat.
+func TestCompact_ThreadIsTheChatsOwn(t *testing.T) {
+	t.Parallel()
+
+	h := NewIdempotencyTestHelper(t)
+	defer h.Cleanup()
+	ctx := context.Background()
+
+	chatID, _, _ := setupChatWithWorkflowAndThread(t, h.Repo())
+	otherChat, otherThread, _ := setupChatWithWorkflowAndThread(t, h.Repo())
+	_, err := messagewrite.Over(h.Repo()).SaveMessageToThread(ctx, otherChat, otherThread, roleUser, "theirs", &otherThread, nil, nil)
+	require.NoError(t, err)
+
+	driver := &countingSummaryDriver{}
+	compact := newTestCompact(t, h, driver.resolver())
+	var out CompactOutput
+	err = h.ExecuteActivity(compact.Execute, CompactInput{ChatID: chatID, Thread: otherThread}, &out)
+	require.ErrorContains(t, err, "not found in chat")
+	assert.Zero(t, driver.calls.Load())
 }

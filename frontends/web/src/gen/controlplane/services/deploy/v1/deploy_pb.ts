@@ -109,6 +109,9 @@ export type GetDeployCapabilitiesResponse = Message<"controlplane.v1.GetDeployCa
    *   vuln_gate policy against these findings inside the promotion
    *   transaction (refusals vuln_gate_blocked, vuln_gate_unscanned), so forge
    *   does not evaluate it itself for this environment.
+   *   "vuln-published-site-sbom": RecordReleaseSBOM records an SBOM of a
+   *   static site's published files (source "published-site") for the calling
+   *   org. forge makes one only where it sees this name.
    *
    * @generated from field: repeated string vulnerability_features = 7;
    */
@@ -3495,9 +3498,9 @@ export type GetDeployProtectionResponse = Message<"controlplane.v1.GetDeployProt
   targets: DeployProtectionTarget[];
 
   /**
-   * enforced is whether this control plane's proxy enforces the gates
-   * (it advertises enforces-protection). False: they are declared and
-   * recorded, and every URL is still served publicly.
+   * enforced is whether this control plane advertises enforces-protection:
+   * every serving proxy runs enforcement. False does not mean the URLs are
+   * public: a proxy that runs enforcement applies the gates regardless.
    *
    * @generated from field: bool enforced = 2;
    */
@@ -9599,6 +9602,10 @@ export const DeployService: GenService<{
    * here rather than through Scale, because changing what a replica reserves
    * changes the bill in a way that adding replicas at a known size does not.
    *
+   * A release-managed deployment's spec changes only through a release: a
+   * change to one is refused with FailedPrecondition, reason
+   * deployment_release_managed. Sending its current spec is a no-op.
+   *
    * @generated from rpc controlplane.v1.DeployService.UpdateDeployment
    */
   updateDeployment: {
@@ -10057,9 +10064,11 @@ export const DeployService: GenService<{
    * (promotion_id, name, run_id), so a CI retry of the same step returns the
    * existing row rather than duplicating it.
    *
-   * Authorized at deploy:write — below promote's admin, so a test job's token
-   * needs no promote authority. See DeployGate: that is safe only because
-   * these rows are evidence and nothing enforces on them.
+   * A check's evidence is authorized at deploy:write (a person: org member),
+   * below promote's authority, so a test job's token needs none of it. A
+   * deploy's own gates ("apply", "cluster-rollout", "external_upload/<name>")
+   * are read as fact, so they take what promoting to the promotion's
+   * environment takes: deploy:write on that environment. See DeployGate.
    *
    * @generated from rpc controlplane.v1.DeployService.RecordGate
    */

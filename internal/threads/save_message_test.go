@@ -10,6 +10,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
@@ -501,7 +502,7 @@ func TestSaveMessage_Idempotency(t *testing.T) {
 		}
 	})
 
-	t.Run("deletes and recreates on retry", func(t *testing.T) {
+	t.Run("a retry replaces its own message in place", func(t *testing.T) {
 		retryActivityID := "retry-activity"
 
 		// First save
@@ -517,7 +518,23 @@ func TestSaveMessage_Idempotency(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		// Retry (attempt > 1) should delete and recreate
+		// Without the caller's word that the key names this one activity, a
+		// later attempt never touches the row.
+		kept, err := h.svc.SaveMessage(ctx, SaveMessageOpts{
+			ChatID:        h.chatID,
+			Thread:        thread.ID,
+			Role:          int32(reliantv1.MessageRole_MESSAGE_ROLE_USER),
+			Content:       "another run's content",
+			ActivityID:    &retryActivityID,
+			AttemptNumber: 2,
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !kept.WasExisting || kept.MessageID != result1.MessageID || h.text(kept.MessageID) != "original" {
+			t.Errorf("a retry that does not own the key changed the row: %+v, %q", kept, h.text(kept.MessageID))
+		}
+
 		result2, err := h.svc.SaveMessage(ctx, SaveMessageOpts{
 			ChatID:        h.chatID,
 			Thread:        thread.ID,
@@ -525,15 +542,20 @@ func TestSaveMessage_Idempotency(t *testing.T) {
 			Content:       "retry content",
 			ActivityID:    &retryActivityID,
 			AttemptNumber: 2,
+
+			ReplaceOnRetry: true,
 		})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		if result2.WasExisting {
-			t.Error("retry should create new message")
+			t.Error("retry should write its content")
 		}
-		if result2.MessageID == result1.MessageID {
-			t.Error("retry should have new message ID")
+		if result2.MessageID != result1.MessageID {
+			t.Error("the row keeps its id, so what points at it still does")
+		}
+		if got := h.text(result2.MessageID); got != "retry content" {
+			t.Errorf("text = %q, want the retry's", got)
 		}
 	})
 }
@@ -777,7 +799,7 @@ func TestSaveMessage_FileReference(t *testing.T) {
 }
 
 // An attachment id is not a capability. A user message keeps only the
-// attachments its chat may use (chatattach.UsableInChat): its owner's,
+// attachments its chat may hold (GetAttachmentsForChat): its owner's,
 // stamped with no org or the chat's. Any other id — another user's, another
 // org's, or one that does not exist — is replaced by the same note, and the
 // save succeeds, so a mailbox drain or workflow save step that carries one
@@ -815,7 +837,7 @@ func TestSaveMessage_KeepsOnlyAttachmentsTheChatMayUse(t *testing.T) {
 	for i, id := range []string{theirs.ID, otherOrg.ID, missing} {
 		block := blocks[i+2]
 		assert.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, block.BlockType, id)
-		assert.Equal(t, unavailableAttachmentNote(id), *block.Content, "%s: the same note whatever the reason", id)
+		assert.Equal(t, core.UnavailableAttachmentNote(id), *block.Content, "%s: the same note whatever the reason", id)
 	}
 }
 

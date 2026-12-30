@@ -2,6 +2,7 @@ package worktree
 
 import (
 	"context"
+	"errors"
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -82,8 +83,12 @@ func (s *Service) GetWorktreeCommits(
 			BaseBranch:   baseBranch,
 			Limit:        limit,
 		}, &commitsResp, worktreeReadCommandTimeoutMs)
+		if sendErr == nil && commitsResp.CurrentBranch == "" {
+			// No commit yet, or no directory: the daemon answers both alike.
+			return errDirUnverified
+		}
 		return sendErr
-	}); err != nil {
+	}); err != nil && !errors.Is(err, errDirUnverified) {
 		if sendErr == nil || err != sendErr {
 			return nil, err
 		}

@@ -46,6 +46,24 @@ func NewMediaPersonalFundingError(modality Modality, orgOnly bool) *MediaPersona
 	return &MediaPersonalFundingError{Modality: modality, OrgOnly: orgOnly, Message: msg}
 }
 
+// MediaRunScopeError says a generation, or load_tool's check of one, was asked
+// for inside a run as someone other than that run's person. Nothing is
+// resolved for such a call. load_tool and the generate_* tools show the
+// message verbatim, like MediaUnavailableError.
+type MediaRunScopeError struct {
+	Modality Modality
+	Message  string
+}
+
+func (e *MediaRunScopeError) Error() string { return e.Message }
+
+// NewMediaRunScopeError builds the error for a modality.
+func NewMediaRunScopeError(modality Modality) *MediaRunScopeError {
+	noun := MediaNoun(modality)
+	return &MediaRunScopeError{Modality: modality, Message: strings.ToUpper(noun[:1]) + noun[1:] +
+		" generation is not available here: this call is made as someone other than the person whose run it belongs to. Retrying will not change that"}
+}
+
 // NewMediaUnavailableError builds the error for a modality from the catalog.
 func NewMediaUnavailableError(registry *ModelRegistry, modality Modality) *MediaUnavailableError {
 	return &MediaUnavailableError{Modality: modality, Message: MediaUnavailableMessage(registry, modality)}

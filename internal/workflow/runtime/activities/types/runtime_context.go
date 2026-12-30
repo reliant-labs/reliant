@@ -49,6 +49,9 @@ type RuntimeContext struct {
 	// RunID-scoped key cannot recognize the seed it already wrote and the child
 	// agent is told a second time to start work it had already started.
 	//
+	// A call_llm step sets it too, for workers up to v1.94 only: see
+	// runtime.callLLMIdempotencyKey.
+	//
 	// Callers that do NOT set this keep RunID scoping, which is what they want:
 	// an assistant or tool message belongs to the run that produced it.
 	MessageIdempotencyKey string `json:"message_idempotency_key,omitempty"`
@@ -147,7 +150,7 @@ type RuntimeContext struct {
 	// provider(s) the user chose for the run. call_llm hands it to a model
 	// selector that names no provider of its own, so a sub-agent's tier
 	// resolves on the provider the user picked instead of whichever connected
-	// provider leads the tier. Set on call_llm nodes only.
+	// provider leads the tier. Set on call_llm and compact nodes.
 	ProviderPreference []string `json:"provider_preference,omitempty"`
 	// ChatProvider strictly binds the next model call to the provider the
 	// user selected chat-wide. Descendants keep their original semantic tags;
@@ -162,6 +165,8 @@ type RuntimeContext struct {
 	// descendant's model themselves (ThreadModelChosen): a preset's, a spawn
 	// argument's or a workflow's model is a default, not a user choice, and a
 	// default that the chat's provider cannot serve must not park the thread.
+	// A compact node has it for every thread, bound or not: a root thread
+	// whose chat moved to another provider since its last turn compacts on it.
 	ChatModel         *ModelChoice `json:"chat_model,omitempty"`
 	ThreadModelChosen bool         `json:"thread_model_chosen,omitempty"`
 
@@ -175,8 +180,8 @@ type RuntimeContext struct {
 	// deterministic because the comparison is made in the workflow. Set on
 	// call_llm and compact nodes.
 	FallbackModel string `json:"fallback_model,omitempty"`
-	// ManualFallback marks an active banner lease. Compaction uses its exact
-	// model directly instead of first resolving the old summarization selector.
+	// ManualFallback marks an active banner lease, whose model@driver replaces
+	// the chat's provider binding for this call.
 	ManualFallback bool `json:"manual_fallback,omitempty"`
 
 	// FallbackReturn is set on the first call_llm after a fallback lease
@@ -233,8 +238,11 @@ type RuntimeContext struct {
 	// and answered as stopped by the user. So every tool call of the turn
 	// gets a tool_result, its save_message keeps the history valid, and the
 	// loop reaches the call_llm that delivers the thread's mailbox, instead
-	// of running the batch (and its approval previews) again. Set on
-	// execute_tools nodes only, for one dispatch.
+	// of running the batch (and its approval previews) again.
+	//
+	// On a call_llm step it says the same of the turn: the dispatch repeats one
+	// an interrupt cancelled, so a turn the harness asked to continue gets no
+	// second nudge. Set for one dispatch.
 	InterruptedTurn bool `json:"interrupted_turn,omitempty"`
 
 	// CatalogPin is the workflow catalog the run started with
@@ -259,10 +267,9 @@ type RuntimeContext struct {
 	// Set from workflow-level or node-level daemon field. nil means use default resolution.
 	DaemonSelector *DaemonSelector `json:"daemon_selector,omitempty"`
 
-	// UserJWT carries the user's bearer token into the activity so workers in a
-	// separate process (where the gRPC auth interceptor never ran) can hydrate the
-	// in-memory JWT map and resolve the Reliant LLM driver. Token persists into
-	// workflow history; rely on its natural expiry as the security boundary.
+	// UserJWT carries the user's bearer token into the activity, for the tools
+	// that act as the user: a worker is a separate process, where the gRPC auth
+	// interceptor never ran. Token persists into workflow history; rely on its natural expiry as the security boundary.
 	UserJWT string `json:"user_jwt,omitempty"`
 
 	// Telemetry names the run this activity works for, for AI monitoring: the

@@ -13,8 +13,8 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"go.temporal.io/sdk/temporal"
 
-	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/errclass"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinefailure"
@@ -51,6 +51,9 @@ type PreflightDaemonCheckInput struct {
 	// held for machinefailure.Settle, and a slice is shorter than that, so
 	// the workflow carries the run from slice to slice.
 	FailedSince *time.Time `json:"failed_since,omitempty"`
+	// UserJWT is the session the run holds, "" for none: what an unattended run
+	// wakes its machine with, after its trigger's own token (withWakeSession).
+	UserJWT string `json:"user_jwt,omitempty"`
 }
 
 // PreflightDaemonCheckOutput is the output of the preflight daemon check.
@@ -70,7 +73,7 @@ type PreflightDaemonCheckOutput struct {
 // This fails fast with a clear error message if a daemon is required but not available.
 type PreflightDaemonCheckActivity struct {
 	repo         PreflightDaemonCheckStore
-	launches     LaunchEvents
+	triggers     AttendanceTriggers
 	rows         WorkspaceRows
 	toolExecutor toolexec.ToolExecutor
 	// pollInterval is how often a waiting slice re-checks the daemon; zero
@@ -84,10 +87,10 @@ type PreflightDaemonCheckActivity struct {
 const preflightPollInterval = 2 * time.Second
 
 // NewPreflightDaemonCheckActivity creates a new PreflightDaemonCheckActivity.
-func NewPreflightDaemonCheckActivity(repo PreflightDaemonCheckStore, launches LaunchEvents, rows WorkspaceRows, toolExecutor toolexec.ToolExecutor) *PreflightDaemonCheckActivity {
+func NewPreflightDaemonCheckActivity(repo PreflightDaemonCheckStore, triggers AttendanceTriggers, rows WorkspaceRows, toolExecutor toolexec.ToolExecutor) *PreflightDaemonCheckActivity {
 	return &PreflightDaemonCheckActivity{
 		repo:         repo,
-		launches:     launches,
+		triggers:     triggers,
 		rows:         rows,
 		toolExecutor: toolExecutor,
 	}
@@ -169,17 +172,9 @@ func (a *PreflightDaemonCheckActivity) Execute(ctx context.Context, input Prefli
 		return PreflightDaemonCheckOutput{}, preflightVerdict(errors.New("daemon router not configured"))
 	}
 
-	// Only an unattended run — one a stored trigger launched, of any kind — may
-	// wake its daemon with the delegated automation token; an attended run
-	// (chat.start, agent start_run, builder test) acts as the signed-in user or
-	// not at all. The kind is the chat's launch event, the record of what
-	// started it.
-	attended := true
-	if ev, evErr := a.launches.GetTriggerEventByChatID(ctx, input.ChatID); evErr == nil && ev != nil &&
-		ev.Kind.Unattended() {
-		ctx = automationcred.Allow(ctx)
-		attended = false
-	}
+	// What started the chat is its launch event's kind, read with the chat.
+	ctx, triggered := withWakeSession(ctx, a.repo, a.triggers, chat, input.UserJWT)
+	attended := !triggered
 
 	online, err := router.IsDaemonOnline(ctx, project.UserID, selector)
 	if err != nil {
@@ -199,7 +194,7 @@ func (a *PreflightDaemonCheckActivity) Execute(ctx context.Context, input Prefli
 	// per execution, then waits for the daemon to attach.
 	waker, ok := router.(toolexec.DaemonWaker)
 	if !ok {
-		return a.terminal(exitCtx, input.ChatID, selector, attended, errPreflightNoDaemon(nil))
+		return a.terminal(exitCtx, chat, selector, attended, errPreflightNoDaemon(nil))
 	}
 	var daemonID string
 	var wakeErr error
@@ -211,7 +206,7 @@ func (a *PreflightDaemonCheckActivity) Execute(ctx context.Context, input Prefli
 		daemonID, wakeErr = waker.EnsureAwake(ctx, project.UserID, selector)
 	}
 	if wakeErr != nil && !toolexec.IsDaemonPending(wakeErr) {
-		return a.terminal(exitCtx, input.ChatID, selector, attended, errPreflightNoDaemon(wakeErr))
+		return a.terminal(exitCtx, chat, selector, attended, errPreflightNoDaemon(wakeErr))
 	}
 	// A machine that was removed, or whose failure to start has held, is not
 	// on its way up however long the run waits: only its owner (Try again) or
@@ -219,7 +214,7 @@ func (a *PreflightDaemonCheckActivity) Execute(ctx context.Context, input Prefli
 	// is waited out like any other machine coming up.
 	failedSince, notComing := machineNotComing(ctx, router, project.UserID, selector, timeOrZero(input.FailedSince), settleOrDefault(a.failedSettle))
 	if notComing != nil {
-		return a.terminal(exitCtx, input.ChatID, selector, attended, notComing)
+		return a.terminal(exitCtx, chat, selector, attended, notComing)
 	}
 
 	// The daemon exists and is on its way up: this run waits rather than fails.
@@ -243,7 +238,7 @@ func (a *PreflightDaemonCheckActivity) Execute(ctx context.Context, input Prefli
 				a.setBlocked(exitCtx, input.ChatID, false)
 				return PreflightDaemonCheckOutput{Waiting: true, FailedSince: timeOrNil(failedSince)}, nil
 			case <-deadline.C:
-				return a.sliceEnd(ctx, exitCtx, router, project.UserID, attended, selector, input, failedSince)
+				return a.sliceEnd(ctx, exitCtx, router, project.UserID, chat, attended, selector, input, failedSince)
 			case <-ticker.C:
 			}
 			if up, upErr := router.IsDaemonOnline(ctx, project.UserID, selector); upErr == nil && up {
@@ -253,7 +248,7 @@ func (a *PreflightDaemonCheckActivity) Execute(ctx context.Context, input Prefli
 			}
 			continue
 		}
-		return a.sliceEnd(ctx, exitCtx, router, project.UserID, attended, selector, input, failedSince)
+		return a.sliceEnd(ctx, exitCtx, router, project.UserID, chat, attended, selector, input, failedSince)
 	}
 }
 
@@ -263,15 +258,15 @@ func (a *PreflightDaemonCheckActivity) Execute(ctx context.Context, input Prefli
 // slice of the workflow's budget. Otherwise it reports Waiting, with the
 // Failed run for the next slice to carry on, and the workflow decides when to
 // look again.
-func (a *PreflightDaemonCheckActivity) sliceEnd(ctx, exitCtx context.Context, router toolexec.DaemonRouter, userID string, attended bool, selector *toolexec.DaemonSelector, input PreflightDaemonCheckInput, failedSince time.Time) (PreflightDaemonCheckOutput, error) {
+func (a *PreflightDaemonCheckActivity) sliceEnd(ctx, exitCtx context.Context, router toolexec.DaemonRouter, userID string, chat *db.Chat, attended bool, selector *toolexec.DaemonSelector, input PreflightDaemonCheckInput, failedSince time.Time) (PreflightDaemonCheckOutput, error) {
 	failedSince, notComing := machineNotComing(ctx, router, userID, selector, failedSince, settleOrDefault(a.failedSettle))
 	if notComing != nil {
-		return a.terminal(exitCtx, input.ChatID, selector, attended, notComing)
+		return a.terminal(exitCtx, chat, selector, attended, notComing)
 	}
 	if !input.Final {
 		return PreflightDaemonCheckOutput{Waiting: true, FailedSince: timeOrNil(failedSince)}, nil
 	}
-	return a.terminal(exitCtx, input.ChatID, selector, attended,
+	return a.terminal(exitCtx, chat, selector, attended,
 		svcerr.WithClass(fmt.Errorf("Your machine didn't come online %s. Check that it is running (or start it from the machines page)", waitBudgetPhrase(input.WaitBudgetSeconds)), svcerr.ClassUser)) //nolint:staticcheck // ST1005: shown to the user verbatim, as a sentence.
 }
 
@@ -288,17 +283,17 @@ func (a *PreflightDaemonCheckActivity) sliceEnd(ctx, exitCtx context.Context, ro
 // another machine was delivered as soon as any machine was up, failed here
 // again at once, and was re-queued and re-delivered on the next sweep —
 // ~10k failed runs from one chat in 72h (prod, 2026-10-26).
-func (a *PreflightDaemonCheckActivity) terminal(ctx context.Context, chatID string, selector *toolexec.DaemonSelector, attended bool, cause error) (PreflightDaemonCheckOutput, error) {
-	a.setBlocked(ctx, chatID, false)
+func (a *PreflightDaemonCheckActivity) terminal(ctx context.Context, chat *db.Chat, selector *toolexec.DaemonSelector, attended bool, cause error) (PreflightDaemonCheckOutput, error) {
+	a.setBlocked(ctx, chat.ID, false)
 	if !attended {
 		return PreflightDaemonCheckOutput{}, preflightVerdict(cause)
 	}
-	if _, err := a.repo.QueueChatForMachine(ctx, chatID, queuedMachine(selector)); err != nil {
+	if _, err := a.repo.QueueChatForMachine(ctx, chat.ID, queuedMachine(selector)); err != nil {
 		logging.ErrorContext(ctx, "[PreflightDaemonCheck] Failed to queue the message for the machine; the user will have to send it again",
-			"chatID", chatID, "error", err)
+			"chatID", chat.ID, "error", err)
 		return PreflightDaemonCheckOutput{}, preflightVerdict(cause)
 	}
-	return PreflightDaemonCheckOutput{}, preflightVerdict(keepClass(cause, fmt.Errorf("%s. %s", strings.TrimRight(cause.Error(), ". "), queuedForMachineNote)))
+	return PreflightDaemonCheckOutput{}, preflightVerdict(keepClass(cause, fmt.Errorf("%s. %s", strings.TrimRight(cause.Error(), ". "), queuedNote(chat))))
 }
 
 // keepClass gives the message terminal builds from cause cause's class when
@@ -326,6 +321,24 @@ func queuedMachine(selector *toolexec.DaemonSelector) *db.QueuedMachine {
 // queuedForMachineNote is appended to every terminal wait failure of an
 // attended run: the message stays queued (see terminal).
 const queuedForMachineNote = "Your message is queued and will be sent as soon as your machine connects"
+
+// queuedRunNote is queuedForMachineNote for a chat something other than a
+// first send started (an agent, the API, the command line, Run now, the
+// builder). What waits for the machine is the run, which may hold no message at
+// all, and starting the workflow again would do its work twice.
+const queuedRunNote = "This run starts again by itself as soon as your machine connects, so don't start it a second time"
+
+// queuedNote is what a run of chat that ended waiting for its machine says will
+// happen next. A chat from before launches were recorded has no kind: a first
+// send started it.
+func queuedNote(chat *db.Chat) string {
+	switch core.TriggerEventKind(chat.LaunchKind) {
+	case "", core.TriggerEventKindChatStart:
+		return queuedForMachineNote
+	default:
+		return queuedRunNote
+	}
+}
 
 // waitBudgetPhrase renders the workflow's wait budget for the terminal
 // message: "within 10 minutes", "within 6 hours".
@@ -445,6 +458,10 @@ func errPreflightNoDaemon(cause error) error {
 	msg := "this workflow requires a daemon but none is available. Start one locally with 'reliant daemon start' or deploy a cloud daemon"
 	if cause == nil {
 		return svcerr.WithClass(errors.New(msg), svcerr.ClassUser)
+	}
+	if errors.Is(cause, toolexec.ErrNoSessionToWake) {
+		// The machine is there, and the error says what to do about it.
+		return cause
 	}
 	return keepClass(cause, errors.New(msg+": "+cause.Error()))
 }

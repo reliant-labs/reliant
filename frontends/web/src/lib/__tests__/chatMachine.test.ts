@@ -12,6 +12,7 @@ import {
   namedMachine,
   NO_MACHINE,
   chatMachineOptions,
+  chatMoveBlock,
   chatMoveTarget,
   continueBranchPoint,
   defaultChatMachine,
@@ -323,5 +324,27 @@ describe("chatMoveTarget", () => {
     expect(chatMoveTarget([offline, sandbox, online], "old", ids)?.daemonId).toBe("new");
     const other = { ...machine(DaemonStatus.ACTIVE, "other", "zz-box"), isDefault: true };
     expect(chatMoveTarget([offline, online, other], "old", new Set(["old", "new", "other"]))?.daemonId).toBe("other");
+  });
+});
+
+describe("chatMoveBlock", () => {
+  const offline = machine(DaemonStatus.DISCONNECTED, "old", "laptop");
+  const online = machine(DaemonStatus.ACTIVE, "new", "desktop");
+
+  it("says the project is on none of the connected machines", () => {
+    expect(chatMoveBlock([offline, online], "old", new Set(["old"]))).toEqual({ reason: "not_installed", connected: [online] });
+  });
+
+  it("says a branch workspace is on its owner alone, installed elsewhere or not", () => {
+    for (const installs of [new Set(["old", "new"]), new Set(["old"])]) {
+      expect(chatMoveBlock([offline, online], "old", installs, "old")).toEqual({ reason: "workspace", owner: offline });
+    }
+  });
+
+  it("is nothing when the chat can move, its machine will come back, no other is connected, or installs are unknown", () => {
+    expect(chatMoveBlock([offline, online], "old", new Set(["old", "new"]))).toBeUndefined();
+    expect(chatMoveBlock([machine(DaemonStatus.SUSPENDED, "old"), online], "old", new Set(["old"]))).toBeUndefined();
+    expect(chatMoveBlock([offline, machine(DaemonStatus.SUSPENDED, "new")], "old", new Set(["old"]))).toBeUndefined();
+    expect(chatMoveBlock([offline, online], "old", undefined)).toBeUndefined();
   });
 });

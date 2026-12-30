@@ -13,7 +13,12 @@
  * on the user stream → the shared `useDaemonList` query refetches it here. No
  * poll of its own.
  *
- * Two tones. Warning while the volume is under pressure; error once a command
+ * It speaks only of the machine the chat uses, by its name: that is often not
+ * the computer the person sits at (REL-49). With no machine known it says
+ * nothing, rather than guess at another one.
+ *
+ * Two tones. Warning while the volume is almost full (machineDisk almostFull:
+ * later than the daemon's own clean-up starts); error once a command
  * on the machine has actually failed with ENOSPC (the daemon records it and
  * heartbeats at once), because then the user's work is failing now.
  *
@@ -29,9 +34,9 @@ import { useCallback, useMemo, useState } from "react";
 import { HardDrive, X } from "lucide-react";
 
 import { useDaemonList } from "@/hooks/useOnboardingQueries";
-import { useDaemonStatus } from "@/hooks/useDaemonStatus";
 import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
-import { diskNotice, failingRecently, heavyRefused, pressuredVolume } from "@/lib/machineDisk";
+import { almostFull, diskNotice, failingRecently, heavyRefused, volumesFullestFirst } from "@/lib/machineDisk";
+import { machineDisplayName } from "@/lib/machineName";
 import { cn } from "@/lib/utils";
 import { FreeDiskSpaceDialog } from "../MachineDisk/FreeDiskSpaceDialog";
 import { statusBannerFrame, useStatusSlotCollapsed, useStatusSlotSummary } from "./ComposerStatusSlot";
@@ -65,17 +70,16 @@ function freeBand(free: bigint, total: bigint): number {
   return band;
 }
 
+/** `daemonId`: the machine the chat runs on, or will. */
 export function DiskPressureBanner({ daemonId, onlyIfStopped = false }: { daemonId?: string | null; onlyIfStopped?: boolean }) {
   const { data: daemons = [] } = useDaemonList();
-  const { activeDaemon } = useDaemonStatus();
   const [dismissedSig, setDismissedSig] = useState<string>(() => readDismissed());
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  // The chat's machine when the chat names one, else the one the app is on.
-  const targetId = daemonId || activeDaemon?.daemonId;
-  const daemon = useMemo(() => daemons.find((d) => d.daemonId === targetId), [daemons, targetId]);
-  const volume = pressuredVolume(daemon?.disk);
+  const daemon = useMemo(() => (daemonId ? daemons.find((d) => d.daemonId === daemonId) : undefined), [daemons, daemonId]);
   const now = Date.now();
+  const volume = volumesFullestFirst(daemon?.disk).find((v) => almostFull(v) || (v.pressure && failingRecently(v, now)));
+  const machineLabel = daemon ? machineDisplayName(daemon) : "";
   const sig = daemon && volume
     ? `${daemon.daemonId}:${volume.label}:${freeBand(volume.freeBytes, volume.totalBytes)}:${failingRecently(volume, now)}:${heavyRefused(volume)}`
     : "";
@@ -86,13 +90,12 @@ export function DiskPressureBanner({ daemonId, onlyIfStopped = false }: { daemon
   }, [sig]);
 
   const visible = !!daemon && !!volume && !(dismissedSig && dismissedSig === sig && !dialogOpen);
-  const found = visible && volume ? diskNotice(volume, now) : null;
+  const found = visible && volume ? diskNotice(volume, now, machineLabel) : null;
   const notice = onlyIfStopped && found?.tone !== "error" && !dialogOpen ? null : found;
   useStatusSlotSummary(notice ? { label: notice.title, tone: notice.tone === "error" ? "danger" : "warning" } : null);
   const inSheet = useStatusSlotCollapsed();
 
   if (!daemon || !volume || !notice) return null;
-  const machineLabel = daemon.name || daemon.hostname || "this machine";
   const online = daemon.status === DaemonStatus.ACTIVE;
 
   return (
@@ -110,7 +113,7 @@ export function DiskPressureBanner({ daemonId, onlyIfStopped = false }: { daemon
         <div className="flex min-w-0 items-start gap-2">
           <HardDrive className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
           <div className="min-w-0">
-            <p className="font-medium">{notice.title}</p>
+            <p className="break-words font-medium">{notice.title}</p>
             <p className="text-xs text-foreground/80">
               {notice.usage}
               {notice.using ? ` — ${notice.using}` : ""}

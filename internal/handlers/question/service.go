@@ -31,6 +31,9 @@ type Deps struct {
 	// (store.ChatExtStore, store.ChatsWithActivityExtStore).
 	ChatRows  ChatRows
 	ChatViews ChatViews
+	// Attendance tells an automation's chat from a person's, for which answers
+	// hand the run a sign-in (ChatAttendance, deps.go).
+	Attendance ChatAttendance
 	// Questions lists the questions a chat or a user has open.
 	Questions Questions
 	// Resolver resolves a question (Resolver, deps.go).
@@ -80,6 +83,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.ChatViews == nil {
 		return fmt.Errorf("question: Deps.ChatViews is required")
+	}
+	if d.Attendance == nil {
+		return fmt.Errorf("question: Deps.Attendance is required")
 	}
 	if d.Resolver == nil {
 		return fmt.Errorf("question: Deps.Resolver is required")

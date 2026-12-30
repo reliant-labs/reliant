@@ -38,6 +38,13 @@
  * unbinds by domain id, so a domain rebound to another environment between
  * this list and the unbind would go offline there.
  *
+ * ── ITS USERS' SIGN-IN ACCOUNTS COME FIRST ──────────────────────────────────
+ *
+ * They go with the environment and no choice here keeps them, so they head
+ * the list. Whether it has any is read (useEnvironmentAccounts), and the
+ * delete never waits for that read: until it answers, or when it can't, the
+ * sentence is the one that is true either way.
+ *
  * Deleting needs an org owner or admin (orgAuthority.ts). The menu item is
  * disabled for a known member; a PermissionDenied is still shown in words.
  * A keep-data delete that succeeds leaves a check (Overview/keptDataChecks.ts)
@@ -54,11 +61,13 @@ import Modal from "@/components/forge-ui/modal";
 import { useForgeDomains } from "@/hooks/forge-domain-queries";
 import { useDeleteEnvironment } from "@/hooks/forge-queries";
 import { useRetainedDatabases } from "@/hooks/forge-teardown-queries";
+import { useEnvironmentAccounts, type EnvironmentAccounts } from "@/hooks/identity-queries";
 import { cloudErrorDetail, isDomainBoundRefusal, retainedReadFailureOf, type RetainedReadFailure } from "@/services/forge/cloudEnvs";
 import { cn } from "@/lib/utils";
 
 import { RETAINED_READ_FAILURE_COPY, startKeptDataCheck } from "../Overview/keptDataChecks";
 import { DELETE_ENV_NEEDS_ADMIN, refusalText } from "../orgAuthority";
+import { useOpenAtTop } from "../useOpenAtTop";
 
 type DataKind = "delete" | "keep";
 type KeepSupport = "checking" | "supported" | RetainedReadFailure;
@@ -67,6 +76,22 @@ type KeepSupport = "checking" | "supported" | RetainedReadFailure;
 interface DataChoice {
   kind: DataKind;
   basis: string;
+}
+
+/** What the delete does to the sign-in accounts of the environment's users; null when it holds none. */
+function accountsSentence(accounts: EnvironmentAccounts): string | null {
+  switch (accounts.kind) {
+    case "none":
+      return null;
+    case "shared":
+      return "Other environments share this environment's sign-in accounts. The accounts stay while one of them does.";
+    case "own": {
+      const from = accounts.fromMs === null ? "30 days from now" : `from ${new Date(accounts.fromMs).toLocaleString()}`;
+      return `The sign-in accounts of this app's users go too. They can be deleted ${from}, or earlier if the app is deleted. A new environment doesn't get them back.`;
+    }
+    default:
+      return "If this environment has sign-in, its users' accounts go too. They can be deleted 30 days from now, or earlier if the app is deleted. A new environment doesn't get them back.";
+  }
 }
 
 /** What a choice depends on: the inventory for either, and Keep's availability for Keep. */
@@ -112,6 +137,9 @@ export function DeleteEnvironmentDialog({
     : keepProbe.isError
       ? retainedReadFailureOf(keepProbe.error)
       : "checking";
+  const accounts = useEnvironmentAccounts(environmentId, isOpen);
+  const accountsText = accountsSentence(accounts);
+  const content = useOpenAtTop(isOpen);
   const [typed, setTyped] = useState("");
   const [choice, setChoice] = useState<DataChoice | null>(null);
   const matches = typed === envName;
@@ -165,10 +193,15 @@ export function DeleteEnvironmentDialog({
 
   return (
     <Modal open={isOpen} onClose={close} size="md" title={`Delete ${envName}?`}>
-      <div className="space-y-4 text-sm text-ink" data-testid="delete-environment-dialog">
+      <div ref={content} className="scroll-mt-4 space-y-4 text-sm text-ink" data-testid="delete-environment-dialog">
         <div className="space-y-1.5" data-testid="delete-environment-removed">
           <p className="font-medium">Deleted</p>
           <ul className="list-disc space-y-1 pl-5 text-ink-muted">
+            {accountsText && (
+              <li className="text-ink" data-testid="delete-environment-accounts">
+                {accountsText}
+              </li>
+            )}
             <li>
               Every workload and deployment in <span className="font-mono text-ink">{envName}</span>
               {workloads.length > 0 && (
@@ -207,7 +240,7 @@ export function DeleteEnvironmentDialog({
 
         {!needsChoice && choice === null ? (
           <p className="text-ink-muted" data-testid="delete-environment-no-databases">
-            It runs no databases, so there is no data to keep.
+            It runs no databases, so there is no database to keep.
           </p>
         ) : (
           <DataChoiceField
@@ -215,6 +248,7 @@ export function DeleteEnvironmentDialog({
             onChange={choose}
             disabled={pending}
             keepSupport={keepSupport}
+            accountsMayGo={accounts.kind === "own" || accounts.kind === "unknown"}
             keepError={cloudErrorDetail(keepProbe.error)}
             onRetryKeep={() => void keepProbe.refetch()}
             retrying={keepProbe.isFetching}
@@ -314,6 +348,7 @@ function DataChoiceField({
   onChange,
   disabled,
   keepSupport,
+  accountsMayGo,
   keepError,
   onRetryKeep,
   retrying,
@@ -323,6 +358,7 @@ function DataChoiceField({
   onChange: (value: DataKind) => void;
   disabled: boolean;
   keepSupport: KeepSupport;
+  accountsMayGo: boolean;
   keepError: string;
   onRetryKeep: () => void;
   retrying: boolean;
@@ -363,7 +399,7 @@ function DataChoiceField({
           ? "Checking whether this control plane can keep them…"
           : keepFailure
             ? "Not offered here."
-            : "Its databases are kept and keep billing as storage. They are listed under Kept databases on the Environments page until you purge them. A new deploy does not reattach them.",
+            : `Its databases are kept and keep billing as storage. They are listed under Kept databases on the Environments page until you purge them. A new deploy does not reattach them.${accountsMayGo ? " Sign-in accounts are not kept with them." : ""}`,
         keepSupport !== "supported"
       )}
       {keepFailure && (

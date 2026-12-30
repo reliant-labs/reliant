@@ -184,3 +184,23 @@ func TestListInheritedSpawnChildren_SameChatForkIsNotABranch(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, inherited, "a same-chat fork (a fork-mode spawn) inherits no siblings")
 }
+
+// A branch inherits the agents of a chat of its own owner only.
+func TestListInheritedSpawnChildren_WithinOneOwner(t *testing.T) {
+	t.Parallel()
+
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	f := &inheritanceFixture{t: t, repo: repo, ctx: context.Background(), now: time.Now()}
+	origin := f.chat("origin")
+	f.thread(&Thread{ID: origin, ChatID: origin, Origin: core.ThreadOriginMain})
+	msg := f.message(origin, origin, 1)
+	f.spawn(origin, origin, msg)
+	branch := f.branch(origin, msg)
+	_, err := repo.ORM().Exec(f.ctx, `UPDATE chats SET user_id = 'someone-else' WHERE id = $1`, origin)
+	require.NoError(t, err)
+
+	inherited, err := store.NewToolCallExtStore(repo.ORM()).ListInheritedSpawnChildren(f.ctx, branch)
+	require.ErrorIs(t, err, store.ErrInheritedHistoryRefused)
+	require.Empty(t, inherited)
+}

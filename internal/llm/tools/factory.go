@@ -179,6 +179,10 @@ type ToolsOptions struct {
 	// nil treats every thread as having read outside text, so every fact an
 	// agent writes is unconfirmed until a person approves it.
 	MemoryToolHistory MemoryToolHistory
+	// FileHistory tells write and move_code which files the calling thread
+	// has read or written, whichever worker answered (store.ToolCallExtStore).
+	// Optional: nil leaves them what this process answered itself.
+	FileHistory FileHistory
 	// ConnectionProposer checks a propose_connection call (the chat's org,
 	// the person's org role, an identical proposal already waiting) and reads
 	// back the connection the person made. Optional: nil means the tool
@@ -378,6 +382,14 @@ func (f *ToolsFactory) memoryToolHistory() MemoryToolHistory {
 	return f.opts.MemoryToolHistory
 }
 
+// fileHistory is FileHistory, a nil interface when there is none.
+func (f *ToolsFactory) fileHistory() FileHistory {
+	if f.opts == nil || f.opts.FileHistory == nil {
+		return nil
+	}
+	return f.opts.FileHistory
+}
+
 // inboxNotices is InboxNotices, a nil interface when there is none.
 func (f *ToolsFactory) inboxNotices() InboxNoticeWriter {
 	if f.opts == nil || f.opts.InboxNotices == nil {
@@ -570,7 +582,7 @@ func (f *ToolsFactory) AttachFile() Tool {
 }
 
 func (f *ToolsFactory) Write() Tool {
-	return NewWriteTool()
+	return NewWriteTool(f.fileHistory())
 }
 
 func (f *ToolsFactory) Edit() Tool {
@@ -882,7 +894,7 @@ func (f *ToolsFactory) LoadTool() Tool {
 
 // Code manipulation tools
 func (f *ToolsFactory) MoveCode() Tool {
-	return NewMoveCodeTool()
+	return NewMoveCodeTool(f.fileHistory())
 }
 
 // Workflow editing tools
@@ -1006,11 +1018,8 @@ func (f *ToolsFactory) GetToolByName(name string, runtime MCPRuntime) Tool {
 	}
 
 	// First check the static registry
-	registry := GetToolRegistry()
-	for _, def := range registry {
-		if def.Name == name {
-			return def.Factory(f)
-		}
+	if def, ok := toolDefinition(name); ok {
+		return def.Factory(f)
 	}
 
 	// If not found in registry, check MCP tools
@@ -1132,11 +1141,15 @@ The user can always answer in free text. List the option you recommend first, wi
 
 // ListAvailableToolsForPlacement returns tool names that can run at the given location.
 // Tools with PlacementAny or PlacementPreferDaemon are included for all
-// locations (Placement.RunsAt).
+// locations (Placement.RunsAt). No integration places an action on the daemon
+// (TestIntegrationsRunOnTheServer), so its list is made without their catalog.
 func (f *ToolsFactory) ListAvailableToolsForPlacement(location Placement) []string {
-	registry := GetToolRegistry()
+	registry := GetToolRegistry
+	if location == PlacementDaemon {
+		registry = builtinToolDefinitions
+	}
 	var names []string
-	for _, def := range registry {
+	for _, def := range registry() {
 		if location == "" || def.Placement.RunsAt(location) {
 			names = append(names, def.Name)
 		}

@@ -136,3 +136,37 @@ func TestMailbox_RefusesAnIncompleteMessage(t *testing.T) {
 	_, err = mb.EnqueueSpawnReport(ctx, &db.AgentMessage{ID: "m", ChatID: "c", FromThreadID: "a", ToThreadID: "b", Kind: core.AgentMessageKindCompletion})
 	assert.Error(t, err, "a report names its tool call")
 }
+
+// Marking tells the chat's clients, once: only the messages named, still queued
+// for that thread, are marked.
+func TestMailbox_MarkUndelivered(t *testing.T) {
+	t.Parallel()
+
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	ctx := context.Background()
+	chatID, parent, child := seedThreads(t, repo, ctx)
+	rows := store.NewAgentMessageExtStore(repo.ORM())
+	mb := New(Deps{Store: rows, Announcer: chatupdates.Over(repo)})
+	for id, to := range map[string]string{"named": parent, "left-out": parent, "other-thread": child} {
+		require.NoError(t, rows.EnqueueAgentMessage(ctx, &db.AgentMessage{ID: id, ChatID: chatID, FromThreadID: child, ToThreadID: to,
+			Kind: core.AgentMessageKindRunMessage, Body: "b", Status: core.AgentMessageStatusQueued, CreatedAt: time.Now()}))
+	}
+
+	for _, want := range []int64{1, 0} {
+		marked, err := mb.MarkUndelivered(ctx, chatID, parent, []string{"named", "other-thread"})
+		require.NoError(t, err)
+		assert.Equal(t, want, marked)
+		assert.Equal(t, 1, refetches(t, repo, ctx, chatID))
+	}
+	for id, want := range map[string]core.AgentMessageStatus{
+		"named": core.AgentMessageStatusUndelivered, "left-out": core.AgentMessageStatusQueued, "other-thread": core.AgentMessageStatusQueued,
+	} {
+		row, err := rows.GetAgentMessage(ctx, id)
+		require.NoError(t, err)
+		assert.Equal(t, want, row.Status, id)
+	}
+	marked, err := mb.MarkUndelivered(ctx, chatID, parent, nil)
+	require.NoError(t, err)
+	assert.Zero(t, marked)
+}

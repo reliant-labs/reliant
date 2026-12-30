@@ -95,9 +95,10 @@
 // org's billing past its one free public page (FailedPrecondition, reason
 // "status_page_limit", the billing link in x-forge-error-action-url and the
 // message), a claimed org (an unclaimed deploy's org: reason
-// "claimable_ineligible"), and publishing switched on on this control plane
-// (FailedPrecondition, reason "status_publishing_unavailable";
-// GetStatusPage's publication.publishing_available says which). A page taken
+// "claimable_ineligible"), and publishing available to the environment's org
+// on this control plane (FailedPrecondition, reason
+// "status_publishing_unavailable"; GetStatusPage's
+// publication.publishing_available says which). A page taken
 // down for abuse ("status_page_taken_down") or whose app moved to another org
 // ("status_page_app_moved") is never published again. While the
 // environment's app is scheduled for deletion it is refused

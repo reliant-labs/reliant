@@ -22,7 +22,7 @@ export function GroupEditActions() {
   if (!group?.canEdit) return null;
   return (
     <Button variant="outline" size="sm" leftIcon={<Pencil className="size-3.5" aria-hidden="true" />} onClick={() => openGroupEditor({ mode: "edit", group })} data-testid="scope-edit-group">
-      Edit group
+      <span className="max-sm:sr-only">Edit group</span>
     </Button>
   );
 }

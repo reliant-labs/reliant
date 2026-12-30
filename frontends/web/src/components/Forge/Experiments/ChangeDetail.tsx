@@ -1,11 +1,12 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * One change: who gets it now and where it runs (the header, whose facts
- * link to the environment, the release and the site: changeLinks.ts), what
- * the release declares it can be (Versions), its results, who gets it next,
- * the preview list, whether its revision reached the environment's apps
- * (ChangeDelivery), its history, and the kill switch.
+ * One flag: who gets it now and where it runs (the header, whose facts link
+ * to the environment, the release and the site: changeLinks.ts), who gets it
+ * next, its results once it compares versions, what the release declares it
+ * can be (Versions), the preview list, the Autopilot opt-in, whether its
+ * revision reached the environment's apps (ChangeDelivery), its history, and
+ * the kill switch.
  *
  * ── EVERY WRITE, ONE PATH (`write`) ─────────────────────────────────────────
  *   - It names the revision the page read. A stale one is refused with
@@ -16,8 +17,9 @@
  *     proceeds; any other sign-in is refused with `approval_required`, and
  *     the page offers the code flow: "Send approval code", type it, and the
  *     same write runs again with `step_up_code`.
- *   - Stop is the exception to both: one click and a confirm, never blocked,
- *     no revision (the kill switch never loses a race), never an approval.
+ *   - Turn off (StopChange) is the exception to both: one click and a confirm,
+ *     never blocked, no revision (the kill switch never loses a race), never
+ *     an approval.
  */
 
 import { useCallback, useId, useState } from "react";
@@ -45,11 +47,13 @@ import { FIELD } from "../controlStyles";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
 import { ChangeHistory } from "./ChangeHistory";
 import { ChangeResults } from "./ChangeResults";
+import { AutopilotOptIn } from "./AutopilotOptIn";
 import { ChangeDelivery } from "./ChangeDelivery";
 import { versionPreviewUrl, type ChangeLinks } from "./changeLinks";
-import { ageOf, changedFields, deliveryPhrase, MODE_LABELS, valuesWorthShowing, variantAudience, variantValueText, type WhoGetsIt as Who } from "./changeModel";
+import { ageOf, changedFields, defaultsOn, deliveryPhrase, isOff, stateLabel, stopLabel, valuesWorthShowing, variantAudience, variantValueText, type WhoGetsIt as Who } from "./changeModel";
 import type { NewChangeEnv } from "./NewChangeDialog";
 import { PreviewEditor } from "./PreviewEditor";
+import { useDeclarations } from "./declaredFlags";
 import { WhoGetsIt } from "./WhoGetsIt";
 
 interface PendingApproval {
@@ -61,7 +65,7 @@ interface PendingApproval {
   refused: boolean;
 }
 
-const WHO_VALUES: readonly Who[] = ["everyone", "some", "compare"];
+const WHO_VALUES: readonly Who[] = ["off", "everyone", "some", "compare"];
 
 /** A fact in the header that opens its page: ink, underlined on hover, like the console's other inline links. */
 const META_LINK = "text-ink underline decoration-ink-subtle underline-offset-2 hover:decoration-ink";
@@ -79,6 +83,8 @@ export function ChangeDetail({ changeId, envs, backHref, links }: { changeId: st
   const [approval, setApproval] = useState<PendingApproval | null>(null);
   const [stopping, setStopping] = useState(false);
   const change = query.data;
+  // GetChange names no declaration both when the release has none and when it couldn't be read: only the list tells them apart.
+  const declarations = useDeclarations(change && !change.declaration ? [{ id: change.environmentId, name: "" }] : []);
 
   const write = useCallback(
     async (label: string, run: (stepUpCode?: string) => Promise<ChangeReply>, stepUpCode?: string): Promise<Change | null> => {
@@ -126,25 +132,29 @@ export function ChangeDetail({ changeId, envs, backHref, links }: { changeId: st
   if (query.error || !change) {
     return (
       <EmptyState
-        title={changeErrorKind(query.error) === "not-available" ? "Experiments aren't available here yet" : "Couldn't open this change"}
-        description={query.error ? describeChangeError(query.error) : "This change no longer exists."}
+        title={changeErrorKind(query.error) === "not-available" ? "Feature flags aren't available here yet" : "Couldn't open this flag"}
+        description={query.error ? describeChangeError(query.error) : "This flag no longer exists."}
       />
     );
   }
 
   const envName = envs.find((e) => e.id === change.environmentId)?.name ?? change.environmentId;
   const declaration = change.declaration;
+  const declared = declarations.declares(change.environmentId, change.key);
+  const unreadable = !declaration && declared === null && !declarations.loading;
   const sites = links?.sites ?? [];
+  // Results are about comparing versions; a plain flag has none to show.
+  const compares = change.mode === "experiment" || change.currentRun?.kind === "experiment" || !!change.metric;
 
   return (
     <div className="min-w-0 space-y-4" data-testid="console-experiment">
       <Link href={backHref} className="no-color inline-flex items-center gap-1 text-ui text-ink-muted hover:text-ink hover:underline" data-testid="change-back">
         <ArrowLeft className="size-4" aria-hidden="true" />
-        All changes
+        All flags
       </Link>
       <PageHeader
         title={<span className="font-mono">{change.key}</span>}
-        titleAccessory={<Tag>{MODE_LABELS[change.mode]}</Tag>}
+        titleAccessory={<Tag>{stateLabel(change)}</Tag>}
         subtitle={change.description || undefined}
         meta={
           <>
@@ -192,16 +202,27 @@ export function ChangeDetail({ changeId, envs, backHref, links }: { changeId: st
             ))}
           </>
         }
-        actions={[{ label: "Stop", onClick: () => setStopping(true), variant: "danger", disabled: lock.readOnly, icon: <Octagon className="h-4 w-4" aria-hidden="true" /> }]}
+        actions={
+          isOff(change)
+            ? []
+            : [{ label: stopLabel(change.declaration), onClick: () => setStopping(true), variant: "danger", disabled: lock.readOnly, icon: <Octagon className="h-4 w-4" aria-hidden="true" /> }]
+        }
       />
 
-      {!declaration && (
+      {unreadable && (
+        <AlertBanner
+          variant="warning"
+          title="Couldn't read the release"
+          message={`What the release running in ${envName} declares couldn't be read, so this flag's versions aren't shown and nobody can be given one from here yet. Turn off still works and gives everyone the code's default.`}
+        />
+      )}
+      {!declaration && declared === false && !declarations.loading && (
         <AlertBanner
           variant="info"
           title="Not declared yet"
           message={
             <>
-              The release running in {envName} doesn't declare <code className="font-mono">{change.key}</code>. You can edit the draft and the preview list now; launching it waits for a release whose changes.yaml declares it.
+              The release running in {envName} doesn't declare <code className="font-mono">{change.key}</code>. You can edit the draft and the preview list now; turning it on waits for a release whose changes.yaml declares it.
             </>
           }
         />
@@ -247,27 +268,27 @@ export function ChangeDetail({ changeId, envs, backHref, links }: { changeId: st
 
       {error && <AlertBanner variant="error" message={error} role="alert" dismissible onDismiss={() => setError(null)} />}
 
+      <WhoGetsIt change={change} unreadable={unreadable} envName={envName} initialWho={initialWho} busy={busy} onWrite={onWrite} onTurnOff={() => setStopping(true)} />
+      {compares && <ChangeResults change={change} eventsHref={links?.eventsHref} />}
       {declaration && <Versions change={change} declaration={declaration} envName={envName} links={links} />}
-
-      <ChangeResults change={change} eventsHref={links?.eventsHref} />
-      <WhoGetsIt change={change} initialWho={initialWho} busy={busy} onWrite={onWrite} />
       <PreviewEditor change={change} busy={busy} onWrite={onWrite} />
+      <AutopilotOptIn change={change} busy={busy} onWrite={onWrite} />
       <ChangeDelivery change={change} envName={envName} siteHref={links?.siteHref} />
-      <ChangeHistory changeId={change.id} />
+      <ChangeHistory changeId={change.id} keepsOn={defaultsOn(declaration)} />
 
       <ConfirmationDialog
         open={stopping}
-        title={`Stop ${change.key} in ${envName}?`}
-        description="Everyone gets the default right away, previews included, and the open run ends. You can launch or roll it out again later."
-        confirmLabel="Stop"
+        title={defaultsOn(declaration) ? `Return ${change.key} to its default in ${envName}?` : `Turn off ${change.key} in ${envName}?`}
+        description="Everyone gets the default, previews included, and any open rollout or comparison ends. A website applies it on its next page load, a hosted backend within about two minutes. You can change it again later."
+        confirmLabel={stopLabel(declaration)}
         variant="danger"
-        loading={busy === "Stop"}
+        loading={busy === "Turn off"}
         onCancel={() => setStopping(false)}
         onConfirm={async () => {
           setStopping(false);
           setApproval(null);
           // No revision: stopping never loses a race with another edit.
-          await write("Stop", () => writes.stopChange(stopChangeRequest(change.id), NO_REFETCH));
+          await write("Turn off", () => writes.stopChange(stopChangeRequest(change.id), NO_REFETCH));
         }}
       />
     </div>

@@ -221,7 +221,7 @@ export function restoreNote(projects: number, apps: number): string[] {
   }
   if (apps > 0) {
     lines.push(
-      `${apps === 1 ? "The app stops" : "The apps stop"} now and ${apps === 1 ? "is" : "are"} purged after ${APP_DELETION_GRACE_DAYS} days, with ${apps === 1 ? "its" : "their"} environments, data, domains and secrets. Until then, cancel from the app's page.`,
+      `${apps === 1 ? "The app stops" : "The apps stop"} now and ${apps === 1 ? "is" : "are"} purged after ${APP_DELETION_GRACE_DAYS} days, with ${apps === 1 ? "its" : "their"} environments, data, domains and secrets. ${apps === 1 ? "If it has sign-in, its" : "If they have sign-in, their"} users' accounts go too. Until then, cancel from the app's page.`,
     );
   }
   return lines;

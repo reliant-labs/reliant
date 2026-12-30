@@ -15,7 +15,7 @@ func (s *Service) CancelRun(
 ) (*connect.Response[reliantv1.CancelRunResponse], error) {
 	userID := auth.MustGetUserID(ctx)
 
-	_, chat, err := s.runOwnedBy(ctx, userID, req.Msg.RunId)
+	_, chat, err := s.runToStop(ctx, userID, req.Msg.RunId)
 	if err != nil {
 		return nil, err
 	}

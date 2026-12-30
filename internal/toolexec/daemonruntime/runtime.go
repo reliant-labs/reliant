@@ -138,6 +138,7 @@ type daemonClient struct {
 	// image of this process handed over, until resumeCalls runs them. takenMu
 	// guards takenCalls: a failed exec's takeBack can resume beside Start.
 	calls      openCalls
+	execs      execRuns // the exec.run commands (stop_commands.go)
 	takenMu    sync.Mutex
 	takenCalls []*toolCall
 	// chatCalls counts the running tool calls per chat, for the owner's
@@ -155,7 +156,7 @@ type daemonClient struct {
 	watchersMu      sync.Mutex
 	watchersByPr    map[string]context.CancelFunc
 	fsWatchersMu    sync.Mutex
-	fsWatchersByPr  map[string]context.CancelFunc
+	fsWatchersByPr  map[string]fileTreeWatch
 
 	localModelsOnce sync.Once
 	localModels     *localModelManager
@@ -209,6 +210,10 @@ type daemonClient struct {
 	// (DaemonHeartbeat.drives). Nil on a managed machine, whose disks are not
 	// drives; nil-safe.
 	drives *machinehealth.Drives
+	// writers measures what writes to the disks, once a minute
+	// (DaemonHeartbeat.disk_writers). Nil on a managed machine, which has
+	// nothing but the daemon on it; nil-safe.
+	writers *machinehealth.Writers
 	// forkHeal carries out the watchdog's self-heal: it stops the largest
 	// background command after five minutes degraded, and a managed daemon
 	// exits if that did not help (fork_heal.go).
@@ -334,7 +339,7 @@ type StartOptions struct {
 	DataDirClaim *daemonstate.Lock
 	// SelfUpdate is how this daemon updates itself on a person's machine
 	// (internal/cliupdate, upgrade_self.go): with auto-update on it installs
-	// new releases at quiet moments; without, it still confirms a swap
+	// new releases by itself; without, it still confirms a swap
 	// `reliant update` made and names the update command. Nil: neither. A
 	// managed machine ignores it.
 	SelfUpdate SelfUpdate
@@ -502,8 +507,10 @@ func Start(ctx context.Context, opts StartOptions) error {
 	// The runtime stops when the caller cancels — or when the workspace guard
 	// finds a managed workspace's volume gone, because exiting is the only
 	// thing that gets it re-attached. See workspace_guard.go.
+	caller := ctx
 	ctx, stopRuntime := context.WithCancel(ctx)
 	defer stopRuntime()
+	runningClient.Store(client)
 	client.armWorkspaceGuard(ctx, stopRuntime)
 	// And when its process table stays full even after the self-heal stopped
 	// its largest command (fork_heal.go).
@@ -560,6 +567,11 @@ func Start(ctx context.Context, opts StartOptions) error {
 		}
 	}()
 
+	// A stop ends the commands of the calls in flight (stop_commands.go),
+	// before the record above says the daemon is gone.
+	commandsEnded := client.endCommandsAtStop(caller, ctx)
+	defer func() { stopRuntime(); <-commandsEnded }()
+
 	// Watch workspace memory (cgroup v2) for pressure telemetry. Returns
 	// immediately on hosts without cgroup accounting, so this is free for
 	// local/mac daemons. Runs for the daemon's whole lifetime, across
@@ -574,8 +586,9 @@ func Start(ctx context.Context, opts StartOptions) error {
 	// under pressure.
 	go client.diskWatcher.Run(ctx)
 	go client.drives.Run(ctx)
+	go client.writers.Run(ctx)
 	// A person's daemon whose owner opted in installs new releases itself,
-	// at quiet moments (upgrade_self.go).
+	// without interrupting anything (upgrade_self.go).
 	client.startSelfUpdate(ctx)
 	// And the reaper that keeps the build caches inside their budget: forge's
 	// storage pass, on a schedule and under pressure, when opts enables it.
@@ -984,7 +997,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 		cancelByReq:       make(map[string]context.CancelFunc),
 		backgroundByReq:   make(map[string]string),
 		watchersByPr:      make(map[string]context.CancelFunc),
-		fsWatchersByPr:    make(map[string]context.CancelFunc),
+		fsWatchersByPr:    make(map[string]fileTreeWatch),
 		terminalPumps:     newTerminalPumpTracker(),
 		processOutputSubs: newProcessOutputSubTracker(),
 		memWatcher:        cgroupmem.NewWatcher(memReader, cgroupmem.DefaultPollInterval),
@@ -997,6 +1010,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	}
 	if !host.Managed() {
 		client.drives = machinehealth.NewDrives("/sys", "/var/lib")
+		client.writers = newWriters(limiter.CommandsCgroup())
 	}
 	client.stallHealth = make(chan struct{}, 1)
 	client.stallWatch = stallwatch.New(stallwatch.Config{
@@ -1528,7 +1542,7 @@ func (d *daemonClient) runSession(ctx context.Context) error {
 	// Measured 2026-08-26 with the real binary against a silent gateway:
 	// SIGTERM to exit was 10.004s WITHOUT this close and 6.8ms with it. The
 	// 10s is not the teardown finishing — it is daemonShutdownGrace giving up
-	// and force-exiting (exit code 1), because against a peer that never
+	// and force-exiting (exit code 1 then), because against a peer that never
 	// speaks the receive has no upper bound at all. The dev-stack log shows
 	// both shapes: a 4.54s exit-0 when the transport eventually noticed, and
 	// a 10.005s exit-1 when it did not.
@@ -1536,7 +1550,15 @@ func (d *daemonClient) runSession(ctx context.Context) error {
 	// Scoped to this session: the goroutine exits when the session ends, so
 	// a reconnecting daemon does not accumulate one per session.
 	sessionOver := make(chan struct{})
+	closerDone := make(chan struct{})
+	// Waited for, so that the StopInput below never comes after the Resume of
+	// this process's next runtime (installTerminals).
+	stopCloser := func() {
+		close(sessionOver)
+		<-closerDone
+	}
 	go func() {
+		defer close(closerDone)
 		select {
 		case <-ctx.Done():
 			// The loop below may be typing into a program that does not
@@ -1590,7 +1612,7 @@ func (d *daemonClient) runSession(ctx context.Context) error {
 	}
 	stampBuildIdentity(register.GetRegister())
 	if err := sendRegistration(stream, register); err != nil {
-		close(sessionOver)
+		stopCloser()
 		return fmt.Errorf("sending daemon registration to %s: %w", baseURL, err)
 	}
 
@@ -1602,6 +1624,7 @@ func (d *daemonClient) runSession(ctx context.Context) error {
 	// Retiring a drained session is the same close the cancellation path
 	// uses: it unparks Receive without touching the send half.
 	s.retire = func() { _ = stream.CloseResponse() }
+	s.closeSend = stream.CloseRequest
 	go s.runSender(stream)
 
 	if err := d.sendProjectDiscovery(s); err != nil {
@@ -1642,7 +1665,7 @@ func (d *daemonClient) runSession(ctx context.Context) error {
 	end := func() {
 		stopLocalModels()
 		cancelHeartbeat()
-		close(sessionOver)
+		stopCloser()
 		s.drain(senderDrainTimeout)
 		d.sessionEnded(s)
 	}
@@ -1680,6 +1703,10 @@ func (d *daemonClient) receiveSession(
 	for {
 		msg, err := stream.Receive()
 		if err != nil {
+			s.goneOnce.Do(func() { close(s.gone) })
+			if s.finishing.Load() {
+				<-ctx.Done() // the runtime stops next (exitForSwap)
+			}
 			// A cancelled daemon closed its own read side to get here (see the
 			// CloseResponse goroutine above), so Receive reports a closed body
 			// rather than a cancellation. Report what actually happened:
@@ -2057,6 +2084,14 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 	}
 	defer releaseRecovery()
 
+	// Before its admission, so that a stop misses none that was admitted.
+	var end *daemon.CallEnd
+	if req.CommandType == "exec.run" {
+		run, done := d.execs.begin(ctx, cancel)
+		defer done()
+		end, ctx = run.end, daemon.WithCallEnd(ctx, run.end)
+	}
+
 	// Admission and the drain transition share a mutex: a command either
 	// contributes to the drain or is refused before it touches the machine.
 	if !d.upgrade.beginCommand(req.CommandType) {
@@ -2098,6 +2133,10 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 		// $HOME went away while this ran; its result describes the wrong disk.
 		resultPayload, err = nil, refusal
 	}
+	if !end.Settle() {
+		// Never the result of a command that was cut off.
+		resultPayload, err = nil, errEndedByStop
+	}
 
 	watchdog.Stop()
 	logDaemonCommandHandled(ctx, req, time.Since(start), err, d.sendBacklog())
@@ -2125,6 +2164,9 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 	}
 
 	d.announceFilesystemMutation(req.RequestId, req.CommandType, resultPayload, err)
+	if err == nil {
+		d.noteFileTreeViewed(req.CommandType, req.Payload)
+	}
 
 	// NOTE: the terminal output pump is NOT started here on terminal.create.
 	// It is subscribe-driven — started only when a TerminalOutputSubscribeMessage
@@ -2325,6 +2367,7 @@ func (d *daemonClient) runHeartbeats(ctx context.Context, s *gatewaySession, liv
 		// its cgroup's pressure (each nil where the platform has no reader).
 		hb.MachineStats, hb.ProcessStats, hb.CgroupStats = d.resources.Read()
 		hb.Drives = d.drives.Report()
+		hb.DiskWriters = d.writers.Report()
 		if err := s.send(&reliantv1.DaemonMessage{
 			Message: &reliantv1.DaemonMessage_Heartbeat{Heartbeat: hb},
 		}); err != nil {
@@ -2440,7 +2483,7 @@ func commandDispatchContext(req *reliantv1.DaemonCommandRequest) context.Context
 func (d *daemonClient) prepareToolRequest(s *gatewaySession, req *reliantv1.ToolRequest) func() {
 	chatID := requestChatID(req)
 	d.upgrade.mu.Lock()
-	if d.upgrade.draining {
+	if d.upgrade.draining || d.upgrade.stopping {
 		d.upgrade.mu.Unlock()
 		d.refuseForUpgrade(s, req)
 		return nil
@@ -2533,6 +2576,12 @@ func (d *daemonClient) runCall(call *toolCall) {
 		}
 		if !call.carry.Settle() {
 			return // the next image answers
+		}
+		if !call.end.Settle() {
+			// A stop ended its command: the next start answers, from the
+			// running marker.
+			finished = interruptedResult(req.RequestId)
+			return
 		}
 		finished = result
 		d.sendToolResultFor(s, req, result)
@@ -3003,22 +3052,23 @@ func (d *daemonClient) startFileTreeWatcher(ctx context.Context, projectPath str
 	}
 
 	d.fsWatchersMu.Lock()
-	if existing := d.fsWatchersByPr[projectPath]; existing != nil {
-		existing()
+	if existing, ok := d.fsWatchersByPr[projectPath]; ok {
+		existing.cancel()
 	}
 	watchCtx, cancel := context.WithCancel(ctx)
-	d.fsWatchersByPr[projectPath] = cancel
+	watch := fileTreeWatch{cancel: cancel, viewed: make(chan struct{}, 1)}
+	d.fsWatchersByPr[projectPath] = watch
 	d.fsWatchersMu.Unlock()
 
-	go d.runFileTreeWatcher(watchCtx, projectPath)
+	go d.runFileTreeWatcher(watchCtx, projectPath, watch.viewed)
 }
 
 func (d *daemonClient) stopFileTreeWatcher(projectPath string) {
 	projectPath = normalizePath(projectPath)
 	d.fsWatchersMu.Lock()
 	defer d.fsWatchersMu.Unlock()
-	if cancel := d.fsWatchersByPr[projectPath]; cancel != nil {
-		cancel()
+	if watch, ok := d.fsWatchersByPr[projectPath]; ok {
+		watch.cancel()
 	}
 	delete(d.fsWatchersByPr, projectPath)
 }
@@ -3026,10 +3076,8 @@ func (d *daemonClient) stopFileTreeWatcher(projectPath string) {
 func (d *daemonClient) stopAllFileTreeWatchers() {
 	d.fsWatchersMu.Lock()
 	defer d.fsWatchersMu.Unlock()
-	for projectPath, cancel := range d.fsWatchersByPr {
-		if cancel != nil {
-			cancel()
-		}
+	for projectPath, watch := range d.fsWatchersByPr {
+		watch.cancel()
 		delete(d.fsWatchersByPr, projectPath)
 	}
 }

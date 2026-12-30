@@ -74,6 +74,7 @@ function change(declaration: ChangeDeclaration): Change {
     updatedBy: "",
     declaration,
     approvalRequired: false,
+    autopilotMayStop: false,
   };
 }
 

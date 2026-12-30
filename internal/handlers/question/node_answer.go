@@ -115,8 +115,8 @@ func (s *Service) resolveNodeContinueAnswer(
 	}
 	answeredBy := s.answeredBy(chat, userID)
 
-	// An answer with nothing in it (a bare "Continue") is recorded and sends
-	// nothing, so it owes nothing.
+	// An answer with nothing in it (a bare "Continue" the question does not
+	// list) is recorded and sends nothing, so it owes nothing.
 	owes := formatAsyncAnswer(question.Metadata, responseData) != ""
 	var (
 		recorded bool
@@ -328,7 +328,7 @@ func (s *Service) sendNodeAnswer(ctx context.Context, chat *db.Chat, question *d
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, nodeAnswerSendTimeout)
 	defer cancel()
-	sendCtx = threadwake.WithAnswerReceipt(threadwake.WithRunContinuation(threadwake.WithoutQuestionYield(sendCtx)),
+	sendCtx = threadwake.WithAnswerReceipt(threadwake.WithRunContinuation(threadwake.WithoutQuestionYield(sendCtx), askerOf(current)),
 		&answerReceipt{deliveries: s.deps.Resolver, owed: *owed})
 	err = s.sendToMainThread(sendCtx, chat, nodeAnswerRoute(chat, current, answer))
 
@@ -355,6 +355,16 @@ func (s *Service) sendNodeAnswer(ctx context.Context, chat *db.Chat, question *d
 			logging.WarnContext(ctx, "[Question] Could not schedule an owed answer's retry", "questionID", current.ID, "error", retryErr)
 		}
 		return owedStill("[Question] Could not send a recorded answer; the reconciler sends it", err)
+	}
+}
+
+// askerOf is what q keeps of the run that asked it.
+func askerOf(q *db.Question) threadwake.Asker {
+	return threadwake.Asker{
+		AskedAt:        q.CreatedAt,
+		Identified:     q.ActingIdentity != nil,
+		ActingIdentity: deref(q.ActingIdentity),
+		Automation:     deref(q.Automation),
 	}
 }
 

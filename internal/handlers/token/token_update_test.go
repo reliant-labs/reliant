@@ -2,11 +2,17 @@
 package token
 
 import (
+	"context"
 	"testing"
 
+	"connectrpc.com/connect"
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/accesstokenclient"
+	"github.com/reliant-labs/reliant/internal/errreason"
+	"github.com/reliant-labs/reliant/internal/tokenauthority"
+	"github.com/reliant-labs/reliant/internal/wirecheck"
 )
 
 // THE SETTINGS TOKEN LIST NEEDS PERMISSIONS, AND EDITING THEM MUST NOT
@@ -183,5 +189,42 @@ func TestUpdateToken_MachineCallerCannotWiden(t *testing.T) {
 		}},
 	})); err == nil {
 		t.Fatal("a machine credential widened its own permissions")
+	}
+}
+
+// Creating and changing a token pass on the refusal for want of an email. Any
+// other failure keeps this rpc's own words.
+func TestTokenRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want wirecheck.Want
+	}{
+		{"no email", &accesstokenclient.RPCError{Code: "failed_precondition", Message: "Add an email address.", Reason: errreason.AccountRequired},
+			wirecheck.Want{Code: connect.CodeFailedPrecondition, Message: "Add an email address.", Reason: errreason.AccountRequired}},
+		{"another precondition", &accesstokenclient.RPCError{Code: "failed_precondition", Message: "closed", Reason: "org_closed"},
+			wirecheck.Want{Code: connect.CodeUnavailable, Message: "token service unavailable"}},
+		{"the reason under another code", &accesstokenclient.RPCError{Code: "internal", Message: "x", Reason: errreason.AccountRequired},
+			wirecheck.Want{Code: connect.CodeUnavailable, Message: "token service unavailable"}},
+		{"a grant they may not have", &accesstokenclient.RPCError{Code: "permission_denied", Message: "not yours"},
+			wirecheck.Want{Code: connect.CodeInvalidArgument, Message: "not yours"}},
+		{"no such token", &accesstokenclient.RPCError{Code: "not_found", Message: "x"},
+			wirecheck.Want{Code: connect.CodeNotFound, Message: "token not found"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := newTokenService(t, &StubAuthority{
+				MintForUserFunc: func(context.Context, tokenauthority.MintRequest) (tokenauthority.Minted, error) {
+					return tokenauthority.Minted{}, tc.err
+				},
+				UpdateForUserFunc: func(context.Context, string, string, *string, fat.Set) (tokenauthority.TokenInfo, error) {
+					return tokenauthority.TokenInfo{}, tc.err
+				},
+			}, TokenControlPlane{})
+			_, err := svc.CreateToken(tokenAuthCtx("user-1"), req(&reliantv1.CreateTokenRequest{Name: "ci", Kind: reliantv1.TokenKind_TOKEN_KIND_API}))
+			wirecheck.Assert(t, err, tc.want)
+			name := "new name"
+			_, err = svc.UpdateToken(tokenAuthCtx("user-1"), req(&reliantv1.UpdateTokenRequest{Id: "tok-1", Name: &name}))
+			wirecheck.Assert(t, err, tc.want)
+		})
 	}
 }

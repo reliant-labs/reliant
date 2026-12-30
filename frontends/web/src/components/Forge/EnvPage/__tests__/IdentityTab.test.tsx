@@ -368,7 +368,17 @@ describe("IdentityTab", () => {
 
   it("says export is not enabled for this deployment", async () => {
     renderTab(fakeApi());
-    expect(await screen.findByTestId("identity-export-not-enabled")).toHaveTextContent("Export isn't enabled for this deployment yet");
+    expect(await screen.findByTestId("identity-export-not-enabled")).toHaveTextContent(
+      "Export isn't enabled for this deployment. If this environment stops declaring its sign-in or is deleted, its users' accounts can be deleted 30 days later, or earlier if the app is deleted, without an export."
+    );
+  });
+
+  it("says from when a withdrawn identity can be deleted, accounts included", async () => {
+    const graceUntilMs = NOW + 5 * 86_400_000;
+    renderTab(fakeApi({ getStatus: vi.fn(async () => status({ state: "grace", graceUntilMs })) }));
+    const panel = await screen.findByTestId("identity-status");
+    expect(panel).toHaveTextContent("Can be deleted from");
+    expect(panel).toHaveTextContent(`${new Date(graceUntilMs).toLocaleString()} — this environment no longer declares it. Its users' accounts go with it.`);
   });
 
   it("explains an environment that declares no identity", async () => {
@@ -377,11 +387,17 @@ describe("IdentityTab", () => {
     const none = await screen.findByTestId("identity-none");
     expect(none).toHaveTextContent("forge.ManagedIdentity");
     // Designed, not blank: what it gives you, the one line that declares it, and where to read more.
-    expect(within(none).getByTestId("identity-none-points").querySelectorAll("li")).toHaveLength(4);
+    expect(within(none).getByTestId("identity-none-points").querySelectorAll("li")).toHaveLength(3);
+    expect(none).not.toHaveTextContent("Yours to take");
     expect(within(none).getByTestId("identity-none-declaration")).toHaveTextContent("identity = forge.ManagedIdentity {}");
     expect(within(none).getByText("deploy/kcl/prod/main.k")).toBeInTheDocument();
     expect(within(none).getByRole("link", { name: /How hosted environments sign users in/ })).toHaveAttribute("href", expect.stringContaining("docs.reliantlabs.io"));
     expect(api.listUsers).not.toHaveBeenCalled();
+  });
+
+  it("offers the export among the reasons only where export is enabled", async () => {
+    renderTab(fakeApi({ getStatus: vi.fn(async () => status({ hasInstance: false, exportEnabled: true })) }));
+    expect(await screen.findByTestId("identity-none-points")).toHaveTextContent("Yours to take");
   });
 
   it("lays the page out people first, with the sign-in service and export beside them", async () => {

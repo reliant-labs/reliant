@@ -88,7 +88,7 @@ func TestBaseDriverStream_GenAISpan(t *testing.T) {
 		{Type: llm.EventComplete, Response: &llm.DriverResponse{
 			FinishReason: message.FinishReasonToolUse,
 			Usage: llm.TokenUsage{
-				InputTokens: 1200, OutputTokens: 340, ReasoningTokens: 100, CacheReadInputTokens: 1000,
+				InputTokens: 150, OutputTokens: 340, ReasoningTokens: 100, CacheReadInputTokens: 1000, CacheCreationInputTokens: 50,
 			},
 			ToolCalls: []message.ToolCall{{ID: "t1"}},
 		}},
@@ -109,9 +109,10 @@ func TestBaseDriverStream_GenAISpan(t *testing.T) {
 	assert.Equal(t, "anthropic", a["gen_ai.provider.name"].AsString())
 	assert.Equal(t, "claude-opus-4-8", a["gen_ai.request.model"].AsString())
 	assert.Equal(t, "claude-opus-4-8", a["gen_ai.response.model"].AsString())
-	assert.Equal(t, int64(1200), a["gen_ai.usage.input_tokens"].AsInt64())
+	assert.Equal(t, int64(1200), a["gen_ai.usage.input_tokens"].AsInt64(), "cache reads and writes are input")
 	assert.Equal(t, int64(340), a["gen_ai.usage.output_tokens"].AsInt64())
 	assert.Equal(t, int64(1000), a["gen_ai.usage.cache_read.input_tokens"].AsInt64())
+	assert.Equal(t, int64(50), a["gen_ai.usage.cache_creation.input_tokens"].AsInt64())
 	assert.Equal(t, int64(100), a["gen_ai.usage.reasoning.output_tokens"].AsInt64())
 	assert.Equal(t, []string{"tool_use"}, a["gen_ai.response.finish_reasons"].AsStringSlice())
 	assert.Equal(t, int64(1), a["gen_ai.retries"].AsInt64())

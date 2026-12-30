@@ -3,13 +3,13 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"connectrpc.com/connect"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
@@ -183,6 +183,9 @@ func (s *Service) startRunResumingStoppedAgent(ctx context.Context, userID strin
 		logging.WarnContext(ctx, "Could not start a run to resume a stopped sub-agent; withdrawing the message queued to it",
 			"error", cause, "chatID", chat.ID, "threadID", threadID, "messageID", messageID)
 		s.withdrawQueuedAgentMessage(ctx, chat, messageID)
+		if errors.Is(cause, errCompacting) {
+			return nil, cause
+		}
 		return connect.NewResponse(&reliantv1.SendAgentMessageResponse{Success: false, Message: message}), nil
 	}
 	const tryAgain = "This agent stopped on an error, and the chat's run could not be started to resume it. Try sending again in a moment."
@@ -217,6 +220,10 @@ func (s *Service) startRunResumingStoppedAgent(ctx context.Context, userID strin
 	}
 	workflowName := *chat.WorkflowName
 	workflowID := chat.MainThreadID()
+	trigger, err := launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID)
+	if err != nil {
+		return refuse(err, tryAgain)
+	}
 
 	// Place the chat on its machine before its inputs are built: they are
 	// read from that machine's catalog (presets, input schema), the same one
@@ -277,15 +284,13 @@ func (s *Service) startRunResumingStoppedAgent(ctx context.Context, userID strin
 		Thread:       workflowID,
 		ThreadMode:   model.ThreadModeInherit,
 	}
-	if jwt, ok := auth.GetUserJWT(userID); ok {
-		execContext.UserJWT = jwt
-	}
-	run, err := s.deps.Temporal.ExecuteWorkflow(ctx, s.newRunOptions(workflowID), v2.DynamicWorkflow, v2.WorkflowInput{
+	s.handSession(ctx, chat, execContext, inputs)
+	run, err := s.startChatRun(ctx, s.newRunOptions(workflowID), v2.WorkflowInput{
 		ChatID:       chat.ID,
 		WorkflowName: workflowName,
 		Inputs:       inputs,
 		ExecContext:  execContext,
-		Trigger:      launch.LoadChatTrigger(ctx, s.triggerReads(), chat.ID),
+		Trigger:      trigger,
 		Resume:       resume,
 	})
 	if err != nil {

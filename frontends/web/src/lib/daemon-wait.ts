@@ -85,9 +85,13 @@ export const QUEUED_UNTIL_MACHINE_IS_BACK = `Queued — will send when your ${MA
 export const WAKING_MACHINE_FOR_MESSAGE = `Waking your ${MACHINE_NOUN} — your message will send when it connects`;
 /** The same, for a run past the user's message: it carries on when the machine connects. */
 export const WAKING_MACHINE_FOR_RUN = `Waking your ${MACHINE_NOUN} — the run continues when it connects`;
-/** A machine that was up and dropped (DISCONNECTED). */
-export const RECONNECTING_MACHINE_FOR_MESSAGE = `Reconnecting to your ${MACHINE_NOUN} — your message will send when it connects`;
-export const RECONNECTING_MACHINE_FOR_RUN = `Reconnecting to your ${MACHINE_NOUN} — the run continues when it connects`;
+/**
+ * A machine that was up and dropped (DISCONNECTED), by name: the reader may be
+ * at another of their machines, which is connected, and "your machine" read as
+ * that one.
+ */
+export const reconnectingForMessage = (machine: string) => `Reconnecting to ${machine} — your message will send when it connects`;
+export const reconnectingForRun = (machine: string) => `Reconnecting to ${machine} — the run continues when it connects`;
 /**
  * Connected, but draining for a restart (DaemonInfo.upgrade, lib/machineRestart):
  * new tool calls wait until it is back. Not a lost machine, and not said as one.
@@ -97,6 +101,8 @@ export const RESTARTING_MACHINE_FOR_MESSAGE = `${MACHINE_RESTARTING} — your me
 export const RESTARTING_MACHINE_FOR_RUN = `${MACHINE_RESTARTING} — the run continues when it's back`;
 /** FAILED: nothing brings it back by itself; Try again rebuilds it. */
 export const MACHINE_FAILED_TO_START = `Your ${MACHINE_NOUN} failed to start`;
+/** The same in a chat's transcript, by name: its exits offer another machine. */
+export const failedToStart = (machine: string) => `${machine} failed to start`;
 /** SUSPENDED, and something is waking it (a send, or Resume). */
 export const MACHINE_ASLEEP_STARTING = `Your ${MACHINE_NOUN} is asleep — starting it`;
 /** SUSPENDED, and nothing is waking it: the user is offered Start it. */

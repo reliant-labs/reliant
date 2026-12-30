@@ -1111,12 +1111,15 @@ export const ChatPresenter = memo(function ChatPresenter({
                       continueWithoutMachine={
                         chatId ? (
                           <>
-                            {/* Only while the chat's machine is offline and another with the project is up. */}
+                            {/* Only while the chat's machine is offline and another is up: the move there, or why not. */}
                             <MoveChatToMachineButton
                               chatId={chatId}
                               projectId={projectId ?? undefined}
                               worktreeId={currentChat?.worktreeId}
                               fromDaemonId={currentChat?.activeDaemonId}
+                              waitingMessage={
+                                !heldForMachine || !latestMessageUnanswered ? undefined : queuedForMachine ? "queued" : "held"
+                              }
                               variant="link"
                             />
                             <ContinueWithoutMachineButton chatId={chatId} messageId={continueFromMessageId} />

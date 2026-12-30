@@ -1,0 +1,39 @@
+name: long_description_is_handed_back
+description: >-
+  The event carried only the start of a long description, so the run cannot tell what was opted in. The issue is handed back, not worked, even for a listed author.
+inputs: {"repos": ["reliant-labs/forge"], "repo": "reliant-labs/forge", "issue_number": 7, "via": "label", "owner_id": "111", "trusted_author_ids": ["333"], "opted_in_title": "Panic on empty config", "opted_in_body": "Crashes when config… [truncated]"}
+events:
+  - node: issue
+    output: {"is_error": false, "data": {"number": 7, "title": "Panic on empty config", "body": "Crashes when config is empty, and so on for many pages.", "state": "open", "is_pull_request": false, "labels": ["agent:ready"], "user": "octocat", "user_id": 333}}
+  - node: existing
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+  - node: repo_info
+    output: {"is_error": false, "data": {"default_branch": "main", "full_name": "reliant-labs/forge"}}
+  - node: taken
+    output: {"is_error": false, "data": {"exists": false, "protected": false}}
+  - node: labels
+    black_box: true
+    output: {}
+  - node: handed_back_labels
+    black_box: true
+    output: {}
+  - node: handed_back_comment
+    output: {"is_error": false, "data": {"id": 9}}
+expect:
+  outcome: failed
+  completed: [readiness, refusal, handed_back_labels, handed_back_comment, handed_back]
+  not_reached: [not_ready, lease, thread, wt, agent, publish, pr]
+  node_outputs:
+    readiness: {status: text_too_long}
+  outputs: {result: not_run}
+  on_failure:
+    ran: true
+    node_id: handed_back
+    error_code: outcome
+  messages:
+    handed_back:
+      count: 1
+      content_contains: ["too long to check"]
+    on_failure.recorded:
+      count: 1
+      content_contains: ["the issue already carries the explanation"]

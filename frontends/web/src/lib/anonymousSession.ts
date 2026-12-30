@@ -1,4 +1,4 @@
-import { getAuthIdentity } from "@/lib/auth/use-auth";
+import { getAuthIdentity, type AuthIdentity } from "@/lib/auth/use-auth";
 
 /**
  * Only genuine anonymous Supabase sessions are anonymous; api-key / mock /
@@ -8,4 +8,13 @@ import { getAuthIdentity } from "@/lib/auth/use-auth";
  */
 export function isAnonymousSession(): boolean {
   return getAuthIdentity()?.isAnonymous === true;
+}
+
+/**
+ * Whether this person has no email and can add one here: a Supabase session
+ * without an address. An API key is nobody's session, and forge sign-in admits
+ * only accounts with a verified address and links none.
+ */
+export function canAddAccountEmail(identity: AuthIdentity | null): boolean {
+  return identity !== null && !identity.isApiKey && identity.provider === "supabase" && !identity.email;
 }

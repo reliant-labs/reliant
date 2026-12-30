@@ -12,7 +12,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/daemonerr"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -59,15 +58,15 @@ const machinePreflightCommandTimeout = 30 * time.Second
 // by reason.
 type MachinePreflightActivity struct {
 	repo     PreflightDaemonCheckStore
-	launches LaunchEvents
+	triggers AttendanceTriggers
 	rows     WorkspaceRows
 	router   toolexec.DaemonRouter
 }
 
 // NewMachinePreflightActivity builds the activity. router may be nil (a worker
 // with no daemons), and every machine then passes: there is none to check.
-func NewMachinePreflightActivity(repo PreflightDaemonCheckStore, launches LaunchEvents, rows WorkspaceRows, router toolexec.DaemonRouter) *MachinePreflightActivity {
-	return &MachinePreflightActivity{repo: repo, launches: launches, rows: rows, router: router}
+func NewMachinePreflightActivity(repo PreflightDaemonCheckStore, triggers AttendanceTriggers, rows WorkspaceRows, router toolexec.DaemonRouter) *MachinePreflightActivity {
+	return &MachinePreflightActivity{repo: repo, triggers: triggers, rows: rows, router: router}
 }
 
 func (a *MachinePreflightActivity) Name() string        { return "MachinePreflight" }
@@ -96,12 +95,10 @@ func (a *MachinePreflightActivity) Execute(ctx context.Context, input MachinePre
 	if err != nil {
 		return MachinePreflightOutput{}, fmt.Errorf("read the project for a machine preflight: %w", err)
 	}
-	if a.launches == nil {
-		return MachinePreflightOutput{}, fmt.Errorf("machine preflight: launch events are not configured")
-	}
-	if ev, evErr := a.launches.GetTriggerEventByChatID(ctx, input.ChatID); evErr == nil && ev != nil && ev.Kind.Unattended() {
-		ctx = automationcred.Allow(ctx)
-	}
+	// This check asks a machine that is up and never wakes one, so it needs no
+	// session, not even the run's own: it is only kept from seeing one another
+	// run left in this process.
+	ctx, _ = withWakeSession(ctx, a.repo, a.triggers, chat, "")
 	selector := runMachineSelector(ctx, a.rows, chat, input.DaemonSelector)
 
 	out := MachinePreflightOutput{}

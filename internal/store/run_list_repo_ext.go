@@ -165,6 +165,13 @@ func runStateChatsSQL(userID string, states []core.RunDisplayState) (string, []a
 	return "r.chat_id IN (" + chats + ")", args
 }
 
+// runTriggerChatsSQL narrows the runs to the chats one of the trigger's events
+// started. Like runStateChatsSQL it changes no result, only the plan: r.trigger_id
+// is read from the chat's own events, so every run that filter keeps is in this
+// set, while the filter alone reads the events of every chat the user owns.
+// With it the plan starts from idx_trigger_events_trigger_occurred_id.
+const runTriggerChatsSQL = "r.chat_id IN (SELECT te.chat_id FROM trigger_events te WHERE te.trigger_id = ? AND te.chat_id IS NOT NULL)"
+
 var runRowColumns = columnsOf[runRow]("r")
 
 // runPageColumns are runRow's columns of a cut page (listRunsQuery).
@@ -338,12 +345,14 @@ func listRunsQuery(db orm.Context, filters core.RunListFilters) *bun.SelectQuery
 func listRunsPageQuery(db orm.Context, filters core.RunListFilters) *bun.SelectQuery {
 	q := selectRuns(db, filters.UserID, filters.ParentChatID, "")
 	if !filters.IncludeArchived {
-		q = q.Where("r.chat_state IS DISTINCT FROM ?", core.ChatStateArchived)
+		// The predicate of idx_chats_user_live_last_active, as ListChats sends
+		// it: Postgres does not use that index for IS DISTINCT FROM.
+		q = q.Where("r.chat_state <> ?", core.ChatStateArchived)
 	}
 	q = whereProjectAndWorkflows(q, filters)
 	q = whereRunOrgs(q, "r.org_id", filters.Orgs)
 	if filters.TriggerID != nil {
-		q = q.Where("r.trigger_id = ?", *filters.TriggerID)
+		q = q.Where("r.trigger_id = ?", *filters.TriggerID).Where(runTriggerChatsSQL, *filters.TriggerID)
 	}
 	// A chat with no launch event is an interactive start, as ListChats
 	// treats it. With no kind named, builder test runs are left out: they are

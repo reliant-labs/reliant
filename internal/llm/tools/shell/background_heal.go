@@ -36,7 +36,9 @@ func (m *BackgroundManager) StopLargest(tasks func(pgid int) uint64, why string)
 	m.mu.RLock()
 	for _, p := range m.processes {
 		p.outputMu.RLock()
-		candidate := p.Status == "running" && p.cmd != nil && p.cmd.Process != nil && p.cancelFunc != nil && !p.PackageCommand
+		// One that survived its SIGKILL is not chosen again: it would hide
+		// every other command from here on.
+		candidate := p.Status == "running" && !p.survivedKill.Load() && p.cmd != nil && p.cmd.Process != nil && p.cancelFunc != nil && !p.PackageCommand
 		pid := 0
 		if candidate {
 			pid = p.cmd.Process.Pid
