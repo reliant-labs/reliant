@@ -119,6 +119,9 @@ var RuntimeInjectedInputs = map[string]bool{
 	// The run's memory namespaces (mempolicy.InputKey): written by a preset's
 	// `memory:` or by the runtime from the workflow's own, never a param.
 	"__memory_policy": true,
+	// Which inputs of an end user's run are written
+	// (runtime.InputKeyWrittenInputs). Set by the runtime only.
+	"__written_inputs": true,
 }
 
 // NewWorkflowID generates a new random UUID for a root workflow.

@@ -92626,6 +92626,11 @@
             {
               "name": "end_user_run",
               "kind": "bool"
+            },
+            {
+              "name": "end_user_named",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ToolResultMsg": [
@@ -104966,6 +104971,19 @@
       ],
       "providers": [
         "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Projectpurge",
+      "field": "Runs",
+      "interface": "github.com/reliant-labs/reliant/internal/projectpurge.Runs",
+      "methods": [],
+      "candidates": [
+        "RunLifecycle"
+      ],
+      "providers": [
+        "RunLifecycle"
       ],
       "resolution": "composition_expression"
     },

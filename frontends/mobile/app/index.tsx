@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isDevice, modelId } from "expo-device";
 import { Stack } from "expo-router";
@@ -374,7 +375,7 @@ function Agents({
     queryFn: async ({ signal }) => {
       if (!selectedId) throw new Error("No chat selected");
       const { chat } = await chats.getChat({ chatId: selectedId }, { signal });
-      if (chat?.id !== selectedId) throw new Error("Chat unavailable");
+      if (chat?.id !== selectedId) throw new ConnectError("Chat unavailable", Code.NotFound);
       return chat;
     },
   });

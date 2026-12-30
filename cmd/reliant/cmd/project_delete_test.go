@@ -112,7 +112,12 @@ func TestProjectDeleteWithARestoreWindow(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []string{"p1 as web"}, f.purged)
 		assert.Empty(t, f.deleted)
-		assert.Contains(t, out, "for good")
+		assert.Contains(t, out, "Deleting web (p1) for good", "the server is still removing it")
+		assert.NotContains(t, out, "Deleted web")
+
+		out, err = run(f, projectDelete{now: true, json: true}, "web")
+		require.NoError(t, err)
+		assert.Contains(t, out, `"purging":true`)
 	})
 	t.Run("--now purges a project an ordinary delete already scheduled, by id", func(t *testing.T) {
 		f := deleteFixture()
@@ -138,8 +143,9 @@ func TestProjectDeleteWithARestoreWindow(t *testing.T) {
 	})
 	t.Run("--now on a server from before the window is its immediate delete", func(t *testing.T) {
 		f := deleteFixture()
-		_, err := run(f, projectDelete{now: true}, "web")
+		out, err := run(f, projectDelete{now: true}, "web")
 		require.NoError(t, err)
+		assert.Contains(t, out, "Deleted web (p1) for good")
 		assert.Equal(t, []string{"p1"}, f.deleted)
 	})
 	t.Run("--remove-from-machines against a server from before the window deletes nothing", func(t *testing.T) {

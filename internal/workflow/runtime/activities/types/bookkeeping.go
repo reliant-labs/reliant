@@ -20,6 +20,15 @@ const WorkflowSourceStaleErrType = "WorkflowSourceDigestStale"
 // says nothing about the digest on the row, so the run is never ended for it.
 const WorkflowStatusAfterSourceErrType = "WorkflowStatusAfterSource"
 
+// Where the chat of an end user's run got the inputs its runs are built from
+// (LoadWorkflowOutput.EndUserInputs).
+const (
+	// EndUserInputsFromApp: the app's own start.
+	EndUserInputsFromApp = "app"
+	// EndUserInputsFromElsewhere: a step of another run, or an automation.
+	EndUserInputsFromElsewhere = "other"
+)
+
 // LoadWorkflowInput contains the input for loading a workflow
 type LoadWorkflowInput struct {
 	ChatID       string `json:"chat_id" reliant:"-"` // Chat ID to resolve project path

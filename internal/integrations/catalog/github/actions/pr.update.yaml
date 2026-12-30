@@ -13,6 +13,7 @@ description: >-
 keywords: [pull request, pr, edit, update, retitle, close, reopen, retarget, base]
 placement: server
 mutates: true
+target_params: [owner, repo]
 tool:
   expose: true
 params:

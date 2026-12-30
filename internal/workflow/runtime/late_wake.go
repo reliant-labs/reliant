@@ -307,6 +307,7 @@ func lateWakeSuccessorInput(input WorkflowInput) WorkflowInput {
 	delete(inputs, InputKeyLaunchRun)
 	delete(inputs, wfcel.PreviousInputKey)
 	delete(inputs, CarryReadInputKey)
+	delete(inputs, InputKeyWrittenInputs)
 	DropActingIdentity(inputs)
 	trigger := input.Trigger
 	if trigger != nil && trigger.LaunchDefinition != nil {

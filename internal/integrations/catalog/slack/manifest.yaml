@@ -91,6 +91,7 @@ actions:
     keywords: [send, post, message, notify, chat, announce]
     placement: server
     mutates: true
+    target_params: [channel]
     tool:
       expose: true
     params:
@@ -229,6 +230,7 @@ actions:
     keywords: [reply, thread, respond, answer, conversation]
     placement: server
     mutates: true
+    target_params: [channel]
     tool:
       expose: true
     params:
@@ -286,6 +288,7 @@ actions:
     keywords: [edit, update, change, message, correct]
     placement: server
     mutates: true
+    target_params: [channel]
     tool:
       expose: true
     params:
@@ -335,6 +338,7 @@ actions:
     keywords: [react, reaction, emoji, acknowledge, ack]
     placement: server
     mutates: true
+    target_params: [channel, name]
     tool:
       expose: true
     params:
