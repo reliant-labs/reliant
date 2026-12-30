@@ -1,0 +1,4 @@
+--- FAIL: TestBackgroundHandOffTakesRegisteredStartsAndStopsTheOthers
+--- FAIL: TestRunStepIsInterruptedByARevertToAnOlderBuild
+FAIL github.com/reliant-labs/reliant/internal/llm/tools/shell
+FAIL github.com/reliant-labs/reliant/e2e/selfupdate

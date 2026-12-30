@@ -1,0 +1,14 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/e62137ccd10e.20261230T112817Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-e62137ccd10e.20261230T112818Z.go.bxbxcf/test-go.log
+=== FAIL go TestBackgroundHandOffTakesRegisteredStartsAndStopsTheOthers (test-go.log)
+--- FAIL: TestBackgroundHandOffTakesRegisteredStartsAndStopsTheOthers (0.29s)
+=== FAIL go package github.com/reliant-labs/reliant/internal/llm/tools/shell (test-go.log)
+FAIL
+coverage: 82.0% of statements
+FAIL	github.com/reliant-labs/reliant/internal/llm/tools/shell	58.925s
+=== FAIL go TestRunStepIsInterruptedByARevertToAnOlderBuild (test-go.log)
+--- FAIL: TestRunStepIsInterruptedByARevertToAnOlderBuild (116.21s)
+    run_step_test.go:225: waited 1m29s for one of the 4 places for a daemon
+    run_step_test.go:225: stream 1 arrived after 1.3s, of at most 3m0s
+    run_step_test.go:226: stream 2 arrived after 20.6s, of at most 3m0s
+    run_step_test.go:228: stream 3 arrived after 4.1s, of at most 3m0s
+    testing.go:1619: TempDir RemoveAll cleanup: openfdat /tmp/TestRunStepIsInterruptedByARevertToAnOlderBuild3477917274/001/tmp/reliant-credsandbox-probe-1540023339/x/w/work: permission denied
