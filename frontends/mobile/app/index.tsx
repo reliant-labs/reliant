@@ -35,6 +35,7 @@ import { chats, projects } from "../src/lib/chats";
 import type { ReviewFocus } from "../src/lib/inbox-item";
 import { loadLastConversation, saveLastConversation } from "../src/lib/last-conversation";
 import { subscribeNotificationTarget } from "../src/lib/notification-routing";
+import { useSidebarEdgeSwipe } from "../src/lib/sidebar-edge-swipe";
 import { usePalette } from "../src/lib/theme";
 
 type Screen = "conversation" | "new" | "inbox" | "runs" | "settings";
@@ -262,6 +263,13 @@ function Agents({
   }
 
   const sidebarVisible = split ? splitSidebar : drawer;
+  const openSidebar = useCallback(() => {
+    stopOpening();
+    Keyboard.dismiss();
+    if (split) setSplitSidebar(true);
+    else setDrawer(true);
+  }, [split, stopOpening]);
+  const edgeSwipe = useSidebarEdgeSwipe(!sidebarVisible && !searching && !pickingProject, openSidebar);
   const sidebar = (onClose?: () => void) =>
     pickingProject ? (
       <ProjectPicker
@@ -336,6 +344,7 @@ function Agents({
     <SafeAreaView
       edges={nativeHeader ? [] : undefined}
       style={[styles.root, { backgroundColor: c.background }]}
+      {...edgeSwipe}
     >
       {nativeHeader ? (
         <>
