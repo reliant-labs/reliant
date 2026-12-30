@@ -1,6 +1,6 @@
 import { expect, it, jest } from "@jest/globals";
 import { createRef } from "react";
-import { Alert, TextInput } from "react-native";
+import { Alert, Modal, TextInput } from "react-native";
 import { act, create } from "react-test-renderer";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 
@@ -15,7 +15,7 @@ const mockStart = jest.fn<() => Promise<never>>();
 
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
-  useSafeAreaInsets: () => ({ top: 20, bottom: 10, left: 0, right: 0 }),
+  SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
 }));
 jest.mock("expo-status-bar", () => ({ useVerticalBarEdgeIOS: () => null }));
 
@@ -83,7 +83,7 @@ it("requires a project and edits context in a sheet", async () => {
   expect(
     tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.accessibilityState.disabled,
   ).toBe(true);
-  const sheet = tree.root.findByProps({ transparent: true });
+  const sheet = tree.root.findByType(Modal);
   expect(sheet.props.visible).toBe(false);
   await act(async () => {
     tree.root.findByProps({ accessibilityLabel: "Choose a project, required" }).props.onPress();

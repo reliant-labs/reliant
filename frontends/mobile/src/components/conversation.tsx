@@ -2,18 +2,7 @@ import type { JsonValue } from "@bufbuild/protobuf";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FAILED_SEND_PREFIX } from "@reliantlabs/sdk/client";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import {
-  FlatList,
-  Keyboard,
-  Modal,
-  Platform,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-
+import { FlatList, Keyboard, StyleSheet, Text, TextInput, View } from "react-native";
 import { ApprovalService } from "../gen/reliant/v1/approval_pb";
 import {
   ChatAccessLevel,
@@ -33,16 +22,16 @@ import { usePalette } from "../lib/theme";
 import { groupTurnWork } from "../lib/turn-work";
 import { transcriptKind } from "../lib/transcript-visibility";
 import { useAttachments } from "../lib/use-attachments";
+import { webBaseUrl } from "../lib/chat-web-origin";
 import { Action } from "./action";
 import { AttachmentControls, useAttachmentPicker } from "./attachment-controls";
 import { ChatActions } from "./chat-actions";
 import { ChatRunningIndicator } from "./chat-running-indicator";
+import { ChatSheet } from "./chat-sheet";
 import { ComposerOptions, type ModelSelection } from "./composer-options";
 import { NativeIconButton } from "./native-icon";
-import { WorkActivityDetails, WorkActivityRow } from "./work-activity";
+import { WorkActivityDetails, WorkActivityRow, workIsLive } from "./work-activity";
 
-// forge:lint-disable-next-line forgeconv-frontend-process-env: The trusted browser origin is fixed for this native build's environment.
-const webBaseUrl = process.env.EXPO_PUBLIC_RELIANT_WEB_URL;
 const approvals = connectClient(ApprovalService);
 
 export function Conversation({
@@ -318,8 +307,11 @@ function Transcript({
 
   const closeWork = () => setSelectedWorkId(undefined);
   const workDetails = selectedWork ? (
-    <WorkActivityDetails work={selectedWork} onClose={closeWork} />
+    <WorkActivityDetails work={selectedWork} onClose={closeWork} embedded={!workBesideChat} />
   ) : null;
+  const latestWork = messages[0]?.work;
+  const showRunLabel =
+    activity !== ChatActivity.ERROR && !(running && latestWork && workIsLive(latestWork));
   return (
     <View
       style={styles.workspace}
@@ -342,7 +334,7 @@ function Transcript({
           inverted
           data={messages}
           ListHeaderComponent={
-            runLabel && activity !== ChatActivity.ERROR ? (
+            runLabel && showRunLabel ? (
               <ChatRunningIndicator label={runLabel} live={running && active} />
             ) : undefined
           }
@@ -545,19 +537,18 @@ function Transcript({
             {workDetails}
           </View>
         ) : (
-          <Modal
-            animationType={Platform.OS === "ios" ? "slide" : "fade"}
-            presentationStyle="pageSheet"
-            allowSwipeDismissal
-            onRequestClose={closeWork}
+          <ChatSheet
+            visible
+            title="Work activity"
+            testID="work-activity-sheet"
+            onClose={closeWork}
+            scroll={false}
+            rightAction={
+              <NativeIconButton name="xmark" label="Close work activity" onPress={closeWork} />
+            }
           >
-            <SafeAreaView
-              testID="work-activity-sheet"
-              style={[styles.workSheet, { backgroundColor: colors.background }]}
-            >
-              {workDetails}
-            </SafeAreaView>
-          </Modal>
+            {workDetails}
+          </ChatSheet>
         )
       ) : null}
     </View>
@@ -568,7 +559,6 @@ const styles = StyleSheet.create({
   workspace: { flex: 1, minHeight: 0, flexDirection: "row" },
   conversation: { flex: 1, minWidth: 0 },
   workPanel: { width: 256, borderLeftWidth: StyleSheet.hairlineWidth },
-  workSheet: { flex: 1 },
   transcript: {
     flexGrow: 1,
     justifyContent: "flex-end",

@@ -1,13 +1,13 @@
 import { expect, it, jest } from "@jest/globals";
+import { Modal } from "react-native";
 import { act, create } from "react-test-renderer";
 import type { Chat } from "../src/gen/reliant/v1/chat_pb";
 import { ComposerOptions } from "../src/components/composer-options";
 
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
-  useSafeAreaInsets: () => ({ top: 30, bottom: 20, left: 0, right: 40 }),
+  SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
 }));
-jest.mock("expo-status-bar", () => ({ useVerticalBarEdgeIOS: () => "trailing" }));
 jest.mock("../src/lib/theme", () => ({
   usePalette: () => ({
     ink: "black",
@@ -64,7 +64,7 @@ it("navigates bounded options pages and preserves selection payloads", async () 
   await act(async () =>
     tree.root.findByProps({ accessibilityLabel: "Chat options" }).props.onPress(),
   );
-  const modal = tree.root.findByProps({ transparent: true });
+  const modal = tree.root.findByType(Modal);
   expect(modal.props.visible).toBe(true);
   expect(tree.root.findAllByProps({ accessibilityRole: "radio" })).toHaveLength(0);
   await act(async () =>

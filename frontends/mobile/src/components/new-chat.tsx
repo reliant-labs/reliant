@@ -3,7 +3,7 @@ import { ValueSchema } from "@bufbuild/protobuf/wkt";
 import { useQuery } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { MessageRole, type Chat } from "../gen/reliant/v1/chat_pb";
 import { WorkflowDraftStatus } from "../gen/reliant/v1/workflow_pb";
@@ -166,17 +166,7 @@ export function NewChat({
 
   function choice(label: string, checked: boolean, select: () => void, key = label) {
     return (
-      <Pressable
-        key={key}
-        accessibilityRole="radio"
-        accessibilityState={{ checked, disabled: busy }}
-        disabled={busy}
-        onPress={select}
-        style={[styles.choice, { borderBottomColor: colors.border }]}
-      >
-        <Text style={[styles.option, { color: colors.ink }]}>{label}</Text>
-        {checked ? <NativeIcon name="checkmark" size={17} color={colors.action} /> : null}
-      </Pressable>
+      <ContextChoice key={key} label={label} checked={checked} disabled={busy} onPress={select} />
     );
   }
 
@@ -234,7 +224,10 @@ export function NewChat({
           }
           accessibilityState={{ disabled: busy }}
           disabled={busy}
-          onPress={() => setShowContext(true)}
+          onPress={() => {
+            Keyboard.dismiss();
+            setShowContext(true);
+          }}
           style={[styles.context, { backgroundColor: colors.surface, borderColor: colors.border }]}
         >
           <Text numberOfLines={1} style={[styles.contextValue, { color: colors.ink }]}>
@@ -248,9 +241,15 @@ export function NewChat({
           <View style={[styles.choices, { backgroundColor: colors.surface }]}>
             {setting("project", "Project", project?.name || "Required")}
             {!project || section === "project"
-              ? ownedProjects.map((item) =>
-                  choice(item.name, item.id === projectId, () => changeProject(item.id), item.id),
-                )
+              ? ownedProjects.map((item) => (
+                  <ContextChoice
+                    key={item.id}
+                    label={item.name}
+                    checked={item.id === projectId}
+                    disabled={busy}
+                    onPress={() => changeProject(item.id)}
+                  />
+                ))
               : null}
           </View>
           {list.isPending ? <Text style={{ color: colors.quiet }}>Loading projects…</Text> : null}
@@ -412,6 +411,32 @@ export function NewChat({
         </View>
       </View>
     </View>
+  );
+}
+
+function ContextChoice({
+  label,
+  checked,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const colors = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.choice, { borderBottomColor: colors.border }]}
+    >
+      <Text style={[styles.option, { color: colors.ink }]}>{label}</Text>
+      {checked ? <NativeIcon name="checkmark" size={17} color={colors.action} /> : null}
+    </Pressable>
   );
 }
 

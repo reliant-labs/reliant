@@ -1,4 +1,21 @@
-/** Only explicitly configured web origins may receive a chat identifier. */
+const HOSTED_API_ORIGIN = "https://api.reliantapi.com";
+const HOSTED_WEB_ORIGIN = "https://app.reliantlabs.io";
+
+/** Local and self-hosted builds do not infer a web host. */
+export function chatWebOrigin(
+  configuredOrigin: string | undefined,
+  apiUrl: string | undefined,
+  hostedAuth: boolean,
+): string | undefined {
+  return (
+    configuredOrigin ??
+    (hostedAuth && apiUrl?.replace(/\/+$/, "") === HOSTED_API_ORIGIN
+      ? HOSTED_WEB_ORIGIN
+      : undefined)
+  );
+}
+
+/** Only a trusted first-party or explicitly configured web origin may receive a chat identifier. */
 export function chatWebUrl(base: string | undefined, chatId: string): string | undefined {
   if (
     !base ||

@@ -50,9 +50,10 @@ pnpm exec jest --runInBand
 
 Answer a question in the conversation and check that its card clears. Approval
 cards open the chat in the system browser, where the normal Reliant sign-in and
-approval checks still apply. For this dev stack, Forge supplies the local web
-origin as `EXPO_PUBLIC_RELIANT_WEB_URL` when Metro starts. The app does not give
-the browser its native session.
+approval checks still apply. Forge supplies the local web origin as
+`EXPO_PUBLIC_RELIANT_WEB_URL` when Metro starts. Hosted-auth builds pointed at
+`https://api.reliantapi.com` default to `https://app.reliantlabs.io` when no web
+origin is set. The app does not give the browser its native session.
 
 The no-push pilot disables iOS remote notification entitlements. To exercise
 simulator notification taps in a separate local test build, enable remote

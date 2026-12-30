@@ -1,9 +1,20 @@
 import { describe, expect, it } from "@jest/globals";
-import { chatWebUrl } from "../src/lib/chat-action-link";
+import { chatWebOrigin, chatWebUrl } from "../src/lib/chat-action-link";
 import { completeAnswers, parseQuestion } from "../src/lib/chat-action-questions";
 
 describe("browser handoff", () => {
-  it("uses only a configured safe origin and escapes the chat id", () => {
+  it("defaults to the first-party web origin only for hosted auth at the pinned API", () => {
+    expect(chatWebOrigin(undefined, "https://api.reliantapi.com/", true)).toBe(
+      "https://app.reliantlabs.io",
+    );
+    expect(chatWebOrigin(undefined, "https://api.reliantapi.com", false)).toBeUndefined();
+    expect(chatWebOrigin(undefined, "https://self-hosted.example", true)).toBeUndefined();
+    expect(chatWebOrigin("http://localhost:3000", "http://localhost:8080", false)).toBe(
+      "http://localhost:3000",
+    );
+  });
+
+  it("uses only an allowed origin and escapes the chat id", () => {
     expect(chatWebUrl("https://reliant.example", "chat/1")).toBe(
       "https://reliant.example/m/chats/chat%2F1",
     );

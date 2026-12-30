@@ -99,6 +99,7 @@ jest.mock("../src/components/attachment-controls", () => ({
 jest.mock("../src/components/chat-actions", () => ({ ChatActions: () => null }));
 jest.mock("../src/components/composer-options", () => ({ ComposerOptions: () => null }));
 jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
 }));
 
@@ -233,7 +234,8 @@ it("opens work beneath its reply and moves sheet to side panel without losing th
     tree.root.findAllByType(TextInput).find((node) => node.props.accessibilityLabel === "Message")!;
   await act(async () => draft().props.onChangeText("Keep my draft"));
   await act(async () => tree.root.findByType(WorkActivityRow).props.onPress());
-  expect(tree.root.findByType(Modal).props.presentationStyle).toBe("pageSheet");
+  expect(tree.root.findByType(Modal).props.presentationStyle).toBe("formSheet");
+  expect(tree.root.findByType(WorkActivityDetails).props.embedded).toBe(true);
   const workspace = tree.root.findAllByType(View).find((node) => node.props.onLayout)!;
   await act(async () => workspace.props.onLayout({ nativeEvent: { layout: { width: 650 } } }));
   expect(tree.root.findAllByType(Modal)).toHaveLength(0);

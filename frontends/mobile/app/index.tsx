@@ -269,7 +269,10 @@ function Agents({
     if (split) setSplitSidebar(true);
     else setDrawer(true);
   }, [split, stopOpening]);
-  const edgeSwipe = useSidebarEdgeSwipe(!sidebarVisible && !searching && !pickingProject, openSidebar);
+  const edgeSwipe = useSidebarEdgeSwipe(
+    !sidebarVisible && !searching && !pickingProject,
+    openSidebar,
+  );
   const sidebar = (onClose?: () => void) =>
     pickingProject ? (
       <ProjectPicker
@@ -309,7 +312,21 @@ function Agents({
         onRetry={() => void recent.refetch()}
       />
     );
-  const currentTitle = recentChats.find(({ id }) => id === selected?.id)?.title || selected?.title;
+  // Share the Conversation query so details follow refreshed access and run metadata.
+  const selectedId = selected?.id;
+  const chatDetails = useQuery({
+    queryKey: ["chat-detail", selectedId],
+    enabled: screen === "conversation" && !!selectedId,
+    placeholderData: selected,
+    queryFn: async ({ signal }) => {
+      if (!selectedId) throw new Error("No chat selected");
+      const { chat } = await chats.getChat({ chatId: selectedId }, { signal });
+      if (chat?.id !== selectedId) throw new Error("Chat unavailable");
+      return chat;
+    },
+  });
+  const headerChat = chatDetails.data ?? selected;
+  const currentTitle = recentChats.find(({ id }) => id === selectedId)?.title || headerChat?.title;
   const title =
     screen === "conversation"
       ? currentTitle || "Conversation"
@@ -365,7 +382,7 @@ function Agents({
                   ? verticalBar
                     ? "Reliant"
                     : ""
-                  : split && screen === "conversation"
+                  : screen === "conversation"
                     ? ""
                     : title,
             }}
@@ -415,6 +432,21 @@ function Agents({
           )}
         </>
       ) : null}
+      {nativeHeader && split && splitSidebar ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: 0,
+            width: listWidth + left,
+            backgroundColor: c.rail,
+            borderRightWidth: StyleSheet.hairlineWidth,
+            borderColor: c.border,
+          }}
+        />
+      ) : null}
       <KeyboardAvoidingView style={styles.shell} behavior={nativeHeader ? "padding" : undefined}>
         <View style={[styles.content, contentInsets]}>
           {split ? (
@@ -435,7 +467,7 @@ function Agents({
             accessibilityElementsHidden={covered}
             importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
           >
-            {!nativeHeader && !(split && screen === "conversation") ? (
+            {!nativeHeader && screen !== "conversation" ? (
               <View style={styles.appBar}>
                 <NativeIconButton
                   name="sidebar.leading"
@@ -471,12 +503,35 @@ function Agents({
                 )}
               </View>
             ) : null}
-            {split && screen === "conversation" && selected ? (
+            {screen === "conversation" && headerChat ? (
               <ChatHeader
-                key={selected.id}
-                chat={selected}
+                key={headerChat.id}
+                chat={headerChat}
                 title={title}
                 projectName={subtitle}
+                readOnly={readOnly || chatDetails.isError}
+                onRenamed={(chat) => {
+                  client.setQueryData<Chat>(["chat-detail", chat.id], (current) =>
+                    current ? { ...current, title: chat.title } : current,
+                  );
+                  setSelected((current) =>
+                    current?.id === chat.id ? { ...current, title: chat.title } : current,
+                  );
+                  client.setQueriesData<{ chats: Chat[] }>(
+                    { queryKey: ["recent-chats"] },
+                    (data) =>
+                      data
+                        ? {
+                            ...data,
+                            chats: data.chats.map((item) =>
+                              item.id === chat.id ? { ...item, title: chat.title } : item,
+                            ),
+                          }
+                        : data,
+                  );
+                  void client.invalidateQueries({ queryKey: ["recent-chats"] });
+                  void client.invalidateQueries({ queryKey: ["search-chats"] });
+                }}
                 onToggleSidebar={nativeHeader ? undefined : toggleSidebar}
                 sidebarVisible={sidebarVisible}
               />
