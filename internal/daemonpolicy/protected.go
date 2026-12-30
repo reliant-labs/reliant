@@ -70,12 +70,25 @@ var protectedHome = []homeEntry{
 	{".docker/.token_seed.lock", false},
 	{".kube/config", false},
 	{".kube/gke_gcloud_auth_plugin_cache", false},
-	// Firebase and Expo CLI logins.
+	{".gsutil/credstore2", false},
+	{".ray/auth_token", false},
+	// Helm: repositories.yaml holds chart repository passwords, registry/ the
+	// OCI logins.
+	{".config/helm/repositories.yaml", false},
+	{".config/helm/registry", true},
+	// The admin tokens of forge's local identity providers. The release ledger
+	// beside them stays readable.
+	{".forge/idp", true},
+	// Firebase, Expo and Shopify CLI logins.
 	{".config/configstore", true},
 	{".expo/state.json", false},
+	{".config/shopify-cli-kit-nodejs", true},
 	// Model-provider logins.
 	{".claude", true},
+	// Beside ~/.claude: the account and the MCP servers' keys.
+	{".claude.json", false},
 	{".codex", true},
+	{".ollama/id_ed25519", false},
 	// Gemini CLI: ~/.gemini/oauth_creds.json.
 	{".gemini", true},
 	// Cursor Agent's login and MCP keys. Do not hide ~/.cursor itself: it
@@ -86,6 +99,14 @@ var protectedHome = []homeEntry{
 	// GitHub Copilot CLI: ~/.copilot/config.json holds its token where the
 	// machine has no keychain (a headless Linux box, every cloud machine).
 	{".copilot", true},
+	// NSS databases: client certificates and their keys. nssdb, not pki, in
+	// ~/.local/share: hiding an entry makes what a command newly creates
+	// beside it private, and tools keep their data there.
+	{".pki", true},
+	{".local/share/pki/nssdb", true},
+	// What was typed in a shell, a pasted key included.
+	{".bash_history", false},
+	{".zsh_history", false},
 }
 
 // protectedSocketPaths are sockets whose holder can read any file on the

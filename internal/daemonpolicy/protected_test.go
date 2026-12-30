@@ -43,6 +43,18 @@ func TestProtectedCredentials_NamesTheStoresTheReviewNamed(t *testing.T) {
 		"/home/u/.cursor/mcp.json",
 		"/home/u/.config/cursor",
 		"/home/u/.copilot",
+		"/home/u/.gsutil/credstore2",
+		"/home/u/.ray/auth_token",
+		"/home/u/.config/helm/repositories.yaml",
+		"/home/u/.config/helm/registry",
+		"/home/u/.forge/idp",
+		"/home/u/.config/shopify-cli-kit-nodejs",
+		"/home/u/.claude.json",
+		"/home/u/.ollama/id_ed25519",
+		"/home/u/.pki",
+		"/home/u/.local/share/pki/nssdb",
+		"/home/u/.bash_history",
+		"/home/u/.zsh_history",
 		"/home/u/.reliant-data",
 	} {
 		assert.Contains(t, got, want)
@@ -54,6 +66,8 @@ func TestProtectedCredentials_NamesTheStoresTheReviewNamed(t *testing.T) {
 	assert.NotContains(t, got, "/home/u/.config/forge", "the forge directory also holds files that are not credentials")
 	assert.NotContains(t, got, "/home/u/.reliant", "nor does ~/.reliant: it holds worktrees and releases")
 	assert.NotContains(t, got, "/home/u/.cursor", "Cursor worktrees must remain accessible")
+	assert.NotContains(t, got, "/home/u/.forge", "it also holds the release ledger")
+	assert.NotContains(t, got, "/home/u/.config/helm", "it also holds helm's plugins and settings")
 }
 
 func TestProtectedCredentials_HonoursFORGE_HOME(t *testing.T) {

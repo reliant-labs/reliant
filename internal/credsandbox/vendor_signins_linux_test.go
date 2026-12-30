@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -51,5 +52,39 @@ cat a.txt`)
 			assert.Equal(t, "work", stdout.String(), "no sign-in is readable, and the working directory is")
 			assert.Empty(t, strings.TrimSuffix(stderr.String(), coverageWarning), "no notice")
 		})
+	}
+}
+
+// More tools' sign-in files are absent, and what lies beside them is not: the
+// release ledger beside the identity providers' tokens, under the private
+// overlay ~/.forge has, and the settings and models of the other tools.
+func TestSandbox_HidesToolSignInsAndKeepsWhatIsBesideThem(t *testing.T) {
+	testkit.Slow(t, "runs a command in real user, mount and PID namespaces")
+	requireSandbox(t)
+	m := newMachine(t)
+	signIns := []string{
+		".gsutil/credstore2", ".ray/auth_token", ".config/helm/repositories.yaml", ".config/helm/registry/config.json",
+		".forge/idp/localhost_5432_zitadel/pat.txt", ".config/shopify-cli-kit-nodejs/config.json", ".claude.json",
+		".ollama/id_ed25519", ".pki/nssdb/key4.db", ".local/share/pki/nssdb/key4.db", ".bash_history", ".zsh_history",
+	}
+	beside := []string{".forge/ledger/app/releases.jsonl", ".config/helm/plugins.yaml", ".ollama/models/m", ".local/share/app/settings"}
+	for _, rel := range append(append([]string(nil), signIns...), beside...) {
+		p := filepath.Join(m.home, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte("content of "+rel+"\n"), 0o600))
+	}
+	t.Setenv("HOME", m.home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("FORGE_HOME", "")
+
+	p := buildPlan(DefaultPlan(), planEnv{home: m.home, cwd: m.a, env: []string{"HOME=" + m.home}})
+	out, code := run(t, p, "cd "+m.home+" && cat "+strings.Join(signIns, " ")+" 2>/dev/null; mkdir .local/share/new && cat "+strings.Join(beside, " "))
+	assert.Zero(t, code, out)
+	assert.DirExists(t, filepath.Join(m.home, ".local/share/new"), "what a command creates in ~/.local/share stays")
+	for _, rel := range signIns {
+		assert.NotContains(t, out, "content of "+rel)
+	}
+	for _, rel := range beside {
+		assert.Contains(t, out, "content of "+rel)
 	}
 }
