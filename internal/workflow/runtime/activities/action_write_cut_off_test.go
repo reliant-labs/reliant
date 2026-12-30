@@ -68,7 +68,7 @@ nodes:
       with: {url: "`+srv.URL+`/orders", method: `+method+`}
 `, func(repo *db.TestDB) *handlers.ActionActivity {
 		return handlers.NewActionActivityWith(catalog.MustBuiltin(), httpaction.NewRunner(guard), nil).
-			WithLedger(writeledger.New(writeledger.Deps{Store: writeledger.NewLedger(store.NewIntegrationWriteExtStore(repo.ORM()))}))
+			WithLedger(writeledger.New(writeledger.Deps{Store: writeledger.NewLedger(store.NewIntegrationWriteExtStore(repo.ORM())), Runs: nil, Workflows: nil, PRLinks: nil, Now: time.Now}))
 	}, nil)
 }
 

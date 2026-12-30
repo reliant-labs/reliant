@@ -76,7 +76,7 @@ func (dying) CompleteIntegrationWrite(context.Context, string, core.IntegrationW
 }
 
 func over(a *ActionActivity, store writeledger.Store) *ActionActivity {
-	return a.WithLedger(writeledger.New(writeledger.Deps{Store: store}))
+	return a.WithLedger(writeledger.New(writeledger.Deps{Store: store, Runs: nil, Workflows: nil, PRLinks: nil, Now: time.Now}))
 }
 
 // runLostStep runs the step times times side by side, all as the same step id.

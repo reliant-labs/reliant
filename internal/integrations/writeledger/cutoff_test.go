@@ -4,6 +4,7 @@ package writeledger_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -38,7 +39,7 @@ func (a *attempts) call(ctx context.Context, store writeledger.Store, key string
 	}
 	action, err := catalog.MustBuiltin().ResolveStep(a.uses)
 	require.NoError(a.t, err)
-	return writeledger.New(writeledger.Deps{Store: store}).Wrap(a.runner).RunAuthenticated(ctx, action.Manifest, action.Spec, a.params, nil,
+	return writeledger.New(writeledger.Deps{Store: store, Runs: nil, Workflows: nil, PRLinks: nil, Now: time.Now}).Wrap(a.runner).RunAuthenticated(ctx, action.Manifest, action.Spec, a.params, nil,
 		httpaction.CallSite{RunID: "run", NodeID: "send", ToolCallID: "one-step-id", ExecutionKey: key, Attempt: attempt})
 }
 
@@ -273,7 +274,7 @@ func sendsAgain(t *testing.T, m *reliantv1.IntegrationManifest, a *reliantv1.Act
 		},
 	}
 	runner := &fakeRunner{result: &httpaction.Result{StatusCode: 200, Data: map[string]any{}}}
-	_, _ = writeledger.New(writeledger.Deps{Store: store}).Wrap(runner).RunAuthenticated(t.Context(), m, a, params, nil,
+	_, _ = writeledger.New(writeledger.Deps{Store: store, Runs: nil, Workflows: nil, PRLinks: nil, Now: time.Now}).Wrap(runner).RunAuthenticated(t.Context(), m, a, params, nil,
 		httpaction.CallSite{ExecutionKey: "execution", Attempt: 2})
 	return runner.calls > 0
 }
