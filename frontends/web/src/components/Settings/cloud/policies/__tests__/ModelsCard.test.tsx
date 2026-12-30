@@ -23,7 +23,8 @@ describe("ModelsCard", () => {
     renderCard<ModelsPolicy>(ModelsCard, create(ModelsPolicySchema, { mode: OrgPolicyMode.AUDIT, allowed: ["claude-sonnet-4"] }), { editable: false });
     const card = screen.getByTestId("policy-card-models");
     expect(within(card).getByText("Audit only")).toBeInTheDocument();
-    expect(screen.getByTestId("policy-summary-models")).toHaveTextContent("Chats may use only claude-sonnet-4");
+    expect(screen.getByTestId("policy-summary-models")).toHaveTextContent("On Reliant credits, chats may use only claude-sonnet-4");
+    expect(within(card).getByText(/not members' own accounts or local models/)).toBeInTheDocument();
     expect(screen.getByTestId("policy-models-allowed")).toHaveTextContent("claude-sonnet-4");
     expect(within(card).queryByRole("switch")).toBeNull();
     expect(within(card).queryByRole("combobox")).toBeNull();

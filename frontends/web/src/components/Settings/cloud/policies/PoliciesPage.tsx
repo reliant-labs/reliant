@@ -4,8 +4,8 @@
  * Settings › Policies: the active org's admin policies
  * (control-plane docs/design/org-policies.md §6), beside Members.
  *
- *   Policies  one card per rule: its mode (audit or enforced), what it does
- *             in plain words, and, for an admin or owner, its editor
+ *   Policies  one card per rule: whether it blocks or only counts, what it
+ *             does in plain words, and, for an admin or owner, its editor
  *   History   who changed which rule, from what, to what (every member)
  *   Denials   what the rules refused, and what audit-mode rules would have
  *             refused (admins and owners; PolicyDenials)
@@ -57,7 +57,8 @@ import { PolicyDenials } from "./PolicyDenials";
 import { PolicyHistory } from "./PolicyHistory";
 import { PolicyReviewDialog } from "./PolicyReviewDialog";
 import { activeSections, changedSections, copyPolicy, emptyPolicy, SECTION_KEYS, SECTION_TITLES, type SectionKey } from "./policyDocument";
-import { useOrgPolicy } from "./usePolicies";
+import { policyEnforcementOf } from "./policyEnforcement";
+import { useOrgPolicy, usePolicyEnforcement } from "./usePolicies";
 
 const TITLE = "Policies";
 
@@ -94,6 +95,9 @@ function OrgPoliciesPage({ org }: { org: MyOrg }) {
   const editable = canEditPolicy(org.role);
   const qc = useQueryClient();
   const query = useOrgPolicy(org.id);
+  const enforcementQuery = usePolicyEnforcement();
+  // No answer (an older server, a failed read) is no information: nothing is shown as enforced.
+  const enforcement = policyEnforcementOf(enforcementQuery.data);
   // A record the page already holds becomes the document's cached answer, unasked.
   const cachePolicy = (record: PolicyRecord) =>
     qc.setQueryData(orgPolicyServiceKeys.getOrgPolicy({ orgId: org.id }), orgPolicyResponseOf(record));
@@ -148,11 +152,13 @@ function OrgPoliciesPage({ org }: { org: MyOrg }) {
     onChange: (next: OrgPolicy[K]) => setSection(key, next),
     editable,
     org,
+    enforcement: enforcement[key],
     changed: dirtySections.includes(key),
     violations: violations.filter((v) => sectionOf(v) === key),
   });
 
-  if (query.isPending || !base) {
+  // The cards wait for what the servers enforce, so no rule reads "not confirmed" while it is only loading.
+  if (query.isPending || !base || enforcementQuery.isPending) {
     if (query.isError) {
       return (
         <div className="space-y-6">
@@ -211,7 +217,7 @@ function OrgPoliciesPage({ org }: { org: MyOrg }) {
         <div className="space-y-4">
           {editable && (
             <p className="text-sm text-muted-foreground">
-              Each rule starts in audit mode: it counts what it would block and blocks nothing until you choose Enforce.
+              Each rule starts in audit mode: it counts what it would block and blocks nothing until you choose Enforce. You can choose Enforce only for the rules Reliant enforces today.
             </p>
           )}
           {shown.size === 0 && (

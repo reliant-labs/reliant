@@ -167,6 +167,17 @@
           ],
           "description": "Placement is \"server\", \"any\" or \"daemon\". Only curated (embedded) manifests may claim server or any."
         },
+        "repeatable": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/FragmentRef"
+            }
+          ],
+          "description": "Repeatable says, for a mutating action, whether sending the same request twice leaves what sending it once does and notifies nobody twice: true for setting a title or adding a label, false for posting a comment. A workflow step whose write was cut off after it may have gone out is sent again only when this is true, so when in doubt it is false. Every mutating action declares it, except one whose method the caller chooses (http/request), which goes by that method."
+        },
         "request": {
           "anyOf": [
             {
