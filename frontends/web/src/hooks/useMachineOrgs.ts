@@ -33,36 +33,8 @@ function orgByMachineOf(res: ListDaemonsResponse): ReadonlyMap<string, string> {
  * when the map does not know the machine (not loaded yet, or a machine the
  * control plane has no record of).
  */
-export function machineOrgId(
-  daemonId: string,
-  orgByMachine: ReadonlyMap<string, string> | undefined,
-  defaultOrgId: string,
-): string | undefined {
-  const org = orgByMachine?.get(daemonId);
-  if (org === undefined) return undefined;
-  return org || defaultOrgId || undefined;
-}
-
-/**
- * The machines to offer while `activeOrgId` is active: the ones it owns, the
- * ones whose org is not known (never hidden on a guess), and the ids in
- * `keep` (the current choice, so a select never shows a value it does not
- * list). Order is kept.
- */
-export function machinesInOrg<T extends { daemonId: string }>(
-  machines: readonly T[],
-  orgByMachine: ReadonlyMap<string, string> | undefined,
-  activeOrgId: string | null,
-  defaultOrgId: string,
-  keep: ReadonlyArray<string | null | undefined> = [],
-): T[] {
-  if (!activeOrgId || !orgByMachine) return [...machines];
-  return machines.filter((m) => {
-    if (keep.includes(m.daemonId)) return true;
-    const org = machineOrgId(m.daemonId, orgByMachine, defaultOrgId);
-    return org === undefined || org === activeOrgId;
-  });
-}
+export { machineOrgId, machinesInOrg } from "@reliantlabs/app-core/machine-filter";
+import { machineOrgId, machinesInOrg } from "@reliantlabs/app-core/machine-filter";
 
 export interface MachineOrgs {
   /**

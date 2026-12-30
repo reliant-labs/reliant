@@ -57,6 +57,7 @@ var proposableIntegrations = map[string]string{
 	"slack":  "Slack",
 	"gmail":  "Gmail",
 	"twilio": "Twilio",
+	"linear": "Linear",
 	"http":   "HTTP API",
 }
 
@@ -66,8 +67,8 @@ type ConnectionProposalState struct {
 	Proposal core.ConnectionProposal
 	// Pending: its card still waits for the person.
 	Pending bool
-	// Declined: a person denied it (declined it, or closed its dialog
-	// without connecting), at ResolvedAt. An expired or cancelled card is
+	// Declined: a person denied it (or, in an older client, closed
+	// its dialog without connecting), at ResolvedAt. An expired or cancelled card is
 	// neither pending nor declined.
 	Declined   bool
 	ResolvedAt time.Time
@@ -89,7 +90,7 @@ type ConnectionProposer interface {
 
 // ProposeConnectionParams is a propose_connection call.
 type ProposeConnectionParams struct {
-	Provider string `json:"provider" jsonschema:"required,enum=github,enum=slack,enum=gmail,enum=twilio,enum=http,description=The integration to connect. http is a generic HTTP API connection with an API key or a username and password."`
+	Provider string `json:"provider" jsonschema:"required,enum=github,enum=slack,enum=gmail,enum=twilio,enum=linear,enum=http,description=The integration to connect. http is a generic HTTP API connection with an API key or a username and password."`
 	Scope    string `json:"scope,omitempty" jsonschema:"enum=personal,enum=org,description=personal: the person's own connection. org: their organization's, which only its owners and admins may make. Omit to let the person choose (an org connection is offered only to an org owner or admin)."`
 	Reason   string `json:"reason" jsonschema:"required,description=Why you need the connection, in one or two plain sentences. Shown to the person on the card."`
 }
@@ -105,7 +106,7 @@ type ConnectionProposalResult struct {
 	ConnectionName string `json:"connection_name,omitempty"`
 }
 
-const proposeConnectionDescription = `Ask the person to connect an integration you need: GitHub, Slack, Gmail, Twilio, or an HTTP API (api key or username and password). It raises an approval card in the chat; the person completes the sign-in or enters the key in Reliant's connection dialog, and owns the connection.
+const proposeConnectionDescription = `Ask the person to connect an integration you need: GitHub, Slack, Gmail, Twilio, Linear, or an HTTP API (api key or username and password). It raises an approval card in the chat; the person completes the sign-in or enters the key in Reliant's connection dialog, and owns the connection.
 
 You never see the credential. The result is only a status — connected (with the connection's id and name), declined, or not completed — and the provider. Use the connection id wherever a connection is asked for.
 
@@ -151,7 +152,7 @@ func (p ProposeConnectionParams) proposal(chat *core.Chat) (core.ConnectionPropo
 	provider := strings.ToLower(strings.TrimSpace(p.Provider))
 	name, ok := proposableIntegrations[provider]
 	if !ok {
-		return core.ConnectionProposal{}, fmt.Errorf("provider %q is not one of github, slack, gmail, twilio, http", p.Provider)
+		return core.ConnectionProposal{}, fmt.Errorf("provider %q is not one of github, slack, gmail, twilio, linear, http", p.Provider)
 	}
 	scope := strings.ToLower(strings.TrimSpace(p.Scope))
 	if scope != "" && scope != core.ConnectionProposalPersonal && scope != core.ConnectionProposalOrg {

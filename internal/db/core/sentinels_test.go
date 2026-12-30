@@ -32,6 +32,7 @@ func TestSentinelsAreClassifiedWithUnchangedIdentityAndText(t *testing.T) {
 		{ErrConnectionNotFound, connect.CodeNotFound, "connection not found"},
 		{ErrModelEndpointNotFound, connect.CodeNotFound, "model endpoint not found"},
 		{ErrIntegrationWriteNotFound, connect.CodeNotFound, "integration write not found"},
+		{ErrIntegrationWriteExists, connect.CodeAlreadyExists, "integration write already exists"},
 		{ErrPlanNotFound, connect.CodeNotFound, "plan not found"},
 
 		{ErrWorktreeNameTaken, connect.CodeAlreadyExists, "a live worktree already has this name"},

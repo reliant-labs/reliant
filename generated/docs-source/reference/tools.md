@@ -2054,7 +2054,7 @@ _Miscellaneous tools and utilities._
 | [`manage_machine_pool`](#manage_machine_pool) | - | Define or delete one of the user's machine pools: a named set of their machines (those whose labe... |
 | [`metadata_writer`](#metadata_writer) | - | Writes and updates project metadata YAML file |
 | [`notify`](#notify) | - | Put a notice in the Inbox of the person who owns this run: a digest, a summary or a result they s... |
-| [`propose_connection`](#propose_connection) | - | Ask the person to connect an integration you need: GitHub, Slack, Gmail, Twilio, or an HTTP API (... |
+| [`propose_connection`](#propose_connection) | - | Ask the person to connect an integration you need: GitHub, Slack, Gmail, Twilio, Linear, or an HT... |
 | [`recall`](#recall) | memory, readonly, coding:plan, coding:default | Search Reliant's memory for what you may need to know: the person's preferences and feedback, fac... |
 | [`remember`](#remember) | memory, coding:default | Save one fact to Reliant's memory so later chats know it: a preference or feedback the person gav... |
 | [`report_bug`](#report_bug) | readonly, coding:plan, coding:default | Report a defect in Reliant itself, or in forge, to the Reliant engineering team. One call files i... |
@@ -4386,7 +4386,7 @@ In a workflow, call it as a node with no model: type: invoke_tool, tool: notify,
 
 ### propose_connection
 
-Ask the person to connect an integration you need: GitHub, Slack, Gmail, Twilio, or an HTTP API (api key or username and password). It raises an approval card in the chat; the person completes the sign-in or enters the key in Reliant's connection dialog, and owns the connection.
+Ask the person to connect an integration you need: GitHub, Slack, Gmail, Twilio, Linear, or an HTTP API (api key or username and password). It raises an approval card in the chat; the person completes the sign-in or enters the key in Reliant's connection dialog, and owns the connection.
 
 You never see the credential. The result is only a status — connected (with the connection's id and name), declined, or not completed — and the provider. Use the connection id wherever a connection is asked for.
 

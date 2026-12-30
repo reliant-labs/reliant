@@ -213,6 +213,7 @@ actions:
     keywords: [record, run, log, history, workflow, report]
     placement: server
     mutates: true
+    repeatable: false
     tool:
       expose: true
     params:
