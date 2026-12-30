@@ -1,4 +1,4 @@
-import { expect, it } from "@jest/globals";
+import { expect, it, jest } from "@jest/globals";
 import { act, create } from "react-test-renderer";
 import { Text } from "react-native";
 import { WorkActivityFold, WorkActivityRow, workIsLive } from "../src/components/work-activity";
@@ -64,6 +64,104 @@ it("shows completed timing and failure without inventing a duration", async () =
   expect(
     tree.root.findByProps({ accessibilityLabel: "Activity, 1 file edited, 1 failed step" }),
   ).toBeTruthy();
+  act(() => tree.unmount());
+});
+
+it("loads only the opened tool, showing plain input and truncated result", async () => {
+  const fetchBodies = jest.fn(async (_ids: string[], _options?: { signal?: AbortSignal }) => ({
+    bodies: {
+      in: { blockId: "in", input: "<input>" },
+      out: { blockId: "out", content: "synthetic output", truncated: true },
+    },
+    notFound: [],
+  }));
+  const detailed = {
+    ...work,
+    tools: [
+      {
+        ...work.tools[0],
+        detail: { inputBlockId: "in", resultBlockId: "out", inputElided: true, outputElided: true },
+      },
+    ],
+  };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<WorkActivityFold work={detailed} fetchBodies={fetchBodies} />);
+  });
+  await act(async () => {
+    tree.root.findByProps({ accessibilityHint: "Show activity details" }).props.onPress();
+  });
+  expect(fetchBodies).not.toHaveBeenCalled();
+  await act(async () => {
+    tree.root.findByProps({ accessibilityLabel: "shell details" }).props.onPress();
+  });
+  expect(fetchBodies).toHaveBeenCalledTimes(1);
+  expect(fetchBodies.mock.calls[0][0]).toEqual(["in", "out"]);
+  const texts = tree.root.findAllByType(Text).map((node) => node.props.children);
+  expect(texts).toContain("<input>");
+  expect(texts).toContain("synthetic output");
+  expect(texts).toContain("Result truncated");
+  act(() => tree.unmount());
+});
+
+it("reports failed body reads and retries only on request", async () => {
+  const fetchBodies = jest.fn(
+    async (
+      _ids: string[],
+      _options?: { signal?: AbortSignal },
+    ): Promise<{
+      bodies: Record<string, { blockId: string; input?: string }>;
+      notFound: string[];
+    }> => {
+      throw new Error("synthetic failure");
+    },
+  );
+  const detailed = {
+    ...work,
+    tools: [{ ...work.tools[0], detail: { inputBlockId: "in", inputElided: true } }],
+  };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<WorkActivityFold work={detailed} fetchBodies={fetchBodies} />);
+  });
+  await act(async () => {
+    tree.root.findByProps({ accessibilityHint: "Show activity details" }).props.onPress();
+  });
+  await act(async () => {
+    tree.root.findByProps({ accessibilityLabel: "shell details" }).props.onPress();
+  });
+  expect(tree.root.findAllByType(Text).map((node) => node.props.children)).toContain(
+    "Could not load tool details. Tap to retry.",
+  );
+  await act(async () => {
+    tree.root
+      .findAllByProps({ accessibilityRole: "button" })
+      .find(
+        (node) =>
+          node.props.children?.props?.children === "Could not load tool details. Tap to retry.",
+      )!
+      .props.onPress();
+  });
+  expect(fetchBodies).toHaveBeenCalledTimes(2);
+  act(() => tree.unmount());
+});
+
+it("orders agent messages between tools and counts them", async () => {
+  const reported = {
+    ...work,
+    reports: [{ id: "report", text: "Synthetic report", afterTools: 1 }],
+  };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<WorkActivityFold work={reported} />);
+  });
+  const trigger = tree.root.findByProps({
+    accessibilityLabel: "Running a command, 1 file read · 1 command · 1 agent message",
+  });
+  act(() => trigger.props.onPress());
+  const texts = tree.root.findAllByType(Text).map((node) => node.props.children);
+  expect(texts.indexOf("shell")).toBeLessThan(texts.indexOf("Synthetic report"));
+  expect(texts.indexOf("Synthetic report")).toBeLessThan(texts.indexOf("view"));
   act(() => tree.unmount());
 });
 

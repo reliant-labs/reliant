@@ -44,13 +44,13 @@ test("anchors work at the tool message and splits at prose", () => {
     { toolResults: { c1: { content: "secret result", is_error: true } } },
   );
   const work = groupTurnWork(s).byMessage;
-  expect([...work.keys()]).toEqual(["a1", "a2", "a3"]);
+  expect([...work.keys()]).toEqual(["a1", "a2:work:1", "a3"]);
   expect(work.get("a1")).toEqual({
     id: "a1",
     tools: [{ id: "c1", name: "shell", status: "failed" }],
     agents: [],
   });
-  expect(work.get("a2")?.tools[0].status).toBe("cancelled");
+  expect(work.get("a2:work:1")?.tools[0].status).toBe("cancelled");
   expect(JSON.stringify([...work.values()])).not.toMatch(/secret/);
 });
 

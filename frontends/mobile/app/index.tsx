@@ -30,7 +30,7 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import type { Chat } from "../src/gen/reliant/v1/chat_pb";
 import { useAuth } from "../src/lib/auth/use-auth";
 import { chatLayout } from "../src/lib/chat-layout";
-import { chats, projects } from "../src/lib/chats";
+import { chats, projects, type openConversation } from "../src/lib/chats";
 import type { ReviewFocus } from "../src/lib/inbox-item";
 import { loadLastConversation, saveLastConversation } from "../src/lib/last-conversation";
 import { subscribeNotificationTarget } from "../src/lib/notification-routing";
@@ -84,6 +84,15 @@ function Agents({
   const [lookup, setLookup] = useState("");
   const [projectId, setProjectId] = useState<string>();
   const [selected, setSelected] = useState<Chat>();
+  const [conversationSession, setConversationSession] = useState<ReturnType<
+    typeof openConversation
+  > | null>(null);
+  const showSession = useCallback(
+    (chatId: string, session: ReturnType<typeof openConversation> | null) => {
+      setConversationSession((current) => session ?? (current?.chatId === chatId ? null : current));
+    },
+    [],
+  );
   const [contextUsage, setContextUsage] = useState<{
     chatId: string;
     usage: { used: number; limit: number } | null;
@@ -505,6 +514,14 @@ function Agents({
                 chat={headerChat}
                 title={title}
                 projectName={subtitle}
+                session={
+                  !readOnly &&
+                  !headerChat.viewerAccess &&
+                  !chatDetails.isError &&
+                  conversationSession?.chatId === headerChat.id
+                    ? conversationSession
+                    : undefined
+                }
                 contextUsage={
                   contextUsage &&
                   contextUsage.chatId === headerChat.id &&
@@ -576,6 +593,7 @@ function Agents({
                   readOnly={readOnly}
                   active={screen === "conversation" && !covered}
                   onContextUsage={showContextUsage}
+                  onSessionChange={showSession}
                 />
               </View>
             ) : null}

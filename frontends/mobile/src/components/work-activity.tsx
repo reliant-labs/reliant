@@ -1,11 +1,22 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import type { TurnWork } from "../lib/turn-work";
+import type { SFSymbol } from "expo-symbols";
 
 import { usePalette } from "../lib/theme";
 import { NativeIcon } from "./native-icon";
 
 type WorkItem = TurnWork["tools"][number];
+export type FetchToolBodies = (
+  ids: string[],
+  options?: { signal?: AbortSignal },
+) => Promise<{
+  bodies: Record<
+    string,
+    { blockId: string; input?: string; content?: string; truncated?: boolean }
+  >;
+  notFound: string[];
+}>;
 
 function countLabel(count: number, singular: string, plural: string) {
   return `${count} ${count === 1 ? singular : plural}`;
@@ -87,10 +98,12 @@ function summary(work: TurnWork, live: boolean) {
     const key = category(tool.name);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
-  const countText = (Object.keys(phrases) as Category[])
+  const countParts = (Object.keys(phrases) as Category[])
     .filter((key) => counts.has(key))
-    .map((key) => countLabel(counts.get(key)!, ...phrases[key]))
-    .join(" · ");
+    .map((key) => countLabel(counts.get(key)!, ...phrases[key]));
+  if (work.reports?.length)
+    countParts.push(countLabel(work.reports.length, "agent message", "agent messages"));
+  const countText = countParts.join(" · ");
   const failed = work.tools.filter((item) =>
     ["failed", "denied"].includes(item.status.toLowerCase()),
   ).length;
@@ -105,7 +118,7 @@ function summary(work: TurnWork, live: boolean) {
     : runningAgents
       ? `Coordinating ${countLabel(runningAgents, "agent", "agents")}`
       : current
-        ? liveVerbs[category(current.name)]
+        ? (current.label ?? liveVerbs[category(current.name)])
         : "Thinking";
   return {
     headline,
@@ -175,7 +188,17 @@ export function WorkActivityRow({
   );
 }
 
-export function WorkActivityFold({ work, isLive }: { work: TurnWork; isLive?: boolean }) {
+export function WorkActivityFold({
+  work,
+  isLive,
+  fetchBodies,
+  onInspect,
+}: {
+  work: TurnWork;
+  isLive?: boolean;
+  fetchBodies?: FetchToolBodies;
+  onInspect?: () => void;
+}) {
   const [expanded, setExpanded] = useState(false);
   return (
     <View>
@@ -183,18 +206,37 @@ export function WorkActivityFold({ work, isLive }: { work: TurnWork; isLive?: bo
         work={work}
         selected={expanded}
         isLive={isLive}
-        onPress={() => setExpanded((value) => !value)}
+        onPress={() => {
+          onInspect?.();
+          setExpanded((value) => !value);
+        }}
       />
-      {expanded ? <WorkActivityInlineDetails work={work} /> : null}
+      {expanded ? (
+        <WorkActivityInlineDetails work={work} fetchBodies={fetchBodies} onInspect={onInspect} />
+      ) : null}
     </View>
   );
 }
 
-function WorkActivityInlineDetails({ work }: { work: TurnWork }) {
+function WorkActivityInlineDetails({
+  work,
+  fetchBodies,
+  onInspect,
+}: {
+  work: TurnWork;
+  fetchBodies?: FetchToolBodies;
+  onInspect?: () => void;
+}) {
+  const c = usePalette();
   return (
-    <View style={styles.inlineContent}>
-      {work.tools.length ? <WorkSection title="Tools" items={work.tools} /> : null}
-      {work.agents.length ? <WorkSection title="Sub-agents" items={work.agents} /> : null}
+    <View style={[styles.inlineContent, { borderLeftColor: c.border }]}>
+      <WorkSection
+        items={work.tools}
+        reports={work.reports}
+        fetchBodies={fetchBodies}
+        onInspect={onInspect}
+      />
+      {work.agents.length ? <WorkSection items={work.agents} agent /> : null}
     </View>
   );
 }
@@ -218,25 +260,186 @@ const statusLabels: Record<string, string> = {
   unknown: "Status unavailable",
 };
 
-function WorkSection({ title, items }: { title: string; items: readonly WorkItem[] }) {
+function WorkSection({
+  items,
+  reports = [],
+  fetchBodies,
+  onInspect,
+  agent = false,
+}: {
+  onInspect?: () => void;
+  agent?: boolean;
+  items: readonly WorkItem[];
+  reports?: readonly { id: string; text: string; afterTools: number }[];
+  fetchBodies?: FetchToolBodies;
+}) {
   const c = usePalette();
+  const rows: React.ReactNode[] = [];
+  let reportIndex = 0;
+  for (let index = 0; index <= items.length; index++) {
+    while (
+      reportIndex < reports.length &&
+      Math.min(items.length, reports[reportIndex].afterTools) <= index
+    ) {
+      const report = reports[reportIndex++];
+      rows.push(
+        <View key={`report:${report.id}`} style={styles.step}>
+          <NativeIcon name="person.crop.rectangle" size={15} color={c.quiet} />
+          <Text selectable style={[styles.stepLabel, { color: c.ink }]}>
+            {report.text}
+          </Text>
+        </View>,
+      );
+    }
+    if (index < items.length) {
+      const item = items[index];
+      rows.push(
+        <WorkItemRow
+          key={`tool:${item.id}`}
+          item={item}
+          fetchBodies={fetchBodies}
+          agent={agent}
+          onInspect={onInspect}
+        />,
+      );
+    }
+  }
+  return <View style={styles.section}>{rows}</View>;
+}
+
+const stepIcons: Record<Category, SFSymbol> = {
+  read: "doc.text",
+  searched: "magnifyingglass",
+  web: "globe",
+  ran: "terminal",
+  edited: "pencil.and.outline",
+  planned: "list.bullet",
+  spawned: "person.2",
+  other: "wrench",
+};
+
+function WorkItemRow({
+  item,
+  fetchBodies,
+  agent,
+  onInspect,
+}: {
+  item: WorkItem;
+  fetchBodies?: FetchToolBodies;
+  agent: boolean;
+  onInspect?: () => void;
+}) {
+  const c = usePalette();
+  const [open, setOpen] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [result, setResult] = useState<Awaited<ReturnType<FetchToolBodies>> | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  const detail = item.detail;
+  const inputId = detail?.inputElided ? detail.inputBlockId : undefined;
+  const outputId = detail?.outputElided ? detail.resultBlockId : undefined;
+  useEffect(() => {
+    // Reset stale bodies before starting a different block request.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setResult(null);
+    if (!open || !fetchBodies || (!inputId && !outputId)) {
+      setState("idle");
+      return;
+    }
+    const controller = new AbortController();
+    setState("loading");
+    fetchBodies(
+      [inputId, outputId].filter((id): id is string => !!id),
+      { signal: controller.signal },
+    )
+      .then((value) => {
+        if (!controller.signal.aborted) {
+          setResult(value);
+          setState("idle");
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setState("error");
+      });
+    return () => controller.abort();
+  }, [open, fetchBodies, inputId, outputId, retry]);
+  const canOpen = !!detail && !!fetchBodies;
+  const input = detail?.inputElided
+    ? inputId
+      ? result?.bodies[inputId]?.input
+      : undefined
+    : detail?.input;
+  const outputBody = outputId ? result?.bodies[outputId] : undefined;
+  const output = detail?.outputElided ? outputBody?.content : detail?.output;
+  const unavailableInput = !!detail?.inputElided && (!inputId || (!!result && input === undefined));
+  const unavailableOutput =
+    !!detail?.outputElided && (!outputId || (!!result && output === undefined));
   return (
-    <View style={styles.section}>
-      <Text accessibilityRole="header" style={[styles.sectionTitle, { color: c.ink }]}>
-        {title}
-      </Text>
-      {items.length === 0 ? (
-        <Text style={[styles.empty, { color: c.quiet }]}>None</Text>
-      ) : (
-        items.map((item) => (
-          <View key={item.id} style={[styles.item, { borderColor: c.border }]}>
-            <Text style={[styles.itemName, { color: c.ink }]}>{item.name || "Unnamed"}</Text>
-            <Text style={[styles.status, { color: c.quiet }]}>
-              {statusLabels[item.status.toLowerCase()] ?? "Status unavailable"}
-            </Text>
-          </View>
-        ))
-      )}
+    <View style={[styles.item, { borderColor: c.border }]}>
+      <Pressable
+        accessibilityRole={canOpen ? "button" : undefined}
+        accessibilityLabel={canOpen ? `${item.label || item.name || "Unnamed"} details` : undefined}
+        accessibilityState={canOpen ? { expanded: open } : undefined}
+        disabled={!canOpen}
+        onPress={() => {
+          onInspect?.();
+          setOpen((value) => !value);
+        }}
+        style={styles.step}
+      >
+        <NativeIcon
+          name={agent ? "person.2" : stepIcons[category(item.name)]}
+          size={15}
+          color={item.status === "failed" ? c.danger : c.quiet}
+        />
+        <Text style={[styles.stepLabel, { color: c.ink }]}>
+          {item.label || item.name || "Unnamed"}
+        </Text>
+        {item.status !== "completed" && item.status !== "unknown" ? (
+          <Text style={[styles.status, { color: item.status === "failed" ? c.danger : c.quiet }]}>
+            {statusLabels[item.status.toLowerCase()] ?? "Status unavailable"}
+          </Text>
+        ) : null}
+        {canOpen ? (
+          <NativeIcon name={open ? "chevron.down" : "chevron.right"} size={11} color={c.quiet} />
+        ) : null}
+      </Pressable>
+      {open && canOpen ? (
+        <View style={styles.detail}>
+          {state === "loading" ? (
+            <Text style={{ color: c.quiet }}>Loading tool details…</Text>
+          ) : null}
+          {state === "error" ? (
+            <Pressable accessibilityRole="button" onPress={() => setRetry((n) => n + 1)}>
+              <Text style={{ color: c.quiet }}>Could not load tool details. Tap to retry.</Text>
+            </Pressable>
+          ) : null}
+          <Text style={[styles.itemName, { color: c.ink }]}>Input</Text>
+          <Text selectable style={{ color: c.ink }}>
+            {unavailableInput
+              ? "Unavailable"
+              : input ||
+                (detail?.inputElided && state === "loading"
+                  ? "Loading…"
+                  : detail?.inputElided && state === "error"
+                    ? "Unavailable"
+                    : "Empty")}
+          </Text>
+          <Text style={[styles.itemName, { color: c.ink }]}>Result</Text>
+          <Text selectable style={{ color: c.ink }}>
+            {unavailableOutput
+              ? "Unavailable"
+              : output ||
+                (detail?.outputElided && state === "loading"
+                  ? "Loading…"
+                  : detail?.outputElided && state === "error"
+                    ? "Unavailable"
+                    : "Empty")}
+          </Text>
+          {(detail?.outputElided ? outputBody?.truncated : detail?.outputTruncated) ? (
+            <Text style={{ color: c.quiet }}>Result truncated</Text>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -252,17 +455,17 @@ const styles = StyleSheet.create({
   },
   triggerText: { fontSize: 14, flexShrink: 1 },
 
-  inlineContent: { paddingLeft: 24, paddingBottom: 12, gap: 12 },
-  section: { gap: 8 },
-  sectionTitle: { fontSize: 16, fontWeight: "600" },
-  empty: { fontSize: 14 },
-  item: {
-    minHeight: 44,
-    paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    justifyContent: "center",
-    gap: 3,
+  inlineContent: {
+    marginLeft: 7,
+    paddingLeft: 12,
+    paddingBottom: 8,
+    borderLeftWidth: StyleSheet.hairlineWidth,
   },
+  detail: { paddingLeft: 23, paddingVertical: 8, gap: 6 },
+  section: { gap: 0 },
+  item: { minWidth: 0 },
+  step: { minHeight: 44, paddingVertical: 7, flexDirection: "row", alignItems: "center", gap: 8 },
+  stepLabel: { fontSize: 14, flex: 1, minWidth: 0 },
   itemName: { fontSize: 15, fontWeight: "500" },
   status: { fontSize: 13, fontVariant: ["tabular-nums"] },
 });

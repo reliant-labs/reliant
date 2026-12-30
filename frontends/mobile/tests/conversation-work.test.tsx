@@ -228,10 +228,10 @@ it("expands Activity inline before the reply without losing the draft or session
   await act(async () => {
     tree = create(<Conversation chat={mockChat} />);
   });
-  expect(tree.root.findByType(FlatList).props.data.map(({ id }: { id: string }) => id)).toEqual([
-    "reply",
-    "tool-only",
-  ]);
+  const transcript = tree.root.findByType(FlatList);
+  expect(transcript.props.inverted).toBeFalsy();
+  expect(transcript.props.maintainVisibleContentPosition).toEqual({ minIndexForVisible: 0 });
+  expect(transcript.props.data.map(({ id }: { id: string }) => id)).toEqual(["tool-only", "reply"]);
   const draft = () =>
     tree.root.findAllByType(TextInput).find((node) => node.props.accessibilityLabel === "Message")!;
   await act(async () => draft().props.onChangeText("Keep my draft"));

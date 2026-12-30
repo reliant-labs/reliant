@@ -20,8 +20,9 @@ import {
 import { activityLabel } from "../lib/agent-history";
 import { chatWebUrl } from "../lib/chat-action-link";
 import { webBaseUrl } from "../lib/chat-web-origin";
-import { chats } from "../lib/chats";
+import { chats, type openConversation } from "../lib/chats";
 import { usePalette } from "../lib/theme";
+import { AgentRuns } from "./agent-runs";
 import { ChatSheet } from "./chat-sheet";
 import { NativeIcon, NativeIconButton } from "./native-icon";
 
@@ -60,6 +61,7 @@ export function ChatHeader({
   readOnly,
   onRenamed,
   contextUsage,
+  session,
 }: {
   chat: Chat;
   title: string;
@@ -69,9 +71,10 @@ export function ChatHeader({
   readOnly?: boolean;
   onRenamed?: (chat: Chat) => void;
   contextUsage?: { used: number; limit: number } | null;
+  session?: ReturnType<typeof openConversation>;
 }) {
   const c = usePalette();
-  const [panel, setPanel] = useState<"details" | "rename">();
+  const [panel, setPanel] = useState<"details" | "rename" | "agents">();
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -191,8 +194,8 @@ export function ChatHeader({
       <ChatSheet
         visible={!!panel}
         onClose={close}
-        onBack={panel === "rename" && !saving ? open : undefined}
-        title={panel === "rename" ? "Rename chat" : title}
+        onBack={(panel === "rename" && !saving) || panel === "agents" ? open : undefined}
+        title={panel === "rename" ? "Rename chat" : panel === "agents" ? "Agent runs" : title}
       >
         {panel === "details" ? (
           <>
@@ -234,6 +237,9 @@ export function ChatHeader({
                 ) : null}
               </View>
             ) : null}
+            {session && !readOnly && !chat.viewerAccess
+              ? row("person.2", "Agent runs", () => setPanel("agents"))
+              : null}
             <View style={[styles.group, { borderColor: c.border }]}>
               {row("doc.on.doc", "Share chat ID", () => {
                 void Share.share({ message: chat.id }).catch(() =>
@@ -254,6 +260,9 @@ export function ChatHeader({
                 : null}
             </View>
           </>
+        ) : null}
+        {panel === "agents" && session && !readOnly && !chat.viewerAccess ? (
+          <AgentRuns key={session.chatId} session={session} rootWorkflowId={chat.workflowId} />
         ) : null}
         {panel === "rename" ? (
           <>

@@ -1,7 +1,7 @@
 import type { JsonValue } from "@bufbuild/protobuf";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FAILED_SEND_PREFIX } from "@reliantlabs/sdk/client";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { FlatList, StyleSheet, Text, TextInput, View } from "react-native";
 import { ApprovalService } from "../gen/reliant/v1/approval_pb";
 import {
@@ -21,6 +21,7 @@ import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
 import { groupTurnWork } from "../lib/turn-work";
 import { transcriptKind } from "../lib/transcript-visibility";
+import { transcriptMessages } from "../lib/transcript-rows";
 import { useAttachments } from "../lib/use-attachments";
 import { webBaseUrl } from "../lib/chat-web-origin";
 import { Action } from "./action";
@@ -28,8 +29,10 @@ import { AttachmentControls } from "./attachment-controls";
 import { ChatActions } from "./chat-actions";
 import { ChatRunningIndicator } from "./chat-running-indicator";
 import { ComposerOptions, type ModelSelection } from "./composer-options";
-import { NativeIcon, NativeIconButton } from "./native-icon";
+import { MessageAttachment } from "./message-attachment";
+import { NativeIconButton } from "./native-icon";
 import { WorkActivityFold } from "./work-activity";
+import { QueuedMessages } from "./queued-messages";
 
 const approvals = connectClient(ApprovalService);
 
@@ -41,12 +44,14 @@ export function Conversation({
   readOnly = false,
   active = true,
   onContextUsage,
+  onSessionChange,
 }: {
   chat: Chat;
   review?: { focus: ReviewFocus };
   readOnly?: boolean;
   active?: boolean;
   onContextUsage?: ContextUsageListener;
+  onSessionChange?: (chatId: string, session: ReturnType<typeof openConversation> | null) => void;
 }) {
   const chatId = chat.id;
   const [session, setSession] = useState<ReturnType<typeof openConversation>>();
@@ -59,12 +64,16 @@ export function Conversation({
       if (cancelled) return;
       next = openConversation(chatId).start();
       setSession(next);
+      onSessionChange?.(chatId, next);
     });
     return () => {
       cancelled = true;
-      next?.close();
+      if (next) {
+        onSessionChange?.(chatId, null);
+        next.close();
+      }
     };
-  }, [chatId]);
+  }, [chatId, onSessionChange]);
   return session?.chatId === chatId ? (
     <Transcript
       key={chatId}
@@ -98,6 +107,15 @@ function Transcript({
   const status = useSyncExternalStore(session.subscribe, session.getConnectionStatus);
   const error = useSyncExternalStore(session.subscribe, session.getError);
   const [text, setText] = useState("");
+  const list = useRef<FlatList<(typeof messages)[number]>>(null);
+  const followLatest = useRef(true);
+  const readingActivity = useRef(false);
+  const holdTranscript = useCallback(() => {
+    // Opening a fold, and then loading its tool details, should grow below
+    // the tapped line rather than making the composer pull the list to its end.
+    readingActivity.current = true;
+    followLatest.current = false;
+  }, []);
   const [model, setModel] = useState<(ModelSelection & { workflow: string }) | null>(null);
   const [options, setOptions] = useState<{
     workflow: string;
@@ -118,7 +136,6 @@ function Transcript({
   const runInFlight = useRef<AbortController>(null);
   const [runBusy, setRunBusy] = useState(false);
   const [runError, setRunError] = useState("");
-  const [queued, setQueued] = useState(false);
   const client = useQueryClient();
   const key = useMemo(() => ["chat-detail", chat.id], [chat.id]);
   const meta = useQuery({
@@ -238,46 +255,45 @@ function Transcript({
     }
   }
 
-  const { byMessage } = useMemo(
-    () => (current.viewerAccess ? { byMessage: undefined } : groupTurnWork(state)),
-    [current.viewerAccess, state],
+  const timeline = useMemo(() => transcriptMessages(state), [state]);
+  const canInspectToolBodies =
+    !readOnly && !current.viewerAccess && !meta.isError && !meta.isPlaceholderData;
+  const fetchBodies = useCallback(
+    (ids: string[], options?: { signal?: AbortSignal }) =>
+      session.fetchContentBlockBodies(ids, options),
+    [session],
+  );
+  const { byMessage, foldedReports } = useMemo(
+    () =>
+      current.viewerAccess
+        ? { byMessage: undefined, foldedReports: undefined }
+        : groupTurnWork(state, timeline, canInspectToolBodies),
+    [current.viewerAccess, state, timeline, canInspectToolBodies],
   );
   const messages = useMemo(() => {
-    const saved = new Set(state.messages.map(({ id }) => id));
-    return [...state.messages, ...Object.values(state.streaming).filter(({ id }) => !saved.has(id))]
-      .flatMap((message) => {
-        const kind = transcriptKind(message);
-        if (kind === "hidden") return [];
-        const body = message.contentBlocks
-          .filter(({ type }) => type === ContentBlockType.TEXT)
-          .map(({ content }) => content ?? "")
-          .join("\n\n");
-        const unconfirmed = message.id.startsWith(FAILED_SEND_PREFIX);
-        const work = byMessage?.get(message.id);
-        if (!body && message.attachments.length === 0 && !unconfirmed && !work) return [];
-        const firstText = message.contentBlocks.findIndex(
-          ({ type, content }) => type === ContentBlockType.TEXT && !!content?.trim(),
-        );
-        const firstTool = message.contentBlocks.findIndex(
-          ({ type }) => type === ContentBlockType.TOOL_CALL,
-        );
-        return [
-          {
-            ...message,
-            body,
-            unconfirmed,
-            work,
-            kind,
-            workBeforeText: firstTool >= 0 && firstTool < firstText,
-          },
-        ];
-      })
-      .reverse();
-  }, [byMessage, state.messages, state.streaming]);
+    return timeline.flatMap((message) => {
+      const kind = transcriptKind(message);
+      const work = byMessage?.get(message.id);
+      const folded = foldedReports?.has(message.id);
+      if ((kind === "hidden" || folded) && !work) return [];
+      const body = folded
+        ? ""
+        : message.contentBlocks
+            .filter(({ type }) => type === ContentBlockType.TEXT)
+            .map(({ content }) => content ?? "")
+            .join("\n\n");
+      const unconfirmed = message.id.startsWith(FAILED_SEND_PREFIX);
+      if (!body && message.attachments.length === 0 && !unconfirmed && !work) return [];
+      return [{ ...message, body, unconfirmed, work, kind: folded ? ("message" as const) : kind }];
+    });
+  }, [byMessage, foldedReports, timeline]);
 
   async function send() {
     if (!canSend || sendInFlight.current || runInFlight.current) return;
     if (!canConfigure && (activeModel || activeOptions)) return;
+    readingActivity.current = false;
+    followLatest.current = true;
+    list.current?.scrollToEnd({ animated: false });
     const body = text.trim();
     const ids = uploads.attachmentIds;
     const draftKey = JSON.stringify([body, ids, activeModel, activeOptions]);
@@ -303,11 +319,10 @@ function Transcript({
     sendInFlight.current = true;
     setSending(true);
     setSendError("");
-    setQueued(false);
     // Even an error can mean the server accepted the message before the reply was lost.
     uploads.retain(ids);
     try {
-      const result = await session.send(body, {
+      await session.send(body, {
         attachments: ids,
         workflowParams,
         selectedPresets,
@@ -317,7 +332,6 @@ function Transcript({
       setModel(null);
       setOptions(null);
       uploads.clear();
-      setQueued(result.queued);
     } catch {
       setSendError(
         "Couldn’t confirm the message was sent. Retry without editing to send it only once.",
@@ -325,12 +339,18 @@ function Transcript({
     } finally {
       sendInFlight.current = false;
       setSending(false);
-      if (mounted.current) void refreshMetadata();
+      if (mounted.current) {
+        void refreshMetadata();
+        void client
+          .cancelQueries({ queryKey: ["agent-mailbox", chat.id] })
+          .then(() => client.invalidateQueries({ queryKey: ["agent-mailbox", chat.id] }));
+      }
     }
   }
 
+  const latest = messages.at(-1);
   const liveWorkId =
-    running && messages[0]?.role === MessageRole.ASSISTANT ? messages[0].work?.id : undefined;
+    running && latest?.role === MessageRole.ASSISTANT ? latest.work?.id : undefined;
   const showRunLabel = activity !== ChatActivity.ERROR && !liveWorkId;
   return (
     <View style={styles.conversation}>
@@ -343,9 +363,21 @@ function Transcript({
         </Text>
       ) : null}
       <FlatList
-        inverted
+        ref={list}
         data={messages}
         ListHeaderComponent={
+          state.pagination?.hasMore ? (
+            <Action
+              label="Load older messages"
+              colors={colors}
+              onPress={() => {
+                holdTranscript();
+                void session.loadOlder().catch(() => undefined);
+              }}
+            />
+          ) : undefined
+        }
+        ListFooterComponent={
           runLabel && showRunLabel ? (
             <ChatRunningIndicator label={runLabel} live={running && active} />
           ) : undefined
@@ -353,9 +385,26 @@ function Transcript({
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.transcript}
         keyboardShouldPersistTaps="handled"
-        onEndReached={() => {
-          void session.loadOlder().catch(() => undefined);
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+        onScrollBeginDrag={() => {
+          readingActivity.current = false;
+          followLatest.current = false;
         }}
+        onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+          if (!readingActivity.current) {
+            followLatest.current =
+              contentSize.height - layoutMeasurement.height - contentOffset.y < 72;
+          }
+        }}
+        scrollEventThrottle={32}
+        onContentSizeChange={() => {
+          if (followLatest.current) list.current?.scrollToEnd({ animated: false });
+        }}
+        onStartReached={() => {
+          if (state.pagination?.hasMore && !followLatest.current)
+            void session.loadOlder().catch(() => undefined);
+        }}
+        onStartReachedThreshold={0.25}
         ListEmptyComponent={
           !state.syncPending ? (
             <Text style={[styles.empty, { color: colors.quiet }]}>No messages yet.</Text>
@@ -386,15 +435,22 @@ function Transcript({
             );
           }
           const time =
-            item.body && item.role === MessageRole.ASSISTANT && item.kind === "message"
+            item.body &&
+            !item.continuation &&
+            item.role === MessageRole.ASSISTANT &&
+            item.kind === "message"
               ? chatRecency(item.createdAt)
               : "";
           const work = item.work ? (
-            <WorkActivityFold work={item.work} isLive={active && item.work.id === liveWorkId} />
+            <WorkActivityFold
+              work={item.work}
+              isLive={active && item.work.id === liveWorkId}
+              onInspect={holdTranscript}
+              fetchBodies={canInspectToolBodies ? fetchBodies : undefined}
+            />
           ) : null;
           return (
             <View style={styles.message}>
-              {item.workBeforeText ? work : null}
               {!isYou &&
               item.role === MessageRole.USER &&
               (item.body || item.attachments.length > 0) ? (
@@ -402,19 +458,8 @@ function Transcript({
               ) : null}
               {item.attachments.length > 0 ? (
                 <View style={[styles.attachments, isYou && styles.trailingAttachments]}>
-                  {item.attachments.map(({ id, filename }, index) => (
-                    <View
-                      key={id || index}
-                      style={[
-                        styles.attachment,
-                        { borderColor: colors.border, backgroundColor: colors.background },
-                      ]}
-                    >
-                      <NativeIcon name="paperclip" color={colors.quiet} size={13} />
-                      <Text selectable style={[styles.attachmentLabel, { color: colors.ink }]}>
-                        {filename || "Attachment"}
-                      </Text>
-                    </View>
+                  {item.attachments.map((attachment, index) => (
+                    <MessageAttachment key={attachment.id || index} attachment={attachment} />
                   ))}
                 </View>
               ) : null}
@@ -431,7 +476,7 @@ function Transcript({
               {item.unconfirmed ? (
                 <Text style={{ color: colors.danger }}>Send unconfirmed</Text>
               ) : null}
-              {!item.workBeforeText ? work : null}
+              {work}
             </View>
           );
         }}
@@ -461,14 +506,21 @@ function Transcript({
             {runError || runNotice}
           </Text>
         ) : null}
-        {queued ? (
-          <Text
-            accessibilityLiveRegion="polite"
-            style={[styles.footerItem, { color: colors.quiet }]}
-          >
-            Message queued for the agent.
-          </Text>
-        ) : null}
+        <QueuedMessages
+          chatId={chat.id}
+          threadId={current.workflowId || ""}
+          enabled={
+            canWrite &&
+            !!meta.data &&
+            !meta.isPlaceholderData &&
+            current.accessLevel === undefined &&
+            !!current.workflowId
+          }
+          running={running && !state.pendingQuestions?.length}
+          status={status}
+          messages={state.messages.map((message) => message.id).join("|")}
+          onChanged={() => void refreshMetadata()}
+        />
         {sendError ? (
           <Text accessibilityRole="alert" style={[styles.footerItem, { color: colors.danger }]}>
             {sendError}
@@ -551,7 +603,6 @@ const styles = StyleSheet.create({
   conversation: { flex: 1, minWidth: 0, minHeight: 0 },
   transcript: {
     flexGrow: 1,
-    justifyContent: "flex-end",
     paddingHorizontal: 16,
     paddingVertical: 16,
     gap: 16,
@@ -560,21 +611,12 @@ const styles = StyleSheet.create({
     alignSelf: "center",
   },
   notice: { paddingHorizontal: 16, paddingVertical: 8, fontSize: 13 },
-  empty: { transform: [{ scaleY: -1 }], textAlign: "center", padding: 24 },
+  empty: { textAlign: "center", padding: 24 },
   message: { gap: 6, maxWidth: "100%" },
   meta: { fontSize: 12, paddingTop: 2 },
   attachments: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   trailingAttachments: { justifyContent: "flex-end" },
-  attachment: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    maxWidth: "100%",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 9,
-    padding: 7,
-  },
-  attachmentLabel: { flexShrink: 1, fontSize: 13 },
+
   systemNote: { fontSize: 13, lineHeight: 19, paddingVertical: 4 },
   yours: {
     alignSelf: "flex-end",

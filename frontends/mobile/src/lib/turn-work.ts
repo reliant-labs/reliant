@@ -1,17 +1,35 @@
 import type { ChatState } from "@reliantlabs/sdk/client";
 
 import { ContentBlockType, MessageRole, ToolCallStatus } from "../gen/reliant/v1/chat_pb";
+import { activityStepLabel } from "./activity-step-label";
 import { transcriptKind } from "./transcript-visibility";
+import { isRoutineAgentMail, transcriptMessages } from "./transcript-rows";
 
 export interface TurnWork {
   id: string;
-  tools: readonly { id: string; name: string; status: string }[];
+  tools: readonly ToolStep[];
   agents: readonly { id: string; name: string; status: string }[];
+  reports?: readonly { id: string; text: string; afterTools: number }[];
   /** Server timestamps; an opening message can start the clock before tool timing arrives. */
   startedAt?: string;
   completedAt?: string;
 }
 
+type ToolStep = {
+  id: string;
+  name: string;
+  status: string;
+  label?: string;
+  detail?: {
+    inputBlockId?: string;
+    resultBlockId?: string;
+    input?: string;
+    output?: string;
+    inputElided?: boolean;
+    outputElided?: boolean;
+    outputTruncated?: boolean;
+  };
+};
 type Message = ChatState["messages"][number];
 type Block = Message["contentBlocks"][number];
 
@@ -24,16 +42,21 @@ const durableStatus: Partial<Record<ToolCallStatus, string>> = {
   [ToolCallStatus.BACKGROUNDED]: "backgrounded",
 };
 
-/** Group only facts belonging to the same thread and user turn. No tool bodies leave this function. */
-export function groupTurnWork(state: ChatState): { byMessage: ReadonlyMap<string, TurnWork> } {
-  const savedIds = new Set(state.messages.map((message) => message.id));
-  const messages = [
-    ...state.messages,
-    ...Object.values(state.streaming).filter((message) => !savedIds.has(message.id)),
-  ];
+/** Group visible work in transcript order. Body descriptors are owner-only opt-in. */
+export function groupTurnWork(
+  state: ChatState,
+  messages = transcriptMessages(state),
+  includeDetails = false,
+): { byMessage: ReadonlyMap<string, TurnWork>; foldedReports: ReadonlySet<string> } {
+  const foldedReports = new Set<string>();
   const threadKey = (message: Message) =>
     !message.thread || message.thread === "0" ? state.chatId : message.thread;
-  type Turn = { firstToolMessage: string; openedAt?: string; blocks: Block[] };
+  type Turn = {
+    anchor: string;
+    openedAt?: string;
+    blocks: Block[];
+    reports: { id: string; text: string; afterTools: number }[];
+  };
   const turns = new Map<string, Turn>();
   const completed: Turn[] = [];
   const finish = (key: string) => {
@@ -44,6 +67,25 @@ export function groupTurnWork(state: ChatState): { byMessage: ReadonlyMap<string
   for (const message of messages) {
     const key = threadKey(message);
     const kind = transcriptKind(message);
+    if (message.role === MessageRole.TOOL) continue;
+    if (isRoutineAgentMail(message)) {
+      const report = message.contentBlocks
+        .filter(({ type }) => type === ContentBlockType.TEXT)
+        .map(({ content }) => content ?? "")
+        .join("\n\n")
+        .trim();
+      if (report) {
+        const turn = turns.get(key) ?? {
+          anchor: message.id,
+          openedAt: message.createdAt,
+          blocks: [],
+          reports: [],
+        };
+        turn.reports.push({ id: message.id, text: report, afterTools: turn.blocks.length });
+        turns.set(key, turn);
+        continue;
+      }
+    }
     if (kind === "hidden") {
       if (message.role === MessageRole.ASSISTANT || message.role === MessageRole.USER) finish(key);
       continue;
@@ -61,9 +103,10 @@ export function groupTurnWork(state: ChatState): { byMessage: ReadonlyMap<string
     if (visible) finish(key);
     if (calls.length) {
       const turn = turns.get(key) ?? {
-        firstToolMessage: message.id,
+        anchor: message.id,
         openedAt: message.createdAt,
         blocks: [],
+        reports: [],
       };
       turn.blocks.push(...calls);
       turns.set(key, turn);
@@ -71,11 +114,18 @@ export function groupTurnWork(state: ChatState): { byMessage: ReadonlyMap<string
     if (visible) finish(key);
   }
   completed.push(...turns.values());
-  // Global call indexes cannot safely resolve IDs reused in different turns.
+  // The SDK's result index is chat-wide, including messages outside this
+  // presentation. Never resolve a reused call ID through that global index.
   const owners = new Map<string, number>();
-  for (const turn of completed) {
-    for (const id of new Set(turn.blocks.map((block) => block.toolCallId!))) {
-      owners.set(id, (owners.get(id) ?? 0) + 1);
+  const saved = new Set(state.messages.map(({ id }) => id));
+  for (const message of [
+    ...state.messages,
+    ...Object.values(state.streaming).filter(({ id }) => !saved.has(id)),
+  ]) {
+    for (const block of message.contentBlocks) {
+      if (block.type === ContentBlockType.TOOL_CALL && block.toolCallId) {
+        owners.set(block.toolCallId, (owners.get(block.toolCallId) ?? 0) + 1);
+      }
     }
   }
 
@@ -96,8 +146,11 @@ export function groupTurnWork(state: ChatState): { byMessage: ReadonlyMap<string
   }
   const byMessage = new Map<string, TurnWork>();
   for (const turn of completed) {
-    const anchor = turn.firstToolMessage;
-    const tools: { id: string; name: string; status: string }[] = [];
+    // A standalone report stays in the timeline; only reports alongside work fold.
+    if (!turn.blocks.length) continue;
+    const anchor = turn.anchor;
+    for (const report of turn.reports) foldedReports.add(report.id);
+    const tools: ToolStep[] = [];
     const agents: { id: string; name: string; status: string }[] = [];
     const seen = new Set<string>();
     for (const block of turn.blocks) {
@@ -112,7 +165,21 @@ export function groupTurnWork(state: ChatState): { byMessage: ReadonlyMap<string
         (result ? (result.is_error ? "failed" : "completed") : undefined) ??
         (block.toolCallStatus === undefined ? undefined : durableStatus[block.toolCallStatus]) ??
         "unknown";
-      tools.push({ id, name: block.toolName || live?.toolName || "Tool", status });
+      const detail =
+        includeDetails && unambiguous && (block.id || block.input || result)
+          ? {
+              inputBlockId: block.id || undefined,
+              resultBlockId: result?.block_id,
+              input: block.bodyElided ? undefined : block.input,
+              output: result?.elided ? undefined : result?.content,
+              inputElided: block.bodyElided,
+              outputElided: result?.elided,
+              outputTruncated: result?.truncated,
+            }
+          : undefined;
+      const name = block.toolName || live?.toolName || "Tool";
+      const label = includeDetails ? activityStepLabel(name, block.input) : undefined;
+      tools.push({ id, name, status, ...(label ? { label } : {}), ...(detail ? { detail } : {}) });
       const childId = block.childWorkflowId || live?.childWorkflowId;
       const thread = unambiguous
         ? childId
@@ -153,12 +220,13 @@ export function groupTurnWork(state: ChatState): { byMessage: ReadonlyMap<string
         ? ends.sort((a, b) => Date.parse(b) - Date.parse(a))[0]
         : undefined;
     byMessage.set(anchor, {
-      id: turn.firstToolMessage,
+      id: anchor,
       tools,
       agents,
+      ...(turn.reports.length ? { reports: turn.reports } : {}),
       ...(startedAt ? { startedAt } : {}),
       ...(completedAt ? { completedAt } : {}),
     });
   }
-  return { byMessage };
+  return { byMessage, foldedReports };
 }
