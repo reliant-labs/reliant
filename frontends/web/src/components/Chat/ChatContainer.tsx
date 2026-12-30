@@ -11,6 +11,8 @@ import { sendOnExistingChat } from "../../lib/chatSendRouting";
 import { sortMessagesForDisplay } from "../../lib/messageOrder";
 import { armChatOpen } from "../../lib/chatOpenInteraction";
 import { ChatPresenter } from "./ChatPresenter";
+import { BlockRemoteImagesContext } from "./blockRemoteImagesContext";
+import { isUnattendedLaunchKind } from "../../lib/runStatus";
 import {
   useChat,
   useChatMessages,
@@ -327,33 +329,39 @@ export function ChatContainer({
     }
   }, [chatId]);
 
+  // A run nobody watches shows remote images as text. So does a chat that has
+  // not loaded, which has not said yet what started it.
+  const blockRemoteImages = !currentChat || isUnattendedLaunchKind(currentChat.launchKind);
+
   return (
-    <ChatPresenter
-      messages={processedMessages}
-      approvals={approvals}
-      errorEvents={errorEvents}
-      infoEvents={infoEvents}
-      runOutputs={runOutputs}
-      chatId={chatId}
-      isChatBusy={isChatBusy}
-      pendingApprovals={pendingApprovals}
-      connectionStatus={chatConnectionStatus}
-      worktreeId={currentChat?.worktreeId ?? undefined}
-      projectId={currentProjectId ?? undefined}
-      needsRecovery={currentChat?.needsRecovery}
-      onRestartConversation={handleRestartConversation}
-      onSendMessage={handleSendMessage}
-      onStopStreaming={handleStopStreaming}
-      isFocused={isFocused}
-      workflowExecution={workflowExecution}
-      workflowExecutions={workflowExecutions}
-      onLoadOlderMessages={handleLoadOlderMessages}
-      isLoadingOlderMessages={isLoadingOlderMessages}
-      hasOlderMessages={hasOlderMessages}
-      hideChatTitle={hideChatTitle}
-      hideHeader={hideHeader}
-      selectedThreadId={selectedThreadId}
-      onSelectThread={onSelectThread}
-    />
+    <BlockRemoteImagesContext.Provider value={blockRemoteImages}>
+      <ChatPresenter
+        messages={processedMessages}
+        approvals={approvals}
+        errorEvents={errorEvents}
+        infoEvents={infoEvents}
+        runOutputs={runOutputs}
+        chatId={chatId}
+        isChatBusy={isChatBusy}
+        pendingApprovals={pendingApprovals}
+        connectionStatus={chatConnectionStatus}
+        worktreeId={currentChat?.worktreeId ?? undefined}
+        projectId={currentProjectId ?? undefined}
+        needsRecovery={currentChat?.needsRecovery}
+        onRestartConversation={handleRestartConversation}
+        onSendMessage={handleSendMessage}
+        onStopStreaming={handleStopStreaming}
+        isFocused={isFocused}
+        workflowExecution={workflowExecution}
+        workflowExecutions={workflowExecutions}
+        onLoadOlderMessages={handleLoadOlderMessages}
+        isLoadingOlderMessages={isLoadingOlderMessages}
+        hasOlderMessages={hasOlderMessages}
+        hideChatTitle={hideChatTitle}
+        hideHeader={hideHeader}
+        selectedThreadId={selectedThreadId}
+        onSelectThread={onSelectThread}
+      />
+    </BlockRemoteImagesContext.Provider>
   );
 }
