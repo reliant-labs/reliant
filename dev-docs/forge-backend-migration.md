@@ -147,7 +147,7 @@ what is left. The declines are recorded with `forge project disown --absent`.
 | `gen/` as its own module, joined by a `replace` and `go.work` | `gen/` is part of the root module | **Keep.** `go install …/cmd/reliant@<version>` refuses a module whose go.mod has a `replace`. The one reliant has, for `sdk/go`, already needs `scripts/sdk-release-pin.sh` at every release. control-plane also imports `gen/reliant/...`. |
 | `internal/app/auth.go`, `internal/middleware/middleware.go` | `internal/auth`, the `NewUserAuth` provider, `internal/middleware/claims.go` | **Keep** (`auth.go` declined). Authentication is a product seam: JWTs, API keys and `rlat_` tokens, per audience. |
 | `cmd/<bin>/cmd/metrics.go`, `internal/metrics` | metrics declared in `internal/observability` and the packages that own them | **Keep** (declined). They add a `reliant metrics` command to a CLI surface pinned by tests. |
-| `cmd/<bin>/cmd/commands.go` and `usercmd` | every command in `cmd/reliant/cmd` | **Adopt later, in slices.** 57 non-test files there do not import `internal/app`, but their tests link the whole server graph because the package does. Move one command family at a time; command names, flags and exit codes stay. `commands.go` is declined until the first slice. |
+| `cmd/<bin>/cmd/commands.go` and `usercmd` | `preview-url` in `cmd/reliant/usercmd`, every other command in `cmd/reliant/cmd` | **Adopting, in slices, where it makes the tests lighter**, below. Command names, flags and exit codes stay. |
 | Listeners, chain and auth in `internal/app/providers.go`; interceptors in `internal/middleware` | `internal/grpc`: 3,176 non-test lines in 21 files, and its `interceptors` package | **Adopt in four moves**, below: two before connect v2, two with or after it. |
 | Generated config in `internal/config` | generated `internal/config`; the hand-written product config is `internal/projectconfig` | **Adopted.** `pkg/config` re-exports `Roots` and `RootNamed`, which three of control-plane's tests call. |
 | `deploy/kcl/{staging,prod}`, `base/env.k`, ingress, k3d files | `dev`, `desktop`, `preview`, `release` | **Keep.** control-plane deploys reliant's workloads. |
@@ -183,9 +183,30 @@ move with it and are not rewritten twice:
    `stream_compression.go`) to `internal/app`, or a package named for them if
    `internal/app` grows too large.
 
-The other open rows do not depend on v2. The config package move changes import
-lines in many of the same handler files but no signature, so it goes before v2;
-`usercmd` can go at any time.
+`usercmd` exists so that a command's tests build without the server. On
+2026-12-31 `go list -deps -test` counted 2,923 packages in the test binary of
+`cmd/reliant/cmd` and 627 in that of `cmd/reliant/usercmd` with `preview-url`
+alone (measured). What each family does to that number decides whether it moves:
+
+- **Move:** `version`, `providers`, `integrations`, `project`, `worktree`,
+  `chat`, `machine`, `models`, `mcp` and `preview`. With all of them `usercmd`
+  would link about 870 packages (estimated from the imports of their non-test
+  files).
+- **Decide after those:** `trigger`, `workflow` and `wait`, which would raise it
+  to about 1,490 (estimated the same way).
+- **Keep in `cmd`:** `secret`, `auth` and `daemon`. Each imports
+  `internal/toolexec/daemonruntime`, which links 2,585 packages by itself
+  (measured), so moving one would undo nearly all of the gain. `db` imports
+  `internal/app`.
+- **Keep while they use the helpers of a kept family:** `github` and `forge`
+  use `auth`'s, and `pipeline` uses `github`'s.
+- **Last, if at all:** `storage` and `update`, which read config loaders and
+  `verbose` from `root.go`.
+
+`TestUserCommandsDoNotLinkTheServerGraph` fails when `usercmd` reaches
+`internal/app`, `cmd/reliant/cmd` or `daemonruntime`.
+
+The `usercmd` moves do not depend on v2 and can go at any time.
 
 ## Decisions needed before broader implementation
 

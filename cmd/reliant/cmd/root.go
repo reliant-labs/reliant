@@ -129,13 +129,17 @@ Reliant server components.`,
 	root.AddCommand(newVersionCmd())
 	root.AddCommand(updateCmd)
 	root.AddCommand(newForgeCmd())
-	root.AddCommand(newPreviewURLCmd())
 	root.AddCommand(previewCmd)
 	root.AddCommand(chatCmd)
 	root.AddCommand(worktreeCmd)
 	root.AddCommand(pipelineCmd)
 	root.AddCommand(waitCmd)
 	root.AddCommand(newStorageCmd())
+
+	// Commands that need nothing from the server graph (usercmd).
+	for _, c := range userCommands(deps) {
+		root.AddCommand(c)
+	}
 
 	// Commands whose files register themselves (registerCommand): `db`.
 	for _, f := range registeredCommands {

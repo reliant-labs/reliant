@@ -1,12 +1,10 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"bytes"
 	"strings"
 	"testing"
-
-	"github.com/reliant-labs/reliant/internal/config"
 )
 
 func TestPreviewURLForPort(t *testing.T) {
@@ -97,22 +95,5 @@ func TestPreviewURLCmdPrintsURL(t *testing.T) {
 	// Only the web app can change who may open the port.
 	if got := errBuf.String(); !strings.Contains(got, "make port 3000 public in the web app") || strings.Contains(got, "preview access") {
 		t.Errorf("stderr = %q, want it to name the web app", got)
-	}
-}
-
-// `reliant preview-url` reads the template the workspace operator injects
-// through its own config.
-func TestPreviewURLCommandReadsTheInjectedTemplate(t *testing.T) {
-	t.Setenv("RELIANT_PREVIEW_URL_TEMPLATE", "https://{port}-d1.workspaces.example.com")
-	cmd, _, err := NewRootCmd().Find([]string{"preview-url"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := config.LoadPreviewURLConfig(cmd)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, remote := previewURLForPort(cfg.GetUrlTemplate(), 3000); got != "https://3000-d1.workspaces.example.com" || !remote {
-		t.Fatalf("previewURLForPort = %q (remote %v)", got, remote)
 	}
 }
