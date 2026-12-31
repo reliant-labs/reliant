@@ -21,7 +21,7 @@ func TestDispatch_ATriggerWithAMachineRefusesAnEndUsersRun(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			m := newMemory()
+			m := newMemory().withChats("their-run", "own-run")
 			trigger := m.watch(t, "reactor", Source{EndUserRuns: true})
 			give(trigger)
 

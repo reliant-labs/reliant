@@ -42,6 +42,11 @@ type memory struct {
 	failures                   int
 	// launchErr is what Launch answers instead of launching.
 	launchErr error
+
+	// chatReads counts GetChatRow. onLaunchRead runs before a launch event is
+	// read, where a concurrent delete lands.
+	chatReads    int
+	onLaunchRead func()
 }
 
 func newMemory() *memory {
@@ -50,6 +55,14 @@ func newMemory() *memory {
 }
 
 func (m *memory) dispatcher() *Dispatcher { return NewDispatcher(m, m, m, nil) }
+
+// withChats gives each run the owner's chat, so that it reads as still there.
+func (m *memory) withChats(chatIDs ...string) *memory {
+	for _, id := range chatIDs {
+		m.chats[id] = &core.ChatRow{ID: id}
+	}
+	return m
+}
 
 func (m *memory) GetConnection(context.Context, string, string) (*core.Connection, error) {
 	return nil, core.ErrChatNotFound
@@ -79,6 +92,9 @@ func (m *memory) ListTriggersForUser(context.Context, core.TriggerFilters) ([]*c
 }
 
 func (m *memory) GetTriggerEventByChatID(_ context.Context, chatID string) (*core.TriggerEvent, error) {
+	if m.onLaunchRead != nil {
+		m.onLaunchRead()
+	}
 	if m.launchReadErr != nil && m.failures != 0 {
 		m.failures--
 		return nil, m.launchReadErr
@@ -90,6 +106,7 @@ func (m *memory) GetTriggerEventByChatID(_ context.Context, chatID string) (*cor
 }
 
 func (m *memory) GetChatRow(_ context.Context, id string) (*core.ChatRow, error) {
+	m.chatReads++
 	if m.chatReadErr != nil {
 		return nil, m.chatReadErr
 	}
@@ -163,7 +180,7 @@ func TestDispatch_EndUserRunsAreOffByDefault(t *testing.T) {
 	for _, outcome := range []core.RunEventOutcome{core.RunEventFinished, core.RunEventFailed, core.RunEventBlocked} {
 		t.Run(string(outcome), func(t *testing.T) {
 			t.Parallel()
-			m := newMemory()
+			m := newMemory().withChats("their-run", "own-run")
 			tr := m.watch(t, "reactor", Source{})
 			ev := sourceEvent("their-run", "support", outcome, yes())
 
@@ -186,7 +203,7 @@ func TestDispatch_EndUserRunsAreOffByDefault(t *testing.T) {
 
 func TestDispatch_EndUserRunsOnLaunchesAMarkedRun(t *testing.T) {
 	t.Parallel()
-	m := newMemory()
+	m := newMemory().withChats("their-run", "own-run")
 	tr := m.watch(t, "reactor", Source{EndUserRuns: true})
 
 	res := dispatchOne(t, m.dispatcher(), sourceEvent("their-run", "support", core.RunEventFailed, yes()), tr)
@@ -212,7 +229,7 @@ func TestDispatch_TheEndUserMarkFollowsTheChain(t *testing.T) {
 	for name, secondOn := range map[string]bool{"second trigger off": false, "second trigger on": true} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			m := newMemory()
+			m := newMemory().withChats("their-run")
 			first := m.watch(t, "first", Source{Workflows: []string{"support"}, EndUserRuns: true})
 			second := m.watch(t, "second", Source{Workflows: []string{"first"}, EndUserRuns: secondOn})
 			started := dispatchOne(t, m.dispatcher(), sourceEvent("their-run", "support", core.RunEventFinished, yes()), first)
@@ -234,7 +251,7 @@ func TestDispatch_TheEndUserMarkFollowsTheChain(t *testing.T) {
 // starts, so long as there is exactly one.
 func TestDispatch_TheEndUserIsNamedAlongTheChain(t *testing.T) {
 	t.Parallel()
-	m := newMemory()
+	m := newMemory().withChats("their-run")
 	first := m.watch(t, "first", Source{Workflows: []string{"support"}, EndUserRuns: true})
 	second := m.watch(t, "second", Source{Workflows: []string{"first"}, EndUserRuns: true})
 	theirs := sourceEvent("their-run", "support", core.RunEventFinished, nil)
@@ -309,6 +326,87 @@ func TestDispatch_AnEventWithNoStampReadsTheChat(t *testing.T) {
 			}
 			res := dispatchOne(t, m.dispatcher(), sourceEvent("run", "support", core.RunEventFinished, nil), tr)
 			assert.Equal(t, tc.want, res.Outcome, res.Detail)
+		})
+	}
+}
+
+// A chat deleted after its run event was loaded leaves no launch event to say
+// whose run it was. The delete lands as that event is read, so the chat has to
+// be read after it.
+func TestDispatch_ARunWhoseChatWasDeletedCountsAsAnEndUsers(t *testing.T) {
+	t.Parallel()
+	m := newMemory().withChats("run")
+	m.launched["run"] = &core.TriggerEvent{Kind: core.TriggerEventKindWorkflowEvent,
+		Payload: map[string]any{runevents.EndUserRunKey: true}}
+	m.onLaunchRead = func() {
+		delete(m.chats, "run")
+		delete(m.launched, "run")
+	}
+	off := m.watch(t, "off", Source{})
+	on := m.watch(t, "on", Source{EndUserRuns: true})
+	ev := sourceEvent("run", "support", core.RunEventFinished, no())
+
+	results, err := m.dispatcher().Dispatch(context.Background(), ev)
+
+	require.NoError(t, err)
+	require.Len(t, results, 2)
+	assert.Equal(t, off.ID, results[0].TriggerID)
+	assert.Equal(t, core.TriggerEventSkipped, results[0].Outcome)
+	assert.Equal(t, endUserRunSkipped, results[0].Detail)
+	assert.Equal(t, on.ID, results[1].TriggerID)
+	require.Equal(t, core.TriggerEventLaunched, results[1].Outcome, results[1].Detail)
+	assert.Equal(t, runevents.EndUserMark{Marked: true}, runevents.ReadEndUserMark(m.launched[results[1].ChatID].Payload))
+}
+
+func TestDispatch_AChatWithNoLaunchEventIsAnOrdinaryRun(t *testing.T) {
+	t.Parallel()
+	m := newMemory().withChats("run")
+	tr := m.watch(t, "reactor", Source{})
+
+	res := dispatchOne(t, m.dispatcher(), sourceEvent("run", "support", core.RunEventFinished, no()), tr)
+
+	require.Equal(t, core.TriggerEventLaunched, res.Outcome, res.Detail)
+	assert.Equal(t, runevents.EndUserMark{}, runevents.ReadEndUserMark(m.launched[res.ChatID].Payload))
+}
+
+func TestDispatch_AFailedChatReadWithNoLaunchEventCountsAsAnEndUsersRun(t *testing.T) {
+	t.Parallel()
+	m := newMemory().withChats("run")
+	m.chatReadErr = errors.New("database unavailable")
+
+	source := m.dispatcher().readSourceRun(context.Background(), sourceEvent("run", "support", core.RunEventFinished, no()))
+
+	require.ErrorIs(t, source.err, m.chatReadErr)
+	assert.Equal(t, runevents.EndUserMark{Marked: true}, runevents.ReadEndUserMark(source.event.Payload))
+}
+
+// The chat is read only for what the launch event and the run event's stamp
+// leave open, and never twice.
+func TestDispatch_ReadsTheChatOnlyWhenItMust(t *testing.T) {
+	t.Parallel()
+	launched := &core.TriggerEvent{Kind: core.TriggerEventKindWorkflowEvent, Payload: map[string]any{}}
+	for name, tc := range map[string]struct {
+		launched *core.TriggerEvent
+		stamp    *bool
+		reads    int
+	}{
+		"a launch event and a stamp": {launched: launched, stamp: no(), reads: 0},
+		"a launch event alone":       {launched: launched, reads: 1},
+		"a stamp alone":              {stamp: no(), reads: 1},
+		"neither":                    {reads: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := newMemory().withChats("run")
+			if tc.launched != nil {
+				m.launched["run"] = tc.launched
+			}
+			tr := m.watch(t, "reactor", Source{})
+
+			res := dispatchOne(t, m.dispatcher(), sourceEvent("run", "support", core.RunEventFinished, tc.stamp), tr)
+
+			assert.Equal(t, core.TriggerEventLaunched, res.Outcome, res.Detail)
+			assert.Equal(t, tc.reads, m.chatReads)
 		})
 	}
 }
@@ -391,7 +489,7 @@ func TestDispatchWorkflow_GivesUpReadingTheSourceRunAndRecordsWhy(t *testing.T) 
 
 func TestDispatchWorkflow_AReadThatRecoversLaunches(t *testing.T) {
 	t.Parallel()
-	m := newMemory()
+	m := newMemory().withChats("run")
 	m.launchReadErr, m.failures = errors.New("database unavailable"), 2
 	m.watch(t, "reactor", Source{})
 

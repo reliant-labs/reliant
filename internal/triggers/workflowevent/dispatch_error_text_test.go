@@ -83,7 +83,7 @@ func TestDispatch_ErrorTextOfAnEndUsersRunIsLeftOut(t *testing.T) {
 				previous := slog.Default()
 				slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 				t.Cleanup(func() { slog.SetDefault(previous) })
-				m := newMemory()
+				m := newMemory().withChats("run")
 				fire, tr := site.arrange(t, m)
 				ev := sourceEvent("run", "support", core.RunEventFailed, &marked)
 

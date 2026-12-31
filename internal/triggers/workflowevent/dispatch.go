@@ -52,9 +52,9 @@ type ChatRowReader interface {
 }
 
 // TriggerReads is what a dispatch reads: the event owner's triggers, the
-// launch event of a run (its lineage and end-user mark), and the chat of an
-// event that does not say whose run it was. The generated trigger and chat
-// stores answer it.
+// launch event of a run (its lineage and end-user mark), and the chat of a run
+// that has no launch event or whose event does not say whose run it was. The
+// generated trigger and chat stores answer it.
 type TriggerReads interface {
 	lineage.LaunchEventReader
 	ChatRowReader
@@ -315,7 +315,8 @@ func (d *Dispatcher) readSourceRun(ctx context.Context, ev *core.RunEvent) *sour
 	}
 	if err == nil {
 		var own runevents.EndUserMark
-		own, err = d.endUserRun(ctx, ev)
+		// Asked after the launch event, never before: see endUserRun.
+		own, err = d.endUserRun(ctx, ev, errors.Is(launchErr, core.ErrTriggerEventNotFound))
 		mark = mark.With(own)
 	}
 	if err != nil {
@@ -338,10 +339,17 @@ func (r readLaunchEvent) GetTriggerEventByChatID(context.Context, string) (*core
 	return r.event, r.err
 }
 
-// endUserRun is the end user ev's own run was for: its stamp. An event with no
-// stamp reads the chat, and a chat that is gone counts as an end user's.
-func (d *Dispatcher) endUserRun(ctx context.Context, ev *core.RunEvent) (runevents.EndUserMark, error) {
-	if _, stamped := ev.Payload[runevents.EndUserRunKey].(bool); stamped {
+// endUserRun is the end user ev's own run was for: its stamp, else its chat's.
+// The chat is read for an event with no stamp, and for a run with no launch
+// event, and a chat that is gone counts as an end user's.
+//
+// noLaunchEvent says the launch event was looked for and not found. A deleted
+// chat takes the link to its launch event with it, so finding the chat after
+// that read shows the event was not lost to the chat's delete. It shows nothing
+// else: a launch event removed while its chat stays is not seen here.
+func (d *Dispatcher) endUserRun(ctx context.Context, ev *core.RunEvent, noLaunchEvent bool) (runevents.EndUserMark, error) {
+	_, stamped := ev.Payload[runevents.EndUserRunKey].(bool)
+	if stamped && !noLaunchEvent {
 		return runevents.ReadEndUserMark(ev.Payload), nil
 	}
 	chat, err := d.reads.GetChatRow(ctx, ev.ChatID)
@@ -350,6 +358,9 @@ func (d *Dispatcher) endUserRun(ctx context.Context, ev *core.RunEvent) (runeven
 	}
 	if err != nil {
 		return runevents.EndUserMark{}, fmt.Errorf("read whose run %s was: %w", ev.ChatID, err)
+	}
+	if stamped {
+		return runevents.ReadEndUserMark(ev.Payload), nil
 	}
 	return runevents.MarkOfEndUser(ptr.From(chat.EndUserID)), nil
 }
