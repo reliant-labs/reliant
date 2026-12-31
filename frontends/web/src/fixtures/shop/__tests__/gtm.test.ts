@@ -1305,7 +1305,7 @@ describe("voice and messaging", () => {
     expect(draft.status).toBe(GtmAngleStatus.DRAFT);
     expect((await rejection(client.createAngle({ ...org, key: "a-gift", name: "Again" }))).code).toBe(Code.AlreadyExists);
     expect((await rejection(client.createAngle({ ...org, key: "b", name: "B", claimIds: ["no-such-claim"] }))).code).toBe(Code.NotFound);
-    expect((await client.listAngles(org)).angles.map((a) => a.key)).toEqual(["a-gift", "small-batch"]);
+    expect((await client.listAngles(org)).angles.map((a) => a.key)).toEqual(["a-gift", "roast-date", "small-batch"]);
 
     // A DRAFT campaign (being set up) drafts under a DRAFT angle.
     await client.setCampaignDefaultAngle({ ...org, campaignId: "gtm-cmp-tasting-club", angleId: draft.id });
