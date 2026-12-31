@@ -4,6 +4,7 @@ package workflowevent
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,9 +12,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/machinepool"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggers"
@@ -36,7 +39,7 @@ func pooled(t *testing.T) (*fixture, *triggers.EventFirer, *core.Trigger) {
 		Source: core.DaemonAttachmentSourceInbound, AttachedAt: now.Add(-time.Hour), LastStreamActivity: now})
 	require.NoError(t, err)
 	require.NoError(t, store.AttachProjectDaemon(ctx, orm, f.projectID, f.daemonID, "/srv/project", nil))
-	f.syncReactor(reactorYAML, now)
+	f.syncReactor(reactorYAML, now.Add(-time.Minute))
 	pool, err := store.PutMachinePool(ctx, orm, &core.MachinePool{UserID: f.userID, Name: "ci", Selector: labels, MaxRunsPerMember: 1}, uuid.NewString(), now)
 	require.NoError(t, err)
 
@@ -47,7 +50,7 @@ func pooled(t *testing.T) (*fixture, *triggers.EventFirer, *core.Trigger) {
 	workflows := pinnedWorkflows(t, f.repo)
 	placer := machinepool.NewPlacer(store.NewMachinePoolExtStore(orm)).WithQueue(store.NewMachinePoolWaiterExtStore(orm))
 	firer := triggers.NewEventFirer(triggers.NewStores(f.repo), f.launcher).WithWorkflows(workflows).WithPlacer(placer)
-	f.dispatcher.WithWorkflows(workflows).WithFirer(firer)
+	f.dispatcher.WithWorkflows(workflows).WithPoolCatalogs(placer).WithFirer(firer)
 	return f, firer, tr
 }
 
@@ -129,6 +132,20 @@ func TestDispatch_ARetriedPoolLaunchKeepsItsPool(t *testing.T) {
 	require.NoError(t, err)
 	f.requireOnPool(tr, launchedChat(t, res, tr.ID))
 	assert.Equal(t, 1, f.starter.count())
+}
+
+// A pool-bound trigger is filtered by its pool's catalog, the one its run is
+// placed on: another machine's newer version of the workflow does not decide.
+func TestDispatch_APoolBoundTriggerIsFilteredByItsPoolsCatalog(t *testing.T) {
+	f, _, tr := pooled(t)
+	ctx := context.Background()
+	elsewhere := uuid.NewString()
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(ctx, &db.Daemon{ID: elsewhere, UserID: f.userID}))
+	f.syncReactorFrom(elsewhere, strings.Replace(reactorYAML, "== 'code-review'", "== 'other'", 1), time.Now().UTC())
+
+	res, err := f.dispatcher.Dispatch(ctx, f.finish(f.humanRun("code-review"), core.RunEventFailed))
+	require.NoError(t, err)
+	f.requireOnPool(tr, launchedChat(t, res, tr.ID))
 }
 
 // A server that cannot place runs on a pool retries, and launches nothing off

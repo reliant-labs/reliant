@@ -81,6 +81,7 @@ type Dispatcher struct {
 	now       func() time.Time
 	pause     *triggers.AutoPause
 	firer     Firer
+	pools     triggers.PoolCatalogs
 }
 
 // Firer launches a recorded firing, on a member of its trigger's machine pool
@@ -97,6 +98,14 @@ type Firer interface {
 // past the limit or off the pool.
 func (d *Dispatcher) WithFirer(f Firer) *Dispatcher {
 	d.firer = f
+	return d
+}
+
+// WithPoolCatalogs lets the dispatcher match and filter a pool-bound trigger by
+// its pool's agreed catalog, the one its run is placed on. Without it, such a
+// trigger's events are retried rather than decided against the union.
+func (d *Dispatcher) WithPoolCatalogs(pools triggers.PoolCatalogs) *Dispatcher {
+	d.pools = pools
 	return d
 }
 
@@ -173,6 +182,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, ev *core.RunEvent) ([]Result,
 	// Every trigger this event is matched against reads the same catalogs:
 	// read (and pin) each once for the whole dispatch.
 	workflows := triggers.ForOneArrival(d.workflows)
+	pools := triggers.PoolCatalogsForOneArrival(d.pools)
 	var (
 		chain       lineage.Lineage
 		chainLoaded bool
@@ -206,7 +216,12 @@ func (d *Dispatcher) Dispatch(ctx context.Context, ev *core.RunEvent) ([]Result,
 		if prior != nil && prior.Outcome == core.TriggerEventLaunched {
 			recorded = prior.Definition
 		}
-		spec, err := d.specIn(ctx, triggers.PinnedTo(workflows, recorded), trigger)
+		var spec Spec
+		bound, err := triggers.BoundToPoolCatalog(ctx, pools, trigger)
+		if err == nil {
+			trigger = bound
+			spec, err = d.specIn(ctx, triggers.PinnedTo(workflows, recorded), trigger)
+		}
 		if err != nil {
 			var declErr *triggers.DeclarationError
 			switch {
@@ -217,10 +232,14 @@ func (d *Dispatcher) Dispatch(ctx context.Context, ev *core.RunEvent) ([]Result,
 				if prev, prevErr := SpecOf(trigger); prevErr == nil && !prev.Source.Matches(ev.WorkflowName, ev.Outcome) {
 					continue
 				}
-				def, defErr := triggers.DefinitionOf(ctx, workflows, trigger)
-				if defErr != nil {
-					retryable = append(retryable, defErr)
-					continue
+				// A pool with no agreed catalog has no definition to record.
+				var def *core.TriggerEventDefinition
+				if bound != nil {
+					var defErr error
+					if def, defErr = triggers.DefinitionOf(ctx, workflows, trigger); defErr != nil {
+						retryable = append(retryable, defErr)
+						continue
+					}
 				}
 				detail := declErr.Error()
 				if def.Broken() {
@@ -230,8 +249,9 @@ func (d *Dispatcher) Dispatch(ctx context.Context, ev *core.RunEvent) ([]Result,
 					return d.record(ctx, trigger, ev, nil, def, core.TriggerEventFailed, detail)
 				})
 				results, retryable = appendResult(results, retryable, res, recErr)
-			case trigger.WorkflowTrigger != nil:
-				// The workflow could not be READ: retry the dispatch.
+			case bound == nil || trigger.WorkflowTrigger != nil:
+				// The pool or the workflow could not be READ: retry the
+				// dispatch.
 				retryable = append(retryable, fmt.Errorf("resolve trigger %s: %w", trigger.ID, err))
 			default:
 				detail := "trigger config is invalid: " + err.Error()
