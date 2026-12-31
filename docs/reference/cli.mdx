@@ -8957,7 +8957,10 @@ Exit codes (release deploys):
   1  failed: invalid input, unreadable ledger, release not found, DEGRADED,
      or health_gate_regressed — the release regressed in an env this one's
      delivery_policy.health_gate follows
-  2  undetermined — we could not look (the control plane was unreachable)
+  2  undetermined — we could not look (the control plane was unreachable),
+     or an app is STOPPED: the release went out to the others, and the
+     stopped one starts on it. Nothing failed and nothing is to be re-run
+     (--json: .stopped names each app and why)
   3  promotion_conflict / source_moved — the env (or --from's source) moved
      since the plan was read. Stop and look; retrying would overwrite it
   4  rollout_in_flight / environment_pinned — declined, nothing lost. Wait
@@ -12003,7 +12006,8 @@ EXIT CODES — a pipeline branches on these directly:
   2  we could not DETERMINE — a cluster or control plane was unreachable, a
      credential was refused, the thing is unobservable (a hosted static site
      that serves no release marker included), or this checkout's promotion
-     ledger is stale
+     ledger is stale; with --wait, also a STOPPED app: every other app runs
+     the release, and the stopped one starts on it (--json: .stopped)
   6  --wait only: SUPERSEDED — a newer promotion replaced the one waited on
   7  QUEUED — the bound release is accepted and recorded, and the control plane
      holds it on a person (billing). The output names what it waits on and the
@@ -13049,7 +13053,9 @@ boots the server root the way '`<bin>` server' does (testkit.NewMigratedPostgres
 and the testing/patterns skill). serve.go is yours from birth, so a project
 scaffolded earlier has no ServerConfig. This adds it above serverkitConfig,
 calling it the way the template does. A serve.go with no serverkitConfig (one
-rewritten past the template's shape) is listed, not rewritten.
+rewritten past the template's shape) is listed, not rewritten. So is one whose
+serverkitConfig reads the configs its command loaded (rootConfigs): which of
+them a test hands over is the project's to say.
 
 ```
 reliant forge fix cmd-server-config [flags]
@@ -13803,6 +13809,7 @@ reliant forge fix narrow-deps <package-dir> [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be narrowed; change nothing |
 
 ---
 
@@ -16051,7 +16058,9 @@ boots the server root the way '`<bin>` server' does (testkit.NewMigratedPostgres
 and the testing/patterns skill). serve.go is yours from birth, so a project
 scaffolded earlier has no ServerConfig. This adds it above serverkitConfig,
 calling it the way the template does. A serve.go with no serverkitConfig (one
-rewritten past the template's shape) is listed, not rewritten.
+rewritten past the template's shape) is listed, not rewritten. So is one whose
+serverkitConfig reads the configs its command loaded (rootConfigs): which of
+them a test hands over is the project's to say.
 
 ```
 reliant forge lint fix cmd-server-config [flags]
@@ -16805,6 +16814,7 @@ reliant forge lint fix narrow-deps <package-dir> [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be narrowed; change nothing |
 
 ---
 
