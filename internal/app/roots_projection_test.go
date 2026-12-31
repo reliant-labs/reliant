@@ -100,6 +100,9 @@ func TestKCLRootsDeployedCredentials(t *testing.T) {
 	// workloads that opt in with config_secrets; only the api and worker sign.
 	callerSecret := []string{"GIT_USER_TOKEN_CALLER_SECRET"}
 	base = append(base, callerSecret...)
+	// INTERNAL_SERVICE_SECRET_SECONDARY: reached and delivered the same way;
+	// only the api reads it.
+	base = append(base, "INTERNAL_SERVICE_SECRET_SECONDARY")
 	want := map[string][]string{
 		// IDP_BROKER_TOKEN and IDP_LOGIN_POLICY: the login broker's sensitive
 		// managed-identity credentials (ApiServerConfig, served on /auth/*).
