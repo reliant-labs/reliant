@@ -132,10 +132,20 @@ export function NewChat({
     enabled: !!project,
     queryFn: ({ signal }) => catalog.listModels({ orgId: composerOrgId }, { signal }),
   });
+  const seen = new Set<string>();
   const models =
     modelList.data?.models.flatMap((item) => {
       const option = modelChoice(item, !!project?.noCheckout);
-      return option ? [option] : [];
+      if (!option || seen.has(option.key)) return [];
+      seen.add(option.key);
+      return [option];
+    }) ?? [];
+  const unavailableModels =
+    modelList.data?.unavailableModels?.flatMap((item) => {
+      const option = modelChoice(item, !!project?.noCheckout);
+      if (!option || seen.has(option.key)) return [];
+      seen.add(option.key);
+      return [{ ...option, reason: item.unavailableReason }];
     }) ?? [];
   const selectedModel = models.find((item) => item.key === modelKey);
   const sendable = !!text.trim() || uploads.attachmentIds.length > 0;
@@ -443,7 +453,22 @@ export function NewChat({
                       ),
                     )
                   : null}
+                {section === "model"
+                  ? unavailableModels.map((item) => (
+                      <ContextChoice
+                        key={item.key}
+                        label={item.label}
+                        description={item.reason}
+                        checked={false}
+                        disabled
+                        onPress={() => {}}
+                      />
+                    ))
+                  : null}
               </View>
+              {section === "model" && modelList.isSuccess && models.length === 0 ? (
+                <Text style={{ color: colors.quiet }}>No available models.</Text>
+              ) : null}
               {section === "model" && modelList.isError ? (
                 <Action
                   label="Retry loading models"
@@ -500,11 +525,13 @@ export function NewChat({
 
 function ContextChoice({
   label,
+  description,
   checked,
   disabled,
   onPress,
 }: {
   label: string;
+  description?: string;
   checked: boolean;
   disabled: boolean;
   onPress: () => void;
@@ -515,10 +542,19 @@ function ContextChoice({
       accessibilityRole="radio"
       accessibilityState={{ checked, disabled }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={disabled ? undefined : onPress}
       style={[styles.choice, { borderBottomColor: colors.border }]}
     >
-      <Text style={[styles.option, { color: colors.ink }]}>{label}</Text>
+      <View style={styles.choiceText}>
+        <Text style={[styles.option, { color: disabled ? colors.quiet : colors.ink }]}>
+          {label}
+        </Text>
+        {description ? (
+          <Text numberOfLines={4} style={{ color: colors.quiet }}>
+            {description}
+          </Text>
+        ) : null}
+      </View>
       {checked ? <NativeIcon name="checkmark" size={17} color={colors.action} /> : null}
     </Pressable>
   );
@@ -565,6 +601,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  choiceText: { flex: 1, gap: 3, paddingVertical: 8 },
   option: { fontSize: 16, flexShrink: 1 },
   composerWrap: { paddingHorizontal: 16, paddingBottom: 12, paddingTop: 6, gap: 8 },
   composer: {
