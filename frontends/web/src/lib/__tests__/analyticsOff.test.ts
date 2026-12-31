@@ -129,7 +129,7 @@ async function loadPage() {
       telemetry.setTelemetryUserId(null);
     },
     /** Every way this app and its runtime record a product event. */
-    async useTheApp() {
+    useTheApp() {
       trackEvent("page_visited", { pageName: "/settings" });
       runtime.track("product.anything_else");
       const key = `change-${evaluated++}`;
@@ -137,9 +137,6 @@ async function loadPage() {
       runtime.trackExposure(`hand-${evaluated}`, "next");
       runtime.identifyUser(`identified-${evaluated}`);
       runtime.trackAuthEvent("signed_in", { userId: `auth-${evaluated}`, method: "password" });
-      document.body.innerHTML = "<button>Go</button>";
-      document.querySelector("button")!.click();
-      await new Promise((resolve) => setTimeout(resolve, 20));
     },
     /** What was sent since the last call. */
     sent(): Sent[] {
@@ -180,7 +177,7 @@ describe.each(["web", "desktop"])("analytics off, crash reporting on (%s)", (she
     page.signIn("u_1", false);
     expect(await page.telemetry.initTelemetry()).toBe(true);
 
-    await page.useTheApp();
+    page.useTheApp();
 
     expect(page.sent()).toEqual([]);
   });
@@ -188,9 +185,9 @@ describe.each(["web", "desktop"])("analytics off, crash reporting on (%s)", (she
   it("drops what was recorded before the SDK started", async () => {
     const page = await loadPage();
     page.telemetry.setTelemetryUserId({ id: "u_1" });
-    await page.useTheApp();
+    page.useTheApp();
     page.settings(false);
-    await page.useTheApp();
+    page.useTheApp();
 
     await page.telemetry.initTelemetry();
 
@@ -200,7 +197,7 @@ describe.each(["web", "desktop"])("analytics off, crash reporting on (%s)", (she
   it("does not send what was recorded while off, once switched on before the SDK started", async () => {
     const page = await loadPage();
     page.signIn("u_1", false);
-    await page.useTheApp();
+    page.useTheApp();
     page.settings(true);
 
     await page.telemetry.initTelemetry();
@@ -212,18 +209,18 @@ describe.each(["web", "desktop"])("analytics off, crash reporting on (%s)", (she
     const page = await loadPage();
     page.signIn("u_1", true);
     await page.telemetry.initTelemetry();
-    await page.useTheApp();
+    page.useTheApp();
     // The control: with the switch on, each way of recording does reach the SDK.
     expect(page.sent().map((event) => event.name)).toEqual(
       expect.arrayContaining(["product.page_visited", "product.anything_else", "flag_evaluated", "auth_signed_in"]),
     );
 
     page.settings(false);
-    await page.useTheApp();
+    page.useTheApp();
     expect(page.sent()).toEqual([]);
 
     page.settings(true);
-    await page.useTheApp();
+    page.useTheApp();
     const sent = page.sent();
     expect(sent).not.toEqual([]);
     expect(sent.map((event) => event.userId)).not.toContain("");
@@ -236,11 +233,11 @@ describe("before the account's setting has loaded", () => {
     page.telemetry.setTelemetryUserId({ id: "u_1" });
     expect(await page.telemetry.initTelemetry()).toBe(true);
 
-    await page.useTheApp();
+    page.useTheApp();
     expect(page.sent()).toEqual([]);
 
     page.settings(true);
-    await page.useTheApp();
+    page.useTheApp();
     expect(page.sent()).not.toEqual([]);
   });
 
@@ -256,10 +253,8 @@ describe("before the account's setting has loaded", () => {
     expect(page.sent()).toContainEqual(expect.objectContaining({ name: "product.sign_in_completed", userId: "u_1" }));
   });
 
-  // The runtime applies one global user id to what it held, and naming the
-  // user to it before the setting is known would strip that id from the errors
-  // it held if analytics turns out to be off.
-  it("names the account that signed in on an event held from before the sign-in", async () => {
+  // The runtime names a held event after the user it had been told of by then.
+  it("names nobody on an event held from before the sign-in", async () => {
     const page = await loadPage();
     const { trackEvent } = await import("../analytics");
     trackEvent("login_attempted");
@@ -267,7 +262,7 @@ describe("before the account's setting has loaded", () => {
 
     await page.telemetry.initTelemetry();
 
-    expect(page.sent()).toContainEqual(expect.objectContaining({ name: "product.login_attempted", userId: "u_1" }));
+    expect(page.sent()).toContainEqual(expect.objectContaining({ name: "product.login_attempted", userId: "" }));
   });
 
   it("keeps the account a feature test names on an exposure held until the answer", async () => {
@@ -317,7 +312,7 @@ describe("sign-out and the next account on the same page", () => {
     page.sent();
 
     page.signOut();
-    await page.useTheApp();
+    page.useTheApp();
 
     expect(page.sent()).toEqual([]);
   });
@@ -327,7 +322,7 @@ describe("sign-out and the next account on the same page", () => {
     const { ANALYTICS_OPT_OUT_STORAGE_KEY } = await import("@reliantlabs/forge-web-runtime");
     page.signIn("u_a", false);
     await page.telemetry.initTelemetry();
-    await page.useTheApp();
+    page.useTheApp();
     expect(localStorage.getItem(ANALYTICS_OPT_OUT_STORAGE_KEY)).toBeNull();
 
     page.signOut();
@@ -346,7 +341,7 @@ describe("sign-out and the next account on the same page", () => {
     page.sent();
 
     page.signIn("u_b", false);
-    await page.useTheApp();
+    page.useTheApp();
 
     expect(page.sent()).toEqual([]);
   });
@@ -357,7 +352,7 @@ describe("sign-out and the next account on the same page", () => {
     page.telemetry.setTelemetryUserId({ id: "u_a" });
     page.settings(false, false);
     expect(await page.telemetry.initTelemetry()).toBe(false);
-    await page.useTheApp();
+    page.useTheApp();
     page.signOut();
     page.signIn("u_b", true);
 
@@ -369,7 +364,7 @@ describe("sign-out and the next account on the same page", () => {
   it("does not send it either when A's setting never loaded", async () => {
     const page = await loadPage();
     page.telemetry.setTelemetryUserId({ id: "u_a" });
-    await page.useTheApp();
+    page.useTheApp();
     page.signOut();
     page.signIn("u_b", true);
 
@@ -387,7 +382,8 @@ describe("the runtime's full tier, which a landing handoff raises", () => {
     await page.telemetry.initTelemetry();
     const runtime = await import("@reliantlabs/forge-web-runtime");
     expect(runtime.analyticsTier()).toBe("full");
-    page.sent();
+    // The one event that joins the landing visitor to the account.
+    expect(page.sent()).toContainEqual(expect.objectContaining({ name: "user_identified", userId: "u_a" }));
     return { page, runtime };
   }
 
@@ -396,7 +392,7 @@ describe("the runtime's full tier, which a landing handoff raises", () => {
 
     page.signOut();
     page.signIn("u_b", true);
-    await page.useTheApp();
+    page.useTheApp();
 
     expect(runtime.analyticsTier()).toBe("identified");
     expect(page.globals["visitor.id"]).toBe("");
@@ -410,7 +406,7 @@ describe("the runtime's full tier, which a landing handoff raises", () => {
     const { page, runtime } = await arrivedByCampaign();
 
     page.settings(false);
-    await page.useTheApp();
+    page.useTheApp();
     expect(page.sent()).toEqual([]);
     page.settings(true);
 
@@ -437,42 +433,139 @@ describe("the user id on crash reports, which analytics does not govern", () => 
     expect(page.globals.userId).toBe("u_b");
   });
 
-  it.each([true, false])("is on an error from before the SDK ran (analytics %s)", async (analyticsEnabled) => {
+  /** An error at page load, held until the SDK runs. */
+  function bootError() {
+    window.dispatchEvent(new ErrorEvent("error", { error: new Error("boot"), message: "boot" }));
+  }
+
+  /** `change` runs as the SDK starts: what the runtime holds is not yet replayed. */
+  async function whileTheSdkStarts(change: () => void) {
+    const { Rum } = await import("@hyperdx/otel-web");
+    vi.mocked(Rum.init).mockImplementation(change);
+  }
+
+  it.each<[string, boolean | undefined, string]>([
+    ["on", true, "u_a"],
+    ["off", false, ""],
+    ["not loaded", undefined, ""],
+  ])("on an error from before the SDK ran, with analytics %s", async (_setting, analyticsEnabled, held) => {
     const page = await loadPage();
-    page.signIn("u_a", analyticsEnabled);
+    page.telemetry.setTelemetryUserId({ id: "u_a" });
+    if (analyticsEnabled !== undefined) page.settings(analyticsEnabled);
 
     const starting = page.telemetry.initTelemetry();
-    window.dispatchEvent(new ErrorEvent("error", { error: new Error("boot"), message: "boot" }));
+    bootError();
     await starting;
+    await vi.waitFor(() => expect(page.errorUsers).toEqual([held]));
 
-    await vi.waitFor(() => expect(page.errorUsers).toContain("u_a"));
-    expect(page.errorUsers).not.toContain("");
+    // Once it runs, crash reports name the user whatever analytics says.
+    page.telemetry.reportErrorToTelemetry(new Error("later"));
+    await vi.waitFor(() => expect(page.errorUsers).toEqual([held, "u_a"]));
   });
 
-  it.each(["off", "replace", "sign-out", "DNT"])("keeps the current crash identity through queued-user replay (%s)", async (transition) => {
+  it.each<[string, Record<string, unknown>, boolean]>([
+    ["Do Not Track", { doNotTrack: "1" }, true],
+    ["Do Not Track", { doNotTrack: "1" }, false],
+    ["Global Privacy Control", { globalPrivacyControl: true }, true],
+    ["Global Privacy Control", { globalPrivacyControl: true }, false],
+  ])("is on no error once %s is turned on while the SDK starts (analytics %s)", async (_signal, values, analyticsEnabled) => {
     const page = await loadPage();
-    const { Rum } = await import("@hyperdx/otel-web");
+    page.signIn("u_a", analyticsEnabled);
+    await whileTheSdkStarts(() => setNavigator(values));
+
+    const starting = page.telemetry.initTelemetry();
+    bootError();
+    await starting;
+    await vi.waitFor(() => expect(page.errorUsers).toEqual([""]));
+    page.telemetry.reportErrorToTelemetry(new Error("later"));
+    await vi.waitFor(() => expect(page.errorUsers).toEqual(["", ""]));
+
+    expect(page.globals.userId ?? "").toBe("");
+  });
+
+  it("is on the held errors when the setting loads, on, while the SDK starts", async () => {
+    const page = await loadPage();
+    page.telemetry.setTelemetryUserId({ id: "u_a" });
+    await whileTheSdkStarts(() => page.settings(true));
+
+    const starting = page.telemetry.initTelemetry();
+    bootError();
+    await starting;
+
+    await vi.waitFor(() => expect(page.errorUsers).toEqual(["u_a"]));
+  });
+
+  it.each<[string, string]>([
+    ["off", "u_a"],
+    ["replace", "u_b"],
+    ["sign-out", ""],
+    ["DNT", ""],
+  ])("is on nothing held, and no event is sent, after a switch off while the SDK starts (%s)", async (transition, after) => {
+    const page = await loadPage();
+    const { trackEvent } = await import("../analytics");
     page.signIn("u_a", true);
-    // The SDK's init is a deterministic startup boundary: a named user is
-    // already queued, but the runtime has not replayed it or held errors yet.
-    vi.mocked(Rum.init).mockImplementation(() => {
+    trackEvent("page_visited");
+    await whileTheSdkStarts(() => {
+      if (transition === "DNT") setNavigator({ doNotTrack: "1" });
       page.settings(false);
       if (transition === "replace") page.signIn("u_b", false);
       if (transition === "sign-out") page.signOut();
-      if (transition === "DNT") {
-        setNavigator({ doNotTrack: "1" });
-        page.settings(false);
-      }
     });
 
     const starting = page.telemetry.initTelemetry();
-    window.dispatchEvent(new ErrorEvent("error", { error: new Error("boot transition"), message: "boot transition" }));
-    expect(await starting).toBe(true);
+    bootError();
+    await starting;
 
-    expect(page.errorUsers).toEqual([
-      transition === "sign-out" || transition === "DNT" ? "" : transition === "replace" ? "u_b" : "u_a",
-    ]);
+    await vi.waitFor(() => expect(page.errorUsers).toEqual([""]));
     expect(page.sent()).toEqual([]);
+    expect(page.globals.userId ?? "").toBe(after);
+  });
+
+  // Once the switch has been off, the gate stays shut until the SDK has
+  // started, so the user is replayed as nobody.
+  it.each<[string, boolean[]]>([
+    ["off", [false]],
+    ["off and on again", [false, true]],
+  ])("is on nothing held with analytics switched %s before the SDK is asked to start", async (_when, changes) => {
+    const page = await loadPage();
+    page.signIn("u_a", true);
+    changes.forEach((enabled) => page.settings(enabled));
+
+    const starting = page.telemetry.initTelemetry();
+    bootError();
+    await starting;
+
+    await vi.waitFor(() => expect(page.errorUsers).toEqual([""]));
+    expect(page.globals.userId).toBe("u_a");
+  });
+
+  it.each<[string, string, "before" | "while"]>([
+    ["signed out", "", "before"],
+    ["signed out", "", "while"],
+    ["replaced by B", "u_b", "before"],
+    ["replaced by B", "u_b", "while"],
+  ])("is not brought back once A is %s (%s the SDK starts)", async (_change, next, when) => {
+    const page = await loadPage();
+    const { trackEvent } = await import("../analytics");
+    page.signIn("u_a", true);
+    trackEvent("page_visited");
+    const change = () => {
+      page.signOut();
+      if (next) page.signIn(next, true);
+    };
+    if (when === "before") change();
+    else await whileTheSdkStarts(change);
+
+    const starting = page.telemetry.initTelemetry();
+    bootError();
+    await starting;
+    await vi.waitFor(() => expect(page.errorUsers).toEqual([""]));
+    page.telemetry.reportErrorToTelemetry(new Error("later"));
+    await vi.waitFor(() => expect(page.errorUsers).toEqual(["", next]));
+    trackEvent("project_opened");
+
+    expect(page.sent().map((event) => event.userId)).not.toContain("u_a");
+    expect(page.globals.userId).toBe(next);
   });
 
   it("stays when the switch is turned off mid-session", async () => {
