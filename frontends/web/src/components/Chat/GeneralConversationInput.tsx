@@ -6,6 +6,7 @@ import { ComposerModelButton, ComposerSettingsPopover } from "./ComposerModelBut
 import { ComposerOptions, type AttachKind, type ComposerOptionsPage } from "./ComposerOptions";
 import { ModelSettingsPage } from "./settings/ModelSettingsPage";
 import { useCoarsePointer } from "./useCoarsePointer";
+import { useQuoteTarget } from "./quoteTarget";
 import { AttachmentPreview, UploadChip } from "./AttachmentPreview";
 import { useComposerUploads } from "./useComposerUploads";
 import { useAttachmentStore } from "../../store/attachmentStore";
@@ -74,6 +75,14 @@ export function GeneralConversationInput({ draft, onDraftChange, onSend, onStop,
     setValue: onDraftChange,
     keepDraft: useCallback((text: string) => keep.current(text), []),
     submit: () => void send(),
+  });
+  useQuoteTarget({
+    chatId,
+    textarea: editorRef,
+    text: draft,
+    write: (text) => {
+      if (!dictation.edit(text)) onDraftChange(text);
+    },
   });
   const hasText = Boolean(draft.trim()) || hasWords;
   const hasContent = hasText || rows.length > 0;

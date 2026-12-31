@@ -21,6 +21,7 @@ import { PersonalFundingPrompt } from "./PersonalFundingPrompt";
 import { usageLimitWaitOf } from "@/lib/usageLimitWait";
 import { ChatMessagesContainer } from "./ChatMessagesContainer";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
+import { SelectionReplyMenu } from "./SelectionReplyMenu";
 import { ThreadLoadError } from "./ThreadLoadError";
 import { TimelineCatchingUpIndicator, TimelineCatchUpOverlay, TimelineCatchUpStatus } from "./TimelineCatchUpOverlay";
 import { useDelayedVisibility } from "../../hooks/useDelayedVisibility";
@@ -973,6 +974,7 @@ export const ChatPresenter = memo(function ChatPresenter({
             visible={!timelineAtBottom && !threadLoadFailed}
             onClick={scrollToBottom}
           />
+          <SelectionReplyMenu chatId={chatId} />
         </ChatMessagesContainer>
         )}
         {/* Outside the busy frame: a live region inside an aria-busy one may

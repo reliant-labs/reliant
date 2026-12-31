@@ -46,6 +46,7 @@ export function CodeBlock({ language, children, className }: CodeBlockProps) {
     <div className="not-prose my-3 w-full min-w-0 max-w-full overflow-hidden rounded-xl border border-border bg-card">
       {/* Controls stay outside the horizontal scroller, so copy remains reachable. */}
       <div
+        data-quote-skip
         className={cn(
           'flex items-center justify-between gap-2 border-b border-border-subtle pl-3 pr-1 text-meta text-muted-foreground',
           isMobile ? 'h-11' : 'h-9',

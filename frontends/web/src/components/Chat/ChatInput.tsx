@@ -57,6 +57,7 @@ import { useDictation } from "../Voice/useDictation";
 import { ComposerCallBar, useComposerOnCall } from "../Voice/ComposerCallBar";
 import { takesTyping, typeOnCall, useVoiceCallStore } from "../Voice/voiceCallStore";
 import { useChatInputState } from "./useChatInputState";
+import { useQuoteTarget } from "./quoteTarget";
 import { useDragAndDrop } from "../../hooks/useDragAndDrop";
 import { DragDropOverlay } from "./DragDropOverlay";
 import type { ConnectionStatus } from "../../types/streaming";
@@ -439,6 +440,17 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       !!pendingQuestion && composeDuringQuestionId === pendingQuestion.questionId;
     const showAskOnly = hasPendingQuestion && !!askUserQuestion && !composingDespiteQuestion;
     const noTextBox = disabled || showAskOnly;
+    // A reply to a part of a message: its quote goes below what is typed. An
+    // open question stays open, as with "Send a message instead".
+    useQuoteTarget({
+      chatId: disabled ? undefined : chatId,
+      textarea: textareaRef,
+      text: input,
+      write: (text) => {
+        if (showAskOnly) setComposeDuringQuestionId(pendingQuestion.questionId);
+        writeBox(text);
+      },
+    });
     useEffect(() => {
       if (noTextBox) dictation.stopNow();
     }, [noTextBox, dictation]);

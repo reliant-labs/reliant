@@ -5,7 +5,7 @@
  * refusal. Answering the agent's question goes through the same rules.
  */
 
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,6 +15,7 @@ import { chatKeys } from "../../../hooks/chat-queries";
 import { questionServiceKeys } from "../../../hooks/question-service-hooks_gen";
 import { queryClient } from "../../../lib/query-client";
 import { renderWithQuery } from "../../../test/renderWithQuery";
+import { quoteInComposer } from "../quoteTarget";
 
 const store = vi.hoisted(() => ({ sendAsMember: vi.fn() }));
 const questions = vi.hoisted(() => ({
@@ -189,5 +190,14 @@ describe("MemberComposer: the agent's question", () => {
     renderWithQuery(<MemberComposer chat={CHAT} />);
     await pickAndSubmit();
     expect(await screen.findByTestId("member-answer-error")).toHaveTextContent("Alex's own AI account");
+  });
+});
+
+describe("MemberComposer: a reply's quote", () => {
+  it("goes below what is typed", () => {
+    renderWithQuery(<MemberComposer chat={CHAT} />);
+    type("Typed so far");
+    act(() => void quoteInComposer("chat-1", "one"));
+    expect(screen.getByRole("textbox")).toHaveValue("Typed so far\n\n> one\n\n");
   });
 });
