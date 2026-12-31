@@ -1179,9 +1179,9 @@ func (m *MockService) SweepClaimCalls() []MockServiceSweepClaimCall {
 var _ Service = (*MockService)(nil)
 
 // forge:section MockGate
-// forge:hash=877bd50cede611694151ff9ae5a74eed27303b6d72695fb72c422ec205c132fc
+// forge:hash=ba0378b4687ddd9e2c4e43f34fc7d981fa0b70e3cb4531622dffe38095307372
 
-// MockGate is a test mock for the featuregate.Gate interface.
+// MockGate is a test mock for the Gate interface.
 //
 // The embedded contractkit.Recorder records every call so tests can
 // assert call counts and captured arguments; each method's <Method>Calls
@@ -1190,8 +1190,7 @@ var _ Service = (*MockService)(nil)
 // canonical "MockGate.<Method>Func not set" error.
 type MockGate struct {
 	contractkit.Recorder
-	AllowedFunc        func(context.Context, featuregate.Feature, string, string) (bool, error)
-	AllowedForUserFunc func(context.Context, featuregate.Feature, string) (bool, error)
+	AllowedFunc func(context.Context, featuregate.Feature, string, string) (bool, error)
 }
 
 // Allowed records the call and delegates to AllowedFunc when set.
@@ -1201,15 +1200,6 @@ func (m *MockGate) Allowed(ctx context.Context, f featuregate.Feature, userID st
 		return m.AllowedFunc(ctx, f, userID, orgID)
 	}
 	return false, contractkit.MockNotSet("MockGate", "Allowed")
-}
-
-// AllowedForUser records the call and delegates to AllowedForUserFunc when set.
-func (m *MockGate) AllowedForUser(ctx context.Context, f featuregate.Feature, userID string) (bool, error) {
-	m.Recorder.Record("AllowedForUser", ctx, f, userID)
-	if m.AllowedForUserFunc != nil {
-		return m.AllowedForUserFunc(ctx, f, userID)
-	}
-	return false, contractkit.MockNotSet("MockGate", "AllowedForUser")
 }
 
 // MockGateAllowedCall is one recorded call of MockGate.Allowed, one
@@ -1236,30 +1226,8 @@ func (m *MockGate) AllowedCalls() []MockGateAllowedCall {
 	return out
 }
 
-// MockGateAllowedForUserCall is one recorded call of MockGate.AllowedForUser, one
-// field per parameter.
-type MockGateAllowedForUserCall struct {
-	Ctx    context.Context
-	F      featuregate.Feature
-	UserID string
-}
-
-// AllowedForUserCalls returns every recorded AllowedForUser call, oldest first, with
-// its arguments typed. It reads the same log as Calls("AllowedForUser").
-func (m *MockGate) AllowedForUserCalls() []MockGateAllowedForUserCall {
-	var out []MockGateAllowedForUserCall
-	for _, c := range m.Recorder.Calls("AllowedForUser") {
-		var r MockGateAllowedForUserCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.F, _ = c.Args[1].(featuregate.Feature)
-		r.UserID, _ = c.Args[2].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
 // Compile-time check.
-var _ featuregate.Gate = (*MockGate)(nil)
+var _ Gate = (*MockGate)(nil)
 
 // forge:section MockMembership
 // forge:hash=8573f4785e99a4a5726827eeeda9ae7a108dfb80e667097dfd12b609ea4f6bd8

@@ -9,12 +9,18 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
 
-// ListWorkTags implements the ListWorkTags RPC.
-// FORGE_SCAFFOLD: implement business logic; remove this marker when done.
-// forge:gen unwired-stub symbol=work.ListWorkTags
+// ListWorkTags is the org's tags.
 func (s *Service) ListWorkTags(
 	ctx context.Context,
 	req *connect.Request[pb.ListWorkTagsRequest],
 ) (*connect.Response[pb.ListWorkTagsResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("ListWorkTags"))
+	actor, err := actorIn(ctx, req.Msg.GetOrgId())
+	if err != nil {
+		return nil, err
+	}
+	tags, err := s.deps.Domain.ListTags(ctx, actor)
+	if err != nil {
+		return nil, svcerr.Wrap(err)
+	}
+	return connect.NewResponse(&pb.ListWorkTagsResponse{Tags: convert(tags, tagProto)}), nil
 }

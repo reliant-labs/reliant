@@ -7,14 +7,24 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/work"
 )
 
-// AddWorkWait implements the AddWorkWait RPC.
-// FORGE_SCAFFOLD: implement business logic; remove this marker when done.
-// forge:gen unwired-stub symbol=work.AddWorkWait
+// AddWorkWait sets a task waiting.
 func (s *Service) AddWorkWait(
 	ctx context.Context,
 	req *connect.Request[pb.AddWorkWaitRequest],
 ) (*connect.Response[pb.AddWorkWaitResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("AddWorkWait"))
+	actor, err := actorIn(ctx, req.Msg.GetOrgId())
+	if err != nil {
+		return nil, err
+	}
+	wait, err := s.deps.Domain.AddWait(ctx, actor, work.AddWaitInput{
+		TaskID: req.Msg.GetTaskId(), Kind: waitKinds.domain(req.Msg.GetKind()), OnTaskID: req.Msg.GetOnTaskId(),
+		OnUserID: req.Msg.GetOnUserId(), Note: req.Msg.GetNote(),
+	})
+	if err != nil {
+		return nil, svcerr.Wrap(err)
+	}
+	return connect.NewResponse(&pb.AddWorkWaitResponse{Wait: waitProto(wait)}), nil
 }

@@ -78,10 +78,13 @@ member.
 2. A link never widens access. A link to a chat, run or project the viewer may not read shows
    only its kind and that it is private: never its title, id-derived URL or status.
 3. A task an agent creates starts in the org's first `triage` lane, whatever lane it asked for.
-   Only a person, or a trigger's own run that no person has steered, moves it out. Both halves
-   are read from what was recorded, never from a tool argument or the prompt: the run's launch
-   event is a stored trigger's schedule, webhook, integration, run-outcome or due-record firing
-   (`work.LaunchMayAccept`), and its chat holds no free-form message from a person.
+   Only a person, or a trigger's own run that nothing outside it has prompted since launch, moves
+   it out. Both halves are read from what was recorded, never from a tool argument or the prompt:
+   the run's launch event is a stored trigger's schedule, webhook, integration, run-outcome or
+   due-record firing (`work.LaunchMayAccept`), and nothing outside the run has prompted its chat
+   since. The launch's own opening message does not count. A message from a person, a machine
+   credential or another run (`send_to_run`), a later trigger delivery into the same chat, or an
+   answer to one of the run's questions each removes it.
 4. A goal's parent, and a tag's parent, may not make a cycle; both nest at most 5 deep.
    Filtering by a tag or a goal includes its descendants. A goal's progress is done tasks over all
    tasks but dropped ones, descendants included. A goal never closes itself; a person closes it.
@@ -136,6 +139,33 @@ A claim does not stop a stale `git push`: publishing uses `force_with_lease` for
 
 After a review asks for changes, a fresh run claims `fix` by default. The original author goes
 first only if it opted in and is still live. That policy lives in workflows, not here.
+
+## History
+
+Every change writes one `work_events` row: `type`, who did it (kind, user id, agent's
+workflow), when, and `data`. `task.*` triggers will expose `data`, so a key keeps its meaning
+once shipped: add keys, never rename or reuse one. `data` never names a chat or a run, never
+copies a description or a comment, and keeps a link's `ref` only for `pull_request` and `url`.
+
+| Type | `data` keys |
+|---|---|
+| `task.created` | `via_chat`, `lane_id`, `lane_name`, `category` |
+| `task.updated` | `fields` (of `title`, `description`, `done_when`, `priority`, `goal_id`, `tag_ids`, `project_ids`), `priority` when it changed |
+| `task.lane_changed` | `from_lane_id`, `from_lane_name`, `from_category`, `to_lane_id`, `to_lane_name`, `to_category` |
+| `task.assigned` | `assignee_kind`, `assignee_id` (both empty when unassigned) |
+| `task.waiting_changed` | `change` (`added`, `cleared`, `answered`, `taken_over`), `kind`, and where they apply `on_task_number`, `on_user_id`, `role` |
+| `task.commented`, `goal.commented` | `comment_id` |
+| `task.linked`, `task.unlinked`, `goal.linked`, `goal.unlinked` | `kind`, `ref` |
+| `task.claimed` | `role`, `holder_kind` |
+| `task.claim_finished`, `task.claim_released`, `task.claim_failed` | `role`, `holder_kind`, `outcome`, `reason` when there is one |
+| `goal.created` | `parent_goal_id` when it has one |
+| `goal.updated` | `fields` (of `title`, `description`, `done_when`, `owner_user_id`, `due_on`, `parent_goal_id`, `closed`, `tag_ids`), `closed` when it was closed or reopened |
+| `lane.created`, `lane.updated`, `lane.deleted` | `lane_id`, `name`, `category`, `moved_to_lane_id` when a deleted lane's tasks moved |
+| `lane.reordered` | `lane_ids` |
+| `tag.created`, `tag.updated`, `tag.deleted` | `tag_id`, `name`, `parent_tag_id` |
+
+A wait that a move clears on another task writes `task.waiting_changed` on that task, by the
+system.
 
 ## Who can use it
 

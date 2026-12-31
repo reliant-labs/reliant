@@ -44,7 +44,7 @@ type Deps struct {
 	// DB is the database; every method's writes are one transaction on it.
 	DB orm.Context
 	// Gate answers featuregate.Work.
-	Gate featuregate.Gate
+	Gate Gate
 	// Membership says who is a live member of an org: who a wait may still
 	// name. nil keeps every name.
 	Membership featuregate.Membership
@@ -97,11 +97,15 @@ type Actor struct {
 	// a question. Empty: the domain reads it from RunID's run record.
 	WorkflowName string
 	// MayAccept says this run may move a task out of triage, because it is a
-	// trigger's own run that no person has steered. A tool computes it from
-	// recorded facts and from nothing else, as BOTH of: LaunchMayAccept of
-	// the launch event of the run's chat (store.GetTriggerEventByChatID), and
-	// no free-form message from a person anywhere in that chat. Either read
-	// failing is false.
+	// trigger's own run that nothing outside it has prompted since launch. A
+	// tool computes it from recorded facts and from nothing else, as BOTH of:
+	// LaunchMayAccept of the launch event of the run's chat
+	// (store.GetTriggerEventByChatID), and no later prompt from outside the run
+	// anywhere in that chat (store.PromptedFromOutside is false). The launch's
+	// own opening message does not count; a message from a person, a machine
+	// credential or another run (send_to_run), a later trigger delivery into
+	// the same chat, or an answer to one of the run's questions each removes
+	// it. Either read failing is false.
 	MayAccept bool
 }
 
@@ -955,4 +959,11 @@ type Service interface {
 	// SweepClaim applies a run's state to its claim. A claim that ended or
 	// moved on since it was listed is left alone.
 	SweepClaim(ctx context.Context, claim RunClaim, state RunState) error
+}
+
+// Gate is the part of featuregate.Gate that this package uses through Deps.Gate:
+// declared here, by its consumer, so the package knows only what it uses
+// (forge fix narrow-deps). Add a method when the package calls one.
+type Gate interface {
+	Allowed(ctx context.Context, f featuregate.Feature, userID string, orgID string) (bool, error)
 }

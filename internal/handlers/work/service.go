@@ -7,7 +7,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/config"
 )
@@ -19,9 +18,9 @@ import (
 type Deps struct {
 	Logger *slog.Logger
 	Config *config.Config
-	// Add your dependencies here (e.g. Repo Repository). Required ones get
-	// a validateDeps() check below. Tag intentionally-optional fields with
-	// the `forge:optional-dep` directive directly above the field.
+	// Domain is the tasks-and-goals domain (internal/work), which asks the
+	// feature gate on every call.
+	Domain Domain
 }
 
 // validateDeps returns an error if any required Deps field is nil. The
@@ -33,8 +32,9 @@ func (d Deps) validateDeps() error {
 	if d.Config == nil {
 		return fmt.Errorf("work: Deps.Config is required")
 	}
-	// Add checks for your required Deps fields here. Example:
-	//   if d.Repo == nil { return fmt.Errorf("work: Deps.Repo is required") }
+	if d.Domain == nil {
+		return fmt.Errorf("work: Deps.Domain is required")
+	}
 	return nil
 }
 
@@ -64,15 +64,5 @@ func (s *Service) Register(mux *http.ServeMux, opts ...connect.HandlerOption) {
 	mux.Handle(path, handler)
 }
 
-// RegisterHTTP registers plain HTTP handlers (callbacks, REST endpoints)
-// outside Connect RPC. The stack provides recovery/logging/audit; auth is
-// per-route. Override to add endpoints — forge.yaml webhooks are wired
-// automatically (do not call RegisterWebhookRoutes here). See the forge
-// `api` skill.
-func (s *Service) RegisterHTTP(_ *http.ServeMux, _ func(http.Handler) http.Handler) {
-	// No HTTP endpoints by default. Example:
-	//   mux.Handle("POST /api/callbacks/oauth", stack(http.HandlerFunc(s.HandleOAuthCallback)))
-}
-
-// Ensure the generated protobuf package import remains referenced even before methods exist.
-var _ = pb.File_reliant_v1_work_proto
+// RegisterHTTP registers no plain HTTP routes.
+func (s *Service) RegisterHTTP(_ *http.ServeMux, _ func(http.Handler) http.Handler) {}

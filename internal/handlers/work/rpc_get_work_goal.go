@@ -9,12 +9,21 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
 
-// GetWorkGoal implements the GetWorkGoal RPC.
-// FORGE_SCAFFOLD: implement business logic; remove this marker when done.
-// forge:gen unwired-stub symbol=work.GetWorkGoal
+// GetWorkGoal returns one goal with its links and newest comments.
 func (s *Service) GetWorkGoal(
 	ctx context.Context,
 	req *connect.Request[pb.GetWorkGoalRequest],
 ) (*connect.Response[pb.GetWorkGoalResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("GetWorkGoal"))
+	actor, err := actorIn(ctx, req.Msg.GetOrgId())
+	if err != nil {
+		return nil, err
+	}
+	got, err := s.deps.Domain.GetGoal(ctx, actor, req.Msg.GetGoalId())
+	if err != nil {
+		return nil, svcerr.Wrap(err)
+	}
+	return connect.NewResponse(&pb.GetWorkGoalResponse{
+		Goal: goalProto(got.Goal), Links: convert(got.Links, linkProto),
+		Comments: convert(got.Comments, commentProto), CommentCount: got.CommentCount,
+	}), nil
 }

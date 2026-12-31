@@ -3282,5 +3282,16 @@ func (g *Graph) newSvcWork() (*svcWork.Service, error) {
 	return svcWork.New(svcWork.Deps{
 		Logger: g.Log,
 		Config: g.Cfg,
+		Domain: g.WorkDomain().Service,
+	})
+}
+
+// newWorkDomain constructs the WorkDomain provider (NewWorkDomain, internal/app/providers_work.go).
+func (g *Graph) newWorkDomain() (*WorkDomain, error) {
+	return NewWorkDomain(WorkDomainDeps{
+		DB:         g.ORM(),
+		Authority:  g.TokenAuthority(),
+		Membership: g.OrgResolver(),
+		Logger:     g.Log,
 	})
 }

@@ -9,12 +9,18 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
 
-// ClearWorkWait implements the ClearWorkWait RPC.
-// FORGE_SCAFFOLD: implement business logic; remove this marker when done.
-// forge:gen unwired-stub symbol=work.ClearWorkWait
+// ClearWorkWait clears a wait.
 func (s *Service) ClearWorkWait(
 	ctx context.Context,
 	req *connect.Request[pb.ClearWorkWaitRequest],
 ) (*connect.Response[pb.ClearWorkWaitResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("ClearWorkWait"))
+	actor, err := actorIn(ctx, req.Msg.GetOrgId())
+	if err != nil {
+		return nil, err
+	}
+	wait, err := s.deps.Domain.ClearWait(ctx, actor, req.Msg.GetWaitId())
+	if err != nil {
+		return nil, svcerr.Wrap(err)
+	}
+	return connect.NewResponse(&pb.ClearWorkWaitResponse{Wait: waitProto(wait)}), nil
 }
