@@ -122,7 +122,12 @@ export function ChatActions({
         title="Needs your attention"
         testID="chat-actions-sheet"
         rightAction={
-          <Pressable accessibilityRole="button" accessibilityLabel="Close review" onPress={close} style={styles.navButton}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close review"
+            onPress={close}
+            style={styles.navButton}
+          >
             <Text style={[styles.reviewLabel, { color: colors.action }]}>Close</Text>
           </Pressable>
         }
@@ -233,9 +238,13 @@ export function ChatActions({
                       onDraft={(answers) =>
                         setDrafts((current) => ({ ...current, [draftKey]: answers }))
                       }
-                      onSubmit={(answers) => void answerQuestion(requestKey, q.question_id, answers)}
+                      onSubmit={(answers) =>
+                        void answerQuestion(requestKey, q.question_id, answers)
+                      }
                     />
-                  ) : <UnrecognizedQuestion key={requestKey} />;
+                  ) : (
+                    <UnrecognizedQuestion key={requestKey} />
+                  );
                 }
                 const { approval } = card;
                 const body =

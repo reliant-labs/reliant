@@ -4,8 +4,8 @@
  * One post, email or video, opened from the calendar or a campaign's board:
  * its format and channel, its body, where and when it goes out, its
  * files, its claim-check findings, and what a person may do with it
- * (lifecycle.ts): approve, schedule, pause or resume, and edit. A sheet on a
- * phone.
+ * (lifecycle.ts): approve, send back to draft (SendBack.tsx), schedule, pause
+ * or resume, and edit. A sheet on a phone.
  *
  * The findings are computed live, by CheckClaims over the body (the edited
  * text while editing) against the org's facts: nothing stores them, so they
@@ -76,6 +76,7 @@ import {
   type GtmClaimFinding,
   type GtmItem,
   type GtmItemCaller,
+  type GtmItemDraftedBy,
   type GtmUnfinishedMarker,
 } from "@/gen/reliant/v1/gtm_pb";
 import {
@@ -93,6 +94,7 @@ import { orgMembershipAvailable } from "@/services/controlPlane/members";
 
 import { AssetPanel } from "./Assets";
 import { DeckPreview } from "./DeckPreview";
+import { DraftedBy } from "./DraftedBy";
 import { useGtmOrgId } from "./GtmShell";
 import { composeLabel, composeTarget, isComposeNetwork, isPostUrlFor, postHosts, type ComposeNetwork } from "./compose";
 import { ItemAd } from "./AdCard";
@@ -118,6 +120,7 @@ import { type MailtoPart, mailtoTarget } from "./mailto";
 import { ItemOutcome } from "./Outcome";
 import { EmailSendNote, PersonActionButton, PersonActionDialog, PersonOnlyTag } from "./PersonAction";
 import { AssignToMe, ItemReviewer, mayRelease } from "./Reviewer";
+import { SendBack } from "./SendBack";
 import { SharePanel } from "./SharePanel";
 import { Fields, formatAndChannel, formatLabel, formatWhen, ITEM_FORMATS, ItemStatusBadge, OutboundLink } from "./ui";
 import { isRevisionConflict, useGtmWriteError } from "./writes";
@@ -176,7 +179,7 @@ function LiveItemDialog({ id, seed, onClose }: { id: string; seed: GtmItem | und
   }
   return (
     <ItemSavedContext.Provider value={onSaved}>
-      <OpenItemDialog item={item} caller={q.isSuccess && !q.isFetching && q.data?.item && q.data.item.revision >= item.revision ? q.data.caller : undefined} readFailed={q.isError} onRetry={() => void q.refetch()} retrying={q.isFetching} onClose={onClose} />
+      <OpenItemDialog item={item} caller={q.isSuccess && !q.isFetching && q.data?.item && q.data.item.revision >= item.revision ? q.data.caller : undefined} draftedBy={q.data?.draftedBy} readFailed={q.isError} onRetry={() => void q.refetch()} retrying={q.isFetching} onClose={onClose} />
     </ItemSavedContext.Provider>
   );
 }
@@ -194,6 +197,7 @@ const SELECT =
 function OpenItemDialog({
   item,
   caller,
+  draftedBy,
   readFailed,
   onRetry,
   retrying,
@@ -202,6 +206,8 @@ function OpenItemDialog({
   item: GtmItem;
   /** An unsent email, as this person stands to it. */
   caller: GtmItemCaller | undefined;
+  /** The agent that drafted it; unset for a person's item. */
+  draftedBy: GtmItemDraftedBy | undefined;
   readFailed: boolean;
   onRetry: () => void;
   retrying: boolean;
@@ -278,6 +284,7 @@ function OpenItemDialog({
             { label: "Channel", value: channel ? <ChannelValue channel={channel} /> : item.channelId ? "…" : "None yet" },
             { label: "Goes out", value: formatWhen(item.scheduledAt) },
             { label: "Campaign", value: campaign?.name ?? (item.campaignId ? "…" : "None") },
+            ...(draftedBy ? [{ label: "Drafted by", value: <DraftedBy by={draftedBy} /> }] : []),
             ...(orgMembershipAvailable ? [{ label: "Reviewer", value: <ItemReviewer item={item} disabled={editing} /> }] : []),
             ...(isEmail ? [{ label: "To", value: item.emailTo.length ? item.emailTo.join(", ") : "No recipients yet" }] : []),
             ...(isEmail ? [{ label: "Subject", value: item.emailSubject || "No subject yet" }] : []),
@@ -999,6 +1006,7 @@ function ItemActions({ item, mayApprove }: { item: GtmItem; mayApprove: boolean 
           />
         </>
       )}
+      <SendBack item={item} />
       {canSchedule(item) && (
         <Button
           variant="outline"

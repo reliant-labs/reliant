@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/cliauth"
@@ -69,7 +70,7 @@ const sessionKindDaemon = "daemon"
 // credential, so a CLI login is never offered to them.
 func discoverDaemonSessions(cmd *cobra.Command, pin forgecred.Pin) ([]forgecred.Session, error) {
 	preferred := ""
-	if conn, err := resolveServer(cmd); err == nil {
+	if conn, err := cliconn.ResolveServer(cmd); err == nil {
 		preferred = conn.ServerURL
 	}
 	path, err := cliauth.CredentialsPath()
@@ -119,7 +120,7 @@ func fetchGitToken(ctx context.Context, cmd *cobra.Command, pin forgecred.Pin, p
 	}
 	var last error
 	for _, s := range sessions {
-		httpClient := (&connection{ServerURL: s.Server}).httpClientWithBearer(s.Token)
+		httpClient := (&cliconn.Connection{ServerURL: s.Server}).HTTPClientWithBearer(s.Token)
 		httpClient.Timeout = 20 * time.Second
 		resp, err := reliantv1connect.NewTokenServiceClient(httpClient, strings.TrimRight(s.Server, "/")).
 			GetGitToken(ctx, connect.NewRequest(&reliantv1.GetGitTokenRequest{Provider: provider}))

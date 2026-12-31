@@ -10,8 +10,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
@@ -68,7 +68,7 @@ func TestLiveInvalidWorkflowIsBrokenBeforeFireAndCannotResume(t *testing.T) {
 	// Model daemon file sync rather than SaveWorkflow: external files may be
 	// indexed, but an invalid current definition must not be executable.
 	syncFile := func(definition string) {
-		data, err := json.Marshal([]config.StoredWorkflow{{
+		data, err := json.Marshal([]projectconfig.StoredWorkflow{{
 			Name: "triage", RelativePath: ".reliant/workflows/triage.yaml", YAMLContent: definition,
 		}})
 		require.NoError(t, err)

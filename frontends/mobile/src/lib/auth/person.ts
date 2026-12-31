@@ -1,3 +1,4 @@
+import type { AppleCredential } from "./apple";
 import { HandoffError, type HandoffDeps } from "./handoff";
 
 // Supabase's dashboard requires an authority in this custom-scheme URL.
@@ -89,8 +90,12 @@ function parseCallback(raw: string): string {
   return code;
 }
 
-type Deps = Pick<HandoffDeps, "fetch" | "newPkce" | "openAuthSession">;
+type Deps = Pick<HandoffDeps, "fetch" | "newPkce" | "openAuthSession"> & {
+  /** Shows the native Apple sheet; absent where the platform has none. */
+  appleCredential?: () => Promise<AppleCredential>;
+};
 export type PersonSignInMethod =
+  | { kind: "apple" }
   | { kind: "oauth"; provider: "google" | "github" }
   | { kind: "password"; email: string; password: string };
 const headers = (key: string) => ({ apikey: key, "Content-Type": "application/json" });
@@ -164,6 +169,29 @@ export async function signInPerson(
           throw new HandoffError("invalid", "Couldn’t sign in with that email and password.");
         if (!response.ok || response.redirected)
           throw new HandoffError("unavailable", "Password sign-in is unavailable. Try again.");
+        return sessionFrom(await response.json(), started);
+      },
+    );
+  }
+  if (method.kind === "apple") {
+    if (!deps.appleCredential)
+      throw new HandoffError("unavailable", "Sign in with Apple isn’t available on this device.");
+    const { identityToken, nonce } = await deps.appleCredential();
+    const started = Date.now();
+    return request(
+      deps.fetch,
+      `${config.issuer}/auth/v1/token?grant_type=id_token`,
+      {
+        method: "POST",
+        headers: headers(config.key),
+        body: JSON.stringify({ provider: "apple", id_token: identityToken, nonce }),
+      },
+      async (response) => {
+        if (!response.ok || response.redirected)
+          throw new HandoffError(
+            "invalid",
+            "Sign in with Apple could not be completed. Try again.",
+          );
         return sessionFrom(await response.json(), started);
       },
     );

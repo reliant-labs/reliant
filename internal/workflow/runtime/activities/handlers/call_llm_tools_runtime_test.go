@@ -17,7 +17,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	dbcore "github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm"
@@ -25,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/mcp"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
@@ -73,8 +73,8 @@ func (m *toolCaptureMockDriver) ValidateKey(ctx context.Context) error {
 
 type staticConfigProvider struct{}
 
-func (p *staticConfigProvider) GetProjectConfig(ctx context.Context, ref config.ProjectRef) (*config.Config, error) {
-	return &config.Config{}, nil
+func (p *staticConfigProvider) GetProjectConfig(ctx context.Context, ref projectconfig.ProjectRef) (*projectconfig.Config, error) {
+	return &projectconfig.Config{}, nil
 }
 
 func TestCallLLMActivity_ToolParametersReachMockDriver(t *testing.T) {
@@ -309,16 +309,16 @@ type recordingProjectResolver struct {
 	lastProjectPath string
 }
 
-func (p *recordingProjectResolver) GetProjectConfig(ctx context.Context, ref config.ProjectRef) (*config.Config, error) {
+func (p *recordingProjectResolver) GetProjectConfig(ctx context.Context, ref projectconfig.ProjectRef) (*projectconfig.Config, error) {
 	_ = ctx
 	_ = ref
-	return &config.Config{}, nil
+	return &projectconfig.Config{}, nil
 }
 
-func (p *recordingProjectResolver) ResolveProjectConfig(ctx context.Context, projectPath string) (*config.Config, error) {
+func (p *recordingProjectResolver) ResolveProjectConfig(ctx context.Context, projectPath string) (*projectconfig.Config, error) {
 	_ = ctx
 	p.lastProjectPath = projectPath
-	return &config.Config{}, nil
+	return &projectconfig.Config{}, nil
 }
 
 func TestCallLLMActivity_UsesWorkingDirForMCPEnumerationScope(t *testing.T) {

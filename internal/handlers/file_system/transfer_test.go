@@ -12,9 +12,9 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/errreason"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 const testArchiveID = "0123456789abcdef0123456789abcdef"

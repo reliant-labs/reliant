@@ -13,7 +13,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/toolexec/bootstrap"
 )
 
@@ -90,7 +90,7 @@ func TestRegisterLabels(t *testing.T) {
 	require.Nil(t, d.machineLabels())
 
 	d.runtimeType = "kata"
-	d.bootCfg.MachineLabels = map[string]string{"pool": "gate", config.DaemonRuntimeTypeLabelKey: "spoofed"}
-	require.Equal(t, map[string]string{"pool": "gate", config.DaemonRuntimeTypeLabelKey: "kata"}, d.registerLabels())
-	require.Equal(t, map[string]string{"pool": "gate", config.DaemonRuntimeTypeLabelKey: "spoofed"}, d.machineLabels())
+	d.bootCfg.MachineLabels = map[string]string{"pool": "gate", projectconfig.DaemonRuntimeTypeLabelKey: "spoofed"}
+	require.Equal(t, map[string]string{"pool": "gate", projectconfig.DaemonRuntimeTypeLabelKey: "kata"}, d.registerLabels())
+	require.Equal(t, map[string]string{"pool": "gate", projectconfig.DaemonRuntimeTypeLabelKey: "spoofed"}, d.machineLabels())
 }

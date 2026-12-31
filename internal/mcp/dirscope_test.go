@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // recordingClient reports which config it was spawned with, so a test can assert
 // WHICH TREE a server was pointed at rather than merely that a client exists.
 type recordingClient struct {
 	fakeManagerClient
-	cfg config.MCPServer
+	cfg projectconfig.MCPServer
 }
 
 // TestDirScopedServer_EachProjectGetsItsOwnClient pins the defect that motivated
@@ -31,16 +31,16 @@ func TestDirScopedServer_EachProjectGetsItsOwnClient(t *testing.T) {
 	projA := t.TempDir()
 	projB := t.TempDir()
 
-	spawned := map[string]config.MCPServer{}
+	spawned := map[string]projectconfig.MCPServer{}
 	m := NewManager(RoleDaemon)
 	defer func() { _ = m.Close() }()
-	m.clientFactory = func(name string, cfg config.MCPServer) (Client, error) {
+	m.clientFactory = func(name string, cfg projectconfig.MCPServer) (Client, error) {
 		spawned[cfg.Dir] = cfg
 		return &recordingClient{cfg: cfg}, nil
 	}
-	m.serverConfigs[server] = config.MCPServer{
+	m.serverConfigs[server] = projectconfig.MCPServer{
 		Command:   "lsp-bin",
-		Type:      config.MCPStdio,
+		Type:      projectconfig.MCPStdio,
 		Enabled:   true,
 		DirScoped: true,
 	}
@@ -78,8 +78,8 @@ func TestDirScopedServer_EachProjectGetsItsOwnClient(t *testing.T) {
 func TestNonDirScopedServer_StillShared(t *testing.T) {
 	m := NewManager(RoleDaemon)
 	defer func() { _ = m.Close() }()
-	m.serverConfigs["plain"] = config.MCPServer{
-		Command: "x", Type: config.MCPStdio, Enabled: true,
+	m.serverConfigs["plain"] = projectconfig.MCPServer{
+		Command: "x", Type: projectconfig.MCPStdio, Enabled: true,
 	}
 	if _, ok, _ := m.dirClientFor("plain", t.TempDir()); ok {
 		t.Error("a server that did not declare dirScoped must route to the shared client")
@@ -91,8 +91,8 @@ func TestNonDirScopedServer_StillShared(t *testing.T) {
 func TestDirClientFor_RequiresRegistrationAndPath(t *testing.T) {
 	m := NewManager(RoleDaemon)
 	defer func() { _ = m.Close() }()
-	m.serverConfigs["lsp"] = config.MCPServer{
-		Command: "x", Type: config.MCPStdio, Enabled: true, DirScoped: true,
+	m.serverConfigs["lsp"] = projectconfig.MCPServer{
+		Command: "x", Type: projectconfig.MCPStdio, Enabled: true, DirScoped: true,
 	}
 	if _, ok, _ := m.dirClientFor("lsp", ""); ok {
 		t.Error("an empty project path has no tree to scope to; must not create a dir client")
@@ -107,13 +107,13 @@ func TestDirClientFor_RequiresRegistrationAndPath(t *testing.T) {
 func TestResolveServerDir_ExplicitDirWinsOverProject(t *testing.T) {
 	pinned := t.TempDir()
 	project := t.TempDir()
-	if got := resolveServerDir(config.MCPServer{Dir: pinned}, project); got != pinned {
+	if got := resolveServerDir(projectconfig.MCPServer{Dir: pinned}, project); got != pinned {
 		t.Errorf("explicit Dir must win: got %q want %q", got, pinned)
 	}
-	if got := resolveServerDir(config.MCPServer{}, project); got != project {
+	if got := resolveServerDir(projectconfig.MCPServer{}, project); got != project {
 		t.Errorf("empty Dir must default to the caller's project: got %q want %q", got, project)
 	}
-	if got := resolveServerDir(config.MCPServer{}, ""); got != "" {
+	if got := resolveServerDir(projectconfig.MCPServer{}, ""); got != "" {
 		t.Errorf("no Dir and no project means inherit the daemon's cwd: got %q", got)
 	}
 }
@@ -151,7 +151,7 @@ func TestDirClientKey_CannotCollideWithAServerName(t *testing.T) {
 	}
 }
 
-func keysOf(m map[string]config.MCPServer) []string {
+func keysOf(m map[string]projectconfig.MCPServer) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
 		out = append(out, k)
@@ -190,11 +190,11 @@ func dirScopedManager(t *testing.T) *Manager {
 	t.Helper()
 	m := NewManager(RoleDaemon)
 	t.Cleanup(func() { _ = m.Close() })
-	m.clientFactory = func(_ string, _ config.MCPServer) (Client, error) {
+	m.clientFactory = func(_ string, _ projectconfig.MCPServer) (Client, error) {
 		return &fakeManagerClient{}, nil
 	}
-	m.serverConfigs["lsp"] = config.MCPServer{
-		Command: "lsp-bin", Type: config.MCPStdio, Enabled: true, DirScoped: true,
+	m.serverConfigs["lsp"] = projectconfig.MCPServer{
+		Command: "lsp-bin", Type: projectconfig.MCPStdio, Enabled: true, DirScoped: true,
 	}
 	return m
 }
@@ -275,14 +275,14 @@ func TestDirClients_LRUNeverEvictsAClientMidCall(t *testing.T) {
 
 	busyProject := t.TempDir()
 	blocking := &blockingClient{entered: make(chan struct{}, 1), release: make(chan struct{})}
-	m.clientFactory = func(_ string, cfg config.MCPServer) (Client, error) {
+	m.clientFactory = func(_ string, cfg projectconfig.MCPServer) (Client, error) {
 		if cfg.Dir == normalizeProjectPath(busyProject) {
 			return blocking, nil
 		}
 		return &fakeManagerClient{}, nil
 	}
-	m.serverConfigs["lsp"] = config.MCPServer{
-		Command: "lsp-bin", Type: config.MCPStdio, Enabled: true, DirScoped: true,
+	m.serverConfigs["lsp"] = projectconfig.MCPServer{
+		Command: "lsp-bin", Type: projectconfig.MCPStdio, Enabled: true, DirScoped: true,
 	}
 
 	busyClient, ok, err := m.dirClientFor("lsp", busyProject)

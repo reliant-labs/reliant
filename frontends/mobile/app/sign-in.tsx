@@ -1,4 +1,5 @@
 import { useRef, useState, type ComponentRef, type ReactNode } from "react";
+import * as AppleAuthentication from "expo-apple-authentication";
 import * as WebBrowser from "expo-web-browser";
 import {
   ActivityIndicator,
@@ -12,6 +13,7 @@ import {
   Text,
   TextInput,
   View,
+  useColorScheme,
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -184,6 +186,7 @@ function SignInButton({
 
 export default function SignIn() {
   const { signIn, readiness, refresh, logout } = useAuth();
+  const dark = useColorScheme() === "dark";
   const c = usePalette();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -365,6 +368,25 @@ export default function SignIn() {
           </View>
           <View style={[styles.divider, { backgroundColor: c.border }]} />
           <View style={styles.providers}>
+            {Platform.OS === "ios" ? (
+              // Apple's button has no disabled state of its own.
+              <View
+                pointerEvents={submitting ? "none" : "auto"}
+                style={{ opacity: submitting ? 0.53 : 1 }}
+              >
+                <AppleAuthentication.AppleAuthenticationButton
+                  buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+                  buttonStyle={
+                    dark
+                      ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+                      : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
+                  }
+                  cornerRadius={11}
+                  style={styles.apple}
+                  onPress={() => void authenticate({ kind: "apple" })}
+                />
+              </View>
+            ) : null}
             <SignInButton
               label="Sign in with Google"
               tone="outline"
@@ -491,6 +513,7 @@ const styles = StyleSheet.create({
   buttonText: { flexShrink: 1, textAlign: "center", fontWeight: "600", fontSize: 16 },
   divider: { height: StyleSheet.hairlineWidth, marginVertical: 18 },
   providers: { gap: 9 },
+  apple: { width: "100%", height: 49 },
   notice: {
     flexDirection: "row",
     gap: 8,

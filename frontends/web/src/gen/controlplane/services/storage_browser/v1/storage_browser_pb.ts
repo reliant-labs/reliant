@@ -908,6 +908,7 @@ export const StorageBrowserService: GenService<{
    * audit_log row, written for every call, is the per-read record.
    *
    * ERRORS: every admission step.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
    *
    * @generated from rpc controlplane.v1.StorageBrowserService.ListObjects
    */
@@ -922,6 +923,7 @@ export const StorageBrowserService: GenService<{
    * qualifies for.
    *
    * ERRORS: every admission step.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
    *
    * @generated from rpc controlplane.v1.StorageBrowserService.GetObjectMetadata
    */

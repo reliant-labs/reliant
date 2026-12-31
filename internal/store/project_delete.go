@@ -204,24 +204,26 @@ var chatPurgeSteps = []struct{ name, sql string }{
 	// key. A link writer selects its chat FOR KEY SHARE, so one in flight is
 	// waited for by this batch's FOR UPDATE and its row is deleted here.
 	{"chat_pr_links", `DELETE FROM chat_pr_links WHERE chat_id = ANY(?0)`},
-}
 
-// projectChatPurgeSteps removes, for a batch of a project's chats (?0), the
-// rows whose chat_id is ON DELETE SET NULL: the chats' delete would keep them
-// with no chat, and the project row's cascade sets their trigger or project
-// to NULL too, so nothing reaches them afterwards. Before chats. The bulk of a
-// process's output went in the thinning slices.
-//
-// Only a project's delete runs these. A chat deleted on its own keeps them,
-// as their foreign keys say: a firing stays in its activation's history (and
-// may still hold a capacity slot, ListTriggerCapacityExecutions), and a
-// process stays its project's.
-var projectChatPurgeSteps = []struct{ name, sql string }{
-	{"trigger_events", `DELETE FROM trigger_events WHERE chat_id = ANY(?0)`},
+	// The commands the chats ran in the background, with their output. Their
+	// chat_id is ON DELETE SET NULL, so they go before the chats. In a project
+	// delete the bulk of the output went in the thinning slices.
 	{"background_process_output", `
 		DELETE FROM background_process_output
 		WHERE process_id = ANY(ARRAY(SELECT id FROM background_processes WHERE chat_id = ANY(?0)))`},
 	{"background_processes", `DELETE FROM background_processes WHERE chat_id = ANY(?0)`},
+}
+
+// projectChatPurgeSteps removes, for a batch of a project's chats (?0), their
+// firings, whose chat_id is ON DELETE SET NULL: the chats' delete would keep
+// them with no chat, and the project row's cascade sets their trigger to NULL
+// too, so nothing reaches them afterwards. Before chats.
+//
+// Only a project's delete runs this. A chat deleted on its own keeps them, as
+// their foreign key says: a firing stays in its activation's history, and may
+// still hold a capacity slot (ListTriggerCapacityExecutions).
+var projectChatPurgeSteps = []struct{ name, sql string }{
+	{"trigger_events", `DELETE FROM trigger_events WHERE chat_id = ANY(?0)`},
 }
 
 // purgeLockedChats deletes chats the caller's transaction has locked FOR

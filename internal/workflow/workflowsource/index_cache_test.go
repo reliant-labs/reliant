@@ -8,13 +8,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 )
 
 func catalogJSON(t *testing.T, yaml string) *string {
 	t.Helper()
-	s, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: ".reliant/workflows/release.yaml", YAMLContent: yaml}})
+	s, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: ".reliant/workflows/release.yaml", YAMLContent: yaml}})
 	require.NoError(t, err)
 	return s
 }

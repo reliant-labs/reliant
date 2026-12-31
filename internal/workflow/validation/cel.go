@@ -408,6 +408,8 @@ func getProtoNodeOutputFields(node *reliantv1.Node, loader WorkflowLoader) []str
 		// Parallel loops additionally produce _results (keyed map) and _parallel (bool)
 		if loopArgs := node.GetLoop(); loopArgs != nil && model.CelBoolValue(loopArgs.GetParallel()) {
 			fields = append(fields, "_results", "_parallel")
+		} else {
+			fields = append(fields, model.LoopOutputBudgetReachedField, model.LoopOutputBudgetMessageField)
 		}
 		if loopArgs := node.GetLoop(); loopArgs != nil && loopArgs.GetInline() != nil {
 			for key := range loopArgs.GetInline().GetOutputs() {
@@ -501,7 +503,7 @@ func suggestSimilar(target string, candidates []string) string {
 	bestDist := len(target) + 1
 
 	for _, c := range candidates {
-		dist := levenshtein(target, c)
+		dist := model.EditDistance(target, c)
 		if dist < bestDist && dist <= 3 {
 			bestDist = dist
 			best = c
@@ -602,43 +604,6 @@ func extractTopLevelField(fieldPath string) string {
 		}
 	}
 	return fieldPath
-}
-
-func levenshtein(a, b string) int {
-	if len(a) == 0 {
-		return len(b)
-	}
-	if len(b) == 0 {
-		return len(a)
-	}
-
-	matrix := make([][]int, len(a)+1)
-	for i := range matrix {
-		matrix[i] = make([]int, len(b)+1)
-		matrix[i][0] = i
-	}
-	for j := 0; j <= len(b); j++ {
-		matrix[0][j] = j
-	}
-
-	for i := 1; i <= len(a); i++ {
-		for j := 1; j <= len(b); j++ {
-			cost := 1
-			if a[i-1] == b[j-1] {
-				cost = 0
-			}
-			min := matrix[i-1][j] + 1
-			if matrix[i][j-1]+1 < min {
-				min = matrix[i][j-1] + 1
-			}
-			if matrix[i-1][j-1]+cost < min {
-				min = matrix[i-1][j-1] + cost
-			}
-			matrix[i][j] = min
-		}
-	}
-
-	return matrix[len(a)][len(b)]
 }
 
 // =============================================================================
@@ -895,12 +860,18 @@ func getProtoNodeOutputFieldInfos(node *reliantv1.Node, loader WorkflowLoader) m
 		}
 		result := make(map[string]*FieldInfo, len(names))
 		for _, name := range names {
-			if name == "_iterations" {
+			switch name {
+			case "_iterations":
 				result[name] = &FieldInfo{
 					Name: name,
 					Kind: reflect.Int64,
 				}
-			} else {
+			case model.LoopOutputBudgetReachedField, model.LoopOutputBudgetMessageField:
+				result[name] = &FieldInfo{
+					Name: name,
+					Kind: reflect.String,
+				}
+			default:
 				result[name] = &FieldInfo{
 					Name:      name,
 					Kind:      reflect.Interface,

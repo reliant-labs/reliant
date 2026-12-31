@@ -40,7 +40,7 @@ const app = (name: string, activityAt: number): AppOnlyCatalogRow => ({
 
 const rows: CatalogRow[] = [project("keep-me", 3), project("old-sandbox", 2), app("guides-sandbox-hosting", 1)];
 
-const listed = (items: ScopeItem[]) => items.flatMap((item) => (item.type === "project" ? [item.key] : item.type === "fold" ? item.folded.map((r) => `fold:${r.key}`) : []));
+const listed = (items: ScopeItem[]) => items.flatMap((item) => (item.type === "project" || item.type === "app" ? [item.key] : item.type === "fold" ? item.folded.map((r) => `fold:${r.key}`) : []));
 
 const platform: ScopeGroup = { id: "g1", name: "Platform", visibility: "org", membership: "explicit", tagRule: [], memberIds: ["keep-me"], canEdit: true };
 

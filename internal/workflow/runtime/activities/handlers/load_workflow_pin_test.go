@@ -17,8 +17,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // A run's root load pins the catalog it resolved against, and every later
@@ -48,12 +48,12 @@ func TestLoadWorkflowActivity_PinnedRunLoadsTheCatalogItStartedWith(t *testing.T
 		t.Helper()
 		release := "# original author comment, absent from re-marshaled YAML\nname: release\ndescription: " + version + "\napiVersion: v2\nentry: [s]\nnodes:\n  - id: s\n    type: workflow\n    ref: step\n    presets: {agent: impl}\n"
 		step := "name: step\ndescription: " + version + "\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"
-		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{
+		wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{
 			{Slug: "release", Name: "release", RelativePath: ".reliant/workflows/release.yaml", YAMLContent: release},
 			{Slug: "step", Name: "step", RelativePath: ".reliant/workflows/step.yaml", YAMLContent: step},
 		})
 		require.NoError(t, err)
-		pj, err := config.EncodeCatalogJSON([]config.StoredPreset{
+		pj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredPreset{
 			{Name: "impl", RelativePath: ".reliant/presets/impl.yaml", YAMLContent: "name: impl\nparams:\n  version: " + version + "\n"},
 		})
 		require.NoError(t, err)
@@ -83,8 +83,8 @@ func TestLoadWorkflowActivity_PinnedRunLoadsTheCatalogItStartedWith(t *testing.T
 	assert.Contains(t, string(root.YAML), "description: cicd-v1")
 	require.NotNil(t, root.ProjectDefinition)
 	assert.Equal(t, ".reliant/workflows/release.yaml", root.ProjectDefinition.Path)
-	assert.Equal(t, config.DefinitionHash([]byte(original)), root.ProjectDefinition.ContentHash)
-	assert.NotEqual(t, config.DefinitionHash(root.YAML), root.ProjectDefinition.ContentHash, "do not hash the re-marshaled YAML")
+	assert.Equal(t, projectconfig.DefinitionHash([]byte(original)), root.ProjectDefinition.ContentHash)
+	assert.NotEqual(t, projectconfig.DefinitionHash(root.YAML), root.ProjectDefinition.ContentHash, "do not hash the re-marshaled YAML")
 	again, err := activity.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "release"})
 	require.NoError(t, err)
 	assert.Equal(t, root.CatalogPin, again.CatalogPin, "an unchanged catalog shares its pin")

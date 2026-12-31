@@ -56,6 +56,13 @@ type env struct {
 	raw      *sql.DB
 }
 
+// builtinProviders is the built-in catalog's registry, which nothing changes
+// once it is built. Building it validates every manifest, seconds under the
+// race detector, so the package does it once.
+var builtinProviders = sync.OnceValues(func() (*connections.Registry, error) {
+	return connections.ProvidersFromCatalog(catalog.MustBuiltin().Manifests(), connections.OAuthClientsFromEnv(func(string) string { return "" }))
+})
+
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	repo, raw, cleanup := db.SetupTestDBWithRawDB(t)
@@ -66,7 +73,7 @@ func newEnv(t *testing.T) *env {
 	ring, err := crypto.ParseKeyring("v1:" + base64.StdEncoding.EncodeToString(k))
 	require.NoError(t, err)
 	v := vault.New(vault.Deps{DB: repo.ORM(), Keys: vault.NewEnvKeyWrapper(ring)})
-	providers, err := connections.ProvidersFromCatalog(catalog.MustBuiltin().Manifests(), connections.OAuthClientsFromEnv(func(string) string { return "" }))
+	providers, err := builtinProviders()
 	require.NoError(t, err)
 	store := db.TestConnections(t, repo)
 	tokens := connections.NewTokenSource(store, v, providers, nil)

@@ -22,7 +22,16 @@
 //     directory without it, not by mounting over the file: the daemon rewrites
 //     some of these by rename, and a rename detaches a mount placed on the old
 //     file and shows the new contents;
-//   - the container engines' sockets are replaced by /dev/null;
+//   - the credential files a later release hides
+//     (daemonpolicy.DeprecatedReadableCredentials) are still readable, and the
+//     command is told which of them exist, on its stderr, before it starts
+//     (Plan.DeprecatedReadable);
+//   - the container engines' sockets are absent, also one an engine makes or
+//     replaces while the command runs: /run is a private copy of the few
+//     directories a command needs there, and the directory of a socket
+//     elsewhere is rebuilt without it. One in the command's own directory is
+//     only covered as it was at the start, and the command is told so
+//     (Plan.EngineConflicts);
 //   - the files that decide what a LATER run executes or believes (shell startup
 //     files, git config, the global memory file, skills, installed releases, the
 //     daemon's binary and config, credential helpers, and every shared project
@@ -119,6 +128,34 @@ type Plan struct {
 	Snapshots []Snapshot `json:",omitempty"`
 	// Hide are absolute paths made absent: files, sockets and directories.
 	Hide []string
+	// Empty are the Hide directories the command gets empty and private
+	// instead of absent, also when the host has none: one that appears there
+	// while the command runs stays out of its view. One that is a link is
+	// hidden as any other path is, and what it points at stays readable where
+	// it is.
+	Empty []string `json:",omitempty"`
+	// Runtime is the directory services put their sockets in (/run). The
+	// command gets a private copy of it that holds only runtimeKeep, so a
+	// socket made or replaced there while it runs is not in its view.
+	Runtime string `json:",omitempty"`
+	// Sockets are sockets the command must not reach, there or not: the
+	// container engines' (engineSockets), and the name resolver's for a
+	// command without a network. The directory of each that the command sees
+	// is rebuilt without it, so one made or replaced there later is not in the
+	// command's view either.
+	Sockets []string `json:",omitempty"`
+	// EngineConflicts are the engines' sockets whose directory cannot be
+	// rebuilt (engineConflict; hideAndSeal adds those another mount shows
+	// inside Outputs). One that is there when the command starts is
+	// covered by /dev/null (Hide); one made or replaced later is not, and the
+	// command is told so on its stderr before it starts, except on a terminal
+	// (engineConflictNotice).
+	EngineConflicts []string `json:",omitempty"`
+	// Outputs are the directories in which what the command creates must
+	// persist: its checkouts, those it declared and its own directory. The
+	// helper needs them for a socket's directory that another mount shows
+	// inside one of them (hideAndSeal).
+	Outputs []string `json:",omitempty"`
 	// ReadOnly are absolute paths made read-only, under every path the disk
 	// they are on is mounted at. One that does not exist is skipped (see Seal).
 	ReadOnly []string
@@ -162,11 +199,24 @@ type Plan struct {
 	Terminal bool `json:",omitempty"`
 	// OwnNetwork gives the command a network of its own, with loopback alone.
 	OwnNetwork bool `json:",omitempty"`
-	// Deprecated: named the sign-ins a release warned about before hiding
-	// them; never set. It stays because the plan reaches the helper as JSON,
-	// and a helper binary of another release may be on disk during a daemon
-	// upgrade.
+	// DeprecatedReadable are credential files the command can still read and
+	// will not from daemonpolicy.DeprecatedReadableHiddenFrom. They are not
+	// hidden: the helper names the ones that exist on the command's stderr
+	// before it starts (DeprecatedReadableNotice), except on a terminal.
 	DeprecatedReadable []string `json:",omitempty"`
+}
+
+// DeprecatedReadableNotice is the one line a credentials-none command is shown
+// before it starts when any of the deprecated-readable files exists, or ""
+// when none does. The signal is the path's existence, not a read of it: the
+// sandbox cannot see which files a command opens without watching every
+// process on the machine.
+func DeprecatedReadableNotice(existing []string) string {
+	if len(existing) == 0 {
+		return ""
+	}
+	return "reliant: " + strings.Join(existing, ", ") + " will be hidden from credentials: none steps from " +
+		daemonpolicy.DeprecatedReadableHiddenFrom + "; give helm the repository's URL (--repo <URL>), or use credentials: inherit\n"
 }
 
 // Snapshot is a sealed file inherited by the namespace init, and the private
@@ -312,8 +362,12 @@ func DefaultPlan() Plan {
 	}
 	hide = append(hide, credentialEnvPaths()...)
 
-	var ro, seal []string
+	var ro, seal, empty []string
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		// Not absent: hiding it would make the rest of ~/.forge read-only
+		// (applyOverlays), and forge could not take the lock it reads its
+		// ledger under.
+		empty = append(empty, filepath.Join(home, ".forge", "idp"))
 		for _, rel := range readOnlyHomeRel {
 			ro = append(ro, filepath.Join(home, rel))
 		}
@@ -334,7 +388,11 @@ func DefaultPlan() Plan {
 		ro = append(ro, filepath.Dir(p))
 		seal = append(seal, filepath.Dir(p))
 	}
-	return Plan{Hide: cleanAbs(hide), ReadOnly: cleanAbs(ro), Seal: cleanAbs(seal)}
+	var deprecated []string
+	for _, c := range daemonpolicy.DeprecatedReadableCredentials() {
+		deprecated = append(deprecated, c.Path)
+	}
+	return Plan{Hide: cleanAbs(hide), Empty: cleanAbs(empty), ReadOnly: cleanAbs(ro), Seal: cleanAbs(seal), DeprecatedReadable: cleanAbs(deprecated)}
 }
 
 // credentialEnvPaths are the files and sockets the daemon's own credential
@@ -577,7 +635,10 @@ func wrap(cmd *exec.Cmd, credentials string, writable Writable, opts wrapOptions
 	plan.Terminal = opts.terminal
 	if opts.noNetwork {
 		plan.OwnNetwork = true
+		// In Hide too, for a helper of a release that does not know Sockets
+		// (during a daemon upgrade).
 		plan.Hide = append(plan.Hide, filepath.Join(runtimeRoot, resolverSocket))
+		plan.Sockets = append(plan.Sockets, filepath.Join(runtimeRoot, resolverSocket))
 	}
 	if len(plan.Rejected)+len(plan.Conflicts) > 0 {
 		// Here, or each question below would wait for a probe of its own.
@@ -606,6 +667,19 @@ func conflictRefusal(helpers []string) string {
 		"one, or to a config git trusts) that does not exist yet or is a link, is in a directory the command's "+
 		"writable_checkouts names, where the command could plant or replace it for a later credentialed git. Move it "+
 		"out of that directory, or create the helper itself there in place of the link.", strings.Join(helpers, ", "))
+}
+
+// engineConflictNotice is the one line a command is shown before it starts when
+// a container engine's socket is where the sandbox cannot keep it hidden, or ""
+// when none is.
+func engineConflictNotice(sockets []string) string {
+	if len(sockets) == 0 {
+		return ""
+	}
+	return "reliant: the container engine socket " + strings.Join(sockets, ", ") + " cannot be kept hidden if the engine creates it " +
+		"again while this command runs: its directory is the command's own, a checkout or a system directory, also where another mount " +
+		"shows it there; point the daemon's DOCKER_HOST, CONTAINER_HOST or XDG_RUNTIME_DIR at another directory, or run the command in " +
+		"another directory\n"
 }
 
 // rejectedRefusal is what a command whose declared writable directories the

@@ -57,6 +57,10 @@ type RepeatedToolErrorBreaker struct {
 	// counted before repeatedToolErrorInputChangeID: a history recorded then
 	// trips where it did.
 	legacy map[string]*toolErrorStreak
+	// calls is each thread's streak of batches that repeat the previous one
+	// call for call and result for result, whether they failed or not
+	// (repeated_tool_call.go).
+	calls map[string]*toolErrorStreak
 }
 
 type toolErrorStreak struct {
@@ -66,7 +70,7 @@ type toolErrorStreak struct {
 
 // NewRepeatedToolErrorBreaker creates a breaker that trips at limit.
 func NewRepeatedToolErrorBreaker(limit int) *RepeatedToolErrorBreaker {
-	return &RepeatedToolErrorBreaker{limit: limit, streaks: map[string]*toolErrorStreak{}, legacy: map[string]*toolErrorStreak{}}
+	return &RepeatedToolErrorBreaker{limit: limit, streaks: map[string]*toolErrorStreak{}, legacy: map[string]*toolErrorStreak{}, calls: map[string]*toolErrorStreak{}}
 }
 
 // Observe records a completed step for thread and returns an error once the

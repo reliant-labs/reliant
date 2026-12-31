@@ -16,10 +16,8 @@ import { timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt";
 import {
   MlComponentState as WireComponentState,
   MlFindingSeverity as WireSeverity,
-  MlNodeHealth as WireNodeHealth,
   MlReleaseVerdict as WireVerdict,
   MlRunState as WireRunState,
-  type GetMlMachinesResponse,
   type GetMlStackResponse,
   type ListMlFindingsResponse,
   type ListMlInferenceServicesResponse,
@@ -39,9 +37,7 @@ import type {
   MlFinding,
   MlFindingSeverity,
   MlInferenceService,
-  MlMachines,
   MlModel,
-  MlNodeHealth,
   MlPodStartBreakdown,
   MlReleaseVerdict,
   MlRun,
@@ -62,10 +58,6 @@ function nameOf<T extends string>(names: Partial<Record<number, T>>, fallback: T
   return (value: number): T => names[value] ?? fallback;
 }
 
-export const nodeHealthOf = nameOf<MlNodeHealth>(
-  { [WireNodeHealth.HEALTHY]: "healthy", [WireNodeHealth.DEGRADED]: "degraded", [WireNodeHealth.BAD]: "bad" },
-  "unknown",
-);
 export const componentStateOf = nameOf<MlComponentState>(
   { [WireComponentState.ADOPTED]: "adopted", [WireComponentState.INSTALLED]: "installed", [WireComponentState.MISSING]: "missing" },
   "unknown",
@@ -115,47 +107,6 @@ function podStartOf(p: WirePodStart | undefined): MlPodStartBreakdown | null {
     workload: p.workload,
     sampleCount: p.sampleCount,
     stages: p.stages.map((s) => ({ name: s.name, p50Seconds: s.p50Seconds, p95Seconds: s.p95Seconds })),
-  };
-}
-
-export function machinesOf(res: GetMlMachinesResponse): MlMachines {
-  return {
-    clusters: res.clusters.map((c) => ({ id: c.clusterId, name: c.name, provider: c.provider, location: c.location, lastSeenAtMs: ms(c.lastSeenAt) })),
-    pools: res.pools.map((p) => ({
-      clusterId: p.clusterId,
-      name: p.name,
-      acceleratorVendor: p.acceleratorVendor,
-      acceleratorProduct: p.acceleratorProduct,
-      acceleratorsTotal: p.acceleratorsTotal,
-      acceleratorsAllocated: p.acceleratorsAllocated,
-      acceleratorsIdle: p.acceleratorsIdle,
-      nodes: p.nodes.map((node) => ({
-        name: node.name,
-        acceleratorCount: node.acceleratorCount,
-        acceleratorsAllocatable: node.acceleratorsAllocatable,
-        acceleratorsAllocated: node.acceleratorsAllocated,
-        utilizationPercent: node.utilizationPercent,
-        memoryUsedPercent: node.memoryUsedPercent,
-        driverVersion: node.driverVersion,
-        sharing: node.sharing,
-        health: nodeHealthOf(node.health),
-        flags: node.flags.map((f) => ({
-          kind: f.kind,
-          code: f.code,
-          device: f.device,
-          message: f.message,
-          firstSeenAtMs: ms(f.firstSeenAt),
-          lastSeenAtMs: ms(f.lastSeenAt),
-        })),
-        cordoned: node.cordoned,
-      })),
-      // A point with no time cannot be placed on the 24h axis.
-      utilization: p.utilization.flatMap((u) => {
-        const atMs = ms(u.time);
-        return atMs === null ? [] : [{ atMs, utilizationPercent: u.utilizationPercent, allocatedPercent: u.allocatedPercent }];
-      }),
-    })),
-    observedAtMs: ms(res.observedAt),
   };
 }
 

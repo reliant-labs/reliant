@@ -10,7 +10,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // ListRecommended returns a list of recommended MCP servers
@@ -29,7 +29,7 @@ func (s *Service) ListRecommended(
 	}
 
 	// Load recommended MCPs from YAML config
-	recommendedConfig, err := config.LoadRecommendedMCPs()
+	recommendedConfig, err := projectconfig.LoadRecommendedMCPs()
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to load recommended MCPs"))
 	}

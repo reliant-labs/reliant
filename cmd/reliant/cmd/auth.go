@@ -17,6 +17,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/credentials"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/cliauth"
 	"github.com/reliant-labs/reliant/internal/daemoninstance"
@@ -76,7 +77,7 @@ type loginFlow struct {
 // listener on 127.0.0.1 of THIS machine, so it needs a browser running here;
 // where none can be — a Reliant cloud machine, an ssh session, a Linux host
 // with no display, an agent's shell — the device flow is the one that can
-// finish. managed is isManagedMachine; getenv is os.Getenv outside tests.
+// finish. managed is cliconn.IsManagedMachine; getenv is os.Getenv outside tests.
 func chooseLoginFlow(forceDevice, forceBrowser, managed bool, getenv func(string) string, goos string) loginFlow {
 	remote := loopbackUnreachable(managed, getenv, goos)
 	switch {
@@ -152,11 +153,11 @@ start' pairs the machine as you.
 
 For CI, skip login and set RELIANT_TOKEN.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			target, err := resolveServer(cmd)
+			target, err := cliconn.ResolveServer(cmd)
 			if err != nil {
 				return err
 			}
-			managed, err := isManagedMachine(cmd)
+			managed, err := cliconn.IsManagedMachine(cmd)
 			if err != nil {
 				return err
 			}
@@ -249,13 +250,13 @@ func runLogin(ctx context.Context, out io.Writer, req loginRequest, flow loginFl
 // and reports it — the same for either flow. A saved daemon sign-in of another
 // account is part of what is retired: the machine is kept to one account
 // (account_in_step.go).
-func finishLogin(cmd *cobra.Command, target *connection, cred credentials.Credential) error {
+func finishLogin(cmd *cobra.Command, target *cliconn.Connection, cred credentials.Credential) error {
 	path, err := cliauth.Store(target.ServerURL, cred)
 	if err != nil {
 		return fmt.Errorf("saving credentials: %w", err)
 	}
 	account := cliauth.AccountOf(cred)
-	managed, err := isManagedMachine(cmd)
+	managed, err := cliconn.IsManagedMachine(cmd)
 	if err != nil {
 		return err
 	}
@@ -267,7 +268,7 @@ func finishLogin(cmd *cobra.Command, target *connection, cred credentials.Creden
 	}
 	retireLegacyForgeDeposits()
 	out := cmd.OutOrStdout()
-	fmt.Fprintf(out, "Logged in to %s\n", target.describeServer())
+	fmt.Fprintf(out, "Logged in to %s\n", target.DescribeServer())
 	if account.Known() {
 		fmt.Fprintf(out, "  Account:     %s\n", account)
 	}
@@ -294,22 +295,22 @@ func newAuthStatusCmd() *cobra.Command {
 that server came from: the --server flag, RELIANT_SERVER_URL, or the default).
 Purely local: no network call.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			target, err := resolveServer(cmd)
+			target, err := cliconn.ResolveServer(cmd)
 			if err != nil {
 				return err
 			}
 			info := map[string]any{
 				"server":      target.ServerURL,
-				"server_from": target.describeServer(),
+				"server_from": target.DescribeServer(),
 			}
 			out := cmd.OutOrStdout()
-			if target.envToken != "" {
+			if target.EnvToken != "" {
 				info["logged_in"] = true
-				info["credential"] = envToken
+				info["credential"] = cliconn.EnvToken
 				if jsonOutput {
 					return writeJSON(out, info)
 				}
-				fmt.Fprintf(out, "Using the token in %s\n  Server: %s\n", envToken, target.describeServer())
+				fmt.Fprintf(out, "Using the token in %s\n  Server: %s\n", cliconn.EnvToken, target.DescribeServer())
 				return nil
 			}
 			cred, path, err := cliauth.Lookup(target.ServerURL)
@@ -320,7 +321,7 @@ Purely local: no network call.`,
 					_ = writeJSON(out, info)
 				} else {
 					fmt.Fprintf(out, "%s\n  Server: %s\nRun 'reliant auth login%s' to authenticate\n",
-						notLoggedInHeadline(err), target.describeServer(), target.serverFlagHint())
+						notLoggedInHeadline(err), target.DescribeServer(), target.ServerFlagHint())
 				}
 				return fmt.Errorf("not authenticated")
 			}
@@ -348,11 +349,11 @@ Purely local: no network call.`,
 			if jsonOutput {
 				return writeJSON(out, info)
 			}
-			fmt.Fprintf(out, "Logged in to %s\n", target.describeServer())
+			fmt.Fprintf(out, "Logged in to %s\n", target.DescribeServer())
 			if account.Known() {
 				fmt.Fprintf(out, "  Account:     %s\n", account)
 			} else {
-				fmt.Fprintf(out, "  Account:     not recorded (this login predates it; 'reliant auth login%s' records it)\n", target.serverFlagHint())
+				fmt.Fprintf(out, "  Account:     not recorded (this login predates it; 'reliant auth login%s' records it)\n", target.ServerFlagHint())
 			}
 			fmt.Fprintf(out, "  Token:       %s… (%s)\n", cred.TokenPrefix, strings.Join(cred.Scopes, " "))
 			if cred.ExpiresAt != nil {
@@ -361,7 +362,7 @@ Purely local: no network call.`,
 			fmt.Fprintf(out, "  Credentials: %s\n", path)
 			if machinesRefused {
 				fmt.Fprintf(out, "  Machines:    this login cannot list or manage machines (it lacks %s); 'reliant auth login%s' makes one that can\n",
-					cliauth.ScopeMachines, target.serverFlagHint())
+					cliauth.ScopeMachines, target.ServerFlagHint())
 			}
 			return nil
 		},
@@ -375,18 +376,7 @@ Purely local: no network call.`,
 // login. The reason is added only when it says more than "not logged in" — an
 // expired login, or a credentials file that could not be read.
 func notLoggedInHeadline(err error) string {
-	return "Not logged in" + notLoggedInReason(err)
-}
-
-// notLoggedInReason is " (<why>)" when err says more than cliauth's bare "not
-// logged in", else "" — so no message reads "not logged in (not logged in)".
-func notLoggedInReason(err error) string {
-	reason := strings.TrimPrefix(err.Error(), cliauth.ErrNotLoggedIn.Error())
-	reason = strings.TrimPrefix(reason, ": ")
-	if reason == "" {
-		return ""
-	}
-	return " (" + reason + ")"
+	return "Not logged in" + cliconn.NotLoggedInReason(err)
 }
 
 func writeJSON(w io.Writer, v any) error {
@@ -415,7 +405,7 @@ machine the daemon's sign-in belongs to the platform and is left alone.
 The tokens stay valid server-side until they expire or you revoke them under
 Settings → Access Tokens in the app.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			target, err := resolveServer(cmd)
+			target, err := cliconn.ResolveServer(cmd)
 			if err != nil {
 				return err
 			}
@@ -438,7 +428,7 @@ Settings → Access Tokens in the app.`,
 			// operator mounts read-only: it is the platform's, not this
 			// login's, and removing it would leave the machine unable to
 			// reconnect after its next restart.
-			managed, err := isManagedMachine(cmd)
+			managed, err := cliconn.IsManagedMachine(cmd)
 			if err != nil {
 				return err
 			}

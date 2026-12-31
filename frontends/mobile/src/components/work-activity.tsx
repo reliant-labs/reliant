@@ -1,17 +1,28 @@
 import { useEffect, useState } from "react";
+import { formatTurnWorkCounts, formatTurnWorkElapsed, formatTurnWorkHeadline, turnWorkElapsed, type TurnWorkCounts } from "@reliantlabs/app-core/turn-work";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import type { TurnWork } from "../lib/turn-work";
 import type { SFSymbol } from "expo-symbols";
 
 import { usePalette } from "../lib/theme";
+import { activityStepLabel } from "../lib/activity-step-label";
 import { NativeIcon } from "./native-icon";
 import { AgentMarkdown } from "./agent-markdown";
-import { CodeBlock } from "./code-block";
 
-// Formatting is specific to tool bodies, not Markdown fences. Bound parsing and
-// stringify work for large results, which are still available unchanged.
+const PREVIEW_LIMIT = 12_000;
+
+function capPreview(content: string): string {
+  if (content.length <= PREVIEW_LIMIT) return content;
+  let end = PREVIEW_LIMIT;
+  const last = content.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end--;
+  return content.slice(0, end);
+}
+
+// Never parse an incomplete or oversized body.
 function formatToolBody(content: string, truncated = false): string {
-  if (truncated || content.length > 100_000 || !/^[\s]*[\[{]/.test(content)) return content;
+  if (content.length > PREVIEW_LIMIT) return capPreview(content);
+  if (truncated || !/^[\s]*[\[{]/.test(content)) return content;
   try {
     JSON.parse(content);
   } catch {
@@ -36,9 +47,20 @@ function formatToolBody(content: string, truncated = false): string {
     } else {
       formatted += token === ":" ? ": " : token;
     }
-    if (formatted.length > 100_000) return content;
+    if (formatted.length > PREVIEW_LIMIT) return content;
   }
   return formatted;
+}
+
+const fetchKeys = new WeakMap<FetchToolBodies, number>();
+let nextFetchKey = 0;
+function fetchKey(fetch: FetchToolBodies): number {
+  let key = fetchKeys.get(fetch);
+  if (key === undefined) {
+    key = ++nextFetchKey;
+    fetchKeys.set(fetch, key);
+  }
+  return key;
 }
 
 type WorkItem = TurnWork["tools"][number];
@@ -106,39 +128,10 @@ function category(name: string): Category {
   return "other";
 }
 
-const phrases: Record<Category, [string, string]> = {
-  read: ["file read", "files read"],
-  searched: ["search", "searches"],
-  web: ["web lookup", "web lookups"],
-  ran: ["command", "commands"],
-  edited: ["file edited", "files edited"],
-  planned: ["plan update", "plan updates"],
-  spawned: ["sub-agent action", "sub-agent actions"],
-  other: ["other tool", "other tools"],
-};
-const liveVerbs: Record<Category, string> = {
-  read: "Reading",
-  searched: "Searching",
-  web: "Looking up the web",
-  ran: "Running a command",
-  edited: "Editing",
-  planned: "Planning",
-  spawned: "Coordinating agents",
-  other: "Working",
-};
-
 function summary(work: TurnWork, live: boolean) {
-  const counts = new Map<Category, number>();
-  for (const tool of work.tools) {
-    const key = category(tool.name);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  const countParts = (Object.keys(phrases) as Category[])
-    .filter((key) => counts.has(key))
-    .map((key) => countLabel(counts.get(key)!, ...phrases[key]));
-  if (work.reports?.length)
-    countParts.push(countLabel(work.reports.length, "agent message", "agent messages"));
-  const countText = countParts.join(" · ");
+  const counts: TurnWorkCounts = { read: 0, searched: 0, web: 0, ran: 0, edited: 0, planned: 0, spawned: 0, other: 0 };
+  for (const tool of work.tools) counts[category(tool.name)]++;
+  const countText = formatTurnWorkCounts({ counts }, { messages: work.reports?.length });
   const failed = work.tools.filter((item) =>
     ["failed", "denied"].includes(item.status.toLowerCase()),
   ).length;
@@ -148,13 +141,14 @@ function summary(work: TurnWork, live: boolean) {
   const runningAgents = work.agents.filter((item) =>
     liveStatuses.has(item.status.toLowerCase()),
   ).length;
-  const headline = !live
-    ? "Activity"
-    : runningAgents
-      ? `Coordinating ${countLabel(runningAgents, "agent", "agents")}`
-      : current
-        ? (current.label ?? liveVerbs[category(current.name)])
-        : "Thinking";
+  const headline = formatTurnWorkHeadline({
+    spawnsRunning: runningAgents,
+    current: current
+      ? liveStatuses.has(current.status.toLowerCase())
+        ? (current.liveLabel ?? activityStepLabel(current.name, undefined, "live"))
+        : (current.label ?? activityStepLabel(current.name, undefined, "done"))
+      : undefined,
+  }, { live });
   return {
     headline,
     countText,
@@ -165,13 +159,12 @@ function summary(work: TurnWork, live: boolean) {
 function elapsed(work: TurnWork, live: boolean, now: number): string | undefined {
   const start = work.startedAt ? Date.parse(work.startedAt) : NaN;
   const end = live ? now : work.completedAt ? Date.parse(work.completedAt) : NaN;
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return undefined;
-  const seconds = Math.floor((end - start) / 1000);
-  const minutes = Math.floor(seconds / 60);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return minutes < 60
-    ? `${minutes}:${pad(seconds % 60)}`
-    : `${Math.floor(minutes / 60)}:${pad(minutes % 60)}:${pad(seconds % 60)}`;
+  return formatTurnWorkElapsed(turnWorkElapsed(
+    Number.isFinite(start) ? start : null,
+    Number.isFinite(end) ? end : null,
+    live,
+    now,
+  )) ?? undefined;
 }
 
 export function WorkActivityRow({
@@ -267,6 +260,7 @@ function WorkActivityInlineDetails({
     <View style={[styles.inlineContent, { borderLeftColor: c.border }]}>
       <WorkSection
         items={work.tools}
+        workId={work.id}
         reports={work.reports}
         fetchBodies={fetchBodies}
         onInspect={onInspect}
@@ -297,6 +291,7 @@ const statusLabels: Record<string, string> = {
 
 function WorkSection({
   items,
+  workId,
   reports = [],
   fetchBodies,
   onInspect,
@@ -305,6 +300,7 @@ function WorkSection({
   onInspect?: () => void;
   agent?: boolean;
   items: readonly WorkItem[];
+  workId?: string;
   reports?: readonly { id: string; text: string; afterTools: number }[];
   fetchBodies?: FetchToolBodies;
 }) {
@@ -328,9 +324,21 @@ function WorkSection({
     }
     if (index < items.length) {
       const item = items[index];
+      const detail = item.detail;
+      // Only identity belongs in the key. Inline previews can change without
+      // remounting the row or invalidating hydration of the same blocks.
+      const detailKey = JSON.stringify([
+        workId,
+        item.id,
+        !!detail,
+        detail?.inputBlockId,
+        detail?.resultBlockId,
+        !!detail?.inputElided,
+        !!detail?.outputElided,
+      ]);
       rows.push(
         <WorkItemRow
-          key={`tool:${item.id}`}
+          key={detailKey}
           item={item}
           fetchBodies={fetchBodies}
           agent={agent}
@@ -366,48 +374,8 @@ function WorkItemRow({
 }) {
   const c = usePalette();
   const [open, setOpen] = useState(false);
-  const [retry, setRetry] = useState(0);
-  const [result, setResult] = useState<Awaited<ReturnType<FetchToolBodies>> | null>(null);
-  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
   const detail = item.detail;
-  const inputId = detail?.inputElided ? detail.inputBlockId : undefined;
-  const outputId = detail?.outputElided ? detail.resultBlockId : undefined;
-  useEffect(() => {
-    // Reset stale bodies before starting a different block request.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setResult(null);
-    if (!open || !fetchBodies || (!inputId && !outputId)) {
-      setState("idle");
-      return;
-    }
-    const controller = new AbortController();
-    setState("loading");
-    fetchBodies(
-      [inputId, outputId].filter((id): id is string => !!id),
-      { signal: controller.signal },
-    )
-      .then((value) => {
-        if (!controller.signal.aborted) {
-          setResult(value);
-          setState("idle");
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setState("error");
-      });
-    return () => controller.abort();
-  }, [open, fetchBodies, inputId, outputId, retry]);
   const canOpen = !!detail && !!fetchBodies;
-  const input = detail?.inputElided
-    ? inputId
-      ? result?.bodies[inputId]?.input
-      : undefined
-    : detail?.input;
-  const outputBody = outputId ? result?.bodies[outputId] : undefined;
-  const output = detail?.outputElided ? outputBody?.content : detail?.output;
-  const unavailableInput = !!detail?.inputElided && (!inputId || (!!result && input === undefined));
-  const unavailableOutput =
-    !!detail?.outputElided && (!outputId || (!!result && output === undefined));
   return (
     <View style={[styles.item, { borderColor: c.border }]}>
       <Pressable
@@ -438,19 +406,53 @@ function WorkItemRow({
           <NativeIcon name={open ? "chevron.down" : "chevron.right"} size={11} color={c.quiet} />
         ) : null}
       </Pressable>
-      {open && canOpen ? (
+      {open && canOpen && detail && fetchBodies ? (
+        <ToolDetails key={fetchKey(fetchBodies)} detail={detail} fetchBodies={fetchBodies} />
+      ) : null}
+    </View>
+  );
+}
+
+function ToolDetails({ detail, fetchBodies }: { detail: NonNullable<WorkItem["detail"]>; fetchBodies: FetchToolBodies }) {
+  const c = usePalette();
+  const [retry, setRetry] = useState(0);
+  const [loaded, setLoaded] = useState<{ fetch: FetchToolBodies; value?: Awaited<ReturnType<FetchToolBodies>>; error?: boolean } | null>(null);
+  const inputId = detail.inputElided ? detail.inputBlockId : undefined;
+  const outputId = detail.outputElided ? detail.resultBlockId : undefined;
+  useEffect(() => {
+    if (!inputId && !outputId) return;
+    const controller = new AbortController();
+    fetchBodies([...new Set([inputId, outputId].filter((id): id is string => !!id))], { signal: controller.signal })
+      .then((value) => { if (!controller.signal.aborted) setLoaded({ fetch: fetchBodies, value }); })
+      .catch(() => { if (!controller.signal.aborted) setLoaded({ fetch: fetchBodies, error: true }); });
+    return () => controller.abort();
+  }, [fetchBodies, inputId, outputId, retry]);
+  const current = loaded?.fetch === fetchBodies ? loaded : null;
+  const result = current?.value;
+  const state = current?.error ? "error" : result || (!inputId && !outputId) ? "idle" : "loading";
+  const body = (id: string | undefined) => {
+    if (!id || result?.notFound.includes(id)) return undefined;
+    const candidate = result?.bodies[id];
+    return candidate?.blockId === id ? candidate : undefined;
+  };
+  const inputBody = body(inputId);
+  const outputBody = body(outputId);
+  const input = detail.inputElided ? inputBody?.input : detail.input;
+  const output = detail.outputElided ? outputBody?.content : detail.output;
+  const unavailableInput = !!detail.inputElided && (!inputId || (!!result && input === undefined));
+  const unavailableOutput = !!detail.outputElided && (!outputId || (!!result && output === undefined));
+  return (
         <View style={styles.detail}>
           {state === "loading" ? (
             <Text style={{ color: c.quiet }}>Loading tool details…</Text>
           ) : null}
           {state === "error" ? (
-            <Pressable accessibilityRole="button" onPress={() => setRetry((n) => n + 1)}>
+            <Pressable accessibilityRole="button" onPress={() => { setLoaded(null); setRetry((n) => n + 1); }}>
               <Text style={{ color: c.quiet }}>Could not load tool details. Tap to retry.</Text>
             </Pressable>
           ) : null}
           <Text style={[styles.itemName, { color: c.ink }]}>Input</Text>
-          <CodeBlock
-            content={formatToolBody(
+          <Text selectable style={{ color: c.ink }}>{formatToolBody(
               unavailableInput
                 ? "Unavailable"
                 : input ||
@@ -459,12 +461,10 @@ function WorkItemRow({
                       : detail?.inputElided && state === "error"
                         ? "Unavailable"
                         : "Empty"),
-              inputId ? result?.bodies[inputId]?.truncated : false,
-            )}
-          />
+              inputBody?.truncated,
+            )}</Text>
           <Text style={[styles.itemName, { color: c.ink }]}>Result</Text>
-          <CodeBlock
-            content={formatToolBody(
+          <Text selectable style={{ color: c.ink }}>{formatToolBody(
               unavailableOutput
                 ? "Unavailable"
                 : output ||
@@ -474,14 +474,12 @@ function WorkItemRow({
                         ? "Unavailable"
                         : "Empty"),
               detail?.outputElided ? outputBody?.truncated : detail?.outputTruncated,
-            )}
-          />
-          {(detail?.outputElided ? outputBody?.truncated : detail?.outputTruncated) ? (
+            )}</Text>
+          {(detail?.outputElided ? outputBody?.truncated : detail?.outputTruncated) || (output?.length ?? 0) > PREVIEW_LIMIT ? (
             <Text style={{ color: c.quiet }}>Result truncated</Text>
           ) : null}
+          {(input?.length ?? 0) > PREVIEW_LIMIT ? <Text style={{ color: c.quiet }}>Input truncated</Text> : null}
         </View>
-      ) : null}
-    </View>
   );
 }
 

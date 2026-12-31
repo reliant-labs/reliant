@@ -43,13 +43,19 @@ export function formatDestination(destination: Destination): string {
   if (org !== undefined && !ORG.test(org)) throw new Error("Invalid organization segment");
   let path: string;
   switch (destination.kind) {
-    case "chats": path = "/"; break;
+    case "chats":
+      path = "/";
+      break;
     case "chat":
       if (!ID.test(destination.chatId)) throw new Error("Invalid chat ID");
       path = `/c/${destination.chatId}`;
       break;
-    case "inbox": path = "/inbox"; break;
-    case "runs": path = "/workflows/runs"; break;
+    case "inbox":
+      path = "/inbox";
+      break;
+    case "runs":
+      path = "/workflows/runs";
+      break;
     case "run":
       if (!ID.test(destination.runId)) throw new Error("Invalid run ID");
       path = `/workflows/runs/${destination.runId}`;

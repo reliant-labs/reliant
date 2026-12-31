@@ -33,7 +33,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 )
 
@@ -323,10 +323,10 @@ func ReadDir(ctx context.Context, projectPath string, repos []string) (catalog *
 }
 
 // StoredWorkflows is the catalog's workflows as the server stores them.
-func (c *Catalog) StoredWorkflows() []config.StoredWorkflow {
-	out := make([]config.StoredWorkflow, 0, len(c.Workflows))
+func (c *Catalog) StoredWorkflows() []projectconfig.StoredWorkflow {
+	out := make([]projectconfig.StoredWorkflow, 0, len(c.Workflows))
 	for _, w := range c.Workflows {
-		out = append(out, config.StoredWorkflow{
+		out = append(out, projectconfig.StoredWorkflow{
 			Slug: w.Slug, Name: w.Name, RelativePath: w.RelativePath,
 			YAMLContent: string(w.Content), ContentHash: w.ContentHash,
 		})
@@ -335,10 +335,10 @@ func (c *Catalog) StoredWorkflows() []config.StoredWorkflow {
 }
 
 // StoredPresets is the catalog's presets as the server stores them.
-func (c *Catalog) StoredPresets() []config.StoredPreset {
-	out := make([]config.StoredPreset, 0, len(c.Presets))
+func (c *Catalog) StoredPresets() []projectconfig.StoredPreset {
+	out := make([]projectconfig.StoredPreset, 0, len(c.Presets))
 	for _, p := range c.Presets {
-		out = append(out, config.StoredPreset{
+		out = append(out, projectconfig.StoredPreset{
 			Name: p.Name, RelativePath: p.RelativePath,
 			YAMLContent: string(p.Content), ContentHash: p.ContentHash,
 		})
@@ -347,10 +347,10 @@ func (c *Catalog) StoredPresets() []config.StoredPreset {
 }
 
 // StoredScenarios is the catalog's scenarios as the server stores them.
-func (c *Catalog) StoredScenarios() []config.StoredScenario {
-	out := make([]config.StoredScenario, 0, len(c.Scenarios))
+func (c *Catalog) StoredScenarios() []projectconfig.StoredScenario {
+	out := make([]projectconfig.StoredScenario, 0, len(c.Scenarios))
 	for _, s := range c.Scenarios {
-		out = append(out, config.StoredScenario{
+		out = append(out, projectconfig.StoredScenario{
 			WorkflowSlug: s.WorkflowSlug, Name: s.Name,
 			YAMLContent: string(s.Content), ContentHash: s.ContentHash,
 		})

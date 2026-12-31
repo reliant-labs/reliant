@@ -228,7 +228,7 @@ var daemonConnectionEnvVars = map[string]bool{
 // told one with --data-dir.
 //
 // RELIANT_DAEMON_TYPE is deliberately NOT here. The `reliant` CLI reads it to
-// recognise a cloud machine (cmd/reliant/cmd: isManagedMachine,
+// recognise a cloud machine (cliconn.IsManagedMachine and cmd/reliant/cmd:
 // loopbackUnreachable): `auth login` and `auth logout` must leave alone the
 // daemon sign-in the platform mounts there, and `auth login` must pick the
 // device flow. It describes the machine every process on it runs on, and
