@@ -14,6 +14,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/errreason"
@@ -21,7 +22,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/runlimit"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // limitFixture is a StartRun whose run-start limits answer admit, over a

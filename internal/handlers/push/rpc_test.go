@@ -17,11 +17,11 @@ import (
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/push"
 	"github.com/reliant-labs/reliant/internal/notify"
 	"github.com/reliant-labs/reliant/internal/webpush"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 var at = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)

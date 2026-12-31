@@ -12,8 +12,8 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/app"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/controlplane"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // TestOrgUsageControlPlaneReachesTheOrgUsageHandler pins the path a hosted

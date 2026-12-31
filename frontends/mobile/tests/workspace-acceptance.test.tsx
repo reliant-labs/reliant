@@ -56,15 +56,17 @@ const mockRuns = jest.fn(async (_request: { orgId?: string }) => ({
     { id: "legacy-execution", sessionId: "", title: "Legacy run", projectId: "" },
   ],
 }));
-const mockInbox = jest.fn(async (request: { orgId?: string }) => ({
-  items: [
-    {
-      itemId: `${request.orgId}-item`,
-      chatId: `${request.orgId}-inbox`,
-      payload: { case: undefined },
-    },
-  ],
-}));
+const mockInbox = jest.fn(
+  async (request: { orgId?: string }, _options: { signal: AbortSignal }) => ({
+    items: [
+      {
+        itemId: `${request.orgId}-item`,
+        chatId: `${request.orgId}-inbox`,
+        payload: { case: undefined },
+      },
+    ],
+  }),
+);
 jest.mock("expo-notifications", () => ({ getPermissionsAsync: async () => ({ granted: true }) }));
 
 jest.mock("expo-device", () => ({ isDevice: true, modelId: "iPhone18,3" }));
@@ -226,6 +228,62 @@ it("isolates late list and inbox results across A → B → A, and opens a moved
   expect(mockList.mock.calls.at(-1)?.[0].orgId).toBe("b");
   act(() => tree.unmount());
   outer.clear();
+});
+
+it("aborts the old Inbox request and discards its late response on organization switch", async () => {
+  mockInbox.mockClear();
+  let resolveOld!: (value: Awaited<ReturnType<typeof mockInbox>>) => void;
+  mockInbox.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveOld = resolve;
+      }),
+  );
+  const outer = createQueryClient();
+  let tree!: ReturnType<typeof create>;
+  try {
+    await act(async () => {
+      tree = create(
+        <QueryClientProvider client={outer}>
+          <HomeScreen />
+        </QueryClientProvider>,
+      );
+    });
+    await flush();
+    const oldCall = mockInbox.mock.calls.find(([request]) => request.orgId === "a")!;
+    expect(oldCall).toBeDefined();
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+    );
+    await act(async () => tree.root.findByType(Action).props.onPress());
+    await act(async () =>
+      tree.root
+        .findAllByType(Action)
+        .find((n) => n.props.label === "Beta")!
+        .props.onPress(),
+    );
+    await flush();
+    expect(oldCall[1].signal.aborted).toBe(true);
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+    );
+    await act(async () => tree.root.findByType(WorkspaceSidebar).props.onInbox());
+    expect(tree.root.findByType(ChatInbox).props.query.data.items[0].chatId).toBe("b-inbox");
+    await act(async () =>
+      resolveOld({
+        items: [{ itemId: "stale", chatId: "stale-a-inbox", payload: { case: undefined } }],
+      }),
+    );
+    await flush();
+    expect(
+      tree.root
+        .findByType(ChatInbox)
+        .props.query.data.items.map((item: { chatId: string }) => item.chatId),
+    ).toEqual(["b-inbox"]);
+  } finally {
+    if (tree) act(() => tree.unmount());
+    outer.clear();
+  }
 });
 
 it("opens checked run details from the canonical session without changing the row's chat action", async () => {
