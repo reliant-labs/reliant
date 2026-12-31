@@ -616,7 +616,7 @@ func commentWorkTask(s *workSession, p CommentWorkTaskParams) ToolResponse {
 		return NewTextErrorResponse("Name a task or a goal, one of them. Nothing was saved.")
 	}
 	in := work.AddCommentInput{Body: p.Body}
-	on := ""
+	var on string
 	if hasTask {
 		detail, err := s.task(p.Task)
 		if err != nil {

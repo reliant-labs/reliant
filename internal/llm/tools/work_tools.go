@@ -514,10 +514,10 @@ const workNone = "none"
 // assignee reads "me", "person:<user id>", "agent:<workflow>" or "none".
 func (s *workSession) assignee(v string) (*work.Assignee, error) {
 	v = strings.TrimSpace(v)
-	switch {
-	case v == workNone:
+	switch v {
+	case workNone:
 		return &work.Assignee{}, nil
-	case v == "me":
+	case "me":
 		return &work.Assignee{Kind: work.AssigneePerson, ID: s.actor.UserID}, nil
 	}
 	kind, id, found := strings.Cut(v, ":")
