@@ -23,7 +23,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
-	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
@@ -93,8 +92,7 @@ func newSharedChat(t *testing.T) *sharedChat {
 	env := newFundingEnv(t, "", "")
 	c := &sharedChat{h: h, env: env, chat: chat,
 		activity: NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()),
-			Threads:        threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}),
-			Spawns:         store.NewToolCallExtStore(h.Repo().ORM()),
+			Threads: newThreadsFor(h), Spawns: store.NewToolCallExtStore(h.Repo().ORM()),
 			ConfigProvider: &staticConfigProvider{}, Triggers: NewTriggerReads(h.Repo().ORM()),
 		}).WithAccountRouting(env.routing)}
 	c.thread(t, chat.ID)
