@@ -3274,7 +3274,7 @@ ROOTS: {str: Root} = {
             "NATS_URL",
 
             # forge:section root worker required_secrets (end)
-            # forge:hash=8e67589db1a87f063908fd4a1f80c1a406a5d200d1bee1157bd2171a4e54425c
+            # forge:hash=473fedb46419251313c97dd99fe1ece0a43e97fbdf3e13c57a36b87c64d21762
         ]
         families = [RootFamily {prefix = "RELIANT_OAUTH_", suffix = "_CLIENT_ID"}, RootFamily {prefix = "RELIANT_OAUTH_", suffix = "_CLIENT_SECRET", sensitive = True}]
     }
@@ -3291,7 +3291,7 @@ root_of = lambda name: str -> {str:} {
 rootEnvMap = lambda c: ReliantProcess, w: any -> {str: str | forge.SecretRef} {
     assert w.root in ROOTS, "workload '${w.name}': root \"${w.root}\" is not a root of this binary — the roots are ${sorted([_k for _k in ROOTS])}"
     _r = ROOTS[w.root]
-    assert not w.args or w.args == _r.args, "workload '${w.name}': args ${w.args} do not run root \"${w.root}\", which runs as ${_r.args} — bind it with config_gen.root_of(\"${w.root}\")"
+    assert not w.args or w.args == _r.args, "workload '${w.name}': args ${w.args} do not run root \"${w.root}\", which runs as ${_r.args} — bind it with config_gen.root_of(\"${w.root}\"), which sets them. For a setting passed as a flag, give its config field an env_var and set it in the env's config, or keep the explicit args and do not bind the workload to a root"
     _opted = w.config_secrets or []
     _fam_secrets = [_f.prefix + "<KEY>" + _f.suffix for _f in _r.families if _f.sensitive]
     _required = _r.required_secrets + [_f.prefix + "<KEY>" + _f.suffix for _f in _r.families if _f.sensitive and _f.required]

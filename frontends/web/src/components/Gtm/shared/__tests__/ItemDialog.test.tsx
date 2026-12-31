@@ -45,6 +45,7 @@ import { useGetItem } from "@/hooks/gtm-service-hooks_gen";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 
 import { ItemDialog, newestItem } from "../ItemDialog";
+import { SENT_BACK } from "../SendBack";
 import { REVISION_CONFLICT_MESSAGE } from "../writes";
 import { renderGtm, TEST_ORG } from "./gtmHarness";
 
@@ -210,7 +211,7 @@ describe("ItemDialog", () => {
     expect(await screen.findByText("ada@example.com")).toBeInTheDocument();
     expect(screen.getByText("You're in")).toBeInTheDocument();
     expect(screen.getByTestId("gtm-email-send-note")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /send/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /send(?! back to draft)/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
@@ -365,6 +366,75 @@ describe("ItemDialog", () => {
     await waitFor(() => expect(update).toHaveBeenCalled());
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ id: "item-1", expectedRevision: 3, bodyMd: "New copy." }));
     expect(update).toHaveBeenCalledWith(expect.not.objectContaining({ status: expect.anything() }));
+  });
+
+  describe("sending an item in review back", () => {
+    const open = async (over: object = {}, item = post) => {
+      const result = renderGtm(<ItemDialog item={item} onClose={() => {}} />, { ...reads, ...over });
+      fireEvent.click(await screen.findByRole("button", { name: `Send back to draft: ${item.title}` }));
+      await screen.findByTestId("gtm-send-back");
+      return result;
+    };
+    const why = () => screen.getByLabelText("What should change?");
+    const confirm = () => screen.getByRole("button", { name: "Send back" });
+
+    it("returns it to draft with the reason, on the revision on screen", async () => {
+      const update = vi.fn((_: unknown) => ({ item: { ...post, status: GtmItemStatus.DRAFT, revision: 4 } }));
+      await open({ "GtmService.UpdateItem": update });
+      fireEvent.change(why(), { target: { value: "  Too formal.  " } });
+      fireEvent.click(confirm());
+      await waitFor(() => expect(screen.queryByTestId("gtm-send-back")).not.toBeInTheDocument());
+      expect(update).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, id: "item-1", expectedRevision: 3, status: GtmItemStatus.DRAFT, feedbackReason: "Too formal." }));
+      expect(toasts.success).toHaveBeenCalledWith(SENT_BACK);
+      expect(screen.queryByRole("button", { name: "Send back to draft: Launch post" })).not.toBeInTheDocument();
+    });
+
+    it("needs no reason, and then sends none", async () => {
+      const update = vi.fn((_: unknown) => ({ item: { ...post, status: GtmItemStatus.DRAFT, revision: 4 } }));
+      await open({ "GtmService.UpdateItem": update });
+      expect(screen.getByRole("button", { name: "Send back and ask for a rewrite" })).toBeDisabled();
+      fireEvent.click(confirm());
+      await waitFor(() => expect(update).toHaveBeenCalled());
+      expect((update.mock.calls[0]![0] as UpdateItemRequest).feedbackReason).toBeUndefined();
+    });
+
+    it("keeps what the person typed when the write is refused", async () => {
+      await open({ "GtmService.UpdateItem": { error: new ConnectError("revision moved", Code.Aborted) } });
+      fireEvent.change(why(), { target: { value: "Too formal." } });
+      fireEvent.click(confirm());
+      await waitFor(() => expect(toasts.warning).toHaveBeenCalledWith(REVISION_CONFLICT_MESSAGE));
+      expect(why()).toHaveValue("Too formal.");
+      expect(toasts.success).not.toHaveBeenCalled();
+    });
+
+    it("asks for the rewrite only once the item is back in draft", async () => {
+      let refuse = true;
+      await open({
+        "GtmService.UpdateItem": () => {
+          if (refuse) throw new ConnectError("down", Code.Unavailable);
+          return { item: { ...post, status: GtmItemStatus.DRAFT, revision: 4 } };
+        },
+        // No project can be read: the ask falls back to a prompt to copy.
+        "ProjectService.ListProjects": { error: new ConnectError("down", Code.Unavailable) },
+      });
+      fireEvent.change(why(), { target: { value: "Too formal." } });
+      const rewrite = screen.getByRole("button", { name: "Send back and ask for a rewrite" });
+      fireEvent.click(rewrite);
+      await waitFor(() => expect(toasts.error).toHaveBeenCalled());
+      expect(screen.queryByLabelText("Prompt")).not.toBeInTheDocument();
+      refuse = false;
+      await waitFor(() => expect(rewrite).toBeEnabled());
+      fireEvent.click(rewrite);
+      const prompt = await screen.findByLabelText("Prompt");
+      expect((prompt as HTMLTextAreaElement).value).toContain("item_id item-1");
+      expect((prompt as HTMLTextAreaElement).value).toContain("What should change: Too formal.");
+    });
+
+    it.each([GtmItemStatus.DRAFT, GtmItemStatus.APPROVED, GtmItemStatus.PAUSED])("is not offered outside review (status %s)", async (status) => {
+      renderGtm(<ItemDialog item={create(GtmItemSchema, { ...post, status })} onClose={() => {}} />, reads);
+      await screen.findByText("Launch post");
+      expect(screen.queryByRole("button", { name: /^Send back/ })).not.toBeInTheDocument();
+    });
   });
 
   it("schedules an approved, dated post, and pauses; an approved email has no schedule", async () => {
