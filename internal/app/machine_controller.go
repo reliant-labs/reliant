@@ -6,6 +6,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/catalogreads"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
@@ -13,7 +14,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinetools"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // machineStores is the machine tools' registry over the generated stores:

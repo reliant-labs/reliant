@@ -2,7 +2,7 @@
 // Package projectconfig is the configuration a project and its user carry: MCP
 // servers, workflows, presets, skills and the machine catalog, and the files
 // they are read from. The typed configuration of the reliant processes is
-// pkg/config, which forge generates.
+// internal/config, which forge generates.
 //
 // Leaf utility package: the exported surface is concrete helpers over the
 // stdlib or the OS, with no collaborator to fake and no second implementation.

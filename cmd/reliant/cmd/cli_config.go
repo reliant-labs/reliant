@@ -5,9 +5,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/reliant-labs/reliant/internal/auth/oauthhelper"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/instanceid"
 	userconfig "github.com/reliant-labs/reliant/internal/projectconfig"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // bindCLIConfig makes each end-user command group a CLIConfig subtree

@@ -9,6 +9,7 @@ import { MessageRole, type Chat } from "../gen/reliant/v1/chat_pb";
 import { WorkflowDraftStatus } from "../gen/reliant/v1/workflow_pb";
 import { WorktreeStatus } from "../gen/reliant/v1/worktree_pb";
 import { catalog, chats, projects, workflows, worktrees } from "../lib/chats";
+import { modeInput } from "../lib/composer-options";
 import { modelChoice } from "../lib/model-choice";
 import { usePalette } from "../lib/theme";
 import { useAttachments } from "../lib/use-attachments";
@@ -47,8 +48,11 @@ export function NewChat({
   const [worktreeId, setWorktreeId] = useState("");
   const [workflow, setWorkflow] = useState("");
   const [showContext, setShowContext] = useState(false);
-  const [section, setSection] = useState<"project" | "workspace" | "agent" | "model" | null>(null);
+  const [section, setSection] = useState<
+    "project" | "workspace" | "agent" | "model" | "mode" | null
+  >(null);
   const [modelKey, setModelKey] = useState("");
+  const [modeChoice, setModeChoice] = useState<{ name: string; value: string } | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -71,6 +75,7 @@ export function NewChat({
       setProjectId(id);
       setWorktreeId("");
       setWorkflow("");
+      setModeChoice(null);
       setModelKey("");
       setError("");
       attempt.current = null;
@@ -108,15 +113,39 @@ export function NewChat({
         item.status !== WorkflowDraftStatus.DRAFT &&
         item.name,
     ) ?? [];
+  const definition = useQuery({
+    queryKey: ["new-chat-workflow", projectId, worktreeId, workflow],
+    enabled: !!project && !!workflow,
+    queryFn: ({ signal }) =>
+      workflows.getWorkflow(
+        { projectId: project?.id ?? "", worktreeId, name: workflow },
+        { signal },
+      ),
+  });
+  const mode = definition.data?.parseError ? null : modeInput(definition.data?.workflow?.inputs);
+  const selectedMode =
+    mode && modeChoice?.name === mode.name && mode.choices.includes(modeChoice.value)
+      ? modeChoice.value
+      : undefined;
   const modelList = useQuery({
     queryKey: ["chat-models", composerOrgId],
     enabled: !!project,
     queryFn: ({ signal }) => catalog.listModels({ orgId: composerOrgId }, { signal }),
   });
+  const seen = new Set<string>();
   const models =
     modelList.data?.models.flatMap((item) => {
       const option = modelChoice(item, !!project?.noCheckout);
-      return option ? [option] : [];
+      if (!option || seen.has(option.key)) return [];
+      seen.add(option.key);
+      return [option];
+    }) ?? [];
+  const unavailableModels =
+    modelList.data?.unavailableModels?.flatMap((item) => {
+      const option = modelChoice(item, !!project?.noCheckout);
+      if (!option || seen.has(option.key)) return [];
+      seen.add(option.key);
+      return [{ ...option, reason: item.unavailableReason }];
     }) ?? [];
   const selectedModel = models.find((item) => item.key === modelKey);
   const sendable = !!text.trim() || uploads.attachmentIds.length > 0;
@@ -126,12 +155,17 @@ export function NewChat({
     uploads.isPending ||
     uploads.hasErrors ||
     !sendable ||
-    (!!modelKey && !selectedModel);
+    (!!modelKey && !selectedModel) ||
+    (!!modeChoice && !selectedMode);
 
   async function start() {
     if (disabled || inFlight.current || (!general && !project)) return;
     const attachments = uploads.attachmentIds;
     const content = text.trim();
+    const params = {
+      ...(selectedModel ? { model: fromJson(ValueSchema, selectedModel.selector) } : {}),
+      ...(mode && selectedMode ? { [mode.name]: fromJson(ValueSchema, selectedMode) } : {}),
+    };
     const destination = project
       ? {
           projectId: project.id,
@@ -139,9 +173,7 @@ export function NewChat({
           worktreeId: worktreeId || undefined,
           noMachine: project.noCheckout,
           workflow,
-          workflowParams: selectedModel
-            ? { model: fromJson(ValueSchema, selectedModel.selector) }
-            : undefined,
+          workflowParams: Object.keys(params).length ? params : undefined,
         }
       : { generalChat: true, orgId };
     const key = JSON.stringify([destination, content, attachments]);
@@ -303,6 +335,7 @@ export function NewChat({
                       if (worktreeId) {
                         setWorktreeId("");
                         setWorkflow("");
+                        setModeChoice(null);
                       }
                       setSection(null);
                     })
@@ -316,6 +349,7 @@ export function NewChat({
                           if (item.id !== worktreeId) {
                             setWorktreeId(item.id);
                             setWorkflow("");
+                            setModeChoice(null);
                           }
                           setSection(null);
                         },
@@ -335,6 +369,7 @@ export function NewChat({
                 {setting("agent", "Agent", agentName)}
                 {section === "agent"
                   ? choice("Default agent", !workflow, () => {
+                      if (workflow) setModeChoice(null);
                       setWorkflow("");
                       setSection(null);
                     })
@@ -345,6 +380,7 @@ export function NewChat({
                         item.title || item.name,
                         workflow === item.name,
                         () => {
+                          if (workflow !== item.name) setModeChoice(null);
                           setWorkflow(item.name);
                           setSection(null);
                         },
@@ -359,6 +395,42 @@ export function NewChat({
                   colors={colors}
                   onPress={() => void agentList.refetch()}
                 />
+              ) : null}
+              {mode || modeChoice ? (
+                <View style={[styles.choices, { backgroundColor: colors.surface }]}>
+                  {setting(
+                    "mode",
+                    "Execution Mode",
+                    selectedMode
+                      ? selectedMode === "plan"
+                        ? "Plan"
+                        : selectedMode === "manual"
+                          ? "Manual"
+                          : selectedMode
+                      : modeChoice
+                        ? "Unavailable — reset to continue"
+                        : "Default",
+                  )}
+                  {section === "mode"
+                    ? choice("Default", !modeChoice, () => {
+                        setModeChoice(null);
+                        setSection(null);
+                      })
+                    : null}
+                  {section === "mode" && mode
+                    ? mode.choices.map((value) =>
+                        choice(
+                          value === "plan" ? "Plan" : value === "manual" ? "Manual" : value,
+                          selectedMode === value,
+                          () => {
+                            setModeChoice({ name: mode.name, value });
+                            setSection(null);
+                          },
+                          value,
+                        ),
+                      )
+                    : null}
+                </View>
               ) : null}
               <View style={[styles.choices, { backgroundColor: colors.surface }]}>
                 {setting("model", "Model", modelName)}
@@ -381,7 +453,22 @@ export function NewChat({
                       ),
                     )
                   : null}
+                {section === "model"
+                  ? unavailableModels.map((item) => (
+                      <ContextChoice
+                        key={item.key}
+                        label={item.label}
+                        description={item.reason}
+                        checked={false}
+                        disabled
+                        onPress={() => {}}
+                      />
+                    ))
+                  : null}
               </View>
+              {section === "model" && modelList.isSuccess && models.length === 0 ? (
+                <Text style={{ color: colors.quiet }}>No available models.</Text>
+              ) : null}
               {section === "model" && modelList.isError ? (
                 <Action
                   label="Retry loading models"
@@ -438,11 +525,13 @@ export function NewChat({
 
 function ContextChoice({
   label,
+  description,
   checked,
   disabled,
   onPress,
 }: {
   label: string;
+  description?: string;
   checked: boolean;
   disabled: boolean;
   onPress: () => void;
@@ -453,10 +542,19 @@ function ContextChoice({
       accessibilityRole="radio"
       accessibilityState={{ checked, disabled }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={disabled ? undefined : onPress}
       style={[styles.choice, { borderBottomColor: colors.border }]}
     >
-      <Text style={[styles.option, { color: colors.ink }]}>{label}</Text>
+      <View style={styles.choiceText}>
+        <Text style={[styles.option, { color: disabled ? colors.quiet : colors.ink }]}>
+          {label}
+        </Text>
+        {description ? (
+          <Text numberOfLines={4} style={{ color: colors.quiet }}>
+            {description}
+          </Text>
+        ) : null}
+      </View>
       {checked ? <NativeIcon name="checkmark" size={17} color={colors.action} /> : null}
     </Pressable>
   );
@@ -503,6 +601,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  choiceText: { flex: 1, gap: 3, paddingVertical: 8 },
   option: { fontSize: 16, flexShrink: 1 },
   composerWrap: { paddingHorizontal: 16, paddingBottom: 12, paddingTop: 6, gap: 8 },
   composer: {
