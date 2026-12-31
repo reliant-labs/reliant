@@ -6,7 +6,8 @@ export type ForgeEnvironment = { id: string; name: string };
 
 function rows(body: unknown, key: string): unknown[] {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Invalid roster");
-  const value = (body as Record<string, unknown>)[key] ?? [];
+  const value = (body as Record<string, unknown>)[key];
+  if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error("Invalid roster");
   return value;
 }

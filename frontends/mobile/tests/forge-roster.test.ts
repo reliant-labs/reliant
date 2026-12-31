@@ -71,6 +71,8 @@ it("does not broaden unresolved selections or accept mismatched environment rows
 it("preserves empty rosters, failures, and session changes", async () => {
   request.mockResolvedValueOnce(response({}));
   expect((await listForgeApps(memberships, "org", signal)).apps).toEqual([]);
+  request.mockResolvedValueOnce(response({ apps: null }));
+  await expect(listForgeApps(memberships, "org", signal)).rejects.toThrow("Invalid roster");
   request.mockResolvedValueOnce({ ok: false, status: 403 } as never);
   await expect(listForgeApps(memberships, "org", signal)).rejects.toMatchObject({ kind: "denied" });
   jest.mocked(getIdentityEpoch).mockReset().mockReturnValueOnce(1).mockReturnValue(2);

@@ -75,7 +75,8 @@ export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise
     read.environmentsForApp.project.trim()
   ) {
     method = "controlplane.v1.DeployService/ListEnvironments";
-    requestBody = JSON.stringify(read.environmentsForApp);
+    const { orgId, project } = read.environmentsForApp;
+    requestBody = JSON.stringify({ orgId, project });
   } else {
     throw new Error("Invalid control-plane read");
   }
