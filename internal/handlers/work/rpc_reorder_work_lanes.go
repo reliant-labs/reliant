@@ -9,12 +9,18 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
 
-// ReorderWorkLanes implements the ReorderWorkLanes RPC.
-// FORGE_SCAFFOLD: implement business logic; remove this marker when done.
-// forge:gen unwired-stub symbol=work.ReorderWorkLanes
+// ReorderWorkLanes sets the board's order.
 func (s *Service) ReorderWorkLanes(
 	ctx context.Context,
 	req *connect.Request[pb.ReorderWorkLanesRequest],
 ) (*connect.Response[pb.ReorderWorkLanesResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("ReorderWorkLanes"))
+	actor, err := actorIn(ctx, req.Msg.GetOrgId())
+	if err != nil {
+		return nil, err
+	}
+	lanes, err := s.deps.Domain.ReorderLanes(ctx, actor, req.Msg.GetLaneIds())
+	if err != nil {
+		return nil, svcerr.Wrap(err)
+	}
+	return connect.NewResponse(&pb.ReorderWorkLanesResponse{Lanes: convert(lanes, laneProto)}), nil
 }

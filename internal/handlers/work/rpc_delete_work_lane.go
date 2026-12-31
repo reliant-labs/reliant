@@ -7,14 +7,22 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/work"
 )
 
-// DeleteWorkLane implements the DeleteWorkLane RPC.
-// FORGE_SCAFFOLD: implement business logic; remove this marker when done.
-// forge:gen unwired-stub symbol=work.DeleteWorkLane
+// DeleteWorkLane removes a lane.
 func (s *Service) DeleteWorkLane(
 	ctx context.Context,
 	req *connect.Request[pb.DeleteWorkLaneRequest],
 ) (*connect.Response[pb.DeleteWorkLaneResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("DeleteWorkLane"))
+	actor, err := actorIn(ctx, req.Msg.GetOrgId())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.deps.Domain.DeleteLane(ctx, actor, work.DeleteLaneInput{
+		LaneID: req.Msg.GetLaneId(), MoveToLaneID: req.Msg.GetMoveToLaneId(),
+	}); err != nil {
+		return nil, svcerr.Wrap(err)
+	}
+	return connect.NewResponse(&pb.DeleteWorkLaneResponse{}), nil
 }

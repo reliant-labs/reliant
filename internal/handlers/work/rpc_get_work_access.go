@@ -9,12 +9,18 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
 
-// GetWorkAccess implements the GetWorkAccess RPC.
-// FORGE_SCAFFOLD: implement business logic; remove this marker when done.
-// forge:gen unwired-stub symbol=work.GetWorkAccess
+// GetWorkAccess reports whether work is enabled for the org.
 func (s *Service) GetWorkAccess(
 	ctx context.Context,
 	req *connect.Request[pb.GetWorkAccessRequest],
 ) (*connect.Response[pb.GetWorkAccessResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("GetWorkAccess"))
+	actor, err := actorIn(ctx, req.Msg.GetOrgId())
+	if err != nil {
+		return nil, err
+	}
+	enabled, err := s.deps.Domain.GetAccess(ctx, actor)
+	if err != nil {
+		return nil, svcerr.Wrap(err)
+	}
+	return connect.NewResponse(&pb.GetWorkAccessResponse{Enabled: enabled}), nil
 }

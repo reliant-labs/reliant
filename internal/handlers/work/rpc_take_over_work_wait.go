@@ -9,12 +9,18 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
 
-// TakeOverWorkWait implements the TakeOverWorkWait RPC.
-// FORGE_SCAFFOLD: implement business logic; remove this marker when done.
-// forge:gen unwired-stub symbol=work.TakeOverWorkWait
+// TakeOverWorkWait takes a blocked task over.
 func (s *Service) TakeOverWorkWait(
 	ctx context.Context,
 	req *connect.Request[pb.TakeOverWorkWaitRequest],
 ) (*connect.Response[pb.TakeOverWorkWaitResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("TakeOverWorkWait"))
+	actor, err := actorIn(ctx, req.Msg.GetOrgId())
+	if err != nil {
+		return nil, err
+	}
+	got, err := s.deps.Domain.TakeOverWait(ctx, actor, req.Msg.GetWaitId())
+	if err != nil {
+		return nil, svcerr.Wrap(err)
+	}
+	return connect.NewResponse(&pb.TakeOverWorkWaitResponse{Claim: claimProto(got.Claim), Task: taskProto(got.Task)}), nil
 }

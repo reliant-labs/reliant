@@ -7,14 +7,21 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/work"
 )
 
-// AddWorkComment implements the AddWorkComment RPC.
-// FORGE_SCAFFOLD: implement business logic; remove this marker when done.
-// forge:gen unwired-stub symbol=work.AddWorkComment
+// AddWorkComment comments on a task or a goal.
 func (s *Service) AddWorkComment(
 	ctx context.Context,
 	req *connect.Request[pb.AddWorkCommentRequest],
 ) (*connect.Response[pb.AddWorkCommentResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("AddWorkComment"))
+	actor, err := actorIn(ctx, req.Msg.GetOrgId())
+	if err != nil {
+		return nil, err
+	}
+	comment, err := s.deps.Domain.AddComment(ctx, actor, work.AddCommentInput{TaskID: req.Msg.GetTaskId(), GoalID: req.Msg.GetGoalId(), Body: req.Msg.GetBody()})
+	if err != nil {
+		return nil, svcerr.Wrap(err)
+	}
+	return connect.NewResponse(&pb.AddWorkCommentResponse{Comment: commentProto(comment)}), nil
 }
