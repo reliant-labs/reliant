@@ -386,16 +386,17 @@ describe("the packs' boundaries", () => {
     return chain.join(" -> ");
   };
 
-  // The walk parses ~400 modules: about 2s, measured with every heavy slot
-  // held. The default 5s timed out on a loaded gate when the walk transpiled
-  // each module and the generated protos with it; it parses imports only and
-  // skips src/gen now, and the limit is set for a saturated host.
+  // The walk parses ~400 modules: about 1-2s on an idle host. It timed out at
+  // 5s, and then at 30s on a saturated release gate (main 332489f38, a 1174s
+  // vitest run): its answer depends on the import graph, never on the clock,
+  // so it has no time limit (0). It is synchronous: a limit could only report
+  // it late, never stop it.
   it("the console's pack (index.ts, the forge tour's sample in the app) reaches nothing of the app layer", () => {
     const reached = reach(join(SRC, "fixtures/shop/index.ts"));
     expect(reached.size).toBeGreaterThan(10);
     const appLayer = [...reached.keys()].filter((f) => APP_LAYER.some((re) => re.test(f)));
     expect(appLayer.map((f) => chainTo(reached, f))).toEqual([]);
-  }, 30_000);
+  }, 0);
 
   function runtimeImports(text: string, file = "module.ts"): string[] {
     // Parse without emitting modules; type-only imports are erased, and
