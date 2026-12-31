@@ -43,7 +43,7 @@ import { ComposerOptions, type ModelSelection } from "./composer-options";
 import { MessageAttachment } from "./message-attachment";
 import { NativeIconButton } from "./native-icon";
 import { WorkActivityFold } from "./work-activity";
-import { SpawnActivityRow } from "./spawn-activity";
+import { ActiveSpawnRoster, SpawnActivityRow } from "./spawn-activity";
 import { QueuedMessages } from "./queued-messages";
 import {
   transcriptHorizontalPadding,
@@ -331,16 +331,46 @@ function Transcript({
         : groupTurnWork(state, timeline, canInspectToolBodies),
     [current.viewerAccess, state, timeline, canInspectToolBodies],
   );
-  const projectSpawn = useMemo(() => spawnProjection(state), [state]);
+  const {
+    chatId: stateChatId,
+    messages: stateMessages,
+    streaming,
+    threads,
+    toolCalls,
+    workflowStatus,
+  } = state;
+  const projectSpawn = useMemo(
+    () =>
+      canInspectToolBodies
+        ? spawnProjection({
+            chatId: stateChatId,
+            messages: stateMessages,
+            streaming,
+            threads,
+            toolCalls,
+            workflowStatus,
+          })
+        : undefined,
+    [
+      canInspectToolBodies,
+      stateChatId,
+      stateMessages,
+      streaming,
+      threads,
+      toolCalls,
+      workflowStatus,
+    ],
+  );
   const roster = useMemo(
-    () => (canInspectToolBodies ? activeSpawns(state) : []),
-    [state, canInspectToolBodies],
+    () =>
+      canInspectToolBodies ? activeSpawns({ chatId: stateChatId, threads, workflowStatus }) : [],
+    [canInspectToolBodies, stateChatId, threads, workflowStatus],
   );
   const messages = useMemo(() => {
     return timeline.flatMap((message) => {
       const kind = transcriptKind(message);
       const work = byMessage?.get(message.id);
-      const spawn = canInspectToolBodies ? projectSpawn(message) : undefined;
+      const spawn = projectSpawn?.(message);
       const folded = foldedReports?.has(message.id);
       if ((kind === "hidden" || folded) && !work) return [];
       const body = folded
@@ -355,7 +385,7 @@ function Transcript({
         { ...message, body, unconfirmed, work, spawn, kind: folded ? ("message" as const) : kind },
       ];
     });
-  }, [byMessage, foldedReports, timeline, canInspectToolBodies, projectSpawn]);
+  }, [byMessage, foldedReports, timeline, projectSpawn]);
 
   const messagesRef = useRef(messages);
   useEffect(() => {
@@ -710,14 +740,7 @@ function Transcript({
         />
       ) : null}
       <View style={styles.footer}>
-        {roster.length ? (
-          <View style={styles.footerItem}>
-            <Text style={{ color: colors.quiet }}>Active agents</Text>
-            {roster.map((spawn) => (
-              <SpawnActivityRow key={spawn.id} spawn={spawn} active={active} />
-            ))}
-          </View>
-        ) : null}
+        {roster.length ? <ActiveSpawnRoster agents={roster} active={active} /> : null}
         {runError || runNotice ? (
           <Text accessibilityRole="alert" style={[styles.footerItem, { color: colors.danger }]}>
             {runError || runNotice}

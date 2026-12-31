@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { spawnIsLive, type SpawnActivity } from "../lib/spawn-activity";
 import { usePalette } from "../lib/theme";
 
@@ -36,7 +36,41 @@ export function SpawnActivityRow({ spawn, active }: { spawn: SpawnActivity; acti
     </View>
   );
 }
+export function ActiveSpawnRoster({
+  agents,
+  active,
+}: {
+  agents: SpawnActivity[];
+  active: boolean;
+}) {
+  const colors = usePalette();
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <View style={styles.roster}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Active agents"
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded((value) => !value)}
+      >
+        <Text style={{ color: colors.quiet }}>
+          {agents.length} active {agents.length === 1 ? "agent" : "agents"} {expanded ? "▴" : "▾"}
+        </Text>
+      </Pressable>
+      {expanded ? (
+        <ScrollView style={styles.rosterList} nestedScrollEnabled>
+          {agents.map((spawn) => (
+            <SpawnActivityRow key={spawn.id} spawn={spawn} active={active} />
+          ))}
+        </ScrollView>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  roster: { width: "100%", maxWidth: 720, alignSelf: "center" },
+  rosterList: { maxHeight: 144 },
   row: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, paddingVertical: 6 },
   name: { fontSize: 14, fontWeight: "600" },
 });

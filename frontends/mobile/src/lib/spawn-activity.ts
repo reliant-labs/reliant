@@ -25,7 +25,12 @@ export function spawnIsLive(status: string): boolean {
 }
 
 /** Build indexes once per state, retaining only unambiguous same-chat associations. */
-export function spawnProjection(state: ChatState) {
+export function spawnProjection(
+  state: Pick<
+    ChatState,
+    "chatId" | "messages" | "streaming" | "threads" | "toolCalls" | "workflowStatus"
+  >,
+) {
   const counts = new Map<string, number>();
   const saved = new Set(state.messages.map((m) => m.id));
   for (const message of [
@@ -111,7 +116,9 @@ export function spawnProjection(state: ChatState) {
 }
 
 /** Live spawned children outlast an idle parent; terminal workflow events win. */
-export function activeSpawns(state: ChatState): SpawnActivity[] {
+export function activeSpawns(
+  state: Pick<ChatState, "chatId" | "threads" | "workflowStatus">,
+): SpawnActivity[] {
   return state.threads
     .filter((thread) => {
       if (
