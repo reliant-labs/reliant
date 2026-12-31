@@ -39,6 +39,7 @@ export function AutomationsCard({
   onChange,
   editable,
   org,
+  enforcement,
   changed,
   violations,
   providers,
@@ -53,6 +54,7 @@ export function AutomationsCard({
       section="automations"
       enabled={value !== undefined}
       mode={value?.mode}
+      enforcement={enforcement}
       editable={editable}
       changed={changed}
       violations={violations}

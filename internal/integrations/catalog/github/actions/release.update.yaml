@@ -14,6 +14,8 @@ description: >-
 keywords: [release, publish, edit, update, draft, notes, tag]
 placement: server
 mutates: true
+# It can publish a draft and create its tag.
+repeatable: false
 target_params: [owner, repo, release_id]
 params:
   type: object

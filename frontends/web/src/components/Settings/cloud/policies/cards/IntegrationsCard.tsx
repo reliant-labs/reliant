@@ -23,7 +23,7 @@ export function integrationsSummary(value: IntegrationsPolicy, orgName: string, 
   return `${orgName}'s runs may use only ${listWords(value.allowed.map(nameOf))}. A step using another one stops and says why; connecting one is still allowed.`;
 }
 
-export function IntegrationsCard({ value, onChange, editable, org, changed, violations }: PolicyCardProps<IntegrationsPolicy>) {
+export function IntegrationsCard({ value, onChange, editable, enforcement, org, changed, violations }: PolicyCardProps<IntegrationsPolicy>) {
   const names = useIntegrationNames();
   const nameOf = (id: string) => names.get(id) ?? id;
   const ids = [...new Set([...names.keys(), ...(value?.allowed ?? [])])].sort();
@@ -33,6 +33,7 @@ export function IntegrationsCard({ value, onChange, editable, org, changed, viol
       section="integrations"
       enabled={value !== undefined}
       mode={value?.mode}
+      enforcement={enforcement}
       editable={editable}
       changed={changed}
       violations={violations}

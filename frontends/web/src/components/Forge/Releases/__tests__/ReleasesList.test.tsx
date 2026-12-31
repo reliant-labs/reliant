@@ -277,6 +277,20 @@ describe("review edge cases", () => {
   });
 });
 
+describe("a check a rollback was let past", () => {
+  it("is said in the row and on the environment's dot, never as passed", async () => {
+    const skipped = { name: "vulnerabilities", status: "skipped" as const, rawStatus: "", summary: "ROLLBACK (would refuse): not scanned", url: "", recordedBy: "", finishedAt: new Date().toISOString(), source: "claimed" as const };
+    const api = createReleasesFixtureApi();
+    renderList({
+      ...api,
+      listPromotions: async (envId) => (await api.listPromotions(envId)).map((p) => (p.releaseVersion === V[0] && p.gates.length ? { ...p, gates: [...p.gates, skipped] } : p)),
+    });
+    await ready();
+    await waitFor(() => expect(row(V[0]!)).toHaveTextContent("2/3 · 1 not determined"));
+    expect(within(screen.getByTestId("pipeline-prod")).getByText("Checks: 2 of 3 passed, 1 not determined")).toBeInTheDocument();
+  });
+});
+
 describe("states", () => {
   it("loads with skeletons at the table's height", async () => {
     renderList(createReleasesFixtureApi({ state: "loading" }));

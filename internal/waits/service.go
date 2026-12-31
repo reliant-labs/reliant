@@ -220,7 +220,7 @@ func (s *service) create(ctx context.Context, in CreateInput) (*CreateResult, er
 	if chat.State == core.ChatStateArchived {
 		return nil, errArchivedChat()
 	}
-	if err := s.mainThread(ctx, chat.ID, in.ThreadID); err != nil {
+	if err := s.mainThread(ctx, chat, in.ThreadID); err != nil {
 		return nil, err
 	}
 	existing, err := s.deps.Store.GetWaitByToolCall(ctx, in.ChatID, in.ToolCallID)
@@ -322,19 +322,15 @@ func errArchivedChat() error {
 // mainThread refuses a thread that is not the chat's main agent: a
 // sub-agent that ended its turn would finish, and its wait would resume
 // nothing.
-func (s *service) mainThread(ctx context.Context, chatID, threadID string) error {
+func (s *service) mainThread(ctx context.Context, chat *core.Chat, threadID string) error {
 	th, err := s.deps.Threads.GetThread(ctx, threadID)
 	if err != nil || th == nil {
 		return svcerr.NotFound("thread")
 	}
-	if th.ChatID != chatID {
+	if th.ChatID != chat.ID {
 		return svcerr.InvalidArgument("waits: the thread is not in this chat")
 	}
-	switch {
-	case th.Origin == core.ThreadOriginMain:
-		return nil
-	case th.Origin == "" && th.ParentThreadID == nil:
-		// A thread from before origins were recorded: the root.
+	if chat.IsMainThread(th) {
 		return nil
 	}
 	return svcerr.FailedPrecondition("only the chat's main agent can wait: report back to your parent and let it call wait_for")
