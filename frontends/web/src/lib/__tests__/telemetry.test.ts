@@ -440,14 +440,29 @@ describe("consent withdrawn mid-session", () => {
 });
 
 describe("user and error reporting", () => {
-  it("sets the user by id only", () => {
+  it("sets the user by id only", async () => {
+    await initTelemetry();
     setTelemetryUserId({ id: "u-1" });
     expect(runtime.setTelemetryUser).toHaveBeenCalledWith("u-1");
   });
 
-  it("clears the user on sign-out", () => {
+  it("clears the user on sign-out", async () => {
+    await initTelemetry();
+    setTelemetryUserId({ id: "u-1" });
     setTelemetryUserId(null);
-    expect(runtime.setTelemetryUser).toHaveBeenCalledWith(null);
+    expect(runtime.setTelemetryUser).toHaveBeenLastCalledWith(null);
+  });
+
+  // The runtime queues a user it is told before it runs, and reads GPC / DNT
+  // again as it replays it. An id stamped as an attribute would not be read again.
+  it("tells the runtime the user before it runs, and stamps no id of its own", async () => {
+    setTelemetryUserId({ id: "u-1" });
+    expect(runtime.setTelemetryUser).toHaveBeenLastCalledWith("u-1");
+    expect(runtime.setTelemetryAttributes).not.toHaveBeenCalledWith({ userId: "u-1" });
+
+    await initTelemetry();
+
+    expect(runtime.setTelemetryUser).toHaveBeenLastCalledWith("u-1");
   });
 
   it("leaves the user alone when no endpoint is configured", () => {

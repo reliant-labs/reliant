@@ -163,9 +163,10 @@ describe.each(WHEN)("the real client over the shop pack, %s", (_when, at) => {
     // The built-in analytics dashboards' sql panels are answered by their dashboard (productAnalytics.ts): not blank.
     expect(answeredSql).toBeGreaterThan(40);
     await same((api) => api.listDashboardTemplates(DEMO_ORG));
-    // Every panel of every shipped dashboard, asked twice (model and wire): 3.5-5s on a CI runner,
-    // so the 5s default failed main under load. Its own budget, not a smaller sweep.
-  }, 30_000);
+    // Every panel of every shipped dashboard, asked twice (model and wire): 1-5s on a CI runner.
+    // It failed main at 5s, and then at 30s on a saturated release gate (332489f38): what it
+    // proves does not depend on the clock, so it has no time limit (0), not a smaller sweep.
+  }, 0);
 
   it("answers the database panels and the databases a panel may read", async () => {
     await same((api) => api.listDashboardDatabases("env-prod"));

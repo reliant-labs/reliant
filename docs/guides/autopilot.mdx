@@ -104,8 +104,8 @@ The workflow, not the model, writes the review: ONE comment, always a `COMMENT` 
 | `working_label`, `in_review_label`, `blocked_label`, `punted_label`, `authored_label` | `agent:working`, `agent:in-review`, `agent:blocked`, `agent:punted`, `agent:authored` | The state labels (see [Labels](#labels)) |
 | `max_turns` | 120 | The most agent turns for one attempt. A retry after a failed gate gets half |
 | `lease_minutes` | 90 | How long a lease lasts if a run dies without releasing it |
-| `gate_command` | gofmt, then `task test:short` or `make test-short` on the changed Go packages | The fast check run, without credentials, before anything is pushed. It must exit 0. Replace it for other languages |
-| `shell_network` | `inherit` | `none` runs the agent's commands and the gate with no network but their own loopback. A Go module or npm package that is not on the machine yet cannot be fetched then. It needs a Linux machine with Reliant v1.93.0 or later; on another one the issue is handed back, saying so |
+| `gate_command` | gofmt, then `task test:short` or `make test-short` on the changed Go packages | The fast check run, without credentials, before anything is pushed. It must exit 0. When no Go files changed, the default runs nothing and the pull request says that no tests ran. Replace it for other languages |
+| `shell_network` | `inherit` | `none` runs the agent's commands and the gate with no network but their own loopback. A Go module or npm package that is not on the machine yet cannot be fetched then: the agent is told to hand the issue back and name what is missing, not to change a dependency. It needs a Linux machine with Reliant v1.93.0 or later; on another one the issue is handed back, saying so |
 | `allow_deploy_config` | off | Let the agent edit deploy configuration files (`deploy/`, KCL, Helm values, alert rules) instead of handing the issue back. It still never deploys and never touches secrets, access rules or CI. Turn it on only where a person reads every pull request it opens |
 
 An issue is worked as it was when it was opted in. The worker hands it back without starting when:

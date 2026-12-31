@@ -230,11 +230,10 @@ func (s *service) Claim(ctx context.Context, actor Actor, in ClaimInput) (ClaimR
 	}
 	var claim *store.WorkClaim
 	var already bool
-	err := s.tx(ctx, func(ctx context.Context) error {
-		t, err := s.lockTask(ctx, actor.OrgID, in.TaskID)
-		if err != nil {
-			return err
-		}
+	err := s.taskClaimTx(ctx, func(ctx context.Context) (*store.WorkTask, error) {
+		return s.lockTask(ctx, actor.OrgID, in.TaskID)
+	}, func(ctx context.Context, t *store.WorkTask) error {
+		var err error
 		if claim, already, err = s.claimLocked(ctx, actor, t, in.Role); err != nil {
 			return err
 		}
@@ -278,7 +277,7 @@ func (s *service) ClaimNext(ctx context.Context, actor Actor, in ClaimNextInput)
 		for {
 			t := new(store.WorkTask)
 			q := s.deps.DB.Bun().NewSelect().Model(t).Where("work_tasks.org_id = ?", actor.OrgID).
-				Where("NOT EXISTS (SELECT 1 FROM work_claims c WHERE c.org_id = work_tasks.org_id AND c.task_id = work_tasks.id AND c.role = ? AND c.state = 'active')", in.Role)
+				Where("NOT EXISTS (SELECT 1 FROM work_claims c WHERE c.org_id = work_tasks.org_id AND c.task_id = work_tasks.id AND c.role = ? AND c.state = 'active' AND (c.lease_until IS NULL OR c.lease_until > ?))", in.Role, s.now())
 			q, err := s.filterTasks(ctx, actor, q, filter)
 			if err != nil {
 				return err
@@ -301,7 +300,11 @@ func (s *service) ClaimNext(ctx context.Context, actor Actor, in ClaimNextInput)
 				return fmt.Errorf("work: find the next task: %w", err)
 			}
 			// The query read claims and waits as of when it began; ask again
-			// now the task is held.
+			// now the task is held. Refused candidates are skipped without
+			// rolling back their lease accounting.
+			if err := s.lapseTaskClaims(ctx, t); err != nil {
+				return err
+			}
 			c, already, err := s.claimLocked(ctx, actor, t, in.Role)
 			switch {
 			case errors.Is(err, ErrClaimed), errors.Is(err, ErrWaiting), errors.Is(err, ErrBuiltIt), errors.Is(err, ErrTriage), err == nil && already:
@@ -349,6 +352,57 @@ func (s *service) heldClaim(ctx context.Context, orgID, claimID string) (*store.
 	return c, t, err
 }
 
+// taskClaimTx commits lease accounting even when the requested operation is
+// refused. The task stays locked between expiry and the operation. A savepoint
+// ensures none of the operation's writes survive its error; database conflicts
+// still abort and retry the whole transaction.
+func (s *service) taskClaimTx(ctx context.Context, lock func(context.Context) (*store.WorkTask, error), fn func(context.Context, *store.WorkTask) error) error {
+	var refusal error
+	err := s.tx(ctx, func(ctx context.Context) error {
+		refusal = nil // A transaction attempt may be retried.
+		t, err := lock(ctx)
+		if err != nil {
+			return err
+		}
+		if err := s.lapseTaskClaims(ctx, t); err != nil {
+			return err
+		}
+		if _, err := s.deps.DB.Exec(ctx, "SAVEPOINT work_operation"); err != nil {
+			return err
+		}
+		if err := fn(ctx, t); err != nil {
+			if orm.RetryOnSQLState("40001", "40P01")(err) || store.RetryTxAborted(err) {
+				return err
+			}
+			if _, rollbackErr := s.deps.DB.Exec(ctx, "ROLLBACK TO SAVEPOINT work_operation"); rollbackErr != nil {
+				return rollbackErr
+			}
+			refusal = err
+		}
+		_, err = s.deps.DB.Exec(ctx, "RELEASE SAVEPOINT work_operation")
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return refusal
+}
+
+// claimTx locks a claim's task and re-reads the claim after lease accounting.
+// The sweeper uses heldClaim instead: it may extend a still-active expired lease.
+func (s *service) claimTx(ctx context.Context, orgID, claimID string, fn func(context.Context, *store.WorkTask, *store.WorkClaim) error) error {
+	return s.taskClaimTx(ctx, func(ctx context.Context) (*store.WorkTask, error) {
+		_, t, err := s.heldClaim(ctx, orgID, claimID)
+		return t, err
+	}, func(ctx context.Context, t *store.WorkTask) error {
+		c, err := row[store.WorkClaim](ctx, s.deps.DB, orgID, claimID, "claim", "")
+		if err != nil {
+			return err
+		}
+		return fn(ctx, t, c)
+	})
+}
+
 // ownClaim checks that the actor holds c and names its fence.
 func (s *service) ownClaim(ctx context.Context, actor Actor, t *store.WorkTask, c *store.WorkClaim, fence int64) error {
 	if !holds(actor, c) {
@@ -369,11 +423,7 @@ func (s *service) RenewClaim(ctx context.Context, actor Actor, ref ClaimRef) (Cl
 		return Claim{}, err
 	}
 	var claim *store.WorkClaim
-	err := s.tx(ctx, func(ctx context.Context) error {
-		c, t, err := s.heldClaim(ctx, actor.OrgID, ref.ClaimID)
-		if err != nil {
-			return err
-		}
+	err := s.claimTx(ctx, actor.OrgID, ref.ClaimID, func(ctx context.Context, t *store.WorkTask, c *store.WorkClaim) error {
 		if err := s.ownClaim(ctx, actor, t, c, ref.Fence); err != nil {
 			return err
 		}
@@ -417,11 +467,7 @@ func (s *service) FinishClaim(ctx context.Context, actor Actor, in FinishClaimIn
 		return Claim{}, err
 	}
 	var claim *store.WorkClaim
-	err = s.tx(ctx, func(ctx context.Context) error {
-		c, t, err := s.heldClaim(ctx, actor.OrgID, in.ClaimID)
-		if err != nil {
-			return err
-		}
+	err = s.claimTx(ctx, actor.OrgID, in.ClaimID, func(ctx context.Context, t *store.WorkTask, c *store.WorkClaim) error {
 		claim = c
 		// Any person may give a claim back for someone; done and failed are
 		// the holder's to say.
@@ -517,6 +563,24 @@ func (s *service) whoAnswers(ctx context.Context, t *store.WorkTask) (string, er
 		}
 	}
 	return "", nil
+}
+
+// lapseTaskClaims rechecks every role on the affected task, under its lock.
+// The org-wide cleanup is bounded and cannot establish a task's lease validity.
+func (s *service) lapseTaskClaims(ctx context.Context, t *store.WorkTask) error {
+	expired, err := rows[store.WorkClaim](ctx, s.deps.DB, func(q *bun.SelectQuery) *bun.SelectQuery {
+		return q.Where("org_id = ?", t.OrgID).Where("task_id = ?", t.ID).
+			Where("state = 'active'").Where("lease_until <= ?", s.now()).OrderExpr("fence")
+	})
+	if err != nil {
+		return err
+	}
+	for _, c := range expired {
+		if err := s.endClaim(ctx, system(t.OrgID), t, c, ClaimLapsed, lapsedReason); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // lapseExpired ends the org's claims whose lease ran out, so what reads the
