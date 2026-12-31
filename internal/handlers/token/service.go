@@ -11,9 +11,9 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/gitcredentialclient"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // Deps holds dependencies for the token service. The composition graph

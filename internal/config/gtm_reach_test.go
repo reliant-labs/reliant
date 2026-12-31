@@ -6,7 +6,7 @@ import (
 
 	forgeconfig "github.com/reliant-labs/forge/pkg/config"
 
-	"github.com/reliant-labs/reliant/pkg/config"
+	"github.com/reliant-labs/reliant/internal/config"
 )
 
 // gtmEnvPrefix names every GTM setting: GTM_ALLOWED_ORG_IDS,

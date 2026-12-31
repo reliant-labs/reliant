@@ -24,7 +24,7 @@ import (
 	"errors"
 	"log/slog"
 
-	"github.com/reliant-labs/reliant/pkg/config"
+	"github.com/reliant-labs/reliant/internal/config"
 )
 
 // Key names one leader-elected job. The values are the keys production already

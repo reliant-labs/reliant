@@ -6,7 +6,7 @@ import (
 	forgeconfig "github.com/reliant-labs/forge/pkg/config"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
-	"github.com/reliant-labs/reliant/pkg/config"
+	"github.com/reliant-labs/reliant/internal/config"
 )
 
 // A client floor is semver without a leading v, or empty (no floor). The

@@ -28,12 +28,12 @@ import (
 
 	forgecli "github.com/reliant-labs/forge/cli"
 
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/diskwatch"
 	"github.com/reliant-labs/reliant/internal/idlereclaim"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/runenv"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // verbose is the value of the persistent --verbose flag.
