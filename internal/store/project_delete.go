@@ -219,11 +219,64 @@ var chatPurgeSteps = []struct{ name, sql string }{
 // them with no chat, and the project row's cascade sets their trigger to NULL
 // too, so nothing reaches them afterwards. Before chats.
 //
-// Only a project's delete runs this. A chat deleted on its own keeps them, as
-// their foreign key says: a firing stays in its activation's history, and may
-// still hold a capacity slot (ListTriggerCapacityExecutions).
+// Only a project's delete runs this. A chat deleted on its own runs
+// singleChatPurgeSteps instead: its activation outlives it.
 var projectChatPurgeSteps = []struct{ name, sql string }{
 	{"trigger_events", `DELETE FROM trigger_events WHERE chat_id = ANY(?0)`},
+}
+
+// singleChatPurgeSteps removes the text the launch events of a chat deleted on
+// its own (?0, RemoveChat) hold: the whole payload (the event as its source
+// sent it, and launch's start record with the first message), who sent it,
+// which run caused it, the workflow definition it ran, the error its run ended
+// with, and the output and errors of its GitHub check. Before chats, whose
+// delete sets their chat_id to NULL. deletedChatEventColumns (its test) names
+// every column of these tables, and why one that stays holds no text.
+//
+// An event of an activation stays in its history, with its time and outcome.
+// One with no activation, or whose activation is deleted (trigger_id is ON
+// DELETE SET NULL), goes, unless something still reads it: a repeat of the
+// start_run call it records, which must not start a second run; a run that
+// holds a capacity slot (ListTriggerCapacityExecutions); or a GitHub check not
+// yet finished, which cascades from it and would stay open on GitHub.
+//
+// One that stays with no activation names no project either: it goes with its
+// owner's account.
+//
+// What stays keeps recognizing a repeat by its dedupe_key and delivery_key. An
+// agent, a webhook's sender or an integration's source may have put text a
+// person wrote into theirs, so those are kept as digests (digestedKeyKinds).
+var singleChatPurgeSteps = []struct{ name, sql string }{
+	{"trigger_events of no activation", `
+		DELETE FROM trigger_events e
+		WHERE e.chat_id = ANY(?0) AND e.trigger_id IS NULL
+		  AND NOT (e.kind = '` + string(core.TriggerEventKindAgentStartRun) + `' AND e.payload->>'parent_chat_id' IS NOT NULL)
+		  AND NOT (e.capacity_order IS NOT NULL AND e.outcome = 'launched' AND NOT e.capacity_released)
+		  AND NOT EXISTS (SELECT 1 FROM workflow_check_runs c WHERE c.trigger_event_id = e.id AND c.finished_at IS NULL)`},
+	// A check not yet finished keeps its output until the syncer has written it
+	// to GitHub (SaveWorkflowCheckRunSync). Every check is locked first, so one
+	// being finished right now is waited for, and the next step sees it.
+	{"workflow_check_runs lock", `
+		SELECT id FROM workflow_check_runs
+		WHERE trigger_event_id = ANY(ARRAY(SELECT id FROM trigger_events WHERE chat_id = ANY(?0)))
+		ORDER BY id FOR UPDATE`},
+	{"workflow_check_runs content", `
+		UPDATE workflow_check_runs SET ` + emptyCheckRunSQL + `
+		WHERE trigger_event_id = ANY(ARRAY(SELECT id FROM trigger_events WHERE chat_id = ANY(?0)))
+		  AND finished_at IS NOT NULL`},
+	// A launched event's detail is its run's error, which the history then
+	// says is removed, or which newer firing superseded the run, which names
+	// an event and stays.
+	{"trigger_events content", `
+		UPDATE trigger_events SET payload = '{}'::jsonb, sender = NULL, origin = NULL, definition = NULL,
+			outcome_detail = CASE
+				WHEN starts_with(outcome_detail, '` + TriggerCapacitySupersededPrefix + `') THEN outcome_detail
+				WHEN outcome_detail <> '' OR run_status = '` + core.TriggerRunFailed + `' OR run_outcome = '` + core.RunOutcomeFailureHandled + `' THEN '` + TriggerEventDetailRemoved + `'
+				ELSE '' END
+		WHERE chat_id = ANY(?0)`},
+	{"trigger_events keys", `
+		UPDATE trigger_events SET dedupe_key = ` + deletedChatEventKeySQL("dedupe_key") + `, delivery_key = ` + deletedChatEventKeySQL("delivery_key") + `
+		WHERE chat_id = ANY(?0) AND kind IN ` + digestedKeyKindsSQL()},
 }
 
 // purgeLockedChats deletes chats the caller's transaction has locked FOR

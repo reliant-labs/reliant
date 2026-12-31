@@ -59,6 +59,11 @@ func (s *Service) ListReplayEvents(
 			return nil, triggerDBError("list trigger events", err)
 		}
 		for _, firing := range firings {
+			// The run's chat was deleted, and what the event carried with it:
+			// there is nothing to run again.
+			if ev := firing.Event; ev.Outcome == core.TriggerEventLaunched && ev.ChatID == nil && len(ev.Payload) == 0 {
+				continue
+			}
 			ev, err := triggers.EventWithRunToProto(firing)
 			if err != nil {
 				return nil, svcerr.WrapOr(err, svcerr.Internal(fmt.Sprintf("render event %s failed", firing.Event.ID)))

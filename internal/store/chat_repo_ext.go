@@ -166,6 +166,16 @@ func InsertChat(ctx context.Context, db orm.Context, chat *core.Chat) error {
 		if err := CreateChat(ctx, db, chatToRow(chat)); err != nil {
 			return fmt.Errorf("failed to create chat: %w", recoveryAdmissionError(err))
 		}
+		// A start its client named has the same chat id each time it is sent,
+		// so a late repeat names a chat that may be deleted for good. Read
+		// after the insert, which waits for a delete of that id in flight.
+		var deleted bool
+		if err := db.Bun().NewRaw(`SELECT EXISTS (SELECT 1 FROM purged_chats WHERE chat_id = ?)`, chat.ID).Scan(ctx, &deleted); err != nil {
+			return fmt.Errorf("failed to check for a deleted chat: %w", err)
+		}
+		if deleted {
+			return core.ErrChatDeleted
+		}
 		return StartChatInboxNote(ctx, db, chat.ID)
 	})
 }
@@ -638,7 +648,8 @@ func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 	// millions of lines, more than a request has time for, and a request that
 	// is cut off leaves less of it to the next. It keeps what belongs to
 	// something that outlives the chat: an activation's firings
-	// (trigger_events) and configuration history (trigger_changes), the
+	// (trigger_events), without what they hold of the chat
+	// (singleChatPurgeSteps), and configuration history (trigger_changes), the
 	// integration write log (integration_writes) and video jobs
 	// (video_generation_jobs).
 	//
@@ -658,7 +669,7 @@ func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 		if len(ids) == 0 {
 			return nil
 		}
-		if err := purgeLockedChats(ctx, db, ids); err != nil {
+		if err := purgeLockedChats(ctx, db, ids, singleChatPurgeSteps...); err != nil {
 			return fmt.Errorf("delete chat: %w", err)
 		}
 		return nil

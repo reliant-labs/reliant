@@ -48,6 +48,10 @@ MACHINE: the run executes on the machine you are executing on, unless machine_id
 LIMITS: an agent-started run may start further runs, but only 3 levels deep, and the user may have at most 10 agent-started runs live at once. Past either limit this fails; finish or cancel something first.`
 )
 
+// ErrStartedRunDeleted refuses a repeat of a start whose run's chat was deleted
+// for good since.
+var ErrStartedRunDeleted = errors.New("this start was already done, and the chat of the run it started has since been deleted. Nothing was started. To start a new run, call start_run again with another dedupe_key, or with none")
+
 type startRunTool struct {
 	repo     startRunStore
 	launched LaunchedRunCounter
@@ -110,6 +114,9 @@ func (s *startRunTool) Execute(rctx *rctx.ToolContext, params StartRunParams) (T
 	if existing, err := s.repo.GetTriggerEventByDedupe(rctx.Context, core.TriggerEventKindAgentStartRun, dedupeKey); err == nil {
 		if existing.ChatID != nil && *existing.ChatID != "" {
 			return startedRunResponse(StartedRun{ChatID: *existing.ChatID, AlreadyStarted: true}), nil
+		}
+		if existing.Outcome == core.TriggerEventLaunched {
+			return NewTextErrorResponse("Could not start the run: " + ErrStartedRunDeleted.Error()), nil
 		}
 	} else if !errors.Is(err, core.ErrTriggerEventNotFound) {
 		return NewTextErrorResponse("Could not check for an earlier start: " + err.Error()), nil

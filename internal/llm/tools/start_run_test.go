@@ -447,3 +447,34 @@ func TestStartRun_DedupeKeyIsBoundedAndItsOwnSpace(t *testing.T) {
 	require.False(t, named.IsError, named.Content)
 	assert.NotEqual(t, startedChatID(t, unnamed), startedChatID(t, named))
 }
+
+// Once the chat of the run a key started is deleted for good, a repeat of the
+// key starts nothing, says so, and repeats nothing of the deleted chat. The
+// digest the event keeps of the key is a key like any other to a caller.
+func TestStartRun_RepeatAfterItsRunsChatIsDeleted(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	caller := newCaller(t, repo)
+
+	starter := &fakeRunStarter{repo: repo}
+	params := StartRunParams{Workflow: "builtin://agent", Message: "fix the flake", DedupeKey: "fix the login of Ada"}
+	first := startRunCall(t, repo, starter, caller, "toolu_1", params)
+	require.False(t, first.IsError, first.Content)
+	require.NoError(t, store.RemoveChat(ctx, repo.ORM(), startedChatID(t, first)))
+
+	again := startRunCall(t, repo, starter, caller, "toolu_2", params)
+	require.True(t, again.IsError, again.Content)
+	assert.Equal(t, "Could not start the run: "+ErrStartedRunDeleted.Error(), again.Content)
+	assert.Len(t, starter.calls(), 1)
+
+	var digest string
+	require.NoError(t, repo.DB().QueryRow(`SELECT dedupe_key FROM trigger_events WHERE kind = 'agent.start_run' AND chat_id IS NULL`).Scan(&digest))
+	assert.NotContains(t, digest, "Ada")
+	params.DedupeKey = digest
+	other := startRunCall(t, repo, starter, caller, "toolu_3", params)
+	require.False(t, other.IsError, other.Content)
+	assert.NotContains(t, other.Metadata, "already_started")
+	assert.Len(t, starter.calls(), 2)
+}

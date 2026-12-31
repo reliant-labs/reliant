@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
@@ -177,6 +178,25 @@ func TestListReplayEvents_ListsTheCallersActivationsEventsNewestFirst(t *testing
 	assert.Equal(t, []string{"new-issue", "nightly", "new-issue"}, gotTriggers)
 	assert.Equal(t, reliantv1.TriggerEventKind_TRIGGER_EVENT_KIND_INTEGRATION, resp.Msg.GetEvents()[0].GetEvent().GetKind())
 	assert.EqualValues(t, 3, resp.Msg.GetEvents()[0].GetEvent().GetPayload().AsMap()["n"])
+}
+
+// An event whose run's chat was deleted, and its payload with it, has nothing
+// to run again. One that never carried a payload is still listed.
+func TestListReplayEvents_LeavesOutEventsOfDeletedChats(t *testing.T) {
+	t.Parallel()
+
+	env := setupTriggerTest(t)
+	env.saveWorkflow(t, "triage", replayDeclaringYAML)
+	nightly := env.create(t, env.activation("nightly", nil))
+	base := time.Date(2026, 10, 20, 9, 0, 0, 0, time.UTC)
+	kept := env.seedReplayEvent(t, nightly.Id, base, core.TriggerEventKindSchedule, map[string]any{})
+	emptied := env.seedReplayEvent(t, nightly.Id, base.Add(time.Hour), core.TriggerEventKindSchedule, map[string]any{})
+	require.NoError(t, store.UpdateTriggerEventOutcome(context.Background(), env.repo.ORM(), emptied, core.TriggerEventLaunched, "", nil))
+
+	resp, err := env.svc.ListReplayEvents(env.ctx, connect.NewRequest(&reliantv1.ListReplayEventsRequest{ProjectId: &env.projectID, Workflow: "triage"}))
+	require.NoError(t, err)
+	require.Len(t, resp.Msg.GetEvents(), 1)
+	assert.Equal(t, kept, resp.Msg.GetEvents()[0].GetEvent().GetId())
 }
 
 func TestListReplayEvents_LimitsAndHandlesNoActivations(t *testing.T) {
