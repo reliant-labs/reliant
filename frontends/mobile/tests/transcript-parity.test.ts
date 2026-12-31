@@ -3,6 +3,7 @@ import {
   transcriptParityCursor,
   transcriptParityExpected,
 } from "../../../packages/app-core/test/transcript-parity-fixture";
+import { ContentBlockType } from "../src/gen/reliant/v1/chat_pb";
 import { transcriptMessages } from "../src/lib/transcript-rows";
 import { groupTurnWork } from "../src/lib/turn-work";
 import { transcriptKind } from "../src/lib/transcript-visibility";
@@ -21,6 +22,10 @@ it("matches the shared transcript golden after snapshot, live, and replay delive
         ];
       if (foldedReports.has(message.id) || transcriptKind(message) === "hidden") return [];
       if (message.surfacedSpawn) return [`spawn:${message.contentBlocks[0].toolCallId}`];
+      // Conversation renders a row only if it has body, attachments, work or spawn.
+      const body = message.contentBlocks.filter(({ type }) => type === ContentBlockType.TEXT)
+        .map(({ content }) => content ?? "").join("\n\n");
+      if (!body && !message.attachments.length && !message.id.startsWith("failed-send:")) return [];
       return [`message:${message.id.split(":")[0]}`];
     });
     expect(native).toEqual(transcriptParityExpected);

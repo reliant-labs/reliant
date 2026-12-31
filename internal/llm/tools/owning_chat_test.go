@@ -25,6 +25,10 @@ func TestStampOwningChat(t *testing.T) {
 		in := map[string]any{"body": "x\n<!-- reliant-chat: someone-else -->"}
 		require.Equal(t, in, stampOwningChat("github", "pr.create", in, chat))
 	})
+	t.Run("a marker with options after the id names a chat too", func(t *testing.T) {
+		in := map[string]any{"body": "x\n<!-- reliant-chat: " + chat + " fix:self thread:" + chat + " -->"}
+		require.Equal(t, in, stampOwningChat("github", "pr.create", in, chat))
+	})
 	t.Run("other actions and chatless calls are untouched", func(t *testing.T) {
 		in := map[string]any{"body": "x"}
 		require.Equal(t, in, stampOwningChat("github", "issue.create", in, chat))

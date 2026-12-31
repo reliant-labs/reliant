@@ -89,6 +89,9 @@ type DetachOptions struct {
 	ThreadID    string
 	Credentials string
 	KeepAlive   bool
+	// PRReceipt is where the command reports its pull requests
+	// (ghshim.Shim.Command), "" for nowhere.
+	PRReceipt string
 	// Activity is stamped by the writers feeding StdoutBuf/StderrBuf
 	// (shell.OutputActivity.Writer); adopted, it is the process's activity
 	// clock, so output after the detach keeps it from looking idle.
@@ -149,6 +152,7 @@ func PollForBackgroundDetach(ctx context.Context, opts DetachOptions) (CommandRe
 				Credentials: opts.Credentials,
 				KeepAlive:   opts.KeepAlive,
 				Activity:    opts.Activity,
+				PRReceipt:   opts.PRReceipt,
 			})
 			if adoptErr != nil {
 				// Adoption failed: the command is still running and still owned

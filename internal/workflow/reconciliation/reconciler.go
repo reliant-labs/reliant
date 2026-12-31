@@ -201,6 +201,7 @@ type Reconciler struct {
 	observations      StallRecorder
 	usageLimits       UsageLimitWaits
 	dataConverter     converter.DataConverter
+	prLinks           PRLinker
 	clock             func() time.Time
 	stallMu           sync.Mutex
 	stallObservations map[string]*stallObservation
@@ -595,6 +596,7 @@ func New(deps Deps) *Reconciler {
 		observations:            deps.Observations,
 		usageLimits:             deps.UsageLimits,
 		dataConverter:           dataConverter,
+		prLinks:                 deps.PRLinks,
 		clock:                   time.Now,
 		stallObservations:       make(map[string]*stallObservation),
 		repo:                    repo,

@@ -60,45 +60,47 @@ export function groupTurnWork(
     blocks: Block[];
     reports: { id: string; text: string; afterTools: number }[];
   };
-  const turns = new Map<string, Turn>();
+  let open: { key: string; turn: Turn } | undefined;
   const completed: Turn[] = [];
-  const finish = (key: string) => {
-    const previous = turns.get(key);
-    if (previous) completed.push(previous);
-    turns.delete(key);
+  const finish = () => {
+    if (open) completed.push(open.turn);
+    open = undefined;
+  };
+  const turnFor = (key: string, anchor: string): Turn => {
+    if (!open) open = { key, turn: { anchor, partTimes: [], eventTimes: [], blocks: [], reports: [] } };
+    return open.turn;
   };
   for (const message of messages) {
     const key = threadKey(message);
     const kind = transcriptKind(message);
     if (message.role === MessageRole.TOOL) continue;
-    if ("surfacedSpawn" in message && message.surfacedSpawn) {
-      finish(key);
+    const report = isRoutineAgentMail(message)
+      ? message.contentBlocks.filter(({ type }) => type === ContentBlockType.TEXT)
+          .map(({ content }) => content ?? "").join("\n\n").trim()
+      : "";
+    // Routine mail is classified before generic hidden rows, as on web.
+    if (!report && kind === "hidden") continue;
+    // Empty rows and filtered spawn bodies cannot split another thread.
+    const hasContent = message.contentBlocks.some(
+      (block) => block.content || block.toolName || block.toolCallId || block.input,
+    );
+    if (open && open.key !== key && (report || message.role !== MessageRole.ASSISTANT || message.displayStyle || message.attachments.length || hasContent)) finish();
+    if (
+      ("surfacedSpawn" in message && message.surfacedSpawn) ||
+      ("surfacedQuestion" in message && message.surfacedQuestion) ||
+      ("surfacedWait" in message && message.surfacedWait)
+    ) {
+      finish();
       continue;
     }
-    if (isRoutineAgentMail(message)) {
-      const report = message.contentBlocks
-        .filter(({ type }) => type === ContentBlockType.TEXT)
-        .map(({ content }) => content ?? "")
-        .join("\n\n")
-        .trim();
-      if (report) {
-        const turn = turns.get(key) ?? {
-          anchor: message.id,
-          partTimes: [],
-          eventTimes: [],
-          blocks: [],
-          reports: [],
-        };
-        turn.eventTimes.push(message.createdAt);
-        turn.reports.push({ id: message.id, text: report, afterTools: turn.blocks.length });
-        turns.set(key, turn);
-        continue;
-      }
+    if (report) {
+      const turn = turnFor(key, message.id);
+      turn.eventTimes.push(message.createdAt);
+      turn.reports.push({ id: message.id, text: report, afterTools: turn.blocks.length });
+      continue;
     }
-    // Web removes hidden messages before grouping, so they cannot split work.
-    if (kind === "hidden") continue;
     if (message.role !== MessageRole.ASSISTANT || kind !== "message") {
-      finish(key);
+      finish();
       continue;
     }
     const visible =
@@ -107,22 +109,15 @@ export function groupTurnWork(
     const calls = message.contentBlocks.filter(
       (b) => b.type === ContentBlockType.TOOL_CALL && !!b.toolCallId,
     );
-    if (visible) finish(key);
+    if (visible) finish();
     if (calls.length) {
-      const turn = turns.get(key) ?? {
-        anchor: message.id,
-        partTimes: [],
-        eventTimes: [],
-        blocks: [],
-        reports: [],
-      };
+      const turn = turnFor(key, message.id);
       turn.partTimes.push(message.createdAt);
       turn.blocks.push(...calls);
-      turns.set(key, turn);
     }
-    if (visible) finish(key);
+    if (visible) finish();
   }
-  completed.push(...turns.values());
+  finish();
   // The SDK's result index is chat-wide, including messages outside this
   // presentation. Never resolve a reused call ID through that global index.
   const owners = new Map<string, number>();

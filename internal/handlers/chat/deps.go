@@ -404,3 +404,9 @@ type SettingsReader interface {
 type DataConverter interface {
 	FromPayloads(payloads *common.Payloads, valuePtrs ...any) error
 }
+
+// PRLinks reads the pull requests a chat opened for its owner alone; anyone
+// else is answered core.ErrChatNotFound. chatprlinks.Service satisfies it.
+type PRLinks interface {
+	ListForChat(ctx context.Context, userID, chatID string) ([]core.ChatPRLink, error)
+}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -605,4 +606,59 @@ func TestOutcomeOfProcess_StaleIsGone(t *testing.T) {
 	assert.True(t, ended)
 	assert.Equal(t, core.ToolCallStatusCancelled, status)
 	assert.Equal(t, processGoneMessage, message)
+}
+
+// fakePRLinker records LinkShellPRs calls, and fails them all.
+type fakePRLinker struct{ got []string }
+
+func (f *fakePRLinker) LinkShellPRs(_ context.Context, chatID, runID string, urls []string) (int, error) {
+	f.got = append(f.got, chatID+"|"+runID+"|"+strings.Join(urls, ","))
+	return 0, errors.New("database is away")
+}
+
+// A background command's pull requests are linked when it ends: for a call
+// closed now, for one that was over before its process, and for one that names
+// no daemon. A command still running, or one from an older daemon, links
+// nothing. A link that fails does not keep a call open.
+func TestReconcile_LinksThePullRequestsABackgroundCommandOpened(t *testing.T) {
+	const url = "https://github.com/o/r/pull/7"
+	repo := newMockRepo()
+	repo.daemons = map[string]bool{"d-1": true}
+	d1 := strp("d-1")
+	repo.seedBackgroundedCall("tc-opened", "u-1", strp("p-opened"), d1)
+	repo.seedBackgroundedCall("tc-failed", "u-1", strp("p-failed"), d1)
+	repo.seedBackgroundedCall("tc-running", "u-1", strp("p-running"), d1)
+	repo.seedBackgroundedCall("tc-older", "u-1", strp("p-older"), d1)
+	repo.seedBackgroundedCall("tc-nodaemon", "u-1", strp("p-nodaemon"), nil)
+	repo.seedBackgroundedCall("tc-followed", "u-1", strp("p-followed"), d1)
+	repo.toolCalls["tc-followed"].Status = core.ToolCallStatusCancelled
+	repo.backgroundedProcessCalls[len(repo.backgroundedProcessCalls)-1].FollowedSince = ptr.Of(time.Now())
+	daemons := &fakeProcessDaemons{
+		connected: map[string][]string{"u-1": {"d-1"}},
+		processes: map[string]map[string]daemon.ProcessStatusInfo{"d-1": {
+			"p-opened":   {Status: "completed", ExitCode: intp(0), PRURLs: []string{url, url + "7"}},
+			"p-failed":   {Status: "failed", ExitCode: intp(1), PRURLs: []string{url}},
+			"p-running":  {Status: "running", PRURLs: []string{url}},
+			"p-older":    {Status: "completed", ExitCode: intp(0)},
+			"p-nodaemon": {Status: "completed", ExitCode: intp(0), PRURLs: []string{url}},
+			"p-followed": {Status: "completed", ExitCode: intp(0), PRURLs: []string{url}},
+		}},
+	}
+	links := &fakePRLinker{}
+	reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: &mockReconcilerTemporalClient{}, Config: DefaultConfig(), Mailbox: repo, Orphans: repo, PRLinks: links})
+	reconciler.SetBackgroundProcessDaemons(daemons)
+
+	closed, err := reconciler.reconcileBackgroundedProcesses(context.Background(), &passStats{})
+	require.NoError(t, err)
+
+	assert.ElementsMatch(t, []string{
+		"chat-1|run-of-tc-opened|" + url + "," + url + "7",
+		"chat-1|run-of-tc-failed|" + url,
+		"chat-1|run-of-tc-nodaemon|" + url,
+		"chat-1|run-of-tc-followed|" + url,
+	}, links.got)
+	assert.Equal(t, 4, closed)
+	assert.Equal(t, core.ToolCallStatusCompleted, repo.toolCalls["tc-opened"].Status)
+	assert.Equal(t, core.ToolCallStatusFailed, repo.toolCalls["tc-failed"].Status)
+	assert.Equal(t, []string{"tc-followed|p-followed|d-1"}, repo.stoppedFollowing)
 }

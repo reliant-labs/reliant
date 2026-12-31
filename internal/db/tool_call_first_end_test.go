@@ -406,3 +406,25 @@ func TestStopFollowingProcess(t *testing.T) {
 	before.UpdatedAt = after.UpdatedAt
 	assert.Equal(t, before, after, "nothing else changes")
 }
+
+// The run of a tool call is the one its message names, and only the call's own
+// chat's: a branch copies its parent's blocks, ids included.
+func TestToolCallRunID(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	seeded := dbtest.SeedToolCall(t, ctx, repo, `{}`)
+	runID := func(chatID, toolCallID string) string {
+		t.Helper()
+		id, err := store.ToolCallRunID(ctx, repo.ORM(), chatID, toolCallID)
+		require.NoError(t, err)
+		return id
+	}
+	assert.Empty(t, runID(seeded.ChatID, seeded.ToolCallID), "its message names no run")
+
+	_, err := repo.ORM().Bun().NewRaw(`UPDATE messages SET workflow_id = 'run-1' WHERE id = ?`, seeded.MessageID).Exec(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "run-1", runID(seeded.ChatID, seeded.ToolCallID))
+	assert.Empty(t, runID("another-chat", seeded.ToolCallID))
+	assert.Empty(t, runID(seeded.ChatID, "toolu_unknown"))
+}

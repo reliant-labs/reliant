@@ -152,6 +152,9 @@ type ExecuteRunStepActivity struct {
 	// stopper tells a machine to stop a command (WithDaemonRouter sets the
 	// router; tests replace it).
 	stopper commandStopper
+	// prLinks links the chat to the pull requests the step's command reports
+	// (WithShellPRLinks); nil links none.
+	prLinks ShellPRLinker
 }
 
 // commandStopper is the part of toolexec.DaemonRouter that stops a command.
@@ -178,6 +181,13 @@ type MachineObserver interface {
 // machine's connection while it waits, instead of re-sending blind.
 func (a *ExecuteRunStepActivity) WithMachineObserver(observer MachineObserver) *ExecuteRunStepActivity {
 	a.machines = observer
+	return a
+}
+
+// WithShellPRLinks links a run node's chat to the pull requests its command
+// reports opening, as an agent's shell command's are (shell_pr_links.go).
+func (a *ExecuteRunStepActivity) WithShellPRLinks(l ShellPRLinker) *ExecuteRunStepActivity {
+	a.prLinks = l
 	return a
 }
 
@@ -405,6 +415,7 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 	if executor == nil {
 		remote := NewRemoteRunExecutor(a.toolExecutor)
 		remote.SetContext(execCtx)
+		remote.prLinks = a.prLinks
 		executor = remote
 	}
 

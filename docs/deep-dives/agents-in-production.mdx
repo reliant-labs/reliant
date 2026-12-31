@@ -57,6 +57,8 @@ A new key gets an issue labelled `agent:triage`, then a **lease** (below) and an
 
 Error text is untrusted. A browser error comes in on a public ingest key, so any visitor can send a message written as instructions. On-call passes alert labels and annotations to the investigator as escaped JSON, each string cut to a safe length, inside tags its system prompt says never to obey. A scenario and a unit test feed it a forged error title and check that it is filed like any other error.
 
+Error text can also hold your customers' data, and more people can usually read a repository than its production telemetry. Email addresses, IP addresses, phone numbers and credentials are replaced by placeholders before an issue is filed. That filter cannot catch a person described in words, so the investigator is also told to describe values instead of quoting them ([what is removed](/guides/autopilot#what-is-removed-before-anything-reaches-github)).
+
 ### 3. Gate one: a person decides
 
 On-call never adds `agent:ready`; the scenario `never_sets_the_ready_label` holds it to that. The issue sits at `agent:triage` until a person reads it and chooses: hand it to an agent, fix it themselves, or close it as noise. If the bad release is hurting users now, this is also where a person [redeploys the last good release](/guides/hosting/recover-from-bad-deploy). Nothing rolls back on its own.
