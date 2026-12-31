@@ -23,6 +23,7 @@
  */
 
 import { useId, useMemo, useState } from "react";
+import { AlertTriangle } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
 import Card from "@/components/forge-ui/card";
@@ -177,6 +178,8 @@ export function WhoGetsIt({ change, unreadable, envName, initialWho, busy, onWri
   const targetingLocked = who === "some" && running;
   const audience = audienceOf(draft);
   const audienceInvalid = !targetingLocked && !!audience && (!audience.attribute || audience.in.length === 0);
+  // A public flag's snapshot carries its audience values exactly as typed.
+  const publishesAccountIds = audience?.attribute === "account" && !change.declaration?.isPrivate;
   // A plain on/off flag needs no version picker, unless what is picked is not "on".
   const onVariant = onVariantOf(change.declaration);
   const plainSwitch = onVariant !== "" && variant === onVariant;
@@ -357,6 +360,12 @@ export function WhoGetsIt({ change, unreadable, envName, initialWho, busy, onWri
                     className={`${FIELD} min-w-0 flex-1`}
                   />
                 </div>
+              )}
+              {publishesAccountIds && (
+                <p className="flex items-start gap-2 text-ui text-ink" data-testid="who-account-ids-public">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+                  <span>These organization IDs will be publicly readable: anyone who can open your site can see this list. To target one organization, set “Percentage of” to Accounts, save the draft and add its ID to the preview list below instead, which publishes only a hash.</span>
+                </p>
               )}
             </div>
           </div>
