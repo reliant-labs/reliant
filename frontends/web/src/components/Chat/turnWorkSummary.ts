@@ -13,8 +13,9 @@ import type { TurnWorkCountKey, TurnWorkCounts } from "@reliantlabs/app-core/tur
 export type { TurnWorkCountKey, TurnWorkCounts } from "@reliantlabs/app-core/turn-work";
 import { ToolCallStatus } from "../../gen/reliant/v1/chat_pb";
 import { getToolCategory } from "../Settings/ToolCallSettings";
-import { toolActionVerb, toolBaseName } from "../../lib/toolAction";
-import { formatToolParams, isSpawnTool, type ToolInput } from "../../lib/toolFormatters";
+import { toolBaseName } from "../../lib/toolAction";
+import { isSpawnTool } from "../../lib/toolFormatters";
+import { activityStepLabel } from "@reliantlabs/app-core/activity-step-label";
 
 /** What a fold reads of one tool call (a structural subset of ToolCallData). */
 export interface TurnWorkCall {
@@ -65,11 +66,6 @@ export interface SummarizeTurnWorkOptions {
 const DEFAULT_LABEL_MAX = 48;
 const WEB_TOOLS = new Set(["websearch", "fetch"]);
 
-function truncate(text: string, max: number): string {
-  const oneLine = text.replace(/\s+/g, " ").trim();
-  return oneLine.length > max ? `${oneLine.slice(0, max - 1)}…` : oneLine;
-}
-
 function durableToStatus(status: ToolCallStatus | undefined): string | undefined {
   switch (status) {
     case ToolCallStatus.PENDING:
@@ -110,19 +106,7 @@ function countKeyFor(toolName: string): TurnWorkCountKey {
 }
 
 function stepLabel(call: TurnWorkCall, max: number, phase: "live" | "done"): string {
-  const formatted =
-    call.input === undefined
-      ? undefined
-      : formatToolParams(call.name, call.input as ToolInput, { inputSize: call.inputSize });
-  const preview = formatted?.summary?.trim();
-  const verb = toolActionVerb(call.name, phase, call.input);
-  // A shell call's description is already an action ("Run cart tests").
-  if (verb && preview && typeof formatted?.structured?.description === "string") {
-    return truncate(preview, max);
-  }
-  if (verb) return preview ? `${verb} ${truncate(preview, max)}` : verb;
-  const name = toolBaseName(call.name);
-  return preview ? `${name}(${truncate(preview, max)})` : name;
+  return activityStepLabel(call.name, call.input, phase, max, call.inputSize);
 }
 
 export function summarizeTurnWork(

@@ -10,6 +10,10 @@
     "./machine-filter": "./src/machine-filter.ts",
     "./spawn-tool": "./src/spawn-tool.ts",
     "./spawn-tool-fixture": "./src/spawn-tool-fixture.ts",
-    "./turn-work": "./src/turn-work.ts"
+    "./turn-work": "./src/turn-work.ts",
+    "./tool-formatters": "./src/tool-formatters.ts",
+    "./tool-action": "./src/tool-action.ts",
+    "./agent-message-subject": "./src/agent-message-subject.ts",
+    "./activity-step-label": "./src/activity-step-label.ts"
   }
 }
