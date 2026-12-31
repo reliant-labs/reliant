@@ -5,7 +5,9 @@
  * The answer is undefined until it is known: the snapshot has loaded, and so
  * has the org the `account` attribute names. The org wait is bounded; past it
  * the change is evaluated with no account, so an account-unit change gives its
- * default and a user-unit change answers as it always does.
+ * default and a user-unit change answers as it always does. Within the same
+ * bound it also waits out a moment when the record of the evaluation would be
+ * dropped (exposureWouldBeLost).
  *
  * The answer is then kept, so a treatment never switches under the person.
  * Switching org evaluates again: one org's answer is never shown in another.
@@ -13,8 +15,11 @@
  * screen.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { analyticsOptedOut } from "@reliantlabs/forge-web-runtime";
+
+import { privacyConsentKnown, subscribePrivacyConsent, subscribePrivacyConsentCleared } from "@/hooks/privacy-queries";
 import { useAuthIdentity } from "@/lib/auth/use-auth";
 import {
   CHANGES_LOAD_TIMEOUT_MS,
@@ -47,6 +52,23 @@ function useChangeAccount(): string | null | undefined {
 }
 
 /**
+ * Evaluating now would drop the record of it for someone who may allow it: the
+ * runtime is shut while this account's analytics setting is still unread
+ * (lib/analyticsGate.ts, after a sign-out on the same page). The setting itself
+ * never decides the answer, only when it is first asked.
+ */
+const exposureWouldBeLost = () => !privacyConsentKnown() && analyticsOptedOut();
+
+function subscribeConsent(onChange: () => void): () => void {
+  const stopLoads = subscribePrivacyConsent(onChange);
+  const stopClears = subscribePrivacyConsentCleared(onChange);
+  return () => {
+    stopLoads();
+    stopClears();
+  };
+}
+
+/**
  * `read` is a generated accessor (lib/changes_gen.ts) and `fallback` its
  * declared default, returned where there is no snapshot at all. Evaluating is
  * the person's enrollment, so pass `enabled: false` until the surface is about
@@ -63,6 +85,7 @@ export function useChange<T>(
   const account = isMeasuredPerson(identity) ? tabAccount : null;
   const [loaded, setLoaded] = useState(() => changesStore() !== null);
   const [waitedOut, setWaitedOut] = useState(false);
+  const unrecordable = useSyncExternalStore(subscribeConsent, exposureWouldBeLost) && isMeasuredPerson(identity);
   const kept = useRef<{ userId: string | null; account: string | null; value: T } | null>(null);
 
   useEffect(() => {
@@ -75,7 +98,7 @@ export function useChange<T>(
     };
   }, []);
 
-  const waiting = account === undefined;
+  const waiting = account === undefined || unrecordable;
   useEffect(() => {
     if (!waiting) return;
     const timer = setTimeout(() => setWaitedOut(true), CHANGES_LOAD_TIMEOUT_MS);
@@ -85,7 +108,7 @@ export function useChange<T>(
     };
   }, [waiting]);
 
-  if (!enabled || !loaded || (account === undefined && !waitedOut)) return undefined;
+  if (!enabled || !loaded || (waiting && !waitedOut)) return undefined;
 
   const userId = identity?.id ?? null;
   const now = account ?? null;
