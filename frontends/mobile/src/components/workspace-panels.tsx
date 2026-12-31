@@ -8,6 +8,7 @@ import { runs } from "../lib/chats";
 import { usePalette } from "../lib/theme";
 import { Action } from "./action";
 import { LibraryFooter } from "./library-footer";
+import { ForgeSelector } from "./forge-selector";
 import { NativeIcon, NativeIconButton } from "./native-icon";
 import { OrganizationAlerts } from "./organization-alerts";
 import { OrganizationIssues } from "./organization-issues";
@@ -164,6 +165,7 @@ export function WorkspaceSettings({
         Account
       </Text>
       <Text style={{ color: c.quiet }}>{email || "Signed in to Reliant"}</Text>
+      {organization ? <ForgeSelector key={organization.id} org={organization} /> : null}
       {organization ? <OrganizationAlerts org={organization} /> : null}
       {organization ? <OrganizationIssues key={organization.id} org={organization} /> : null}
       {organization ? <OrganizationPromotions key={organization.id} org={organization} /> : null}
