@@ -11,7 +11,7 @@ import {
   presetParams,
   selectedModelValue,
 } from "../lib/composer-options";
-import { modelChoice } from "../lib/model-choice";
+import { modelChoice, modelLabelForId } from "../lib/model-choice";
 import { usePalette } from "../lib/theme";
 import { ChatSheet } from "./chat-sheet";
 import { NativeIcon } from "./native-icon";
@@ -121,9 +121,15 @@ export function ComposerOptions({
         : current;
   const modeLabel = (value: string) =>
     value === "plan" ? "Plan" : value === "manual" ? "Manual" : value;
+  const chosenId =
+    chosen && typeof chosen === "object" && !Array.isArray(chosen) ? chosen.id : chosen;
   const modelValue =
     choices.find((c) => JSON.stringify(chosen) === c.key)?.label ||
-    (chosen == null ? "Default" : "Selected model");
+    modelLabelForId(chosenId, [
+      ...(models.data?.models ?? []),
+      ...(models.data?.unavailableModels ?? []),
+    ]) ||
+    (chosen == null ? "Agent decides" : "Selected model");
   const modeValue = mode?.choices.includes(String(currentMode))
     ? modeLabel(String(currentMode))
     : "Default";

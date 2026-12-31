@@ -105570,17 +105570,6 @@
     },
     {
       "consumer": "Chat",
-      "field": "FundingLeases",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.FundingLeases",
-      "methods": [],
-      "candidates": [],
-      "providers": [
-        "ORM"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "Chat",
       "field": "GroupMembers",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.GroupMembers",
       "methods": [],
@@ -105711,17 +105700,6 @@
     },
     {
       "consumer": "Chat",
-      "field": "PersonPicks",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.PersonPicks",
-      "methods": [],
-      "candidates": [],
-      "providers": [
-        "ORM"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "Chat",
       "field": "PersonTurns",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.PersonTurns",
       "methods": [],
@@ -105840,17 +105818,6 @@
       "consumer": "Chat",
       "field": "Senders",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Senders",
-      "methods": [],
-      "candidates": [],
-      "providers": [
-        "ORM"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "Chat",
-      "field": "Settings",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.SettingsReader",
       "methods": [],
       "candidates": [],
       "providers": [
