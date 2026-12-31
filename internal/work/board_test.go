@@ -462,6 +462,58 @@ func TestEvents_AreTheTasksHistory(t *testing.T) {
 	assert.Empty(t, rest.NextPageToken)
 }
 
+func TestTask_FilterByProjectsCountsEachTaskOnce(t *testing.T) {
+	w := newWorld(t)
+	web, api, other := w.project(alice, acme), w.project(alice, acme), w.project(alice, acme)
+	theirs := w.project(bob, acme)
+	of := func(projects ...string) func(*work.CreateTaskInput) {
+		return func(in *work.CreateTaskInput) { in.ProjectIDs = projects }
+	}
+	w.task(ann, "both", work.CategoryReady, of(web, api))
+	w.task(ann, "web", work.CategoryReady, of(web))
+	w.task(ann, "api and other", work.CategoryReady, of(api, other))
+	w.task(ann, "elsewhere", work.CategoryReady, of(other))
+	w.task(ann, "none", work.CategoryReady)
+
+	filter := work.TaskFilter{ProjectIDs: []string{web, api, web}}
+	var seen []string
+	for token := ""; ; {
+		page, err := w.svc.ListTasks(w.ctx, ann, work.ListTasksInput{Filter: filter, Page: work.PageInput{PageSize: 2, PageToken: token}})
+		require.NoError(t, err)
+		assert.Equal(t, int32(3), page.TotalCount)
+		seen = append(seen, titles(page.Tasks)...)
+		if token = page.NextPageToken; token == "" {
+			break
+		}
+	}
+	assert.Equal(t, []string{"both", "web", "api and other"}, seen, "claim order, each once")
+
+	// One the caller cannot read refuses the filter rather than being dropped.
+	mixed := work.TaskFilter{ProjectIDs: []string{web, theirs}}
+	_, err := w.svc.ListTasks(w.ctx, ann, work.ListTasksInput{Filter: mixed})
+	assert.ErrorIs(t, err, work.ErrNotFound)
+	run := w.agent(alice, acme, "builder")
+	_, err = w.svc.ClaimNext(w.ctx, run, work.ClaimNextInput{Role: work.RoleBuild, Filter: mixed})
+	assert.ErrorIs(t, err, work.ErrNotFound)
+	many := make([]string, 51)
+	for i := range many {
+		many[i] = strconv.Itoa(i)
+	}
+	_, err = w.svc.ListTasks(w.ctx, ann, work.ListTasksInput{Filter: work.TaskFilter{ProjectIDs: many}})
+	assert.ErrorIs(t, err, work.ErrInvalidArgument)
+
+	var claimed []string
+	for {
+		got, err := w.svc.ClaimNext(w.ctx, run, work.ClaimNextInput{Role: work.RoleBuild, Filter: filter})
+		require.NoError(t, err)
+		if got == nil {
+			break
+		}
+		claimed = append(claimed, got.Task.Title)
+	}
+	assert.Equal(t, []string{"both", "web", "api and other"}, claimed)
+}
+
 // A write inside a request whose credential may not act in the org is refused
 // by the same gate as a read.
 func TestTask_ACredentialBoundToAnotherOrgIsRefused(t *testing.T) {

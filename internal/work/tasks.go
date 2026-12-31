@@ -316,12 +316,17 @@ func (s *service) filterTasks(ctx context.Context, actor Actor, q *bun.SelectQue
 	if f.Unassigned {
 		q = q.Where("work_tasks.assignee_kind IS NULL")
 	}
-	if f.ProjectID != "" {
-		// Which tasks concern a project is the project's to tell.
-		if err := s.requireProjects(ctx, actor, []string{f.ProjectID}); err != nil {
+	if len(f.ProjectIDs) > 0 {
+		ids, err := checkIDs("project_ids", f.ProjectIDs)
+		if err != nil {
 			return nil, err
 		}
-		q = q.Where("EXISTS (SELECT 1 FROM work_task_projects x WHERE x.org_id = work_tasks.org_id AND x.task_id = work_tasks.id AND x.project_id = ?)", f.ProjectID)
+		// Which tasks concern a project is the project's to tell, so one the
+		// actor may not read refuses the whole filter.
+		if err := s.requireProjects(ctx, actor, ids); err != nil {
+			return nil, err
+		}
+		q = q.Where("EXISTS (SELECT 1 FROM work_task_projects x WHERE x.org_id = work_tasks.org_id AND x.task_id = work_tasks.id AND x.project_id IN (?))", bun.List(ids))
 	}
 	const openWait = "EXISTS (SELECT 1 FROM work_waits w WHERE w.org_id = work_tasks.org_id AND w.task_id = work_tasks.id AND w.cleared_at IS NULL)"
 	if f.Waiting != nil {
