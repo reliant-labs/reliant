@@ -90,6 +90,9 @@ type RunExecutorContext struct {
 type RemoteRunExecutor struct {
 	executor toolexec.ToolExecutor
 	execCtx  RunExecutorContext
+	// prLinks links the chat to the pull requests its commands report; nil
+	// links none.
+	prLinks ShellPRLinker
 }
 
 // NewRemoteRunExecutor creates a RemoteRunExecutor that routes commands through the daemon.
@@ -176,6 +179,7 @@ func (e *RemoteRunExecutor) ExecuteCommand(
 		return CommandResult{ExitCode: -1}, fmt.Errorf("tool execution failed: %w", err)
 	}
 	noteCommandUsage(ctx, names.ToolShell, result)
+	linkShellPRs(ctx, e.prLinks, e.execCtx.ChatID, names.ToolShell, result)
 	return commandResult(command, result)
 }
 
@@ -203,6 +207,7 @@ func (e *RemoteRunExecutor) ReattachCommand(ctx context.Context, requestID strin
 		return CommandResult{}, false, nil
 	}
 	noteCommandUsage(ctx, names.ToolShell, result)
+	linkShellPRs(ctx, e.prLinks, e.execCtx.ChatID, names.ToolShell, result)
 	res, err := commandResult("", result)
 	return res, true, err
 }

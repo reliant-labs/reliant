@@ -53,6 +53,9 @@ type Activities struct {
 	// ToolUsage records every tool call in the tool usage ledger. Optional:
 	// nil records nothing.
 	ToolUsage handlers.ToolUsageRecorder
+	// ShellPRLinks links a chat to the pull requests its shell commands
+	// report opening. Optional: nil links none.
+	ShellPRLinks handlers.ShellPRLinker
 	// ProviderBackoff marks a thread parked on a provider (the driver's retry
 	// ladder, a usage-limit wait). Required with Repo.
 	ProviderBackoff handlers.ProviderBackoffMarkers

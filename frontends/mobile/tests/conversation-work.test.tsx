@@ -31,6 +31,8 @@ let mockPlaceholder = false;
 let mockStatusError: Error | undefined;
 let mockStreamError: string | undefined;
 let mockConnection: "connected" | "error" = "connected";
+let mockWaits: unknown[] = [];
+let mockWaitEnabled = false;
 const mockRefetch = jest.fn();
 const mockReconnect = jest.fn();
 const mockStarted = jest.fn();
@@ -77,8 +79,10 @@ const mockState = {
 jest.mock("@tanstack/react-query", () => {
   const client = { invalidateQueries: async () => {}, cancelQueries: async () => {} };
   return {
-    useQuery: ({ queryKey }: { queryKey: string[] }) =>
-      queryKey[0] === "chat-detail"
+    useQuery: ({ queryKey, enabled }: { queryKey: string[]; enabled?: boolean }) =>
+      queryKey[0] === "chat-waits-snapshot"
+        ? (mockWaitEnabled = !!enabled, { data: { waits: mockWaits } })
+        : queryKey[0] === "chat-detail"
         ? {
             data: mockMeta,
             isPlaceholderData: mockPlaceholder,
@@ -137,6 +141,35 @@ afterEach(() => {
   mockRefetch.mockClear();
   mockLoadOlder.mockClear();
   mockState.pagination.hasMore = false;
+});
+
+it("shows an owner wait in place without losing a draft or leaking a cached title", async () => {
+  const original = mockState.messages;
+  mockState.messages = [{ id: "wait-turn", role: MessageRole.ASSISTANT, attachments: [], contentBlocks: [
+    { type: ContentBlockType.TEXT, content: "Before" },
+    { type: ContentBlockType.TOOL_CALL, toolCallId: "call-wait", toolName: "wait_for", toolCallStatus: ToolCallStatus.COMPLETED },
+    { type: ContentBlockType.TEXT, content: "After" },
+  ] } as typeof mockState.messages[number]];
+  mockWaits = [{ chatId: "chat", toolCallId: "call-wait", title: "Private condition", state: 1 }];
+  let tree!: ReturnType<typeof create>;
+  try {
+    await act(async () => { tree = create(<Conversation chat={mockChat} />); });
+    const list = () => tree.root.findByType(FlatList);
+    expect(list().props.data.map((row: any) => row.wait ? row.wait.title : row.body)).toEqual(["Before", "Private condition", "After"]);
+    expect(mockWaitEnabled).toBe(true);
+    await act(async () => tree.root.findByType(TextInput).props.onChangeText("Keep draft"));
+    mockWaits = [{ chatId: "chat", toolCallId: "call-wait", title: "Private condition", state: 3 }];
+    await act(async () => tree.update(<Conversation chat={mockChat} />));
+    expect(list().props.data[1].wait.status).toBe("Result delivered");
+    expect(tree.root.findByType(TextInput).props.value).toBe("Keep draft");
+    await act(async () => tree.update(<Conversation chat={mockChat} readOnly />));
+    expect(mockWaitEnabled).toBe(false);
+    expect(list().props.data[1].wait).toEqual({ title: "Wait", status: "Status unknown" });
+  } finally {
+    if (tree) await act(async () => tree.unmount());
+    mockState.messages = original;
+    mockWaits = [];
+  }
 });
 
 it("renders an owner question in place and leaves answers and drafts in ChatActions", async () => {

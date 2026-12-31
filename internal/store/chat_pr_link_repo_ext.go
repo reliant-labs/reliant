@@ -60,16 +60,21 @@ func lockChatPRLinks(ctx context.Context, db orm.Context, ref core.PRRef) error 
 }
 
 // WriteChatPRLinks records that w.ChatIDs produced w's pull request, as an
-// explicit link (w.Source is never core.ChatPRLinkHeadRef), and returns how
-// many chats it linked. A chat that does not exist is skipped.
+// explicit link or the machine's report of one (w.Source is never
+// core.ChatPRLinkHeadRef), and returns how many chats it linked. A chat that
+// does not exist is skipped.
 //
-// Explicit beats inferred: a chat's inferred link to the pull request becomes
-// explicit, and the pull request's inferred links to any other chat are
-// removed. An explicit link already there keeps its source; it only learns
-// the run and the repository id it lacked.
+// In one chat a stronger source replaces a weaker one, whichever came first:
+// explicit, then shim, then head_ref. A link already as strong keeps its
+// source; it only learns the run and the repository id it lacked.
+//
+// Explicit beats inferred across chats too: the pull request's inferred links
+// to any other chat are removed. A shim link is unverified, so it touches no
+// chat but its own.
 func WriteChatPRLinks(ctx context.Context, db orm.Context, w core.ChatPRLinkWrite) (int, error) {
-	if !core.ChatPRLinkExplicit(w.Source) {
-		return 0, fmt.Errorf("write chat pr links: %q is not an explicit source", w.Source)
+	explicit := core.ChatPRLinkExplicit(w.Source)
+	if !explicit && w.Source != core.ChatPRLinkShim {
+		return 0, fmt.Errorf("write chat pr links: %q is not a source to write", w.Source)
 	}
 	ref := chatPRRef(w.PRRef)
 	if ref.Provider == "" || ref.Repository == "" || ref.Number <= 0 || len(w.ChatIDs) == 0 {
@@ -92,7 +97,8 @@ func WriteChatPRLinks(ctx context.Context, db orm.Context, w core.ChatPRLinkWrit
 			FROM chats c WHERE c.id = ANY(?6)
 			FOR KEY SHARE OF c
 			ON CONFLICT (chat_id, provider, repository, pr_number) DO UPDATE SET
-				source = CASE WHEN l.source = 'head_ref' THEN EXCLUDED.source ELSE l.source END,
+				source = CASE WHEN l.source = 'head_ref' OR (l.source = 'shim' AND EXCLUDED.source <> 'head_ref')
+					THEN EXCLUDED.source ELSE l.source END,
 				run_id = coalesce(l.run_id, EXCLUDED.run_id),
 				repository_id = CASE WHEN l.repository_id = '' THEN EXCLUDED.repository_id ELSE l.repository_id END,
 				updated_at = EXCLUDED.updated_at
@@ -101,7 +107,7 @@ func WriteChatPRLinks(ctx context.Context, db orm.Context, w core.ChatPRLinkWrit
 			Scan(tx, &linked); err != nil {
 			return fmt.Errorf("write chat pr links: %w", err)
 		}
-		if len(linked) == 0 {
+		if len(linked) == 0 || !explicit {
 			return nil
 		}
 		if _, err := db.Bun().NewRaw(`DELETE FROM chat_pr_links
@@ -191,7 +197,9 @@ func linkRecordedPR(ctx context.Context, db orm.Context, s core.PRRecordSnapshot
 //     pull request (or one whose head repository is unknown) names a branch
 //     of another repository, which a worktree of this one never is, even
 //     when the names are the same;
-//   - no explicit link names the pull request (explicit beats inferred);
+//   - no explicit link names the pull request (explicit beats inferred). A
+//     shim link is not one: it is unverified, so it must not stop another
+//     chat's link;
 //   - the head branch is not the base branch, and the worktree is not a
 //     project's main checkout (a fork's PR from its main names no worktree);
 //   - exactly ONE worktree matches: a branch name two worktrees share (two
@@ -207,7 +215,7 @@ func inferChatPRLinks(ctx context.Context, db orm.Context, ref core.PRRef, s cor
 	}
 	var explicit bool
 	if err := db.Bun().NewRaw(`SELECT EXISTS (SELECT 1 FROM chat_pr_links
-		WHERE provider = ?0 AND repository = ?1 AND pr_number = ?2 AND source <> 'head_ref')`,
+		WHERE provider = ?0 AND repository = ?1 AND pr_number = ?2 AND source IN ('worktree_pr', 'integration'))`,
 		ref.Provider, ref.Repository, ref.Number).Scan(ctx, &explicit); err != nil {
 		return fmt.Errorf("infer chat pr links: read explicit links: %w", err)
 	}

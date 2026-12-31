@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,7 +20,8 @@ import (
 // credentials path RunCommand has. credentials: none rebuilds the environment
 // from an allowlist and runs the command in the credential sandbox (where the
 // machine allows it), and the shim must still be first on PATH after both, or
-// the pull request goes out unmarked.
+// the pull request goes out unmarked. The command's result names the pull
+// request it opened.
 func TestRunCommand_GhShimMarksThePullRequest(t *testing.T) {
 	testkit.Slow(t, "runs real shell commands, and the credential sandbox, through the gh shim")
 	if runtime.GOOS == "windows" {
@@ -55,6 +57,7 @@ for a in "$@"; do
   if [ "$prev" = "--body-file" ]; then printf 'BODY:'; cat "$a"; printf '\n'; fi
   prev=$a
 done
+echo https://github.com/o/r/pull/7
 `
 	if err := os.WriteFile(filepath.Join(ghDir, "gh"), []byte(fakeGh), 0o755); err != nil {
 		t.Fatal(err)
@@ -85,6 +88,11 @@ done
 			want := "BODY:Fixes #1.\n\n<!-- reliant-chat: " + chat + " -->"
 			if !strings.Contains(res.Combined, want) {
 				t.Fatalf("the body gh got must name the chat (%q):\n%s", want, res.Combined)
+			}
+			// The credential sandbox's caches are private, so a report made in it
+			// stays there. Without credentials the command opens no real one.
+			if want := []string{"https://github.com/o/r/pull/7"}; credentials == "" && !slices.Equal(res.PRURLs, want) {
+				t.Fatalf("PRURLs = %q, want %q", res.PRURLs, want)
 			}
 		})
 	}

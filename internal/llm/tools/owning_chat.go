@@ -22,8 +22,9 @@ func owningChatMarker(chatID string) string {
 	return fmt.Sprintf("<!-- reliant-chat: %s -->", chatID)
 }
 
-// owningChatMarkerRe finds any chat marker, whoever's.
-var owningChatMarkerRe = regexp.MustCompile(`<!--\s*reliant-chat:\s*[^\s>]+\s*-->`)
+// owningChatMarkerRe finds any chat marker, whoever's, with the options that
+// may follow the id (`thread:<id>`; internal/ghshim has the same rule).
+var owningChatMarkerRe = regexp.MustCompile(`<!--\s*reliant-chat:\s*[^\s>]+(?:\s+[A-Za-z0-9:_-]+)*\s*-->`)
 
 // owningChatStamped names the integration actions that create something a
 // chat owns, and the param that carries the marker.

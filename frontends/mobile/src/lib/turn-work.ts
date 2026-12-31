@@ -87,7 +87,8 @@ export function groupTurnWork(
     if (open && open.key !== key && (report || message.role !== MessageRole.ASSISTANT || message.displayStyle || message.attachments.length || hasContent)) finish();
     if (
       ("surfacedSpawn" in message && message.surfacedSpawn) ||
-      ("surfacedQuestion" in message && message.surfacedQuestion)
+      ("surfacedQuestion" in message && message.surfacedQuestion) ||
+      ("surfacedWait" in message && message.surfacedWait)
     ) {
       finish();
       continue;
