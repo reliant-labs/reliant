@@ -133,6 +133,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/usage"
 	"github.com/reliant-labs/reliant/internal/handlers/wait"
 	"github.com/reliant-labs/reliant/internal/handlers/work"
+	svcWork "github.com/reliant-labs/reliant/internal/handlers/work"
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
@@ -1427,7 +1428,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		Notification:          g.Notification(),
 		LightTool:             g.LightTool(),
 		Push:                  g.Push(),
-		Work:                  g.Work(),
+		SvcWork:               g.SvcWork(),
 	})
 }
 
@@ -3280,6 +3281,14 @@ func (g *Graph) newPush() (*push.Service, error) {
 // newWork constructs the work handler (internal/handlers/work).
 func (g *Graph) newWork() (*work.Service, error) {
 	return work.New(work.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+	})
+}
+
+// newSvcWork constructs the work handler (internal/handlers/work).
+func (g *Graph) newSvcWork() (*svcWork.Service, error) {
+	return svcWork.New(svcWork.Deps{
 		Logger: g.Log,
 		Config: g.Cfg,
 	})

@@ -3736,11 +3736,14 @@ type ListWorkTasksRequest struct {
 	Claimed       *bool          `protobuf:"varint,11,opt,name=claimed,proto3,oneof" json:"claimed,omitempty"`
 	CreatedByKind *WorkActorKind `protobuf:"varint,12,opt,name=created_by_kind,json=createdByKind,proto3,enum=reliant.v1.WorkActorKind,oneof" json:"created_by_kind,omitempty"`
 	// Matches the title.
-	Search        *string `protobuf:"bytes,13,opt,name=search,proto3,oneof" json:"search,omitempty"`
-	PageSize      int32   `protobuf:"varint,14,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	PageToken     string  `protobuf:"bytes,15,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Search    *string `protobuf:"bytes,13,opt,name=search,proto3,oneof" json:"search,omitempty"`
+	PageSize  int32   `protobuf:"varint,14,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken string  `protobuf:"bytes,15,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// With goal_id set, only tasks of that goal itself, not of its
+	// descendants. InvalidArgument without goal_id.
+	DirectGoalOnly bool `protobuf:"varint,16,opt,name=direct_goal_only,json=directGoalOnly,proto3" json:"direct_goal_only,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ListWorkTasksRequest) Reset() {
@@ -3876,6 +3879,13 @@ func (x *ListWorkTasksRequest) GetPageToken() string {
 		return x.PageToken
 	}
 	return ""
+}
+
+func (x *ListWorkTasksRequest) GetDirectGoalOnly() bool {
+	if x != nil {
+		return x.DirectGoalOnly
+	}
+	return false
 }
 
 type ListWorkTasksResponse struct {
@@ -6542,7 +6552,7 @@ const file_reliant_v1_work_proto_rawDesc = "" +
 	"\x0f_parent_goal_idB\t\n" +
 	"\a_closed\"B\n" +
 	"\x16UpdateWorkGoalResponse\x12(\n" +
-	"\x04goal\x18\x01 \x01(\v2\x14.reliant.v1.WorkGoalR\x04goal\"\xd3\x05\n" +
+	"\x04goal\x18\x01 \x01(\v2\x14.reliant.v1.WorkGoalR\x04goal\"\xfd\x05\n" +
 	"\x14ListWorkTasksRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x19\n" +
 	"\blane_ids\x18\x02 \x03(\tR\alaneIds\x12<\n" +
@@ -6565,7 +6575,8 @@ const file_reliant_v1_work_proto_rawDesc = "" +
 	"\x06search\x18\r \x01(\tH\bR\x06search\x88\x01\x01\x12\x1b\n" +
 	"\tpage_size\x18\x0e \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x0f \x01(\tR\tpageTokenB\n" +
+	"page_token\x18\x0f \x01(\tR\tpageToken\x12(\n" +
+	"\x10direct_goal_only\x18\x10 \x01(\bR\x0edirectGoalOnlyB\n" +
 	"\n" +
 	"\b_goal_idB\t\n" +
 	"\a_tag_idB\r\n" +

@@ -522,6 +522,8 @@ type TaskFilter struct {
 	// GoalID and TagID include their descendants.
 	GoalID string
 	TagID  string
+	// DirectGoalOnly leaves GoalID's descendants out; it needs GoalID.
+	DirectGoalOnly bool
 	// Assignee matches its kind, and its ID when set.
 	Assignee   *Assignee
 	Unassigned bool

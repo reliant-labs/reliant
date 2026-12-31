@@ -140,6 +140,7 @@
         "Streaming",
         "StreamingHub",
         "SvcGtm",
+        "SvcWork",
         "System",
         "TLSFiles",
         "Task",
@@ -168,7 +169,6 @@
         "Wait",
         "Webhookout",
         "Webpush",
-        "Work",
         "Workflow",
         "WorkflowCatalogpin",
         "WorkflowReconciler",
@@ -581,7 +581,7 @@
           "resolution": "declared_route_set"
         },
         {
-          "component": "Work",
+          "component": "SvcWork",
           "service": "reliant.v1.WorkService",
           "route_set": "UserRoutes",
           "audience": "user",
@@ -91092,6 +91092,11 @@
               "Name": "page_token",
               "ProtoType": "string",
               "IsOptional": false
+            },
+            {
+              "Name": "direct_goal_only",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "ListWorkTasksResponse": [
@@ -92209,6 +92214,10 @@
             {
               "name": "page_token",
               "kind": "string"
+            },
+            {
+              "name": "direct_goal_only",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ListWorkTasksResponse": [
@@ -103919,6 +103928,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "SvcWork",
+      "name": "SvcWork",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/work.Service",
+      "source": {
+        "path": "internal/handlers/work/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "SyncingChecks",
       "name": "SyncingChecks",
       "kind": "provider",
@@ -104469,18 +104490,6 @@
           "methods": []
         }
       ]
-    },
-    {
-      "id": "Work",
-      "name": "Work",
-      "kind": "component",
-      "type": "*github.com/reliant-labs/reliant/internal/handlers/work.Service",
-      "source": {
-        "path": "internal/handlers/work/service.go",
-        "symbol": "New"
-      },
-      "methods": [],
-      "implementation_candidates": []
     },
     {
       "id": "WorkerCatalogSearch",

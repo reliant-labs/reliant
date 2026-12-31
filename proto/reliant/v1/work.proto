@@ -982,6 +982,9 @@ message ListWorkTasksRequest {
   optional string search = 13;
   int32 page_size = 14;
   string page_token = 15;
+  // With goal_id set, only tasks of that goal itself, not of its
+  // descendants. InvalidArgument without goal_id.
+  bool direct_goal_only = 16;
 }
 
 message ListWorkTasksResponse {
