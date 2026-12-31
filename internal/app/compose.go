@@ -785,6 +785,7 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		Runs:               g.RunLifecycle(),
 		Credentials:        g.WorkerIntegrationCredentials(),
 		WriteLedger:        g.IntegrationsWriteledger(),
+		PRLinks:            g.Chatprlinks(),
 		Pollers:            g.TriggerPollers(),
 		ControlPlane:       g.ServerProcessConfig.GetControlPlane(),
 		Network:            g.ServerProcessConfig.GetNetwork(),
@@ -1280,6 +1281,7 @@ func (g *Graph) newWorkflowReconciler() (*WorkflowReconciler, error) {
 		Locks:       g.Locks(),
 		Publisher:   g.UpdatePublisher(),
 		Answers:     g.Question(),
+		PRLinks:     g.Chatprlinks(),
 	})
 }
 
@@ -1612,6 +1614,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		FundingLeases: store.NewChatPersonalFundingExtStore(g.ORM()),
 		PersonPicks:   store.NewChatPersonPickExtStore(g.ORM()),
 		Settings:      rowreads.Of(g.ORM()),
+		PRLinks:       g.Chatprlinks(),
 	})
 }
 

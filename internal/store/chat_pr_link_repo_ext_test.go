@@ -365,3 +365,88 @@ func TestChatPRLinkInferenceGuards(t *testing.T) {
 		}
 	})
 }
+
+// TestChatPRLinkShimIsUnverified: what a chat's machine reports links that
+// chat alone. Any URL can be reported, so a report neither removes, changes
+// nor prevents a link of another chat, whichever comes first, and it needs no
+// access to the repository.
+func TestChatPRLinkShimIsUnverified(t *testing.T) {
+	t.Parallel()
+	// falseReport is mallory's machine naming alice's pull request.
+	falseReport := func(f *linkFixture) {
+		f.t.Helper()
+		f.project("proj-m", "mallory", "git@github.com:mallory/other.git")
+		f.chat("chat-m", "mallory", "proj-m", "")
+		if n := f.write(7, core.ChatPRLinkShim, "", "chat-m"); n != 1 {
+			f.t.Fatalf("linked %d chats, want 1", n)
+		}
+	}
+	want := []string{"chat-a1:head_ref", "chat-a2:head_ref", "chat-m:shim"}
+	t.Run("reported after another chat's link", func(t *testing.T) {
+		t.Parallel()
+		f := newLinkFixture(t)
+		f.standard()
+		f.record(7, linkBranch, linkSHA1, "", 0)
+		before := append(f.chatLinks("chat-a1"), f.chatLinks("chat-a2")...)
+		falseReport(f)
+		if got := f.prLinks(7); !slices.Equal(got, want) {
+			t.Fatalf("links = %v, want %v", got, want)
+		}
+		if after := append(f.chatLinks("chat-a1"), f.chatLinks("chat-a2")...); !slices.Equal(before, after) {
+			t.Fatalf("the other chats' links changed:\n%+v\n%+v", before, after)
+		}
+	})
+	t.Run("reported before another chat's link", func(t *testing.T) {
+		t.Parallel()
+		f := newLinkFixture(t)
+		f.standard()
+		falseReport(f)
+		f.record(7, linkBranch, linkSHA1, "", 0)
+		if got := f.prLinks(7); !slices.Equal(got, want) {
+			t.Fatalf("links = %v, want %v", got, want)
+		}
+	})
+	t.Run("an owner with no grant is linked", func(t *testing.T) {
+		t.Parallel()
+		f := newLinkFixture(t)
+		f.project("proj-a", "alice", "git@github.com:Acme/widgets.git")
+		f.chat("chat-a1", "alice", "proj-a", "")
+		f.write(7, core.ChatPRLinkShim, "run-1", "chat-a1")
+		if l := f.chatLinks("chat-a1"); len(l) != 1 || l[0].Source != core.ChatPRLinkShim || l[0].RunID != "run-1" || l[0].UserID != "alice" {
+			t.Fatalf("links = %+v", l)
+		}
+	})
+}
+
+// TestChatPRLinkShimPrecedence: in one chat a machine's report replaces an
+// inferred link, and an explicit one replaces the report, in either order.
+func TestChatPRLinkShimPrecedence(t *testing.T) {
+	t.Parallel()
+	inferred := func(f *linkFixture) { f.record(7, linkBranch, linkSHA1, "", 0) }
+	writes := func(source, runID string) func(f *linkFixture) {
+		return func(f *linkFixture) { f.write(7, source, runID, "chat-a1") }
+	}
+	for _, tc := range []struct {
+		name          string
+		first, second func(f *linkFixture)
+		source, runID string
+	}{
+		{"head_ref then shim", inferred, writes(core.ChatPRLinkShim, "run-s"), core.ChatPRLinkShim, "run-s"},
+		{"shim then head_ref", writes(core.ChatPRLinkShim, "run-s"), inferred, core.ChatPRLinkShim, "run-s"},
+		{"shim then worktree_pr", writes(core.ChatPRLinkShim, "run-s"), writes(core.ChatPRLinkWorktreePR, ""), core.ChatPRLinkWorktreePR, "run-s"},
+		{"worktree_pr then shim", writes(core.ChatPRLinkWorktreePR, ""), writes(core.ChatPRLinkShim, "run-s"), core.ChatPRLinkWorktreePR, "run-s"},
+		{"shim then integration", writes(core.ChatPRLinkShim, "run-s"), writes(core.ChatPRLinkIntegration, "run-i"), core.ChatPRLinkIntegration, "run-s"},
+		{"integration then shim", writes(core.ChatPRLinkIntegration, "run-i"), writes(core.ChatPRLinkShim, "run-s"), core.ChatPRLinkIntegration, "run-i"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newLinkFixture(t)
+			f.standard()
+			tc.first(f)
+			tc.second(f)
+			if l := f.chatLinks("chat-a1"); len(l) != 1 || l[0].Source != tc.source || l[0].RunID != tc.runID {
+				t.Fatalf("link = %+v, want source %s, run %s", l, tc.source, tc.runID)
+			}
+		})
+	}
+}
