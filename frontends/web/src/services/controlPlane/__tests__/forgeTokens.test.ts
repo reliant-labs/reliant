@@ -30,6 +30,7 @@ import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 import {
   createForgeToken,
+  DEFAULT_FORGE_TOKEN_SCOPES,
   FORGE_TOKEN_ENV,
   FORGE_TOKEN_SCOPE_GROUPS,
   FORGE_TOKEN_SCOPES,
@@ -243,11 +244,9 @@ describe("what the token UI tells a person", () => {
     // ml:remediate is the in-cluster ML remediation executor's machine
     // credential; secret:use is granted only by name, for an approved exec
     // with a stored secret. A person never mints either on this page.
-    // status:publish needs a person's session for every act, so a token
-    // never satisfies it. status:write (drafting) is offered here.
     // events:read and admin:read / admin:invoke are offered here, clipped to
     // the person's grants; admin invocation still requires its roles and policy.
-    const grantedElsewhere = ["ml:remediate", "secret:use", "status:publish"];
+    const grantedElsewhere = ["ml:remediate", "secret:use"];
     const notMintable = [...bindingOnly, ...oauthClientOnly, ...grantedElsewhere];
     const offered = FORGE_TOKEN_SCOPES.map((s) => s.scope);
 
@@ -262,6 +261,14 @@ describe("what the token UI tells a person", () => {
     expect(content?.label).toMatch(/not included in obs:read/i);
     expect(isOrgTokenOnlyScope("obs:content:read")).toBe(false);
     expect(FORGE_TOKEN_SCOPES.map((s) => s.scope)).not.toContain("ml:ledger");
+  });
+
+  it("offers status:publish as a personal token, never preselected, and says what an agent can do with it", () => {
+    expect(FORGE_TOKEN_SCOPES.map((s) => s.scope)).toContain("status:publish");
+    expect(DEFAULT_FORGE_TOKEN_SCOPES).not.toContain("status:publish");
+    expect(isOrgTokenOnlyScope("status:publish")).toBe(false);
+    const status = FORGE_TOKEN_SCOPE_GROUPS.find((g) => g.id === "status");
+    expect(status?.description).toMatch(/agent .*status:publish can publish on your public status page/i);
   });
 
   it("mints tests:write and sourcemaps:write as org tokens only, and never vuln:read or tests:read", () => {
