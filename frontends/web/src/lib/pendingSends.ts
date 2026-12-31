@@ -106,6 +106,9 @@ export {
   optimisticSendId,
   failedSendId,
   memberSendId,
+  idOfMemberSend,
+  undeliveredSendId,
+  rowIdOfUndelivered,
   isLocalOnlyMessageId,
   clientIdOfFailedSend,
 } from "@reliantlabs/sdk/client";
