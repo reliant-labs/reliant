@@ -105,7 +105,7 @@ type UserChainDeps struct {
 //     (auth.WithUser), so every call would be audited as anonymous. The API
 //     has never been audited; auditing it is its own change.
 //   - The Activity slot names the caller through reliant's own auth context
-//     (Principal): forge's default reads forge claims, which reliant's auth
+//     (middleware.Principal): forge's default reads forge claims, which reliant's auth
 //     does not stash, so it would record every event as system:anonymous.
 //     Events go to the log writer (activity.event at INFO), not a store.
 //   - No protovalidate. The protos carry buf.validate rules that no layer
@@ -131,7 +131,7 @@ func NewUserChain(deps UserChainDeps) (*UserChain, error) {
 	if deps.Auth == nil {
 		return nil, errors.New("user chain: UserChainDeps.Auth is required")
 	}
-	activityIC, err := activity.Interceptor(activity.Deps{Principal: Principal{}, Logger: deps.Logger})
+	activityIC, err := activity.Interceptor(activity.Deps{Principal: middleware.Principal{}, Logger: deps.Logger})
 	if err != nil {
 		return nil, fmt.Errorf("user chain: %w", err)
 	}

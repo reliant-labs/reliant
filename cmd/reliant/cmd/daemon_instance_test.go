@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
-	"github.com/reliant-labs/reliant/pkg/config"
+	"github.com/reliant-labs/reliant/internal/config"
 )
 
 const testServerURL = "http://localhost:8090"

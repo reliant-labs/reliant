@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/errclass"
 	"github.com/reliant-labs/reliant/internal/grpc/interceptors"
+	"github.com/reliant-labs/reliant/internal/middleware"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/publichealth"
 )
@@ -220,7 +221,7 @@ func NewDaemonListener(deps DaemonListenerDeps) (*DaemonListener, error) {
 		Routes: deps.Routes,
 		Logger: deps.Logger,
 		Edge: func(h http.Handler) http.Handler {
-			return withMembership(deps.Membership, deps.Policies, securityHeaders(h))
+			return middleware.WithMembership(deps.Membership, deps.Policies, securityHeaders(h))
 		},
 		Front: map[string]http.Handler{DaemonListenerHealthPath: health},
 	})

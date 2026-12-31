@@ -57,6 +57,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflowcarry"
 
 	// Registers go:mcp, which the boot check below proves.
+	"github.com/reliant-labs/reliant/internal/config"
 	_ "github.com/reliant-labs/reliant/internal/integrations/mcpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
@@ -119,7 +120,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
-	"github.com/reliant-labs/reliant/pkg/config"
 	"github.com/reliant-labs/reliant/pkg/hostedhttp"
 )
 
@@ -151,6 +151,15 @@ type WorkerDaemonRouter struct {
 // (toolexec.RemoteExecutor.ReattachTool); losing the method would quietly
 // turn every reattach back into a refusal.
 var _ toolexec.ToolRequestReattacher = (*WorkerDaemonRouter)(nil)
+
+// threads.New takes BranchSources from the repository it is given when that
+// has it. The server and the worker hand it these two, and the agent tools a
+// third (internal/llm/tools/repo_chats.go); without the method, a branch whose
+// source chat is deleted would fail to load.
+var (
+	_ threads.BranchSources = rowreads.Repo{}
+	_ threads.BranchSources = catalogpin.Repo{}
+)
 
 // WorkerDaemonRouterDeps is the bus the router routes over, the database the
 // daemon records come from, and the control plane that wakes machines.

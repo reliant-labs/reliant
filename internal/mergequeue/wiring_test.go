@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	pkgconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/mergequeue/buildjob"
-	pkgconfig "github.com/reliant-labs/reliant/pkg/config"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/mergequeue"

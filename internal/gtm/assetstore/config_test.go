@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/gtm/assetstore"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // bucketEnv is what forge.bucket_env("GTM_ASSETS", "gtm-assets") renders
