@@ -7,7 +7,7 @@ import type { EnvVulnSummary, ScanState } from "@/services/controlPlane/vulnerab
 
 import type { ArtifactSbom } from "@/services/controlPlane/vulnerabilities/types";
 
-import { activeFilterCount, filtersOf, fixLabel, formatEpss, pickVulnSearch, releaseTrust, sbomSourceLabel, scopeTrust, untrustedEnvs } from "../vulnModel";
+import { activeFilterCount, allSiteScripts, filtersOf, fixLabel, formatEpss, noFindingsWords, pickVulnSearch, releaseTrust, sbomSourceLabel, scopeTrust, siteScripts, untrustedEnvs } from "../vulnModel";
 
 const env = (name: string, scanState: ScanState, overrides: Partial<EnvVulnSummary> = {}): EnvVulnSummary => ({
   environmentId: `env-${name}`,
@@ -103,10 +103,35 @@ describe("the URL's filters", () => {
   });
 });
 
+describe("a site's scripts: what a published-site SBOM leaves out", () => {
+  const read = (...sources: string[]) => ({ data: { artifacts: sources.map((source) => ({ source }) as ArtifactSbom) } });
+
+  it("is unchecked when any artifact's SBOM was made from published files, and unknown until the read answers", () => {
+    expect(siteScripts(read("image", "lockfile"))).toBe("none");
+    expect(siteScripts(read("image", "published-site"))).toBe("unchecked");
+    expect(siteScripts(undefined)).toBe("reading");
+    expect(siteScripts({ error: null })).toBe("reading");
+    expect(siteScripts({ error: new Error("down") })).toBe("unread");
+    expect(allSiteScripts([])).toBe("none");
+    expect(allSiteScripts(["none", "unchecked"])).toBe("unchecked");
+    expect(allSiteScripts(["unchecked", "unread"])).toBe("unread");
+    expect(allSiteScripts(["unread", "unchecked", "reading"])).toBe("reading");
+  });
+
+  it("is said beside no known vulnerabilities, which is not said while it is unknown", () => {
+    const clean = env("prod", "scanned");
+    expect(noFindingsWords(clean, false, "none")).toBe("no known vulnerabilities");
+    expect(noFindingsWords(clean, false, "unchecked")).toBe("no known vulnerabilities · scripts copied into the site not checked");
+    for (const scripts of ["reading", "unread", undefined] as const) expect(noFindingsWords(clean, false, scripts)).toBe("nothing found in what was scanned");
+    expect(noFindingsWords(clean, true, "none")).toBe("nothing found in what was scanned");
+  });
+});
+
 describe("words", () => {
   it("labels a lockfile SBOM, a fix and an EPSS", () => {
     expect(sbomSourceLabel("lockfile")).toBe("from lockfile");
     expect(sbomSourceLabel("image")).toBe("from image");
+    expect(sbomSourceLabel("published-site")).toBe("from published files");
     expect(fixLabel("fixed", ["1.2.3", "2.0.1"])).toBe("fixed in 1.2.3, 2.0.1");
     expect(fixLabel("wont-fix", [])).toBe("won't be fixed");
     expect(formatEpss(0.004)).toBe("<1%");

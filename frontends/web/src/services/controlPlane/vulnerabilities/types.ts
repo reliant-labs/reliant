@@ -205,7 +205,7 @@ export interface VulnerabilityDetail {
 }
 
 /** Where an SBOM was produced from (forge release.SBOMRef.Source). */
-export type SbomSource = "image" | "registry" | "binary" | "lockfile" | "ci-provided" | (string & {});
+export type SbomSource = "image" | "registry" | "binary" | "lockfile" | "published-site" | "ci-provided" | (string & {});
 
 /** One artifact of a release, and the SBOM recorded for it, if any. */
 export interface ArtifactSbom {

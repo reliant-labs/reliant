@@ -12,10 +12,12 @@
  * control plane without the service, or a caller without vuln:read, says so
  * (VulnStates.tsx's words); "No known vulnerabilities" is said only when every
  * environment it covers is fully scanned against a current database and
- * nothing was found. An environment short of that says what it is short of.
+ * nothing was found. An environment short of that says what it is short of,
+ * and one whose site was scanned from its published files says its scripts
+ * were not checked (useSiteScripts).
  */
 
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 
 import Link from "@/components/forge-ui/link";
@@ -28,8 +30,9 @@ import { cn } from "@/lib/utils";
 import { formatAgo, formatWhen } from "../Observability/format";
 import { ObsLoadingRows } from "../Observability/ObsStates";
 import { INK_BUTTON, Panel } from "../Releases/releaseParts";
-import { vulnErrorCopy } from "./VulnStates";
-import { envVouchedClean, overviewVulns, SCAN_STATE_LABEL, SEVERITY_LABEL, totalFindings } from "./vulnModel";
+import { useSiteScripts } from "./useSiteScripts";
+import { SBOMS_UNREAD, vulnErrorCopy } from "./VulnStates";
+import { allSiteScripts, envVouchedClean, noFindingsWords, overviewVulns, SCAN_STATE_LABEL, SEVERITY_LABEL, SITE_SCRIPTS_NOTE, totalFindings, type SiteScripts } from "./vulnModel";
 
 export interface VulnerabilitiesCardProps {
   /** The forge project. */
@@ -45,6 +48,8 @@ const ABBR: Record<(typeof SHOWN)[number], string> = { critical: "C", high: "H",
 
 export function VulnerabilitiesCard({ project, envName, href }: VulnerabilitiesCardProps) {
   const summary = useVulnerabilitySummary(project);
+  const covered = useMemo(() => summary.data?.environments.filter((env) => envName === null || env.environmentName === envName), [summary.data, envName]);
+  const scripts = useSiteScripts(project, covered, summary.data?.database?.stale ?? false);
   const link = (
     <Link href={href} className="no-color inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-ink-muted hover:bg-ink/5 hover:text-ink" data-testid="overview-vulns-link">
       View vulnerabilities
@@ -93,6 +98,17 @@ export function VulnerabilitiesCard({ project, envName, href }: VulnerabilitiesC
     );
   }
   if (view.kind === "clean") {
+    const left = allSiteScripts([...scripts.values()]);
+    if (left === "reading") return frame(<ObsLoadingRows rows={2} testId="overview-vulns-loading" />, "loading");
+    if (left === "unread") {
+      return frame(
+        <div data-testid="overview-vulns-unread">
+          <p className="text-ui text-ink">Nothing found in what was scanned</p>
+          <p className="mt-1 text-meta text-ink-muted">{SBOMS_UNREAD}</p>
+        </div>,
+        "unread"
+      );
+    }
     const builtAt = summary.data.database?.builtAtMs ?? null;
     return frame(
       <div data-testid="overview-vulns-none-known">
@@ -101,6 +117,11 @@ export function VulnerabilitiesCard({ project, envName, href }: VulnerabilitiesC
           Every artifact {envName ? `in ${envName}` : "in every environment"} has an SBOM, and its newest scan found nothing
           {builtAt ? `, against a database built ${formatAgo(builtAt, now)}` : ""}.
         </p>
+        {left === "unchecked" && (
+          <p className="mt-1 text-meta text-ink-muted" data-testid="overview-vulns-site-scripts">
+            {SITE_SCRIPTS_NOTE}
+          </p>
+        )}
       </div>,
       "clean"
     );
@@ -109,17 +130,18 @@ export function VulnerabilitiesCard({ project, envName, href }: VulnerabilitiesC
   return frame(
     <ul className="divide-y divide-border-subtle" data-testid="overview-vulns-envs">
       {view.envs.map((env) => (
-        <EnvLine key={env.environmentId} env={env} databaseStale={databaseStale} now={now} />
+        <EnvLine key={env.environmentId} env={env} databaseStale={databaseStale} scripts={scripts.get(env.releaseVersion)} now={now} />
       ))}
     </ul>,
     "findings"
   );
 }
 
-function EnvLine({ env, databaseStale, now }: { env: EnvVulnSummary; databaseStale: boolean; now: number }) {
+function EnvLine({ env, databaseStale, scripts, now }: { env: EnvVulnSummary; databaseStale: boolean; scripts: SiteScripts | undefined; now: number }) {
   const total = totalFindings(env.counts);
   const other = env.counts.negligible + env.counts.unknown;
   const scanned = env.coverage.scanned > 0;
+  const nothingFound = noFindingsWords(env, databaseStale, scripts);
   // What falls short of a current, complete scan, said beside whatever was found.
   const shortOf = env.scanState === "scanned" ? (databaseStale ? SCAN_STATE_LABEL.stale : null) : SCAN_STATE_LABEL[env.scanState];
   return (
@@ -137,7 +159,8 @@ function EnvLine({ env, databaseStale, now }: { env: EnvVulnSummary; databaseSta
         <p className="mt-0.5 text-meta text-ink-muted">{shortOf ?? SCAN_STATE_LABEL["no-sbom"]}: its vulnerabilities are unknown</p>
       ) : total === 0 ? (
         <p className="mt-0.5 text-meta text-ink-muted">
-          {envVouchedClean(env, databaseStale) ? "No known vulnerabilities" : `Nothing found in what was scanned${shortOf ? ` · ${shortOf.toLowerCase()}` : ""}`}
+          {nothingFound.charAt(0).toUpperCase() + nothingFound.slice(1)}
+          {!envVouchedClean(env, databaseStale) && shortOf ? ` · ${shortOf.toLowerCase()}` : ""}
         </p>
       ) : (
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta">

@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import { FIXTURE_ENVS, FIXTURE_NOW, FIXTURE_PROJECT, fixtureVulnerabilityApi, type VulnScenario } from "../fixtures";
 
-const SCENARIOS: VulnScenario[] = ["findings", "clean", "nothing-deployed", "no-sbom", "pending", "failed", "stale", "partial"];
+const SCENARIOS: VulnScenario[] = ["findings", "clean", "clean-published-site", "nothing-deployed", "no-sbom", "pending", "failed", "stale", "partial"];
 
 /** Every `…Ms` time in `value` except those that are meant to lie ahead (an exemption's expiry). */
 function pastTimes(value: unknown, out: { path: string; ms: number }[] = [], path = ""): { path: string; ms: number }[] {

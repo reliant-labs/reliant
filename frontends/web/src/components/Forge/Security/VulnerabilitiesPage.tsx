@@ -35,20 +35,24 @@ import { formatAgo, formatWhen } from "../Observability/format";
 import { ObsLoadingRows, StateFrame } from "../Observability/ObsStates";
 import { PatchActions } from "./PatchActions";
 import { SecurityFrame, useSecurityScope, type SecurityScope } from "./securityScope";
+import { useSiteScripts } from "./useSiteScripts";
 import { ScanStateNote, VulnError, VulnNoneKnown, VulnNotScannedYet } from "./VulnStates";
 import {
   activeFilterCount,
+  allSiteScripts,
   deployedEnvs,
-  envVouchedClean,
   filtersOf,
   fixLabel,
   formatEpss,
+  noFindingsWords,
   pickVulnSearch,
   releaseTrust,
   scopeTrust,
   sbomSourceLabel,
   SEVERITY_LABEL,
   SEVERITY_TONE,
+  SITE_SCRIPTS_NOTE,
+  siteScripts,
   totalFindings,
   untrustedEnvs,
   type ReleaseTrust,
@@ -169,10 +173,12 @@ function Findings({ scope, summary, search, onSearch, advisoryHref, sbomsHref, p
   // scanned against a current database. Anything else is loading, an error or unknown; never clean.
   const namedRelease = search.release ? readOf(search.release) : undefined;
   const emptyVerdict: ReleaseTrust = search.release ? releaseTrust(namedRelease) : trust === "trusted" ? "trusted" : "unknown";
+  // What the SBOMs behind a clean answer leave out: said with it, so it waits for the read.
+  const scripts = allSiteScripts(releaseReads.map((read) => siteScripts(read)));
 
   return (
     <div className="space-y-3">
-      <ScopeCounts envs={deployed} databaseStale={summary.database?.stale ?? false} />
+      <ScopeCounts project={scope.project} envs={deployed} databaseStale={summary.database?.stale ?? false} />
       {untrusted.map(noteOf)}
       <VulnFilters search={search} onSearch={onSearch} releases={[...new Set(deployed.map((env) => env.releaseVersion))]} />
       {/* No answer for this view yet, or only the previous view's (a placeholder): an empty one says nothing. */}
@@ -196,16 +202,17 @@ function Findings({ scope, summary, search, onSearch, advisoryHref, sbomsHref, p
           >
             <p>Other findings may exist in scope. Exempt findings are hidden unless you show them.</p>
           </StateFrame>
+        ) : emptyVerdict === "loading" || (emptyVerdict === "trusted" && scripts === "reading") ? (
+          <Card padding="none">
+            <ObsLoadingRows testId="vuln-release-loading" />
+          </Card>
         ) : emptyVerdict === "trusted" ? (
           <VulnNoneKnown
             database={list.data?.pages[0]?.database ?? summary.database}
             envs={deployed}
             subject={search.release ? `release ${search.release}` : undefined}
+            scripts={scripts}
           />
-        ) : emptyVerdict === "loading" ? (
-          <Card padding="none">
-            <ObsLoadingRows testId="vuln-release-loading" />
-          </Card>
         ) : emptyVerdict === "error" ? (
           <VulnError
             error={namedRelease?.error ?? null}
@@ -241,10 +248,12 @@ function Findings({ scope, summary, search, onSearch, advisoryHref, sbomsHref, p
 /**
  * Per environment in scope: its release and what its findings add up to. Zero
  * findings reads as "no known vulnerabilities" only for an environment whose
- * release is fully scanned against a current database.
+ * release is fully scanned against a current database, and says so when a
+ * site's scripts were left out (noFindingsWords).
  */
-export function ScopeCounts({ envs, databaseStale }: { envs: EnvVulnSummary[]; databaseStale: boolean }) {
+export function ScopeCounts({ project, envs, databaseStale }: { project: string; envs: EnvVulnSummary[]; databaseStale: boolean }) {
   const now = Date.now();
+  const scripts = useSiteScripts(project, envs, databaseStale);
   if (envs.length === 0) return null;
   return (
     <Card padding="none" data-testid="vuln-scope-counts">
@@ -261,9 +270,7 @@ export function ScopeCounts({ envs, databaseStale }: { envs: EnvVulnSummary[]; d
                   ? "no findings yet"
                   : total > 0
                     ? parts.join(" · ") || `${total} findings`
-                    : envVouchedClean(env, databaseStale)
-                      ? "no known vulnerabilities"
-                      : "nothing found in what was scanned"}
+                    : noFindingsWords(env, databaseStale, scripts.get(env.releaseVersion))}
               </span>
               {env.kev > 0 && <Tag tone="danger">{env.kev} known exploited</Tag>}
               {env.fixable > 0 && <span className="text-xs text-ink-muted">{env.fixable} fixable</span>}
@@ -414,6 +421,7 @@ export function FindingsTable({ rows, patch, envName, sourceOf, advisoryHref, ap
               {finding.artifactNames.map((name) => (
                 <span key={name} className="inline-flex items-center gap-1">
                   {name}
+                  {sourceOf.get(name) === "published-site" && <Tag title={SITE_SCRIPTS_NOTE}>{sbomSourceLabel("published-site")}</Tag>}
                   {sourceOf.get(name) === "lockfile" && (
                     <Tag title="This artifact's SBOM was made from its lockfile, which can list more than the built bundle ships.">{sbomSourceLabel("lockfile")}</Tag>
                   )}
