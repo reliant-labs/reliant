@@ -15,7 +15,6 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/ctxkeys"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/gtm/claimcheck"
 	"github.com/reliant-labs/reliant/internal/llm/tools/names"
@@ -1505,12 +1504,11 @@ const (
 )
 
 // gtmConfirmGuard refuses confirmed_by_person unless the person can have
-// said yes to this agent: the run is attended, and the call is the chat's
-// top-level agent's. That is its root thread (origin main) or a fork of it
-// the person continues (origin fork): the threads a person types into. A
-// spawned sub-agent (origin spawn), a workflow node's thread (origin node),
-// and a thread that cannot be read or is not this chat's are refused: it
-// fails closed.
+// said yes to this agent: the run is attended, and the call is on the chat's
+// main thread, the one the person types into (a branched chat's own included).
+// A spawned sub-agent, a workflow node's thread, a fork inside the chat, and a
+// thread that cannot be read or is not this chat's are refused: it fails
+// closed.
 func gtmConfirmGuard(ctx *rctx.ToolContext, d gtmDeps, actor gtm.Actor, p SaveGtmPositioningParams) *ToolResponse {
 	return gtmConfirmedGuard(ctx, d, actor, p.ConfirmedByPerson)
 }
@@ -1530,25 +1528,19 @@ func gtmConfirmedGuard(ctx *rctx.ToolContext, d gtmDeps, actor gtm.Actor, confir
 	return nil
 }
 
-// gtmTopLevelThread reports whether the call is on a thread a person types
-// into: this chat's root (origin main, or a legacy thread with no parent)
-// or a fork of it.
+// gtmTopLevelThread reports whether the call is on the thread the person types
+// into: this chat's main thread (core.Chat.IsMainThread).
 func gtmTopLevelThread(ctx *rctx.ToolContext, repo runCallerStore) bool {
 	threads, ok := repo.(threadReader)
 	if !ok || ctx.Thread == "" {
 		return false
 	}
 	th, err := threads.GetThread(ctx.Context, ctx.Thread)
-	if err != nil || th == nil || th.ChatID != ctx.ChatID {
+	if err != nil || th == nil {
 		return false
 	}
-	switch th.Origin {
-	case db.ThreadOriginMain, db.ThreadOriginFork:
-		return true
-	case "":
-		return th.ParentThreadID == nil
-	}
-	return false
+	chat, err := threads.GetChat(ctx.Context, ctx.ChatID)
+	return err == nil && chat.IsMainThread(th)
 }
 
 func saveGtmPositioning(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtmPositioningParams) ToolResponse {
