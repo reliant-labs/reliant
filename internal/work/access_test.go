@@ -362,37 +362,71 @@ func TestWork_ALinkNeverWidensAccess(t *testing.T) {
 func TestWork_SharingShowsWhatAMemberMayRead(t *testing.T) {
 	w := newWorld(t)
 	shared, private := w.agent(alice, acme, "builder"), w.agent(alice, acme, "builder")
-	project := w.project(alice, acme)
-	task := w.task(ann, "Ship it", work.CategoryReady, func(in *work.CreateTaskInput) { in.ProjectIDs = []string{project} })
+	project, unshared := w.project(alice, acme), w.project(alice, acme)
+	goal, err := w.svc.CreateGoal(w.ctx, ann, work.CreateGoalInput{Title: "goal"})
+	require.NoError(t, err)
+	task := w.task(ann, "Ship it", work.CategoryReady, func(in *work.CreateTaskInput) {
+		in.ProjectIDs, in.GoalID = []string{project, unshared}, goal.ID
+	})
+	// Everything that can carry a chat or run id: links of both kinds on the
+	// task and its goal, claims, and what a run wrote.
 	for _, run := range []work.Actor{shared, private} {
-		_, err := w.svc.AddLink(w.ctx, ann, work.AddLinkInput{TaskID: task.ID, Kind: work.LinkChat, Ref: run.ChatID})
+		for _, in := range []work.AddLinkInput{
+			{TaskID: task.ID, Kind: work.LinkChat, Ref: run.ChatID},
+			{TaskID: task.ID, Kind: work.LinkRun, Ref: run.RunID},
+			{GoalID: goal.ID, Kind: work.LinkChat, Ref: run.ChatID},
+		} {
+			_, err := w.svc.AddLink(w.ctx, run, in)
+			require.NoError(t, err)
+		}
+		_, err := w.svc.AddComment(w.ctx, run, work.AddCommentInput{TaskID: task.ID, Body: "progress"})
 		require.NoError(t, err)
 	}
 	w.claim(shared, task.ID, work.RoleBuild)
+	w.claim(private, task.ID, work.RoleShip)
+	w.wait(private, work.AddWaitInput{TaskID: task.ID, Kind: work.WaitPerson, Note: "which region?"})
 	for _, share := range []struct{ table, id string }{{"chats", shared.ChatID}, {"projects", project}} {
 		_, err := w.env.SQL.ExecContext(w.ctx, `UPDATE `+share.table+` SET visibility = 'org', shared_at = NOW() WHERE id = $1`, share.id)
 		require.NoError(t, err)
 	}
 
-	see := func(ctx context.Context) work.TaskDetail {
-		got, err := w.svc.GetTask(ctx, ben, work.GetTaskInput{TaskID: task.ID})
-		require.NoError(t, err)
-		return got
+	// Every read that answers with any of it.
+	reads := func(ctx context.Context) map[string]any {
+		return map[string]any{
+			"GetTask":      must(w.svc.GetTask(ctx, ben, work.GetTaskInput{TaskID: task.ID})),
+			"ListTasks":    must(w.svc.ListTasks(ctx, ben, work.ListTasksInput{})),
+			"ListWaits":    must(w.svc.ListWaits(ctx, ben, work.ListWaitsInput{})),
+			"ListClaims":   must(w.svc.ListClaims(ctx, ben, work.ListClaimsInput{})),
+			"ListComments": must(w.svc.ListComments(ctx, ben, work.ListCommentsInput{TaskID: task.ID})),
+			"task events":  must(w.svc.ListEvents(ctx, ben, work.ListEventsInput{TaskID: task.ID})),
+			"goal events":  must(w.svc.ListEvents(ctx, ben, work.ListEventsInput{GoalID: goal.ID})),
+			"org events":   must(w.svc.ListEvents(ctx, ben, work.ListEventsInput{})),
+			"GetGoal":      must(w.svc.GetGoal(ctx, ben, goal.ID)),
+			"ListGoals":    must(w.svc.ListGoals(ctx, ben, work.ListGoalsInput{})),
+		}
 	}
 	// A viewer is a person signed in; an agent's credential is not.
-	signedIn := auth.WithCredential(w.ctx, auth.CredentialSession)
-	got := see(signedIn)
-	require.Len(t, got.Links, 2)
-	assert.Equal(t, shared.ChatID, got.Links[0].Ref)
-	assert.True(t, got.Links[1].Private)
-	assert.Empty(t, got.Links[1].Ref)
-	assert.Equal(t, shared.ChatID, got.Task.ActiveClaims[0].ChatID)
-	assert.Equal(t, []work.ProjectRef{{ID: project}}, got.Task.Projects)
-	assert.NotContains(t, encoded(t, got), private.ChatID)
-
-	agent := see(auth.WithCredential(w.ctx, auth.CredentialAccessToken))
-	assert.True(t, agent.Links[0].Private)
-	assert.Equal(t, []work.ProjectRef{{Private: true}}, agent.Task.Projects)
+	member := reads(auth.WithCredential(w.ctx, auth.CredentialSession))
+	agent := reads(auth.WithCredential(w.ctx, auth.CredentialAccessToken))
+	for name := range member {
+		for who, got := range map[string]any{"member": member[name], "agent": agent[name]} {
+			assert.NotContains(t, encoded(t, got), private.ChatID, "%s to the %s", name, who)
+			assert.NotContains(t, encoded(t, got), unshared, "%s to the %s", name, who)
+		}
+		assert.NotContains(t, encoded(t, agent[name]), shared.ChatID, "%s to the agent", name)
+		assert.NotContains(t, encoded(t, agent[name]), project, "%s to the agent", name)
+	}
+	// What was shared, the member does see, so the absences above mean something.
+	for _, name := range []string{"GetTask", "ListTasks", "ListClaims"} {
+		assert.Contains(t, encoded(t, member[name]), shared.ChatID, name)
+	}
+	assert.Contains(t, encoded(t, member["GetGoal"]), shared.ChatID)
+	got := member["GetTask"].(work.TaskDetail)
+	assert.ElementsMatch(t, []work.ProjectRef{{ID: project}, {Private: true}}, got.Task.Projects)
+	require.Len(t, got.Links, 4)
+	for _, l := range got.Links {
+		assert.Equal(t, l.Private, l.Ref == "", "%+v", l)
+	}
 }
 
 // project is a private project of userID's in orgID.
