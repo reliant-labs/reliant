@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/localprobe"
@@ -117,18 +118,18 @@ step on it. A model whose machine is offline is listed and cannot run until the
 machine is back.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
-			client := reliantv1connect.NewCatalogServiceClient(conn.httpClient(), conn.ServerURL)
+			client := reliantv1connect.NewCatalogServiceClient(conn.HTTPClient(), conn.ServerURL)
 			req := &reliantv1.ListModelsRequest{}
 			if org := strings.TrimSpace(orgID); org != "" {
 				req.OrgId = &org
 			}
 			resp, err := client.ListModels(cmd.Context(), connect.NewRequest(req))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("listing models: %w", err))
+				return conn.Annotate(fmt.Errorf("listing models: %w", err))
 			}
 			rows := modelRows(resp.Msg.GetModels(), localOnly)
 			if jsonOut {
@@ -267,10 +268,10 @@ func (c modelEndpointsRPC) ListModelEndpoints(ctx context.Context, req *connect.
 	return c.custom.ListModelEndpoints(ctx, req)
 }
 
-func newModelEndpointsClient(conn *connection) modelEndpointsClient {
+func newModelEndpointsClient(conn *cliconn.Connection) modelEndpointsClient {
 	return modelEndpointsRPC{
 		DaemonRegistryServiceClient: newDaemonRegistryClient(conn),
-		custom:                      reliantv1connect.NewModelEndpointServiceClient(conn.httpClient(), conn.ServerURL),
+		custom:                      reliantv1connect.NewModelEndpointServiceClient(conn.HTTPClient(), conn.ServerURL),
 	}
 }
 
@@ -315,14 +316,14 @@ added to it, with the chat models each serves or why the machine could not reach
 it. Your custom endpoints (added in the app) are listed after them.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
 			client := newModelEndpointsClient(conn)
 			rows, err := loadEndpointRows(cmd.Context(), client, strings.TrimSpace(machine))
 			if err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 			if jsonOut {
 				return writeJSON(cmd.OutOrStdout(), map[string]any{"endpoints": rows})
@@ -511,7 +512,7 @@ func rootOf(u string) string {
 // ListDaemons returns, which may be stale or missing: building the new list
 // from a missing one would delete every endpoint the machine had.
 func changeMachineEndpoints(cmd *cobra.Command, machine string, target endpointURL, add bool) error {
-	conn, err := resolveConnection(cmd)
+	conn, err := cliconn.ResolveConnection(cmd)
 	if err != nil {
 		return err
 	}
@@ -519,7 +520,7 @@ func changeMachineEndpoints(cmd *cobra.Command, machine string, target endpointU
 	client := newModelEndpointsClient(conn)
 	resp, err := client.ListDaemons(ctx, connect.NewRequest(&reliantv1.ListDaemonsRequest{}))
 	if err != nil {
-		return conn.annotate(explainRegistryErr(fmt.Errorf("listing machines: %w", err)))
+		return conn.Annotate(explainRegistryErr(fmt.Errorf("listing machines: %w", err)))
 	}
 	d, err := pickMachine(resp.Msg.GetDaemons(), strings.TrimSpace(machine))
 	if err != nil {
@@ -559,7 +560,7 @@ func changeMachineEndpoints(cmd *cobra.Command, machine string, target endpointU
 	default:
 		user, ok, err := customEndpointUsing(ctx, client, d.GetDaemonId(), target.root)
 		if err != nil {
-			return conn.annotate(fmt.Errorf("could not check whether a custom endpoint reaches its server through %s at %s, so nothing was changed: %w", name, target.raw, err))
+			return conn.Annotate(fmt.Errorf("could not check whether a custom endpoint reaches its server through %s at %s, so nothing was changed: %w", name, target.raw, err))
 		}
 		if ok {
 			return fmt.Errorf("%s is how your custom endpoint %q reaches its server through %s: delete that endpoint in %s instead", target.raw, user, name, localModelsPlace)
@@ -623,11 +624,11 @@ func customEndpointUsing(ctx context.Context, client modelEndpointsClient, daemo
 	return "", false, nil
 }
 
-func machineEndpointsErr(conn *connection, name, doing string, err error) error {
+func machineEndpointsErr(conn *cliconn.Connection, name, doing string, err error) error {
 	if code := connect.CodeOf(err); code == connect.CodeUnavailable || code == connect.CodeFailedPrecondition || code == connect.CodeDeadlineExceeded {
 		return fmt.Errorf("%s must be online to change its local model servers, and nothing was changed: %w", name, err)
 	}
-	return conn.annotate(fmt.Errorf("%s %s's local model servers: %w", doing, name, err))
+	return conn.Annotate(fmt.Errorf("%s %s's local model servers: %w", doing, name, err))
 }
 
 // pickMachine finds one machine by id or name; with no ref, the only machine.

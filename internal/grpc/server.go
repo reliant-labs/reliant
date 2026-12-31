@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/cliauth"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
+	"github.com/reliant-labs/reliant/internal/controlplaneroutes"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/gtm/assetrelay"
 	"github.com/reliant-labs/reliant/internal/handlers/attachment"
@@ -203,28 +204,28 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 		handle(secretexec.RedeemPath, deps.SecretExecRedeem)
 	}
 	if deps.OrgKeyUsage != nil {
-		handle(OrgKeyUsagePath, deps.OrgKeyUsage)
+		handle(controlplaneroutes.OrgKeyUsagePath, deps.OrgKeyUsage)
 	}
 	if deps.ChatCounts != nil {
-		handle(ChatCountsPath, deps.ChatCounts)
+		handle(controlplaneroutes.ChatCountsPath, deps.ChatCounts)
 	}
 	if deps.VoiceReply != nil {
-		handle(VoiceReplyPath, deps.VoiceReply)
+		handle(controlplaneroutes.VoiceReplyPath, deps.VoiceReply)
 	}
 	if deps.GenAIJudgeChatCall != nil {
-		handle(GenAIJudgeChatCallPath, deps.GenAIJudgeChatCall)
+		handle(controlplaneroutes.GenAIJudgeChatCallPath, deps.GenAIJudgeChatCall)
 	}
 	if deps.EnsureProjectForApp != nil {
-		handle(EnsureProjectForAppPath, deps.EnsureProjectForApp)
+		handle(controlplaneroutes.EnsureProjectForAppPath, deps.EnsureProjectForApp)
 	}
 	if deps.LinkAppToProject != nil {
-		handle(LinkAppToProjectPath, deps.LinkAppToProject)
+		handle(controlplaneroutes.LinkAppToProjectPath, deps.LinkAppToProject)
 	}
 	if deps.DeleteProjectCreatedForApp != nil {
-		handle(DeleteProjectCreatedForAppPath, deps.DeleteProjectCreatedForApp)
+		handle(controlplaneroutes.DeleteProjectCreatedForAppPath, deps.DeleteProjectCreatedForApp)
 	}
 	if deps.PlatformEventsNotify != nil {
-		handle(PlatformEventsNotifyPath, deps.PlatformEventsNotify)
+		handle(controlplaneroutes.PlatformEventsNotifyPath, deps.PlatformEventsNotify)
 	}
 	if deps.GtmAssetRelay != nil {
 		handle(assetrelay.PathPrefix, deps.GtmAssetRelay)

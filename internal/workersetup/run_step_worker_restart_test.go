@@ -38,6 +38,7 @@ import (
 
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
+	typedconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	reliantgrpc "github.com/reliant-labs/reliant/internal/grpc"
@@ -55,7 +56,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
-	typedconfig "github.com/reliant-labs/reliant/pkg/config"
 )
 
 // A run node's command survives a restart of the worker running it (Reliant

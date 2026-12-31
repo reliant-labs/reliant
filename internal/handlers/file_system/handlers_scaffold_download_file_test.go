@@ -10,8 +10,8 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 
+	"github.com/reliant-labs/reliant/internal/config"
 	file_system "github.com/reliant-labs/reliant/internal/handlers/file_system"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // The download served from the owning machine, its cap and its refusals are

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -43,6 +44,12 @@ import (
 // keep_alive or not: its checkout is gone or going. That word comes the same
 // way (ChatVerdict.WorkspaceArchived), and the daemon's own worktree removal
 // stops what runs in the directory it removes (StopProcessesUnder).
+//
+// A process whose chat was deleted for good is reaped at once too, unless it
+// is keep_alive. The server knows no tool call of such a chat any more, so
+// exec.bg_status says nothing about it: the daemon names the chats behind its
+// processes in its heartbeat (ChatsWithProcesses), and the gateway answers
+// with the deleted ones (RecordDeletedChats).
 //
 // Reaping is KillProcess: SIGTERM to the whole process group, SIGKILL after
 // KillGraceTimeout, then the command's cgroup. A note in the process's output
@@ -221,6 +228,53 @@ func (m *BackgroundManager) RecordChatVerdicts(verdicts map[string]ChatVerdict) 
 	}
 }
 
+// ChatsWithProcesses lists the chats that started a process which still runs
+// and that RecordDeletedChats would stop, in order, at most limit.
+func (m *BackgroundManager) ChatsWithProcesses(limit int) []string {
+	seen := map[string]bool{}
+	m.mu.RLock()
+	for _, p := range m.processes {
+		if p.ChatID == "" || p.KeepAlive || seen[p.ChatID] {
+			continue
+		}
+		p.outputMu.RLock()
+		seen[p.ChatID] = p.reapableLocked()
+		p.outputMu.RUnlock()
+	}
+	m.mu.RUnlock()
+	chats := make([]string, 0, len(seen))
+	for id, running := range seen {
+		if running {
+			chats = append(chats, id)
+		}
+	}
+	slices.Sort(chats)
+	return chats[:min(len(chats), limit)]
+}
+
+// RecordDeletedChats records the server's word that these chats were deleted
+// for good, and wakes the reaper if they left a process running.
+func (m *BackgroundManager) RecordDeletedChats(chatIDs []string) {
+	if len(chatIDs) == 0 {
+		return
+	}
+	left := false
+	m.mu.RLock()
+	for _, p := range m.processes {
+		if p.ChatID == "" || !slices.Contains(chatIDs, p.ChatID) {
+			continue
+		}
+		p.outputMu.Lock()
+		p.chatDeleted = true
+		left = left || (p.reapableLocked() && !p.KeepAlive)
+		p.outputMu.Unlock()
+	}
+	m.mu.RUnlock()
+	if left {
+		m.kickReaper()
+	}
+}
+
 func (m *BackgroundManager) kickReaper() {
 	select {
 	case m.reapKick <- struct{}{}:
@@ -287,14 +341,15 @@ func (m *BackgroundManager) reapReason(process *BackgroundProcess, now time.Time
 // reapReasonLocked is reapReason for a caller holding process.outputMu, given
 // when the process was last active.
 func reapReasonLocked(process *BackgroundProcess, now time.Time, cfg ReaperConfig, lastActive time.Time) string {
-	// Only what this daemon started and still controls: a process recovered
-	// from the database, or one that has ended, is not the reaper's.
-	if process.Status != "running" || process.cmd == nil || process.cancelFunc == nil || process.activity == nil {
+	if !process.reapableLocked() {
 		return ""
 	}
 	fresh := !process.chatAt.IsZero() && now.Sub(process.chatAt) <= cfg.VerdictTTL
 	if fresh && process.chat.WorkspaceArchived {
 		return "its workspace was archived"
+	}
+	if process.chatDeleted && !process.KeepAlive {
+		return "its chat was deleted"
 	}
 	if process.ChatID == "" || process.KeepAlive || cfg.IdleAfter <= 0 {
 		return ""
@@ -305,6 +360,13 @@ func reapReasonLocked(process *BackgroundProcess, now time.Time, cfg ReaperConfi
 	}
 	return fmt.Sprintf(idleReasonPrefix+"%s (no output, and no agent read, waited on, listed or killed it) and chat %s has no run in progress",
 		idle.Round(time.Minute), process.ChatID)
+}
+
+// reapableLocked reports whether this daemon started the process and still
+// controls it: one recovered from the database, or one that has ended, is not
+// the reaper's. The caller holds p.outputMu.
+func (p *BackgroundProcess) reapableLocked() bool {
+	return p.Status == "running" && p.cmd != nil && p.cancelFunc != nil && p.activity != nil
 }
 
 // idleReasonPrefix starts every idle reap's reason.
@@ -454,8 +516,8 @@ func (m *BackgroundManager) reap(process *BackgroundProcess, reason string) bool
 	return true
 }
 
-// RunReaper reaps on cfg.Interval, and at once when a workspace is archived,
-// until ctx ends.
+// RunReaper reaps on cfg.Interval, and at once when a workspace is archived or
+// a chat was deleted, until ctx ends.
 func (m *BackgroundManager) RunReaper(ctx context.Context, cfg ReaperConfig) {
 	cfg = cfg.withDefaults()
 	m.idleReap.Store(int64(cfg.IdleAfter))

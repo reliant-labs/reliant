@@ -15,8 +15,8 @@ import (
 	"log/slog"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // TaskStats counts a plan's tasks by status.

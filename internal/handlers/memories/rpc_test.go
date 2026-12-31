@@ -11,10 +11,10 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/memories"
 	"github.com/reliant-labs/reliant/internal/memory"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // noChats answers every chat as missing: these tests name no chat, or

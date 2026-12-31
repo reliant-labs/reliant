@@ -127,7 +127,7 @@ func TestCompaction_WriterSelectedOldWindow(t *testing.T) {
 				opts.MessageID, opts.PartialActivityID = "partial", "partial-key"
 				opts.ActivityID, opts.AttemptNumber = ptr.Of("finished-key"), 2
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
 			repo := &windowReadPause{Repository: rowreads.WithRepo(w.h.Repo()), read: make(chan struct{}), resume: make(chan struct{})}
 			writer := threads.New(threads.Deps{

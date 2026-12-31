@@ -14,9 +14,9 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	question "github.com/reliant-labs/reliant/internal/handlers/question"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // pendingQuestionFixture is a question service holding one pending,

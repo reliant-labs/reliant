@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/oauth2"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	"github.com/reliant-labs/reliant/gen/controlplane/services/secret_store/v1/controlplanev1connect"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/secretlisting"
@@ -30,11 +31,11 @@ import (
 // secretListClient is the control plane's SecretStoreService as the CLI
 // login; tests replace it.
 var secretListClient = func(ctx context.Context, cmd *cobra.Command) (secretlisting.Client, error) {
-	conn, err := resolveConnection(cmd)
+	conn, err := cliconn.ResolveConnection(cmd)
 	if err != nil {
 		return nil, err
 	}
-	meta, err := oauth2.DiscoverAuthorizationServer(ctx, conn.httpClientWithBearer(""), conn.ServerURL)
+	meta, err := oauth2.DiscoverAuthorizationServer(ctx, conn.HTTPClientWithBearer(""), conn.ServerURL)
 	if err != nil {
 		return nil, fmt.Errorf("finding the control plane for %s: %w", conn.ServerURL, err)
 	}
@@ -42,7 +43,7 @@ var secretListClient = func(ctx context.Context, cmd *cobra.Command) (secretlist
 	if issuer == "" {
 		return nil, fmt.Errorf("%s names no control plane; hosted secrets exist only on hosted Reliant", conn.ServerURL)
 	}
-	return controlplanev1connect.NewSecretStoreServiceClient(conn.httpClient(), issuer), nil
+	return controlplanev1connect.NewSecretStoreServiceClient(conn.HTTPClient(), issuer), nil
 }
 
 func newSecretCmd() *cobra.Command {

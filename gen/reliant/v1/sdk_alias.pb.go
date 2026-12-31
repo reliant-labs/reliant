@@ -51,6 +51,7 @@ type (
 	ChatOrigin                               = sdk.ChatOrigin
 	ChatPlan                                 = sdk.ChatPlan
 	ChatProject                              = sdk.ChatProject
+	ChatPullRequest                          = sdk.ChatPullRequest
 	ChatSelection                            = sdk.ChatSelection
 	ChatState                                = sdk.ChatState
 	ChatUpdate                               = sdk.ChatUpdate
@@ -275,6 +276,8 @@ type (
 	ListChatPlansResponse                    = sdk.ListChatPlansResponse
 	ListChatProjectsRequest                  = sdk.ListChatProjectsRequest
 	ListChatProjectsResponse                 = sdk.ListChatProjectsResponse
+	ListChatPullRequestsRequest              = sdk.ListChatPullRequestsRequest
+	ListChatPullRequestsResponse             = sdk.ListChatPullRequestsResponse
 	ListChatsRequest                         = sdk.ListChatsRequest
 	ListChatsResponse                        = sdk.ListChatsResponse
 	ListInboxRequest                         = sdk.ListInboxRequest

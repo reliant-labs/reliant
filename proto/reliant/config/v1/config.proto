@@ -76,10 +76,22 @@ message ReliantConfig {
   WorktreeReclaimConfig worktree_reclaim = 5;
   MachineOrgConfig machine_org = 6;
   IdleReclaimConfig idle_reclaim = 7;
+  ChatPRLinksConfig chat_pr_links = 10;
   // gtm (8) and gtm_assets (9) moved to ServerProcessConfig, so only the
   // server roles that read them are handed their settings and secrets.
   reserved 8, 9;
   reserved "gtm", "gtm_assets";
+}
+
+// ChatPRLinksConfig stages machine-reported links after safe readers ship.
+message ChatPRLinksConfig {
+  // Leave off until the reader-only release is the supported rollout and
+  // rollback baseline. Older readers treat shim reports as authoritative.
+  bool enable_shell_pr_links = 1 [(forge.v1.config) = {
+    env_var: "RELIANT_CHAT_PR_LINKS_ENABLE_SHELL_PR_LINKS"
+    default_value: "false"
+    description: "Enable unverified shell PR links only after safe readers are the supported rollback baseline"
+  }];
 }
 
 // MachineOrgConfig is how the gateway keeps a machine's project checkouts in

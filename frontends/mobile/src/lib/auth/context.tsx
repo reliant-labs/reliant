@@ -22,6 +22,7 @@ import { queryClient } from "../query-client";
 import { emitAuthRecovered } from "../events";
 import { apiBaseUrl } from "../connect";
 import { EventBusContext } from "../use-event";
+import { appleCredential } from "./apple";
 import { openAuthSession } from "./browser";
 import {
   CLOUD_API,
@@ -443,7 +444,12 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
         try {
           const session = await signInPerson(
             config,
-            { fetch: expoFetch, openAuthSession, newPkce },
+            {
+              fetch: expoFetch,
+              openAuthSession,
+              newPkce,
+              appleCredential: Platform.OS === "ios" ? appleCredential : undefined,
+            },
             method,
           );
           try {

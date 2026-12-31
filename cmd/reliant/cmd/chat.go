@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -29,6 +30,7 @@ type chatClient interface {
 	ListChats(context.Context, *connect.Request[reliantv1.ListChatsRequest]) (*connect.Response[reliantv1.ListChatsResponse], error)
 	GetChat(context.Context, *connect.Request[reliantv1.GetChatRequest]) (*connect.Response[reliantv1.GetChatResponse], error)
 	SetChatDaemon(context.Context, *connect.Request[reliantv1.SetChatDaemonRequest]) (*connect.Response[reliantv1.SetChatDaemonResponse], error)
+	ListChatPullRequests(context.Context, *connect.Request[reliantv1.ListChatPullRequestsRequest]) (*connect.Response[reliantv1.ListChatPullRequestsResponse], error)
 }
 
 // machineLister is the slice of the DaemonRegistryService client that names
@@ -53,12 +55,12 @@ holds the workspace's checkout; moving it elsewhere is refused.`,
 
 // chatClients dials the ChatService and the machine registry as the CLI
 // login.
-var chatClients = func(cmd *cobra.Command) (chatClient, machineLister, *connection, error) {
-	conn, err := resolveConnection(cmd)
+var chatClients = func(cmd *cobra.Command) (chatClient, machineLister, *cliconn.Connection, error) {
+	conn, err := cliconn.ResolveConnection(cmd)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return reliantv1connect.NewChatServiceClient(conn.httpClient(), conn.ServerURL), newDaemonRegistryClient(conn), conn, nil
+	return reliantv1connect.NewChatServiceClient(conn.HTTPClient(), conn.ServerURL), newDaemonRegistryClient(conn), conn, nil
 }
 
 func newChatListCmd() *cobra.Command {
@@ -89,7 +91,7 @@ func newChatListCmd() *cobra.Command {
 			req := &reliantv1.ListChatsRequest{ProjectId: projectID, Limit: proto.Int32(want)}
 			resp, err := chats.ListChats(cmd.Context(), connect.NewRequest(req))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("listing chats: %w", err))
+				return conn.Annotate(fmt.Errorf("listing chats: %w", err))
 			}
 			list := resp.Msg.GetChats()
 			if len(list) >= int(want) {
@@ -115,8 +117,14 @@ func newChatShowCmd() *cobra.Command {
 	var jsonOutput bool
 	cmd := &cobra.Command{
 		Use:   "show <chat-id>",
-		Short: "Show one chat: its project, workspace and machine",
-		Args:  cobra.ExactArgs(1),
+		Short: "Show one chat: its project, workspace, machine and pull requests",
+		Long: `Shows one chat: its project, workspace and machine, and the pull requests
+opened from it. Those are the ones Reliant opened, and the ones an agent
+opened with "gh pr create" in the chat's shell. One opened by a background
+command appears once the command has ended.
+
+Pull requests are listed to the chat's owner only.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			chats, machines, conn, err := chatClients(cmd)
 			if err != nil {
@@ -124,16 +132,36 @@ func newChatShowCmd() *cobra.Command {
 			}
 			resp, err := chats.GetChat(cmd.Context(), connect.NewRequest(&reliantv1.GetChatRequest{ChatId: strings.TrimSpace(args[0])}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("reading chat: %w", err))
+				return conn.Annotate(fmt.Errorf("reading chat: %w", err))
+			}
+			prs, err := chatPullRequests(cmd.Context(), chats, resp.Msg.GetChat().GetId())
+			if err != nil {
+				// The chat itself was read: show it, and say what is missing.
+				fmt.Fprintf(cmd.ErrOrStderr(), "Could not read the chat's pull requests: %v\n", err)
 			}
 			if jsonOutput {
-				return writeProtoJSON(cmd.OutOrStdout(), resp.Msg.GetChat())
+				return writeChatJSON(cmd.OutOrStdout(), resp.Msg.GetChat(), prs)
 			}
-			return printChat(cmd.OutOrStdout(), resp.Msg.GetChat(), machineNames(cmd.Context(), machines))
+			return printChat(cmd.OutOrStdout(), resp.Msg.GetChat(), machineNames(cmd.Context(), machines), prs)
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Print the chat as JSON")
 	return cmd
+}
+
+// chatPullRequests is the pull requests opened from a chat. None, and no
+// error, from a server that cannot say: one older than the rpc, or one asked
+// about a chat that is not the caller's own.
+func chatPullRequests(ctx context.Context, chats chatClient, chatID string) ([]*reliantv1.ChatPullRequest, error) {
+	resp, err := chats.ListChatPullRequests(ctx, connect.NewRequest(&reliantv1.ListChatPullRequestsRequest{ChatId: chatID}))
+	switch connect.CodeOf(err) {
+	case connect.CodeUnimplemented, connect.CodeNotFound:
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetPullRequests(), nil
 }
 
 func newChatSetMachineCmd() *cobra.Command {
@@ -173,7 +201,7 @@ holds its checkout.`,
 				DaemonId: daemonID,
 			}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("setting the chat's machine: %w", err))
+				return conn.Annotate(fmt.Errorf("setting the chat's machine: %w", err))
 			}
 			out := cmd.OutOrStdout()
 			if clear {
@@ -247,7 +275,7 @@ func printChats(out io.Writer, chats []*reliantv1.Chat, names map[string]string)
 	return w.Flush()
 }
 
-func printChat(out io.Writer, c *reliantv1.Chat, names map[string]string) error {
+func printChat(out io.Writer, c *reliantv1.Chat, names map[string]string, prs []*reliantv1.ChatPullRequest) error {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(w, "ID:\t%s\n", c.GetId())
 	fmt.Fprintf(w, "Title:\t%s\n", c.GetTitle())
@@ -263,6 +291,13 @@ func printChat(out io.Writer, c *reliantv1.Chat, names map[string]string) error 
 	}
 	fmt.Fprintf(w, "State:\t%s\n", chatStateName(c.GetState()))
 	fmt.Fprintf(w, "Last active:\t%s\n", c.GetLastActive())
+	for i, pr := range prs {
+		label := ""
+		if i == 0 {
+			label = "Pull requests:"
+		}
+		fmt.Fprintf(w, "%s\t%s\n", label, pr.GetUrl())
+	}
 	return w.Flush()
 }
 
@@ -284,6 +319,33 @@ func writeProtoJSON(out io.Writer, m proto.Message) error {
 	}
 	_, err = fmt.Fprintln(out, string(b))
 	return err
+}
+
+// writeChatJSON prints a chat in the proto's JSON form, with the pull
+// requests opened from it as pull_requests when it has any.
+func writeChatJSON(out io.Writer, c *reliantv1.Chat, prs []*reliantv1.ChatPullRequest) error {
+	b, err := chatJSON.Marshal(c)
+	if err != nil {
+		return err
+	}
+	if len(prs) == 0 {
+		_, err = fmt.Fprintln(out, string(b))
+		return err
+	}
+	fields := map[string]json.RawMessage{}
+	if err := json.Unmarshal(b, &fields); err != nil {
+		return err
+	}
+	items := make([]json.RawMessage, len(prs))
+	for i, pr := range prs {
+		if items[i], err = chatJSON.Marshal(pr); err != nil {
+			return err
+		}
+	}
+	if fields["pull_requests"], err = json.Marshal(items); err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(fields)
 }
 
 // writeChatsJSON prints {"chats": [...]}, each chat in the proto's JSON

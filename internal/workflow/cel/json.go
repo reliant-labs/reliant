@@ -104,6 +104,8 @@ func (costEstimator) CallCost(function, _ string, args []ref.Val, result ref.Val
 		return inputSizeCost(args, result)
 	case "toJson":
 		return resultSizeCost(args, result)
+	case "redactPersonal", "redactCredentials":
+		return redactCost(args)
 	default:
 		return nil
 	}

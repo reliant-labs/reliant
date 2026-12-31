@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	controlplanev1 "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
 	daemonv1 "github.com/reliant-labs/reliant/gen/controlplane/services/daemon/v1"
 	"github.com/reliant-labs/reliant/gen/controlplane/services/daemon/v1/controlplanev1connect"
@@ -26,11 +27,11 @@ import (
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/cliauth"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // fakeDaemons is control-plane's DaemonService as Settings -> Machines uses it.
@@ -82,8 +83,8 @@ func TestMachineCommandsCallTheControlPlaneAsTheLogin(t *testing.T) {
 	defer srv.Close()
 	// One origin plays both the API server (metadata) and the control plane.
 	mux.Handle(oauth2.AuthorizationServerMetadataPath, cliauth.MetadataHandler(srv.URL))
-	t.Setenv(envServerURL, srv.URL)
-	t.Setenv(envToken, "rlat_login")
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
+	t.Setenv(cliconn.EnvToken, "rlat_login")
 	t.Setenv(daemonpolicy.AgentShellEnv, "")
 
 	run := func(args ...string) (string, error) {
@@ -262,8 +263,8 @@ func personGatedServer(t *testing.T, fake *fakeRegistry, p *fat.Principal, write
 	})
 	srv := httptest.NewServer(edge)
 	t.Cleanup(srv.Close)
-	t.Setenv(envServerURL, srv.URL)
-	t.Setenv(envToken, "rlat_login")
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
+	t.Setenv(cliconn.EnvToken, "rlat_login")
 	t.Setenv(daemonpolicy.AgentShellEnv, "")
 }
 
@@ -338,8 +339,8 @@ func TestMachineLabelAndPoolCommands(t *testing.T) {
 	mux.Handle(reliantv1connect.NewDaemonRegistryServiceHandler(fake))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	t.Setenv(envServerURL, srv.URL)
-	t.Setenv(envToken, "rlat_login")
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
+	t.Setenv(cliconn.EnvToken, "rlat_login")
 	t.Setenv(daemonpolicy.AgentShellEnv, "")
 
 	run := func(args ...string) (string, error) {
@@ -446,8 +447,8 @@ func TestMachinePoolReservedSlots(t *testing.T) {
 	mux.Handle(reliantv1connect.NewDaemonRegistryServiceHandler(fake))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	t.Setenv(envServerURL, srv.URL)
-	t.Setenv(envToken, "rlat_login")
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
+	t.Setenv(cliconn.EnvToken, "rlat_login")
 	t.Setenv(daemonpolicy.AgentShellEnv, "")
 	run := func(args ...string) (string, error) {
 		return executeRoot(t, append([]string{"machine"}, args...)...)
@@ -541,8 +542,8 @@ func TestMachinePoolMemberLimitsResponse(t *testing.T) {
 			mux.Handle(reliantv1connect.NewDaemonRegistryServiceHandler(memberLimitsResponseRegistry{fakeRegistry: fake, limits: tc.limits}))
 			srv := httptest.NewServer(mux)
 			defer srv.Close()
-			t.Setenv(envServerURL, srv.URL)
-			t.Setenv(envToken, "rlat_login")
+			t.Setenv(cliconn.EnvServerURL, srv.URL)
+			t.Setenv(cliconn.EnvToken, "rlat_login")
 			t.Setenv(daemonpolicy.AgentShellEnv, "")
 
 			out, err := executeRoot(t, "machine", "pool", "put", "pipeline", "--member-limit", tc.flag)
@@ -566,8 +567,8 @@ func TestMachinePoolMemberLimits(t *testing.T) {
 	mux.Handle(reliantv1connect.NewDaemonRegistryServiceHandler(fake))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	t.Setenv(envServerURL, srv.URL)
-	t.Setenv(envToken, "rlat_login")
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
+	t.Setenv(cliconn.EnvToken, "rlat_login")
 	t.Setenv(daemonpolicy.AgentShellEnv, "")
 	put := func(args ...string) (string, map[string]*reliantv1.MachinePoolMemberLimit) {
 		t.Helper()

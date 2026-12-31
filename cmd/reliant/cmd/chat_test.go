@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -15,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -22,6 +24,16 @@ import (
 type fakeChats struct {
 	chats []*reliantv1.Chat
 	set   *reliantv1.SetChatDaemonRequest
+	// prs is what ListChatPullRequests answers, unless prsErr is set.
+	prs    []*reliantv1.ChatPullRequest
+	prsErr error
+}
+
+func (f *fakeChats) ListChatPullRequests(context.Context, *connect.Request[reliantv1.ListChatPullRequestsRequest]) (*connect.Response[reliantv1.ListChatPullRequestsResponse], error) {
+	if f.prsErr != nil {
+		return nil, f.prsErr
+	}
+	return connect.NewResponse(&reliantv1.ListChatPullRequestsResponse{PullRequests: f.prs}), nil
 }
 
 func (f *fakeChats) ListChats(context.Context, *connect.Request[reliantv1.ListChatsRequest]) (*connect.Response[reliantv1.ListChatsResponse], error) {
@@ -57,8 +69,8 @@ func (f fakeMachines) ListDaemons(context.Context, *connect.Request[reliantv1.Li
 func withChatClients(t *testing.T, chats *fakeChats, machines fakeMachines) {
 	t.Helper()
 	prev := chatClients
-	chatClients = func(*cobra.Command) (chatClient, machineLister, *connection, error) {
-		return chats, machines, &connection{}, nil
+	chatClients = func(*cobra.Command) (chatClient, machineLister, *cliconn.Connection, error) {
+		return chats, machines, &cliconn.Connection{}, nil
 	}
 	t.Cleanup(func() { chatClients = prev })
 }
@@ -166,10 +178,52 @@ func TestChatCommandsDialTheServer(t *testing.T) {
 	mux.Handle(reliantv1connect.NewDaemonRegistryServiceHandler(registryHandler{machines: fakeMachines{daemons: []*reliantv1.DaemonInfo{{DaemonId: "d-build", Name: "build-box"}}}}))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	t.Setenv(envServerURL, srv.URL)
-	t.Setenv(envToken, "rlat_login")
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
+	t.Setenv(cliconn.EnvToken, "rlat_login")
 
 	out, err := executeRoot(t, "chat", "list")
 	require.NoError(t, err)
 	assert.Contains(t, out, "build-box (d-build)")
+}
+
+// TestChatShowListsPullRequests: `chat show` lists the pull requests opened
+// from the chat, and --json adds them beside the chat's own fields. A server
+// that has no such rpc, or fails it, costs only the list.
+func TestChatShowListsPullRequests(t *testing.T) {
+	chats := &fakeChats{chats: []*reliantv1.Chat{{Id: "c1", Title: "Fix the build", ProjectId: "p1", State: reliantv1.ChatState_CHAT_STATE_IDLE}}}
+	withChatClients(t, chats, fakeMachines{})
+
+	plain, err := runChat(t, "show", "c1", "--json")
+	require.NoError(t, err)
+	assert.NotContains(t, plain, "pull_requests")
+
+	chats.prs = []*reliantv1.ChatPullRequest{
+		{Repository: "acme/widgets", Number: 7, Url: "https://github.com/acme/widgets/pull/7", Source: "shim"},
+		{Repository: "acme/widgets", Number: 8, Url: "https://github.com/acme/widgets/pull/8", Source: "integration"},
+	}
+	out, err := runChat(t, "show", "c1")
+	require.NoError(t, err)
+	assert.Regexp(t, `Pull requests: +https://github.com/acme/widgets/pull/7\n +https://github.com/acme/widgets/pull/8\n`, out)
+
+	out, err = runChat(t, "show", "c1", "--json")
+	require.NoError(t, err)
+	var before, after map[string]any
+	require.NoError(t, json.Unmarshal([]byte(plain), &before))
+	require.NoError(t, json.Unmarshal([]byte(out), &after))
+	prs, _ := after["pull_requests"].([]any)
+	require.Len(t, prs, 2)
+	assert.Equal(t, map[string]any{
+		"repository": "acme/widgets", "number": float64(7), "url": "https://github.com/acme/widgets/pull/7", "source": "shim",
+	}, prs[0])
+	delete(after, "pull_requests")
+	assert.Equal(t, before, after, "the chat's own fields are as they were")
+
+	for code, says := range map[connect.Code]bool{connect.CodeUnimplemented: false, connect.CodeNotFound: false, connect.CodeInternal: true} {
+		chats.prsErr = connect.NewError(code, nil)
+		out, err = runChat(t, "show", "c1")
+		require.NoError(t, err, code)
+		assert.Contains(t, out, "Fix the build")
+		assert.NotContains(t, out, "Pull requests:")
+		assert.Equal(t, says, strings.Contains(out, "Could not read the chat's pull requests"), "%s: %s", code, out)
+	}
 }

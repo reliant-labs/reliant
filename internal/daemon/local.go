@@ -844,8 +844,10 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	// settings, so nothing the command runs can act as the hosting daemon
 	// (#2823), and always the agent-shell marker.
 	cmd.Env = daemonpolicy.ChildEnv(ctx, req.Env, credentials)
-	// A chat's command finds the gh shim first on PATH (internal/ghshim).
-	cmd.Env = ghshim.Default().Env(cmd.Env)
+	// A chat's command finds the gh shim first on PATH, and reports the pull
+	// requests it opens with it (internal/ghshim).
+	var prReceipt string
+	cmd.Env, prReceipt = ghshim.Default().Command(cmd.Env)
 
 	// A heavy command runs under the slot wrapper, waiting for one of the
 	// machine's heavy slots first; its timeout counts the wait. On a nearly
@@ -951,7 +953,7 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 
 		if run != nil {
 			run.cmd, run.tree = cmd, tree
-			run.meta = carriedCommand{Start: start.Round(0), Heavy: heavy, Cgroup: tree.Cgroup(), Footprint: tree.Footprint()}
+			run.meta = carriedCommand{Start: start.Round(0), Heavy: heavy, Cgroup: tree.Cgroup(), Footprint: tree.Footprint(), PRReceipt: prReceipt}
 			run.child = pipes.Watch(cmd, run.activity.Writer(run.stdout), run.activity.Writer(run.stderr), ExecWaitDelay)
 			detached, waitErr := run.wait(ctx, deadline, detachOptions(req))
 			if detached != nil || errors.Is(waitErr, hotswap.ErrFrozen) {
@@ -963,6 +965,7 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 			return commandResult(commandEnd{
 				err: waitErr, deadline: deadline, stdout: run.stdout.String(), stderr: run.stderr.String(),
 				oomSnap: oomSnap, heavy: heavy, tree: tree, state: run.child.State(), duration: time.Since(start),
+				prReceipt: prReceipt,
 			}), nil
 		}
 
@@ -989,6 +992,7 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 			Credentials: credentials,
 			KeepAlive:   req.KeepAlive,
 			Activity:    activity,
+			PRReceipt:   prReceipt,
 		})
 		if backgrounded {
 			// Adopted: the background manager owns the command now. Release
@@ -1007,6 +1011,7 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	return commandResult(commandEnd{
 		err: err, deadline: deadline, stdout: stdoutBuf.String(), stderr: stderrBuf.String(),
 		oomSnap: oomSnap, heavy: heavy, tree: tree, state: cmd.ProcessState, duration: time.Since(start),
+		prReceipt: prReceipt,
 	}), nil
 }
 
@@ -1020,6 +1025,7 @@ type commandEnd struct {
 	tree           *proctree.Tree
 	state          *os.ProcessState // nil when it never ran
 	duration       time.Duration
+	prReceipt      string // ghshim.Shim.Command's
 }
 
 func commandResult(end commandEnd) *CommandResult {
@@ -1039,6 +1045,7 @@ func commandResult(end commandEnd) *CommandResult {
 		OOMKilled:        outcome.OOMKilled,
 		OutputIncomplete: outcome.OutputIncomplete,
 		Usage:            end.tree.Usage(end.state),
+		PRURLs:           ghshim.TakeReceipt(end.prReceipt),
 	}
 }
 

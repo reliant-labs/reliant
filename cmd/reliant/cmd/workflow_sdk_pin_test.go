@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -85,7 +86,7 @@ func newRunControlHarness(t *testing.T) (*superviseHarness, *fakeRunService) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	loginFor(t, srv.URL, fakeLoginToken)
-	t.Setenv(envServerURL, srv.URL)
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
 	return &superviseHarness{server: srv, chat: &superviseChatService{}, question: &fakeQuestionService{}, approval: &fakeApprovalService{}}, runs
 }
 
@@ -248,7 +249,7 @@ func newTriggerHarness(t *testing.T) (*superviseHarness, *fakeTriggerService) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	loginFor(t, srv.URL, fakeLoginToken)
-	t.Setenv(envServerURL, srv.URL)
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
 	return &superviseHarness{server: srv, chat: &superviseChatService{}, question: &fakeQuestionService{}, approval: &fakeApprovalService{}}, trig
 }
 
@@ -403,8 +404,8 @@ var regexpChats = regexp.MustCompile(`chat-\d`)
 // SDK refuses it unless the CLI opts in.
 func TestSDKClientAcceptsAPlainHTTPServer(t *testing.T) {
 	for _, server := range []string{"http://reliant.internal:8080", "http://localhost:3110", "https://api.reliantapi.com"} {
-		conn := &connection{ServerURL: server, Token: "rlat_x"}
-		client, err := conn.sdkClient()
+		conn := &cliconn.Connection{ServerURL: server, Token: "rlat_x"}
+		client, err := conn.SDKClient()
 		require.NoError(t, err, server)
 		assert.Equal(t, server, client.BaseURL())
 	}
@@ -425,8 +426,8 @@ func TestSDKClientSendsTheConnectionsBearer(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	conn := &connection{ServerURL: srv.URL, Token: fakeDaemonToken}
-	client, err := conn.sdkClient()
+	conn := &cliconn.Connection{ServerURL: srv.URL, Token: fakeDaemonToken}
+	client, err := conn.SDKClient()
 	require.NoError(t, err)
 	_, _ = client.Triggers.Get(context.Background(), "x")
 
