@@ -129,6 +129,8 @@ func itemFromRow(r *store.GtmItem) Item {
 		EventID:             deref(r.EventID),
 		ReviewerUserID:      deref(r.ReviewerUserID),
 		ReviewerEnforced:    r.ReviewerEnforced,
+		CreatedChatID:       r.CreatedChatID,
+		CreatedWorkflowID:   r.CreatedWorkflowID,
 		UnfinishedMarkers:   UnfinishedMarkers(r.Title, r.EmailSubject, r.BodyMd),
 	}
 }

@@ -109,6 +109,41 @@ func (c gtmWorkflowCatalog) ListGTM(ctx context.Context, orgID, userID string, l
 	return out, nil
 }
 
+// OfChat resolves the chat's workflow ref as a run does: among its owner's own
+// usable workflows (workflowref).
+func (c gtmWorkflowCatalog) OfChat(ctx context.Context, chatID string) (string, error) {
+	chat, err := store.GetChatRow(ctx, c.db, chatID)
+	switch {
+	case errors.Is(err, core.ErrChatNotFound):
+		return "", nil
+	case err != nil:
+		return "", err
+	}
+	slug := workflowref.ProjectSlug(ptr.From(chat.WorkflowName))
+	if slug == "" {
+		return "", nil
+	}
+	d, err := store.FindUsableWorkflowBySlug(ctx, c.db, chat.UserID, slug)
+	if err != nil || d == nil {
+		return "", err
+	}
+	return d.ID, nil
+}
+
+// CanOpenChat is the chat's own read decision (authz.ReadChatAccess, viewer
+// reads on): only its answer leaves here, never the chat.
+func (c gtmWorkflowCatalog) CanOpenChat(ctx context.Context, userID, chatID string) (bool, error) {
+	chat, err := store.GetChatRow(ctx, c.db, chatID)
+	switch {
+	case errors.Is(err, core.ErrChatNotFound):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	_, denied := authz.ReadChatAccess(authz.WithViewerReads(ctx), userID, chat)
+	return denied == nil, nil
+}
+
 func workflowInfo(d *core.WorkflowDraft) gtmsvc.WorkflowInfo {
 	info := gtmsvc.WorkflowInfo{
 		ID:       d.ID,

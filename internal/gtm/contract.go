@@ -208,6 +208,9 @@ type Service interface {
 	// ItemSender is the mailbox an email-type item would leave from if the
 	// actor sent it: what "Assign to me" shows first.
 	ItemSender(ctx context.Context, actor Actor, itemID string) (ItemSender, error)
+	// ItemDrafter is the agent that drafted an item, as far as the actor may
+	// see it: the zero value when there is nothing to tell.
+	ItemDrafter(ctx context.Context, actor Actor, itemID string) (ItemDrafter, error)
 	// ListGmailSendAs lists the addresses a Gmail connection can send as,
 	// for a person choosing a channel's from_address: the channel's
 	// connection (in.ChannelID), else in.ConnectionID, else the actor's

@@ -23,7 +23,12 @@ type fakeCatalog struct {
 	workflows map[string]*WorkflowInfo
 	readers   map[string][]string
 	defs      map[string]string
-	assigned  []string
+	// chats is each chat's saved workflow, openTo who may open it; chatErr
+	// fails both reads.
+	chats    map[string]string
+	openTo   map[string]string
+	chatErr  error
+	assigned []string
 	// assignTo, when set, is the org AssignOrg reports the workflow has (one
 	// that took another org first); assignErr fails it.
 	assignTo  string
@@ -69,6 +74,14 @@ func (c *fakeCatalog) Describe(_ context.Context, orgID string, ids []string) (m
 		}
 	}
 	return out, nil
+}
+
+func (c *fakeCatalog) OfChat(_ context.Context, chatID string) (string, error) {
+	return c.chats[chatID], c.chatErr
+}
+
+func (c *fakeCatalog) CanOpenChat(_ context.Context, userID, chatID string) (bool, error) {
+	return c.chatErr == nil && c.openTo[chatID] == userID, c.chatErr
 }
 
 // ListGTM reads every workflow of the org that is linked, or userID's to read
