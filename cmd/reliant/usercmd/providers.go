@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -33,11 +33,11 @@ import (
 // would refuse every time is not offered; `list` says where each of those
 // choices is made instead.
 
-// providersSettingsPlace and orgAccountsSettingsPlace are where the app makes
+// ProvidersSettingsPlace and OrgAccountsSettingsPlace are where the app makes
 // the choices this CLI does not.
 const (
-	providersSettingsPlace   = "Settings → AI providers"
-	orgAccountsSettingsPlace = "Settings → Organization → AI accounts"
+	ProvidersSettingsPlace   = "Settings → AI providers"
+	OrgAccountsSettingsPlace = "Settings → Organization → AI accounts"
 )
 
 // providersClient is the slice of the ProviderAccountService, the
@@ -71,7 +71,7 @@ the seats an organization pays for, and, in an organization, its own API keys.
 
 Choosing whose accounts an organization's chats use first, and managing an
 organization's keys and team workspaces, is done in the Reliant app (web or
-desktop): ` + providersSettingsPlace + ` and ` + orgAccountsSettingsPlace + `. The
+desktop): ` + ProvidersSettingsPlace + ` and ` + OrgAccountsSettingsPlace + `. The
 server takes those only from a person signed in to the app, never from the CLI
 login, which any agent's shell can use.`,
 		Args: cobra.NoArgs,
@@ -299,16 +299,16 @@ func writeProvidersView(w io.Writer, v providersView) {
 		} else {
 			fmt.Fprintf(w, "  When its accounts can't serve a chat:  %s\n", onOrgLimitWords[o.OnOrgLimit])
 		}
-		fmt.Fprintf(w, "  Change these in the Reliant app: %s. Only a person signed in to the app can.\n", providersSettingsPlace)
+		fmt.Fprintf(w, "  Change these in the Reliant app: %s. Only a person signed in to the app can.\n", ProvidersSettingsPlace)
 		fmt.Fprintln(w)
 		switch o.KeysHidden {
 		case "person_required":
-			fmt.Fprintf(w, "Its own API keys are listed only to a person signed in to the app: see %s.\n", orgAccountsSettingsPlace)
+			fmt.Fprintf(w, "Its own API keys are listed only to a person signed in to the app: see %s.\n", OrgAccountsSettingsPlace)
 		case "not_member":
 			fmt.Fprintln(w, "You are not a member of this organization, so it gives you no AI accounts.")
 		default:
 			writeGroup("Its own API keys", o.Keys)
-			fmt.Fprintf(w, "Admins manage them in the Reliant app: %s.\n", orgAccountsSettingsPlace)
+			fmt.Fprintf(w, "Admins manage them in the Reliant app: %s.\n", OrgAccountsSettingsPlace)
 		}
 	}
 }
