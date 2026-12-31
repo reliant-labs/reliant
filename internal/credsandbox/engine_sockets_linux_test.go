@@ -260,6 +260,18 @@ func TestSandbox_AnEngineSocketUnderAnotherMount(t *testing.T) {
 	require.Contains(t, string(out), "--- PASS", "%s", out)
 }
 
+// inSandbox runs script with args in dir with plan, and returns all it prints.
+func inSandbox(t *testing.T, plan Plan, dir, script string, args ...string) (string, error) {
+	t.Helper()
+	cmd := exec.Command("bash", append([]string{"-c", script, "in"}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOFLAGS=", "GOCACHE="+filepath.Join(dir, "gocache")) //nolint:forbidigo // the test's own go environment
+	require.Empty(t, Apply(cmd, selfPath(t), plan))
+	defer Release(cmd)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
 func socketUnderAnotherMount(t *testing.T) {
 	requireSandbox(t)
 	fixture := func(t *testing.T) (plan Plan, work, socket string) {
@@ -274,29 +286,75 @@ func socketUnderAnotherMount(t *testing.T) {
 		require.NoError(t, unix.Mount(from, to, "", unix.MS_BIND, ""), "binding %s at %s", from, to)
 		t.Cleanup(func() { _ = unix.Unmount(to, unix.MNT_DETACH) })
 	}
-	// What an enclosing sandbox covers the socket with stays where it is.
+	standIn := func(t *testing.T, root, cover string) string {
+		if cover != "a file" {
+			return os.DevNull
+		}
+		with := filepath.Join(root, "stand-in")
+		require.NoError(t, os.WriteFile(with, []byte("stand-in\n"), 0o644))
+		return with
+	}
+	// What an enclosing sandbox covers the socket with stays where it is, also
+	// when the plan hides the socket's path, as a real one does.
 	for _, cover := range []string{"the null device", "a file"} {
-		t.Run(cover, func(t *testing.T) {
-			plan, work, socket := fixture(t)
-			with := os.DevNull
-			if cover == "a file" {
-				with = filepath.Join(filepath.Dir(work), "stand-in")
-				require.NoError(t, os.WriteFile(with, []byte("stand-in\n"), 0o644))
-			}
-			bind(t, with, socket)
-			cmd := exec.Command("bash", "-c", `ls -d "$1" "$2"
+		for _, hidden := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, hidden %t", cover, hidden), func(t *testing.T) {
+				plan, work, socket := fixture(t)
+				if hidden {
+					plan.Hide = append(plan.Hide, socket)
+				}
+				with := standIn(t, filepath.Dir(work), cover)
+				bind(t, with, socket)
+				out, err := inSandbox(t, plan, work, `ls -d "$1" "$2"
 git init -q r && git -C r -c user.name=t -c user.email=t@t commit -q --allow-empty -m x && echo GIT-OK
-go list -f '{{.Stale}}' errors >/dev/null && echo GO-OK`, "in", with, socket)
-			cmd.Dir = work
-			cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOFLAGS=", "GOCACHE="+filepath.Join(work, "gocache")) //nolint:forbidigo // the test's own go environment
-			require.Empty(t, Apply(cmd, selfPath(t), plan))
-			defer Release(cmd)
-			out, err := cmd.CombinedOutput()
+go list -f '{{.Stale}}' errors >/dev/null && echo GO-OK`, with, socket)
+				require.NoError(t, err, "%s", out)
+				assert.Contains(t, out, with+"\n", "the stand-in's own place")
+				assert.Contains(t, out, "GIT-OK")
+				assert.Contains(t, out, "GO-OK")
+				assert.NotContains(t, out, socket+"\n")
+			})
+		}
+	}
+	// The same in the command's own directory, which must stay real.
+	t.Run("a file, in the command's own directory", func(t *testing.T) {
+		root := engineRoot(t)
+		work := filepath.Join(root, "work")
+		socket := filepath.Join(work, "d.sock")
+		listen(t, socket)
+		t.Setenv("HOME", root)
+		plan := buildPlan(Plan{Hide: []string{socket}}, planEnv{home: root, cwd: work, env: []string{"HOME=" + root}, daemonEnv: []string{"DOCKER_HOST=unix://" + socket}})
+		require.Equal(t, []string{socket}, plan.EngineConflicts)
+		with := standIn(t, root, "a file")
+		bind(t, with, socket)
+		out, err := inSandbox(t, plan, work, `cat "$1"; echo kept >beside`, with)
+		require.NoError(t, err, "%s", out)
+		assert.Contains(t, out, "stand-in\n")
+		assert.FileExists(t, filepath.Join(work, "beside"))
+	})
+	// The socket's directory is the command's own directory through a second
+	// mount: it stays real, and the socket in it is covered and named.
+	for _, hidden := range []bool{false, true} {
+		t.Run(fmt.Sprintf("its directory is the command's own, hidden %t", hidden), func(t *testing.T) {
+			root := engineRoot(t)
+			first, second := filepath.Join(root, "p"), filepath.Join(root, "disk", "p")
+			require.NoError(t, os.MkdirAll(second, 0o755))
+			socket := filepath.Join(first, "d.sock")
+			listen(t, socket)
+			bind(t, first, second)
+			t.Setenv("HOME", root)
+			plan := buildPlan(Plan{}, planEnv{home: root, cwd: second, env: []string{"HOME=" + root}, daemonEnv: []string{"DOCKER_HOST=unix://" + socket}})
+			if hidden {
+				plan.Hide = append(plan.Hide, socket)
+			}
+			seen := filepath.Join(second, "d.sock")
+			require.Empty(t, plan.EngineConflicts, "the plan does not know the mounts")
+			assert.Equal(t, "ENGINE ENGINE", reached(t, nil, second, func() {}, socket, seen), "the control: without the sandbox both answer")
+			out, err := inSandbox(t, plan, second, strings.Replace(askEngines, "read -r _", "echo kept >beside", 1), socket, seen)
 			require.NoError(t, err, "%s", out)
-			assert.Contains(t, string(out), with+"\n", "the stand-in's own place")
-			assert.Contains(t, string(out), "GIT-OK")
-			assert.Contains(t, string(out), "GO-OK")
-			assert.NotContains(t, string(out), socket+"\n")
+			assert.Contains(t, out, "running\nno\nno\n")
+			assert.Equal(t, 1, strings.Count(out, engineConflictNotice([]string{seen})), "%s", out)
+			assert.FileExists(t, filepath.Join(first, "beside"), "what the command wrote there stays")
 		})
 	}
 	t.Run("the socket at a second path", func(t *testing.T) {

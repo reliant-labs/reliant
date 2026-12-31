@@ -145,11 +145,17 @@ type Plan struct {
 	// command's view either.
 	Sockets []string `json:",omitempty"`
 	// EngineConflicts are the engines' sockets whose directory cannot be
-	// rebuilt (engineConflict). One that is there when the command starts is
+	// rebuilt (engineConflict; hideAndSeal adds those another mount shows
+	// inside Outputs). One that is there when the command starts is
 	// covered by /dev/null (Hide); one made or replaced later is not, and the
 	// command is told so on its stderr before it starts, except on a terminal
 	// (engineConflictNotice).
 	EngineConflicts []string `json:",omitempty"`
+	// Outputs are the directories in which what the command creates must
+	// persist: its checkouts, those it declared and its own directory. The
+	// helper needs them for a socket's directory that another mount shows
+	// inside one of them (hideAndSeal).
+	Outputs []string `json:",omitempty"`
 	// ReadOnly are absolute paths made read-only, under every path the disk
 	// they are on is mounted at. One that does not exist is skipped (see Seal).
 	ReadOnly []string
@@ -670,9 +676,10 @@ func engineConflictNotice(sockets []string) string {
 	if len(sockets) == 0 {
 		return ""
 	}
-	return "reliant: the container engine socket " + strings.Join(sockets, ", ") + " is in this command's own directory or in a " +
-		"system directory: it cannot be kept hidden if it is created again while the command runs; point the daemon's DOCKER_HOST, " +
-		"CONTAINER_HOST or XDG_RUNTIME_DIR at another directory, or run the command in another directory\n"
+	return "reliant: the container engine socket " + strings.Join(sockets, ", ") + " cannot be kept hidden if the engine creates it " +
+		"again while this command runs: its directory is the command's own, a checkout or a system directory, also where another mount " +
+		"shows it there; point the daemon's DOCKER_HOST, CONTAINER_HOST or XDG_RUNTIME_DIR at another directory, or run the command in " +
+		"another directory\n"
 }
 
 // rejectedRefusal is what a command whose declared writable directories the

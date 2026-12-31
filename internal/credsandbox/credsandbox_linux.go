@@ -797,7 +797,7 @@ func runHelper() int {
 		}
 		return 0
 	}
-	if err := applyPlan(s.Plan, runDir, s.Dir, s.TmpRoot); err != nil {
+	if err := applyPlan(&s.Plan, runDir, s.Dir, s.TmpRoot); err != nil {
 		return fail("%v", err)
 	}
 	var outputs []snapshotOutput
@@ -979,7 +979,7 @@ func withoutSpecFD(env []string) []string {
 // directories above them all (keepInPlace), the shallowest first, then the
 // private overlays, and last the private /tmp and /var/tmp (privateTmp), which
 // cover whatever the steps before did there.
-func applyPlan(p Plan, runDir, cwd, tmpRoot string) error {
+func applyPlan(p *Plan, runDir, cwd, tmpRoot string) error {
 	mounts, err := readMounts()
 	if err != nil {
 		return err
@@ -1018,7 +1018,7 @@ func applyPlan(p Plan, runDir, cwd, tmpRoot string) error {
 		}
 	}
 
-	overlaid, err := applyOverlays(p, runDir, masked, mounts)
+	overlaid, err := applyOverlays(*p, runDir, masked, mounts)
 	if err != nil {
 		return err
 	}
@@ -1402,7 +1402,8 @@ func probeOverlay(dir string) error {
 // absent Seal path. It returns what it masked: the directories it rebuilt and
 // the paths it covered. empty are Empty's paths, under every spelling, that it
 // left to the caller (mountEmpty), which mounts them once the overlays are on.
-func hideAndSeal(p Plan, mounts []mountInfo) (masked, empty []string, err error) {
+// It adds to EngineConflicts the sockets another mount shows inside Outputs.
+func hideAndSeal(p *Plan, mounts []mountInfo) (masked, empty []string, err error) {
 	isEmpty := map[string]bool{}
 	for _, d := range p.Empty {
 		d = canonical(d)
@@ -1436,19 +1437,44 @@ func hideAndSeal(p Plan, mounts []mountInfo) (masked, empty []string, err error)
 	// every other mount of the same filesystem. The workspace disk is mounted at
 	// /home/workspace and again at /mnt/workspace-disk, so a file hidden under
 	// one is otherwise one `cat` away under the other.
+	// An engine's socket is looked for as socketPaths does, and one left to
+	// Hide (EngineConflicts) is covered in place, whatever is there now.
+	isSocket := map[string]bool{}
+	for _, s := range append(append([]string(nil), p.Sockets...), p.EngineConflicts...) {
+		isSocket[canonical(s)] = true
+	}
+	inPlace := map[string]bool{}
 	var targets []string
 	for _, h := range p.Hide {
-		targets = append(targets, canonical(h))
+		h = canonical(h)
+		if !isSocket[h] {
+			targets = append(append(targets, h), aliasPaths([]string{h}, mounts)...)
+			continue
+		}
+		for _, s := range socketPaths([]string{h}, mounts) {
+			targets, inPlace[s] = append(targets, s), true
+		}
 	}
-	targets = dedupe(append(targets, aliasPaths(targets, mounts)...))
+	targets = dedupe(targets)
 
 	rebuild := map[string][]string{}
+	var cover []string
 	// Sockets, whether they are there or not. One directly in Runtime or in a
 	// scratch directory is out of view already (above, and privateTmp).
 	engine, engineDir := map[string]bool{}, map[string]bool{}
 	for _, s := range socketPaths(p.Sockets, mounts) {
 		d := nearestDir(s)
 		if d == "/" || scratchDirs[d] || slices.Contains(runtime, d) {
+			continue
+		}
+		if under(d, p.Outputs...) {
+			// Another mount shows the socket's directory where what the
+			// command creates must persist: as a conflict (engineConflict).
+			engine[s] = true
+			p.EngineConflicts = append(p.EngineConflicts, s)
+			if fi, err := os.Lstat(s); err == nil && !isNullDevice(fi) {
+				cover = append(cover, s)
+			}
 			continue
 		}
 		engine[s], engineDir[d] = true, true
@@ -1459,7 +1485,6 @@ func hideAndSeal(p Plan, mounts []mountInfo) (masked, empty []string, err error)
 			rebuild[d] = append(rebuild[d], filepath.Base(s))
 		}
 	}
-	var cover []string
 	for _, t := range targets {
 		if isEmpty[t] || engine[t] {
 			continue
@@ -1472,7 +1497,7 @@ func hideAndSeal(p Plan, mounts []mountInfo) (masked, empty []string, err error)
 		if isNullDevice(fi) {
 			continue // covered already, by an enclosing sandbox or the host: it hides nothing
 		}
-		if fi.Mode()&os.ModeSocket != 0 || scratchDirs[parent] {
+		if fi.Mode()&os.ModeSocket != 0 || inPlace[t] || scratchDirs[parent] {
 			cover = append(cover, t)
 			continue
 		}

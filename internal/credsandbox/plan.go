@@ -657,6 +657,7 @@ func buildPlan(base Plan, in planEnv) Plan {
 		}
 	}
 	p.Sockets, p.EngineConflicts = cleanAbs(p.Sockets), cleanAbs(p.EngineConflicts)
+	p.Outputs = cleanAbs(append(p.Outputs, outputs...))
 	p.ReadOnly = roAll
 	p.LinkParents = cleanAbs(append(p.LinkParents, linkParents...))
 	p.Seal = cleanAbs(append(p.Seal, seal...))
