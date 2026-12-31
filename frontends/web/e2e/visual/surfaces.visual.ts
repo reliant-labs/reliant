@@ -55,7 +55,7 @@ const KNOWN_REFUSALS: Record<string, { why: string; surfaces?: string[]; except?
     why: 'projectStore touches the selected project on every selection, fire-and-forget (hooks/project-queries touchProject; reliant#3458)',
     except: [
       'projects', 'projects-all-overview', 'projects-project-page', 'billing', 'usage', 'hosting', 'hosting-billing-off', 'first-run-welcome', 'first-run-connect-computer', 'projects-waiting-on-billing', 'shell-usage-billing', 'shell-settings (desktop)',
-      'shell-inbox (desktop)', 'gtm-overview', 'gtm-review', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-campaign-detail', 'gtm-campaign-workflows', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
+      'shell-inbox (desktop)', 'gtm-overview', 'gtm-review', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-campaign-detail', 'gtm-campaign-workflows', 'gtm-workflows', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
       'observability-overview', 'settings-appearance', 'settings-org-github',
     ],
     // The desktop daemonless home sends Alex to Projects; a project selected
@@ -825,6 +825,13 @@ const SURFACES: Surface[] = [
     path: '/gtm/campaigns/gtm-cmp-weekly-box?tab=workflows',
     on: ['desktop', 'mobile'],
     ready: (page) => page.getByText('weekly-box-monday-drafter').first(),
+  },
+  {
+    // Every GTM workflow: linked to a campaign, org-wide, the user's and a teammate's, and the templates to set up.
+    name: 'gtm-workflows',
+    path: '/gtm/workflows',
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByText('Finds events near Portland').first(),
   },
   {
     // The sample's Show HN item is dated today, so it is on the month grid at

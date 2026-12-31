@@ -25,7 +25,11 @@ import {
   GtmWorkflowRunState,
   GtmWorkflowTemplateSchema,
   GtmWorkflowTemplateSource,
+  GtmWorkflowCampaignSchema,
+  GtmWorkflowSchema,
+  GtmWorkflowTriggerKind,
   type GtmCampaignWorkflow,
+  type GtmWorkflow,
   type GtmWorkflowTemplate,
 } from "@/gen/reliant/v1/gtm_workflows_pb";
 
@@ -83,9 +87,11 @@ export function gtmWorkflowTemplates(ts: (d: Date) => Timestamp, at: (day: numbe
   return [
     t("blog-publisher", "Blog publisher", P.BLOG_PUBLISHER, "Open a pull request on the site for each approved long post.", { needsMachine: true }),
     t("crm-sync", "CRM sync", P.CRM_SYNC, "Push new contacts and replies to the CRM.", { needsMcp: true, needsMachine: true }),
+    t("event-finder", "Event finder", P.EVENT_FINDER, "Every Monday, finds events near you worth going to and suggests them in Events.", { orgWide: true }),
     t("follow-up-sender", "Follow-up sender", P.FOLLOW_UP_SENDER, "Draft the follow-ups that fall due today.", { available: false, missingTools: ["list_gtm_follow_ups"] }),
     t("prospect-finder", "Prospect finder", P.PROSPECT_FINDER, "Find companies and contacts that fit the campaign's segments.", { needsMcp: true, needsMachine: true }),
-    t("reply-watcher", "Reply watcher", P.REPLY_WATCHER, "Record replies to the campaign's sent email.", { available: false, missingTools: ["get_gtm_thread", "record_gtm_reply"] }),
+    t("reply-watcher", "Reply watcher", P.REPLY_WATCHER, "Record replies to the campaign's sent email.", { available: false, missingTools: ["get_gtm_thread", "record_gtm_reply"], orgWide: true }),
+    t("signal-watch", "Signal watch", P.SIGNAL_WATCH, "Every two hours, searches Hacker News for people asking for what you make.", { orgWide: true }),
     t("drafter", "Weekly drafter", P.DRAFTER, "Draft the week's emails for the researched contacts."),
   ];
 }
@@ -105,4 +111,44 @@ export function gtmSampleWorkflows(nowMs: number): GtmCampaignWorkflow[] {
       complete: true, enabled: false, activationCount: 1, lastFiredAt: day(-8), lastRunState: GtmWorkflowRunState.FAILED,
     }),
   ];
+}
+
+/** What the linked samples say of themselves and when they run; a workflow linked in the page has neither. */
+const LINKED_SAMPLE: Record<string, Pick<MessageInitShape<typeof GtmWorkflowSchema>, "description" | "triggers">> = {
+  "wf-sample-prospects": {
+    description: "Finds cafés and offices that brew filter coffee every day, and records who orders the coffee.",
+    triggers: [{ triggerId: "gtm-trg-prospects", kind: GtmWorkflowTriggerKind.SCHEDULE, enabled: true, schedule: { cron: ["0 9 * * 1"], timezone: "UTC" } }],
+  },
+  // A teammate's private one: listed by its link, so without its description.
+  "wf-sample-drafter": { triggers: [{ kind: GtmWorkflowTriggerKind.SCHEDULE, schedule: { cron: ["0 8 * * 1"], timezone: "owner", own: true } }] },
+};
+
+/** ListGtmWorkflows: the linked workflows, and the org-wide ones no campaign links. */
+export function gtmOrgWorkflows(links: readonly GtmCampaignWorkflow[], campaignName: (id: string) => string, nowMs: number): GtmWorkflow[] {
+  const day = (offset: number) => timestampFromDate(new Date(nowMs + offset * 86_400_000));
+  const linked = new Map<string, GtmWorkflow>();
+  for (const l of links) {
+    const w =
+      linked.get(l.workflowId) ??
+      create(GtmWorkflowSchema, {
+        workflowId: l.workflowId, workflowName: l.workflowName, workflowSlug: l.workflowSlug, workflowOwnerId: l.workflowOwnerId, complete: l.complete, enabled: l.enabled,
+        activationCount: l.activationCount, lastFiredAt: l.lastFiredAt, lastRunState: l.lastRunState, lastRunChatId: l.lastRunChatId, ...LINKED_SAMPLE[l.workflowId],
+      });
+    w.campaigns.push(create(GtmWorkflowCampaignSchema, { campaignId: l.campaignId, campaignName: campaignName(l.campaignId), purpose: l.purpose, label: l.label }));
+    linked.set(l.workflowId, w);
+  }
+  const orgWide = [
+    create(GtmWorkflowSchema, {
+      workflowId: "wf-sample-signals", workflowName: "signal-watch", workflowSlug: "signal-watch", workflowOwnerId: APP_USER.id, complete: true, enabled: true, activationCount: 1,
+      description: "Searches Hacker News for people asking for fresh coffee by post, and leaves a digest in your Inbox.",
+      triggers: [{ triggerId: "gtm-trg-signals", kind: GtmWorkflowTriggerKind.SCHEDULE, enabled: true, schedule: { cron: ["0 */2 * * *"], timezone: "UTC" } }],
+      lastFiredAt: day(0), lastRunState: GtmWorkflowRunState.RUNNING, lastRunChatId: "sample-run-signal-watch",
+    }),
+    create(GtmWorkflowSchema, {
+      workflowId: "wf-sample-events", workflowName: "event-finder", workflowSlug: "event-finder", workflowOwnerId: APP_USER.id, complete: true,
+      description: "Finds events near Portland worth going to, and suggests them in Events.",
+      triggers: [{ kind: GtmWorkflowTriggerKind.SCHEDULE, schedule: { cron: ["0 13 * * 1"], timezone: "UTC" } }],
+    }),
+  ];
+  return [...linked.values(), ...orgWide].sort((a, b) => a.workflowName.localeCompare(b.workflowName));
 }
