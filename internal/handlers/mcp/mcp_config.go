@@ -11,11 +11,11 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonerr"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/ptr"
 )
 
@@ -447,7 +447,7 @@ func (s *Service) writeMCPConfigViaDaemon(ctx context.Context, checkout projectc
 }
 
 // convertToMCPServerConfig converts internal config.MCPServer to file format
-func convertToMCPServerConfig(server config.MCPServer) MCPServerConfig {
+func convertToMCPServerConfig(server projectconfig.MCPServer) MCPServerConfig {
 	serverCfg := MCPServerConfig{
 		Command:       server.Command,
 		Args:          server.Args,
@@ -484,10 +484,10 @@ func convertToMCPServerConfig(server config.MCPServer) MCPServerConfig {
 // environment (mcp.resolveLaunchConfig).
 
 // protoConfigToInternal converts proto MCPServerConfig to internal config.MCPServer
-func protoConfigToInternal(cfg *reliantv1.MCPServerConfig) config.MCPServer {
-	serverType := config.MCPStdio
+func protoConfigToInternal(cfg *reliantv1.MCPServerConfig) projectconfig.MCPServer {
+	serverType := projectconfig.MCPStdio
 	if cfg.Type != "" {
-		serverType = config.MCPType(cfg.Type)
+		serverType = projectconfig.MCPType(cfg.Type)
 	}
 
 	// NOTE: this converter's source is the PROTO MCPServerConfig, which has no
@@ -495,7 +495,7 @@ func protoConfigToInternal(cfg *reliantv1.MCPServerConfig) config.MCPServer {
 	// (proto + regeneration) and is deliberately not done here; the file-backed
 	// and stored-JSON paths (configloader.LoadMCPServersFromFile,
 	// config.parseMCPServersFromJSON) do carry them.
-	server := config.MCPServer{
+	server := projectconfig.MCPServer{
 		Command: cfg.Command,
 		Args:    append([]string(nil), cfg.Args...),
 		Env:     cfg.Env,
@@ -512,13 +512,13 @@ func protoConfigToInternal(cfg *reliantv1.MCPServerConfig) config.MCPServer {
 	return server
 }
 
-func scopedConfigToInternal(cfg MCPServerConfig) config.MCPServer {
-	serverType := config.MCPStdio
+func scopedConfigToInternal(cfg MCPServerConfig) projectconfig.MCPServer {
+	serverType := projectconfig.MCPStdio
 	if cfg.Type != "" {
-		serverType = config.MCPType(cfg.Type)
+		serverType = projectconfig.MCPType(cfg.Type)
 	}
 
-	server := config.MCPServer{
+	server := projectconfig.MCPServer{
 		Command:       cfg.Command,
 		Args:          append([]string(nil), cfg.Args...),
 		Type:          serverType,

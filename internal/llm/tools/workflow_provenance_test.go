@@ -8,16 +8,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
 type provenanceStore struct {
 	listWorkflowsStore
-	provenance []config.WorkflowProvenance
+	provenance []projectconfig.WorkflowProvenance
 }
 
-func (s provenanceStore) ProjectWorkflowProvenance(context.Context, string) ([]config.WorkflowProvenance, error) {
+func (s provenanceStore) ProjectWorkflowProvenance(context.Context, string) ([]projectconfig.WorkflowProvenance, error) {
 	return s.provenance, nil
 }
 
@@ -28,9 +28,9 @@ func (s provenanceStore) ProjectWorkflowProvenance(context.Context, string) ([]c
 func TestListWorkflowsShowsWhereProjectWorkflowsAreDefined(t *testing.T) {
 	const path = "control-plane/.reliant/workflows/release.yaml"
 	sha := "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"
-	tool := &listWorkflowsTool{repo: provenanceStore{provenance: []config.WorkflowProvenance{
-		{Name: "release", RelativePath: path, Machine: "cicd", Repo: &config.SyncedRepoState{Repo: "control-plane", Branch: "main", Commit: sha, DefaultBranch: "main"}},
-		{Name: "release", RelativePath: path, Machine: "laptop", Repo: &config.SyncedRepoState{Repo: "control-plane", Branch: "feat/x", Commit: sha, Dirty: true, DefaultBranch: "main"}},
+	tool := &listWorkflowsTool{repo: provenanceStore{provenance: []projectconfig.WorkflowProvenance{
+		{Name: "release", RelativePath: path, Machine: "cicd", Repo: &projectconfig.SyncedRepoState{Repo: "control-plane", Branch: "main", Commit: sha, DefaultBranch: "main"}},
+		{Name: "release", RelativePath: path, Machine: "laptop", Repo: &projectconfig.SyncedRepoState{Repo: "control-plane", Branch: "feat/x", Commit: sha, Dirty: true, DefaultBranch: "main"}},
 	}}}
 	ctx := createTestContext(t, "chat")
 	ctx.Project = &rctx.Project{ID: "p"}

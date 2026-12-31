@@ -82,3 +82,22 @@ func TestShellNetworkBindingTypoIsReported(t *testing.T) {
 		}
 	}
 }
+
+// A run node's network is checked as its credentials are, and none goes only
+// with credentials: none: the daemon refuses it otherwise.
+func TestRunNetworkValues(t *testing.T) {
+	for _, tc := range []struct {
+		credentials, network string
+		findings             int
+	}{
+		{"none", "none", 0}, {"none", "inherit", 0}, {"", "inherit", 0}, {"none", "{{ inputs.net }}", 0},
+		{"none", "off", 1}, {"", "none", 1}, {"inherit", "none", 1}, {"{{ inputs.creds }}", "none", 0},
+	} {
+		wf := runNodeWithCredentials(tc.credentials)
+		wf.Nodes[0].GetRun().Network = &reliantv1.CelString{Value: &reliantv1.CelString_Literal{Literal: tc.network}}
+		got := credentialFindings(StaticAnalysisWithOptions(wf, &ValidationOptions{Authoring: true}).Errors())
+		if len(got) != tc.findings {
+			t.Errorf("credentials %q, network %q: want %d findings, got %+v", tc.credentials, tc.network, tc.findings, got)
+		}
+	}
+}

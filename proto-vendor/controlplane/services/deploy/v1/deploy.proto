@@ -772,6 +772,7 @@ service DeployService {
   // GetDeployProtection returns the effective gate of each protected hosted
   // workload and frontend of an environment, from its current release. A
   // ledger read of that environment.
+  // forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: targets.password_secret is the NAME of a secret, never its value
   rpc GetDeployProtection(GetDeployProtectionRequest) returns (GetDeployProtectionResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {auth_required: true};
@@ -865,6 +866,7 @@ service DeployService {
   // of that environment. `forge env status` shows it. Advertised as
   // reports-telemetry-export-status (with CheckTelemetryExportCredentials).
   // forge:custom
+  // forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: exports.credential is the NAME of a secret, never its value
   rpc GetTelemetryExportStatus(GetTelemetryExportStatusRequest) returns (GetTelemetryExportStatusResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {auth_required: true};
@@ -1474,8 +1476,10 @@ service DeployService {
   // CheckDeployCapacity answers "would this org be allowed to run this?" —
   // a compute plan, and room in it — BEFORE anything is built or pushed.
   //
-  // A PURE READ, and the same decision (internal/computegate) RecordBundle,
-  // Promote and Scale ENFORCE. The pre-flight exists so a deploy with no plan
+  // Uses the same decision (internal/computegate) RecordBundle, Promote and
+  // Scale ENFORCE. Static demand may persist the founder's default free-hosting
+  // designation, so this pre-flight is POST-only, not a side-effect-free read.
+  // The pre-flight exists so a deploy with no plan
   // fails in seconds with the remedy named, rather than after a build; the
   // enforcement exists because a pre-flight is advisory and a client may skip
   // it. Allowed=false is a normal response, not an error.
@@ -1488,7 +1492,7 @@ service DeployService {
   rpc CheckDeployCapacity(CheckDeployCapacityRequest) returns (CheckDeployCapacityResponse) {
     option (forge.v1.method) = {
       auth_required: true
-      activity: {none: "reads only: computes and returns, changes nothing"}
+      activity: {none: "capacity preflight; may initialize the founder's free-hosting designation"}
     };
   }
 

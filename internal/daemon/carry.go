@@ -64,6 +64,8 @@ type carriedCommand struct {
 	Heavy     bool      `json:"heavy,omitempty"`
 	Cgroup    string    `json:"cgroup,omitempty"`
 	Footprint []string  `json:"footprint,omitempty"`
+	// PRReceipt is where it reports its pull requests (ghshim).
+	PRReceipt string `json:"pr_receipt,omitempty"`
 }
 
 // The names of the descriptors holding the output read so far.
@@ -462,6 +464,7 @@ func (r *carriedRun) detach(opts shell.AdoptChildOptions) (process *shell.Backgr
 	}
 	opts.Child, opts.Cmd, opts.Tree = r.child, r.cmd, r.tree
 	opts.Stdout, opts.Stderr, opts.Activity, opts.StartTime = r.stdout, r.stderr, r.activity, r.meta.Start
+	opts.PRReceipt = r.meta.PRReceipt
 	process, record, err = shell.GetBackgroundManager().AdoptChild(opts)
 	if err != nil {
 		return nil, nil, err
@@ -514,6 +517,7 @@ func (c *LocalClient) resumeCommand(ctx context.Context, req *RunCommandRequest,
 	return commandResult(commandEnd{
 		err: err, deadline: deadline, stdout: run.stdout.String(), stderr: run.stderr.String(),
 		oomSnap: oomSnap, heavy: run.meta.Heavy, tree: run.tree, state: run.child.State(), duration: ExecWallClock().Sub(run.meta.Start),
+		prReceipt: run.meta.PRReceipt,
 	}), true, nil
 }
 

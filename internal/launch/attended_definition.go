@@ -5,9 +5,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 )
@@ -38,7 +38,7 @@ func (l *Launcher) pinAttendedDefinition(ctx context.Context, chat *db.Chat, ref
 	}
 	// Record the pin for retries of both account and project workflows. Only
 	// a project definition supplies the CEL evidence used to gate its repo.
-	def := &core.TriggerEventDefinition{Workflow: ref, Source: string(desc.Source), CatalogPin: pin, ContentHash: config.DefinitionHash(desc.YAML)}
+	def := &core.TriggerEventDefinition{Workflow: ref, Source: string(desc.Source), CatalogPin: pin, ContentHash: projectconfig.DefinitionHash(desc.YAML)}
 	if desc.Source == workflowref.SourceProject {
 		def.Path = workflowref.ProjectRelative(desc.Path)
 	}

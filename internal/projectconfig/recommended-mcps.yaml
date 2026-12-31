@@ -1,0 +1,275 @@
+# Recommended MCP Servers Configuration
+# This file defines the list of recommended MCP servers that users can install with one click
+#
+# Rules every entry follows (internal/projectconfig/recommended_mcp_test.go checks them):
+#   - npm and PyPI packages are pinned to a version; never @latest or a git HEAD.
+#   - An http entry sends exactly one header: the setup wizard edits only the
+#     first one. Read-only switches go in the URL.
+#   - Every ${VAR} in a URL, header or arg is a key of the entry's env block,
+#     which the daemon expands at launch. Never put a secret in argv.
+#   - A required configField is what InstallServer refuses to save without,
+#     but only for a config that matches the entry (internal/handlers/mcp).
+#
+# Changing this list never changes a saved mcp.json: existing installs keep
+# the config they were installed with.
+
+recommended:
+  - name: chrome-devtools
+    displayName: Chrome DevTools
+    description: Inspect and debug web pages in a headless Chrome browser
+    category: Development
+    docsUrl: https://github.com/ChromeDevTools/chrome-devtools-mcp
+    config:
+      command: npx
+      args:
+        - "-y"
+        - "chrome-devtools-mcp@1.17.0"
+        - "--headless"
+        - "--isolated"
+      type: stdio
+
+  - name: playwright
+    displayName: Playwright
+    description: Browser automation, screenshots and end-to-end checks from Microsoft's Playwright
+    category: Development
+    docsUrl: https://github.com/microsoft/playwright-mcp
+    config:
+      command: npx
+      args:
+        - "-y"
+        - "@playwright/mcp@0.0.88"
+        - "--headless"
+        - "--isolated"
+      type: stdio
+
+  - name: serena
+    displayName: Serena
+    description: Symbol-level code search, navigation and refactoring using language servers
+    category: Development
+    docsUrl: https://github.com/oraios/serena
+    setupInstructions: |
+      Needs uv installed (https://docs.astral.sh/uv/).
+    config:
+      command: uvx
+      args:
+        - "--from"
+        - "serena-agent==2.1.0"
+        - "serena"
+        - "start-mcp-server"
+        - "--project-from-cwd"
+        - "--enable-web-dashboard"
+        - "false"
+      type: stdio
+      # Serena indexes a code tree at symbol level, so its answers are scoped to
+      # the project it started in. Without dirScoped every project would share
+      # one index and the second project would silently read the first one's.
+      dirScoped: true
+
+  - name: context7
+    displayName: Context7
+    description: Up-to-date, version-specific library documentation and code examples
+    category: Development
+    setupRequired: true
+    docsUrl: https://context7.com/docs
+    setupInstructions: |
+      1. Sign in at https://context7.com/dashboard
+      2. Create an API key and enter it below
+    configFields:
+      - key: CONTEXT7_API_KEY
+        label: Context7 API Key
+        type: password
+        required: true
+        placeholder: ctx7sk-xxxxxxxxxxxxx
+        helpText: API key from https://context7.com/dashboard
+        validationRegex: ^ctx7sk-[a-zA-Z0-9_-]{16,}$
+        validationMessage: API key must start with 'ctx7sk-'
+    config:
+      command: ""
+      args: []
+      type: http
+      url: "https://mcp.context7.com/mcp"
+      env:
+        CONTEXT7_API_KEY: ""
+      headers:
+        Authorization: "Bearer ${CONTEXT7_API_KEY}"
+
+  - name: github
+    displayName: GitHub
+    description: Create PRs, manage issues, search code, and interact with GitHub repositories
+    category: Development
+    setupRequired: true
+    docsUrl: https://github.com/github/github-mcp-server
+    setupInstructions: |
+      Connects to GitHub's hosted MCP server.
+
+      1. Go to https://github.com/settings/personal-access-tokens/new
+      2. Choose the repositories and the permissions your agents need
+      3. Generate the token and enter it below
+
+      For read-only access, grant only read permissions, or change the URL in
+      mcp.json to https://api.githubcopilot.com/mcp/readonly
+    bundles:
+      skills:
+        - name: github-pr-review
+          description: PR review workflow hints for GitHub MCP usage
+          targetScope: project_local
+          conflictPolicy: skip
+          files:
+            - path: github-pr-review/SKILL.md
+              content: |
+                ---
+                name: github-pr-review
+                description: Review pull requests using GitHub MCP tools. Use when asked to inspect PR files, comments, review status, or CI checks.
+                ---
+
+                # GitHub PR Review
+
+                Use this skill when a task requires reviewing a pull request end-to-end.
+
+                ## Suggested flow
+                1. Fetch PR metadata and status checks.
+                2. Inspect changed files and identify risky areas.
+                3. Review comments and unresolved threads.
+                4. Summarize findings with concrete file/line references.
+
+                ## Tooling guidance
+                - Use `pull_request_read` with `method`: `get` (metadata), `get_files` (changed files), `get_status` and `get_check_runs` (CI), `get_review_comments` (review threads), `get_reviews`, and `get_comments` (general comments).
+                - Call out failing checks and blocking feedback clearly.
+                - If proposing changes, keep comments specific and actionable.
+    configFields:
+      - key: GITHUB_PERSONAL_ACCESS_TOKEN
+        label: GitHub Personal Access Token
+        type: password
+        required: true
+        placeholder: github_pat_xxxxxxxxxxxxx
+        helpText: Token from https://github.com/settings/personal-access-tokens
+    config:
+      command: ""
+      args: []
+      type: http
+      url: "https://api.githubcopilot.com/mcp/"
+      env:
+        GITHUB_PERSONAL_ACCESS_TOKEN: ""
+      headers:
+        Authorization: "Bearer ${GITHUB_PERSONAL_ACCESS_TOKEN}"
+
+  - name: postgres
+    displayName: PostgreSQL
+    description: Inspect schemas and run read-only SQL on a PostgreSQL database
+    category: Database
+    setupRequired: true
+    docsUrl: https://dbhub.ai/docs/config/read-only-mode
+    setupInstructions: |
+      Runs DBHub on your machine in read-only mode. Needs Node.js 22.5 or later.
+
+      Use a database user that can only read: read-only mode is a guardrail,
+      not a permission boundary.
+    configFields:
+      - key: DSN
+        label: PostgreSQL Connection String
+        type: password
+        required: true
+        placeholder: postgresql://readonly_user:password@localhost:5432/mydb
+        helpText: Use a read-only database user. Write $ in a password as %24.
+        validationRegex: ^postgres(ql)?://
+        validationMessage: Must start with postgres:// or postgresql://
+    config:
+      command: bash
+      args:
+        - "-lc"
+        # Writes a config that holds no secret. \044 is "$": a literal one here
+        # would make the daemon expand the password into the command line.
+        - |-
+          mkdir -p ~/.reliant/dbhub && printf '[[sources]]\nid = "default"\ndsn = "\044{DSN}"\n\n[[tools]]\nname = "execute_sql"\nsource = "default"\nreadonly = true\nmax_rows = 1000\n\n[[tools]]\nname = "search_objects"\nsource = "default"\n' > ~/.reliant/dbhub/readonly.toml && exec npx -y @bytebase/dbhub@2.4.0 --transport stdio --config ~/.reliant/dbhub/readonly.toml
+      env:
+        DSN: ""
+      type: stdio
+
+  - name: linear
+    displayName: Linear
+    description: Manage issues, projects, and workflows in Linear
+    category: Project Management
+    setupRequired: true
+    docsUrl: https://linear.app/docs/mcp
+    setupInstructions: |
+      Connects to Linear's official hosted MCP server.
+
+      1. In Linear, open Settings, then Personal API keys
+      2. Create a key (only the Read permission for read-only access)
+      3. Enter it below
+    configFields:
+      - key: LINEAR_API_KEY
+        label: Linear API Key
+        type: password
+        required: true
+        placeholder: lin_api_xxxxxxxxxxxxx
+        helpText: Personal API key from Linear settings
+    config:
+      command: ""
+      args: []
+      type: http
+      url: "https://mcp.linear.app/mcp"
+      env:
+        LINEAR_API_KEY: ""
+      headers:
+        Authorization: "Bearer ${LINEAR_API_KEY}"
+
+  - name: aws
+    displayName: AWS
+    description: Inspect AWS resources with read-only AWS CLI commands
+    category: Cloud
+    setupRequired: true
+    docsUrl: https://awslabs.github.io/mcp/servers/aws-api-mcp-server/
+    setupInstructions: |
+      Uses the AWS credentials on your machine (environment or ~/.aws).
+      Needs uv installed (https://docs.astral.sh/uv/).
+
+      Runs read-only. To allow changes, set READ_OPERATIONS_ONLY to false in
+      mcp.json. IAM permissions remain the real limit on what agents can do.
+    configFields:
+      - key: AWS_REGION
+        label: AWS Region
+        type: text
+        required: false
+        placeholder: us-east-1
+        helpText: Default AWS region (optional if set in ~/.aws/config)
+    config:
+      command: uvx
+      args:
+        - "awslabs.aws-api-mcp-server==1.6.2"
+      env:
+        AWS_REGION: ""
+        READ_OPERATIONS_ONLY: "true"
+      type: stdio
+
+  - name: stripe
+    displayName: Stripe
+    description: Look up and manage customers, payments and subscriptions, and search Stripe docs
+    category: Payments
+    setupRequired: true
+    docsUrl: https://docs.stripe.com/mcp
+    setupInstructions: |
+      Connects to Stripe's hosted MCP server. The key's permissions decide
+      what agents can do.
+
+      1. Create an agent API key: https://docs.stripe.com/keys#agent-keys
+      2. Start in a sandbox, with read permissions only unless agents must make changes
+      3. Enter it below
+
+      An administrator can turn MCP access on or off at
+      https://dashboard.stripe.com/settings/mcp-and-cli-access
+    configFields:
+      - key: STRIPE_AGENT_API_KEY
+        label: Stripe Agent API Key
+        type: password
+        required: true
+        helpText: See https://docs.stripe.com/keys#agent-keys
+    config:
+      command: ""
+      args: []
+      type: http
+      url: "https://mcp.stripe.com"
+      env:
+        STRIPE_AGENT_API_KEY: ""
+      headers:
+        Authorization: "Bearer ${STRIPE_AGENT_API_KEY}"

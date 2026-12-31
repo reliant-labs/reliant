@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
@@ -34,16 +34,16 @@ func navBody(n int) string {
 
 // navCatalog builds pkg/main with the given body, `children` sub-skills under
 // it and `siblings` other skills beside it under pkg/.
-func navCatalog(body string, children, siblings int) []config.StoredSkill {
-	skills := []config.StoredSkill{{SkillPath: "pkg/main", Name: "main", Description: "the skill under test", Body: body}}
+func navCatalog(body string, children, siblings int) []projectconfig.StoredSkill {
+	skills := []projectconfig.StoredSkill{{SkillPath: "pkg/main", Name: "main", Description: "the skill under test", Body: body}}
 	for i := range children {
-		skills = append(skills, config.StoredSkill{
+		skills = append(skills, projectconfig.StoredSkill{
 			SkillPath: fmt.Sprintf("pkg/main/child-%02d", i), Name: fmt.Sprintf("child-%02d", i),
 			Description: "a child topic with a description long enough to cost real bytes", Body: "# Child",
 		})
 	}
 	for i := range siblings {
-		skills = append(skills, config.StoredSkill{
+		skills = append(skills, projectconfig.StoredSkill{
 			SkillPath: fmt.Sprintf("pkg/sibling-%02d", i), Name: fmt.Sprintf("sibling-%02d", i),
 			Description: "a sibling topic with a description long enough to cost real bytes", Body: "# Sibling",
 		})
@@ -51,7 +51,7 @@ func navCatalog(body string, children, siblings int) []config.StoredSkill {
 	return skills
 }
 
-func loadMain(t *testing.T, skills []config.StoredSkill) string {
+func loadMain(t *testing.T, skills []projectconfig.StoredSkill) string {
 	t.Helper()
 	env := &skillTestEnv{tool: &skillTool{skills: skills}}
 	resp := env.execute(t, SkillParams{Action: "load", Path: "pkg/main"})
@@ -187,7 +187,7 @@ func TestSkillNavigation_PreloadAndHandLoadAgree(t *testing.T) {
 func TestSkillDelivery_ForgeStartHereAllowance(t *testing.T) {
 	t.Parallel()
 	body := navBody(MaxSkillBodySize + 200)
-	skills := []config.StoredSkill{
+	skills := []projectconfig.StoredSkill{
 		{SkillPath: ForgeStartHereSkillPath, Name: "forge", Body: body},
 		{SkillPath: "pkg/main", Name: "main", Body: body},
 	}

@@ -51,10 +51,10 @@ function setup(answer: ((req: unknown) => object) | { error: ConnectError }) {
 beforeEach(() => setTransport(null));
 
 describe("PolicyDenials", () => {
-  it("sums each policy's counts per reason, and labels audit-mode counts 'would have been refused'", async () => {
+  it("sums each policy's counts per reason, and labels what was only counted 'would have been refused'", async () => {
     const calls = setup(() => ({ counts: COUNTS, refusedTotal: 31n, auditedTotal: 11n }));
     expect(await screen.findByTestId("policy-denials-totals")).toHaveTextContent(
-      "31 calls refused this week; 11 calls would have been refused by rules in audit mode.",
+      "31 calls refused this week; 11 calls would have been refused by rules that only count.",
     );
 
     const models = screen.getByTestId("policy-denial-models-model_not_allowed-refused");
@@ -64,7 +64,7 @@ describe("PolicyDenials", () => {
     expect(models).toHaveTextContent("31 calls refused");
 
     const spend = screen.getByTestId("policy-denial-spend-member_spend_cap_reached-audited");
-    expect(within(spend).getByText("Audit only")).toBeInTheDocument();
+    expect(within(spend).getByText("Only counted")).toBeInTheDocument();
     expect(spend).toHaveTextContent("A member's spend limit was reached · Ada, Bob and 2 others");
     expect(spend).toHaveTextContent("9 calls would have been refused");
     expect(spend).not.toHaveTextContent("calls refused");
@@ -75,7 +75,9 @@ describe("PolicyDenials", () => {
 
   it("asks for the window chosen", async () => {
     const calls = setup(() => ({ counts: [], refusedTotal: 0n, auditedTotal: 0n }));
-    expect(await screen.findByTestId("policy-denials-empty")).toHaveTextContent("Nothing was refused this week");
+    expect(await screen.findByTestId("policy-denials-empty")).toHaveTextContent("The Reliant gateway refused no call this week");
+    // The other rules' refusals are not counted here: silence about them would read as none.
+    expect(screen.getByText(/What the other rules refuse isn't shown yet/)).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Period" }), "30");
     await waitFor(() => expect(calls).toHaveBeenLastCalledWith(expect.objectContaining({ days: 30 })));
     expect(await screen.findByTestId("policy-denials-empty")).toHaveTextContent("in the last 30 days");

@@ -18,7 +18,7 @@ it("renders semantic counts, a safe live step, and expands inline", async () => 
     tree = create(<WorkActivityFold work={work} />);
   });
   const button = tree.root.findByProps({
-    accessibilityLabel: "Running a command, 1 file read · 1 command",
+    accessibilityLabel: "Running, 1 file read · 1 command",
   });
   expect(button.props.accessibilityState.expanded).toBe(false);
   expect(tree.root.findAllByType(Text).some((node) => node.props.children === "Researcher")).toBe(
@@ -26,12 +26,25 @@ it("renders semantic counts, a safe live step, and expands inline", async () => 
   );
   act(() => button.props.onPress());
   expect(
-    tree.root.findByProps({ accessibilityLabel: "Running a command, 1 file read · 1 command" })
+    tree.root.findByProps({ accessibilityLabel: "Running, 1 file read · 1 command" })
       .props.accessibilityState.expanded,
   ).toBe(true);
   expect(tree.root.findAllByType(Text).some((node) => node.props.children === "Researcher")).toBe(
     true,
   );
+  act(() => tree.unmount());
+});
+
+it("uses the running step's live label, then the latest terminal label between calls", async () => {
+  const steps = [
+    { id: "a", name: "read", status: "running", label: "Read src/a.ts", liveLabel: "Reading src/a.ts" },
+    { id: "b", name: "edit", status: "completed", label: "Edited src/b.ts", liveLabel: "Editing src/b.ts" },
+  ];
+  let tree!: ReturnType<typeof create>;
+  await act(async () => { tree = create(<WorkActivityRow work={{ id: "turn", tools: steps, agents: [] }} isLive onPress={() => {}} />); });
+  expect(tree.root.findByProps({ accessibilityLabel: "Reading src/a.ts, 1 file read · 1 file edited" })).toBeTruthy();
+  act(() => tree.update(<WorkActivityRow work={{ id: "turn", tools: steps.map((step) => ({ ...step, status: "completed" })), agents: [] }} isLive onPress={() => {}} />));
+  expect(tree.root.findByProps({ accessibilityLabel: "Edited src/b.ts, 1 file read · 1 file edited" })).toBeTruthy();
   act(() => tree.unmount());
 });
 
@@ -192,7 +205,7 @@ it("orders agent messages between tools and counts them", async () => {
     tree = create(<WorkActivityFold work={reported} />);
   });
   const trigger = tree.root.findByProps({
-    accessibilityLabel: "Running a command, 1 file read · 1 command · 1 agent message",
+    accessibilityLabel: "Running, 1 file read · 1 command · 1 agent message",
   });
   act(() => trigger.props.onPress());
   const rows = tree.root.findAll(

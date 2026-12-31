@@ -4,6 +4,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -137,7 +138,9 @@ func (pc *PauseController) gaveUp() error {
 //     same way;
 //   - an unattended step ran out of time after its write may have gone out
 //     (types.WriteCutOffUnattendedErrType): a pause would resume by itself and
-//     send it again.
+//     send it again;
+//   - a spend cap applies and the step's provider reports no cost
+//     (types.BudgetUnmeasurableErrType): a resume resolves the same provider.
 //
 // Every executor's pause site asks this first.
 func (pc *PauseController) endsRunInsteadOfPausing(stepID string, err error) error {
@@ -168,6 +171,9 @@ func (pc *PauseController) endsRunInsteadOfPausing(stepID string, err error) err
 			return temporal.NewNonRetryableApplicationError(
 				fmt.Sprintf("step %s failed: %s", stepID, appErr.Message()),
 				types.OrgPolicyRefusedUnattendedErrType, nil)
+		}
+		if appErr.Type() == types.BudgetUnmeasurableErrType {
+			return types.BudgetUnmeasurable("step %s failed: %s", stepID, appErr.Message())
 		}
 		if appErr.Type() == types.WriteCutOffUnattendedErrType {
 			return temporal.NewApplicationErrorWithOptions(
@@ -232,6 +238,16 @@ func (pc *PauseController) ObserveRepeatedToolErrors(thread, activityName string
 		return nil
 	}
 	return pc.RepeatedToolErrors.Observe(thread, activityName, stepEvent, inputs, inputAware)
+}
+
+// ObserveRepeatedToolCalls feeds a completed step to the same breaker's count
+// of identical calls with identical results (repeated_tool_call.go). Nil-safe
+// like ObserveRepeatedToolErrors.
+func (pc *PauseController) ObserveRepeatedToolCalls(thread, activityName string, stepEvent *StepEvent, inputs map[string]string, took time.Duration) error {
+	if pc == nil {
+		return nil
+	}
+	return pc.RepeatedToolErrors.ObserveCalls(thread, activityName, stepEvent, inputs, took)
 }
 
 // ObserveDaemonOfflineStep feeds a completed step to the daemon-offline

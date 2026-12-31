@@ -49,7 +49,7 @@ func TestUserUploadsAreReadableByTheAgent(t *testing.T) {
 	if _, err := daemonpolicy.ResolveFile(t.Context(), file); err != nil {
 		t.Fatalf("an unconfined caller cannot resolve an uploaded file: %v", err)
 	}
-	for _, c := range daemonpolicy.ProtectedCredentials() {
+	for _, c := range append(daemonpolicy.ProtectedCredentials(), daemonpolicy.DeprecatedReadableCredentials()...) {
 		if c.Path == file || c.Path == uploads || (c.Dir && strings.HasPrefix(file, c.Path+string(filepath.Separator))) {
 			t.Errorf("a credentials-none shell would hide the uploaded file: %s is protected", c.Path)
 		}

@@ -8,7 +8,14 @@ type Read =
   | "controlplane.v1.OrganizationService/ListMyOrganizations"
   | "controlplane.v1.DaemonService/ListDaemons"
   | { alertsForOrg: string }
-  | { issuesForOrg: string };
+  | { issuesForOrg: string }
+  | { promotionsForOrg: string }
+  | { appsForOrg: string }
+  | { environmentsForApp: { orgId: string; project: string } }
+  | { vulnerabilitySummary: EnvironmentScope }
+  | { recentTestRuns: EnvironmentScope };
+
+export type EnvironmentScope = { orgId: string; project: string; environmentId: string };
 
 export class ControlPlaneReadError extends Error {
   constructor(
@@ -53,6 +60,66 @@ export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise
       sort: "ISSUE_SORT_LAST_SEEN_DESC",
       pageSize: 50,
     });
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    "promotionsForOrg" in read &&
+    typeof read.promotionsForOrg === "string" &&
+    read.promotionsForOrg.trim()
+  ) {
+    method = "controlplane.v1.DeliveryInsightsService/ListReleases";
+    requestBody = JSON.stringify({
+      scope: { orgId: read.promotionsForOrg, timeRange: { relative: { last: "2592000s" } } },
+      limit: 50,
+    });
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    "appsForOrg" in read &&
+    typeof read.appsForOrg === "string" &&
+    read.appsForOrg.trim()
+  ) {
+    method = "controlplane.v1.DeployService/ListApps";
+    requestBody = JSON.stringify({ orgId: read.appsForOrg, includeScheduledForDeletion: false });
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    "environmentsForApp" in read &&
+    read.environmentsForApp &&
+    typeof read.environmentsForApp.orgId === "string" &&
+    read.environmentsForApp.orgId.trim() &&
+    typeof read.environmentsForApp.project === "string" &&
+    read.environmentsForApp.project.trim()
+  ) {
+    method = "controlplane.v1.DeployService/ListEnvironments";
+    const { orgId, project } = read.environmentsForApp;
+    requestBody = JSON.stringify({ orgId, project });
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    ("vulnerabilitySummary" in read || "recentTestRuns" in read)
+  ) {
+    const scope = "vulnerabilitySummary" in read ? read.vulnerabilitySummary : read.recentTestRuns;
+    if (
+      !scope ||
+      typeof scope.orgId !== "string" ||
+      !scope.orgId.trim() ||
+      typeof scope.project !== "string" ||
+      !scope.project.trim() ||
+      typeof scope.environmentId !== "string" ||
+      !scope.environmentId.trim()
+    )
+      throw new Error("Invalid control-plane read");
+    method =
+      "vulnerabilitySummary" in read
+        ? "controlplane.v1.VulnerabilityService/GetVulnerabilitySummary"
+        : "controlplane.v1.TestsService/ListTestRuns";
+    const { orgId, project, environmentId } = scope;
+    requestBody = JSON.stringify(
+      "vulnerabilitySummary" in read
+        ? { orgId, project, environmentId }
+        : { orgId, project, environmentId, pageSize: 50 },
+    );
   } else {
     throw new Error("Invalid control-plane read");
   }

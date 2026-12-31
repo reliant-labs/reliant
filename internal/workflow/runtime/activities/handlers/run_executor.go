@@ -67,6 +67,8 @@ type RunExecutorContext struct {
 	// Credentials is the run node's `credentials` setting ("none" strips
 	// GitHub, git, ssh and cloud credentials from the command's environment).
 	Credentials string
+	// Network is the run node's `network`: "none", or "" to keep it.
+	Network string
 	// WritableCheckouts is the run node's `writable_checkouts`.
 	WritableCheckouts []string
 	// CPUWeight is the run's cpu.weight (its root workflow's
@@ -88,6 +90,9 @@ type RunExecutorContext struct {
 type RemoteRunExecutor struct {
 	executor toolexec.ToolExecutor
 	execCtx  RunExecutorContext
+	// prLinks links the chat to the pull requests its commands report; nil
+	// links none.
+	prLinks ShellPRLinker
 }
 
 // NewRemoteRunExecutor creates a RemoteRunExecutor that routes commands through the daemon.
@@ -107,6 +112,8 @@ type shellInput struct {
 	Command     string `json:"command"`
 	Timeout     int    `json:"timeout,omitempty"` // timeout in milliseconds
 	Credentials string `json:"credentials,omitempty"`
+	// Network: a shell tool older than the field refuses the command.
+	Network string `json:"network,omitempty"`
 	// WritableCheckouts: a shell tool older than the field ignores it.
 	WritableCheckouts []string `json:"writable_checkouts,omitempty"`
 }
@@ -172,6 +179,7 @@ func (e *RemoteRunExecutor) ExecuteCommand(
 		return CommandResult{ExitCode: -1}, fmt.Errorf("tool execution failed: %w", err)
 	}
 	noteCommandUsage(ctx, names.ToolShell, result)
+	linkShellPRs(ctx, e.prLinks, e.execCtx.ChatID, names.ToolShell, result)
 	return commandResult(command, result)
 }
 
@@ -199,6 +207,7 @@ func (e *RemoteRunExecutor) ReattachCommand(ctx context.Context, requestID strin
 		return CommandResult{}, false, nil
 	}
 	noteCommandUsage(ctx, names.ToolShell, result)
+	linkShellPRs(ctx, e.prLinks, e.execCtx.ChatID, names.ToolShell, result)
 	res, err := commandResult("", result)
 	return res, true, err
 }
@@ -219,6 +228,7 @@ func (e *RemoteRunExecutor) toolRequest(command, workingDir string, timeoutMs in
 		Command:           command,
 		Timeout:           timeoutMs,
 		Credentials:       e.execCtx.Credentials,
+		Network:           e.execCtx.Network,
 		WritableCheckouts: e.execCtx.WritableCheckouts,
 	}
 	inputJSON, err := json.Marshal(input)

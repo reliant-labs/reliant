@@ -422,6 +422,30 @@ enum TestCoverageNodeKind {
   TEST_COVERAGE_NODE_KIND_FILE = 3;
 }
 
+// TestCoverageGapReason is why a run's coverage is not in its commit's report.
+enum TestCoverageGapReason {
+  TEST_COVERAGE_GAP_REASON_UNSPECIFIED = 0;
+  // Taken on another tree than the run's, or than the coverage already merged.
+  TEST_COVERAGE_GAP_REASON_OTHER_TREE = 1;
+  // A file has other statements than the coverage already merged.
+  TEST_COVERAGE_GAP_REASON_OTHER_SOURCE = 2;
+  // A package was built differently than the coverage already merged.
+  TEST_COVERAGE_GAP_REASON_OTHER_BUILD = 3;
+  // It repeats some, not all, of the inputs already merged.
+  TEST_COVERAGE_GAP_REASON_OVERLAP = 4;
+  // A file counts lines where the coverage already merged counts statements,
+  // or the other way round.
+  TEST_COVERAGE_GAP_REASON_GRANULARITY = 5;
+  // The stored document is gone, damaged or does not decode.
+  TEST_COVERAGE_GAP_REASON_UNREADABLE = 6;
+  // The upload could not be parsed.
+  TEST_COVERAGE_GAP_REASON_REFUSED = 7;
+  // Reading or merging it went over a size, memory or time limit.
+  TEST_COVERAGE_GAP_REASON_TOO_LARGE = 8;
+  // Any other reason, or one that was not recorded.
+  TEST_COVERAGE_GAP_REASON_UNKNOWN = 9;
+}
+
 // === Shared messages ===
 
 // TestKey identifies one test: (language, package, name). Subtests are
@@ -528,6 +552,23 @@ message TestCoverage {
   int64 excluded_generated_statements = 9;
 }
 
+// TestCoverageGap is a run that sent coverage its commit's report lacks.
+message TestCoverageGap {
+  string run_id = 1;
+  string lane = 2;
+  TestCoverageGapReason reason = 3;
+}
+
+// TestCoverageGaps is which runs' coverage a commit report lacks, so a figure
+// that misses a lane can say so. Only runs that sent coverage count; a run
+// whose ingest failed as a whole is not one of the report's runs.
+message TestCoverageGaps {
+  // How many, all of them. 0: every run that sent coverage is in the report.
+  int32 run_count = 1;
+  // At most 20 of them, by run id.
+  repeated TestCoverageGap runs = 2;
+}
+
 // TestCommitReport is the accumulated report of one commit's clean tree: the
 // merge of every run recorded for it, which grows as runs arrive.
 message TestCommitReport {
@@ -542,6 +583,8 @@ message TestCommitReport {
   // "sha256:<hex>" of the merged coverage document.
   string report_digest = 7;
   google.protobuf.Timestamp updated_at = 8;
+  // Unset means not known, never none: the report is older than this list.
+  TestCoverageGaps coverage_gaps = 9;
 }
 
 // TestRunSummary is one recorded run, as lists show it.
@@ -1088,6 +1131,9 @@ message GetCoverageResponse {
   TestCoverage coverage = 5;
   // Packages or directories first, then files, by path.
   repeated TestCoverageNode children = 6;
+  // Of the whole commit's report, whatever the path and lane asked for. Unset
+  // means not known, never none.
+  TestCoverageGaps coverage_gaps = 7;
 }
 
 message GetFileCoverageRequest {

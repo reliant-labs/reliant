@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm"
@@ -27,6 +26,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/ratelimit"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
@@ -78,8 +78,8 @@ func (d *edgeDriver) StreamResponse(context.Context, []string, []message.Message
 
 type emptyConfig struct{}
 
-func (emptyConfig) GetProjectConfig(context.Context, config.ProjectRef) (*config.Config, error) {
-	return &config.Config{}, nil
+func (emptyConfig) GetProjectConfig(context.Context, projectconfig.ProjectRef) (*projectconfig.Config, error) {
+	return &projectconfig.Config{}, nil
 }
 
 func TestAccountRouting_RealWiring_FailsOverToTheSecondAccountWithANotice(t *testing.T) {

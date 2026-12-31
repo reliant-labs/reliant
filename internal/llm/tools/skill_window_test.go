@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // -----------------------------------------------------------------------------
@@ -47,7 +47,7 @@ func oversizeSkillBody() string {
 }
 
 func newOversizeSkillEnv() *skillTestEnv {
-	return &skillTestEnv{tool: &skillTool{skills: []config.StoredSkill{
+	return &skillTestEnv{tool: &skillTool{skills: []projectconfig.StoredSkill{
 		{
 			SkillPath:   "db",
 			Name:        "db",

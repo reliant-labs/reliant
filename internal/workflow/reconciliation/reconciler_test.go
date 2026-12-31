@@ -376,6 +376,11 @@ func (m *mockRepo) StopFollowingProcess(_ context.Context, toolCallID string, pr
 	return nil
 }
 
+// ToolCallRunID answers "run-of-<call>".
+func (m *mockRepo) ToolCallRunID(_ context.Context, _, toolCallID string) (string, error) {
+	return "run-of-" + toolCallID, nil
+}
+
 func (m *mockRepo) ListChatsHeldOnUsageLimit(_ context.Context, chatIDs []string, since time.Time) ([]string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

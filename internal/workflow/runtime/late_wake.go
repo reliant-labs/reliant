@@ -128,6 +128,18 @@ func continueAsNewForLateWake(ctx workflow.Context, input WorkflowInput, thread 
 	if !rootWoken {
 		return nil
 	}
+	// A run whose root agent used up its budget is over for its own agents:
+	// continued for a message one of them sent it, it would start a new
+	// budget, and could again each time. Anyone else's input continues it.
+	// Only a history that enforced a budget gets here, so replay needs no
+	// version.
+	if tracker.rootBudgetUsedUp && tracker.unreadWakesFromOwnAgents(thread) {
+		workflow.GetLogger(ctx).Info("[Workflow Runtime] Woken only by its own agents after its budget was used up; ending",
+			"chatID", input.ChatID,
+			"thread", thread,
+		)
+		return nil
+	}
 	if workflow.GetVersion(ctx, lateUserWakeChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
 		return nil
 	}

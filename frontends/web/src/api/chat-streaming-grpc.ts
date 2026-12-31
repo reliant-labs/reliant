@@ -12,6 +12,7 @@
 // this is the app's environment around it (its logger, the page-resume signal,
 // the tab-switch profiler and the phases of the chat-open interaction).
 
+import { MOBILE_SNAPSHOT_MESSAGES } from "@reliantlabs/app-core/chat-snapshot";
 import { ChatStream, type StreamingClient } from "@reliantlabs/sdk/client";
 import { connectClient } from "../lib/connect";
 import { withRequestSent } from "./transport";
@@ -65,7 +66,7 @@ function markingStreamRequests(client: StreamingClient): StreamingClient {
  * wait: prod 6aa34235 (2026-12-25), 659KB built in 0.5s, read in 6.8s.
  * Scroll-back pages in the rest.
  */
-export const MOBILE_SNAPSHOT_MESSAGES = 60;
+export { MOBILE_SNAPSHOT_MESSAGES } from "@reliantlabs/app-core/chat-snapshot";
 
 function snapshotMessages(): number | undefined {
   if (typeof window === "undefined") return undefined;

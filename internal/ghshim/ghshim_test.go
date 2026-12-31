@@ -396,3 +396,70 @@ func TestShimRunsGhWhenTheBinaryIsGone(t *testing.T) {
 		t.Fatalf("gh runs unmarked when reliant is missing:\n%s", b)
 	}
 }
+
+// A command's receipt names the pull requests it opened, and only those. gh's
+// own output and exit status are what they were.
+func TestReceiptNamesThePullRequestsACommandOpened(t *testing.T) {
+	const url = "https://github.com/o/r/pull/7"
+	cases := []struct {
+		name, command string
+		env           []string
+		want          []string
+		code          int
+		out           string
+	}{
+		{"created", `gh pr create --title t --body x`, nil, []string{url}, 0, url + "\n"},
+		{"filled", `gh pr create --fill`, nil, []string{url}, 0, url + "\n"},
+		{"output captured by a script", `u=$(gh pr create --title t --body x); echo "opened $u"`, nil, []string{url}, 0, "opened " + url + "\n"},
+		{"unmarked by choice", `gh pr create --title t --body x`, []string{OffEnv + "=off"}, []string{url}, 0, url + "\n"},
+		{"the command fails after it", `gh pr create --title t --body x; exit 3`, nil, []string{url}, 3, url + "\n"},
+		{"gh failed", `gh pr create --title t --body x`, []string{"FAKE_GH_EXIT=4"}, nil, 4, url + "\n"},
+		{"dry run", `gh pr create --title t --body x --dry-run`, nil, nil, 0, url + "\n"},
+		{"another command", `gh pr view 7`, nil, nil, 0, "Commit body.\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			receipt := filepath.Join(t.TempDir(), receiptsDir, "r1")
+			got, code := runShim(t, tc.command, append([]string{ReceiptEnv + "=" + receipt}, tc.env...)...)
+			if _, out, _ := strings.Cut(got, "OUT:"); code != tc.code || out != tc.out {
+				t.Errorf("exit %d, output %q; want %d, %q", code, out, tc.code, tc.out)
+			}
+			if urls := TakeReceipt(receipt); !slices.Equal(urls, tc.want) {
+				t.Errorf("receipt = %q, want %q", urls, tc.want)
+			}
+			if _, err := os.Stat(receipt); !os.IsNotExist(err) {
+				t.Errorf("a taken receipt must be gone: %v", err)
+			}
+		})
+	}
+}
+
+// Two pull requests opened by one command are both reported, each once, and
+// what is no pull request URL is not.
+func TestReceiptHoldsEveryPullRequestOnce(t *testing.T) {
+	receipt := filepath.Join(t.TempDir(), "r1")
+	const one, two = "https://github.com/o/r/pull/7", "https://github.com/o/other/pull/8"
+	for _, u := range []string{one, two, one, "https://github.com/o/r/issues/9", "see " + one} {
+		writeReceipt(receipt, u)
+	}
+	for range 2 { // reading leaves it in place
+		if got := ReadReceipt(receipt); !slices.Equal(got, []string{one, two}) {
+			t.Fatalf("receipt = %q", got)
+		}
+	}
+	if got := ReadReceipt(""); got != nil {
+		t.Fatalf("no receipt = %q", got)
+	}
+}
+
+// control-plane's pr-open.sh writes the marker with options after the id. It
+// names the chat already, so no second marker is added.
+func TestShimAddsNoSecondMarkerToOneWithOptions(t *testing.T) {
+	body := "Fixes #1.\n\n<!-- reliant-chat: " + chat + " fix:self thread:22222222-2222-4333-8444-555555555555 -->"
+	args := []string{"pr", "create", "--title", "t", "--body", body}
+	p := planCreate(args, chatEnv(), t.TempDir(), strings.NewReader(""))
+	defer p.cleanup()
+	if !slices.Equal(p.args, args) {
+		t.Fatalf("args = %q, want them as given", p.args)
+	}
+}

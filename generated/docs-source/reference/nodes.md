@@ -278,6 +278,7 @@ Send a prompt to a language model and get a response
 | `thinking_level` | string | - |
 | `continuation` | string | - |
 | `group_folder` | object | - |
+| `no_provider_call` | boolean | - |
 
 ---
 
@@ -304,6 +305,8 @@ Compact conversation context to reduce token usage
 | `message.text` | string |  |
 | `message.phase` | string |  |
 | `skipped_reason` | string | - |
+| `cost` | number | - |
+| `no_provider_call` | boolean | - |
 
 ---
 
@@ -395,8 +398,10 @@ Execute a sub-workflow in a loop with conditions
 | `_completed` | integer | - |
 | `_failed` | integer | - |
 | `_parallel` | boolean | - |
+| `_budget_reached` | string | - |
+| `_budget_message` | string | - |
 
-A sequential loop also exposes each output its body declares, by name, from the last iteration (`nodes.<id>.<output>`). `_results`, `_completed`, `_failed` and `_parallel` are set by parallel loops.
+A sequential loop also exposes each output its body declares, by name, from the last iteration (`nodes.<id>.<output>`). `_results`, `_completed`, `_failed` and `_parallel` are set by parallel loops; `_budget_reached` and `_budget_message` by sequential ones.
 
 ---
 
@@ -505,6 +510,7 @@ Execute a shell command
 |-------|------|----------|---------|-------------|
 | `command` | string | No | - | The shell command to run in the project directory |
 | `credentials` | string | No | - | Set to none to run the command with no GitHub, git, ssh or cloud credentials. On Linux it runs in a sandbox where the daemon's credential files are absent, and is refused where the kernel cannot provide one; on macOS and Windows only the environment is cleaned |
+| `network` | string | No | - | With credentials: none, set to none to run the command with no network but its own loopback. Needs Linux and Reliant v1.93.0 or later on the machine; the command is refused elsewhere |
 
 ### Outputs
 

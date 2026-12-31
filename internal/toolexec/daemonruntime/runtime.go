@@ -28,7 +28,6 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/cgroupmem"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/cputier"
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/daemon"
@@ -53,6 +52,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/pnpmstore"
 	"github.com/reliant-labs/reliant/internal/procguard"
 	"github.com/reliant-labs/reliant/internal/proctree"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/repo"
 	"github.com/reliant-labs/reliant/internal/shellaudit"
 	"github.com/reliant-labs/reliant/internal/skills/catalog"
@@ -68,6 +68,10 @@ import (
 const (
 	logPrefix              = "[🔧 ToolsDaemonClient]"
 	defaultProjectScanPath = "."
+	// maxBackgroundChats bounds the chats one heartbeat names
+	// (DaemonHeartbeat.background_chat_ids). The rest wait until some of
+	// these have no command left.
+	maxBackgroundChats = 200
 )
 
 type daemonClient struct {
@@ -811,11 +815,11 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	// manager resolves nothing by default.
 	mcpOpts = append([]mcp.ManagerOption{mcp.WithEnvLookup(os.LookupEnv)}, mcpOpts...) //nolint:forbidigo // resolves the user's ${VAR} references from the daemon's (the user's) environment, by design
 	mcpManager := mcp.NewManager(mcp.RoleDaemon, mcpOpts...)
-	storedConfigProvider := config.NewStoredConfigProvider(&filesystemConfigStore{})
-	mcpManager.SetProjectConfigResolver(func(ctx context.Context, projectPath string) (*config.Config, error) {
+	storedConfigProvider := projectconfig.NewStoredConfigProvider(&filesystemConfigStore{})
+	mcpManager.SetProjectConfigResolver(func(ctx context.Context, projectPath string) (*projectconfig.Config, error) {
 		// Pass the filesystem path directly as the "projectID" — the
 		// filesystemConfigStore treats it as a path, not a DB identifier.
-		return storedConfigProvider.GetProjectConfig(ctx, config.ProjectRef{ProjectID: projectPath})
+		return storedConfigProvider.GetProjectConfig(ctx, projectconfig.ProjectRef{ProjectID: projectPath})
 	})
 
 	// This process IS the machine that runs shell commands, so its own GOOS is
@@ -1189,7 +1193,7 @@ func (d *daemonClient) registerLabels() map[string]string {
 		out[k] = v
 	}
 	if runtimeType != "" {
-		out[config.DaemonRuntimeTypeLabelKey] = d.runtimeType
+		out[projectconfig.DaemonRuntimeTypeLabelKey] = d.runtimeType
 	}
 	return out
 }
@@ -1786,6 +1790,7 @@ func (d *daemonClient) handleServerMessage(ctx context.Context, s *gatewaySessio
 	case *reliantv1.ServerMessage_Heartbeat:
 		if m.Heartbeat != nil {
 			d.drives.SetSudo(m.Heartbeat.ReadDrivesWithSudo)
+			shell.GetBackgroundManager().RecordDeletedChats(m.Heartbeat.DeletedChatIds)
 		}
 		return nil
 
@@ -2368,6 +2373,7 @@ func (d *daemonClient) runHeartbeats(ctx context.Context, s *gatewaySession, liv
 		hb.MachineStats, hb.ProcessStats, hb.CgroupStats = d.resources.Read()
 		hb.Drives = d.drives.Report()
 		hb.DiskWriters = d.writers.Report()
+		hb.BackgroundChatIds = shell.GetBackgroundManager().ChatsWithProcesses(maxBackgroundChats)
 		if err := s.send(&reliantv1.DaemonMessage{
 			Message: &reliantv1.DaemonMessage_Heartbeat{Heartbeat: hb},
 		}); err != nil {
@@ -3158,7 +3164,7 @@ func buildProjectSnapshotContext(ctx context.Context, projectPath string) (*reli
 		return nil, fmt.Errorf("project path is empty")
 	}
 
-	userConfigDir := config.GetUserConfigDir()
+	userConfigDir := projectconfig.GetUserConfigDir()
 	userConfigPath := filepath.Join(userConfigDir, "config.yaml")
 	projectConfigPath := filepath.Join(projectPath, ".reliant", "config.yaml")
 	localConfigPath := filepath.Join(projectPath, ".reliant.local", "config.yaml")

@@ -49,7 +49,10 @@ const (
 	// Never valid in a stored document: a section names its mode. A reader that
 	// meets it treats the section as AUDIT, the mode that refuses nothing.
 	OrgPolicyMode_ORG_POLICY_MODE_UNSPECIFIED OrgPolicyMode = 0
-	// The rule refuses what it does not admit.
+	// The rule refuses what it does not admit, wherever the platform enforces
+	// its section. Where the platform does not yet, it is counted as in AUDIT:
+	// GetOrgPolicyResponse.enforcement says which sections control-plane
+	// enforces.
 	OrgPolicyMode_ORG_POLICY_MODE_ENFORCE OrgPolicyMode = 1
 	// The rule refuses nothing; what it would have refused is counted.
 	OrgPolicyMode_ORG_POLICY_MODE_AUDIT OrgPolicyMode = 2
