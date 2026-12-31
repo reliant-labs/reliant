@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package cliconn
 
 import (
 	"github.com/spf13/cobra"
@@ -10,12 +10,12 @@ import (
 	userconfig "github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
-// bindCLIConfig makes each end-user command group a CLIConfig subtree
+// BindCLIConfig makes each end-user command group a CLIConfig subtree
 // (proto/reliant/config/v1/cli_config.proto): its flags (--server, --gateway) are
 // persistent on the group, and every command in it configures this machine's
 // Reliant state from the loaded config before it runs. The groups must match
 // the message's `subtrees`; LoadCLIConfig refuses a command outside them.
-func bindCLIConfig(groups ...*cobra.Command) {
+func BindCLIConfig(groups ...*cobra.Command) {
 	for _, group := range groups {
 		config.RegisterCLIConfigFlags(group)
 		group.PersistentPreRunE = configureCLIMachine
@@ -38,13 +38,13 @@ func configureCLIMachine(cmd *cobra.Command, _ []string) error {
 	return nil
 }
 
-// isManagedMachine reports a Reliant cloud machine (AuthConfig's daemon_type,
+// IsManagedMachine reports a Reliant cloud machine (AuthConfig's daemon_type,
 // RELIANT_DAEMON_TYPE=managed, which the workspace operator sets on the pods
 // it creates): its daemon sign-in is a Secret the platform mounts read-only,
 // which no login of this machine's owns, and no browser on it can reach a
 // loopback listener. cmd is a `reliant auth` or `reliant update` command, the
 // subtrees AuthConfig binds.
-func isManagedMachine(cmd *cobra.Command) (bool, error) {
+func IsManagedMachine(cmd *cobra.Command) (bool, error) {
 	cfg, err := config.LoadAuthConfig(cmd)
 	if err != nil {
 		return false, err
@@ -52,10 +52,10 @@ func isManagedMachine(cmd *cobra.Command) (bool, error) {
 	return cfg.GetDaemonType() == "managed", nil
 }
 
-// cliWebOrigins is the web origins CLIConfig names (RELIANT_WEB_ORIGIN and
+// CLIWebOrigins is the web origins CLIConfig names (RELIANT_WEB_ORIGIN and
 // FRONTEND_PORT's loopback origins), which every localhost OAuth helper this
 // process opens accepts.
-func cliWebOrigins(cmd *cobra.Command) ([]string, error) {
+func CLIWebOrigins(cmd *cobra.Command) ([]string, error) {
 	cfg, err := config.LoadCLIConfig(cmd)
 	if err != nil {
 		return nil, err

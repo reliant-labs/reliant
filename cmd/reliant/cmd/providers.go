@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/orgfunding"
@@ -97,18 +98,18 @@ the organization's own API keys you may use. The organization's keys are listed
 only to a person signed in to the app: from the CLI it says where to see them.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
 			client := providersRPC{
-				ProviderAccountServiceClient: reliantv1connect.NewProviderAccountServiceClient(conn.httpClient(), conn.ServerURL),
-				org:                          reliantv1connect.NewOrgProviderAccountServiceClient(conn.httpClient(), conn.ServerURL),
-				settings:                     reliantv1connect.NewSettingsServiceClient(conn.httpClient(), conn.ServerURL),
+				ProviderAccountServiceClient: reliantv1connect.NewProviderAccountServiceClient(conn.HTTPClient(), conn.ServerURL),
+				org:                          reliantv1connect.NewOrgProviderAccountServiceClient(conn.HTTPClient(), conn.ServerURL),
+				settings:                     reliantv1connect.NewSettingsServiceClient(conn.HTTPClient(), conn.ServerURL),
 			}
 			view, err := loadProvidersView(cmd.Context(), client, strings.TrimSpace(orgID))
 			if err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 			if jsonOut {
 				enc := json.NewEncoder(cmd.OutOrStdout())

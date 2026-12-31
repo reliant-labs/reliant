@@ -9,6 +9,7 @@ import (
 // serverGraphFreeCommands are the CLI packages kept apart from the server
 // graph, so a command's tests build without the server.
 var serverGraphFreeCommands = []string{
+	"cmd/reliant/cliconn",
 	"cmd/reliant/usercmd",
 }
 

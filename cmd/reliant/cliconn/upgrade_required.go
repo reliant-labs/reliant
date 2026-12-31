@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package cliconn
 
 import (
 	"errors"
@@ -22,7 +22,7 @@ import (
 // bearerAuthTransport. A server whose floor this version is below refuses with
 // FailedPrecondition, the reason errreason.UpgradeRequired in
 // svcerr.ReasonHeader, and a google.rpc.ErrorInfo detail carrying the floor
-// and how to upgrade. cliError, called once by Execute, turns that refusal into
+// and how to upgrade. CLIError, called once by Execute, turns that refusal into
 // one line naming the upgrade command, and a distinct exit status, whichever
 // command hit it and however it wrapped the error.
 // ============================================================================
@@ -52,8 +52,8 @@ func cliClientIdentity() string {
 	return transport.ClientIdentity(cliClientKind)
 }
 
-// upgradeRequiredError is the server's refusal of this CLI's version.
-type upgradeRequiredError struct {
+// UpgradeRequiredError is the server's refusal of this CLI's version.
+type UpgradeRequiredError struct {
 	// clientVersion is the version the server saw, else this binary's.
 	clientVersion string
 	// minVersion is the server's floor. Empty when the refusal is of a
@@ -64,7 +64,7 @@ type upgradeRequiredError struct {
 	cause          error
 }
 
-func (e *upgradeRequiredError) Error() string {
+func (e *UpgradeRequiredError) Error() string {
 	upgrade := e.upgradeCommand
 	if upgrade == "" {
 		upgrade = e.upgradeURL
@@ -86,16 +86,16 @@ func (e *upgradeRequiredError) Error() string {
 		e.clientVersion, e.minVersion, upgrade)
 }
 
-func (e *upgradeRequiredError) Unwrap() error { return e.cause }
+func (e *UpgradeRequiredError) Unwrap() error { return e.cause }
 
 // ExitCode is the process exit code the CLI's main returns.
-func (e *upgradeRequiredError) ExitCode() int { return upgradeRequiredExitCode }
+func (e *UpgradeRequiredError) ExitCode() int { return upgradeRequiredExitCode }
 
-// asUpgradeRequired finds the server's upgrade_required refusal anywhere in
+// AsUpgradeRequired finds the server's upgrade_required refusal anywhere in
 // err's chain: by the reason header, or by the ErrorInfo detail alone (a proxy
 // may drop the header; the detail rides the body).
-func asUpgradeRequired(err error) (*upgradeRequiredError, bool) {
-	var already *upgradeRequiredError
+func AsUpgradeRequired(err error) (*UpgradeRequiredError, bool) {
+	var already *UpgradeRequiredError
 	if errors.As(err, &already) {
 		return already, true
 	}
@@ -112,7 +112,7 @@ func asUpgradeRequired(err error) (*upgradeRequiredError, bool) {
 	if clientVersion == "" {
 		clientVersion = strings.TrimPrefix(version.Get().Version, "v")
 	}
-	return &upgradeRequiredError{
+	return &UpgradeRequiredError{
 		clientVersion:  clientVersion,
 		minVersion:     meta["min_version"],
 		upgradeCommand: meta["upgrade_command"],
@@ -136,10 +136,10 @@ func upgradeErrorInfo(ce *connect.Error) *errdetails.ErrorInfo {
 	return nil
 }
 
-// cliError is the error Execute prints and exits with: the upgrade refusal in
+// CLIError is the error Execute prints and exits with: the upgrade refusal in
 // place of whatever wrapped it, else err unchanged.
-func cliError(err error) error {
-	if upgrade, ok := asUpgradeRequired(err); ok {
+func CLIError(err error) error {
+	if upgrade, ok := AsUpgradeRequired(err); ok {
 		return upgrade
 	}
 	return err

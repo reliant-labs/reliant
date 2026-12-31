@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
 
@@ -44,7 +45,7 @@ Targets --server (else RELIANT_SERVER_URL, else the default), authenticated by
 RELIANT_TOKEN or the login 'reliant auth login' stored for that server.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
@@ -54,7 +55,7 @@ RELIANT_TOKEN or the login 'reliant auth login' stored for that server.`,
 				ref = args[0]
 			}
 			if err := r.run(cmd.Context(), ref); err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 			return nil
 		},

@@ -8,6 +8,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/credentials"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	"github.com/reliant-labs/reliant/internal/cliauth"
 	"github.com/reliant-labs/reliant/internal/memtemp"
 )
@@ -30,7 +31,7 @@ func isolateCLI(t *testing.T) string {
 	t.Setenv("FORGE_HOME", home)
 	// Every CLIConfig variable, and the config file that could set them.
 	for _, name := range []string{
-		envServerURL, envGatewayURL, envToken, "RELIANT_SKIP_TLS_VERIFY", "RELIANT_WEB_ORIGIN", "FRONTEND_PORT",
+		cliconn.EnvServerURL, cliconn.EnvGatewayURL, cliconn.EnvToken, "RELIANT_SKIP_TLS_VERIFY", "RELIANT_WEB_ORIGIN", "FRONTEND_PORT",
 		"RELIANT_INSTANCE_ID", "RELIANT_USER_CONFIG_DIR", "RELIANT_APP_DATA_DIR", "RELIANT_CONFIG",
 	} {
 		t.Setenv(name, "")

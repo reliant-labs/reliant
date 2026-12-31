@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -140,14 +141,14 @@ Exit codes:
   4  the run waits on an open question`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
-			client := reliantv1connect.NewProviderAccountServiceClient(conn.httpClient(), conn.ServerURL)
+			client := reliantv1connect.NewProviderAccountServiceClient(conn.HTTPClient(), conn.ServerURL)
 			open, err := writeFundingQuestion(cmd.Context(), client, args[0], cmd.OutOrStdout(), jsonOut)
 			if err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 			if open {
 				return fundingOpenError{executionID: args[0]}

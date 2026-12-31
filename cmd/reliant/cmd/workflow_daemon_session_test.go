@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 )
@@ -39,7 +40,7 @@ func TestWorkflowStatusAndTerminateDaemonSession(t *testing.T) {
 					h.server.Config.Handler.ServeHTTP(w, r)
 				}))
 				t.Cleanup(recorder.Close)
-				t.Setenv(envServerURL, recorder.URL)
+				t.Setenv(cliconn.EnvServerURL, recorder.URL)
 				loginFor(t, recorder.URL, login)
 				expiry := time.Now().Add(time.Hour)
 				if err := auth.WriteDaemonCredentials(&auth.DaemonCredentials{ServerURL: recorder.URL, Sub: "owner", PAT: daemon, ExpiresAt: &expiry}); err != nil {
