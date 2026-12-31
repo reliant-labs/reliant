@@ -66,6 +66,16 @@ func ProjectDeleteBatchSQL() map[string]string {
 	return out
 }
 
+// ProjectDeleteMessageSliceSQL is each statement of a message slice by what it
+// removes: ?0 the slice's messages.
+func ProjectDeleteMessageSliceSQL() map[string]string {
+	out := map[string]string{}
+	for _, step := range messageThinSteps {
+		out[step.name] = step.sql
+	}
+	return out
+}
+
 // SetProjectDeleteAfterThin installs f as the hook DeleteUserProject runs
 // between thinning a batch of chats and deleting it, and returns the restore.
 // f gets every delete's project id; a test acts only on its own.

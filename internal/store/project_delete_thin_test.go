@@ -269,7 +269,7 @@ func TestProjectDeleteBatchLooksItsRowsUpByIndex(t *testing.T) {
 	}
 
 	// agent_messages has no index that serves every row of a chat. It is small.
-	unindexed := map[string]bool{"agent_messages": true, "attachments of agent_messages": true}
+	unindexed := map[string]bool{"agent_messages": true}
 	for name, step := range store.ProjectDeleteBatchSQL() {
 		if unindexed[name] {
 			continue

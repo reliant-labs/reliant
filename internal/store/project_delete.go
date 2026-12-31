@@ -151,6 +151,17 @@ const (
 	agentMessageAttachmentsSQL = `jsonb_array_elements_text(CASE WHEN jsonb_typeof(attachments) = 'array' THEN attachments ELSE '[]' END)`
 )
 
+// deleteAgentMessages deletes the agent messages where matches and lists the
+// attachments they named (queueAttachments), in one statement: no index finds
+// agent_messages by chat, so a statement of its own for the list would read the
+// table again. The delete runs to its end whatever the rest of the statement
+// finds.
+func deleteAgentMessages(where string) string {
+	return `
+		WITH gone AS (DELETE FROM agent_messages WHERE ` + where + ` RETURNING attachments)` +
+		queueAttachments(`SELECT `+agentMessageAttachmentsSQL+` FROM gone`)
+}
+
 // chatPurgeSteps removes everything stored under a set of chats, ?0 being
 // their ids, except the chats themselves. Read it top to bottom as "what
 // restricts goes before what it points at". purgeLockedChats runs it, for a
@@ -170,8 +181,6 @@ var chatPurgeSteps = []struct{ name, sql string }{
 		SELECT content FROM message_content_blocks
 		WHERE message_id = ANY(ARRAY(SELECT id FROM messages WHERE chat_id = ANY(?0)))
 		  AND ` + blockNamesAttachment)},
-	{"attachments of agent_messages", queueAttachments(`
-		SELECT ` + agentMessageAttachmentsSQL + ` FROM agent_messages WHERE chat_id = ANY(?0)`)},
 
 	// Fork pointers at these chats' messages, from any chat (see above).
 	{"thread fork pointers", `
@@ -198,7 +207,8 @@ var chatPurgeSteps = []struct{ name, sql string }{
 	{"context_windows", `
 		DELETE FROM context_windows
 		WHERE thread_id = ANY(ARRAY(SELECT id FROM threads WHERE chat_id = ANY(?0)))`},
-	{"agent_messages", `DELETE FROM agent_messages WHERE chat_id = ANY(?0)`},
+	// Lists the files the messages named as it deletes them (deleteAgentMessages).
+	{"agent_messages", deleteAgentMessages(`chat_id = ANY(?0)`)},
 
 	// messages.thread_id RESTRICTs threads, so messages precede threads.
 	{"messages", `DELETE FROM messages WHERE chat_id = ANY(?0)`},
@@ -455,10 +465,6 @@ var messageThinSteps = []struct{ name, sql string }{
 	{"attachments of messages", queueAttachments(`
 		SELECT content FROM message_content_blocks
 		WHERE message_id = ANY(?0) AND ` + blockNamesAttachment)},
-	{"attachments of agent_messages", queueAttachments(`
-		SELECT ` + agentMessageAttachmentsSQL + ` FROM agent_messages
-		WHERE delivered_message_id = ANY(?0)
-		  AND chat_id IN (SELECT chat_id FROM messages WHERE id = ANY(?0))`)},
 
 	{"thread fork pointers", `UPDATE threads SET fork_at_message_id = NULL WHERE fork_at_message_id = ANY(?0)`},
 	{"context window fork pointers", `UPDATE context_windows SET fork_at_message_id = NULL WHERE fork_at_message_id = ANY(?0)`},
@@ -472,10 +478,8 @@ var messageThinSteps = []struct{ name, sql string }{
 	// delivered record naming no message until its chat batch ran (or for
 	// good, after a failed delete). Only records of the messages' own chats:
 	// one of a chat outside the slice keeps its row and loses the pointer.
-	{"agent_messages", `
-		DELETE FROM agent_messages
-		WHERE delivered_message_id = ANY(?0)
-		  AND chat_id IN (SELECT chat_id FROM messages WHERE id = ANY(?0))`},
+	{"agent_messages", deleteAgentMessages(`delivered_message_id = ANY(?0)
+		  AND chat_id IN (SELECT chat_id FROM messages WHERE id = ANY(?0))`)},
 	{"messages", `DELETE FROM messages WHERE id = ANY(?0)`},
 }
 

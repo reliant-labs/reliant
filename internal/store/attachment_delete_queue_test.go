@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -106,6 +107,38 @@ func TestDeleteUserProjectListsItsChatsAttachments(t *testing.T) {
 	require.NoError(t, store.DeleteUserProjectInSlices(ctx, env.ORM, storetest.SeedProjectID, storetest.SeedUserID, 1, 2))
 	require.Equal(t, append(listed, more...), queuedAttachments(t, env))
 	require.Equal(t, before, attachmentsDigest(t, env), "the attachments changed")
+}
+
+// The statement that deletes agent messages removes each of them, whatever they
+// name: no file, a file that is gone, or something that is no list of files.
+func TestDeletingAgentMessagesRemovesEveryOne(t *testing.T) {
+	t.Parallel()
+	batch := store.ProjectDeleteBatchSQL()["agent_messages"]
+	slice := store.ProjectDeleteMessageSliceSQL()["agent_messages"]
+	for name, step := range map[string]struct{ sql, key string }{
+		"a chat":            {batch, "am-chat"},
+		"a slice's message": {slice, "am-chat-m1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			env := storetest.New(t)
+			const chat = "am-chat"
+			seedPurgeChat(t, env, storetest.SeedUserID, storetest.SeedProjectID, chat)
+			seedAttachments(t, env, storetest.SeedUserID, "there")
+			for i, attachments := range []string{`null`, `[]`, `["gone"]`, `{"id": "there"}`, `"there"`, `["there"]`} {
+				mustExec(t, env, `INSERT INTO agent_messages (id, chat_id, from_thread_id, to_thread_id, kind, body, status, created_at, delivered_at, delivered_message_id, attachments)
+					VALUES ('am-' || $2::int, $1, $1 || '-t', $1 || '-t', 1, 'hi', 2, now(), now(), $1 || '-m1', NULLIF($3, 'null')::jsonb)`, chat, i, attachments)
+			}
+
+			_, err := env.ORM.Bun().NewRaw(step.sql, pgdialect.Array([]string{step.key})).Exec(context.Background())
+			require.NoError(t, err)
+
+			var left int
+			require.NoError(t, env.SQL.QueryRow(`SELECT count(*) FROM agent_messages`).Scan(&left))
+			require.Zero(t, left)
+			require.Equal(t, []string{"there"}, queuedAttachments(t, env))
+		})
+	}
 }
 
 // An attachment two chats name is listed by each deletion in a row of its own.
