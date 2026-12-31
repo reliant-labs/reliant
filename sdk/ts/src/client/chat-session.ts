@@ -186,6 +186,14 @@ export class ChatSession {
     return this;
   }
 
+  /** Whether a retryable subscription is currently disconnected. */
+  canReconnect = (): boolean => !this.closed && this.started && this.stream.canRetryConnection();
+
+  /** Retry a disconnected stream now, preserving its state and cursor. */
+  reconnect(): boolean {
+    return !this.closed && this.started && this.stream.retryConnection();
+  }
+
   /** Stop streaming for good. The state stays readable. */
   close(): void {
     this.closed = true;

@@ -26,6 +26,7 @@ let mockStatusError: Error | undefined;
 let mockStreamError: string | undefined;
 let mockConnection: "connected" | "error" = "connected";
 const mockRefetch = jest.fn();
+const mockReconnect = jest.fn();
 const mockStarted = jest.fn();
 const mockClosed = jest.fn();
 const mockSend = jest.fn(async (_text: string, _options: unknown) => ({ queued: false }));
@@ -96,6 +97,8 @@ jest.mock("../src/lib/chats", () => ({
         getState: () => mockState,
         getConnectionStatus: () => mockConnection,
         getError: () => mockStreamError,
+        canReconnect: () => mockConnection === "error",
+        reconnect: mockReconnect,
       };
     },
   }),
@@ -157,6 +160,17 @@ it("keeps a draft through live and status failures without displaying protocol e
   expect(texts()).not.toContain(mockStreamError);
   expect(tree.root.findByType(TextInput).props.value).toBe("Keep this draft");
   expect(tree.root.findByType(TextInput).props.editable).toBe(false);
+  const retryConnection = tree.root.findAllByType(Action).find((row) => row.props.label === "Retry connection");
+  expect(retryConnection).toBeDefined();
+  const starts = mockStarted.mock.calls.length;
+  const closes = mockClosed.mock.calls.length;
+  const sends = mockSend.mock.calls.length;
+  await act(async () => retryConnection!.props.onPress());
+  expect(mockReconnect).toHaveBeenCalledTimes(1);
+  expect(mockStarted).toHaveBeenCalledTimes(starts);
+  expect(mockClosed).toHaveBeenCalledTimes(closes);
+  expect(mockSend).toHaveBeenCalledTimes(sends);
+  expect(tree.root.findByType(TextInput).props.value).toBe("Keep this draft");
   const retry = tree.root
     .findAllByType(Action)
     .find((row) => row.props.label === "Retry chat status");
