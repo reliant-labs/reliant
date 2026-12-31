@@ -136,6 +136,8 @@ Two kinds of request are not recorded: image and video generation (the generatio
 
 **How long we keep it:** each call's record is deleted **90 days** after the call. We keep a daily total per model, provider, payment type and purpose, with no chat or run IDs, until you delete your account. Deleting your account deletes both.
 
+**What a pull request cost:** when Reliant links one of your chats to a pull request, it adds up the records of the run that opened it, or of the chat up to then when the run isn't known. We keep the total per provider and model (calls, tokens, cost when it is known, and whether your organization paid) with the internal IDs of the run and its agent, the workflow and preset names, and how we know about the link. We keep it until you delete the chat, its project or your account. If adding up fails, we keep the records it needs for up to 7 more days.
+
 ## Tool usage records
 
 Agents' tool calls (running a command, reading a file, calling an integration) are made by our servers too, so we keep the same kind of **usage record** of each tool call a chat or a workflow runs. It is a service record like the model usage records above, and stays on when you turn analytics off.
@@ -339,8 +341,9 @@ Go to **Settings → Account → Delete account**, or email support@reliantlabs.
 | Server logs | 3 days at TRACE and DEBUG, 30 days at INFO and above |
 | Server metrics | 30 days |
 | Request traces in our telemetry store | 30 days |
-| Model usage records, per call | 90 days |
+| Model usage records, per call | 90 days, or up to 97 if the cost of a pull request still has to be added up |
 | Model usage daily totals | Until you delete your account |
+| Model usage totals of a pull request linked to one of your chats | Until you delete the chat, its project or your account |
 | Insights daily totals per member | Until you delete your account, or the project they belong to |
 | Insights daily totals per organization (no account IDs) | As long as the organization uses Reliant |
 | Analytics events | Up to 90 days |

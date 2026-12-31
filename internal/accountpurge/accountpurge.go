@@ -380,7 +380,8 @@ var purgeSteps = []step{
 	// chat, with the chat's owner as user_id, and no foreign key. After the
 	// chats: a link writer holds a key share on its chat, which the chats
 	// delete waits for, so a link committed meanwhile is visible here, and
-	// one that comes later finds no chat and writes nothing.
+	// one that comes later finds no chat and writes nothing. The links'
+	// contributions and their frozen cost (change_contributions) cascade.
 	{"chat_pr_links", `DELETE FROM chat_pr_links WHERE user_id = $1`},
 
 	// Project children that CASCADE, deleted explicitly so a future FK change
