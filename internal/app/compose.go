@@ -132,6 +132,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/handlers/usage"
 	"github.com/reliant-labs/reliant/internal/handlers/wait"
+	svcWork "github.com/reliant-labs/reliant/internal/handlers/work"
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
@@ -1428,6 +1429,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		Notification:          g.Notification(),
 		LightTool:             g.LightTool(),
 		Push:                  g.Push(),
+		SvcWork:               g.SvcWork(),
 	})
 }
 
@@ -3272,4 +3274,23 @@ func (g *Graph) newPush() (*push.Service, error) {
 		deps.Sessions = sessions.Manager
 	}
 	return push.New(deps)
+}
+
+// newSvcWork constructs the work handler (internal/handlers/work).
+func (g *Graph) newSvcWork() (*svcWork.Service, error) {
+	return svcWork.New(svcWork.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+		Domain: g.WorkDomain().Service,
+	})
+}
+
+// newWorkDomain constructs the WorkDomain provider (NewWorkDomain, internal/app/providers_work.go).
+func (g *Graph) newWorkDomain() (*WorkDomain, error) {
+	return NewWorkDomain(WorkDomainDeps{
+		DB:         g.ORM(),
+		Authority:  g.TokenAuthority(),
+		Membership: g.OrgResolver(),
+		Logger:     g.Log,
+	})
 }
