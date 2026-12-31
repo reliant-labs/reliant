@@ -153,6 +153,7 @@ func TestStartChatMissingBranchDoesNotWake(t *testing.T) {
 		r.ChatId = &missing
 	})
 	require.Error(t, err)
+	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err), "preserve the existing missing-branch response")
 	assert.Empty(t, e.router.selectors, "an unresolved branch must not wake a machine")
 	assert.Empty(t, e.temporal.inputs)
 }
