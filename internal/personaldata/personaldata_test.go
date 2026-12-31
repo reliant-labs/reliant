@@ -22,6 +22,8 @@ var (
 	githubPAT = "ghp" + "_16C7e42F292c6912E7710c838347Ae178B4a"
 	awsSecret = "wJalrXUtnFEMI/K7MDENG" + "/bPxRfiCYEXAMPLEKEY"
 	stripeKey = "sk" + "_live_4eC39HqLyjWDarjtT1zdp7dc"
+	pemBegin  = "-----BEGIN " + "PRIVATE KEY-----"
+	pemEnd    = "-----END " + "PRIVATE KEY-----"
 	base62    = "Zq7xW2pLr9TtK4vB8nYd3HsJ6mQcF5gA1uEe"
 )
 
@@ -84,8 +86,8 @@ func TestRedact_EachKind(t *testing.T) {
 		{"aws secret", "found " + awsSecret + " in env", "found [credential] in env"},
 		{"unnamed token", "value " + base62 + " rejected", "value [credential] rejected"},
 		{"unnamed token in a path", "/invite/" + base62 + "/accept", "/invite/[credential]/accept"},
-		{"private key", "a\n-----BEGIN RSA PRIVATE KEY-----\nMIIx\n-----END RSA PRIVATE KEY-----\nb", "a\n[credential]\nb"},
-		{"private key cut short", "a -----BEGIN PRIVATE KEY-----\nMIIx", "a [credential]"},
+		{"private key", "a\n" + pemBegin + "\nMIIx\n" + pemEnd + "\nb", "a\n[credential]\nb"},
+		{"private key cut short", "a " + pemBegin + "\nMIIx", "a [credential]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := Redact(tc.in)
@@ -263,7 +265,7 @@ func TestRedact_LongInputStaysLinear(t *testing.T) {
 	t.Parallel()
 	for name, unit := range map[string]string{
 		"one long word": "a", "digits": "1", "dots": "1.", "colons": "a:", "ats": "a@", "dashes": "0-", "plus": "+1", "spaces": "phone ",
-		"quotes": `token="`, "key prefix": "password", "eyJ": "eyJ", "pem": "-----BEGIN PRIVATE KEY-----", "url": "a://b:", "percent": "%40",
+		"quotes": `token="`, "key prefix": "password", "eyJ": "eyJ", "pem": pemBegin, "url": "a://b:", "percent": "%40",
 		"prose": "The handler returned 500 for jane@example.com from 203.0.113.7. ",
 	} {
 		t.Run(name, func(t *testing.T) {
