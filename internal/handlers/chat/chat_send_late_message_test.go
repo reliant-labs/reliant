@@ -529,7 +529,7 @@ func TestSendAgentMessage_ARunStartedMeanwhileIsNotReplaced(t *testing.T) {
 			// message, to resume a paused run, and last to start the run.
 			const startsTheRun = 4
 			lock := &overtakenLock{RunControlLocks: locks.NewFromORM(repo.ORM()), at: startsTheRun}
-			svc.runs = runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: lock, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal})
+			svc.runs = runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: lock, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal, Pause: nil, Waits: nil})
 			wakesBefore := 0
 			lock.overtake = func() {
 				temporal.mu.Lock()
