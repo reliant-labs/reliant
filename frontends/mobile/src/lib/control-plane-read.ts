@@ -8,7 +8,9 @@ type Read =
   | "controlplane.v1.OrganizationService/ListMyOrganizations"
   | "controlplane.v1.DaemonService/ListDaemons"
   | { alertsForOrg: string }
-  | { issuesForOrg: string };
+  | { issuesForOrg: string }
+  | { appsForOrg: string }
+  | { environmentsForApp: { orgId: string; project: string } };
 
 export class ControlPlaneReadError extends Error {
   constructor(
@@ -53,6 +55,27 @@ export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise
       sort: "ISSUE_SORT_LAST_SEEN_DESC",
       pageSize: 50,
     });
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    "appsForOrg" in read &&
+    typeof read.appsForOrg === "string" &&
+    read.appsForOrg.trim()
+  ) {
+    method = "controlplane.v1.DeployService/ListApps";
+    requestBody = JSON.stringify({ orgId: read.appsForOrg, includeScheduledForDeletion: false });
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    "environmentsForApp" in read &&
+    read.environmentsForApp &&
+    typeof read.environmentsForApp.orgId === "string" &&
+    read.environmentsForApp.orgId.trim() &&
+    typeof read.environmentsForApp.project === "string" &&
+    read.environmentsForApp.project.trim()
+  ) {
+    method = "controlplane.v1.DeployService/ListEnvironments";
+    requestBody = JSON.stringify(read.environmentsForApp);
   } else {
     throw new Error("Invalid control-plane read");
   }
