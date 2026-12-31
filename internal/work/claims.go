@@ -78,6 +78,9 @@ func (s *service) stale(ctx context.Context, t *store.WorkTask, role string, end
 // hold. A run that never claimed the task, or closed its claim itself, may
 // act.
 func (s *service) checkFence(ctx context.Context, actor Actor, t *store.WorkTask, fence int64) error {
+	if err := s.lapseTaskClaims(ctx, t); err != nil {
+		return err
+	}
 	if actor.Person() || actor.RunID == "" {
 		if fence != 0 && !actor.Person() {
 			return invalid("fence", "only a run holds one")
@@ -132,6 +135,9 @@ func needsAccepted(kind HolderKind, role string) bool {
 func (s *service) claimLocked(ctx context.Context, actor Actor, t *store.WorkTask, role string) (*store.WorkClaim, bool, error) {
 	kind, err := holder(actor)
 	if err != nil {
+		return nil, false, err
+	}
+	if err := s.lapseTaskClaims(ctx, t); err != nil {
 		return nil, false, err
 	}
 	current, err := s.activeClaim(ctx, t.OrgID, t.ID, role)
@@ -278,7 +284,7 @@ func (s *service) ClaimNext(ctx context.Context, actor Actor, in ClaimNextInput)
 		for {
 			t := new(store.WorkTask)
 			q := s.deps.DB.Bun().NewSelect().Model(t).Where("work_tasks.org_id = ?", actor.OrgID).
-				Where("NOT EXISTS (SELECT 1 FROM work_claims c WHERE c.org_id = work_tasks.org_id AND c.task_id = work_tasks.id AND c.role = ? AND c.state = 'active')", in.Role)
+				Where("NOT EXISTS (SELECT 1 FROM work_claims c WHERE c.org_id = work_tasks.org_id AND c.task_id = work_tasks.id AND c.role = ? AND c.state = 'active' AND (c.lease_until IS NULL OR c.lease_until > ?))", in.Role, s.now())
 			q, err := s.filterTasks(ctx, actor, q, filter)
 			if err != nil {
 				return err
@@ -349,6 +355,20 @@ func (s *service) heldClaim(ctx context.Context, orgID, claimID string) (*store.
 	return c, t, err
 }
 
+// currentClaim rechecks the lease under the task lock. The sweeper uses
+// heldClaim instead: it may extend an expired lease for a still-running run.
+func (s *service) currentClaim(ctx context.Context, orgID, claimID string) (*store.WorkClaim, *store.WorkTask, error) {
+	c, t, err := s.heldClaim(ctx, orgID, claimID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.lapseTaskClaims(ctx, t); err != nil {
+		return nil, nil, err
+	}
+	c, err = row[store.WorkClaim](ctx, s.deps.DB, orgID, c.ID, "claim", "")
+	return c, t, err
+}
+
 // ownClaim checks that the actor holds c and names its fence.
 func (s *service) ownClaim(ctx context.Context, actor Actor, t *store.WorkTask, c *store.WorkClaim, fence int64) error {
 	if !holds(actor, c) {
@@ -370,7 +390,7 @@ func (s *service) RenewClaim(ctx context.Context, actor Actor, ref ClaimRef) (Cl
 	}
 	var claim *store.WorkClaim
 	err := s.tx(ctx, func(ctx context.Context) error {
-		c, t, err := s.heldClaim(ctx, actor.OrgID, ref.ClaimID)
+		c, t, err := s.currentClaim(ctx, actor.OrgID, ref.ClaimID)
 		if err != nil {
 			return err
 		}
@@ -418,7 +438,7 @@ func (s *service) FinishClaim(ctx context.Context, actor Actor, in FinishClaimIn
 	}
 	var claim *store.WorkClaim
 	err = s.tx(ctx, func(ctx context.Context) error {
-		c, t, err := s.heldClaim(ctx, actor.OrgID, in.ClaimID)
+		c, t, err := s.currentClaim(ctx, actor.OrgID, in.ClaimID)
 		if err != nil {
 			return err
 		}
@@ -517,6 +537,24 @@ func (s *service) whoAnswers(ctx context.Context, t *store.WorkTask) (string, er
 		}
 	}
 	return "", nil
+}
+
+// lapseTaskClaims rechecks every role on the affected task, under its lock.
+// The org-wide cleanup is bounded and cannot establish a task's lease validity.
+func (s *service) lapseTaskClaims(ctx context.Context, t *store.WorkTask) error {
+	expired, err := rows[store.WorkClaim](ctx, s.deps.DB, func(q *bun.SelectQuery) *bun.SelectQuery {
+		return q.Where("org_id = ?", t.OrgID).Where("task_id = ?", t.ID).
+			Where("state = 'active'").Where("lease_until <= ?", s.now()).OrderExpr("fence")
+	})
+	if err != nil {
+		return err
+	}
+	for _, c := range expired {
+		if err := s.endClaim(ctx, system(t.OrgID), t, c, ClaimLapsed, lapsedReason); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // lapseExpired ends the org's claims whose lease ran out, so what reads the

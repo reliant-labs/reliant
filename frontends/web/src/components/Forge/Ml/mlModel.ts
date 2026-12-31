@@ -2,8 +2,8 @@
 
 /**
  * The ML pages' words and orderings, pure (so they are tested without a
- * render): a digest shortened for a table, a health flag as a sentence
- * ("Xid 79 on GPU-5"), each state's tone and label, findings worst first.
+ * render): a digest shortened for a table, each state's tone and label,
+ * findings worst first.
  */
 
 import type { StatusTone } from "@/components/forge-ui/status";
@@ -11,8 +11,6 @@ import type {
   MlComponentState,
   MlFinding,
   MlFindingSeverity,
-  MlHealthFlag,
-  MlNodeHealth,
   MlReleaseVerdict,
   MlRun,
   MlRunState,
@@ -24,29 +22,6 @@ export function shortDigest(digest: string): string {
   if (!match || match[2].length <= 12) return digest;
   return `${match[1]}:${match[2].slice(0, 12)}…`;
 }
-
-const FLAG_KIND_WORDS: Record<string, string> = {
-  xid: "Xid",
-  ecc_dbe: "Uncorrectable ECC error",
-  row_remap_failure: "Row remap failure",
-  condition: "Condition",
-  allocatable_below_capacity: "Allocatable below capacity",
-};
-
-/** A health flag in words: "Xid 79 on GPU-5", "Condition GPUUnhealthy". */
-export function flagWords(flag: MlHealthFlag): string {
-  const kind = FLAG_KIND_WORDS[flag.kind] ?? flag.kind;
-  const code = flag.code ? ` ${flag.code}` : "";
-  const device = flag.device ? ` on ${flag.device}` : "";
-  return `${kind}${code}${device}`;
-}
-
-export const NODE_HEALTH: Record<MlNodeHealth, { tone: StatusTone; label: string }> = {
-  healthy: { tone: "success", label: "Healthy" },
-  degraded: { tone: "warning", label: "Degraded" },
-  bad: { tone: "danger", label: "Faulty" },
-  unknown: { tone: "neutral", label: "Unknown" },
-};
 
 export const COMPONENT_STATE: Record<MlComponentState, { tone: StatusTone; label: string; note: string }> = {
   adopted: { tone: "success", label: "Adopted", note: "Found in the cluster; forge reads it and never changes it" },
