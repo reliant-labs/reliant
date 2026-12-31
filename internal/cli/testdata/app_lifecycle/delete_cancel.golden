@@ -1,0 +1,6 @@
+--- stdout
+Cancelled the deletion of app "shop"; it is kept.
+Its envs stay stopped. Start the ones you want running:
+  forge env start prod
+  forge env start staging
+--- error
