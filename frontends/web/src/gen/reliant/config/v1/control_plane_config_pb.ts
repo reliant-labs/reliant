@@ -75,8 +75,9 @@ export type ControlPlaneConfig = Message<"reliant.config.v1.ControlPlaneConfig">
    * A second value the api-server accepts when it verifies an
    * internal-service call, so that the secret can be changed without an
    * interruption. It never signs: signing uses internal_service_secret alone.
-   * Unset, only internal_service_secret is accepted; a value under 32 bytes
-   * is a boot error.
+   * Unset, only internal_service_secret is accepted. While it is set, a value
+   * under 32 bytes or with white space around it, this one or
+   * internal_service_secret, is a boot error.
    *
    * @generated from field: string internal_service_secret_secondary = 5;
    */
