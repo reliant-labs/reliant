@@ -266,7 +266,6 @@ func TestGitPublish_PublishesCommitsMadeBeforeTheNode(t *testing.T) {
 	}
 }
 
-// A diverged remote is refused, never overwritten: there is no force path.
 // A merge resolved to HEAD's own tree stages nothing, and still has to become a
 // merge commit: without it the branch never records that main is merged, and
 // there is nothing to publish.
@@ -299,6 +298,7 @@ func TestGitPublish_PublishesAMergeWhoseTreeIsHeads(t *testing.T) {
 	assert.Equal(t, prep.HeadSHA, remoteHead(t, f, "feature"))
 }
 
+// A diverged remote is refused, never overwritten: there is no force path.
 func TestGitPublish_NeverForcePushes(t *testing.T) {
 	t.Parallel()
 	needGit(t)
