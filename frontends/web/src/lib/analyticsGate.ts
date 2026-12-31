@@ -10,14 +10,14 @@
  * tier it starts under.
  *
  * Crash reports are a separate switch and keep the user id, which the runtime
- * withholds while opted out, so it is stamped here then (never under GPC or
- * DNT, as the runtime does). It is also how they get the id while the SDK
- * loads: the runtime is told the user only once it runs, because one it holds
- * from before is replayed as nobody if the switch is off by then, ahead of the
- * errors it held.
+ * withholds while opted out, so once the SDK runs it is stamped here then
+ * (never under GPC or DNT, as the runtime does).
  *
- * The runtime patch rechecks GPC / DNT before replaying held errors, even if
- * the browser preference changed after this module's identity stamp.
+ * Before the SDK runs nothing is stamped here. The runtime is told the user,
+ * queues it, and reads GPC / DNT again as it replays it, ahead of the errors it
+ * held. So those carry the id only if the gate is open as the SDK starts (shut,
+ * the user is replayed as nobody), and an event recorded before anyone was
+ * named carries none.
  */
 
 import {
@@ -78,6 +78,7 @@ function browserAsksNotToTrack(): boolean {
 
 // The user id for crash reports, which the runtime withholds while opted out.
 function stampCrashReportUser(): void {
+  if (!sdkRunning) return;
   const next = userId && !browserAsksNotToTrack() ? userId : "";
   if (!next && !stamped) return;
   stamped = next;
@@ -90,7 +91,10 @@ export function nameTelemetryUser(id: string | null): void {
   userId = id;
   watchAnalyticsConsent();
   applyAnalyticsConsent();
-  if (open && sdkRunning) setTelemetryUser(id);
+  // Until the SDK runs, the runtime only queues it, so it is told of every
+  // change and never replays an account that has gone. Running and closed,
+  // telling it would blank the id on crash reports.
+  if (!sdkRunning || open) setTelemetryUser(id);
   else stampCrashReportUser();
 }
 
@@ -126,11 +130,11 @@ export function applyAnalyticsConsent(): void {
     // grant raises the tier too, so revoke at once, with nobody named. `full`
     // is then never restored after the switch was off, nor passed to the next
     // account: both come through here.
-    if (sdkRunning) setTelemetryUser(null);
+    setTelemetryUser(null);
     grantAnalyticsConsent();
     revokeAnalyticsConsent();
   }
-  if (sdkRunning) setTelemetryUser(userId);
+  setTelemetryUser(userId);
 }
 
 /**

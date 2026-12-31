@@ -453,12 +453,12 @@ describe("user and error reporting", () => {
     expect(runtime.setTelemetryUser).toHaveBeenLastCalledWith(null);
   });
 
-  // The runtime replays a user it holds from before it runs as nobody if the
-  // analytics switch is off by then, ahead of the errors it held.
-  it("tells the runtime the user once it runs, and stamps the id for crash reports before", async () => {
+  // The runtime queues a user it is told before it runs, and reads GPC / DNT
+  // again as it replays it. An id stamped as an attribute would not be read again.
+  it("tells the runtime the user before it runs, and stamps no id of its own", async () => {
     setTelemetryUserId({ id: "u-1" });
-    expect(runtime.setTelemetryUser).not.toHaveBeenCalled();
-    expect(runtime.setTelemetryAttributes).toHaveBeenCalledWith({ userId: "u-1" });
+    expect(runtime.setTelemetryUser).toHaveBeenLastCalledWith("u-1");
+    expect(runtime.setTelemetryAttributes).not.toHaveBeenCalledWith({ userId: "u-1" });
 
     await initTelemetry();
 

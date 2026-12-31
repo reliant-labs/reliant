@@ -49,6 +49,3 @@ overrides:
 #   upstream release fixes makeCancelable AND the guard passes without it.
 patchedDependencies:
   '@monaco-editor/loader@1.7.0': patches/@monaco-editor__loader@1.7.0.patch
-  # Retain until upstream rechecks GPC / DNT before replaying held errors,
-  # including when the app has not queued an analytics user.
-  '@reliantlabs/forge-web-runtime@0.14.13': patches/@reliantlabs__forge-web-runtime@0.14.13.patch
