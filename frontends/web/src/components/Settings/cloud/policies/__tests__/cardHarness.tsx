@@ -11,6 +11,7 @@ import type { MyOrg } from "@/services/controlPlane/orgs";
 import { renderWithQuery } from "@/test/renderWithQuery";
 
 import type { PolicyCardProps } from "../PolicyCard";
+import type { SectionEnforcement } from "../policyEnforcement";
 
 export const ORG: MyOrg = { id: "org-a", name: "Acme", slug: "acme", role: "admin", isOwner: false, isDefault: true };
 
@@ -19,7 +20,7 @@ type Handlers = Parameters<typeof mockTransport>[0];
 export function renderCard<T, X extends object = object>(
   Card: ComponentType<PolicyCardProps<T> & X>,
   initial: T | undefined,
-  opts: { editable?: boolean; extra?: X; handlers?: Handlers } = {},
+  opts: { editable?: boolean; extra?: X; handlers?: Handlers; enforcement?: SectionEnforcement } = {},
 ) {
   const onChange = vi.fn<(next: T | undefined) => void>();
   setTransport(mockTransport(opts.handlers ?? {}));
@@ -35,6 +36,7 @@ export function renderCard<T, X extends object = object>(
         }}
         editable={opts.editable ?? true}
         org={ORG}
+        enforcement={opts.enforcement ?? "enforced"}
         changed={false}
         violations={[]}
       />

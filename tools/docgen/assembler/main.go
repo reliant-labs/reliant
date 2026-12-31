@@ -654,6 +654,11 @@ edges:
 - **Its outputs when it failed are exactly** ` + bt + `{failed: true, error: "<why, one line>"}` + bt + `: route on them with an edge case or a condition. When it succeeded they are its ordinary outputs, with no ` + bt + `failed` + bt + ` key, so read ` + bt + `nodes.<id>.?failed.orValue(false)` + bt + ` and guard its other fields.
 - **It works on every node type** (an activity, a loop, a sub-workflow or agent, a router), in the main graph, a loop body or a sub-workflow. Its ` + bt + `save_message` + bt + ` is not written when it failed.
 - **Never tolerated:** a cancel, a pause, a panic, and a run that is already ending (a continue-as-new handoff, an unattended run that gave up). Those are not the node failing.
+- **A write that was cut off is sent once.** An ` + bt + `action` + bt + ` that creates, posts or sends something (` + bt + `github/issue.comment` + bt + `, ` + bt + `slack/message.post` + bt + `, an ` + bt + `http/request` + bt + ` POST) is not repeated when its worker is lost:
+  it ends with ` + bt + `is_error` + bt + ` and ` + bt + `error_code: outcome_unknown` + bt + `; branch on that to ask a person before repeating it. When the step's own
+  ` + bt + `timeout` + bt + ` passes, the step fails: the run pauses and continuing sends it again; an unattended run ends. Do not use a short ` + bt + `timeout` + bt + ` as a retry:
+  allow more time, or make the write safe to repeat (PUT, or an ` + bt + `Idempotency-Key` + bt + ` header on ` + bt + `http/request` + bt + `
+  whose value stays the same when the run is continued, so not from ` + bt + `now()` + bt + `), which is retried as before.
 - **It is not a success.** The failure is logged, and an activity's failed attempt stays in the run's node diagnostics (` + bt + `get_run` + bt + `). Use it for work the run can do without, not to hide a step it needs: a required step that fails should fail the run (and reach ` + bt + `on_failure` + bt + `).
 
 ### When a run fails: ` + bt + `on_failure:` + bt + `

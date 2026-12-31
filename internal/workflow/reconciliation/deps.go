@@ -50,8 +50,8 @@ type Mailbox interface {
 	EnqueueAgentMessageIfAbsent(ctx context.Context, msg *db.AgentMessage) (bool, error)
 }
 
-// Orphans resolves the queued mail of threads that are already terminal.
-// store.AgentMessageExtStore satisfies it.
+// Orphans finds the queued mail of threads that are already terminal, and
+// resolves it, telling the chat's clients. app's orphanedMail satisfies it.
 type Orphans interface {
 	ListThreadsWithOrphanedAgentMessages(ctx context.Context) ([]string, error)
 	MarkQueuedAgentMessagesUndeliveredForThread(ctx context.Context, toThreadID string) (int64, error)

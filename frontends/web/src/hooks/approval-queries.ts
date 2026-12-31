@@ -8,7 +8,7 @@
  * `approvalServiceKeys.listApprovalsByChat({ chatId })` — so a stream event
  * patches the entry every component reads (no refetch round-trip, no shadow
  * copy in Zustand), every write flips the status at once, rolls back on
- * failure and reads the list again once the server has recorded it. The SDK
+ * failure and then reads the list again, failed or not. The SDK
  * owns all of that (reads, cache patches, the four writes, the "decided
  * elsewhere" handling); this module binds it to the app's QueryClient and
  * keeps the shapes the app's components were written against. The chat's
@@ -133,9 +133,10 @@ export function usePendingApprovals(chatId?: string): ApprovalsQueryWithData {
 //
 // Approve/deny optimistically flip the approval's status in the chat's list so
 // the buttons respond at once, roll back on error, and invalidate the whole
-// ApprovalService scope on success so the list converges on what the server
-// recorded. A write that lost to the approval's own end takes the approval out
-// of the pending list instead of rolling back, and says why.
+// ApprovalService scope either way so the list converges on what the server
+// recorded: a write that timed out here may still have reached it. A write that
+// lost to the approval's own end takes the approval out of the pending list
+// instead of rolling back, and says why.
 
 /** The shape of a mutation the app's components were written against. */
 interface Decision<Req> {
@@ -324,7 +325,7 @@ export function pendingApprovalBatch(chatId: string): ApprovalBatchPlan<Approval
  * whatever is pending by the time the person confirms: an approval raised
  * after the confirmation opened was not read. Same contract as
  * useBatchApproveInChat: optimistic, rolled back on error, and the service's
- * reads invalidated once the server has recorded it. An approval that ended
+ * reads invalidated once the write has settled. An approval that ended
  * on its own is dropped with a notice, not thrown.
  */
 export async function approveAllPendingApprovals(chatId: string, requestIds: readonly string[]): Promise<void> {

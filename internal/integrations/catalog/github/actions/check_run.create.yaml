@@ -15,6 +15,7 @@ description: >-
 keywords: [check, check run, status, ci, required check, pull request]
 placement: server
 mutates: true
+repeatable: false
 target_params: [owner, repo, name, head_sha]
 # Workflow-only: what the pipeline reports about a head is the pipeline's
 # record, not something an agent's tool call should be able to post.
