@@ -451,7 +451,6 @@ it("preserves the leading message through Duo reflow without resuming live-follo
   await act(async () => {
     tree = create(<Conversation chat={mockChat} preservePositionOnResize />);
   });
-  jest.useFakeTimers();
   try {
     const flat = tree.root.findByType(FlatList);
     const list = flat.instance as unknown as { scrollToOffset: jest.Mock; scrollToEnd: jest.Mock };
@@ -460,9 +459,9 @@ it("preserves the leading message through Duo reflow without resuming live-follo
     const cell = tree.root
       .findAllByType(flat.props.CellRendererComponent)
       .find((node) => node.props.item.id === "reply")!;
-    const measure = (y: number, height: number) =>
+    const measure = (width: number, y: number, height: number) =>
       cell.findAllByType(View)[0].props.onLayout({
-        nativeEvent: { layout: { x: 0, y, width: 400, height } },
+        nativeEvent: { layout: { x: 0, y, width: width - 32, height } },
       });
     const layout = (width: number, height: number) =>
       flat.props.onLayout({ nativeEvent: { layout: { width, height } } });
@@ -476,39 +475,41 @@ it("preserves the leading message through Duo reflow without resuming live-follo
     });
     act(() => {
       layout(400, 360);
-      measure(300, 100);
+      measure(400, 300, 100);
       flat.props.onScrollBeginDrag();
       flat.props.onScrollEndDrag(scroll(400, 360, 325, 1200));
     });
     act(() => {
-      // UIKit may report a now-bottom offset as the viewport grows. That is
-      // not a user returning to the end, even when it arrives before onLayout.
+      // A new native offset can arrive before the anchor cell has reflowed.
       flat.props.onScroll(scroll(650, 700, 350, 1050));
       layout(650, 700);
-      measure(200, 80);
-      flat.props.onContentSizeChange();
-      jest.advanceTimersToNextFrame();
+      flat.props.onContentSizeChange(650, 1050);
     });
+    expect(list.scrollToOffset).not.toHaveBeenCalled();
+    act(() => measure(650, 200, 80));
     expect(list.scrollToOffset).toHaveBeenLastCalledWith({ offset: 220, animated: false });
     expect(list.scrollToEnd).not.toHaveBeenCalled();
     act(() => {
+      // Reverse fold: this time layout precedes the native bounce, as observed
+      // on the Duo. Neither requestAnimationFrame nor a timer is required.
       flat.props.onScroll(scroll(650, 700, 220, 1050));
       layout(400, 360);
-      measure(300, 100);
-      jest.advanceTimersToNextFrame();
+      measure(400, 300, 100);
+      flat.props.onScroll(scroll(400, 360, -421, 1200));
+      flat.props.onScroll(scroll(400, 360, 0, 1200));
     });
     expect(list.scrollToOffset).toHaveBeenLastCalledWith({ offset: 325, animated: false });
+    expect(list.scrollToOffset).toHaveBeenCalledTimes(2);
     expect(list.scrollToEnd).not.toHaveBeenCalled();
     act(() => {
       flat.props.onScrollBeginDrag();
       flat.props.onScrollEndDrag(scroll(400, 360, 840, 1200));
       layout(650, 700);
-      jest.advanceTimersToNextFrame();
+      flat.props.onScroll(scroll(650, 700, 300, 1100));
     });
     expect(list.scrollToEnd).toHaveBeenCalledTimes(1);
   } finally {
     act(() => tree.unmount());
-    jest.useRealTimers();
   }
 });
 

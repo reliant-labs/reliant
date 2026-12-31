@@ -43,7 +43,11 @@ import { MessageAttachment } from "./message-attachment";
 import { NativeIconButton } from "./native-icon";
 import { WorkActivityFold } from "./work-activity";
 import { QueuedMessages } from "./queued-messages";
-import { useTranscriptViewport } from "./use-transcript-viewport";
+import {
+  transcriptHorizontalPadding,
+  transcriptMaxWidth,
+  useTranscriptViewport,
+} from "./use-transcript-viewport";
 
 const approvals = connectClient(ApprovalService);
 
@@ -357,12 +361,8 @@ function Transcript({
     },
     [cancelJump],
   );
-  const { cancelResize, onLayout, onScroll, CellRendererComponent } = useTranscriptViewport(
-    list,
-    followLatest,
-    restoreIndex,
-    preservePositionOnResize,
-  );
+  const { cancelResize, onLayout, onScroll, onContentSizeChange, CellRendererComponent } =
+    useTranscriptViewport(list, followLatest, restoreIndex, preservePositionOnResize);
   const updateScrollPosition = (nativeEvent: Parameters<typeof onScroll>[0], user: boolean) => {
     if (onScroll(nativeEvent)) return;
     if (readingActivity.current || (preservePositionOnResize && !user)) return;
@@ -583,7 +583,8 @@ function Transcript({
           }, 100);
         }}
         scrollEventThrottle={32}
-        onContentSizeChange={() => {
+        onContentSizeChange={(width, height) => {
+          onContentSizeChange(width, height);
           if (followLatest.current) list.current?.scrollToEnd({ animated: false });
         }}
         onStartReached={() => {
@@ -787,11 +788,11 @@ const styles = StyleSheet.create({
   conversation: { flex: 1, minWidth: 0, minHeight: 0 },
   transcript: {
     flexGrow: 1,
-    paddingHorizontal: 16,
+    paddingHorizontal: transcriptHorizontalPadding,
     paddingVertical: 16,
     gap: 16,
     width: "100%",
-    maxWidth: 720,
+    maxWidth: transcriptMaxWidth,
     alignSelf: "center",
   },
   status: {
