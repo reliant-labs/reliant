@@ -15,11 +15,11 @@ import (
 	"testing/fstest"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/preset"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/workflow/definitionindex"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
@@ -91,8 +91,8 @@ type Prepared struct {
 	Root *reliantv1.Workflow
 	// Workflows and Presets are the bundle as stored (and as a run's
 	// resolver reads it: config.ProjectWorkflowIndex, PinnedPresets).
-	Workflows []config.StoredWorkflow
-	Presets   []config.StoredPreset
+	Workflows []projectconfig.StoredWorkflow
+	Presets   []projectconfig.StoredPreset
 	// WorkflowsJSON and PresetsJSON are those, encoded; PresetsJSON is nil
 	// for no presets.
 	WorkflowsJSON string
@@ -188,7 +188,7 @@ func Prepare(ctx context.Context, name string, b Bundle, lim Limits) (*Prepared,
 	}
 
 	// The root, and the names it is addressed by.
-	index := config.ProjectWorkflowIndex(stored)
+	index := projectconfig.ProjectWorkflowIndex(stored)
 	for _, e := range index.Entries() {
 		if e.Problem != nil {
 			problems.add("%v", e.Problem)
@@ -448,7 +448,7 @@ func refOf(n *reliantv1.Node) string {
 // preset's project-relative path and content, in path order, length-prefixed.
 // Two bundles with the same files hash the same whatever order they arrived
 // in.
-func BundleHash(workflows []config.StoredWorkflow, presets []config.StoredPreset) string {
+func BundleHash(workflows []projectconfig.StoredWorkflow, presets []projectconfig.StoredPreset) string {
 	type entry struct{ path, content string }
 	var entries []entry
 	for _, w := range workflows {

@@ -8,7 +8,12 @@ import { runs } from "../lib/chats";
 import { usePalette } from "../lib/theme";
 import { Action } from "./action";
 import { LibraryFooter } from "./library-footer";
+import { ForgeSelector } from "./forge-selector";
 import { NativeIcon, NativeIconButton } from "./native-icon";
+import { OrganizationAlerts } from "./organization-alerts";
+import { OrganizationIssues } from "./organization-issues";
+import { OrganizationPromotions } from "./organization-promotions";
+import type { Organization } from "../lib/organizations";
 
 const runStatus: Record<RunDisplayState, string> = {
   [RunDisplayState.UNSPECIFIED]: "Status unavailable",
@@ -144,7 +149,15 @@ export function RunsPanel({
   );
 }
 
-export function WorkspaceSettings({ email, logout }: { email?: string; logout: () => void }) {
+export function WorkspaceSettings({
+  email,
+  logout,
+  organization,
+}: {
+  email?: string;
+  logout: () => void;
+  organization?: Organization;
+}) {
   const c = usePalette();
   return (
     <PanelBody>
@@ -152,6 +165,10 @@ export function WorkspaceSettings({ email, logout }: { email?: string; logout: (
         Account
       </Text>
       <Text style={{ color: c.quiet }}>{email || "Signed in to Reliant"}</Text>
+      {organization ? <ForgeSelector key={organization.id} org={organization} /> : null}
+      {organization ? <OrganizationAlerts org={organization} /> : null}
+      {organization ? <OrganizationIssues key={organization.id} org={organization} /> : null}
+      {organization ? <OrganizationPromotions key={organization.id} org={organization} /> : null}
       <LibraryFooter logout={logout} />
     </PanelBody>
   );

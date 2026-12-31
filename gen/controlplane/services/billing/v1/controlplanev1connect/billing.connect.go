@@ -217,6 +217,7 @@ type BillingServiceClient interface {
 	CreateCurrentUserBillingPortalSession(context.Context, *connect.Request[v1.CreateCurrentUserBillingPortalSessionRequest]) (*connect.Response[v1.CreateCurrentUserBillingPortalSessionResponse], error)
 	// Remains POST-only: each invoice carries Stripe's hosted-invoice and PDF
 	// URLs, bearer links that must not be cached as a safe read.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: the response carries Stripe bearer links, which a cache must not store
 	ListCurrentUserInvoices(context.Context, *connect.Request[v1.ListCurrentUserInvoicesRequest]) (*connect.Response[v1.ListCurrentUserInvoicesResponse], error)
 	// ListOrgLimitChanges is the org's limit-change history, newest first: who
 	// changed which limit, from what, to what, and when. One list across every
@@ -227,6 +228,7 @@ type BillingServiceClient interface {
 	// not an entity list, so it gets no CRUD wiring or admin page.
 	ListOrgLimitChanges(context.Context, *connect.Request[v1.ListOrgLimitChangesRequest]) (*connect.Response[v1.ListOrgLimitChangesResponse], error)
 	// Wallet (per-user).
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: creates the caller's empty wallet when there is none
 	GetCurrentUserWalletOverview(context.Context, *connect.Request[v1.GetCurrentUserWalletOverviewRequest]) (*connect.Response[v1.GetCurrentUserWalletOverviewResponse], error)
 	// (GrantCurrentUserWelcomeCredit removed. There is no signup wallet credit:
 	// LLM credit is redeemed from a coupon, RedeemCoupon.)
@@ -267,9 +269,11 @@ type BillingServiceClient interface {
 	// same org is refused rather than credited twice.
 	RedeemCoupon(context.Context, *connect.Request[v1.RedeemCouponRequest]) (*connect.Response[v1.RedeemCouponResponse], error)
 	// Reliant managed-LLM access (per-user).
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: saves the caller's managed-access entitlement
 	GetCurrentUserReliantState(context.Context, *connect.Request[v1.GetCurrentUserReliantStateRequest]) (*connect.Response[v1.GetCurrentUserReliantStateResponse], error)
 	RepairCurrentUserReliantAccess(context.Context, *connect.Request[v1.RepairCurrentUserReliantAccessRequest]) (*connect.Response[v1.RepairCurrentUserReliantAccessResponse], error)
 	RotateCurrentUserReliantAccess(context.Context, *connect.Request[v1.RotateCurrentUserReliantAccessRequest]) (*connect.Response[v1.RotateCurrentUserReliantAccessResponse], error)
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: saves the caller's managed-access entitlement
 	GetCurrentUserReliantOverview(context.Context, *connect.Request[v1.GetCurrentUserReliantOverviewRequest]) (*connect.Response[v1.GetCurrentUserReliantOverviewResponse], error)
 	// SetCurrentUserReliantEnabled turns managed Reliant LLM access on or off
 	// for the caller. This is the ONLY writer of reliant_enabled: the flag is a
@@ -278,6 +282,7 @@ type BillingServiceClient interface {
 	SetCurrentUserReliantEnabled(context.Context, *connect.Request[v1.SetCurrentUserReliantEnabledRequest]) (*connect.Response[v1.SetCurrentUserReliantEnabledResponse], error)
 	// Workspace compute plan (per-user). Remains POST-only: the response may
 	// contain a bearer management URL and must not be cached as a safe read.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: the response can carry a bearer management URL, which a cache must not store
 	GetCurrentUserComputeSubscription(context.Context, *connect.Request[v1.GetCurrentUserComputeSubscriptionRequest]) (*connect.Response[v1.GetCurrentUserComputeSubscriptionResponse], error)
 	SetCurrentUserComputeOverage(context.Context, *connect.Request[v1.SetCurrentUserComputeOverageRequest]) (*connect.Response[v1.SetCurrentUserComputeOverageResponse], error)
 	// Deploy (infrastructure) overage ceiling — the cpu/memory/storage twin of
@@ -1083,6 +1088,7 @@ type BillingServiceHandler interface {
 	CreateCurrentUserBillingPortalSession(context.Context, *connect.Request[v1.CreateCurrentUserBillingPortalSessionRequest]) (*connect.Response[v1.CreateCurrentUserBillingPortalSessionResponse], error)
 	// Remains POST-only: each invoice carries Stripe's hosted-invoice and PDF
 	// URLs, bearer links that must not be cached as a safe read.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: the response carries Stripe bearer links, which a cache must not store
 	ListCurrentUserInvoices(context.Context, *connect.Request[v1.ListCurrentUserInvoicesRequest]) (*connect.Response[v1.ListCurrentUserInvoicesResponse], error)
 	// ListOrgLimitChanges is the org's limit-change history, newest first: who
 	// changed which limit, from what, to what, and when. One list across every
@@ -1093,6 +1099,7 @@ type BillingServiceHandler interface {
 	// not an entity list, so it gets no CRUD wiring or admin page.
 	ListOrgLimitChanges(context.Context, *connect.Request[v1.ListOrgLimitChangesRequest]) (*connect.Response[v1.ListOrgLimitChangesResponse], error)
 	// Wallet (per-user).
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: creates the caller's empty wallet when there is none
 	GetCurrentUserWalletOverview(context.Context, *connect.Request[v1.GetCurrentUserWalletOverviewRequest]) (*connect.Response[v1.GetCurrentUserWalletOverviewResponse], error)
 	// (GrantCurrentUserWelcomeCredit removed. There is no signup wallet credit:
 	// LLM credit is redeemed from a coupon, RedeemCoupon.)
@@ -1133,9 +1140,11 @@ type BillingServiceHandler interface {
 	// same org is refused rather than credited twice.
 	RedeemCoupon(context.Context, *connect.Request[v1.RedeemCouponRequest]) (*connect.Response[v1.RedeemCouponResponse], error)
 	// Reliant managed-LLM access (per-user).
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: saves the caller's managed-access entitlement
 	GetCurrentUserReliantState(context.Context, *connect.Request[v1.GetCurrentUserReliantStateRequest]) (*connect.Response[v1.GetCurrentUserReliantStateResponse], error)
 	RepairCurrentUserReliantAccess(context.Context, *connect.Request[v1.RepairCurrentUserReliantAccessRequest]) (*connect.Response[v1.RepairCurrentUserReliantAccessResponse], error)
 	RotateCurrentUserReliantAccess(context.Context, *connect.Request[v1.RotateCurrentUserReliantAccessRequest]) (*connect.Response[v1.RotateCurrentUserReliantAccessResponse], error)
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: saves the caller's managed-access entitlement
 	GetCurrentUserReliantOverview(context.Context, *connect.Request[v1.GetCurrentUserReliantOverviewRequest]) (*connect.Response[v1.GetCurrentUserReliantOverviewResponse], error)
 	// SetCurrentUserReliantEnabled turns managed Reliant LLM access on or off
 	// for the caller. This is the ONLY writer of reliant_enabled: the flag is a
@@ -1144,6 +1153,7 @@ type BillingServiceHandler interface {
 	SetCurrentUserReliantEnabled(context.Context, *connect.Request[v1.SetCurrentUserReliantEnabledRequest]) (*connect.Response[v1.SetCurrentUserReliantEnabledResponse], error)
 	// Workspace compute plan (per-user). Remains POST-only: the response may
 	// contain a bearer management URL and must not be cached as a safe read.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: the response can carry a bearer management URL, which a cache must not store
 	GetCurrentUserComputeSubscription(context.Context, *connect.Request[v1.GetCurrentUserComputeSubscriptionRequest]) (*connect.Response[v1.GetCurrentUserComputeSubscriptionResponse], error)
 	SetCurrentUserComputeOverage(context.Context, *connect.Request[v1.SetCurrentUserComputeOverageRequest]) (*connect.Response[v1.SetCurrentUserComputeOverageResponse], error)
 	// Deploy (infrastructure) overage ceiling — the cpu/memory/storage twin of

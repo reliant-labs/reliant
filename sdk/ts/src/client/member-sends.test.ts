@@ -16,7 +16,7 @@ import { createChatState, reduceChat } from "./chat-reducer.js";
 import type { ChatState } from "./chat-state.js";
 import { decodeChatUpdate } from "./decode.js";
 import type { ChatUpdate } from "./events.js";
-import { memberSendId, optimisticSendId } from "./send-ids.js";
+import { memberSendId, optimisticSendId, undeliveredSendId } from "./send-ids.js";
 import type { Message } from "./types.js";
 import { CHAT, updateData } from "../test/scripted-server.js";
 import { ChatUpdateDataSchema, ChatUpdateType, type ChatUpdateData } from "../gen/reliant/v1/streaming_pb.js";
@@ -126,5 +126,25 @@ describe("the owner's pending send is unchanged", () => {
     expect(ids(apply(s, saved(4, "m-2", "anything", ALEX)))).toEqual(["m-1", "m-2"]);
     expect(ids(apply(s, drained(4, "c-1")))).toEqual(["m-1", optimisticSendId("c-1")]);
     expect(ids(snapshot(s, saved(1, "m-1", "hello", ALEX)))).toEqual(["m-1"]);
+  });
+});
+
+describe("a member's undelivered message", () => {
+  const undelivered = () =>
+    withBubbles(history(), bubble(undeliveredSendId(ROW_1), "first", DANA, "2026-01-01T00:00:02.000Z"));
+
+  it("survives a snapshot, and messages with its words", () => {
+    expect(ids(snapshot(undelivered(), saved(1, "m-1", "hello", ALEX), saved(4, "m-2", "first", DANA)))).toEqual([
+      "m-1",
+      "m-2",
+      undeliveredSendId(ROW_1),
+    ]);
+    expect(ids(apply(undelivered(), saved(4, "m-2", "first", DANA)))).toContain(undeliveredSendId(ROW_1));
+  });
+
+  // Sent again from another tab, it is delivered under the same row id.
+  it("goes when that row is delivered after all", () => {
+    expect(ids(apply(undelivered(), saved(4, "s-1", "first", DANA), drained(5, ROW_1)))).toEqual(["m-1", "s-1"]);
+    expect(ids(apply(undelivered(), saved(4, ROW_1, "first", DANA)))).toEqual(["m-1", ROW_1]);
   });
 });

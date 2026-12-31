@@ -43,6 +43,65 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// OrgPolicyEnforcement is what the platform does with a policy section,
+// whatever the section's own mode says.
+type OrgPolicyEnforcement int32
+
+const (
+	// Read as not enforced.
+	OrgPolicyEnforcement_ORG_POLICY_ENFORCEMENT_UNSPECIFIED OrgPolicyEnforcement = 0
+	// The section is not read at all: nothing is refused or counted.
+	OrgPolicyEnforcement_ORG_POLICY_ENFORCEMENT_OFF OrgPolicyEnforcement = 1
+	// What the section would refuse is counted, and nothing is refused, even
+	// when its own mode is ENFORCE.
+	OrgPolicyEnforcement_ORG_POLICY_ENFORCEMENT_AUDIT OrgPolicyEnforcement = 2
+	// The section's own mode decides.
+	OrgPolicyEnforcement_ORG_POLICY_ENFORCEMENT_ENFORCE OrgPolicyEnforcement = 3
+)
+
+// Enum value maps for OrgPolicyEnforcement.
+var (
+	OrgPolicyEnforcement_name = map[int32]string{
+		0: "ORG_POLICY_ENFORCEMENT_UNSPECIFIED",
+		1: "ORG_POLICY_ENFORCEMENT_OFF",
+		2: "ORG_POLICY_ENFORCEMENT_AUDIT",
+		3: "ORG_POLICY_ENFORCEMENT_ENFORCE",
+	}
+	OrgPolicyEnforcement_value = map[string]int32{
+		"ORG_POLICY_ENFORCEMENT_UNSPECIFIED": 0,
+		"ORG_POLICY_ENFORCEMENT_OFF":         1,
+		"ORG_POLICY_ENFORCEMENT_AUDIT":       2,
+		"ORG_POLICY_ENFORCEMENT_ENFORCE":     3,
+	}
+)
+
+func (x OrgPolicyEnforcement) Enum() *OrgPolicyEnforcement {
+	p := new(OrgPolicyEnforcement)
+	*p = x
+	return p
+}
+
+func (x OrgPolicyEnforcement) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (OrgPolicyEnforcement) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_org_policy_v1_org_policy_proto_enumTypes[0].Descriptor()
+}
+
+func (OrgPolicyEnforcement) Type() protoreflect.EnumType {
+	return &file_services_org_policy_v1_org_policy_proto_enumTypes[0]
+}
+
+func (x OrgPolicyEnforcement) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use OrgPolicyEnforcement.Descriptor instead.
+func (OrgPolicyEnforcement) EnumDescriptor() ([]byte, []int) {
+	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{0}
+}
+
 // OrgPolicyRecord is one version of an org's policy document.
 type OrgPolicyRecord struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -179,8 +238,20 @@ func (x *GetOrgPolicyRequest) GetOrgId() string {
 }
 
 type GetOrgPolicyResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Policy        *OrgPolicyRecord       `protobuf:"bytes,1,opt,name=policy,proto3" json:"policy,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Policy *OrgPolicyRecord       `protobuf:"bytes,1,opt,name=policy,proto3" json:"policy,omitempty"`
+	// enforcement is what control-plane's own enforcement points (the LLM
+	// gateway's) do with each section they apply, "models" and "spend", read
+	// from the platform switches (§7). It is the platform's side only: a section
+	// refuses a call when its enforcement here is ENFORCE and its own mode is
+	// ENFORCE too. The same for every org, and present for an org with no
+	// policy.
+	//
+	// A section that is not listed is one this server says nothing about, so a
+	// reader must not take it as enforced: reliant applies the other sections,
+	// and models once more where a run picks its model, and answers for those
+	// itself (reliant.v1.OrgPolicyImpactService.GetPolicyEnforcement).
+	Enforcement   []*OrgPolicySectionEnforcement `protobuf:"bytes,2,rep,name=enforcement,proto3" json:"enforcement,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -222,6 +293,67 @@ func (x *GetOrgPolicyResponse) GetPolicy() *OrgPolicyRecord {
 	return nil
 }
 
+func (x *GetOrgPolicyResponse) GetEnforcement() []*OrgPolicySectionEnforcement {
+	if x != nil {
+		return x.Enforcement
+	}
+	return nil
+}
+
+// OrgPolicySectionEnforcement is the platform's side of one policy section.
+type OrgPolicySectionEnforcement struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// section is the OrgPolicy field's name: "models", "spend".
+	Section       string               `protobuf:"bytes,1,opt,name=section,proto3" json:"section,omitempty"`
+	Enforcement   OrgPolicyEnforcement `protobuf:"varint,2,opt,name=enforcement,proto3,enum=controlplane.v1.OrgPolicyEnforcement" json:"enforcement,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OrgPolicySectionEnforcement) Reset() {
+	*x = OrgPolicySectionEnforcement{}
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OrgPolicySectionEnforcement) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OrgPolicySectionEnforcement) ProtoMessage() {}
+
+func (x *OrgPolicySectionEnforcement) ProtoReflect() protoreflect.Message {
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OrgPolicySectionEnforcement.ProtoReflect.Descriptor instead.
+func (*OrgPolicySectionEnforcement) Descriptor() ([]byte, []int) {
+	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *OrgPolicySectionEnforcement) GetSection() string {
+	if x != nil {
+		return x.Section
+	}
+	return ""
+}
+
+func (x *OrgPolicySectionEnforcement) GetEnforcement() OrgPolicyEnforcement {
+	if x != nil {
+		return x.Enforcement
+	}
+	return OrgPolicyEnforcement_ORG_POLICY_ENFORCEMENT_UNSPECIFIED
+}
+
 type UpdateOrgPolicyRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
@@ -236,7 +368,7 @@ type UpdateOrgPolicyRequest struct {
 
 func (x *UpdateOrgPolicyRequest) Reset() {
 	*x = UpdateOrgPolicyRequest{}
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[3]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -248,7 +380,7 @@ func (x *UpdateOrgPolicyRequest) String() string {
 func (*UpdateOrgPolicyRequest) ProtoMessage() {}
 
 func (x *UpdateOrgPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[3]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -261,7 +393,7 @@ func (x *UpdateOrgPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateOrgPolicyRequest.ProtoReflect.Descriptor instead.
 func (*UpdateOrgPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{3}
+	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *UpdateOrgPolicyRequest) GetOrgId() string {
@@ -297,7 +429,7 @@ type UpdateOrgPolicyResponse struct {
 
 func (x *UpdateOrgPolicyResponse) Reset() {
 	*x = UpdateOrgPolicyResponse{}
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[4]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -309,7 +441,7 @@ func (x *UpdateOrgPolicyResponse) String() string {
 func (*UpdateOrgPolicyResponse) ProtoMessage() {}
 
 func (x *UpdateOrgPolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[4]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -322,7 +454,7 @@ func (x *UpdateOrgPolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateOrgPolicyResponse.ProtoReflect.Descriptor instead.
 func (*UpdateOrgPolicyResponse) Descriptor() ([]byte, []int) {
-	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{4}
+	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *UpdateOrgPolicyResponse) GetPolicy() *OrgPolicyRecord {
@@ -349,7 +481,7 @@ type PreviewOrgPolicyRequest struct {
 
 func (x *PreviewOrgPolicyRequest) Reset() {
 	*x = PreviewOrgPolicyRequest{}
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[5]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -361,7 +493,7 @@ func (x *PreviewOrgPolicyRequest) String() string {
 func (*PreviewOrgPolicyRequest) ProtoMessage() {}
 
 func (x *PreviewOrgPolicyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[5]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -374,7 +506,7 @@ func (x *PreviewOrgPolicyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewOrgPolicyRequest.ProtoReflect.Descriptor instead.
 func (*PreviewOrgPolicyRequest) Descriptor() ([]byte, []int) {
-	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{5}
+	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *PreviewOrgPolicyRequest) GetOrgId() string {
@@ -404,7 +536,7 @@ type OrgPolicyViolation struct {
 
 func (x *OrgPolicyViolation) Reset() {
 	*x = OrgPolicyViolation{}
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[6]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -416,7 +548,7 @@ func (x *OrgPolicyViolation) String() string {
 func (*OrgPolicyViolation) ProtoMessage() {}
 
 func (x *OrgPolicyViolation) ProtoReflect() protoreflect.Message {
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[6]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -429,7 +561,7 @@ func (x *OrgPolicyViolation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrgPolicyViolation.ProtoReflect.Descriptor instead.
 func (*OrgPolicyViolation) Descriptor() ([]byte, []int) {
-	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{6}
+	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *OrgPolicyViolation) GetField() string {
@@ -463,7 +595,7 @@ type OrgPolicyFieldChange struct {
 
 func (x *OrgPolicyFieldChange) Reset() {
 	*x = OrgPolicyFieldChange{}
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[7]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -475,7 +607,7 @@ func (x *OrgPolicyFieldChange) String() string {
 func (*OrgPolicyFieldChange) ProtoMessage() {}
 
 func (x *OrgPolicyFieldChange) ProtoReflect() protoreflect.Message {
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[7]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -488,7 +620,7 @@ func (x *OrgPolicyFieldChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrgPolicyFieldChange.ProtoReflect.Descriptor instead.
 func (*OrgPolicyFieldChange) Descriptor() ([]byte, []int) {
-	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{7}
+	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *OrgPolicyFieldChange) GetResource() string {
@@ -539,7 +671,7 @@ type PreviewOrgPolicyResponse struct {
 
 func (x *PreviewOrgPolicyResponse) Reset() {
 	*x = PreviewOrgPolicyResponse{}
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[8]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -551,7 +683,7 @@ func (x *PreviewOrgPolicyResponse) String() string {
 func (*PreviewOrgPolicyResponse) ProtoMessage() {}
 
 func (x *PreviewOrgPolicyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[8]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -564,7 +696,7 @@ func (x *PreviewOrgPolicyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewOrgPolicyResponse.ProtoReflect.Descriptor instead.
 func (*PreviewOrgPolicyResponse) Descriptor() ([]byte, []int) {
-	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{8}
+	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *PreviewOrgPolicyResponse) GetCurrentVersion() int64 {
@@ -611,7 +743,7 @@ type GetMyPolicyUsageRequest struct {
 
 func (x *GetMyPolicyUsageRequest) Reset() {
 	*x = GetMyPolicyUsageRequest{}
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[9]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -623,7 +755,7 @@ func (x *GetMyPolicyUsageRequest) String() string {
 func (*GetMyPolicyUsageRequest) ProtoMessage() {}
 
 func (x *GetMyPolicyUsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[9]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -636,7 +768,7 @@ func (x *GetMyPolicyUsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMyPolicyUsageRequest.ProtoReflect.Descriptor instead.
 func (*GetMyPolicyUsageRequest) Descriptor() ([]byte, []int) {
-	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{9}
+	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetMyPolicyUsageRequest) GetOrgId() string {
@@ -668,7 +800,7 @@ type PolicySpendUsage struct {
 
 func (x *PolicySpendUsage) Reset() {
 	*x = PolicySpendUsage{}
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[10]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -680,7 +812,7 @@ func (x *PolicySpendUsage) String() string {
 func (*PolicySpendUsage) ProtoMessage() {}
 
 func (x *PolicySpendUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[10]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -693,7 +825,7 @@ func (x *PolicySpendUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PolicySpendUsage.ProtoReflect.Descriptor instead.
 func (*PolicySpendUsage) Descriptor() ([]byte, []int) {
-	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{10}
+	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *PolicySpendUsage) GetCap() *v1.SpendCap {
@@ -755,7 +887,7 @@ type GetMyPolicyUsageResponse struct {
 
 func (x *GetMyPolicyUsageResponse) Reset() {
 	*x = GetMyPolicyUsageResponse{}
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[11]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -767,7 +899,7 @@ func (x *GetMyPolicyUsageResponse) String() string {
 func (*GetMyPolicyUsageResponse) ProtoMessage() {}
 
 func (x *GetMyPolicyUsageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[11]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -780,7 +912,7 @@ func (x *GetMyPolicyUsageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMyPolicyUsageResponse.ProtoReflect.Descriptor instead.
 func (*GetMyPolicyUsageResponse) Descriptor() ([]byte, []int) {
-	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{11}
+	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetMyPolicyUsageResponse) GetPolicyVersion() int64 {
@@ -836,7 +968,7 @@ type ListOrgPolicyDenialsRequest struct {
 
 func (x *ListOrgPolicyDenialsRequest) Reset() {
 	*x = ListOrgPolicyDenialsRequest{}
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[12]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -848,7 +980,7 @@ func (x *ListOrgPolicyDenialsRequest) String() string {
 func (*ListOrgPolicyDenialsRequest) ProtoMessage() {}
 
 func (x *ListOrgPolicyDenialsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[12]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -861,7 +993,7 @@ func (x *ListOrgPolicyDenialsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrgPolicyDenialsRequest.ProtoReflect.Descriptor instead.
 func (*ListOrgPolicyDenialsRequest) Descriptor() ([]byte, []int) {
-	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{12}
+	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ListOrgPolicyDenialsRequest) GetOrgId() string {
@@ -901,7 +1033,7 @@ type OrgPolicyDenialCount struct {
 
 func (x *OrgPolicyDenialCount) Reset() {
 	*x = OrgPolicyDenialCount{}
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[13]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -913,7 +1045,7 @@ func (x *OrgPolicyDenialCount) String() string {
 func (*OrgPolicyDenialCount) ProtoMessage() {}
 
 func (x *OrgPolicyDenialCount) ProtoReflect() protoreflect.Message {
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[13]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -926,7 +1058,7 @@ func (x *OrgPolicyDenialCount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrgPolicyDenialCount.ProtoReflect.Descriptor instead.
 func (*OrgPolicyDenialCount) Descriptor() ([]byte, []int) {
-	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{13}
+	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *OrgPolicyDenialCount) GetDay() string {
@@ -983,7 +1115,7 @@ type ListOrgPolicyDenialsResponse struct {
 
 func (x *ListOrgPolicyDenialsResponse) Reset() {
 	*x = ListOrgPolicyDenialsResponse{}
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[14]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -995,7 +1127,7 @@ func (x *ListOrgPolicyDenialsResponse) String() string {
 func (*ListOrgPolicyDenialsResponse) ProtoMessage() {}
 
 func (x *ListOrgPolicyDenialsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[14]
+	mi := &file_services_org_policy_v1_org_policy_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1008,7 +1140,7 @@ func (x *ListOrgPolicyDenialsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrgPolicyDenialsResponse.ProtoReflect.Descriptor instead.
 func (*ListOrgPolicyDenialsResponse) Descriptor() ([]byte, []int) {
-	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{14}
+	return file_services_org_policy_v1_org_policy_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListOrgPolicyDenialsResponse) GetCounts() []*OrgPolicyDenialCount {
@@ -1046,9 +1178,13 @@ const file_services_org_policy_v1_org_policy_proto_rawDesc = "" +
 	"\x12updated_by_user_id\x18\x05 \x01(\tR\x0fupdatedByUserId\x12(\n" +
 	"\x10updated_by_email\x18\x06 \x01(\tR\x0eupdatedByEmail\",\n" +
 	"\x13GetOrgPolicyRequest\x12\x15\n" +
-	"\x06org_id\x18\x01 \x01(\tR\x05orgId\"P\n" +
+	"\x06org_id\x18\x01 \x01(\tR\x05orgId\"\xa0\x01\n" +
 	"\x14GetOrgPolicyResponse\x128\n" +
-	"\x06policy\x18\x01 \x01(\v2 .controlplane.v1.OrgPolicyRecordR\x06policy\"\x8e\x01\n" +
+	"\x06policy\x18\x01 \x01(\v2 .controlplane.v1.OrgPolicyRecordR\x06policy\x12N\n" +
+	"\venforcement\x18\x02 \x03(\v2,.controlplane.v1.OrgPolicySectionEnforcementR\venforcement\"\x80\x01\n" +
+	"\x1bOrgPolicySectionEnforcement\x12\x18\n" +
+	"\asection\x18\x01 \x01(\tR\asection\x12G\n" +
+	"\venforcement\x18\x02 \x01(\x0e2%.controlplane.v1.OrgPolicyEnforcementR\venforcement\"\x8e\x01\n" +
 	"\x16UpdateOrgPolicyRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x122\n" +
 	"\x06policy\x18\x02 \x01(\v2\x1a.controlplane.v1.OrgPolicyR\x06policy\x12)\n" +
@@ -1105,7 +1241,12 @@ const file_services_org_policy_v1_org_policy_proto_rawDesc = "" +
 	"\x1cListOrgPolicyDenialsResponse\x12=\n" +
 	"\x06counts\x18\x01 \x03(\v2%.controlplane.v1.OrgPolicyDenialCountR\x06counts\x12#\n" +
 	"\rrefused_total\x18\x02 \x01(\x03R\frefusedTotal\x12#\n" +
-	"\raudited_total\x18\x03 \x01(\x03R\fauditedTotal2\xb0\x04\n" +
+	"\raudited_total\x18\x03 \x01(\x03R\fauditedTotal*\xa4\x01\n" +
+	"\x14OrgPolicyEnforcement\x12&\n" +
+	"\"ORG_POLICY_ENFORCEMENT_UNSPECIFIED\x10\x00\x12\x1e\n" +
+	"\x1aORG_POLICY_ENFORCEMENT_OFF\x10\x01\x12 \n" +
+	"\x1cORG_POLICY_ENFORCEMENT_AUDIT\x10\x02\x12\"\n" +
+	"\x1eORG_POLICY_ENFORCEMENT_ENFORCE\x10\x032\xb0\x04\n" +
 	"\x10OrgPolicyService\x12`\n" +
 	"\fGetOrgPolicy\x12$.controlplane.v1.GetOrgPolicyRequest\x1a%.controlplane.v1.GetOrgPolicyResponse\"\x03\x90\x02\x01\x12d\n" +
 	"\x0fUpdateOrgPolicy\x12'.controlplane.v1.UpdateOrgPolicyRequest\x1a(.controlplane.v1.UpdateOrgPolicyResponse\x12l\n" +
@@ -1126,61 +1267,66 @@ func file_services_org_policy_v1_org_policy_proto_rawDescGZIP() []byte {
 	return file_services_org_policy_v1_org_policy_proto_rawDescData
 }
 
-var file_services_org_policy_v1_org_policy_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_services_org_policy_v1_org_policy_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_services_org_policy_v1_org_policy_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_services_org_policy_v1_org_policy_proto_goTypes = []any{
-	(*OrgPolicyRecord)(nil),              // 0: controlplane.v1.OrgPolicyRecord
-	(*GetOrgPolicyRequest)(nil),          // 1: controlplane.v1.GetOrgPolicyRequest
-	(*GetOrgPolicyResponse)(nil),         // 2: controlplane.v1.GetOrgPolicyResponse
-	(*UpdateOrgPolicyRequest)(nil),       // 3: controlplane.v1.UpdateOrgPolicyRequest
-	(*UpdateOrgPolicyResponse)(nil),      // 4: controlplane.v1.UpdateOrgPolicyResponse
-	(*PreviewOrgPolicyRequest)(nil),      // 5: controlplane.v1.PreviewOrgPolicyRequest
-	(*OrgPolicyViolation)(nil),           // 6: controlplane.v1.OrgPolicyViolation
-	(*OrgPolicyFieldChange)(nil),         // 7: controlplane.v1.OrgPolicyFieldChange
-	(*PreviewOrgPolicyResponse)(nil),     // 8: controlplane.v1.PreviewOrgPolicyResponse
-	(*GetMyPolicyUsageRequest)(nil),      // 9: controlplane.v1.GetMyPolicyUsageRequest
-	(*PolicySpendUsage)(nil),             // 10: controlplane.v1.PolicySpendUsage
-	(*GetMyPolicyUsageResponse)(nil),     // 11: controlplane.v1.GetMyPolicyUsageResponse
-	(*ListOrgPolicyDenialsRequest)(nil),  // 12: controlplane.v1.ListOrgPolicyDenialsRequest
-	(*OrgPolicyDenialCount)(nil),         // 13: controlplane.v1.OrgPolicyDenialCount
-	(*ListOrgPolicyDenialsResponse)(nil), // 14: controlplane.v1.ListOrgPolicyDenialsResponse
-	(*v1.OrgPolicy)(nil),                 // 15: controlplane.v1.OrgPolicy
-	(*timestamppb.Timestamp)(nil),        // 16: google.protobuf.Timestamp
-	(*v1.SpendCap)(nil),                  // 17: controlplane.v1.SpendCap
-	(v1.OrgPolicyMode)(0),                // 18: controlplane.v1.OrgPolicyMode
-	(v1.SpendAppliesTo)(0),               // 19: controlplane.v1.SpendAppliesTo
+	(OrgPolicyEnforcement)(0),            // 0: controlplane.v1.OrgPolicyEnforcement
+	(*OrgPolicyRecord)(nil),              // 1: controlplane.v1.OrgPolicyRecord
+	(*GetOrgPolicyRequest)(nil),          // 2: controlplane.v1.GetOrgPolicyRequest
+	(*GetOrgPolicyResponse)(nil),         // 3: controlplane.v1.GetOrgPolicyResponse
+	(*OrgPolicySectionEnforcement)(nil),  // 4: controlplane.v1.OrgPolicySectionEnforcement
+	(*UpdateOrgPolicyRequest)(nil),       // 5: controlplane.v1.UpdateOrgPolicyRequest
+	(*UpdateOrgPolicyResponse)(nil),      // 6: controlplane.v1.UpdateOrgPolicyResponse
+	(*PreviewOrgPolicyRequest)(nil),      // 7: controlplane.v1.PreviewOrgPolicyRequest
+	(*OrgPolicyViolation)(nil),           // 8: controlplane.v1.OrgPolicyViolation
+	(*OrgPolicyFieldChange)(nil),         // 9: controlplane.v1.OrgPolicyFieldChange
+	(*PreviewOrgPolicyResponse)(nil),     // 10: controlplane.v1.PreviewOrgPolicyResponse
+	(*GetMyPolicyUsageRequest)(nil),      // 11: controlplane.v1.GetMyPolicyUsageRequest
+	(*PolicySpendUsage)(nil),             // 12: controlplane.v1.PolicySpendUsage
+	(*GetMyPolicyUsageResponse)(nil),     // 13: controlplane.v1.GetMyPolicyUsageResponse
+	(*ListOrgPolicyDenialsRequest)(nil),  // 14: controlplane.v1.ListOrgPolicyDenialsRequest
+	(*OrgPolicyDenialCount)(nil),         // 15: controlplane.v1.OrgPolicyDenialCount
+	(*ListOrgPolicyDenialsResponse)(nil), // 16: controlplane.v1.ListOrgPolicyDenialsResponse
+	(*v1.OrgPolicy)(nil),                 // 17: controlplane.v1.OrgPolicy
+	(*timestamppb.Timestamp)(nil),        // 18: google.protobuf.Timestamp
+	(*v1.SpendCap)(nil),                  // 19: controlplane.v1.SpendCap
+	(v1.OrgPolicyMode)(0),                // 20: controlplane.v1.OrgPolicyMode
+	(v1.SpendAppliesTo)(0),               // 21: controlplane.v1.SpendAppliesTo
 }
 var file_services_org_policy_v1_org_policy_proto_depIdxs = []int32{
-	15, // 0: controlplane.v1.OrgPolicyRecord.policy:type_name -> controlplane.v1.OrgPolicy
-	16, // 1: controlplane.v1.OrgPolicyRecord.updated_at:type_name -> google.protobuf.Timestamp
-	0,  // 2: controlplane.v1.GetOrgPolicyResponse.policy:type_name -> controlplane.v1.OrgPolicyRecord
-	15, // 3: controlplane.v1.UpdateOrgPolicyRequest.policy:type_name -> controlplane.v1.OrgPolicy
-	0,  // 4: controlplane.v1.UpdateOrgPolicyResponse.policy:type_name -> controlplane.v1.OrgPolicyRecord
-	15, // 5: controlplane.v1.PreviewOrgPolicyRequest.policy:type_name -> controlplane.v1.OrgPolicy
-	6,  // 6: controlplane.v1.PreviewOrgPolicyResponse.violations:type_name -> controlplane.v1.OrgPolicyViolation
-	7,  // 7: controlplane.v1.PreviewOrgPolicyResponse.changes:type_name -> controlplane.v1.OrgPolicyFieldChange
-	17, // 8: controlplane.v1.PolicySpendUsage.cap:type_name -> controlplane.v1.SpendCap
-	16, // 9: controlplane.v1.PolicySpendUsage.period_start:type_name -> google.protobuf.Timestamp
-	16, // 10: controlplane.v1.PolicySpendUsage.period_end:type_name -> google.protobuf.Timestamp
-	18, // 11: controlplane.v1.GetMyPolicyUsageResponse.mode:type_name -> controlplane.v1.OrgPolicyMode
-	10, // 12: controlplane.v1.GetMyPolicyUsageResponse.member:type_name -> controlplane.v1.PolicySpendUsage
-	10, // 13: controlplane.v1.GetMyPolicyUsageResponse.org:type_name -> controlplane.v1.PolicySpendUsage
-	19, // 14: controlplane.v1.GetMyPolicyUsageResponse.applies_to:type_name -> controlplane.v1.SpendAppliesTo
-	13, // 15: controlplane.v1.ListOrgPolicyDenialsResponse.counts:type_name -> controlplane.v1.OrgPolicyDenialCount
-	1,  // 16: controlplane.v1.OrgPolicyService.GetOrgPolicy:input_type -> controlplane.v1.GetOrgPolicyRequest
-	3,  // 17: controlplane.v1.OrgPolicyService.UpdateOrgPolicy:input_type -> controlplane.v1.UpdateOrgPolicyRequest
-	5,  // 18: controlplane.v1.OrgPolicyService.PreviewOrgPolicy:input_type -> controlplane.v1.PreviewOrgPolicyRequest
-	9,  // 19: controlplane.v1.OrgPolicyService.GetMyPolicyUsage:input_type -> controlplane.v1.GetMyPolicyUsageRequest
-	12, // 20: controlplane.v1.OrgPolicyService.ListOrgPolicyDenials:input_type -> controlplane.v1.ListOrgPolicyDenialsRequest
-	2,  // 21: controlplane.v1.OrgPolicyService.GetOrgPolicy:output_type -> controlplane.v1.GetOrgPolicyResponse
-	4,  // 22: controlplane.v1.OrgPolicyService.UpdateOrgPolicy:output_type -> controlplane.v1.UpdateOrgPolicyResponse
-	8,  // 23: controlplane.v1.OrgPolicyService.PreviewOrgPolicy:output_type -> controlplane.v1.PreviewOrgPolicyResponse
-	11, // 24: controlplane.v1.OrgPolicyService.GetMyPolicyUsage:output_type -> controlplane.v1.GetMyPolicyUsageResponse
-	14, // 25: controlplane.v1.OrgPolicyService.ListOrgPolicyDenials:output_type -> controlplane.v1.ListOrgPolicyDenialsResponse
-	21, // [21:26] is the sub-list for method output_type
-	16, // [16:21] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	17, // 0: controlplane.v1.OrgPolicyRecord.policy:type_name -> controlplane.v1.OrgPolicy
+	18, // 1: controlplane.v1.OrgPolicyRecord.updated_at:type_name -> google.protobuf.Timestamp
+	1,  // 2: controlplane.v1.GetOrgPolicyResponse.policy:type_name -> controlplane.v1.OrgPolicyRecord
+	4,  // 3: controlplane.v1.GetOrgPolicyResponse.enforcement:type_name -> controlplane.v1.OrgPolicySectionEnforcement
+	0,  // 4: controlplane.v1.OrgPolicySectionEnforcement.enforcement:type_name -> controlplane.v1.OrgPolicyEnforcement
+	17, // 5: controlplane.v1.UpdateOrgPolicyRequest.policy:type_name -> controlplane.v1.OrgPolicy
+	1,  // 6: controlplane.v1.UpdateOrgPolicyResponse.policy:type_name -> controlplane.v1.OrgPolicyRecord
+	17, // 7: controlplane.v1.PreviewOrgPolicyRequest.policy:type_name -> controlplane.v1.OrgPolicy
+	8,  // 8: controlplane.v1.PreviewOrgPolicyResponse.violations:type_name -> controlplane.v1.OrgPolicyViolation
+	9,  // 9: controlplane.v1.PreviewOrgPolicyResponse.changes:type_name -> controlplane.v1.OrgPolicyFieldChange
+	19, // 10: controlplane.v1.PolicySpendUsage.cap:type_name -> controlplane.v1.SpendCap
+	18, // 11: controlplane.v1.PolicySpendUsage.period_start:type_name -> google.protobuf.Timestamp
+	18, // 12: controlplane.v1.PolicySpendUsage.period_end:type_name -> google.protobuf.Timestamp
+	20, // 13: controlplane.v1.GetMyPolicyUsageResponse.mode:type_name -> controlplane.v1.OrgPolicyMode
+	12, // 14: controlplane.v1.GetMyPolicyUsageResponse.member:type_name -> controlplane.v1.PolicySpendUsage
+	12, // 15: controlplane.v1.GetMyPolicyUsageResponse.org:type_name -> controlplane.v1.PolicySpendUsage
+	21, // 16: controlplane.v1.GetMyPolicyUsageResponse.applies_to:type_name -> controlplane.v1.SpendAppliesTo
+	15, // 17: controlplane.v1.ListOrgPolicyDenialsResponse.counts:type_name -> controlplane.v1.OrgPolicyDenialCount
+	2,  // 18: controlplane.v1.OrgPolicyService.GetOrgPolicy:input_type -> controlplane.v1.GetOrgPolicyRequest
+	5,  // 19: controlplane.v1.OrgPolicyService.UpdateOrgPolicy:input_type -> controlplane.v1.UpdateOrgPolicyRequest
+	7,  // 20: controlplane.v1.OrgPolicyService.PreviewOrgPolicy:input_type -> controlplane.v1.PreviewOrgPolicyRequest
+	11, // 21: controlplane.v1.OrgPolicyService.GetMyPolicyUsage:input_type -> controlplane.v1.GetMyPolicyUsageRequest
+	14, // 22: controlplane.v1.OrgPolicyService.ListOrgPolicyDenials:input_type -> controlplane.v1.ListOrgPolicyDenialsRequest
+	3,  // 23: controlplane.v1.OrgPolicyService.GetOrgPolicy:output_type -> controlplane.v1.GetOrgPolicyResponse
+	6,  // 24: controlplane.v1.OrgPolicyService.UpdateOrgPolicy:output_type -> controlplane.v1.UpdateOrgPolicyResponse
+	10, // 25: controlplane.v1.OrgPolicyService.PreviewOrgPolicy:output_type -> controlplane.v1.PreviewOrgPolicyResponse
+	13, // 26: controlplane.v1.OrgPolicyService.GetMyPolicyUsage:output_type -> controlplane.v1.GetMyPolicyUsageResponse
+	16, // 27: controlplane.v1.OrgPolicyService.ListOrgPolicyDenials:output_type -> controlplane.v1.ListOrgPolicyDenialsResponse
+	23, // [23:28] is the sub-list for method output_type
+	18, // [18:23] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_services_org_policy_v1_org_policy_proto_init() }
@@ -1193,13 +1339,14 @@ func file_services_org_policy_v1_org_policy_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_org_policy_v1_org_policy_proto_rawDesc), len(file_services_org_policy_v1_org_policy_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   15,
+			NumEnums:      1,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_services_org_policy_v1_org_policy_proto_goTypes,
 		DependencyIndexes: file_services_org_policy_v1_org_policy_proto_depIdxs,
+		EnumInfos:         file_services_org_policy_v1_org_policy_proto_enumTypes,
 		MessageInfos:      file_services_org_policy_v1_org_policy_proto_msgTypes,
 	}.Build()
 	File_services_org_policy_v1_org_policy_proto = out.File

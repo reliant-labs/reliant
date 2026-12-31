@@ -23,6 +23,65 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// PolicyEnforcementLevel is what the platform does with a policy section,
+// whatever the section's own mode says.
+type PolicyEnforcementLevel int32
+
+const (
+	// Read as not enforced.
+	PolicyEnforcementLevel_POLICY_ENFORCEMENT_LEVEL_UNSPECIFIED PolicyEnforcementLevel = 0
+	// The section is not read at all: nothing is refused or counted.
+	PolicyEnforcementLevel_POLICY_ENFORCEMENT_LEVEL_OFF PolicyEnforcementLevel = 1
+	// What the section would refuse is counted, and nothing is refused, even
+	// when its own mode is ENFORCE.
+	PolicyEnforcementLevel_POLICY_ENFORCEMENT_LEVEL_AUDIT PolicyEnforcementLevel = 2
+	// The section's own mode decides.
+	PolicyEnforcementLevel_POLICY_ENFORCEMENT_LEVEL_ENFORCE PolicyEnforcementLevel = 3
+)
+
+// Enum value maps for PolicyEnforcementLevel.
+var (
+	PolicyEnforcementLevel_name = map[int32]string{
+		0: "POLICY_ENFORCEMENT_LEVEL_UNSPECIFIED",
+		1: "POLICY_ENFORCEMENT_LEVEL_OFF",
+		2: "POLICY_ENFORCEMENT_LEVEL_AUDIT",
+		3: "POLICY_ENFORCEMENT_LEVEL_ENFORCE",
+	}
+	PolicyEnforcementLevel_value = map[string]int32{
+		"POLICY_ENFORCEMENT_LEVEL_UNSPECIFIED": 0,
+		"POLICY_ENFORCEMENT_LEVEL_OFF":         1,
+		"POLICY_ENFORCEMENT_LEVEL_AUDIT":       2,
+		"POLICY_ENFORCEMENT_LEVEL_ENFORCE":     3,
+	}
+)
+
+func (x PolicyEnforcementLevel) Enum() *PolicyEnforcementLevel {
+	p := new(PolicyEnforcementLevel)
+	*p = x
+	return p
+}
+
+func (x PolicyEnforcementLevel) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PolicyEnforcementLevel) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_org_policy_impact_proto_enumTypes[0].Descriptor()
+}
+
+func (PolicyEnforcementLevel) Type() protoreflect.EnumType {
+	return &file_reliant_v1_org_policy_impact_proto_enumTypes[0]
+}
+
+func (x PolicyEnforcementLevel) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PolicyEnforcementLevel.Descriptor instead.
+func (PolicyEnforcementLevel) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_org_policy_impact_proto_rawDescGZIP(), []int{0}
+}
+
 type GetPolicyImpactRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// org_id is the org the proposed policy is for.
@@ -239,6 +298,149 @@ func (x *PolicyImpactReason) GetAutomations() int32 {
 	return 0
 }
 
+type GetPolicyEnforcementRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPolicyEnforcementRequest) Reset() {
+	*x = GetPolicyEnforcementRequest{}
+	mi := &file_reliant_v1_org_policy_impact_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPolicyEnforcementRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPolicyEnforcementRequest) ProtoMessage() {}
+
+func (x *GetPolicyEnforcementRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_org_policy_impact_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPolicyEnforcementRequest.ProtoReflect.Descriptor instead.
+func (*GetPolicyEnforcementRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_org_policy_impact_proto_rawDescGZIP(), []int{3}
+}
+
+type GetPolicyEnforcementResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// sections are the policy sections reliant applies, in the policy
+	// document's order. A section that is not listed is one reliant says
+	// nothing about: a reader must not take it as enforced. Spend limits are
+	// never here, because only the Reliant gateway applies them. Models are
+	// here for the calls of the org's runs, where reliant picks the model; the
+	// gateway judges every call that reaches it on a switch of its own. Both
+	// gateway answers are control-plane's (GetOrgPolicyResponse.enforcement).
+	Sections      []*PolicySectionEnforcement `protobuf:"bytes,1,rep,name=sections,proto3" json:"sections,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPolicyEnforcementResponse) Reset() {
+	*x = GetPolicyEnforcementResponse{}
+	mi := &file_reliant_v1_org_policy_impact_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPolicyEnforcementResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPolicyEnforcementResponse) ProtoMessage() {}
+
+func (x *GetPolicyEnforcementResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_org_policy_impact_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPolicyEnforcementResponse.ProtoReflect.Descriptor instead.
+func (*GetPolicyEnforcementResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_org_policy_impact_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *GetPolicyEnforcementResponse) GetSections() []*PolicySectionEnforcement {
+	if x != nil {
+		return x.Sections
+	}
+	return nil
+}
+
+// PolicySectionEnforcement is what reliant does with one policy section.
+type PolicySectionEnforcement struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// section is the controlplane.v1.OrgPolicy field's name: "models",
+	// "providers", "automations", "integrations", "mcp", "approvals",
+	// "machines".
+	Section       string                 `protobuf:"bytes,1,opt,name=section,proto3" json:"section,omitempty"`
+	Level         PolicyEnforcementLevel `protobuf:"varint,2,opt,name=level,proto3,enum=reliant.v1.PolicyEnforcementLevel" json:"level,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PolicySectionEnforcement) Reset() {
+	*x = PolicySectionEnforcement{}
+	mi := &file_reliant_v1_org_policy_impact_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PolicySectionEnforcement) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PolicySectionEnforcement) ProtoMessage() {}
+
+func (x *PolicySectionEnforcement) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_org_policy_impact_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PolicySectionEnforcement.ProtoReflect.Descriptor instead.
+func (*PolicySectionEnforcement) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_org_policy_impact_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *PolicySectionEnforcement) GetSection() string {
+	if x != nil {
+		return x.Section
+	}
+	return ""
+}
+
+func (x *PolicySectionEnforcement) GetLevel() PolicyEnforcementLevel {
+	if x != nil {
+		return x.Level
+	}
+	return PolicyEnforcementLevel_POLICY_ENFORCEMENT_LEVEL_UNSPECIFIED
+}
+
 var File_reliant_v1_org_policy_impact_proto protoreflect.FileDescriptor
 
 const file_reliant_v1_org_policy_impact_proto_rawDesc = "" +
@@ -260,9 +462,21 @@ const file_reliant_v1_org_policy_impact_proto_rawDesc = "" +
 	"\x12PolicyImpactReason\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12\x14\n" +
 	"\x05chats\x18\x02 \x01(\x05R\x05chats\x12 \n" +
-	"\vautomations\x18\x03 \x01(\x05R\vautomations2y\n" +
+	"\vautomations\x18\x03 \x01(\x05R\vautomations\"\x1d\n" +
+	"\x1bGetPolicyEnforcementRequest\"`\n" +
+	"\x1cGetPolicyEnforcementResponse\x12@\n" +
+	"\bsections\x18\x01 \x03(\v2$.reliant.v1.PolicySectionEnforcementR\bsections\"n\n" +
+	"\x18PolicySectionEnforcement\x12\x18\n" +
+	"\asection\x18\x01 \x01(\tR\asection\x128\n" +
+	"\x05level\x18\x02 \x01(\x0e2\".reliant.v1.PolicyEnforcementLevelR\x05level*\xae\x01\n" +
+	"\x16PolicyEnforcementLevel\x12(\n" +
+	"$POLICY_ENFORCEMENT_LEVEL_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cPOLICY_ENFORCEMENT_LEVEL_OFF\x10\x01\x12\"\n" +
+	"\x1ePOLICY_ENFORCEMENT_LEVEL_AUDIT\x10\x02\x12$\n" +
+	" POLICY_ENFORCEMENT_LEVEL_ENFORCE\x10\x032\xe9\x01\n" +
 	"\x16OrgPolicyImpactService\x12_\n" +
-	"\x0fGetPolicyImpact\x12\".reliant.v1.GetPolicyImpactRequest\x1a#.reliant.v1.GetPolicyImpactResponse\"\x03\x90\x02\x01B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
+	"\x0fGetPolicyImpact\x12\".reliant.v1.GetPolicyImpactRequest\x1a#.reliant.v1.GetPolicyImpactResponse\"\x03\x90\x02\x01\x12n\n" +
+	"\x14GetPolicyEnforcement\x12'.reliant.v1.GetPolicyEnforcementRequest\x1a(.reliant.v1.GetPolicyEnforcementResponse\"\x03\x90\x02\x01B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
 
 var (
 	file_reliant_v1_org_policy_impact_proto_rawDescOnce sync.Once
@@ -276,21 +490,30 @@ func file_reliant_v1_org_policy_impact_proto_rawDescGZIP() []byte {
 	return file_reliant_v1_org_policy_impact_proto_rawDescData
 }
 
-var file_reliant_v1_org_policy_impact_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_reliant_v1_org_policy_impact_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_reliant_v1_org_policy_impact_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_reliant_v1_org_policy_impact_proto_goTypes = []any{
-	(*GetPolicyImpactRequest)(nil),  // 0: reliant.v1.GetPolicyImpactRequest
-	(*GetPolicyImpactResponse)(nil), // 1: reliant.v1.GetPolicyImpactResponse
-	(*PolicyImpactReason)(nil),      // 2: reliant.v1.PolicyImpactReason
+	(PolicyEnforcementLevel)(0),          // 0: reliant.v1.PolicyEnforcementLevel
+	(*GetPolicyImpactRequest)(nil),       // 1: reliant.v1.GetPolicyImpactRequest
+	(*GetPolicyImpactResponse)(nil),      // 2: reliant.v1.GetPolicyImpactResponse
+	(*PolicyImpactReason)(nil),           // 3: reliant.v1.PolicyImpactReason
+	(*GetPolicyEnforcementRequest)(nil),  // 4: reliant.v1.GetPolicyEnforcementRequest
+	(*GetPolicyEnforcementResponse)(nil), // 5: reliant.v1.GetPolicyEnforcementResponse
+	(*PolicySectionEnforcement)(nil),     // 6: reliant.v1.PolicySectionEnforcement
 }
 var file_reliant_v1_org_policy_impact_proto_depIdxs = []int32{
-	2, // 0: reliant.v1.GetPolicyImpactResponse.reasons:type_name -> reliant.v1.PolicyImpactReason
-	0, // 1: reliant.v1.OrgPolicyImpactService.GetPolicyImpact:input_type -> reliant.v1.GetPolicyImpactRequest
-	1, // 2: reliant.v1.OrgPolicyImpactService.GetPolicyImpact:output_type -> reliant.v1.GetPolicyImpactResponse
-	2, // [2:3] is the sub-list for method output_type
-	1, // [1:2] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	3, // 0: reliant.v1.GetPolicyImpactResponse.reasons:type_name -> reliant.v1.PolicyImpactReason
+	6, // 1: reliant.v1.GetPolicyEnforcementResponse.sections:type_name -> reliant.v1.PolicySectionEnforcement
+	0, // 2: reliant.v1.PolicySectionEnforcement.level:type_name -> reliant.v1.PolicyEnforcementLevel
+	1, // 3: reliant.v1.OrgPolicyImpactService.GetPolicyImpact:input_type -> reliant.v1.GetPolicyImpactRequest
+	4, // 4: reliant.v1.OrgPolicyImpactService.GetPolicyEnforcement:input_type -> reliant.v1.GetPolicyEnforcementRequest
+	2, // 5: reliant.v1.OrgPolicyImpactService.GetPolicyImpact:output_type -> reliant.v1.GetPolicyImpactResponse
+	5, // 6: reliant.v1.OrgPolicyImpactService.GetPolicyEnforcement:output_type -> reliant.v1.GetPolicyEnforcementResponse
+	5, // [5:7] is the sub-list for method output_type
+	3, // [3:5] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_org_policy_impact_proto_init() }
@@ -303,13 +526,14 @@ func file_reliant_v1_org_policy_impact_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_org_policy_impact_proto_rawDesc), len(file_reliant_v1_org_policy_impact_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   3,
+			NumEnums:      1,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_reliant_v1_org_policy_impact_proto_goTypes,
 		DependencyIndexes: file_reliant_v1_org_policy_impact_proto_depIdxs,
+		EnumInfos:         file_reliant_v1_org_policy_impact_proto_enumTypes,
 		MessageInfos:      file_reliant_v1_org_policy_impact_proto_msgTypes,
 	}.Build()
 	File_reliant_v1_org_policy_impact_proto = out.File

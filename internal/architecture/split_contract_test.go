@@ -88,7 +88,7 @@ var knownViolations = []knownViolation{
 	// skills
 
 	// config
-	{File: "internal/config/project_meta.go", Reason: "daemon-side only — called exclusively from tools (metadata_writer.go) which execute on daemon"},
+	{File: "internal/projectconfig/project_meta.go", Reason: "daemon-side only — called exclusively from tools (metadata_writer.go) which execute on daemon"},
 }
 
 func isKnownViolation(relPath string) string {
@@ -131,7 +131,7 @@ var serverSidePackages = []string{
 	"internal/messageproto",
 	"internal/workflow/workflowcatalog",
 
-	"internal/config",
+	"internal/projectconfig",
 	"internal/temporal/signaltest", // P3a: test double extracted from the old internal/grpc/services
 }
 

@@ -8,8 +8,8 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 	"github.com/stretchr/testify/assert"
@@ -147,7 +147,7 @@ func TestProjectLayout_AppListsTheScenariosTheCLIRuns(t *testing.T) {
 
 	snapshot, err := buildProjectSnapshot(project)
 	require.NoError(t, err)
-	stored, err := config.ParseStoredScenarios(flattenScenarios(snapshot.GetScenarios()))
+	stored, err := projectconfig.ParseStoredScenarios(flattenScenarios(snapshot.GetScenarios()))
 	require.NoError(t, err)
 	var fromApp []string
 	for _, s := range stored {

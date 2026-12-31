@@ -340,6 +340,11 @@ service ChatService {
   // SendAgentMessage or spawn_send but not yet drained into that thread's
   // history. This is what lets a human see what they queued instead of it
   // being invisible until the agent happens to drain it.
+  //
+  // The chat's owner reads the whole queue. A member who may reply reads only
+  // the messages they queued themselves, and those of theirs that were never
+  // delivered, in every thread of the chat: which thread a run reads their
+  // message on is the server's choice.
   rpc ListQueuedAgentMessages(ListQueuedAgentMessagesRequest) returns (ListQueuedAgentMessagesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
@@ -348,6 +353,10 @@ service ChatService {
   // the target agent drains it. This is a race against the agent's own loop
   // boundary -- see CancelQueuedAgentMessageResponse for the honesty
   // contract when the message was already delivered.
+  //
+  // A member who may reply can remove only a message of their own that was
+  // never delivered (ListQueuedAgentMessagesResponse.undelivered). Any other
+  // id is NOT_FOUND to them.
   rpc CancelQueuedAgentMessage(CancelQueuedAgentMessageRequest) returns (CancelQueuedAgentMessageResponse) {
     option (forge.v1.method) = {
       activity: {none: "withdraws a queued mailbox message before delivery: per-turn agent traffic"}
@@ -1711,11 +1720,19 @@ message QueuedAgentMessage {
   // owner's own and for an agent's.
   optional string author_user_id = 6;
   optional string author_name = 7;
+  // The thread it was queued to, set only for a chat member reading their own
+  // messages, which are listed for every thread of the chat at once.
+  optional string thread_id = 8;
 }
 
 // ListQueuedAgentMessagesResponse lists queued entries in send order.
 message ListQueuedAgentMessagesResponse {
   repeated QueuedAgentMessage messages = 1;
+  // Messages the caller queued that the agent never read and never will: the
+  // run ended first, or the chat's owner withdrew them. In send order, the
+  // newest 50. Filled only for a chat member reading their own messages;
+  // always empty for the chat's owner.
+  repeated QueuedAgentMessage undelivered = 2;
 }
 
 // CancelQueuedAgentMessageRequest revokes one queued mailbox entry.

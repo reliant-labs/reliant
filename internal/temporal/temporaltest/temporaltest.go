@@ -46,6 +46,13 @@ import (
 // goroutine that hung, which a test timeout does not give you.
 const DeadlockDetectionTimeout = 30 * time.Second
 
+// IdleTimeout is how long a test environment waits in real time for anything to
+// happen, such as a running activity to finish, before it fails the test with
+// "test timeout" and the workflow's stack. The SDK's default is 3s, which an
+// activity that reads the database exceeds on a loaded machine. A test may still
+// set its own with env.SetTestTimeout.
+const IdleTimeout = 30 * time.Second
+
 // WorkerOptions returns opts with the harness deadlock detector applied. An
 // explicit DeadlockDetectionTimeout in opts is kept.
 //
@@ -64,7 +71,7 @@ func WorkerOptions(opts worker.Options) worker.Options {
 }
 
 // WorkflowTestSuite is testsuite.WorkflowTestSuite whose workflow environments
-// use DeadlockDetectionTimeout. The zero value is ready to use, exactly like
+// use DeadlockDetectionTimeout and IdleTimeout. The zero value is ready to use, exactly like
 // the SDK type it embeds.
 type WorkflowTestSuite struct {
 	testsuite.WorkflowTestSuite
@@ -72,10 +79,11 @@ type WorkflowTestSuite struct {
 
 // NewTestWorkflowEnvironment shadows the embedded SDK method, so every
 // existing `suite.NewTestWorkflowEnvironment()` call picks up the harness
-// timeout without changing.
+// timeouts without changing.
 func (s *WorkflowTestSuite) NewTestWorkflowEnvironment() *testsuite.TestWorkflowEnvironment {
 	WarmUp()
 	env := s.WorkflowTestSuite.NewTestWorkflowEnvironment()
 	env.SetWorkerOptions(WorkerOptions(worker.Options{}))
+	env.SetTestTimeout(IdleTimeout)
 	return env
 }

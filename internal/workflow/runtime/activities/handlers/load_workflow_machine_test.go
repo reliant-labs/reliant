@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
@@ -58,12 +58,12 @@ nodes:
 		return "name: step\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: " + content + "}\n"
 	}
 	push := func(daemonID string, at time.Time, version string, stepYAML string) {
-		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{
+		wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{
 			{Slug: "release", Name: "release", RelativePath: "control-plane/.reliant/workflows/release.yaml", YAMLContent: release(version)},
 			{Slug: "step", Name: "step", RelativePath: "control-plane/.reliant/workflows/step.yaml", YAMLContent: stepYAML},
 		})
 		require.NoError(t, err)
-		pj, err := config.EncodeCatalogJSON([]config.StoredPreset{
+		pj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredPreset{
 			{Name: "impl", RelativePath: "control-plane/.reliant/presets/impl.yaml", YAMLContent: "name: impl\nparams:\n  version: " + version + "\n"},
 		})
 		require.NoError(t, err)

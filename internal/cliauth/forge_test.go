@@ -49,6 +49,9 @@ func TestForgeScopes_IsEveryControlPlaneCapability(t *testing.T) {
 		// The mobile read credential: issued only to reliant-mobile, with
 		// an expiry and no other scope, never bound to a daemon.
 		fat.ScopeReliantMobileRead,
+		// The mobile workspace credential (forge #4131): the same shape as
+		// reliant:mobile:read, never bound to a daemon.
+		fat.ScopeReliantMobileWorkspace,
 		// Marking a hosted runbook revision reviewed (forge #3431): a
 		// person's sign-off, so forge never binds it to a daemon.
 		fat.ScopeRunbooksReview,

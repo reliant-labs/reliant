@@ -6,26 +6,26 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // stampManager is a manager whose project has servers "allowed" and
 // "forbidden", and whose clientFactory records each server it starts.
 func stampManager(t *testing.T) (*Manager, *[]string) {
 	t.Helper()
-	config.UseUserConfigDirForTest(t, t.TempDir())
+	projectconfig.UseUserConfigDirForTest(t, t.TempDir())
 	m := NewManager(RoleDaemon)
 	t.Cleanup(func() { _ = m.Close() })
 	started := &[]string{}
-	m.clientFactory = func(name string, _ config.MCPServer) (Client, error) {
+	m.clientFactory = func(name string, _ projectconfig.MCPServer) (Client, error) {
 		*started = append(*started, name)
 		return &fakeManagerClient{}, nil
 	}
-	m.SetProjectConfigResolver(func(context.Context, string) (*config.Config, error) {
-		return &config.Config{MCPServers: withoutBuiltins(map[string]config.MCPServer{
-			"allowed":   {Type: config.MCPStdio, Command: "allowed-bin", Enabled: true},
-			"forbidden": {Type: config.MCPStdio, Command: "forbidden-bin", Enabled: true},
+	m.SetProjectConfigResolver(func(context.Context, string) (*projectconfig.Config, error) {
+		return &projectconfig.Config{MCPServers: withoutBuiltins(map[string]projectconfig.MCPServer{
+			"allowed":   {Type: projectconfig.MCPStdio, Command: "allowed-bin", Enabled: true},
+			"forbidden": {Type: projectconfig.MCPStdio, Command: "forbidden-bin", Enabled: true},
 		})}, nil
 	})
 	return m, started

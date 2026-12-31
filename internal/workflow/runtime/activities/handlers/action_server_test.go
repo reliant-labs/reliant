@@ -14,10 +14,10 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -268,9 +268,9 @@ func TestServerActionResolverPlacesAPinnedProjectWorkflow(t *testing.T) {
 	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	const sha = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"
 	pr := "name: pr\ndescription: d\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"
-	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "pr", Name: "pr", RelativePath: "api/.reliant/workflows/pr.yaml", YAMLContent: pr}})
+	wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "pr", Name: "pr", RelativePath: "api/.reliant/workflows/pr.yaml", YAMLContent: pr}})
 	require.NoError(t, err)
-	sj, err := config.EncodeCatalogJSON([]config.SyncedRepoState{
+	sj, err := projectconfig.EncodeCatalogJSON([]projectconfig.SyncedRepoState{
 		{Repo: "", Branch: "main", Commit: "0000000000000000000000000000000000000000", DefaultBranch: "main"},
 		{Repo: "api", Branch: "main", Commit: sha, DefaultBranch: "main"},
 	})
@@ -304,7 +304,7 @@ func TestServerActionResolverPlacesAPinnedProjectWorkflow(t *testing.T) {
 }
 
 func TestRepoOfPathPrefersTheNestedRepo(t *testing.T) {
-	states := []config.SyncedRepoState{{Repo: ""}, {Repo: "api"}, {Repo: "api/sub"}, {Repo: "web"}}
+	states := []projectconfig.SyncedRepoState{{Repo: ""}, {Repo: "api"}, {Repo: "api/sub"}, {Repo: "web"}}
 	assert.Equal(t, "api/sub", repoOfPath(states, "api/sub/.reliant/workflows/x.yaml").Repo)
 	assert.Equal(t, "api", repoOfPath(states, "api/.reliant/workflows/x.yaml").Repo)
 	assert.Equal(t, "", repoOfPath(states, "x.yaml").Repo)

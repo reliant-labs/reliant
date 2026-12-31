@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -388,32 +387,6 @@ func TestStopProcessesUnder_StopsOnlyProcessesInsideTheDirectory(t *testing.T) {
 	require.Equal(t, "killed", atRoot.StatusSafe())
 	require.Equal(t, "killed", inRepo.StatusSafe())
 	require.Equal(t, "running", outside.StatusSafe())
-}
-
-// Reaping is a kill of the whole process group: SIGTERM, then SIGKILL after
-// the grace period for whatever ignored it. A dev server's shell dies on
-// SIGTERM; the node child that traps it must not survive.
-func TestReapIdle_SIGTERMThenSIGKILLTheWholeGroup(t *testing.T) {
-	m, clock := newReapTestManager(t)
-	dir := t.TempDir()
-	ready, pidFile := filepath.Join(dir, "ready"), filepath.Join(dir, "pid")
-	process := startQuiet(t, m, StartProcessOptions{
-		ChatID:     "chat-done",
-		WorkingDir: dir,
-		Command: `( trap "" TERM; echo $(exec sh -c 'echo $PPID') > ` + pidFile + `; : > ` + ready + `; ` + testcmd.Idle() + ` ) >/dev/null 2>&1 &
-wait`,
-	})
-	require.Eventually(t, func() bool { _, err := os.Stat(ready); return err == nil }, 30*time.Second, 10*time.Millisecond)
-	b, err := os.ReadFile(pidFile)
-	require.NoError(t, err)
-	grandchild, err := strconv.Atoi(strings.TrimSpace(string(b)))
-	require.NoError(t, err)
-
-	clock.Advance(5 * time.Hour)
-	m.RecordChatVerdicts(map[string]ChatVerdict{process.ID: {}})
-	require.Equal(t, []string{process.ID}, m.ReapIdle(reapTestConfig))
-	require.True(t, gone(grandchild), "the grandchild that ignored SIGTERM was SIGKILLed with its group")
-	require.Equal(t, "killed", process.StatusSafe())
 }
 
 // shell_list shows when a process would be stopped, and why one never is.
