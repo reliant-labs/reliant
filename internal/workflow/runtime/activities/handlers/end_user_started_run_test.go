@@ -41,7 +41,7 @@ func TestEndUserStartedRunIsRefusedTools(t *testing.T) {
 		tools.ToolCreateTriggerActivation, tools.ToolUpdateTriggerActivation, tools.ToolEnableTrigger,
 		tools.ToolPauseTrigger, tools.ToolDeleteTrigger, tools.ToolFireTrigger,
 		tools.ToolCreateWorkflow, tools.ToolEditWorkflow, tools.ToolWriteWorkflow,
-		tools.ToolWriteScenario, tools.ToolEditScenario, tools.ToolDeleteScenario,
+		tools.ToolWriteScenario, tools.ToolEditScenario, tools.ToolDeleteScenario, tools.RunScenarioToolName,
 		tools.ToolManageMachine, tools.ToolManageMachinePool, tools.ToolManageChange,
 		tools.ToolStopChangeArm,
 	}

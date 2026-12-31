@@ -646,6 +646,8 @@ var endUserStartedWithheld = map[string]bool{
 	// Saved workflows and scenarios.
 	ToolCreateWorkflow: true, ToolEditWorkflow: true, ToolWriteWorkflow: true,
 	ToolWriteScenario: true, ToolEditScenario: true, ToolDeleteScenario: true,
+	// Running one records its result on it.
+	RunScenarioToolName: true,
 	// Machines, pools and Forge Changes.
 	ToolManageMachine: true, ToolManageMachinePool: true, ToolManageChange: true,
 	ToolStopChangeArm: true,

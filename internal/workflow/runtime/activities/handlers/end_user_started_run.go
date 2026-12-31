@@ -32,5 +32,5 @@ func (a *ExecuteToolsActivity) endUserStartedRefusal(ctx context.Context, chatID
 		return ""
 	}
 	return fmt.Sprintf("'%s' was not run: this run was started from the run of one of your end users, "+
-		"so it can't fire an automation, or change automations, saved workflows, scenarios, machines, machine pools or Forge Changes", toolName)
+		"so it can't fire an automation or run a scenario, or change automations, saved workflows, scenarios, machines, machine pools or Forge Changes", toolName)
 }
