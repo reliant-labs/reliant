@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn/cliconntest"
 	controlplanev1 "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
 	daemonv1 "github.com/reliant-labs/reliant/gen/controlplane/services/daemon/v1"
 	"github.com/reliant-labs/reliant/gen/controlplane/services/daemon/v1/controlplanev1connect"
@@ -68,7 +69,7 @@ func (f *fakeLifecycle) SetDefaultPortAccess(_ context.Context, req *connect.Req
 // Each lifecycle and preview-access verb sends exactly its request (the control
 // plane decides who is served), and an agent's shell is refused every write.
 func TestMachineLifecycleAndPreviewAccess(t *testing.T) {
-	isolateControlPlaneEnv(t)
+	cliconntest.Isolate(t)
 	fake := &fakeLifecycle{}
 	mux := http.NewServeMux()
 	path, handler := controlplanev1connect.NewDaemonServiceHandler(fake)
@@ -80,42 +81,42 @@ func TestMachineLifecycleAndPreviewAccess(t *testing.T) {
 	t.Setenv(cliconn.EnvToken, "rlat_login")
 	t.Setenv(daemonpolicy.AgentShellEnv, "")
 
-	out, err := executeRoot(t, "machine", "create", "build-box", "--size", "m", "--idle-timeout", "30m")
+	out, err := executeIn(t, "", "machine", "create", "build-box", "--size", "m", "--idle-timeout", "30m")
 	require.NoError(t, err)
 	assert.Contains(t, out, "Created build-box (d-new), size m")
 
-	_, err = executeRoot(t, "machine", "delete", "cicd")
+	_, err = executeIn(t, "", "machine", "delete", "cicd")
 	assert.ErrorContains(t, err, "--yes", "delete without --yes deletes nothing")
 	// The server deletes the disk without a snapshot whatever the request
 	// says, so --snapshot is refused before anything is called.
-	_, err = executeRoot(t, "machine", "delete", "cicd", "--yes", "--snapshot")
+	_, err = executeIn(t, "", "machine", "delete", "cicd", "--yes", "--snapshot")
 	assert.ErrorContains(t, err, "--snapshot is not supported yet")
-	_, err = executeRoot(t, "machine", "delete", "cicd", "--yes")
+	_, err = executeIn(t, "", "machine", "delete", "cicd", "--yes")
 	require.NoError(t, err)
 
-	_, err = executeRoot(t, "machine", "grow-disk", "cicd", "205")
+	_, err = executeIn(t, "", "machine", "grow-disk", "cicd", "205")
 	assert.ErrorContains(t, err, "multiple of 10")
 	// 21474836580 truncates to 100 in 32 bits: refused, never sent as 100.
-	_, err = executeRoot(t, "machine", "grow-disk", "cicd", "21474836580")
+	_, err = executeIn(t, "", "machine", "grow-disk", "cicd", "21474836580")
 	assert.ErrorContains(t, err, "invalid size")
-	_, err = executeRoot(t, "machine", "grow-disk", "cicd", "200")
+	_, err = executeIn(t, "", "machine", "grow-disk", "cicd", "200")
 	require.NoError(t, err)
 
-	out, err = executeRoot(t, "preview", "access", "list", "cicd")
+	out, err = executeIn(t, "", "preview", "access", "list", "cicd")
 	require.NoError(t, err)
 	assert.Contains(t, out, "ports with no rule are authenticated")
 	assert.Contains(t, out, "5173")
 	assert.Contains(t, out, "public")
 
-	_, err = executeRoot(t, "preview", "access", "set", "cicd", "5173", "token")
+	_, err = executeIn(t, "", "preview", "access", "set", "cicd", "5173", "token")
 	assert.ErrorContains(t, err, "want one of public, authenticated", "token mode is the app's: the CLI could not show the token")
-	_, err = executeRoot(t, "preview", "access", "set", "cicd", "5173", "public")
+	_, err = executeIn(t, "", "preview", "access", "set", "cicd", "5173", "public")
 	require.NoError(t, err)
-	_, err = executeRoot(t, "preview", "access", "remove", "cicd", "5173")
+	_, err = executeIn(t, "", "preview", "access", "remove", "cicd", "5173")
 	require.NoError(t, err)
-	_, err = executeRoot(t, "preview", "access", "default", "cicd", "token")
+	_, err = executeIn(t, "", "preview", "access", "default", "cicd", "token")
 	assert.ErrorContains(t, err, "want one of authenticated, public", "a default has no token to carry")
-	_, err = executeRoot(t, "preview", "access", "default", "cicd", "authenticated")
+	_, err = executeIn(t, "", "preview", "access", "default", "cicd", "authenticated")
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{
@@ -131,17 +132,17 @@ func TestMachineLifecycleAndPreviewAccess(t *testing.T) {
 	for _, args := range [][]string{
 		{"machine", "create", "x"}, {"machine", "delete", "cicd", "--yes"}, {"machine", "grow-disk", "cicd", "200"},
 	} {
-		_, err = executeRoot(t, args...)
+		_, err = executeIn(t, "", args...)
 		assert.ErrorIs(t, err, errAgentCannotManageMachines, args)
 	}
 	for _, args := range [][]string{
 		{"preview", "access", "set", "cicd", "5173", "public"}, {"preview", "access", "remove", "cicd", "5173"},
 		{"preview", "access", "default", "cicd", "public"},
 	} {
-		_, err = executeRoot(t, args...)
+		_, err = executeIn(t, "", args...)
 		assert.ErrorIs(t, err, errAgentCannotChangePortAccess, args)
 	}
-	_, err = executeRoot(t, "preview", "access", "list", "cicd")
+	_, err = executeIn(t, "", "preview", "access", "list", "cicd")
 	assert.NoError(t, err, "an agent may read who can open a preview")
 	assert.Len(t, fake.calls, 6, "a refused write reached the control plane")
 }
@@ -185,7 +186,7 @@ func (f *webAppOnly) SetDefaultPortAccess(context.Context, *connect.Request[daem
 // the reader to the web app, never to another login: as Unauthenticated (what
 // the control plane answered first) and as PermissionDenied with its own words.
 func TestWebAppOnlyVerbsSendTheReaderToTheWebApp(t *testing.T) {
-	isolateControlPlaneEnv(t)
+	cliconntest.Isolate(t)
 	fake := &webAppOnly{}
 	mux := http.NewServeMux()
 	path, handler := controlplanev1connect.NewDaemonServiceHandler(fake)
@@ -206,18 +207,18 @@ func TestWebAppOnlyVerbsSendTheReaderToTheWebApp(t *testing.T) {
 		{"preview", "access", "remove", "cicd", "5173"},
 		{"preview", "access", "default", "cicd", "public"},
 	} {
-		cmd, _, err := NewRootCmd().Find(args)
+		cmd, _, err := newRoot().Find(args)
 		require.NoError(t, err)
 		assert.Contains(t, cmd.Short, "(refused: use the web app)", args)
 		assert.Contains(t, cmd.Long, "refuses this to every CLI login and access token", args)
 
 		fake.err = connect.NewError(connect.CodeUnauthenticated, errors.New("missing owner in context"))
-		_, err = executeRoot(t, args...)
+		_, err = executeIn(t, "", args...)
 		assert.ErrorContains(t, err, "use the web app, Settings -> Machines", args)
 		assert.NotContains(t, err.Error(), "reliant auth login", args)
 
 		fake.err = connect.NewError(connect.CodePermissionDenied, errors.New("do it in Settings -> Machines"))
-		_, err = executeRoot(t, args...)
+		_, err = executeIn(t, "", args...)
 		assert.ErrorContains(t, err, "do it in Settings -> Machines", args)
 		assert.NotContains(t, err.Error(), "hint:", args)
 	}

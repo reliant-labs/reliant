@@ -1188,7 +1188,7 @@ type machinePoolLister interface {
 func resolveMachinePool(ctx context.Context, client machinePoolLister, nameOrID string) (string, error) {
 	resp, err := client.ListMachinePools(ctx, connect.NewRequest(&reliantv1.ListMachinePoolsRequest{}))
 	if err != nil {
-		return "", fmt.Errorf("listing machine pools to resolve --machine-pool %q: %w", nameOrID, explainRegistryErr(err))
+		return "", fmt.Errorf("listing machine pools to resolve --machine-pool %q: %w", nameOrID, usercmd.ExplainRegistryErr(err))
 	}
 	pools := resp.Msg.GetPools()
 	for _, p := range pools {
