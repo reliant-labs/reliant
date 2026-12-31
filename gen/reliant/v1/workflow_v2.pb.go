@@ -8023,7 +8023,9 @@ type ActionOutput struct {
 	// for audit. Empty when the call was unauthenticated.
 	ConnectionId string `protobuf:"bytes,7,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
 	// ErrorCode classifies a connection failure ("failed_precondition",
-	// "needs_reauth", "unavailable"); empty otherwise.
+	// "needs_reauth", "unavailable"), or is "outcome_unknown" for a write that
+	// was cut off after it may have gone out and was not sent again; empty
+	// otherwise.
 	ErrorCode     string `protobuf:"bytes,8,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -11267,16 +11269,16 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x03tag\x18\x01 \x01(\tB\x1d\x82\xb5\x18\x19\n" +
 	"\x17Tag for preset matchingR\x03tag\x123\n" +
 	"\adefault\x18\x02 \x01(\tB\x19\x82\xb5\x18\x15\n" +
-	"\x13Default preset slugR\adefault\"\xab\x1a\n" +
+	"\x13Default preset slugR\adefault\"\xc2\x1b\n" +
 	"\x04Node\x12f\n" +
 	"\x02id\x18\x01 \x01(\tBV\x82\xb5\x18R\n" +
 	"PUnique within the workflow; other nodes read this node's outputs as nodes.<id>.*R\x02id\x12r\n" +
 	"\x04type\x18\x02 \x01(\tB^\x82\xb5\x18Z\n" +
 	"XThe node type, such as workflow, call_llm, run or loop; each section below names its ownR\x04type\x12\xab\x01\n" +
 	"\tcondition\x18\x03 \x01(\v2\x19.reliant.v1.DirectCelBoolBr\x82\xb5\x18n\n" +
-	"lRaw CEL (no {{ }}): the node runs only when it is true, and is skipped otherwise. On a join node, all or anyR\tcondition\x12\x83\x01\n" +
-	"\atimeout\x18\x05 \x01(\v2\x15.reliant.v1.CelStringBR\x82\xb5\x18N\n" +
-	"LOverrides the node's default timeout, as a duration such as 30s, 5m or 1h30mR\atimeout\x12\x9c\x01\n" +
+	"lRaw CEL (no {{ }}): the node runs only when it is true, and is skipped otherwise. On a join node, all or anyR\tcondition\x12\x9a\x02\n" +
+	"\atimeout\x18\x05 \x01(\v2\x15.reliant.v1.CelStringB\xe8\x01\x82\xb5\x18\xe3\x01\n" +
+	"\xe0\x01Overrides the node's default timeout, as a duration such as 30s, 5m or 1h30m. An action that creates, posts or sends something is sent once: when its timeout passes, the step fails and the run pauses (an unattended run ends)R\atimeout\x12\x9c\x01\n" +
 	"\fsave_message\x18\x06 \x01(\v2\x1d.reliant.v1.SaveMessageConfigBZ\x82\xb5\x18V\n" +
 	"TA message to save to the thread when the node completes, as a template over output.*R\vsaveMessage\x12\x8b\x01\n" +
 	"\x06daemon\x18\a \x01(\v2\x1d.reliant.v1.CelDaemonSelectorBT\x82\xb5\x18P\n" +

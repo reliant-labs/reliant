@@ -56609,6 +56609,16 @@
       "proto_file": "reliant/v1/org_policy_impact.proto",
       "methods": [
         {
+          "id": "reliant.v1.OrgPolicyImpactService/GetPolicyEnforcement",
+          "name": "GetPolicyEnforcement",
+          "input": "reliant.v1.GetPolicyEnforcementRequest",
+          "output": "reliant.v1.GetPolicyEnforcementResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.OrgPolicyImpactService/GetPolicyImpact",
           "name": "GetPolicyImpact",
           "input": "reliant.v1.GetPolicyImpactRequest",
@@ -56645,11 +56655,41 @@
               "Mutating": false
             },
             "Description": "GetPolicyImpact judges the org's live chats against a proposed policy's\nproviders, automations and models sections, each by the latest model\ncall it made in the last window_days: how many would be refused at their\nnext call, and why. It reads only; nothing is written or enforced."
+          },
+          {
+            "Name": "GetPolicyEnforcement",
+            "InputType": "GetPolicyEnforcementRequest",
+            "OutputType": "GetPolicyEnforcementResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetPolicyEnforcementRequest",
+            "OutputTypeFQ": "reliant.v1.GetPolicyEnforcementResponse",
+            "InputProtoFile": "reliant/v1/org_policy_impact.proto",
+            "OutputProtoFile": "reliant/v1/org_policy_impact.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetPolicyEnforcement says which policy sections this deployment's reliant\nservers enforce today, so the Policies page never calls a rule enforced\nthat is only counted. It is the platform's side alone: a section refuses\nsomething when its level here is ENFORCE and its own mode is too. The\nanswer is the same for every org and names none, so any signed-in caller\nmay ask: a policy binds every member, and every member may read it."
           }
         ],
         "ProtoFile": "reliant/v1/org_policy_impact.proto",
         "ModulePath": "github.com/reliant-labs/reliant",
         "Messages": {
+          "GetPolicyEnforcementRequest": null,
+          "GetPolicyEnforcementResponse": [
+            {
+              "Name": "sections",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.PolicySectionEnforcement"
+            }
+          ],
           "GetPolicyImpactRequest": [
             {
               "Name": "org_id",
@@ -56698,6 +56738,15 @@
         },
         "Audience": "user",
         "Schemas": {
+          "reliant.v1.GetPolicyEnforcementRequest": [],
+          "reliant.v1.GetPolicyEnforcementResponse": [
+            {
+              "name": "sections",
+              "kind": "message",
+              "type_name": "reliant.v1.PolicySectionEnforcement",
+              "repeated": true
+            }
+          ],
           "reliant.v1.GetPolicyImpactRequest": [
             {
               "name": "org_id",
@@ -56749,12 +56798,48 @@
               "name": "automations",
               "kind": "int32"
             }
+          ],
+          "reliant.v1.PolicySectionEnforcement": [
+            {
+              "name": "section",
+              "kind": "string"
+            },
+            {
+              "name": "level",
+              "kind": "enum",
+              "type_name": "reliant.v1.PolicyEnforcementLevel"
+            }
           ]
         },
         "SchemaFiles": {
+          "reliant.v1.GetPolicyEnforcementRequest": "reliant/v1/org_policy_impact.proto",
+          "reliant.v1.GetPolicyEnforcementResponse": "reliant/v1/org_policy_impact.proto",
           "reliant.v1.GetPolicyImpactRequest": "reliant/v1/org_policy_impact.proto",
           "reliant.v1.GetPolicyImpactResponse": "reliant/v1/org_policy_impact.proto",
-          "reliant.v1.PolicyImpactReason": "reliant/v1/org_policy_impact.proto"
+          "reliant.v1.PolicyImpactReason": "reliant/v1/org_policy_impact.proto",
+          "reliant.v1.PolicySectionEnforcement": "reliant/v1/org_policy_impact.proto"
+        },
+        "Enums": {
+          "reliant.v1.PolicyEnforcementLevel": [
+            "POLICY_ENFORCEMENT_LEVEL_UNSPECIFIED",
+            "POLICY_ENFORCEMENT_LEVEL_OFF",
+            "POLICY_ENFORCEMENT_LEVEL_AUDIT",
+            "POLICY_ENFORCEMENT_LEVEL_ENFORCE"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.v1.PolicyEnforcementLevel": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.v1.PolicyEnforcementLevel": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "PolicyEnforcementLevel"
+          }
         }
       }
     },

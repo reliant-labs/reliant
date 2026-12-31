@@ -4,15 +4,46 @@ import { getIdentityEpoch, getSessionToken } from "./auth/session-token";
 import { emitAuthExpired } from "./events";
 
 /** A fixed-origin, person-session Connect JSON read, including body consumption. */
-export async function controlPlaneRead(
-  method:
-    | "controlplane.v1.OrganizationService/ListMyOrganizations"
-    | "controlplane.v1.DaemonService/ListDaemons",
-  signal: AbortSignal,
-): Promise<unknown> {
+type Read =
+  | "controlplane.v1.OrganizationService/ListMyOrganizations"
+  | "controlplane.v1.DaemonService/ListDaemons"
+  | { alertsForOrg: string };
+
+export class ControlPlaneReadError extends Error {
+  constructor(
+    readonly kind:
+      | "denied"
+      | "unauthenticated"
+      | "session-changed"
+      | "not-configured"
+      | "unavailable",
+  ) {
+    super(kind === "session-changed" ? "Session changed" : kind);
+  }
+}
+
+export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise<unknown> {
+  let method: string;
+  let requestBody = "{}";
+  if (
+    read === "controlplane.v1.OrganizationService/ListMyOrganizations" ||
+    read === "controlplane.v1.DaemonService/ListDaemons"
+  ) {
+    method = read;
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    typeof read.alertsForOrg === "string" &&
+    read.alertsForOrg.trim()
+  ) {
+    method = "controlplane.v1.AlertingService/ListAlerts";
+    requestBody = JSON.stringify({ orgId: read.alertsForOrg });
+  } else {
+    throw new Error("Invalid control-plane read");
+  }
   const token = getSessionToken();
   const epoch = getIdentityEpoch();
-  if (!token) throw new Error("Session unavailable");
+  if (!token) throw new ControlPlaneReadError("unauthenticated");
   const controller = new AbortController();
   let interrupt!: () => void;
   const stopped = new Promise<never>((_, reject) => {
@@ -35,7 +66,7 @@ export async function controlPlaneRead(
             "Connect-Protocol-Version": "1",
             Authorization: `Bearer ${token}`,
           },
-          body: "{}",
+          body: requestBody,
           credentials: "omit",
           redirect: "error",
           signal: controller.signal,
@@ -47,13 +78,38 @@ export async function controlPlaneRead(
           token === getSessionToken()
         )
           emitAuthExpired();
-        if (!response.ok || response.redirected) throw new Error("Control-plane unavailable");
+        if (controller.signal.aborted || epoch !== getIdentityEpoch())
+          throw new ControlPlaneReadError("session-changed");
+        if (!response.ok || response.redirected) {
+          if (response.status === 403) throw new ControlPlaneReadError("denied");
+          if (response.status === 401) throw new ControlPlaneReadError("unauthenticated");
+          let code: unknown;
+          try {
+            const errorBody: unknown = await response.json();
+            if (errorBody && typeof errorBody === "object" && !Array.isArray(errorBody))
+              code = (errorBody as Record<string, unknown>).code;
+          } catch {
+            /* Non-JSON error responses are unavailable. */
+          }
+          if (controller.signal.aborted || epoch !== getIdentityEpoch())
+            throw new ControlPlaneReadError("session-changed");
+          if (code === "permission_denied") throw new ControlPlaneReadError("denied");
+          if (
+            (response.status === 503 || code === "unavailable") &&
+            response.headers?.get("x-forge-error-reason") === "observability_not_configured"
+          )
+            throw new ControlPlaneReadError("not-configured");
+          throw new ControlPlaneReadError("unavailable");
+        }
         const body: unknown = await response.json();
         if (controller.signal.aborted || epoch !== getIdentityEpoch())
-          throw new Error("Session changed");
+          throw new ControlPlaneReadError("session-changed");
         return body;
       })(),
     ]);
+  } catch (error) {
+    if (epoch !== getIdentityEpoch()) throw new ControlPlaneReadError("session-changed");
+    throw error;
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", interrupt);

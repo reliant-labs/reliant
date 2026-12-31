@@ -531,9 +531,10 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.OrgPolicyImpactService
-  // forge:hash=06ada6cb7220631ea45b913286c6d4bde076db65893427c6e4a6a00c96dab9b9
+  // forge:hash=51b8a64dbaf1967e31ce31c526bf2c4f4db2a8e5b0af75e7e271bfe03e1b0db1
   & {
     "reliant.v1.OrgPolicyImpactService/GetPolicyImpact"?: (req: import("@/gen/reliant/v1/org_policy_impact_pb").GetPolicyImpactRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/org_policy_impact_pb").GetPolicyImpactResponseSchema>>;
+    "reliant.v1.OrgPolicyImpactService/GetPolicyEnforcement"?: (req: import("@/gen/reliant/v1/org_policy_impact_pb").GetPolicyEnforcementRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/org_policy_impact_pb").GetPolicyEnforcementResponseSchema>>;
   }
 
   // forge:section reliant.v1.OrgProviderAccountService

@@ -259,6 +259,12 @@ func newMsgRigWith(t *testing.T, ic []interceptor.WorkerInterceptor, turns ...ms
 }
 
 func newMsgRigFrom(t *testing.T, source string, ic []interceptor.WorkerInterceptor, turns ...msgTurn) *msgRig {
+	return newMsgRigWithAction(t, source, nil, ic, turns...)
+}
+
+// newMsgRigWithAction is newMsgRigFrom with its action nodes run by action,
+// when it is set.
+func newMsgRigWithAction(t *testing.T, source string, action func(*db.TestDB) *handlers.ActionActivity, ic []interceptor.WorkerInterceptor, turns ...msgTurn) *msgRig {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	r := &msgRig{t: t, repo: repo, chat: seedGrantsChat(t, repo), interceptors: ic, model: &msgModel{scriptedModel: &scriptedModel{}, turns: turns}}
@@ -290,6 +296,9 @@ func newMsgRigFrom(t *testing.T, source string, ic []interceptor.WorkerIntercept
 			return r.model, nil
 		},
 	})
+	if action != nil {
+		v2.RegisterActivity(reg, action(repo))
+	}
 	reg.SetMessageWriter(r)
 	r.newWorker = func() worker.Worker { return newMsgWorker(t, r, srv.Client(), reg, raw) }
 	r.worker = r.newWorker()

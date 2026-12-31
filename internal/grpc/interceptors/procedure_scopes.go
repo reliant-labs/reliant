@@ -530,7 +530,8 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.ModelEndpointServiceUpdateModelEndpointProcedure: fat.ScopeReliantAPI,
 
 	// reliant.v1.OrgPolicyImpactService
-	reliantv1connect.OrgPolicyImpactServiceGetPolicyImpactProcedure: fat.ScopeReliantAPI,
+	reliantv1connect.OrgPolicyImpactServiceGetPolicyEnforcementProcedure: fat.ScopeReliantAPI,
+	reliantv1connect.OrgPolicyImpactServiceGetPolicyImpactProcedure:      fat.ScopeReliantAPI,
 
 	// reliant.v1.OrgProviderAccountService
 	reliantv1connect.OrgProviderAccountServiceAddOrgProviderAPIKeyProcedure:        fat.ScopeReliantAPI,
