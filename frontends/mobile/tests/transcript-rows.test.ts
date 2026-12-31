@@ -246,9 +246,10 @@ it.each([
 it("exposes authorized body descriptors only for visible, unambiguous tool calls", () => {
   const visible = message("tool", [call("one")]);
   const hidden = message("hidden", [call("hidden")], { displayStyle: DisplayStyle.HIDDEN });
-  const state = stateOf([visible, hidden], {
-    toolResults: { one: { block_id: "result", content: "stub", elided: true } },
-  });
+  const result = message("tool-result", [
+    { id: "result", type: B.TOOL_RESULT, toolCallId: "one", content: "stub", bodyElided: true },
+  ], { role: R.TOOL });
+  const state = stateOf([visible, hidden, result]);
   expect(groupTurnWork(state).byMessage.get("tool")?.tools[0]?.detail).toBeUndefined();
   const owner = groupTurnWork(state, transcriptMessages(state), true);
   expect(owner.byMessage.has("hidden")).toBe(false);

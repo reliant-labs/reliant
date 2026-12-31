@@ -12,8 +12,8 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/config"
 	approval "github.com/reliant-labs/reliant/internal/handlers/approval"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // Every person's decision records who made it: the row's decided_by, and the

@@ -14,9 +14,9 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	enginev1connect "github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/featuregate"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // Deps holds dependencies for the engine_workflow service. Composition

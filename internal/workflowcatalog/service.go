@@ -35,12 +35,12 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	pkgconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/workflow/definitionindex"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
-	pkgconfig "github.com/reliant-labs/reliant/pkg/config"
 )
 
 // Machine-readable reasons (x-forge-error-reason) of the catalog's refusals.

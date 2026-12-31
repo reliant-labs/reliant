@@ -9,7 +9,7 @@ import (
 
 	forgeconfig "github.com/reliant-labs/forge/pkg/config"
 
-	"github.com/reliant-labs/reliant/pkg/config"
+	"github.com/reliant-labs/reliant/internal/config"
 )
 
 // hostedDefaults are the endpoint defaults this source carries: CLIConfig's
