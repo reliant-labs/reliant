@@ -171,10 +171,8 @@ move with it and are not rewritten twice:
 1. **Done:** the 12 handlers control-plane calls with the internal-service
    secret are `internal/controlplaneroutes`. They are plain `net/http` and
    import no connect package.
-2. **Before v2:** `activity_principal.go` and `membership.go` to
-   `internal/middleware`. Neither imports connect, and nothing but
-   `internal/grpc` imports `internal/middleware` outside tests, so there is no
-   import cycle.
+2. **Done:** `activity_principal.go` and `membership.go` are in
+   `internal/middleware`. Neither imports connect.
 3. **With v2:** `client_version.go`, `forge_api_disabled.go` and the
    `internal/grpc/interceptors` package to `internal/middleware`, and
    `user_chain.go` and `daemon_listener.go` beside their providers in
