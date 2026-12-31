@@ -1,5 +1,6 @@
 import * as yaml from 'js-yaml'
-import type { LoopBudget } from '../gen/reliant/v1/workflow_v2_pb'
+import type { MessageInitShape } from '@bufbuild/protobuf'
+import type { LoopBudget, LoopBudgetSchema } from '../gen/reliant/v1/workflow_v2_pb'
 import type { Workflow, Step, Param, Edge, EdgeCase, WorkflowUI, SwitchMetadata, SwitchCase } from '../types/workflow'
 import {
   getInputDescription,
@@ -53,7 +54,7 @@ const budgetCaps = [
   ['max_tool_calls', 'maxToolCalls'],
 ] as const
 
-function budgetToYAML(budget: LoopBudget | undefined): Record<string, unknown> | undefined {
+function budgetToYAML(budget: MessageInitShape<typeof LoopBudgetSchema> | undefined): Record<string, unknown> | undefined {
   if (!budget) return undefined
   const result: Record<string, unknown> = {}
   for (const [key, field] of budgetCaps) {

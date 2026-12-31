@@ -897,17 +897,18 @@ func getProtoNodeOutputFieldInfos(node *reliantv1.Node, loader WorkflowLoader) m
 		}
 		result := make(map[string]*FieldInfo, len(names))
 		for _, name := range names {
-			if name == "_iterations" {
+			switch name {
+			case "_iterations":
 				result[name] = &FieldInfo{
 					Name: name,
 					Kind: reflect.Int64,
 				}
-			} else if name == model.LoopOutputBudgetReachedField || name == model.LoopOutputBudgetMessageField {
+			case model.LoopOutputBudgetReachedField, model.LoopOutputBudgetMessageField:
 				result[name] = &FieldInfo{
 					Name: name,
 					Kind: reflect.String,
 				}
-			} else {
+			default:
 				result[name] = &FieldInfo{
 					Name:      name,
 					Kind:      reflect.Interface,
