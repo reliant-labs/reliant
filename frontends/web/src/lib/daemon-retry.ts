@@ -17,6 +17,11 @@
  * failure when the machine genuinely won't serve.
  */
 
+import {
+  DAEMON_ACTION_RETRY_MS,
+  retryDaemonAction,
+  retryDaemonActionAcrossWake,
+} from "@reliantlabs/app-core/daemon-retry";
 import { isDaemonConnectingError, wakingDaemonId } from "./daemon-errors";
 import { DAEMON_WAIT_POLL_MS } from "./daemon-wait";
 
@@ -29,7 +34,7 @@ import { DAEMON_WAIT_POLL_MS } from "./daemon-wait";
  * (image pull + clone) with room to spare; past that the user deserves to
  * hear that it didn't go through rather than watch a spinner indefinitely.
  */
-export const DAEMON_ACTION_RETRY_MS = 120_000;
+export { DAEMON_ACTION_RETRY_MS };
 
 export interface SendWithDaemonWaitOptions<T = void> {
   /** The action to perform. Re-invoked on each attempt. */
@@ -75,28 +80,11 @@ export async function sendWithDaemonWait<T = void>({
   timeoutMs = DAEMON_ACTION_RETRY_MS,
   signal,
 }: SendWithDaemonWaitOptions<T>): Promise<T> {
-  const startedAt = Date.now();
-  let deferred = false;
-
-  for (;;) {
-    try {
-      const result = await action();
-      if (deferred) onResolved?.();
-      return result;
-    } catch (error) {
-      if (!isDaemonConnectingError(error)) throw error;
-
-      // Out of budget — surface the original error so the caller's normal
-      // error handling reports something true rather than our paraphrase.
-      if (Date.now() - startedAt >= timeoutMs) throw error;
-
-      if (!deferred) {
-        deferred = true;
-        onWaiting?.();
-      }
-      await sleep(DAEMON_WAIT_POLL_MS, signal);
-    }
-  }
+  return retryDaemonAction({
+    action, onWaiting, onResolved, timeoutMs,
+    isRetryable: isDaemonConnectingError,
+    wait: () => sleep(DAEMON_WAIT_POLL_MS, signal),
+  });
 }
 
 export interface RetryAcrossWakeOptions {
@@ -125,14 +113,9 @@ export async function retryAcrossWake<T>(
   action: () => Promise<T>,
   { onWaking, timeoutMs = DAEMON_ACTION_RETRY_MS, signal }: RetryAcrossWakeOptions = {},
 ): Promise<T> {
-  try {
-    return await action();
-  } catch (error) {
-    const daemonId = wakingDaemonId(error);
-    if (!daemonId) throw error;
-    onWaking?.(daemonId);
-    // The machine is mid cold start; asking again immediately only fails.
-    await sleep(DAEMON_WAIT_POLL_MS, signal);
-    return sendWithDaemonWait({ action, timeoutMs, signal });
-  }
+  return retryDaemonActionAcrossWake(action, {
+    onWaking, timeoutMs, wakingDaemonId,
+    isRetryable: isDaemonConnectingError,
+    wait: () => sleep(DAEMON_WAIT_POLL_MS, signal),
+  });
 }
