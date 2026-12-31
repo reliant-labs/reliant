@@ -29,8 +29,10 @@ import { modelOverride } from "../lib/composer-options";
 import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
 import { groupTurnWork } from "../lib/turn-work";
+import { questionProjection } from "../lib/surfaced-question";
 import { transcriptKind } from "../lib/transcript-visibility";
 import { transcriptMessages } from "../lib/transcript-rows";
+import { activeSpawns, spawnProjection } from "../lib/spawn-activity";
 import { useAttachments } from "../lib/use-attachments";
 import { webBaseUrl } from "../lib/chat-web-origin";
 import { Action } from "./action";
@@ -42,8 +44,13 @@ import { ComposerOptions, type ModelSelection } from "./composer-options";
 import { MessageAttachment } from "./message-attachment";
 import { NativeIconButton } from "./native-icon";
 import { WorkActivityFold } from "./work-activity";
+import { ActiveSpawnRoster, SpawnActivityRow } from "./spawn-activity";
 import { QueuedMessages } from "./queued-messages";
-import { useTranscriptViewport } from "./use-transcript-viewport";
+import {
+  transcriptHorizontalPadding,
+  transcriptMaxWidth,
+  useTranscriptViewport,
+} from "./use-transcript-viewport";
 
 const approvals = connectClient(ApprovalService);
 
@@ -310,9 +317,10 @@ function Transcript({
     }
   }
 
-  const timeline = useMemo(() => transcriptMessages(state), [state]);
   const canInspectToolBodies =
     !readOnly && !current.viewerAccess && !meta.isError && !meta.isPlaceholderData;
+  const timeline = useMemo(() => transcriptMessages(state, canInspectToolBodies), [state, canInspectToolBodies]);
+  const projectQuestion = useMemo(() => canInspectToolBodies ? questionProjection(state) : undefined, [state, canInspectToolBodies]);
   const fetchBodies = useCallback(
     (ids: string[], options?: { signal?: AbortSignal }) =>
       session.fetchContentBlockBodies(ids, options),
@@ -325,10 +333,47 @@ function Transcript({
         : groupTurnWork(state, timeline, canInspectToolBodies),
     [current.viewerAccess, state, timeline, canInspectToolBodies],
   );
+  const {
+    chatId: stateChatId,
+    messages: stateMessages,
+    streaming,
+    threads,
+    toolCalls,
+    workflowStatus,
+  } = state;
+  const projectSpawn = useMemo(
+    () =>
+      canInspectToolBodies
+        ? spawnProjection({
+            chatId: stateChatId,
+            messages: stateMessages,
+            streaming,
+            threads,
+            toolCalls,
+            workflowStatus,
+          })
+        : undefined,
+    [
+      canInspectToolBodies,
+      stateChatId,
+      stateMessages,
+      streaming,
+      threads,
+      toolCalls,
+      workflowStatus,
+    ],
+  );
+  const roster = useMemo(
+    () =>
+      canInspectToolBodies ? activeSpawns({ chatId: stateChatId, threads, workflowStatus }) : [],
+    [canInspectToolBodies, stateChatId, threads, workflowStatus],
+  );
   const messages = useMemo(() => {
     return timeline.flatMap((message) => {
       const kind = transcriptKind(message);
       const work = byMessage?.get(message.id);
+      const spawn = projectSpawn?.(message);
+      const question = projectQuestion?.(message);
       const folded = foldedReports?.has(message.id);
       if ((kind === "hidden" || folded) && !work) return [];
       const body = folded
@@ -338,10 +383,21 @@ function Transcript({
             .map(({ content }) => content ?? "")
             .join("\n\n");
       const unconfirmed = message.id.startsWith(FAILED_SEND_PREFIX);
-      if (!body && message.attachments.length === 0 && !unconfirmed && !work) return [];
-      return [{ ...message, body, unconfirmed, work, kind: folded ? ("message" as const) : kind }];
+      if (!body && message.attachments.length === 0 && !unconfirmed && !work && !spawn && !question)
+        return [];
+      return [
+        {
+          ...message,
+          body,
+          unconfirmed,
+          work,
+          spawn,
+          question,
+          kind: folded ? ("message" as const) : kind,
+        },
+      ];
     });
-  }, [byMessage, foldedReports, timeline]);
+  }, [byMessage, foldedReports, timeline, projectSpawn, projectQuestion]);
 
   const messagesRef = useRef(messages);
   useEffect(() => {
@@ -357,12 +413,21 @@ function Transcript({
     },
     [cancelJump],
   );
-  const { cancelResize, onLayout, onScroll, CellRendererComponent } = useTranscriptViewport(
-    list,
-    followLatest,
-    restoreIndex,
-    preservePositionOnResize,
+  const cancelIndexRecovery = useCallback(
+    (id: string) => {
+      const pending = pendingJump.current;
+      if (pending?.restore && pending.id === id) cancelJump();
+    },
+    [cancelJump],
   );
+  const { cancelResize, onLayout, onScroll, onContentSizeChange, CellRendererComponent } =
+    useTranscriptViewport(
+      list,
+      followLatest,
+      restoreIndex,
+      cancelIndexRecovery,
+      preservePositionOnResize,
+    );
   const updateScrollPosition = (nativeEvent: Parameters<typeof onScroll>[0], user: boolean) => {
     if (onScroll(nativeEvent)) return;
     if (readingActivity.current || (preservePositionOnResize && !user)) return;
@@ -486,8 +551,8 @@ function Transcript({
   }
 
   const latest = messages.at(-1);
-  const liveWorkId =
-    running && latest?.role === MessageRole.ASSISTANT ? latest.work?.id : undefined;
+  // A fold may be anchored by agent mail rather than an assistant message.
+  const liveWorkId = running ? latest?.work?.id : undefined;
   const showRunLabel = activity !== ChatActivity.ERROR && !liveWorkId;
   if (accessLost) {
     return (
@@ -508,6 +573,9 @@ function Transcript({
           >
             {statusMessage}
           </Text>
+          {(status === "error" || status === "disconnected") && !accessLost && session.canReconnect() ? (
+            <Action label="Retry connection" colors={colors} onPress={() => session.reconnect()} />
+          ) : null}
           {meta.isError && !retrying ? (
             <Action label="Retry chat status" colors={colors} onPress={() => void meta.refetch()} />
           ) : null}
@@ -583,7 +651,8 @@ function Transcript({
           }, 100);
         }}
         scrollEventThrottle={32}
-        onContentSizeChange={() => {
+        onContentSizeChange={(width, height) => {
+          onContentSizeChange(width, height);
           if (followLatest.current) list.current?.scrollToEnd({ animated: false });
         }}
         onStartReached={() => {
@@ -667,6 +736,13 @@ function Transcript({
                 <Text style={{ color: colors.danger }}>Send unconfirmed</Text>
               ) : null}
               {work}
+              {item.question ? (
+                <View style={{ gap: 8 }}>
+                  <Text style={{ color: colors.quiet }}>{item.question.status}</Text>
+                  {item.question.text ? <AgentMarkdown content={item.question.text} /> : null}
+                </View>
+              ) : null}
+              {item.spawn ? <SpawnActivityRow spawn={item.spawn} active={active} /> : null}
             </View>
           );
         }}
@@ -685,6 +761,7 @@ function Transcript({
         />
       ) : null}
       <View style={styles.footer}>
+        {roster.length ? <ActiveSpawnRoster agents={roster} active={active} /> : null}
         {runError || runNotice ? (
           <Text accessibilityRole="alert" style={[styles.footerItem, { color: colors.danger }]}>
             {runError || runNotice}
@@ -787,11 +864,11 @@ const styles = StyleSheet.create({
   conversation: { flex: 1, minWidth: 0, minHeight: 0 },
   transcript: {
     flexGrow: 1,
-    paddingHorizontal: 16,
+    paddingHorizontal: transcriptHorizontalPadding,
     paddingVertical: 16,
     gap: 16,
     width: "100%",
-    maxWidth: 720,
+    maxWidth: transcriptMaxWidth,
     alignSelf: "center",
   },
   status: {

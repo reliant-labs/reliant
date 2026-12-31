@@ -634,7 +634,7 @@ func resumeStoppedSpawn(ctx workflow.Context, thread string, deps stoppedSpawnRe
 			Origin:              model.ThreadOriginSpawn,
 			SpawnedByToolCallID: h.ToolCallID,
 		})
-		startDetachedSpawn(gCtx, config, deps.chatID, h.ParentWorkflowID, h.ParentThread, deps.projectPath, deps.workflowInputs,
+		startDetachedSpawn(withBudgetScope(gCtx, tracker.spawnBudgetScope(h)), config, deps.chatID, h.ParentWorkflowID, h.ParentThread, deps.projectPath, deps.workflowInputs,
 			tracker, deps.makeThreadPauseCtrl, deps.makeThreadInterrupt, prep)
 	})
 	return true

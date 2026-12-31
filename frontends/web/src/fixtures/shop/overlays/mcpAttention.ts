@@ -5,7 +5,7 @@
  * that now need attention (MCPServer.attention): postgres (read-only bypass,
  * Replace opens setup), linear (searches hang, Replace in one click) and zen
  * (crashes at start, Remove), beside two that need none. Their text is what
- * ListServers sends for them (internal/config/mcp_attention.go); the
+ * ListServers sends for them (internal/projectconfig/mcp_attention.go); the
  * recommended entries are the two that replace postgres and linear.
  *
  * Every value is fake: env values are masked as ListServers masks them.

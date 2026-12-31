@@ -17,10 +17,10 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	mcpclient "github.com/reliant-labs/reliant/internal/mcp"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -115,7 +115,7 @@ func setupMCPServiceToggleTest(t *testing.T) (context.Context, *Service, *fakeMC
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 
-	config.UseUserConfigDirForTest(t, filepath.Join(t.TempDir(), "user-config"))
+	projectconfig.UseUserConfigDirForTest(t, filepath.Join(t.TempDir(), "user-config"))
 
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	manager := newFakeMCPManagerRuntime()
@@ -263,7 +263,7 @@ func TestMCPService_ListServers_PrefersStoredConfigSnapshotOverFilesystem(t *tes
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 
-	config.UseUserConfigDirForTest(t, filepath.Join(t.TempDir(), "user-config"))
+	projectconfig.UseUserConfigDirForTest(t, filepath.Join(t.TempDir(), "user-config"))
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 
 	projectPath := filepath.Join(t.TempDir(), "project")
@@ -284,7 +284,7 @@ func TestMCPService_ListServers_PrefersStoredConfigSnapshotOverFilesystem(t *tes
 	installOnTestDaemon(t, repo, projectID, projectPath)
 
 	// Local filesystem says enabled=true.
-	mcpPath := filepath.Join(projectPath, ".reliant", config.MCPConfigFileName)
+	mcpPath := filepath.Join(projectPath, ".reliant", projectconfig.MCPConfigFileName)
 	cfgJSON := `{"mcpServers":{"toggle-server":{"command":"go","args":["version"],"enabled":true}}}`
 	require.NoError(t, os.WriteFile(mcpPath, []byte(cfgJSON), 0o644))
 
@@ -476,7 +476,7 @@ func TestMCPService_SetServerEnabled_GlobalScopePropagatesStoredSnapshotAcrossPr
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 
-	config.UseUserConfigDirForTest(t, filepath.Join(t.TempDir(), "user-config"))
+	projectconfig.UseUserConfigDirForTest(t, filepath.Join(t.TempDir(), "user-config"))
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 
 	projectPathA := filepath.Join(t.TempDir(), "project-a")
@@ -510,7 +510,7 @@ func TestMCPService_SetServerEnabled_GlobalScopePropagatesStoredSnapshotAcrossPr
 		PushedAt:   now,
 	}))
 
-	globalPath := filepath.Join(config.GetUserConfigDir(), config.MCPConfigFileName)
+	globalPath := filepath.Join(projectconfig.GetUserConfigDir(), projectconfig.MCPConfigFileName)
 	require.NoError(t, os.MkdirAll(filepath.Dir(globalPath), 0o755))
 	require.NoError(t, os.WriteFile(globalPath, []byte(`{"mcpServers":{"shared-global":{"command":"go","args":["version"],"enabled":true}}}`), 0o644))
 
@@ -627,7 +627,7 @@ func newFakeMCPManagerRuntime() *fakeMCPManagerRuntime {
 	}
 }
 
-func (m *fakeMCPManagerRuntime) AddServer(ctx context.Context, name string, cfg config.MCPServer) error {
+func (m *fakeMCPManagerRuntime) AddServer(ctx context.Context, name string, cfg projectconfig.MCPServer) error {
 	_ = ctx
 	_ = cfg
 	if m.startErr != nil {
@@ -666,7 +666,7 @@ func (m *fakeMCPManagerRuntime) RemoveServer(name string) error {
 	return fmt.Errorf("server %s not found", name)
 }
 
-func (m *fakeMCPManagerRuntime) AddProjectServer(ctx context.Context, projectPath, serverName string, cfg config.MCPServer) error {
+func (m *fakeMCPManagerRuntime) AddProjectServer(ctx context.Context, projectPath, serverName string, cfg projectconfig.MCPServer) error {
 	normalizedProjectPath := filepath.Clean(projectPath)
 
 	if err := m.AddServer(ctx, serverName, cfg); err != nil {
@@ -693,12 +693,12 @@ func (m *fakeMCPManagerRuntime) RemoveProjectServer(projectPath, serverName stri
 	return m.RemoveServer(serverName)
 }
 
-func (m *fakeMCPManagerRuntime) RestartProjectServer(ctx context.Context, projectPath, serverName string, cfg config.MCPServer) error {
+func (m *fakeMCPManagerRuntime) RestartProjectServer(ctx context.Context, projectPath, serverName string, cfg projectconfig.MCPServer) error {
 	_ = m.RemoveProjectServer(projectPath, serverName)
 	return m.AddProjectServer(ctx, projectPath, serverName, cfg)
 }
 
-func (m *fakeMCPManagerRuntime) StartProjectServerFromProjectConfig(ctx context.Context, projectPath, serverName string, cfg config.MCPServer) error {
+func (m *fakeMCPManagerRuntime) StartProjectServerFromProjectConfig(ctx context.Context, projectPath, serverName string, cfg projectconfig.MCPServer) error {
 	return m.AddProjectServer(ctx, projectPath, serverName, cfg)
 }
 
@@ -882,10 +882,10 @@ func (r *fakeMCPDaemonRouter) SendDaemonCommand(_ context.Context, _ string, com
 
 	case "mcp.manage_server":
 		var req struct {
-			Action      string            `json:"action"`
-			ProjectPath string            `json:"project_path"`
-			ServerName  string            `json:"server_name"`
-			Config      *config.MCPServer `json:"config,omitempty"`
+			Action      string                   `json:"action"`
+			ProjectPath string                   `json:"project_path"`
+			ServerName  string                   `json:"server_name"`
+			Config      *projectconfig.MCPServer `json:"config,omitempty"`
 		}
 		if err := json.Unmarshal(payload, &req); err != nil {
 			return nil, err

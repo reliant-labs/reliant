@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // countingClient records how many tool calls reached it, so a test can assert
@@ -37,10 +37,10 @@ func writeFile(t *testing.T, dir, rel string) {
 
 // dirScopedServer is a tree indexer declaring the markers that make it worth
 // starting — the gopls-shaped config the incident came from.
-func dirScopedServer(requires ...string) config.MCPServer {
-	return config.MCPServer{
+func dirScopedServer(requires ...string) projectconfig.MCPServer {
+	return projectconfig.MCPServer{
 		Command:       "lsp-bin",
-		Type:          config.MCPStdio,
+		Type:          projectconfig.MCPStdio,
 		Enabled:       true,
 		DirScoped:     true,
 		RequiresFiles: requires,
@@ -49,12 +49,12 @@ func dirScopedServer(requires ...string) config.MCPServer {
 
 // managerWithServer wires a manager whose clientFactory records every spawn,
 // so a test asserts on PROCESSES rather than on bookkeeping.
-func managerWithServer(t *testing.T, name string, cfg config.MCPServer) (*Manager, *[]string) {
+func managerWithServer(t *testing.T, name string, cfg projectconfig.MCPServer) (*Manager, *[]string) {
 	t.Helper()
 	spawned := &[]string{}
 	m := NewManager(RoleDaemon)
 	t.Cleanup(func() { _ = m.Close() })
-	m.clientFactory = func(_ string, c config.MCPServer) (Client, error) {
+	m.clientFactory = func(_ string, c projectconfig.MCPServer) (Client, error) {
 		*spawned = append(*spawned, c.Dir)
 		return &fakeManagerClient{}, nil
 	}
@@ -214,7 +214,7 @@ func TestPrecondition_RefusalDoesNotFallBackToTheSharedClient(t *testing.T) {
 	shared := &countingClient{}
 	// A dir client, if one were wrongly created, would succeed — so a passing
 	// assertion below means the refusal, not a failed subprocess spawn.
-	m.clientFactory = func(_ string, _ config.MCPServer) (Client, error) {
+	m.clientFactory = func(_ string, _ projectconfig.MCPServer) (Client, error) {
 		return &fakeManagerClient{}, nil
 	}
 	m.serverConfigs["lsp"] = dirScopedServer("go.mod")
@@ -239,7 +239,7 @@ func TestPrecondition_RefusalDoesNotFallBackToTheSharedClient(t *testing.T) {
 // disabled one, because declining to start something with nothing to do is not
 // a failure.
 func TestPrecondition_EnsureProjectServersLoadedSkipsUnsatisfiedServer(t *testing.T) {
-	config.UseUserConfigDirForTest(t, t.TempDir())
+	projectconfig.UseUserConfigDirForTest(t, t.TempDir())
 
 	m := NewManager(RoleDaemon)
 	t.Cleanup(func() { _ = m.Close() })
@@ -247,14 +247,14 @@ func TestPrecondition_EnsureProjectServersLoadedSkipsUnsatisfiedServer(t *testin
 	// Count spawns of THIS server only: the autoload path also loads reliant's
 	// built-in servers, which declare no precondition and are unaffected.
 	spawned := 0
-	m.clientFactory = func(name string, _ config.MCPServer) (Client, error) {
+	m.clientFactory = func(name string, _ projectconfig.MCPServer) (Client, error) {
 		if name == "lsp" {
 			spawned++
 		}
 		return &fakeManagerClient{}, nil
 	}
-	m.SetProjectConfigResolver(func(_ context.Context, _ string) (*config.Config, error) {
-		return &config.Config{MCPServers: map[string]config.MCPServer{
+	m.SetProjectConfigResolver(func(_ context.Context, _ string) (*projectconfig.Config, error) {
+		return &projectconfig.Config{MCPServers: map[string]projectconfig.MCPServer{
 			"lsp": dirScopedServer("go.mod"),
 		}}, nil
 	})

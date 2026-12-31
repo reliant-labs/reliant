@@ -66,7 +66,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
-	reliantconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/daemonevents"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
@@ -164,6 +163,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/previewtunnel"
 	"github.com/reliant-labs/reliant/internal/privacy"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
+	reliantconfig "github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/projectpurge"
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
@@ -280,6 +280,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Attachments:     store.NewDaemonAttachmentExtStore(g.ORM()),
 		Samples:         store.NewMachineSampleExtStore(g.ORM()),
 		Drives:          store.NewMachineDriveReportExtStore(g.ORM()),
+		DeletedChats:    store.NewChatExtStore(g.ORM()),
 		LocalModels:     store.NewDaemonExtStore(g.ORM()),
 		Checkouts:       store.NewProjectDaemonDetachmentExtStore(g.ORM()),
 		Dismissals:      store.NewProjectPathDismissalExtStore(g.ORM()),
@@ -682,6 +683,7 @@ func (g *Graph) newWorkerTrigger() (*WorkerTrigger, error) {
 		Owners:          g.Triggerowner(),
 		Gate:            g.FeatureGate(),
 		Publisher:       g.UpdatePublisher(),
+		Alerting:        g.TriggerAlerting(),
 	})
 }
 
@@ -2245,14 +2247,6 @@ func (g *Graph) newChatUpdateHeadsBackfill() (*ChatUpdateHeadsBackfill, error) {
 	return NewChatUpdateHeadsBackfill(ChatUpdateHeadsBackfillDeps{
 		Updates: chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		Locks:   g.DBLocks(),
-	})
-}
-
-// newPhoneChatMarking constructs the PhoneChatMarking provider (NewPhoneChatMarking, internal/app/providers_api.go).
-func (g *Graph) newPhoneChatMarking() (*PhoneChatMarking, error) {
-	return NewPhoneChatMarking(PhoneChatMarkingDeps{
-		DB:    g.ORM(),
-		Locks: g.DBLocks(),
 	})
 }
 

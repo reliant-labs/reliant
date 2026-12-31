@@ -585,10 +585,8 @@ func (s *Service) ManageActivation(ctx context.Context, user, operation string, 
 	if err != nil {
 		return tools.TriggerSummary{}, err
 	}
-	for _, effect := range effects.pending {
-		if err := effect(ctx); err != nil {
-			return tools.TriggerSummary{}, svcerr.FailedPrecondition("Activation configuration committed, but external reconciliation failed; inspect the activation before retrying")
-		}
+	if err := effects.run(ctx); err != nil {
+		return tools.TriggerSummary{}, err
 	}
 	return result, nil
 }

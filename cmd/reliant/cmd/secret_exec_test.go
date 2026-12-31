@@ -301,6 +301,24 @@ func requireCLISecretSandbox(t *testing.T) {
 	}
 }
 
+// With credentials withheld, the command cannot read a credential file the
+// person's environment names.
+func TestSecretExecStoredCredentialIsHidden(t *testing.T) {
+	testkit.Slow(t, "starts namespace containment")
+	requireCLISecretSandbox(t)
+	dir := execScript(t)
+	credential := filepath.Join(dir, "credentials")
+	require.NoError(t, os.WriteFile(credential, []byte("stored-credential-must-not-leak"), 0o600))
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", credential)
+	t.Setenv(envChatID, "chat-1")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "deploy.sh"), []byte("#!/bin/sh\nif cat credentials; then exit 42; fi\necho withheld\n"), 0o700))
+	fake := &fakeSecretExec{decision: reliantv1.SecretExecStatus_SECRET_EXEC_STATUS_APPROVED}
+	out, errOut, err := runSecretExecCmd(t, fake, dir, "--secret", "reliant/prod/CLOUDFLARE_API_TOKEN", "--reason", "r", "--", "./deploy.sh")
+	require.NoError(t, err, "stdout: %s\nstderr: %s", out, errOut)
+	assert.Contains(t, out, "withheld")
+	assert.NotContains(t, out+errOut, "stored-credential-must-not-leak")
+}
+
 func TestSecretExecRejectsStdinInterpreter(t *testing.T) {
 	t.Setenv(envChatID, "chat-1")
 	for _, argv := range [][]string{{"/bin/sh"}, {"/bin/sh", "-"}, {"/bin/sh", "-c", "echo unapproved"}} {

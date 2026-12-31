@@ -9,11 +9,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	cfgpkg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/llm"
 	reliantdriver "github.com/reliant-labs/reliant/internal/llm/drivers/reliant"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	cfgpkg "github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 

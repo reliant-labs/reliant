@@ -1,0 +1,17 @@
+name: machine_that_cannot_drop_the_network_fails
+description: >-
+  shell_network is none on a machine whose sandbox refuses it: no agent runs, and the run says what to do.
+inputs: {"event": "issue.new", "event_project": "shop", "env": "prod", "issue_id": "ISS-7f3a01", "shell_network": "none"}
+events:
+  - node: gather
+    black_box: true
+    output: {"status": "read", "dir": "/w/ws/shop", "brief": "Reliant Cloud telemetry ... <platform_telemetry>\n{}\n</platform_telemetry>", "unread": [], "release": "v1.4.0", "previous_release": "v1.3.9", "trace_id": "0af7651916cd43dd8448eb211c80319c", "issue_status": "unresolved", "suspect_commits": []}
+  - node: repo
+    output: {"exit_code": 126, "stdout": "", "stderr": "network: none cannot be provided on this machine"}
+expect:
+  outcome: failed
+  completed: [repo, network_refused]
+  not_reached: [agent, report, filed]
+  messages:
+    network_refused:
+      content_contains: ["Linux and Reliant v1.93.0 or later", "set shell_network to inherit"]

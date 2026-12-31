@@ -137,20 +137,39 @@ func commandCgroup(t *testing.T) string {
 	if inherited, capped := inheritedCPUs(cgroupFS, strings.TrimPrefix(parent, cgroupFS+"/")); capped && inherited <= 1 {
 		t.Skip("capped at 1 CPU or less already")
 	}
-	dir, err := os.MkdirTemp(parent, fmt.Sprintf("%s%d-", commandCgroupPrefix, os.Getpid()))
+	// Not beside the daemon's command cgroups: a daemon that starts removes the
+	// empty ones there whose process it cannot see (internal/proctree, sweep),
+	// and this one is empty until its command starts. Its sweep enters only
+	// cgroups named like a CPU tier, in lowercase.
+	own, err := os.MkdirTemp(parent, fmt.Sprintf("HEAVYJOB-TEST-%d-", os.Getpid()))
 	if err != nil {
 		t.Skipf("cannot make a cgroup: %v", err)
 	}
+	dir := filepath.Join(own, fmt.Sprintf("%s%d-1", commandCgroupPrefix, os.Getpid()))
 	t.Cleanup(func() {
 		// Its last process may not be dead to the kernel's count yet.
 		testkit.Eventually(t, "the test's cgroup is removed", func() bool {
 			for _, name := range subdirs(dir) {
 				_ = os.Remove(filepath.Join(dir, name))
 			}
-			err := os.Remove(dir)
+			_ = os.Remove(dir)
+			err := os.Remove(own)
 			return err == nil || errors.Is(err, os.ErrNotExist)
 		})
 	})
+	// The controllers a command cgroup has.
+	ctl, err := os.ReadFile(filepath.Join(parent, "cgroup.subtree_control"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range strings.Fields(string(ctl)) {
+		if err := os.WriteFile(filepath.Join(own, "cgroup.subtree_control"), []byte("+"+c), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	return dir
 }
 

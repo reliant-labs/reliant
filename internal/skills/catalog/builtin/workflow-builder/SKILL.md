@@ -819,7 +819,7 @@ nodes:
 
 ### Response tools
 - Force structured LLM output for routing/classification
-- `builtin://agent` returns when no tool calls remain (use `ask: true` to prompt for user feedback first). `args.max_turns` bounds it (0, the default, is no limit; set it in any unattended or `max_running` workflow) and `args.tool_params` binds tool parameters the model cannot see, e.g. `{shell: {credentials: none}}` (with `spawn_presets: []`, since a spawned sub-agent's tools are not bound)
+- `builtin://agent` returns when no tool calls remain (use `ask: true` to prompt for user feedback first). `args.max_turns` bounds it (0, the default, is no limit; set it in any unattended or `max_running` workflow), `args.max_cost_usd` (only with Reliant AI as the provider), `args.max_minutes` and `args.max_tool_calls` cap what it uses, sub-agents included (a loop takes them in `budget:`), and `args.tool_params` binds tool parameters the model cannot see, e.g. `{shell: {credentials: none}}` (with `spawn_presets: []`, since a spawned sub-agent's tools are not bound)
 - `builtin://structured-agent` returns when the response tool is called (use `ask: true` to prompt for user feedback first)
 - Access structured output via `nodes.<execute_tools_id>.response_data.<tool_name>`
 
@@ -886,7 +886,6 @@ existing workflow requires its `id` (returned by `create_workflow`, or listed by
 | `outputs.*` | Loop iteration outputs for while condition evaluation | workflow-specific |
 | `previous.*` | What the activation's previous run saved with the workflow's carry: (previous.carry.<key>, previous.run_id, previous.status, previous.finished_at, previous.revision). Declared only in a workflow that declares carry; every field may be absent (a first run, a reset, a chat run), so guard reads: previous.?carry.?key.orValue(...) | workflow-specific |
 | `run.*` | How the run ended, inside a workflow's finally handler only (run.status: 'completed', 'failed' or 'cancelled'). Undeclared everywhere else | workflow-specific |
-| `thread.*` | Current thread context (token_count, message_count) | workflow-specific |
 | `trigger.*` | The event that started this run, fixed at launch (trigger.kind, trigger.name, trigger.scheduled_for, trigger.payload.<x>, trigger.sender.{kind,id,display_name,verified}, trigger.origin.{caused_by_reliant,confidence,run_id,workflow,trigger_name,same_workflow,actor,lineage_depth}). When an automation, Run now, or CLI run loads its recorded project snapshot, its run can read optional trigger.launch_definition.{source,path,content_hash} for the root workflow; content_hash is hex SHA-256 of its original bytes. It is absent in filters, ordinary chat starts, later chat runs and old histories. Interactive chats have kind chat.start. A trigger's filter, inputs and prompt can also read trigger.activation.params.<input>, trigger.activation.id and trigger.activation.owner.{user_id,github_id}; nodes cannot | workflow-specific |
 | `workflow.*` | Workflow execution context (id, name, path, etc.) | `id`, `name`, `chat_id`, `run_id`, `path`, `worktree_path`, `branch`, `mode`, `continuation` |
 
@@ -935,6 +934,8 @@ existing workflow requires its `id` (returned by `create_workflow`, or listed by
 | `now() -> string` | Return current time as RFC3339 string | `now()` |
 | `parseDuration(string) -> double` | Parse a Go duration string and return seconds as a number | `parseDuration("5m") == 300.0` |
 | `parseJson(string) -> dyn` | Parse a JSON string into a dynamic value | `parseJson(nodes.run.stdout)` |
+| `redactCredentials(string) -> string` | redactPersonal for credentials only: email addresses, IP addresses and phone numbers are kept. Use it on a document that must keep its contacts | `redactCredentials(nodes.agent.response.page)` |
+| `redactPersonal(dyn[, string]) -> dyn` | Text without the personal data and credentials it holds: each email address, IP address, phone number, password, token and key replaced by [email], [ip], [phone] or [credential], and the rest kept, ids, commits, versions, times and code included. Takes a string, or a map or list: every string in it is treated so, and every value under a key such as password is replaced. With a second string, the text the first is a revision of, lines already in it are kept. Use it on text from production (an error message, an alert's labels, what an agent wrote about them) before sending it to an issue tracker or a chat. Give it the whole text and cut after. It matches shapes: it cannot find a person's name or a customer described in words | `untrustedText(redactPersonal(string(inputs.alerts[0].annotations.summary)), 120)` |
 | `regex.extract(string, regex) -> optional(string)` | The first match (or its one capture group), or optional.none() when there is none | `regex.extract(inputs.branch, 'issue-(\\d+)').orValue('')` |
 | `regex.extractAll(string, regex) -> list(string)` | Every match of the regex | `regex.extractAll(inputs.text, '#\\d+')` |
 | `regex.replace(string, regex, replacement) -> string` | Replace every match; \1 refers to a capture group | `regex.replace(inputs.title, '\\s+', ' ')` |

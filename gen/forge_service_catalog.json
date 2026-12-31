@@ -104,7 +104,6 @@
         "PauseService",
         "PayloadGC",
         "PayloadStore",
-        "PhoneChatMarking",
         "Pipeline",
         "Plan",
         "Preset",
@@ -734,6 +733,7 @@
         "TemporalClient",
         "TemporalWorker",
         "TokenAuthority",
+        "TriggerAlerting",
         "TriggerDeliveryRelay",
         "TriggerPollers",
         "Triggerowner",
@@ -10839,7 +10839,7 @@
             "Activity": {
               "Mutating": false
             },
-            "Description": "ListQueuedAgentMessages returns the messages currently sitting in a\nthread's mailbox (agent_messages) with status = queued -- i.e. sent via\nSendAgentMessage or spawn_send but not yet drained into that thread's\nhistory. This is what lets a human see what they queued instead of it\nbeing invisible until the agent happens to drain it."
+            "Description": "ListQueuedAgentMessages returns the messages currently sitting in a\nthread's mailbox (agent_messages) with status = queued -- i.e. sent via\nSendAgentMessage or spawn_send but not yet drained into that thread's\nhistory. This is what lets a human see what they queued instead of it\nbeing invisible until the agent happens to drain it.\n\nThe chat's owner reads the whole queue. A member who may reply reads only\nthe messages they queued themselves, and those of theirs that were never\ndelivered, in every thread of the chat: which thread a run reads their\nmessage on is the server's choice."
           },
           {
             "Name": "CancelQueuedAgentMessage",
@@ -10861,7 +10861,7 @@
               "Declared": true,
               "None": "withdraws a queued mailbox message before delivery: per-turn agent traffic"
             },
-            "Description": "CancelQueuedAgentMessage revokes a single queued mailbox entry before\nthe target agent drains it. This is a race against the agent's own loop\nboundary -- see CancelQueuedAgentMessageResponse for the honesty\ncontract when the message was already delivered."
+            "Description": "CancelQueuedAgentMessage revokes a single queued mailbox entry before\nthe target agent drains it. This is a race against the agent's own loop\nboundary -- see CancelQueuedAgentMessageResponse for the honesty\ncontract when the message was already delivered.\n\nA member who may reply can remove only a message of their own that was\nnever delivered (ListQueuedAgentMessagesResponse.undelivered). Any other\nid is NOT_FOUND to them."
           },
           {
             "Name": "InterruptThread",
@@ -12282,6 +12282,12 @@
           "ListQueuedAgentMessagesResponse": [
             {
               "Name": "messages",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.QueuedAgentMessage"
+            },
+            {
+              "Name": "undelivered",
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.QueuedAgentMessage"
@@ -14273,6 +14279,12 @@
               "kind": "message",
               "type_name": "reliant.v1.QueuedAgentMessage",
               "repeated": true
+            },
+            {
+              "name": "undelivered",
+              "kind": "message",
+              "type_name": "reliant.v1.QueuedAgentMessage",
+              "repeated": true
             }
           ],
           "reliant.v1.ListStepExecutionsRequest": [
@@ -14556,6 +14568,11 @@
             },
             {
               "name": "author_name",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "thread_id",
               "kind": "string",
               "optional": true
             }
@@ -82661,6 +82678,11 @@
               "name": "disk_writers",
               "kind": "message",
               "type_name": "reliant.v1.DiskWriterReport"
+            },
+            {
+              "name": "background_chat_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.DaemonKillProcessRequest": [
@@ -84031,6 +84053,11 @@
               "name": "read_drives_with_sudo",
               "kind": "bool",
               "optional": true
+            },
+            {
+              "name": "deleted_chat_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ServerMessage": [
@@ -91421,6 +91448,28 @@
             {
               "name": "propagate_outcome",
               "kind": "bool"
+            },
+            {
+              "name": "budget",
+              "kind": "message",
+              "type_name": "reliant.v1.LoopBudget"
+            }
+          ],
+          "reliant.v1.LoopBudget": [
+            {
+              "name": "max_cost_usd",
+              "kind": "message",
+              "type_name": "reliant.v1.CelDouble"
+            },
+            {
+              "name": "max_minutes",
+              "kind": "message",
+              "type_name": "reliant.v1.CelInt"
+            },
+            {
+              "name": "max_tool_calls",
+              "kind": "message",
+              "type_name": "reliant.v1.CelInt"
             }
           ],
           "reliant.v1.MessageInputConfig": [
@@ -92046,6 +92095,11 @@
               "name": "writable_checkouts",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "network",
+              "kind": "message",
+              "type_name": "reliant.v1.CelString"
             }
           ],
           "reliant.v1.SaveMessageConfig": [
@@ -93482,6 +93536,7 @@
           "reliant.v1.ListWorkflowsRequest": "reliant/v1/workflow.proto",
           "reliant.v1.ListWorkflowsResponse": "reliant/v1/workflow.proto",
           "reliant.v1.LoopArgs": "reliant/v1/workflow_v2.proto",
+          "reliant.v1.LoopBudget": "reliant/v1/workflow_v2.proto",
           "reliant.v1.MessageInputConfig": "reliant/v1/workflow_v2.proto",
           "reliant.v1.ModelInputConfig": "reliant/v1/workflow_v2.proto",
           "reliant.v1.ModelSelector": "reliant/v1/workflow_v2.proto",
@@ -98666,18 +98721,6 @@
       "implementation_candidates": []
     },
     {
-      "id": "PhoneChatMarking",
-      "name": "PhoneChatMarking",
-      "kind": "provider",
-      "type": "*github.com/reliant-labs/reliant/internal/app.PhoneChatMarking",
-      "source": {
-        "path": "internal/app/providers_api.go",
-        "symbol": "NewPhoneChatMarking"
-      },
-      "methods": [],
-      "implementation_candidates": []
-    },
-    {
       "id": "Pipeline",
       "name": "Pipeline",
       "kind": "component",
@@ -99457,7 +99500,7 @@
       "id": "StoredConfigProvider",
       "name": "StoredConfigProvider",
       "kind": "provider",
-      "type": "*github.com/reliant-labs/reliant/internal/config.StoredConfigProvider",
+      "type": "*github.com/reliant-labs/reliant/internal/projectconfig.StoredConfigProvider",
       "source": {
         "path": "internal/app/providers_worker.go",
         "symbol": "NewStoredConfigProvider"
@@ -104419,32 +104462,6 @@
       "resolution": "composition_expression"
     },
     {
-      "consumer": "PhoneChatMarking",
-      "field": "DB",
-      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
-      "methods": [],
-      "candidates": [
-        "ORM"
-      ],
-      "providers": [
-        "ORM"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "PhoneChatMarking",
-      "field": "Locks",
-      "interface": "github.com/reliant-labs/reliant/internal/dblock.Service",
-      "methods": [],
-      "candidates": [
-        "DBLocks"
-      ],
-      "providers": [
-        "DBLocks"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
       "consumer": "Pipeline",
       "field": "Grants",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/pipeline.Grants",
@@ -107064,6 +107081,17 @@
       "consumer": "ToolsDaemon",
       "field": "Checkouts",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.MachineCheckouts",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ToolsDaemon",
+      "field": "DeletedChats",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.DeletedChats",
       "methods": [],
       "candidates": [],
       "providers": [

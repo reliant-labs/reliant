@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -52,4 +53,17 @@ echo INTERFACES $(tail -n +3 /proc/net/dev | cut -d: -f1)`
 func TestWrapNoNetwork_RefusesRatherThanRunWithANetwork(t *testing.T) {
 	cmd := exec.Command("true")
 	assert.NotEmpty(t, WrapNoNetwork(cmd, daemonpolicy.CredentialsInherit, Writable{}))
+}
+
+// Without a network, Go still builds and tests a package whose modules the
+// machine already has.
+func TestWrapNoNetwork_GoTestsRunFromTheModuleCache(t *testing.T) {
+	testkit.Slow(t, "compiles and runs a package's tests with the go command")
+	requireSandbox(t)
+	cmd := exec.Command("go", "test", "-count=1", "-run", "Credentials", "../daemonpolicy")
+	cmd.Env = os.Environ() //nolint:forbidigo // the test's own go environment
+	require.Empty(t, WrapNoNetwork(cmd, daemonpolicy.CredentialsNone, Writable{}))
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", out)
+	assert.Contains(t, string(out), "ok")
 }

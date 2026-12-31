@@ -71,6 +71,7 @@ type BrowserIngestServiceClient interface {
 	// environment. Revoked keys are omitted unless asked for.
 	//
 	// Requires membership (deploy:read for a machine credential).
+	// forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: app.attestation.android.credential_secret is the NAME of a secret, never its value
 	ListKeys(context.Context, *connect.Request[v1.ListKeysRequest]) (*connect.Response[v1.ListKeysResponse], error)
 	// RevokeKey ends a key: its endpoint answers 404 within the proxy's cache
 	// window (about a minute). Idempotent. A frontend that still ships the key
@@ -164,6 +165,7 @@ type BrowserIngestServiceHandler interface {
 	// environment. Revoked keys are omitted unless asked for.
 	//
 	// Requires membership (deploy:read for a machine credential).
+	// forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: app.attestation.android.credential_secret is the NAME of a secret, never its value
 	ListKeys(context.Context, *connect.Request[v1.ListKeysRequest]) (*connect.Response[v1.ListKeysResponse], error)
 	// RevokeKey ends a key: its endpoint answers 404 within the proxy's cache
 	// window (about a minute). Idempotent. A frontend that still ships the key

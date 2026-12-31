@@ -81,6 +81,7 @@ func TestWorkerStopsTakingWorkFirst(t *testing.T) {
 		}
 	}
 	require.True(t, byName["worker_daemon_router"], "the worker routes tools through its own router")
+	require.True(t, byName["trigger_alerting"], "an automation an agent turns on is connected to its alerts by the worker")
 }
 
 // Readiness while the worker runs is what the hand-written /ready checked —

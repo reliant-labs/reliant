@@ -342,12 +342,79 @@ func (w *ActivityWrapper[I, O]) saveActivityMessage(
 		ActivityType: "SaveMessage",
 		Scope:        inputInfo,
 		Attempt:      int(info.Attempt),
-		Output:       saveOutput,
+		Output:       newSavedMessageStepRow(saveOutput),
 		DurationMs:   durationMs,
 	})
 	end := time.Now()
 	w.emitNodeExecutionEvent(ctx, "completed", false, saveStepID, inputInfo, "SaveMessage", inputInfo.ChatID, workflowID, info.ActivityID, &start, &end, &durationMs, nil, nil)
 	return nil
+}
+
+// savedMessageStepRow is the output_json of a delegated save's "<node>-save"
+// step row: which message was written, and its bookkeeping, not the message.
+// Its text, tool calls and tool results are stored with the message itself
+// (message_id), and the producing activity's own row (CallLLM, ExecuteTools,
+// ...) records its whole result too, so a full SaveMessageOutput here stored
+// every turn's content a second time in step_executions.
+//
+// What readers take from these rows is message_id: the saved_message_id
+// generated column (step_id LIKE '%-save' AND output_json IS JSON OBJECT),
+// which the chat timeline and step retention key on. ListRunNodeExecutions
+// skips the rows, the builder's Run tab hides SaveMessage records, and the
+// chat views withhold SaveMessage output. The keys kept are SaveMessageOutput's
+// own at the same paths, plus counts in place of the lists; none is exit_code,
+// so the recorded verdict is unchanged (deriveRecordedVerdict).
+// content_in_message says the content was left out on purpose, so the row
+// never reads as a save that wrote nothing.
+//
+// message_id is the message the write left in the thread, whether it inserted
+// one, replaced one or kept one already there (threads.SaveMessage). The tool
+// counts are of what this attempt's save carried, so after a retry the message
+// can hold other calls or results; the thread counts are what that write
+// returned.
+//
+// Only the stored row is reduced: the save's output never reaches the
+// workflow (the activity returns its own result), and a save_message node's
+// row, written from the SaveMessage activity's result, stays whole.
+type savedMessageStepRow struct {
+	MessageID        string                `json:"message_id,omitempty"`
+	Thread           string                `json:"thread,omitempty"`
+	Message          *savedMessageStepRole `json:"message,omitempty"`
+	ThreadTokenCount int32                 `json:"thread_token_count,omitempty"`
+	MessageCount     int32                 `json:"message_count,omitempty"`
+	ToolCallCount    int                   `json:"tool_call_count,omitempty"`
+	ToolResultCount  int                   `json:"tool_result_count,omitempty"`
+	ToolErrorCount   int                   `json:"tool_error_count,omitempty"`
+	ContentInMessage bool                  `json:"content_in_message"`
+}
+
+// savedMessageStepRole keeps the saved message's role at message.role, where
+// a SaveMessageOutput has it.
+type savedMessageStepRole struct {
+	Role string `json:"role,omitempty"`
+}
+
+// newSavedMessageStepRow reduces a delegated save's output to the row
+// savedMessageStepRow describes.
+func newSavedMessageStepRow(out *reliantv1.SaveMessageOutput) savedMessageStepRow {
+	row := savedMessageStepRow{
+		MessageID:        out.GetMessageId(),
+		Thread:           out.GetThread(),
+		ThreadTokenCount: out.GetThreadTokenCount(),
+		MessageCount:     out.GetMessageCount(),
+		ToolCallCount:    len(out.GetToolCalls()),
+		ToolResultCount:  len(out.GetToolResults()),
+		ContentInMessage: true,
+	}
+	if role := out.GetMessage().GetRole(); role != "" {
+		row.Message = &savedMessageStepRole{Role: role}
+	}
+	for _, result := range out.GetToolResults() {
+		if result.GetIsError() {
+			row.ToolErrorCount++
+		}
+	}
+	return row
 }
 
 // DelegatedSaveIdentity is the runtime identity a delegated save is written

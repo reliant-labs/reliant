@@ -68,10 +68,13 @@ export function createAttemptIds(newId: () => string = newClientMessageId): Atte
 // it to "optimistic-member-<the response's message id>", the server's id for
 // it, and only something naming that id retires it: the saved message itself,
 // or the drain announcement (agent_messages_drained) listing the queued row.
+// One the run ended without reading, or its owner withdrew, is shown as
+// "optimistic-undelivered-<row id>", with Send again and Dismiss.
 
 export const OPTIMISTIC_USER_PREFIX = "optimistic-user-";
 export const FAILED_SEND_PREFIX = "optimistic-failed-";
 export const MEMBER_SEND_PREFIX = "optimistic-member-";
+export const UNDELIVERED_PREFIX = "optimistic-undelivered-";
 
 export function optimisticSendId(clientMessageId: string): string {
   return OPTIMISTIC_USER_PREFIX + clientMessageId;
@@ -85,6 +88,16 @@ export function memberSendId(id: string): string {
 /** The id a member's pending send is shown under (client or server id), or null. */
 export function idOfMemberSend(messageId: string): string | null {
   return messageId.startsWith(MEMBER_SEND_PREFIX) ? messageId.slice(MEMBER_SEND_PREFIX.length) : null;
+}
+
+/** A member's message that was never delivered, under its mailbox row's id. */
+export function undeliveredSendId(rowId: string): string {
+  return UNDELIVERED_PREFIX + rowId;
+}
+
+/** The mailbox row id of a member's undelivered message, or null. */
+export function rowIdOfUndelivered(messageId: string): string | null {
+  return messageId.startsWith(UNDELIVERED_PREFIX) ? messageId.slice(UNDELIVERED_PREFIX.length) : null;
 }
 
 export function failedSendId(clientMessageId: string): string {

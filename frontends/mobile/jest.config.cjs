@@ -24,6 +24,9 @@ module.exports = {
   // jest-expo promotes TS paths to runtime mappings. Do not execute the
   // declaration files used to typecheck the sibling SDK source.
   moduleNameMapper: {
+    // SDK source lives outside this frontend and needs the mobile runtime.
+    "^@babel/runtime/(.*)$": `${require.resolve("@babel/runtime/package.json").replace(/package\.json$/, "")}$1`,
+    "^#gen/(.*)\\.js$": "<rootDir>/src/gen/$1",
     "^@reliantlabs/forge-web-runtime/interceptors$": require.resolve(
       "@reliantlabs/forge-web-runtime/interceptors",
     ),

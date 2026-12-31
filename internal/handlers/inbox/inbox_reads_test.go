@@ -15,11 +15,11 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/reliant-labs/reliant/internal/authz"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggers"
@@ -67,15 +67,15 @@ func TestListInbox_ReadsEachCatalogOnce(t *testing.T) {
 
 	// Each workflow runs a shared child, so resolution reads beyond the root.
 	child := "name: shared-step\nentry: [a]\nnodes:\n  - id: a\n    type: approval\n    args: {title: ok}\n"
-	stored := []config.StoredWorkflow{{Slug: "shared-step", Name: "shared-step", RelativePath: ".reliant/workflows/shared-step.yaml", YAMLContent: child}}
+	stored := []projectconfig.StoredWorkflow{{Slug: "shared-step", Name: "shared-step", RelativePath: ".reliant/workflows/shared-step.yaml", YAMLContent: child}}
 	const workflows = 3
 	for i := 0; i < workflows; i++ {
 		slug := fmt.Sprintf("release-%d", i)
 		yaml := strings.Replace(releaseWorkflow, "name: release\n", "name: "+slug+"\n", 1)
 		yaml = strings.Replace(yaml, "    type: approval\n    args: {title: ok}\n", "    type: workflow\n    ref: shared-step\n", 1)
-		stored = append(stored, config.StoredWorkflow{Slug: slug, Name: slug, RelativePath: ".reliant/workflows/" + slug + ".yaml", YAMLContent: yaml})
+		stored = append(stored, projectconfig.StoredWorkflow{Slug: slug, Name: slug, RelativePath: ".reliant/workflows/" + slug + ".yaml", YAMLContent: yaml})
 	}
-	wj, err := config.EncodeCatalogJSON(stored)
+	wj, err := projectconfig.EncodeCatalogJSON(stored)
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, f.repo, f.project(), daemonID)
 	_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
@@ -124,12 +124,12 @@ func TestListInbox_BatchedDraftReadListsTheSame(t *testing.T) {
 	host := "default"
 	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: &host}))
 
-	var stored []config.StoredWorkflow
+	var stored []projectconfig.StoredWorkflow
 	for _, slug := range []string{"release", "deploy", "triage"} {
 		yaml := strings.Replace(releaseWorkflow, "name: release\n", "name: "+slug+"\n", 1)
-		stored = append(stored, config.StoredWorkflow{Slug: slug, Name: slug, RelativePath: ".reliant/workflows/" + slug + ".yaml", YAMLContent: yaml})
+		stored = append(stored, projectconfig.StoredWorkflow{Slug: slug, Name: slug, RelativePath: ".reliant/workflows/" + slug + ".yaml", YAMLContent: yaml})
 	}
-	wj, err := config.EncodeCatalogJSON(stored)
+	wj, err := projectconfig.EncodeCatalogJSON(stored)
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, f.repo, f.project(), daemonID)
 	_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
