@@ -314,7 +314,7 @@ model finishes.
 A signed-in caller's replies run on their own connected provider. The accounts
 are here and the reply loop is in control-plane, so control-plane asks this
 repo's api server for each reply (`POST /internal/voice/reply`, internal
-service only: `internal/grpc/voice_reply.go`) and it streams back. No provider
+service only: `internal/controlplaneroutes/voice_reply.go`) and it streams back. No provider
 credential leaves reliant.
 
 - **Choosing** is `resolveLLMCall`, what a chat turn uses: the person's default

@@ -168,9 +168,9 @@ what is left. The declines are recorded with `forge project disown --absent`.
 replaces interceptor types and the chain builder, so the files that use them
 move with it and are not rewritten twice:
 
-1. **Before v2:** the 12 handlers control-plane calls with the internal-service
-   secret (about 1,500 lines) to a package of their own. They are plain
-   `net/http` and import no connect package.
+1. **Done:** the 12 handlers control-plane calls with the internal-service
+   secret are `internal/controlplaneroutes`. They are plain `net/http` and
+   import no connect package.
 2. **Before v2:** `activity_principal.go` and `membership.go` to
    `internal/middleware`. Neither imports connect, and nothing but
    `internal/grpc` imports `internal/middleware` outside tests, so there is no
