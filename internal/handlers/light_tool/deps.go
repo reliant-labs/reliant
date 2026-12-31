@@ -30,15 +30,20 @@ type Orgs interface {
 	ActingOrg(ctx context.Context, userID, requested string) (string, error)
 }
 
-// Rows reads what the tools are fitted to: the chat's project and root
-// thread, and the forge apps of the person's projects (rowreads.Reads).
+// Rows reads what the tools are fitted to: the chat's project, and the forge
+// apps of the person's projects (rowreads.Reads).
 type Rows interface {
 	GetProject(ctx context.Context, id string) (*core.Project, error)
 	ListProjects(ctx context.Context, filters core.ProjectFilters) ([]*core.Project, error)
 	ListRepoForgeAppsByProject(ctx context.Context, projectID string) ([]core.RepoForgeApp, error)
-	// GetThread reads the chat's root thread, which records whether the chat
-	// excludes ambient memory.
-	GetThread(ctx context.Context, id string) (*core.Thread, error)
+}
+
+// AmbientMemory says whether a thread works without Reliant's memory, by the
+// rule its own turns follow (rowreads.Reads).
+type AmbientMemory interface {
+	// ThreadExcludesAmbientMemory only reads: ListLightTools declares no side
+	// effects. The thread's next turn records what it finds.
+	ThreadExcludesAmbientMemory(ctx context.Context, chatID, threadID string) (bool, error)
 }
 
 // ChatAudience says who can see a chat, by the rule Reliant's memory keeps

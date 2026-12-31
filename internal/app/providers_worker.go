@@ -152,6 +152,15 @@ type WorkerDaemonRouter struct {
 // turn every reattach back into a refusal.
 var _ toolexec.ToolRequestReattacher = (*WorkerDaemonRouter)(nil)
 
+// threads.New takes BranchSources from the repository it is given when that
+// has it. The server and the worker hand it these two, and the agent tools a
+// third (internal/llm/tools/repo_chats.go); without the method, a branch whose
+// source chat is deleted would fail to load.
+var (
+	_ threads.BranchSources = rowreads.Repo{}
+	_ threads.BranchSources = catalogpin.Repo{}
+)
+
 // WorkerDaemonRouterDeps is the bus the router routes over, the database the
 // daemon records come from, and the control plane that wakes machines.
 type WorkerDaemonRouterDeps struct {

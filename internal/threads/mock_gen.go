@@ -198,6 +198,53 @@ func (m *MockAmbientMemory) ResolveThreadAmbientMemoryExclusionCalls() []MockAmb
 // Compile-time check.
 var _ AmbientMemory = (*MockAmbientMemory)(nil)
 
+// forge:section MockBranchSources
+// forge:hash=1b19e765c089ecd15a9a7f4d5b79fd0762f770725f57cf366e9f3ce9207ec8a5
+
+// MockBranchSources is a test mock for the BranchSources interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockBranchSources.<Method>Func not set" error.
+type MockBranchSources struct {
+	contractkit.Recorder
+	BranchSourceGoneFunc func(context.Context, string) (bool, error)
+}
+
+// BranchSourceGone records the call and delegates to BranchSourceGoneFunc when set.
+func (m *MockBranchSources) BranchSourceGone(ctx context.Context, threadID string) (bool, error) {
+	m.Recorder.Record("BranchSourceGone", ctx, threadID)
+	if m.BranchSourceGoneFunc != nil {
+		return m.BranchSourceGoneFunc(ctx, threadID)
+	}
+	return false, contractkit.MockNotSet("MockBranchSources", "BranchSourceGone")
+}
+
+// MockBranchSourcesBranchSourceGoneCall is one recorded call of MockBranchSources.BranchSourceGone, one
+// field per parameter.
+type MockBranchSourcesBranchSourceGoneCall struct {
+	Ctx      context.Context
+	ThreadID string
+}
+
+// BranchSourceGoneCalls returns every recorded BranchSourceGone call, oldest first, with
+// its arguments typed. It reads the same log as Calls("BranchSourceGone").
+func (m *MockBranchSources) BranchSourceGoneCalls() []MockBranchSourcesBranchSourceGoneCall {
+	var out []MockBranchSourcesBranchSourceGoneCall
+	for _, c := range m.Recorder.Calls("BranchSourceGone") {
+		var r MockBranchSourcesBranchSourceGoneCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ThreadID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ BranchSources = (*MockBranchSources)(nil)
+
 // forge:section MockRepository
 // forge:hash=43d3db122ee50c5ad26ca4c1bdb1baae5fdd089d267366f901884b00597a3303
 

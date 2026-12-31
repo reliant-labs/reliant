@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/threads"
 )
 
 // RepoWithChats is the repository as the tools' roles see it: forge's handle
@@ -31,6 +32,8 @@ type RepoWithChats struct {
 	// pub is where the question writes publish what they commit.
 	pub core.UpdatePublisher
 }
+
+var _ threads.BranchSources = RepoWithChats{}
 
 // WithChats wraps repo for a test that builds a tool's role itself, its
 // writes publishing through the test database's publisher (db.TestDB.Pub). Production

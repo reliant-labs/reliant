@@ -103388,6 +103388,17 @@
     },
     {
       "consumer": "LightTool",
+      "field": "AmbientMemory",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.AmbientMemory",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
       "field": "ChatAudience",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.ChatAudience",
       "methods": [],
