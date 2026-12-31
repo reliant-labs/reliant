@@ -423,7 +423,7 @@ async function start(): Promise<boolean> {
   // Before init too: the runtime sends or drops what it held as the SDK starts.
   const gateStarted = demo ? null : startAnalyticsGate();
   const running = await initBrowserTelemetry(config);
-  gateStarted?.(running);
+  gateStarted?.();
   if (!running) return false;
   if (handoff && handoffDecided) dropLandingAttribution();
   undoRpcConsoleFilter?.();
