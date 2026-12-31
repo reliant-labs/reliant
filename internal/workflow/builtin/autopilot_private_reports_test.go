@@ -2,6 +2,7 @@
 package builtin_test
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -77,17 +78,20 @@ func TestOnCallPrivate_ClaimNamesTheAlertAndSaysNoResultFollowedYet(t *testing.T
 	sent := sentByStep(t, "autopilot-oncall", first, nil)
 	require.Len(t, sent["classify.claim"], 1)
 	claim := sent["classify.claim"][0]
-	for _, want := range []string{"WorkerDown", "queue stuck on order import", "There is no result yet", "If none has come after two hours", "Run investigation", "acme/shop is a public repository"} {
+	for _, want := range []string{"WorkerDown", "queue stuck on order import", "There is no result yet", "If no result is in the run after two hours", "Run investigation", "acme/shop is a public repository"} {
 		assert.Contains(t, claim, want)
 	}
-	assert.Regexp(t, `autopilot-oncall:1111111111111111:\d{4}-\d{2}-\d{2}\b`, claim, "one claim per alert and UTC day")
+	claimKey := regexp.MustCompile(`autopilot-oncall:[0-9a-f]{64}:1111111111111111:\d{4}-\d{2}-\d{2}\b`)
+	assert.Regexp(t, claimKey, claim, "one claim per scoped alert and UTC day")
 	assert.Contains(t, sent["results"][0], "the import holds the lock")
 	assert.Contains(t, sent["results"][0], "autopilot-oncall-result:")
 
 	// The next firing asks for the same claim and stops there.
 	again := sentByStep(t, "autopilot-oncall", "public_repository_alert_again_is_not_investigated_twice", nil)
 	key := func(text string) string {
-		return text[strings.Index(text, "autopilot-oncall:1111111111111111:"):][:len("autopilot-oncall:1111111111111111:")]
+		match := claimKey.FindString(text)
+		require.NotEmpty(t, match)
+		return match
 	}
 	assert.Equal(t, key(claim), key(again["classify.claim"][0]))
 	assert.Empty(t, again["file.dir"])

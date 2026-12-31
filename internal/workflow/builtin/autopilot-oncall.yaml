@@ -255,6 +255,10 @@ nodes:
              cel.bind(fp, isIssue ? issueKey : string(a.?fingerprint.orValue('')),
              {
                'fp': fp,
+               'claim_scope': sha256(toJson([string(trigger.?trigger_id.orValue('')),
+                   string(trigger.?payload.?data.?org_id.orValue('')), repo,
+                   string(l.?project.orValue('')), string(l.?reliant_env_id.orValue('')),
+                   string(l.?env.orValue(''))])),
                'repo': repo,
                'status': string(a.?status.orValue('firing')),
                'name': redactPersonal(string(l.?alertname.orValue('alert'))),
@@ -334,22 +338,23 @@ nodes:
             owner: "{{ iter.item.split('/')[0] }}"
             repo: "{{ iter.item.split('/')[1] }}"
 
-  # The usable alerts, each with whether it may be filed and, if not, why. claimable: a run may send 20 notices
-  # (notify's cap), and one is kept for the results.
+  # The usable alerts, each with whether it may be filed and, if not, why. All 20 supported alerts can claim
+  # a notice. If all 20 are newly claimed, the results stay in the linked run instead of sending a 21st notice.
   - id: placed
     type: compute
     outputs:
       alerts: >-
-        {{ cel.bind(usable, nodes.plan.alerts.filter(a, a.valid), lists.range(size(usable)).map(i, cel.bind(a, usable[i],
+        {{ nodes.plan.alerts.filter(a, a.valid).map(a,
              cel.bind(v, a.repo in nodes.visibility._results ? string(nodes.visibility._results[a.repo].status) : 'unreadable',
              merge(a, {
                'may_file': v in ['private', 'internal'],
                'visibility': v,
-               'claimable': i < 19,
+               'result_notice': size(nodes.plan.alerts.filter(x, x.valid && x.status != 'resolved'
+                   && !(x.repo in nodes.visibility._results && nodes.visibility._results[x.repo].status in ['private', 'internal']))) < 20,
                'why': v in ['private', 'internal'] ? ''
                    : (v == 'public' ? a.repo + ' is a public repository, and Autopilot files production error reports only in private and internal ones'
                    : 'GitHub did not say that ' + a.repo + ' is private (its visibility is ' + v + '), and Autopilot files production error reports only in private and internal repositories')
-             }))))) }}
+             }))) }}
 
   # Pass 1, per alert and cheap: find the open issue that carries the fingerprint, and comment on it. The
   # fingerprint is shown in the issue body as plain text, which is what issue.search finds. An alert that may not be
@@ -385,7 +390,7 @@ nodes:
         # when none does. results sends the second notice.
         - id: claim
           type: invoke_tool
-          condition: "iter.item.may_file != true && iter.item.status != 'resolved' && iter.item.claimable == true"
+          condition: "iter.item.may_file != true && iter.item.status != 'resolved'"
           tolerate_failure: true
           tool: notify
           params:
@@ -393,11 +398,11 @@ nodes:
             body: |
               `{{ untrustedText(iter.item.name, 120) }}` fired · severity `{{ untrustedText(iter.item.severity, 40) }}` · since {{ untrustedText(iter.item.starts_at, 40) }}
 
-              **There is no result yet.** On-call sends a second notice when it is done with this alert. If none has come after two hours, the run stopped without a result, and on-call does not look at this alert again today (UTC): open the run this notice links to, or start **Run investigation** on the alert or issue in the console.
+              **There is no result yet.** {{ iter.item.result_notice ? 'On-call sends a second notice when it is done with this alert.' : 'This notification has 20 alerts needing notices: to stay within the Inbox limit, the results may be in the linked run only. Open it to read the report.' }} If no result is in the run after two hours, the run stopped without a result, and on-call does not look at this alert again today (UTC): open the run this notice links to, or start **Run investigation** on the alert or issue in the console.
 
               It was not filed on GitHub: {{ iter.item.why }}.
             link: "{{ '/workflows/runs/' + workflow.chat_id }}"
-            dedupe_key: "{{ 'autopilot-oncall:' + iter.item.fp + ':' + string(timestamp(now())).substring(0, 10) }}"
+            dedupe_key: "{{ 'autopilot-oncall:' + iter.item.claim_scope + ':' + iter.item.fp + ':' + string(timestamp(now())).substring(0, 10) }}"
 
         - id: verdict
           type: compute
@@ -1431,7 +1436,7 @@ nodes:
   # lint:allow action-error-unread — best effort: the first notice links to this run, which holds the same report
   - id: results
     type: invoke_tool
-    condition: "size(nodes.unfiled.lines) > 0"
+    condition: "size(nodes.unfiled.lines) > 0 && size(nodes.fresh.new.filter(a, a.may_file != true)) < 20"
     tolerate_failure: true
     tool: notify
     params:
