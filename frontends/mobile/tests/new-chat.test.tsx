@@ -7,6 +7,7 @@ import { Alert, Image, Modal, TextInput } from "react-native";
 import { act, create } from "react-test-renderer";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 import { MessageRole } from "../src/gen/reliant/v1/chat_pb";
+import { WorktreeStatus } from "../src/gen/reliant/v1/worktree_pb";
 
 const mockProjects = [
   { id: "p", name: "Project", orgId: "o", noCheckout: true },
@@ -21,6 +22,16 @@ let mockModels: { models: unknown[]; unavailableModels: unknown[] };
 let mockModelsError: boolean;
 let mockPreferences: { defaultWorkflow: string } | undefined;
 let mockPreferencesError: boolean;
+let mockWorkspacePages: { worktrees: unknown[] }[];
+let mockHasNextPage: boolean;
+let mockReadiness: { worktree?: unknown } | undefined;
+let mockPageOptions: {
+  queryFn: (args: { signal: AbortSignal; pageParam: string }) => Promise<unknown>;
+  getNextPageParam: (page: { nextPageToken?: string }) => string | undefined;
+};
+const mockListWorktrees = jest.fn<(...args: unknown[]) => Promise<unknown>>();
+const mockFetchNextPage = jest.fn();
+const mockCreateWorkspace = jest.fn<() => Promise<{ worktree: unknown }>>();
 const modeDefinition = () => ({
   workflow: {
     inputs: {
@@ -60,6 +71,12 @@ beforeEach(() => {
   mockModelsError = false;
   mockPreferences = { defaultWorkflow: "" };
   mockPreferencesError = false;
+  mockWorkspacePages = [{ worktrees: [] }];
+  mockHasNextPage = false;
+  mockReadiness = undefined;
+  mockFetchNextPage.mockReset();
+  mockCreateWorkspace.mockReset();
+  mockListWorktrees.mockReset();
   mockUploads.attachments = [];
   mockUploads.attachmentIds = [];
   mockStart.mockReset();
@@ -75,22 +92,40 @@ jest.mock("react-native-safe-area-context", () => ({
 jest.mock("expo-status-bar", () => ({ useVerticalBarEdgeIOS: () => null }));
 
 jest.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({ invalidateQueries: jest.fn() }),
+  useInfiniteQuery: (options: typeof mockPageOptions & { queryKey: unknown[] }) => {
+    const { queryKey } = options;
+    mockPageOptions = options;
+    mockQuery(queryKey);
+    return {
+      data: { pages: mockWorkspacePages },
+      isPending: false,
+      isError: false,
+      hasNextPage: mockHasNextPage,
+      fetchNextPage: mockFetchNextPage,
+    };
+  },
   useQuery: ({ queryKey, enabled }: { queryKey: unknown[]; enabled?: boolean }) => {
     mockQuery(queryKey, enabled);
     return {
       data:
-        queryKey[0] === "new-chat-preferences"
-          ? mockPreferences
-          : queryKey[0] === "projects"
-            ? { projects: mockProjectRows }
-            : queryKey[0] === "chat-models"
-              ? mockModels
-              : queryKey[0] === "new-chat-workflow"
-                ? enabled
-                  ? mockDefinition
-                  : undefined
-                : { workflows: [{ name: "helper", title: "Helper" }], worktrees: [], models: [] },
-      isSuccess: queryKey[0] !== "chat-models" || !mockModelsError,
+        queryKey[0] === "new-chat-workspace-ready"
+          ? mockReadiness
+          : queryKey[0] === "new-chat-preferences"
+            ? mockPreferences
+            : queryKey[0] === "projects"
+              ? { projects: mockProjectRows }
+              : queryKey[0] === "chat-models"
+                ? mockModels
+                : queryKey[0] === "new-chat-workflow"
+                  ? enabled
+                    ? mockDefinition
+                    : undefined
+                  : { workflows: [{ name: "helper", title: "Helper" }], worktrees: [], models: [] },
+      isSuccess:
+        queryKey[0] === "new-chat-workspace-ready"
+          ? !!mockReadiness
+          : queryKey[0] !== "chat-models" || !mockModelsError,
       isPending:
         queryKey[0] === "new-chat-preferences" && !mockPreferences && !mockPreferencesError,
       isError:
@@ -107,7 +142,10 @@ jest.mock("../src/lib/chats", () => ({
   chats: { startChat: (...args: unknown[]) => mockStart(...args) },
   projects: {},
   workflows: {},
-  worktrees: {},
+  worktrees: {
+    createWorktree: () => mockCreateWorkspace(),
+    listWorktrees: (...args: unknown[]) => mockListWorktrees(...args),
+  },
 }));
 jest.mock("../src/lib/theme", () => ({
   usePalette: () => ({
@@ -201,6 +239,246 @@ function pressContext(tree: ReturnType<typeof create>, role: "radio" | "button",
   );
   control.props.onPress();
 }
+
+it("selects a later-page workspace without discarding the draft and sends Plan there", async () => {
+  mockProjectRows = [{ id: "p", name: "Project", orgId: "o", noCheckout: false }];
+  const row = {
+    id: "later",
+    projectId: "p",
+    name: "Later workspace",
+    branch: "later",
+    status: WorktreeStatus.ACTIVE,
+  };
+  mockWorkspacePages = [
+    { worktrees: [] },
+    { worktrees: [row, row, { ...row, id: "foreign", projectId: "q", name: "Foreign" }] },
+  ];
+  mockUploads.attachments = [{ id: "attachment" }];
+  mockUploads.attachmentIds = ["attachment"];
+  mockUploads.discard.mockClear();
+  mockStart.mockResolvedValue({ chat: { id: "c", generalChat: false } });
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat initialProjectId="p" orgId="o" onStart={jest.fn()} />);
+  });
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText("draft"));
+  await act(async () =>
+    tree.root
+      .findByProps({
+        accessibilityLabel:
+          "Change chat context, Project, Main workspace, Default agent, Agent decides",
+      })
+      .props.onPress(),
+  );
+  await act(async () => pressContext(tree, "button", "Workspace"));
+  expect(tree.root.findAllByProps({ children: "Later workspace" }).length).toBeGreaterThan(0);
+  expect(tree.root.findAllByProps({ children: "Foreign" })).toHaveLength(0);
+  await act(async () => pressContext(tree, "radio", "Later workspace"));
+  expect(mockUploads.discard).not.toHaveBeenCalled();
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress());
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Mode: Default" }).props.onPress(),
+  );
+  await act(async () => pressContext(tree, "radio", "Plan"));
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.onPress(),
+  );
+  expect(mockStart).toHaveBeenCalledWith(
+    expect.objectContaining({
+      projectId: "p",
+      worktreeId: "later",
+      workflow: "builtin://agent",
+      attachments: ["attachment"],
+      messages: [{ role: MessageRole.USER, content: "draft" }],
+    }),
+    expect.anything(),
+  );
+  const request = mockStart.mock.calls[0][0] as { workflowParams: { execution: Value } };
+  expect(toJson(ValueSchema, request.workflowParams.execution)).toBe("plan");
+  act(() => tree.unmount());
+});
+
+it("uses opaque cursor tokens and scopes workspace pages to project and organization", async () => {
+  mockProjectRows = [{ id: "p", name: "Project", orgId: "o", noCheckout: false }];
+  mockHasNextPage = true;
+  mockListWorktrees.mockResolvedValue({ worktrees: [], nextPageToken: "" });
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat initialProjectId="p" orgId="o" onStart={jest.fn()} />);
+  });
+  expect(mockQuery).toHaveBeenCalledWith(["chat-worktrees", "p", "o"]);
+  expect(mockPageOptions.getNextPageParam({ nextPageToken: "opaque" })).toBe("opaque");
+  expect(mockPageOptions.getNextPageParam({ nextPageToken: "" })).toBeUndefined();
+  const signal = new AbortController().signal;
+  await mockPageOptions.queryFn({ signal, pageParam: "opaque" });
+  expect(mockListWorktrees).toHaveBeenCalledWith(
+    { projectId: "p", limit: 20, pageToken: "opaque" },
+    { signal },
+  );
+  await act(async () =>
+    tree.root
+      .findByProps({
+        accessibilityLabel:
+          "Change chat context, Project, Main workspace, Default agent, Agent decides",
+      })
+      .props.onPress(),
+  );
+  await act(async () => pressContext(tree, "button", "Workspace"));
+  await act(async () => tree.root.findByProps({ label: "Load more workspaces" }).props.onPress());
+  expect(mockFetchNextPage).toHaveBeenCalledTimes(1);
+  act(() => tree.unmount());
+});
+
+it("only adopts the exact created workspace after it becomes active and retires it on scope loss", async () => {
+  mockProjectRows = [
+    {
+      id: "p",
+      name: "Project",
+      orgId: "o",
+      noCheckout: false,
+      isGitRepo: true,
+    } as (typeof mockProjects)[0],
+  ];
+  const row = {
+    id: "created",
+    projectId: "p",
+    name: "Created",
+    branch: "created",
+    status: WorktreeStatus.CREATING,
+  };
+  mockCreateWorkspace.mockResolvedValue({ worktree: row });
+  mockReadiness = { worktree: row };
+  mockUploads.attachments = [{ id: "attachment" }];
+  mockUploads.attachmentIds = ["attachment"];
+  mockUploads.discard.mockClear();
+  let tree!: ReturnType<typeof create>;
+  const render = (allowed: boolean) => (
+    <NewChat initialProjectId="p" orgId="o" canCreateWorkspace={allowed} onStart={jest.fn()} />
+  );
+  await act(async () => {
+    tree = create(render(true));
+  });
+  await act(async () =>
+    tree.root
+      .findByProps({
+        accessibilityLabel:
+          "Change chat context, Project, Main workspace, Default agent, Agent decides",
+      })
+      .props.onPress(),
+  );
+  await act(async () => pressContext(tree, "button", "Workspace"));
+  await act(async () => tree.root.findByProps({ label: "New workspace" }).props.onPress());
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Workspace name" }).props.onChangeText("Created"),
+  );
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Create workspace" }).props.onPress(),
+  );
+  expect(tree.root.findByProps({ label: "Check workspace status" })).toBeTruthy();
+  expect(
+    tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.accessibilityState.disabled,
+  ).toBe(true);
+  mockReadiness = { worktree: { ...row, status: WorktreeStatus.ACTIVE } };
+  await act(async () => tree.update(render(true)));
+  expect(
+    tree.root.findAll(
+      (node) =>
+        typeof node.props.accessibilityLabel === "string" &&
+        node.props.accessibilityLabel.includes("Project, Created"),
+    ).length,
+  ).toBeGreaterThan(0);
+  expect(mockUploads.discard).not.toHaveBeenCalled();
+  act(() => tree.unmount());
+
+  mockReadiness = { worktree: row };
+  await act(async () => {
+    tree = create(render(true));
+  });
+  await act(async () =>
+    tree.root
+      .findByProps({
+        accessibilityLabel:
+          "Change chat context, Project, Main workspace, Default agent, Agent decides",
+      })
+      .props.onPress(),
+  );
+  await act(async () => pressContext(tree, "button", "Workspace"));
+  await act(async () => tree.root.findByProps({ label: "New workspace" }).props.onPress());
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Workspace name" }).props.onChangeText("Created"),
+  );
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Create workspace" }).props.onPress(),
+  );
+  await act(async () => tree.update(render(false)));
+  mockReadiness = { worktree: { ...row, status: WorktreeStatus.ACTIVE } };
+  await act(async () => tree.update(render(true)));
+  expect(
+    tree.root.findAll(
+      (node) =>
+        typeof node.props.accessibilityLabel === "string" &&
+        node.props.accessibilityLabel.includes("Project, Created"),
+    ),
+  ).toHaveLength(0);
+  act(() => tree.unmount());
+});
+
+it.each([
+  { id: "wrong", projectId: "p", status: WorktreeStatus.ACTIVE },
+  { id: "created", projectId: "q", status: WorktreeStatus.ACTIVE },
+  {
+    id: "created",
+    projectId: "p",
+    status: WorktreeStatus.FAILED,
+    failureReason: "Creation failed",
+  },
+  { id: "created", projectId: "p", status: WorktreeStatus.ACTIVE, deletedAt: {} },
+])("rejects an unusable readiness response %#", async (result) => {
+  mockProjectRows = [
+    {
+      id: "p",
+      name: "Project",
+      orgId: "o",
+      noCheckout: false,
+      isGitRepo: true,
+    } as (typeof mockProjects)[0],
+  ];
+  mockCreateWorkspace.mockResolvedValue({
+    worktree: { id: "created", projectId: "p", status: WorktreeStatus.CREATING },
+  });
+  mockReadiness = { worktree: result };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <NewChat initialProjectId="p" orgId="o" canCreateWorkspace onStart={jest.fn()} />,
+    );
+  });
+  await act(async () =>
+    tree.root
+      .findByProps({
+        accessibilityLabel:
+          "Change chat context, Project, Main workspace, Default agent, Agent decides",
+      })
+      .props.onPress(),
+  );
+  await act(async () => pressContext(tree, "button", "Workspace"));
+  await act(async () => tree.root.findByProps({ label: "New workspace" }).props.onPress());
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Workspace name" }).props.onChangeText("Created"),
+  );
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Create workspace" }).props.onPress(),
+  );
+  expect(tree.root.findAllByProps({ accessibilityRole: "alert" }).length).toBeGreaterThan(0);
+  expect(
+    tree.root.findAll(
+      (node) =>
+        typeof node.props.accessibilityLabel === "string" &&
+        node.props.accessibilityLabel.includes("Project, Created"),
+    ),
+  ).toHaveLength(0);
+  act(() => tree.unmount());
+});
 
 it("shows the inherited concrete workflow model without sending an override", async () => {
   mockDefinition = {
