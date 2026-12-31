@@ -31,6 +31,7 @@ import { usePalette } from "../lib/theme";
 import { groupTurnWork } from "../lib/turn-work";
 import { transcriptKind } from "../lib/transcript-visibility";
 import { transcriptMessages } from "../lib/transcript-rows";
+import { activeSpawns, spawnProjection } from "../lib/spawn-activity";
 import { useAttachments } from "../lib/use-attachments";
 import { webBaseUrl } from "../lib/chat-web-origin";
 import { Action } from "./action";
@@ -42,6 +43,7 @@ import { ComposerOptions, type ModelSelection } from "./composer-options";
 import { MessageAttachment } from "./message-attachment";
 import { NativeIconButton } from "./native-icon";
 import { WorkActivityFold } from "./work-activity";
+import { SpawnActivityRow } from "./spawn-activity";
 import { QueuedMessages } from "./queued-messages";
 import {
   transcriptHorizontalPadding,
@@ -329,10 +331,16 @@ function Transcript({
         : groupTurnWork(state, timeline, canInspectToolBodies),
     [current.viewerAccess, state, timeline, canInspectToolBodies],
   );
+  const projectSpawn = useMemo(() => spawnProjection(state), [state]);
+  const roster = useMemo(
+    () => (canInspectToolBodies ? activeSpawns(state) : []),
+    [state, canInspectToolBodies],
+  );
   const messages = useMemo(() => {
     return timeline.flatMap((message) => {
       const kind = transcriptKind(message);
       const work = byMessage?.get(message.id);
+      const spawn = canInspectToolBodies ? projectSpawn(message) : undefined;
       const folded = foldedReports?.has(message.id);
       if ((kind === "hidden" || folded) && !work) return [];
       const body = folded
@@ -342,10 +350,12 @@ function Transcript({
             .map(({ content }) => content ?? "")
             .join("\n\n");
       const unconfirmed = message.id.startsWith(FAILED_SEND_PREFIX);
-      if (!body && message.attachments.length === 0 && !unconfirmed && !work) return [];
-      return [{ ...message, body, unconfirmed, work, kind: folded ? ("message" as const) : kind }];
+      if (!body && message.attachments.length === 0 && !unconfirmed && !work && !spawn) return [];
+      return [
+        { ...message, body, unconfirmed, work, spawn, kind: folded ? ("message" as const) : kind },
+      ];
     });
-  }, [byMessage, foldedReports, timeline]);
+  }, [byMessage, foldedReports, timeline, canInspectToolBodies, projectSpawn]);
 
   const messagesRef = useRef(messages);
   useEffect(() => {
@@ -681,6 +691,7 @@ function Transcript({
                 <Text style={{ color: colors.danger }}>Send unconfirmed</Text>
               ) : null}
               {work}
+              {item.spawn ? <SpawnActivityRow spawn={item.spawn} active={active} /> : null}
             </View>
           );
         }}
@@ -699,6 +710,14 @@ function Transcript({
         />
       ) : null}
       <View style={styles.footer}>
+        {roster.length ? (
+          <View style={styles.footerItem}>
+            <Text style={{ color: colors.quiet }}>Active agents</Text>
+            {roster.map((spawn) => (
+              <SpawnActivityRow key={spawn.id} spawn={spawn} active={active} />
+            ))}
+          </View>
+        ) : null}
         {runError || runNotice ? (
           <Text accessibilityRole="alert" style={[styles.footerItem, { color: colors.danger }]}>
             {runError || runNotice}

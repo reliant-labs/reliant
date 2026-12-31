@@ -10,6 +10,7 @@ import {
 } from "../src/gen/reliant/v1/chat_pb";
 import { isRoutineAgentMail, transcriptMessages } from "../src/lib/transcript-rows";
 import { groupTurnWork } from "../src/lib/turn-work";
+import { activeSpawns, spawnProjection } from "../src/lib/spawn-activity";
 
 const text = (content: string) => ({ type: B.TEXT, content });
 const call = (toolCallId: string) => ({
@@ -44,6 +45,73 @@ const stateOf = (messages: ChatState["messages"], extra: Partial<ChatState> = {}
     workflowStatus: {},
     ...extra,
   }) as ChatState;
+
+it("surfaces spawn between routine folds and resolves child terminal state", () => {
+  const spawn = {
+    ...call("spawn"),
+    toolName: "mcp__reliant__spawn",
+    childWorkflowId: "child",
+    input: '{"title":"Research"}',
+    bodyElided: false,
+  };
+  const state = stateOf(
+    [message("reply", [call("one"), spawn, call("two")], { attachments: [{ id: "file" }] })],
+    {
+      threads: [
+        {
+          chat_id: "chat",
+          thread: "child",
+          origin: "spawn",
+          title: "Research",
+          status: "running",
+          created_at: "2026-01-01T00:00:00Z",
+        } as ChatState["threads"][number],
+      ],
+      workflowStatus: {
+        child: {
+          status: "completed",
+          timestamp: "2026-01-01T00:01:10Z",
+        } as ChatState["workflowStatus"][string],
+      },
+    },
+  );
+  const rows = transcriptMessages(state);
+  expect(rows.map((row) => row.id)).toEqual(["reply:work:0", "reply:spawn:1", "reply:work:2"]);
+  expect(rows.map((row) => row.attachments.length)).toEqual([0, 0, 1]);
+  expect([...groupTurnWork(state, rows).byMessage.keys()]).toEqual([
+    "reply:work:0",
+    "reply:work:2",
+  ]);
+  expect(spawnProjection(state)(rows[1])).toMatchObject({
+    name: "Research",
+    status: "completed",
+    completedAt: "2026-01-01T00:01:10Z",
+  });
+  expect(activeSpawns(state)).toEqual([]);
+  const live = { ...state, workflowStatus: {} };
+  expect(spawnProjection(live)(rows[1])?.status).toBe("running");
+  expect(activeSpawns(live)).toMatchObject([{ id: "child", name: "Research" }]);
+});
+
+it("does not join a reused spawn call to another child", () => {
+  const spawn = { ...call("same"), toolName: "spawn", childWorkflowId: "child" };
+  const state = stateOf([message("one", [spawn]), message("two", [spawn])], {
+    threads: [
+      {
+        chat_id: "chat",
+        thread: "child",
+        origin: "spawn",
+        title: "Private child",
+        status: "running",
+      } as ChatState["threads"][number],
+    ],
+    workflowStatus: { child: { status: "failed" } as ChatState["workflowStatus"][string] },
+  });
+  expect(spawnProjection(state)(transcriptMessages(state)[0])).toMatchObject({
+    name: "Sub-agent",
+    status: "pending",
+  });
+});
 
 it("interleaves prose and Activity in block order, with attachments once", () => {
   const state = stateOf([
@@ -116,7 +184,10 @@ it.each([
   ['spawn "unclosed completed', false],
   ['spawn "two\nlines" completed', false],
 ])("classifies legacy completion grammar %s", (body, expected) => {
-  const event = message("notice", [text(body)], { role: R.SYSTEM, displayStyle: DisplayStyle.INFO });
+  const event = message("notice", [text(body)], {
+    role: R.SYSTEM,
+    displayStyle: DisplayStyle.INFO,
+  });
   expect(isRoutineAgentMail(event)).toBe(expected);
   const { foldedReports } = groupTurnWork(stateOf([message("tool", [call("one")]), event]));
   expect(foldedReports.has("notice")).toBe(expected);

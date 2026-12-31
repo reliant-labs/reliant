@@ -1,4 +1,5 @@
 import { isLegacySpawnCompletion } from "@reliantlabs/app-core/legacy-activity";
+import { isSpawnTool } from "@reliantlabs/app-core/spawn-tool";
 import type { ChatState } from "@reliantlabs/sdk/client";
 
 import {
@@ -10,7 +11,7 @@ import {
 import { transcriptKind } from "./transcript-visibility";
 
 type Message = ChatState["messages"][number];
-export type TranscriptMessage = Message & { continuation?: boolean };
+export type TranscriptMessage = Message & { continuation?: boolean; surfacedSpawn?: boolean };
 
 /** The default simplified transcript keeps sibling/inherited history, not spawn bodies. */
 export function transcriptMessages(state: ChatState): TranscriptMessage[] {
@@ -30,39 +31,52 @@ function splitAroundTools(message: Message): TranscriptMessage[] {
   if (message.role !== MessageRole.ASSISTANT || transcriptKind(message) !== "message")
     return [message];
   const { contentBlocks } = message;
-  if (
-    !contentBlocks.some(
-      ({ type, toolCallId }) => type === ContentBlockType.TOOL_CALL && toolCallId,
-    ) ||
-    !contentBlocks.some(({ type, content }) => type === ContentBlockType.TEXT && content?.trim())
-  )
-    return [message];
+  const hasSpawn = contentBlocks.some(
+    (block) =>
+      block.type === ContentBlockType.TOOL_CALL &&
+      !!block.toolCallId &&
+      isSpawnTool(block.toolName || ""),
+  );
+  const hasCalls = contentBlocks.some(
+    ({ type, toolCallId }) => type === ContentBlockType.TOOL_CALL && toolCallId,
+  );
+  const hasText = contentBlocks.some(
+    ({ type, content }) => type === ContentBlockType.TEXT && content?.trim(),
+  );
+  if (!hasCalls || (!hasText && !hasSpawn)) return [message];
 
-  const slices: { work: boolean; first: number; blocks: Message["contentBlocks"] }[] = [];
+  const slices: {
+    kind: "work" | "spawn" | "text";
+    first: number;
+    blocks: Message["contentBlocks"];
+  }[] = [];
   contentBlocks.forEach((block, index) => {
     const work = block.type === ContentBlockType.TOOL_CALL && !!block.toolCallId;
     const prose = block.type === ContentBlockType.TEXT && !!block.content?.trim();
     if (!work && !prose) return;
+    const kind = work ? (isSpawnTool(block.toolName || "") ? "spawn" : "work") : "text";
     const last = slices.at(-1);
-    if (last?.work === work) last.blocks.push(block);
-    else slices.push({ work, first: index, blocks: [block] });
+    if (last?.kind === kind && kind !== "spawn") last.blocks.push(block);
+    else slices.push({ kind, first: index, blocks: [block] });
   });
   let firstProse = true;
   let lastProse = slices.length - 1;
-  while (slices[lastProse]?.work) lastProse--;
+  while (lastProse >= 0 && slices[lastProse].kind !== "text") lastProse--;
+  const attachmentSlice = lastProse >= 0 ? lastProse : slices.length - 1;
   return slices.map((slice, index) => {
     // Keep the existing text row key when tools arrive in a streaming message.
     const id =
-      !slice.work && firstProse
+      slice.kind === "text" && firstProse
         ? message.id
-        : `${message.id}:${slice.work ? "work" : "text"}:${slice.first}`;
-    if (!slice.work) firstProse = false;
+        : `${message.id}:${slice.kind}:${slice.first}`;
+    if (slice.kind === "text") firstProse = false;
     return {
       ...message,
       id,
       contentBlocks: slice.blocks,
+      surfacedSpawn: slice.kind === "spawn",
       continuation: index !== lastProse,
-      attachments: index === lastProse ? message.attachments : [],
+      attachments: index === attachmentSlice ? message.attachments : [],
     };
   });
 }
