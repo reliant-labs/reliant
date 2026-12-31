@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package grpc
+package middleware
 
 import (
 	"context"
@@ -25,7 +25,7 @@ func (onlyAcme) IsMember(_ context.Context, _, orgID string) (bool, bool, error)
 func TestWithMembershipReachesEveryRequest(t *testing.T) {
 	acme, globex := "acme", "globex"
 	var gotAcme, gotGlobex bool
-	h := withMembership(onlyAcme{}, nil, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	h := WithMembership(onlyAcme{}, nil, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		gotAcme = authz.CanReadChat(r.Context(), "u", &core.Chat{UserID: "u", OrgID: &acme})
 		gotGlobex = authz.CanReadChat(r.Context(), "u", &core.Chat{UserID: "u", OrgID: &globex})
 	}))
@@ -36,7 +36,7 @@ func TestWithMembershipReachesEveryRequest(t *testing.T) {
 
 	// No membership configured: a deployment with no orgs, owner-only.
 	var owner bool
-	withMembership(nil, nil, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	WithMembership(nil, nil, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		owner = authz.CanReadChat(r.Context(), "u", &core.Chat{UserID: "u", OrgID: &globex})
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/x", nil))
 	if !owner {
@@ -59,7 +59,7 @@ func TestWithMembershipCarriesTheOrgPolicyResolver(t *testing.T) {
 	r := orgpolicy.New(acmePolicy{})
 	var got orgpolicy.Policy
 	var err error
-	withMembership(onlyAcme{}, r, http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
+	WithMembership(onlyAcme{}, r, http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
 		got, err = orgpolicy.For(req.Context(), "acme")
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/x", nil))
 	if err != nil || got.Version != 4 || got.None() {
@@ -67,7 +67,7 @@ func TestWithMembershipCarriesTheOrgPolicyResolver(t *testing.T) {
 	}
 
 	// No resolver on the listener: no policies.
-	withMembership(onlyAcme{}, nil, http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
+	WithMembership(onlyAcme{}, nil, http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
 		got, err = orgpolicy.For(req.Context(), "acme")
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/x", nil))
 	if err != nil || !got.None() {
