@@ -194,6 +194,11 @@ export function tasksListPath(ctx?: PathContext): string {
   return withOrg("/tasks/list", ctx);
 }
 
+/** Tasks' lanes and tags. */
+export function tasksSettingsPath(ctx?: PathContext): string {
+  return withOrg("/tasks/settings", ctx);
+}
+
 /** One task, by its number (`T-214` is `/tasks/214`) or its id. */
 export function taskPath(ref: Segment, ctx?: PathContext): string {
   return withOrg(`/tasks/${seg(ref)}`, ctx);
