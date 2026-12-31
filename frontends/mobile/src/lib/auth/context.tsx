@@ -423,129 +423,139 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
     };
   }, [cloudExpiry, refresh]);
 
-  const signIn = useCallback(async (method?: PersonSignInMethod) => {
-    if (mock) {
-      await refresh();
-      return;
-    }
-    if (PERSON_MODE) {
-      if (apiBaseUrl.replace(/\/+$/, "") !== CLOUD_API || Platform.OS === "web")
-        throw new HandoffError(
-          "invalid",
-          "Person sign-in requires a native build configured for the production API.",
-        );
-      if (signingIn.current) throw new HandoffError("cancelled", "Sign-in is already in progress.");
-      const config = personConfig();
-      signingIn.current = true;
-      const attempt = ++cloudAttempt.current;
-      try {
-        const session = await signInPerson(config, { fetch: expoFetch, openAuthSession, newPkce }, method);
+  const signIn = useCallback(
+    async (method?: PersonSignInMethod) => {
+      if (mock) {
+        await refresh();
+        return;
+      }
+      if (PERSON_MODE) {
+        if (apiBaseUrl.replace(/\/+$/, "") !== CLOUD_API || Platform.OS === "web")
+          throw new HandoffError(
+            "invalid",
+            "Person sign-in requires a native build configured for the production API.",
+          );
+        if (signingIn.current)
+          throw new HandoffError("cancelled", "Sign-in is already in progress.");
+        const config = personConfig();
+        signingIn.current = true;
+        const attempt = ++cloudAttempt.current;
         try {
-          if (attempt !== cloudAttempt.current)
-            throw new HandoffError("cancelled", "Sign-in was cancelled.");
-          await writeCloudStorage(async () => {
+          const session = await signInPerson(
+            config,
+            { fetch: expoFetch, openAuthSession, newPkce },
+            method,
+          );
+          try {
             if (attempt !== cloudAttempt.current)
               throw new HandoffError("cancelled", "Sign-in was cancelled.");
-            await savePersonSession(apiBaseUrl, config.issuer, session);
-          });
-          if (attempt !== cloudAttempt.current)
-            throw new HandoffError("cancelled", "Sign-in was cancelled.");
-          const previous = personSession.current;
-          personSession.current = session;
-          restorePersonPending.current = false;
-          pendingPersonSave.current = null;
-          admittedPerson.current = undefined;
-          resetPersonRetry();
-          setReadiness(null);
-          setSessionToken(null);
-          isolate(SIGNED_OUT);
-          // Do not join a read that started while the browser was open.
-          personRefresh.current = null;
-          await refresh();
-          if (previous) void revokePerson(config, previous, expoFetch);
-        } catch (err) {
-          void revokePerson(config, session, expoFetch);
-          throw err;
+            await writeCloudStorage(async () => {
+              if (attempt !== cloudAttempt.current)
+                throw new HandoffError("cancelled", "Sign-in was cancelled.");
+              await savePersonSession(apiBaseUrl, config.issuer, session);
+            });
+            if (attempt !== cloudAttempt.current)
+              throw new HandoffError("cancelled", "Sign-in was cancelled.");
+            const previous = personSession.current;
+            personSession.current = session;
+            restorePersonPending.current = false;
+            pendingPersonSave.current = null;
+            admittedPerson.current = undefined;
+            resetPersonRetry();
+            setReadiness(null);
+            setSessionToken(null);
+            isolate(SIGNED_OUT);
+            // Do not join a read that started while the browser was open.
+            personRefresh.current = null;
+            await refresh();
+            if (previous) void revokePerson(config, previous, expoFetch);
+          } catch (err) {
+            void revokePerson(config, session, expoFetch);
+            throw err;
+          }
+        } finally {
+          signingIn.current = false;
         }
-      } finally {
-        signingIn.current = false;
+        return;
       }
-      return;
-    }
-    if (CLOUD_PREVIEW) {
-      if (apiBaseUrl.replace(/\/+$/, "") !== CLOUD_API || Platform.OS === "web") {
-        throw new HandoffError(
-          "invalid",
-          "Reliant Cloud sign-in requires a native build configured for the production API.",
-        );
-      }
-      if (signingIn.current) throw new HandoffError("cancelled", "Sign-in is already in progress.");
-      signingIn.current = true;
-      try {
-        const attempt = ++cloudAttempt.current;
-        const checkAttempt = () => {
-          if (attempt !== cloudAttempt.current)
-            throw new HandoffError("cancelled", "Sign-in was cancelled.");
-        };
-        const result = await signInWithCloud({
-          fetch: expoFetch,
-          openAuthSession,
-          newPkce,
-          newState,
-        });
+      if (CLOUD_PREVIEW) {
+        if (apiBaseUrl.replace(/\/+$/, "") !== CLOUD_API || Platform.OS === "web") {
+          throw new HandoffError(
+            "invalid",
+            "Reliant Cloud sign-in requires a native build configured for the production API.",
+          );
+        }
+        if (signingIn.current)
+          throw new HandoffError("cancelled", "Sign-in is already in progress.");
+        signingIn.current = true;
         try {
-          checkAttempt();
-          const who = await fetchCloudIdentity(result, expoFetch);
-          checkAttempt();
-          if (who === undefined)
-            throw new HandoffError(
-              "unavailable",
-              "Could not verify your Reliant session. Try again.",
-            );
-          if (!who) throw new HandoffError("invalid", "Sign-in could not be completed. Try again.");
-          await writeCloudStorage(async () => {
-            checkAttempt();
-            await saveCloudSession(apiBaseUrl, CLOUD_ISSUER, result);
+          const attempt = ++cloudAttempt.current;
+          const checkAttempt = () => {
+            if (attempt !== cloudAttempt.current)
+              throw new HandoffError("cancelled", "Sign-in was cancelled.");
+          };
+          const result = await signInWithCloud({
+            fetch: expoFetch,
+            openAuthSession,
+            newPkce,
+            newState,
           });
-          checkAttempt();
-          const previous = cloudSession.current;
-          cloudSession.current = result;
-          setCloudExpiry(result.expiresAt);
-          installSession(result.session);
-          isolate(who);
-          if (previous && previous.session !== result.session)
-            void revokeCloudSession(previous.session, expoFetch);
-        } catch (err) {
-          void revokeCloudSession(result.session, expoFetch);
-          throw err;
+          try {
+            checkAttempt();
+            const who = await fetchCloudIdentity(result, expoFetch);
+            checkAttempt();
+            if (who === undefined)
+              throw new HandoffError(
+                "unavailable",
+                "Could not verify your Reliant session. Try again.",
+              );
+            if (!who)
+              throw new HandoffError("invalid", "Sign-in could not be completed. Try again.");
+            await writeCloudStorage(async () => {
+              checkAttempt();
+              await saveCloudSession(apiBaseUrl, CLOUD_ISSUER, result);
+            });
+            checkAttempt();
+            const previous = cloudSession.current;
+            cloudSession.current = result;
+            setCloudExpiry(result.expiresAt);
+            installSession(result.session);
+            isolate(who);
+            if (previous && previous.session !== result.session)
+              void revokeCloudSession(previous.session, expoFetch);
+          } catch (err) {
+            void revokeCloudSession(result.session, expoFetch);
+            throw err;
+          }
+        } finally {
+          signingIn.current = false;
         }
-      } finally {
-        signingIn.current = false;
+        return;
       }
-      return;
-    }
-    const redirectUri = chooseRedirect({
-      scheme: Array.isArray(Constants.expoConfig?.scheme)
-        ? Constants.expoConfig?.scheme[0]
-        : Constants.expoConfig?.scheme,
-      explicit: EXPLICIT_REDIRECT || undefined,
-      universalLink: UNIVERSAL_LINK || undefined,
-      os: Platform.OS,
-      osVersion: Platform.Version,
-    });
-    const result = await signInWithHandoff({
-      apiUrl: apiBaseUrl,
-      redirectUri,
-      fetch,
-      openAuthSession,
-      newPkce,
-      newState,
-    });
-    await saveSession(apiBaseUrl, { session: result.session, expiresAt: result.expiresAt });
-    // A new session is a new account until the server says otherwise.
-    installSession(result.session);
-    await refresh();
-  }, [mock, refresh, installSession, isolate, resetPersonRetry, writeCloudStorage]);
+      const redirectUri = chooseRedirect({
+        scheme: Array.isArray(Constants.expoConfig?.scheme)
+          ? Constants.expoConfig?.scheme[0]
+          : Constants.expoConfig?.scheme,
+        explicit: EXPLICIT_REDIRECT || undefined,
+        universalLink: UNIVERSAL_LINK || undefined,
+        os: Platform.OS,
+        osVersion: Platform.Version,
+      });
+      const result = await signInWithHandoff({
+        apiUrl: apiBaseUrl,
+        redirectUri,
+        fetch,
+        openAuthSession,
+        newPkce,
+        newState,
+      });
+      await saveSession(apiBaseUrl, { session: result.session, expiresAt: result.expiresAt });
+      // A new session is a new account until the server says otherwise.
+      installSession(result.session);
+      await refresh();
+    },
+    [mock, refresh, installSession, isolate, resetPersonRetry, writeCloudStorage],
+  );
 
   const logout = useCallback(async () => {
     if (mock) {
