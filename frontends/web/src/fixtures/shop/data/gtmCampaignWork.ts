@@ -12,6 +12,7 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 
+import { GtmItemDraftedBySchema, type GtmItemDraftedBy } from "@/gen/reliant/v1/gtm_pb";
 import {
   GtmCampaignStepKind as K,
   GtmCampaignStepProgressSchema,
@@ -151,4 +152,19 @@ export function gtmOrgWorkflows(links: readonly GtmCampaignWorkflow[], campaignN
     }),
   ];
   return [...linked.values(), ...orgWide].sort((a, b) => a.workflowName.localeCompare(b.workflowName));
+}
+
+/** The workflow that drafted a sample item, by item id: the user's, with its run, or a teammate's, without. */
+const DRAFTED_BY: Record<string, { workflowId: string; chatId?: string }> = {
+  "gtm-item-roastery-post": { workflowId: "wf-sample-drafter" },
+  "gtm-item-club-thread": { workflowId: "wf-sample-signals", chatId: "sample-run-signal-watch" },
+  "gtm-item-outreach": { workflowId: "wf-sample-prospects", chatId: "sample-run-prospect-finder" },
+};
+
+/** What GetItem says drafted an item, from the workflows the page lists. */
+export function gtmDraftedBy(itemId: string, workflows: GtmWorkflow[]): GtmItemDraftedBy | undefined {
+  const by = DRAFTED_BY[itemId];
+  const w = by && workflows.find((x) => x.workflowId === by.workflowId);
+  if (!w) return undefined;
+  return create(GtmItemDraftedBySchema, { workflowId: w.workflowId, workflowName: w.workflowName, workflowSlug: w.workflowSlug, workflowOwnerId: w.workflowOwnerId, chatId: by.chatId ?? "" });
 }

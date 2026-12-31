@@ -854,6 +854,7 @@
             "Errors": null,
             "Custom": true,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.engine.v1.DecideRequest",
             "OutputTypeFQ": "reliant.engine.v1.DecideResponse",
             "InputProtoFile": "reliant/engine/v1/approval.proto",
@@ -879,6 +880,7 @@
             "Errors": null,
             "Custom": true,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.engine.v1.AnswerRequest",
             "OutputTypeFQ": "reliant.engine.v1.AnswerResponse",
             "InputProtoFile": "reliant/engine/v1/approval.proto",
@@ -1376,6 +1378,7 @@
             "Errors": null,
             "Custom": true,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.engine.v1.UpsertEndUserRequest",
             "OutputTypeFQ": "reliant.engine.v1.UpsertEndUserResponse",
             "InputProtoFile": "reliant/engine/v1/end_user.proto",
@@ -1449,6 +1452,7 @@
             "Errors": null,
             "Custom": true,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.engine.v1.DeleteEndUserRequest",
             "OutputTypeFQ": "reliant.engine.v1.DeleteEndUserResponse",
             "InputProtoFile": "reliant/engine/v1/end_user.proto",
@@ -17062,6 +17066,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.RevokeConnectionGrantRequest",
             "OutputTypeFQ": "reliant.v1.RevokeConnectionGrantResponse",
             "InputProtoFile": "reliant/v1/connection.proto",
@@ -17086,6 +17091,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.SetAttendedAgentAccessRequest",
             "OutputTypeFQ": "reliant.v1.SetAttendedAgentAccessResponse",
             "InputProtoFile": "reliant/v1/connection.proto",
@@ -28810,6 +28816,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.SetGtmOrgEnabledRequest",
             "OutputTypeFQ": "reliant.v1.SetGtmOrgEnabledResponse",
             "InputProtoFile": "reliant/v1/gtm.proto",
@@ -33560,6 +33567,12 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmItemCaller"
+            },
+            {
+              "Name": "drafted_by",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmItemDraftedBy"
             }
           ],
           "GetItemThreadRequest": [
@@ -39185,6 +39198,11 @@
               "name": "caller",
               "kind": "message",
               "type_name": "reliant.v1.GtmItemCaller"
+            },
+            {
+              "name": "drafted_by",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmItemDraftedBy"
             }
           ],
           "reliant.v1.GetItemThreadRequest": [
@@ -42264,6 +42282,28 @@
             },
             {
               "name": "sends_from_problem",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GtmItemDraftedBy": [
+            {
+              "name": "workflow_id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_name",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_slug",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_owner_id",
+              "kind": "string"
+            },
+            {
+              "name": "chat_id",
               "kind": "string"
             }
           ],
@@ -48170,6 +48210,7 @@
           "reliant.v1.GtmIdea": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItem": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemCaller": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmItemDraftedBy": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemFormatList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemStatusCount": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemThreadState": "reliant/v1/gtm_outcomes.proto",
@@ -53709,6 +53750,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.UpdateMemorySettingsRequest",
             "OutputTypeFQ": "reliant.v1.UpdateMemorySettingsResponse",
             "InputProtoFile": "reliant/v1/memory.proto",
@@ -53752,6 +53794,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.UpdateOrgMemorySettingsRequest",
             "OutputTypeFQ": "reliant.v1.UpdateOrgMemorySettingsResponse",
             "InputProtoFile": "reliant/v1/memory.proto",
@@ -59793,6 +59836,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.EnrolRepositoryRequest",
             "OutputTypeFQ": "reliant.v1.EnrolRepositoryResponse",
             "InputProtoFile": "reliant/v1/pipeline.proto",
@@ -59904,6 +59948,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.RevokeCapabilityGrantRequest",
             "OutputTypeFQ": "reliant.v1.RevokeCapabilityGrantResponse",
             "InputProtoFile": "reliant/v1/pipeline.proto",

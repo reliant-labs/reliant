@@ -136,6 +136,41 @@ func TestGtmWorkflowAdapters(t *testing.T) {
 		}
 	})
 
+	t.Run("gtmWorkflowCatalog.OfChat and CanOpenChat: a chat's workflow, and who may open it", func(t *testing.T) {
+		cat := gtmWorkflowCatalog{db: env.ORM}
+		chat := func(id, workflow string) {
+			t.Helper()
+			require.NoError(t, rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{ID: id, Title: id, ProjectID: storetest.SeedProjectID, UserID: owner,
+				OrgID: &org, WorkflowName: &workflow, CreatedAt: now, UpdatedAt: now, LastActive: now}))
+		}
+		chat("chat-by-slug", "private")
+		chat("chat-by-ref", "project://Private")
+		chat("chat-builtin", "builtin://agent")
+		chat("chat-repo-workflow", "not-saved")
+		for id, want := range map[string]string{
+			"chat-by-slug": "wf-private", "chat-by-ref": "wf-private", "chat-builtin": "", "chat-repo-workflow": "", "chat-gone": "",
+		} {
+			got, err := cat.OfChat(ctx, id)
+			require.NoError(t, err, id)
+			assert.Equal(t, want, got, id)
+		}
+
+		_, err := env.SQL.Exec(`UPDATE chats SET visibility = 'org', shared_at = now() WHERE id = 'chat-by-ref'`)
+		require.NoError(t, err)
+		for _, tc := range []struct {
+			user, chat string
+			want       bool
+		}{
+			{owner, "chat-by-slug", true}, {owner, "chat-by-ref", true}, {owner, "chat-gone", false},
+			{mate, "chat-by-slug", false}, {mate, "chat-by-ref", true},
+			{outsider, "chat-by-slug", false}, {outsider, "chat-by-ref", false},
+		} {
+			got, err := cat.CanOpenChat(person(tc.user), tc.user, tc.chat)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got, "%s opens %s", tc.user, tc.chat)
+		}
+	})
+
 	t.Run("gtmTriggerStatus.ForWorkflows: another org's trigger is ignored", func(t *testing.T) {
 		config, err := json.Marshal(core.ScheduleConfig{Cron: []string{"0 9 * * 1"}, Timezone: "UTC", Overlap: core.ScheduleOverlapSkip})
 		require.NoError(t, err)
