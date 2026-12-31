@@ -104,6 +104,13 @@ export function onVariantOf(declaration: Pick<ChangeDeclaration, "type" | "defau
   return fallback?.valueJson === "false" && other?.valueJson === "true" ? other.name : "";
 }
 
+/** `count` preview entries, named for what they are: the list holds whatever the delivered unit is. */
+function previewPhrase(change: Change, count: number): string {
+  const byAccount = (change.currentRun?.unit ?? change.unit) === "account";
+  const one = byAccount ? "organization" : "teammate";
+  return count === 1 ? `1 ${one} previews it` : `${count} ${one}s preview it`;
+}
+
 /** Who gets the change right now, in a phrase. */
 export function deliveryPhrase(change: Change): string {
   const { unit, audience } = deliveryTargeting(change);
@@ -113,7 +120,7 @@ export function deliveryPhrase(change: Change): string {
       return "Everyone gets the default";
     case "preview":
       if (change.preview.length === 0) return "Everyone gets the default";
-      return change.preview.length === 1 ? "1 teammate previews it" : `${change.preview.length} teammates preview it`;
+      return previewPhrase(change, change.preview.length);
     case "everyone":
       return `Everyone gets ${change.everyoneVariant || "the new version"}`;
     case "rollout":
@@ -185,7 +192,7 @@ export function variantAudience(change: Change, variant: string): string[] {
       break;
     }
   }
-  if (previewing > 0) out.push(previewing === 1 ? "1 teammate previews it" : `${previewing} teammates preview it`);
+  if (previewing > 0) out.push(previewPhrase(change, previewing));
   return out;
 }
 

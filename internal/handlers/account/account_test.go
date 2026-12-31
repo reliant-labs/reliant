@@ -3,6 +3,7 @@ package account
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -110,6 +111,9 @@ func TestPreviewAccountDeletion_ReportsScopeBoundary(t *testing.T) {
 	}
 	if len(resp.Msg.GetRetainedElsewhere()) == 0 {
 		t.Error("retained_elsewhere is empty; the UI cannot state what survives")
+	}
+	if kept := strings.Join(resp.Msg.GetRetainedElsewhere(), "\n"); !strings.Contains(kept, "Some other records are kept") {
+		t.Errorf("retained_elsewhere names only billing records:\n%s", kept)
 	}
 	if resp.Msg.GetConfirmEmail() != "owner@example.com" {
 		t.Errorf("confirm_email = %q, want the caller's email",
