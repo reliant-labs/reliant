@@ -1,0 +1,4 @@
+--- stdout
+Cancelled the deletion of app "shop"; it is kept.
+Its envs stay stopped. Start each one with `forge env start <env>`.
+--- error
