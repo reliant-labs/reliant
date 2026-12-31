@@ -53,12 +53,13 @@ const (
 	// parallel that names none of them. FailedPrecondition; the message lists
 	// them, and the caller resends naming one (target thread).
 	RunRecipientAmbiguous = "run_recipient_ambiguous"
-	// ChatPersonallyFunded: a chat member's send to a chat its owner put on
-	// their own AI account (a live personal-funding lease, a personal_first
-	// funding order, or a provider the owner picked). FailedPrecondition;
-	// nothing was queued, and only the owner can send until the chat is back
-	// on the organization's accounts (control-plane
-	// docs/design/chat-collaboration.md §5.3).
+	// ChatPersonallyFunded is an older server's refusal of a chat member's
+	// send to a chat its owner put on their own AI account.
+	//
+	// Deprecated: nothing refuses with it now, as a member's message runs on
+	// the account the chat already uses (control-plane
+	// docs/design/chat-collaboration.md §5.3). Clients keep reading it from an
+	// older server.
 	ChatPersonallyFunded = "chat_personally_funded"
 	// NeedsManage: a chat member's request asked for something their level
 	// does not cover and a manager's does (a reply that sets the workflow,
