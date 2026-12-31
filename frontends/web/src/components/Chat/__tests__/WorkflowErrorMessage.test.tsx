@@ -1,6 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { act } from 'react';
 import { describe, expect, it } from 'vitest';
+import { ChatActivity } from '../../../gen/reliant/v1/chat_pb';
+import { useActivityStore } from '../../../store/activityStore';
 import { WorkflowErrorMessage } from '../WorkflowErrorMessage';
 import type { ErrorUpdate } from '../../../types/streaming';
 
@@ -27,7 +32,36 @@ function createErrorUpdate(overrides: Partial<ErrorUpdate> = {}): ErrorUpdate {
   };
 }
 
+// The sentences the server ends a queued run's error with, from its source.
+const QUEUED_NOTES = [
+  ...readFileSync(
+    resolve(__dirname, '../../../../../../internal/workflow/runtime/activities/handlers/preflight_daemon.go'),
+    'utf8',
+  ).matchAll(/^const queued(?:ForMachine|Run)Note = "(.*)"$/gm),
+].map((match) => match[1]);
+
 describe('WorkflowErrorMessage', () => {
+  it('knows both sentences of the server', () => {
+    expect(QUEUED_NOTES).toHaveLength(2);
+  });
+
+  it.each(QUEUED_NOTES)('says "%s" only while the chat is queued', async (note) => {
+    const cause = "Your machine didn't come online within 6 hours. Check that it is running";
+    useActivityStore.getState().setActivity('chat-1', ChatActivity.QUEUED_FOR_MACHINE);
+    const { container } = render(
+      <WorkflowErrorMessage
+        error={createErrorUpdate({ activity_type: 'daemon_unavailable', error_message: `${cause}. ${note}` })}
+      />
+    );
+    await userEvent.click(screen.getByTestId('workflow-error-chevron'));
+    expect(container).toHaveTextContent(`${cause}. ${note}`);
+
+    act(() => useActivityStore.getState().setActivity('chat-1', ChatActivity.IDLE));
+
+    expect(container).toHaveTextContent(`${cause}.`);
+    expect(container).not.toHaveTextContent(note);
+  });
+
   it('renders retrying errors with retry status and warning styling cues', () => {
     render(
       <WorkflowErrorMessage

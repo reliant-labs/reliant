@@ -5022,11 +5022,12 @@ var generatedToolParams = map[string]ToolParams{
 	},
 	"list_runs": {
 		Bindable: map[string]struct{}{
-			"limit":      {},
-			"project_id": {},
-			"state":      {},
-			"trigger_id": {},
-			"workflow":   {},
+			"include_archived": {},
+			"limit":            {},
+			"project_id":       {},
+			"state":            {},
+			"trigger_id":       {},
+			"workflow":         {},
 		},
 		Unbindable: map[string]string{},
 	},

@@ -124,6 +124,35 @@ func TestDailyBrief_FullEmailReachesOnlyTheWriter(t *testing.T) {
 		}
 	}
 	assert.NotContains(t, mapAt(t, nodeByID(t, doc, "render"), "outputs")["facts"], "mail_open")
+	assert.Contains(t, mapAt(t, nodeByID(t, doc, "synth_input"), "outputs")["prompt"], "<opened_email>\\n' + untrustedJson(nodes.?mail_open.?mails.orValue([]), 4000)")
+}
+
+// A platform is not looked up again for two weeks, unless the search was
+// refused and nothing came of the look: then the next brief tries again.
+func TestDailyBrief_ARefusedSearchIsMadeAgain(t *testing.T) {
+	t.Parallel()
+	doc := loadWorkflowYAML(t, dailyBriefFile)
+	expr := mapAt(t, nodeByID(t, doc, "memory_note"), "with")["routine_facts"].(string)
+	for name, c := range map[string]struct {
+		findings, failed []any
+		kept             bool
+	}{
+		"searched, nothing found":  {[]any{}, []any{}, true},
+		"searched, found":          {[]any{map[string]any{"id": "d1.1"}}, []any{"websearch"}, true},
+		"refused, nothing came of": {[]any{}, []any{"websearch"}, false},
+	} {
+		facts := briefEval(t, expr, map[string]any{
+			"route":  map[string]any{"day": "2026-12-16"},
+			"render": map[string]any{"note": "shown: "},
+			"order":  map[string]any{"synthesized": false},
+			"doc":    map[string]any{"hint": ""},
+			"dives":  map[string]any{"items": []any{map[string]any{"id": "d1", "searches": []any{"GitHub pricing changes"}}}},
+			"reports": map[string]any{"items": []any{map[string]any{
+				"id": "d1", "ok": true, "findings": c.findings, "failed_reads": c.failed,
+			}}},
+		})
+		assert.Equal(t, c.kept, strings.Contains(fmt.Sprint(facts), "brief:searched"), name)
+	}
 }
 
 // The platforms whose names may be searched for because email shows the person

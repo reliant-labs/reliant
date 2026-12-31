@@ -467,6 +467,7 @@ actions:
     keywords: [resolve, ignore, archive, assign, priority, triage, close]
     placement: server
     mutates: true
+    repeatable: true
     tool:
       expose: true
     params:

@@ -9,6 +9,8 @@ import { usePalette } from "../lib/theme";
 import { Action } from "./action";
 import { LibraryFooter } from "./library-footer";
 import { NativeIcon, NativeIconButton } from "./native-icon";
+import { OrganizationAlerts } from "./organization-alerts";
+import type { Organization } from "../lib/organizations";
 
 const runStatus: Record<RunDisplayState, string> = {
   [RunDisplayState.UNSPECIFIED]: "Status unavailable",
@@ -101,10 +103,12 @@ export function ProjectPicker({
 }
 
 export function RunsPanel({
+  orgId,
   projectId,
   projectNames,
   openChat,
 }: {
+  orgId?: string;
   projectId?: string;
   projectNames: ReadonlyMap<string, string>;
   openChat: (id: string) => void;
@@ -112,7 +116,7 @@ export function RunsPanel({
   const c = usePalette();
   const list = useQuery({
     queryKey: ["workspace-runs", projectId ?? ""],
-    queryFn: ({ signal }) => runs.listRuns({ projectId, limit: 50 }, { signal }),
+    queryFn: ({ signal }) => runs.listRuns({ orgId, projectId, limit: 50 }, { signal }),
     refetchInterval: 15_000,
   });
   return (
@@ -142,7 +146,15 @@ export function RunsPanel({
   );
 }
 
-export function WorkspaceSettings({ email, logout }: { email?: string; logout: () => void }) {
+export function WorkspaceSettings({
+  email,
+  logout,
+  organization,
+}: {
+  email?: string;
+  logout: () => void;
+  organization?: Organization;
+}) {
   const c = usePalette();
   return (
     <PanelBody>
@@ -150,6 +162,7 @@ export function WorkspaceSettings({ email, logout }: { email?: string; logout: (
         Account
       </Text>
       <Text style={{ color: c.quiet }}>{email || "Signed in to Reliant"}</Text>
+      {organization ? <OrganizationAlerts org={organization} /> : null}
       <LibraryFooter logout={logout} />
     </PanelBody>
   );

@@ -394,6 +394,19 @@ var rules = []rule{
 		reason:   "@reliantlabs/sdk changed: the web app compiles it from source, and the web lane runs its tests",
 	},
 	{
+		id:       "app-core-source",
+		patterns: []string{"packages/app-core/src/**"},
+		webSrc:   true,
+		note:     "shared web source; native Jest is not covered by the affected planner",
+	},
+	{
+		id:       "app-core-config",
+		patterns: []string{"packages/app-core/**"},
+		except:   []string{"packages/app-core/src/**"},
+		full:     []lane{laneWeb},
+		reason:   "shared package configuration changed; native Jest must be run separately",
+	},
+	{
 		id:       "web-source",
 		patterns: []string{"frontends/web/src/**", "frontends/web/vite-plugin-*.ts", "frontends/web/*.test.ts"},
 		webSrc:   true,

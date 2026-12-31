@@ -1,7 +1,8 @@
 name: general_knowledge_never_leads_or_gives_details
 description: >-
   What a look remembers and no page said may hold no link, address, number or date, is dropped without a way to check it
-  or an alternative, and is no evidence: a main point that rests on it is thrown away with its headline.
+  or an alternative, and is no evidence: a main point that rests on it is thrown away with its headline, and a note
+  says that it is not verified.
 inputs:
   sections: [work, prs, email]
   max_deep_dives: 1
@@ -53,6 +54,7 @@ events:
         main: {text: "The store will stop your launch.", recommendation: "Wait.", against: "It costs a week.", sources: [d1.1], status: checked}
         top: [{item_key: "email:bb01", title: "Test the build that finished processing"}]
         sections: []
+        notes: [{heading: progress, text: "The launch is about to stall.", sources: [d1.1], status: checked}]
         heads_up:
           - {what: "The review takes 14 days.", check: "Open the review page.", instead: "Submit early.", sources: [d1.1]}
           - {what: "Sellers must act by March.", check: "Open the business page.", instead: "Act now.", sources: [d1.2]}
@@ -71,5 +73,5 @@ expect:
     check: {headline: "", heads_up: []}
   messages:
     save_brief:
-      content_contains: ["Wed 16 Dec — Test the build that finished processing"]
+      content_contains: ["Wed 16 Dec — Test the build that finished processing", "The launch is about to stall. *(not verified)*"]
       content_not_contains: ["What could catch you out", "will be stopped", "The store will stop"]

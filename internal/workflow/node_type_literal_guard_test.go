@@ -101,6 +101,10 @@ func TestNoRawNodeTypeLiteralsInProductionFiles(t *testing.T) {
 		"runtime/written.go": {
 			"loop": {},
 		},
+		// The same `loop` input, which a node's args may not set.
+		"runtime/inline_body_inputs.go": {
+			"loop": {},
+		},
 		"runtime/node_output_store.go": {
 			"workflow": {},
 		},

@@ -1022,7 +1022,7 @@ function ToolExecutionComponent({
             <ConnectionProposalCard
               approval={proposal}
               onConnected={(connectionId) => approveMutation.mutate({ requestId: approval.id, connectionId })}
-              onDecline={(notCompleted) => denyMutation.mutate(proposalDenial(approval.id, notCompleted))}
+              onDecline={() => denyMutation.mutate(proposalDenial(approval.id))}
             />
           </div>
         ) : (

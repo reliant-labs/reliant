@@ -171,15 +171,19 @@ describe("Settings → Projects", () => {
     await waitFor(() => expect(state.store.deleteProject).toHaveBeenCalledWith("p-beta"));
   });
 
-  it("renames a project inline", async () => {
+  it("edits a project's name from the pencil, by keyboard", async () => {
     setStore({ projects: [alpha, beta], currentProject: alpha });
     renderWithQuery(<ProjectsSection />);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Rename beta" }));
-    const input = screen.getByTestId("settings-project-rename-input-p-beta");
+    await userEvent.click(await screen.findByRole("button", { name: "Edit beta" }));
+    const input = screen.getByTestId("edit-project-name");
+    expect(input).toHaveFocus();
+    // A project of no org has nobody to share with.
+    expect(screen.queryByRole("radio")).toBeNull();
     await userEvent.clear(input);
     await userEvent.type(input, "gamma{Enter}");
     await waitFor(() => expect(state.store.updateProject).toHaveBeenCalledWith("p-beta", { name: "gamma" }));
+    await waitFor(() => expect(screen.queryByTestId("edit-project-name")).toBeNull());
   });
 
   it("does not show a cloud machine's checkout path", async () => {
