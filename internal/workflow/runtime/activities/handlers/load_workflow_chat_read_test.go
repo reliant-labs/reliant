@@ -9,7 +9,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/temporal"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -24,7 +26,8 @@ type failingChatReads struct {
 func (f failingChatReads) GetChat(context.Context, string) (*core.Chat, error) { return nil, f.err }
 
 // A root load fails when its chat could not be read, and goes on when there is
-// no chat to read. A later load goes on either way.
+// no chat to read, unless it reads launches and has no chat id. A later load
+// goes on either way.
 func TestLoadWorkflowActivity_ChatRead(t *testing.T) {
 	t.Parallel()
 	repo := db.NewTestRepo(t)
@@ -42,7 +45,7 @@ func TestLoadWorkflowActivity_ChatRead(t *testing.T) {
 	}{
 		"the read fails":               {load: broken, input: LoadWorkflowInput{ChatID: missing, Root: true}, fails: true},
 		"the read fails, a later load": {load: broken, input: LoadWorkflowInput{ChatID: missing}},
-		"no chat id":                   {load: broken, input: LoadWorkflowInput{Root: true}},
+		"no chat id, no launch reader": {load: broken, input: LoadWorkflowInput{Root: true}},
 		"no repository":                {load: NewLoadWorkflowActivity(nil, nil), input: LoadWorkflowInput{ChatID: missing, Root: true}},
 		"a chat that does not exist":   {load: NewLoadWorkflowActivity(store, workspaceRowsOf(repo)), input: LoadWorkflowInput{ChatID: missing, Root: true}},
 	} {
@@ -55,4 +58,20 @@ func TestLoadWorkflowActivity_ChatRead(t *testing.T) {
 		require.NoError(t, err, name)
 		assert.NotEmpty(t, out.WorkflowJSON, name)
 	}
+}
+
+// In a worker, which reads launches, a root load with no chat id fails for
+// good: nothing says how its run was launched.
+func TestLoadWorkflowActivity_ARootLoadWithNoChatID(t *testing.T) {
+	t.Parallel()
+	repo := db.NewTestRepo(t)
+	defer repo.Close()
+	load := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).WithLaunchEvents(&faultyLaunches{})
+
+	_, err := load.Execute(context.Background(), LoadWorkflowInput{WorkflowName: "builtin://agent", Root: true})
+
+	require.ErrorIs(t, err, authz.ErrLimitNotSaid)
+	var app *temporal.ApplicationError
+	require.ErrorAs(t, err, &app)
+	assert.True(t, app.NonRetryable())
 }

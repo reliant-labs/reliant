@@ -22,7 +22,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/store"
-	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
@@ -205,17 +204,11 @@ func TestLaunchLimits(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, limit.Limited, "a failure was not remembered")
 
-	// No chat and no database have no launch to read.
-	for name, chatID := range map[string]string{"no chat": "", "no database": "chat"} {
-		var none *launchLimits
-		source := runevents.LaunchEvents(events)
-		if name == "no database" {
-			source = nil
-		}
-		limit, err := none.read(ctx, source, chatID)
-		require.NoError(t, err, name)
-		assert.False(t, limit.Limited, name)
-	}
+	// No database has no launch to read.
+	var none *launchLimits
+	limit, err = none.read(ctx, nil, "chat")
+	require.NoError(t, err)
+	assert.False(t, limit.Limited)
 }
 
 // With no chat, by a chat or by its id, nothing says how the run was launched:

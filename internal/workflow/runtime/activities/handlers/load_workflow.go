@@ -192,7 +192,9 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 	if err != nil {
 		// A root load takes from the chat whom the run is for, so one that
 		// could not read its chat fails and is retried. With no chat to
-		// read, there is nothing to take. A later load resolves refs alone.
+		// read, there is nothing to take here; where launches are read, the
+		// root load then fails further on, since nothing says how the run was
+		// launched. A later load resolves refs alone.
 		if input.Root && input.ChatID != "" && a.repo != nil && !errors.Is(err, core.ErrChatNotFound) {
 			return nil, fmt.Errorf("load workflow %s: %w", input.WorkflowName, err)
 		}
