@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/forgecred"
@@ -87,7 +88,7 @@ func fetchBotTokenFromSessions(ctx context.Context, sessions []forgecred.Session
 	for _, s := range sessions {
 		// No per-request timeout: ctx's githubTokenTimeout is the whole
 		// budget, so a slow handshake on a loaded machine may use all of it.
-		httpClient := (&connection{ServerURL: s.Server}).httpClientWithBearer(s.Token)
+		httpClient := (&cliconn.Connection{ServerURL: s.Server}).HTTPClientWithBearer(s.Token)
 		resp, err := reliantv1connect.NewTokenServiceClient(httpClient, strings.TrimRight(s.Server, "/")).
 			GetGitHubBotToken(ctx, connect.NewRequest(&reliantv1.GetGitHubBotTokenRequest{
 				Owner: req.Owner, Repo: req.Repo, Permissions: req.Permissions,

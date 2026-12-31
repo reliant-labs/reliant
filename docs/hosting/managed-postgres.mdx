@@ -97,6 +97,12 @@ forge db query prod "select status, count(*) from jobs group by 1" \
 
 A non-zero exit of 2 means forge could not look, not that there were no rows. `forge agent skill load db/query` has the transports, the JSON output and every exit code.
 
+## When the database is down
+
+The platform checks once a minute whether each managed database accepts connections. After 5 minutes without one, or when the database keeps going down and coming back, `ManagedDatabaseUnreachable` fires for you and for Reliant. It closes by itself once the database is back. A database that is stopped, asleep or being restored does not fire it. The alert is part of every persistent environment, unless you turned all observability off. Databases of [unclaimed deploys](/forge/deploy-without-an-account) are not checked.
+
+The check never logs in and reads no data. If your database's log shows a refused connection from the user `reliant_health_check`, that is this check.
+
 ## Delete an environment, keep the data
 
 Deleting a hosted environment destroys its managed databases with it. To keep the data, add `--keep-data`:

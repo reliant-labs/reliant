@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	config "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/stopcause"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonruntime"
@@ -439,7 +440,7 @@ Exit status:
 			if err != nil {
 				return err
 			}
-			conn, err := resolveServer(cmd)
+			conn, err := cliconn.ResolveServer(cmd)
 			if err != nil {
 				return err
 			}

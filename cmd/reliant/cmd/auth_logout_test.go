@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/cliauth"
 	"github.com/reliant-labs/reliant/internal/daemoninstance"
@@ -157,12 +158,12 @@ func TestShellQuote(t *testing.T) {
 // told the new user their Add machine sheet was never going to get a code.
 func TestSavedSignInNotice(t *testing.T) {
 	saved := time.Date(2026, 9, 12, 12, 0, 0, 0, time.Local)
-	flagged := &connection{ServerURL: testServerURL, ServerSource: sourceFlag}
+	flagged := &cliconn.Connection{ServerURL: testServerURL, ServerSource: cliconn.SourceFlag}
 	notice := savedSignInNotice(&auth.DaemonCredentials{RegisteredAt: saved}, flagged, false)
 	require.Equal(t, "Using the daemon sign-in saved on this machine on 12 Sep 2026, so there is no pairing code to approve.\n"+
 		"Not you? Run 'reliant auth logout --server "+testServerURL+"', then 'reliant daemon start --server "+testServerURL+"' again.\n", notice)
 
-	notice = savedSignInNotice(&auth.DaemonCredentials{}, &connection{ServerURL: testServerURL}, false)
+	notice = savedSignInNotice(&auth.DaemonCredentials{}, &cliconn.Connection{ServerURL: testServerURL}, false)
 	require.True(t, strings.HasPrefix(notice, "Using the daemon sign-in saved on this machine, so"), notice)
 	require.Contains(t, notice, "Not you? Run 'reliant auth logout', then 'reliant daemon start' again.")
 

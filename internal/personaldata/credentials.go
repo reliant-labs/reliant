@@ -310,7 +310,7 @@ func redactKeyValue(s string, m []int) (string, bool) {
 	}
 	// An earlier redaction left this, with no closing quote when the value had
 	// none. The next quote is then another's, and the text up to it no value.
-	if raw != Credential && strings.HasSuffix(raw, Credential) && redactedEnd.MatchString(s[m[1]:]) {
+	if raw != Credential && strings.HasSuffix(raw, Credential) && placeholderEndsValue(s, m[2*8], m[1]) {
 		return "", false
 	}
 	// Read the whole literal before applying exemptions: its first line may
@@ -374,10 +374,50 @@ func opensLines(s string, i int) bool {
 	return next == "" && strings.Count(before, s[i:i+1])%2 == 0 && strings.TrimSpace(s[i+1:min(len(s), i+maxStructure)]) != ""
 }
 
+// placeholderEndsValue recognizes only a matching literal or code-span closer.
+// A line ending remains a boundary for an earlier, unterminated redaction.
+func placeholderEndsValue(s string, start, end int) bool {
+	if redactedEnd.MatchString(s[end:]) {
+		return true
+	}
+	if _, to, _, closed := literalAt(s, start, len(s)); closed && to == end {
+		return true
+	}
+	if end == len(s) || s[end] != '`' {
+		return false
+	}
+	// Markdown code spans close with the same number of backticks as opened
+	// them. Backticks inside the credential do not open a surrounding span.
+	width := 0
+	for i := strings.LastIndexByte(s[:start], '\n') + 1; i < start; {
+		if s[i] != '`' {
+			i++
+			continue
+		}
+		j := i + 1
+		for j < start && s[j] == '`' {
+			j++
+		}
+		slashes := 0
+		for k := i - 1; k >= 0 && s[k] == '\\'; k-- {
+			slashes++
+		}
+		if width > 0 {
+			if j-i == width {
+				width = 0
+			}
+		} else if slashes%2 == 0 {
+			width = j - i
+		}
+		i = j
+	}
+	closer := len(s[end:]) - len(strings.TrimLeft(s[end:], "`"))
+	return width > 0 && closer == width
+}
+
 var (
-	// redactedEnd follows a placeholder that is all of a value: the end of its
-	// line, or a quote or a code span that closes around it.
-	redactedEnd = regexp.MustCompile("^(?:[.,;:)}\\]]*[ \\t]*(?:[\\r\\n]|$)|\\\\*[\"'`])")
+	// redactedEnd is the end of the placeholder's line, with punctuation.
+	redactedEnd = regexp.MustCompile(`^[.,;:)}\]]*[ \t]*(?:[\r\n]|$)`)
 	headerStart = regexp.MustCompile(`(?i)(?:^|[\s"'])x-(?:[a-z]+-)*$`)
 	valueRest   = regexp.MustCompile(`^((?:[,&][^\s"'` + "`" + `,&;<>|=:()\[\]{}]+)+)(?:[\s"']|$)`)
 )

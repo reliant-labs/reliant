@@ -608,6 +608,9 @@ func TestAutopilotOncall_TextAfterAQuotedRedactionIsFiled(t *testing.T) {
 		}
 	}
 	require.Contains(t, quoted, `password=\"[credential]"`)
+	// Close the cut-off credential at its JSON escape level before quoting
+	// it: a mismatched quote must not exempt a continuing literal.
+	quoted = strings.Replace(quoted, `password=\"[credential]"`, `password=\"[credential]\""`, 1)
 
 	const after = "The handler returned 500 to the caller.\n\nThe worker \"restarted\" at src/users.go:42."
 	sent := sentByStep(t, "autopilot-oncall", scenario, func(sc *wfscenario.Scenario) {

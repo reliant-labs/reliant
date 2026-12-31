@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"encoding/json"
@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -26,8 +27,8 @@ import (
 // integrationsSettingsPlace is where the app connects and manages accounts.
 const integrationsSettingsPlace = "Settings → Integrations"
 
-func newConnectionServiceClient(conn *connection) reliantv1connect.ConnectionServiceClient {
-	return reliantv1connect.NewConnectionServiceClient(conn.httpClient(), conn.ServerURL)
+func newConnectionServiceClient(conn *cliconn.Connection) reliantv1connect.ConnectionServiceClient {
+	return reliantv1connect.NewConnectionServiceClient(conn.HTTPClient(), conn.ServerURL)
 }
 
 func newIntegrationsCmd() *cobra.Command {
@@ -88,7 +89,7 @@ connections (its Slack bot, its API keys), which its members may use by id.`,
   reliant integrations list --org org_123 --json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
@@ -101,7 +102,7 @@ connections (its Slack bot, its API keys), which its members may use by id.`,
 			}
 			resp, err := newConnectionServiceClient(conn).ListConnections(cmd.Context(), connect.NewRequest(req))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("listing integration connections: %w", err))
+				return conn.Annotate(fmt.Errorf("listing integration connections: %w", err))
 			}
 			rows := make([]connectionRow, 0, len(resp.Msg.GetConnections()))
 			for _, c := range resp.Msg.GetConnections() {
@@ -128,7 +129,7 @@ func connectionRowOf(c *reliantv1.Connection) connectionRow {
 		Integration:  c.GetIntegrationId(),
 		Name:         c.GetName(),
 		Account:      c.GetAccountLabel(),
-		Status:       connectionStatusLabel(c.GetStatus()),
+		Status:       ConnectionStatusLabel(c.GetStatus()),
 		StatusReason: c.GetStatusReason(),
 		Default:      c.GetIsDefault(),
 		Owner:        "you",
@@ -142,9 +143,9 @@ func connectionRowOf(c *reliantv1.Connection) connectionRow {
 	return row
 }
 
-// connectionStatusLabel is ConnectionStatus in lower-case words; an older
+// ConnectionStatusLabel is ConnectionStatus in lower-case words; an older
 // server's UNSPECIFIED reads as active, which is what it stored.
-func connectionStatusLabel(s reliantv1.ConnectionStatus) string {
+func ConnectionStatusLabel(s reliantv1.ConnectionStatus) string {
 	if s == reliantv1.ConnectionStatus_CONNECTION_STATUS_UNSPECIFIED {
 		return "active"
 	}

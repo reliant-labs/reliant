@@ -33,6 +33,8 @@ vi.mock("../useOnboardingComplete", () => ({ finalizeOnboardingSideEffects: vi.f
 vi.mock("../leaveOnboarding", () => ({ leaveOnboarding: vi.fn() }));
 vi.mock("../analytics", () => ({ markOnboardingFinalized: vi.fn() }));
 vi.mock("../addRepoProject", () => ({ addRepoProject: mocks.addRepoProject }));
+// The machine the clone needs has its own test (repoStepMachine.test.tsx).
+vi.mock("../machineForClone", () => ({ ensureMachineForClone: vi.fn(async () => "d-1") }));
 vi.mock("@/lib/github-connect", () => ({ connectGitHub: vi.fn(async () => ({ kind: "redirecting" })) }));
 vi.mock("@/components/Projects/RepoSelector", () => ({
   RepoSelector: ({ onSelect }: { onSelect: (repo: unknown) => void }) => (

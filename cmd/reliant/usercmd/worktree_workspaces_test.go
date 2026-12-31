@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -16,6 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn/cliconntest"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
@@ -86,7 +88,7 @@ func (f *fakeWorkspaces) ArchiveWorktree(_ context.Context, req *connect.Request
 // directory inside the project's folder.
 func workspaceServer(t *testing.T) *fakeWorkspaces {
 	t.Helper()
-	isolateControlPlaneEnv(t)
+	cliconntest.Isolate(t)
 	t.Setenv(daemonpolicy.AgentShellEnv, "")
 	require.NoError(t, os.Unsetenv(daemonpolicy.AgentShellEnv))
 	dir := t.TempDir()
@@ -108,8 +110,8 @@ func workspaceServer(t *testing.T) *fakeWorkspaces {
 	}}))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	t.Setenv(envServerURL, srv.URL)
-	t.Setenv(envToken, "rlat_login")
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
+	t.Setenv(cliconn.EnvToken, "rlat_login")
 	t.Chdir(filepath.Join(proj, "src"))
 	return f
 }
@@ -121,13 +123,13 @@ func workspaceServer(t *testing.T) *fakeWorkspaces {
 func TestWorktreeListAndArchiveDialTheServer(t *testing.T) {
 	f := workspaceServer(t)
 
-	out, err := executeRoot(t, "worktree", "list")
+	out, err := executeIn(t, "", "worktree", "list")
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "main (main)")
 	assert.Contains(t, out, "fix/login", "the second page is listed")
 	assert.Equal(t, []string{"p-app", "p-app"}, f.listedIn, "the project holding the current directory, both pages")
 
-	out, err = executeRoot(t, "worktree", "list", "--json")
+	out, err = executeIn(t, "", "worktree", "list", "--json")
 	require.NoError(t, err, out)
 	var doc struct {
 		Worktrees []map[string]any `json:"worktrees"`
@@ -136,25 +138,25 @@ func TestWorktreeListAndArchiveDialTheServer(t *testing.T) {
 	require.Len(t, doc.Worktrees, 2)
 	assert.Equal(t, "w-feat", doc.Worktrees[1]["id"])
 
-	out, err = executeRoot(t, "worktree", "list", "--archived")
+	out, err = executeIn(t, "", "worktree", "list", "--archived")
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "w-old")
 
-	out, err = executeRoot(t, "worktree", "archive", "fix-login")
+	out, err = executeIn(t, "", "worktree", "archive", "fix-login")
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "Archived workspace fix-login (w-feat).")
 	require.Len(t, f.archive, 1)
 	assert.Equal(t, "w-feat", f.archive[0].GetWorktreeId())
 	assert.False(t, f.archive[0].GetDeleteGitBranch())
 
-	_, err = executeRoot(t, "worktree", "archive", "w-feat", "--delete-branch", "--json")
+	_, err = executeIn(t, "", "worktree", "archive", "w-feat", "--delete-branch", "--json")
 	require.NoError(t, err)
 	require.Len(t, f.archive, 2)
 	assert.True(t, f.archive[1].GetDeleteGitBranch())
 
-	_, err = executeRoot(t, "worktree", "archive", "main")
+	_, err = executeIn(t, "", "worktree", "archive", "main")
 	require.ErrorContains(t, err, "main checkout")
-	_, err = executeRoot(t, "worktree", "archive", "nope")
+	_, err = executeIn(t, "", "worktree", "archive", "nope")
 	require.ErrorContains(t, err, `no live workspace of app has the id, name or branch "nope"`)
 	assert.Len(t, f.archive, 2, "a refused archive calls nothing")
 }
@@ -165,11 +167,11 @@ func TestWorktreeArchiveRefusedInAnAgentShell(t *testing.T) {
 	f := workspaceServer(t)
 	t.Setenv(daemonpolicy.AgentShellEnv, "1")
 
-	_, err := executeRoot(t, "worktree", "archive", "fix-login")
+	_, err := executeIn(t, "", "worktree", "archive", "fix-login")
 	require.ErrorIs(t, err, errAgentCannotArchiveWorkspaces)
 	assert.Empty(t, f.archive)
 
-	out, err := executeRoot(t, "worktree", "list")
+	out, err := executeIn(t, "", "worktree", "list")
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "fix-login")
 }
@@ -181,11 +183,11 @@ func TestWorktreeListArchivedOnAnOlderServer(t *testing.T) {
 	f := workspaceServer(t)
 	f.noArchivedList = true
 
-	_, err := executeRoot(t, "worktree", "list", "--archived")
+	_, err := executeIn(t, "", "worktree", "list", "--archived")
 	require.ErrorContains(t, err, "this Reliant server predates the archived list")
 	assert.Equal(t, connect.CodeUnimplemented, connect.CodeOf(err))
 
-	out, err := executeRoot(t, "worktree", "list")
+	out, err := executeIn(t, "", "worktree", "list")
 	require.NoError(t, err, out)
 	assert.Contains(t, out, "main (main)")
 }

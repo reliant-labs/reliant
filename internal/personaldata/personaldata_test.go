@@ -331,22 +331,58 @@ func TestRedact_TextAfterAPlaceholder(t *testing.T) {
 		if !strings.Contains(once, Credential) {
 			t.Fatalf("Redact(%q) = %q", value, once)
 		}
-		for _, after := range []string{
-			"\nThe handler returned 500.\n\nIt \"restarted\", and it's up.", ".\nThe handler returned 500.", "` is in the log.\nThe handler returned 500.",
-			"\",\"n\":1}\nThe handler returned 500.",
-		} {
-			if got := redactTwice(t, once+after); got != once+after {
-				t.Errorf("Redact(%q)\n got %q", once+after, got)
+		closing := `"`
+		if strings.HasSuffix(once, Credential) {
+			// Reattach only a matching closer; another quote is still part
+			// of the credential, not prose after an earlier redaction.
+			q := strings.LastIndexAny(once, `"'`)
+			if q >= 0 {
+				start := q
+				for start > 0 && once[start-1] == '\\' {
+					start--
+				}
+				closing = once[start : q+1]
 			}
 		}
-		// Every rule still reads it.
-		if got, want := redactTwice(t, once+"` and token=k-9\nfrom jane@example.com, api_key: \"k-8\""), once+"` and token=[credential]\nfrom [email], api_key: \"[credential]\""; got != want {
+		for _, after := range []string{
+			"\nThe handler returned 500.\n\nIt \"restarted\", and it's up.", ".\nThe handler returned 500.", "` is in the log.\nThe handler returned 500.",
+			closing + ",\"n\":1}\nThe handler returned 500.",
+		} {
+			in := "`" + once + after
+			if got := redactTwice(t, in); got != in {
+				t.Errorf("Redact(%q)\n got %q", in, got)
+			}
+		}
+		// Every rule still reads it, after a closing code span.
+		if got, want := redactTwice(t, "`"+once+"` and token=k-9\nfrom jane@example.com, api_key: \"k-8\""), "`"+once+"` and token=[credential]\nfrom [email], api_key: \"[credential]\""; got != want {
 			t.Errorf("after %q\n got %q\nwant %q", once, got, want)
 		}
 	}
 	// With more of the value beside it, a placeholder is not all of it.
 	if got, want := redactTwice(t, "password=\"[credential] correct\nhorse\" n=1"), "password=\"[credential]\" n=1"; got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestRedact_PlaceholderLiteralBoundaries(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ in, want string }{
+		{`password="[credential]'hunter2" n=1`, `password="[credential]" n=1`},
+		{`password='[credential]"hunter2' n=1`, `password='[credential]' n=1`},
+		{`password="[credential]\"hunter2" n=1`, `password="[credential]" n=1`},
+		{`password='[credential]\'hunter2' n=1`, `password='[credential]' n=1`},
+		{`password=\"[credential]"hunter2\" n=1`, `password=\"[credential]\" n=1`},
+		{`password=\"[credential]\\\"hunter2\" n=1`, `password=\"[credential]\" n=1`},
+		{"password=\"[credential]`hunter2\" n=1", `password="[credential]" n=1`},
+		{"``password=\"[credential]`hunter2\"`` n=1", "``password=\"[credential]\"`` n=1"},
+		{"\\`password=\"[credential]`hunter2\" n=1", "\\`password=\"[credential]\" n=1"},
+		{"`example` password=\"[credential]`hunter2\" n=1", "`example` password=\"[credential]\" n=1"},
+		{"`password=\"[credential]` n=1", "`password=\"[credential]` n=1"},
+		{"``password=\"[credential]`` n=1", "``password=\"[credential]`` n=1"},
+	} {
+		if got := redactTwice(t, tc.in); got != tc.want {
+			t.Errorf("Redact(%q) = %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }
 
