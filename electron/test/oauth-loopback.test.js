@@ -1,8 +1,53 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
 
 const loopback = require("../src/oauth-loopback");
+
+// Run the actual main-process IPC handler, with Electron windows stubbed but
+// the real HTTP receiver. Rendering a callback directly would miss misrouting.
+function redirectHandler() {
+  const source = fs.readFileSync(path.join(__dirname, "../src/main.js"), "utf8");
+  const start = source.indexOf('ipcMain.handle("oauth:start-redirect",');
+  const end = source.indexOf('// Provider sign-in (Claude Code / Codex)', start);
+  assert.ok(start >= 0 && end > start);
+  const windows = new Map();
+  function makeWindow() {
+    const sender = {};
+    const calls = [];
+    const window = {
+      destroyed: false,
+      isDestroyed() { return this.destroyed; },
+      isMinimized: () => true,
+      restore: () => calls.push("restore"),
+      show: () => calls.push("show"),
+      focus: () => calls.push("focus"),
+      loadURL: async (url) => { calls.push(url); },
+    };
+    windows.set(sender, window);
+    return { sender, window, calls };
+  }
+  const main = makeWindow();
+  const secondary = makeWindow();
+  let handler;
+  vm.runInNewContext(source.slice(start, end), {
+    ipcMain: { handle(channel, callback) {
+      assert.strictEqual(channel, "oauth:start-redirect");
+      handler = callback;
+    } },
+    BrowserWindow: { fromWebContents: (sender) => windows.get(sender) },
+    mainWindow: main.window,
+    app: { isPackaged: true },
+    APP_ORIGIN: "app://bundle",
+    DEV_URL: "http://localhost:3000",
+    oauthLoopback: loopback,
+    log: { info() {}, warn() {}, error() {} },
+  });
+  return { handler, main, secondary };
+}
 
 /** GET a URL and resolve once the response completes. */
 function get(url) {
@@ -18,6 +63,45 @@ function get(url) {
 
 test.afterEach(() => {
   loopback.closeActive("test cleanup");
+});
+
+test("secondary-window linking delivers through IPC to its own renderer, not main", async () => {
+  const { handler, main, secondary } = redirectHandler();
+  const result = await handler({ sender: secondary.sender });
+  assert.strictEqual(result.success, true);
+
+  await get(`${result.redirectUri}?code=link-account`);
+
+  assert.deepStrictEqual(secondary.calls, [
+    "restore", "show", "focus", "app://bundle/auth/callback?code=link-account",
+  ]);
+  assert.deepStrictEqual(main.calls, []);
+  assert.strictEqual(loopback.__getActive(), null);
+});
+
+test("a callback for a closed secondary window is discarded, never sent to main", async () => {
+  const { handler, main, secondary } = redirectHandler();
+  const result = await handler({ sender: secondary.sender });
+  assert.strictEqual(result.success, true);
+  secondary.window.destroyed = true;
+
+  assert.strictEqual(await get(`${result.redirectUri}?code=link-account`), 200);
+
+  assert.deepStrictEqual(secondary.calls, []);
+  assert.deepStrictEqual(main.calls, []);
+  assert.strictEqual(loopback.__getActive(), null);
+});
+
+test("redirect IPC rejects a missing or already closed initiating window", async () => {
+  const { handler, main, secondary } = redirectHandler();
+  secondary.window.destroyed = true;
+  for (const sender of [secondary.sender, {}]) {
+    const result = await handler({ sender });
+    assert.strictEqual(result.success, false);
+    assert.strictEqual(result.error, "OAuth initiating window is closed");
+  }
+  assert.strictEqual(loopback.__getActive(), null);
+  assert.deepStrictEqual(main.calls, []);
 });
 
 test("hands back a loopback redirect URI on an OS-assigned port", async () => {
