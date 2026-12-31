@@ -6,6 +6,9 @@ import { useId, type ReactNode } from "react";
 
 import AlertBanner from "@/components/forge-ui/alert_banner";
 import EmptyState from "@/components/forge-ui/empty_state";
+import { Ellipsis } from "lucide-react";
+
+import DropdownMenu, { type MenuItem } from "@/components/forge-ui/dropdown_menu";
 import Link from "@/components/forge-ui/link";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import type { WorkTag } from "@/gen/reliant/v1/work_pb";
@@ -66,6 +69,23 @@ export function RowList({ children, className }: { children: ReactNode; classNam
 }
 
 /** A task's number and title as one link: the row's way into the task. */
+/** A row's rare acts, behind one "…" button so they don't compete with its words. */
+export function RowMenu({ label, items, disabled }: { label: string; items: MenuItem[]; disabled?: boolean }) {
+  return (
+    <DropdownMenu
+      align="right"
+      menuClassName="forge-ui min-w-64"
+      disabled={disabled}
+      groups={[{ items }]}
+      trigger={(props) => (
+        <button {...props} type="button" aria-label={label} title={label} className={cn("-mt-0.5 shrink-0 p-1 text-muted-foreground hover:bg-foreground/10 hover:text-foreground", FOCUS_RING)}>
+          <Ellipsis className="size-4" aria-hidden="true" />
+        </button>
+      )}
+    />
+  );
+}
+
 export function TaskTitleLink({ task, className }: { task: { number: bigint; title: string }; className?: string }) {
   return (
     <Link href={taskPath(String(task.number))} className={cn("flex min-w-0 items-baseline gap-3 text-ui text-foreground hover:underline", FOCUS_RING, className)}>

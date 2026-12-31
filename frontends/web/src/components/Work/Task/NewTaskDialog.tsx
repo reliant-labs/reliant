@@ -27,7 +27,7 @@ import { useWorkWrite } from "../shared/writes";
 export function NewTaskDialog({ who, goalId: initialGoal = "", laneId: initialLane = "", onClose }: { who: Who; goalId?: string; laneId?: string; onClose: () => void }) {
   const orgId = useWorkOrgId();
   const navigate = useNavigate();
-  const { lanes } = useLanes(orgId);
+  const { lanes, isPending: lanesPending } = useLanes(orgId);
   const { goals } = useGoals(orgId);
   const { byId: tags } = useTags(orgId);
   const { projects } = useProjects();
@@ -49,7 +49,8 @@ export function NewTaskDialog({ who, goalId: initialGoal = "", laneId: initialLa
   const lane = laneId || firstLaneOf(lanes, WorkLaneCategory.READY)?.id || "";
 
   const create = async () => {
-    if (!title.trim() || busy) return;
+    // Before the lanes are read the task would default to triage.
+    if (!title.trim() || busy || lanesPending) return;
     const result = await run((m) =>
       m.createWorkTask({
         orgId,
@@ -79,7 +80,7 @@ export function NewTaskDialog({ who, goalId: initialGoal = "", laneId: initialLa
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => void create()} loading={busy} disabled={!title.trim()}>
+          <Button onClick={() => void create()} loading={busy} disabled={!title.trim() || lanesPending}>
             Create task
           </Button>
         </>

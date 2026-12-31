@@ -74,10 +74,12 @@ export function GoalTasks({
   return (
     <ul>
       {rows.map((task) => (
-        <li key={task.id} style={pad} className={cn("flex items-center gap-2 py-1.5 sm:gap-3", padded)}>
-          <LaneIcon category={task.category} decorative={false} />
-          <TaskTitleLink task={task} className="min-w-0 flex-1" />
-          <span className={cn("flex shrink-0 items-center gap-1.5 text-ui text-muted-foreground max-sm:hidden", statusClassName)}>{status(task)}</span>
+        <li key={task.id} style={pad} className={cn("flex items-start gap-2 py-1.5 sm:items-center sm:gap-3", padded)}>
+          <LaneIcon category={task.category} decorative={false} className="max-sm:mt-1" />
+          <div className="flex min-w-0 flex-1 flex-col gap-x-3 sm:flex-row sm:items-center">
+            <TaskTitleLink task={task} className="min-w-0 flex-1" />
+            <span className={cn("flex shrink-0 items-center gap-1.5 text-ui text-muted-foreground", statusClassName)}>{status(task)}</span>
+          </div>
         </li>
       ))}
       {rows.length === 0 && done.total === 0 && empty && (

@@ -105,7 +105,10 @@ function LinkRow({ link }: { link: WorkLink }) {
   const pr = link.kind === WorkLinkKind.PULL_REQUEST && !link.private ? parsePullRequestRef(link.ref) : null;
   const status = link.private ? undefined : PR_STATUS[link.status];
   const Icon = link.private ? Lock : (status?.icon ?? kind.icon);
-  const name = link.private ? `Private ${kind.one}` : link.title || link.ref || link.url;
+  // A chat, run or task link's ref is an id: with no title it is named by its kind.
+  const byId = link.kind === WorkLinkKind.CHAT || link.kind === WorkLinkKind.RUN || link.kind === WorkLinkKind.TASK;
+  const unnamed = `${kind.one.charAt(0).toUpperCase()}${kind.one.slice(1)}`;
+  const name = link.private ? `Private ${kind.one}` : link.title || (byId ? unnamed : link.ref || link.url);
   const target = hrefOf(link);
   const detail = [pr ? `#${pr.number}` : "", status?.word ?? ""].filter(Boolean).join(" · ");
 

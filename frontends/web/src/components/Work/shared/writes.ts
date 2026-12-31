@@ -19,13 +19,16 @@ import { workServiceKeys, workServiceMutations } from "@/hooks/work-service-hook
 
 export const isStale = (err: unknown) => ConnectError.from(err).code === Code.Aborted;
 
+/** Refusals that mean the screen is behind the server. */
+const OUT_OF_DATE: readonly Code[] = [Code.Aborted, Code.FailedPrecondition, Code.NotFound, Code.AlreadyExists];
+
 export const STALE_MESSAGE = "Someone else changed this first, so yours was not saved. The latest version is shown now.";
 
 export function writeErrorMessage(err: unknown): string {
   const error = ConnectError.from(err);
   if (error.code === Code.Aborted) return STALE_MESSAGE;
   // A refused rule (waiting, blocked, a lane that must stay) says which in the server's words.
-  if (error.code === Code.FailedPrecondition || error.code === Code.InvalidArgument) return error.rawMessage;
+  if (error.code === Code.FailedPrecondition || error.code === Code.InvalidArgument || error.code === Code.AlreadyExists) return error.rawMessage;
   if (error.code === Code.PermissionDenied) return "Only a signed-in person can do this.";
   return userMessage(err, "That was not saved. Try again.");
 }
@@ -47,7 +50,7 @@ export function useWorkWrite() {
       } catch (err) {
         const stale = isStale(err);
         // Their change, on screen before the person decides what to do next.
-        if (stale) await client.invalidateQueries({ queryKey: workServiceKeys.all });
+        if (OUT_OF_DATE.includes(ConnectError.from(err).code)) await client.invalidateQueries({ queryKey: workServiceKeys.all });
         setError(writeErrorMessage(err));
         return { ok: false, stale };
       } finally {

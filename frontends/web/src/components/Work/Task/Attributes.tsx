@@ -36,7 +36,7 @@ import { categoryLabel, dateOf, elapsed, roleWords, taskNumber } from "../shared
 import type { Who } from "../shared/people";
 import { AssigneePicker, GoalPicker, LanePicker, PriorityPicker, ProjectsPicker, TagPicker } from "../shared/pickers";
 import { useGoals, useLanes, useTags } from "../shared/queries";
-import { FOCUS_RING, TagChips, WriteError } from "../shared/ui";
+import { FOCUS_RING, RowMenu, TagChips, WriteError } from "../shared/ui";
 import { attemptsSentence, WaitActions } from "../shared/waits";
 import { useWorkWrite } from "../shared/writes";
 import { AddWaitDialog } from "./AddWaitDialog";
@@ -156,7 +156,8 @@ export function TaskAttributes({ orgId, task, links, who }: { orgId: string; tas
             )}
           </Row>
         )}
-        <div className="flex flex-wrap gap-2">
+        {/* Pulled left by the ghost buttons' own padding, so their words line up with the labels. */}
+        <div className="-ml-3 flex flex-wrap gap-2">
           <Button variant="ghost" size="sm" leftIcon={<Plus />} onClick={() => setAdding("link")}>
             Add link
           </Button>
@@ -214,34 +215,40 @@ function Claim({ orgId, claim, who }: { orgId: string; claim: WorkClaim; who: Wh
         </p>
         <p className="text-muted-foreground">
           For {elapsed(dateOf(claim.createdAt))}
-          {!person && !claim.private && claim.runId && (
+          {!person && !claim.private && claim.chatId && (
             <>
               {" · "}
-              <Link href={runPath(claim.runId)} className={cn("text-primary-ink hover:underline", FOCUS_RING)}>
+              <Link href={runPath(claim.chatId)} className={cn("text-primary-ink hover:underline", FOCUS_RING)}>
                 Open run
               </Link>
             </>
           )}
         </p>
-        <div className="mt-1 flex flex-wrap gap-2">
-          {mine && (
-            <>
-              <Button variant="outline" size="xs" onClick={() => finish(WorkClaimOutcome.DONE)} disabled={busy}>
-                I&apos;m done
-              </Button>
-              <Button variant="ghost" size="xs" onClick={() => finish(WorkClaimOutcome.RELEASED)} disabled={busy}>
-                Give it back
-              </Button>
-            </>
-          )}
-          {!mine && (
-            <Button variant="ghost" size="xs" onClick={() => finish(WorkClaimOutcome.RELEASED)} disabled={busy} aria-label={`Release ${holder}'s claim`}>
-              Release claim
+        {mine && (
+          <div className="mt-1 flex flex-wrap gap-2">
+            <Button variant="outline" size="xs" onClick={() => finish(WorkClaimOutcome.DONE)} disabled={busy}>
+              I&apos;m done
             </Button>
-          )}
-        </div>
+            <Button variant="ghost" size="xs" onClick={() => finish(WorkClaimOutcome.RELEASED)} disabled={busy}>
+              Give it back
+            </Button>
+          </div>
+        )}
         <WriteError message={error} onDismiss={clearError} />
       </div>
+      {!mine && (
+        <RowMenu
+          label={`Actions for ${holder}`}
+          disabled={busy}
+          items={[
+            {
+              label: person ? `Take it off ${holder}` : "Take it off this run",
+              hint: person ? undefined : "The run keeps going",
+              onClick: () => finish(WorkClaimOutcome.RELEASED),
+            },
+          ]}
+        />
+      )}
     </li>
   );
 }

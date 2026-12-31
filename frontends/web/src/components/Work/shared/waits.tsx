@@ -12,7 +12,7 @@ import Textarea from "@/components/forge-ui/textarea";
 import { WorkWaitKind, type WorkWait } from "@/gen/reliant/v1/work_pb";
 import { cn } from "@/lib/utils";
 
-import { WriteError } from "./ui";
+import { RowMenu, WriteError } from "./ui";
 import { useWorkWrite } from "./writes";
 
 const COUNT_WORDS = ["", "One", "Two", "Three", "Four", "Five"];
@@ -67,16 +67,26 @@ export function WaitActions({
   else if (wait.kind === WorkWaitKind.ATTEMPTS) {
     actions = (
       <>
-        {small("Take it myself", takeOver, "ghost")}
+        {layout === "row" && small("Take it myself", takeOver, "ghost")}
         {small("Let agents try again", clear)}
+        {layout === "stack" && small("Take it myself", takeOver, "ghost")}
       </>
     );
-  } else actions = small("Stop waiting", clear, "ghost");
+  }
+  // Ending a wait on a task or a condition by hand is rare: it sits in the row's menu.
+  const rare = wait.kind === WorkWaitKind.TASK || wait.kind === WorkWaitKind.CONDITION;
 
   return (
     <div className="space-y-2">
       <div className={cn(layout === "row" ? "flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between" : "space-y-3")}>
-        <div className="min-w-0 flex-1">{children}</div>
+        {rare ? (
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">{children}</div>
+            <RowMenu label={`Wait actions: ${subject}`} disabled={busy} items={[{ label: "Stop waiting", onClick: clear }]} />
+          </div>
+        ) : (
+          <div className="min-w-0 flex-1">{children}</div>
+        )}
         {actions && <div className="flex shrink-0 flex-wrap gap-2 max-sm:gap-x-1 max-sm:[&>button]:px-2">{actions}</div>}
       </div>
       {answering && (

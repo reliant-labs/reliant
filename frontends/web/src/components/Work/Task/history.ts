@@ -11,7 +11,7 @@
 
 import type { JsonObject, JsonValue } from "@bufbuild/protobuf";
 
-import { WorkAssigneeKind, WorkLaneCategory, type WorkAssignee, type WorkEvent } from "@/gen/reliant/v1/work_pb";
+import { WorkActorKind, WorkAssigneeKind, WorkLaneCategory, type WorkAssignee, type WorkEvent } from "@/gen/reliant/v1/work_pb";
 
 import { parsePullRequestRef, priorityLabel, roleWords } from "../shared/model";
 import type { Who } from "../shared/people";
@@ -24,6 +24,8 @@ export interface Sentence {
   text: string;
   /** The thing it was done to or with, set apart: a lane, a task, a person. */
   object?: string;
+  /** `text` is the whole sentence: Reliant did it, so naming an actor would mislead. */
+  whole?: boolean;
   /** The lane a move went to, for its icon. */
   category?: WorkLaneCategory;
 }
@@ -88,9 +90,16 @@ function assigned(data: JsonObject, who: Who): Sentence {
   return { mark: "assigned", text: "changed the assignee" };
 }
 
-function waiting(data: JsonObject, who: Who): Sentence {
+const capitalized = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+
+function waiting(data: JsonObject, who: Who, system: boolean): Sentence {
   const mark = "waiting";
   const kind = text(data.kind);
+  const onTask = typeof data.on_task_number === "number" ? `T-${data.on_task_number}` : "";
+  if (system) {
+    if (text(data.change) === "added" && kind === "attempts") return { mark, text: "Agents stopped after repeated failures", whole: true };
+    if (text(data.change) === "cleared" && onTask) return { mark, text: `${onTask} finished, so this no longer waits on it`, whole: true };
+  }
   switch (text(data.change)) {
     case "added": {
       if (kind === "task" && typeof data.on_task_number === "number") return { mark, text: "set this to wait on", object: `T-${data.on_task_number}` };
@@ -105,7 +114,8 @@ function waiting(data: JsonObject, who: Who): Sentence {
       return { mark, text: kind === "condition" ? "set this to wait on a condition" : "set this to wait" };
     }
     case "cleared":
-      return { mark, text: kind === "attempts" ? "let agents try again" : "cleared a wait" };
+      if (kind === "attempts") return { mark, text: "let agents try again" };
+      return onTask ? { mark, text: "stopped this waiting on", object: onTask } : { mark, text: "cleared a wait" };
     case "answered":
       return { mark, text: "answered" };
     case "taken_over":
@@ -124,10 +134,14 @@ function linked(data: JsonObject, removed: boolean): Sentence {
   return { mark: "linked", text: word ? `linked ${word}` : "added a link" };
 }
 
-export function eventSentence(event: Pick<WorkEvent, "type" | "data">, who: Who): Sentence | null {
+export function eventSentence(event: Pick<WorkEvent, "type" | "data"> & { actor?: WorkEvent["actor"] }, who: Who): Sentence | null {
   const data: JsonObject = event.data ?? {};
   const role = text(data.role);
   const goal = event.type.startsWith("goal.");
+  // Reliant itself: a lease that ran out, a run that ended.
+  const system = event.actor?.kind === WorkActorKind.SYSTEM;
+  const reason = text(data.reason);
+  const because = reason ? `: ${reason}` : "";
   switch (event.type) {
     case "task.created": {
       const category = CATEGORY_BY_NAME[text(data.category)];
@@ -157,7 +171,7 @@ export function eventSentence(event: Pick<WorkEvent, "type" | "data">, who: Who)
     case "task.assigned":
       return assigned(data, who);
     case "task.waiting_changed":
-      return waiting(data, who);
+      return waiting(data, who, system);
     case "task.linked":
     case "goal.linked":
       return linked(data, false);
@@ -168,12 +182,16 @@ export function eventSentence(event: Pick<WorkEvent, "type" | "data">, who: Who)
       return { mark: "working", text: role ? `started ${roleWords(role).verb}` : "started working on this" };
     case "task.claim_finished":
       return { mark: "done", text: role ? `finished ${roleWords(role).verb}` : "finished working on this" };
-    case "task.claim_released":
-      return { mark: "changed", text: role ? `stopped ${roleWords(role).verb}` : "stopped working on this" };
+    case "task.claim_released": {
+      const what = role ? roleWords(role).verb : "work";
+      if (system) return { mark: "changed", text: `${capitalized(what)} stopped${because}`, whole: true };
+      // A person ending a claim may be ending someone else's, and a run keeps going.
+      if (event.actor?.kind === WorkActorKind.PERSON && data.holder_kind === "run") return { mark: "changed", text: "took this off a run" };
+      return { mark: "changed", text: role ? `stopped ${what}` : "stopped working on this" };
+    }
     case "task.claim_failed": {
-      const reason = text(data.reason);
-      const what = role ? `failed at ${roleWords(role).verb}` : "failed to finish";
-      return { mark: "failed", text: reason ? `${what}: ${reason}` : what };
+      if (system) return { mark: "failed", text: `${capitalized(role ? roleWords(role).verb : "work")} failed${because}`, whole: true };
+      return { mark: "failed", text: `${role ? `failed at ${roleWords(role).verb}` : "failed to finish"}${because}` };
     }
     default:
       // `commented` shows as the comment itself; anything newer than this build says nothing.

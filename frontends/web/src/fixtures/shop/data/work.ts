@@ -241,7 +241,7 @@ export function workWorld(): WorkWorld {
 
   const claim = (id: string, taskId: string, role: string, ago: number, holder: MessageInitShape<typeof WorkClaimSchema>) =>
     create(WorkClaimSchema, { id, taskId, role, state: WorkClaimState.ACTIVE, createdAt: tsAgo(ago), fence: 1n, ...holder });
-  const run = (workflowName: string, chatId = "shop-chat-cart-totals") => ({ holderKind: WorkClaimHolderKind.RUN, userId: ALEX, workflowName, runId: chatId, chatId, leaseUntil: tsAgo(-15 * MINUTE) });
+  const run = (workflowName: string, chatId = "shop-chat-cart-totals") => ({ holderKind: WorkClaimHolderKind.RUN, userId: ALEX, workflowName, runId: `root-of-${chatId}`, chatId, leaseUntil: tsAgo(-15 * MINUTE) });
   const claims = [
     claim("claim-233", "task-233", "build", 2 * DAY, { holderKind: WorkClaimHolderKind.PERSON, userId: JON }),
     claim("claim-239", "task-239", "build", 34 * MINUTE, run("task-builder")),
@@ -259,9 +259,10 @@ export function workWorld(): WorkWorld {
     pr("link-2", "shop", 594, "Clean old activity rows once", WorkLinkStatus.OPEN),
     pr("link-3", "shop-docs", 231, "Say what deleting an account removes", WorkLinkStatus.DRAFT),
     link("link-4", "task-214", WorkLinkKind.CHAT, "shop-chat-cart-totals", "Find every place the log stores an email address"),
-    create(WorkLinkSchema, { id: "link-5", taskId: "task-214", kind: WorkLinkKind.CHAT, private: true, createdBy: person(PRIYA), createdAt: tsAgo(DAY) }),
+    // A private link says only its kind: the server sends nothing else of it.
+    create(WorkLinkSchema, { id: "link-5", taskId: "task-214", kind: WorkLinkKind.CHAT, private: true }),
     link("link-6", "task-187", WorkLinkKind.PULL_REQUEST, "acme/shop#288", "Drop saved sessions on a password change", { url: "https://github.com/acme/shop/pull/288", status: WorkLinkStatus.CLOSED }),
-    create(WorkLinkSchema, { id: "link-7", taskId: "task-187", kind: WorkLinkKind.CHAT, private: true, createdBy: person(JON), createdAt: tsAgo(DAY) }),
+    create(WorkLinkSchema, { id: "link-7", taskId: "task-187", kind: WorkLinkKind.CHAT, private: true }),
   ];
 
   const comment = (id: string, taskId: string, author: MessageInitShape<typeof WorkCommentSchema>["author"], ago: number, body: string) =>

@@ -107,14 +107,21 @@ export function workHandlers(world: WorkWorld = workWorld()): MockHandlers {
   const refOf = (t: WorkTask) =>
     create(WorkTaskRefSchema, { id: t.id, number: t.number, title: t.title, priority: t.priority, laneId: t.laneId, category: t.category, goalId: t.goalId, assignee: t.assignee });
 
+  // A task's own open_waits don't repeat the task; ListWorkWaits names it.
   const waitOut = (w: WorkWait) => {
     const out = clone(WorkWaitSchema, w);
-    out.task = refOf(task(w.taskId));
+    out.task = undefined;
     if (w.onTask) out.onTask = refOf(task(w.onTask.id));
     return out;
   };
   const openWaits = (taskId: string) => world.waits.filter((w) => w.taskId === taskId && !w.clearedAt);
   const activeClaims = (taskId: string) => world.claims.filter((c) => c.taskId === taskId && c.state === WorkClaimState.ACTIVE);
+  const listedWait = (w: WorkWait) => {
+    const out = waitOut(w);
+    out.task = refOf(task(w.taskId));
+    return out;
+  };
+  const finished = (category: WorkLaneCategory) => category === WorkLaneCategory.DONE || category === WorkLaneCategory.DROPPED;
   const claimOut = (c: WorkWorld["claims"][number]) => {
     const out = clone(WorkClaimSchema, c);
     out.task = refOf(task(c.taskId));
@@ -343,29 +350,36 @@ export function workHandlers(world: WorkWorld = workWorld()): MockHandlers {
     moveWorkTask: (req) => {
       const t = task(req.taskId);
       if (t.version !== req.expectedVersion) throw stale();
-      const neighbourId = req.beforeTaskId || req.afterTaskId;
+      const moved = lane(req.laneId).id !== t.laneId;
       laneChange(t, req.laneId);
-      const peers = world.tasks.filter((row) => row.id !== t.id && row.laneId === t.laneId && row.priority === t.priority).sort(claimOrder);
+      // Position orders a lane within one priority; the neighbour may be of any.
+      const lanePeers = world.tasks.filter((row) => row.id !== t.id && row.laneId === t.laneId).sort((a, b) => a.position - b.position || Number(a.number - b.number));
+      const neighbourId = req.beforeTaskId || req.afterTaskId;
       if (neighbourId) {
-        const at = peers.findIndex((row) => row.id === neighbourId);
-        if (at < 0) throw invalid("a task is placed beside one of the same priority in that lane");
-        peers.splice(req.beforeTaskId ? at : at + 1, 0, t);
-      } else {
-        peers.push(t);
+        const at = lanePeers.findIndex((row) => row.id === neighbourId);
+        if (at < 0) throw invalid("before_task_id: a task of the lane moved to");
+        const other = lanePeers[at]!;
+        const far = lanePeers[req.beforeTaskId ? at - 1 : at + 1];
+        t.position = far ? (far.position + other.position) / 2 : other.position + (req.beforeTaskId ? -1 : 1);
+      } else if (moved) {
+        t.position = (lanePeers.at(-1)?.position ?? 0) + 1;
       }
-      peers.forEach((row, i) => (row.position = i + 1));
       touch(t);
+      if (finished(t.category)) {
+        for (const wait of world.waits.filter((w) => !w.clearedAt && w.onTask?.id === t.id)) wait.clearedAt = tsAgo(0);
+      }
       return { task: taskOut(t) };
     },
 
     listWorkWaits: (req) => {
-      const open = world.waits.filter((w) => !w.clearedAt);
+      // A finished task's waits ask nothing of anyone.
+      const open = world.waits.filter((w) => !w.clearedAt && !finished(task(w.taskId).category));
       const mine = new Set(open.filter(asksMe).map((w) => w.taskId));
       const rows = open
         .filter((w) => (req.scope === WorkWaitScope.MINE ? asksMe(w) : req.scope === WorkWaitScope.OTHERS ? !mine.has(w.taskId) : true))
         .sort((a, b) => claimOrder(task(a.taskId), task(b.taskId)));
       const page = paginate(rows, req.pageSize, req.pageToken);
-      return { waits: page.rows.map(waitOut), nextPageToken: page.nextPageToken, totalCount: page.totalCount, taskCount: new Set(rows.map((w) => w.taskId)).size };
+      return { waits: page.rows.map(listedWait), nextPageToken: page.nextPageToken, totalCount: page.totalCount, taskCount: new Set(rows.map((w) => w.taskId)).size };
     },
     addWorkWait: (req) => {
       const t = task(req.taskId);
@@ -422,8 +436,9 @@ export function workHandlers(world: WorkWorld = workWorld()): MockHandlers {
       claim.endedAt = tsAgo(0);
       claim.reason = req.reason;
       const released = claim.state === WorkClaimState.RELEASED;
+      const outcome = released ? "released" : claim.state === WorkClaimState.FAILED ? "failed" : "done";
       event({ taskId: claim.taskId }, released ? "task.claim_released" : claim.state === WorkClaimState.FAILED ? "task.claim_failed" : "task.claim_finished", {
-        role: claim.role, holder_kind: claim.holderKind === WorkClaimHolderKind.PERSON ? "person" : "run",
+        role: claim.role, outcome, ...(claim.reason ? { reason: claim.reason } : {}), holder_kind: claim.holderKind === WorkClaimHolderKind.PERSON ? "person" : "run",
       });
       return { claim: claimOut(claim) };
     },

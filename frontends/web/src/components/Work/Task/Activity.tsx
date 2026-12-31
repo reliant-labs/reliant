@@ -102,7 +102,7 @@ export function Activity({
         className={cn("flex items-center gap-3 text-ui text-primary-ink hover:underline", FOCUS_RING)}
       >
         <ChevronRight className="size-4" aria-hidden="true" />
-        Show {hiddenChanges} more change{hiddenChanges === 1 ? "" : "s"}
+        {unread > 0 ? "Show earlier changes" : `Show ${hiddenChanges} more change${hiddenChanges === 1 ? "" : "s"}`}
       </button>
     </li>
   );
@@ -203,7 +203,7 @@ function EventEntry({ event, sentence, who }: { event: WorkEvent; sentence: Sent
         <Mark sentence={sentence} />
       </span>
       <p className="min-w-0 flex-1 break-words text-muted-foreground">
-        <span className="text-foreground">{who.authorName(event.actor)}</span> {sentence.text}
+        {!sentence.whole && <span className="text-foreground">{who.authorName(event.actor)}</span>} {sentence.text}
         {sentence.object && <span className="text-foreground"> {sentence.object}</span>}
       </p>
       <Time at={dateOf(event.occurredAt)} />

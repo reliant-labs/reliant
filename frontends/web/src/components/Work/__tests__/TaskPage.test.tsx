@@ -11,7 +11,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { WorkLinkStatus } from "@/gen/reliant/v1/work_pb";
+import { WorkClaimState, WorkLinkStatus } from "@/gen/reliant/v1/work_pb";
 import { workWorld, type WorkWorld } from "@/fixtures/shop/data/work";
 import { workHandlers } from "@/fixtures/shop/handlers/reliant/work";
 import { mockTransport, renderWithTransport } from "@/lib/test-utils";
@@ -122,5 +122,25 @@ describe("the task page", () => {
   it("says there is no such task for a number the org does not have", async () => {
     show(9999);
     expect(await screen.findByText("No such task")).toBeInTheDocument();
+  });
+
+  it("opens a claiming run by its chat, and takes the task off it without stopping it", async () => {
+    const user = userEvent.setup();
+    const claim = world.claims.find((c) => c.id === "claim-214")!;
+    show(214);
+    expect(await screen.findByRole("link", { name: "Open run" })).toHaveAttribute("href", expect.stringContaining(`/workflows/runs/${claim.chatId}`));
+    await user.click(screen.getByRole("button", { name: /^Actions for PR fixer$/i }));
+    const item = screen.getByRole("menuitem", { name: /Take it off this run/ });
+    expect(item).toHaveTextContent("The run keeps going");
+    await user.click(item);
+    await waitFor(() => expect(claim.state).toBe(WorkClaimState.RELEASED));
+  });
+
+  it("stops waiting on another task from the row's menu", async () => {
+    const user = userEvent.setup();
+    show(214);
+    await user.click(await screen.findByRole("button", { name: /^Wait actions: T-214/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Stop waiting" }));
+    await waitFor(() => expect(world.waits.find((w) => w.id === "wait-214")!.clearedAt).toBeTruthy());
   });
 });
