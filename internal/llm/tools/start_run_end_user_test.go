@@ -101,21 +101,28 @@ func (launchRows) CountLiveLaunchedRuns(context.Context, string, core.TriggerEve
 }
 
 // The calling run has no end user of its own; its launch event is what says
-// the new run is to be marked.
+// the new run is to be marked, and for which end user.
 func TestStartRun_PassesTheEndUserRunMarkOn(t *testing.T) {
 	t.Parallel()
 	for name, marked := range map[string]bool{"from a marked run": true, "from a person's run": false} {
 		rows := launchRows{}
 		if marked {
 			rows.events = map[core.TriggerEventKind]*core.TriggerEvent{
-				core.TriggerEventKindWorkflowEvent: {Payload: map[string]any{"end_user_run": true}},
+				core.TriggerEventKindWorkflowEvent: {Payload: map[string]any{"end_user_run": true, "end_user_run_of": "eu-a"}},
 			}
 		}
 		starter := &fakeRunStarter{}
 		resp := callRunTool(t, NewStartRunTool(startRows{}, rows, starter), callerRC("chat", "toolu_1"),
-			StartRunToolName, StartRunParams{Workflow: "builtin://agent", Message: "go"})
+			StartRunToolName, StartRunParams{Workflow: "builtin://agent", Message: "go",
+				// The model's inputs are the run's inputs, never its mark.
+				Inputs: map[string]any{"end_user_run_of": "eu-b"}})
 		require.False(t, resp.IsError, "%s: %s", name, resp.Content)
 		require.Len(t, starter.calls(), 1, name)
 		assert.Equal(t, marked, starter.calls()[0].EndUserRun, name)
+		want := ""
+		if marked {
+			want = "eu-a"
+		}
+		assert.Equal(t, want, starter.calls()[0].EndUserRunOf, name)
 	}
 }

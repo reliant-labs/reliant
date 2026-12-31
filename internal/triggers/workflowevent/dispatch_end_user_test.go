@@ -230,6 +230,65 @@ func TestDispatch_TheEndUserMarkFollowsTheChain(t *testing.T) {
 	}
 }
 
+// The end user behind a run is named on what it starts, and on what that
+// starts, so long as there is exactly one.
+func TestDispatch_TheEndUserIsNamedAlongTheChain(t *testing.T) {
+	t.Parallel()
+	m := newMemory()
+	first := m.watch(t, "first", Source{Workflows: []string{"support"}, EndUserRuns: true})
+	second := m.watch(t, "second", Source{Workflows: []string{"first"}, EndUserRuns: true})
+	theirs := sourceEvent("their-run", "support", core.RunEventFinished, nil)
+	runevents.WriteEndUserMark(theirs.Payload, runevents.MarkOfEndUser("eu-a"))
+
+	started := dispatchOne(t, m.dispatcher(), theirs, first)
+	require.Equal(t, core.TriggerEventLaunched, started.Outcome, started.Detail)
+	assert.Equal(t, runevents.MarkOfEndUser("eu-a"), runevents.ReadEndUserMark(m.launched[started.ChatID].Payload))
+
+	// The started run has no end user of its own.
+	next := dispatchOne(t, m.dispatcher(), sourceEvent(started.ChatID, "first", core.RunEventFinished, no()), second)
+	require.Equal(t, core.TriggerEventLaunched, next.Outcome, next.Detail)
+	assert.Equal(t, runevents.MarkOfEndUser("eu-a"), runevents.ReadEndUserMark(m.launched[next.ChatID].Payload))
+}
+
+func TestDispatch_AnEventWithNoStampNamesTheChatsEndUser(t *testing.T) {
+	t.Parallel()
+	endUser := "eu-1"
+	for name, tc := range map[string]struct {
+		chat *core.ChatRow
+		want runevents.EndUserMark
+	}{
+		"an end user's chat":  {chat: &core.ChatRow{EndUserID: &endUser}, want: runevents.MarkOfEndUser("eu-1")},
+		"a chat that is gone": {want: runevents.EndUserMark{Marked: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m := newMemory()
+			tr := m.watch(t, "reactor", Source{EndUserRuns: true})
+			if tc.chat != nil {
+				m.chats["run"] = tc.chat
+			}
+			res := dispatchOne(t, m.dispatcher(), sourceEvent("run", "support", core.RunEventFinished, nil), tr)
+			require.Equal(t, core.TriggerEventLaunched, res.Outcome, res.Detail)
+			assert.Equal(t, tc.want, runevents.ReadEndUserMark(m.launched[res.ChatID].Payload))
+		})
+	}
+}
+
+// A launch event of a kind the server never marks says nothing about end users,
+// whatever keys it holds.
+func TestDispatch_ReadsTheMarkOnlyFromKindsThatCarryIt(t *testing.T) {
+	t.Parallel()
+	m := newMemory()
+	tr := m.watch(t, "reactor", Source{EndUserRuns: true})
+	m.launched["run"] = &core.TriggerEvent{Kind: core.TriggerEventKindWebhook,
+		Payload: map[string]any{"end_user_run": true, "end_user_run_of": "eu-a"}}
+
+	res := dispatchOne(t, m.dispatcher(), sourceEvent("run", "support", core.RunEventFinished, no()), tr)
+
+	require.Equal(t, core.TriggerEventLaunched, res.Outcome, res.Detail)
+	assert.Equal(t, runevents.EndUserMark{}, runevents.ReadEndUserMark(m.launched[res.ChatID].Payload))
+}
+
 func TestDispatch_AnEventWithNoStampReadsTheChat(t *testing.T) {
 	t.Parallel()
 	endUser := "eu-1"

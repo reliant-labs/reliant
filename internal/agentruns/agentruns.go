@@ -172,7 +172,7 @@ func (r *Runs) StartRun(ctx context.Context, req tools.StartRunRequest) (tools.S
 
 	payload := map[string]any{"parent_chat_id": req.ParentChatID}
 	if req.EndUserRun {
-		runevents.MarkEndUserRun(payload, true)
+		runevents.WriteEndUserMark(payload, runevents.EndUserMark{Marked: true, EndUserID: req.EndUserRunOf})
 	}
 	result, err := r.launcher.Launch(ctx, launch.Event{
 		Kind:       core.TriggerEventKindAgentStartRun,

@@ -29,6 +29,11 @@ var ErrEndUserRunNoBranch = svcerr.FailedPrecondition("This chat ran for one of 
 // from an end user's run (runevents.MarkEndUserRun). Such a run has no machine.
 const PayloadEndUserRun = "end_user_run"
 
+// PayloadEndUserRunOf is the launch event payload key that names the one end
+// user behind a run marked with PayloadEndUserRun. Without the mark it says
+// nothing (runevents.ReadEndUserMark).
+const PayloadEndUserRunOf = "end_user_run_of"
+
 // ChatState represents the notification/lifecycle state of a chat.
 type ChatState = reliantv1.ChatState
 

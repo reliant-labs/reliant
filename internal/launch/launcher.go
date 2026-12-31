@@ -1390,6 +1390,10 @@ func newEventRow(ev Event, userID, chatID, workflowName string, worktreeID *stri
 	for key, value := range ev.Payload {
 		payload[key] = value
 	}
+	// Only the server writes these, and only on the kinds that carry them.
+	if !runevents.CarriesEndUserMark(ev.Kind) {
+		runevents.DropEndUserMark(payload)
+	}
 	record.addTo(payload)
 	if isAttendedStartKind(ev.Kind) {
 		payload["workflow"] = workflowName

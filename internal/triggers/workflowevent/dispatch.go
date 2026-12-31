@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/triggers/lineage"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
@@ -308,14 +309,22 @@ func (d *Dispatcher) readSourceRun(ctx context.Context, ev *core.RunEvent) *sour
 	defer cancel()
 	launched, launchErr := d.reads.GetTriggerEventByChatID(ctx, ev.ChatID)
 	chain, err := lineage.Of(ctx, readLaunchEvent{launched, launchErr}, ev.ChatID)
-	endUser := launched != nil && runevents.IsEndUserRun(launched.Payload)
-	if err == nil && !endUser {
-		endUser, err = d.endUserRun(ctx, ev)
+	var mark runevents.EndUserMark
+	if launched != nil && runevents.CarriesEndUserMark(launched.Kind) {
+		mark = runevents.ReadEndUserMark(launched.Payload)
+	}
+	if err == nil {
+		var own runevents.EndUserMark
+		own, err = d.endUserRun(ctx, ev)
+		mark = mark.With(own)
+	}
+	if err != nil {
+		mark = runevents.EndUserMark{Marked: true}
 	}
 	marked := *ev
-	marked.Payload = make(map[string]any, len(ev.Payload)+2)
+	marked.Payload = make(map[string]any, len(ev.Payload)+3)
 	maps.Copy(marked.Payload, ev.Payload)
-	runevents.MarkEndUserRun(marked.Payload, endUser || err != nil)
+	runevents.WriteEndUserMark(marked.Payload, mark)
 	return &sourceRun{event: &marked, chain: chain, err: err}
 }
 
@@ -329,21 +338,20 @@ func (r readLaunchEvent) GetTriggerEventByChatID(context.Context, string) (*core
 	return r.event, r.err
 }
 
-// endUserRun reports whether ev's own run was for an end user: its stamp. An
-// event with no stamp reads the chat, and a chat that is gone counts as an end
-// user's.
-func (d *Dispatcher) endUserRun(ctx context.Context, ev *core.RunEvent) (bool, error) {
-	if stamp, stamped := ev.Payload[runevents.EndUserRunKey].(bool); stamped {
-		return stamp, nil
+// endUserRun is the end user ev's own run was for: its stamp. An event with no
+// stamp reads the chat, and a chat that is gone counts as an end user's.
+func (d *Dispatcher) endUserRun(ctx context.Context, ev *core.RunEvent) (runevents.EndUserMark, error) {
+	if _, stamped := ev.Payload[runevents.EndUserRunKey].(bool); stamped {
+		return runevents.ReadEndUserMark(ev.Payload), nil
 	}
 	chat, err := d.reads.GetChatRow(ctx, ev.ChatID)
 	if errors.Is(err, core.ErrChatNotFound) {
-		return true, nil
+		return runevents.EndUserMark{Marked: true}, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("read whose run %s was: %w", ev.ChatID, err)
+		return runevents.EndUserMark{}, fmt.Errorf("read whose run %s was: %w", ev.ChatID, err)
 	}
-	return chat.EndUserID != nil && *chat.EndUserID != "", nil
+	return runevents.MarkOfEndUser(ptr.From(chat.EndUserID)), nil
 }
 
 // MayReach reports whether Dispatch could fire, or record anything for, any

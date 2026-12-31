@@ -110,10 +110,17 @@ func TestStartRun_MarksARunStartedFromAnEndUsersRun(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"parent_chat_id": "p"}, launcher.event.Payload)
 
+	// An end user named without the mark is not written.
+	req.EndUserRunOf = "eu-a"
+	_, err = New(launcher, nil).StartRun(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"parent_chat_id": "p"}, launcher.event.Payload)
+
 	req.EndUserRun = true
 	_, err = New(launcher, nil).StartRun(context.Background(), req)
 	require.NoError(t, err)
 	assert.Equal(t, true, launcher.event.Payload["end_user_run"])
+	assert.Equal(t, "eu-a", launcher.event.Payload["end_user_run_of"])
 	assert.Equal(t, "p", launcher.event.Payload["parent_chat_id"])
 }
 

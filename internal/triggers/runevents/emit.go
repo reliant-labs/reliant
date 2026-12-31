@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -31,6 +32,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/ptr"
 )
 
 // TriggerKind is the stored trigger kind that fires on run events, and
@@ -43,26 +45,79 @@ const (
 )
 
 // EndUserRunKey is the payload key that marks a run for an Engine end user,
-// or started from such a run; EndUserFieldsKey names the fields of its
-// payload that may then carry that user's words.
+// or started from such a run; EndUserRunOfKey names that end user when there
+// is exactly one; EndUserFieldsKey names the fields of its payload that may
+// then carry that user's words.
 const (
 	EndUserRunKey    = core.PayloadEndUserRun
+	EndUserRunOfKey  = core.PayloadEndUserRunOf
 	EndUserFieldsKey = "end_user_fields"
 )
 
 // endUserFields are the payload's free-text fields about the run.
 var endUserFields = []string{"summary", "prompt", "error", "chat_title"}
 
-// MarkEndUserRun sets payload's two end-user keys.
+// EndUserMark says whether a run is for an end user, or started from such a
+// run, and which end user when there is exactly one.
+type EndUserMark struct {
+	Marked    bool
+	EndUserID string
+}
+
+// MarkOfEndUser is the mark of a run for endUserID; "" marks nothing.
+func MarkOfEndUser(endUserID string) EndUserMark {
+	return EndUserMark{Marked: endUserID != "", EndUserID: endUserID}
+}
+
+// With is the mark of a run that both m and other are behind. It names an end
+// user only when every marked one names the same.
+func (m EndUserMark) With(other EndUserMark) EndUserMark {
+	switch {
+	case !m.Marked:
+		return other
+	case !other.Marked, m.EndUserID == other.EndUserID:
+		return m
+	}
+	return EndUserMark{Marked: true}
+}
+
+// MarkEndUserRun sets payload's end-user keys for a run marked, or not, with
+// no end user named.
 func MarkEndUserRun(payload map[string]any, endUser bool) {
+	WriteEndUserMark(payload, EndUserMark{Marked: endUser})
+}
+
+// WriteEndUserMark sets payload's end-user keys, removing any it already had.
+func WriteEndUserMark(payload map[string]any, mark EndUserMark) {
 	fields := []any{}
-	if endUser {
+	if mark.Marked {
 		for _, field := range endUserFields {
 			fields = append(fields, field)
 		}
 	}
-	payload[EndUserRunKey] = endUser
+	payload[EndUserRunKey] = mark.Marked
 	payload[EndUserFieldsKey] = fields
+	delete(payload, EndUserRunOfKey)
+	if mark.Marked && mark.EndUserID != "" {
+		payload[EndUserRunOfKey] = mark.EndUserID
+	}
+}
+
+// DropEndUserMark removes the end-user keys from payload.
+func DropEndUserMark(payload map[string]any) {
+	delete(payload, EndUserRunKey)
+	delete(payload, EndUserRunOfKey)
+	delete(payload, EndUserFieldsKey)
+}
+
+// ReadEndUserMark is the mark payload carries. An end user named without the
+// mark is not read.
+func ReadEndUserMark(payload map[string]any) EndUserMark {
+	if !IsEndUserRun(payload) {
+		return EndUserMark{}
+	}
+	endUserID, _ := payload[EndUserRunOfKey].(string)
+	return EndUserMark{Marked: true, EndUserID: endUserID}
 }
 
 // IsEndUserRun reports whether payload is marked (MarkEndUserRun).
@@ -81,21 +136,36 @@ type LaunchEvents interface {
 	GetTriggerEventByChat(ctx context.Context, kind core.TriggerEventKind, chatID string) (*core.TriggerEvent, error)
 }
 
-// StartedFromEndUserRun reports whether the event that launched chatID marks
-// its run as started from an end user's run. Only a workflow event and an
-// agent's start carry the mark.
-func StartedFromEndUserRun(ctx context.Context, events LaunchEvents, chatID string) (bool, error) {
-	for _, kind := range []core.TriggerEventKind{core.TriggerEventKindWorkflowEvent, core.TriggerEventKindAgentStartRun} {
+// markedKinds are the launch event kinds that carry the mark.
+var markedKinds = []core.TriggerEventKind{core.TriggerEventKindWorkflowEvent, core.TriggerEventKindAgentStartRun}
+
+// CarriesEndUserMark reports whether a launch event of kind may carry the
+// mark. The server builds these events' payloads and writes it on them alone,
+// so it is read from no other kind.
+func CarriesEndUserMark(kind core.TriggerEventKind) bool {
+	return slices.Contains(markedKinds, kind)
+}
+
+// LaunchEndUserMark is the mark on the event that launched chatID.
+func LaunchEndUserMark(ctx context.Context, events LaunchEvents, chatID string) (EndUserMark, error) {
+	for _, kind := range markedKinds {
 		event, err := events.GetTriggerEventByChat(ctx, kind, chatID)
 		if errors.Is(err, core.ErrTriggerEventNotFound) {
 			continue
 		}
 		if err != nil {
-			return false, err
+			return EndUserMark{}, err
 		}
-		return IsEndUserRun(event.Payload), nil
+		return ReadEndUserMark(event.Payload), nil
 	}
-	return false, nil
+	return EndUserMark{}, nil
+}
+
+// StartedFromEndUserRun reports whether the event that launched chatID marks
+// its run as started from an end user's run.
+func StartedFromEndUserRun(ctx context.Context, events LaunchEvents, chatID string) (bool, error) {
+	mark, err := LaunchEndUserMark(ctx, events, chatID)
+	return mark.Marked, err
 }
 
 // DropEndUserWords empties the payload's free-text fields.
@@ -309,7 +379,7 @@ func basePayload(chat *core.Chat, workflowID, workflowName string, outcome core.
 		"blocked_on":    "",
 		"prompt":        "",
 	}
-	MarkEndUserRun(payload, chat.EndUserID != nil && *chat.EndUserID != "")
+	WriteEndUserMark(payload, MarkOfEndUser(ptr.From(chat.EndUserID)))
 	return payload
 }
 
