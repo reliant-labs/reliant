@@ -2,6 +2,7 @@ package reference
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,6 +32,21 @@ func TestCELFunctionExamplesCompile(t *testing.T) {
 				t.Errorf("example %q does not compile: %v", fn.Example, iss.Err())
 			}
 		})
+	}
+}
+
+// The reference lists exactly the namespaces workflows can read.
+func TestCELNamespacesMatchTheEnvironment(t *testing.T) {
+	var got, want []string
+	for _, ns := range CELNamespaces {
+		got = append(got, ns.Name)
+	}
+	for _, ns := range wfcel.AllNamespaces() {
+		want = append(want, string(ns))
+	}
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("reference lists %v, workflows can read %v", got, want)
 	}
 }
 
