@@ -1048,6 +1048,8 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		Publisher:    g.UpdatePublisher(),
 		Schedules:    g.ScheduleSyncer(),
 
+		TriggerSources: g.ApiServerConfig.GetControlPlaneTriggerSources(),
+
 		ProviderAccounts: g.CredentialsProvideraccounts(),
 		OrgAccounts:      g.CredentialsOrgaccounts(),
 		Recorder:         g.AccountRecorder(),
