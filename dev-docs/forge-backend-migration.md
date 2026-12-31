@@ -203,8 +203,12 @@ alone (measured). What each family does to that number decides whether it moves:
 - **Last, if at all:** `storage` and `update`, which read config loaders and
   `verbose` from `root.go`.
 
-`TestUserCommandsDoNotLinkTheServerGraph` fails when `usercmd` reaches
-`internal/app`, `cmd/reliant/cmd` or `daemonruntime`.
+What a command needs to reach a server (which server and login, the HTTP and SDK
+clients, the refusal of an old CLI) is in `cmd/reliant/cliconn`, which commands in
+`cmd` and `usercmd` share.
+
+`TestUserCommandsDoNotLinkTheServerGraph` fails when `usercmd` or `cliconn`
+reaches `internal/app`, `cmd/reliant/cmd` or `daemonruntime`.
 
 The `usercmd` moves do not depend on v2 and can go at any time.
 
