@@ -141,26 +141,57 @@ func ListRootWorkflows(ctx context.Context, db orm.Context, chatID string) ([]*c
 	})
 }
 
-// ListOpenAccountRuns lists all root runs in the chats that deleting userID's
-// account removes: their own, and every chat in a project of theirs, which goes
-// with the project whoever owns it. It lists each chat's own run and its
-// compaction. A sub-agent runs inside its chat's run, so it is not listed.
+// recentlyEndedRun is how long after its row was marked ended a run may still
+// be executing: the write of that very row is retried for up to ten minutes
+// (the runtime's terminalStatusDeadline), and what follows it takes seconds.
+const recentlyEndedRun = 15 * time.Minute
+
+// ListOpenAccountRuns lists the runs that have not ended (pending, active or
+// paused) in the chats that deleting userID's account removes: their own, and
+// every chat in a project of theirs, which goes with the project whoever owns
+// it. It lists each chat's own run and its compaction. A sub-agent runs inside
+// its chat's run, so it is not listed.
+//
+// A run that ended a moment ago is listed too. Its row says so before its
+// execution has closed, and a run woken in its last moments goes on as a new
+// one under the same id, whose row reads ended until it starts. Only Temporal
+// knows, and the caller ends each run there. An older row that is wrong about
+// its execution is not found here (internal/purgedruns ends that one).
+//
+// It starts from the runs, not from the account's chats: few runs are open at
+// any time, and an account may have any number of chats. The recently ended
+// ones have no index and are found by reading the table once.
 func ListOpenAccountRuns(ctx context.Context, db orm.Context, userID string) ([]core.OpenRun, error) {
-	// Only authoritative, durably recorded closure can exclude a row. The
-	// deletion fence prevents an execution from restarting after verification.
 	var runs []core.OpenRun
-	if err := db.Bun().NewRaw(`SELECT w.chat_id, w.id AS workflow_id
-FROM workflows w
-WHERE w.chat_id = ANY(ARRAY(
-    SELECT id FROM chats WHERE user_id = ?0
+	if err := db.Bun().NewRaw(`WITH open AS MATERIALIZED (
+    SELECT id, chat_id FROM workflows
+    WHERE parent_id IS NULL AND (state IN (?1, ?2) OR (state = ?3 AND stop_reason = ?4))
     UNION
-    SELECT c.id FROM chats c JOIN projects p ON p.id = c.project_id WHERE p.user_id = ?0))
-  AND w.parent_id IS NULL
-  AND NOT EXISTS (SELECT 1 FROM workflow_delete_closures d WHERE d.workflow_id = w.id AND d.verified)
-ORDER BY w.id`, userID).Scan(ctx, &runs); err != nil && !errors.Is(err, sql.ErrNoRows) {
+    SELECT id, chat_id FROM workflows
+    WHERE parent_id IS NULL AND completed_at > now() - make_interval(secs => ?5))
+SELECT o.chat_id, o.id AS workflow_id
+FROM open o JOIN chats c ON c.id = o.chat_id
+WHERE c.user_id = ?0
+   OR EXISTS (SELECT 1 FROM projects p WHERE p.id = c.project_id AND p.user_id = ?0)
+ORDER BY o.id`, userID, core.Pending().State, core.Active().State, core.Paused().State, core.Paused().StopReason,
+		recentlyEndedRun.Seconds()).Scan(ctx, &runs); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("list the account's open runs: %w", err)
 	}
 	return runs, nil
+}
+
+// ListPurgedWorkflowIDs is those of ids that a deletion recorded
+// (purged_workflows) and that have no row now. An id can be created again after
+// its deletion; its row then says that the run is wanted.
+func ListPurgedWorkflowIDs(ctx context.Context, db orm.Context, ids []string) ([]string, error) {
+	var purged []string
+	if err := db.Bun().NewRaw(`SELECT p.workflow_id FROM purged_workflows p
+WHERE p.workflow_id = ANY(?0::text[])
+  AND NOT EXISTS (SELECT 1 FROM workflows w WHERE w.id = p.workflow_id)
+ORDER BY p.workflow_id`, pgdialect.Array(ids)).Scan(ctx, &purged); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("list the deleted runs: %w", err)
+	}
+	return purged, nil
 }
 
 // ListWorkflowsByStatus is every workflow at one lifecycle, oldest first:

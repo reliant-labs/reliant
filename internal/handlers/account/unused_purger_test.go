@@ -30,8 +30,4 @@ func (unusedRuns) ListOpenAccountRuns(context.Context, string) ([]core.OpenRun, 
 	return nil, errRunsReached
 }
 
-func (unusedRuns) OpenHistoricalForDelete(context.Context, []string) ([]string, error) {
-	return nil, errRunsReached
-}
-
 func (unusedRuns) TerminateForDelete(context.Context, string) error { return errRunsReached }

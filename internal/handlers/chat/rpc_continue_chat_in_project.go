@@ -78,6 +78,16 @@ func (s *Service) ContinueChatInProject(ctx context.Context, req *connect.Reques
 	// snapshot with the new chat. A concurrent send/backfill therefore cannot
 	// give the copy a mixture of old and new source data.
 	err = s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(tx context.Context) error {
+		// First, as in a launch: it keeps the copy wholly before or wholly
+		// after the deletion of the account (accountpurge).
+		//
+		// After a wait for that deletion it is the retry that makes this right:
+		// the snapshot is as old as this statement, from before the wait, so the
+		// reads below still find the chat and the project. The insert then fails
+		// on the deleted rows (40001), and the next attempt finds neither.
+		if err := s.locks().LockUserOrgsShared(tx, userID); err != nil {
+			return err
+		}
 		current, err := s.chats().GetChatWithUserCheck(tx, source.ID, userID)
 		if err != nil {
 			return err

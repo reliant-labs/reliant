@@ -425,6 +425,16 @@ func (s *Service) BranchChat(
 	branchTx := orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).
 		WithRetryOn(store.RetryTxAborted).WithRetryOn(store.RetryRacedInsert)
 	if err := s.deps.Repo.RunTx(ctx, branchTx, func(txCtx context.Context) error {
+		// First, as in a launch: it keeps the branch wholly before or wholly
+		// after the deletion of the account (accountpurge).
+		if err := s.locks().LockUserOrgsShared(txCtx, userID); err != nil {
+			return err
+		}
+		// The deletion this may have waited for took the source chat with it.
+		// READ COMMITTED: this read sees what committed during the wait.
+		if _, err := s.chatViews().GetChat(txCtx, sourceChatID); err != nil {
+			return err
+		}
 		if err := s.deps.Repo.CreateChat(txCtx, branchChat); err != nil {
 			return fmt.Errorf("failed to create branch: %w", err)
 		}

@@ -545,9 +545,10 @@ var vaultKeysStep = step{"vault_keys", `DELETE FROM vault_keys WHERE tenant_kind
 // Purge deletes every row owned by userID, in one transaction, and returns the
 // total number of rows removed. Either everything goes or nothing does.
 //
-// The transaction is READ COMMITTED and one attempt, never retried: the user's LLM-usage advisory
-// lock taken first is what serializes this against the ledger's writers, and the delete is a fixed
-// sequence with no read-then-write to conflict.
+// The transaction is READ COMMITTED and one attempt, never retried. Two advisory locks, taken before
+// any row and in this order, keep others out: the user's org lock, against whatever creates a chat
+// for them, and their LLM-usage lock, against the ledger's writers. The delete is a fixed sequence
+// with no read-then-write to conflict.
 func (p *Purger) Purge(ctx context.Context, userID string) (int64, error) {
 	if userID == "" {
 		// A blank user id would make every `WHERE user_id = ''` match nothing,
@@ -560,6 +561,24 @@ func (p *Purger) Purge(ctx context.Context, userID string) (int64, error) {
 	var total int64
 	err := p.deps.DB.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		total = 0
+
+		// The user's org lock first, as for every write that takes it
+		// (internal/store/org_lock.go). Whatever creates a chat for the user
+		// takes it shared at the start of its transaction: a start in flight is
+		// waited for, so its run is among those recorded below, and one that
+		// comes later waits for this transaction and finds no project. Locking
+		// the project rows here instead could deadlock with a start, which holds
+		// its worktree by the time it reaches the project.
+		//
+		// This holds as long as a chat is created only in a project of its own
+		// owner, as every start checks today: a launch by the project's user_id
+		// (a trigger's and an agent's too), a branch and a continuation by the
+		// chat's and the project's owner. Someone else's start in this user's
+		// project would take their own lock, not this one, and its run could go
+		// unrecorded. Whoever allows that must lock the project's owner too.
+		if _, err := p.deps.DB.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, store.UserOrgLockKey(userID)); err != nil {
+			return fmt.Errorf("accountpurge: take the org lock: %w", err)
+		}
 
 		// Fence the LLM usage ledger before deleting anything. A model call already
 		// in flight finishes after the account is gone and writes its usage row; the

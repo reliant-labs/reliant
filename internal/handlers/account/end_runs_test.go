@@ -37,10 +37,6 @@ type accountRuns struct {
 	now, most  int
 }
 
-func (r *accountRuns) OpenHistoricalForDelete(context.Context, []string) ([]string, error) {
-	return nil, nil
-}
-
 func (r *accountRuns) ListOpenAccountRuns(context.Context, string) ([]core.OpenRun, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

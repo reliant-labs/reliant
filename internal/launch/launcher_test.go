@@ -50,6 +50,8 @@ type fakeStarter struct {
 	// failRootStarts makes the next N DynamicWorkflow starts fail, simulating
 	// Temporal being unreachable after the session committed.
 	failRootStarts int
+	// beforeRootStart, when set, is called with the id of each run asked for.
+	beforeRootStart func(workflowID string)
 }
 
 type startCall struct {
@@ -61,6 +63,9 @@ type startCall struct {
 func (f *fakeStarter) ExecuteWorkflow(
 	_ context.Context, options client.StartWorkflowOptions, wf interface{}, args ...interface{},
 ) (client.WorkflowRun, error) {
+	if _, isRoot := args[0].(v2.WorkflowInput); isRoot && f.beforeRootStart != nil {
+		f.beforeRootStart(options.ID)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, startCall{options: options, workflow: wf, args: args})

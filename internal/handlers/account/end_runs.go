@@ -34,9 +34,9 @@ const (
 // Every run is tried, for at most budget in all. A run not known to have ended
 // is an error, and calling again tries those that are left.
 //
-// Every row requires authoritative closure, irrespective of age or visibility.
-// Verified closures are persisted by the Temporal deletion fence and excluded
-// by ListOpenAccountRuns on retries, so a bounded attempt makes durable progress.
+// A run whose row ended just now is among them, because its execution may still
+// be open. Ending one that has closed changes nothing, so it is ended again on
+// each pass rather than remembered: a new run may have started under its id.
 func (s *Service) endRuns(ctx context.Context, userID string, budget time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
@@ -52,9 +52,6 @@ func (s *Service) endRuns(ctx context.Context, userID string, budget time.Durati
 		var group errgroup.Group
 		group.SetLimit(endRunsConcurrency)
 		for _, run := range open {
-			if ctx.Err() != nil {
-				break
-			}
 			group.Go(func() error {
 				err := s.deps.Runs.TerminateForDelete(ctx, run.WorkflowID)
 				if err != nil {
@@ -64,9 +61,6 @@ func (s *Service) endRuns(ctx context.Context, userID string, budget time.Durati
 			})
 		}
 		err = group.Wait()
-		if err == nil {
-			err = ctx.Err()
-		}
 		logging.InfoContext(ctx, "[AccountService] ended an account's open runs before deleting it",
 			"user_id", userID, "open", len(open), "failed", failed.Load())
 		if err != nil {

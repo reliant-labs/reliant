@@ -25,8 +25,8 @@ import (
 //     Ready ("polling") holds the process's readiness until it polls.
 //  2. workflow_event_relay, trigger_delivery_relay, record_due_scanner, wait_scanner, merge_queue,
 //     pipeline_config_refresh, workflow_check_syncer, account_usage_poller,
-//     write_ledger_prune, ledger_retention, run_retention, machine_monitor, project_purge: the background
-//     loops, which take no Temporal tasks; each ends with its context.
+//     write_ledger_prune, ledger_retention, run_retention, machine_monitor, project_purge, purged_runs: the
+//     background loops, which take no Temporal tasks; each ends with its context.
 //  3. account_recorder: after every loop, because the activities record into
 //     it; its Close flushes the rate-limit state they recorded. It is a
 //     field of its own for that: reached only through the Temporal worker,
@@ -104,9 +104,12 @@ type Worker struct {
 	// ProjectAppDeletions retries the hosted-app deletions of deleted
 	// projects the control plane did not answer.
 	ProjectAppDeletions *ProjectAppDeletions
-	Recorder            *AccountRecorder
-	Streaming           *StreamingHub
-	Temporal            *TemporalClient
+	// PurgedRuns ends the executions that outlived their deleted run
+	// (internal/purgedruns).
+	PurgedRuns *PurgedRuns
+	Recorder   *AccountRecorder
+	Streaming  *StreamingHub
+	Temporal   *TemporalClient
 	// Updates publishes the user and chat updates the services commit; it
 	// has no lifecycle, and orders the hubs after the Temporal client. NATS
 	// starts before the client, which publishes stop nudges on it

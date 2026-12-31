@@ -36,7 +36,10 @@ import (
 // UPDATE / FOR SHARE), never the reverse. The backfill takes the org lock
 // first too, and its row locks are SKIP LOCKED, so it never waits on a row
 // a write holds. A project move takes it, then its project_org_moves row, the
-// project, and the project's chats in id order, before it writes.
+// project, and the project's chats in id order, before it writes. The account
+// purge takes it, then the user's usage lock (LLMUsageUserLockKey), then the
+// chats that go in id order. The usage writes take the usage lock alone, never
+// with this one.
 // TestOrgSensitiveWritesTakeTheOrgLock (internal/db) fails a
 // write of the listed kinds that does not take it.
 //
@@ -89,6 +92,10 @@ var orgReadSQL = map[string]string{
 // since #2537's first release, so a backfill of the previous release, during
 // a rolling deploy, serializes with this one's writes too.
 const userOrgLockSQL = `SELECT pg_advisory_xact_lock(hashtextextended('org-backfill:' || ?, 0))`
+
+// UserOrgLockKey is the lock's key, for the account purge, which takes it
+// through its own narrower database handle (accountpurge).
+func UserOrgLockKey(userID string) string { return "org-backfill:" + userID }
 
 // userOrgLockSharedSQL is userOrgLockSQL's shared form, on the same key.
 const userOrgLockSharedSQL = `SELECT pg_advisory_xact_lock_shared(hashtextextended('org-backfill:' || ?, 0))`

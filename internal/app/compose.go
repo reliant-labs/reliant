@@ -912,6 +912,10 @@ func (g *Graph) newProjectPurge() (*ProjectPurge, error) {
 	return NewProjectPurge(ProjectPurgeDeps{Purges: g.Projectpurge()})
 }
 
+func (g *Graph) newPurgedRuns() (*PurgedRuns, error) {
+	return NewPurgedRuns(PurgedRunsDeps{DB: g.ORM(), Temporal: g.TemporalClient()})
+}
+
 func (g *Graph) newProjectAppDeletions() (*ProjectAppDeletions, error) {
 	return NewProjectAppDeletions(ProjectAppDeletionsDeps{Deletions: g.Projectappdelete()})
 }
