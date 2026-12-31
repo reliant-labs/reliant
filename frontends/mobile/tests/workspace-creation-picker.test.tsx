@@ -7,22 +7,26 @@ import { NewChat } from "../src/components/new-chat";
 import { WorktreeStatus } from "../src/gen/reliant/v1/worktree_pb";
 
 let mockStatus: WorktreeStatus | undefined;
+const mockGet = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 const mockList = jest.fn(async () => ({
   worktrees:
     mockStatus === undefined
       ? []
-      : [{ id: "topic", name: "Topic", status: mockStatus, isMain: false }],
+      : [{ id: "topic", projectId: "p", name: "Topic", status: mockStatus, isMain: false }],
 }));
 jest.mock("../src/lib/chats", () => ({
-  projects: { listProjects: async () => ({ projects: [{ id: "p", name: "Project" }] }) },
+  projects: {
+    listProjects: async () => ({ projects: [{ id: "p", name: "Project", isGitRepo: true }] }),
+  },
   worktrees: {
     listWorktrees: () => mockList(),
+    getWorktree: (...args: unknown[]) => mockGet(...args),
     createWorktree: async () => {
       const { WorktreeStatus } = jest.requireActual<
         typeof import("../src/gen/reliant/v1/worktree_pb")
       >("../src/gen/reliant/v1/worktree_pb");
       mockStatus = WorktreeStatus.CREATING;
-      return { worktree: { id: "topic", status: mockStatus } };
+      return { worktree: { id: "topic", projectId: "p", status: mockStatus } };
     },
   },
   workflows: { listWorkflows: async () => ({ workflows: [] }) },
@@ -45,6 +49,70 @@ jest.mock("../src/components/attachment-controls", () => ({
   AttachmentControls: () => null,
   useAttachmentPicker: () => jest.fn(),
 }));
+
+it("retries a transient readiness error for the exact workspace and then adopts it", async () => {
+  jest.useFakeTimers();
+  mockStatus = undefined;
+  mockGet
+    .mockReset()
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({
+      worktree: { id: "topic", projectId: "p", name: "Topic", status: WorktreeStatus.ACTIVE },
+    });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  let tree!: ReturnType<typeof create>;
+  const tick = async () =>
+    act(async () => {
+      await jest.advanceTimersByTimeAsync(1);
+    });
+  try {
+    await act(async () => {
+      tree = create(
+        <QueryClientProvider client={client}>
+          <NewChat initialProjectId="p" canCreateWorkspace onStart={jest.fn()} />
+        </QueryClientProvider>,
+      );
+    });
+    await tick();
+    await tick();
+    act(() =>
+      tree.root
+        .findByProps({
+          accessibilityLabel:
+            "Change chat context, Project, Main workspace, Default agent, Default model",
+        })
+        .props.onPress(),
+    );
+    let workspaceSetting = tree.root.findByProps({ children: "Workspace" });
+    while (!workspaceSetting.props.onPress) workspaceSetting = workspaceSetting.parent!;
+    act(() => workspaceSetting.props.onPress());
+    act(() => tree.root.findByProps({ label: "New workspace" }).props.onPress());
+    act(() =>
+      tree.root.findByProps({ accessibilityLabel: "Workspace name" }).props.onChangeText("Topic"),
+    );
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: "Create workspace" }).props.onPress(),
+    );
+    await tick();
+    await tick();
+    act(() => tree.root.findByProps({ label: "Retry checking workspace status" }).props.onPress());
+    await tick();
+    await tick();
+    expect(mockGet.mock.calls).toEqual([
+      [{ worktreeId: "topic" }, expect.objectContaining({ timeoutMs: 8_000 })],
+      [{ worktreeId: "topic" }, expect.objectContaining({ timeoutMs: 8_000 })],
+    ]);
+    expect(
+      tree.root.findByProps({
+        accessibilityLabel: "Change chat context, Project, Topic, Default agent, Default model",
+      }),
+    ).toBeTruthy();
+  } finally {
+    if (tree) act(() => tree.unmount());
+    client.clear();
+    jest.useRealTimers();
+  }
+});
 
 it("makes a completed workspace available in the mounted picker after closing creation", async () => {
   jest.useFakeTimers();
@@ -84,8 +152,8 @@ it("makes a completed workspace available in the mounted picker after closing cr
     await tick();
     act(() => tree.root.findByProps({ accessibilityLabel: "Close new workspace" }).props.onPress());
     expect(tree.root.findAllByType(CreateWorkspace)).toHaveLength(0);
-    expect(client.getQueryData(["chat-worktrees", "p"])).toMatchObject({
-      worktrees: [{ status: WorktreeStatus.CREATING }],
+    expect(client.getQueryData(["chat-worktrees", "p", undefined])).toMatchObject({
+      pages: [{ worktrees: [{ status: WorktreeStatus.CREATING }] }],
     });
     act(() =>
       tree.root
@@ -105,8 +173,8 @@ it("makes a completed workspace available in the mounted picker after closing cr
     const choice = tree.root.findByProps({ label: "Topic" });
     act(() => choice.props.onPress());
     expect(tree.root.findByProps({ children: "Topic" })).toBeDefined();
-    expect(client.getQueryData(["chat-worktrees", "p"])).toMatchObject({
-      worktrees: [{ status: WorktreeStatus.ACTIVE }],
+    expect(client.getQueryData(["chat-worktrees", "p", undefined])).toMatchObject({
+      pages: [{ worktrees: [{ status: WorktreeStatus.ACTIVE }] }],
     });
     const calls = mockList.mock.calls.length;
     await tick(4_000);
