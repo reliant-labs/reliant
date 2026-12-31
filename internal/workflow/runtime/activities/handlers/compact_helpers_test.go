@@ -70,7 +70,7 @@ func summarizeAfter(t *testing.T, routing *AccountRouting, chat *db.Chat, thread
 	var err error
 	runInActivity(t, h, func(ctx context.Context) error {
 		history := []message.Message{{Role: message.User, Parts: []message.ContentPart{message.TextContent{Text: "hello"}}}}
-		summary, err = a.summarize(ctx, &inProject, thread, live, turn, history, selected...)
+		summary, _, err = a.summarize(ctx, &inProject, thread, live, turn, history, selected...)
 		return nil
 	})
 	return summary, err

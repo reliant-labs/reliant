@@ -138,7 +138,9 @@ func (pc *PauseController) gaveUp() error {
 //     same way;
 //   - an unattended step ran out of time after its write may have gone out
 //     (types.WriteCutOffUnattendedErrType): a pause would resume by itself and
-//     send it again.
+//     send it again;
+//   - a spend cap applies and the step's provider reports no cost
+//     (types.BudgetUnmeasurableErrType): a resume resolves the same provider.
 //
 // Every executor's pause site asks this first.
 func (pc *PauseController) endsRunInsteadOfPausing(stepID string, err error) error {
@@ -169,6 +171,9 @@ func (pc *PauseController) endsRunInsteadOfPausing(stepID string, err error) err
 			return temporal.NewNonRetryableApplicationError(
 				fmt.Sprintf("step %s failed: %s", stepID, appErr.Message()),
 				types.OrgPolicyRefusedUnattendedErrType, nil)
+		}
+		if appErr.Type() == types.BudgetUnmeasurableErrType {
+			return types.BudgetUnmeasurable("step %s failed: %s", stepID, appErr.Message())
 		}
 		if appErr.Type() == types.WriteCutOffUnattendedErrType {
 			return temporal.NewApplicationErrorWithOptions(
