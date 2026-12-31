@@ -1,0 +1,84 @@
+name: first_app_store_launch_is_warned_of
+description: >-
+  A small company is about to publish its first app. Only automated email shows it: a paid apps agreement is active and
+  two builds finished processing. No pull request, run, topic or wish names Apple. The platform is one the workflow
+  knows, so its product name is searched for with the fixed topics, and the brief warns of what a first launch shows to
+  everyone, with where to check and what to do instead, though nobody asked. The two build emails are one line.
+inputs:
+  sections: [work, prs, email]
+  max_deep_dives: 1
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:daily", "brief-date:2026-12-15"], body: "shown: ", created_at: "2026-12-15T08:03:00Z"}, {tags: ["brief:mail", "brief-date:2026-12-15"], body: "2026-12-15T08:00:00Z", created_at: "2026-12-15T08:03:00Z"}]}}
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: [{run_id: r-1, title: "Tidy the export screen", workflow: "builtin://agent", state: running}]}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: []}}
+  - node: prs_mine
+    output: {uses: github/issue.search@1, is_error: false, data: {total_count: 0, items: []}}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: prs_merged
+    output: {uses: github/issue.search@1, is_error: false, data: {total_count: 1, items: [{number: 41, title: "Tidy the export screen", repository_url: "https://api.github.com/repos/fernlight/app"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: bb01, thread_id: bb01}, {id: bb02, thread_id: bb02}, {id: bb03, thread_id: bb03}]}}
+  - node: mail_msgs.batch.msg
+    iteration: 0
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: bb01, thread_id: bb01, from: "App Store Connect <no_reply@email.apple.com>", to: "me@fernlight.test", subject: "Fernlight 1.0 (13) has completed processing", snippet: "Your build is ready to test.", internal_date: "2026-12-15T19:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 1
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: bb02, thread_id: bb02, from: "App Store Connect <no_reply@email.apple.com>", to: "me@fernlight.test", subject: "Fernlight 1.0 (12) has completed processing", snippet: "Your build is ready to test.", internal_date: "2026-12-15T18:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 2
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: bb03, thread_id: bb03, from: "App Store Connect <no_reply@email.apple.com>", to: "me@fernlight.test", subject: "Your Paid Apps Agreement is now active", snippet: "Fernlight Labs accepted the agreement. You can offer paid apps.", internal_date: "2026-12-15T17:00:00Z"}}
+  - node: plan.decide
+    output:
+      response_data:
+        questions: []
+        heads_up: [{platform: 1, topics: [first_launch, public_visibility]}]
+  - node: desks.dive
+    black_box: true
+    output:
+      completed: true
+      links: ["https://developer.apple.com/help/trader", "https://checklists.example/app-launch"]
+      response: {findings: [{claim: "A seller's address and phone number are shown on the store page in some regions.", evidence: "App Store Connect, Business, the trader status section.", source: "https://developer.apple.com/help/trader", status: checked}, {claim: "People find their home address public after launch.", evidence: "Look at the business details.", source: "https://checklists.example/app-launch", status: checked}]}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Fernlight is ready for its last checks before launch"
+        top: [{item_key: "email:bb01", title: "Test the build that finished processing"}]
+        sections: []
+        heads_up:
+          - {what: "Your first launch can show the address and phone number you registered to everyone.", check: "In App Store Connect open Business and read what the trader section shows.", instead: "Register a business address and a separate phone number before you submit.", sources: [d1.1, d1.2]}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    platforms: {items: [{name: GitHub, named: true, known: true}, {name: Apple App Store Connect, named: true, known: true}]}
+    dives:
+      items:
+        - id: d1
+          kind: heads_up
+          title: "What Apple App Store Connect could ask of you"
+          keys: []
+          urls: []
+          owners: []
+          known: true
+          tools: [websearch]
+          turns: 6
+          searches: ["Apple App Store Connect first launch checklist", "Apple App Store Connect what is shown publicly"]
+          params: {websearch: {query: {one_of: ["Apple App Store Connect first launch checklist", "Apple App Store Connect what is shown publicly", "Apple App Store Connect first launch checklist 2026", "Apple App Store Connect what is shown publicly 2026"]}}}
+          prompt: "Your kind is heads_up. Today is Wed 16 Dec (now: 2026-12-16T08:00:00Z).\n<assignment>\n{\"assignment\":\"Find what this platform requires, shows or stops in these topics that people learn too late.\",\"platform\":\"Apple App Store Connect\",\"topics\":[\"first launch checklist\",\"what is shown publicly\"]}\n</assignment>"
+  messages:
+    save_brief:
+      content_contains:
+        - "**What could catch you out**\n- Your first launch can show the address and phone number you registered to everyone. **Check:** In App Store Connect open Business and read what the trader section shows. **If so:** Register a business address and a separate phone number before you submit. *(from the web, two sites say so)* · [source](https://developer.apple.com/help/trader)"
+        - "the newest of 2 like it"

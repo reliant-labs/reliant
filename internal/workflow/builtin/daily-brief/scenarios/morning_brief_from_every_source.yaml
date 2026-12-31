@@ -80,7 +80,7 @@ events:
         items:
           - {name: "go test", status: completed, conclusion: failure}
           - {name: lint, status: completed, conclusion: success}
-  - node: mail_msgs.msg
+  - node: mail_msgs.batch.msg
     output:
       uses: gmail/message.get@1
       is_error: false

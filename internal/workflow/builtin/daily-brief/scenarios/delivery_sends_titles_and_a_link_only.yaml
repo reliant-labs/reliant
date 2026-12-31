@@ -24,7 +24,7 @@ events:
       data:
         items:
           - {id: 18c2f4a1b9e3d7f0, thread_id: 18c2f4a1b9e3d7f0}
-  - node: mail_msgs.msg
+  - node: mail_msgs.batch.msg
     output:
       uses: gmail/message.get@1
       is_error: false

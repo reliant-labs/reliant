@@ -1,0 +1,75 @@
+name: general_knowledge_never_leads_or_gives_details
+description: >-
+  What a look remembers and no page said may hold no link, address, number or date, is dropped without a way to check it
+  or an alternative, and is no evidence: a main point that rests on it is thrown away with its headline.
+inputs:
+  sections: [work, prs, email]
+  max_deep_dives: 1
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:daily", "brief-date:2026-12-15"], body: "shown: ", created_at: "2026-12-15T08:03:00Z"}, {tags: ["brief:mail", "brief-date:2026-12-15"], body: "2026-12-15T08:00:00Z", created_at: "2026-12-15T08:03:00Z"}]}}
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: [{run_id: r-1, title: "Tidy the export screen", workflow: "builtin://agent", state: running}]}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: []}}
+  - node: prs_mine
+    output: {uses: github/issue.search@1, is_error: false, data: {total_count: 0, items: []}}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: prs_merged
+    output: {uses: github/issue.search@1, is_error: false, data: {total_count: 1, items: [{number: 41, title: "Tidy the export screen", repository_url: "https://api.github.com/repos/fernlight/app"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: bb01, thread_id: bb01}, {id: bb02, thread_id: bb02}, {id: bb03, thread_id: bb03}]}}
+  - node: mail_msgs.batch.msg
+    iteration: 0
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: bb01, thread_id: bb01, from: "App Store Connect <no_reply@email.apple.com>", to: "me@fernlight.test", subject: "Fernlight 1.0 (13) has completed processing", snippet: "Your build is ready to test.", internal_date: "2026-12-15T19:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 1
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: bb02, thread_id: bb02, from: "App Store Connect <no_reply@email.apple.com>", to: "me@fernlight.test", subject: "Fernlight 1.0 (12) has completed processing", snippet: "Your build is ready to test.", internal_date: "2026-12-15T18:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 2
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: bb03, thread_id: bb03, from: "App Store Connect <no_reply@email.apple.com>", to: "me@fernlight.test", subject: "Your Paid Apps Agreement is now active", snippet: "Fernlight Labs accepted the agreement. You can offer paid apps.", internal_date: "2026-12-15T17:00:00Z"}}
+  - node: plan.decide
+    output:
+      response_data:
+        questions: []
+        heads_up: [{platform: 1, topics: [first_launch, public_visibility]}]
+  - node: desks.dive
+    black_box: true
+    output:
+      completed: true
+      links: []
+      response:
+        findings: [{claim: "The review takes 14 days.", source: "general knowledge", status: checked}, {claim: "Sellers must act by March.", source: "general knowledge", status: checked}]
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Your launch will be stopped"
+        main: {text: "The store will stop your launch.", recommendation: "Wait.", against: "It costs a week.", sources: [d1.1], status: checked}
+        top: [{item_key: "email:bb01", title: "Test the build that finished processing"}]
+        sections: []
+        heads_up:
+          - {what: "The review takes 14 days.", check: "Open the review page.", instead: "Submit early.", sources: [d1.1]}
+          - {what: "Sellers must act by March.", check: "Open the business page.", instead: "Act now.", sources: [d1.2]}
+          - {what: "Your address is public.", check: "See appstore.example for it.", instead: "Use another.", sources: [d1.1]}
+          - {what: "Your address is public.", check: "Open the business page.", instead: "Wait two weeks.", sources: [d1.1]}
+          - {what: "Your address is public.", check: "", instead: "Use another.", sources: [d1.1]}
+          - {what: "Your address is public.", check: "Open the business page.", instead: "Use another.", sources: []}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    ahead: {items: []}
+    check: {headline: "", heads_up: []}
+  messages:
+    save_brief:
+      content_contains: ["Wed 16 Dec — Test the build that finished processing"]
+      content_not_contains: ["What could catch you out", "will be stopped", "The store will stop"]

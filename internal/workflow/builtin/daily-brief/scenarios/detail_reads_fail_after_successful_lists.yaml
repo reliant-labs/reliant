@@ -25,7 +25,7 @@ events:
       data: {mergeable_state: clean, head: {sha: "3f2a1c0d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a49"}}
   - node: pr_checks.checks
     output: {uses: github/check_run.list@1, is_error: true, error: rate limited}
-  - node: mail_msgs.msg
+  - node: mail_msgs.batch.msg
     output: {uses: gmail/message.get@1, is_error: true, error: rate limited}
   - node: notify
     output: {tool: notify, is_error: false, data: {created: true}}

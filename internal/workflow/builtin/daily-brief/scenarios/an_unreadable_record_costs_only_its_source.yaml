@@ -19,7 +19,7 @@ events:
     output: {tool: list_inbox, is_error: false, data: {total: 1, items: [{item_id: "question:q1", kind: question, chat_id: c1, waiting_since: "2026-13-45T99:00:00Z", title: "Which palette?"}]}}
   - node: mail
     output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: aa11, thread_id: aa11}]}}
-  - node: mail_msgs.msg
+  - node: mail_msgs.batch.msg
     output: {uses: gmail/message.get@1, is_error: false, data: {id: aa11, thread_id: aa11, from: "Dana <dana@acme.test>", subject: "Renewal terms", snippet: "Can you confirm?", internal_date: "2026-12-15T20:00:00Z"}}
   - node: notify
     output: {tool: notify, is_error: false, data: {created: true}}

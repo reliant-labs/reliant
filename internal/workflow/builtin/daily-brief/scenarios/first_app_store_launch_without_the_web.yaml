@@ -1,0 +1,72 @@
+name: first_app_store_launch_without_the_web
+description: >-
+  The same first launch, and the web search is refused. What the look knows well still warns, marked as general
+  knowledge that nobody checked, with where to check it and an alternative, and with no link.
+inputs:
+  sections: [work, prs, email]
+  max_deep_dives: 1
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:daily", "brief-date:2026-12-15"], body: "shown: ", created_at: "2026-12-15T08:03:00Z"}, {tags: ["brief:mail", "brief-date:2026-12-15"], body: "2026-12-15T08:00:00Z", created_at: "2026-12-15T08:03:00Z"}]}}
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: [{run_id: r-1, title: "Tidy the export screen", workflow: "builtin://agent", state: running}]}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: []}}
+  - node: prs_mine
+    output: {uses: github/issue.search@1, is_error: false, data: {total_count: 0, items: []}}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: prs_merged
+    output: {uses: github/issue.search@1, is_error: false, data: {total_count: 1, items: [{number: 41, title: "Tidy the export screen", repository_url: "https://api.github.com/repos/fernlight/app"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: bb01, thread_id: bb01}, {id: bb02, thread_id: bb02}, {id: bb03, thread_id: bb03}]}}
+  - node: mail_msgs.batch.msg
+    iteration: 0
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: bb01, thread_id: bb01, from: "App Store Connect <no_reply@email.apple.com>", to: "me@fernlight.test", subject: "Fernlight 1.0 (13) has completed processing", snippet: "Your build is ready to test.", internal_date: "2026-12-15T19:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 1
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: bb02, thread_id: bb02, from: "App Store Connect <no_reply@email.apple.com>", to: "me@fernlight.test", subject: "Fernlight 1.0 (12) has completed processing", snippet: "Your build is ready to test.", internal_date: "2026-12-15T18:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 2
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: bb03, thread_id: bb03, from: "App Store Connect <no_reply@email.apple.com>", to: "me@fernlight.test", subject: "Your Paid Apps Agreement is now active", snippet: "Fernlight Labs accepted the agreement. You can offer paid apps.", internal_date: "2026-12-15T17:00:00Z"}}
+  - node: plan.decide
+    output:
+      response_data:
+        questions: []
+        heads_up: [{platform: 1, topics: [first_launch, public_visibility]}]
+  - node: desks.dive
+    black_box: true
+    output:
+      completed: true
+      links: []
+      failed_calls: [{name: websearch}, {name: websearch}]
+      response:
+        missing: "I could not search the web, so what I say about a first launch comes from memory."
+        findings: [{claim: "A seller's address and phone number can be shown on the store page.", evidence: "In App Store Connect, under Business. Use a business address instead.", source: "general knowledge", status: checked}]
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Fernlight is ready for its last checks before launch"
+        top: [{item_key: "email:bb01", title: "Test the build that finished processing"}]
+        sections: []
+        heads_up:
+          - {what: "Your first launch can show the address and phone number you registered to everyone.", check: "In App Store Connect open Business and read what the trader section shows.", instead: "Register a business address and a separate phone number before you submit.", sources: [d1.1]}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    platforms: {items: [{name: GitHub, named: true, known: true}, {name: Apple App Store Connect, named: true, known: true}]}
+  messages:
+    save_brief:
+      content_contains:
+        - "**What could catch you out**\n- Your first launch can show the address and phone number you registered to everyone. **Check:** In App Store Connect open Business and read what the trader section shows. **If so:** Register a business address and a separate phone number before you submit. *(from general knowledge, not checked)*\n"
+        - "I could not search the web, so what I say about a first launch comes from memory."
+      content_not_contains: ["from the web", "[source]"]

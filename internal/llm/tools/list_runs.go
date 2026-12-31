@@ -17,17 +17,20 @@ type ListRunsParams struct {
 	TriggerID string `json:"trigger_id,omitempty" jsonschema:"description=Only runs this automation (trigger) started: the trigger_id a run or the inbox lists."`
 	Workflow  string `json:"workflow,omitempty" jsonschema:"description=Only runs of this workflow, named exactly as runs list it (e.g. builtin://agent)."`
 	Limit     int    `json:"limit,omitempty" jsonschema:"description=Maximum runs to return, most recently active first (default 20, max 100)."`
+	// IncludeArchived is refused without a workflow or a trigger: an account
+	// can own hundreds of thousands of archived runs, almost all automations'.
+	IncludeArchived bool `json:"include_archived,omitempty" jsonschema:"description=Also list archived runs (default false). An automation's run is archived when it succeeds\\, so ask for them to see its successes. Needs workflow or trigger_id\\, whose 1000 newest runs it looks through."`
 }
 
 const (
 	ListRunsToolName    = "list_runs"
 	listRunsDescription = `List the user's recent top-level runs (chats), most recently active first, with the state of each run's root workflow.
 
-These are detached runs — the ones start_run creates and the ones the user starts themselves — not your own sub-agents (spawn_status lists those). Archived chats are not shown.
+These are detached runs — the ones start_run creates and the ones the user starts themselves — not your own sub-agents (spawn_status lists those). Archived chats are not shown unless include_archived is true. An automation archives each run it finishes successfully, so without it an automation's successes are missing from the list.
 
 Each entry has the run id (use it with get_run, control_run and send_to_run), title, workflow, project and state: pending, running, paused, completed, failed or cancelled; when it started, when it ended (an ended run only), when it was last active (its newest message or turn), the automation that started it (if one did), and for a failed run why it failed, as recorded on the run (cut to 600 characters; get_run has the rest). The run you are executing in is marked.
 
-trigger_id and workflow narrow the list to one automation's or one workflow's runs, e.g. to see whether an automation that failed has succeeded since.`
+trigger_id and workflow narrow the list to one automation's or one workflow's runs. To see whether an automation that failed has succeeded since, give its trigger_id with include_archived.`
 
 	listRunsDefaultLimit = 20
 	listRunsMaxLimit     = 100
@@ -128,7 +131,7 @@ func (l *listRunsTool) Execute(rctx *rctx.ToolContext, params ListRunsParams) (T
 		limit = listRunsMaxLimit
 	}
 
-	filters := db.RunListFilters{UserID: caller.userID, ByLastActive: true, Limit: limit}
+	filters := db.RunListFilters{UserID: caller.userID, ByLastActive: true, Limit: limit, IncludeArchived: params.IncludeArchived}
 	if params.ProjectID != "" {
 		projectID := params.ProjectID
 		filters.ProjectID = &projectID
@@ -141,6 +144,10 @@ func (l *listRunsTool) Execute(rctx *rctx.ToolContext, params ListRunsParams) (T
 	}
 	if workflow := strings.TrimSpace(params.Workflow); workflow != "" {
 		filters.Workflows = []string{workflow}
+	}
+
+	if filters.IncludeArchived && filters.TriggerID == nil && len(filters.Workflows) == 0 {
+		return NewTextErrorResponse("include_archived needs workflow or trigger_id: name the workflow or the automation whose archived runs to list"), nil
 	}
 
 	// An end user's run lists that end user's runs alone.

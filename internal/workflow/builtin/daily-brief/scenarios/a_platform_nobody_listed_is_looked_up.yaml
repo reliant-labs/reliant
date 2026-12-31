@@ -22,7 +22,7 @@ events:
     output: {uses: github/issue.search@1, is_error: false, data: {total_count: 1, items: [{number: 3, title: "Publish the plugin on Quillmarket", repository_url: "https://api.github.com/repos/acme/app"}]}}
   - node: mail
     output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: bb01, thread_id: bb01}]}}
-  - node: mail_msgs.msg
+  - node: mail_msgs.batch.msg
     iteration: 0
     output: {uses: gmail/message.get@1, is_error: false, data: {id: bb01, thread_id: bb01, from: "Quillmarket <no-reply@mail.quillmarket.com>", to: "me@home.test", subject: "Your listing is in review", snippet: "We review it within two days.", internal_date: "2026-12-15T19:00:00Z"}}
   - node: plan.decide
@@ -52,7 +52,7 @@ events:
 expect:
   outcome: completed
   node_outputs:
-    platforms: {items: [{name: GitHub, named: true, connected: true}, {name: quillmarket.com, named: true, connected: false}]}
+    platforms: {items: [{name: GitHub, named: true, known: true}, {name: quillmarket.com, named: true, known: false}]}
     dives:
       items:
         - id: d1
@@ -61,7 +61,7 @@ expect:
           keys: []
           urls: []
           owners: []
-          connected: false
+          known: false
           tools: [websearch]
           turns: 6
           searches: ["quillmarket.com review rejection reasons", "quillmarket.com launch requirements"]

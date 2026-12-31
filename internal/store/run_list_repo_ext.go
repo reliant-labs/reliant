@@ -176,6 +176,54 @@ func runStateChatsSQL(userID string, states []core.RunDisplayState) (string, []a
 // With it the plan starts from idx_trigger_events_trigger_occurred_id.
 const runTriggerChatsSQL = "r.chat_id IN (SELECT te.chat_id FROM trigger_events te WHERE te.trigger_id = ? AND te.chat_id IS NOT NULL)"
 
+// runWorkflowChatsSQL narrows the runs to a user's chats of some workflows.
+// Like runTriggerChatsSQL it changes no result, only the plan: it is
+// runRowsSQL's own workflow_name, read from the chat and its root workflow
+// alone. Without it, and with archived runs counted, the filter on
+// r.workflow_name computes the view's row of every chat the user owns, which
+// runs past a request's time limit on an account full of automations' runs.
+const runWorkflowChatsSQL = `r.chat_id IN (
+    SELECT wc.id FROM chats wc LEFT JOIN workflows ww ON ww.id = wc.workflow_id
+    WHERE wc.user_id = ? AND COALESCE(ww.workflow_name, wc.workflow_name, '') = ANY(?)`
+
+// These keep the newest ArchivedRunsSearched of a workflow's or an
+// automation's runs. The view computes a row of each run it is given before the
+// page is cut, so without this a list costs what its workflow ever ran: many
+// seconds for tens of thousands of runs, against about one for the newest 1,000.
+const (
+	runWorkflowNewestSQL = ` ORDER BY GREATEST(wc.last_active, ww.completed_at, ww.worker_started_at, ww.worker_stopped_at) DESC NULLS LAST, wc.id DESC LIMIT ?)`
+	runTriggerNewestSQL  = `r.chat_id IN (SELECT te.chat_id FROM trigger_events te WHERE te.trigger_id = ? AND te.chat_id IS NOT NULL ORDER BY te.occurred_at DESC, te.id DESC LIMIT ?)`
+)
+
+// ArchivedRunsSearched is how many of a workflow's or an automation's newest
+// runs a last-active list that counts archived ones looks through (list_runs).
+// Its other filters, a state for one, apply within them.
+const ArchivedRunsSearched = 1000
+
+// whereArchivedRunsOf narrows a list that counts archived runs to those of the
+// filters' automation or workflows. An end user's list is not cut: the newest
+// runs can all be somebody else's, and theirs are few.
+func whereArchivedRunsOf(q *bun.SelectQuery, filters core.RunListFilters) *bun.SelectQuery {
+	if !filters.IncludeArchived {
+		return q
+	}
+	newest := filters.ByLastActive && filters.EndUserID == nil
+	if filters.TriggerID != nil {
+		if newest {
+			q = q.Where(runTriggerNewestSQL, *filters.TriggerID, ArchivedRunsSearched)
+		}
+		return q
+	}
+	if len(filters.Workflows) == 0 {
+		return q
+	}
+	workflows := pgdialect.Array(filters.Workflows)
+	if newest {
+		return q.Where(runWorkflowChatsSQL+runWorkflowNewestSQL, filters.UserID, workflows, ArchivedRunsSearched)
+	}
+	return q.Where(runWorkflowChatsSQL+")", filters.UserID, workflows)
+}
+
 var runRowColumns = columnsOf[runRow]("r")
 
 // runPageColumns are runRow's columns of a cut page (listRunsQuery).
@@ -354,6 +402,7 @@ func listRunsPageQuery(db orm.Context, filters core.RunListFilters) *bun.SelectQ
 		q = q.Where("r.chat_state <> ?", core.ChatStateArchived)
 	}
 	q = whereProjectAndWorkflows(q, filters)
+	q = whereArchivedRunsOf(q, filters)
 	q = whereRunOrgs(q, "r.org_id", filters.Orgs)
 	if filters.TriggerID != nil {
 		q = q.Where("r.trigger_id = ?", *filters.TriggerID).Where(runTriggerChatsSQL, *filters.TriggerID)

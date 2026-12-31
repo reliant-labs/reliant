@@ -155,6 +155,38 @@ func TestListRuns_FiltersByTriggerAndWorkflow(t *testing.T) {
 	assert.Empty(t, plain.TriggerName)
 }
 
+// An automation archives each run it finishes successfully, so its successes
+// are listed only when archived runs are asked for, and only for a workflow or
+// an automation: an account's whole archive is never walked.
+func TestListRuns_ArchivedRunsAreListedWhenAskedFor(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	callerID := newCaller(t, repo)
+
+	archived, live, other, theirs := uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString()
+	for id, user := range map[string]string{archived: runTestUser, live: runTestUser, other: runTestUser, theirs: "someone-else"} {
+		seedRun(t, repo, runSeed{id: id, user: user, status: db.Completed()})
+		workflow := "builtin://daily-brief"
+		if id == other {
+			workflow = "builtin://agent"
+		}
+		execSQL(t, repo, `UPDATE workflows SET workflow_name = ? WHERE id = ?`, workflow, id)
+		if id != live {
+			execSQL(t, repo, `UPDATE chats SET state = 3 WHERE id = ?`, id)
+		}
+	}
+
+	brief := ListRunsParams{Workflow: "builtin://daily-brief"}
+	assert.Equal(t, []string{live}, keysOf(listRuns(t, repo, callerID, brief)), "off by default")
+	brief.IncludeArchived = true
+	assert.ElementsMatch(t, []string{archived, live}, keysOf(listRuns(t, repo, callerID, brief)), "the caller's own runs of that workflow")
+
+	resp := callRunTool(t, NewListRunsTool(WithChats(repo)), callerRC(callerID, "tc-all"), ListRunsToolName, ListRunsParams{IncludeArchived: true})
+	assert.True(t, resp.IsError)
+	assert.Contains(t, resp.Content, "needs workflow or trigger_id")
+}
+
 func keysOf(m map[string]RunSummary) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

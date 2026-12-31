@@ -16,7 +16,7 @@ events:
     output: {tool: list_runs, is_error: false, data: {runs: []}}
   - node: mail
     output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: bb01, thread_id: bb01}]}}
-  - node: mail_msgs.msg
+  - node: mail_msgs.batch.msg
     iteration: 0
     output: {uses: gmail/message.get@1, is_error: false, data: {id: bb01, thread_id: bb01, from: "Dana <dana@acme.test>", to: "me@home.test", subject: "Delivery date", snippet: "Is Tuesday fine?", internal_date: "2026-12-11T19:00:00Z"}}
   - node: memory_note

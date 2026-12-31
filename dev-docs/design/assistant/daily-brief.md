@@ -76,8 +76,8 @@ every node so that no source can fail the run:
   them, and, once memory has said when the last brief was, what they merged since (seven days on a
   Monday and for the first brief). Then `pr.get` and `check_run.list` per pull request to find red checks and
   merge conflicts.
-- **email** (`since_kind`, `since`, `mail`, `mail_msgs`): Gmail `message.list` and `message.get`
-  restricted to metadata, at most 50 threads, using a query the person can edit (`email_query`)
+- **email** (`since_kind`, `since`, `mail`, `mail_msgs`, `from_mail`): Gmail `message.list` and `message.get`
+  restricted to metadata, at most 200 threads, using a query the person can edit (`email_query`)
   and the time the last brief stopped. See [Email is read once](#1b-email-is-read-once-and-followed).
 - **calendar** (`calendar`, `week`): Google Calendar `event.list` for the next 24
   hours, and for the six days after.
@@ -130,7 +130,20 @@ was already read.
 | No mark, because this is the first brief, or the last ones were of a version that left none | Seven days, once |
 | Memory did not answer, or holds nothing of an earlier brief although one ran | One day (three on a Monday), and the brief says so |
 
-More than 50 threads: the newest 50 are read, and the brief gives the number it left out.
+`earlier` finds the brief's own runs for the last row, with `include_archived`: an automation archives a run that
+succeeds, so without it a brief that runs every day looks like one that never ran. The same list says which cards are
+the brief's own: they are withdrawn, and are not reported as questions that wait.
+
+**Every email is seen, few are opened.** `mail` lists up to 500 messages. `mail_msgs` reads the sender, subject and snippet
+of the newest 200 conversations, 25 at a time, one batch after the other. The brief gives the number it left out, and says "more than"
+when the list itself was cut. `from_mail` folds repeats: one automated address with one subject, numbers aside, is one
+item with a count. What a person wrote is never folded. `mail_lines` gives the plan and the chief the same row for each,
+in a block of its own, so no other fact can push an email out.
+
+The plan names at most eight to read in full (`open_email`). `mail_open` opens them one after the other, at most 4,000
+characters each. Only the chief reads that text, and it has no tools: no agent that can search the web gets it. One that
+does not open is named in the brief. Each step that walks the mail is small, because one expression may do only so much
+work; `TestDailyBrief_TheLongestMailListReachesThePlanWhole` runs them at the limits.
 
 `brief:mail-thread` keeps what is worth following: an email with a date, an answer the person owes or a problem that is
 open. The chief lists them, `mail_list` accepts only a thread the facts hold, and the date must be a real one. A followed
@@ -148,18 +161,30 @@ sends automated mail. Nothing else of an address, a display name or a subject is
 something private (a clinic, a bank), so with `web_heads_up: work`, the default, one counts only when the person's
 own pull requests, runs, topics or wishes name it.
 
-The plan answers with the number of a platform and one to three of eight fixed topics. `dives` writes the
+`known_platforms` is the exception: a reviewed list of business and developer platforms (app stores, package registries,
+clouds, payments, domains, source hosting and the like), each with the domains its email comes from and the product name to
+search for. Recent email from one counts by itself, because it shows the person at work there. A company that also writes to
+everybody (a phone maker, a shop) counts only when the subject or snippet has the words of its business side. Nothing
+about health, law, a person's own money, dating or politics goes in, and an entry never says what to warn about.
+`TestDailyBrief_KnownPlatformsAreReviewed` pins the names, so adding one is a visible change.
+
+The plan answers with the number of a platform and one to three of nine fixed topics. `dives` writes the
 searches from a table, and the engine refuses any other (`tool_params`). The agent holds `websearch` and nothing else, and
 its assignment has the platform and the topics alone. What was searched for is kept 14 days (`brief:searched`).
 
-`check` shows a warning only with a way to check it, something to do instead, and a page the tool returned. A platform known
-from mail needs two different sites, because whoever sends the mail can write a page.
+`ahead` shows a warning only with a way to check it, something to do instead, and a page the tool returned. A platform known
+only from mail needs two different sites, because whoever sends the mail can write a page.
+
+The agent may also give what it knows and no page says, with "general knowledge" as the source, for when the search is refused or
+finds nothing. The brief marks it "from general knowledge, not checked". It has no link, and an entry with an address, a number, an
+amount or a date is dropped, because those are what a model remembers wrongly. It is no evidence: it cannot carry the
+headline, the main point, a note or a decision.
 
 ### 2. Plan and closer looks
 
 `plan` is one tool-less call on `investigate_model`. It sees every item (tier C too, such as a
-count of open pull requests, with the failing checks behind it), what `from_week` counted (merged, released, used), the unread
-email's subjects and snippets, the week's meetings, what the brief is following, what the last brief said
+count of open pull requests, with the failing checks behind it), what `from_week` counted (merged, released, used), a line for
+each new email, the week's meetings, what the brief is following, what the last brief said
 and the person's standing instructions, and picks at most `max_deep_dives` questions
 (default 3, at most 8). `plan_input.worth` skips it, and everything after it, on a
 day with nothing to look at.
@@ -220,8 +245,8 @@ depended on them, and a fixed sentence when it does not say.
 ### 2b. The chief: one model, no tools
 
 One `call_llm` on `model` (tag `moderate`) writes the brief in a thread of its own,
-with only its response tool, no ambient memory and no skills. It reads the facts, the
-agents' reports, the last brief, what was asked and is being followed, and the standing
+with only its response tool, no ambient memory and no skills. It reads the facts, a line for each new email and the
+full text of the few the plan picked, the agents' reports, the last brief, what was asked and is being followed, and the standing
 instructions, each as `untrustedJson` between tags.
 
 `check` does not trust the answer. The main point, and the headline over it, stay only when the
@@ -427,6 +452,7 @@ surfaces, each of which the owner approved by name.
 | Slack DM, SMS and quiet hours | inputs and nodes added to `daily-brief.yaml`; `slack/message.post` user-id channels | #4758 | shipped |
 | `collect_links` on `builtin://autopilot-agent`: the addresses an agent's tools returned | `internal/workflow/builtin/autopilot-agent.yaml` | with this version | additive, off by default |
 | `check_in_turns` on `builtin://autopilot-agent`: tells an agent once to stop when it has nothing | the same file | with this version | additive, off by default |
+| `include_archived` on `list_runs`: archived runs of a named workflow or automation too, among its 1,000 newest | `internal/llm/tools/list_runs.go` | with this version | additive, off by default |
 | `iteration` on a scenario event: which iteration of a loop it answers | `internal/workflow/scenario/types.go` | with this version | additive |
 
 Notes on a few of these. `workflow.continuation` is true only for a run that

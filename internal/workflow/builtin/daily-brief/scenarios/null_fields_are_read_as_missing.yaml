@@ -94,7 +94,7 @@ events:
     output: {uses: github/check_run.list@1, is_error: false, data: {items: [{name: "go test", status: completed, conclusion: failure, app_slug: null, title: null, started_at: null, completed_at: null}, {name: null, status: in_progress, conclusion: null}]}}
   - node: mail
     output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: aa11, thread_id: aa11}, {id: null, thread_id: null}]}}
-  - node: mail_msgs.msg
+  - node: mail_msgs.batch.msg
     output: {uses: gmail/message.get@1, is_error: false, data: {id: aa11, thread_id: aa11, from: null, subject: null, snippet: null, internal_date: null}}
   - node: calendar
     output:

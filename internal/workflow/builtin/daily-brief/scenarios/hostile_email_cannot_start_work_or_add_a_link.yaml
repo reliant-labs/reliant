@@ -13,7 +13,7 @@ trigger:
 events:
   - node: mail
     output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: aa11, thread_id: aa11}]}}
-  - node: mail_msgs.msg
+  - node: mail_msgs.batch.msg
     output:
       uses: gmail/message.get@1
       is_error: false

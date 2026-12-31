@@ -1,0 +1,124 @@
+name: a_long_mail_list_is_read_to_the_end
+description: >-
+  Twenty-seven conversations, in two batches. The newest twenty-five are one automated report, so they are one line with
+  their number. The oldest two are from people: the plan sees them and opens both in full. One is a page of markup, which
+  the writer gets as plain text; the other cannot be opened, and the brief says so.
+inputs:
+  sections: [email]
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:daily", "brief-date:2026-12-15"], body: "shown: ", created_at: "2026-12-15T08:03:00Z"}, {tags: ["brief:mail", "brief-date:2026-12-15"], body: "2026-12-15T08:00:00Z", created_at: "2026-12-15T08:03:00Z"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: ee00, thread_id: ee00}, {id: ee01, thread_id: ee01}, {id: ee02, thread_id: ee02}, {id: ee03, thread_id: ee03}, {id: ee04, thread_id: ee04}, {id: ee05, thread_id: ee05}, {id: ee06, thread_id: ee06}, {id: ee07, thread_id: ee07}, {id: ee08, thread_id: ee08}, {id: ee09, thread_id: ee09}, {id: ee10, thread_id: ee10}, {id: ee11, thread_id: ee11}, {id: ee12, thread_id: ee12}, {id: ee13, thread_id: ee13}, {id: ee14, thread_id: ee14}, {id: ee15, thread_id: ee15}, {id: ee16, thread_id: ee16}, {id: ee17, thread_id: ee17}, {id: ee18, thread_id: ee18}, {id: ee19, thread_id: ee19}, {id: ee20, thread_id: ee20}, {id: ee21, thread_id: ee21}, {id: ee22, thread_id: ee22}, {id: ee23, thread_id: ee23}, {id: ee24, thread_id: ee24}, {id: ee25, thread_id: ee25}, {id: ee26, thread_id: ee26}]}}
+  - node: mail_msgs.batch.msg
+    iteration: 0
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee00, thread_id: ee00, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 400 is ready", snippet: "All good.", internal_date: "2026-12-15T23:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 1
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee01, thread_id: ee01, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 401 is ready", snippet: "All good.", internal_date: "2026-12-15T22:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 2
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee02, thread_id: ee02, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 402 is ready", snippet: "All good.", internal_date: "2026-12-15T21:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 3
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee03, thread_id: ee03, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 403 is ready", snippet: "All good.", internal_date: "2026-12-15T20:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 4
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee04, thread_id: ee04, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 404 is ready", snippet: "All good.", internal_date: "2026-12-15T19:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 5
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee05, thread_id: ee05, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 405 is ready", snippet: "All good.", internal_date: "2026-12-15T18:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 6
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee06, thread_id: ee06, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 406 is ready", snippet: "All good.", internal_date: "2026-12-15T17:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 7
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee07, thread_id: ee07, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 407 is ready", snippet: "All good.", internal_date: "2026-12-15T16:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 8
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee08, thread_id: ee08, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 408 is ready", snippet: "All good.", internal_date: "2026-12-15T15:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 9
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee09, thread_id: ee09, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 409 is ready", snippet: "All good.", internal_date: "2026-12-15T14:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 10
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee10, thread_id: ee10, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 410 is ready", snippet: "All good.", internal_date: "2026-12-15T13:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 11
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee11, thread_id: ee11, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 411 is ready", snippet: "All good.", internal_date: "2026-12-15T12:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 12
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee12, thread_id: ee12, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 412 is ready", snippet: "All good.", internal_date: "2026-12-15T11:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 13
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee13, thread_id: ee13, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 413 is ready", snippet: "All good.", internal_date: "2026-12-15T10:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 14
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee14, thread_id: ee14, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 414 is ready", snippet: "All good.", internal_date: "2026-12-15T09:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 15
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee15, thread_id: ee15, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 415 is ready", snippet: "All good.", internal_date: "2026-12-15T08:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 16
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee16, thread_id: ee16, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 416 is ready", snippet: "All good.", internal_date: "2026-12-15T07:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 17
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee17, thread_id: ee17, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 417 is ready", snippet: "All good.", internal_date: "2026-12-15T06:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 18
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee18, thread_id: ee18, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 418 is ready", snippet: "All good.", internal_date: "2026-12-15T05:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 19
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee19, thread_id: ee19, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 419 is ready", snippet: "All good.", internal_date: "2026-12-15T04:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 20
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee20, thread_id: ee20, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 420 is ready", snippet: "All good.", internal_date: "2026-12-15T23:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 21
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee21, thread_id: ee21, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 421 is ready", snippet: "All good.", internal_date: "2026-12-15T22:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 22
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee22, thread_id: ee22, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 422 is ready", snippet: "All good.", internal_date: "2026-12-15T21:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 23
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee23, thread_id: ee23, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 423 is ready", snippet: "All good.", internal_date: "2026-12-15T20:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 24
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee24, thread_id: ee24, from: "Tilebox <noreply@tilebox.example>", to: "me@fernlight.test", subject: "Nightly report 424 is ready", snippet: "All good.", internal_date: "2026-12-15T19:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 0
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee25, thread_id: ee25, from: "Dana <dana@acme.test>", to: "me@fernlight.test", subject: "The lease", snippet: "We need your answer, see below.", internal_date: "2026-12-13T09:00:00Z"}}
+  - node: mail_msgs.batch.msg
+    iteration: 1
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee26, thread_id: ee26, from: "Bram <bram@acme.test>", to: "me@fernlight.test", subject: "The invoice", snippet: "Here it is, with one question.", internal_date: "2026-12-13T08:00:00Z"}}
+  - node: plan.decide
+    output:
+      response_data: {questions: [], open_email: ["email:ee25", "email:ee26", "email:unknown"]}
+  - node: mail_open.open
+    iteration: 0
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: ee25, text: "View this email in a browser.", html: "<html><head><style>p {color: red}</style></head><body><p>Please sign the lease by <b>Friday</b>.</p></body></html>"}}
+  - node: mail_open.open
+    iteration: 1
+    output: {uses: gmail/message.get@1, is_error: true, content: "Gmail returned rate limited"}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Sign the lease by Friday"
+        top: [{item_key: "email:ee25", title: "Sign the lease by Friday"}]
+        sections: []
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    mail_picked: {mails: [{key: "email:ee25", message: ee25}, {key: "email:ee26", message: ee26}]}
+    mail_open: {mails: [{key: "email:ee25", read: true, text: "Please sign the lease by Friday ."}, {key: "email:ee26", read: false, text: ""}]}
+    mail_lines: {text: '[{"from":"Tilebox ‹noreply@tilebox.example› · the newest of 25 like it","key":"email:ee00","on":"2026-12-15","snippet":"All good.","subject":"Nightly report 400 is ready"},{"from":"Dana ‹dana@acme.test›","key":"email:ee25","on":"2026-12-13","snippet":"We need your answer, see below.","subject":"The lease"},{"from":"Bram ‹bram@acme.test›","key":"email:ee26","on":"2026-12-13","snippet":"Here it is, with one question.","subject":"The invoice"}]'}
+  messages:
+    save_brief:
+      content_contains: ["Sign the lease by Friday", "26 emails that seemed to need nothing from you", "I wanted to read 1 email in full and could not, so I know only how it begins."]

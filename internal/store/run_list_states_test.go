@@ -242,20 +242,36 @@ func TestListRunsReadsOnlyTheRunsItsFiltersName(t *testing.T) {
 			now() - n * interval '1 minute', now(), now() - n * interval '1 minute' FROM generate_series(1, 6000) n`,
 		storetest.SeedProjectID, storetest.SeedUserID)
 	mustExec(t, env, `INSERT INTO workflows (id, chat_id, workflow_name, thread, created_at, completed_at, state, stop_reason)
-		SELECT 'c-' || n, 'c-' || n, 'wf', 'c-' || n, now(), now() - n * interval '1 minute', 3, 1 FROM generate_series(1, 6000) n`)
+		SELECT 'c-' || n, 'c-' || n, CASE WHEN n % 1000 = 250 THEN 'rare' ELSE 'wf' END, 'c-' || n, now(), now() - n * interval '1 minute', 3, 1 FROM generate_series(1, 6000) n`)
 	mustExec(t, env, `INSERT INTO trigger_events (id, trigger_id, user_id, kind, dedupe_key, occurred_at, outcome, chat_id)
 		SELECT 'e-' || n, CASE WHEN n % 1000 = 0 THEN 'trg-1' ELSE 'trg-0' END, $1, 'schedule', 'd-' || n,
 			now() - n * interval '1 minute', 'launched', 'c-' || n FROM generate_series(1, 6000) n`, storetest.SeedUserID)
 	mustExec(t, env, `ANALYZE chats, workflows, trigger_events, triggers`)
 
 	const most = 200 // a handful for each of six runs
+	// No index leads with a workflow's name, so finding its runs reads each chat
+	// and its root workflow once; what the view computes per run is read for the
+	// workflow's runs alone.
+	const once = 2*6000 + most
+	// A busy workflow or automation costs no more: the view reads its newest
+	// store.ArchivedRunsSearched runs, not all 6,000.
+	const busy = 20 * store.ArchivedRunsSearched
+	newest := make([]string, 20)
+	for i := range newest {
+		newest[i] = fmt.Sprintf("c-%d", i+1)
+	}
 	for name, c := range map[string]struct {
 		filters core.RunListFilters
 		want    string
+		most    float64
 	}{
+		"one workflow's, archived ones too": {core.RunListFilters{Workflows: []string{"rare"}, IncludeArchived: true},
+			"[c-250 c-1250 c-2250 c-3250 c-4250 c-5250]", once},
+		"a busy workflow's, archived ones too":   {core.RunListFilters{Workflows: []string{"wf"}, IncludeArchived: true}, fmt.Sprint(newest), once + busy},
+		"a busy automation's, archived ones too": {core.RunListFilters{TriggerID: ptr("trg-0"), IncludeArchived: true}, fmt.Sprint(newest), busy},
 		"one automation's": {core.RunListFilters{TriggerID: ptr("trg-1"), IncludeArchived: true, DisplayStates: []core.RunDisplayState{core.RunDisplayCompleted}},
-			"[c-1000 c-2000 c-3000 c-4000 c-5000 c-6000]"},
-		"not archived": {core.RunListFilters{}, "[c-500 c-1500 c-2500 c-3500 c-4500 c-5500]"},
+			"[c-1000 c-2000 c-3000 c-4000 c-5000 c-6000]", most},
+		"not archived": {core.RunListFilters{}, "[c-500 c-1500 c-2500 c-3500 c-4500 c-5500]", most},
 	} {
 		c.filters.UserID, c.filters.Limit, c.filters.ByLastActive = storetest.SeedUserID, 20, true
 		got, _, err := store.ListRuns(ctx, env.ORM, c.filters)
@@ -275,8 +291,8 @@ func TestListRunsReadsOnlyTheRunsItsFiltersName(t *testing.T) {
 		}
 		read := plan[0].Plan.read()
 		t.Logf("%s runs: %.0f rows read", name, read)
-		if read == 0 || read > most {
-			t.Errorf("%s runs read %.0f rows, want at most %d. Plan:\n%s", name, read, most, strings.Join(lines, "\n"))
+		if read == 0 || read > c.most {
+			t.Errorf("%s runs read %.0f rows, want at most %.0f. Plan:\n%s", name, read, c.most, strings.Join(lines, "\n"))
 		}
 	}
 }
