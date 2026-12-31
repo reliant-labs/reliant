@@ -943,10 +943,18 @@ func retire(dir string) bool {
 		return false
 	}
 	defer func() { _ = unix.Close(fd) }()
+	return retireOpened(fd, dir)
+}
+
+// retireOpened locks the opened cgroup before inspecting its path. Another
+// sweeper may have removed it since open, and makeLocked may have recreated
+// the path: a lock on the old inode must not retire the new cgroup.
+// The caller closes fd.
+func retireOpened(fd int, dir string) bool {
 	if unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB) != nil {
 		return false
 	}
-	return !populated(dir) && removeCgroup(dir) == nil
+	return isDir(fd, dir) && !populated(dir) && removeCgroup(dir) == nil
 }
 
 // processIdentity reads pid's process group and start time (fields 5 and 22

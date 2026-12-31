@@ -150,6 +150,50 @@ func TestSweepSparesTheCgroupsOfUnreleasedTrees(t *testing.T) {
 	}
 }
 
+// A sweeper paused after open must not remove a cgroup recreated at the same
+// path while it was paused. Plain directories exercise the same inode locks.
+func TestRetireSparesARecreatedCgroup(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "command")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Sweeper A opens the original directory, but has not locked it yet.
+	old, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = unix.Close(old) }()
+	// Sweeper B removes it and closes its fd before a new command prepares.
+	if !retire(dir) {
+		t.Fatal("the second sweeper did not retire the original empty cgroup")
+	}
+	prepared, err := makeLocked(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = unix.Close(prepared) }()
+	if isDir(old, dir) || !isDir(prepared, dir) {
+		t.Fatal("the prepared cgroup must have a new inode at the same path")
+	}
+	// Resume A at exactly the point after open in retire. Its flock can
+	// succeed on the unlinked inode even though the new inode is locked.
+	if retireOpened(old, dir) {
+		t.Fatal("the stale sweeper retired the prepared cgroup")
+	}
+	if !isDir(prepared, dir) {
+		t.Fatal("the prepared cgroup disappeared: its command could not start")
+	}
+	if retire(dir) {
+		t.Fatal("a fresh sweeper retired the locked prepared cgroup")
+	}
+	if err := unix.Flock(prepared, unix.LOCK_UN); err != nil {
+		t.Fatal(err)
+	}
+	if !retire(dir) {
+		t.Fatal("the empty cgroup was not retired after its hold was released")
+	}
+}
+
 // A command cgroup a killed slot wrapper left its two cgroups in
 // (internal/heavyjob) is still removed, by drop and by a sweep: a cgroup with
 // children cannot be removed until they are. Plain directories stand in for
