@@ -14,7 +14,7 @@ import (
 // verified, by which configured value matched (key: current or secondary) and
 // what for (use: internal_http). Both series are reported from 0, so a
 // secondary series that stays flat is told apart from one not reported.
-const InternalServiceVerificationsName = "reliant_internal_service_verifications_total"
+const InternalServiceVerificationsName = "reliant.internal_service.verifications"
 
 // InternalServiceVerifications is that counter.
 type InternalServiceVerifications struct{ counter metric.Int64Counter }
@@ -24,8 +24,8 @@ type InternalServiceVerifications struct{ counter metric.Int64Counter }
 func NewInternalServiceVerifications() InternalServiceVerifications {
 	counter, err := otel.GetMeterProvider().Meter("github.com/reliant-labs/reliant/internal/auth").
 		Int64Counter(InternalServiceVerificationsName,
-			metric.WithUnit("{call}"),
-			metric.WithDescription("Verified internal-service calls by which configured value matched (key) and what for (use)."))
+			metric.WithUnit("{verification}"),
+			metric.WithDescription("Signatures verified with the internal-service secret, by which configured value matched (key) and what was verified (use)"))
 	// An instrument the SDK refuses still comes back usable (a no-op).
 	otel.Handle(err)
 	v := InternalServiceVerifications{counter: counter}

@@ -124,27 +124,31 @@ func TestNewInternalServiceKeys(t *testing.T) {
 		prev := slog.Default()
 		slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 		t.Cleanup(func() { slog.SetDefault(prev) })
-		k, err := NewInternalServiceKeys("short-value", " short-value ")
+		k, err := NewInternalServiceKeys("short-value", "short-value")
 		require.NoError(t, err)
 		assert.Empty(t, k.secondary)
 		assert.Contains(t, logs.String(), "INTERNAL_SERVICE_SECRET_SECONDARY equals INTERNAL_SERVICE_SECRET")
 		assert.NotContains(t, logs.String(), "short-value")
 	})
-	t.Run("white space around either value is removed", func(t *testing.T) {
-		k, err := NewInternalServiceKeys(" "+long+"\n", "\t"+other+" ")
+	t.Run("no second value: white space around the current one is removed, as signers read it", func(t *testing.T) {
+		k, err := NewInternalServiceKeys(" "+long+"\n", "")
 		require.NoError(t, err)
 		assert.True(t, accepts(k, long))
-		assert.True(t, accepts(k, other))
 	})
-	for _, tc := range []struct{ name, current, secondary, variable string }{
-		{"a short second value", long, "made-up-short", "INTERNAL_SERVICE_SECRET_SECONDARY"},
-		{"a second value that is short once trimmed", long, "  " + strings.Repeat("c", InternalServiceSecretMinLen-1) + "  ", "INTERNAL_SERVICE_SECRET_SECONDARY"},
-		{"a short current value beside a second one", "made-up-short", other, "INTERNAL_SERVICE_SECRET"},
-		{"a second value and no current one", "", other, "INTERNAL_SERVICE_SECRET"},
+	short := func(variable string) string { return variable + " is shorter than 32 bytes" }
+	padded := func(variable string) string { return variable + " begins or ends with white space" }
+	for _, tc := range []struct{ name, current, secondary, want string }{
+		{"a short second value", long, "made-up-short", short("INTERNAL_SERVICE_SECRET_SECONDARY")},
+		{"a short current value beside a second one", "made-up-short", other, short("INTERNAL_SERVICE_SECRET")},
+		{"a second value and no current one", "", other, short("INTERNAL_SERVICE_SECRET")},
+		{"a padded second value", long, other + "\n", padded("INTERNAL_SERVICE_SECRET_SECONDARY")},
+		{"a second value of white space alone", long, "  ", padded("INTERNAL_SERVICE_SECRET_SECONDARY")},
+		{"a padded current value beside a second one", " " + long, other, padded("INTERNAL_SERVICE_SECRET")},
+		{"the current value again, padded", long, long + "\n", padded("INTERNAL_SERVICE_SECRET_SECONDARY")},
 	} {
 		t.Run(tc.name+" is refused", func(t *testing.T) {
 			_, err := NewInternalServiceKeys(tc.current, tc.secondary)
-			require.ErrorContains(t, err, tc.variable+" is shorter than 32 bytes")
+			require.ErrorContains(t, err, tc.want)
 			for _, v := range []string{tc.current, tc.secondary} {
 				if v = strings.TrimSpace(v); v != "" {
 					assert.NotContains(t, err.Error(), v)
@@ -187,6 +191,8 @@ func TestInternalServiceKeysRefuseABadTokenUnderEitherValue(t *testing.T) {
 // The counter starts both series at 0 and counts a verified call under the
 // value that matched. It swaps the global meter provider.
 func TestInternalServiceVerificationsAreCounted(t *testing.T) {
+	// The name every server that verifies these calls reports.
+	require.Equal(t, "reliant.internal_service.verifications", authmetrics.InternalServiceVerificationsName)
 	reader := sdkmetric.NewManualReader()
 	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	prev := otel.GetMeterProvider()

@@ -434,7 +434,9 @@ type InternalServiceKeysDeps struct {
 //
 //forge:root-only api
 func NewInternalServiceKeys(d InternalServiceKeysDeps) (*auth.InternalServiceKeys, error) {
-	return auth.NewInternalServiceKeys(ControlPlaneEndpoint(d.ControlPlane).InternalServiceSecret,
+	// Both as configured: with a second value set, white space around
+	// either is refused, which the trimmed endpoint would hide.
+	return auth.NewInternalServiceKeys(d.ControlPlane.GetInternalServiceSecret(),
 		d.ControlPlane.GetInternalServiceSecretSecondary())
 }
 

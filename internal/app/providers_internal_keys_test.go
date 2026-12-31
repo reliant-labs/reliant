@@ -36,6 +36,13 @@ func TestNewInternalServiceKeys(t *testing.T) {
 	// A pair the server cannot run with fails the boot.
 	_, err = build(&configv1.ControlPlaneConfig{InternalServiceSecret: current, InternalServiceSecretSecondary: "short"})
 	require.ErrorContains(t, err, "INTERNAL_SERVICE_SECRET_SECONDARY")
+	_, err = build(&configv1.ControlPlaneConfig{InternalServiceSecret: current + "\n", InternalServiceSecretSecondary: second})
+	require.ErrorContains(t, err, "INTERNAL_SERVICE_SECRET begins or ends with white space")
+
+	// Alone, a padded current value is read as signers read it.
+	keys, err = build(&configv1.ControlPlaneConfig{InternalServiceSecret: current + "\n"})
+	require.NoError(t, err)
+	assert.True(t, keys.ValidBearer(t.Context(), bearer(current)))
 
 	keys, err = build(&configv1.ControlPlaneConfig{})
 	require.NoError(t, err)

@@ -29,24 +29,29 @@ type InternalServiceKeys struct {
 	now func() time.Time
 }
 
-// NewInternalServiceKeys checks the two configured values, with the white
-// space around each removed. An empty secondary, or one equal to current, is
-// no second value, and current is then taken whatever its length. With a
-// second value, both must be at least InternalServiceSecretMinLen bytes. An
-// error names the variable at fault and never holds a value.
+// NewInternalServiceKeys checks the two configured values, given as
+// configured. An empty secondary, or one equal to current, is no second value:
+// current is then taken with the white space around it removed, as signers
+// read it, and whatever its length. With a second value, both must be at least
+// InternalServiceSecretMinLen bytes and neither may begin or end with white
+// space. An error names the variable at fault and never holds a value.
 func NewInternalServiceKeys(current, secondary string) (*InternalServiceKeys, error) {
-	current, secondary = strings.TrimSpace(current), strings.TrimSpace(secondary)
 	if secondary != "" && secondary == current {
 		slog.Info("INTERNAL_SERVICE_SECRET_SECONDARY equals INTERNAL_SERVICE_SECRET: one value is accepted")
 		secondary = ""
 	}
-	if secondary != "" {
+	if secondary == "" {
+		current = strings.TrimSpace(current)
+	} else {
 		for _, v := range []struct{ name, value string }{
 			{"INTERNAL_SERVICE_SECRET", current},
 			{"INTERNAL_SERVICE_SECRET_SECONDARY", secondary},
 		} {
-			if len(v.value) < InternalServiceSecretMinLen {
-				return nil, fmt.Errorf("internal-service auth: %s is shorter than %d bytes, and INTERNAL_SERVICE_SECRET_SECONDARY is set", v.name, InternalServiceSecretMinLen)
+			switch {
+			case strings.TrimSpace(v.value) != v.value:
+				return nil, fmt.Errorf("internal-service auth: %s begins or ends with white space, and a second value is set", v.name)
+			case len(v.value) < InternalServiceSecretMinLen:
+				return nil, fmt.Errorf("internal-service auth: %s is shorter than %d bytes, and a second value is set", v.name, InternalServiceSecretMinLen)
 			}
 		}
 	}
