@@ -81,18 +81,21 @@ export async function addRepoProject({
   branch,
   path,
   name,
+  daemonId,
 }: {
   cloneUrl: string;
   branch: string;
   path: string;
   name: string;
+  /** The machine the caller already chose (ensureMachineForClone). */
+  daemonId?: string;
 }): Promise<AddRepoProjectResult> {
   // The registry, not control-plane: it is the one list that knows whether a
   // machine has actually attached (docs/design/one-daemon-list.md). CreateDaemon
   // below stays on the control-plane transport — that is a genuine
   // control-plane COMMAND about the machine, not a read of the list.
   const daemons = await fetchDaemonList(queryClient);
-  const daemon = pickOnboardingDaemon(daemons);
+  const daemon = daemons.find((d) => d.daemonId === daemonId) ?? pickOnboardingDaemon(daemons);
   if (!daemon) {
     // Say WHY there is no target — still starting, failed, or gone — rather
     // than assuming the first.
