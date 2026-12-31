@@ -921,15 +921,17 @@ func TestListOpenAccountRuns(t *testing.T) {
 		}
 	}
 
+	for _, chat := range []string{"own", "own-elsewhere", "other-in-own-project", "other"} {
+		mustExec(t, env, `INSERT INTO workflow_delete_closures (workflow_id, verified) VALUES ($1, true), ($2, false)`, chat+"/completed", chat+"/failed")
+	}
 	runs, err := store.ListOpenAccountRuns(ctx, env.ORM, gone)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var want []core.OpenRun
 	for _, chat := range []string{"other-in-own-project", "own", "own-elsewhere"} {
-		for _, name := range []string{"active", "just-ended", "ended", "cancelled-old", "failed-old", "cancelled", "completed", "failed", "paused", "pending"} {
-			want = append(want, core.OpenRun{ChatID: chat, WorkflowID: chat + "/" + name,
-				Historical: name == "ended" || name == "cancelled-old" || name == "failed-old"})
+		for _, name := range []string{"active", "just-ended", "ended", "cancelled-old", "failed-old", "cancelled", "failed", "paused", "pending"} {
+			want = append(want, core.OpenRun{ChatID: chat, WorkflowID: chat + "/" + name})
 		}
 	}
 	sort.Slice(runs, func(i, j int) bool { return runs[i].WorkflowID < runs[j].WorkflowID })

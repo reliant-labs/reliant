@@ -18,5 +18,5 @@ func TestAgentMessageWakesAsNoPersonsInput(t *testing.T) {
 	NewAgentMessageNotifier(c, func(context.Context, string) (string, bool) { return "wf", true }).
 		NotifyAgentMessageQueued(context.Background(), "chat", "agent")
 	require.Equal(t, []recordedStopSignal{{workflowID: "wf", name: threadwake.SignalName,
-		arg: threadwake.Signal{Thread: "agent", Reason: threadwake.ReasonMailbox, KeepsRunIdentity: true}}}, c.signals)
+		arg: threadwake.Signal{Thread: "agent", Reason: threadwake.ReasonMailbox, KeepsRunIdentity: true, FromOwnAgent: true}}}, c.signals)
 }

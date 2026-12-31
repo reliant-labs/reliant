@@ -163,6 +163,18 @@ ORDER BY w.id`, userID).Scan(ctx, &runs); err != nil && !errors.Is(err, sql.ErrN
 	return runs, nil
 }
 
+// WithAccountDeletion serializes deletion with restart admission. The callback
+// deliberately uses its original context: closure evidence commits independently
+// and survives an interrupted attempt, while the advisory lock lasts until exit.
+func WithAccountDeletion(ctx context.Context, db orm.Context, userID string, call func() error) error {
+	return db.RunTx(ctx, orm.ReadCommitted, func(lockCtx context.Context) error {
+		if _, err := db.Bun().NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`, userID).Exec(lockCtx); err != nil {
+			return err
+		}
+		return call()
+	})
+}
+
 // ListWorkflowsByStatus is every workflow at one lifecycle, oldest first:
 // startup recovery restarts workers for the active ones.
 func ListWorkflowsByStatus(ctx context.Context, db orm.Context, status core.WorkflowStatus) ([]*core.Workflow, error) {

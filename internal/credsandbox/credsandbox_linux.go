@@ -820,6 +820,11 @@ func runHelper() int {
 		return fail("%v", err)
 	}
 	exitWithParent()
+	// Not on a terminal: an interactive shell is not a step, and the line
+	// would sit above its prompt on every terminal an org's policy opens.
+	if !s.Plan.Terminal {
+		noticeDeprecatedReadable(s.Plan.DeprecatedReadable)
+	}
 	code := superviseCommand(s)
 	if err := publishSnapshotOutputs(outputs); err != nil {
 		return fail("publishing approved command outputs: %v", err)
@@ -983,7 +988,7 @@ func applyPlan(p Plan, runDir, cwd, tmpRoot string) error {
 	if err != nil {
 		return err
 	}
-	masked, err := hideAndSeal(p, mounts)
+	masked, empty, err := hideAndSeal(p, mounts)
 	if err != nil {
 		return err
 	}
@@ -1017,13 +1022,42 @@ func applyPlan(p Plan, runDir, cwd, tmpRoot string) error {
 		}
 	}
 
-	if err := applyOverlays(p, runDir, masked, mounts); err != nil {
+	overlaid, err := applyOverlays(p, runDir, masked, mounts)
+	if err != nil {
 		return err
+	}
+	for _, d := range empty {
+		if err := mountEmpty(d, overlaid); err != nil {
+			return err
+		}
 	}
 	if runDir == "" {
 		return nil
 	}
 	return privateTmp(runDir, cwd, tmpRoot, mounts)
+}
+
+// mountEmpty puts an empty directory of the command's own at d. Where the host
+// has none, the directory to mount it on is made in a private layer, never on
+// the host: the overlay on the directory above d, or, where that has none (the
+// disk's other mounts, a kernel without overlays), that directory rebuilt.
+func mountEmpty(d string, overlaid []string) error {
+	parent := filepath.Dir(d)
+	if fi, err := os.Stat(parent); err != nil || !fi.IsDir() {
+		return nil
+	}
+	if !slices.Contains(overlaid, parent) {
+		if err := rebuildWithout(parent, []string{filepath.Base(d)}); err != nil {
+			return err
+		}
+	}
+	if err := os.Mkdir(d, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+		return fmt.Errorf("making the command's own %s: %w", d, err)
+	}
+	if err := unix.Mount("tmpfs", d, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV, "size=32m,mode=0700"); err != nil {
+		return fmt.Errorf("covering %s: %w", d, err)
+	}
+	return nil
 }
 
 // parentsOf is every directory above each of paths that exists, "/" excepted.
@@ -1077,8 +1111,9 @@ func keepInPlace(dir string) error {
 // An overlay ignores the mounts inside its lower directory, so it would show
 // again what the sandbox hid in there (masked: the directories rebuilt without
 // an entry, the sockets covered): such a directory is made read-only instead,
-// with the Passthrough ones writable inside it.
-func applyOverlays(p Plan, runDir string, masked []string, mounts []mountInfo) error {
+// with the Passthrough ones writable inside it. It returns the directories that
+// did get an overlay.
+func applyOverlays(p Plan, runDir string, masked []string, mounts []mountInfo) (overlaid []string, err error) {
 	type entry struct {
 		index int
 		path  string
@@ -1133,7 +1168,7 @@ func applyOverlays(p Plan, runDir string, masked []string, mounts []mountInfo) e
 		// namespace). overlayAliases never names path itself.
 		for _, alias := range overlayAliases(path, mounts) {
 			if err := makeReadOnly(alias); err != nil {
-				return err
+				return nil, err
 			}
 		}
 		hidesSomething := false
@@ -1144,19 +1179,21 @@ func applyOverlays(p Plan, runDir string, masked []string, mounts []mountInfo) e
 		}
 		if runDir == "" || hidesSomething {
 			if err := readOnly(nil); err != nil {
-				return err
+				return nil, err
 			}
 		} else if err := overlayWithPassthrough(path, filepath.Join(runDir, "o"+strconv.Itoa(e.index)), pass); err != nil {
 			var pe *passthroughError
 			if errors.As(err, &pe) {
-				return err
+				return nil, err
 			}
 			if err := readOnly(err); err != nil {
-				return err
+				return nil, err
 			}
+		} else {
+			overlaid = append(overlaid, path)
 		}
 	}
-	return nil
+	return overlaid, nil
 }
 
 // passthroughError is a directory the plan keeps real that the sandbox could
@@ -1215,6 +1252,21 @@ func overlayWithPassthrough(dir, work string, pass []string) error {
 		}
 	}
 	return nil
+}
+
+// noticeDeprecatedReadable writes DeprecatedReadableNotice for the paths that
+// exist in the command's view on its stderr. Its stdout, which a step may
+// parse, is untouched.
+func noticeDeprecatedReadable(paths []string) {
+	var existing []string
+	for _, p := range paths {
+		if _, err := os.Stat(p); err == nil {
+			existing = append(existing, p)
+		}
+	}
+	if msg := DeprecatedReadableNotice(existing); msg != "" {
+		_, _ = os.Stderr.WriteString(msg)
+	}
 }
 
 // reportDiscarded tells the command, on its stderr, what it wrote under each
@@ -1352,8 +1404,20 @@ func probeOverlay(dir string) error {
 
 // hideAndSeal makes Hide's paths absent and rebuilds the directory above each
 // absent Seal path. It returns what it masked: the directories it rebuilt and
-// the paths it covered.
-func hideAndSeal(p Plan, mounts []mountInfo) ([]string, error) {
+// the paths it covered. empty are Empty's paths, under every spelling, that it
+// left to the caller (mountEmpty), which mounts them once the overlays are on.
+func hideAndSeal(p Plan, mounts []mountInfo) (masked, empty []string, err error) {
+	isEmpty := map[string]bool{}
+	for _, d := range p.Empty {
+		d = canonical(d)
+		for _, s := range append(aliasPaths([]string{d}, mounts), d) {
+			if fi, err := os.Lstat(s); err != nil || fi.IsDir() {
+				isEmpty[s] = true
+				empty = append(empty, s)
+			}
+		}
+	}
+	empty = dedupe(empty)
 
 	// Every spelling the same thing has: its real path, and its path through
 	// every other mount of the same filesystem. The workspace disk is mounted at
@@ -1368,6 +1432,9 @@ func hideAndSeal(p Plan, mounts []mountInfo) ([]string, error) {
 	rebuild := map[string][]string{}
 	var cover []string
 	for _, t := range targets {
+		if isEmpty[t] {
+			continue
+		}
 		fi, err := os.Lstat(t)
 		if err != nil {
 			continue // nothing there to hide
@@ -1428,7 +1495,7 @@ func hideAndSeal(p Plan, mounts []mountInfo) ([]string, error) {
 	sort.Slice(parents, func(i, j int) bool { return len(parents[i]) < len(parents[j]) })
 	for _, d := range parents {
 		if err := rebuildWithout(d, rebuild[d]); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	for _, c := range cover {
@@ -1447,10 +1514,10 @@ func hideAndSeal(p Plan, mounts []mountInfo) ([]string, error) {
 			if fi, lerr := os.Lstat(c); errors.Is(lerr, os.ErrNotExist) || (lerr == nil && isNullDevice(fi)) {
 				continue
 			}
-			return nil, fmt.Errorf("covering %s: %w", c, err)
+			return nil, nil, fmt.Errorf("covering %s: %w", c, err)
 		}
 	}
-	return append(parents, cover...), nil
+	return append(parents, cover...), empty, nil
 }
 
 // isNullDevice reports whether fi is the null device: something already put

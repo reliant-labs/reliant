@@ -186,6 +186,7 @@ var generatedNodeBindingsByType = map[string]generatedNodeBinding{
 		isStructural:   true,
 		argFieldKeys: map[string]struct{}{
 			"args":              {},
+			"budget":            {},
 			"inline":            {},
 			"items":             {},
 			"key":               {},

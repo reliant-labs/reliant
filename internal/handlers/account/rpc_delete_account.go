@@ -41,7 +41,23 @@ func (s *Service) DeleteAccount(
 	logging.WarnContext(ctx, "[AccountService] deleting account", "user_id", userID)
 
 	bearer := auth.BearerToken(req.Header().Get("Authorization"))
+	var response *connect.Response[reliantv1.DeleteAccountResponse]
+	deleteAccount := func() error {
+		response, err = s.deleteAccount(ctx, userID, bearer)
+		return err
+	}
+	if serialized, ok := s.deps.OpenRuns.(interface {
+		WithAccountDeletion(context.Context, string, func() error) error
+	}); ok {
+		err = serialized.WithAccountDeletion(ctx, userID, deleteAccount)
+	} else {
+		err = deleteAccount()
+	}
+	return response, err
+}
 
+func (s *Service) deleteAccount(ctx context.Context, userID, bearer string) (*connect.Response[reliantv1.DeleteAccountResponse], error) {
+	var err error
 	// In this order, so that a failure leaves the least behind:
 	//
 	//  1. Ask the control plane whether it would refuse (a paid subscription).

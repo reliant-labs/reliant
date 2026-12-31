@@ -92,6 +92,7 @@ func TestWorkerExecutesWaitFor(t *testing.T) {
 	require.NoError(t, graphkit.Catch(func() {
 		graphkit.Get(&g.b, &g.m.TemporalClient, "temporal_client", func() (*TemporalClient, error) {
 			return newTemporalClient(TemporalClientDeps{
+				DB:  g.ORM(),
 				Ctx: g.Ctx, Temporal: g.ServerProcessConfig.GetTemporal(), PayloadStore: g.PayloadStore(), NATS: g.NATSConn(),
 			}, lazyDial)
 		}, nil)

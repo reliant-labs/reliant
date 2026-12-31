@@ -589,6 +589,9 @@ func NewTemporalClient(d TemporalClientDeps) (*TemporalClient, error) {
 type dialTemporalFunc func(context.Context, temporal.ExternalClientConfig) (client.Client, error)
 
 func newTemporalClient(d TemporalClientDeps, dial dialTemporalFunc) (*TemporalClient, error) {
+	if d.DB == nil {
+		return nil, errors.New("temporal: DB is required")
+	}
 	host, port, namespace := TemporalEndpoint(d.Temporal)
 	if host == "" {
 		return nil, errors.New("config: TEMPORAL_HOST is required")

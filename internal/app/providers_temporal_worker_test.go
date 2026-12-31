@@ -11,6 +11,7 @@ import (
 	"go.temporal.io/sdk/client"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
+	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -37,6 +38,7 @@ func TestWorkerBuildsOnTheProductionTemporalClient(t *testing.T) {
 	// A NATS connection is what makes NewTemporalClient decorate its client.
 	natsConn := &NATSConn{}
 	tc, err := newTemporalClient(TemporalClientDeps{
+		DB:       storetest.New(t).ORM,
 		Ctx:      context.Background(),
 		Temporal: &configv1.TemporalConfig{Host: "127.0.0.1", Port: 1, Namespace: "reliant"},
 		NATS:     natsConn,

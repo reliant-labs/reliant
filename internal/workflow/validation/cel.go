@@ -408,6 +408,8 @@ func getProtoNodeOutputFields(node *reliantv1.Node, loader WorkflowLoader) []str
 		// Parallel loops additionally produce _results (keyed map) and _parallel (bool)
 		if loopArgs := node.GetLoop(); loopArgs != nil && model.CelBoolValue(loopArgs.GetParallel()) {
 			fields = append(fields, "_results", "_parallel")
+		} else {
+			fields = append(fields, model.LoopOutputBudgetReachedField, model.LoopOutputBudgetMessageField)
 		}
 		if loopArgs := node.GetLoop(); loopArgs != nil && loopArgs.GetInline() != nil {
 			for key := range loopArgs.GetInline().GetOutputs() {
@@ -895,12 +897,18 @@ func getProtoNodeOutputFieldInfos(node *reliantv1.Node, loader WorkflowLoader) m
 		}
 		result := make(map[string]*FieldInfo, len(names))
 		for _, name := range names {
-			if name == "_iterations" {
+			switch name {
+			case "_iterations":
 				result[name] = &FieldInfo{
 					Name: name,
 					Kind: reflect.Int64,
 				}
-			} else {
+			case model.LoopOutputBudgetReachedField, model.LoopOutputBudgetMessageField:
+				result[name] = &FieldInfo{
+					Name: name,
+					Kind: reflect.String,
+				}
+			default:
 				result[name] = &FieldInfo{
 					Name:      name,
 					Kind:      reflect.Interface,
