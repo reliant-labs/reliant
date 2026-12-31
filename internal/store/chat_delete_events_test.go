@@ -740,9 +740,8 @@ func assertRepeatedDeliveryIsRecorded(t *testing.T, kind core.TriggerEventKind, 
 	}
 }
 
-// A second event recorded under a key whose digest an earlier one holds, as a
-// release that does not know digests records it, does not keep its own chat from
-// being deleted. The key still finds the first event.
+// A second event recorded under a key whose digest an earlier one holds does not
+// keep its own chat from being deleted. The key still finds the first event.
 func TestRemoveChatOfASecondEventUnderADigestedKey(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)

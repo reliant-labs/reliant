@@ -99,9 +99,9 @@ func deletedChatEventKey(key string) string {
 
 // deletedChatEventKeySQL is deletedChatEventKey of a key column of the event
 // aliased e, followed by the event's id when another event of the kind holds
-// that digest already: a release that does not know digests records a repeat as
-// a new event, and the column is unique within a kind. The key then finds the
-// first event.
+// that digest already: the column is unique within a kind, and a second event
+// under one key must not keep its chat from being deleted. The key then finds
+// the first event.
 func deletedChatEventKeySQL(column string) string {
 	digest := `('` + deletedChatKeyPrefix + `' || encode(sha256(convert_to(e.` + column + `, 'UTF8')), 'hex'))`
 	return digest + ` || CASE WHEN EXISTS (SELECT 1 FROM trigger_events o WHERE o.kind = e.kind AND o.` + column + ` = ` + digest + `) THEN ':' || e.id ELSE '' END`
