@@ -77,7 +77,7 @@ var forgeInputs = []string{
 	// frontends/web/src/hooks/*_gen.ts sits outside every directory below).
 	"**/*_gen.go", "**/*_gen_test.go", "**/*_gen.ts", "**/*_gen_test.ts", "**/*_gen.test.ts",
 	"**/*_gen.json", "**/*_gen.ndjson", "**/*_gen.k",
-	"gen/**", "frontends/web/src/gen/**", "pkg/config/**", "deploy/**",
+	"gen/**", "frontends/web/src/gen/**", "internal/config/**", "deploy/**",
 	// The public protos are generated into the SDK module too
 	// (buf.gen.sdk-go.yaml), and proto/public-api.txt decides which rpcs get a
 	// client. proto/** above already covers the allowlist; this is the
@@ -392,6 +392,19 @@ var rules = []rule{
 		patterns: []string{"sdk/ts/**"},
 		full:     []lane{laneWeb},
 		reason:   "@reliantlabs/sdk changed: the web app compiles it from source, and the web lane runs its tests",
+	},
+	{
+		id:       "app-core-source",
+		patterns: []string{"packages/app-core/src/**"},
+		webSrc:   true,
+		note:     "shared web source; native Jest is not covered by the affected planner",
+	},
+	{
+		id:       "app-core-config",
+		patterns: []string{"packages/app-core/**"},
+		except:   []string{"packages/app-core/src/**"},
+		full:     []lane{laneWeb},
+		reason:   "shared package configuration changed; native Jest must be run separately",
 	},
 	{
 		id:       "web-source",

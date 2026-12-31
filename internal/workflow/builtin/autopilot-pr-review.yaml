@@ -45,6 +45,24 @@ inputs:
     description: >-
       Extra context for the reviewer: what the repositories are, their conventions, what to ignore.
       Appended to its instructions.
+  max_cost_usd:
+    type: number
+    default: 0
+    min: 0
+    description: >-
+      Most one review may spend on model calls, in US dollars, its sub-agents included; 0 = no cap. Works only
+      with Reliant AI as the provider: on a subscription, your own API key or a local model the agent is refused,
+      because those report no cost.
+  max_minutes:
+    type: integer
+    default: 0
+    min: 0
+    description: Most minutes one review may take, waits included; 0 = no cap. Works with every provider
+  max_tool_calls:
+    type: integer
+    default: 0
+    min: 0
+    description: Most tool calls one review may make, its sub-agents included; 0 = no cap. Works with every provider
   skip_label:
     type: github.label
     scope: {repository: repos}
@@ -189,6 +207,9 @@ nodes:
     args:
       model: "{{ inputs.review_model }}"
       max_turns: 40
+      max_cost_usd: "{{ inputs.max_cost_usd }}"
+      max_minutes: "{{ inputs.max_minutes }}"
+      max_tool_calls: "{{ inputs.max_tool_calls }}"
       # Read-only GitHub actions, named one by one. The agent loop makes nothing else loadable, so the
       # reviewer cannot reach pr_review_create, issue_update or anything that writes. No machine tools.
       tools:
@@ -290,7 +311,7 @@ nodes:
     args:
       role: assistant
       display_style: warning
-      content: "The reviewer finished without submitting a review for {{ inputs.repo }}#{{ inputs.pr_number }}; nothing was posted."
+      content: "The reviewer finished without submitting a review for {{ inputs.repo }}#{{ inputs.pr_number }}; nothing was posted.{{ nodes.review.?budget_message.orValue('') != '' ? ' It was stopped at its budget: ' + nodes.review.budget_message + '.' : '' }}"
 
   # Take the re-review label off again so it can be applied again. Absent is fine.
   - id: reset_label
@@ -325,6 +346,7 @@ on_failure:
         valid: "{{ nodes.?check.valid.orValue(false) == true }}"
         error: >-
           {{ failure.node_id == 'no_review' ? 'the reviewer finished without submitting a review'
+             + (nodes.?review.?budget_message.orValue('') != '' ? ': ' + nodes.?review.?budget_message.orValue('') : '')
              : (failure.node_id == 'post_failed' ? 'posting the review failed' : failure.error) }}
     - id: note
       type: workflow

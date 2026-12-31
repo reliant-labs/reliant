@@ -45,7 +45,7 @@ they never grant.
 | The desktop app's bundled `reliant-backend`, and the `reliant` symlinks into it (macOS, the .deb's `/usr/bin/reliant`, `~/.local/bin`) | path: `*.app/Contents/`, `resources/server/`, an AppImage mount | update the desktop app |
 | The desktop app's *copies* outside the bundle (Windows `%LOCALAPPDATA%\Reliant\bin\reliant.exe`, NSIS `$INSTDIR\cli\reliant.exe`) | a `reliant.exe.managed-by` file naming `reliant-desktop`, written beside the copy by `electron/src/cli-installer.js` and `electron/build/installer.nsh` | update the desktop app |
 | The workspace image (`Dockerfile`, `Dockerfile.debug`) | `-X github.com/reliant-labs/forge/pkg/selfupdate.managedBy=reliant-workspace-image` | the platform updates it |
-| A Reliant cloud machine | `RELIANT_DAEMON_TYPE=managed` (`isManagedMachine`) | the platform updates it |
+| A Reliant cloud machine | `RELIANT_DAEMON_TYPE=managed` (`IsManagedMachine`) | the platform updates it |
 | Homebrew, snap, nix, dpkg/rpm/pacman | path, then the package database | the package manager's command |
 | A directory this user cannot write (`/usr/local/bin`) | a write probe | `sudo reliant update`, or move it to `~/.local/bin` |
 

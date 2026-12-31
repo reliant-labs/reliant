@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 func lookupFrom(env map[string]string) func(string) (string, bool) {
@@ -29,8 +29,8 @@ func TestResolveLaunchConfig_ResolvesEveryField(t *testing.T) {
 		"GITHUB_TOKEN": "gh-from-daemon",
 		"EMPTY":        "",
 	})
-	in := config.MCPServer{
-		Type:    config.MCPStdio,
+	in := projectconfig.MCPServer{
+		Type:    projectconfig.MCPStdio,
 		Command: "${HOME}/bin/server",
 		Args: []string{
 			"--header", "key:${AUTH_TOKEN}", // the server's own env block wins
@@ -108,8 +108,8 @@ func TestClientInitialize_ResolvesHTTPReferencesFromDaemonEnvironment(t *testing
 	}))
 	defer srv.Close()
 
-	c, err := NewClient("ref-http", config.MCPServer{
-		Type: config.MCPHTTP,
+	c, err := NewClient("ref-http", projectconfig.MCPServer{
+		Type: projectconfig.MCPHTTP,
 		URL:  srv.URL + "/${RELIANT_TEST_MCP_PATH}",
 		Env:  []string{"EXTRA=${RELIANT_TEST_MCP_TOKEN}-extra"},
 		Headers: map[string]string{
@@ -152,8 +152,8 @@ func TestClientInitialize_ResolvesStdioReferencesFromDaemonEnvironment(t *testin
 	t.Setenv("RELIANT_TEST_MCP_TOUCH", touch)
 	t.Setenv("RELIANT_TEST_MCP_DIR", dir)
 
-	c, err := NewClient("ref-stdio", config.MCPServer{
-		Type:    config.MCPStdio,
+	c, err := NewClient("ref-stdio", projectconfig.MCPServer{
+		Type:    projectconfig.MCPStdio,
 		Command: "${RELIANT_TEST_MCP_TOUCH}",
 		Args:    []string{"${RELIANT_TEST_MCP_DIR}/${NAME}"},
 		Env:     []string{"NAME=launched"},

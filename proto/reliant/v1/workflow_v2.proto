@@ -349,7 +349,7 @@ message Node {
 
   // Timeout overrides the default activity timeout for this node.
   // Format: Go duration string (e.g., "5m", "1h30m", "30s").
-  CelString timeout = 5 [(reliant) = {description: "Overrides the node's default timeout, as a duration such as 30s, 5m or 1h30m"}];
+  CelString timeout = 5 [(reliant) = {description: "Overrides the node's default timeout, as a duration such as 30s, 5m or 1h30m. An action that creates, posts or sends something is sent once: when its timeout passes, the step fails and the run pauses (an unattended run ends)"}];
 
   // SaveMessage automatically saves a message to the thread after node completion.
   SaveMessageConfig save_message = 6 [(reliant) = {description: "A message to save to the thread when the node completes, as a template over output.*"}];
@@ -1529,6 +1529,15 @@ message RunArgs {
   // owner's decision (2026-11-25); the number and name are never reused.
   reserved 7;
   reserved "llm_gateway";
+  // Network is "none" to run a credentials: none command with no network but
+  // its own loopback. It is refused with credentials, where the sandbox cannot
+  // provide it (macOS, Windows), and by a daemon older than v1.93.0. Empty (or
+  // "inherit") keeps the network.
+  CelString network = 8 [(reliant) = {
+    description: "With credentials: none, set to none to run the command with no network but its own loopback. Needs Linux and Reliant v1.93.0 or later on the machine; the command is refused elsewhere"
+    example: "none"
+    label: "Network"
+  }];
 }
 
 // SubWorkflowArgs configures a workflow node — invokes a sub-workflow.
@@ -1752,6 +1761,35 @@ message LoopArgs {
   // its iteration, so the run's outcome is failure_handled rather than
   // succeeded.
   bool propagate_outcome = 14 [(reliant) = {description: "Fail the iteration when its body declares outcome: failure. Unset, the loop goes on and the run's outcome is failure_handled"}];
+  // Budget caps what the loop may use before it is ended. Everything its body
+  // runs counts, sub-agents included. Sequential loops only.
+  LoopBudget budget = 15 [(reliant) = {description: "Caps on what the loop may use, sub-agents included: max_cost_usd, max_minutes, max_tool_calls. Not for parallel loops"}];
+}
+
+// LoopBudget caps what a sequential loop, and everything its body runs, may
+// use. Each cap is checked when an iteration ends and the loop would go on, so
+// what is in flight finishes first. The loop then ends as if its while
+// condition were false, with the reason in _budget_reached and _budget_message.
+// 0 or unset is no cap.
+message LoopBudget {
+  // MaxCostUsd caps the model spend, in US dollars. It needs a provider that
+  // reports what each call costs; a call on any other is refused, because the
+  // cap could not be kept.
+  CelDouble max_cost_usd = 1 [(reliant) = {
+    description: "Most the loop's model calls may cost, in US dollars. Works only with Reliant AI as the provider: a call through a subscription, your own API key or a local model reports no cost and is refused. 0 = no cap"
+    example: "5"
+  }];
+  // MaxMinutes caps the wall-clock time since the loop started, waits and
+  // pauses included.
+  CelInt max_minutes = 2 [(reliant) = {
+    description: "Most minutes since the loop started, waits and pauses included. 0 = no cap"
+    example: "45"
+  }];
+  // MaxToolCalls caps the tool calls the loop's agents make.
+  CelInt max_tool_calls = 3 [(reliant) = {
+    description: "Most tool calls the loop's agents may make. 0 = no cap"
+    example: "200"
+  }];
 }
 
 // JoinArgs configures a join node — synchronizes parallel branches.
@@ -2281,6 +2319,11 @@ message CallLLMOutput {
   // it lands. Unset in any other chat, and on a turn that had no answer to
   // state.
   GroupFolderStatement group_folder = 24 [(reliant) = {visibility_contexts: "advanced"}];
+
+  // NoProviderCall: the turn ended without asking the provider anything, so
+  // its cost of 0 is what it cost. On any other turn a cost of 0 means the
+  // provider reported none, which a budget must not take for free.
+  bool no_provider_call = 25 [(reliant) = {visibility_contexts: "advanced"}];
 }
 
 // GroupFolderStatement is a machine's answer about a group chat's folder, as
@@ -2475,7 +2518,9 @@ message ActionOutput {
   // for audit. Empty when the call was unauthenticated.
   string connection_id = 7;
   // ErrorCode classifies a connection failure ("failed_precondition",
-  // "needs_reauth", "unavailable"); empty otherwise.
+  // "needs_reauth", "unavailable"), or is "outcome_unknown" for a write that
+  // was cut off after it may have gone out and was not sent again; empty
+  // otherwise.
   string error_code = 8;
 }
 
@@ -2487,6 +2532,11 @@ message CompactOutput {
   // tools, memory — is most of it), so the turn proceeds uncompacted instead
   // of re-compacting on every turn.
   string skipped_reason = 2;
+  // Cost is what the summary's requests cost, in USD: 0 when any of them
+  // reported no cost.
+  double cost = 3 [(reliant) = {visibility_contexts: "advanced"}];
+  // NoProviderCall is CallLLMOutput.no_provider_call for a compaction.
+  bool no_provider_call = 4 [(reliant) = {visibility_contexts: "advanced"}];
 }
 
 // ApprovalOutput is the output from the approval activity.
@@ -2630,6 +2680,9 @@ message LoopOutput {
   int32 completed = 4; // Count of successful iterations (parallel mode, JSON: "_completed")
   int32 failed = 5; // Count of failed iterations (parallel mode, JSON: "_failed")
   bool parallel = 6; // Whether this was a parallel loop execution
+  // Sequential mode, set when a budget ended the loop:
+  string budget_reached = 7; // The cap that ended it: cost, minutes or tool_calls (JSON: "_budget_reached")
+  string budget_message = 8; // The same as a sentence, with the figures (JSON: "_budget_message")
 }
 
 // JoinOutput is the output from a join node.

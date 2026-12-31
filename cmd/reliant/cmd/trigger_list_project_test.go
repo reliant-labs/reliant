@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -70,7 +71,7 @@ func TestTriggerList_FindsTheFoldersProjectNeverCreatesOne(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	loginFor(t, srv.URL, fakeLoginToken)
-	t.Setenv(envServerURL, srv.URL)
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
 	h := &superviseHarness{server: srv}
 
 	t.Chdir(scratch)

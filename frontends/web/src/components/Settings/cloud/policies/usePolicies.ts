@@ -17,6 +17,7 @@ import {
 import type { ListOrgLimitChangesResponse } from "@/gen/controlplane/services/billing/v1/billing_pb";
 import type { GetOrgPolicyResponse } from "@/gen/controlplane/services/org_policy/v1/org_policy_pb";
 import { useListOrgLimitChangesInfinite } from "@/hooks/controlplane/billing-service-hooks_gen";
+import { useGetPolicyEnforcement } from "@/hooks/org-policy-impact-service-hooks_gen";
 import { useGetMyPolicyUsage, useGetOrgPolicy, useListOrgPolicyDenials } from "@/hooks/controlplane/org-policy-service-hooks_gen";
 
 const FINAL_CODES = new Set([Code.PermissionDenied, Code.Unauthenticated, Code.InvalidArgument]);
@@ -42,6 +43,23 @@ export function useMyPolicyUsage(orgId: string, enabled = true) {
 export function useOrgPolicy(orgId: string) {
   const select = useCallback((res: GetOrgPolicyResponse) => policyRecordOf(orgId, res), [orgId]);
   return useGetOrgPolicy({ orgId }, { enabled: !!orgId, staleTime: 30_000, select });
+}
+
+const gatewayEnforcementOf = (res: GetOrgPolicyResponse) => res.enforcement;
+
+/** What the Reliant gateway does with the sections it applies, from the same answer as the document (no request of its own). */
+export function useGatewayEnforcement(orgId: string) {
+  return useGetOrgPolicy({ orgId }, { enabled: !!orgId, staleTime: 30_000, select: gatewayEnforcementOf });
+}
+
+/**
+ * Which sections reliant's servers enforce today (policyEnforcementOf). An
+ * older server has no such rpc: that is an answer (nothing is known to be
+ * enforced), never retried, and any other failure is retried once so the page
+ * does not wait long for it.
+ */
+export function usePolicyEnforcement() {
+  return useGetPolicyEnforcement({}, { staleTime: 60_000, retry: (count, err) => !isRpcNotDeployed(err) && count < 1 });
 }
 
 // Module-level, so React Query re-maps only when the pages change.

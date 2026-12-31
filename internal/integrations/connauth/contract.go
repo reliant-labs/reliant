@@ -227,6 +227,19 @@ type OrgScopedBroker interface {
 	OrgCredential(ctx context.Context, ownerUserID, orgID string) (httpaction.Credential, error)
 }
 
+// CallScopedBroker is an OrgScopedBroker whose credential depends on what the
+// call needs, so no call is sent with authority only another one takes. A call
+// of an action asks CallCredential with the action's required_scopes;
+// Credential and OrgCredential, asked where there is no action, answer the
+// broker's ordinary credential. Optional.
+type CallScopedBroker interface {
+	OrgScopedBroker
+	// CallCredential returns ownerUserID's credential in orgID ("" is their
+	// default org) for a call needing required. Errors are
+	// *httpaction.CredentialError.
+	CallCredential(ctx context.Context, ownerUserID, orgID string, required []string) (httpaction.Credential, error)
+}
+
 // PreferredBroker is a DelegatedBroker asked BEFORE the owner's saved
 // connections when a call names none and the broker serves it
 // (manifest.DelegatedServes: a scoped delegated method serves only the

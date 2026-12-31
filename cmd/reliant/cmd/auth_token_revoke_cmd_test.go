@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -39,8 +40,8 @@ func TestAuthTokenRevoke_TakesTheNameCreateTook(t *testing.T) {
 	mux.Handle(reliantv1connect.NewTokenServiceHandler(fake))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	t.Setenv(envServerURL, srv.URL)
-	t.Setenv(envToken, "rlat_test")
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
+	t.Setenv(cliconn.EnvToken, "rlat_test")
 
 	cmd := newAuthTokenRevokeCmd()
 	var out bytes.Buffer

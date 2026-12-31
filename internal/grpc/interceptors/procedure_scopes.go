@@ -200,6 +200,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.ChatServiceListArchivedChatsProcedure:         fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceListBranchesProcedure:              fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceListChatPlansProcedure:             fat.ScopeReliantAPI,
+	reliantv1connect.ChatServiceListChatPullRequestsProcedure:      fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceListChatProjectsProcedure:          fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceListChatsProcedure:                 fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceListMessagesProcedure:              fat.ScopeReliantAPI,
@@ -530,7 +531,8 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.ModelEndpointServiceUpdateModelEndpointProcedure: fat.ScopeReliantAPI,
 
 	// reliant.v1.OrgPolicyImpactService
-	reliantv1connect.OrgPolicyImpactServiceGetPolicyImpactProcedure: fat.ScopeReliantAPI,
+	reliantv1connect.OrgPolicyImpactServiceGetPolicyEnforcementProcedure: fat.ScopeReliantAPI,
+	reliantv1connect.OrgPolicyImpactServiceGetPolicyImpactProcedure:      fat.ScopeReliantAPI,
 
 	// reliant.v1.OrgProviderAccountService
 	reliantv1connect.OrgProviderAccountServiceAddOrgProviderAPIKeyProcedure:        fat.ScopeReliantAPI,

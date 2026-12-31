@@ -9,8 +9,8 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 
+	"github.com/reliant-labs/reliant/internal/config"
 	attachment "github.com/reliant-labs/reliant/internal/handlers/attachment"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // No row reaches the store: every one is refused first; DB is deliberately nil.

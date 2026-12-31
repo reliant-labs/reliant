@@ -10,10 +10,10 @@ import (
 	"connectrpc.com/connect"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/commandusage"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
 	"github.com/reliant-labs/reliant/internal/rundiagnostics"
-	"github.com/reliant-labs/reliant/pkg/config"
 	"github.com/stretchr/testify/require"
 )
 

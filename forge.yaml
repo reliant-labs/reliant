@@ -31,11 +31,11 @@
 
 name: reliant
 module_path: github.com/reliant-labs/reliant
-forge_version: v1.61.4-0.20261229183835-fe5c203b0ec3
+forge_version: v1.63.0
 harness: reliant
 config:
     # Every process setting is typed config (proto/reliant/config/v1, read through
-    # pkg/config). A direct environment read outside pkg/config fails lint;
+    # internal/config). A direct environment read outside internal/config fails lint;
     # one that is not configuration takes a scoped //nolint:forbidigo.
     enforce_typed_access: error
 lint:

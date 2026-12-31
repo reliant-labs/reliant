@@ -18,8 +18,8 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -48,7 +48,7 @@ type Store interface {
 	UpsertProjectMachineCatalog(ctx context.Context, row *store.ProjectMachineCatalog) error
 	SetProjectMachineConfig(ctx context.Context, row *store.ProjectMachineConfig) (store.SnapshotWrite, error)
 	SetProjectMachineRepoStates(ctx context.Context, projectID, daemonID string, repoStatesJSON *string) error
-	ProjectMachineCatalogs(ctx context.Context, projectID string) ([]config.MachineCatalog, error)
+	ProjectMachineCatalogs(ctx context.Context, projectID string) ([]projectconfig.MachineCatalog, error)
 	ProjectFilesUnion(ctx context.Context, projectID string) (store.ProjectConfigUnion, error)
 	GetProjectConfigPushedAt(ctx context.Context, projectID string) (time.Time, error)
 	SetProjectConfigCatalogUnion(ctx context.Context, projectID string, union store.ProjectConfigUnion, now time.Time) (store.SnapshotWrite, error)
@@ -117,7 +117,7 @@ func (s ormStore) SetProjectMachineRepoStates(ctx context.Context, projectID, da
 	return store.SetProjectMachineRepoStates(ctx, s.db, projectID, daemonID, repoStatesJSON)
 }
 
-func (s ormStore) ProjectMachineCatalogs(ctx context.Context, projectID string) ([]config.MachineCatalog, error) {
+func (s ormStore) ProjectMachineCatalogs(ctx context.Context, projectID string) ([]projectconfig.MachineCatalog, error) {
 	return store.ProjectMachineCatalogs(ctx, s.db, projectID)
 }
 

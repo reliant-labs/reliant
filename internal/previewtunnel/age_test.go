@@ -288,6 +288,9 @@ func TestPendingStreamOpensAreBounded(t *testing.T) {
 
 	serve(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
 	testkit.Eventually(t, "every pending open returning", func() bool { return m.pending() == 0 })
+	// The short age made the opens above expire; a busy host must not make it
+	// end this request too.
+	g.r.cfg.MaxConnectionAge = time.Minute
 	require.Equal(t, []int{http.StatusOK}, g.get(t, 1), "the same session serves again")
 	require.Zero(t, m.pending())
 }

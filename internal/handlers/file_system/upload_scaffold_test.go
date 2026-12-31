@@ -3,8 +3,8 @@ package file_system_test
 import (
 	"log/slog"
 
+	"github.com/reliant-labs/reliant/internal/config"
 	file_system "github.com/reliant-labs/reliant/internal/handlers/file_system"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 func uploadScaffoldDeps() file_system.Deps {

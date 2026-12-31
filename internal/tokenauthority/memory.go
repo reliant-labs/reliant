@@ -322,6 +322,9 @@ func (m *Memory) UpdateForUser(
 	if scopes != nil && len(scopes) == 0 {
 		return TokenInfo{}, fmt.Errorf("%w: a token must keep at least one scope; revoke it instead", fat.ErrInvalidGrant)
 	}
+	if err := refuseMobileScopes(scopes); err != nil {
+		return TokenInfo{}, err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, t := range m.tokens {

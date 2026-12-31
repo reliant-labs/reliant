@@ -37,6 +37,7 @@ import {
   type GetOrgPolicyResponse,
   type ListOrgPolicyDenialsResponse,
   type OrgPolicyRecord,
+  type OrgPolicySectionEnforcement,
   type PolicySpendUsage,
 } from "@/gen/controlplane/services/org_policy/v1/org_policy_pb";
 import { errorReason, hasErrorReason } from "@/lib/errorReasons";
@@ -82,10 +83,12 @@ export function policyRecordOf(orgId: string, res: GetOrgPolicyResponse): Policy
 /**
  * A record the page already holds (a save's, or a newer version it read) as
  * GetOrgPolicy's answer, to put in the document's cache entry
- * (`orgPolicyServiceKeys.getOrgPolicy`) without asking again.
+ * (`orgPolicyServiceKeys.getOrgPolicy`) without asking again. `enforcement`
+ * is the cached answer's own: a save does not change what the gateway enforces.
  */
-export function orgPolicyResponseOf(record: PolicyRecord): GetOrgPolicyResponse {
+export function orgPolicyResponseOf(record: PolicyRecord, enforcement: OrgPolicySectionEnforcement[] = []): GetOrgPolicyResponse {
   return create(GetOrgPolicyResponseSchema, {
+    enforcement,
     policy: create(OrgPolicyRecordSchema, {
       orgId: record.orgId,
       version: BigInt(record.version),

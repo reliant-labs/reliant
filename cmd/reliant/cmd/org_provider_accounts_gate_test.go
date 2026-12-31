@@ -16,10 +16,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/app"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/handlers/org_provider_account"
 	"github.com/reliant-labs/reliant/internal/llm/models"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // addOrgProviderAccountThrough builds the API server's OrgProviderAccountService

@@ -512,6 +512,52 @@ tool_filter: "{{inputs.tools + [spawn(workflow.name, [])]}}"
 
 Returns a filter string like `spawn:builtin://agent(general,researcher)`. If the presets list is empty, returns an empty string (effectively disabling spawn).
 
+#### `redactPersonal(value)` and `redactPersonal(text, base)`
+
+Replaces personal data and credentials in text with short placeholders, and keeps everything around
+them. Use it on text that comes from production (an error message, an alert's labels, what an agent
+wrote about them) before you send it to an issue tracker, a pull request or a chat.
+
+| Placeholder | Replaces |
+|-------------|----------|
+| `[email]` | Email addresses |
+| `[ip]` | IPv4 and IPv6 addresses, except loopback, link-local and unspecified ones |
+| `[phone]` | Phone numbers written like one: international (`+1 415 555 0123`), with separators, or named as a phone number |
+| `[credential]` | Passwords, tokens, API keys, private keys, cookies, `Authorization` headers, the user and password in a URL, and long random strings. A short or ordinary-looking value is recognised by its name: `password=…`, `--token …`, `?token=…`, a `session_cookie` key |
+
+Commit SHAs, digests, UUIDs, trace IDs, alert fingerprints, versions, timestamps, `file:line`
+references, measurements and code are kept.
+
+It takes a string, or a map or list, whose strings are all treated the same way. In a map, everything
+under a key such as `password` or `phone` is replaced, inside nested lists and maps too.
+
+Give it the whole text, and shorten the result: a cut can leave half an address, which no longer
+looks like one. For the same reason, do not call it line by line: a private key takes several lines.
+
+When an agent edits a document, pass the document as it was as the second argument. Lines it already
+had are kept, so the document keeps its own contacts, and only what was added is replaced.
+
+```yaml
+title: "{{ untrustedText(redactPersonal(string(inputs.alerts[0].annotations.summary)), 120) }}"
+body: "{{ untrustedJson(redactPersonal(inputs.alerts[0].labels)) }}"
+page: "{{ redactPersonal(nodes.agent.response.page, nodes.current.page) }}"
+```
+
+<Warning>
+`redactPersonal` recognises shapes. It cannot find a person's name, a street address, or a customer
+described in words. It keeps a bare run of digits and a bare hexadecimal string, because those look
+the same as a count or a commit. A version with four numbers (`26.8.29.10`) looks like an IP address and is
+replaced unless `version` or `v` comes before it. If an agent writes the text, also tell it in its
+prompt to describe such values instead of quoting them.
+</Warning>
+
+Text over 512 KiB fails the step, so nothing is sent unredacted.
+
+#### `redactCredentials(text)`
+
+Replaces only the credentials `redactPersonal` would, and keeps email addresses, IP addresses and phone
+numbers. Use it on a document that must keep its contacts when you do not have its earlier version.
+
 ### Standard Libraries
 
 Every workflow expression, in the runtime, in validation and in trigger filters, has the CEL

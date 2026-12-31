@@ -486,6 +486,7 @@ actions:
     keywords: [calendar, event, create, schedule, meeting, invite, book, appointment, meet, add]
     placement: server
     mutates: true
+    repeatable: false
     target_params: [calendar_id, send_updates, attendees]
     tool:
       expose: true
@@ -611,6 +612,8 @@ actions:
     keywords: [calendar, event, update, edit, change, reschedule, move, rename, patch, attendees]
     placement: server
     mutates: true
+    # With send_updates Google emails the guests about every update.
+    repeatable: false
     target_params: [calendar_id, send_updates, attendees]
     tool:
       expose: true
@@ -673,6 +676,7 @@ actions:
     keywords: [calendar, event, delete, remove, cancel, meeting]
     placement: server
     mutates: true
+    repeatable: true
     target_params: [calendar_id]
     tool:
       expose: true

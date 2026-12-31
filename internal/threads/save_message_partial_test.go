@@ -236,6 +236,7 @@ func TestSaveMessage_RetryStandsAfterAFinishedReplyThatStays(t *testing.T) {
 			assert.False(t, second.WasExisting)
 			assert.NotEqual(t, first.MessageID, second.MessageID)
 			assert.Equal(t, append(c.want, "attempt 2"), r.texts())
+			assert.Equal(t, len(c.want)+1, second.MessageCount, "a row of its own counts")
 
 			again := r.attempt(2, "attempt 2", turnPartialKey, toolCall("second-"+r.chatID))
 			assert.Equal(t, second.MessageID, again.MessageID)
@@ -243,6 +244,7 @@ func TestSaveMessage_RetryStandsAfterAFinishedReplyThatStays(t *testing.T) {
 
 			third := r.attempt(3, "attempt 3", turnPartialKey)
 			assert.Equal(t, second.MessageID, third.MessageID, "attempt 3 takes attempt 2's place")
+			assert.Equal(t, len(c.want)+1, third.MessageCount, "a replaced row counts once")
 			assert.Equal(t, append(c.want, "attempt 3"), r.texts())
 
 			// That row has to stay as well now.

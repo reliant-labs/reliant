@@ -11,8 +11,8 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // project_machine_catalogs holds each machine's own synced project config
@@ -450,28 +450,28 @@ func ProjectFilesUnion(ctx context.Context, db orm.Context, projectID string) (P
 	if err != nil {
 		return ProjectConfigUnion{}, err
 	}
-	machines := make([]config.MachineFiles, 0, len(rows))
+	machines := make([]projectconfig.MachineFiles, 0, len(rows))
 	for _, row := range rows {
-		m := config.MachineFiles{DaemonID: row.DaemonID, PushedAt: row.PushedAt}
-		if m.Skills, err = config.ParseStoredSkills(row.SkillsJSON); err != nil {
+		m := projectconfig.MachineFiles{DaemonID: row.DaemonID, PushedAt: row.PushedAt}
+		if m.Skills, err = projectconfig.ParseStoredSkills(row.SkillsJSON); err != nil {
 			return ProjectConfigUnion{}, err
 		}
-		if m.RepoMemories, err = config.ParseRepoMemories(row.RepoMemoriesJSON); err != nil {
+		if m.RepoMemories, err = projectconfig.ParseRepoMemories(row.RepoMemoriesJSON); err != nil {
 			return ProjectConfigUnion{}, err
 		}
-		if m.Scenarios, err = config.ParseStoredScenarios(row.ScenariosJSON); err != nil {
+		if m.Scenarios, err = projectconfig.ParseStoredScenarios(row.ScenariosJSON); err != nil {
 			return ProjectConfigUnion{}, err
 		}
 		machines = append(machines, m)
 	}
 	var union ProjectConfigUnion
-	if union.SkillsJSON, err = config.EncodeCatalogJSON(config.UnionSkills(machines)); err != nil {
+	if union.SkillsJSON, err = projectconfig.EncodeCatalogJSON(projectconfig.UnionSkills(machines)); err != nil {
 		return union, err
 	}
-	if union.ScenariosJSON, err = config.EncodeCatalogJSON(config.UnionScenarios(machines)); err != nil {
+	if union.ScenariosJSON, err = projectconfig.EncodeCatalogJSON(projectconfig.UnionScenarios(machines)); err != nil {
 		return union, err
 	}
-	if memories := config.UnionRepoMemories(machines); len(memories) > 0 {
+	if memories := projectconfig.UnionRepoMemories(machines); len(memories) > 0 {
 		encoded, err := json.Marshal(memories)
 		if err != nil {
 			return union, err
@@ -483,12 +483,12 @@ func ProjectFilesUnion(ctx context.Context, db orm.Context, projectID string) (P
 }
 
 // ProjectMachineCatalogs is every machine's catalog of a project.
-func ProjectMachineCatalogs(ctx context.Context, db orm.Context, projectID string) ([]config.MachineCatalog, error) {
+func ProjectMachineCatalogs(ctx context.Context, db orm.Context, projectID string) ([]projectconfig.MachineCatalog, error) {
 	rows, err := ListProjectMachineCatalogs(ctx, db, projectID)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]config.MachineCatalog, 0, len(rows))
+	out := make([]projectconfig.MachineCatalog, 0, len(rows))
 	for _, row := range rows {
 		c, _, err := MachineCatalogFromRow(row)
 		if err != nil {
@@ -500,19 +500,19 @@ func ProjectMachineCatalogs(ctx context.Context, db orm.Context, projectID strin
 }
 
 // MachineCatalogFromRow decodes one machine's catalog row and its removal history.
-func MachineCatalogFromRow(row *ProjectMachineCatalog) (config.MachineCatalog, []config.RemovedCatalogFile, error) {
+func MachineCatalogFromRow(row *ProjectMachineCatalog) (projectconfig.MachineCatalog, []projectconfig.RemovedCatalogFile, error) {
 	if row == nil {
-		return config.MachineCatalog{}, nil, nil
+		return projectconfig.MachineCatalog{}, nil, nil
 	}
-	c := config.MachineCatalog{DaemonID: row.DaemonID, PushedAt: row.PushedAt}
+	c := projectconfig.MachineCatalog{DaemonID: row.DaemonID, PushedAt: row.PushedAt}
 	var err error
-	if c.Workflows, err = config.ParseStoredWorkflows(row.WorkflowsJSON); err != nil {
+	if c.Workflows, err = projectconfig.ParseStoredWorkflows(row.WorkflowsJSON); err != nil {
 		return c, nil, err
 	}
-	if c.Presets, err = config.ParseStoredPresets(row.PresetsJSON); err != nil {
+	if c.Presets, err = projectconfig.ParseStoredPresets(row.PresetsJSON); err != nil {
 		return c, nil, err
 	}
-	removed, err := config.ParseRemovedCatalogFiles(row.RemovedJSON)
+	removed, err := projectconfig.ParseRemovedCatalogFiles(row.RemovedJSON)
 	return c, removed, err
 }
 

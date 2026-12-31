@@ -84,6 +84,53 @@ describe("first-party person session", () => {
       password: "test password",
     });
   });
+  it("exchanges the native Apple token and raw nonce without a browser", async () => {
+    const fetch = jest
+      .fn<TestFetch>()
+      .mockResolvedValue(
+        response({ access_token: "person-jwt", refresh_token: "refresh-secret", expires_in: 3600 }),
+      );
+    const openAuthSession = jest.fn<() => Promise<{ type: string }>>();
+    const result = await signInPerson(
+      config,
+      {
+        fetch,
+        openAuthSession,
+        newPkce: async () => ({ verifier: "v", challenge: "c" }),
+        appleCredential: async () => ({ identityToken: "apple-jwt", nonce: "raw-nonce" }),
+      },
+      { kind: "apple" },
+    );
+    expect(openAuthSession).not.toHaveBeenCalled();
+    expect(fetch.mock.calls[0][0]).toBe(
+      "https://auth.example.test/auth/v1/token?grant_type=id_token",
+    );
+    expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toEqual({
+      provider: "apple",
+      id_token: "apple-jwt",
+      nonce: "raw-nonce",
+    });
+    expect(result.accessToken).toBe("person-jwt");
+  });
+  it("reports a refused Apple token and a platform without the sheet", async () => {
+    const fetch = jest.fn<TestFetch>().mockResolvedValue(response({}, 400));
+    const deps = {
+      fetch,
+      openAuthSession: async () => ({ type: "cancel" }),
+      newPkce: async () => ({ verifier: "v", challenge: "c" }),
+    };
+    await expect(signInPerson(config, deps, { kind: "apple" })).rejects.toMatchObject({
+      code: "unavailable",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    await expect(
+      signInPerson(
+        config,
+        { ...deps, appleCredential: async () => ({ identityToken: "t", nonce: "n" }) },
+        { kind: "apple" },
+      ),
+    ).rejects.toMatchObject({ code: "invalid" });
+  });
   it.each([
     `${PERSON_REDIRECT}?code=a&access_token=secret`,
     `${PERSON_REDIRECT}?code=a&code=b`,

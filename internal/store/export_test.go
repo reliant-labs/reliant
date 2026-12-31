@@ -14,6 +14,8 @@ const (
 	CascadeTerminalStatusToThreadSubtreeSQL = cascadeTerminalStatusToThreadSubtreeSQL
 	ReapOrphanedThreadsSQL                  = reapOrphanedThreadsSQL
 	ListRunLogOrgsSQL                       = listRunLogOrgsSQL
+	ListMemberAgentMessagesSQL              = listMemberAgentMessagesSQL
+	MemberVisibleMessage                    = memberVisibleMessage
 	ListBackgroundedProcessToolCallsSQL     = listBackgroundedProcessToolCallsSQL
 	MemoryRecentMessagesSQL                 = memoryRecentMessages + ` SELECT id FROM recent`
 	MemoryTouchedMessages                   = memoryTouchedMessages

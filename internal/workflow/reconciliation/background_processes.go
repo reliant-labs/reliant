@@ -196,6 +196,7 @@ func (r *Reconciler) settleOwnedProcesses(ctx context.Context, stats *passStats,
 			continue
 		}
 		for _, call := range byProcess[processID] {
+			r.linkProcessPRs(ctx, call, info.PRURLs)
 			if r.closeBackgroundedCall(ctx, stats, call, status, message, info.Usage) {
 				closed++
 			}
@@ -264,14 +265,16 @@ func (r *Reconciler) settleUnattributedProcesses(ctx context.Context, stats *pas
 	for processID, owned := range byProcess {
 		status, message := core.ToolCallStatusCancelled, processGoneMessage
 		var used *commandusage.Usage
+		var prURLs []string
 		if info, tracked := running[processID]; tracked {
 			var ended bool
 			if status, message, ended = outcomeOfProcess(info); !ended {
 				continue
 			}
-			used = info.Usage
+			used, prURLs = info.Usage, info.PRURLs
 		}
 		for _, call := range owned {
+			r.linkProcessPRs(ctx, call, prURLs)
 			if r.closeBackgroundedCall(ctx, stats, call, status, message, used) {
 				closed++
 			}
@@ -382,6 +385,26 @@ func outcomeOfProcess(info *daemon.ProcessStatusInfo) (status core.ToolCallStatu
 		return core.ToolCallStatusCancelled, processGoneMessage, true
 	default:
 		return core.ToolCallStatusFailed, fmt.Sprintf("background process ended (%s)", info.Status), true
+	}
+}
+
+// linkProcessPRs links call's chat to the pull requests its ended process
+// reported opening. It comes before the close, which is the last time anyone
+// asks about the process, and also for a call that was over before its process
+// (FollowedSince). A failure is logged and the call still closes: a call must
+// not stay open over a link.
+func (r *Reconciler) linkProcessPRs(ctx context.Context, call *db.BackgroundedProcessCall, urls []string) {
+	if r.prLinks == nil || len(urls) == 0 {
+		return
+	}
+	runID, err := r.toolCalls.ToolCallRunID(ctx, call.ChatID, call.ToolCallID)
+	if err != nil {
+		logging.WarnContext(ctx, "[Reconciler] Could not read the run of a background command that opened a pull request; linking without it",
+			"toolCallID", call.ToolCallID, "error", err)
+	}
+	if _, err := r.prLinks.LinkShellPRs(ctx, call.ChatID, runID, urls); err != nil {
+		logging.WarnContext(ctx, "[Reconciler] Could not link a background command's pull requests to its chat",
+			"toolCallID", call.ToolCallID, "error", err)
 	}
 }
 

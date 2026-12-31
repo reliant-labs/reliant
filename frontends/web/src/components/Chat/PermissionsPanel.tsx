@@ -141,7 +141,7 @@ export function PermissionsPanel({ chatId: propsChatId }: PermissionsPanelProps 
                 <ConnectionProposalCard
                   approval={proposal}
                   onConnected={(connectionId) => approveOne.mutate({ requestId: approval.id, connectionId })}
-                  onDecline={(notCompleted) => denyOne.mutate(proposalDenial(approval.id, notCompleted))}
+                  onDecline={() => denyOne.mutate(proposalDenial(approval.id))}
                 />
               </li>
             );

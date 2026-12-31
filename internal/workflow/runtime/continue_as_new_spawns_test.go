@@ -61,6 +61,12 @@ type canSpawnEnv struct {
 	onTools func(ctx context.Context, input types.ActivityInput)
 	// released are the wait release keys the run recorded.
 	released map[string]releasedWaits
+	// wfJSON is the workflow every load returns.
+	wfJSON []byte
+	// turnOutput, when set, is added to what CallLLM returns on thread;
+	// settleTools makes ExecuteTools answer each call (loop_budget_test.go).
+	turnOutput  func(thread string) map[string]interface{}
+	settleTools bool
 
 	enqueued     []map[string]interface{}
 	toolStatuses []map[string]interface{}
@@ -79,7 +85,7 @@ func newCANSpawnEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment) *canSp
 	}
 	wf, err := wfyaml.ParseWorkflow([]byte(spawnBackgroundE2EYAML))
 	require.NoError(t, err)
-	wfJSON, err := protojson.Marshal(wf)
+	e.wfJSON, err = protojson.Marshal(wf)
 	require.NoError(t, err)
 
 	ok := func(_ context.Context, _ map[string]interface{}) (map[string]interface{}, error) {
@@ -88,7 +94,7 @@ func newCANSpawnEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment) *canSp
 	env.RegisterActivityWithOptions(func(_ context.Context, _ types.LoadWorkflowInput) (LoadedWorkflow, error) {
 		e.mu.Lock()
 		defer e.mu.Unlock()
-		return LoadedWorkflow{WorkflowJSON: wfJSON, CatalogPin: e.loadPin}, nil
+		return LoadedWorkflow{WorkflowJSON: e.wfJSON, CatalogPin: e.loadPin}, nil
 	}, activity.RegisterOptions{Name: "ActivityLoadWorkflow"})
 	env.RegisterActivityWithOptions(func(_ context.Context, _ types.WorkflowCheckpointInput) (map[string]interface{}, error) {
 		return map[string]interface{}{"success": true}, nil
@@ -141,11 +147,23 @@ func newCANSpawnEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment) *canSp
 		if hook != nil {
 			hook(ctx, input)
 		}
-		return map[string]interface{}{"tool_results": []interface{}{}}, nil
+		results := []interface{}{}
+		if e.settleTools {
+			for _, call := range input.Node.GetExecuteTools().GetResolvedToolCalls() {
+				results = append(results, map[string]interface{}{"tool_call_id": call.GetId(), "name": call.GetName(), "content": "ok", "is_error": false})
+			}
+		}
+		return map[string]interface{}{"tool_results": results}, nil
 	}, activity.RegisterOptions{Name: "ExecuteTools"})
 	env.RegisterActivityWithOptions(e.releaseThreadWaits, activity.RegisterOptions{Name: ReleaseThreadWaitsActivityName})
 	env.RegisterActivityWithOptions(func(_ context.Context, input types.ActivityInput) (map[string]interface{}, error) {
-		return e.callLLM(input)
+		out, err := e.callLLM(input)
+		if e.turnOutput != nil {
+			for k, v := range e.turnOutput(input.Runtime.Thread) {
+				out[k] = v
+			}
+		}
+		return out, err
 	}, activity.RegisterOptions{Name: "CallLLM"})
 	return e
 }

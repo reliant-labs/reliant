@@ -171,6 +171,9 @@ type ShellResponseMetadata struct {
 	// Usage is what the command used of its machine, recorded with the step
 	// that ran it.
 	Usage *commandusage.Usage `json:"usage,omitempty"`
+	// PRURLs are the pull requests the command reported opening
+	// (daemon.CommandResult.PRURLs); the worker links them to the chat.
+	PRURLs []string `json:"pr_urls,omitempty"`
 }
 
 // Thresholds for reporting a transport/command clock disagreement to the model.
@@ -669,6 +672,7 @@ func (s *shellTool) execute(rctx *rctx.ToolContext, params ShellParams, outcome 
 		Truncated:         wasTruncated,
 		OriginalSize:      originalStdoutSize + originalStderrSize,
 		Usage:             result.Usage,
+		PRURLs:            result.PRURLs,
 	}
 
 	output := ShellOutput{

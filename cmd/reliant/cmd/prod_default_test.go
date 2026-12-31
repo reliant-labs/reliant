@@ -6,8 +6,9 @@ import (
 	forgeconfig "github.com/reliant-labs/forge/pkg/config"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
-	"github.com/reliant-labs/reliant/pkg/config"
+	"github.com/reliant-labs/reliant/internal/config"
 )
 
 // A plain `go install github.com/reliant-labs/reliant/cmd/reliant@latest` build
@@ -22,10 +23,10 @@ func TestGoInstallBuildDefaultsToProduction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := conn.ServerURL, "https://api.reliantapi.com"; got != want || conn.ServerSource != sourceDefault {
+	if got, want := conn.ServerURL, "https://api.reliantapi.com"; got != want || conn.ServerSource != cliconn.SourceDefault {
 		t.Errorf("server = %q (source %d), want the production API %q as the default", got, conn.ServerSource, want)
 	}
-	if got, want := conn.GatewayURL, "https://gateway.reliantapi.com"; got != want || conn.GatewaySource != sourceDefault {
+	if got, want := conn.GatewayURL, "https://gateway.reliantapi.com"; got != want || conn.GatewaySource != cliconn.SourceDefault {
 		t.Errorf("gateway = %q (source %d), want the production gateway %q as the default", got, conn.GatewaySource, want)
 	}
 }
@@ -35,22 +36,22 @@ func TestGoInstallBuildDefaultsToProduction(t *testing.T) {
 // at a dev stack is an explicit, visible act.
 func TestExplicitEnvOverridesProduction(t *testing.T) {
 	isolateCLI(t)
-	t.Setenv(envServerURL, "http://localhost:8151")
-	t.Setenv(envGatewayURL, "http://localhost:29190")
+	t.Setenv(cliconn.EnvServerURL, "http://localhost:8151")
+	t.Setenv(cliconn.EnvGatewayURL, "http://localhost:29190")
 
 	conn, err := resolveWithArgs(t)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := conn.ServerURL, "http://localhost:8151"; got != want || conn.ServerSource != sourceEnv {
+	if got, want := conn.ServerURL, "http://localhost:8151"; got != want || conn.ServerSource != cliconn.SourceEnv {
 		t.Errorf("server = %q (source %d), want the explicit override %q from the environment", got, conn.ServerSource, want)
 	}
-	if got, want := conn.GatewayURL, "http://localhost:29190"; got != want || conn.GatewaySource != sourceEnv {
+	if got, want := conn.GatewayURL, "http://localhost:29190"; got != want || conn.GatewaySource != cliconn.SourceEnv {
 		t.Errorf("gateway = %q (source %d), want the explicit override %q from the environment", got, conn.GatewaySource, want)
 	}
 }
 
-// A release stamps its endpoints into pkg/config.BuildDefaults with -ldflags
+// A release stamps its endpoints into internal/config.BuildDefaults with -ldflags
 // -X (.github/workflows/release.yml). The stamped values are the build's
 // default: they replace the proto defaults, still lose to the environment,
 // and are reported as the default rather than as an override.
@@ -63,28 +64,28 @@ func TestStampedBuildDefaultsAreTheDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if conn.ServerURL != "https://api.stamped.example" || conn.ServerSource != sourceDefault {
+	if conn.ServerURL != "https://api.stamped.example" || conn.ServerSource != cliconn.SourceDefault {
 		t.Errorf("server = %q (source %d), want the stamped default", conn.ServerURL, conn.ServerSource)
 	}
-	if conn.GatewayURL != "https://gateway.stamped.example" || conn.GatewaySource != sourceDefault {
+	if conn.GatewayURL != "https://gateway.stamped.example" || conn.GatewaySource != cliconn.SourceDefault {
 		t.Errorf("gateway = %q (source %d), want the stamped default", conn.GatewayURL, conn.GatewaySource)
 	}
 
-	t.Setenv(envServerURL, "http://localhost:8151")
+	t.Setenv(cliconn.EnvServerURL, "http://localhost:8151")
 	conn, err = resolveWithArgs(t)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if conn.ServerURL != "http://localhost:8151" || conn.ServerSource != sourceEnv {
+	if conn.ServerURL != "http://localhost:8151" || conn.ServerSource != cliconn.SourceEnv {
 		t.Errorf("server = %q (source %d), want RELIANT_SERVER_URL over the stamp", conn.ServerURL, conn.ServerSource)
 	}
-	if conn.GatewayURL != "http://localhost:8151" || conn.GatewaySource != sourceDerived {
+	if conn.GatewayURL != "http://localhost:8151" || conn.GatewaySource != cliconn.SourceDerived {
 		t.Errorf("gateway = %q (source %d), want it derived from the overriding server", conn.GatewayURL, conn.GatewaySource)
 	}
 }
 
 // stampBuildDefaults installs stamp as this binary's build-time defaults for
-// one test, the way -ldflags -X and pkg/config's init do.
+// one test, the way -ldflags -X and internal/config's init do.
 func stampBuildDefaults(t *testing.T, stamp string) {
 	t.Helper()
 	msgs := []proto.Message{&configv1.CLIConfig{}, &configv1.ReliantConfig{}}

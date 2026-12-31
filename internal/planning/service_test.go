@@ -9,9 +9,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/planning"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 func newService(t *testing.T, plans *planning.MockPlans, tasks *planning.MockTasks) planning.Service {

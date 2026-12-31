@@ -343,6 +343,11 @@ type CommandResult struct {
 	// Usage is the CPU time, memory and disk writes of a finished command;
 	// nil when it did not run or was backgrounded, and from an older daemon.
 	Usage *commandusage.Usage `json:"usage,omitempty"`
+	// PRURLs are the pull requests the command opened with `gh pr create`,
+	// as the machine's gh shim reports them (internal/ghshim): a claim, not
+	// proof. Absent from an older daemon; a backgrounded command's come with
+	// its end (ProcessStatusInfo.PRURLs).
+	PRURLs []string `json:"pr_urls,omitempty"`
 }
 
 // OutputOpts controls how background process output is retrieved.
@@ -521,4 +526,6 @@ type ProcessStatusInfo struct {
 	// Usage is what an ended process used; nil when that is not known, and
 	// from an older daemon.
 	Usage *commandusage.Usage `json:"usage,omitempty"`
+	// PRURLs is CommandResult.PRURLs of an ended process.
+	PRURLs []string `json:"pr_urls,omitempty"`
 }

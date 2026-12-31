@@ -21,14 +21,16 @@ type TelemetryGlobal = typeof globalThis & {
 };
 
 /** Start one session per launch. Empty or "off" disables all collection. */
-export function initNativeTelemetry(config = {
-  // forge:lint-disable-next-line forgeconv-frontend-process-env: The optional publishable logs URL is intentionally bound to the native build.
-  endpoint: process.env.EXPO_PUBLIC_FORGE_OTEL_LOGS_URL,
-  // forge:lint-disable-next-line forgeconv-frontend-process-env: The app identity matches this binary's declared ClientApp.
-  serviceName: process.env.EXPO_PUBLIC_FORGE_CLIENT_APP_NAME,
-  // forge:lint-disable-next-line forgeconv-frontend-process-env: The stage labels the installed build, not a post-deploy web config.
-  environment: process.env.EXPO_PUBLIC_ENVIRONMENT || process.env.NODE_ENV,
-}): void {
+export function initNativeTelemetry(
+  config = {
+    // forge:lint-disable-next-line forgeconv-frontend-process-env: The optional publishable logs URL is intentionally bound to the native build.
+    endpoint: process.env.EXPO_PUBLIC_FORGE_OTEL_LOGS_URL,
+    // forge:lint-disable-next-line forgeconv-frontend-process-env: The app identity matches this binary's declared ClientApp.
+    serviceName: process.env.EXPO_PUBLIC_FORGE_CLIENT_APP_NAME,
+    // forge:lint-disable-next-line forgeconv-frontend-process-env: The stage labels the installed build, not a post-deploy web config.
+    environment: process.env.EXPO_PUBLIC_ENVIRONMENT || process.env.NODE_ENV,
+  },
+): void {
   const endpoint = (config.endpoint ?? "").trim();
   // forge:lint-disable-next-line forgeconv-frontend-process-env: Test-runner guard; do not send telemetry from a Jest run.
   if (process.env.JEST_WORKER_ID || !endpoint || endpoint.toLowerCase() === "off") return;

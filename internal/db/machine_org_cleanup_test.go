@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -420,10 +420,10 @@ func TestMachineOrgCleanup_DocumentedRestoreBringsTheCheckoutBack(t *testing.T) 
 	require.NoError(t, err)
 	require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, machine, "/work/"+machine, nil))
 	require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, other, "/work/"+other, nil))
-	release := config.StoredWorkflow{Slug: "release", Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
-	deploy := config.StoredWorkflow{Slug: "deploy", Name: "deploy", RelativePath: "deploy.yaml", YAMLContent: releaseYAML}
-	require.True(t, p.push(t, machine, 1000, []config.StoredWorkflow{release}, nil))
-	require.True(t, p.push(t, other, 2000, []config.StoredWorkflow{deploy}, nil))
+	release := projectconfig.StoredWorkflow{Slug: "release", Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
+	deploy := projectconfig.StoredWorkflow{Slug: "deploy", Name: "deploy", RelativePath: "deploy.yaml", YAMLContent: releaseYAML}
+	require.True(t, p.push(t, machine, 1000, []projectconfig.StoredWorkflow{release}, nil))
+	require.True(t, p.push(t, other, 2000, []projectconfig.StoredWorkflow{deploy}, nil))
 	paths := func() []string {
 		var out []string
 		for _, w := range p.unionWorkflows(t) {
@@ -465,7 +465,7 @@ func TestMachineOrgCleanup_DocumentedRestoreBringsTheCheckoutBack(t *testing.T) 
 	assert.Equal(t, "from "+machine, *record.UserConfigYAML)
 
 	// The machine's next push rewrites the union from every machine's.
-	require.True(t, p.push(t, machine, 3000, []config.StoredWorkflow{release}, nil))
+	require.True(t, p.push(t, machine, 3000, []projectconfig.StoredWorkflow{release}, nil))
 	assert.ElementsMatch(t, []string{p.releasePath, "deploy.yaml"}, paths())
 }
 
@@ -495,13 +495,13 @@ func TestSyncProjectConfigSnapshot_ResolvedBeforeTheCleanupPersistsNothingAfterI
 	require.NoError(t, err)
 	require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, machine, "/work/"+machine, nil))
 	require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, other, "/work/"+other, nil))
-	release := config.StoredWorkflow{Slug: "release", Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
-	deploy := config.StoredWorkflow{Slug: "deploy", Name: "deploy", RelativePath: "deploy.yaml", YAMLContent: releaseYAML}
-	require.True(t, p.push(t, other, 1000, []config.StoredWorkflow{deploy}, nil))
+	release := projectconfig.StoredWorkflow{Slug: "release", Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
+	deploy := projectconfig.StoredWorkflow{Slug: "deploy", Name: "deploy", RelativePath: "deploy.yaml", YAMLContent: releaseYAML}
+	require.True(t, p.push(t, other, 1000, []projectconfig.StoredWorkflow{deploy}, nil))
 
 	// Resolved: the machine's snapshot of the project, as the gateway built
 	// it before the cleanup.
-	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{release})
+	wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{release})
 	require.NoError(t, err)
 	snapshot := func() *ProjectConfigRecord {
 		return &ProjectConfigRecord{ProjectID: p.projectID, DaemonID: machine, ProjectWorkflowsJSON: wj,

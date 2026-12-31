@@ -13,7 +13,7 @@
  *                (ProjectChats), waiting first.
  *   Workspaces   the workspaces (git worktrees) its chats work in — Settings
  *                → Workspaces' own content (WorkspacesBody).
- *   Settings     the per-project controls of Settings → Projects: rename,
+ *   Settings     the per-project controls of Settings → Projects: edit,
  *                hide, remove, its machines, sharing it with its org
  *                (ProjectSharingSection), and the move to another org.
  *
@@ -57,7 +57,7 @@ import { useProjectStore, type Project } from "@/store/projectStore";
 
 import { AppSectionEmptyState } from "../Forge/Console/AppSectionEmptyState";
 import { AreaShell } from "../Layout/AreaShell";
-import { projectShareStateLabel, useShareProjectDialog } from "../Sharing/ProjectShareState";
+import { orgNameOf, projectShareStateLabel, useShareProjectDialog } from "../Sharing/ProjectShareState";
 import { ProjectSharingSection } from "../Sharing/ProjectSharingSection";
 import { canShareProject } from "../Sharing/shareTargets";
 import { sectionsAppOf } from "../Layout/sidebar/shellProject";
@@ -65,6 +65,7 @@ import { WorkspacesBody } from "../Settings/BranchesSection";
 import { MoveProjectOrgDialog } from "../Settings/projects/MoveProjectOrgDialog";
 import { ProjectMachines } from "../Settings/projects/ProjectMachines";
 import { ProjectMoveSection } from "../Settings/projects/ProjectMoveSection";
+import { EditProjectDialog } from "../Settings/projects/EditProjectDialog";
 import { ProjectsTable } from "../Settings/projects/ProjectsTable";
 import { AppChip } from "./AppChip";
 import { ProjectChats } from "./ProjectChats";
@@ -509,19 +510,12 @@ function ProjectSettings({ project }: { project: Project }) {
   const updateProject = useProjectStore((state) => state.updateProject);
   const deleteProject = useProjectStore((state) => state.deleteProject);
   const { prefs, setHidden, writable } = useSidebarProjectPrefs();
-  const { canSwitch: canSwitchOrg } = useActiveOrg();
+  const { canSwitch: canSwitchOrg, orgs } = useActiveOrg();
+  const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [moving, setMoving] = useState(false);
 
-  const rename = async (name: string) => {
-    try {
-      await updateProject(project.id, { name });
-    } catch (err) {
-      logger.error("[ProjectPage] Failed to rename project", err);
-      toast.error(`Could not rename ${project.name}`);
-    }
-  };
   const remove = async () => {
     setRemoving(true);
     try {
@@ -542,10 +536,18 @@ function ProjectSettings({ project }: { project: Project }) {
         projects={[project]}
         onOpen={() => void navigate({ to: projectChatsPath(project.id) })}
         onRemove={() => setConfirmRemove(true)}
-        onRename={(_, name) => void rename(name)}
+        onEdit={() => setEditing(true)}
         hiddenProjectIds={prefs.hidden}
         onSetHidden={writable ? setHidden : undefined}
       />
+      {editing && (
+        <EditProjectDialog
+          project={project}
+          orgName={orgNameOf(orgs, project.org_id)}
+          onRename={(name) => updateProject(project.id, { name })}
+          onClose={() => setEditing(false)}
+        />
+      )}
       <ProjectMachines project={project} />
       <ProjectSharingSection project={project} />
       {canSwitchOrg && <ProjectMoveSection project={project} onMove={() => setMoving(true)} />}

@@ -11,7 +11,7 @@ const cell = (name: string, base: string | null, over: Partial<PipelineCell> = {
 const row = (version: string, checks: ChecksSummary | null = null): ReleaseRow =>
   ({ release: { version }, cells: {}, previewsLive: [], scoped: [], rolledBack: [], checks }) as unknown as ReleaseRow;
 const model = (pipeline: PipelineCell[], rows: ReleaseRow[]): ReleaseModel => ({ pipeline, rows, longEnvs: pipeline.map((c) => c.env), previews: [] });
-const checks = (passed: number, failed: number): ChecksSummary => ({ passed, failed, total: passed + failed, gates: [] });
+const checks = (passed: number, failed: number, undetermined = 0): ChecksSummary => ({ passed, failed, undetermined, total: passed + failed + undetermined, gates: [] });
 
 describe("releasesSummary", () => {
   it("says no release was cut yet, and nothing deployed to an environment yet", () => {
@@ -32,6 +32,13 @@ describe("releasesSummary", () => {
   it("says what failed, and how many newer releases wait", () => {
     const m = model([cell("prod", "v1", { relation: { kind: "newer", count: 2 } })], [row("v3"), row("v2"), row("v1", checks(1, 1))]);
     expect(releasesSummary(m, null)).toEqual({ tone: "bad", text: "prod runs v1. One of its checks failed. 2 newer releases are ready to promote." });
+  });
+
+  it("never sums a check that was not determined up as passed", () => {
+    const summary = (of: ChecksSummary) => releasesSummary(model([cell("prod", "v1")], [row("v1", of)]), null);
+    expect(summary(checks(0, 0, 1))).toEqual({ tone: "warn", text: "prod runs v1. Its check was not determined." });
+    expect(summary(checks(3, 0, 1))).toEqual({ tone: "warn", text: "prod runs v1. 3 of its 4 checks passed, 1 not determined." });
+    expect(summary(checks(2, 1, 1))).toEqual({ tone: "bad", text: "prod runs v1. One of its checks failed, 1 not determined." });
   });
 
   it("has nothing to say for an environment it does not know", () => {

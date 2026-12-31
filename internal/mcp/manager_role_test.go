@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -13,15 +13,15 @@ import (
 func TestServerRoleManagerRefusesStdio(t *testing.T) {
 	spawned := false
 	m := NewManager(RoleServer)
-	m.clientFactory = func(string, config.MCPServer) (Client, error) {
+	m.clientFactory = func(string, projectconfig.MCPServer) (Client, error) {
 		spawned = true
 		return nil, errors.New("must not be reached")
 	}
 
-	for name, cfg := range map[string]config.MCPServer{
-		"typed stdio":     {Type: config.MCPStdio, Command: "npx", Enabled: true},
+	for name, cfg := range map[string]projectconfig.MCPServer{
+		"typed stdio":     {Type: projectconfig.MCPStdio, Command: "npx", Enabled: true},
 		"command only":    {Command: "uvx", Enabled: true},
-		"command on http": {Type: config.MCPHTTP, Command: "sh", URL: "https://x", Enabled: true},
+		"command on http": {Type: projectconfig.MCPHTTP, Command: "sh", URL: "https://x", Enabled: true},
 	} {
 		err := m.AddServer(context.Background(), "s", cfg)
 		require.ErrorIs(t, err, ErrStdioOnServer, name)
@@ -32,8 +32,8 @@ func TestServerRoleManagerRefusesStdio(t *testing.T) {
 
 func TestDaemonRoleManagerStillAcceptsStdio(t *testing.T) {
 	m := NewManager(RoleDaemon)
-	m.clientFactory = func(string, config.MCPServer) (Client, error) { return nil, errors.New("factory reached") }
-	err := m.AddServer(context.Background(), "s", config.MCPServer{Type: config.MCPStdio, Command: "npx", Enabled: true})
+	m.clientFactory = func(string, projectconfig.MCPServer) (Client, error) { return nil, errors.New("factory reached") }
+	err := m.AddServer(context.Background(), "s", projectconfig.MCPServer{Type: projectconfig.MCPStdio, Command: "npx", Enabled: true})
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrStdioOnServer)
 	assert.Contains(t, err.Error(), "factory reached")

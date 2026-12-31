@@ -12,10 +12,10 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	connection "github.com/reliant-labs/reliant/internal/handlers/connection"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // An integration gated behind a feature (IntegrationManifest.feature) is

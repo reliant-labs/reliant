@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/errreason"
@@ -57,8 +58,8 @@ func execWorkflowRunCmd(t *testing.T, register func(*http.ServeMux), args ...str
 	}
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	t.Setenv(envServerURL, srv.URL)
-	t.Setenv(envToken, "rlat_test")
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
+	t.Setenv(cliconn.EnvToken, "rlat_test")
 
 	cmd := newWorkflowRunCmd()
 	var out bytes.Buffer
@@ -260,8 +261,8 @@ func TestWorkflowRunProjectPathInAnotherCheckout(t *testing.T) {
 		errreason.ExistingProjectIDHeader, "p-app")
 	elsewhere := svcerr.WithMetadata(legacy, errreason.ResolvedDaemonIDHeader, "box")
 	main := &reliantv1.Worktree{Id: "w-main", Name: "main", IsMain: true, Path: "/code/app"}
-	run := func(t *testing.T, projects knownProjects, worktrees ...*reliantv1.Worktree) (*reliantv1.StartChatRequest, string, *fakeWorkspaces, error) {
-		workspaces := &fakeWorkspaces{pages: [][]*reliantv1.Worktree{{main}, worktrees}}
+	run := func(t *testing.T, projects knownProjects, worktrees ...*reliantv1.Worktree) (*reliantv1.StartChatRequest, string, *workspacePages, error) {
+		workspaces := &workspacePages{pages: [][]*reliantv1.Worktree{{main}, worktrees}}
 		got, out, err := execWorkflowRunCmd(t, func(mux *http.ServeMux) {
 			mux.Handle(reliantv1connect.NewProjectServiceHandler(projects))
 			mux.Handle(reliantv1connect.NewWorktreeServiceHandler(workspaces))
@@ -311,24 +312,32 @@ func TestWorkflowRunProjectPathInAnotherCheckout(t *testing.T) {
 
 	t.Run("a server that does not name the project is asked by path", func(t *testing.T) {
 		older := svcerr.AlreadyExists("a project already exists for this folder")
-		got, _, _, err := run(t, knownProjects{err: older, list: []*reliantv1.Project{proj("p-app", folder)}})
+		got, _, _, err := run(t, knownProjects{err: older, list: []*reliantv1.Project{{Id: "p-app", Path: folder}}})
 		require.NoError(t, err)
 		require.NotNil(t, got)
 		assert.Equal(t, "p-app", got.GetProjectId())
 
-		_, _, _, err = run(t, knownProjects{err: older, list: []*reliantv1.Project{proj("p-app", "/code/app")}})
+		_, _, _, err = run(t, knownProjects{err: older, list: []*reliantv1.Project{{Id: "p-app", Path: "/code/app"}}})
 		assert.ErrorContains(t, err, "pass --project-id")
 	})
 }
 
-// A command with no notion of a workspace says which project the folder is,
-// and does not take the project's id for the folder.
-func TestResolveProjectIDInAnotherCheckoutNamesTheProject(t *testing.T) {
-	client := &fakeProjectClient{createErr: svcerr.ToConnect(svcerr.WithMetadata(
-		svcerr.WithReason(svcerr.AlreadyExists("it is on box at /code/app"), errreason.ProjectCheckedOutElsewhere),
-		errreason.ExistingProjectIDHeader, "p-app"))}
-	id, err := resolveProjectID(context.Background(), client, "/wt/fix-login")
-	assert.Empty(t, id)
-	assert.ErrorContains(t, err, "/wt/fix-login is another checkout of project p-app")
-	assert.ErrorContains(t, err, "--project-id p-app")
+// workspacePages serves a project's workspaces, a page at a time.
+type workspacePages struct {
+	reliantv1connect.UnimplementedWorktreeServiceHandler
+	pages    [][]*reliantv1.Worktree
+	listedIn []string
+}
+
+func (f *workspacePages) ListWorktrees(_ context.Context, req *connect.Request[reliantv1.ListWorktreesRequest]) (*connect.Response[reliantv1.ListWorktreesResponse], error) {
+	f.listedIn = append(f.listedIn, req.Msg.GetProjectId())
+	page := 0
+	if req.Msg.GetPageToken() == "p2" {
+		page = 1
+	}
+	resp := &reliantv1.ListWorktreesResponse{Worktrees: f.pages[page]}
+	if page+1 < len(f.pages) {
+		resp.NextPageToken = "p2"
+	}
+	return connect.NewResponse(resp), nil
 }

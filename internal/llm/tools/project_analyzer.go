@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
@@ -97,14 +97,14 @@ func (t *ProjectAnalyzerTool) Execute(rctx *rctx.ToolContext, params ProjectAnal
 
 // ProjectTypeResult represents the result of project type detection
 type ProjectTypeResult struct {
-	Type         config.ProjectType `json:"type"`
-	Indicators   []string           `json:"indicators"`
-	Applications []string           `json:"applications,omitempty"`
+	Type         projectconfig.ProjectType `json:"type"`
+	Indicators   []string                  `json:"indicators"`
+	Applications []string                  `json:"applications,omitempty"`
 }
 
 func (t *ProjectAnalyzerTool) detectProjectType(path string) (*ProjectTypeResult, error) {
 	result := &ProjectTypeResult{
-		Type:       config.ProjectTypeSingle,
+		Type:       projectconfig.ProjectTypeSingle,
 		Indicators: []string{},
 	}
 
@@ -119,7 +119,7 @@ func (t *ProjectAnalyzerTool) detectProjectType(path string) (*ProjectTypeResult
 
 	for _, indicator := range monorepoIndicators {
 		if _, err := os.Stat(filepath.Join(path, indicator)); err == nil {
-			result.Type = config.ProjectTypeMonorepo
+			result.Type = projectconfig.ProjectTypeMonorepo
 			result.Indicators = append(result.Indicators, indicator)
 		}
 	}
@@ -155,7 +155,7 @@ func (t *ProjectAnalyzerTool) detectProjectType(path string) (*ProjectTypeResult
 	}
 
 	if len(packageFiles) > 1 {
-		result.Type = config.ProjectTypeMonorepo
+		result.Type = projectconfig.ProjectTypeMonorepo
 		result.Applications = packageFiles
 		result.Indicators = append(result.Indicators, fmt.Sprintf("%d package/module files found", len(packageFiles)))
 	}

@@ -14,9 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/mergequeue/buildjob"
 	"github.com/reliant-labs/reliant/internal/mergequeue/candidate"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // The merge queue's code operations (internal/mergequeue/buildjob): building
@@ -42,7 +42,7 @@ func init() {
 
 var pipelineJobs = sync.OnceValue(func() *candidate.Host {
 	return &candidate.Host{
-		Root:        filepath.Join(config.GetAppDataDir(), "queue-jobs"),
+		Root:        filepath.Join(projectconfig.GetAppDataDir(), "queue-jobs"),
 		Credentials: &queueTokens{},
 		Runner:      candidate.SandboxRunner{},
 	}

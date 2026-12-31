@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/catalogreads"
+	"github.com/reliant-labs/reliant/internal/chatprlinks"
+	"github.com/reliant-labs/reliant/internal/controlplaneroutes"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
@@ -35,6 +37,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
 	"github.com/reliant-labs/reliant/internal/controlplane"
@@ -103,7 +106,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	scenariorunner "github.com/reliant-labs/reliant/internal/workflow/scenario/runner"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // The api-server's providers (the api root, roots_api.go).
@@ -447,25 +449,25 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		OAuthScopes:         d.OAuthScopes,
 		AuthorizationServer: d.Settings.AuthorizationServer,
 		ControlPlaneURL:     cp.URL,
-		HostedHTTPRedeem:    grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB), cp.InternalServiceSecret),
-		SecretExecRedeem:    grpcserver.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB), cp.InternalServiceSecret),
-		OrgKeyUsage:         grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB), cp.InternalServiceSecret),
-		ChatCounts:          grpcserver.NewChatCountsHandler(store.NewChatExtStore(d.DB), cp.InternalServiceSecret),
-		GenAIJudgeChatCall: grpcserver.NewGenAIJudgeChatCallHandler(grpcserver.GenAIJudgeStores{
+		HostedHTTPRedeem:    controlplaneroutes.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB), cp.InternalServiceSecret),
+		SecretExecRedeem:    controlplaneroutes.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB), cp.InternalServiceSecret),
+		OrgKeyUsage:         controlplaneroutes.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB), cp.InternalServiceSecret),
+		ChatCounts:          controlplaneroutes.NewChatCountsHandler(store.NewChatExtStore(d.DB), cp.InternalServiceSecret),
+		GenAIJudgeChatCall: controlplaneroutes.NewGenAIJudgeChatCallHandler(controlplaneroutes.GenAIJudgeStores{
 			Chats: store.NewChatExtStore(d.DB), Threads: store.NewThreadExtStore(d.DB),
 			Messages: store.NewMessageExtStore(d.DB), Blocks: store.NewMessageContentBlockExtStore(d.DB),
 		}, cp.InternalServiceSecret),
-		EnsureProjectForApp:        grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
-		LinkAppToProject:           grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
+		EnsureProjectForApp:        controlplaneroutes.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
+		LinkAppToProject:           controlplaneroutes.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
 		GtmAssetRelay:              gtmAssetRelayHandler(d, cp.InternalServiceSecret),
-		DeleteProjectCreatedForApp: grpcserver.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB), cp.InternalServiceSecret),
+		DeleteProjectCreatedForApp: controlplaneroutes.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB), cp.InternalServiceSecret),
 		WorkflowHealth:             workflowHealthHandler(d.Temporal),
 		PlatformEventsNotify:       platformEventsNotifyHandler(d, cp.InternalServiceSecret),
 	})
 }
 
 // platformEventsNotifyHandler is control-plane's platform-event doorbell
-// (grpcserver.PlatformEventsNotifyPath): a ring polls the org's reliant_cloud
+// (controlplaneroutes.PlatformEventsNotifyPath): a ring polls the org's reliant_cloud
 // platform-event triggers now (reliantcloud.Doorbell). Not mounted without
 // the internal-service secret or the schedules it rings.
 func platformEventsNotifyHandler(d HTTPRoutesDeps, secret string) http.Handler {
@@ -473,11 +475,11 @@ func platformEventsNotifyHandler(d HTTPRoutesDeps, secret string) http.Handler {
 		return nil
 	}
 	bell := reliantcloud.NewDoorbell(store.NewTriggerExtStore(d.DB), d.Schedules)
-	return grpcserver.NewPlatformEventsNotifyHandler(bell, secret)
+	return controlplaneroutes.NewPlatformEventsNotifyHandler(bell, secret)
 }
 
 // voiceReplyHandler makes a live voice call's replies for control-plane
-// (grpcserver.VoiceReplyPath), on the accounts, routing and ledger the
+// (controlplaneroutes.VoiceReplyPath), on the accounts, routing and ledger the
 // worker's model calls use. Not mounted without the internal-service secret.
 func voiceReplyHandler(d HTTPRoutesDeps, secret string) (http.Handler, error) {
 	if secret == "" || d.Recorder == nil {
@@ -491,7 +493,7 @@ func voiceReplyHandler(d HTTPRoutesDeps, secret string) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("voice replies: %w", err)
 	}
-	return grpcserver.NewVoiceReplyHandler(replier, httpRoutesMembership(d.Membership), secret), nil
+	return controlplaneroutes.NewVoiceReplyHandler(replier, httpRoutesMembership(d.Membership), secret), nil
 }
 
 // workflowHealthHandler is the status page's /health/workflows: healthy when
@@ -507,7 +509,7 @@ func workflowHealthHandler(t *TemporalClient) http.Handler {
 }
 
 // gtmAssetRelayHandler is the API server's half of the worker's GTM asset
-// relay (grpcserver.NewGtmAssetRelayHandler, internal/gtm/assetrelay): writes
+// relay (controlplaneroutes.NewGtmAssetRelayHandler, internal/gtm/assetrelay): writes
 // and deletes of asset objects through this process's bucket, for a worker
 // that holds no bucket identity (RELIANT_WORKER_GTM_ASSETS_API_URL).
 // Internal-service authenticated, and each call checked against the asset's
@@ -517,11 +519,11 @@ func gtmAssetRelayHandler(d HTTPRoutesDeps, secret string) http.Handler {
 	if d.Gate == nil || d.DB == nil {
 		return nil
 	}
-	var objects grpcserver.GtmAssetObjects
+	var objects controlplaneroutes.GtmAssetObjects
 	if s := d.GtmAssets.store(); s != nil {
 		objects = s
 	}
-	return grpcserver.NewGtmAssetRelayHandler(grpcserver.GtmAssetRelayDeps{
+	return controlplaneroutes.NewGtmAssetRelayHandler(controlplaneroutes.GtmAssetRelayDeps{
 		Assets: objects,
 		Rows:   gtmsvc.NewStore(d.DB),
 		Mutate: func(ctx context.Context, orgID, id string, fn func(context.Context, *store.GtmAsset) error) error {
@@ -534,7 +536,7 @@ func gtmAssetRelayHandler(d HTTPRoutesDeps, secret string) http.Handler {
 
 // httpRoutesMembership keeps a nil resolver a nil interface (a nil
 // *orgs.Resolver would be a non-nil one), so the handler fails closed.
-func httpRoutesMembership(r *orgs.Resolver) grpcserver.OrgMembership {
+func httpRoutesMembership(r *orgs.Resolver) controlplaneroutes.OrgMembership {
 	if r == nil {
 		return nil
 	}
@@ -617,8 +619,8 @@ func NewAPIListener(d APIListenerDeps) (*grpcserver.APIListener, error) {
 				// honour this sign-in's cookie on its own routes. Only with
 				// a control plane to share the internal-service secret with.
 				if secret := ControlPlaneEndpoint(d.ControlPlane).InternalServiceSecret; secret != "" {
-					mux.Handle(grpcserver.SessionResolvePath,
-						grpcserver.NewSessionResolveHandler(d.SignIn.Manager, d.Auth.Authenticator(), secret))
+					mux.Handle(controlplaneroutes.SessionResolvePath,
+						controlplaneroutes.NewSessionResolveHandler(d.SignIn.Manager, d.Auth.Authenticator(), secret))
 				}
 			}
 			return services
@@ -1315,7 +1317,7 @@ type TriggerAlertingDeps struct {
 // are internal-service signed: the sweep runs with no caller, and a resumed
 // trigger's owner may have no live session.
 //
-//forge:root-only api
+// The worker has one too: there an agent's tools turn activations on and off.
 func NewTriggerAlerting(d TriggerAlertingDeps) (*triggers.Alerting, error) {
 	return wireTriggerAlerting(d.DB, d.Publisher, d.ControlPlane, d.Integrations.PublicURL, d.Vault, d.Locks)
 }
@@ -1842,6 +1844,9 @@ type WorkflowReconcilerDeps struct {
 	// Answers sends the recorded answers to workflows' questions that are
 	// still owed.
 	Answers *question.Service
+	// PRLinks links chats to the pull requests their background commands
+	// opened, when the commands end.
+	PRLinks chatprlinks.Service
 }
 
 // ReconcilerStallWatchdog is the reconciler's stall watchdog mode, as
@@ -1880,6 +1885,23 @@ func (s approvalSweepStore) AnnounceApprovalResolution(ctx context.Context, a *d
 	return s.closer.AnnounceApprovalResolution(ctx, a)
 }
 
+// orphanedMail is the reconciler's view of mail whose thread has ended: found
+// in the store, and marked undelivered through the Mailbox, which tells the
+// chat's clients.
+type orphanedMail struct {
+	store.AgentMessageExtStore
+	mailbox *agentmailbox.Mailbox
+}
+
+func newOrphanedMail(repo orm.Context, pub core.UpdatePublisher) orphanedMail {
+	rows := store.NewAgentMessageExtStore(repo)
+	return orphanedMail{AgentMessageExtStore: rows, mailbox: agentmailbox.New(agentmailbox.Deps{Store: rows, Announcer: updatesOver(repo, pub)})}
+}
+
+func (o orphanedMail) MarkQueuedAgentMessagesUndeliveredForThread(ctx context.Context, toThreadID string) (int64, error) {
+	return o.mailbox.MarkQueuedAgentMessagesUndeliveredForThread(ctx, toThreadID)
+}
+
 // NewWorkflowReconciler builds the reconciler. Its namespace must match the
 // Temporal client's so reset (stuck-task recovery) requests land in the right
 // namespace; the task queue defaults to the shared worker queue. Backgrounded
@@ -1895,6 +1917,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 	if d.Runs != nil {
 		terminator = d.Runs
 	}
+	mail := newOrphanedMail(d.DB, d.Publisher)
 	r := reconciliation.New(reconciliation.Deps{
 		Store:            catalogpin.Publishing(d.DB, d.CatalogPins, d.Publisher),
 		Messages:         d.Messages,
@@ -1903,8 +1926,8 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		ToolCalls:        store.NewToolCallExtStore(d.DB),
 		RunEvents:        runevents.NewStore(d.DB),
 		Questions:        store.NewQuestionExtStore(d.DB),
-		Mailbox:          agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB), Announcer: updatesOver(d.DB, d.Publisher)}),
-		Orphans:          store.NewAgentMessageExtStore(d.DB),
+		Mailbox:          mail.mailbox,
+		Orphans:          mail,
 		Temporal:         d.Temporal.Client,
 		Config:           cfg,
 		Workflows:        store.NewWorkflowExtStore(d.DB),
@@ -1914,6 +1937,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		Observations:  store.NewNodeObservationExtStore(d.DB),
 		UsageLimits:   store.NewProviderBackoffExtStore(d.DB),
 		DataConverter: d.Temporal.DataConverter,
+		PRLinks:       d.PRLinks,
 	})
 	r.SetResetGuard(d.ResetGuard)
 	r.SetApprovals(approvalSweepStore{reads: store.NewApprovalExtStore(d.DB), closer: approvalclose.Publishing(d.DB, d.Publisher)})
@@ -2064,87 +2088,6 @@ func (b *ChatUpdateHeadsBackfill) pass(ctx context.Context) {
 	if report.Backfilled > 0 || report.Failed > 0 {
 		logging.InfoContext(ctx, "chat snapshot heads backfill pass",
 			"backfilled", report.Backfilled, "failed", report.Failed)
-	}
-}
-
-// Marking the phone chats that lack chats.phone_chat: how many chats one
-// statement looks at, how long it waits between them, and how long after the
-// first pass the second runs. By then a rolling deploy's last server of the
-// previous release, which creates phone chats without the mark, is gone.
-const (
-	phoneChatMarkingBatch = 500
-	phoneChatMarkingPause = 25 * time.Millisecond
-	phoneChatMarkingAgain = time.Hour
-)
-
-// PhoneChatMarking sets chats.phone_chat on the chats a voice call started
-// before the column existed, and on those the previous release creates during a
-// rollout or after a rollback (store.MarkPhoneChats). It goes through the chats
-// once when the server starts and once more an hour later, so every deploy
-// repeats it; with nothing to mark it only reads. One replica runs a pass at a
-// time; the others skip theirs. Until a chat is marked it lists as a text chat.
-type PhoneChatMarking struct {
-	db     orm.Context
-	locker dblock.Service
-}
-
-// PhoneChatMarkingDeps is the database the chats are in and the lock a pass
-// runs under.
-type PhoneChatMarkingDeps struct {
-	DB orm.Context
-	// Locks takes the lock a pass runs under.
-	Locks dblock.Service
-}
-
-// NewPhoneChatMarking is the marking of older phone chats.
-//
-//forge:root-only api
-func NewPhoneChatMarking(d PhoneChatMarkingDeps) (*PhoneChatMarking, error) {
-	return &PhoneChatMarking{db: d.DB, locker: d.Locks}, nil
-}
-
-// Run makes the two passes, then waits for ctx to end.
-func (p *PhoneChatMarking) Run(ctx context.Context) error {
-	p.pass(ctx)
-	select {
-	case <-ctx.Done():
-		return nil
-	case <-time.After(phoneChatMarkingAgain):
-	}
-	p.pass(ctx)
-	<-ctx.Done()
-	return nil
-}
-
-func (p *PhoneChatMarking) pass(ctx context.Context) {
-	release, ok, err := p.locker.TryLock(ctx, dblock.PhoneChatMarking)
-	if err != nil {
-		logging.WarnContext(ctx, "phone chat marking: taking the lock failed", "error", err)
-		return
-	}
-	if !ok {
-		return
-	}
-	defer release()
-	after, marked := "", 0
-	for ctx.Err() == nil {
-		last, n, err := store.MarkPhoneChats(ctx, p.db, after, phoneChatMarkingBatch)
-		if err != nil {
-			if ctx.Err() == nil {
-				logging.WarnContext(ctx, "phone chat marking pass failed", "marked", marked, "after", after, "error", err)
-			}
-			return
-		}
-		marked += n
-		if last == "" {
-			logging.InfoContext(ctx, "phone chat marking pass", "marked", marked)
-			return
-		}
-		after = last
-		select {
-		case <-ctx.Done():
-		case <-time.After(phoneChatMarkingPause):
-		}
 	}
 }
 
