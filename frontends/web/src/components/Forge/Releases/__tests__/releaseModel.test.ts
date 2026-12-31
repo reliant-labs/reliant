@@ -11,10 +11,11 @@
 
 import { describe, expect, it } from "vitest";
 
-import type { ReleasePromotion } from "@/services/forge/releases";
+import type { ReleaseGate, ReleasePromotion } from "@/services/forge/releases";
 
 import {
   buildReleaseModel,
+  checksOf,
   defaultBaseOf,
   detailEnvOf,
   filterRows,
@@ -85,6 +86,44 @@ describe("checks", () => {
     expect(row(0).checks).toMatchObject({ passed: 2, total: 2, failed: 0 });
     expect(row(2).checks).toMatchObject({ passed: 1, total: 2, failed: 1 });
     expect(row(6).checks).toBeNull();
+  });
+});
+
+describe("checks a rollback was let past", () => {
+  const gate = (name: string, status: ReleaseGate["status"], over: Partial<ReleaseGate> = {}): ReleaseGate => ({ name, status, rawStatus: "", summary: "", url: "", recordedBy: "", source: "claimed", ...over });
+  const WOULD_REFUSE = "ROLLBACK (would refuse): ";
+  const undetermined = gate("vulnerabilities", "skipped", { outcome: "rollback", summary: `${WOULD_REFUSE}not scanned` });
+  const passing = [gate("ci", "passed"), gate("e2e", "passed"), gate("smoke", "passed")];
+
+  it("counts one that could not be determined apart: not passed, not failed", () => {
+    expect(checksOf([undetermined])).toMatchObject({ passed: 0, total: 1, failed: 0, undetermined: 1 });
+    expect(checksOf([...passing, undetermined])).toMatchObject({ passed: 3, total: 4, failed: 0, undetermined: 1 });
+    expect(checksOf([...passing, gate("licenses", "failed"), undetermined])).toMatchObject({ passed: 3, total: 5, failed: 1, undetermined: 1 });
+  });
+
+  it("knows the record by its outcome, or by its summary alone", () => {
+    expect(checksOf([gate("sbom", "skipped", { outcome: "rollback" })])).toMatchObject({ total: 1, undetermined: 1 });
+    expect(checksOf([gate("sbom", "skipped", { summary: `${WOULD_REFUSE}no SBOM` })])).toMatchObject({ total: 1, undetermined: 1 });
+  });
+
+  it.each([
+    ["a failed rollback record as failed", gate("vulnerabilities", "failed", { outcome: "rollback", summary: `${WOULD_REFUSE}2 critical` }), { passed: 3, total: 4, failed: 1 }],
+    ["a rollback recorded as passed as passed", gate("freeze", "passed", { outcome: "rollback", summary: "rollback admitted during a freeze" }), { passed: 4, total: 4, failed: 0 }],
+    ["an ordinary skipped gate not at all", gate("smoke-url", "skipped", { summary: "no URL to smoke" }), { passed: 3, total: 3, failed: 0 }],
+  ])("counts %s", (_, extra, expected) => {
+    const checks = checksOf([...passing, extra])!;
+    expect(checks).toMatchObject(expected);
+    expect(checks.undetermined).toBeFalsy();
+  });
+
+  it("says so on the promotion's timeline entry, which is not marked ok", () => {
+    const steps = ledgerOf([{ v: "v1" }]);
+    const [only] = steps.get("env-prod")!;
+    const rolledBack: ReleasePromotion = { ...only!, gates: [...passing, undetermined] };
+    const entries = releaseTimeline(NEWEST_FIRST[2]!, PROD_ONLY, { get: (id) => (id === "env-prod" ? [rolledBack] : undefined) }, NEWEST_FIRST, FIXTURE_NAMES);
+    const promoted = entries.find((entry) => entry.title === "Promoted to prod")!;
+    expect(promoted.detail).toContain("checks 3/4 · 1 not determined");
+    expect(promoted.tone).toBe("neutral");
   });
 });
 

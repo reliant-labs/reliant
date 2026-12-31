@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
@@ -34,7 +34,7 @@ func TestActivationRunsTheProjectWorkflowAndShowsWhere(t *testing.T) {
 	ctx := context.Background()
 	const path = "control-plane/.reliant/workflows/triage.yaml"
 	projectYAML := strings.Replace(declaringWorkflowYAML, "name: triage\n", "name: triage\ndescription: the project's\n", 1)
-	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "triage", Name: "triage", RelativePath: path, YAMLContent: projectYAML}})
+	wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "triage", Name: "triage", RelativePath: path, YAMLContent: projectYAML}})
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, env.repo, env.projectID, env.daemonID)
 	_, err = machinecatalog.NewFromORM(env.repo.ORM(), env.repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
@@ -75,22 +75,22 @@ func TestActivationRunsTheProjectWorkflowAndShowsWhere(t *testing.T) {
 	src = one.Msg.GetTrigger().GetDefinitionSource()
 	require.NotNil(t, src)
 	assert.Empty(t, src.GetDaemonId())
-	assert.Equal(t, config.DefinitionHash([]byte(projectYAML)), src.GetContentHash())
+	assert.Equal(t, projectconfig.DefinitionHash([]byte(projectYAML)), src.GetContentHash())
 	assert.Contains(t, strings.Join(src.GetWarnings(), "\n"), "has never synced this project")
 
 	// Advance the union from a different machine, without moving the one
 	// configured for the original activation. Compare raw source, including
 	// a trailing newline that does not change the parsed workflow.
 	freshYAML := projectYAML + "\n"
-	wj, err = config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "triage", Name: "triage", RelativePath: path, YAMLContent: freshYAML}})
+	wj, err = projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "triage", Name: "triage", RelativePath: path, YAMLContent: freshYAML}})
 	require.NoError(t, err)
 	_, err = machinecatalog.NewFromORM(env.repo.ORM(), env.repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 		ProjectID: env.projectID, DaemonID: fresh, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC().Add(time.Second),
 	}, true, nil)
 	require.NoError(t, err)
 	for _, activation := range []struct{ id, machine, hash string }{
-		{got.GetId(), env.daemonID, config.DefinitionHash([]byte(projectYAML))},
-		{other.GetId(), fresh, config.DefinitionHash([]byte(freshYAML))},
+		{got.GetId(), env.daemonID, projectconfig.DefinitionHash([]byte(projectYAML))},
+		{other.GetId(), fresh, projectconfig.DefinitionHash([]byte(freshYAML))},
 	} {
 		resp, err := env.svc.GetTrigger(env.ctx, connect.NewRequest(&reliantv1.GetTriggerRequest{Id: activation.id}))
 		require.NoError(t, err)

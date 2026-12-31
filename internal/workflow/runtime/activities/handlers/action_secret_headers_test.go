@@ -128,6 +128,10 @@ func (c *ledgerCapture) CompleteIntegrationWrite(_ context.Context, _ string, re
 	return true, nil
 }
 
+func (c *ledgerCapture) ListIntegrationWritesByID(context.Context, []string) ([]*core.IntegrationWrite, error) {
+	return nil, nil
+}
+
 func (c *ledgerCapture) dump(t *testing.T) string {
 	t.Helper()
 	c.mu.Lock()

@@ -518,6 +518,7 @@ service BillingService {
   }
   // Remains POST-only: each invoice carries Stripe's hosted-invoice and PDF
   // URLs, bearer links that must not be cached as a safe read.
+  // forge:lint-disable-next-line forge-idempotency-read-undeclared: the response carries Stripe bearer links, which a cache must not store
   rpc ListCurrentUserInvoices(ListCurrentUserInvoicesRequest) returns (ListCurrentUserInvoicesResponse) {
     option (forge.v1.method) = {auth_required: true};
   }
@@ -538,6 +539,7 @@ service BillingService {
   }
 
   // Wallet (per-user).
+  // forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: creates the caller's empty wallet when there is none
   rpc GetCurrentUserWalletOverview(GetCurrentUserWalletOverviewRequest) returns (GetCurrentUserWalletOverviewResponse) {
     option (forge.v1.method) = {auth_required: true};
   }
@@ -601,6 +603,7 @@ service BillingService {
   }
 
   // Reliant managed-LLM access (per-user).
+  // forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: saves the caller's managed-access entitlement
   rpc GetCurrentUserReliantState(GetCurrentUserReliantStateRequest) returns (GetCurrentUserReliantStateResponse) {
     option (forge.v1.method) = {auth_required: true};
   }
@@ -616,6 +619,7 @@ service BillingService {
       activity: {none: "personal account and billing self-service, not org activity; audit_log records it"}
     };
   }
+  // forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: saves the caller's managed-access entitlement
   rpc GetCurrentUserReliantOverview(GetCurrentUserReliantOverviewRequest) returns (GetCurrentUserReliantOverviewResponse) {
     option (forge.v1.method) = {auth_required: true};
   }
@@ -633,6 +637,7 @@ service BillingService {
 
   // Workspace compute plan (per-user). Remains POST-only: the response may
   // contain a bearer management URL and must not be cached as a safe read.
+  // forge:lint-disable-next-line forge-idempotency-read-undeclared: the response can carry a bearer management URL, which a cache must not store
   rpc GetCurrentUserComputeSubscription(GetCurrentUserComputeSubscriptionRequest) returns (GetCurrentUserComputeSubscriptionResponse) {
     option (forge.v1.method) = {auth_required: true};
   }

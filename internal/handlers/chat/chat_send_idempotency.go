@@ -247,10 +247,9 @@ func (s *Service) priorSendOrReplay(ctx context.Context, chat *db.Chat, id, user
 	}
 	if prior.undelivered {
 		// Never read, so it is not a message the agent has: the send starts over
-		// under the same id.
-		if _, err := s.deps.AgentMessages.DeleteUndeliveredAgentMessage(ctx, prior.mailbox.ID, chat.ID); err != nil {
-			return nil, nil, svcerr.WrapOr(err, svcerr.Internal("failed to retry an undelivered message"))
-		}
+		// under the same id. The write that takes the id removes the row
+		// (savedSendID, enqueueHumanMessage), so a send refused before then
+		// leaves the undelivered message where its author can see it.
 		return nil, nil, nil
 	}
 	if prior.settled {
@@ -310,31 +309,49 @@ func (s *Service) enqueueHumanMessage(ctx context.Context, msg *db.AgentMessage,
 var errSendAlreadySaved = errors.New("send already saved")
 
 // savedSendID is the id of the message an earlier attempt of this send saved
-// in chat, "" when there is none: the transcript row, or the mailbox row for a
-// message queued to a running thread (the thread's next turn drains that into
-// history, so it must not be saved a second time).
+// in chat (savedSend), "" when there is none. A row that was never delivered is
+// no saved message: it is removed, and the send takes its id.
 func (s *Service) savedSendID(ctx context.Context, chatID, id string) (string, error) {
+	savedID, undelivered, err := s.savedSend(ctx, chatID, id)
+	if err != nil {
+		return "", err
+	}
+	if undelivered {
+		if _, err := s.deps.AgentMessages.DeleteUndeliveredAgentMessage(ctx, savedID, chatID); err != nil {
+			return "", fmt.Errorf("retry an undelivered message: %w", err)
+		}
+		return "", nil
+	}
+	return savedID, nil
+}
+
+// savedSend looks up what an earlier attempt of this send left in chat, "" when
+// there is nothing: the transcript row, or the mailbox row for a message queued
+// to a running thread (the thread's next turn drains that into history, so it
+// must not be saved a second time). undelivered says it is a mailbox row whose
+// thread ended before reading it. It only reads.
+func (s *Service) savedSend(ctx context.Context, chatID, id string) (savedID string, undelivered bool, err error) {
 	msg, err := s.deps.Messages.FindMessage(ctx, id)
 	if err != nil {
-		return "", fmt.Errorf("check for an earlier send: %w", err)
+		return "", false, fmt.Errorf("check for an earlier send: %w", err)
 	}
 	if msg != nil {
 		if msg.ChatID != chatID {
-			return "", launch.ErrClientMessageReused
+			return "", false, launch.ErrClientMessageReused
 		}
-		return msg.ID, nil
+		return msg.ID, false, nil
 	}
 	row, err := s.deps.AgentMessages.GetAgentMessage(ctx, id)
 	if err != nil {
-		return "", fmt.Errorf("check for an earlier queued send: %w", err)
+		return "", false, fmt.Errorf("check for an earlier queued send: %w", err)
 	}
 	if row == nil {
-		return "", nil
+		return "", false, nil
 	}
 	if row.ChatID != chatID {
-		return "", launch.ErrClientMessageReused
+		return "", false, launch.ErrClientMessageReused
 	}
-	return row.ID, nil
+	return row.ID, row.Status == core.AgentMessageStatusUndelivered, nil
 }
 
 // runStartedForPriorSend reports whether an earlier attempt of this send saved

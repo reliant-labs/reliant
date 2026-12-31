@@ -44,8 +44,8 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // LockMachineCheckouts takes the transaction-scoped advisory lock that makes
@@ -288,10 +288,10 @@ func rewriteProjectCatalogUnion(ctx context.Context, db orm.Context, projectID s
 	if err != nil {
 		return err
 	}
-	if union.WorkflowsJSON, err = config.EncodeCatalogJSON(config.UnionWorkflows(catalogs)); err != nil {
+	if union.WorkflowsJSON, err = projectconfig.EncodeCatalogJSON(projectconfig.UnionWorkflows(catalogs)); err != nil {
 		return err
 	}
-	if union.PresetsJSON, err = config.EncodeCatalogJSON(config.UnionPresets(catalogs)); err != nil {
+	if union.PresetsJSON, err = projectconfig.EncodeCatalogJSON(projectconfig.UnionPresets(catalogs)); err != nil {
 		return err
 	}
 	_, err = SetProjectConfigCatalogUnion(ctx, db, projectID, union, time.Now().UTC())

@@ -49,19 +49,20 @@ export const SECTION_TITLES: Record<SectionKey, string> = {
 };
 
 /**
- * Where each rule is applied (§7 of the design): models and spend at the
- * Reliant gateway, which binds every app version; the rest on Reliant's
- * servers, rolling out section by section, each in audit first.
+ * Where each rule is checked (§7 of the design): spend at the Reliant
+ * gateway, which binds every app version; models there and where a run picks
+ * its model; the rest on Reliant's servers. Whether the check blocks anything
+ * is the servers' to say (policyEnforcement.ts), never this list's.
  */
-export const SECTION_ENFORCED_BY: Record<SectionKey, string> = {
-  models: "Applied by the Reliant gateway, for every version of the app.",
-  providers: "Applied by Reliant's servers when a chat picks an account.",
-  automations: "Applied by Reliant's servers when an automation picks an account.",
-  spend: "Applied by the Reliant gateway, for every version of the app.",
-  integrations: "Applied by Reliant's servers each time a run uses a connection.",
-  mcp: "Applied by Reliant's servers to what agents can see and call.",
-  approvals: "Applied by Reliant's servers when a run starts.",
-  machines: "Applied by Reliant's servers to every command a run sends to a machine.",
+export const SECTION_CHECKED_BY: Record<SectionKey, string> = {
+  models: "Covers models used through Reliant, not members' own accounts or local models. Checked by Reliant's servers when a chat or an automation picks its model, and by the Reliant gateway on every call.",
+  providers: "Checked by Reliant's servers when a chat picks an account.",
+  automations: "Checked by Reliant's servers when an automation picks an account.",
+  spend: "Checked by the Reliant gateway, for every version of the app.",
+  integrations: "Checked by Reliant's servers each time a run uses a connection.",
+  mcp: "Checked by Reliant's servers for what agents can see and call.",
+  approvals: "Checked by Reliant's servers when a run starts.",
+  machines: "Checked by Reliant's servers for every command a run sends to a machine.",
 };
 
 export function emptyPolicy(): OrgPolicy {
@@ -125,8 +126,12 @@ export function toggled<T extends string | number>(list: readonly T[], value: T,
 
 // ── Modes ───────────────────────────────────────────────────────────────────
 
-/** UNSPECIFIED is read as AUDIT, the mode that refuses nothing (the proto's rule). */
-export function isEnforced(mode: OrgPolicyMode | undefined): boolean {
+/**
+ * The section's own mode is Enforce. That alone blocks nothing: the servers
+ * must enforce the section too (policyEnforcement.ts). UNSPECIFIED is read as
+ * AUDIT, the mode that refuses nothing (the proto's rule).
+ */
+export function isEnforceMode(mode: OrgPolicyMode | undefined): boolean {
   return mode === OrgPolicyMode.ENFORCE;
 }
 

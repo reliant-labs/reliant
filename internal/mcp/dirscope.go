@@ -4,7 +4,7 @@ package mcp
 import (
 	"strings"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // Directory-scoped MCP servers.
@@ -33,7 +33,7 @@ import (
 // rather than matched on a server name here. Which servers index a tree is a
 // fact about the servers a USER installs — reliant cannot enumerate them, and a
 // name match would silently miss every server it had not been taught.
-func isDirScopedServer(cfg config.MCPServer) bool {
+func isDirScopedServer(cfg projectconfig.MCPServer) bool {
 	return cfg.DirScoped
 }
 
@@ -59,7 +59,7 @@ func dirClientKey(serverName, projectPath string) string {
 // tree is the reason to write the field at all. Returning "" means "inherit the
 // daemon's directory", which is the pre-existing behaviour and the right answer
 // for a server that does not care.
-func resolveServerDir(cfg config.MCPServer, projectPath string) string {
+func resolveServerDir(cfg projectconfig.MCPServer, projectPath string) string {
 	if d := strings.TrimSpace(cfg.Dir); d != "" {
 		return d
 	}

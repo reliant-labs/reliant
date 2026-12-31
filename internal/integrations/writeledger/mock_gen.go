@@ -345,7 +345,7 @@ func (m *MockRunner) RunAuthenticatedCalls() []MockRunnerRunAuthenticatedCall {
 var _ Runner = (*MockRunner)(nil)
 
 // forge:section MockStore
-// forge:hash=d18325034c1f441ec6e1cb142d1f62878125e5b38ae0173b58b74be30fbe2ffd
+// forge:hash=53668dfd79ade601b571b93ff4a54df568c0fc0810ef69c57810a28fbe902f31
 
 // MockStore is a test mock for the Store interface.
 //
@@ -356,8 +356,9 @@ var _ Runner = (*MockRunner)(nil)
 // canonical "MockStore.<Method>Func not set" error.
 type MockStore struct {
 	contractkit.Recorder
-	CreateIntegrationWriteFunc   func(context.Context, *core.IntegrationWrite) error
-	CompleteIntegrationWriteFunc func(context.Context, string, core.IntegrationWriteResult) (bool, error)
+	CreateIntegrationWriteFunc    func(context.Context, *core.IntegrationWrite) error
+	CompleteIntegrationWriteFunc  func(context.Context, string, core.IntegrationWriteResult) (bool, error)
+	ListIntegrationWritesByIDFunc func(context.Context, []string) ([]*core.IntegrationWrite, error)
 }
 
 // CreateIntegrationWrite records the call and delegates to CreateIntegrationWriteFunc when set.
@@ -376,6 +377,15 @@ func (m *MockStore) CompleteIntegrationWrite(ctx context.Context, id string, res
 		return m.CompleteIntegrationWriteFunc(ctx, id, res)
 	}
 	return false, contractkit.MockNotSet("MockStore", "CompleteIntegrationWrite")
+}
+
+// ListIntegrationWritesByID records the call and delegates to ListIntegrationWritesByIDFunc when set.
+func (m *MockStore) ListIntegrationWritesByID(ctx context.Context, ids []string) ([]*core.IntegrationWrite, error) {
+	m.Recorder.Record("ListIntegrationWritesByID", ctx, ids)
+	if m.ListIntegrationWritesByIDFunc != nil {
+		return m.ListIntegrationWritesByIDFunc(ctx, ids)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListIntegrationWritesByID")
 }
 
 // MockStoreCreateIntegrationWriteCall is one recorded call of MockStore.CreateIntegrationWrite, one
@@ -415,6 +425,26 @@ func (m *MockStore) CompleteIntegrationWriteCalls() []MockStoreCompleteIntegrati
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
 		r.Res, _ = c.Args[2].(core.IntegrationWriteResult)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListIntegrationWritesByIDCall is one recorded call of MockStore.ListIntegrationWritesByID, one
+// field per parameter.
+type MockStoreListIntegrationWritesByIDCall struct {
+	Ctx context.Context
+	Ids []string
+}
+
+// ListIntegrationWritesByIDCalls returns every recorded ListIntegrationWritesByID call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListIntegrationWritesByID").
+func (m *MockStore) ListIntegrationWritesByIDCalls() []MockStoreListIntegrationWritesByIDCall {
+	var out []MockStoreListIntegrationWritesByIDCall
+	for _, c := range m.Recorder.Calls("ListIntegrationWritesByID") {
+		var r MockStoreListIntegrationWritesByIDCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Ids, _ = c.Args[1].([]string)
 		out = append(out, r)
 	}
 	return out

@@ -1873,8 +1873,10 @@ type MintedCredential struct {
 	LastRotatedAt  *timestamppb.Timestamp `protobuf:"bytes,16,opt,name=last_rotated_at,json=lastRotatedAt,proto3" json:"last_rotated_at,omitempty"`
 	// failures counts consecutive failed attempts; last_failure names the last
 	// one: mint_failed, store_conflict (the secret was written by someone else
-	// since; RotateMintedCredential writes over it), store_failed or
-	// record_failed.
+	// since; RotateMintedCredential writes over it), store_failed,
+	// record_failed or email_required (the organization's owner has no email, so
+	// the approved token waits; the current one is renewed meanwhile where the
+	// approval still allows it, with no more scopes than it had).
 	Failures    uint32                 `protobuf:"varint,17,opt,name=failures,proto3" json:"failures,omitempty"`
 	LastFailure string                 `protobuf:"bytes,18,opt,name=last_failure,json=lastFailure,proto3" json:"last_failure,omitempty"`
 	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,19,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`

@@ -8,8 +8,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // EnsureGeneralChatProject creates the private backing project and main workspace
@@ -48,7 +48,7 @@ func EnsureGeneralChatProject(ctx context.Context, db orm.Context, userID, orgID
 		}); err != nil {
 			return err
 		}
-		return UpsertProjectConfigRecord(ctx, db, &core.ProjectConfigRecord{ProjectID: id, DaemonID: config.SeedDaemonID})
+		return UpsertProjectConfigRecord(ctx, db, &core.ProjectConfigRecord{ProjectID: id, DaemonID: projectconfig.SeedDaemonID})
 	})
 	if err != nil {
 		return "", fmt.Errorf("ensure general chat project: %w", err)

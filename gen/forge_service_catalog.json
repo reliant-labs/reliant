@@ -10840,7 +10840,7 @@
             "Activity": {
               "Mutating": false
             },
-            "Description": "ListQueuedAgentMessages returns the messages currently sitting in a\nthread's mailbox (agent_messages) with status = queued -- i.e. sent via\nSendAgentMessage or spawn_send but not yet drained into that thread's\nhistory. This is what lets a human see what they queued instead of it\nbeing invisible until the agent happens to drain it."
+            "Description": "ListQueuedAgentMessages returns the messages currently sitting in a\nthread's mailbox (agent_messages) with status = queued -- i.e. sent via\nSendAgentMessage or spawn_send but not yet drained into that thread's\nhistory. This is what lets a human see what they queued instead of it\nbeing invisible until the agent happens to drain it.\n\nThe chat's owner reads the whole queue. A member who may reply reads only\nthe messages they queued themselves, and those of theirs that were never\ndelivered, in every thread of the chat: which thread a run reads their\nmessage on is the server's choice."
           },
           {
             "Name": "CancelQueuedAgentMessage",
@@ -10862,7 +10862,7 @@
               "Declared": true,
               "None": "withdraws a queued mailbox message before delivery: per-turn agent traffic"
             },
-            "Description": "CancelQueuedAgentMessage revokes a single queued mailbox entry before\nthe target agent drains it. This is a race against the agent's own loop\nboundary -- see CancelQueuedAgentMessageResponse for the honesty\ncontract when the message was already delivered."
+            "Description": "CancelQueuedAgentMessage revokes a single queued mailbox entry before\nthe target agent drains it. This is a race against the agent's own loop\nboundary -- see CancelQueuedAgentMessageResponse for the honesty\ncontract when the message was already delivered.\n\nA member who may reply can remove only a message of their own that was\nnever delivered (ListQueuedAgentMessagesResponse.undelivered). Any other\nid is NOT_FOUND to them."
           },
           {
             "Name": "InterruptThread",
@@ -12283,6 +12283,12 @@
           "ListQueuedAgentMessagesResponse": [
             {
               "Name": "messages",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.QueuedAgentMessage"
+            },
+            {
+              "Name": "undelivered",
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.QueuedAgentMessage"
@@ -14274,6 +14280,12 @@
               "kind": "message",
               "type_name": "reliant.v1.QueuedAgentMessage",
               "repeated": true
+            },
+            {
+              "name": "undelivered",
+              "kind": "message",
+              "type_name": "reliant.v1.QueuedAgentMessage",
+              "repeated": true
             }
           ],
           "reliant.v1.ListStepExecutionsRequest": [
@@ -14557,6 +14569,11 @@
             },
             {
               "name": "author_name",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "thread_id",
               "kind": "string",
               "optional": true
             }
@@ -56610,6 +56627,16 @@
       "proto_file": "reliant/v1/org_policy_impact.proto",
       "methods": [
         {
+          "id": "reliant.v1.OrgPolicyImpactService/GetPolicyEnforcement",
+          "name": "GetPolicyEnforcement",
+          "input": "reliant.v1.GetPolicyEnforcementRequest",
+          "output": "reliant.v1.GetPolicyEnforcementResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.OrgPolicyImpactService/GetPolicyImpact",
           "name": "GetPolicyImpact",
           "input": "reliant.v1.GetPolicyImpactRequest",
@@ -56646,11 +56673,41 @@
               "Mutating": false
             },
             "Description": "GetPolicyImpact judges the org's live chats against a proposed policy's\nproviders, automations and models sections, each by the latest model\ncall it made in the last window_days: how many would be refused at their\nnext call, and why. It reads only; nothing is written or enforced."
+          },
+          {
+            "Name": "GetPolicyEnforcement",
+            "InputType": "GetPolicyEnforcementRequest",
+            "OutputType": "GetPolicyEnforcementResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetPolicyEnforcementRequest",
+            "OutputTypeFQ": "reliant.v1.GetPolicyEnforcementResponse",
+            "InputProtoFile": "reliant/v1/org_policy_impact.proto",
+            "OutputProtoFile": "reliant/v1/org_policy_impact.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetPolicyEnforcement says which policy sections this deployment's reliant\nservers enforce today, so the Policies page never calls a rule enforced\nthat is only counted. It is the platform's side alone: a section refuses\nsomething when its level here is ENFORCE and its own mode is too. The\nanswer is the same for every org and names none, so any signed-in caller\nmay ask: a policy binds every member, and every member may read it."
           }
         ],
         "ProtoFile": "reliant/v1/org_policy_impact.proto",
         "ModulePath": "github.com/reliant-labs/reliant",
         "Messages": {
+          "GetPolicyEnforcementRequest": null,
+          "GetPolicyEnforcementResponse": [
+            {
+              "Name": "sections",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.PolicySectionEnforcement"
+            }
+          ],
           "GetPolicyImpactRequest": [
             {
               "Name": "org_id",
@@ -56699,6 +56756,15 @@
         },
         "Audience": "user",
         "Schemas": {
+          "reliant.v1.GetPolicyEnforcementRequest": [],
+          "reliant.v1.GetPolicyEnforcementResponse": [
+            {
+              "name": "sections",
+              "kind": "message",
+              "type_name": "reliant.v1.PolicySectionEnforcement",
+              "repeated": true
+            }
+          ],
           "reliant.v1.GetPolicyImpactRequest": [
             {
               "name": "org_id",
@@ -56750,12 +56816,48 @@
               "name": "automations",
               "kind": "int32"
             }
+          ],
+          "reliant.v1.PolicySectionEnforcement": [
+            {
+              "name": "section",
+              "kind": "string"
+            },
+            {
+              "name": "level",
+              "kind": "enum",
+              "type_name": "reliant.v1.PolicyEnforcementLevel"
+            }
           ]
         },
         "SchemaFiles": {
+          "reliant.v1.GetPolicyEnforcementRequest": "reliant/v1/org_policy_impact.proto",
+          "reliant.v1.GetPolicyEnforcementResponse": "reliant/v1/org_policy_impact.proto",
           "reliant.v1.GetPolicyImpactRequest": "reliant/v1/org_policy_impact.proto",
           "reliant.v1.GetPolicyImpactResponse": "reliant/v1/org_policy_impact.proto",
-          "reliant.v1.PolicyImpactReason": "reliant/v1/org_policy_impact.proto"
+          "reliant.v1.PolicyImpactReason": "reliant/v1/org_policy_impact.proto",
+          "reliant.v1.PolicySectionEnforcement": "reliant/v1/org_policy_impact.proto"
+        },
+        "Enums": {
+          "reliant.v1.PolicyEnforcementLevel": [
+            "POLICY_ENFORCEMENT_LEVEL_UNSPECIFIED",
+            "POLICY_ENFORCEMENT_LEVEL_OFF",
+            "POLICY_ENFORCEMENT_LEVEL_AUDIT",
+            "POLICY_ENFORCEMENT_LEVEL_ENFORCE"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.v1.PolicyEnforcementLevel": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.v1.PolicyEnforcementLevel": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "PolicyEnforcementLevel"
+          }
         }
       }
     },
@@ -99373,7 +99475,7 @@
       "id": "StoredConfigProvider",
       "name": "StoredConfigProvider",
       "kind": "provider",
-      "type": "*github.com/reliant-labs/reliant/internal/config.StoredConfigProvider",
+      "type": "*github.com/reliant-labs/reliant/internal/projectconfig.StoredConfigProvider",
       "source": {
         "path": "internal/app/providers_worker.go",
         "symbol": "NewStoredConfigProvider"

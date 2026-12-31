@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 func TestPlacementOf_BuiltIns(t *testing.T) {
@@ -38,10 +38,10 @@ func TestPlacementOf_MCPToolsInheritDaemon(t *testing.T) {
 }
 
 func TestMCPServerPlacement_UserConfigNeverClaimsServer(t *testing.T) {
-	for _, cfg := range []config.MCPServer{
-		{Type: config.MCPStdio, Command: "npx"},
-		{Type: config.MCPHTTP, URL: "https://example.com/mcp"},
-		{Type: config.MCPSse, URL: "http://localhost:9000/sse"},
+	for _, cfg := range []projectconfig.MCPServer{
+		{Type: projectconfig.MCPStdio, Command: "npx"},
+		{Type: projectconfig.MCPHTTP, URL: "https://example.com/mcp"},
+		{Type: projectconfig.MCPSse, URL: "http://localhost:9000/sse"},
 		{},
 	} {
 		assert.Equal(t, PlacementDaemon, MCPServerPlacement(cfg), "%+v", cfg)

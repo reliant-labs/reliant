@@ -1,7 +1,4 @@
-import { fetch as expoFetch } from "expo/fetch";
-import { CLOUD_ISSUER } from "./auth/cloud";
-import { getSessionToken } from "./auth/session-token";
-import { emitAuthExpired } from "./events";
+import { controlPlaneRead } from "./control-plane-read";
 
 export type Organization = { id: string; name: string; slug?: string; isDefault: boolean };
 export type Memberships = { organizations: Organization[]; defaultOrgId: string };
@@ -20,46 +17,10 @@ export function organizationForSegment(
 
 /** The same authenticated control-plane RPC used by the web switcher. */
 export async function listMyOrganizations(signal: AbortSignal): Promise<Memberships> {
-  const token = getSessionToken();
-  if (!token) throw new Error("Session unavailable");
-  const controller = new AbortController();
-  let interrupt!: () => void;
-  const stopped = new Promise<never>((_, reject) => {
-    interrupt = () => {
-      controller.abort();
-      reject(new Error("Organization lookup interrupted"));
-    };
-  });
-  signal.addEventListener("abort", interrupt);
-  const timer = setTimeout(interrupt, 10_000);
-  try {
-    if (signal.aborted) throw new Error("Organization lookup interrupted");
-    return await Promise.race([stopped, lookup(token, controller.signal)]);
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", interrupt);
-  }
-}
-
-async function lookup(token: string, signal: AbortSignal): Promise<Memberships> {
-  const response = await expoFetch(
-    `${CLOUD_ISSUER}/controlplane.v1.OrganizationService/ListMyOrganizations`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Connect-Protocol-Version": "1",
-        Authorization: `Bearer ${token}`,
-      },
-      body: "{}",
-      credentials: "omit",
-      redirect: "error",
-      signal,
-    },
+  const body = await controlPlaneRead(
+    "controlplane.v1.OrganizationService/ListMyOrganizations",
+    signal,
   );
-  if (response.status === 401 && !signal.aborted && token === getSessionToken()) emitAuthExpired();
-  if (!response.ok || response.redirected) throw new Error("Organizations unavailable");
-  const body: unknown = await response.json();
   if (!body || typeof body !== "object" || Array.isArray(body))
     throw new Error("Invalid organizations");
   const value = body as Record<string, unknown>;
