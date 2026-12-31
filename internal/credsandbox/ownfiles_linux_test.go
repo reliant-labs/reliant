@@ -75,6 +75,7 @@ func newOwnMachine(t *testing.T) ownMachine {
 	git(t, m.a, "worktree", "add", "-q", "-b", "chat-1", m.wt)
 	git(t, m.b, "worktree", "add", "-q", "-b", "chat-1", filepath.Join(home, ".reliant", "worktrees", "b", "chat-1"))
 	git(t, m.b, "worktree", "add", "-q", "-b", "chat-2", filepath.Join(home, ".reliant", "worktrees", "b", "chat-2"))
+	marker(t, filepath.Join(m.wt, "main.go")) // its own path, not the main checkout's
 	return m
 }
 
@@ -85,8 +86,8 @@ func (m ownMachine) others(t *testing.T) map[string]string {
 	return map[string]string{
 		"another project's main checkout":        filepath.Join(m.b, "main.go"),
 		"its own project's main checkout":        filepath.Join(m.a, "main.go"),
-		"another project's worktree, same chat":  filepath.Join(wts, "b", "chat-1", "main.go"),
-		"another project's worktree, other chat": filepath.Join(wts, "b", "chat-2", "main.go"),
+		"another project's worktree, same chat":  marker(t, filepath.Join(wts, "b", "chat-1", "main.go")),
+		"another project's worktree, other chat": marker(t, filepath.Join(wts, "b", "chat-2", "main.go")),
 		"a git copy in the Go module cache":      marker(t, filepath.Join(m.mod, "cache", "vcs", "abc", "packed")),
 		"an unpacked Go module":                  marker(t, filepath.Join(m.mod, "example.com", "private@v1.0.0", "p.go")),
 		"the Go build cache":                     marker(t, filepath.Join(m.cache, "go-build", "00", "x-d")),
@@ -249,6 +250,27 @@ func TestOwnFiles_ALinkedReadableIsRefused(t *testing.T) {
 	}
 }
 
+// A checkout of another repository inside the command's stays empty, but for
+// what the workflow names in it, which is read-only there too.
+func TestOwnFiles_ACheckoutInsideItsOwn(t *testing.T) {
+	testkit.Slow(t, "runs commands in real user, mount and PID namespaces")
+	requireSandbox(t)
+	m := newOwnMachine(t)
+	nested := filepath.Join(m.wt, "sub", "other")
+	secret, named := marker(t, filepath.Join(nested, "s.txt")), marker(t, filepath.Join(nested, "data", "d.txt"))
+	git(t, nested, "init", "-q", "-b", "main")
+
+	out, _ := m.run(t, m.wt, m.own(filepath.Dir(named)), nil, "cat "+secret+" "+named+"; echo no > "+named+"; echo no > "+filepath.Dir(named)+"/new; true")
+	assert.NotContains(t, out, "MARK "+secret)
+	assert.Contains(t, out, "MARK "+named)
+	assert.NoFileExists(t, filepath.Join(filepath.Dir(named), "new"))
+	scope := m.scope(filepath.Dir(named))
+	rules := FileRulesFor(t.Context(), &scope)
+	assert.ErrorIs(t, rules.CheckRead(secret), ErrFileScope)
+	assert.NoError(t, rules.CheckRead(named))
+	assert.ErrorIs(t, rules.CheckWrite(named), ErrFileScope)
+}
+
 // The words of a command are a model's: its environment names no directory
 // that is then shown to it.
 func TestOwnFiles_TheCommandsEnvironmentOpensNothing(t *testing.T) {
@@ -275,7 +297,7 @@ func TestOwnFiles_ACommandAToolStartsIsLimitedToo(t *testing.T) {
 		cmd.Dir = m.wt
 		require.NoError(t, WrapForFileScope(daemonpolicy.WithFileScope(t.Context(), &scope), cmd))
 		out, _ := cmd.CombinedOutput()
-		assert.Contains(t, string(out), "MARK "+filepath.Join(m.a, "main.go"), "its own checkout's file")
+		assert.Contains(t, string(out), "MARK "+filepath.Join(m.wt, "main.go"), "its own checkout's file")
 		assert.Equal(t, !own, strings.Contains(string(out), "MARK "+filepath.Join(m.b, "main.go")))
 	}
 }

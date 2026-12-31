@@ -235,7 +235,10 @@ func (r *FileRules) ownFiles(s *daemonpolicy.FileScope, home string, env []strin
 	}
 	for _, k := range plan.View.Keep {
 		r.kept = append(r.kept, k.Path)
-		if k.Own && !under(k.Path, plan.Rejected...) {
+		switch {
+		case k.ReadOnly:
+			r.readOnly = append(r.readOnly, place{path: k.Path}) // also inside its own checkout
+		case k.Own && !under(k.Path, plan.Rejected...):
 			r.own = append(r.own, place{path: k.Path})
 		}
 	}

@@ -321,7 +321,7 @@ func ownView(in planEnv, declared []string) (v *View, tools []Overlay, refused [
 // protection: what a command makes there is gone when it exits.
 func restrictToOwn(p Plan, in planEnv, declared []string) Plan {
 	v, tools, refused := ownView(in, declared)
-	p.View, p.Unkept = v, cleanAbs(refused)
+	p.View, p.Unkept = v, dedupe(refused) // not cleanAbs, which drops "/"
 	var writes []string
 	for _, k := range v.Keep {
 		if !k.ReadOnly {
