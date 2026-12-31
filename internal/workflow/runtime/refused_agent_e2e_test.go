@@ -18,6 +18,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/stopreason"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
@@ -91,8 +92,32 @@ func TestARefusedAgentIsNotResumedByAMessage(t *testing.T) {
 			require.NotEmpty(t, e.reportsFrom("tc1"))
 			assert.Equal(t, "4@tc1", e.reportsFrom("tc1")[0], "its parent is told it did not finish")
 			assert.Contains(t, e.childStatuses("tc1"), "completed", "stored as finished, so spawn_send to it fails and queues nothing")
+			for _, end := range e.ends("tc1") {
+				if tc.reason == stopreason.Refused {
+					assert.Equal(t, model.OutcomeFailure, end["outcome"], "it did not do its work")
+				} else {
+					assert.NotContains(t, end, "outcome", "only a refused agent has a verdict")
+				}
+			}
+			for _, end := range e.ends("") {
+				assert.NotContains(t, end, "outcome", "the run that spawned it has none")
+			}
 		})
 	}
+}
+
+// ends is the terminal statuses written for toolCallID's agent, "" for the root.
+func (e *subAgentResumeEnv) ends(toolCallID string) []map[string]interface{} {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var out []map[string]interface{}
+	for _, input := range e.statuses {
+		tc, _ := input["spawned_by_tool_call_id"].(string)
+		if tc == toolCallID && input["status"] != "started" {
+			out = append(out, input)
+		}
+	}
+	return out
 }
 
 // refusedAgentProbe is what a run does when a refused agent ends and a message
