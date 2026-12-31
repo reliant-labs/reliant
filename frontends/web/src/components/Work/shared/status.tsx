@@ -63,25 +63,27 @@ export function StatusLines({ task, who }: { task: WorkTask; who: Who }) {
   );
 }
 
-/** A row's status (the list): the wait, else the work going on. */
+/**
+ * A row's status (the list), one thing only: a wait asking the reader, else the
+ * work going on, else the wait.
+ */
 export function StatusInline({ task, who, className }: { task: WorkTask; who: Who; className?: string }) {
   const waiting = mainWait(task, who.selfId);
-  if (waiting) {
-    const subject = waitSubject(waiting.wait, who);
+  const working = workingWords(task);
+  if (working && !waiting?.mine) {
     return (
-      <span className={cn("flex min-w-0 items-center gap-1.5 text-meta", waiting.mine ? "text-foreground" : "text-muted-foreground", className)}>
-        <Hourglass className={cn("size-3.5 shrink-0", waiting.mine && "text-warning")} aria-hidden="true" />
-        <span className="sr-only">Waiting on </span>
-        <span className="max-w-40 truncate">{waiting.mine ? "You" : subject}</span>
+      <span className={cn("flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground", className)}>
+        {!working.person && <LiveSpinner />}
+        {working.doing} {working.since}
       </span>
     );
   }
-  const working = workingWords(task);
-  if (!working) return null;
+  if (!waiting) return null;
   return (
-    <span className={cn("flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground", className)}>
-      {!working.person && <LiveSpinner />}
-      {working.doing} {working.since}
+    <span className={cn("flex min-w-0 items-center gap-1.5 text-meta", waiting.mine ? "text-foreground" : "text-muted-foreground", className)}>
+      <Hourglass className={cn("size-3.5 shrink-0", waiting.mine && "text-warning")} aria-hidden="true" />
+      <span className="sr-only">Waiting on </span>
+      <span className="max-w-40 truncate">{waiting.mine ? "You" : waitSubject(waiting.wait, who)}</span>
     </span>
   );
 }

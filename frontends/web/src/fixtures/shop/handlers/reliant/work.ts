@@ -183,9 +183,15 @@ export function workHandlers(world: WorkWorld = workWorld()): MockHandlers {
     });
   };
 
+  /** As the server has it: an unknown wait is not found, a cleared one refused. */
+  const openWait = (waitId: string) => {
+    const wait = world.waits.find((w) => w.id === waitId);
+    if (!wait) throw notFound("wait");
+    if (wait.clearedAt) throw refused("the wait is already cleared");
+    return wait;
+  };
   const clearWait = (waitId: string, change: "cleared" | "answered" | "taken_over") => {
-    const wait = world.waits.find((w) => w.id === waitId && !w.clearedAt);
-    if (!wait) throw notFound("open wait");
+    const wait = openWait(waitId);
     wait.clearedAt = tsAgo(0);
     wait.clearedBy = create(WorkWaitSchema, { createdBy: me }).createdBy;
     const t = task(wait.taskId);
@@ -399,14 +405,12 @@ export function workHandlers(world: WorkWorld = workWorld()): MockHandlers {
     },
     clearWorkWait: (req) => ({ wait: waitOut(clearWait(req.waitId, "cleared")) }),
     answerWorkWait: (req) => {
-      const wait = world.waits.find((w) => w.id === req.waitId && !w.clearedAt);
-      if (!wait) throw notFound("open wait");
+      const wait = openWait(req.waitId);
       const comment = addComment({ taskId: wait.taskId }, req.body);
       return { wait: waitOut(clearWait(req.waitId, "answered")), comment };
     },
     takeOverWorkWait: (req) => {
-      const wait = world.waits.find((w) => w.id === req.waitId && !w.clearedAt);
-      if (!wait) throw notFound("open wait");
+      const wait = openWait(req.waitId);
       if (wait.kind !== WorkWaitKind.ATTEMPTS) throw refused("only a task agents stopped on can be taken over");
       if (openWaits(wait.taskId).length > 1) throw refused("the task also waits on something else");
       clearWait(wait.id, "taken_over");
@@ -430,9 +434,15 @@ export function workHandlers(world: WorkWorld = workWorld()): MockHandlers {
     },
     claimNextWorkTask: () => ({}),
     finishWorkClaim: (req) => {
-      const claim = world.claims.find((c) => c.id === req.claimId && c.state === WorkClaimState.ACTIVE);
-      if (!claim) throw notFound("active claim");
-      claim.state = req.outcome === WorkClaimOutcome.DONE ? WorkClaimState.DONE : req.outcome === WorkClaimOutcome.FAILED ? WorkClaimState.FAILED : WorkClaimState.RELEASED;
+      const claim = world.claims.find((c) => c.id === req.claimId);
+      if (!claim) throw notFound("claim");
+      const state = req.outcome === WorkClaimOutcome.DONE ? WorkClaimState.DONE : req.outcome === WorkClaimOutcome.FAILED ? WorkClaimState.FAILED : WorkClaimState.RELEASED;
+      // Asked again: the same answer. Ended another way: refused.
+      if (claim.state !== WorkClaimState.ACTIVE) {
+        if (claim.state === state) return { claim: claimOut(claim) };
+        throw refused("this claim is no longer held");
+      }
+      claim.state = state;
       claim.endedAt = tsAgo(0);
       claim.reason = req.reason;
       const released = claim.state === WorkClaimState.RELEASED;

@@ -16,6 +16,7 @@ import { WorkAssigneeKind, WorkLaneCategory, WorkPriority } from "@/gen/reliant/
 import { useProjects } from "@/hooks/project-queries";
 import { taskPath } from "@/lib/paths";
 
+import { useReturnFocus } from "../shared/focus";
 import { firstLaneOf } from "../shared/model";
 import type { Who } from "../shared/people";
 import { AssigneePicker, GoalPicker, LanePicker, PriorityPicker, ProjectsPicker, TagPicker, type AssigneeValue } from "../shared/pickers";
@@ -45,6 +46,7 @@ export function NewTaskDialog({
   const { byId: tags } = useTags(orgId);
   const { projects } = useProjects();
   const { run, error, clearError, busy } = useWorkWrite();
+  useReturnFocus();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");

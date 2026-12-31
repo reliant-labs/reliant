@@ -91,6 +91,14 @@ describe("the task page", () => {
     expect(unknown).not.toHaveTextContent(/open|draft|closed|merged ·/);
   });
 
+  it("says a wait asking the reader is waiting on them, and no other wait", async () => {
+    show(187);
+    expect(await within(await screen.findByTestId("work-attributes")).findByText("Waiting on you")).toBeInTheDocument();
+    cleanup();
+    show(214);
+    expect(await screen.findByTestId("work-attributes")).not.toHaveTextContent("Waiting on you");
+  });
+
   it("says only the kind of a private chat and a private project", async () => {
     show(218);
     expect(await screen.findByText("Private project")).toBeInTheDocument();
@@ -119,6 +127,20 @@ describe("the task page", () => {
     expect(screen.getByRole("textbox", { name: "Write a comment" })).toHaveValue("");
   });
 
+  it("returns focus to the control that opened an editor or a dialog", async () => {
+    const user = userEvent.setup();
+    show(214);
+    (await screen.findByRole("button", { name: "Edit title" })).focus();
+    await user.keyboard("{Enter}{Escape}");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit title" })).toHaveFocus());
+
+    screen.getByRole("button", { name: "Add link" }).focus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("dialog");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add link" })).toHaveFocus());
+  });
+
   it("says there is no such task for a number the org does not have", async () => {
     show(9999);
     expect(await screen.findByText("No such task")).toBeInTheDocument();
@@ -134,6 +156,16 @@ describe("the task page", () => {
     expect(item).toHaveTextContent("The run keeps going");
     await user.click(item);
     await waitFor(() => expect(claim.state).toBe(WorkClaimState.RELEASED));
+  });
+
+  it("still says why when the refused row leaves the page: a claim that had ended", async () => {
+    const user = userEvent.setup();
+    show(214);
+    await user.click(await screen.findByRole("button", { name: /^Actions for PR fixer$/i }));
+    world.claims.find((c) => c.id === "claim-214")!.state = WorkClaimState.DONE;
+    await user.click(screen.getByRole("menuitem", { name: /Take it off this run/ }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The work on T-214 had already ended, so nothing changed.");
+    expect(screen.queryByRole("link", { name: "Open run" })).not.toBeInTheDocument();
   });
 
   it("stops waiting on another task from the row's menu", async () => {

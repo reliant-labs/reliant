@@ -7,15 +7,19 @@
  *
  * ABORTED means someone else changed the task or goal since it was read. It is
  * never retried with their version behind the person's back: the reads are
- * refreshed, the person is told, and what they typed stays with them.
+ * refreshed, the person is told, and what they typed stays with them. A row
+ * the re-read takes off the page hands both to the page (./notice).
  */
 
 import { Code, ConnectError } from "@connectrpc/connect";
 import { userMessage } from "@reliantlabs/forge-web-runtime";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { workServiceKeys, workServiceMutations } from "@/hooks/work-service-hooks_gen";
+
+import { holdPlace } from "./focus";
+import { useLeaveNotice } from "./notice";
 
 export const isStale = (err: unknown) => ConnectError.from(err).code === Code.Aborted;
 
@@ -35,31 +39,66 @@ export function writeErrorMessage(err: unknown): string {
 
 export type WriteResult<T> = { ok: true; value: T } | { ok: false; stale: boolean };
 
-export function useWorkWrite() {
+/** For a write made from a row that the re-read after a refusal may remove. */
+export interface WriteRow {
+  /** Said at the top of the page when the row is gone. */
+  gone: string;
+  /** What was typed there, so it isn't lost with the row. */
+  unsent?: string;
+}
+
+
+/** `ownFocus`: the caller says where focus goes after its writes. */
+export function useWorkWrite({ ownFocus = false }: { ownFocus?: boolean } = {}) {
   const client = useQueryClient();
   const mutations = useMemo(() => workServiceMutations(client), [client]);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(0);
+  const leave = useLeaveNotice();
+  const mounted = useRef(true);
+  // A refusal the row still owes the reader, should it leave the page.
+  const owed = useRef<WriteRow | null>(null);
+  const handOver = useCallback(() => {
+    if (owed.current) leave(owed.current.gone, owed.current.unsent);
+    owed.current = null;
+  }, [leave]);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      handOver();
+    };
+  }, [handOver]);
 
   const run = useCallback(
-    async <T>(write: (m: typeof mutations) => Promise<T>): Promise<WriteResult<T>> => {
+    async <T>(write: (m: typeof mutations) => Promise<T>, row?: WriteRow): Promise<WriteResult<T>> => {
       setError(null);
+      owed.current = null;
+      const release = ownFocus ? undefined : holdPlace();
       setPending((n) => n + 1);
       try {
         return { ok: true, value: await write(mutations) };
       } catch (err) {
         const stale = isStale(err);
         // Their change, on screen before the person decides what to do next.
-        if (OUT_OF_DATE.includes(ConnectError.from(err).code)) await client.invalidateQueries({ queryKey: workServiceKeys.all });
-        setError(writeErrorMessage(err));
+        const outOfDate = OUT_OF_DATE.includes(ConnectError.from(err).code);
+        owed.current = (outOfDate && row) || null;
+        if (outOfDate) await client.invalidateQueries({ queryKey: workServiceKeys.all });
+        // Gone already (by this re-read, or an earlier one): the page says it.
+        if (mounted.current) setError(writeErrorMessage(err));
+        else handOver();
         return { ok: false, stale };
       } finally {
         setPending((n) => n - 1);
+        release?.();
       }
     },
-    [client, mutations],
+    [client, handOver, mutations, ownFocus],
   );
 
-  const clearError = useCallback(() => setError(null), []);
+  const clearError = useCallback(() => {
+    owed.current = null;
+    setError(null);
+  }, []);
   return { run, error, clearError, busy: pending > 0 };
 }

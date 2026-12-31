@@ -12,6 +12,7 @@ import { WorkWaitKind, type WorkTask } from "@/gen/reliant/v1/work_pb";
 import { useGetWorkTask, useListWorkTasks } from "@/hooks/work-service-hooks_gen";
 import { cn } from "@/lib/utils";
 
+import { useReturnFocus } from "../shared/focus";
 import { taskNumber } from "../shared/model";
 import type { Who } from "../shared/people";
 import { PersonPicker } from "../shared/pickers";
@@ -30,6 +31,7 @@ export function AddWaitDialog({ orgId, task, who, onClose }: { orgId: string; ta
   const [onUserId, setOnUserId] = useState("");
   const [note, setNote] = useState("");
   const { run, error, clearError, busy } = useWorkWrite();
+  useReturnFocus();
   const noteId = useId();
   const ready = kind === WorkWaitKind.TASK ? !!onTaskId : kind === WorkWaitKind.CONDITION ? !!note.trim() : true;
 

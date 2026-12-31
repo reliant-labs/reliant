@@ -19,6 +19,7 @@ import Textarea from "@/components/forge-ui/textarea";
 import type { workServiceMutations } from "@/hooks/work-service-hooks_gen";
 import { cn } from "@/lib/utils";
 
+import { useFocusOnClose } from "./focus";
 import { FOCUS_RING, WriteError } from "./ui";
 import { useWorkWrite } from "./writes";
 
@@ -62,7 +63,8 @@ function useDraft({ value, version, save, required }: EditableProps) {
     else if (result.stale) setDraft((d) => d && { ...d, conflicted: true });
   };
   const change = (text: string) => setDraft((d) => d && { ...d, text });
-  return { draft, start, cancel, submit, change, error, clearError, busy };
+  const opener = useFocusOnClose<HTMLButtonElement>(draft !== null);
+  return { draft, start, cancel, submit, change, error, clearError, busy, opener };
 }
 
 function Theirs({ draft, value, label }: { draft: Draft; value: string; label: string }) {
@@ -102,7 +104,7 @@ const onKeys = (submit: () => void, cancel: () => void, multiline: boolean) => (
 /** A page's heading, with a pencil that turns it into a field. */
 export function EditableTitle(props: EditableProps & { eyebrow?: ReactNode; className?: string; as?: "h1" | "h2" }) {
   const Heading = props.as ?? "h1";
-  const { draft, start, cancel, submit, change, error, clearError, busy } = useDraft({ ...props, required: true });
+  const { draft, start, cancel, submit, change, error, clearError, busy, opener } = useDraft({ ...props, required: true });
   const fieldId = useId();
   return (
     <div className={props.className}>
@@ -120,6 +122,7 @@ export function EditableTitle(props: EditableProps & { eyebrow?: ReactNode; clas
         <div className="group flex items-start gap-2">
           <Heading className="min-w-0 break-words text-title text-foreground">{props.value}</Heading>
           <button
+            ref={opener}
             type="button"
             onClick={start}
             aria-label={`Edit ${props.label}`}
@@ -136,10 +139,11 @@ export function EditableTitle(props: EditableProps & { eyebrow?: ReactNode; clas
 
 /** A Markdown field: read as Markdown, edited as text. */
 export function EditableMarkdown(props: EditableProps & { heading?: string; addLabel: string }) {
-  const { draft, start, cancel, submit, change, error, clearError, busy } = useDraft(props);
+  const { draft, start, cancel, submit, change, error, clearError, busy, opener } = useDraft(props);
   const fieldId = useId();
   const pencil = !draft && props.value && (
     <button
+      ref={opener}
       type="button"
       onClick={start}
       aria-label={`Edit ${props.label}`}
@@ -173,7 +177,7 @@ export function EditableMarkdown(props: EditableProps & { heading?: string; addL
           {!props.heading && pencil}
         </div>
       ) : (
-        <button type="button" onClick={start} className={cn("inline-flex items-center gap-1.5 text-ui text-muted-foreground hover:text-foreground", FOCUS_RING)}>
+        <button ref={opener} type="button" onClick={start} className={cn("inline-flex items-center gap-1.5 text-ui text-muted-foreground hover:text-foreground", FOCUS_RING)}>
           <Plus className="size-3.5" aria-hidden="true" />
           {props.addLabel}
         </button>

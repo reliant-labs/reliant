@@ -20,6 +20,7 @@ import { goalsPath, homePath, tasksPath } from "@/lib/paths";
 
 import { AreaShell } from "../../Layout/AreaShell";
 import { useWorkAccess } from "./access";
+import { WorkNotices } from "./notice";
 
 const WorkOrgContext = createContext<string | null>(null);
 
@@ -59,7 +60,7 @@ export function WorkShell({
     <WorkOrgProvider value={access.orgId}>
       <AreaShell areaPath={path ?? (area === "goals" ? goalsPath() : tasksPath())} areaLabel={area === "goals" ? "Goals" : "Tasks"} areaNoun={area} wide={width === "wide"} full={width === "full"}>
         <div key={access.orgId} className="forge-ui space-y-6" data-testid={testId}>
-          {children}
+          <WorkNotices>{children}</WorkNotices>
         </div>
       </AreaShell>
     </WorkOrgProvider>

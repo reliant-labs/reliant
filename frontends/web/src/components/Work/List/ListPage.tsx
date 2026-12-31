@@ -117,7 +117,8 @@ function List() {
         const target = event.target as HTMLElement;
         if (chosen && (target === document.body || target.dataset.workRow !== undefined)) {
           event.preventDefault();
-          void navigate({ to: taskPath(chosen) });
+          // The row in focus, which Tab can move off the chosen one.
+          void navigate({ to: taskPath(target.dataset.workRow ?? chosen) });
         }
       } else if (beside && (event.key === "l" || event.key === "a" || event.key === "c")) {
         event.preventDefault();

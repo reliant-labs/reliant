@@ -267,6 +267,9 @@ function CommentBox({ orgId, target }: { orgId: string; target: ActivityTarget }
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
               void send();
+            } else if (e.key === "Escape") {
+              // Back to the page's keys; what was typed stays.
+              e.currentTarget.blur();
             }
           }}
           className="max-h-60 min-h-8 min-w-0 flex-1 resize-none bg-transparent py-1 text-ui text-foreground [field-sizing:content] placeholder:text-muted-foreground focus:outline-none focus-visible:outline-none"

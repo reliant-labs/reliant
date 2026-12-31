@@ -11,6 +11,7 @@ import Modal from "@/components/forge-ui/modal";
 import Textarea from "@/components/forge-ui/textarea";
 import { goalPath } from "@/lib/paths";
 
+import { useReturnFocus } from "../shared/focus";
 import type { Who } from "../shared/people";
 import { GoalPicker, PersonPicker, TagPicker } from "../shared/pickers";
 import { useGoals, useTags } from "../shared/queries";
@@ -24,6 +25,7 @@ export function NewGoalDialog({ who, parentGoalId = "", onClose }: { who: Who; p
   const { goals } = useGoals(orgId);
   const { byId: tags } = useTags(orgId);
   const { run, error, clearError, busy } = useWorkWrite();
+  useReturnFocus();
   const [title, setTitle] = useState("");
   const [doneWhen, setDoneWhen] = useState("");
   const [ownerUserId, setOwnerUserId] = useState(who.selfId);

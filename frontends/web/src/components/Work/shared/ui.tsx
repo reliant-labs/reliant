@@ -137,9 +137,6 @@ export function LoadError({ title, onRetry }: { title: string; onRetry: () => vo
 /** A write that failed, where the person acted. */
 export function WriteError({ message, onDismiss }: { message: string | null; onDismiss: () => void }) {
   if (!message) return null;
-  return (
-    <div role="alert">
-      <AlertBanner variant="error" message={message} dismissible onDismiss={onDismiss} />
-    </div>
-  );
+  // The banner is the alert: a second role="alert" around it says it twice.
+  return <AlertBanner variant="error" message={message} dismissible onDismiss={onDismiss} />;
 }

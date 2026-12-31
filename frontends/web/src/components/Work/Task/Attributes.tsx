@@ -32,7 +32,7 @@ import { runPath, taskPath } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 
 import { AgentAvatar, LiveSpinner, PersonAvatar } from "../shared/icons";
-import { categoryLabel, dateOf, elapsed, roleWords, taskNumber } from "../shared/model";
+import { asksUser, categoryLabel, dateOf, elapsed, roleWords, taskNumber } from "../shared/model";
 import type { Who } from "../shared/people";
 import { AssigneePicker, GoalPicker, LanePicker, PriorityPicker, ProjectsPicker, TagPicker } from "../shared/pickers";
 import { useGoals, useLanes, useTags } from "../shared/queries";
@@ -81,7 +81,7 @@ export function TaskAttributes({ orgId, task, links, who }: { orgId: string; tas
             <Row label="Now">
               <ul className="space-y-3">
                 {claims.map((claim) => (
-                  <Claim key={claim.id} orgId={orgId} claim={claim} who={who} />
+                  <Claim key={claim.id} orgId={orgId} task={task} claim={claim} who={who} />
                 ))}
               </ul>
             </Row>
@@ -199,13 +199,14 @@ function ClaimMenu({ orgId, task }: { orgId: string; task: WorkTask }) {
   );
 }
 
-function Claim({ orgId, claim, who }: { orgId: string; claim: WorkClaim; who: Who }) {
+function Claim({ orgId, task, claim, who }: { orgId: string; task: WorkTask; claim: WorkClaim; who: Who }) {
   const { run, error, clearError, busy } = useWorkWrite();
   const person = claim.holderKind === WorkClaimHolderKind.PERSON;
   const mine = person && claim.userId === who.selfId;
   const holder = person ? who.personName(claim.userId) : claim.private ? "a private run" : who.agentName(claim.workflowName);
   const role = roleWords(claim.role);
-  const finish = (outcome: WorkClaimOutcome) => void run((m) => m.finishWorkClaim({ orgId, claimId: claim.id, outcome }));
+  const finish = (outcome: WorkClaimOutcome) =>
+    void run((m) => m.finishWorkClaim({ orgId, claimId: claim.id, outcome }), { gone: `The work on ${taskNumber(task)} had already ended, so nothing changed.` });
   return (
     <li className="flex gap-2">
       {person ? <PersonAvatar name={who.personInitialName(claim.userId)} /> : claim.private ? <AgentAvatar /> : <LiveSpinner className="mt-0.5" />}
@@ -255,6 +256,7 @@ function Claim({ orgId, claim, who }: { orgId: string; claim: WorkClaim; who: Wh
 
 function Wait({ orgId, task, wait, who }: { orgId: string; task: WorkTask; wait: WorkWait; who: Who }) {
   const subject = `${taskNumber(task)} ${task.title}`;
+  const mine = asksUser(wait, who.selfId);
   let body: ReactNode;
   if (wait.kind === WorkWaitKind.TASK) {
     const other = wait.onTask;
@@ -286,7 +288,7 @@ function Wait({ orgId, task, wait, who }: { orgId: string; task: WorkTask; wait:
       </>
     );
   } else {
-    const asked = wait.kind === WorkWaitKind.PERSON ? (wait.onUserId ? who.personName(wait.onUserId) : "Any member") : "";
+    const asked = !mine && wait.kind === WorkWaitKind.PERSON ? (wait.onUserId ? who.personName(wait.onUserId) : "Any member") : "";
     body = (
       <>
         {asked && <p className="font-medium">{asked}</p>}
@@ -298,9 +300,10 @@ function Wait({ orgId, task, wait, who }: { orgId: string; task: WorkTask; wait:
   }
   return (
     <li className="flex gap-2">
-      <Hourglass className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <Hourglass className={cn("mt-0.5 size-3.5 shrink-0", mine ? "text-warning" : "text-muted-foreground")} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <WaitActions orgId={orgId} wait={wait} subject={subject} layout="stack">
+          {mine && <p className="font-medium">Waiting on you</p>}
           {body}
         </WaitActions>
       </div>

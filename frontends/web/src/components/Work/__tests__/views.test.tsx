@@ -11,7 +11,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { WorkLaneCategory } from "@/gen/reliant/v1/work_pb";
+import { WorkLaneCategory, WorkService } from "@/gen/reliant/v1/work_pb";
 import { workWorld, type WorkWorld } from "@/fixtures/shop/data/work";
 import { workHandlers } from "@/fixtures/shop/handlers/reliant/work";
 import { APP_USER } from "@/fixtures/shop/workspace";
@@ -23,6 +23,7 @@ import { useAuthStore } from "@/store/authStore";
 
 import { BoardPage } from "../Board/BoardPage";
 import { ListPage } from "../List/ListPage";
+import { STALE_MESSAGE } from "../shared/writes";
 import { currentSearch, setRoute, visited } from "./router";
 
 const scope = vi.hoisted(() => ({ current: { ready: true, orgId: "org-acme", error: null, retry: () => {} } as OrgScope }));
@@ -90,6 +91,67 @@ describe("the board", () => {
     expect(task(231).position).toBeGreaterThan(task(210).position);
   });
 
+  it("walks a card's menu with the arrows, without leaving it for another card", async () => {
+    const user = userEvent.setup();
+    show(<BoardPage />);
+    const menu = await screen.findByRole("button", { name: "Move T-210" });
+    menu.focus();
+    await user.keyboard("{Enter}");
+    const items = await screen.findAllByRole("menuitem", { hidden: false });
+    await user.keyboard("{ArrowDown}");
+    expect(items).toContain(document.activeElement);
+    expect(task(210).laneId).toBe("lane-ready");
+  });
+
+  it("keeps focus on the lane when folding it, and when a card moves into a folded one", async () => {
+    const user = userEvent.setup();
+    show(<BoardPage />);
+    (await screen.findByRole("button", { name: /^Open Done, \d+ tasks$/ })).focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Done, fold the lane" })).toHaveFocus());
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Open Done, \d+ tasks$/ })).toHaveFocus());
+
+    await user.click(screen.getByRole("button", { name: "Move T-210" }));
+    await user.click(screen.getByRole("menuitem", { name: "Dropped" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Open Dropped, / })).toHaveFocus());
+  });
+
+  it("puts a card back when the move is refused, and says why once", async () => {
+    const user = userEvent.setup();
+    show(<BoardPage />);
+    const ready = await lane("Ready");
+    const card = await within(ready).findByRole("link", { name: task(210).title });
+    task(210).version += 1;
+    card.focus();
+    await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+    expect(await screen.findByRole("alert")).toHaveTextContent(STALE_MESSAGE);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(task(210).laneId).toBe("lane-ready");
+    await waitFor(() => expect(within(ready).getByRole("link", { name: task(210).title })).toHaveFocus());
+  });
+
+  it("keeps the focus on a card while its move is still being saved", async () => {
+    const user = userEvent.setup();
+    const handlers = workHandlers(world);
+    const key = `${WorkService.typeName}/MoveWorkTask`;
+    const answer = handlers[key] as (req: unknown) => unknown;
+    let save = () => {};
+    handlers[key] = (req: unknown) => new Promise((resolve) => (save = () => resolve(answer(req))));
+    renderWithTransport(<BoardPage />, { transport: mockTransport(handlers) });
+    (await screen.findByRole("link", { name: task(210).title })).focus();
+    await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+    const building = await lane("Building");
+    await waitFor(() => expect(within(building).getByRole("link", { name: task(210).title })).toHaveFocus());
+    expect(task(210).laneId).toBe("lane-ready");
+    // A second press while saving sends nothing: it would name the old version.
+    await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+    save();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("T-210 moved to Building."));
+    expect(within(building).getByRole("link", { name: task(210).title })).toHaveFocus();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("moves a dragged card to the lane it is dropped on", async () => {
     show(<BoardPage />);
     const ready = await lane("Ready");
@@ -134,6 +196,30 @@ describe("the list", () => {
     (document.activeElement as HTMLElement).blur();
     await user.keyboard("{Enter}");
     expect(visited).toContain(taskPath("187"));
+  });
+
+  it("says on a row who is working before what it waits for, unless the wait asks the reader", async () => {
+    show(<ListPage />);
+    const review = await lane("Review");
+    const fixing = (await within(review).findByRole("link", { name: /T-214/ })).textContent;
+    expect(fixing).toContain("Fixing 12 min");
+    expect(fixing).not.toContain("T-210");
+    expect((await screen.findByRole("link", { name: /T-187/ })).textContent).toContain("Waiting on You");
+  });
+
+  it("opens the row in focus with Enter, and leaves the comment box with Escape", async () => {
+    const user = userEvent.setup();
+    show(<ListPage />);
+    await waitFor(() => expect(currentSearch()).toMatchObject({ task: "187" }));
+    const box = await screen.findByRole("textbox", { name: "Write a comment" });
+    box.focus();
+    await user.keyboard("not yet{Escape}");
+    expect(box).not.toHaveFocus();
+    expect(box).toHaveValue("not yet");
+
+    screen.getByRole("link", { name: /T-214/ }).focus();
+    await user.keyboard("{Enter}");
+    expect(visited).toContain(taskPath("214"));
   });
 
   it("says no task matches a filter, and clears it", async () => {

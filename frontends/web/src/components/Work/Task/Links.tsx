@@ -35,6 +35,7 @@ import { chatPath, runPath, taskPath } from "@/lib/paths";
 import { isHttpUrl } from "@/lib/url";
 import { cn } from "@/lib/utils";
 
+import { useReturnFocus } from "../shared/focus";
 import { parsePullRequestRef } from "../shared/model";
 import { FOCUS_RING, WriteError } from "../shared/ui";
 import { useWorkWrite } from "../shared/writes";
@@ -184,6 +185,7 @@ export function AddLinkDialog({ orgId, target, onClose }: { orgId: string; targe
   const [value, setValue] = useState("");
   const [title, setTitle] = useState("");
   const { run, error, clearError, busy } = useWorkWrite();
+  useReturnFocus();
   const targetId = useId();
   const titleId = useId();
   const parsed = parseLinkTarget(value);

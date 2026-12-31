@@ -9,7 +9,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { Ellipsis } from "lucide-react";
-import { useCallback, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 
 import DropdownMenu from "@/components/forge-ui/dropdown_menu";
 import EmptyState from "@/components/forge-ui/empty_state";
@@ -20,6 +20,7 @@ import { taskPath, tasksBoardPath } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 
 import { useTaskFilter } from "../shared/filter";
+import { followFocus } from "../shared/focus";
 import { AssigneeMark, LaneIcon, PriorityIcon } from "../shared/icons";
 import { priorityLabel, taskNumber } from "../shared/model";
 import { useWho, type Who } from "../shared/people";
@@ -57,7 +58,8 @@ interface Drag {
 
 function useMoveTask(orgId: string) {
   const client = useQueryClient();
-  const { run, error, clearError } = useWorkWrite();
+  // A moved card is another element: the card takes focus itself (focusCard).
+  const { run, error, clearError } = useWorkWrite({ ownFocus: true });
   const [moving, setMoving] = useState<Move | null>(null);
   const [said, setSaid] = useState("");
   const move = useCallback(
@@ -98,7 +100,12 @@ function Board() {
 
   return (
     <TasksFrame view="board" orgId={orgId} who={who}>
-      <WriteError message={mover.error} onDismiss={mover.clearError} />
+      {mover.error && (
+        // In view however far down the card was that went back.
+        <div className="sticky top-2 z-20 rounded-lg bg-background">
+          <WriteError message={mover.error} onDismiss={mover.clearError} />
+        </div>
+      )}
       <p role="status" className="sr-only">
         {mover.said}
       </p>
@@ -174,6 +181,19 @@ function Column({ board, orgId, lane, lanes, tags, who, flipped, onFlip, drag, s
   const over = drag?.over?.laneId === lane.id ? drag.over.slot : null;
   const others = drag ? tasks.filter((task) => task.id !== drag.task.id) : tasks;
 
+  // Folding swaps the lane's button for another: focus follows to the new one.
+  const toggle = useRef<HTMLButtonElement>(null);
+  const toggled = useRef(false);
+  const flipLane = () => {
+    toggled.current = true;
+    onFlip();
+  };
+  useEffect(() => {
+    if (!toggled.current) return;
+    toggled.current = false;
+    toggle.current?.focus();
+  }, [folded]);
+
   /** The place the pointer is over, among the lane's other cards. */
   const slotAt = (event: DragEvent<HTMLElement>): Slot => {
     const cards = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-card]")].filter((card) => card.dataset.card !== drag!.task.id);
@@ -211,10 +231,11 @@ function Column({ board, orgId, lane, lanes, tags, who, flipped, onFlip, drag, s
 
   if (folded) {
     return (
-      <section aria-label={lane.name} onDragOver={dragOver} onDrop={drop} className={cn("flex w-10 shrink-0 flex-col border-t border-border", over && "bg-foreground/5")}>
+      <section aria-label={lane.name} data-lane-column={lane.id} onDragOver={dragOver} onDrop={drop} className={cn("flex w-10 shrink-0 flex-col border-t border-border", over && "bg-foreground/5")}>
         <button
+          ref={toggle}
           type="button"
-          onClick={onFlip}
+          onClick={flipLane}
           aria-expanded={false}
           aria-label={`Open ${lane.name}, ${total} task${total === 1 ? "" : "s"}`}
           className={cn("flex flex-1 flex-col items-center gap-3 rounded-md py-3 hover:bg-foreground/5", FOCUS_RING)}
@@ -228,10 +249,10 @@ function Column({ board, orgId, lane, lanes, tags, who, flipped, onFlip, drag, s
   }
 
   return (
-    <section aria-label={lane.name} onDragOver={dragOver} onDrop={drop} className="flex min-w-56 flex-1 flex-col border-t border-border max-sm:w-[82vw] max-sm:flex-none max-sm:snap-start">
+    <section aria-label={lane.name} data-lane-column={lane.id} onDragOver={dragOver} onDrop={drop} className="flex min-w-56 flex-1 flex-col border-t border-border max-sm:w-[82vw] max-sm:flex-none max-sm:snap-start">
       <h2 className="flex items-center gap-2 px-1 py-2 text-ui font-semibold text-foreground">
         <LaneIcon category={lane.category} />
-        <button type="button" onClick={onFlip} aria-expanded aria-label={`${lane.name}, fold the lane`} className={cn("min-w-0 truncate hover:underline", FOCUS_RING)}>
+        <button ref={toggle} type="button" onClick={flipLane} aria-expanded aria-label={`${lane.name}, fold the lane`} className={cn("min-w-0 truncate hover:underline", FOCUS_RING)}>
           {lane.name}
         </button>
         <span className="font-normal tabular-nums text-muted-foreground">{total}</span>
@@ -295,17 +316,32 @@ function Card({ board, task, lane, lanes, tasks, tags, who, busy, dragged, indic
   const up = step(tasks, task.id, -1);
   const down = step(tasks, task.id, 1);
   const laneAt = lanes.findIndex((candidate) => candidate.id === lane.id);
-  const toLane = (target: WorkLane) => void move({ task, lane: target, beforeTaskId: "", afterTaskId: "" }).then(() => focusCard(task.id));
-  const within = (neighbour: { beforeTaskId: string; afterTaskId: string }) => void move({ task, lane, ...neighbour }).then(() => focusCard(task.id));
-  const focusCard = (id: string) => requestAnimationFrame(() => board.current?.querySelector<HTMLElement>(`[data-card="${id}"] a`)?.focus());
-
+  // A card moved into a folded lane, or past what a long one has read, has no
+  // element: focus goes to that lane rather than back to the top of the page.
+  const toLane = (target: WorkLane) => follow(move({ task, lane: target, beforeTaskId: "", afterTaskId: "" }), target.id);
+  const within = (neighbour: { beforeTaskId: string; afterTaskId: string }) => follow(move({ task, lane, ...neighbour }), lane.id);
+  // Focus goes with the card: at once, to where it is drawn while the move is
+  // saved, and again once the server has said where it is.
+  const follow = (saved: Promise<void>, laneId: string) => {
+    const find = () => {
+      const at = board.current?.querySelector<HTMLElement>(`[data-card="${task.id}"] a`) ?? board.current?.querySelector<HTMLElement>(`[data-lane-column="${laneId}"] button`);
+      at?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      return at;
+    };
+    followFocus(find);
+    void saved.then(() => followFocus(find));
+  };
   /** Arrows walk the cards; with Shift they move the one in hand. */
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // Only from the card itself: the menu's keys reach here too, through its portal.
+    if (event.target !== event.currentTarget.querySelector("a")) return;
     const vertical = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
     const across = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
     if ((!vertical && !across) || event.metaKey || event.ctrlKey || event.altKey) return;
     event.preventDefault();
     if (event.shiftKey) {
+      // Still being saved: the card holds the version it had before.
+      if (busy) return;
       if (vertical) {
         const neighbour = vertical < 0 ? up : down;
         if (neighbour) within(neighbour);
@@ -318,7 +354,7 @@ function Card({ board, task, lane, lanes, tasks, tags, who, busy, dragged, indic
     }
     if (vertical) {
       const next = tasks[tasks.findIndex((candidate) => candidate.id === task.id) + vertical];
-      if (next) focusCard(next.id);
+      if (next) board.current?.querySelector<HTMLElement>(`[data-card="${next.id}"] a`)?.focus();
       return;
     }
     for (let at = laneAt + across; lanes[at]; at += across) {
@@ -343,7 +379,8 @@ function Card({ board, task, lane, lanes, tasks, tags, who, busy, dragged, indic
         }}
         onDragEnd={() => setDrag(null)}
         onKeyDown={onKeyDown}
-        className={cn("group relative space-y-2 rounded-xl border border-border bg-background p-3 hover:border-foreground/30", (dragged || busy) && "opacity-50")}
+        // A flex gap, not space-y: the menu is positioned, and takes no room.
+        className={cn("group relative flex flex-col gap-2 rounded-xl border border-border bg-background p-3 hover:border-foreground/30", (dragged || busy) && "opacity-50")}
       >
         <Link
           href={taskPath(String(task.number))}
@@ -353,13 +390,14 @@ function Card({ board, task, lane, lanes, tasks, tags, who, busy, dragged, indic
         >
           {task.title}
         </Link>
-        <div className="flex flex-wrap items-center gap-2 text-meta text-muted-foreground">
-          {task.priority !== WorkPriority.NONE && task.priority !== WorkPriority.UNSPECIFIED && <PriorityIcon priority={task.priority} />}
-          <span className="tabular-nums">{taskNumber(task)}</span>
-          <TagChips ids={task.tagIds} tags={tags} />
-          <span className="ml-auto">
-            <AssigneeMark assignee={task.assignee} who={who} />
-          </span>
+        {/* The tags wrap beside the assignee, which keeps to the first line. */}
+        <div className="flex items-start gap-2 text-meta text-muted-foreground">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            {task.priority !== WorkPriority.NONE && task.priority !== WorkPriority.UNSPECIFIED && <PriorityIcon priority={task.priority} />}
+            <span className="tabular-nums">{taskNumber(task)}</span>
+            <TagChips ids={task.tagIds} tags={tags} />
+          </div>
+          <AssigneeMark assignee={task.assignee} who={who} />
         </div>
         <StatusLines task={task} who={who} />
         <span className="absolute right-1.5 top-0 z-10 opacity-0 focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100">

@@ -144,6 +144,35 @@ describe("the Now page", () => {
     expect(world.waits.find((w) => w.id === "wait-231")!.clearedAt).toBeDefined();
   });
 
+  it("keeps a typed answer on the page when someone else ended the wait first", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole("button", { name: /^Answer: T-231/ }));
+    await user.type(screen.getByRole("textbox", { name: /Your answer/ }), "The store pays.");
+    const wait = world.waits.find((w) => w.id === "wait-231")!;
+    wait.clearedAt = wait.createdAt;
+    await user.click(screen.getByRole("button", { name: "Send answer" }));
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("Someone else ended the wait on T-231");
+    expect(notice).toHaveTextContent("The store pays.");
+    expect(screen.queryByRole("textbox", { name: /Your answer/ })).not.toBeInTheDocument();
+    await user.click(within(notice).getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps a keyboard user's place when an answer is cancelled, and when an act removes its row", async () => {
+    const user = userEvent.setup();
+    show();
+    (await screen.findByRole("button", { name: /^Answer: T-231/ })).focus();
+    await user.keyboard("{Enter}typed{Escape}");
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Answer: T-231/ })).toHaveFocus());
+
+    screen.getByRole("button", { name: /^Let agents try again: T-187/ }).focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Let agents try again/ })).not.toBeInTheDocument());
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
   it("takes a stopped task, and lets agents try another again", async () => {
     const user = userEvent.setup();
     show();

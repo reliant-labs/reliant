@@ -5,13 +5,14 @@
  * take a stopped task yourself, let agents try again, or clear it.
  */
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode, type Ref } from "react";
 
 import Button from "@/components/forge-ui/button";
 import Textarea from "@/components/forge-ui/textarea";
 import { WorkWaitKind, type WorkWait } from "@/gen/reliant/v1/work_pb";
 import { cn } from "@/lib/utils";
 
+import { useFocusOnClose } from "./focus";
 import { RowMenu, WriteError } from "./ui";
 import { useWorkWrite } from "./writes";
 
@@ -44,26 +45,31 @@ export function WaitActions({
   const [answering, setAnswering] = useState(false);
   const [answer, setAnswer] = useState("");
   const fieldId = useId();
+  const answerButton = useFocusOnClose<HTMLButtonElement>(answering);
 
   const send = async () => {
     if (!answer.trim() || busy) return;
-    const result = await run((m) => m.answerWorkWait({ orgId, waitId: wait.id, body: answer.trim() }));
+    const body = answer.trim();
+    const result = await run((m) => m.answerWorkWait({ orgId, waitId: wait.id, body }), {
+      gone: `Someone else ended the wait on ${subject} first, so your answer was not sent.`,
+      unsent: body,
+    });
     if (result.ok) {
       setAnswering(false);
       setAnswer("");
     }
   };
-  const clear = () => void run((m) => m.clearWorkWait({ orgId, waitId: wait.id }));
-  const takeOver = () => void run((m) => m.takeOverWorkWait({ orgId, waitId: wait.id }));
+  const clear = () => void run((m) => m.clearWorkWait({ orgId, waitId: wait.id }), { gone: `Someone else had already ended the wait on ${subject}.` });
+  const takeOver = () => void run((m) => m.takeOverWorkWait({ orgId, waitId: wait.id }), { gone: `Someone else ended the wait on ${subject} first, so it is not yours.` });
 
-  const small = (label: string, onClick: () => void, variant: "outline" | "ghost" = "outline") => (
-    <Button variant={variant} size="sm" onClick={onClick} disabled={busy} aria-label={`${label}: ${subject}`}>
+  const small = (label: string, onClick: () => void, variant: "outline" | "ghost" = "outline", ref?: Ref<HTMLButtonElement>) => (
+    <Button ref={ref} variant={variant} size="sm" onClick={onClick} disabled={busy} aria-label={`${label}: ${subject}`}>
       {label}
     </Button>
   );
 
   let actions: ReactNode = null;
-  if (wait.kind === WorkWaitKind.PERSON) actions = answering ? null : small("Answer", () => setAnswering(true));
+  if (wait.kind === WorkWaitKind.PERSON) actions = answering ? null : small("Answer", () => setAnswering(true), "outline", answerButton);
   else if (wait.kind === WorkWaitKind.ATTEMPTS) {
     actions = (
       <>
