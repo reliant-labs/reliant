@@ -5,6 +5,7 @@ import WorkspaceLayout from "../app/(workspace)/_layout";
 import ChatsRoute from "../app/(workspace)/index";
 import InboxRoute from "../app/(workspace)/inbox";
 import RunsRoute from "../app/(workspace)/workflows/runs";
+import ChatRoute from "../app/(workspace)/c/[chatId]";
 
 const mockMount = jest.fn();
 const mockUnmount = jest.fn();
@@ -39,6 +40,7 @@ it("keeps one workspace mounted while actual Router history changes", async () =
       ),
       "(workspace)/_layout": WorkspaceLayout,
       "(workspace)/index": ChatsRoute,
+      "(workspace)/c/[chatId]": ChatRoute,
       "(workspace)/inbox": InboxRoute,
       "(workspace)/workflows/runs": RunsRoute,
     },
@@ -51,6 +53,9 @@ it("keeps one workspace mounted while actual Router history changes", async () =
   expect(mockPath).toHaveBeenLastCalledWith("/inbox");
   await testRouter.push("/workflows/runs");
   expect(mockPath).toHaveBeenLastCalledWith("/workflows/runs");
+  await testRouter.push("/c/chat-1");
+  expect(mockPath).toHaveBeenLastCalledWith("/c/chat-1");
+  await testRouter.back("/workflows/runs");
   await testRouter.back("/inbox");
   await testRouter.back("/");
   expect(mockPath).toHaveBeenLastCalledWith("/");
