@@ -28,6 +28,15 @@
 // And it ends the very execution it listed, by its Temporal run id, never
 // whatever runs under the id by then.
 //
+// ── A CHAT DELETED ON ITS OWN ─────────────────────────────────────────
+//
+// Deleting one chat asks its run to cancel and deletes the rows at once,
+// without waiting. If the run is still in its finally: steps then, a pass ends
+// it there. A step that begins after the deletion finds no chat and is refused
+// anyway, and a command already on its machine finishes. What is lost is a
+// command that was waiting for its machine to come back, and the carry the run
+// would have saved for its trigger.
+//
 //forge:exclude-contract: one concrete Sweeper over consumer-declared seams (Temporal's list and terminate, the record), driven by internal/app's PurgedRuns; no second implementation to substitute
 package purgedruns
 

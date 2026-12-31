@@ -875,7 +875,8 @@ func TestWorkflowStatus_FailureRecordGoesWithTheFailure(t *testing.T) {
 
 // The open runs an account deletion ends are those of every chat it removes:
 // the person's own, wherever they are, and other people's in the person's
-// projects, which go with the project. Nothing in a chat that stays.
+// projects, which go with the project. Nothing in a chat that stays. Those that
+// have not ended come before those that ended just now, across all chats.
 func TestListOpenAccountRuns(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)
@@ -918,13 +919,24 @@ func TestListOpenAccountRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var want []core.OpenRun
-	for _, chat := range []string{"other-in-own-project", "own", "own-elsewhere"} {
-		for _, name := range []string{"active", "just-ended", "paused", "pending"} {
-			want = append(want, core.OpenRun{ChatID: chat, WorkflowID: chat + "/" + name})
+	named := func(names ...string) []core.OpenRun {
+		var want []core.OpenRun
+		for _, chat := range []string{"other-in-own-project", "own", "own-elsewhere"} {
+			for _, name := range names {
+				want = append(want, core.OpenRun{ChatID: chat, WorkflowID: chat + "/" + name})
+			}
 		}
+		return want
 	}
-	sort.Slice(runs, func(i, j int) bool { return runs[i].WorkflowID < runs[j].WorkflowID })
-	sort.Slice(want, func(i, j int) bool { return want[i].WorkflowID < want[j].WorkflowID })
-	requireSame(t, "open runs", runs, want)
+	// Within each half the order is the database's.
+	byID := func(runs []core.OpenRun) []core.OpenRun {
+		sort.Slice(runs, func(i, j int) bool { return runs[i].WorkflowID < runs[j].WorkflowID })
+		return runs
+	}
+	live, ended := named("active", "paused", "pending"), named("just-ended")
+	if len(runs) != len(live)+len(ended) {
+		t.Fatalf("listed %d runs, want %d: %v", len(runs), len(live)+len(ended), runs)
+	}
+	requireSame(t, "runs that have not ended", byID(runs[:len(live)]), byID(live))
+	requireSame(t, "runs that ended just now", byID(runs[len(live):]), byID(ended))
 }

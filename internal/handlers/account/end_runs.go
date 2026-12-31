@@ -31,12 +31,15 @@ const (
 // none is left working without its rows. It terminates them, so their finally:
 // steps do not run: waiting for those takes longer than this rpc has.
 //
-// Every run is tried, for at most budget in all. A run not known to have ended
-// is an error, and calling again tries those that are left.
+// Every run is tried, for at most budget in all, those that have not ended
+// first. A run not known to have ended is an error. Calling again starts with
+// the ones still left: those ended before are listed behind them.
 //
 // A run whose row ended just now is among them, because its execution may still
 // be open. Ending one that has closed changes nothing, so it is ended again on
-// each pass rather than remembered: a new run may have started under its id.
+// each pass rather than remembered: a new run may have started under its id. An
+// account with more of these than the budget covers can be deleted only once
+// enough of them ended longer ago (store.ListOpenAccountRuns).
 func (s *Service) endRuns(ctx context.Context, userID string, budget time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()

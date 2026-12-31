@@ -158,22 +158,26 @@ const recentlyEndedRun = 15 * time.Minute
 // knows, and the caller ends each run there. An older row that is wrong about
 // its execution is not found here (internal/purgedruns ends that one).
 //
+// The runs that have not ended come first. A caller that runs out of time and
+// asks again therefore gets further: a run it ended is listed behind those.
+//
 // It starts from the runs, not from the account's chats: few runs are open at
 // any time, and an account may have any number of chats. The recently ended
 // ones have no index and are found by reading the table once.
 func ListOpenAccountRuns(ctx context.Context, db orm.Context, userID string) ([]core.OpenRun, error) {
 	var runs []core.OpenRun
 	if err := db.Bun().NewRaw(`WITH open AS MATERIALIZED (
-    SELECT id, chat_id FROM workflows
+    SELECT id, chat_id, true AS live FROM workflows
     WHERE parent_id IS NULL AND (state IN (?1, ?2) OR (state = ?3 AND stop_reason = ?4))
     UNION
-    SELECT id, chat_id FROM workflows
+    SELECT id, chat_id, false AS live FROM workflows
     WHERE parent_id IS NULL AND completed_at > now() - make_interval(secs => ?5))
 SELECT o.chat_id, o.id AS workflow_id
 FROM open o JOIN chats c ON c.id = o.chat_id
 WHERE c.user_id = ?0
    OR EXISTS (SELECT 1 FROM projects p WHERE p.id = c.project_id AND p.user_id = ?0)
-ORDER BY o.id`, userID, core.Pending().State, core.Active().State, core.Paused().State, core.Paused().StopReason,
+GROUP BY o.chat_id, o.id
+ORDER BY bool_or(o.live) DESC, o.id`, userID, core.Pending().State, core.Active().State, core.Paused().State, core.Paused().StopReason,
 		recentlyEndedRun.Seconds()).Scan(ctx, &runs); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("list the account's open runs: %w", err)
 	}
