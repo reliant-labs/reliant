@@ -156,7 +156,7 @@ what is left. The declines are recorded with `forge project disown --absent`.
 | `.githooks/commit-msg`, `.githooks/pre-push`, `.pre-commit-config.yaml` | `.githooks/pre-commit` with its own guards | **Keep.** PRs are squash-merged and the preflight checks each pushed head, so both hooks would repeat work or check text that is not kept. |
 | GitHub workflows `deploy`, `e2e`, `proto-breaking` | merge and release gates, `scripts/check-compat.sh`, control-plane's `rc-train` | **Keep** (declined). CI is moving off GitHub Actions. |
 | `.github/workflows/pgo-refresh.yml` | control-plane's `pgo-refresh` workflow opens the PR that refreshes `cmd/reliant/default.pgo` (last #5388) | **Keep** (declined). |
-| `.github/dependabot.yml`, `CODEOWNERS` | none | **Open.** No decision was found. |
+| `.github/dependabot.yml`, `CODEOWNERS` | a hand-written `.github/dependabot.yml`, no `CODEOWNERS` | **Dependabot adopted (owner, 2026-12-31)**: monthly, minor and patch grouped, majors and hand-moved pins left out (the file says which). **`CODEOWNERS` open.** No decision was found. |
 | `tools/tools.go` | `tool` directives in go.mod | **Keep.** Go's own replacement for the file. |
 | `benchmarks/` | Go benchmarks beside the code they measure, run by `task bench` | **Keep.** |
 | `pkg/app/CONVENTIONS.md` | no `pkg/app` | **Keep.** It explains a package reliant does not have; `internal/app/doc.go` is the equivalent place. |
