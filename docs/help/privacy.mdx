@@ -134,9 +134,9 @@ Two kinds of request are not recorded: image and video generation (the generatio
 
 **What an organization keeps of calls it pays for:** for a call made on an organization's API key, a team seat it pays for, or its Reliant AI credits, a daily total per day, account, member, provider, model and purpose (token counts, calls and errors, and time taken), so its admins can see what their accounts are used for. It never includes calls on your own accounts. Deleting your account deletes your rows.
 
-**How long we keep it:** each call's record is deleted **90 days** after the call. We keep a daily total per model, provider, payment type and purpose, with no chat or run IDs, until you delete your account. Deleting your account deletes both.
+**How long we keep it:** each call's record is normally deleted **90 days** after the call. We keep a daily total per model, provider, payment type and purpose, with no chat or run IDs, until you delete your account. Deleting your account deletes both.
 
-**What a pull request cost:** when Reliant links one of your chats to a pull request, it adds up the records of the run that opened it, or of the chat up to then when the run isn't known. We keep the total per provider and model (calls, tokens, cost when it is known, and whether your organization paid) with the internal IDs of the run and its agent, the workflow and preset names, and how we know about the link. We keep it until you delete the chat, its project or your account. If adding up fails, we keep the records it needs for up to 7 more days.
+**Pull requests:** when Reliant links one of your chats to a pull request, we also keep a summary of the work behind it, such as the models used, tokens and cost, until you delete the chat, its project or your account.
 
 ## Tool usage records
 
