@@ -23,6 +23,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/models"
@@ -133,7 +134,11 @@ func newAskRig(t *testing.T, c client.Client, yaml string) *askRig {
 	model := &scriptedModel{}
 	RegisterAll(r.reg, &Activities{
 		Repo: repo.ORM(), CatalogPins: catalogpintest.New(t, repo),
-		Threads:        threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}),
+		// Nothing here interrupts a thread: no signaler, no canceler.
+		Threads: threads.New(threads.Deps{
+			Repo: rowreads.WithRepo(repo), Chats: chataccess.NewFromORM(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()),
+			Senders: store.NewThreadExtStore(repo.ORM()), Signaler: nil, ToolCanceler: nil,
+		}),
 		ToolsFactory:   tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo.ORM()}),
 		ToolExecutor:   newGrantsExecutor(repo),
 		ConfigProvider: emptyConfigProvider{},
