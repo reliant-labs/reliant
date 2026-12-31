@@ -27,9 +27,6 @@ type ChangeLink struct {
 	// OwnerProviderID is the chat owner's own id at the provider, read off
 	// their token; "" when not known recently enough to trust.
 	OwnerProviderID string
-	// SharedBy is how many pull requests the same run (the same chat, without
-	// a run) is linked to, this one included.
-	SharedBy int
 }
 
 // Confirmed reports whether anyone but the chat's owner may be told the chat
@@ -71,7 +68,11 @@ type ChangeUsage struct {
 	ChangeScope
 	// Models are the models the agent's own turns ran on, most used first.
 	Models []string
+	// Shared reports whether a call is also included in another linked PR's scope.
+	Shared bool
 	// Owner is every call, priced where the chat's owner made it.
+	// Prices are allocated per call across all linked PR scopes, including
+	// links not requested or visible to the reader.
 	Owner ChangeSpend
 	// Org is only the calls the asked organization paid for.
 	Org ChangeSpend

@@ -40,7 +40,6 @@ func ListChangeLinks(ctx context.Context, db orm.Context, q core.ChangeLinkQuery
 		AuthorID        string
 		AuthorLogin     string
 		OwnerProviderID string
-		SharedBy        int
 	}
 	if err := db.Bun().NewRaw(`SELECT l.pr_number, coalesce(l.run_id, '') AS run_id,
 			coalesce(NULLIF(l.repository_id, ''), r.repository_id, '') AS repository_id, l.source,
@@ -48,9 +47,7 @@ func ListChangeLinks(ctx context.Context, db orm.Context, q core.ChangeLinkQuery
 			coalesce(p.delete_after IS NOT NULL, false) AS project_deleted,
 			coalesce(w.workflow_name, c.workflow_name, '') AS workflow,
 			coalesce(r.author_id, '') AS author_id, coalesce(r.author_login, '') AS author_login,
-			coalesce(a.subject_id, '') AS owner_provider_id,
-			(SELECT count(*) FROM chat_pr_links s
-				WHERE s.chat_id = l.chat_id AND (l.run_id IS NULL OR s.run_id = l.run_id)) AS shared_by
+			coalesce(a.subject_id, '') AS owner_provider_id
 		FROM chat_pr_links l
 		JOIN chats c ON c.id = l.chat_id
 		LEFT JOIN projects p ON p.id = c.project_id
@@ -76,15 +73,17 @@ func ListChangeLinks(ctx context.Context, db orm.Context, q core.ChangeLinkQuery
 				CreatedAt: r.ChatCreatedAt, ProjectDeleted: r.ProjectDeleted,
 			},
 			Workflow: r.Workflow, AuthorID: r.AuthorID, AuthorLogin: r.AuthorLogin,
-			OwnerProviderID: r.OwnerProviderID, SharedBy: r.SharedBy,
+			OwnerProviderID: r.OwnerProviderID,
 		}
 	}
 	return out, nil
 }
 
-// SumChangeUsage sums the model calls of each scope. orgID is the
-// organization ChangeUsage.Org is about; "" is none. A scope with no recorded
-// call is absent. It checks no access.
+// SumChangeUsage sums the model calls of each scope, allocating each call's
+// price evenly across all linked PR scopes containing it, not just those asked
+// for. Integer division leaves any sub-nanos remainder unattributed. orgID is
+// the organization ChangeUsage.Org is about; "" is none. A scope with no
+// recorded call is absent. It checks no access.
 //
 // A call counts for an organization only when that organization is recorded as
 // having paid for it (funding_org_id), never because the chat is its.
@@ -105,24 +104,39 @@ func SumChangeUsage(ctx context.Context, db orm.Context, orgID string, scopes []
 		OwnerUnpriced int64
 		OrgNanos      *int64
 		OrgUnpriced   int64
+		Shared        bool
 	}
 	if err := db.Bun().NewRaw(`WITH RECURSIVE scope AS (
 			SELECT DISTINCT c.v AS chat_id, r.v AS run_id
 			FROM unnest(?0::text[]) WITH ORDINALITY AS c(v, i)
 			JOIN unnest(?1::text[]) WITH ORDINALITY AS r(v, i) ON r.i = c.i
+		), links AS (
+			SELECT l.chat_id, coalesce(l.run_id, '') AS run_id, count(*) AS n
+			FROM chat_pr_links l WHERE l.chat_id IN (SELECT chat_id FROM scope)
+			GROUP BY l.chat_id, coalesce(l.run_id, '')
+		), roots AS (
+			SELECT chat_id, run_id FROM scope
+			UNION SELECT chat_id, run_id FROM links
 		), runs AS (
-			SELECT chat_id, run_id, run_id AS workflow_id FROM scope WHERE run_id <> ''
+			SELECT chat_id, run_id, run_id AS workflow_id FROM roots WHERE run_id <> ''
 			UNION
 			SELECT r.chat_id, r.run_id, w.id FROM runs r
 			JOIN workflows w ON w.chat_id = r.chat_id AND w.parent_id = r.workflow_id
 		), calls AS (
 			SELECT s.chat_id, s.run_id, u.model, u.purpose,
-				CASE WHEN u.cost_basis = 'reported' THEN u.cost_usd_nanos END AS nanos,
+				CASE WHEN u.cost_basis = 'reported' THEN u.cost_usd_nanos / greatest(shares.n, 1) END AS nanos,
+				shares.n > 1 AS shared,
 				u.user_id = c.user_id AS by_owner,
 				?2 <> '' AND u.funding_org_id = ?2 AND u.funding IN ('org_key', 'org_seat', 'org_wallet') AS by_org
 			FROM scope s
 			JOIN chats c ON c.id = s.chat_id
 			JOIN llm_call_usage u ON u.chat_id = s.chat_id
+			CROSS JOIN LATERAL (
+				SELECT coalesce(sum(l.n), 0)::bigint AS n FROM links l
+				WHERE l.chat_id = s.chat_id AND (l.run_id = '' OR EXISTS (
+					SELECT 1 FROM runs r WHERE r.chat_id = l.chat_id
+						AND r.run_id = l.run_id AND r.workflow_id = u.workflow_id))
+			) shares
 			WHERE s.run_id = '' OR EXISTS (SELECT 1 FROM runs r
 				WHERE r.chat_id = s.chat_id AND r.run_id = s.run_id AND r.workflow_id = u.workflow_id)
 		)
@@ -131,7 +145,8 @@ func SumChangeUsage(ctx context.Context, db orm.Context, orgID string, scopes []
 			(sum(nanos) FILTER (WHERE by_owner))::bigint AS owner_nanos,
 			count(*) FILTER (WHERE nanos IS NULL OR NOT by_owner) AS owner_unpriced,
 			(sum(nanos) FILTER (WHERE by_org))::bigint AS org_nanos,
-			count(*) FILTER (WHERE by_org AND nanos IS NULL) AS org_unpriced
+			count(*) FILTER (WHERE by_org AND nanos IS NULL) AS org_unpriced,
+			bool_or(shared) AS shared
 		FROM calls GROUP BY chat_id, run_id, model
 		ORDER BY chat_id, run_id, turns DESC, model`,
 		orm.Arg(chats), orm.Arg(runs), orgID).Scan(ctx, &rows); err != nil {
@@ -144,6 +159,7 @@ func SumChangeUsage(ctx context.Context, db orm.Context, orgID string, scopes []
 			out = append(out, core.ChangeUsage{ChangeScope: scope})
 		}
 		u := &out[len(out)-1]
+		u.Shared = u.Shared || r.Shared
 		if r.Turns > 0 {
 			u.Models = append(u.Models, r.Model)
 		}

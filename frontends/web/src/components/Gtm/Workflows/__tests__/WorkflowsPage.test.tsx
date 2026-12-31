@@ -155,6 +155,18 @@ describe("GTM › Workflows", () => {
     expect(prompt()).toContain("campaign_id cmp-1");
   });
 
+  it("says the campaigns could not be read, not that there are none, when a later page fails", async () => {
+    const list = vi.fn((req: { pageToken: string }) => {
+      if (req.pageToken === "p2") throw new Error("down");
+      return { campaigns: [campaigns[2]], nextPageToken: "p2" };
+    });
+    renderGtm(<WorkflowsView />, reads({ "GtmService.ListCampaigns": list }));
+    fireEvent.click(await screen.findByRole("button", { name: "Set up: Weekly drafter" }));
+    const dialog = await screen.findByRole("dialog", { name: /Set up Weekly drafter/ });
+    expect(await within(dialog).findByText("Your campaigns could not be read.")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/There is no campaign in progress/)).not.toBeInTheDocument();
+  });
+
   it("sets up an org-wide template at once, with no campaign", async () => {
     renderGtm(<WorkflowsView />, reads());
     fireEvent.click(await screen.findByRole("button", { name: "Set up: Signal watch" }));

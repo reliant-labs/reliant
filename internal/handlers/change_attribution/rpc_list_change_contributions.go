@@ -140,25 +140,21 @@ func (s *Service) contribution(v visibleLink, u core.ChangeUsage, billing bool) 
 	case v.own:
 		out.ChatId = &v.Chat.ID
 		out.Unconfirmed = !v.Confirmed()
-		out.Cost = s.cost(v, u.Owner)
+		out.Cost = s.cost(v, u.Owner, u.Shared)
 	case billing && u.Org.Calls():
-		out.Cost = s.cost(v, u.Org)
+		out.Cost = s.cost(v, u.Org, u.Shared)
 		out.Cost.OrgPaidOnly = true
 	}
 	return out
 }
 
-func (s *Service) cost(v visibleLink, spend core.ChangeSpend) *pb.ChangeCost {
-	out := &pb.ChangeCost{
+func (s *Service) cost(v visibleLink, spend core.ChangeSpend, shared bool) *pb.ChangeCost {
+	return &pb.ChangeCost{
 		CallsWithoutPrice: spend.CallsWithoutPrice,
 		Partial:           v.Chat.CreatedAt.Before(s.now().Add(-db.LLMCallUsageRetention)),
-		Shared:            v.SharedBy > 1,
+		Shared:            shared,
+		UsdNanos:          spend.USDNanos,
 	}
-	if spend.USDNanos != nil {
-		share := *spend.USDNanos / int64(max(v.SharedBy, 1))
-		out.UsdNanos = &share
-	}
-	return out
 }
 
 // pullRequests is the request's repository, and its numbers each once.

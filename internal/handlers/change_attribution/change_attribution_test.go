@@ -424,7 +424,10 @@ func TestCost(t *testing.T) {
 	t.Run("without a run, the whole chat's", func(t *testing.T) {
 		e.link("tree", "", 11, core.ChatPRLinkWorktreePR)
 		c := one(t, e.ask(person(owner), org, 11))
-		assert.Equal(t, 30*usd, c.GetCost().GetUsdNanos(), "60 dollars over the chat's two pull requests")
+		assert.Equal(t, 55*usd, c.GetCost().GetUsdNanos(), "half the root's 10 dollars plus the later run's 50")
+		root := one(t, e.ask(person(owner), org, 10))
+		assert.Equal(t, 5*usd, root.GetCost().GetUsdNanos())
+		assert.Equal(t, 60*usd, c.GetCost().GetUsdNanos()+root.GetCost().GetUsdNanos())
 		assert.True(t, c.GetCost().GetShared())
 	})
 	t.Run("a run that opened several shares its cost evenly", func(t *testing.T) {
@@ -486,6 +489,58 @@ func TestCost(t *testing.T) {
 		e.exec(`UPDATE chats SET created_at = ? WHERE id = 'joint'`, e.clock().Add(-db.LLMCallUsageRetention-time.Hour))
 		assert.True(t, one(t, e.ask(person(owner), org, 41)).GetCost().GetPartial())
 	})
+}
+
+func TestOverlappingCostScopes(t *testing.T) {
+	t.Parallel()
+	for _, wholeChat := range []bool{true, false} {
+		t.Run(fmt.Sprintf("whole-chat=%t", wholeChat), func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			e.chat("overlap", org, "agent")
+			e.run("parent", "", "overlap", "agent")
+			e.run("child", "parent", "overlap", "agent")
+			e.run("grandchild", "child", "overlap", "agent")
+			e.run("unrelated", "", "overlap", "agent")
+			outer := "parent"
+			if wholeChat {
+				outer = ""
+			}
+			e.link("overlap", outer, 60, core.ChatPRLinkIntegration)
+			e.link("overlap", "child", 61, core.ChatPRLinkIntegration)
+			e.link("overlap", "child", 62, core.ChatPRLinkIntegration)
+			e.call(call{chat: "overlap", run: "parent", nanos: 2 * usd, funding: "org_wallet", payer: org})
+			e.call(call{chat: "overlap", run: "child", nanos: 6 * usd, funding: "org_key", payer: org})
+			// An indivisible nanos remainder must not round the total up.
+			e.call(call{chat: "overlap", run: "grandchild", nanos: 3*usd + 1, funding: "org_seat", payer: org})
+			e.call(call{chat: "overlap", run: "unrelated", nanos: 7 * usd, funding: "org_key", payer: org})
+			outerCost := 5 * usd
+			if wholeChat {
+				outerCost += 7 * usd
+			}
+			for _, user := range []string{owner, billing} {
+				got := e.ask(person(user), org, 60, 61, 62).GetContributions()
+				require.Len(t, got, 3)
+				var total int64
+				for i, c := range got {
+					want := 3 * usd
+					if i == 0 {
+						want = outerCost
+					}
+					require.NotNil(t, c.GetCost())
+					assert.Equal(t, want, c.GetCost().GetUsdNanos())
+					assert.True(t, c.GetCost().GetShared())
+					assert.Equal(t, user == billing, c.GetCost().GetOrgPaidOnly())
+					total += c.GetCost().GetUsdNanos()
+					// Allocation includes links outside the requested page too.
+					single := one(t, e.ask(person(user), org, c.GetPullRequestNumber()))
+					assert.Equal(t, want, single.GetCost().GetUsdNanos())
+				}
+				assert.Equal(t, outerCost+6*usd, total)
+				assert.LessOrEqual(t, total, 18*usd+1)
+			}
+		})
+	}
 }
 
 func TestRequestLimits(t *testing.T) {
