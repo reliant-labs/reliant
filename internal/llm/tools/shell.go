@@ -11,6 +11,7 @@ import (
 
 	"github.com/invopop/jsonschema"
 	"github.com/reliant-labs/reliant/internal/commandusage"
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/hotswap"
@@ -50,6 +51,12 @@ type ShellParams struct {
 	// workflow sets it with tools_config.tools.shell. A daemon older than the
 	// field refuses the call: it takes no parameter it does not know.
 	Network string `json:"network,omitempty" jsonschema:"enum=none,enum=inherit"`
+	// Files is "own" to run a credentials-none command that sees only its own
+	// files (credsandbox.OwnFiles). Set and refused as Network is.
+	Files string `json:"files,omitempty" jsonschema:"enum=own,enum=inherit"`
+	// Readable are the paths such a command reads besides its own. Only a
+	// workflow's value is used, as with WritableCheckouts.
+	Readable []string `json:"readable,omitempty"`
 	// WritableCheckouts are the shared project checkouts a credentials-none
 	// command may write (daemon.RunCommandRequest.WritableCheckouts). Only a
 	// run node's value is used: Run ignores it in a model's call.
@@ -82,6 +89,10 @@ const shellCredentialsParamDoc = "'none': run with no GitHub, git, ssh or cloud 
 
 const shellNetworkParamDoc = "'none', with credentials 'none': no network except the command's own loopback (Linux; refused elsewhere)."
 
+const shellFilesParamDoc = "'own', with credentials 'none': the command sees only its own checkout, its own scratch directory and what its workflow declared readable, not the user's other files (Linux; refused elsewhere)."
+
+const shellReadableParamDoc = "Set only by a workflow, with files 'own': the other paths the command may read; a value in any other call is ignored."
+
 // JSONSchemaExtend attaches the multi-line description doc after the reflector
 // has built the schema from the struct tags. invopop/jsonschema calls this for
 // any type implementing the hook, which is what lets the prose above keep its
@@ -98,6 +109,12 @@ func (ShellParams) JSONSchemaExtend(s *jsonschema.Schema) {
 	}
 	if prop, ok := s.Properties.Get("network"); ok {
 		prop.Description = shellNetworkParamDoc
+	}
+	if prop, ok := s.Properties.Get("files"); ok {
+		prop.Description = shellFilesParamDoc
+	}
+	if prop, ok := s.Properties.Get("readable"); ok {
+		prop.Description = shellReadableParamDoc
 	}
 	if prop, ok := s.Properties.Get("heavy"); ok {
 		prop.Description = shellHeavyParamDoc
@@ -138,6 +155,20 @@ func workflowWritableCheckouts(tc *rctx.ToolContext, params ShellParams) ([]stri
 		return params.WritableCheckouts, daemon.WritableScopeBoundShell
 	}
 	return nil, ""
+}
+
+// ownFiles is what a call with `files: own` sees, the paths declared readable
+// from the workflow alone, as in workflowWritableCheckouts. A run node's
+// command is no agent's, so it has no scratch directory.
+func ownFiles(tc *rctx.ToolContext, params ShellParams) *credsandbox.OwnFiles {
+	if tc.RunStep {
+		return &credsandbox.OwnFiles{Readable: params.Readable}
+	}
+	own := &credsandbox.OwnFiles{Scratch: credsandbox.AgentScratch(tc.ChatID, tc.Thread)}
+	if tc.IsBound("readable") {
+		own.Readable = params.Readable
+	}
+	return own
 }
 
 // shellKeepAliveParamDoc is the schema description for ShellParams.KeepAlive.
@@ -538,6 +569,13 @@ func (s *shellTool) execute(rctx *rctx.ToolContext, params ShellParams, outcome 
 	if network == daemonpolicy.NetworkNone && credentials != daemonpolicy.CredentialsNone {
 		return NewTextErrorResponse("network: none needs credentials: none; nothing ran"), nil
 	}
+	files, err := daemonpolicy.ParseFiles(params.Files)
+	if err != nil {
+		return NewTextErrorResponse(err.Error()), nil
+	}
+	if files == daemonpolicy.FilesOwn && credentials != daemonpolicy.CredentialsNone {
+		return NewTextErrorResponse("files: own needs credentials: none; nothing ran"), nil
+	}
 	req := &daemon.RunCommandRequest{
 		NoNetwork:   network == daemonpolicy.NetworkNone,
 		Command:     params.Command,
@@ -555,6 +593,9 @@ func (s *shellTool) execute(rctx *rctx.ToolContext, params ShellParams, outcome 
 		CPUTier:   rctx.CPUTier,
 	}
 	req.WritableCheckouts, req.WritableCheckoutsScope = workflowWritableCheckouts(rctx, params)
+	if files == daemonpolicy.FilesOwn {
+		req.OwnFiles = ownFiles(rctx, params)
+	}
 	if credentials == daemonpolicy.CredentialsNone {
 		// A daemon older than the credentials field ignores it but applies env,
 		// so the neutral assignments keep it from failing open. A caller's own

@@ -1,6 +1,11 @@
 package handlers
 
-import "github.com/reliant-labs/reliant/internal/db"
+import (
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
+	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/llm/tools/names"
+	"github.com/reliant-labs/reliant/internal/toolbindings"
+)
 
 // scratchDirGuidance tells an agent where scratch it will still need goes: a
 // per-chat directory under the machine's home, which survives a restart of the
@@ -67,4 +72,19 @@ func subAgentScratchNote(chat *db.Chat, thread string, spawnDepth int, hasWorkin
 	return "You are a sub-agent (agent_id " + thread + "), and other agents of this chat share its scratch directory, " + chatDir +
 		". Put your own scratch files in your subdirectory of it, " + chatDir + thread + "/ (create it with `mkdir -p`), so you never overwrite another agent's file of the same name. " +
 		"Read files your parent hands you from wherever it names them, and when you hand a file back, give its absolute path."
+}
+
+// ownFilesNote tells an agent whose shell is bound to `files: own` what it does
+// not see. Its scratch directory is its own subdirectory of the chat's, the root
+// agent's too: the chat's holds every other agent's files.
+func ownFilesNote(chat *db.Chat, thread string, scopes toolbindings.Scopes, hasWorkingDir bool) string {
+	files, ok := scopes.For(names.ToolShell)["files"]
+	if !ok || !bindsLimit(files, daemonpolicy.ParseFiles) || thread == "" || chat == nil || chat.ID == "" || !hasWorkingDir {
+		return ""
+	}
+	dir := chatScratchDir(chat)
+	return "Your commands and file tools see only your own files: the checkout you work in, your own scratch directory, " + dir + thread + "/, " +
+		"and what your workflow declared. Use that directory for scratch, not " + dir + " itself. " +
+		"Anything else of this machine's user looks missing even when it is there, a file another agent of this chat left in its scratch directory included: " +
+		"do not search for it, and if you cannot work without it, say which path you need."
 }

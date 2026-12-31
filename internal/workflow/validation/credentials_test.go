@@ -101,3 +101,30 @@ func TestRunNetworkValues(t *testing.T) {
 		}
 	}
 }
+
+// A run node's files is checked as its network is, and readable needs own.
+func TestRunFilesValues(t *testing.T) {
+	for _, tc := range []struct {
+		credentials, files string
+		readable           []string
+		findings           int
+	}{
+		{"none", "own", nil, 0}, {"none", "own", []string{"/data"}, 0}, {"none", "inherit", nil, 0}, {"", "", nil, 0},
+		{"none", "{{ inputs.files }}", []string{"/data"}, 0}, {"{{ inputs.creds }}", "own", nil, 0},
+		{"none", "mine", nil, 1}, {"", "own", nil, 1}, {"none", "", []string{"/data"}, 1},
+	} {
+		wf := runNodeWithCredentials(tc.credentials)
+		run := wf.Nodes[0].GetRun()
+		run.Files, run.Readable = &reliantv1.CelString{Value: &reliantv1.CelString_Literal{Literal: tc.files}}, tc.readable
+		got := credentialFindings(StaticAnalysisWithOptions(wf, &ValidationOptions{Authoring: true}).Errors())
+		if len(got) != tc.findings {
+			t.Errorf("%+v: got %+v", tc, got)
+		}
+	}
+	for value, want := range map[string]int{"mine": 1, "own": 0, "{{ inputs.files }}": 0} {
+		wf := workflowWithToolBindings(t, map[string]map[string]any{"shell": {"files": value}})
+		if errs := credentialFindings(StaticAnalysisWithOptions(wf, &ValidationOptions{Authoring: true}).Errors()); len(errs) != want {
+			t.Errorf("shell binding %q: %+v", value, errs)
+		}
+	}
+}

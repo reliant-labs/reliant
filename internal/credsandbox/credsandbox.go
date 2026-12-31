@@ -177,6 +177,12 @@ type Plan struct {
 	// hidden: the helper names the ones that exist on the command's stderr
 	// before it starts (DeprecatedReadableNotice), except on a terminal.
 	DeprecatedReadable []string `json:",omitempty"`
+	// View is what a command with `files: own` sees of the user's files, nil
+	// for one that sees them all.
+	View *View `json:",omitempty"`
+	// Unkept are paths the workflow named that a command with `files: own`
+	// does not get (ownView): Wrap refuses the command and names them.
+	Unkept []string `json:"-"`
 }
 
 // DeprecatedReadableNotice is the one line a credentials-none command is shown
@@ -227,6 +233,9 @@ func wrapSecret(cmd *exec.Cmd, credentials string, writable Writable, snapshots 
 		cmd.Env = withSignal(cmd.Env, signal(self, nil))
 	} else {
 		cmd.Env = withSignal(cmd.Env, 0)
+		if writable.Files != nil {
+			return Refusal(errors.New("a command with secrets cannot run with files: own"))
+		}
 		plan = PlanFor(cmd.Dir, cmd.Env, writable)
 		plan.Snapshots = snapshots
 		if len(plan.Rejected) > 0 || len(plan.Conflicts) > 0 {
@@ -586,6 +595,11 @@ func credentialedSignal(self string, selfErr error) int {
 
 func wrap(cmd *exec.Cmd, credentials string, writable Writable, opts wrapOptions) (refusal string) {
 	self, err := executable()
+	if writable.Files != nil {
+		if refusal := ownFilesRefusal(self, err, credentials); refusal != "" {
+			return refusal
+		}
+	}
 	if credentials != daemonpolicy.CredentialsNone {
 		signal := credentialedSignal(self, err)
 		cmd.Env = withSignal(cmd.Env, signal)
@@ -610,6 +624,9 @@ func wrap(cmd *exec.Cmd, credentials string, writable Writable, opts wrapOptions
 		plan.OwnNetwork = true
 		plan.Hide = append(plan.Hide, filepath.Join(runtimeRoot, resolverSocket))
 	}
+	if len(plan.Unkept) > 0 {
+		return unkeptRefusal(plan.Unkept)
+	}
 	if len(plan.Rejected)+len(plan.Conflicts) > 0 {
 		// Here, or each question below would wait for a probe of its own.
 		if err := Available(self); noAnswer(err) {
@@ -628,6 +645,32 @@ func wrap(cmd *exec.Cmd, credentials string, writable Writable, opts wrapOptions
 		sandboxHolds.Store(cmd, cleanAbs(append(append([]string(nil), plan.Writable...), plan.Passthrough...)))
 	}
 	return refusal
+}
+
+// ownFilesRefusal refuses a command with `files: own` where the sandbox cannot
+// give it that: it would run and see everything.
+func ownFilesRefusal(self string, selfErr error, credentials string) string {
+	if credentials != daemonpolicy.CredentialsNone {
+		return Refusal(errors.New("files: own needs credentials: none"))
+	}
+	err := selfErr
+	if err == nil && !Enabled() {
+		err = errors.New("the sandbox is not in force in this process")
+	}
+	if err == nil {
+		err = Available(self)
+	}
+	if err != nil {
+		return Refusal(fmt.Errorf("files: own cannot be provided on this machine: %w", err))
+	}
+	return ""
+}
+
+// unkeptRefusal is what a command with `files: own` reports when a path its
+// workflow named cannot be given to it.
+func unkeptRefusal(paths []string) string {
+	return fmt.Sprintf("reliant: `files: own` command not run: %s cannot be one of its files. A link leads there, or it holds the user's whole home, "+
+		"cache or projects directory. Name the directory itself in the workflow's readable, writable_checkouts or work_dir.", strings.Join(paths, ", "))
 }
 
 // conflictRefusal is what a command reports when a credential helper the git

@@ -9,6 +9,8 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/idlereclaim"
+	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/toolbindings"
 )
 
 // A sub-agent gets a scratch subdirectory of its own, named by its agent id,
@@ -76,4 +78,20 @@ func TestScratchDirGuidance_SaysSubAgentDirectoriesAreNotYoursToDelete(t *testin
 	guidance := scratchDirGuidance(&db.Chat{ID: "chat-123"})
 	assert.Contains(t, guidance, "subdirectory named by its agent id")
 	assert.Contains(t, guidance, "never delete a subdirectory you did not create")
+}
+
+// An agent with `files: own` is told its own scratch directory, the root agent
+// too; no other agent is told anything of it.
+func TestOwnFilesNote(t *testing.T) {
+	t.Parallel()
+	chat := &db.Chat{ID: "chat-123"}
+	scopes := func(files any) toolbindings.Scopes {
+		return toolbindings.Scopes{Workflow: toolbindings.ByTool{tools.ShellToolName: tools.Bindings{"files": tools.LiteralBinding(files)}}}
+	}
+	note := ownFilesNote(chat, "root-1", scopes("own"), true)
+	assert.Contains(t, note, "~/.reliant/scratch/chat-123/root-1/")
+	assert.Contains(t, note, "looks missing even when it is there")
+	assert.Empty(t, ownFilesNote(chat, "root-1", scopes("inherit"), true))
+	assert.Empty(t, ownFilesNote(chat, "root-1", toolbindings.Scopes{}, true))
+	assert.Empty(t, ownFilesNote(chat, "root-1", scopes("own"), false))
 }

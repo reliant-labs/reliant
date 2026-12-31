@@ -24,6 +24,11 @@ const FileScopeAppliedKey = "file_scope_applied"
 // command with a network, so the server sends it no such call.
 const CapabilityScopeNoNetwork = "file_scope.no_network"
 
+// CapabilityScopeOwnFiles is the same for FileScope.OwnFiles. An older daemon
+// would ignore it and read every file of the user's for the agent, so the
+// server sends it no call of a tool that needs the machine.
+const CapabilityScopeOwnFiles = "file_scope.own_files"
+
 // FileScope limits the file tools of an agent whose shell its workflow bound
 // to `credentials: none` to what that shell may do. The server decides that an
 // agent has one, from the turn's recorded bindings, and says only where the
@@ -39,8 +44,16 @@ type FileScope struct {
 	// NoNetwork is the shell's bound `network: none`: a command a tool starts by
 	// itself has no network either (CapabilityScopeNoNetwork).
 	NoNetwork bool `json:"no_network,omitempty"`
+	// OwnFiles is the shell's bound `files: own`: the tools see the agent's own
+	// files and Readable, and no others of the user's (CapabilityScopeOwnFiles).
+	OwnFiles bool `json:"own_files,omitempty"`
+	// Readable is the shell's bound readable: what the workflow lets it read
+	// besides its own.
+	Readable []string `json:"readable,omitempty"`
 	// ChatID names the chat's scratch directory.
 	ChatID string `json:"chat_id,omitempty"`
+	// ThreadID names the agent's own directory in it, for OwnFiles.
+	ThreadID string `json:"thread_id,omitempty"`
 
 	// Machine names the machine the call runs on, for the server's own log.
 	Machine string `json:"-"`
@@ -59,12 +72,19 @@ func (s *FileScope) ContextValue() map[string]interface{} {
 	if s.NoNetwork {
 		m["no_network"] = true
 	}
+	if s.OwnFiles {
+		m["own_files"] = true
+		m["thread_id"] = s.ThreadID
+		if len(s.Readable) > 0 {
+			m["readable"] = append([]string(nil), s.Readable...)
+		}
+	}
 	return m
 }
 
 // FileScopeFrom reads the scope from a request's context map, nil when it
-// carries none. One that does not decode is still a scope, with nothing in it:
-// the server asked for the limit.
+// carries none. One that does not decode is the narrowest there is: the server
+// asked for a limit, and this does not say which.
 func FileScopeFrom(contextMap map[string]interface{}) *FileScope {
 	v, ok := contextMap[FileScopeKey]
 	if !ok || v == nil {
@@ -72,7 +92,7 @@ func FileScopeFrom(contextMap map[string]interface{}) *FileScope {
 	}
 	s := &FileScope{}
 	if raw, err := json.Marshal(v); err != nil || json.Unmarshal(raw, s) != nil {
-		return &FileScope{}
+		return &FileScope{OwnFiles: true}
 	}
 	return s
 }

@@ -40,6 +40,11 @@ func Apply(*exec.Cmd, string, Plan) string {
 	return ""
 }
 
+// absentElsewhere: without the sandbox there is no `files: own` here.
+func (v *View) absentElsewhere() (absent, own []string, err error) {
+	return nil, nil, errors.New("the credentials sandbox is implemented for Linux only")
+}
+
 // ensureCredScratch is never reached here: Wrap prepares the credentialed
 // scratch only where the sandbox is in force (Available), which it never is on
 // this platform.

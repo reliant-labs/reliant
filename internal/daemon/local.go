@@ -1269,5 +1269,6 @@ func (r *RunCommandRequest) SandboxWritable() credsandbox.Writable {
 	return credsandbox.Writable{
 		Paths:        r.WritableCheckouts,
 		HandOffsOnly: r.WritableCheckoutsScope == WritableScopeBoundShell,
+		Files:        r.OwnFiles,
 	}
 }

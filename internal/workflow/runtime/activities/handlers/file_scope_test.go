@@ -47,16 +47,22 @@ func TestFileScope_FollowsTheShellBinding(t *testing.T) {
 		shell   map[string]any
 		want    *daemonpolicy.FileScope
 	}{
-		"bound":                  {both, bound, limited},
-		"bound, no shell":        {[]string{tools.ToolView}, bound, limited},
-		"only none may be set":   {both, map[string]any{"credentials": map[string]any{"one_of": []any{"none"}}}, &daemonpolicy.FileScope{ChatID: f.chat.ID}},
-		"no network":             {both, map[string]any{"credentials": "none", "network": "none"}, &daemonpolicy.FileScope{ChatID: f.chat.ID, NoNetwork: true}},
-		"no network, no shell":   {[]string{tools.ToolView}, map[string]any{"credentials": "none", "network": "none"}, &daemonpolicy.FileScope{ChatID: f.chat.ID, NoNetwork: true}},
-		"a network":              {both, map[string]any{"credentials": "none", "network": "inherit"}, &daemonpolicy.FileScope{ChatID: f.chat.ID}},
-		"not bound":              {both, nil, nil},
-		"bound to inherit":       {both, map[string]any{"credentials": "inherit"}, nil},
-		"inherit may be set":     {both, map[string]any{"credentials": map[string]any{"one_of": []any{"none", "inherit"}}}, nil},
-		"another param is bound": {both, map[string]any{"timeout": 30000}, nil},
+		"bound":                {both, bound, limited},
+		"bound, no shell":      {[]string{tools.ToolView}, bound, limited},
+		"only none may be set": {both, map[string]any{"credentials": map[string]any{"one_of": []any{"none"}}}, &daemonpolicy.FileScope{ChatID: f.chat.ID}},
+		"no network":           {both, map[string]any{"credentials": "none", "network": "none"}, &daemonpolicy.FileScope{ChatID: f.chat.ID, NoNetwork: true}},
+		"no network, no shell": {[]string{tools.ToolView}, map[string]any{"credentials": "none", "network": "none"}, &daemonpolicy.FileScope{ChatID: f.chat.ID, NoNetwork: true}},
+		"a network":            {both, map[string]any{"credentials": "none", "network": "inherit"}, &daemonpolicy.FileScope{ChatID: f.chat.ID}},
+		"own files": {both, map[string]any{"credentials": "none", "files": "own", "readable": []any{"/data"}},
+			&daemonpolicy.FileScope{ChatID: f.chat.ID, OwnFiles: true, ThreadID: f.chat.ID, Readable: []string{"/data"}}},
+		"own files, no shell":       {[]string{tools.ToolView}, map[string]any{"credentials": "none", "files": "own"}, &daemonpolicy.FileScope{ChatID: f.chat.ID, OwnFiles: true, ThreadID: f.chat.ID}},
+		"own files, credentials":    {both, map[string]any{"files": "own"}, &daemonpolicy.FileScope{ChatID: f.chat.ID, OwnFiles: true, ThreadID: f.chat.ID}},
+		"the user's files":          {both, map[string]any{"credentials": "none", "files": "inherit", "readable": []any{"/data"}}, &daemonpolicy.FileScope{ChatID: f.chat.ID}},
+		"files is no known setting": {both, map[string]any{"credentials": "none", "files": "mine"}, &daemonpolicy.FileScope{ChatID: f.chat.ID, OwnFiles: true, ThreadID: f.chat.ID}},
+		"not bound":                 {both, nil, nil},
+		"bound to inherit":          {both, map[string]any{"credentials": "inherit"}, nil},
+		"inherit may be set":        {both, map[string]any{"credentials": map[string]any{"one_of": []any{"none", "inherit"}}}, nil},
+		"another param is bound":    {both, map[string]any{"timeout": 30000}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := toolsConfig(tools.PermissionMutating, c.offered, nil, nil)
@@ -129,6 +135,29 @@ func TestCommandNeedsNewerMachine(t *testing.T) {
 			assert.Contains(t, got, tc.tool)
 		}
 	}
+}
+
+// An agent with `files: own` gets nothing from a machine that would show it all
+// of the user's files, whatever tool asks; one that needs no machine runs.
+func TestOwnFilesNeedsNewerMachine(t *testing.T) {
+	t.Parallel()
+	list := func(caps string) *string { return &caps }
+	a := &ExecuteToolsActivity{rows: daemonRows{machines: map[string]*db.Daemon{
+		"new": {Capabilities: list(`["file_scope.own_files"]`)}, "old": {Capabilities: list(`["file_scope.no_network"]`)}, "silent": {},
+	}}}
+	refusal := func(tool, machine string) string {
+		return a.commandNeedsNewerMachine(context.Background(), &toolExecutionContext{toolName: tool, project: &db.Project{UserID: "u"},
+			daemonSelector: &toolexec.DaemonSelector{ID: machine}, fileScope: &daemonpolicy.FileScope{OwnFiles: true}})
+	}
+	for _, tool := range []string{tools.ShellToolName, tools.ToolView, tools.ToolWrite, tools.ToolEdit, tools.ToolFindReplace,
+		tools.ToolMoveCode, tools.ToolAttachFile, tools.ToolPresentImage, tools.ToolCodeContext, tools.ToolWorktree, "mcp__files__read"} {
+		for _, machine := range []string{"old", "silent", "unknown"} {
+			assert.Contains(t, refusal(tool, machine), "files: own", "%s on %s", tool, machine)
+		}
+		assert.Empty(t, refusal(tool, "new"), tool)
+	}
+	assert.Empty(t, refusal(tools.ToolWaitForMachine, "old"), "it only waits")
+	assert.Contains(t, refusal(tools.ToolRunWithSecrets, "new"), "files: own", "its command sees every file on any machine")
 }
 
 type daemonRows struct {

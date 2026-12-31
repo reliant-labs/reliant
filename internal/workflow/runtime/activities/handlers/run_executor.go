@@ -69,6 +69,10 @@ type RunExecutorContext struct {
 	Credentials string
 	// Network is the run node's `network`: "none", or "" to keep it.
 	Network string
+	// Files is the run node's `files`: "own", or "" for all of the user's;
+	// Readable its `readable`, which goes with "own".
+	Files    string
+	Readable []string
 	// WritableCheckouts is the run node's `writable_checkouts`.
 	WritableCheckouts []string
 	// CPUWeight is the run's cpu.weight (its root workflow's
@@ -114,6 +118,9 @@ type shellInput struct {
 	Credentials string `json:"credentials,omitempty"`
 	// Network: a shell tool older than the field refuses the command.
 	Network string `json:"network,omitempty"`
+	// Files, Readable: likewise.
+	Files    string   `json:"files,omitempty"`
+	Readable []string `json:"readable,omitempty"`
 	// WritableCheckouts: a shell tool older than the field ignores it.
 	WritableCheckouts []string `json:"writable_checkouts,omitempty"`
 }
@@ -230,6 +237,9 @@ func (e *RemoteRunExecutor) toolRequest(command, workingDir string, timeoutMs in
 		Credentials:       e.execCtx.Credentials,
 		Network:           e.execCtx.Network,
 		WritableCheckouts: e.execCtx.WritableCheckouts,
+	}
+	if e.execCtx.Files != "" {
+		input.Files, input.Readable = e.execCtx.Files, e.execCtx.Readable
 	}
 	inputJSON, err := json.Marshal(input)
 	if err != nil {
