@@ -1,7 +1,7 @@
 -- forge:backward-compatible — two new tables the previous release never names. Its deletes of chat_pr_links (chat, project and account purge, and an inferred link an explicit one replaces) cascade to them, so it neither fails on a row nor leaves one behind.
 
 -- Migration: change_contributions
--- Created: 2026-12-31T15:46:47Z
+-- Created: 2026-12-31T22:35:01Z
 --
 -- Which run worked on which pull request, and what that run's model calls
 -- cost. llm_call_usage rows, the only record of a run's cost, are deleted 90

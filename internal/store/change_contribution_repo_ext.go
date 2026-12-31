@@ -11,7 +11,7 @@ import (
 // Which run worked on which pull request, and what it cost
 // (change_contributions and change_contribution_models; both are
 // forge:no-entity, so their columns are named here). The migration
-// 20261231154647_change_contributions says what a row means.
+// 20261231223501_change_contributions says what a row means.
 //
 // The rows are derived from chat_pr_links by the usage retention job, never
 // by a link's writer, so a link from any release gets one. Both writes can be

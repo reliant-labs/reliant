@@ -3,11 +3,13 @@ package llmusage_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/llmusage"
 )
 
@@ -56,7 +58,10 @@ func TestFreezeContributionsPassesAFailure(t *testing.T) {
 			return nil
 		},
 	}
-	svc, err := llmusage.New(llmusage.Deps{Ledger: &llmusage.MockLedger{}, Tools: &llmusage.MockToolLedger{}, Contributions: c, Tx: &llmusage.MockTxRunner{}})
+	svc, err := llmusage.New(llmusage.Deps{
+		Logger: slog.Default(), Config: &config.Config{},
+		Ledger: &llmusage.MockLedger{}, Tools: &llmusage.MockToolLedger{}, Contributions: c, Tx: &llmusage.MockTxRunner{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
