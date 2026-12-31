@@ -121,7 +121,7 @@ const (
 // the CONTINUE_AS_NEW command is emitted but before the new run starts is
 // lost, and there is no way to close that window from inside the workflow.
 // Every channel this run listens on is either reconstructible from Postgres
-// (questions are rows, resolved-on-replay via QuestionCreate's AlreadyResolved;
+// (an ask_user call's question is a row the next run finds by its tool call;
 // conversation state is thread history) or carried forward explicitly in the
 // continuation's input (update_workflow_state mutates input.Inputs in place,
 // and that map is what we pass on). cancel_thread is per-spawn and transient,

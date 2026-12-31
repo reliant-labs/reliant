@@ -22,7 +22,10 @@ type askQuestionExecution struct {
 	LoopIteration int
 	// NodePath is the fully-qualified dotted graph position of the
 	// ask_question node. Observability only; never written to loop_node_id.
-	NodePath   string
+	NodePath string
+	// LoopPath is the iteration of every loop around the node
+	// (ExecutionContext.LoopPath).
+	LoopPath   string
 	Metadata   string
 	Unattended bool
 	// ActingIdentity and Automation are who the run acts as (acting_identity.go).
@@ -90,6 +93,33 @@ func autoResolveUnattendedQuestion() map[string]interface{} {
 	}
 }
 
+type askCountsKey struct{}
+
+// withAskCounts installs the run's count of the questions its ask_question
+// nodes asked, by position. A context value is no command: safe for every
+// history.
+func withAskCounts(ctx workflow.Context) workflow.Context {
+	return workflow.WithValue(ctx, askCountsKey{}, map[string]int{})
+}
+
+// askPosition names this execution of an ask_question node within its run: the
+// thread (agents running side by side can be at one node), the node, the
+// iteration of every loop around it, and how often the run executed it there
+// before. All of it is workflow state, so a run that is reset and
+// replayed names it the same and finds the question it asked, whose activity
+// id the reset may have shifted. Empty outside a run (a test that drives one
+// piece of the runtime alone).
+func askPosition(ctx workflow.Context, input askQuestionExecution) string {
+	counts, _ := ctx.Value(askCountsKey{}).(map[string]int)
+	if counts == nil {
+		return ""
+	}
+	at := fmt.Sprintf("%s:%s:%s:loop:%s:%s:%d", input.WorkflowID, input.ThreadID, input.NodePath, input.LoopPath, input.LoopNodeID, input.LoopIteration)
+	n := counts[at]
+	counts[at] = n + 1
+	return fmt.Sprintf("%s:exec:%d", at, n)
+}
+
 // defaultQuestionTimeout is how long a waiting ask_question waits for an
 // answer when its node sets no timeout.
 const defaultQuestionTimeout = 24 * time.Hour
@@ -125,7 +155,7 @@ func executeAskQuestionSignalFlow(ctx workflow.Context, input askQuestionExecuti
 		return autoResolveUnattendedQuestion(), nil
 	}
 
-	temporalWorkflowID := workflow.GetInfo(ctx).WorkflowExecution.ID
+	info := workflow.GetInfo(ctx)
 	createCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: 30 * time.Second,
 		RetryPolicy: &temporal.RetryPolicy{
@@ -136,13 +166,17 @@ func executeAskQuestionSignalFlow(ctx workflow.Context, input askQuestionExecuti
 	questionInput := map[string]interface{}{
 		"chat_id":              input.ChatID,
 		"workflow_id":          input.WorkflowID,
-		"temporal_workflow_id": temporalWorkflowID,
-		"thread_id":            input.ThreadID,
-		"step_id":              input.StepID,
-		"loop_node_id":         input.LoopNodeID,
-		"loop_iteration":       input.LoopIteration,
-		"node_path":            input.NodePath,
-		"metadata":             input.Metadata,
+		"temporal_workflow_id": info.WorkflowExecution.ID,
+		// A reset gives the run a new id and keeps this one, so the replayed
+		// run finds its own question and answer.
+		"run_id":         info.OriginalRunID,
+		"position":       askPosition(ctx, input),
+		"thread_id":      input.ThreadID,
+		"step_id":        input.StepID,
+		"loop_node_id":   input.LoopNodeID,
+		"loop_iteration": input.LoopIteration,
+		"node_path":      input.NodePath,
+		"metadata":       input.Metadata,
 	}
 
 	var createOutput struct {

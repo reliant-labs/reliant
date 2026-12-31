@@ -89,6 +89,21 @@ func ListQuestionsByWorkflowStepIteration(ctx context.Context, db orm.Context, w
 	return questionsFromRows(rows), nil
 }
 
+// ListPendingQuestionsByWorkflowStepIteration is
+// ListQuestionsByWorkflowStepIteration for the questions still waiting for an
+// answer. Every run of a chat asks its own, so the answered ones add up.
+func ListPendingQuestionsByWorkflowStepIteration(ctx context.Context, db orm.Context, workflowID, stepID string, iteration int) ([]*core.Question, error) {
+	rows, err := ListQuestion(ctx, db,
+		orm.WhereEq(QuestionFieldWorkflowID, workflowID),
+		orm.WhereEq(QuestionFieldStepID, stepID),
+		orm.WhereEq(QuestionFieldLoopIteration, iteration),
+		orm.WhereEq(QuestionFieldStatus, int32(core.QuestionStatusPending)))
+	if err != nil {
+		return nil, fmt.Errorf("failed to get pending questions by workflow step iteration: %w", err)
+	}
+	return questionsFromRows(rows), nil
+}
+
 // ListQuestionsByChat returns every question raised in a chat, in creation
 // order: the gate history run analysis reconstructs. Read through the
 // builder rather than the generated List, which caps a limit-less list at
