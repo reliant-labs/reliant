@@ -111,31 +111,43 @@ func listWork(s *workSession, p ListWorkParams) ToolResponse {
 	if len(filter.LaneIDs) == 0 && len(filter.Categories) == 0 && !p.ShowClosed {
 		filter.Categories = openCategories
 	}
-	page, err := s.svc.ListTasks(s.ctx, s.actor, work.ListTasksInput{
-		Filter: filter, Page: work.PageInput{PageSize: int32(gtmPage(p.PageSize)), PageToken: p.PageToken},
-	})
-	if err != nil {
-		return workFailure(err)
-	}
-	out := ListWorkOutput{Tasks: []WorkTaskRow{}, Total: int(page.TotalCount), NextPageToken: page.NextPageToken, Note: workTextNote}
-	for _, t := range page.Tasks {
-		out.Tasks = append(out.Tasks, s.row(t))
-	}
+	var lanes []WorkLaneView
+	var tagNames []string
 	if p.ShowBoard {
-		lanes, err := s.allLanes()
+		all, err := s.allLanes()
 		if err != nil {
 			return workFailure(err)
 		}
-		for _, l := range lanes {
-			out.Lanes = append(out.Lanes, WorkLaneView{Name: untrusted.Text(l.Name, 80), Category: string(l.Category)})
+		for _, l := range all {
+			lanes = append(lanes, WorkLaneView{Name: untrusted.Text(l.Name, 80), Category: string(l.Category)})
 		}
 		tags, err := s.allTags()
 		if err != nil {
 			return workFailure(err)
 		}
 		for _, t := range tags {
-			out.Tags = append(out.Tags, untrusted.Text(tagPath(tags, t.ID), 200))
+			tagNames = append(tagNames, untrusted.Text(tagPath(tags, t.ID), 120))
 		}
+		tagNames, _ = workFit(tagNames, workTagListBytes)
+	}
+	out, err := workPage(gtmPage(p.PageSize), func(size int) (ListWorkOutput, int, error) {
+		page, err := s.svc.ListTasks(s.ctx, s.actor, work.ListTasksInput{
+			Filter: filter, Page: work.PageInput{PageSize: int32(size), PageToken: p.PageToken},
+		})
+		if err != nil {
+			return ListWorkOutput{}, 0, err
+		}
+		out := ListWorkOutput{
+			Tasks: []WorkTaskRow{}, Total: int(page.TotalCount), NextPageToken: page.NextPageToken,
+			Lanes: lanes, Tags: tagNames, Note: workTextNote,
+		}
+		for _, t := range page.Tasks {
+			out.Tasks = append(out.Tasks, s.row(t))
+		}
+		return out, len(out.Tasks), nil
+	})
+	if err != nil {
+		return workFailure(err)
 	}
 	return gtmStructured(out)
 }
@@ -148,15 +160,20 @@ type GetWorkTaskParams struct {
 	CommentPageToken string  `json:"comment_page_token,omitempty" jsonschema:"description=Read every comment a page at a time\\, oldest first: first\\, then comments_next_page_token."`
 }
 
-// Sizes of get_work_task's parts, which together stay under MaxOutputSize.
+// Sizes of get_work_task's parts, in runes of text and bytes of JSON. The
+// description is read last and takes what the others leave of
+// workResultBytes.
 const (
-	workDescriptionRunes = 8000
+	workDescriptionRunes = 12_000
 	workDoneWhenRunes    = 2000
+	workDoneWhenBytes    = 3000
 	workCommentRunes     = 1500
-	workCommentBytes     = 6000
+	workCommentBytes     = 5000
 	workCommentPage      = 10
-	workMaxLinks         = 20
-	workMaxClaims        = 10
+	workWaitBytes        = 2500
+	workLinkBytes        = 3500
+	workTagListBytes     = 3000
+	workMaxClaims        = 8
 )
 
 type WorkWaitView struct {
@@ -222,6 +239,9 @@ type WorkTaskOutput struct {
 	Links        []WorkLinkView    `json:"links"`
 	Comments     []WorkCommentView `json:"comments"`
 	CommentCount int               `json:"comment_count"`
+	// WaitsOmitted and LinksOmitted count those too many to show.
+	WaitsOmitted int `json:"waits_omitted,omitempty"`
+	LinksOmitted int `json:"links_omitted,omitempty"`
 	// CommentsNextPageToken continues comment_page_token.
 	CommentsNextPageToken string `json:"comments_next_page_token,omitempty"`
 	Note                  string `json:"note"`
@@ -242,8 +262,7 @@ func getWorkTask(s *workSession, p GetWorkTaskParams) ToolResponse {
 		Waiting: len(t.OpenWaits) > 0, Waits: []WorkWaitView{}, Claims: []WorkClaimView{}, Links: []WorkLinkView{},
 		Comments: []WorkCommentView{}, CommentCount: int(detail.CommentCount), Note: workTextNote,
 	}
-	out.Description, out.NextTextOffset = workWindow(t.Description, p.TextOffset, workDescriptionRunes)
-	out.DoneWhen, _ = workWindow(t.DoneWhen, 0, workDoneWhenRunes)
+	out.DoneWhen, _ = workWindowBytes(t.DoneWhen, 0, workDoneWhenRunes, workDoneWhenBytes)
 	if t.GoalID != "" {
 		out.Goal = t.GoalID
 		if goal, err := s.svc.GetGoal(s.ctx, s.actor, t.GoalID); err == nil {
@@ -275,9 +294,11 @@ func getWorkTask(s *workSession, p GetWorkTaskParams) ToolResponse {
 		}
 		out.Claims = append(out.Claims, view)
 	}
-	for _, l := range detail.Links[:min(len(detail.Links), workMaxLinks)] {
+	for _, l := range detail.Links {
 		out.Links = append(out.Links, s.linkView(l))
 	}
+	out.Waits, out.WaitsOmitted = workFit(out.Waits, workWaitBytes)
+	out.Links, out.LinksOmitted = workFit(out.Links, workLinkBytes)
 
 	comments := detail.Comments
 	if token := strings.TrimSpace(p.CommentPageToken); token != "" {
@@ -303,6 +324,7 @@ func getWorkTask(s *workSession, p GetWorkTaskParams) ToolResponse {
 		out.Comments = append(out.Comments, view)
 	}
 	slices.Reverse(out.Comments)
+	out.Description, out.NextTextOffset = workWindowBytes(t.Description, p.TextOffset, workDescriptionRunes, workResultBytes-encodedLen(out))
 	return gtmStructured(out)
 }
 

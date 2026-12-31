@@ -74,19 +74,20 @@ func listWorkGoals(s *workSession, p ListWorkGoalsParams) ToolResponse {
 			return workFailure(err)
 		}
 		view := s.goalView(detail.Goal)
-		view.Description, _ = workWindow(detail.Goal.Description, 0, workDescriptionRunes)
-		view.DoneWhen, _ = workWindow(detail.Goal.DoneWhen, 0, workDoneWhenRunes)
-		for _, l := range detail.Links[:min(len(detail.Links), workMaxLinks)] {
+		view.DoneWhen, _ = workWindowBytes(detail.Goal.DoneWhen, 0, workDoneWhenRunes, workDoneWhenBytes)
+		for _, l := range detail.Links {
 			view.Links = append(view.Links, s.linkView(l))
 		}
+		view.Links, _ = workFit(view.Links, workLinkBytes)
 		// The newest few: a goal's comments share the result with its text.
 		for _, c := range detail.Comments[maxInt(0, len(detail.Comments)-4):] {
-			view.Comments = append(view.Comments, WorkCommentView{By: s.author(c.Author), At: workTime(c.CreatedAt), Body: untrusted.Markdown(c.Body, workCommentRunes)})
+			view.Comments = append(view.Comments, WorkCommentView{By: s.author(c.Author), At: workTime(c.CreatedAt), Body: untrusted.Markdown(c.Body, workCommentRunes/2)})
 		}
+		view.Description, _ = workWindowBytes(detail.Goal.Description, 0, workDescriptionRunes, workResultBytes-workLinkBytes-workCommentBytes-workDoneWhenBytes-1000)
 		out.Goals, out.Total = append(out.Goals, view), 1
 		return gtmStructured(out)
 	}
-	in := work.ListGoalsInput{IncludeClosed: p.IncludeClosed, Page: work.PageInput{PageSize: int32(gtmPage(p.PageSize)), PageToken: p.PageToken}}
+	in := work.ListGoalsInput{IncludeClosed: p.IncludeClosed, Page: work.PageInput{PageToken: p.PageToken}}
 	if tag := strings.TrimSpace(p.Tag); tag != "" {
 		id, err := s.tag(tag)
 		if err != nil {
@@ -94,14 +95,21 @@ func listWorkGoals(s *workSession, p ListWorkGoalsParams) ToolResponse {
 		}
 		in.TagID = id
 	}
-	page, err := s.svc.ListGoals(s.ctx, s.actor, in)
+	out, err := workPage(gtmPage(p.PageSize), func(size int) (ListWorkGoalsOutput, int, error) {
+		in.Page.PageSize = int32(size)
+		page, err := s.svc.ListGoals(s.ctx, s.actor, in)
+		if err != nil {
+			return ListWorkGoalsOutput{}, 0, err
+		}
+		out := ListWorkGoalsOutput{Goals: []WorkGoalView{}, Total: int(page.TotalCount), NextPageToken: page.NextPageToken, Note: workTextNote}
+		for _, g := range page.Goals {
+			out.Goals = append(out.Goals, s.goalView(g))
+		}
+		return out, len(out.Goals), nil
+	})
 	if err != nil {
 		return workFailure(err)
 	}
-	for _, g := range page.Goals {
-		out.Goals = append(out.Goals, s.goalView(g))
-	}
-	out.Total, out.NextPageToken = int(page.TotalCount), page.NextPageToken
 	return gtmStructured(out)
 }
 

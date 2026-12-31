@@ -550,7 +550,7 @@ var AllToolTags = []string{
 	"planning", "analysis", "workflow", "mcp", "media", "runs", "integration", "memory",
 	"coding:default", "coding:plan", "coding:core",
 	// Feature-gated (tools.HidesTag): accepted here, listed to nobody.
-	"gtm",
+	"gtm", "work",
 }
 
 // NodeExposedToolNames are the tools an invoke_tool node may name, for the
