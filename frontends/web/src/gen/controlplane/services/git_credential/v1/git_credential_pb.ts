@@ -602,6 +602,8 @@ export const GitCredentialService: GenService<{
     output: typeof SaveGitCredentialResponseSchema;
   },
   /**
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: renews and stores an expiring GitHub token to look the account up
+   *
    * @generated from rpc controlplane.v1.GitCredentialService.GetGitCredential
    */
   getGitCredential: {
@@ -626,6 +628,8 @@ export const GitCredentialService: GenService<{
     output: typeof CloneRepoResponseSchema;
   },
   /**
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: renews and stores an expiring GitHub token, and drops one GitHub refuses
+   *
    * @generated from rpc controlplane.v1.GitCredentialService.ListGitRepos
    */
   listGitRepos: {

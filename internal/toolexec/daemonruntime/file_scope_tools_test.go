@@ -12,11 +12,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/credsandbox/credsandboxtest"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
@@ -55,10 +55,10 @@ func refused(resp tools.ToolResponse, err error) (bool, string) {
 func TestFileScope_MetadataWriter(t *testing.T) {
 	f := newScopeFixture(t)
 	scope := &daemonpolicy.FileScope{Dir: f.worktree, ChatID: "chat-1"}
-	input := map[string]any{"action": "write", "metadata": config.ProjectMeta{
-		Version: "1.0", Applications: []config.Application{},
-		Project: config.ProjectInfo{Name: "app", Type: config.ProjectTypeSingle, Root: ".", Global: config.GlobalConfig{
-			Tests: []config.CommandConfig{}, Linters: []config.LinterConfig{}, Metadata: map[string]any{},
+	input := map[string]any{"action": "write", "metadata": projectconfig.ProjectMeta{
+		Version: "1.0", Applications: []projectconfig.Application{},
+		Project: projectconfig.ProjectInfo{Name: "app", Type: projectconfig.ProjectTypeSingle, Root: ".", Global: projectconfig.GlobalConfig{
+			Tests: []projectconfig.CommandConfig{}, Linters: []projectconfig.LinterConfig{}, Metadata: map[string]any{},
 		}},
 	}}
 	written := func(dir string) string { return filepath.Join(dir, ".reliant", "project-meta.yaml") }

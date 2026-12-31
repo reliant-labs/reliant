@@ -16,7 +16,6 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonerr"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -24,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/gitref"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/ospath"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/projectfacts"
 )
 
@@ -470,7 +470,7 @@ func (s *Service) CreateProject(
 	// with real config data via ON CONFLICT ... DO UPDATE when it syncs.
 	seedRecord := &db.ProjectConfigRecord{
 		ProjectID: project.ID,
-		DaemonID:  config.SeedDaemonID,
+		DaemonID:  projectconfig.SeedDaemonID,
 	}
 	if err := s.deps.ProjectConfigs.UpsertProjectConfigRecord(ctx, seedRecord); err != nil {
 		logging.ErrorContext(ctx, "Failed to seed project config record", "error", err, "project_id", project.ID)
@@ -748,7 +748,7 @@ func (s *Service) createNoCheckoutProject(ctx context.Context, userID string, ms
 	}
 	// The seed config row lets workflows start with no machine to sync
 	// one; with no checkout, it is the project's config for good.
-	if err := s.deps.ProjectConfigs.UpsertProjectConfigRecord(ctx, &db.ProjectConfigRecord{ProjectID: project.ID, DaemonID: config.SeedDaemonID}); err != nil {
+	if err := s.deps.ProjectConfigs.UpsertProjectConfigRecord(ctx, &db.ProjectConfigRecord{ProjectID: project.ID, DaemonID: projectconfig.SeedDaemonID}); err != nil {
 		logging.ErrorContext(ctx, "Failed to seed project config record", "error", err, "project_id", project.ID)
 	}
 	logging.InfoContext(ctx, "Created a project with no checkout", "project_id", project.ID, "user_id", userID)

@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // setAttention flags, on a server as ListServers and GetServer show it, an
@@ -19,7 +19,7 @@ func setAttention(server *reliantv1.MCPServer, scoped serverScopeConfig) {
 	if !scoped.Config.IsEnabled() {
 		return
 	}
-	rule, rank := config.MCPAttentionFor(scopedConfigToInternal(scoped.Config))
+	rule, rank := projectconfig.MCPAttentionFor(scopedConfigToInternal(scoped.Config))
 	if rule == nil {
 		return
 	}
@@ -53,11 +53,11 @@ func setAttention(server *reliantv1.MCPServer, scoped serverScopeConfig) {
 	server.Attention = attention
 }
 
-func attentionSeverity(severity config.MCPAttentionSeverity) reliantv1.MCPAttentionSeverity {
+func attentionSeverity(severity projectconfig.MCPAttentionSeverity) reliantv1.MCPAttentionSeverity {
 	switch severity {
-	case config.MCPAttentionCritical:
+	case projectconfig.MCPAttentionCritical:
 		return reliantv1.MCPAttentionSeverity_MCP_ATTENTION_SEVERITY_CRITICAL
-	case config.MCPAttentionWarning:
+	case projectconfig.MCPAttentionWarning:
 		return reliantv1.MCPAttentionSeverity_MCP_ATTENTION_SEVERITY_WARNING
 	default:
 		return reliantv1.MCPAttentionSeverity_MCP_ATTENTION_SEVERITY_UNSPECIFIED
@@ -66,7 +66,7 @@ func attentionSeverity(severity config.MCPAttentionSeverity) reliantv1.MCPAttent
 
 // replacementEntry is the catalog entry that replaces what rule flags, or nil
 // when the fix is to remove it.
-func replacementEntry(rule *config.MCPAttentionRule) *config.RecommendedMCP {
+func replacementEntry(rule *projectconfig.MCPAttentionRule) *projectconfig.RecommendedMCP {
 	if rule.Replacement == "" {
 		return nil
 	}
@@ -82,7 +82,7 @@ func replacementEntry(rule *config.MCPAttentionRule) *config.RecommendedMCP {
 	return nil
 }
 
-func requiresSettings(entry *config.RecommendedMCP) bool {
+func requiresSettings(entry *projectconfig.RecommendedMCP) bool {
 	for _, field := range entry.ConfigFields {
 		if field.Required {
 			return true
@@ -95,7 +95,7 @@ func requiresSettings(entry *config.RecommendedMCP) bool {
 // every setting entry requires. Replace sends each one back masked, and
 // InstallServer restores it from the same key in the same scope
 // (restoreMaskedConfig); a setting with no stored value has to be entered.
-func requiredSettingsStored(entry *config.RecommendedMCP, cfg MCPServerConfig) bool {
+func requiredSettingsStored(entry *projectconfig.RecommendedMCP, cfg MCPServerConfig) bool {
 	for _, field := range entry.ConfigFields {
 		if field.Required && strings.TrimSpace(cfg.Env[field.Key]) == "" {
 			return false
@@ -108,8 +108,8 @@ func requiredSettingsStored(entry *config.RecommendedMCP, cfg MCPServerConfig) b
 // same scope, replaces prev with: the replacement of the rule prev is flagged
 // under, when cfg runs that entry. Settings' Replace makes exactly that call,
 // under the server's own name, which may not be the entry's.
-func installReplacement(prev MCPServerConfig, cfg config.MCPServer) *config.RecommendedMCP {
-	rule, _ := config.MCPAttentionFor(scopedConfigToInternal(prev))
+func installReplacement(prev MCPServerConfig, cfg projectconfig.MCPServer) *projectconfig.RecommendedMCP {
+	rule, _ := projectconfig.MCPAttentionFor(scopedConfigToInternal(prev))
 	if rule == nil {
 		return nil
 	}
@@ -147,7 +147,7 @@ func removeNote(scoped serverScopeConfig) string {
 			}
 		}
 	}
-	return config.MCPRemoveNote(inProject, inGlobal, len(saved))
+	return projectconfig.MCPRemoveNote(inProject, inGlobal, len(saved))
 }
 
 // storesSecret reports whether a stored value is a secret itself, not empty

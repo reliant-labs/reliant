@@ -16,8 +16,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // A union pin reads the project's workflows and presets from one committed
@@ -35,10 +35,10 @@ func TestPinProjectCatalogPairsWorkflowsAndPresetsFromOneSync(t *testing.T) {
 	daemonID := uuid.NewString()
 	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	push := func(version int) {
-		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "w", Name: "w", RelativePath: ".reliant/workflows/w.yaml",
+		wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "w", Name: "w", RelativePath: ".reliant/workflows/w.yaml",
 			YAMLContent: fmt.Sprintf("name: w\ndescription: v%d\n", version)}})
 		require.NoError(t, err)
-		pj, err := config.EncodeCatalogJSON([]config.StoredPreset{{Name: "p", RelativePath: ".reliant/presets/p.yaml",
+		pj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredPreset{{Name: "p", RelativePath: ".reliant/presets/p.yaml",
 			YAMLContent: fmt.Sprintf("name: p\ndescription: v%d\n", version)}})
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)

@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/mcp"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // A restart that asks for the project's current config starts what the
@@ -16,19 +16,19 @@ import (
 // just disabled the server the copy still lists as enabled, and nothing is
 // started.
 func TestManageServer_PreferProjectConfigReadsTheMachinesFiles(t *testing.T) {
-	config.UseUserConfigDirForTest(t, t.TempDir())
+	projectconfig.UseUserConfigDirForTest(t, t.TempDir())
 	m := mcp.NewManager(mcp.RoleDaemon)
 	t.Cleanup(func() { _ = m.Close() })
-	m.SetProjectConfigResolver(func(context.Context, string) (*config.Config, error) {
-		return &config.Config{MCPServers: map[string]config.MCPServer{
-			"tickets": {Type: config.MCPStdio, Command: "python3", Enabled: false},
+	m.SetProjectConfigResolver(func(context.Context, string) (*projectconfig.Config, error) {
+		return &projectconfig.Config{MCPServers: map[string]projectconfig.MCPServer{
+			"tickets": {Type: projectconfig.MCPStdio, Command: "python3", Enabled: false},
 		}}, nil
 	})
 	prev := mcpMgr()
 	SetMCPManager(m)
 	t.Cleanup(func() { SetMCPManager(prev) })
 
-	stale := config.MCPServer{Type: config.MCPStdio, Command: "/deleted/old-command", Enabled: true}
+	stale := projectconfig.MCPServer{Type: projectconfig.MCPStdio, Command: "/deleted/old-command", Enabled: true}
 	payload, err := json.Marshal(mcpManageServerRequest{
 		Action:              "add",
 		ProjectPath:         t.TempDir(),

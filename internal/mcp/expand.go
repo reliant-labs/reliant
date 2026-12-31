@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // ${VAR} references in an MCP server config.
@@ -33,7 +33,7 @@ import (
 // environment on a daemon; resolveNoEnv anywhere else). The project-path placeholders in args (projectPathPlaceholders)
 // are substituted first, so they never reach the environment lookup. cfg is not
 // modified.
-func resolveLaunchConfig(cfg config.MCPServer, lookupEnv func(string) (string, bool)) config.MCPServer {
+func resolveLaunchConfig(cfg projectconfig.MCPServer, lookupEnv func(string) (string, bool)) projectconfig.MCPServer {
 	out := cfg
 	fromDaemon := referenceExpander(lookupEnv)
 

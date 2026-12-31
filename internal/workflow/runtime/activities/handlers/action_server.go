@@ -14,8 +14,8 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/chatviews"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
@@ -241,8 +241,8 @@ func (r *serverActionRuns) place(ctx context.Context, chat *core.Chat, p *server
 // repoOfPath is the synced repo state a project workflow file belongs to: the
 // nested repo whose path prefixes it (Entry.Location writes a nested repo's
 // file project-relative), else the project root's.
-func repoOfPath(states []config.SyncedRepoState, file string) *serveraction.RepoState {
-	var best *config.SyncedRepoState
+func repoOfPath(states []projectconfig.SyncedRepoState, file string) *serveraction.RepoState {
+	var best *projectconfig.SyncedRepoState
 	for i := range states {
 		s := &states[i]
 		switch {

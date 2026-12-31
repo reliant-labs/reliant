@@ -29,7 +29,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/changetools"
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
-	reliantconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/configadapter"
 	"github.com/reliant-labs/reliant/internal/connectionproposer"
 	"github.com/reliant-labs/reliant/internal/connections"
@@ -52,6 +51,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/locks"
+	reliantconfig "github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/secretlisting"
 	"github.com/reliant-labs/reliant/internal/workflowcarry"
 
@@ -594,6 +594,11 @@ type WorkerTriggerDeps struct {
 	// gated tool.
 	// forge:optional-dep
 	Gate featuregate.Gate
+	// Alerting connects an activation an agent turns on to its org's alerts,
+	// and disconnects one it pauses, at once, as the api-server's does. Nil
+	// (no control plane) leaves such a trigger a plain webhook.
+	// forge:optional-dep
+	Alerting *triggers.Alerting
 }
 
 // NewWorkerTrigger builds the trigger service list_triggers reads through and
@@ -642,6 +647,7 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		NamedConnections: named,
 		OrgGitHubApps:    apps,
 		Gate:             d.Gate,
+		Alerting:         alertingProvisioner(d.Alerting),
 		// A delete from an agent's tools is remembered for default triggers.
 		DefaultDecisions: store.NewSettingExtStore(repo),
 		Logger:           d.Logger,

@@ -28,7 +28,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/uptrace/bun"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 )
@@ -181,12 +181,12 @@ func (c Catalog) machineColumn(ctx context.Context, column, projectID, daemonID 
 // what says where a workflow lives, read in one row read per machine.
 type machineWorkflowFiles struct {
 	// catalogs carry each machine's workflows only: no presets.
-	catalogs []config.MachineCatalog
+	catalogs []projectconfig.MachineCatalog
 	// removals is each machine's removal history, keyed by daemon id.
-	removals map[string][]config.RemovedCatalogFile
+	removals map[string][]projectconfig.RemovedCatalogFile
 	// repoStates is the git state each machine synced its files from, keyed
 	// by daemon id; a machine that reported none is absent.
-	repoStates map[string][]config.SyncedRepoState
+	repoStates map[string][]projectconfig.SyncedRepoState
 }
 
 // projectMachineWorkflowFiles reads every machine's workflow files of a
@@ -201,20 +201,20 @@ func (c Catalog) projectMachineWorkflowFiles(ctx context.Context, projectID stri
 		return nil, err
 	}
 	out := &machineWorkflowFiles{
-		catalogs:   make([]config.MachineCatalog, 0, len(rows)),
-		removals:   map[string][]config.RemovedCatalogFile{},
-		repoStates: map[string][]config.SyncedRepoState{},
+		catalogs:   make([]projectconfig.MachineCatalog, 0, len(rows)),
+		removals:   map[string][]projectconfig.RemovedCatalogFile{},
+		repoStates: map[string][]projectconfig.SyncedRepoState{},
 	}
 	for _, row := range rows {
-		workflows, err := config.ParseStoredWorkflows(row.WorkflowsJSON)
+		workflows, err := projectconfig.ParseStoredWorkflows(row.WorkflowsJSON)
 		if err != nil {
 			return nil, err
 		}
-		out.catalogs = append(out.catalogs, config.MachineCatalog{DaemonID: row.DaemonID, Workflows: workflows})
-		if out.removals[row.DaemonID], err = config.ParseRemovedCatalogFiles(row.RemovedJSON); err != nil {
+		out.catalogs = append(out.catalogs, projectconfig.MachineCatalog{DaemonID: row.DaemonID, Workflows: workflows})
+		if out.removals[row.DaemonID], err = projectconfig.ParseRemovedCatalogFiles(row.RemovedJSON); err != nil {
 			return nil, err
 		}
-		states, err := config.ParseSyncedRepoStates(row.RepoStatesJSON)
+		states, err := projectconfig.ParseSyncedRepoStates(row.RepoStatesJSON)
 		if err != nil {
 			return nil, err
 		}
@@ -228,7 +228,7 @@ func (c Catalog) projectMachineWorkflowFiles(ctx context.Context, projectID stri
 // ProjectWorkflowProvenance is, for every machine's copy of every synced
 // workflow of a project, which machine and file it is and the git state it
 // was synced at, ordered by workflow path and then machine.
-func (c Catalog) ProjectWorkflowProvenance(ctx context.Context, projectID string) ([]config.WorkflowProvenance, error) {
+func (c Catalog) ProjectWorkflowProvenance(ctx context.Context, projectID string) ([]projectconfig.WorkflowProvenance, error) {
 	if projectID == "" {
 		return nil, fmt.Errorf("project ID cannot be empty")
 	}
@@ -238,14 +238,14 @@ func (c Catalog) ProjectWorkflowProvenance(ctx context.Context, projectID string
 	}
 	catalogs, states := files.catalogs, files.repoStates
 	names := c.machineNames(ctx, catalogs)
-	var out []config.WorkflowProvenance
+	var out []projectconfig.WorkflowProvenance
 	for _, mc := range catalogs {
 		for _, w := range mc.Workflows {
-			p := config.WorkflowProvenance{
-				Name: w.Name, RelativePath: config.WorkflowFileKey(w), DaemonID: mc.DaemonID, Machine: names[mc.DaemonID],
-				ContentHash: config.DefinitionHash([]byte(w.YAMLContent)),
+			p := projectconfig.WorkflowProvenance{
+				Name: w.Name, RelativePath: projectconfig.WorkflowFileKey(w), DaemonID: mc.DaemonID, Machine: names[mc.DaemonID],
+				ContentHash: projectconfig.DefinitionHash([]byte(w.YAMLContent)),
 			}
-			if s := config.RepoStateFor(states[mc.DaemonID], p.RelativePath); s != nil {
+			if s := projectconfig.RepoStateFor(states[mc.DaemonID], p.RelativePath); s != nil {
 				state := *s
 				p.Repo = &state
 			}
@@ -351,23 +351,23 @@ func (f *WorkflowFiles) Diagnostic(ctx context.Context, daemonID, ref string) st
 
 // storedWorkflowAnswers reports whether a synced workflow is the one a
 // project ref's slug names: by its name:, bare or qualified by its repo.
-func storedWorkflowAnswers(w config.StoredWorkflow, slug string) bool {
+func storedWorkflowAnswers(w projectconfig.StoredWorkflow, slug string) bool {
 	repo, _, _ := workflowref.SplitRelativePath(w.RelativePath)
 	return workflowref.Slug(w.Name) == slug || (repo != "" && workflowref.QualifiedSlug(repo+"/"+w.Name) == slug)
 }
 
 // lastRemoval is the most recent "<path> on machine <name> (removed <when>)"
 // among the machines' removal histories for a workflow named slug.
-func lastRemoval(removals map[string][]config.RemovedCatalogFile, names map[string]string, slug string) string {
-	var best *config.RemovedCatalogFile
+func lastRemoval(removals map[string][]projectconfig.RemovedCatalogFile, names map[string]string, slug string) string {
+	var best *projectconfig.RemovedCatalogFile
 	bestMachine := ""
 	for daemonID, files := range removals {
 		for i := range files {
 			f := &files[i]
-			if f.Kind != config.CatalogKindWorkflow {
+			if f.Kind != projectconfig.CatalogKindWorkflow {
 				continue
 			}
-			if !storedWorkflowAnswers(config.StoredWorkflow{Name: f.Name, RelativePath: f.RelativePath}, slug) {
+			if !storedWorkflowAnswers(projectconfig.StoredWorkflow{Name: f.Name, RelativePath: f.RelativePath}, slug) {
 				continue
 			}
 			if best == nil || f.RemovedAt.After(best.RemovedAt) {
@@ -386,7 +386,7 @@ func lastRemoval(removals map[string][]config.RemovedCatalogFile, names map[stri
 }
 
 // machineNames is each catalog's machine's display name.
-func (c Catalog) machineNames(ctx context.Context, catalogs []config.MachineCatalog) map[string]string {
+func (c Catalog) machineNames(ctx context.Context, catalogs []projectconfig.MachineCatalog) map[string]string {
 	names := make(map[string]string, len(catalogs))
 	for _, mc := range catalogs {
 		names[mc.DaemonID] = c.machineName(ctx, names, mc.DaemonID)

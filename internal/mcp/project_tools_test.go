@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // treeServerClient stands in for a server that needs its tree to start, the
@@ -40,12 +40,12 @@ func TestListProjectTools_OffersDirScopedServerToolsFromTheProjectsClient(t *tes
 	project := t.TempDir()
 	m := NewManager(RoleDaemon)
 	defer func() { _ = m.Close() }()
-	m.clientFactory = func(_ string, cfg config.MCPServer) (Client, error) {
+	m.clientFactory = func(_ string, cfg projectconfig.MCPServer) (Client, error) {
 		return &treeServerClient{dir: cfg.Dir}, nil
 	}
 
-	cfg := config.MCPServer{
-		Type:      config.MCPStdio,
+	cfg := projectconfig.MCPServer{
+		Type:      projectconfig.MCPStdio,
 		Command:   "python3",
 		Args:      []string{"${projectPath}/tools/tickets_mcp.py"},
 		Enabled:   true,
@@ -82,12 +82,12 @@ func TestListProjectTools_DirScopedServerRuledOutByItsFilesIsLeftOut(t *testing.
 	project := t.TempDir()
 	m := NewManager(RoleDaemon)
 	defer func() { _ = m.Close() }()
-	m.clientFactory = func(_ string, cfg config.MCPServer) (Client, error) {
+	m.clientFactory = func(_ string, cfg projectconfig.MCPServer) (Client, error) {
 		return &treeServerClient{dir: cfg.Dir}, nil
 	}
-	lsp := config.MCPServer{Type: config.MCPStdio, Command: "gopls", Enabled: true, DirScoped: true, RequiresFiles: []string{"go.mod"}}
-	plain := config.MCPServer{Type: config.MCPStdio, Command: "plain", Enabled: true, Dir: "/srv"}
-	for name, cfg := range map[string]config.MCPServer{"lsp": lsp, "plain": plain} {
+	lsp := projectconfig.MCPServer{Type: projectconfig.MCPStdio, Command: "gopls", Enabled: true, DirScoped: true, RequiresFiles: []string{"go.mod"}}
+	plain := projectconfig.MCPServer{Type: projectconfig.MCPStdio, Command: "plain", Enabled: true, Dir: "/srv"}
+	for name, cfg := range map[string]projectconfig.MCPServer{"lsp": lsp, "plain": plain} {
 		if err := m.AddServer(context.Background(), name, cfg); err != nil {
 			t.Fatalf("register %s: %v", name, err)
 		}
@@ -109,23 +109,23 @@ func TestListProjectTools_DirScopedServerRuledOutByItsFilesIsLeftOut(t *testing.
 // editableConfig is a project's MCP config that a test edits between loads.
 type editableConfig struct {
 	mu      sync.Mutex
-	servers map[string]config.MCPServer
+	servers map[string]projectconfig.MCPServer
 }
 
-func (e *editableConfig) set(name string, cfg config.MCPServer) {
+func (e *editableConfig) set(name string, cfg projectconfig.MCPServer) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.servers[name] = cfg
 }
 
-func (e *editableConfig) resolve(context.Context, string) (*config.Config, error) {
+func (e *editableConfig) resolve(context.Context, string) (*projectconfig.Config, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	servers := make(map[string]config.MCPServer, len(e.servers))
+	servers := make(map[string]projectconfig.MCPServer, len(e.servers))
 	for k, v := range e.servers {
 		servers[k] = v
 	}
-	return &config.Config{MCPServers: withoutBuiltins(servers)}, nil
+	return &projectconfig.Config{MCPServers: withoutBuiltins(servers)}, nil
 }
 
 // startedCommands records the command of every client a manager spawned.
@@ -134,7 +134,7 @@ type startedCommands struct {
 	cmds []string
 }
 
-func (s *startedCommands) factory(_ string, cfg config.MCPServer) (Client, error) {
+func (s *startedCommands) factory(_ string, cfg projectconfig.MCPServer) (Client, error) {
 	s.mu.Lock()
 	s.cmds = append(s.cmds, cfg.Command)
 	s.mu.Unlock()
@@ -156,16 +156,16 @@ func (s *startedCommands) last() string {
 // An edit to a running server's config in mcp.json takes effect at the next
 // load. It used to keep the old command running until something restarted it.
 func TestEnsureProjectServersLoaded_AppliesAnEditToARunningServer(t *testing.T) {
-	config.UseUserConfigDirForTest(t, t.TempDir())
+	projectconfig.UseUserConfigDirForTest(t, t.TempDir())
 	project := t.TempDir()
-	cfgs := &editableConfig{servers: map[string]config.MCPServer{}}
+	cfgs := &editableConfig{servers: map[string]projectconfig.MCPServer{}}
 	started := &startedCommands{}
 	m := NewManager(RoleDaemon)
 	defer func() { _ = m.Close() }()
 	m.clientFactory = started.factory
 	m.SetProjectConfigResolver(cfgs.resolve)
 
-	cfgs.set("tickets", config.MCPServer{Type: config.MCPStdio, Command: "old-tickets", Enabled: true})
+	cfgs.set("tickets", projectconfig.MCPServer{Type: projectconfig.MCPStdio, Command: "old-tickets", Enabled: true})
 	if r := m.EnsureProjectServersLoaded(context.Background(), project); r.HasFailures() {
 		t.Fatalf("first load: %v", r.Errors)
 	}
@@ -173,7 +173,7 @@ func TestEnsureProjectServersLoaded_AppliesAnEditToARunningServer(t *testing.T) 
 		t.Fatalf("started %q, want old-tickets", got)
 	}
 
-	cfgs.set("tickets", config.MCPServer{Type: config.MCPStdio, Command: "new-tickets", Enabled: true})
+	cfgs.set("tickets", projectconfig.MCPServer{Type: projectconfig.MCPStdio, Command: "new-tickets", Enabled: true})
 	r := m.EnsureProjectServersLoaded(context.Background(), project)
 	if r.HasFailures() {
 		t.Fatalf("load after the edit: %v", r.Errors)
@@ -196,19 +196,19 @@ func TestEnsureProjectServersLoaded_AppliesAnEditToARunningServer(t *testing.T) 
 // Two projects declaring one server name differently share its single
 // client, as before; loading them in turn must not restart it each time.
 func TestEnsureProjectServersLoaded_TwoProjectsDifferingDoNotRestartEachOther(t *testing.T) {
-	config.UseUserConfigDirForTest(t, t.TempDir())
+	projectconfig.UseUserConfigDirForTest(t, t.TempDir())
 	projA, projB := t.TempDir(), t.TempDir()
 	started := &startedCommands{}
 	m := NewManager(RoleDaemon)
 	defer func() { _ = m.Close() }()
 	m.clientFactory = started.factory
-	m.SetProjectConfigResolver(func(_ context.Context, project string) (*config.Config, error) {
+	m.SetProjectConfigResolver(func(_ context.Context, project string) (*projectconfig.Config, error) {
 		command := "a-tickets"
 		if project == projB {
 			command = "b-tickets"
 		}
-		return &config.Config{MCPServers: withoutBuiltins(map[string]config.MCPServer{
-			"tickets": {Type: config.MCPStdio, Command: command, Enabled: true},
+		return &projectconfig.Config{MCPServers: withoutBuiltins(map[string]projectconfig.MCPServer{
+			"tickets": {Type: projectconfig.MCPStdio, Command: command, Enabled: true},
 		})}, nil
 	})
 
@@ -224,16 +224,16 @@ func TestEnsureProjectServersLoaded_TwoProjectsDifferingDoNotRestartEachOther(t 
 // A server that failed to start is retried at once when its config changes:
 // the change is a fix, not a retry of the same broken command.
 func TestEnsureProjectServersLoaded_RetriesAFixedServerWithoutTheCooldown(t *testing.T) {
-	config.UseUserConfigDirForTest(t, t.TempDir())
+	projectconfig.UseUserConfigDirForTest(t, t.TempDir())
 	project := t.TempDir()
-	cfgs := &editableConfig{servers: map[string]config.MCPServer{}}
+	cfgs := &editableConfig{servers: map[string]projectconfig.MCPServer{}}
 	started := &startedCommands{}
 	m := NewManager(RoleDaemon)
 	defer func() { _ = m.Close() }()
 	m.clientFactory = started.factory
 	m.SetProjectConfigResolver(cfgs.resolve)
 
-	cfgs.set("tickets", config.MCPServer{Type: config.MCPStdio, Command: "broken", Enabled: true})
+	cfgs.set("tickets", projectconfig.MCPServer{Type: projectconfig.MCPStdio, Command: "broken", Enabled: true})
 	if r := m.EnsureProjectServersLoaded(context.Background(), project); !r.HasFailures() {
 		t.Fatal("the broken server should have failed to start")
 	}
@@ -244,7 +244,7 @@ func TestEnsureProjectServersLoaded_RetriesAFixedServerWithoutTheCooldown(t *tes
 		t.Fatalf("an unchanged broken server was retried inside its cooldown: %v", started.cmds)
 	}
 
-	cfgs.set("tickets", config.MCPServer{Type: config.MCPStdio, Command: "fixed", Enabled: true})
+	cfgs.set("tickets", projectconfig.MCPServer{Type: projectconfig.MCPStdio, Command: "fixed", Enabled: true})
 	r := m.EnsureProjectServersLoaded(context.Background(), project)
 	if r.HasFailures() {
 		t.Fatalf("the fixed server failed: %v", r.Errors)
@@ -257,13 +257,13 @@ func TestEnsureProjectServersLoaded_RetriesAFixedServerWithoutTheCooldown(t *tes
 // ProjectServerConfig reads what the project's config declares now, which is
 // what a restart starts.
 func TestProjectServerConfig_ReadsTheCurrentProjectConfig(t *testing.T) {
-	config.UseUserConfigDirForTest(t, t.TempDir())
-	cfgs := &editableConfig{servers: map[string]config.MCPServer{}}
+	projectconfig.UseUserConfigDirForTest(t, t.TempDir())
+	cfgs := &editableConfig{servers: map[string]projectconfig.MCPServer{}}
 	m := NewManager(RoleDaemon)
 	defer func() { _ = m.Close() }()
 	m.SetProjectConfigResolver(cfgs.resolve)
 
-	cfgs.set("tickets", config.MCPServer{Type: config.MCPStdio, Command: "v2", Enabled: true})
+	cfgs.set("tickets", projectconfig.MCPServer{Type: projectconfig.MCPStdio, Command: "v2", Enabled: true})
 	got, ok := m.ProjectServerConfig(context.Background(), t.TempDir(), "tickets")
 	if !ok || got.Command != "v2" {
 		t.Fatalf("ProjectServerConfig = %+v, %v; want v2", got, ok)
@@ -314,11 +314,11 @@ func TestProjectListTools_ColdDirServerAnswersWithinTheBudget(t *testing.T) {
 	var starts atomic.Int32
 	m := NewManager(RoleDaemon)
 	defer func() { _ = m.Close() }()
-	m.clientFactory = func(string, config.MCPServer) (Client, error) {
+	m.clientFactory = func(string, projectconfig.MCPServer) (Client, error) {
 		starts.Add(1)
 		return &slowStartClient{release: release}, nil
 	}
-	cfg := config.MCPServer{Type: config.MCPStdio, Command: "gopls", Enabled: true, DirScoped: true}
+	cfg := projectconfig.MCPServer{Type: projectconfig.MCPStdio, Command: "gopls", Enabled: true, DirScoped: true}
 	if err := m.AddServer(context.Background(), "lsp", cfg); err != nil {
 		t.Fatalf("register: %v", err)
 	}
@@ -367,11 +367,11 @@ func TestProjectToolCount_NeverStartsADirScopedServer(t *testing.T) {
 	var starts atomic.Int32
 	m := NewManager(RoleDaemon)
 	defer func() { _ = m.Close() }()
-	m.clientFactory = func(_ string, cfg config.MCPServer) (Client, error) {
+	m.clientFactory = func(_ string, cfg projectconfig.MCPServer) (Client, error) {
 		starts.Add(1)
 		return &treeServerClient{dir: cfg.Dir}, nil
 	}
-	cfg := config.MCPServer{Type: config.MCPStdio, Command: "python3", Enabled: true, DirScoped: true}
+	cfg := projectconfig.MCPServer{Type: projectconfig.MCPStdio, Command: "python3", Enabled: true, DirScoped: true}
 	if err := m.AddServer(context.Background(), "tickets", cfg); err != nil {
 		t.Fatalf("register: %v", err)
 	}
@@ -392,16 +392,16 @@ func TestProjectToolCount_NeverStartsADirScopedServer(t *testing.T) {
 // waits for the first and finds the new config already running, so it neither
 // closes the process the first started nor starts another.
 func TestEnsureProjectServersLoaded_ConcurrentLoadsReplaceAnEditedServerOnce(t *testing.T) {
-	config.UseUserConfigDirForTest(t, t.TempDir())
+	projectconfig.UseUserConfigDirForTest(t, t.TempDir())
 	projA, projB := t.TempDir(), t.TempDir()
-	cfgs := &editableConfig{servers: map[string]config.MCPServer{}}
+	cfgs := &editableConfig{servers: map[string]projectconfig.MCPServer{}}
 	release := make(chan struct{})
 	var newStarts atomic.Int32
 	var started []*slowStartClient
 	var mu sync.Mutex
 	m := NewManager(RoleDaemon)
 	defer func() { _ = m.Close() }()
-	m.clientFactory = func(_ string, cfg config.MCPServer) (Client, error) {
+	m.clientFactory = func(_ string, cfg projectconfig.MCPServer) (Client, error) {
 		if cfg.Command != "new-tickets" {
 			return &fakeManagerClient{}, nil
 		}
@@ -415,11 +415,11 @@ func TestEnsureProjectServersLoaded_ConcurrentLoadsReplaceAnEditedServerOnce(t *
 	m.SetProjectConfigResolver(cfgs.resolve)
 
 	// Both projects load the user-scope server under its old config.
-	cfgs.set("tickets", config.MCPServer{Type: config.MCPStdio, Command: "old-tickets", Enabled: true})
+	cfgs.set("tickets", projectconfig.MCPServer{Type: projectconfig.MCPStdio, Command: "old-tickets", Enabled: true})
 	m.EnsureProjectServersLoaded(context.Background(), projA)
 	m.EnsureProjectServersLoaded(context.Background(), projB)
 
-	cfgs.set("tickets", config.MCPServer{Type: config.MCPStdio, Command: "new-tickets", Enabled: true})
+	cfgs.set("tickets", projectconfig.MCPServer{Type: projectconfig.MCPStdio, Command: "new-tickets", Enabled: true})
 	results := make([]*ProjectServerLoadResult, 2)
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -496,7 +496,7 @@ func TestProjectListTools_AReplacementNeverJoinsItsPredecessorsProbe(t *testing.
 	defer close(oldGate)
 	m := NewManager(RoleDaemon)
 	defer func() { _ = m.Close() }()
-	m.clientFactory = func(_ string, cfg config.MCPServer) (Client, error) {
+	m.clientFactory = func(_ string, cfg projectconfig.MCPServer) (Client, error) {
 		if cfg.Command == "old-lsp" {
 			return &probeGatedClient{gate: oldGate, tool: "old_tool"}, nil
 		}
@@ -504,7 +504,7 @@ func TestProjectListTools_AReplacementNeverJoinsItsPredecessorsProbe(t *testing.
 	}
 	register := func(command string) {
 		t.Helper()
-		cfg := config.MCPServer{Type: config.MCPStdio, Command: command, Enabled: true, DirScoped: true}
+		cfg := projectconfig.MCPServer{Type: projectconfig.MCPStdio, Command: command, Enabled: true, DirScoped: true}
 		if err := m.AddServer(context.Background(), "lsp", cfg); err != nil {
 			t.Fatalf("register %s: %v", command, err)
 		}
