@@ -204,7 +204,7 @@ export function GrantChatMemberDialog({
 
 /**
  * The §2.1 disclosure: a reply is not a comment. Named plainly, with whose
- * agent, machine and credentials it is, and who pays.
+ * agent, machine and credentials it is, and which AI account it uses.
  */
 function ReplyDisclosure({
   role,
@@ -223,9 +223,9 @@ function ReplyDisclosure({
     <div className="space-y-2 rounded-md border border-border/60 bg-background p-3 text-meta" data-testid="grant-member-disclosure">
       <p className="font-medium text-foreground">What {ROLE_LABEL[role]} lets {personName ?? "them"} do</p>
       <p className="text-foreground">
-        Their messages go to {whose} agent, not to {owner}. It runs on {whose} machine, with {whose} credentials, and the
-        organization pays for it. {personName ?? "They"} can ask it to read any file {owner} can read and to run any command
-        its mode allows, and can answer the questions it asks.
+        Their messages go to {whose} agent, not to {owner}. It runs on {whose} machine, with {whose} credentials, on the AI
+        account the chat already uses, which can be {whose} own. {personName ?? "They"} can ask it to read any file {owner}{" "}
+        can read and to run any command its mode allows, and can answer the questions it asks.
       </p>
       {role === ChatMemberRole.MANAGE && (
         <p className="text-foreground" data-testid="grant-member-manage">
