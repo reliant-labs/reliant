@@ -80,6 +80,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/handlers/usage"
 	"github.com/reliant-labs/reliant/internal/handlers/wait"
+	svcWork "github.com/reliant-labs/reliant/internal/handlers/work"
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
@@ -120,6 +121,7 @@ var userServices = []string{
 	reliantv1connect.NotificationServiceName,
 	reliantv1connect.LightToolServiceName,
 	reliantv1connect.PushServiceName,
+	reliantv1connect.WorkServiceName,
 }
 
 // testUserRoutes is the api's route set over services that are never called
@@ -160,6 +162,7 @@ func testUserRoutes(t *testing.T, opts MountOptions) *UserRoutes {
 		Notification:          &notification.Service{},
 		LightTool:             &light_tool.Service{},
 		Push:                  &push.Service{},
+		SvcWork:               &svcWork.Service{},
 	})
 	require.NoError(t, err)
 	return routes

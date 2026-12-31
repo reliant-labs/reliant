@@ -72,6 +72,7 @@ export * as toolsDaemonService from "./tools-daemon-service-hooks_gen";
 export * as triggerService from "./trigger-service-hooks_gen";
 export * as usageService from "./usage-service-hooks_gen";
 export * as waitService from "./wait-service-hooks_gen";
+export * as workService from "./work-service-hooks_gen";
 export * as workflowService from "./workflow-service-hooks_gen";
 export * as worktreeService from "./worktree-service-hooks_gen";
 export * as worktreeReclaimService from "./worktree-reclaim-service-hooks_gen";

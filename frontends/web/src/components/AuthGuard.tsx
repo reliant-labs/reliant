@@ -165,9 +165,10 @@ function SupabaseAuthGuard({
     }
     
     if (!requireAuth && user) {
-      // If there's a redirect param (e.g. from admin-web), go there instead of home
-      if (search?.redirect) {
-        window.location.href = search.redirect
+      // On to the `redirect` it carries when that is a page of this app, else home.
+      const redirect = search?.redirect
+      if (isSafeReturnTo(redirect)) {
+        window.location.href = redirect
       } else {
         navigate({ to: homePath(), search: {} })
       }

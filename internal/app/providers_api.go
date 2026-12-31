@@ -412,6 +412,9 @@ type HTTPRoutesDeps struct {
 	// Schedules asks a polled trigger for an early poll: control-plane's
 	// platform-event doorbell rings through it.
 	Schedules *triggers.Syncer
+	// TriggerSources are the webhook triggers control-plane may deliver its
+	// event sources to (ApiServerConfig.control_plane_trigger_sources).
+	TriggerSources []string
 	// ProviderAccounts, OrgAccounts, Recorder and Usage are what a voice
 	// call's reply is made and recorded with (voiceReplyHandler).
 	ProviderAccounts provideraccounts.Service
@@ -455,6 +458,10 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 	if err != nil {
 		return nil, err
 	}
+	triggerDeliver, err := triggerDeliverHandler(d, keys)
+	if err != nil {
+		return nil, err
+	}
 	return grpcserver.NewAPIHTTPRoutes(grpcserver.APIHTTPRoutesDeps{
 		VoiceReply:          voiceReply,
 		Auth:                d.Auth,
@@ -484,6 +491,7 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		DeleteProjectCreatedForApp: controlplaneroutes.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB), keys),
 		WorkflowHealth:             workflowHealthHandler(d.Temporal),
 		PlatformEventsNotify:       platformEventsNotifyHandler(d, keys),
+		TriggerDeliver:             triggerDeliver,
 	})
 }
 
@@ -497,6 +505,20 @@ func platformEventsNotifyHandler(d HTTPRoutesDeps, keys *auth.InternalServiceKey
 	}
 	bell := reliantcloud.NewDoorbell(store.NewTriggerExtStore(d.DB), d.Schedules)
 	return controlplaneroutes.NewPlatformEventsNotifyHandler(bell, keys)
+}
+
+// triggerDeliverHandler delivers control-plane's event sources to the webhook
+// triggers this deployment binds them to (controlplaneroutes.TriggerDeliverPath).
+// Not mounted without the internal-service secret or a bound source.
+func triggerDeliverHandler(d HTTPRoutesDeps, keys *auth.InternalServiceKeys) (http.Handler, error) {
+	sources, err := controlplaneroutes.ParseTriggerSources(d.TriggerSources)
+	if err != nil {
+		return nil, err
+	}
+	if !keys.Configured() || len(sources) == 0 || d.Inbound == nil {
+		return nil, nil
+	}
+	return controlplaneroutes.NewTriggerDeliverHandler(d.Inbound, sources, keys), nil
 }
 
 // voiceReplyHandler makes a live voice call's replies for control-plane

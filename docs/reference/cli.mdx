@@ -318,6 +318,8 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge fix build-images-vuln-scan`](#reliant-forge-fix-build-images-vuln-scan) | Move the scaffolded build-images.yml from the anchore SBOM action and Trivy to forge vuln scan |
 | [`reliant forge fix ci-forge-release-binary`](#reliant-forge-fix-ci-forge-release-binary) | Make the scaffolded workflows install forge's signed release binary through scripts/forge.sh instead of compiling it with go install |
 | [`reliant forge fix ci-oidc-permissions`](#reliant-forge-fix-ci-oidc-permissions) | Grant id-token: write to each GitHub Actions job that runs forge test report, so it uploads with OIDC and no secret |
+| [`reliant forge fix clickstack-bootstrap-timeout`](#reliant-forge-fix-clickstack-bootstrap-timeout) | Give the local ClickStack collector a minute to bootstrap on loaded machines |
+| [`reliant forge fix clickstack-supervisor-check`](#reliant-forge-fix-clickstack-supervisor-check) | Stop the local ClickStack from starting a second collector supervisor beside the running one |
 | [`reliant forge fix cmd-server-config`](#reliant-forge-fix-cmd-server-config) | Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903) |
 | [`reliant forge fix composition-graph`](#reliant-forge-fix-composition-graph) | Move a project off Infra / NewComponents / ServeSpec onto the composition graph |
 | [`reliant forge fix config-proto-package`](#reliant-forge-fix-config-proto-package) | Move the config protos to proto/`<project>`/config/v1, package `<project>`.config.v1 (no shared config.v1 since v1.0.0) |
@@ -387,6 +389,8 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge lint fix build-images-vuln-scan`](#reliant-forge-lint-fix-build-images-vuln-scan) | Move the scaffolded build-images.yml from the anchore SBOM action and Trivy to forge vuln scan |
 | [`reliant forge lint fix ci-forge-release-binary`](#reliant-forge-lint-fix-ci-forge-release-binary) | Make the scaffolded workflows install forge's signed release binary through scripts/forge.sh instead of compiling it with go install |
 | [`reliant forge lint fix ci-oidc-permissions`](#reliant-forge-lint-fix-ci-oidc-permissions) | Grant id-token: write to each GitHub Actions job that runs forge test report, so it uploads with OIDC and no secret |
+| [`reliant forge lint fix clickstack-bootstrap-timeout`](#reliant-forge-lint-fix-clickstack-bootstrap-timeout) | Give the local ClickStack collector a minute to bootstrap on loaded machines |
+| [`reliant forge lint fix clickstack-supervisor-check`](#reliant-forge-lint-fix-clickstack-supervisor-check) | Stop the local ClickStack from starting a second collector supervisor beside the running one |
 | [`reliant forge lint fix cmd-server-config`](#reliant-forge-lint-fix-cmd-server-config) | Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903) |
 | [`reliant forge lint fix composition-graph`](#reliant-forge-lint-fix-composition-graph) | Move a project off Infra / NewComponents / ServeSpec onto the composition graph |
 | [`reliant forge lint fix config-proto-package`](#reliant-forge-lint-fix-config-proto-package) | Move the config protos to proto/`<project>`/config/v1, package `<project>`.config.v1 (no shared config.v1 since v1.0.0) |
@@ -6403,7 +6407,8 @@ says so: the grant is not checked there and the audit record is local.
 An env with data_access.component = forge.QueryComponent `{}` runs its cluster
 and external databases' queries in that component, which holds their
 credentials: forge reads no Secret and opens no port-forward. With a
-control_plane the control plane asks it. Without one, forge mints a ten-minute
+control_plane, forge asks the control plane, which does not call the component
+yet. Without one, forge mints a ten-minute
 token for your member ServiceAccount and reaches it through the Kubernetes API
 server; --member picks the member when you are more than one.
 
@@ -12838,6 +12843,8 @@ reliant forge fix [flags]
 | [`build-images-vuln-scan`](#reliant-forge-fix-build-images-vuln-scan) | Move the scaffolded build-images.yml from the anchore SBOM action and Trivy to forge vuln scan |
 | [`ci-forge-release-binary`](#reliant-forge-fix-ci-forge-release-binary) | Make the scaffolded workflows install forge's signed release binary through scripts/forge.sh instead of compiling it with go install |
 | [`ci-oidc-permissions`](#reliant-forge-fix-ci-oidc-permissions) | Grant id-token: write to each GitHub Actions job that runs forge test report, so it uploads with OIDC and no secret |
+| [`clickstack-bootstrap-timeout`](#reliant-forge-fix-clickstack-bootstrap-timeout) | Give the local ClickStack collector a minute to bootstrap on loaded machines |
+| [`clickstack-supervisor-check`](#reliant-forge-fix-clickstack-supervisor-check) | Stop the local ClickStack from starting a second collector supervisor beside the running one |
 | [`cmd-server-config`](#reliant-forge-fix-cmd-server-config) | Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903) |
 | [`composition-graph`](#reliant-forge-fix-composition-graph) | Move a project off Infra / NewComponents / ServeSpec onto the composition graph |
 | [`config-proto-package`](#reliant-forge-fix-config-proto-package) | Move the config protos to proto/`<project>`/config/v1, package `<project>`.config.v1 (no shared config.v1 since v1.0.0) |
@@ -13052,6 +13059,51 @@ reliant forge fix ci-oidc-permissions [flags]
 
 ---
 
+#### reliant forge fix clickstack-bootstrap-timeout
+
+Give the local ClickStack collector a minute to bootstrap on loaded machines
+
+Add the supervisor bootstrap timeout setup to an edited docker-compose.yml's
+ClickStack wrapper, before it starts the image. Unrecognized wrappers are listed
+with the setup to add by hand; other Compose customizations are preserved.
+
+```
+reliant forge fix clickstack-bootstrap-timeout [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge fix clickstack-supervisor-check
+
+Stop the local ClickStack from starting a second collector supervisor beside the running one
+
+Correct the check an edited docker-compose.yml's ClickStack wrapper makes
+before it starts the collector supervisor again: "pgrep -x opampsupervisor" never
+finds the running one. An edited check is listed with the line to change by hand;
+other Compose customizations are preserved.
+
+```
+reliant forge fix clickstack-supervisor-check [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge fix cmd-server-config
 
 Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903)
@@ -13102,11 +13154,16 @@ exactly as before. This codemod converts the composition forge scaffolded:
     translated: infra.Log → g.Log, infra.DB → g.DB().DB, c.Tasks → g.Tasks());
   - lifecycle.go, server.go and the per-component subcommands are retired,
     and root.go / main.go stop naming them;
-  - the e2e harness runs `server`, the one root a project has until it
-    declares more.
+  - the constructor methods of roots adopted one at a time move from
+    graph_compose.go into compose.go, and their `adopt` option goes;
+  - the e2e harness runs `server`.
 
-The default root, `server`, reaches every service, worker and operator,
-which is what `<bin> server` ran. Anything the codemod cannot map without
+Each root runs what its command handed Serve, read from the code. When
+`<bin> server` ran every service, worker and operator, it stays the default root
+forge generates. When it ran fewer, or the project declares roots of its own,
+the codemod writes `server` out in internal/app/roots.go with exactly those
+workers, and a root for each per-component command whose component no `server`
+ran. A project with no `server` command gets none. Anything the codemod cannot map without
 deciding for you — an Infra field of your own, a ServeSpec knob, a command
 that calls Serve, code that names Infra or Components — is listed with its
 file:line and the edit that clears it, and then NOTHING is written. Clear
@@ -15843,6 +15900,8 @@ reliant forge lint fix [flags]
 | [`build-images-vuln-scan`](#reliant-forge-lint-fix-build-images-vuln-scan) | Move the scaffolded build-images.yml from the anchore SBOM action and Trivy to forge vuln scan |
 | [`ci-forge-release-binary`](#reliant-forge-lint-fix-ci-forge-release-binary) | Make the scaffolded workflows install forge's signed release binary through scripts/forge.sh instead of compiling it with go install |
 | [`ci-oidc-permissions`](#reliant-forge-lint-fix-ci-oidc-permissions) | Grant id-token: write to each GitHub Actions job that runs forge test report, so it uploads with OIDC and no secret |
+| [`clickstack-bootstrap-timeout`](#reliant-forge-lint-fix-clickstack-bootstrap-timeout) | Give the local ClickStack collector a minute to bootstrap on loaded machines |
+| [`clickstack-supervisor-check`](#reliant-forge-lint-fix-clickstack-supervisor-check) | Stop the local ClickStack from starting a second collector supervisor beside the running one |
 | [`cmd-server-config`](#reliant-forge-lint-fix-cmd-server-config) | Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903) |
 | [`composition-graph`](#reliant-forge-lint-fix-composition-graph) | Move a project off Infra / NewComponents / ServeSpec onto the composition graph |
 | [`config-proto-package`](#reliant-forge-lint-fix-config-proto-package) | Move the config protos to proto/`<project>`/config/v1, package `<project>`.config.v1 (no shared config.v1 since v1.0.0) |
@@ -16057,6 +16116,51 @@ reliant forge lint fix ci-oidc-permissions [flags]
 
 ---
 
+#### reliant forge lint fix clickstack-bootstrap-timeout
+
+Give the local ClickStack collector a minute to bootstrap on loaded machines
+
+Add the supervisor bootstrap timeout setup to an edited docker-compose.yml's
+ClickStack wrapper, before it starts the image. Unrecognized wrappers are listed
+with the setup to add by hand; other Compose customizations are preserved.
+
+```
+reliant forge lint fix clickstack-bootstrap-timeout [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge lint fix clickstack-supervisor-check
+
+Stop the local ClickStack from starting a second collector supervisor beside the running one
+
+Correct the check an edited docker-compose.yml's ClickStack wrapper makes
+before it starts the collector supervisor again: "pgrep -x opampsupervisor" never
+finds the running one. An edited check is listed with the line to change by hand;
+other Compose customizations are preserved.
+
+```
+reliant forge lint fix clickstack-supervisor-check [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge lint fix cmd-server-config
 
 Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903)
@@ -16107,11 +16211,16 @@ exactly as before. This codemod converts the composition forge scaffolded:
     translated: infra.Log → g.Log, infra.DB → g.DB().DB, c.Tasks → g.Tasks());
   - lifecycle.go, server.go and the per-component subcommands are retired,
     and root.go / main.go stop naming them;
-  - the e2e harness runs `server`, the one root a project has until it
-    declares more.
+  - the constructor methods of roots adopted one at a time move from
+    graph_compose.go into compose.go, and their `adopt` option goes;
+  - the e2e harness runs `server`.
 
-The default root, `server`, reaches every service, worker and operator,
-which is what `<bin> server` ran. Anything the codemod cannot map without
+Each root runs what its command handed Serve, read from the code. When
+`<bin> server` ran every service, worker and operator, it stays the default root
+forge generates. When it ran fewer, or the project declares roots of its own,
+the codemod writes `server` out in internal/app/roots.go with exactly those
+workers, and a root for each per-component command whose component no `server`
+ran. A project with no `server` command gets none. Anything the codemod cannot map without
 deciding for you — an Infra field of your own, a ServeSpec knob, a command
 that calls Serve, code that names Infra or Components — is listed with its
 file:line and the edit that clears it, and then NOTHING is written. Clear
@@ -24172,11 +24281,18 @@ Calls are the rpc.server.calls metric every forge server records, which is not
 sampled, so one call in the window is enough to fail. "No calls" passes only
 when every workload that could serve the rpc exported metrics through the whole
 window, give or take 1% of it (at least two hours). That is every long-running
-workload the env declares, except one whose image cannot hold the handler (a
-third-party image, a web frontend, another repository or Go module) and a Go
-binary that does not import it when another one does. One that is silent, or
+workload the env declares, except one whose build cannot hold the handler (a web
+frontend, another repository or Go module) and a Go binary that does not import
+it when another one does. An image forge does not build counts, whatever its
+name: it may be this project's, pushed by another pipeline. Metrics means one of
+rpc.server.calls and go.goroutine.count. A workload that sent neither, or
 that started inside the window, makes the answer "cannot tell"; --since names a
-shorter window, which the output states. An env the control plane runs and first
+shorter window, which the output states.
+
+An object declared as raw YAML (forge.Manifests) counts when one of its
+containers runs an image the env builds, unless it only runs sleep (an image
+pre-pull). The others, and Helm charts, are not considered, and the output
+names them (not_considered). An env the control plane runs and first
 deployed inside the window is judged from that deploy (first_deploy), since
 nothing could call it earlier.
 
@@ -24222,6 +24338,7 @@ JSON schema forge.obs.removed_rpcs/v1. --fields takes dotted paths of:
   first_deploy
   head
   head_ref
+  not_considered
   override
   override.by
   override.reason

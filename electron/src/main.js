@@ -11,6 +11,7 @@ const {
   protocol,
   session,
   WebContentsView,
+  net: electronNet,
 } = require("electron");
 
 // NOTE: With HTTP/2 (TLS), connection limits are not a concern.
@@ -81,6 +82,7 @@ const {
   registerSchemePrivileges,
 } = require("./app-protocol");
 const { configScript, loadReleaseRendererConfig, resolveRendererConfig } = require("./runtime-config");
+const { changesOrigin, createChangesHandler } = require("./changes-snapshot");
 const oauthLoopback = require("./oauth-loopback");
 const forgeAuthModule = require("./forge-auth");
 const oauthProviderLogin = require("./oauth-provider-login");
@@ -4102,15 +4104,22 @@ app.whenReady().then(async () => {
     // (runtime-config.js). backendManager is created below, before any
     // window loads; until then the environment alone supplies them.
     const releaseRendererConfig = loadReleaseRendererConfig();
+    const rendererConfig = () =>
+      resolveRendererConfig({
+        release: releaseRendererConfig,
+        status: backendManager ? backendManager.getStatus() : {},
+        env: process.env,
+      });
     registerAppProtocol(protocol, webRoot, log, {
-      configScript: () =>
-        configScript(
-          resolveRendererConfig({
-            release: releaseRendererConfig,
-            status: backendManager ? backendManager.getStatus() : {},
-            env: process.env,
-          })
-        ),
+      configScript: () => configScript(rendererConfig()),
+      // app://bundle/_forge/changes.json is fetched from this build's own web
+      // app (changes-snapshot.js). Until the backend manager has resolved the
+      // endpoints, which deployment that is is not known: no request.
+      changesHandler: createChangesHandler({
+        origin: () => (backendManager ? changesOrigin(releaseRendererConfig, rendererConfig()) : ""),
+        fetch: (url, init) => electronNet.fetch(url, init),
+        log,
+      }),
       // Forge sign-in only: app://bundle/_api/@reliant|@cp/* goes to the APIs
       // with the session cookie this process holds (forge-auth.js). The
       // proxy is built with the backend manager below; a request before

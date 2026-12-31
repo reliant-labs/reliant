@@ -11,8 +11,7 @@
  * startChanges() runs once at boot (main.tsx). Surfaces ask through
  * useChange() (hooks/useChange.ts), which waits for that bounded load and for
  * the org before first exposure, then keeps the answer so a treatment never
- * switches under the person. changesStore() is null until the load settles
- * (and always null on desktop).
+ * switches under the person. changesStore() is null until the load settles.
  *
  * An account-unit change can be previewed or rolled out by percentage. Do not
  * launch one as an experiment until product events carry org.id: its results
@@ -20,16 +19,16 @@
  *
  * The snapshot is `/_forge/changes.json` on the page's own origin, which the
  * platform serves for a hosted static site (app.reliantlabs.io and the custom
- * domains bound to it). Missing (a dev server, a self-hosted build), slow or
- * malformed, it is an empty store: every change is its default. The desktop
- * renderer (app://bundle) has no such origin, so it never fetches and every
- * change is its default there.
+ * domains bound to it). The desktop renderer asks its own origin too
+ * (app://bundle), where the main process answers with the file from the web app
+ * this build belongs to (electron/src/changes-snapshot.js). Missing (a dev
+ * server, a self-hosted build, an older desktop app), slow or malformed, it is
+ * an empty store: every change is its default.
  */
 
 import { loadChanges, type ChangeEvalContext, type ChangesStore } from "@reliantlabs/forge-web-runtime";
 
 import type { AuthIdentity } from "@/lib/auth/identity";
-import { isElectron } from "./constants";
 
 /** How long the snapshot may take before the page settles on every default. */
 export const CHANGES_LOAD_TIMEOUT_MS = 3000;
@@ -60,16 +59,14 @@ export const timedFetch: typeof fetch = async (input, init) => {
 export function startChanges(): Promise<ChangesStore | null> {
   if (loading) return loading;
   if (store) return Promise.resolve(store);
-  loading = isElectron()
-    ? Promise.resolve(null)
-    : loadChanges({ fetch: timedFetch }).then((loaded) => {
-        store = loaded;
-        return loaded;
-      });
+  loading = loadChanges({ fetch: timedFetch }).then((loaded) => {
+    store = loaded;
+    return loaded;
+  });
   return loading;
 }
 
-/** The loaded store, or null while it loads (and always on the desktop app). */
+/** The loaded store, or null while it loads. */
 export function changesStore(): ChangesStore | null {
   return store;
 }
