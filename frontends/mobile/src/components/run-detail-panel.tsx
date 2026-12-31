@@ -1,38 +1,46 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useQuery } from "@tanstack/react-query";
 import { ScrollView, Text } from "react-native";
 
-import { WorkflowState, WorkflowStopReason } from "../gen/reliant/v1/chat_pb";
 import { readRunDetail } from "../lib/run-detail";
+import { runDetailStatus } from "../lib/run-detail-status";
 import { usePalette } from "../lib/theme";
 import { Action } from "./action";
-
-function status(state: WorkflowState, reason: WorkflowStopReason): string {
-  if (state === WorkflowState.ACTIVE) return "Running";
-  if (state === WorkflowState.PENDING) return "Starting";
-  if (state !== WorkflowState.STOPPED) return "Status unavailable";
-  if (reason === WorkflowStopReason.COMPLETED) return "Completed";
-  if (reason === WorkflowStopReason.FAILED) return "Failed";
-  if (reason === WorkflowStopReason.PAUSED) return "Paused";
-  return "Stopped";
-}
 
 /** This view deliberately does not open a writable conversation or execution diagnostics. */
 export function RunDetailPanel({ runId, orgId }: { runId: string; orgId?: string }) {
   const c = usePalette();
   const detail = useQuery({
     queryKey: ["run-detail", orgId, runId],
-    queryFn: async ({ signal }) => (await readRunDetail(runId, orgId, signal)) ?? null,
+    queryFn: async ({ signal }) => {
+      try {
+        return (await readRunDetail(runId, orgId, signal)) ?? null;
+      } catch (error) {
+        // Replace any cached projection on denial, even if later refetching.
+        if (
+          error instanceof ConnectError &&
+          (error.code === Code.NotFound ||
+            error.code === Code.PermissionDenied ||
+            error.code === Code.Unauthenticated)
+        )
+          return null;
+        throw error;
+      }
+    },
     enabled: !!orgId,
     gcTime: 0,
-    refetchInterval: 15_000,
+    refetchInterval: ({ state }) => (state.data === null ? false : 15_000),
+    refetchOnMount: "always",
     retry: false,
   });
-  // Never retain a previously authorized result across a failed refresh.
-  const data = !detail.isError && !detail.isFetching ? detail.data : undefined;
+  // Keep verified data during ordinary polling, but hide it after any error.
+  // Retiring the scope drops this observer and its identity-local cache.
+  const data = orgId && !detail.isError ? detail.data : undefined;
+  const loading = !!orgId && !data && detail.isPending;
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
-      {detail.isFetching ? <Text style={{ color: c.quiet }}>Loading run…</Text> : null}
-      {!detail.isFetching && (!orgId || (!detail.isError && !data)) ? (
+      {loading ? <Text style={{ color: c.quiet }}>Loading run…</Text> : null}
+      {!loading && (!orgId || (!detail.isError && !data)) ? (
         <Text style={{ color: c.quiet }}>Run unavailable in this organization.</Text>
       ) : null}
       {detail.isError ? (
@@ -49,9 +57,7 @@ export function RunDetailPanel({ runId, orgId }: { runId: string; orgId?: string
           >
             {data.title || "Untitled run"}
           </Text>
-          <Text style={{ color: c.ink }}>
-            {status(data.workflowState, data.workflowStopReason)}
-          </Text>
+          <Text style={{ color: c.ink }}>{runDetailStatus(data)}</Text>
           {data.workflowName ? <Text style={{ color: c.quiet }}>{data.workflowName}</Text> : null}
         </>
       ) : null}

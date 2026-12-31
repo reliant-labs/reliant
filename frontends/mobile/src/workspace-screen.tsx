@@ -60,6 +60,7 @@ import {
 } from "../src/lib/organization-preference";
 import { chatLayout, isDuoDisplay } from "../src/lib/chat-layout";
 import { chats, projects, type openConversation } from "../src/lib/chats";
+import { ControlPlaneReadError } from "../src/lib/control-plane-read";
 import type { ReviewFocus } from "../src/lib/inbox-item";
 import { loadLastConversation, saveLastConversation } from "../src/lib/last-conversation";
 import {
@@ -138,6 +139,7 @@ function Organizations({
   const [currentScreen, setCurrentScreen] = useState<Screen>("new");
   const [switchDestination, setSwitchDestination] = useState<Screen>();
   const [pendingRoute, setPendingRoute] = useState<"inbox" | "chats">();
+  const [runScope, setRunScope] = useState<{ route: Route; orgId: string; retired?: true }>();
   useEffect(() => {
     if (pendingRoute && route === pendingRoute) {
       // Router acknowledged the cross-organization intent.
@@ -223,6 +225,26 @@ function Organizations({
         ))}
       </ScrollView>
     );
+  const activeRoute = pendingRoute ?? route;
+  const membershipDenied =
+    orgs.error instanceof ControlPlaneReadError &&
+    (orgs.error.kind === "denied" ||
+      orgs.error.kind === "unauthenticated" ||
+      orgs.error.kind === "session-changed");
+  const verifiedOrgId = subject && !readOnly && !membershipDenied ? orgId : undefined;
+  // A still-open URL only belongs to the scope in which it was observed.
+  // Retire it on lost membership or an org switch, without touching history.
+  let detailScope = runScope;
+  if (activeRoute?.startsWith("run:")) {
+    if (detailScope?.route !== activeRoute) {
+      detailScope = verifiedOrgId ? { route: activeRoute, orgId: verifiedOrgId } : undefined;
+    } else if (!detailScope.retired && detailScope.orgId !== verifiedOrgId) {
+      detailScope = { ...detailScope, retired: true };
+    }
+  } else {
+    detailScope = undefined;
+  }
+  if (detailScope !== runScope) setRunScope(detailScope);
   let transition = lastOrg;
   if (transition === null || transition.id !== orgId) {
     const initial = transition === null;
@@ -243,6 +265,7 @@ function Organizations({
       readOnly={readOnly}
       logout={logout}
       orgId={orgId}
+      verifiedRunOrgId={detailScope?.retired ? undefined : detailScope?.orgId}
       defaultOrgId={orgs.data ? defaultOrganization(orgs.data) : undefined}
       organizations={organizations}
       selectOrg={(id, destination) => {
@@ -306,6 +329,7 @@ function Agents({
   readOnly,
   email,
   orgId,
+  verifiedRunOrgId,
   defaultOrgId,
   organizations,
   selectOrg,
@@ -321,6 +345,7 @@ function Agents({
   readOnly: boolean;
   email?: string;
   orgId?: string;
+  verifiedRunOrgId?: string;
   defaultOrgId?: string;
   organizations: Organization[];
   selectOrg: (id: string, screen: Screen) => void;
@@ -1146,7 +1171,7 @@ function Agents({
               />
             ) : null}
             {screen === "run-detail" && !readOnly && route?.startsWith("run:") ? (
-              <RunDetailPanel key={route} runId={route.slice(4)} orgId={orgId} />
+              <RunDetailPanel key={route} runId={route.slice(4)} orgId={verifiedRunOrgId} />
             ) : null}
             {screen === "settings" ? (
               <WorkspaceSettings
