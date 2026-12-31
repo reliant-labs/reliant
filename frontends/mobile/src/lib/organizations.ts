@@ -17,7 +17,10 @@ export function organizationForSegment(
 
 /** The same authenticated control-plane RPC used by the web switcher. */
 export async function listMyOrganizations(signal: AbortSignal): Promise<Memberships> {
-  const body = await controlPlaneRead("controlplane.v1.OrganizationService/ListMyOrganizations", signal);
+  const body = await controlPlaneRead(
+    "controlplane.v1.OrganizationService/ListMyOrganizations",
+    signal,
+  );
   if (!body || typeof body !== "object" || Array.isArray(body))
     throw new Error("Invalid organizations");
   const value = body as Record<string, unknown>;
