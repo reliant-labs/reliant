@@ -412,6 +412,20 @@ func purgeProjectContents(ctx context.Context, db orm.Context, id string, sizes 
 // projectThinSteps to select under.
 const projectChatIDs = `SELECT id FROM chats WHERE project_id = ?0`
 
+// projectFirings is the WHERE clause for the trigger_events that go with a
+// project, ?0 being its id. The purge and the final recheck (deleteProjectRow)
+// both use it: they must agree, or a delete never finishes. It is one
+// parenthesized term per way an event belongs to a project, joined by OR.
+//
+// The one way: a firing of the project's triggers, except the launch event of
+// a chat that is now in another project, which stays with that chat. The
+// project row's delete leaves that event with no trigger.
+const projectFirings = `(
+	(trigger_id IN (SELECT id FROM triggers WHERE project_id = ?0)
+		AND NOT EXISTS (SELECT 1 FROM chats
+			WHERE chats.id = trigger_events.chat_id AND chats.project_id IS DISTINCT FROM ?0))
+)`
+
 // messageThinSteps removes a slice of messages, ?0 being their ids, with what
 // hangs off them. As in chatPurgeSteps, what restricts goes first: the fork
 // pointers at these messages, from any chat (a chat of another project
@@ -505,8 +519,7 @@ var projectThinSteps = []struct{ name, sql string }{
 	// them before the project cascade removes the trigger and nulls the FK.
 	{"project trigger_events", `
 		DELETE FROM trigger_events WHERE id IN (
-			SELECT id FROM trigger_events WHERE trigger_id IN (
-				SELECT id FROM triggers WHERE project_id = ?0) LIMIT ?1)`},
+			SELECT id FROM trigger_events WHERE ` + projectFirings + ` LIMIT ?1)`},
 	// One row per line a background process printed: a dev server left
 	// running prints hundreds of thousands. Include manual/package commands
 	// that name the project but have no chat, before deleting their processes.
@@ -601,8 +614,7 @@ func deleteProjectRow(ctx context.Context, db orm.Context, id, userID string, ho
 		if err := db.Bun().NewRaw(`SELECT EXISTS (SELECT 1 FROM chats WHERE project_id = ?0)
 			OR EXISTS (SELECT 1 FROM worktrees WHERE project_id = ?0)
 			OR EXISTS (SELECT 1 FROM background_processes WHERE project_id = ?0)
-			OR EXISTS (SELECT 1 FROM trigger_events WHERE trigger_id IN (
-				SELECT id FROM triggers WHERE project_id = ?0))`, id).Scan(ctx, &arrived); err != nil {
+			OR EXISTS (SELECT 1 FROM trigger_events WHERE `+projectFirings+`)`, id).Scan(ctx, &arrived); err != nil {
 			return fmt.Errorf("recheck the project's contents: %w", err)
 		}
 		if arrived {
