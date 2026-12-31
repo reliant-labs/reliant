@@ -489,7 +489,7 @@ func newTriggerGetCmd() *cobra.Command {
 			if err != nil {
 				return conn.Annotate(triggerLookupError(args[0], err))
 			}
-			label := describeTriggerConnection(cmd.Context(), newConnectionServiceClient(conn), trigger)
+			label := describeTriggerConnection(cmd.Context(), reliantv1connect.NewConnectionServiceClient(conn.HTTPClient(), conn.ServerURL), trigger)
 			printTriggerDetailWith(cmd.OutOrStdout(), trigger, label)
 			return nil
 		},

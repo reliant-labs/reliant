@@ -108,7 +108,7 @@ func newProvidersHarness(t *testing.T) *providersHarness {
 	mux.Handle(p3, h3)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	cliconntest.LoginFor(t, srv.URL, "rlat_FAKE_login_fixture_not_a_credential")
+	cliconntest.LoginFor(t, srv.URL, fakeLoginToken)
 	t.Setenv(cliconn.EnvServerURL, srv.URL)
 	return h
 }

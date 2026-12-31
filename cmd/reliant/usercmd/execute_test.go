@@ -8,6 +8,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// fakeLoginToken is the login these tests store: a fixture, not a credential.
+const fakeLoginToken = "rlat_FAKE_login_fixture_not_a_credential"
+
 // execute runs args against a tree that holds this package's commands alone,
 // keeping stdout and stderr apart. The root prints no error and no usage
 // itself, as the binary's does not.
