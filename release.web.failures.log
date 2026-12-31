@@ -1,0 +1,25 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/332489f38972.20261231T185552Z/web.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-332489f38972.20261231T191335Z.web.6Jyukh/test-web.log
+=== FAIL vitest   vm  src/fixtures/shop/__tests__/appLayer.test.ts > the packs' boundaries > the console's pack (index.ts, the forge tour's sample in the app) reaches nothing of the app layer (test-web.log)
+ FAIL   vm  src/fixtures/shop/__tests__/appLayer.test.ts > the packs' boundaries > the console's pack (index.ts, the forge tour's sample in the app) reaches nothing of the app layer
+TestTimeoutError: Test timed out in 30000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/fixtures/shop/__tests__/appLayer.test.ts:393:3
+    391|   // each module and the generated protos with it; it parses imports o…
+    392|   // skips src/gen now, and the limit is set for a saturated host.
+    393|   it("the console's pack (index.ts, the forge tour's sample in the app…
+       |   ^
+    394|     const reached = reach(join(SRC, "fixtures/shop/index.ts"));
+    395|     expect(reached.size).toBeGreaterThan(10);
+
+=== FAIL vitest   vm  src/fixtures/shop/__tests__/realClient.test.ts > the real client over the shop pack, in the middle of the night > answers every panel of every dashboard shop ships, as its dashboard asks (test-web.log)
+ FAIL   vm  src/fixtures/shop/__tests__/realClient.test.ts > the real client over the shop pack, in the middle of the night > answers every panel of every dashboard shop ships, as its dashboard asks
+TestTimeoutError: Test timed out in 30000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/fixtures/shop/__tests__/realClient.test.ts:140:3
+    138|   });
+    139|
+    140|   it("answers every panel of every dashboard shop ships, as its dashbo…
+       |   ^
+    141|     let answeredSql = 0;
+    142|     const index = await same((api) => api.listDashboards({ orgId: DEMO…
+
