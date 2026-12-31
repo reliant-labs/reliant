@@ -12,16 +12,18 @@ var serverGraphFreeCommands = []string{
 	"cmd/reliant/usercmd",
 }
 
-// serverGraphPackages are the composition graph and the command tree that
-// links it.
+// serverGraphPackages are the packages that bring the server graph, or close
+// to all of it, into a test build: the composition graph, the command tree
+// that links it, and the daemon's runtime, which links about as much alone.
 var serverGraphPackages = map[string]bool{
-	temporalGuardReliantModule + "/internal/app":    true,
-	temporalGuardReliantModule + "/cmd/reliant/cmd": true,
+	temporalGuardReliantModule + "/internal/app":                    true,
+	temporalGuardReliantModule + "/cmd/reliant/cmd":                 true,
+	temporalGuardReliantModule + "/internal/toolexec/daemonruntime": true,
 }
 
 // TestUserCommandsDoNotLinkTheServerGraph walks what each package and its
-// test files import, through this module, and fails on a path to the server
-// graph.
+// test files import, through this module, and fails on a path to one of
+// serverGraphPackages.
 func TestUserCommandsDoNotLinkTheServerGraph(t *testing.T) {
 	t.Parallel()
 	repo := root(t)
