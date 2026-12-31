@@ -8,6 +8,7 @@ import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { ChatInbox } from "../src/components/inbox";
 import { Action } from "../src/components/action";
 import { Conversation } from "../src/components/conversation";
+import { RunsPanel } from "../src/components/workspace-panels";
 import { Text } from "react-native";
 import { ChatActivity, WorkflowState } from "../src/gen/reliant/v1/chat_pb";
 
@@ -49,6 +50,12 @@ afterEach(() => {
   mockScopedClient = undefined;
   mockHasDefaultOrg = true;
 });
+const mockRuns = jest.fn(async (_request: { orgId?: string }) => ({
+  runs: [
+    { id: "execution-id", sessionId: "session-id", title: "Listed run", projectId: "" },
+    { id: "legacy-execution", sessionId: "", title: "Legacy run", projectId: "" },
+  ],
+}));
 const mockInbox = jest.fn(async (request: { orgId?: string }) => ({
   items: [
     {
@@ -117,6 +124,7 @@ jest.mock("../src/lib/chats", () => ({
     getChat: (...args: Parameters<typeof mockGet>) => mockGet(...args),
   },
   projects: { listProjects: async () => ({ projects: [] }) },
+  runs: { listRuns: (...args: Parameters<typeof mockRuns>) => mockRuns(...args) },
   inbox: { listInbox: (...args: Parameters<typeof mockInbox>) => mockInbox(...args) },
 }));
 jest.mock("../src/components/new-chat", () => ({
@@ -216,6 +224,77 @@ it("isolates late list and inbox results across A → B → A, and opens a moved
   );
   await flush();
   expect(mockList.mock.calls.at(-1)?.[0].orgId).toBe("b");
+  act(() => tree.unmount());
+  outer.clear();
+});
+
+it("opens checked run details from the canonical session without changing the row's chat action", async () => {
+  mockGet.mockReset();
+  mockRuns.mockClear();
+  mockGet.mockImplementation(async ({ chatId }) => ({
+    chat: { id: chatId, title: "Checked detail", orgId: "a", userId: "user" },
+  }));
+  const outer = createQueryClient();
+  const navigate = jest.fn();
+  const render = (pathname: string) => (
+    <QueryClientProvider client={outer}>
+      <HomeScreen pathname={pathname} navigate={navigate} />
+    </QueryClientProvider>
+  );
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(render("/workflows/runs"));
+  });
+  await flush();
+  expect(mockRuns.mock.calls.at(-1)?.[0].orgId).toBe("a");
+  expect(mockGet).not.toHaveBeenCalled();
+  const actions = tree.root
+    .findAllByType(Action)
+    .filter((node) => node.props.label === "Run details");
+  expect(actions).toHaveLength(1);
+  await act(async () => actions[0].props.onPress());
+  expect(navigate).toHaveBeenCalledWith("/workflows/runs/session-id");
+  expect(mockGet).not.toHaveBeenCalled();
+  await act(async () => tree.update(render("/workflows/runs/session-id")));
+  await flush();
+  expect(mockGet.mock.calls.map(([request]) => request.chatId)).toEqual(["session-id"]);
+  expect(hasText(tree, "Checked detail")).toBe(true);
+  await act(async () => tree.update(render("/workflows/runs")));
+  await flush();
+  mockGet.mockClear();
+  const rowText = tree.root
+    .findAllByType(Text)
+    .find((node) => node.props.children === "Listed run")!;
+  let row = rowText.parent;
+  while (row && typeof row.props.onPress !== "function") row = row.parent;
+  expect(row).not.toBeNull();
+  await act(async () => row!.props.onPress());
+  await flush();
+  expect(mockGet).toHaveBeenCalled();
+  expect(mockGet.mock.calls.every(([request]) => request.chatId === "session-id")).toBe(true);
+  expect(navigate).toHaveBeenLastCalledWith("/c/session-id");
+  act(() => tree.unmount());
+  outer.clear();
+});
+
+it("does not offer run detail without an organization scope", async () => {
+  mockGet.mockClear();
+  const outer = createQueryClient();
+  const openRunDetails = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <QueryClientProvider client={outer}>
+        <RunsPanel projectNames={new Map()} openChat={jest.fn()} openRunDetails={openRunDetails} />
+      </QueryClientProvider>,
+    );
+  });
+  await flush();
+  expect(
+    tree.root.findAllByType(Action).filter((node) => node.props.label === "Run details"),
+  ).toHaveLength(0);
+  expect(openRunDetails).not.toHaveBeenCalled();
+  expect(mockGet).not.toHaveBeenCalled();
   act(() => tree.unmount());
   outer.clear();
 });

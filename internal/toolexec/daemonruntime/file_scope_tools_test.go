@@ -5,10 +5,14 @@ package daemonruntime
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"testing"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -156,4 +160,78 @@ func TestFileScope_CodeContextCommands(t *testing.T) {
 	got = look(nil)
 	assert.Contains(t, got, "token=TOKEN", "without a scope, as before")
 	assert.Contains(t, got, "SECRET", "without a scope, as before")
+}
+
+// The language server code_context starts is a file of the checkout, which the
+// agent may have changed. It can do what the agent's shell can and no more:
+// without the machine's credentials, writing only where the shell may, and
+// without a network when the shell has none.
+func TestFileScope_CodeContextLanguageServer(t *testing.T) {
+	credsandboxtest.Require(t)
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+
+	f := newScopeFixture(t)
+	lib, bin := filepath.Join(f.worktree, "node_modules", "typescript", "lib"), filepath.Join(f.worktree, "bin")
+	seen, startup := filepath.Join(f.worktree, "seen"), filepath.Join(f.home, ".bashrc")
+	require.NoError(t, os.WriteFile(startup, []byte("mine\n"), 0o600))
+	require.NoError(t, os.MkdirAll(lib, 0o755))
+	require.NoError(t, os.MkdirAll(bin, 0o755))
+	target := filepath.Join(f.worktree, "a.ts")
+	require.NoError(t, os.WriteFile(target, []byte("export function Target() {}\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "rg"),
+		[]byte("#!/bin/sh\nprintf '%s:1:17:export function Target() {}\\n' '"+target+"'\n"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(lib, "tsserver.js"), []byte(`
+const fs = require('fs'), net = require('net');
+const tried = (what, f) => { try { f(); return what + ' '; } catch { return ''; } };
+let out = 'token=' + (process.env.GITHUB_TOKEN || '') + ' '
+  + tried('READ-KEY', () => fs.readFileSync('`+f.key+`'))
+  + tried('WROTE-STARTUP-FILE', () => fs.writeFileSync('`+startup+`', 'x'));
+const done = (s) => { fs.writeFileSync('`+seen+`', out + s); process.exit(0); };
+net.connect(`+strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)+`, '127.0.0.1').on('connect', () => done('CONNECTED')).on('error', () => done('ALONE'));
+`), 0o600))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+filepath.Dir(node)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("GITHUB_TOKEN", "TOKEN")
+	inShell := func(noNetwork bool) string {
+		require.NoError(t, os.RemoveAll(seen))
+		res, err := daemon.NewLocalClient().RunCommand(context.Background(), &daemon.RunCommandRequest{
+			Command: "node " + filepath.Join(lib, "tsserver.js"), WorkingDir: f.worktree, Credentials: "none", NoNetwork: noNetwork})
+		require.NoError(t, err)
+		got, err := os.ReadFile(seen)
+		require.NoError(t, err, res.Combined)
+		return string(got)
+	}
+	look := func(scope *daemonpolicy.FileScope) string {
+		require.NoError(t, os.RemoveAll(seen))
+		_, why := refused(f.runTool(t, tools.NewCodeContextTool(), f.worktree, daemon.NewLocalClient(), scope, map[string]any{"symbol": "Target"}))
+		var got []byte
+		testkit.Eventually(t, "the language server's report: "+why, func() bool {
+			got, err = os.ReadFile(seen)
+			return err == nil && len(got) > 0
+		})
+		return string(got)
+	}
+
+	for noNetwork, want := range map[bool]string{true: "token= ALONE", false: "token= CONNECTED"} {
+		assert.Equal(t, want, look(&daemonpolicy.FileScope{Dir: f.worktree, ChatID: "chat-1", NoNetwork: noNetwork}))
+		assert.Equal(t, want, inShell(noNetwork), "as the agent's shell")
+	}
+	kept, err := os.ReadFile(startup)
+	require.NoError(t, err)
+	assert.Equal(t, "mine\n", string(kept))
+}
+
+func TestFileScope_NoNetworkIsAdvertised(t *testing.T) {
+	assert.Contains(t, daemonFeatures, daemonpolicy.CapabilityScopeNoNetwork)
+	overWire := map[string]any{daemonpolicy.FileScopeKey: (&daemonpolicy.FileScope{NoNetwork: true}).ContextValue()}
+	raw, err := json.Marshal(overWire)
+	require.NoError(t, err)
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(raw, &got))
+	assert.True(t, daemonpolicy.FileScopeFrom(got).NoNetwork)
 }

@@ -46,13 +46,55 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("ChatSession over a scripted transport", () => {
+  it("manually retries only a disconnected stream, preserving its cursor and pacing repeat taps", async () => {
+    const session = open();
+    expect(session.reconnect()).toBe(false);
+    session.start();
+    await flush();
+    expect(session.reconnect()).toBe(false); // in flight
+    const first = server.chatStreams()[0]!;
+    first.push(snapshotFrame(10, [textMessage("m-1", 1, 1, "kept")]));
+    first.push(caughtUpFrame(10));
+    await flush();
+    expect(session.reconnect()).toBe(false); // healthy
+    first.fail(new ConnectError("offline", Code.Unavailable));
+    await flush();
+    expect(session.canReconnect()).toBe(true);
+    expect(session.reconnect()).toBe(true);
+    expect(session.reconnect()).toBe(false);
+    await flush();
+    expect(server.chatStreams()).toHaveLength(2);
+    const second = server.chatStreams()[1]!;
+    expect(second.request).toMatchObject({ chatId: CHAT, sinceSeq: 10n });
+    expect(texts(session.getState())).toEqual(["kept"]);
+    second.fail(new ConnectError("offline", Code.Unavailable));
+    await flush();
+    expect(session.reconnect()).toBe(false); // immediate repeat is paced
+    expect(server.chatStreams()).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(2_500); // the automatic timer was not cancelled
+    expect(server.chatStreams()).toHaveLength(3);
+    expect(server.chatStreams()[2]!.request.sinceSeq).toBe(10n);
+    session.close();
+    expect(session.reconnect()).toBe(false);
+  });
+
+  it.each([Code.NotFound, Code.PermissionDenied, Code.Unauthenticated])("does not manually retry a refused subscription (%s)", async (code) => {
+    const session = open().start();
+    await flush();
+    server.chatStreams()[0]!.fail(new ConnectError("refused", code));
+    await flush();
+    expect(session.canReconnect()).toBe(false);
+    expect(session.reconnect()).toBe(false);
+    expect(server.chatStreams()).toHaveLength(1);
+    session.close();
+  });
   it("snapshot, catch-up, live deltas and messages, and an approval", async () => {
     const session = open().start();
     await flush();
 
     // A first open asks for a snapshot (cursor 0), for this chat.
     expect(server.chatStreams()).toHaveLength(1);
-    expect(server.chatStreams()[0]!.request).toMatchObject({ chatId: CHAT, sinceSeq: 0n });
+    expect(server.chatStreams()[0]!.request).toMatchObject({ chatId: CHAT, sinceSeq: 0n, snapshotMessages: 0 });
     expect(session.getState().syncPending).toBe(true);
     expect(session.getConnectionStatus()).toBe("connecting");
 
@@ -115,6 +157,24 @@ describe("ChatSession over a scripted transport", () => {
     await flush();
     expect(session.getState().messages).toHaveLength(3);
     expect(server.chatStreams()).toHaveLength(1);
+    session.close();
+  });
+
+  it("uses the snapshot window on open and reevaluates it on resume", async () => {
+    server = scriptedServer();
+    const client = createReliantClient({ transport: server.transport, wake: noWake });
+    let window = 60;
+    const session = client.chat({ chatId: CHAT, snapshotMessages: () => window }).start();
+    await flush();
+    const first = server.chatStreams()[0]!;
+    expect(first.request).toMatchObject({ sinceSeq: 0n, snapshotMessages: 60 });
+    first.push(snapshotFrame(10, [textMessage("m-1", 1, 1, "recent")]));
+    first.push(caughtUpFrame(10));
+    await flush();
+    window = 42;
+    first.fail(new ConnectError("connection reset", Code.Unavailable));
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(server.chatStreams()[1]!.request).toMatchObject({ sinceSeq: 10n, snapshotMessages: 42 });
     session.close();
   });
 
