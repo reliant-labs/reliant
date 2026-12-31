@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"cmp"
@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"os"
 	"slices"
 	"sort"
 	"strconv"
@@ -27,7 +26,6 @@ import (
 	"github.com/reliant-labs/reliant/gen/controlplane/services/daemon/v1/controlplanev1connect"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
-	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/machinehealth"
 	"github.com/reliant-labs/reliant/internal/machinepool"
 )
@@ -69,10 +67,6 @@ func refuseLabelsFromAgentShell(*cobra.Command, []string) error {
 		return errAgentCannotChangeLabels
 	}
 	return nil
-}
-
-func inAgentShell() bool {
-	return os.Getenv(daemonpolicy.AgentShellEnv) != "" //nolint:forbidigo // the marker the daemon sets on agent shells (daemonpolicy.AgentShellEnv), a process signal, not configuration
 }
 
 // machineSizes maps the size names Settings -> Machines shows to the control
@@ -400,6 +394,10 @@ a letter or digit, and no two of your machines share one.` + machineInWebApp,
 	}
 }
 
+func newDaemonRegistryClient(conn *cliconn.Connection) reliantv1connect.DaemonRegistryServiceClient {
+	return reliantv1connect.NewDaemonRegistryServiceClient(conn.HTTPClient(), conn.ServerURL)
+}
+
 // registryClient is the Reliant API's DaemonRegistryService, reached as the
 // CLI login: it owns machine labels and pools.
 func registryClient(cmd *cobra.Command) (reliantv1connect.DaemonRegistryServiceClient, error) {
@@ -410,17 +408,17 @@ func registryClient(cmd *cobra.Command) (reliantv1connect.DaemonRegistryServiceC
 	return newDaemonRegistryClient(conn), nil
 }
 
-// explainRegistryErr adds the fix to a refusal of the CLI login.
-func explainRegistryErr(err error) error {
+// ExplainRegistryErr adds the fix to a refusal of the CLI login.
+func ExplainRegistryErr(err error) error {
 	if connect.CodeOf(err) == connect.CodeUnauthenticated {
 		return fmt.Errorf("%w\n  hint: log in first: reliant auth login", err)
 	}
 	return err
 }
 
-// machineDisplayName is what Settings -> Machines calls a machine: its name,
+// MachineDisplayName is what Settings -> Machines calls a machine: its name,
 // else its hostname.
-func machineDisplayName(d *reliantv1.DaemonInfo) string {
+func MachineDisplayName(d *reliantv1.DaemonInfo) string {
 	if d.GetName() != "" {
 		return d.GetName()
 	}
@@ -432,14 +430,14 @@ func machineDisplayName(d *reliantv1.DaemonInfo) string {
 func resolveRegistryMachine(ctx context.Context, client machineLister, ref string) (*reliantv1.DaemonInfo, error) {
 	resp, err := client.ListDaemons(ctx, connect.NewRequest(&reliantv1.ListDaemonsRequest{}))
 	if err != nil {
-		return nil, explainRegistryErr(err)
+		return nil, ExplainRegistryErr(err)
 	}
 	var byName []*reliantv1.DaemonInfo
 	for _, d := range resp.Msg.GetDaemons() {
 		if d.GetDaemonId() == ref {
 			return d, nil
 		}
-		if machineDisplayName(d) == ref {
+		if MachineDisplayName(d) == ref {
 			byName = append(byName, d)
 		}
 	}
@@ -542,9 +540,9 @@ k=v' merges them in on every connect.`,
 				DaemonId: d.GetDaemonId(), Labels: next,
 			}))
 			if err != nil {
-				return explainRegistryErr(err)
+				return ExplainRegistryErr(err)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s (%s) labels: %s\n", machineDisplayName(d), d.GetDaemonId(),
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s (%s) labels: %s\n", MachineDisplayName(d), d.GetDaemonId(),
 				formatLabels(resp.Msg.GetDaemon().GetLabels()))
 			return err
 		},
@@ -583,7 +581,7 @@ func newMachinePoolListCmd() *cobra.Command {
 			}
 			resp, err := client.ListMachinePools(cmd.Context(), connect.NewRequest(&reliantv1.ListMachinePoolsRequest{}))
 			if err != nil {
-				return explainRegistryErr(err)
+				return ExplainRegistryErr(err)
 			}
 			return printMachinePools(cmd.OutOrStdout(), resp.Msg.GetPools())
 		},
@@ -768,7 +766,7 @@ func applyMemberLimits(ctx context.Context, client machineLister, spec *reliantv
 
 func newMachinePoolPutCmd() *cobra.Command {
 	var (
-		selector         = &labelsFlag{name: "selector"}
+		selector         = &LabelsFlag{Name: "selector"}
 		maxRunsPerMember uint32
 		minMembers       uint32
 		maxMembers       uint32
@@ -813,7 +811,7 @@ takes one away.
 			if !machinepool.IsSlug(name) {
 				return fmt.Errorf("pool name %q: a lowercase slug (a-z, 0-9, '.', '_', '-'), at most 63 characters", name)
 			}
-			sel, err := selector.labels()
+			sel, err := selector.Labels()
 			if err != nil {
 				return err
 			}
@@ -834,7 +832,7 @@ takes one away.
 			spec := &reliantv1.MachinePoolSpec{Name: name}
 			existing, err := client.ListMachinePools(cmd.Context(), connect.NewRequest(&reliantv1.ListMachinePoolsRequest{}))
 			if err != nil {
-				return explainRegistryErr(err)
+				return ExplainRegistryErr(err)
 			}
 			for _, p := range existing.Msg.GetPools() {
 				if p.GetSpec().GetName() == name {
@@ -875,7 +873,7 @@ takes one away.
 			}
 			resp, err := client.PutMachinePool(cmd.Context(), connect.NewRequest(&reliantv1.PutMachinePoolRequest{Pool: spec}))
 			if err != nil {
-				return explainRegistryErr(err)
+				return ExplainRegistryErr(err)
 			}
 			if len(own) > 0 {
 				limits := resp.Msg.GetPool().GetSpec().GetMemberLimits()
@@ -918,7 +916,7 @@ first.`,
 			}
 			name := strings.TrimSpace(args[0])
 			if _, err := client.DeleteMachinePool(cmd.Context(), connect.NewRequest(&reliantv1.DeleteMachinePoolRequest{Name: name})); err != nil {
-				return explainRegistryErr(err)
+				return ExplainRegistryErr(err)
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Deleted machine pool %s.\n", name)
 			return err

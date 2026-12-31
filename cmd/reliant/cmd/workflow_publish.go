@@ -11,6 +11,8 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	enginev1 "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
@@ -162,4 +164,14 @@ func printPublishValidation(out io.Writer, v *enginev1.ValidateWorkflowResponse,
 		fmt.Fprintf(out, "Needs a machine: %s\n", strings.Join(v.GetRequiresMachine(), "; "))
 	}
 	return nil
+}
+
+// writeProtoJSON prints m in the API's JSON form, with the proto's field names.
+func writeProtoJSON(out io.Writer, m proto.Message) error {
+	b, err := protojson.MarshalOptions{UseProtoNames: true}.Marshal(m)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, string(b))
+	return err
 }
