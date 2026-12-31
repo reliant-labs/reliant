@@ -120,6 +120,19 @@ func (w *workWorld) scheduled() string {
 	return w.launched(workAlice, core.TriggerEventKindSchedule, true, map[string]any{core.TriggerPayloadSeedMessageID: ""})
 }
 
+// project is a private project of userID's in the org.
+func (w *workWorld) project(userID string) string {
+	w.t.Helper()
+	id := "project-" + uuid.NewString()
+	now := time.Now().UTC()
+	org, git := workOrg, true
+	require.NoError(w.t, store.CreateProject(w.ctx, w.env.ORM, &store.Project{
+		ID: id, Name: id, Path: "/tmp/" + id, UserID: userID, OrgID: &org, Tags: []string{}, IsGitRepo: &git,
+		CreatedAt: now, UpdatedAt: now, LastActive: now,
+	}))
+	return id
+}
+
 // task creates a task as a person, in the first lane of category.
 func (w *workWorld) task(title string, category work.Category, opts ...func(*work.CreateTaskInput)) work.Task {
 	w.t.Helper()
@@ -526,13 +539,15 @@ func TestWorkTools_Names(t *testing.T) {
 func TestWorkTools_ProjectFilter(t *testing.T) {
 	t.Parallel()
 	w := newWorkWorld(t)
-	chatID := w.chat(workAlice)
+	chatID, project := w.chat(workAlice), w.project(workAlice)
+	_, err := w.env.SQL.ExecContext(w.ctx, `UPDATE chats SET project_id = $1 WHERE id = $2`, project, chatID)
+	require.NoError(t, err)
 	w.task("no project", work.CategoryReady)
 	here := w.task("here", work.CategoryReady, func(in *work.CreateTaskInput) {
-		in.ProjectIDs = []string{storetest.SeedProjectID}
+		in.ProjectIDs = []string{project}
 	})
 
-	listed := workOK[ListWorkOutput](w, chatID, "", ToolListWork, map[string]any{"projects": []string{"this", storetest.SeedProjectID}})
+	listed := workOK[ListWorkOutput](w, chatID, "", ToolListWork, map[string]any{"projects": []string{"this", project}})
 	require.Len(t, listed.Tasks, 1)
 	assert.Equal(t, workTaskNumber(here.Number), listed.Tasks[0].Task)
 
