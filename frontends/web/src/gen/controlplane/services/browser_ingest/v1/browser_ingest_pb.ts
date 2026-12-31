@@ -526,6 +526,7 @@ export const BrowserIngestService: GenService<{
    * environment. Revoked keys are omitted unless asked for.
    *
    * Requires membership (deploy:read for a machine credential).
+   * forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: app.attestation.android.credential_secret is the NAME of a secret, never its value
    *
    * @generated from rpc controlplane.v1.BrowserIngestService.ListKeys
    */

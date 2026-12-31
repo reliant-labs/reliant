@@ -2,13 +2,15 @@
 
 /**
  * Policies › Denials (admins and owners): what the org's policies refused,
- * and what rules in audit mode would have refused, over the last days
+ * and what rules that only count would have refused, over the last days
  * (ListOrgPolicyDenials, org-policies §3.4): "blocked 31 calls this week by
  * the model policy, 9 would have been blocked by the audit-mode rule".
  *
  * One row per policy and reason, summed over the window, split by outcome:
- * "Refused" for an enforced rule, "Would have been refused" for one in audit,
- * which counts and refuses nothing. The outcome is the server's per count, so
+ * "Refused" for an enforced rule, "Would have been refused" for one that only
+ * counts: in audit, or set to Enforce where the gateway does not enforce it.
+ * Only the Reliant gateway keeps these counts, so they cover models and spend
+ * limits, and the page says so: no count here is not "nothing was refused". The outcome is the server's per count, so
  * a rule switched from audit to enforce mid-window shows both rows.
  *
  * Admin-only on the server too: the counts name members and what they tried.
@@ -128,12 +130,12 @@ export function PolicyDenials({ orgId, nameOf }: { orgId: string; nameOf: (userI
     body =
       rows.length === 0 ? (
         <p className="px-4 py-3 text-sm text-muted-foreground" data-testid="policy-denials-empty">
-          Nothing was refused {span}, and no rule in audit mode would have refused anything.
+          The Reliant gateway refused no call {span}, and none would have been refused by rules that only count.
         </p>
       ) : (
         <>
           <p className="border-b border-border px-4 py-3 text-sm text-foreground" data-testid="policy-denials-totals">
-            {calls(denials.data.refusedTotal)} refused {span}; {calls(denials.data.auditedTotal)} would have been refused by rules in audit mode.
+            {calls(denials.data.refusedTotal)} refused {span}; {calls(denials.data.auditedTotal)} would have been refused by rules that only count.
           </p>
           <ul className="divide-y divide-border" data-testid="policy-denials">
             {rows.map((r) => (
@@ -145,7 +147,7 @@ export function PolicyDenials({ orgId, nameOf }: { orgId: string; nameOf: (userI
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
                     {SECTION_TITLES[r.policy as SectionKey] ?? r.policy}
-                    {r.outcome === "audited" ? <Badge label="Audit only" variant="info" size="sm" /> : <Badge label="Enforced" size="sm" />}
+                    {r.outcome === "audited" ? <Badge label="Only counted" variant="info" size="sm" /> : <Badge label="Enforced" size="sm" />}
                   </p>
                   <p className="text-sm text-muted-foreground">
                     {reasonWords(r.reason)}
@@ -178,7 +180,7 @@ export function PolicyDenials({ orgId, nameOf }: { orgId: string; nameOf: (userI
       </header>
       {body}
       <p className="border-t border-border px-4 py-2 text-xs text-muted-foreground">
-        Counted per UTC day; a refusal shows here within about a minute. Rules in audit mode refuse nothing: they count what they would have refused.
+        Only models and spend limits are counted here, for calls that reach the Reliant gateway. What the other rules refuse isn't shown yet. Counted per UTC day; a refusal shows here within about a minute.
       </p>
     </section>
   );

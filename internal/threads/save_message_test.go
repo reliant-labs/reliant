@@ -948,6 +948,38 @@ func TestSaveMessage_MessageCount(t *testing.T) {
 			t.Errorf("expected message count 6, got %d", result.MessageCount)
 		}
 	})
+
+	t.Run("a retry that replaces its message does not count it twice", func(t *testing.T) {
+		activityID := "counted-once"
+		save := func(attempt int32, content string) *SaveMessageResult {
+			t.Helper()
+			result, err := h.svc.SaveMessage(ctx, SaveMessageOpts{
+				ChatID:         h.chatID,
+				Thread:         thread.ID,
+				Role:           int32(reliantv1.MessageRole_MESSAGE_ROLE_USER),
+				Content:        content,
+				ActivityID:     &activityID,
+				AttemptNumber:  attempt,
+				ReplaceOnRetry: true,
+			})
+			if err != nil {
+				t.Fatalf("attempt %d: %v", attempt, err)
+			}
+			return result
+		}
+
+		first := save(1, "first answer")
+		if first.MessageCount != 7 {
+			t.Errorf("first attempt: message count = %d, want 7", first.MessageCount)
+		}
+		replaced := save(2, "second answer")
+		if replaced.MessageID != first.MessageID || replaced.WasExisting {
+			t.Fatalf("the retry did not replace its message: %+v", replaced)
+		}
+		if replaced.MessageCount != 7 {
+			t.Errorf("replacing attempt: message count = %d, want 7", replaced.MessageCount)
+		}
+	})
 }
 
 // TestSaveMessage_RequiresExistingThread tests that SaveMessage fails when

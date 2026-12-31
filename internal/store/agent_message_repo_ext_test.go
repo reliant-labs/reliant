@@ -4,8 +4,10 @@ package store_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -389,6 +391,19 @@ func TestAgentMessageSpawnReports(t *testing.T) {
 		t.Fatalf("EnqueueSpawnReport(fresh) = %v, %v; want inserted", outcome, err)
 	}
 	requireSameMail(t, "fresh report", mustMail(t, env, "real-4"), fresh)
+}
+
+// The SQL that says which messages a chat member wrote and sees names its
+// kind and display style by number.
+func TestMemberVisibleMessageMatchesTheEnums(t *testing.T) {
+	for _, want := range []string{
+		fmt.Sprintf("kind = %d ", core.AgentMessageKindHumanMessage),
+		fmt.Sprintf("display_style IS DISTINCT FROM %d)", reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN),
+	} {
+		if !strings.Contains(store.MemberVisibleMessage, want) {
+			t.Errorf("%s: want %q in it", store.MemberVisibleMessage, want)
+		}
+	}
 }
 
 // The rows of a delivery are found by the message that opened it.

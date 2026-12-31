@@ -6,6 +6,7 @@ import { createQueryClient } from "../src/lib/query-client";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { ChatInbox } from "../src/components/inbox";
 import { Action } from "../src/components/action";
+import { Conversation } from "../src/components/conversation";
 
 // Only platform and remote boundaries are replaced; HomeScreen, its scoped
 // QueryClients and the Inbox hook run unchanged. The deferred response ignores
@@ -217,6 +218,58 @@ it("moves a Runs route to a verified organization's Inbox once", async () => {
   expect(navigate).toHaveBeenCalledTimes(1);
   act(() => tree.unmount());
   outer.clear();
+});
+
+it("resolves explicit chat routes by ID, cancels stale requests and never pushes on Back", async () => {
+  mockGet.mockClear();
+  let resolveStale!: (value: {
+    chat: { id: string; title: string; orgId: string; userId: string };
+  }) => void;
+  mockGet.mockImplementation((request) => {
+    if (request.chatId === "stale")
+      return new Promise((resolve) => {
+        resolveStale = resolve;
+      });
+    if (request.chatId === "denied") return Promise.reject(new Error("denied"));
+    return Promise.resolve({
+      chat: { id: request.chatId, title: "Moved", orgId: "b", userId: "user" },
+    });
+  });
+  const outer = createQueryClient();
+  const navigate = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  const page = (pathname: string) => (
+    <QueryClientProvider client={outer}>
+      <HomeScreen pathname={pathname} navigate={navigate} />
+    </QueryClientProvider>
+  );
+  await act(async () => {
+    tree = create(page("/c/stale"));
+  });
+  await flush();
+  expect(mockGet.mock.calls[0][0]).toEqual({ chatId: "stale" });
+  await act(async () => tree.update(page("/c/moved")));
+  await flush();
+  expect(tree.root.findByType(Conversation).props.chat.id).toBe("moved");
+  expect(tree.root.findAllByType(Action).some((n) => n.props.label === "Switch to Beta")).toBe(
+    true,
+  );
+  await act(async () =>
+    resolveStale({ chat: { id: "stale", title: "Stale", orgId: "a", userId: "user" } }),
+  );
+  expect(tree.root.findByType(Conversation).props.chat.id).toBe("moved");
+  await act(async () => tree.update(page("/")));
+  expect(navigate).not.toHaveBeenCalled();
+  await act(async () => tree.update(page("/c/denied")));
+  await flush();
+  expect(tree.root.findAllByType(Action).some((n) => n.props.label === "Dismiss")).toBe(true);
+  expect(navigate).not.toHaveBeenCalled();
+  act(() => tree.unmount());
+  outer.clear();
+  mockGet.mockReset();
+  mockGet.mockImplementation(async () => ({
+    chat: { id: "moved", title: "Moved", orgId: "b", userId: "user" },
+  }));
 });
 
 it("opens an organization-targeted Inbox notification in that organization", async () => {

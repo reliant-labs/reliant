@@ -845,8 +845,10 @@ export type MintedCredential = Message<"controlplane.v1.MintedCredential"> & {
   /**
    * failures counts consecutive failed attempts; last_failure names the last
    * one: mint_failed, store_conflict (the secret was written by someone else
-   * since; RotateMintedCredential writes over it), store_failed or
-   * record_failed.
+   * since; RotateMintedCredential writes over it), store_failed,
+   * record_failed or email_required (the organization's owner has no email, so
+   * the approved token waits; the current one is renewed meanwhile where the
+   * approval still allows it, with no more scopes than it had).
    *
    * @generated from field: uint32 failures = 17;
    */
