@@ -11,9 +11,9 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/nomachine"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // ToolSpawn is the virtual spawn tool. It is built per node from the node's
@@ -952,7 +952,7 @@ type skillsContextKey struct{}
 // WithSkills hands the project's skills to the skill tool execute_tools runs.
 // execute_tools reads them from the project's config row; the executor's
 // factory is built at startup and has none of its own.
-func WithSkills(ctx context.Context, skills []config.StoredSkill) context.Context {
+func WithSkills(ctx context.Context, skills []projectconfig.StoredSkill) context.Context {
 	if len(skills) == 0 {
 		return ctx
 	}
@@ -960,11 +960,11 @@ func WithSkills(ctx context.Context, skills []config.StoredSkill) context.Contex
 }
 
 // SkillsFrom returns the skills WithSkills attached, or nil.
-func SkillsFrom(ctx context.Context) []config.StoredSkill {
+func SkillsFrom(ctx context.Context) []projectconfig.StoredSkill {
 	if ctx == nil {
 		return nil
 	}
-	skills, _ := ctx.Value(skillsContextKey{}).([]config.StoredSkill)
+	skills, _ := ctx.Value(skillsContextKey{}).([]projectconfig.StoredSkill)
 	return skills
 }
 

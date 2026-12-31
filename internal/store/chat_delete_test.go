@@ -169,6 +169,13 @@ func TestRemoveChatWithApprovalsLeavesNoOrphans(t *testing.T) {
 				t.Fatalf("RemoveChat: %v", err)
 			}
 			assertNoRowOfChat(t, env, chat, true)
+			deleted, err := store.ListDeletedChats(ctx, env.ORM, []string{chat, kept, "chat-never-existed"})
+			if err != nil || len(deleted) != 1 || deleted[0] != chat {
+				t.Errorf("ListDeletedChats = %v, %v, want only the deleted chat", deleted, err)
+			}
+			if others, err := store.ListDeletedChats(ctx, env.ORM, []string{kept}); err != nil || len(others) != 0 {
+				t.Errorf("ListDeletedChats = %v, %v, want nothing about a chat that was not asked for", others, err)
+			}
 
 			assertChatWhole(t, env, kept)
 			var n int

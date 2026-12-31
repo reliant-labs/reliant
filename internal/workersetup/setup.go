@@ -19,7 +19,6 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/chataccess"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/instanceid"
@@ -32,6 +31,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/observability/temporalobs"
 	"github.com/reliant-labs/reliant/internal/orgmove"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -118,7 +118,7 @@ type Config struct {
 	ToolExecutor   toolexec.ToolExecutor
 	DaemonRouter   toolexec.DaemonRouter // Routes commands to user's daemon (nil = worktree ops unavailable)
 	MCPBinder      toolexec.MCPContextBinder
-	ConfigProvider config.ConfigProvider
+	ConfigProvider projectconfig.ConfigProvider
 
 	// TriggerLauncher is the one door a scheduled fire launches through,
 	// normally *launch.Launcher.
@@ -203,6 +203,9 @@ type Config struct {
 	// WriteLedger records the action node's mutating integration calls, so an
 	// event they cause can be attributed. nil records nothing.
 	WriteLedger writeledger.Service
+	// ShellPRLinks links a chat to the pull requests its shell commands
+	// report opening (chatprlinks.Service). nil links none.
+	ShellPRLinks handlers.ShellPRLinker
 	// FeatureGate decides which feature-gated tools (featuregate) a run's
 	// owner is offered in the run's org. nil entitles nothing: every gated
 	// tool is absent.
@@ -390,6 +393,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	activityDeps.ServerActions = dispatcher
 	activityDeps.AllowPrivateEgress = cfg.AllowPrivateEgress
 	activityDeps.WriteLedger = cfg.WriteLedger
+	activityDeps.ShellPRLinks = cfg.ShellPRLinks
 	activityDeps.FeatureGate = cfg.FeatureGate
 	activityDeps.CoreMemory = cfg.CoreMemory
 	activityDeps.EngineSwitch = cfg.EngineSwitch

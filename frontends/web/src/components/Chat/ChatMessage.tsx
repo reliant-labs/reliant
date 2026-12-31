@@ -41,7 +41,8 @@ import { MessageActionsSheet, type MessageActionsSheetAction } from "./MessageAc
 import { useMessageFeedback, type MessageFeedbackValue } from "./messageFeedback";
 import { CodeContextPill } from "./CodeContextPill";
 import { FailedSendStatus } from "./FailedSendStatus";
-import { clientIdOfFailedSend } from "../../lib/pendingSends";
+import { UndeliveredStatus } from "./UndeliveredStatus";
+import { clientIdOfFailedSend, rowIdOfUndelivered } from "../../lib/pendingSends";
 import type { Message } from "../../api/client";
 import type { Approval } from "../../gen/reliant/v1/approval_pb";
 import { useChatStore } from "../../store/chatStore"; // For getState() only
@@ -955,6 +956,9 @@ function ChatMessageComponent({
   // A send that failed for good: still local-only (no branching from it), but
   // shown at full strength with a "Not sent" line rather than as pending.
   const failedClientMessageId = clientIdOfFailedSend(message.id);
+  // Likewise a chat member's message the agent never read ("Not delivered").
+  const undeliveredRowId = rowIdOfUndelivered(message.id);
+  const neverSaved = failedClientMessageId !== null || undeliveredRowId !== null;
   const fullTimestampText = message.createdAt
     ? new Date(message.createdAt).toLocaleString()
     : "";
@@ -965,7 +969,7 @@ function ChatMessageComponent({
     turnEnd &&
     !(isLatestMessage && isStreaming) &&
     !unsaved &&
-    !failedClientMessageId &&
+    !neverSaved &&
     feedbackConversationId !== "";
   const feedbackOptions: { value: MessageFeedbackValue; label: string; icon: typeof ThumbsUp }[] = [
     { value: 1, label: "Good response", icon: ThumbsUp },
@@ -1027,8 +1031,10 @@ function ChatMessageComponent({
   const branchButton = branchAvailable && (
     <Tooltip
       content={
-        failedClientMessageId
-          ? "This message wasn't sent"
+        neverSaved
+          ? failedClientMessageId
+            ? "This message wasn't sent"
+            : "This message wasn't delivered"
           : unsaved
             ? "Waiting for message to save"
             : "Branch from this message"
@@ -1110,7 +1116,7 @@ function ChatMessageComponent({
     </div>
   );
 
-  const showUserActions = showActions && turnEnd && !failedClientMessageId;
+  const showUserActions = showActions && turnEnd && !neverSaved;
 
   // Every other message (and every prose slice of one, whose copy and branch
   // stand for the whole message) floats the same actions over its top-right
@@ -1122,7 +1128,7 @@ function ChatMessageComponent({
     !isMobile &&
     !pinned &&
     !isStreaming &&
-    !failedClientMessageId &&
+    !neverSaved &&
     !(isUser ? showUserActions : showAssistantActions) && (
       <div
         data-testid="message-actions-floating"
@@ -1212,6 +1218,8 @@ function ChatMessageComponent({
       {/* A failed send takes the actions row's place, always visible. */}
       {failedClientMessageId && chatId ? (
         <FailedSendStatus chatId={chatId} clientMessageId={failedClientMessageId} />
+      ) : undeliveredRowId && chatId ? (
+        <UndeliveredStatus chatId={chatId} rowId={undeliveredRowId} />
       ) : (
         showUserActions && userActions
       )}
@@ -1221,7 +1229,7 @@ function ChatMessageComponent({
   // The phone's actions row, where the desktop one would be: the time and a
   // button that opens the sheet (long-press on any message opens it too).
   // Not under what is said while the call is on: the sheet is still a press and hold away.
-  const mobileActionsRow = isMobile && !(spoken && onCall) && hasToolbar && turnEnd && !isStreaming && !failedClientMessageId && (
+  const mobileActionsRow = isMobile && !(spoken && onCall) && hasToolbar && turnEnd && !isStreaming && !neverSaved && (
     <div
       data-testid="message-actions-mobile"
       className={cn("mt-1 flex h-8 items-center gap-1 text-meta text-muted-foreground", isUser && "justify-end")}
@@ -1250,7 +1258,7 @@ function ChatMessageComponent({
       className={cn(
         "group copy-toast relative min-w-0",
         copied && "copied",
-        isOptimistic && !failedClientMessageId && "opacity-60",
+        isOptimistic && !neverSaved && "opacity-60",
       )}
       data-testid={hasChrome ? `message-${message.id}` : `message-${message.id}-prose`}
     >

@@ -15,8 +15,8 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/config"
 	mcp "github.com/reliant-labs/reliant/internal/handlers/mcp"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // What older catalogs installed (release v1.82.0, recommended-mcps.yaml).
@@ -169,7 +169,7 @@ func replaceConfig(t *testing.T, server *reliantv1.MCPServer) *reliantv1.MCPServ
 		k, v, _ := strings.Cut(kv, "=")
 		listed[k] = v
 	}
-	catalog, err := config.LoadRecommendedMCPs()
+	catalog, err := projectconfig.LoadRecommendedMCPs()
 	require.NoError(t, err)
 	for _, entry := range catalog.Recommended {
 		if entry.Name != server.GetAttention().GetReplacement() {

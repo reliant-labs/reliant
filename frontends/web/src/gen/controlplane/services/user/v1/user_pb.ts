@@ -608,6 +608,8 @@ export const FeedbackPageSchema: GenEnum<FeedbackPage> = /*@__PURE__*/
  */
 export const UserService: GenService<{
   /**
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: creates the user row on first sign-in
+   *
    * @generated from rpc controlplane.v1.UserService.GetCurrentUser
    */
   getCurrentUser: {

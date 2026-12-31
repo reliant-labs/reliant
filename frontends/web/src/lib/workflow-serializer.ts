@@ -1,4 +1,6 @@
 import * as yaml from 'js-yaml'
+import type { MessageInitShape } from '@bufbuild/protobuf'
+import type { LoopBudget, LoopBudgetSchema } from '../gen/reliant/v1/workflow_v2_pb'
 import type { Workflow, Step, Param, Edge, EdgeCase, WorkflowUI, SwitchMetadata, SwitchCase } from '../types/workflow'
 import {
   getInputDescription,
@@ -45,6 +47,42 @@ import { directCel, celString, normalizeCelString } from './celAdapter'
  * - This serializer bridges the two formats
  */
 
+// A loop's budget: the YAML key of each cap, and its proto field.
+const budgetCaps = [
+  ['max_cost_usd', 'maxCostUsd'],
+  ['max_minutes', 'maxMinutes'],
+  ['max_tool_calls', 'maxToolCalls'],
+] as const
+
+function budgetToYAML(budget: MessageInitShape<typeof LoopBudgetSchema> | undefined): Record<string, unknown> | undefined {
+  if (!budget) return undefined
+  const result: Record<string, unknown> = {}
+  for (const [key, field] of budgetCaps) {
+    const cap = budget[field]?.value
+    if (cap?.case === 'expr') result[key] = cap.value
+    else if (cap?.case === 'literal') result[key] = Number(cap.value)
+  }
+  return result
+}
+
+function budgetFromYAML(raw: unknown): LoopBudget | undefined {
+  if (raw === undefined) return undefined
+  if (!isRecord(raw) || Array.isArray(raw)) throw new Error('budget must be a mapping')
+  const budget: Record<string, unknown> = {}
+  for (const [key, cap] of Object.entries(raw)) {
+    const entry = budgetCaps.find(([name]) => name === key)
+    if (!entry) throw new Error(`budget: unknown key "${key}"`)
+    const [, field] = entry
+    if (typeof cap === 'string') budget[field] = { value: { case: 'expr', value: cap } }
+    else if (typeof cap === 'number' && Number.isFinite(cap) && (field === 'maxCostUsd' || Number.isInteger(cap))) {
+      budget[field] = { value: { case: 'literal', value: field === 'maxCostUsd' ? cap : BigInt(cap) } }
+    } else {
+      throw new Error(`budget.${key} must be ${field === 'maxCostUsd' ? 'a finite number' : 'an integer'} or a CEL expression string`)
+    }
+  }
+  return budget as unknown as LoopBudget
+}
+
 // Recursively clean a step for serialization (removes empty objects, handles inline workflows)
 function cleanStepForYaml(step: Step): Record<string, unknown> {
   const result: Record<string, unknown> = {
@@ -68,6 +106,10 @@ function cleanStepForYaml(step: Step): Record<string, unknown> {
   const onFailure = getStepOnFailure(step)
   if (onFailure) result.on_failure = onFailure
   if ((step.args?.case === 'workflow' || step.args?.case === 'loop') && step.args.value.propagateOutcome) result.propagate_outcome = true
+  if (step.args?.case === 'loop') {
+    const budget = budgetToYAML(step.args.value.budget)
+    if (budget) result.budget = budget
+  }
   const condStr = normalizeCelString(step.condition)
   if (condStr) result.condition = condStr
   const timeoutStr = normalizeCelString(step.timeout)
@@ -635,6 +677,8 @@ function parseRawStep(raw: Record<string, unknown>): Step {
       loopArgs.inline = deserializeWorkflowFromYAML(yaml.dump(inlineRaw))
     }
     if (raw.propagate_outcome === true) loopArgs.propagateOutcome = true
+    const budget = budgetFromYAML(raw.budget)
+    if (budget) loopArgs.budget = budget
     const whileExpr = parseOptionalString(raw.while)
     if (whileExpr) loopArgs.while = directCel(whileExpr)
     const parallel = raw.parallel

@@ -38,7 +38,18 @@ export function useRecentMachineFilter({
   useEffect(
     () =>
       client.getQueryCache().subscribe((event) => {
-        if (event.query.queryKey[0] === "chat-worktrees") changed();
+        if (event.query.queryKey[0] !== "chat-worktrees") return;
+        // The sidebar reads cached rows, not observer options. An options event
+        // can come from the composer every render, even with its query disabled.
+        // Rendering in response would make the composer publish new options again.
+        if (
+          event.type === "added" || // Can include initial or hydrated data.
+          event.type === "removed" ||
+          (event.type === "updated" &&
+            (event.action.type === "success" || event.action.type === "setState"))
+        ) {
+          changed();
+        }
       }),
     [client],
   );

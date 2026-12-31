@@ -11,8 +11,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/planning"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // ToolsOptions contains all potential dependency injection parameters for tools
@@ -99,7 +99,7 @@ type ToolsOptions struct {
 	WorkflowDrafts WorkflowDrafts
 	// Skills are injected from the config sync pipeline (daemon → DB → provider).
 	// The skill tool operates on this slice exclusively — no filesystem access.
-	Skills []config.StoredSkill
+	Skills []projectconfig.StoredSkill
 	// AgentMessageNotifier wakes a thread parked on its background spawns
 	// when spawn_send queues a message into its mailbox. Optional: nil means
 	// no doorbell, and delivery falls back to the recipient's next loop
@@ -507,7 +507,7 @@ func (f *ToolsFactory) WithMCPProjectPath(projectPath string) *ToolsFactory {
 // WithSkills returns a cloned factory carrying the provided skills. Callers in
 // the activity layer build this from a project config load so the skill tool
 // (and any future skill-aware tools) never touches the filesystem.
-func (f *ToolsFactory) WithSkills(skills []config.StoredSkill) *ToolsFactory {
+func (f *ToolsFactory) WithSkills(skills []projectconfig.StoredSkill) *ToolsFactory {
 	if f == nil {
 		return nil
 	}

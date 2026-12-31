@@ -475,8 +475,11 @@ function relationText(cell: PipelineCell): string {
 /** What an environment's dot says: the checks of the release live there. */
 function checksTone(checks: ChecksSummary | null | undefined): { tone: StatusTone; label: string } {
   if (!checks || !checks.total) return { tone: "neutral", label: "No checks recorded" };
-  if (checks.failed > 0) return { tone: "danger", label: `Checks: ${checks.failed} of ${checks.total} failed` };
-  return checks.passed === checks.total ? { tone: "success", label: `Checks: ${checks.total} passed` } : { tone: "neutral", label: `Checks: ${checks.passed} of ${checks.total} passed` };
+  const undetermined = checks.undetermined > 0 ? `, ${checks.undetermined} not determined` : "";
+  if (checks.failed > 0) return { tone: "danger", label: `Checks: ${checks.failed} of ${checks.total} failed${undetermined}` };
+  return checks.passed === checks.total
+    ? { tone: "success", label: `Checks: ${checks.total} passed` }
+    : { tone: "neutral", label: `Checks: ${checks.passed} of ${checks.total} passed${undetermined}` };
 }
 
 const PREVIEWS = "previews";

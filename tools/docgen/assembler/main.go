@@ -654,6 +654,11 @@ edges:
 - **Its outputs when it failed are exactly** ` + bt + `{failed: true, error: "<why, one line>"}` + bt + `: route on them with an edge case or a condition. When it succeeded they are its ordinary outputs, with no ` + bt + `failed` + bt + ` key, so read ` + bt + `nodes.<id>.?failed.orValue(false)` + bt + ` and guard its other fields.
 - **It works on every node type** (an activity, a loop, a sub-workflow or agent, a router), in the main graph, a loop body or a sub-workflow. Its ` + bt + `save_message` + bt + ` is not written when it failed.
 - **Never tolerated:** a cancel, a pause, a panic, and a run that is already ending (a continue-as-new handoff, an unattended run that gave up). Those are not the node failing.
+- **A write that was cut off is sent once.** An ` + bt + `action` + bt + ` that creates, posts or sends something (` + bt + `github/issue.comment` + bt + `, ` + bt + `slack/message.post` + bt + `, an ` + bt + `http/request` + bt + ` POST) is not repeated when its worker is lost:
+  it ends with ` + bt + `is_error` + bt + ` and ` + bt + `error_code: outcome_unknown` + bt + `; branch on that to ask a person before repeating it. When the step's own
+  ` + bt + `timeout` + bt + ` passes, the step fails: the run pauses and continuing sends it again; an unattended run ends. Do not use a short ` + bt + `timeout` + bt + ` as a retry:
+  allow more time, or make the write safe to repeat (PUT, or an ` + bt + `Idempotency-Key` + bt + ` header on ` + bt + `http/request` + bt + `
+  whose value stays the same when the run is continued, so not from ` + bt + `now()` + bt + `), which is retried as before.
 - **It is not a success.** The failure is logged, and an activity's failed attempt stays in the run's node diagnostics (` + bt + `get_run` + bt + `). Use it for work the run can do without, not to hide a step it needs: a required step that fails should fail the run (and reach ` + bt + `on_failure` + bt + `).
 
 ### When a run fails: ` + bt + `on_failure:` + bt + `
@@ -936,7 +941,7 @@ func generateGotchas() string {
 
 ### Response tools
 - Force structured LLM output for routing/classification
-- ` + "`builtin://agent`" + ` returns when no tool calls remain (use ` + "`ask: true`" + ` to prompt for user feedback first). ` + "`args.max_turns`" + ` bounds it (0, the default, is no limit; set it in any unattended or ` + "`max_running`" + ` workflow) and ` + "`args.tool_params`" + ` binds tool parameters the model cannot see, e.g. ` + "`{shell: {credentials: none}}`" + ` (with ` + "`spawn_presets: []`" + `, since a spawned sub-agent's tools are not bound)
+- ` + "`builtin://agent`" + ` returns when no tool calls remain (use ` + "`ask: true`" + ` to prompt for user feedback first). ` + "`args.max_turns`" + ` bounds it (0, the default, is no limit; set it in any unattended or ` + "`max_running`" + ` workflow), ` + "`args.max_cost_usd`" + ` (only with Reliant AI as the provider), ` + "`args.max_minutes`" + ` and ` + "`args.max_tool_calls`" + ` cap what it uses, sub-agents included (a loop takes them in ` + "`budget:`" + `), and ` + "`args.tool_params`" + ` binds tool parameters the model cannot see, e.g. ` + "`{shell: {credentials: none}}`" + ` (with ` + "`spawn_presets: []`" + `, since a spawned sub-agent's tools are not bound)
 - ` + "`builtin://structured-agent`" + ` returns when the response tool is called (use ` + "`ask: true`" + ` to prompt for user feedback first)
 - Access structured output via ` + "`nodes.<execute_tools_id>.response_data.<tool_name>`" + `
 

@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // uv 0.14 refuses --native-tls ("unexpected argument") and exits before the
@@ -61,7 +61,7 @@ func TestClient_UVXGetsItsArgsAsConfiguredAndSystemCertsByEnv(t *testing.T) {
 	launch := func(t *testing.T, env ...string) []string {
 		t.Helper()
 		require.NoError(t, os.WriteFile(record, nil, 0o600))
-		c, err := NewClient("uv-server", config.MCPServer{Type: config.MCPStdio, Command: "uvx", Args: []string{"pkg==1.0.0", "--flag"}, Env: env})
+		c, err := NewClient("uv-server", projectconfig.MCPServer{Type: projectconfig.MCPStdio, Command: "uvx", Args: []string{"pkg==1.0.0", "--flag"}, Env: env})
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = c.Close() })
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

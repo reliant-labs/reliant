@@ -13,7 +13,14 @@ import {
 } from "#gen/reliant/v1/chat_pb.js";
 import type { ActiveThreadUpdate, ErrorUpdate } from "./events.js";
 import { noopLogger, type Logger } from "./logger.js";
-import { FAILED_SEND_PREFIX, idOfMemberSend, MEMBER_SEND_PREFIX, OPTIMISTIC_USER_PREFIX } from "./send-ids.js";
+import {
+  FAILED_SEND_PREFIX,
+  idOfMemberSend,
+  MEMBER_SEND_PREFIX,
+  OPTIMISTIC_USER_PREFIX,
+  rowIdOfUndelivered,
+  UNDELIVERED_PREFIX,
+} from "./send-ids.js";
 import type { ContentBlock, Message, ToolCallState, ToolExecutionStateUpdate } from "./types.js";
 
 // Resolve the streaming message a new batch of deltas should build on for a
@@ -443,7 +450,10 @@ export function snapshotReplacesMessages(
  * - Incremental: upsert by id onto `existing`, and drop the optimistic user
  *   placeholder (`optimistic-user-*`) once a real user message arrives.
  * A failed send (`optimistic-failed-*`, see lib/pendingSends.ts) survives both:
- * the server never got it, so nothing it sends describes it.
+ * the server never got it, so nothing it sends describes it. So does a member's
+ * undelivered message (`optimistic-undelivered-*`), which only the member's read
+ * of their own mailbox describes, until it is sent again under the same id and
+ * so named as a pending send is, below.
  * A member's pending send (`optimistic-member-*`, see send-ids.ts) survives
  * both too, until something names it: the saved message under its id, or
  * `drained` (the queued-row ids of this batch's agent_messages_drained
@@ -466,7 +476,7 @@ export function mergeMessages(
 ): Message[] {
   const incomingIds = new Set(incoming.map((m) => m.id));
   const memberSendDone = (m: Message): boolean => {
-    const id = idOfMemberSend(m.id);
+    const id = idOfMemberSend(m.id) ?? rowIdOfUndelivered(m.id);
     return id !== null && (incomingIds.has(id) || drained.has(id));
   };
 
@@ -475,7 +485,9 @@ export function mergeMessages(
     // that was never sent, nor its Retry; nor a member's message the run has
     // queued, which no snapshot describes.
     const failed = existing.filter((m) => m.id.startsWith(FAILED_SEND_PREFIX));
-    const pending = existing.filter((m) => m.id.startsWith(MEMBER_SEND_PREFIX) && !memberSendDone(m));
+    const pending = existing.filter(
+      (m) => (m.id.startsWith(MEMBER_SEND_PREFIX) || m.id.startsWith(UNDELIVERED_PREFIX)) && !memberSendDone(m),
+    );
     let replacement = incoming;
     if (incoming.some(hasElidedBlock)) {
       const held = new Map(existing.map((m) => [m.id, m]));

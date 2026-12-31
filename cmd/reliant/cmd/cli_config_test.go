@@ -9,8 +9,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	userconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/instanceid"
+	userconfig "github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // runInGroup runs a probe command under one of CLIConfig's command groups, so

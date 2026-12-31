@@ -172,6 +172,15 @@ type ResumeInput struct {
 	// switch on one agent's thread), so a thread rebuilt after the boundary
 	// keeps them (ChildWorkflowTracker.threadInputOverrides).
 	ThreadInputs map[string]map[string]interface{} `json:"thread_inputs,omitempty"`
+	// Budgets are the predecessor's running loop budgets with what each has
+	// used (loop_budget.go). Carried by continue-as-new only: a restart from
+	// durable state starts them afresh.
+	Budgets []LoopBudgetState `json:"budgets,omitempty"`
+	// RepeatedToolCalls are the predecessor's streaks of identical tool
+	// calls, per thread (repeated_tool_call.go), so an agent stuck on one
+	// call is still caught across the boundary. Carried by continue-as-new
+	// only.
+	RepeatedToolCalls map[string]ToolCallStreak `json:"repeated_tool_calls,omitempty"`
 }
 
 // SpawnHandoff is one background spawn carried across an execution boundary.
@@ -229,6 +238,9 @@ type SpawnHandoff struct {
 	// execute_tools batch, with what already settled, instead of calling the
 	// LLM again (ask_user_handoff.go).
 	PendingToolBatch *PendingToolBatch `json:"pending_tool_batch,omitempty"`
+	// Budget is the Key of the innermost loop budget the spawn runs under
+	// (loop_budget.go), so what it uses after a relaunch still counts there.
+	Budget string `json:"budget,omitempty"`
 }
 
 // ChatContext provides chat-level data for CEL evaluation (chat.id)
@@ -299,6 +311,8 @@ type ChildWorkflowTracker struct {
 	// executor makes them: the n of each one's command id
 	// (types.RunStepDispatchRequestID, run_redispatch.go).
 	runStepDispatches int
+	// budgets are the run's loop budgets still in use (loop_budget.go).
+	budgets []*budgetMeter
 	// chatProvider is the provider the chat is bound to (provider_switch.go),
 	// "" when unbound; rootThread is the run's own thread, the one call that
 	// is not a descendant's.
@@ -405,6 +419,9 @@ type ChildWorkflowTracker struct {
 	// rootRanAgentLoop records that an agent loop ran on the root thread in
 	// this execution, so a wake on that thread is input a turn can read.
 	rootRanAgentLoop bool
+	// repeatedToolErrors is the run's breaker, for the streaks a
+	// continue-as-new carries (repeated_tool_call.go).
+	repeatedToolErrors *RepeatedToolErrorBreaker
 	// resumeTurns marks the threads whose next call_llm turn is the first of
 	// a loop resumed mid-work — see markResumeTurn.
 	resumeTurns map[string]bool
@@ -463,6 +480,17 @@ type ChildWorkflowTracker struct {
 	// See unreadWakesKeepIdentity.
 	identityWakes          map[string]int
 	turnStartIdentityWakes map[string]int
+
+	// ownAgentWakes counts the wakes of one of the run's own agents
+	// (ThreadWakeSignal.FromOwnAgent), a subset of threadWakes, and
+	// turnStartOwnAgentWakes is that count when the thread last began a turn.
+	// See unreadWakesFromOwnAgents.
+	ownAgentWakes          map[string]int
+	turnStartOwnAgentWakes map[string]int
+
+	// rootBudgetUsedUp: the root thread's last loop ended on its budget
+	// (loop_budget.go), and no turn began there since.
+	rootBudgetUsedUp bool
 
 	// continuationWakes counts the wakes the run itself must act on
 	// (ThreadWakeSignal.ContinuesRun), a subset of threadWakes, and
@@ -756,6 +784,12 @@ func (t *ChildWorkflowTracker) recordThreadWake(sig ThreadWakeSignal) {
 	if sig.OwnerPresent {
 		t.recordOwnerWake(sig.Thread)
 	}
+	if sig.FromOwnAgent && !sig.FromUser {
+		if t.ownAgentWakes == nil {
+			t.ownAgentWakes = make(map[string]int)
+		}
+		t.ownAgentWakes[sig.Thread]++
+	}
 	if sig.ContinuesRun {
 		if t.continuationWakes == nil {
 			t.continuationWakes = make(map[string]int)
@@ -800,10 +834,15 @@ func (t *ChildWorkflowTracker) recordTurnStart(thread string) {
 		t.turnStartContinuationWakes = make(map[string]int)
 		t.turnStartPersonWakes = make(map[string]int)
 		t.turnStartOwnerWakes = make(map[string]int)
+		t.turnStartOwnAgentWakes = make(map[string]int)
+	}
+	if thread == t.rootThread {
+		t.rootBudgetUsedUp = false
 	}
 	t.turnStartWakes[thread] = t.threadWakes[thread]
 	t.turnStartIdentityWakes[thread] = t.identityWakes[thread]
 	t.turnStartOwnerWakes[thread] = t.ownerWakes[thread]
+	t.turnStartOwnAgentWakes[thread] = t.ownAgentWakes[thread]
 	// Only a loop that calls the model reads an answer: any loop records
 	// its turns here, and one with no call_llm reads nothing.
 	if t.agentLoops[thread] != nil {
@@ -844,6 +883,13 @@ func (t *ChildWorkflowTracker) wakeSinceLastTurn(thread string) bool {
 func (t *ChildWorkflowTracker) unreadWakesKeepIdentity(thread string) bool {
 	unread := t.threadWakes[thread] - t.turnStartWakes[thread]
 	return unread > 0 && unread == t.identityWakes[thread]-t.turnStartIdentityWakes[thread]
+}
+
+// unreadWakesFromOwnAgents reports whether thread has wakes no turn has read
+// and the run's own agents sent every one of them.
+func (t *ChildWorkflowTracker) unreadWakesFromOwnAgents(thread string) bool {
+	unread := t.threadWakes[thread] - t.turnStartWakes[thread]
+	return unread > 0 && unread == t.ownAgentWakes[thread]-t.turnStartOwnAgentWakes[thread]
 }
 
 // allUnreadWakesKeepIdentity is unreadWakesKeepIdentity for every thread that
@@ -1146,6 +1192,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 		// can still resume, and the params the user set on single threads.
 		childTracker.seedStoppedSpawns(input.Resume.StoppedSpawns)
 		childTracker.seedThreadInputOverrides(input.Resume.ThreadInputs)
+		childTracker.seedBudgets(input.Resume.Budgets)
 	}
 
 	// NOTE: Signal handler and query handler are set up AFTER ApplyDefaults (below)
@@ -2098,6 +2145,10 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// the user sends a message (SendMessage routes paused chats through
 	// PauseService.ResumeWorkflow).
 	repeatedToolErrors := NewRepeatedToolErrorBreaker(RepeatedToolErrorLimit)
+	if input.Resume != nil {
+		repeatedToolErrors.seedCalls(input.Resume.RepeatedToolCalls)
+	}
+	childTracker.repeatedToolErrors = repeatedToolErrors
 	daemonOfflineBreaker := NewDaemonOfflineCircuitBreaker(DaemonOfflinePauseThreshold, func(callerCtx workflow.Context, streak int) {
 		// A run that already gave up is ending: nothing may park any more
 		// (StepExecutor.HandleCompletion fails the step instead).
@@ -4911,12 +4962,16 @@ func dispatchSpawnBackground(
 	// "still blocking this tool result."
 	notifyToolCallStatus(ctx, chatID, config.toolCallID, "spawn", "backgrounded", prep.spawnStatusOpts)
 
+	handoff := spawnHandoffFor(config, prep, parentWorkflowID, parentThread)
+	if budget := budgetScopeFrom(ctx).current(); budget != nil {
+		handoff.Budget = budget.Key
+	}
 	childTracker.registerDetachedSpawn(&detachedSpawnRecord{
 		ToolCallID:   config.toolCallID,
 		ChatID:       chatID,
 		ParentThread: parentThread,
 		ChildThread:  config.childThread,
-		handoff:      spawnHandoffFor(config, prep, parentWorkflowID, parentThread),
+		handoff:      handoff,
 	})
 
 	startDetachedSpawn(ctx, config, chatID, parentWorkflowID, parentThread, projectPath, workflowInputs, childTracker, makeThreadPauseCtrl, makeThreadInterrupt, prep)
@@ -5205,7 +5260,7 @@ func relaunchCarriedSpawns(
 			"loopIteration", handoff.LoopIteration,
 			"awaitSpawnsFirst", handoff.AwaitSpawnsFirst,
 		)
-		startDetachedSpawn(ctx, config, chatID, handoff.ParentWorkflowID, handoff.ParentThread, projectPath, workflowInputs, childTracker, makeThreadPauseCtrl, makeThreadInterrupt, prep)
+		startDetachedSpawn(withBudgetScope(ctx, childTracker.spawnBudgetScope(handoff)), config, chatID, handoff.ParentWorkflowID, handoff.ParentThread, projectPath, workflowInputs, childTracker, makeThreadPauseCtrl, makeThreadInterrupt, prep)
 	}
 }
 
@@ -6799,6 +6854,8 @@ func humanizeRetryError(stepID string, err error) string {
 
 	var hint string
 	switch {
+	case writeCutOffSummary(errStr) != "":
+		hint = writeCutOffSummary(errStr)
 	case isFirstTokenTimeout(lower):
 		hint = firstTokenTimeoutSummary
 	case strings.Contains(lower, "no such host") || strings.Contains(lower, "dns"):

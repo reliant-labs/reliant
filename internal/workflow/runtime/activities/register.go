@@ -238,13 +238,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	var mailboxStore *agentMessageStores
 	if deps.Repo != nil {
 		stoppedAgents = store.NewToolCallExtStore(deps.Repo)
-		ams := store.NewAgentMessageExtStore(deps.Repo)
-		mailboxStore = &agentMessageStores{
-			queue:    ams,
-			resolver: ams,
-			preempt:  ams,
-			enqueue:  agentmailbox.New(agentmailbox.Deps{Store: ams, Announcer: updates}),
-		}
+		mailboxStore = newAgentMessageStores(store.NewAgentMessageExtStore(deps.Repo), updates)
 	} else {
 		mailboxStore = &agentMessageStores{}
 	}
@@ -321,8 +315,8 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		waitReleaseReader, waitReleaseWriter = releases, releases
 	}
 	v2.RegisterLifecycleActivity(registry, handlers.NewReleaseThreadWaitsActivity(handlers.ReleaseThreadWaitsDeps{Waits: waitReleaseWriter}))
-	v2.RegisterActivity(registry, handlers.NewExecuteToolsActivityWithDeps(handlers.ExecuteToolsDeps{Store: repoRows, Triggers: attendanceTriggers, Rows: workspaceRows, ToolExecutor: deps.ToolExecutor, ToolCalls: toolCalls, Preemption: mailboxStore.preempt, Releases: waitReleaseReader}).WithUpdates(userRefetcher(updates)).WithRunFunding(runFunding).WithToolUsage(deps.ToolUsage).WithWorktreeReviver(reviver).WithConfigProvider(deps.ConfigProvider).WithDaemonRouter(deps.DaemonRouter).WithChatProjects(chatProjects).WithChatBranches(chatBranches))
-	v2.RegisterActivity(registry, handlers.NewInvokeToolActivityWithDeps(handlers.ExecuteToolsDeps{Store: repoRows, Triggers: attendanceTriggers, Rows: workspaceRows, ToolExecutor: deps.ToolExecutor, ToolCalls: toolCalls, Preemption: mailboxStore.preempt}).WithUpdates(userRefetcher(updates)).WithRunFunding(runFunding).WithToolUsage(deps.ToolUsage).WithWorktreeReviver(reviver).WithConfigProvider(deps.ConfigProvider).WithDaemonRouter(deps.DaemonRouter).WithChatProjects(chatProjects).WithFeatureGate(deps.FeatureGate).WithChatBranches(chatBranches))
+	v2.RegisterActivity(registry, handlers.NewExecuteToolsActivityWithDeps(handlers.ExecuteToolsDeps{Store: repoRows, Triggers: attendanceTriggers, Rows: workspaceRows, ToolExecutor: deps.ToolExecutor, ToolCalls: toolCalls, Preemption: mailboxStore.preempt, Releases: waitReleaseReader}).WithUpdates(userRefetcher(updates)).WithRunFunding(runFunding).WithToolUsage(deps.ToolUsage).WithShellPRLinks(deps.ShellPRLinks).WithWorktreeReviver(reviver).WithConfigProvider(deps.ConfigProvider).WithDaemonRouter(deps.DaemonRouter).WithChatProjects(chatProjects).WithChatBranches(chatBranches))
+	v2.RegisterActivity(registry, handlers.NewInvokeToolActivityWithDeps(handlers.ExecuteToolsDeps{Store: repoRows, Triggers: attendanceTriggers, Rows: workspaceRows, ToolExecutor: deps.ToolExecutor, ToolCalls: toolCalls, Preemption: mailboxStore.preempt}).WithUpdates(userRefetcher(updates)).WithRunFunding(runFunding).WithToolUsage(deps.ToolUsage).WithShellPRLinks(deps.ShellPRLinks).WithWorktreeReviver(reviver).WithConfigProvider(deps.ConfigProvider).WithDaemonRouter(deps.DaemonRouter).WithChatProjects(chatProjects).WithFeatureGate(deps.FeatureGate).WithChatBranches(chatBranches))
 	// A nil Repo leaves actions without chat attachments rather than handing
 	// them a store that would dereference it.
 	var chatAttachments chatattach.Store
@@ -380,7 +374,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	// RUN STEP ACTIVITIES
 	// ========================================================================
 
-	runStep := handlers.NewExecuteRunStepActivity(repoRows, workspaceRows, deps.ToolExecutor, deps.RunExecutor).WithDaemonRouter(deps.DaemonRouter)
+	runStep := handlers.NewExecuteRunStepActivity(repoRows, workspaceRows, deps.ToolExecutor, deps.RunExecutor).WithDaemonRouter(deps.DaemonRouter).WithShellPRLinks(deps.ShellPRLinks)
 	if deps.DaemonRouter != nil {
 		// A command that never reached its machine watches the machine while
 		// it waits, as wait_for_machine does.
@@ -471,14 +465,20 @@ func newPreflightConfig() *v2.PreflightConfig {
 }
 
 // agentMessageStores is the mailbox's roles over one database: the generated
-// store for the queue, the resolver and the preemption write, and the Mailbox
-// for enqueues that must be announced. All nil when there is no database, as
-// every other optional role in RegisterAll.
+// store for the queue and the preemption write, and the Mailbox for the
+// changes that must be announced: an enqueue, and mail its thread never read.
+// All nil when there is no database, as every other optional role in
+// RegisterAll.
 type agentMessageStores struct {
 	queue    handlers.MailboxQueue
 	resolver handlers.MailboxResolver
 	preempt  handlers.MailboxPreempter
 	enqueue  handlers.EnqueueAgentMessageStore
+}
+
+func newAgentMessageStores(rows store.AgentMessageExtStore, updates agentmailbox.Announcer) *agentMessageStores {
+	mailbox := agentmailbox.New(agentmailbox.Deps{Store: rows, Announcer: updates})
+	return &agentMessageStores{queue: rows, resolver: mailbox, preempt: rows, enqueue: mailbox}
 }
 
 // userRefetcher and chatRefetcher turn an absent writer into a nil role: a nil

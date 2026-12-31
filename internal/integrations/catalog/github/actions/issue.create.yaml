@@ -10,6 +10,7 @@ description: >-
 keywords: [issue, open, file, bug, ticket, report]
 placement: server
 mutates: true
+repeatable: false
 target_params: [owner, repo]
 tool:
   expose: true

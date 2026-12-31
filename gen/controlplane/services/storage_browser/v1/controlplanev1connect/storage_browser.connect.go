@@ -78,12 +78,14 @@ type StorageBrowserServiceClient interface {
 	// audit_log row, written for every call, is the per-read record.
 	//
 	// ERRORS: every admission step.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
 	ListObjects(context.Context, *connect.Request[v1.ListObjectsRequest]) (*connect.Response[v1.ListObjectsResponse], error)
 	// GetObjectMetadata returns one object's metadata (a HEAD): size, content
 	// type, last-modified, ETag and user metadata, and which preview the object
 	// qualifies for.
 	//
 	// ERRORS: every admission step.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
 	GetObjectMetadata(context.Context, *connect.Request[v1.GetObjectMetadataRequest]) (*connect.Response[v1.GetObjectMetadataResponse], error)
 	// PresignObjectDownload mints a 5-minute presigned GET for one object, as an
 	// attachment: Content-Disposition attachment with the key's basename, and
@@ -215,12 +217,14 @@ type StorageBrowserServiceHandler interface {
 	// audit_log row, written for every call, is the per-read record.
 	//
 	// ERRORS: every admission step.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
 	ListObjects(context.Context, *connect.Request[v1.ListObjectsRequest]) (*connect.Response[v1.ListObjectsResponse], error)
 	// GetObjectMetadata returns one object's metadata (a HEAD): size, content
 	// type, last-modified, ETag and user metadata, and which preview the object
 	// qualifies for.
 	//
 	// ERRORS: every admission step.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
 	GetObjectMetadata(context.Context, *connect.Request[v1.GetObjectMetadataRequest]) (*connect.Response[v1.GetObjectMetadataResponse], error)
 	// PresignObjectDownload mints a 5-minute presigned GET for one object, as an
 	// attachment: Content-Disposition attachment with the key's basename, and

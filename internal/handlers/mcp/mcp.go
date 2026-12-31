@@ -8,11 +8,11 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/logging"
 	mcpclient "github.com/reliant-labs/reliant/internal/mcp"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 const (
@@ -22,12 +22,12 @@ const (
 // mcpManagerRuntime starts and stops a user's MCP servers. What they are
 // doing is read through Service.serverStatus instead.
 type mcpManagerRuntime interface {
-	AddProjectServer(ctx context.Context, projectPath, serverName string, cfg config.MCPServer) error
+	AddProjectServer(ctx context.Context, projectPath, serverName string, cfg projectconfig.MCPServer) error
 	RemoveProjectServer(projectPath, serverName string) error
-	RestartProjectServer(ctx context.Context, projectPath, serverName string, cfg config.MCPServer) error
+	RestartProjectServer(ctx context.Context, projectPath, serverName string, cfg projectconfig.MCPServer) error
 	// StartProjectServerFromProjectConfig starts a server from the machine's
 	// current project config, cfg being the fallback (RestartServer).
-	StartProjectServerFromProjectConfig(ctx context.Context, projectPath, serverName string, cfg config.MCPServer) error
+	StartProjectServerFromProjectConfig(ctx context.Context, projectPath, serverName string, cfg projectconfig.MCPServer) error
 }
 
 // mcpManagerForUser returns an mcpManagerRuntime that proxies through the daemon
@@ -125,7 +125,7 @@ func mcpServerFromConfig(name string, scoped serverScopeConfig) *reliantv1.MCPSe
 	cfg := scoped.Config
 	cfgType := cfg.Type
 	if cfgType == "" {
-		cfgType = string(config.MCPStdio)
+		cfgType = string(projectconfig.MCPStdio)
 	}
 	server := &reliantv1.MCPServer{
 		Name: name,
