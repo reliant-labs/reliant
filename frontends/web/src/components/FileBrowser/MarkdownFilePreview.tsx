@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
@@ -55,10 +55,36 @@ function headingText(node: HeadingNode): string {
   return node.value ?? node.children?.map(headingText).join('') ?? '';
 }
 
+// The remote images the reader has asked this document to load. A document's
+// text is not the reader's, and a request tells its host the file was viewed, so
+// none is made until then.
+const AllowedRemoteImages = createContext<ReadonlySet<string>>(new Set());
+
+function blockedImages(body: HTMLElement | null): string[] {
+  return Array.from(body?.querySelectorAll('[data-remote-image]') ?? [], image => image.getAttribute('data-remote-image')!);
+}
+
+function RemoteImages({ children }: { children: ReactNode }) {
+  const body = useRef<HTMLDivElement>(null);
+  const [allowed, setAllowed] = useState<ReadonlySet<string>>(new Set());
+  const [waiting, setWaiting] = useState(false);
+  useLayoutEffect(() => { setWaiting(blockedImages(body.current).length > 0); }, [children, allowed]);
+
+  return <AllowedRemoteImages.Provider value={allowed}>
+    {waiting && <p className="mb-4">
+      <button type="button" className="rounded border border-border px-3 py-1 text-sm text-foreground hover:bg-muted"
+        onClick={() => setAllowed(new Set([...allowed, ...blockedImages(body.current)]))}
+      >Load images in this file</button>
+    </p>}
+    <div ref={body}>{children}</div>
+  </AllowedRemoteImages.Provider>;
+}
+
 function DocumentImage({ src, alt, title, filePath, worktreeId, worktreePath }: {
   src?: string; alt?: string; title?: string; filePath: string; worktreeId?: string; worktreePath?: string;
 }) {
   const external = !!src && /^https?:/i.test(src);
+  const allowed = useContext(AllowedRemoteImages);
   const path = src && !external ? localPath(src, filePath, worktreePath) : undefined;
   const [loaded, setLoaded] = useState<{ path: string; worktreeId?: string; url: string }>();
   const [failed, setFailed] = useState(false);
@@ -79,6 +105,9 @@ function DocumentImage({ src, alt, title, filePath, worktreeId, worktreePath }: 
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [path, worktreeId, src]);
+  if (external && !allowed.has(src)) {
+    return <span data-remote-image={src} className="text-muted-foreground">[image{alt ? `: ${alt}` : ''}]</span>;
+  }
   const url = external ? src : loaded?.path === path && loaded?.worktreeId === worktreeId ? loaded?.url : undefined;
   if (failed || !src || (!external && (!path || !worktreeId))) {
     return <span className="text-muted-foreground" role="img" aria-label={alt || 'Image unavailable'}>{alt || 'Image'} (unavailable)</span>;
@@ -112,7 +141,8 @@ export function MarkdownFilePreview({ content, filePath, worktreeId, worktreePat
   return <article ref={root} aria-label="Markdown preview" className="mx-auto w-full min-w-0 max-w-3xl px-6 py-8 text-foreground sm:px-10">
     {linkError && <p role="status" className="text-muted-foreground">Unable to open this link.</p>}
     <div className="prose prose-sm max-w-none break-words text-foreground prose-headings:font-semibold prose-headings:text-foreground prose-p:leading-relaxed prose-strong:text-foreground prose-em:text-foreground prose-a:text-primary-ink prose-blockquote:border-border prose-blockquote:text-muted-foreground prose-blockquote:font-normal prose-blockquote:not-italic prose-li:marker:text-muted-foreground prose-hr:border-border prose-code:text-foreground prose-code:before:content-none prose-code:after:content-none prose-pre:bg-background prose-pre:text-foreground prose-pre:border prose-pre:border-border/60 prose-th:text-foreground prose-th:border-border prose-td:border-border prose-tr:border-border">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[headings, [rehypeHighlight, { detect: false }]]} skipHtml
+      {/* Keyed by file: what was allowed for one does not carry to the next. */}
+      <RemoteImages key={`${worktreeId}:${filePath}`}><ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[headings, [rehypeHighlight, { detect: false }]]} skipHtml
         urlTransform={(url, key) => safeUrl(url, key === 'src')}
         components={{
           a: ({ href, children, title }) => {
@@ -139,7 +169,7 @@ export function MarkdownFilePreview({ content, filePath, worktreeId, worktreePat
           img: ({ src, alt, title }) => <DocumentImage key={`${filePath}:${worktreeId}:${src}`} src={src} alt={alt} title={title} filePath={filePath} worktreeId={worktreeId} worktreePath={worktreePath} />,
           table: ({ children }) => <div className="overflow-x-auto"><table>{children}</table></div>,
         }}
-      >{content}</ReactMarkdown>
+      >{content}</ReactMarkdown></RemoteImages>
     </div>
   </article>;
 }
