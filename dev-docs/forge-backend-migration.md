@@ -206,9 +206,7 @@ alone (measured). What each family does to that number decides whether it moves:
 `TestUserCommandsDoNotLinkTheServerGraph` fails when `usercmd` reaches
 `internal/app`, `cmd/reliant/cmd` or `daemonruntime`.
 
-The other open rows do not depend on v2. The config package move changes import
-lines in many of the same handler files but no signature, so it goes before v2;
-`usercmd` can go at any time.
+The `usercmd` moves do not depend on v2 and can go at any time.
 
 ## Decisions needed before broader implementation
 
