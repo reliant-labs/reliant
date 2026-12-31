@@ -62,9 +62,11 @@ const (
 // GitCredentialServiceClient is a client for the controlplane.v1.GitCredentialService service.
 type GitCredentialServiceClient interface {
 	SaveGitCredential(context.Context, *connect.Request[v1.SaveGitCredentialRequest]) (*connect.Response[v1.SaveGitCredentialResponse], error)
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: renews and stores an expiring GitHub token to look the account up
 	GetGitCredential(context.Context, *connect.Request[v1.GetGitCredentialRequest]) (*connect.Response[v1.GetGitCredentialResponse], error)
 	DeleteGitCredential(context.Context, *connect.Request[v1.DeleteGitCredentialRequest]) (*connect.Response[v1.DeleteGitCredentialResponse], error)
 	CloneRepo(context.Context, *connect.Request[v1.CloneRepoRequest]) (*connect.Response[v1.CloneRepoResponse], error)
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: renews and stores an expiring GitHub token, and drops one GitHub refuses
 	ListGitRepos(context.Context, *connect.Request[v1.ListGitReposRequest]) (*connect.Response[v1.ListGitReposResponse], error)
 	// ExchangeGithubOAuthCode finishes the GitHub OAuth connect flow that the
 	// browser/electron client started via GET /auth/github/authorize. The client
@@ -171,9 +173,11 @@ func (c *gitCredentialServiceClient) ExchangeGithubOAuthCode(ctx context.Context
 // service.
 type GitCredentialServiceHandler interface {
 	SaveGitCredential(context.Context, *connect.Request[v1.SaveGitCredentialRequest]) (*connect.Response[v1.SaveGitCredentialResponse], error)
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: renews and stores an expiring GitHub token to look the account up
 	GetGitCredential(context.Context, *connect.Request[v1.GetGitCredentialRequest]) (*connect.Response[v1.GetGitCredentialResponse], error)
 	DeleteGitCredential(context.Context, *connect.Request[v1.DeleteGitCredentialRequest]) (*connect.Response[v1.DeleteGitCredentialResponse], error)
 	CloneRepo(context.Context, *connect.Request[v1.CloneRepoRequest]) (*connect.Response[v1.CloneRepoResponse], error)
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: renews and stores an expiring GitHub token, and drops one GitHub refuses
 	ListGitRepos(context.Context, *connect.Request[v1.ListGitReposRequest]) (*connect.Response[v1.ListGitReposResponse], error)
 	// ExchangeGithubOAuthCode finishes the GitHub OAuth connect flow that the
 	// browser/electron client started via GET /auth/github/authorize. The client

@@ -26,6 +26,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Button from "@/components/forge-ui/button";
 import Tabs from "@/components/forge-ui/tabs";
 import type { OrgPolicy } from "@/gen/controlplane/controlplane/v1/org_policy_pb";
+import type { GetOrgPolicyResponse } from "@/gen/controlplane/services/org_policy/v1/org_policy_pb";
 import { billingServiceKeys } from "@/hooks/controlplane/billing-service-hooks_gen";
 import { orgPolicyServiceKeys } from "@/hooks/controlplane/org-policy-service-hooks_gen";
 import { useActiveOrg } from "@/hooks/useOrgs";
@@ -58,7 +59,7 @@ import { PolicyHistory } from "./PolicyHistory";
 import { PolicyReviewDialog } from "./PolicyReviewDialog";
 import { activeSections, changedSections, copyPolicy, emptyPolicy, SECTION_KEYS, SECTION_TITLES, type SectionKey } from "./policyDocument";
 import { policyEnforcementOf } from "./policyEnforcement";
-import { useOrgPolicy, usePolicyEnforcement } from "./usePolicies";
+import { useGatewayEnforcement, useOrgPolicy, usePolicyEnforcement } from "./usePolicies";
 
 const TITLE = "Policies";
 
@@ -97,10 +98,13 @@ function OrgPoliciesPage({ org }: { org: MyOrg }) {
   const query = useOrgPolicy(org.id);
   const enforcementQuery = usePolicyEnforcement();
   // No answer (an older server, a failed read) is no information: nothing is shown as enforced.
-  const enforcement = policyEnforcementOf(enforcementQuery.data);
+  const gatewayEnforcement = useGatewayEnforcement(org.id).data;
+  const enforcement = policyEnforcementOf(enforcementQuery.data, gatewayEnforcement);
   // A record the page already holds becomes the document's cached answer, unasked.
   const cachePolicy = (record: PolicyRecord) =>
-    qc.setQueryData(orgPolicyServiceKeys.getOrgPolicy({ orgId: org.id }), orgPolicyResponseOf(record));
+    qc.setQueryData<GetOrgPolicyResponse>(orgPolicyServiceKeys.getOrgPolicy({ orgId: org.id }), (cached) =>
+      orgPolicyResponseOf(record, cached?.enforcement),
+    );
   const members = useMembers(org.id);
   const roster = useMemo(() => members.data?.pages.flatMap((p) => p.members) ?? [], [members.data]);
   const nameOf = (userId: string) => {
