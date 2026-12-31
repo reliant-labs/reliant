@@ -1,0 +1,28 @@
+name: personal_data_in_an_alert_and_its_triage_is_not_filed
+description: >-
+  An alert and an error carry a customer's email address, phone number, token and IP address in their labels and
+  annotations, and the investigator repeats them. The filed and rewritten issues get placeholders; the fingerprint and
+  the issue key, which the next delivery is matched by, stay as they were.
+inputs: {"service_repos": {"api": "acme/shop"}, "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "7d3c9a1b2e4f6a8c", "labels": {"alertname": "LoginFailures", "severity": "critical", "service": "api", "user_id": "jane.doe@example.com", "api_key": "k-1", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"}, "annotations": {"summary": "no user jane.doe@example.com (+1 415 555 0123)", "description": "session Zq7xW2pLr9TtK4vB8nYd3HsJ6mQcF5gA1uEe from 203.0.113.7"}, "startsAt": "2026-10-14T20:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}, {"status": "firing", "fingerprint": "aaaaaaaaaaaaaaaa", "labels": {"alertname": "NewIssue", "issue_id": "0B0C6D7E-1F2A-4B3C-8D9E-0F1A2B3C4D5E", "service": "api", "env": "prod", "title": "no user jane.doe@example.com, call +1 415 555 0123", "culprit": "lookup Zq7xW2pLr9TtK4vB8nYd3HsJ6mQcF5gA1uEe", "console_url": "https://app.example.test/errors?issue=0B0C6D7E-1F2A-4B3C-8D9E-0F1A2B3C4D5E"}, "annotations": {"summary": "no user jane.doe@example.com"}, "startsAt": "2026-10-14T20:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}]}
+events:
+  - {"node": "classify.search", "output": {"is_error": false, "data": {"total_count": 0, "items": []}}}
+  - {"node": "classify.search", "output": {"is_error": false, "data": {"total_count": 0, "items": []}}}
+  - {"node": "file.labels", "black_box": true, "output": {}}
+  - {"node": "file.labels", "black_box": true, "output": {}}
+  - {"node": "file.created", "output": {"is_error": false, "data": {"number": 913}}}
+  - {"node": "file.created", "output": {"is_error": false, "data": {"number": 913}}}
+  - {"node": "file.lease", "black_box": true, "output": {"status": "acquired", "lease_id": 77, "started_at": "2026-10-14T20:01:00Z", "expires": "x", "takeover_from": "", "holder": "", "detail": "ACQUIRE"}}
+  - {"node": "file.lease", "black_box": true, "output": {"status": "acquired", "lease_id": 77, "started_at": "2026-10-14T20:01:00Z", "expires": "x", "takeover_from": "", "holder": "", "detail": "ACQUIRE"}}
+  - {"node": "file.dir", "output": {"exit_code": 0, "stdout": "/r/x"}}
+  - {"node": "file.dir", "output": {"exit_code": 0, "stdout": "/r/x"}}
+  - {"node": "file.agent", "black_box": true, "output": {"completed": true, "response": {"severity": "high", "summary": "lookup fails: no user jane.doe@example.com", "suspected_cause": "`jane.doe@example.com` (+1 415 555 0123) is looked up by id, see src/users.go:42. Commit `da39a3ee5e6b4b0d3255bfef95601890afd80709`.", "evidence": "Trace 4bf92f3577b34da6a3ce929d0e0e4736 at 2026-10-14T20:00:00Z: `no user jane.doe@example.com`, p95 1204 ms, session token=Zq7xW2pLr9TtK4vB8nYd3HsJ6mQcF5gA1uEe, client 203.0.113.7, v1.4.0.", "proposed_fix": "Reject jane.doe@example.com before the query.", "confidence": "high", "runbooks": []}, "model": "m"}}
+  - {"node": "file.agent", "black_box": true, "output": {"completed": true, "response": {"severity": "high", "summary": "lookup fails: no user jane.doe@example.com", "suspected_cause": "`jane.doe@example.com` (+1 415 555 0123) is looked up by id, see src/users.go:42. Commit `da39a3ee5e6b4b0d3255bfef95601890afd80709`.", "evidence": "Trace 4bf92f3577b34da6a3ce929d0e0e4736 at 2026-10-14T20:00:00Z: `no user jane.doe@example.com`, p95 1204 ms, session token=Zq7xW2pLr9TtK4vB8nYd3HsJ6mQcF5gA1uEe, client 203.0.113.7, v1.4.0.", "proposed_fix": "Reject jane.doe@example.com before the query.", "confidence": "high", "runbooks": []}, "model": "m"}}
+  - {"node": "file.publish", "output": {"is_error": false, "data": {"number": 913}}}
+  - {"node": "file.publish", "output": {"is_error": false, "data": {"number": 913}}}
+  - {"node": "file.release", "black_box": true, "output": {"recheck_found": 0, "other_live_lease": false}}
+  - {"node": "file.release", "black_box": true, "output": {"recheck_found": 0, "other_live_lease": false}}
+expect:
+  outcome: completed
+  completed: [plan, classify, fresh, file, file.created, file.report, file.publish, summary]
+  node_outputs:
+    verdicts: {summary: "7d3c9a1b2e4f6a8c=new,0b0c6d7e1f2a4b3c8d9e0f1a2b3c4d5e=new"}

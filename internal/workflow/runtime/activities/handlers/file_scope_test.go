@@ -50,6 +50,9 @@ func TestFileScope_FollowsTheShellBinding(t *testing.T) {
 		"bound":                  {both, bound, limited},
 		"bound, no shell":        {[]string{tools.ToolView}, bound, limited},
 		"only none may be set":   {both, map[string]any{"credentials": map[string]any{"one_of": []any{"none"}}}, &daemonpolicy.FileScope{ChatID: f.chat.ID}},
+		"no network":             {both, map[string]any{"credentials": "none", "network": "none"}, &daemonpolicy.FileScope{ChatID: f.chat.ID, NoNetwork: true}},
+		"no network, no shell":   {[]string{tools.ToolView}, map[string]any{"credentials": "none", "network": "none"}, &daemonpolicy.FileScope{ChatID: f.chat.ID, NoNetwork: true}},
+		"a network":              {both, map[string]any{"credentials": "none", "network": "inherit"}, &daemonpolicy.FileScope{ChatID: f.chat.ID}},
 		"not bound":              {both, nil, nil},
 		"bound to inherit":       {both, map[string]any{"credentials": "inherit"}, nil},
 		"inherit may be set":     {both, map[string]any{"credentials": map[string]any{"one_of": []any{"none", "inherit"}}}, nil},
@@ -89,4 +92,50 @@ func TestFileScope_FromTheOwnersSetting(t *testing.T) {
 	require.NoError(t, rowreads.Of(f.h.Repo()).DeleteSetting(ctx, setting.ID))
 	f.execute(t, rec, recorded, message.ToolCall{ID: "setting-gone", Name: tools.ToolView, Input: `{"file_path":"/a"}`})
 	assert.Equal(t, want, rec.scopes["setting-gone"])
+}
+
+// A tool that starts commands by itself is refused for an agent without a
+// network on a machine that does not say it starts them without one, and named
+// in the refusal. Every other call goes there as before.
+func TestCommandNeedsNewerMachine(t *testing.T) {
+	t.Parallel()
+	list := func(caps ...string) *string {
+		raw, err := json.Marshal(caps)
+		require.NoError(t, err)
+		s := string(raw)
+		return &s
+	}
+	machines := map[string]*db.Daemon{
+		"new": {Capabilities: list("shell", daemonpolicy.CapabilityScopeNoNetwork)}, "old": {Capabilities: list("shell")}, "silent": {},
+	}
+	a := &ExecuteToolsActivity{rows: daemonRows{machines: machines}}
+	for _, tc := range []struct {
+		tool, machine string
+		noNetwork     bool
+		refused       bool
+	}{
+		{tools.ToolCodeContext, "new", true, false},
+		{tools.ToolCodeContext, "old", true, true},
+		{tools.ToolCodeContext, "silent", true, true},
+		{tools.ToolCodeContext, "unknown", true, true},
+		{tools.ToolCodeContext, "old", false, false},
+		{tools.ToolView, "old", true, false},
+	} {
+		tec := &toolExecutionContext{toolName: tc.tool, project: &db.Project{UserID: "u"},
+			daemonSelector: &toolexec.DaemonSelector{ID: tc.machine}, fileScope: &daemonpolicy.FileScope{NoNetwork: tc.noNetwork}}
+		got := a.commandNeedsNewerMachine(context.Background(), tec)
+		assert.Equal(t, tc.refused, got != "", "%+v: %s", tc, got)
+		if tc.refused {
+			assert.Contains(t, got, tc.tool)
+		}
+	}
+}
+
+type daemonRows struct {
+	WorkspaceRows
+	machines map[string]*db.Daemon
+}
+
+func (r daemonRows) GetDaemon(_ context.Context, id string) (*db.Daemon, error) {
+	return r.machines[id], nil
 }

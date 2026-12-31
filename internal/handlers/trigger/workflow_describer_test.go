@@ -8,11 +8,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
@@ -22,7 +22,7 @@ import (
 // describer with no request memo is the count of descriptions.
 func TestWorkflowDescriberDescribesEachWorkflowOnce(t *testing.T) {
 	env := setupTriggerTest(t)
-	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{
+	wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{
 		{Slug: "triage", Name: "triage", RelativePath: ".reliant/workflows/triage.yaml", YAMLContent: declaringWorkflowYAML},
 	})
 	require.NoError(t, err)
@@ -69,7 +69,7 @@ func (r *descriptionScopeResolver) GetUsableWorkflowBySlug(_ context.Context, ow
 }
 
 func TestWorkflowDescriberSeparatesScopes(t *testing.T) {
-	catalog, err := config.EncodeCatalogJSON([]config.StoredWorkflow{
+	catalog, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{
 		{Slug: "triage", Name: "triage", RelativePath: ".reliant/workflows/triage.yaml", YAMLContent: declaringWorkflowYAML},
 	})
 	require.NoError(t, err)

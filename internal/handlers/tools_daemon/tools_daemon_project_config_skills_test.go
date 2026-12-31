@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	cfgpkg "github.com/reliant-labs/reliant/internal/config"
+	cfgpkg "github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // A skill's keywords reach the stored catalog the skill tool searches; a

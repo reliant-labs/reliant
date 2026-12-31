@@ -29,11 +29,21 @@
 // sandbox hides it, or it was replaced) the script runs the real gh itself.
 // gh's exit status and output are its own.
 //
+// Receipts. The shim also tells the daemon which pull requests a command
+// opened, so the server can link them to the chat (chat_pr_links). Shim.Command
+// names a file for the command in ReceiptEnv; a `gh pr create` that succeeded
+// appends the URL gh printed to it, and the daemon reads it when the command
+// ends (TakeReceipt, ReadReceipt). A receipt is what this machine says
+// happened, not proof of it. A command run without credentials writes its
+// receipt into its sandbox, where nobody reads it; it has no login to open a
+// pull request with.
+//
 //forge:exclude-contract: one concrete argv rewrite plus the shim script this binary installs; there is no second implementation to substitute
 package ghshim
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -43,6 +53,7 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"time"
 )
 
 // DispatchArg is the first argument that makes this binary run the shim
@@ -56,6 +67,15 @@ const ChatIDEnv = "RELIANT_CHAT_ID"
 // OffEnv set to "off" in a command's environment leaves its pull requests
 // unmarked.
 const OffEnv = "RELIANT_PR_MARKER"
+
+// ReceiptEnv names the file a command's `gh pr create` appends the URL of the
+// pull request it opened to (Shim.Command).
+const ReceiptEnv = "RELIANT_PR_RECEIPT"
+
+// receiptRetention is how long a receipt nobody took is kept. A background
+// command's outlives the command, for a daemon that restarts before the
+// server has asked how the command ended.
+const receiptRetention = 30 * 24 * time.Hour
 
 // scriptTag is on the script's second line; findGh skips any gh carrying it,
 // so a shim never runs another shim (or itself) as the real gh.
@@ -98,6 +118,7 @@ func Install(root, self string) (*Shim, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("install a gh shim: %w", err)
 	}
+	pruneReceipts(filepath.Join(dir, receiptsDir), time.Now().Add(-receiptRetention))
 	want := []byte(script(self, dir))
 	target := filepath.Join(dir, "gh")
 	if have, err := os.ReadFile(target); err == nil && bytes.Equal(have, want) {
@@ -174,6 +195,23 @@ func (s *Shim) Env(env []string) []string {
 	copy(out, env)
 	// Appended, not replaced in place: os/exec uses the last value of a key.
 	return append(out, "PATH="+s.dir+string(os.PathListSeparator)+path)
+}
+
+// Command is Env for one command, and the path of the receipt its pull
+// requests are reported in: "" for a command that gets no shim. The file
+// exists only once the command opened one.
+func (s *Shim) Command(env []string) (out []string, receipt string) {
+	out = s.Env(env)
+	if s == nil || env == nil {
+		return out, ""
+	}
+	if chat, _ := lookupEnv(env, ChatIDEnv); strings.TrimSpace(chat) == "" {
+		return out, ""
+	}
+	receipt = filepath.Join(s.dir, receiptsDir, rand.Text())
+	// Copied: Env may have returned env itself, which is never modified.
+	out = append(out[:len(out):len(out)], ReceiptEnv+"="+receipt)
+	return out, receipt
 }
 
 // lookupEnv is the last value of name in env, as os/exec would use it.

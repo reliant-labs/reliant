@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 func runInstallSkillBundle(t *testing.T, req installSkillBundleRequest) installBundleResponse {
@@ -28,14 +28,14 @@ func runInstallSkillBundle(t *testing.T, req installSkillBundleRequest) installB
 // and the daemon resolves it under its own user config dir.
 func TestInstallSkillBundle_ResolvesScopeOnThisMachine(t *testing.T) {
 	userDir := t.TempDir()
-	config.UseUserConfigDirForTest(t, userDir)
+	projectconfig.UseUserConfigDirForTest(t, userDir)
 	project := t.TempDir()
 	files := []installBundleFile{{Path: "gh/SKILL.md", Content: "# gh"}}
 
 	for scope, wantDir := range map[string]string{
 		"global":  filepath.Join(userDir, "skills"),
-		"project": filepath.Join(project, config.ReliantDir, "skills"),
-		"local":   filepath.Join(project, config.ReliantLocalDir, "skills"),
+		"project": filepath.Join(project, projectconfig.ReliantDir, "skills"),
+		"local":   filepath.Join(project, projectconfig.ReliantLocalDir, "skills"),
 	} {
 		resp := runInstallSkillBundle(t, installSkillBundleRequest{Scope: scope, ProjectPath: project, Files: files})
 		require.Empty(t, resp.Error, scope)

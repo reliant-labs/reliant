@@ -16,11 +16,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/chataccess"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -105,9 +105,9 @@ func (r *mcpMachineRouter) sent() map[string]int {
 }
 
 // mcpConfigProvider is the config the machine synced.
-type mcpConfigProvider struct{ cfg *config.Config }
+type mcpConfigProvider struct{ cfg *projectconfig.Config }
 
-func (p *mcpConfigProvider) GetProjectConfig(context.Context, config.ProjectRef) (*config.Config, error) {
+func (p *mcpConfigProvider) GetProjectConfig(context.Context, projectconfig.ProjectRef) (*projectconfig.Config, error) {
 	return p.cfg, nil
 }
 
@@ -152,7 +152,7 @@ func TestCallLLM_TurnsWithinMinutesAskTheMachineForItsMCPToolsOnce(t *testing.T)
 		Threads:      threadService,
 		Spawns:       store.NewToolCallExtStore(h.Repo().ORM()),
 		ToolsFactory: tools.NewToolsFactory(&tools.ToolsOptions{Repo: h.Repo().ORM()}),
-		ConfigProvider: &mcpConfigProvider{cfg: &config.Config{MCPServers: map[string]config.MCPServer{
+		ConfigProvider: &mcpConfigProvider{cfg: &projectconfig.Config{MCPServers: map[string]projectconfig.MCPServer{
 			"docs": {Command: "npx", Enabled: true},
 		}}},
 		DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {

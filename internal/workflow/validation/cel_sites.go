@@ -363,6 +363,7 @@ func (s *workflowScope) validateNodeFields(node *reliantv1.Node, basePath []stri
 		args := node.GetRun()
 		tmpl(celString(args.GetCommand()), at("command"), s.loop)
 		tmpl(celString(args.GetWorkDir()), at("work_dir"), s.loop)
+		tmpl(celString(args.GetNetwork()), at("network"), s.loop)
 		for i, w := range args.GetWritableCheckouts() {
 			tmpl(w, at("writable_checkouts", fmt.Sprintf("[%d]", i)), s.loop)
 		}
@@ -389,6 +390,10 @@ func (s *workflowScope) validateNodeFields(node *reliantv1.Node, basePath []stri
 		// items is evaluated once, before any iteration: the ENCLOSING
 		// loop's iter (none at top level), parent-scope nodes.
 		tmpl(celString(args.GetItems()), at("items"), s.loop)
+		// So are the budget's caps.
+		tmpl(model.CelDoubleExpr(args.GetBudget().GetMaxCostUsd()), at("budget", "max_cost_usd"), s.loop)
+		tmpl(model.CelIntExpr(args.GetBudget().GetMaxMinutes()), at("budget", "max_minutes"), s.loop)
+		tmpl(model.CelIntExpr(args.GetBudget().GetMaxToolCalls()), at("budget", "max_tool_calls"), s.loop)
 		// key is evaluated per item (LoopEvalContext, this loop's iter);
 		// args per iteration (node resolution, this loop's iter).
 		if k := args.GetKey(); k != "" && containsTemplate(k) {

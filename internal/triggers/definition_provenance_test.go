@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
@@ -99,9 +99,9 @@ func (p *provenanceProject) push(t *testing.T, at int64, content string) {
 // pushOn is push from a checkout of branch.
 func (p *provenanceProject) pushOn(t *testing.T, at int64, content, branch string) {
 	t.Helper()
-	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: provenancePath, YAMLContent: content}})
+	wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: provenancePath, YAMLContent: content}})
 	require.NoError(t, err)
-	sj, err := config.EncodeCatalogJSON([]config.SyncedRepoState{
+	sj, err := projectconfig.EncodeCatalogJSON([]projectconfig.SyncedRepoState{
 		{Repo: "", Branch: "main", Commit: provenanceCommit, DefaultBranch: "main"},
 		{Repo: "control-plane", Branch: branch, Commit: provenanceCommit, DefaultBranch: "main"},
 	})
@@ -139,7 +139,7 @@ func (p *provenanceProject) assertProvenance(t *testing.T, def *core.TriggerEven
 	assert.Equal(t, "main", def.Branch)
 	assert.Equal(t, provenanceCommit, def.Commit)
 	assert.False(t, def.Dirty)
-	assert.Equal(t, config.DefinitionHash([]byte(content)), def.ContentHash)
+	assert.Equal(t, projectconfig.DefinitionHash([]byte(content)), def.ContentHash)
 }
 
 // Every firing records the definition it resolved: which machine's copy of
@@ -325,7 +325,7 @@ func TestPoolBoundFiringPinsTheAgreedMembersCatalog(t *testing.T) {
 	other, host := uuid.NewString(), "laptop"
 	require.NoError(t, rowreads.Of(p.repo).UpsertDaemon(p.ctx, &db.Daemon{ID: other, UserID: p.userID, Hostname: &host}))
 	newer := strings.Replace(provenanceWorkflow, "args: {title: ok}", "args: {title: newer}", 1)
-	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: provenancePath, YAMLContent: newer}})
+	wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: provenancePath, YAMLContent: newer}})
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, p.repo, p.projectID, other)
 	_, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(p.ctx, &db.ProjectConfigRecord{

@@ -293,6 +293,11 @@ type daemonConnection struct {
 	// the owner's setting as it last read it: nil until it did.
 	machineDrives      machineDriveState
 	readDrivesWithSudo atomic.Pointer[bool]
+	// deletedChatsReadAt is when syncDeletedChats last read which of the chats
+	// the daemon named were deleted, and deletedChats what it read. Only the
+	// inbound state worker touches the time.
+	deletedChatsReadAt time.Time
+	deletedChats       atomic.Pointer[[]string]
 
 	// Local-model relay (see localmodel_gateway.go). Guarded by localModelMu.
 	localModelMu sync.Mutex

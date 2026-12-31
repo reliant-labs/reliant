@@ -200,6 +200,9 @@ func (s *LocalStore) UpdateForUser(
 		// nothing reads as an outage rather than as a revocation.
 		return TokenInfo{}, fmt.Errorf("%w: a token must keep at least one scope; revoke it instead", fat.ErrInvalidGrant)
 	}
+	if err := refuseMobileScopes(scopes); err != nil {
+		return TokenInfo{}, err
+	}
 	var newName *string
 	if name != nil {
 		if strings.TrimSpace(*name) == "" {
@@ -222,6 +225,19 @@ func (s *LocalStore) UpdateForUser(
 		return TokenInfo{}, ErrNotFound
 	}
 	return tokenInfo(rec), nil
+}
+
+// refuseMobileScopes refuses an edit that would put a mobile scope on an
+// existing token: each is a whole credential of the reliant-mobile client,
+// issued only by mobile authorization (fat.Grant.Validate holds a mint to that).
+// Mirrors control-plane's UpdateForUser.
+func refuseMobileScopes(scopes fat.Set) error {
+	for _, mobile := range []fat.Scope{fat.ScopeReliantMobileRead, fat.ScopeReliantMobileWorkspace} {
+		if scopes.Has(mobile) {
+			return fmt.Errorf("%w: %s is issued only by mobile authorization", fat.ErrInvalidGrant, mobile)
+		}
+	}
+	return nil
 }
 
 // RevokeForUser revokes one of userID's tokens; the user is in the WHERE

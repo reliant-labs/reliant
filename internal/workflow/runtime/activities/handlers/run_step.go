@@ -69,6 +69,9 @@ type ExecuteRunStepInput struct {
 	// WritableCheckouts is the node's `writable_checkouts`: the shared
 	// checkouts a credentials-none command may write (credsandbox.Wrap).
 	WritableCheckouts []string `json:"writable_checkouts,omitempty"`
+	// Network is the node's `network`, resolved: "none" runs a credentials-none
+	// command with no network but its own loopback.
+	Network string `json:"network,omitempty"`
 	// WorkDir is the node's `work_dir`, resolved: the directory the command
 	// starts in. A relative one is relative to the run's checkout; empty is
 	// the checkout itself.
@@ -149,6 +152,9 @@ type ExecuteRunStepActivity struct {
 	// stopper tells a machine to stop a command (WithDaemonRouter sets the
 	// router; tests replace it).
 	stopper commandStopper
+	// prLinks links the chat to the pull requests the step's command reports
+	// (WithShellPRLinks); nil links none.
+	prLinks ShellPRLinker
 }
 
 // commandStopper is the part of toolexec.DaemonRouter that stops a command.
@@ -175,6 +181,13 @@ type MachineObserver interface {
 // machine's connection while it waits, instead of re-sending blind.
 func (a *ExecuteRunStepActivity) WithMachineObserver(observer MachineObserver) *ExecuteRunStepActivity {
 	a.machines = observer
+	return a
+}
+
+// WithShellPRLinks links a run node's chat to the pull requests its command
+// reports opening, as an agent's shell command's are (shell_pr_links.go).
+func (a *ExecuteRunStepActivity) WithShellPRLinks(l ShellPRLinker) *ExecuteRunStepActivity {
+	a.prLinks = l
 	return a
 }
 
@@ -348,9 +361,13 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 		execCtx.DaemonSelector = toolDaemonSelector(execCtx.WorktreeDaemonID, chatDaemonSelector(execCtx.chat, input.DaemonSelector))
 	}
 	credentials, err := daemonpolicy.ParseCredentials(input.Credentials)
+	var network string
+	if err == nil {
+		network, err = daemonpolicy.ParseNetwork(input.Network)
+	}
 	if err != nil {
-		// A typo must not run the command with credentials the author meant to
-		// withhold: fail the step as a command verdict, with no retry.
+		// A typo must not run the command with credentials, or a network, the
+		// author meant to withhold: fail the step as a command verdict, with no retry.
 		if retry {
 			return refuse()
 		}
@@ -359,6 +376,7 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 			Duration: time.Since(startTime).Milliseconds()}, nil
 	}
 	execCtx.Credentials = credentials
+	execCtx.Network = network
 	execCtx.CPUWeight = input.CPUWeight
 	execCtx.CPUTier = input.CPUTier
 	execCtx.WritableCheckouts = input.WritableCheckouts
@@ -397,6 +415,7 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 	if executor == nil {
 		remote := NewRemoteRunExecutor(a.toolExecutor)
 		remote.SetContext(execCtx)
+		remote.prLinks = a.prLinks
 		executor = remote
 	}
 

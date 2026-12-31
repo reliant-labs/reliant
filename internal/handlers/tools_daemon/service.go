@@ -56,6 +56,11 @@ type Deps struct {
 	// told it may use sudo.
 	// forge:optional-dep
 	Drives MachineDrives
+	// DeletedChats says which of the chats whose background commands a machine
+	// still runs were deleted (DeletedChats, deps.go). Without it no daemon is
+	// told, and such a command runs on.
+	// forge:optional-dep
+	DeletedChats DeletedChats
 	// LocalModels stores the inventory a daemon publishes (LocalModels,
 	// deps.go). Without it inventories are not stored.
 	// forge:optional-dep

@@ -4,8 +4,8 @@ package handlers
 import (
 	"strings"
 
-	cfgpkg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	cfgpkg "github.com/reliant-labs/reliant/internal/projectconfig"
 	skillscore "github.com/reliant-labs/reliant/internal/skills/core"
 )
 

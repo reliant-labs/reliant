@@ -171,6 +171,18 @@ describe("workflow serializer: node base keys", () => {
     expect(written.nodes[1]).not.toHaveProperty("propagate_outcome");
   });
 
+  it("keeps a loop node's budget, templates and numbers alike, and writes it only when set", () => {
+    const written = roundTrip(
+      "name: wrap\nnodes:\n  - id: each\n    type: loop\n    while: 'iter.iteration < 3'\n    budget:\n      max_cost_usd: 2.5\n      max_minutes: '{{ inputs.minutes }}'\n      max_tool_calls: 40\n    inline:\n      entry: [a]\n      nodes:\n        - id: a\n          type: run\n          command: 'true'\n  - id: other\n    type: loop\n    while: 'iter.iteration < 3'\n    inline:\n      entry: [b]\n      nodes:\n        - id: b\n          type: run\n          command: 'true'\n",
+    );
+    expect(written.nodes[0].budget).toEqual({
+      max_cost_usd: 2.5,
+      max_minutes: "{{ inputs.minutes }}",
+      max_tool_calls: 40,
+    });
+    expect(written.nodes[1]).not.toHaveProperty("budget");
+  });
+
   it("keeps a run node's stall_watchdog, and writes it only when set", () => {
     const written = roundTrip(
       "name: leased\nnodes:\n  - id: heartbeat\n    type: run\n    stall_watchdog: ignore\n    command: beat\n  - id: work\n    type: run\n    command: 'true'\n",
