@@ -90,10 +90,8 @@ export function groupTurnWork(
         continue;
       }
     }
-    if (kind === "hidden") {
-      if (message.role === MessageRole.ASSISTANT || message.role === MessageRole.USER) finish(key);
-      continue;
-    }
+    // Web removes hidden messages before grouping, so they cannot split work.
+    if (kind === "hidden") continue;
     if (message.role !== MessageRole.ASSISTANT || kind !== "message") {
       finish(key);
       continue;
@@ -150,8 +148,9 @@ export function groupTurnWork(
   }
   const byMessage = new Map<string, TurnWork>();
   for (const turn of completed) {
-    // A standalone report stays in the timeline; only reports alongside work fold.
-    if (!turn.blocks.length) continue;
+    // As on web, a lone report stays visible, but two or more form a fold
+    // even when there were no tool calls between them.
+    if (!turn.blocks.length && turn.reports.length < 2) continue;
     const anchor = turn.anchor;
     for (const report of turn.reports) foldedReports.add(report.id);
     const tools: ToolStep[] = [];
