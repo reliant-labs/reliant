@@ -478,6 +478,54 @@ function detail(change: Record<string, unknown>, handlers: Record<string, FakeHa
   return service;
 }
 
+describe("A flag for one organization", () => {
+  const byAccount = (overrides: Record<string, unknown> = {}) => flag({ unit: "CHANGE_UNIT_ACCOUNT", ...overrides });
+
+  it("previews an organization by its id", async () => {
+    const service = detail(byAccount(), { SetChangePreview: () => ({ change: byAccount({ mode: "CHANGE_MODE_PREVIEW", revision: "8" }) }) });
+    await userEvent.type(await screen.findByPlaceholderText("organization id"), "org-42");
+    await userEvent.type(screen.getByPlaceholderText("Organization name"), "Acme");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await userEvent.click(screen.getByTestId("preview-save"));
+
+    await waitFor(() => expect(service.of("SetChangePreview")).toHaveLength(1));
+    expect(service.of("SetChangePreview")[0]!.body).toEqual({
+      changeId: "chg-1",
+      expectedRevision: "7",
+      entries: [{ unitId: "org-42", variant: "on", label: "Acme" }],
+      activate: true,
+    });
+  });
+
+  it("says who previews it in organizations", async () => {
+    detail(byAccount({ mode: "CHANGE_MODE_PREVIEW", preview: [{ unitHash: "0000abcd", variant: "on", label: "Acme" }] }));
+    expect(await screen.findByTestId("version-on")).toHaveTextContent("1 organization previews it");
+  });
+
+  const nameAccounts = async () => {
+    await userEvent.click(await screen.findByRole("radio", { name: "Percentage" }));
+    await userEvent.selectOptions(screen.getByLabelText("Who can be included"), "attribute");
+    await userEvent.type(screen.getByLabelText("Attribute"), "account");
+  };
+
+  it("warns that an audience of organization ids is public, and points at the preview list", async () => {
+    detail(byAccount());
+    await nameAccounts();
+    const warning = screen.getByTestId("who-account-ids-public");
+    expect(warning).toHaveTextContent("publicly readable");
+    expect(warning).toHaveTextContent("preview list");
+
+    await userEvent.type(screen.getByLabelText("Attribute"), "s_plan");
+    expect(screen.queryByTestId("who-account-ids-public")).not.toBeInTheDocument();
+  });
+
+  it("does not claim a private flag's audience is public", async () => {
+    detail(byAccount({ declaration: { ...BOOL_FLAG, visibility: "CHANGE_VISIBILITY_PRIVATE" } }));
+    await nameAccounts();
+    expect(screen.queryByTestId("who-account-ids-public")).not.toBeInTheDocument();
+  });
+});
+
 describe("A flag's page", () => {
   it("opens an off flag on Off, On and Percentage, asking for no success metric until versions are compared", async () => {
     detail(flag());

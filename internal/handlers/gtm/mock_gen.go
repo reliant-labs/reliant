@@ -98,7 +98,7 @@ func (m *MockOrgFeatures) SetCalls() []MockOrgFeaturesSetCall {
 var _ OrgFeatures = (*MockOrgFeatures)(nil)
 
 // forge:section MockServiceService
-// forge:hash=773e26ea0df5f9b684b74ef4f3a8c4e1df40d6e1dc753bae10f0a3b868b27013
+// forge:hash=b2b254159473e026632aeb1b7c7e04fedcc9770d4d658244be206b0a17ae63f5
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -161,6 +161,7 @@ type MockServiceService struct {
 	ListItemsFunc                  func(context.Context, gtm.Actor, gtm.ListItemsInput) (gtm.ListItemsResult, error)
 	ListStrategiesFunc             func(context.Context, gtm.Actor, gtm.ListStrategiesInput) (gtm.ListStrategiesResult, error)
 	ListStrategyLibraryFunc        func(context.Context, gtm.Actor, gtm.ListStrategyLibraryInput) (gtm.ListStrategyLibraryResult, error)
+	ListWorkflowsFunc              func(context.Context, gtm.Actor) (gtm.ListWorkflowsResult, error)
 	ListWorkflowTemplatesFunc      func(context.Context, gtm.Actor, gtm.ListWorkflowTemplatesInput) (gtm.ListWorkflowTemplatesResult, error)
 	ResolveInDoubtSendFunc         func(context.Context, gtm.Actor, gtm.ResolveInDoubtSendInput) (gtm.Item, error)
 	RecordItemPublicationFunc      func(context.Context, gtm.Actor, gtm.RecordItemPublicationInput) (gtm.Item, gtm.Publication, error)
@@ -707,6 +708,15 @@ func (m *MockServiceService) ListStrategyLibrary(ctx context.Context, actor gtm.
 		return m.ListStrategyLibraryFunc(ctx, actor, in)
 	}
 	return *new(gtm.ListStrategyLibraryResult), contractkit.MockNotSet("MockServiceService", "ListStrategyLibrary")
+}
+
+// ListWorkflows records the call and delegates to ListWorkflowsFunc when set.
+func (m *MockServiceService) ListWorkflows(ctx context.Context, actor gtm.Actor) (gtm.ListWorkflowsResult, error) {
+	m.Recorder.Record("ListWorkflows", ctx, actor)
+	if m.ListWorkflowsFunc != nil {
+		return m.ListWorkflowsFunc(ctx, actor)
+	}
+	return *new(gtm.ListWorkflowsResult), contractkit.MockNotSet("MockServiceService", "ListWorkflows")
 }
 
 // ListWorkflowTemplates records the call and delegates to ListWorkflowTemplatesFunc when set.
@@ -2542,6 +2552,26 @@ func (m *MockServiceService) ListStrategyLibraryCalls() []MockServiceServiceList
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.ListStrategyLibraryInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListWorkflowsCall is one recorded call of MockServiceService.ListWorkflows, one
+// field per parameter.
+type MockServiceServiceListWorkflowsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+}
+
+// ListWorkflowsCalls returns every recorded ListWorkflows call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListWorkflows").
+func (m *MockServiceService) ListWorkflowsCalls() []MockServiceServiceListWorkflowsCall {
+	var out []MockServiceServiceListWorkflowsCall
+	for _, c := range m.Recorder.Calls("ListWorkflows") {
+		var r MockServiceServiceListWorkflowsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
 		out = append(out, r)
 	}
 	return out
