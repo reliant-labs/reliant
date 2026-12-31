@@ -8,12 +8,21 @@ import { usePalette } from "../lib/theme";
 import { activityStepLabel } from "../lib/activity-step-label";
 import { NativeIcon } from "./native-icon";
 import { AgentMarkdown } from "./agent-markdown";
-import { CodeBlock } from "./code-block";
 
-// Formatting is specific to tool bodies, not Markdown fences. Bound parsing and
-// stringify work for large results, which are still available unchanged.
+const PREVIEW_LIMIT = 12_000;
+
+function capPreview(content: string): string {
+  if (content.length <= PREVIEW_LIMIT) return content;
+  let end = PREVIEW_LIMIT;
+  const last = content.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end--;
+  return content.slice(0, end);
+}
+
+// Never parse an incomplete or oversized body.
 function formatToolBody(content: string, truncated = false): string {
-  if (truncated || content.length > 100_000 || !/^[\s]*[\[{]/.test(content)) return content;
+  if (content.length > PREVIEW_LIMIT) return capPreview(content);
+  if (truncated || !/^[\s]*[\[{]/.test(content)) return content;
   try {
     JSON.parse(content);
   } catch {
@@ -38,9 +47,20 @@ function formatToolBody(content: string, truncated = false): string {
     } else {
       formatted += token === ":" ? ": " : token;
     }
-    if (formatted.length > 100_000) return content;
+    if (formatted.length > PREVIEW_LIMIT) return content;
   }
   return formatted;
+}
+
+const fetchKeys = new WeakMap<FetchToolBodies, number>();
+let nextFetchKey = 0;
+function fetchKey(fetch: FetchToolBodies): number {
+  let key = fetchKeys.get(fetch);
+  if (key === undefined) {
+    key = ++nextFetchKey;
+    fetchKeys.set(fetch, key);
+  }
+  return key;
 }
 
 type WorkItem = TurnWork["tools"][number];
@@ -240,6 +260,7 @@ function WorkActivityInlineDetails({
     <View style={[styles.inlineContent, { borderLeftColor: c.border }]}>
       <WorkSection
         items={work.tools}
+        workId={work.id}
         reports={work.reports}
         fetchBodies={fetchBodies}
         onInspect={onInspect}
@@ -270,6 +291,7 @@ const statusLabels: Record<string, string> = {
 
 function WorkSection({
   items,
+  workId,
   reports = [],
   fetchBodies,
   onInspect,
@@ -278,6 +300,7 @@ function WorkSection({
   onInspect?: () => void;
   agent?: boolean;
   items: readonly WorkItem[];
+  workId?: string;
   reports?: readonly { id: string; text: string; afterTools: number }[];
   fetchBodies?: FetchToolBodies;
 }) {
@@ -303,7 +326,7 @@ function WorkSection({
       const item = items[index];
       rows.push(
         <WorkItemRow
-          key={`tool:${item.id}`}
+          key={JSON.stringify([workId, item.id, item.detail])}
           item={item}
           fetchBodies={fetchBodies}
           agent={agent}
@@ -339,48 +362,8 @@ function WorkItemRow({
 }) {
   const c = usePalette();
   const [open, setOpen] = useState(false);
-  const [retry, setRetry] = useState(0);
-  const [result, setResult] = useState<Awaited<ReturnType<FetchToolBodies>> | null>(null);
-  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
   const detail = item.detail;
-  const inputId = detail?.inputElided ? detail.inputBlockId : undefined;
-  const outputId = detail?.outputElided ? detail.resultBlockId : undefined;
-  useEffect(() => {
-    // Reset stale bodies before starting a different block request.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setResult(null);
-    if (!open || !fetchBodies || (!inputId && !outputId)) {
-      setState("idle");
-      return;
-    }
-    const controller = new AbortController();
-    setState("loading");
-    fetchBodies(
-      [inputId, outputId].filter((id): id is string => !!id),
-      { signal: controller.signal },
-    )
-      .then((value) => {
-        if (!controller.signal.aborted) {
-          setResult(value);
-          setState("idle");
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setState("error");
-      });
-    return () => controller.abort();
-  }, [open, fetchBodies, inputId, outputId, retry]);
   const canOpen = !!detail && !!fetchBodies;
-  const input = detail?.inputElided
-    ? inputId
-      ? result?.bodies[inputId]?.input
-      : undefined
-    : detail?.input;
-  const outputBody = outputId ? result?.bodies[outputId] : undefined;
-  const output = detail?.outputElided ? outputBody?.content : detail?.output;
-  const unavailableInput = !!detail?.inputElided && (!inputId || (!!result && input === undefined));
-  const unavailableOutput =
-    !!detail?.outputElided && (!outputId || (!!result && output === undefined));
   return (
     <View style={[styles.item, { borderColor: c.border }]}>
       <Pressable
@@ -411,19 +394,53 @@ function WorkItemRow({
           <NativeIcon name={open ? "chevron.down" : "chevron.right"} size={11} color={c.quiet} />
         ) : null}
       </Pressable>
-      {open && canOpen ? (
+      {open && canOpen && detail && fetchBodies ? (
+        <ToolDetails key={fetchKey(fetchBodies)} detail={detail} fetchBodies={fetchBodies} />
+      ) : null}
+    </View>
+  );
+}
+
+function ToolDetails({ detail, fetchBodies }: { detail: NonNullable<WorkItem["detail"]>; fetchBodies: FetchToolBodies }) {
+  const c = usePalette();
+  const [retry, setRetry] = useState(0);
+  const [loaded, setLoaded] = useState<{ fetch: FetchToolBodies; value?: Awaited<ReturnType<FetchToolBodies>>; error?: boolean } | null>(null);
+  const inputId = detail.inputElided ? detail.inputBlockId : undefined;
+  const outputId = detail.outputElided ? detail.resultBlockId : undefined;
+  useEffect(() => {
+    if (!inputId && !outputId) return;
+    const controller = new AbortController();
+    fetchBodies([...new Set([inputId, outputId].filter((id): id is string => !!id))], { signal: controller.signal })
+      .then((value) => { if (!controller.signal.aborted) setLoaded({ fetch: fetchBodies, value }); })
+      .catch(() => { if (!controller.signal.aborted) setLoaded({ fetch: fetchBodies, error: true }); });
+    return () => controller.abort();
+  }, [fetchBodies, inputId, outputId, retry]);
+  const current = loaded?.fetch === fetchBodies ? loaded : null;
+  const result = current?.value;
+  const state = current?.error ? "error" : result || (!inputId && !outputId) ? "idle" : "loading";
+  const body = (id: string | undefined) => {
+    if (!id || result?.notFound.includes(id)) return undefined;
+    const candidate = result?.bodies[id];
+    return candidate?.blockId === id ? candidate : undefined;
+  };
+  const inputBody = body(inputId);
+  const outputBody = body(outputId);
+  const input = detail.inputElided ? inputBody?.input : detail.input;
+  const output = detail.outputElided ? outputBody?.content : detail.output;
+  const unavailableInput = !!detail.inputElided && (!inputId || (!!result && input === undefined));
+  const unavailableOutput = !!detail.outputElided && (!outputId || (!!result && output === undefined));
+  return (
         <View style={styles.detail}>
           {state === "loading" ? (
             <Text style={{ color: c.quiet }}>Loading tool details…</Text>
           ) : null}
           {state === "error" ? (
-            <Pressable accessibilityRole="button" onPress={() => setRetry((n) => n + 1)}>
+            <Pressable accessibilityRole="button" onPress={() => { setLoaded(null); setRetry((n) => n + 1); }}>
               <Text style={{ color: c.quiet }}>Could not load tool details. Tap to retry.</Text>
             </Pressable>
           ) : null}
           <Text style={[styles.itemName, { color: c.ink }]}>Input</Text>
-          <CodeBlock
-            content={formatToolBody(
+          <Text selectable style={{ color: c.ink }}>{formatToolBody(
               unavailableInput
                 ? "Unavailable"
                 : input ||
@@ -432,12 +449,10 @@ function WorkItemRow({
                       : detail?.inputElided && state === "error"
                         ? "Unavailable"
                         : "Empty"),
-              inputId ? result?.bodies[inputId]?.truncated : false,
-            )}
-          />
+              inputBody?.truncated,
+            )}</Text>
           <Text style={[styles.itemName, { color: c.ink }]}>Result</Text>
-          <CodeBlock
-            content={formatToolBody(
+          <Text selectable style={{ color: c.ink }}>{formatToolBody(
               unavailableOutput
                 ? "Unavailable"
                 : output ||
@@ -447,14 +462,12 @@ function WorkItemRow({
                         ? "Unavailable"
                         : "Empty"),
               detail?.outputElided ? outputBody?.truncated : detail?.outputTruncated,
-            )}
-          />
-          {(detail?.outputElided ? outputBody?.truncated : detail?.outputTruncated) ? (
+            )}</Text>
+          {(detail?.outputElided ? outputBody?.truncated : detail?.outputTruncated) || (output?.length ?? 0) > PREVIEW_LIMIT ? (
             <Text style={{ color: c.quiet }}>Result truncated</Text>
           ) : null}
+          {(input?.length ?? 0) > PREVIEW_LIMIT ? <Text style={{ color: c.quiet }}>Input truncated</Text> : null}
         </View>
-      ) : null}
-    </View>
   );
 }
 

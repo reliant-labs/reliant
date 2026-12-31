@@ -195,6 +195,49 @@ it("reports failed body reads and retries only on request", async () => {
   act(() => tree.unmount());
 });
 
+it("drops late bodies on close and exact detail identity changes", async () => {
+  type Response = { bodies: Record<string, { blockId: string; input?: string }>; notFound: string[] };
+  const pending: { resolve: (value: Response) => void; signal?: AbortSignal }[] = [];
+  const fetchBodies = jest.fn((_ids: string[], options?: { signal?: AbortSignal }) => new Promise<Response>((resolve) => {
+    pending.push({ resolve, signal: options?.signal });
+  }));
+  const detailed = { ...work, tools: [{ ...work.tools[0], detail: { inputBlockId: "in", inputElided: true, output: "first" } }] };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => { tree = create(<WorkActivityFold work={detailed} fetchBodies={fetchBodies} />); });
+  act(() => tree.root.findByProps({ accessibilityHint: "Show activity details" }).props.onPress());
+  act(() => tree.root.findByProps({ accessibilityLabel: "shell details" }).props.onPress());
+  expect(pending).toHaveLength(1);
+  act(() => tree.update(<WorkActivityFold work={{ ...detailed, tools: [{ ...detailed.tools[0], detail: { ...detailed.tools[0].detail, output: "second" } }] }} fetchBodies={fetchBodies} />));
+  expect(pending[0].signal?.aborted).toBe(true);
+  await act(async () => pending[0].resolve({ bodies: { in: { blockId: "in", input: "old secret" } }, notFound: [] }));
+  expect(tree.root.findAllByType(Text).map((node) => node.props.children)).not.toContain("old secret");
+  act(() => tree.root.findByProps({ accessibilityLabel: "shell details" }).props.onPress());
+  expect(pending).toHaveLength(2);
+  act(() => tree.root.findByProps({ accessibilityHint: "Hide activity details" }).props.onPress());
+  expect(pending[1].signal?.aborted).toBe(true);
+  await act(async () => pending[1].resolve({ bodies: { in: { blockId: "in", input: "late secret" } }, notFound: [] }));
+  act(() => tree.unmount());
+});
+
+it("validates returned IDs and bounds selectable literal previews", async () => {
+  const fetchBodies = jest.fn(async () => ({
+    bodies: { in: { blockId: "other", input: "wrong body" }, out: { blockId: "out", content: "x".repeat(11999) + "😀" + "tail" }, extra: { blockId: "extra", content: "extra body" } },
+    notFound: [],
+  }));
+  const detailed = { ...work, tools: [{ ...work.tools[0], detail: { inputBlockId: "in", resultBlockId: "out", inputElided: true, outputElided: true } }] };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => { tree = create(<WorkActivityFold work={detailed} fetchBodies={fetchBodies} />); });
+  act(() => tree.root.findByProps({ accessibilityHint: "Show activity details" }).props.onPress());
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "shell details" }).props.onPress());
+  const texts = tree.root.findAllByType(Text);
+  expect(texts.map((node) => node.props.children)).toContain("Unavailable");
+  expect(texts.map((node) => node.props.children)).not.toContain("wrong body");
+  expect(texts.map((node) => node.props.children)).not.toContain("extra body");
+  expect(texts.find((node) => node.props.children === "x".repeat(11999))?.props.selectable).toBe(true);
+  expect(texts.map((node) => node.props.children)).not.toContain("Show full content");
+  act(() => tree.unmount());
+});
+
 it("orders agent messages between tools and counts them", async () => {
   const reported = {
     ...work,
