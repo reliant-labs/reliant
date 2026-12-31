@@ -614,10 +614,10 @@ jobs:
           fi
           COMMIT_TIME="$(bash scripts/release-identity.sh --commit-time --commit "$COMMIT")"
           echo "Stamping version=${IDENTITY} commit=${COMMIT} commit_time=${COMMIT_TIME}"
-          LDFLAGS="-s -w -X github.com/reliant-labs/reliant/internal/build.BuildType=production -X github.com/reliant-labs/reliant/internal/version.Version=${IDENTITY} -X github.com/reliant-labs/reliant/internal/version.Commit=${COMMIT} -X github.com/reliant-labs/reliant/internal/version.CommitTime=${COMMIT_TIME}"
+          LDFLAGS="-s -w -X github.com/reliant-labs/reliant/internal/version.Version=${IDENTITY} -X github.com/reliant-labs/reliant/internal/version.Commit=${COMMIT} -X github.com/reliant-labs/reliant/internal/version.CommitTime=${COMMIT_TIME}"
 
           # Build-time defaults: the release's hosted endpoints, stamped into
-          # pkg/config.BuildDefaults (forge's build-defaults layer, between the
+          # internal/config.BuildDefaults (forge's build-defaults layer, between the
           # proto default_value and the config file / env / flags). One -X in
           # URL query form keyed by each field's env_var, every value
           # query-escaped. The proto defaults already ARE prod's endpoints, so
@@ -632,7 +632,7 @@ jobs:
             fi
           done
           if [[ -n "$STAMP" ]]; then
-            LDFLAGS="$LDFLAGS -X 'github.com/reliant-labs/reliant/pkg/config.BuildDefaults=${STAMP}'"
+            LDFLAGS="$LDFLAGS -X 'github.com/reliant-labs/reliant/internal/config.BuildDefaults=${STAMP}'"
           fi
 
           echo "Build-default RELIANT_SERVER_URL = $RELIANT_SERVER_URL"

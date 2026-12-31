@@ -2,8 +2,8 @@
 package app
 
 import (
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/handlers/tools_daemon"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // machineStatsSelection is the gateway's MACHINE_STATS_ORGS and

@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/cputier"
 	"github.com/reliant-labs/reliant/internal/diskguard"
 	"github.com/reliant-labs/reliant/internal/egresslimit"
@@ -15,7 +16,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/proctree"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonruntime"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // loadDaemonConfig loads `daemon start`'s config (proto/reliant/config/v1 DaemonConfig)

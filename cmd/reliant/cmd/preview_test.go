@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/reliant-labs/reliant/pkg/config"
+	"github.com/reliant-labs/reliant/internal/config"
 )
 
 func TestPreviewURLForPort(t *testing.T) {

@@ -6,7 +6,6 @@
 // forge's descriptor-driven loader. A direct environment read outside this
 // package fails lint.
 //
-// It stays under pkg/ because control-plane imports it. Its Go API is not a
-// v1 compatibility surface (reliant.md): it may change in a minor, and the
-// control-plane pin bump that takes the change fixes the importers.
+// The configuration a project and its user carry is internal/projectconfig.
+// control-plane reads Roots and RootNamed through pkg/config.
 package config
