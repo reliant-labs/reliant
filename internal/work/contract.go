@@ -49,8 +49,10 @@ type Deps struct {
 	// name. nil keeps every name.
 	Membership featuregate.Membership
 	// Logger is slog.Default() when nil.
+	// forge:optional-dep
 	Logger *slog.Logger
 	// Now is the clock; nil is time.Now.
+	// forge:optional-dep
 	Now func() time.Time
 }
 
@@ -539,7 +541,9 @@ type TaskFilter struct {
 	// Assignee matches its kind, and its ID when set.
 	Assignee   *Assignee
 	Unassigned bool
-	ProjectID  string
+	// ProjectIDs: tasks naming any of them; empty is no filter. The actor
+	// must be able to read every one.
+	ProjectIDs []string
 	// Waiting: with (true) or without (false) an open wait.
 	Waiting *bool
 	// WaitingOnUserID: tasks with an open wait that asks this user, waits

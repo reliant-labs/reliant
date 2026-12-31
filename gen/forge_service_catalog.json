@@ -90416,8 +90416,8 @@
               "IsOptional": false
             },
             {
-              "Name": "project_id",
-              "ProtoType": "string",
+              "Name": "project_ids",
+              "ProtoType": "[]string",
               "IsOptional": false
             }
           ],
@@ -91055,9 +91055,9 @@
               "IsOptional": true
             },
             {
-              "Name": "project_id",
-              "ProtoType": "string",
-              "IsOptional": true
+              "Name": "project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
             },
             {
               "Name": "waiting",
@@ -91616,8 +91616,9 @@
               "kind": "string"
             },
             {
-              "name": "project_id",
-              "kind": "string"
+              "name": "project_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ClaimNextWorkTaskResponse": [
@@ -92178,9 +92179,9 @@
               "optional": true
             },
             {
-              "name": "project_id",
+              "name": "project_ids",
               "kind": "string",
-              "optional": true
+              "repeated": true
             },
             {
               "name": "waiting",

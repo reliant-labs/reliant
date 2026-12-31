@@ -176,7 +176,7 @@ func taskFilter(m *pb.ListWorkTasksRequest) work.TaskFilter {
 	f := work.TaskFilter{
 		LaneIDs: m.GetLaneIds(), Categories: convert(m.GetCategories(), categories.domain),
 		GoalID: m.GetGoalId(), TagID: m.GetTagId(), DirectGoalOnly: m.GetDirectGoalOnly(),
-		Assignee: assigneeDomain(m.GetAssignee()), Unassigned: m.GetUnassigned(), ProjectID: m.GetProjectId(),
+		Assignee: assigneeDomain(m.GetAssignee()), Unassigned: m.GetUnassigned(), ProjectIDs: m.GetProjectIds(),
 		Waiting: m.Waiting, WaitingOnUserID: m.GetWaitingOnUserId(), Claimed: m.Claimed, Search: m.GetSearch(),
 	}
 	if m.CreatedByKind != nil {
