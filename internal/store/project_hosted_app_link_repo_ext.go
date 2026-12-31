@@ -163,6 +163,9 @@ const (
 	// AppProjectKeptHasChats: a chat belongs to the project, as its own
 	// project or as a further one (chat_projects), archived chats included.
 	AppProjectKeptHasChats = "has_chats"
+	// AppProjectKeptHasContent: the project holds something else a person or
+	// their agent made (appProjectColumns); KeptBy names the table.
+	AppProjectKeptHasContent = "has_content"
 )
 
 // DeleteProjectCreatedForAppInput is one hosted app whose project, if a
@@ -188,6 +191,9 @@ type DeleteProjectCreatedForAppResult struct {
 	ProjectID string
 	// Reason is AppProjectKept*, for kept; "" otherwise.
 	Reason string
+	// KeptBy is the table whose row kept it, for has_chats and has_content;
+	// "" otherwise. For the log.
+	KeptBy string
 	// PausedTriggerIDs are the triggers the deletion paused.
 	PausedTriggerIDs []string
 }
@@ -199,8 +205,9 @@ type DeleteProjectCreatedForAppResult struct {
 // createProjectForApp made for a deploy from a git checkout (a single repo
 // whose repo_forge_apps records the app); no machine has a checkout of it
 // (project_daemons or project_daemon_detachments); no other app's valid link
-// names it; and no chat, archived or not, belongs to it (chats or
-// chat_projects). Anything else is kept or no_link, and nothing is written.
+// names it; no chat, archived or not, belongs to it; and it holds nothing else
+// a person or their agent made (appProjectColumns). Anything else is kept or
+// no_link, and nothing is written.
 //
 // It schedules through ScheduleProjectDeletion, the project delete's own
 // path, in one transaction under LockOrgApp, so a link of the app racing it
@@ -279,7 +286,6 @@ WHERE l.org_id = ?0 AND l.app_name = ?1`, in.OrgID, in.AppName).Scan(ctx, &links
 		HasRepository  bool `bun:"has_repository"`
 		CheckedOut     bool `bun:"checked_out"`
 		HoldsOtherApps bool `bun:"holds_other_apps"`
-		HasChats       bool `bun:"has_chats"`
 	}
 	// has_repository: more than one repo, or a lone repo that does not
 	// record the app (createProjectForApp's root repo always does).
@@ -291,9 +297,7 @@ WHERE l.org_id = ?0 AND l.app_name = ?1`, in.OrgID, in.AppName).Scan(ctx, &links
 	(EXISTS (SELECT 1 FROM project_daemons d WHERE d.project_id = p.id)
 		OR EXISTS (SELECT 1 FROM project_daemon_detachments x WHERE x.project_id = p.id)) AS checked_out,
 	EXISTS (SELECT 1 FROM project_hosted_apps o WHERE o.project_id = p.id AND o.org_id = p.org_id
-		AND NOT (o.org_id = ?1 AND o.app_name = ?2)) AS holds_other_apps,
-	(EXISTS (SELECT 1 FROM chats c WHERE c.project_id = p.id)
-		OR EXISTS (SELECT 1 FROM chat_projects cp WHERE cp.project_id = p.id)) AS has_chats
+		AND NOT (o.org_id = ?1 AND o.app_name = ?2)) AS holds_other_apps
 FROM projects p WHERE p.id = ?0 AND p.org_id = ?1`, projectID, in.OrgID, in.AppName).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return DeleteProjectCreatedForAppResult{}, fmt.Errorf("read the app's project eligibility: %w", err)
 	}
@@ -312,8 +316,11 @@ FROM projects p WHERE p.id = ?0 AND p.org_id = ?1`, projectID, in.OrgID, in.AppN
 		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: AppProjectKeptCheckedOut}, nil
 	case r.HoldsOtherApps:
 		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: AppProjectKeptHoldsOtherApps}, nil
-	case r.HasChats:
-		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: AppProjectKeptHasChats}, nil
+	}
+	if reason, table, err := appProjectContent(ctx, db, projectID); err != nil {
+		return DeleteProjectCreatedForAppResult{}, err
+	} else if reason != "" {
+		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: reason, KeptBy: table}, nil
 	}
 	deletion, err := ScheduleProjectDeletion(ctx, db, projectID, in.By, in.DeleteAfter, decided)
 	if err != nil {
