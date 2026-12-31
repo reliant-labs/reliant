@@ -901,6 +901,14 @@ func TestListOpenAccountRuns(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		// Two that ended: one just now, whose execution may still be open, and
+		// one long enough ago.
+		for name, ago := range map[string]string{"just-ended": "1 minute", "ended": "2 hours"} {
+			if err := store.InsertWorkflowIfAbsent(ctx, env.ORM, newWorkflow(c.id+"/"+name, c.id, nil, core.Completed(), l2Base)); err != nil {
+				t.Fatal(err)
+			}
+			mustExec(t, env, `UPDATE workflows SET completed_at = now() - $2::interval WHERE id = $1`, c.id+"/"+name, ago)
+		}
 		if err := store.InsertWorkflowIfAbsent(ctx, env.ORM, newWorkflow(c.id+"/sub-agent", c.id, ptr(c.id+"/active"), core.Active(), l2Base)); err != nil {
 			t.Fatal(err)
 		}
@@ -912,7 +920,7 @@ func TestListOpenAccountRuns(t *testing.T) {
 	}
 	var want []core.OpenRun
 	for _, chat := range []string{"other-in-own-project", "own", "own-elsewhere"} {
-		for _, name := range []string{"active", "paused", "pending"} {
+		for _, name := range []string{"active", "just-ended", "paused", "pending"} {
 			want = append(want, core.OpenRun{ChatID: chat, WorkflowID: chat + "/" + name})
 		}
 	}

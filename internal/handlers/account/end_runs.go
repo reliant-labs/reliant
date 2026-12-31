@@ -32,7 +32,11 @@ const (
 // steps do not run: waiting for those takes longer than this rpc has.
 //
 // Every run is tried, for at most budget in all. A run not known to have ended
-// is an error; calling again finds only the runs still open.
+// is an error, and calling again tries those that are left.
+//
+// A run whose row ended just now is among them, because its execution may still
+// be open. Ending one that has closed changes nothing, so it is ended again on
+// each pass rather than remembered: a new run may have started under its id.
 func (s *Service) endRuns(ctx context.Context, userID string, budget time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()

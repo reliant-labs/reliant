@@ -141,12 +141,21 @@ func ListRootWorkflows(ctx context.Context, db orm.Context, chatID string) ([]*c
 	})
 }
 
+// recentlyEndedRun is how long after its row was marked ended a run may still
+// be executing: the write of that very row is retried for up to ten minutes
+// (the runtime's terminalStatusDeadline), and what follows it takes seconds.
+const recentlyEndedRun = 15 * time.Minute
+
 // ListOpenAccountRuns lists the runs that have not ended (pending, active or
 // paused) in the chats that deleting userID's account removes: their own, and
 // every chat in a project of theirs, which goes with the project whoever owns
 // it. It lists each chat's own run and its compaction. A sub-agent runs inside
 // its chat's run, so it is not listed.
 func ListOpenAccountRuns(ctx context.Context, db orm.Context, userID string) ([]core.OpenRun, error) {
+	// A run that ended a moment ago is listed too. Its row says so before its
+	// execution has closed, and a run woken in its last moments goes on as a
+	// new one under the same id, whose row reads ended until it starts. Only
+	// Temporal knows, and the caller ends each run there.
 	var runs []core.OpenRun
 	if err := db.Bun().NewRaw(`SELECT w.chat_id, w.id AS workflow_id
 FROM workflows w
@@ -155,8 +164,9 @@ WHERE w.chat_id = ANY(ARRAY(
     UNION
     SELECT c.id FROM chats c JOIN projects p ON p.id = c.project_id WHERE p.user_id = ?0))
   AND w.parent_id IS NULL
-  AND (w.state IN (1, 2) OR (w.state = 3 AND w.stop_reason = 3))
-ORDER BY w.id`, userID).Scan(ctx, &runs); err != nil && !errors.Is(err, sql.ErrNoRows) {
+  AND (w.state IN (1, 2) OR (w.state = 3 AND w.stop_reason = 3)
+    OR w.completed_at > now() - make_interval(secs => ?1))
+ORDER BY w.id`, userID, recentlyEndedRun.Seconds()).Scan(ctx, &runs); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("list the account's open runs: %w", err)
 	}
 	return runs, nil
