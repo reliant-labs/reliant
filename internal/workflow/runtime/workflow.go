@@ -1381,6 +1381,9 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	rootPin := rootCatalogPin(input)
 	loadedWf, err := loadWorkflowDefinition(ctx, input)
 	if err != nil {
+		if errors.Is(err, errRootLoadStopped) {
+			return nil, ctx.Err()
+		}
 		// Notify user of the workflow parsing/loading error
 		notifyWorkflowError(ctx, input.ChatID, workflowID, input.WorkflowName, thread, "workflow_parse_error", err.Error())
 		return nil, fmt.Errorf("failed to load workflow definition: %w", err)
@@ -3934,16 +3937,6 @@ type LoadedWorkflow struct {
 func loadWorkflowDefinition(ctx workflow.Context, input WorkflowInput) (*LoadedWorkflow, error) {
 	logger := workflow.GetLogger(ctx)
 
-	activityOpts := workflow.ActivityOptions{
-		StartToCloseTimeout: 30 * time.Second,
-		RetryPolicy: &temporal.RetryPolicy{
-			InitialInterval:    time.Second,
-			BackoffCoefficient: 2.0,
-			MaximumInterval:    30 * time.Second,
-			MaximumAttempts:    3,
-		},
-	}
-
 	// Load workflow from database/file
 	// Pass ChatID to allow the activity to resolve project-relative workflow paths
 	loadInput := types.LoadWorkflowInput{
@@ -3957,7 +3950,16 @@ func loadWorkflowDefinition(ctx workflow.Context, input WorkflowInput) (*LoadedW
 		Root: true,
 	}
 	var result LoadedWorkflow
-	if err := executeBookkeeping(ctx, activityOpts, "ActivityLoadWorkflow", loadInput).Get(ctx, &result); err != nil {
+	err := executeBookkeeping(ctx, rootLoadOptions(), "ActivityLoadWorkflow", loadInput).Get(ctx, &result)
+	if rootLoadWaitsForDatabase(ctx, err) {
+		logger.Warn("[Workflow Runtime] The database did not answer the root load; loading again, waiting for it", "error", err)
+		waitCtx := workflow.WithActivityOptions(ctx, rootLoadWaitOptions())
+		err = workflow.ExecuteActivity(waitCtx, "ActivityLoadWorkflow", loadInput).Get(ctx, &result)
+		if err != nil && ctx.Err() != nil {
+			return nil, errRootLoadStopped
+		}
+	}
+	if err != nil {
 		logger.Error("[Workflow Runtime] Failed to load workflow", "error", err)
 		return nil, err
 	}

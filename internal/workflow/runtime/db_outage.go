@@ -3,12 +3,14 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/dbconn"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/workflow"
 )
 
 // ============================================================================
@@ -23,7 +25,7 @@ import (
 // PgBouncer's server_login_retry makes every attempt during the outage fail in
 // milliseconds, so the whole ladder was spent inside the outage.
 //
-// Two places wait instead of failing:
+// These places wait instead of failing:
 //
 //   - writeMessageWithRetry: a node's delegated save_message already holds the
 //     activity's result (for call_llm, a paid-for LLM turn). Failing the
@@ -35,6 +37,9 @@ import (
 //     then fails retryably with a short NextRetryDelay. One outage costs one
 //     attempt, however long it lasts, and the retry runs seconds after the
 //     database is back rather than at the next rung of the ladder.
+//   - the root load of a run, which is a local activity and so is not held:
+//     when the database did not answer it, loadWorkflowDefinition loads again
+//     as a regular activity, which is (rootLoadWaitOptions).
 //
 // Both recognise the outage with dbconn.Unavailable, which is specific to the
 // database: an LLM provider's dropped connection is not held here.
@@ -218,4 +223,64 @@ func (w *ActivityWrapper[I, O]) databaseAnswers(ctx context.Context, workflowID 
 		return true
 	}
 	return probeCtx.Err() == nil && !dbconn.Unavailable(err)
+}
+
+// errRootLoadStopped is loadWorkflowDefinition's error for a run stopped while
+// its load waited for the database: stopped, not failed.
+var errRootLoadStopped = errors.New("the run was stopped while its root load waited for the database")
+
+// rootLoadWaitGate is the GetVersion changeID of the root load's wait. It is
+// read only once a root load has failed for the database, so no other run
+// records it, and a history that failed there before the wait replays as it
+// was.
+const rootLoadWaitGate = "root-load-waits-for-database"
+
+// rootLoadStartToClose is what one attempt of the root load may take when the
+// database answers.
+const rootLoadStartToClose = 30 * time.Second
+
+// rootLoadOptions are the root load's activity options.
+func rootLoadOptions() workflow.ActivityOptions {
+	return workflow.ActivityOptions{
+		StartToCloseTimeout: rootLoadStartToClose,
+		RetryPolicy: &temporal.RetryPolicy{
+			InitialInterval:    time.Second,
+			BackoffCoefficient: 2.0,
+			MaximumInterval:    30 * time.Second,
+			MaximumAttempts:    3,
+		},
+	}
+}
+
+// rootLoadWaitOptions are the root load's options once it is to wait for the
+// database (awaitDatabase).
+//
+// An attempt may hold for the whole ride-out and still fail by itself.
+// Schedule-to-close leaves a minute over the ride-out, for the attempt that
+// loads once the database answers; it is where the wait ends, so an outage
+// longer than that fails the run.
+//
+// Time queued for a worker counts against it too. A worker runs 1000
+// activities at once (the SDK's default, which workerOptions keeps), and a
+// load that found no slot in that time fails the run, which is what it did
+// without the wait.
+func rootLoadWaitOptions() workflow.ActivityOptions {
+	opts := rootLoadOptions()
+	opts.StartToCloseTimeout = dbOutageRideOut + rootLoadStartToClose
+	opts.ScheduleToCloseTimeout = dbOutageRideOut + time.Minute
+	opts.HeartbeatTimeout = activityHeartbeatTimeout
+	return opts
+}
+
+// rootLoadWaitsForDatabase reports whether a root load that failed with err is
+// to run again as a regular activity, which waits for the database.
+func rootLoadWaitsForDatabase(ctx workflow.Context, err error) bool {
+	var app *temporal.ApplicationError
+	if !errors.As(err, &app) || app.Type() != DatabaseUnavailableErrType {
+		return false
+	}
+	// A run from before bookkeepingLocalGate loaded as a regular activity,
+	// which has waited already. Asking for that gate again records nothing.
+	return workflow.GetVersion(ctx, bookkeepingLocalGate, workflow.DefaultVersion, 1) >= 1 &&
+		workflow.GetVersion(ctx, rootLoadWaitGate, workflow.DefaultVersion, 1) >= 1
 }
