@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	controlplanev1 "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
 	daemonv1 "github.com/reliant-labs/reliant/gen/controlplane/services/daemon/v1"
 	"github.com/reliant-labs/reliant/gen/controlplane/services/daemon/v1/controlplanev1connect"
@@ -75,8 +76,8 @@ func TestMachineLifecycleAndPreviewAccess(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	mux.Handle(oauth2.AuthorizationServerMetadataPath, cliauth.MetadataHandler(srv.URL))
-	t.Setenv(envServerURL, srv.URL)
-	t.Setenv(envToken, "rlat_login")
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
+	t.Setenv(cliconn.EnvToken, "rlat_login")
 	t.Setenv(daemonpolicy.AgentShellEnv, "")
 
 	out, err := executeRoot(t, "machine", "create", "build-box", "--size", "m", "--idle-timeout", "30m")
@@ -192,8 +193,8 @@ func TestWebAppOnlyVerbsSendTheReaderToTheWebApp(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	mux.Handle(oauth2.AuthorizationServerMetadataPath, cliauth.MetadataHandler(srv.URL))
-	t.Setenv(envServerURL, srv.URL)
-	t.Setenv(envToken, "rlat_login")
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
+	t.Setenv(cliconn.EnvToken, "rlat_login")
 	t.Setenv(daemonpolicy.AgentShellEnv, "")
 
 	for _, args := range [][]string{

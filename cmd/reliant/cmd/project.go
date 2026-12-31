@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/errreason"
@@ -60,7 +61,7 @@ Targets --server (else RELIANT_SERVER_URL, else the default), authenticated by
 RELIANT_TOKEN or the login 'reliant auth login' stored for that server.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
@@ -91,7 +92,7 @@ RELIANT_TOKEN or the login 'reliant auth login' stored for that server.`,
 						return nil
 					}
 				}
-				return conn.annotate(fmt.Errorf("creating project: %w", err))
+				return conn.Annotate(fmt.Errorf("creating project: %w", err))
 			}
 
 			fmt.Fprintln(cmd.OutOrStdout(), resp.Msg.GetProject().GetId())
@@ -118,14 +119,14 @@ Targets --server (else RELIANT_SERVER_URL, else the default), authenticated by
 RELIANT_TOKEN or the login 'reliant auth login' stored for that server.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
 
 			resp, err := newProjectServiceClient(conn).ListProjects(cmd.Context(), connect.NewRequest(&reliantv1.ListProjectsRequest{}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("listing projects: %w", err))
+				return conn.Annotate(fmt.Errorf("listing projects: %w", err))
 			}
 			projects := resp.Msg.GetProjects()
 
@@ -208,21 +209,21 @@ type projectResolverClient interface {
 // resolved connection — same server and same bearer as every other cloud
 // command, so 'project list' and 'workflow run' can never disagree about which
 // server they are talking to.
-func newProjectServiceClient(conn *connection) reliantv1connect.ProjectServiceClient {
-	return reliantv1connect.NewProjectServiceClient(conn.httpClient(), conn.ServerURL)
+func newProjectServiceClient(conn *cliconn.Connection) reliantv1connect.ProjectServiceClient {
+	return reliantv1connect.NewProjectServiceClient(conn.HTTPClient(), conn.ServerURL)
 }
 
 // resolveProjectPathToID resolves a filesystem path to a project ID on the
 // connection's server, creating the project if needed. This is the entry point
 // 'workflow run --project-path' calls.
-func resolveProjectPathToID(ctx context.Context, conn *connection, path string) (string, error) {
+func resolveProjectPathToID(ctx context.Context, conn *cliconn.Connection, path string) (string, error) {
 	return resolveProjectPathToIDOn(ctx, conn, path, "")
 }
 
 // findProjectPathToID is the ID of the caller's project at path, "" when the
 // folder is no project. Unlike resolveProjectPathToID it never creates one:
 // for commands that only read, or act only on, a project that already exists.
-func findProjectPathToID(ctx context.Context, conn *connection, path string) (string, error) {
+func findProjectPathToID(ctx context.Context, conn *cliconn.Connection, path string) (string, error) {
 	absPath, err := filepath.Abs(path)
 	if err != nil {
 		return "", fmt.Errorf("resolving project path: %w", err)
@@ -233,7 +234,7 @@ func findProjectPathToID(ctx context.Context, conn *connection, path string) (st
 // resolveProjectPathToIDOn is resolveProjectPathToID for the folder on one
 // machine (daemonID; "" is the user's default machine): the project is found,
 // attached or created there (CreateProjectRequest.daemon_id).
-func resolveProjectPathToIDOn(ctx context.Context, conn *connection, path, daemonID string) (string, error) {
+func resolveProjectPathToIDOn(ctx context.Context, conn *cliconn.Connection, path, daemonID string) (string, error) {
 	absPath, err := filepath.Abs(path)
 	if err != nil {
 		return "", fmt.Errorf("resolving project path: %w", err)

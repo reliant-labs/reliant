@@ -22,6 +22,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/reliant-labs/forge/pkg/accesstoken"
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/cliauth"
 	"github.com/reliant-labs/reliant/internal/config"
@@ -163,7 +164,7 @@ func daemonNonInteractive(nonInteractive, managed bool) bool {
 // refused and not saved, so the machine never ends up connected as an account
 // other than the one it is logged in to the CLI as. A control plane that does
 // not name the approving account cannot be checked and is taken as before.
-func registerDaemon(ctx context.Context, cmd *cobra.Command, conn *connection, account string, want cliauth.Account, nonInteractive bool) error {
+func registerDaemon(ctx context.Context, cmd *cobra.Command, conn *cliconn.Connection, account string, want cliauth.Account, nonInteractive bool) error {
 	apiURL, gwURL := conn.ServerURL, conn.GatewayURL
 	if nonInteractive {
 		return fmt.Errorf("daemon login: %w", cliauth.ErrInteractiveRequired)
@@ -212,7 +213,7 @@ func registerDaemon(ctx context.Context, cmd *cobra.Command, conn *connection, a
 	if want.Known() && approved.Known() && !approved.Same(want) {
 		return fmt.Errorf("this machine was approved as %s, but you are logged in to the CLI as %s, so the sign-in was not saved.\n"+
 			"Approve the code while signed in to Reliant as %s, or run 'reliant auth login%s' as %s first",
-			approved, want, want, conn.serverFlagHint(), approved)
+			approved, want, want, conn.ServerFlagHint(), approved)
 	}
 
 	creds := &auth.DaemonCredentials{
@@ -236,8 +237,8 @@ func registerDaemon(ctx context.Context, cmd *cobra.Command, conn *connection, a
 		fmt.Fprintf(cmd.OutOrStdout(), "  Account:     %s\n", approved)
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "  Credentials: %s\n", credsPath)
-	fmt.Fprintf(cmd.OutOrStdout(), "  Server:      %s\n", conn.describeServer())
-	fmt.Fprintf(cmd.OutOrStdout(), "  Gateway:     %s\n", conn.describeGateway())
+	fmt.Fprintf(cmd.OutOrStdout(), "  Server:      %s\n", conn.DescribeServer())
+	fmt.Fprintf(cmd.OutOrStdout(), "  Gateway:     %s\n", conn.DescribeGateway())
 	return nil
 }
 
@@ -317,7 +318,7 @@ func daemonCredsExpiringSoon(creds *auth.DaemonCredentials, now time.Time) bool 
 // want, when known, is the CLI login's account: a stored credential is used
 // only when it is recorded as that account (daemonAccountForCLILogin recorded
 // it), and a registration must be approved as it.
-func ensureDaemonCredentials(ctx context.Context, cmd *cobra.Command, conn *connection, account string, want cliauth.Account, nonInteractive bool) (*auth.DaemonCredentials, error) {
+func ensureDaemonCredentials(ctx context.Context, cmd *cobra.Command, conn *cliconn.Connection, account string, want cliauth.Account, nonInteractive bool) (*auth.DaemonCredentials, error) {
 	apiURL, gwURL := conn.ServerURL, conn.GatewayURL
 
 	creds, err := auth.ReadDaemonCredentials(apiURL, account)
@@ -385,7 +386,7 @@ func ensureDaemonCredentials(ctx context.Context, cmd *cobra.Command, conn *conn
 // someone else instead. cliLogin says the sign-in was chosen because it is the
 // CLI login's account; then logging the CLI in as someone else is the remedy,
 // since that retires this sign-in.
-func savedSignInNotice(creds *auth.DaemonCredentials, conn *connection, cliLogin bool) string {
+func savedSignInNotice(creds *auth.DaemonCredentials, conn *cliconn.Connection, cliLogin bool) string {
 	saved := "Using the daemon sign-in saved on this machine"
 	if who := daemonSignInAccount(creds).String(); who != "" {
 		saved += " for " + who
@@ -396,11 +397,11 @@ func savedSignInNotice(creds *auth.DaemonCredentials, conn *connection, cliLogin
 	if cliLogin {
 		return fmt.Sprintf("%s, the account you are logged in to the CLI as, so there is no pairing code to approve.\n"+
 			"Not you? Run 'reliant auth login%s' and sign in as yourself, then 'reliant daemon start%s' again.\n",
-			saved, conn.serverFlagHint(), conn.serverFlagHint())
+			saved, conn.ServerFlagHint(), conn.ServerFlagHint())
 	}
 	return fmt.Sprintf("%s, so there is no pairing code to approve.\n"+
 		"Not you? Run 'reliant auth logout%s', then 'reliant daemon start%s' again.\n",
-		saved, conn.serverFlagHint(), conn.serverFlagHint())
+		saved, conn.ServerFlagHint(), conn.ServerFlagHint())
 }
 
 // daemonCredentialPollInterval is how often a non-interactive daemon with no
@@ -422,7 +423,7 @@ var daemonCredentialPollInterval = 3 * time.Second
 // instead of as a crash, and re-checks the credentials file on disk until one
 // appears or ctx is cancelled (SIGINT/SIGTERM are wired to ctx cancellation by
 // watchShutdownSignals, so this loop stays responsive to graceful shutdown).
-func waitForCredentialsNonInteractive(ctx context.Context, cmd *cobra.Command, conn *connection, account, dataDir string) (*auth.DaemonCredentials, error) {
+func waitForCredentialsNonInteractive(ctx context.Context, cmd *cobra.Command, conn *cliconn.Connection, account, dataDir string) (*auth.DaemonCredentials, error) {
 	fmt.Fprintln(cmd.OutOrStdout(), "No daemon credentials found and running non-interactively — waiting for sign-in...")
 	w := credentialWait{dataDir: dataDir, started: time.Now()}
 
@@ -466,7 +467,7 @@ type credentialWait struct {
 
 // poll is one check: the credential when there is a usable one, else nil
 // with the reason recorded.
-func (w *credentialWait) poll(ctx context.Context, cmd *cobra.Command, conn *connection, account string) *auth.DaemonCredentials {
+func (w *credentialWait) poll(ctx context.Context, cmd *cobra.Command, conn *cliconn.Connection, account string) *auth.DaemonCredentials {
 	w.attempts++
 	creds, reason, err := checkDaemonCredentials(conn.ServerURL, account, time.Now())
 	if creds != nil {
@@ -528,7 +529,7 @@ func checkDaemonCredentials(serverURL, account string, now time.Time) (*auth.Dae
 // cliauth.ErrInteractiveRequired as a fatal error. This is the seam used
 // by both the initial credential resolution and the auth-failure retry path
 // in `daemon start`, so neither can regress into popping a browser.
-func resolveOrAwaitCredentials(ctx context.Context, cmd *cobra.Command, conn *connection, account string, want cliauth.Account, dataDir string, nonInteractive bool) (*auth.DaemonCredentials, error) {
+func resolveOrAwaitCredentials(ctx context.Context, cmd *cobra.Command, conn *cliconn.Connection, account string, want cliauth.Account, dataDir string, nonInteractive bool) (*auth.DaemonCredentials, error) {
 	creds, err := ensureDaemonCredentials(withPairingRecord(ctx, dataDir), cmd, conn, account, want, nonInteractive)
 	if err == nil {
 		shareDaemonSessionWithForge(conn, creds)
@@ -551,7 +552,7 @@ func resolveOrAwaitCredentials(ctx context.Context, cmd *cobra.Command, conn *co
 // the auth-failure retry path: the caller has already deleted stale
 // credentials and needs a fresh registration, but a non-interactive daemon
 // must idle rather than fail when that requires a login it cannot run.
-func registerOrAwaitCredentials(ctx context.Context, cmd *cobra.Command, conn *connection, account string, want cliauth.Account, dataDir string, nonInteractive bool) (*auth.DaemonCredentials, error) {
+func registerOrAwaitCredentials(ctx context.Context, cmd *cobra.Command, conn *cliconn.Connection, account string, want cliauth.Account, dataDir string, nonInteractive bool) (*auth.DaemonCredentials, error) {
 	regErr := registerDaemon(withPairingRecord(ctx, dataDir), cmd, conn, account, want, nonInteractive)
 	if regErr == nil {
 		newCreds, readErr := auth.ReadDaemonCredentials(conn.ServerURL, account)
@@ -603,7 +604,7 @@ func stoppedAwaitingSignIn(err error, nonInteractive bool) bool {
 // this is where the three mint paths stop mattering.
 //
 // Best-effort by design: the daemon is functional either way.
-func shareDaemonSessionWithForge(conn *connection, creds *auth.DaemonCredentials) {
+func shareDaemonSessionWithForge(conn *cliconn.Connection, creds *auth.DaemonCredentials) {
 	if creds == nil || creds.PAT == "" {
 		return
 	}
@@ -737,7 +738,7 @@ func finishPastedToken(ctx context.Context, readCh <-chan pastedTokenRead, isPip
 // is what later no-flag `daemon status`/`stop` resolve their instance from.
 // verified says whether the gateway has accepted the token yet; the message
 // says only what is true.
-func credentialsFromToken(cmd *cobra.Command, conn *connection, token, account string, verified bool) (*auth.DaemonCredentials, error) {
+func credentialsFromToken(cmd *cobra.Command, conn *cliconn.Connection, token, account string, verified bool) (*auth.DaemonCredentials, error) {
 	creds := &auth.DaemonCredentials{
 		PAT:          token,
 		ServerURL:    conn.ServerURL,
@@ -775,10 +776,10 @@ different credential and is not reused.
 After registering, run 'reliant daemon start' to connect.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Registration mints a credential for a specific server — the
-			// daemon store is keyed by it. Not resolveConnection: registering
+			// daemon store is keyed by it. Not cliconn.ResolveConnection: registering
 			// is how you GET a credential; requiring one first would be
 			// circular.
-			conn, err := resolveServer(cmd)
+			conn, err := cliconn.ResolveServer(cmd)
 			if err != nil {
 				return err
 			}
@@ -798,7 +799,7 @@ After registering, run 'reliant daemon start' to connect.`,
 				fmt.Fprintln(cmd.OutOrStdout(), "Daemon is already registered")
 				fmt.Fprintf(cmd.OutOrStdout(), "  Credentials: %s\n", credsPath)
 				fmt.Fprintf(cmd.OutOrStdout(), "  Server:      %s\n", creds.ServerURL)
-				fmt.Fprintf(cmd.OutOrStdout(), "\nTo re-register, run 'reliant auth logout%s' and then this command again.\n", conn.serverFlagHint())
+				fmt.Fprintf(cmd.OutOrStdout(), "\nTo re-register, run 'reliant auth logout%s' and then this command again.\n", conn.ServerFlagHint())
 				return nil
 			}
 
@@ -840,7 +841,7 @@ func daemonCredentialRefused(err error) bool {
 // runtime knows whether it already set a saved id aside and why that did not
 // help. A refused --token is a token problem and says so. A refused stored
 // credential is re-minted (reRegister). Everything else is reported as is.
-func daemonStartFailure(err error, useToken bool, conn *connection) (failure error, reRegister bool) {
+func daemonStartFailure(err error, useToken bool, conn *cliconn.Connection) (failure error, reRegister bool) {
 	switch {
 	case errors.Is(err, daemonruntime.ErrUpgradeExit):
 		// Not a failure: the daemon drained and exited so it is restarted
@@ -1127,7 +1128,7 @@ keeps running.
 			if err != nil {
 				return err
 			}
-			webOrigins, err := cliWebOrigins(cmd)
+			webOrigins, err := cliconn.CLIWebOrigins(cmd)
 			if err != nil {
 				return err
 			}
@@ -1158,10 +1159,10 @@ keeps running.
 			// runtime record, the stable daemon id — lives inside that
 			// directory.
 			//
-			// resolveServer, not resolveConnection: the daemon authenticates
+			// cliconn.ResolveServer, not cliconn.ResolveConnection: the daemon authenticates
 			// with its own daemon:connect token from the daemon store, keyed
 			// by this server, so it needs no CLI credential.
-			conn, err := resolveServer(cmd)
+			conn, err := cliconn.ResolveServer(cmd)
 			if err != nil {
 				return err
 			}
@@ -1337,7 +1338,7 @@ keeps running.
 			}
 
 			// --- Client mode: resolve credentials for outbound connection ---
-			logging.Info("Daemon target resolved", "server", conn.describeServer(), "gateway", conn.describeGateway())
+			logging.Info("Daemon target resolved", "server", conn.DescribeServer(), "gateway", conn.DescribeGateway())
 
 			var creds *auth.DaemonCredentials
 			if useToken {
@@ -1416,7 +1417,7 @@ keeps running.
 					if err != nil || c == nil || strings.TrimSpace(c.PAT) == "" {
 						return nil, errors.New("no daemon credential for this server")
 					}
-					return newProjectServiceClient(&connection{ServerURL: conn.ServerURL, skipTLSVerify: conn.skipTLSVerify, Token: c.PAT}), nil
+					return newProjectServiceClient(&cliconn.Connection{ServerURL: conn.ServerURL, SkipTLSVerify: conn.SkipTLSVerify, Token: c.PAT}), nil
 				}, daemonAttachPoll)
 			}
 
@@ -1627,7 +1628,7 @@ stream is not established.`,
 			if err != nil {
 				return err
 			}
-			conn, err := resolveServer(cmd)
+			conn, err := cliconn.ResolveServer(cmd)
 			if err != nil {
 				return err
 			}
@@ -1914,7 +1915,7 @@ Settings → Machines in the Reliant app.`,
 			if err != nil {
 				return err
 			}
-			conn, err := resolveServer(cmd)
+			conn, err := cliconn.ResolveServer(cmd)
 			if err != nil {
 				return err
 			}
@@ -1961,7 +1962,7 @@ func newDaemonLogsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			conn, err := resolveServer(cmd)
+			conn, err := cliconn.ResolveServer(cmd)
 			if err != nil {
 				return err
 			}

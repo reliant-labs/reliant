@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -54,12 +55,12 @@ holds the workspace's checkout; moving it elsewhere is refused.`,
 
 // chatClients dials the ChatService and the machine registry as the CLI
 // login.
-var chatClients = func(cmd *cobra.Command) (chatClient, machineLister, *connection, error) {
-	conn, err := resolveConnection(cmd)
+var chatClients = func(cmd *cobra.Command) (chatClient, machineLister, *cliconn.Connection, error) {
+	conn, err := cliconn.ResolveConnection(cmd)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return reliantv1connect.NewChatServiceClient(conn.httpClient(), conn.ServerURL), newDaemonRegistryClient(conn), conn, nil
+	return reliantv1connect.NewChatServiceClient(conn.HTTPClient(), conn.ServerURL), newDaemonRegistryClient(conn), conn, nil
 }
 
 func newChatListCmd() *cobra.Command {
@@ -90,7 +91,7 @@ func newChatListCmd() *cobra.Command {
 			req := &reliantv1.ListChatsRequest{ProjectId: projectID, Limit: proto.Int32(want)}
 			resp, err := chats.ListChats(cmd.Context(), connect.NewRequest(req))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("listing chats: %w", err))
+				return conn.Annotate(fmt.Errorf("listing chats: %w", err))
 			}
 			list := resp.Msg.GetChats()
 			if len(list) >= int(want) {
@@ -131,7 +132,7 @@ Pull requests are listed to the chat's owner only.`,
 			}
 			resp, err := chats.GetChat(cmd.Context(), connect.NewRequest(&reliantv1.GetChatRequest{ChatId: strings.TrimSpace(args[0])}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("reading chat: %w", err))
+				return conn.Annotate(fmt.Errorf("reading chat: %w", err))
 			}
 			prs, err := chatPullRequests(cmd.Context(), chats, resp.Msg.GetChat().GetId())
 			if err != nil {
@@ -200,7 +201,7 @@ holds its checkout.`,
 				DaemonId: daemonID,
 			}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("setting the chat's machine: %w", err))
+				return conn.Annotate(fmt.Errorf("setting the chat's machine: %w", err))
 			}
 			out := cmd.OutOrStdout()
 			if clear {

@@ -1,5 +1,13 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+
+// Package cliconn is how a command reaches a Reliant server: which server and
+// credential it uses, the HTTP and SDK clients that carry them, and what a
+// failed call says. Commands in cmd/reliant/cmd and cmd/reliant/usercmd share
+// it, so it must not link the server graph
+// (internal/architecture TestUserCommandsDoNotLinkTheServerGraph).
+//
+//forge:exclude-contract: the CLI's connection helpers; there is no collaborator to fake
+package cliconn
 
 import (
 	"context"
@@ -48,7 +56,7 @@ import (
 // The persistent --server/--gateway flags are deliberately NOT bound to
 // package variables: a global that command code can read is a global that
 // command code will read. With no variable to reach for, the only way to get a
-// server URL is resolveServer/resolveConnection.
+// server URL is ResolveServer/ResolveConnection.
 // ============================================================================
 
 const (
@@ -56,13 +64,13 @@ const (
 	flagGateway = "gateway"
 
 	// The variables behind the flags and the token, named in messages.
-	envServerURL  = "RELIANT_SERVER_URL"
-	envGatewayURL = "RELIANT_GATEWAY_URL"
-	// envToken supplies a bearer for one invocation (CI, scripts), ahead of the
+	EnvServerURL  = "RELIANT_SERVER_URL"
+	EnvGatewayURL = "RELIANT_GATEWAY_URL"
+	// EnvToken supplies a bearer for one invocation (CI, scripts), ahead of the
 	// stored login. There is no --token flag: `daemon start --token` already
 	// means "read a daemon token from stdin", and a second meaning of one flag
 	// name is how a secret ends up on a command line and in shell history.
-	envToken = "RELIANT_TOKEN"
+	EnvToken = "RELIANT_TOKEN"
 )
 
 // valueSource records where a resolved URL came from, so an error can tell the
@@ -70,21 +78,21 @@ const (
 type valueSource int
 
 const (
-	// sourceDefault is the build's default (the proto default, or the
+	// SourceDefault is the build's default (the proto default, or the
 	// release's stamped one).
-	sourceDefault valueSource = iota
-	// sourceFlag means the user passed the flag explicitly on this invocation.
-	sourceFlag
-	// sourceEnv means an environment variable (or the config file) supplied
+	SourceDefault valueSource = iota
+	// SourceFlag means the user passed the flag explicitly on this invocation.
+	SourceFlag
+	// SourceEnv means an environment variable (or the config file) supplied
 	// the value directly.
-	sourceEnv
-	// sourceDerived means the value was computed from the resolved server URL.
-	sourceDerived
+	SourceEnv
+	// SourceDerived means the value was computed from the resolved server URL.
+	SourceDerived
 )
 
 // connection is the resolved server + credential pair a cloud-facing command
 // should use.
-type connection struct {
+type Connection struct {
 	ServerURL    string
 	ServerSource valueSource
 	// GatewayURL is the daemon gateway endpoint; it tracks the resolved server
@@ -92,15 +100,15 @@ type connection struct {
 	GatewayURL    string
 	GatewaySource valueSource
 	// Token is the rlat_ bearer for Authorization headers. Empty until
-	// resolveConnection fills it in.
+	// ResolveConnection fills it in.
 	Token string
 	// TokenFrom names where Token came from (RELIANT_TOKEN or the file path),
 	// for diagnostics. Never the token.
 	TokenFrom string
-	// envToken is RELIANT_TOKEN as loaded, trimmed; "" when unset.
-	envToken string
-	// skipTLSVerify is RELIANT_SKIP_TLS_VERIFY.
-	skipTLSVerify bool
+	// EnvToken is RELIANT_TOKEN as loaded, trimmed; "" when unset.
+	EnvToken string
+	// SkipTLSVerify is RELIANT_SKIP_TLS_VERIFY.
+	SkipTLSVerify bool
 }
 
 // flagChanged reports whether the user passed the named flag on this
@@ -112,12 +120,12 @@ func flagChanged(cmd *cobra.Command, name string) bool {
 	return f != nil && f.Changed
 }
 
-// buildConnectionDefaults is the server and gateway this build targets when
+// BuildConnectionDefaults is the server and gateway this build targets when
 // nothing selects one: CLIConfig's proto defaults, overlaid by what a release
 // stamped into internal/config.BuildDefaults. A value equal to it is the default
 // for provenance; a loaded value that differs came from the environment or
 // the config file.
-func buildConnectionDefaults() (server, gateway string) {
+func BuildConnectionDefaults() (server, gateway string) {
 	defaults, err := forgeconfig.DefaultsTyped[*config.CLIConfig]()
 	if err == nil {
 		server, gateway = defaults.GetConnection().GetServerUrl(), defaults.GetConnection().GetGatewayUrl()
@@ -125,59 +133,59 @@ func buildConnectionDefaults() (server, gateway string) {
 	// A stamp the loader refused fails every Load, so only a valid one
 	// reaches a command; its keys are env_var names.
 	if stamp, err := url.ParseQuery(strings.TrimSpace(config.BuildDefaults)); err == nil {
-		if v, ok := stamp[envServerURL]; ok && len(v) > 0 {
+		if v, ok := stamp[EnvServerURL]; ok && len(v) > 0 {
 			server = v[0]
 		}
-		if v, ok := stamp[envGatewayURL]; ok && len(v) > 0 {
+		if v, ok := stamp[EnvGatewayURL]; ok && len(v) > 0 {
 			gateway = v[0]
 		}
 	}
 	return server, gateway
 }
 
-// resolveServer resolves WHERE a command talks, without requiring credentials:
+// ResolveServer resolves WHERE a command talks, without requiring credentials:
 //
 //	server:   --server > RELIANT_SERVER_URL > the build's default
 //	gateway:  --gateway > RELIANT_GATEWAY_URL > the build's default when the
 //	          server is the default one, else derived from the resolved server
 //
-// Commands that need a bearer call resolveConnection instead. Login is the
+// Commands that need a bearer call ResolveConnection instead. Login is the
 // reason this half stands alone: "where do I log in" must not depend on
 // already being logged in. The daemon commands use it too: a daemon credential
 // lives in the daemon store keyed by this same server, so one machine can run
 // daemons against prod and a dev stack, chosen by --server.
-func resolveServer(cmd *cobra.Command) (*connection, error) {
+func ResolveServer(cmd *cobra.Command) (*Connection, error) {
 	cfg, err := config.LoadCLIConfig(cmd)
 	if err != nil {
 		return nil, err
 	}
 	c := cfg.GetConnection()
-	defaultServer, defaultGateway := buildConnectionDefaults()
-	conn := &connection{
+	defaultServer, defaultGateway := BuildConnectionDefaults()
+	conn := &Connection{
 		ServerURL:     c.GetServerUrl(),
-		ServerSource:  sourceDefault,
-		envToken:      strings.TrimSpace(c.GetToken()),
-		skipTLSVerify: c.GetSkipTlsVerify(),
+		ServerSource:  SourceDefault,
+		EnvToken:      strings.TrimSpace(c.GetToken()),
+		SkipTLSVerify: c.GetSkipTlsVerify(),
 	}
 	switch {
 	case flagChanged(cmd, flagServer):
-		conn.ServerSource = sourceFlag
+		conn.ServerSource = SourceFlag
 	case conn.ServerURL != defaultServer:
-		conn.ServerSource = sourceEnv
+		conn.ServerSource = SourceEnv
 	}
 	conn.GatewayURL, conn.GatewaySource = resolveGateway(cmd, conn, c.GetGatewayUrl(), defaultGateway)
 	return conn, nil
 }
 
-// resolveConnection resolves the server (see resolveServer) plus the bearer:
+// ResolveConnection resolves the server (see ResolveServer) plus the bearer:
 // RELIANT_TOKEN, else the stored login for THAT server.
-func resolveConnection(cmd *cobra.Command) (*connection, error) {
-	conn, err := resolveServer(cmd)
+func ResolveConnection(cmd *cobra.Command) (*Connection, error) {
+	conn, err := ResolveServer(cmd)
 	if err != nil {
 		return nil, err
 	}
 	if use, _ := cmd.Flags().GetBool("daemon-session"); use {
-		if conn.envToken != "" {
+		if conn.EnvToken != "" {
 			return nil, errors.New("--daemon-session cannot be combined with RELIANT_TOKEN")
 		}
 		creds, err := auth.ReadDaemonCredentials(conn.ServerURL, "")
@@ -206,14 +214,14 @@ func resolveConnection(cmd *cobra.Command) (*connection, error) {
 		conn.Token, conn.TokenFrom = creds.PAT, "daemon-session (server-bound signed-in account)"
 		return conn, nil
 	}
-	if conn.envToken != "" {
-		conn.Token, conn.TokenFrom = conn.envToken, envToken
+	if conn.EnvToken != "" {
+		conn.Token, conn.TokenFrom = conn.EnvToken, EnvToken
 		return conn, nil
 	}
 	cred, path, err := cliauth.Lookup(conn.ServerURL)
 	if errors.Is(err, cliauth.ErrNotLoggedIn) {
 		return nil, fmt.Errorf("not logged in to %s%s — run 'reliant auth login%s', or set %s",
-			conn.describeServer(), notLoggedInReason(err), conn.serverFlagHint(), envToken)
+			conn.DescribeServer(), NotLoggedInReason(err), conn.ServerFlagHint(), EnvToken)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reading credentials: %w", err)
@@ -222,10 +230,21 @@ func resolveConnection(cmd *cobra.Command) (*connection, error) {
 	return conn, nil
 }
 
-// serverFlagHint repeats --server in a suggested command when the user chose
+// NotLoggedInReason is " (<why>)" when err says more than cliauth's bare "not
+// logged in", else "" — so no message reads "not logged in (not logged in)".
+func NotLoggedInReason(err error) string {
+	reason := strings.TrimPrefix(err.Error(), cliauth.ErrNotLoggedIn.Error())
+	reason = strings.TrimPrefix(reason, ": ")
+	if reason == "" {
+		return ""
+	}
+	return " (" + reason + ")"
+}
+
+// ServerFlagHint repeats --server in a suggested command when the user chose
 // the server with it, so the suggestion targets the same server.
-func (c *connection) serverFlagHint() string {
-	if c.ServerSource == sourceFlag {
+func (c *Connection) ServerFlagHint() string {
+	if c.ServerSource == SourceFlag {
 		return " --server " + c.ServerURL
 	}
 	return ""
@@ -235,23 +254,23 @@ func (c *connection) serverFlagHint() string {
 // The key rule: a server chosen by --server or RELIANT_SERVER_URL derives its
 // own gateway, so switching servers can never leave the gateway pointed at the
 // default one.
-func resolveGateway(cmd *cobra.Command, conn *connection, gateway, defaultGateway string) (string, valueSource) {
+func resolveGateway(cmd *cobra.Command, conn *Connection, gateway, defaultGateway string) (string, valueSource) {
 	if flagChanged(cmd, flagGateway) {
 		// An explicitly empty --gateway is not a target (unlike --server,
 		// where the empty string is the value asked for): empty is this
 		// flag's documented "work it out from the server" setting.
 		if gateway != "" {
-			return gateway, sourceFlag
+			return gateway, SourceFlag
 		}
-		return deriveGatewayURL(conn.ServerURL), sourceDerived
+		return deriveGatewayURL(conn.ServerURL), SourceDerived
 	}
 	if gateway != "" && gateway != defaultGateway {
-		return gateway, sourceEnv
+		return gateway, SourceEnv
 	}
-	if conn.ServerSource == sourceDefault && defaultGateway != "" {
-		return defaultGateway, sourceDefault
+	if conn.ServerSource == SourceDefault && defaultGateway != "" {
+		return defaultGateway, SourceDefault
 	}
-	return deriveGatewayURL(conn.ServerURL), sourceDerived
+	return deriveGatewayURL(conn.ServerURL), SourceDerived
 }
 
 // deriveGatewayURL computes the gateway endpoint for a server URL by prefixing
@@ -308,41 +327,41 @@ func deriveGatewayURL(server string) string {
 	return parsed.String()
 }
 
-// describeServer renders the target server and where that value came from —
+// DescribeServer renders the target server and where that value came from —
 // the two facts a failed request needs to be actionable.
-func (c *connection) describeServer() string {
-	return c.ServerURL + " (" + c.describeSource(c.ServerSource, flagServer, envServerURL) + ")"
+func (c *Connection) DescribeServer() string {
+	return c.ServerURL + " (" + c.describeSource(c.ServerSource, flagServer, EnvServerURL) + ")"
 }
 
-// describeGateway renders the daemon gateway endpoint and its provenance.
-func (c *connection) describeGateway() string {
-	if c.GatewaySource == sourceDerived {
+// DescribeGateway renders the daemon gateway endpoint and its provenance.
+func (c *Connection) DescribeGateway() string {
+	if c.GatewaySource == SourceDerived {
 		return c.GatewayURL + " (derived from server " + c.ServerURL + ")"
 	}
-	return c.GatewayURL + " (" + c.describeSource(c.GatewaySource, flagGateway, envGatewayURL) + ")"
+	return c.GatewayURL + " (" + c.describeSource(c.GatewaySource, flagGateway, EnvGatewayURL) + ")"
 }
 
-func (c *connection) describeSource(src valueSource, flagName, envName string) string {
+func (c *Connection) describeSource(src valueSource, flagName, envName string) string {
 	switch src {
-	case sourceFlag:
+	case SourceFlag:
 		return "from the --" + flagName + " flag"
-	case sourceEnv:
+	case SourceEnv:
 		return "from " + envName
-	case sourceDerived:
+	case SourceDerived:
 		return "derived from server " + c.ServerURL
 	default:
 		return "default — no --" + flagName + " flag and no " + envName
 	}
 }
 
-// describeCredential names which credential is in play, so a rejection can be
+// DescribeCredential names which credential is in play, so a rejection can be
 // traced to the thing that has to be replaced.
-func (c *connection) describeCredential() string {
+func (c *Connection) DescribeCredential() string {
 	switch {
 	case c.Token == "":
 		return "no credential"
-	case c.TokenFrom == envToken:
-		return "the token in " + envToken
+	case c.TokenFrom == EnvToken:
+		return "the token in " + EnvToken
 	default:
 		return "the login stored in " + c.TokenFrom
 	}
@@ -353,18 +372,18 @@ func (c *connection) describeCredential() string {
 // from the raw error is that a *rejected credential* was rejected by a specific
 // server — the failure that reads as "my credentials expired" when the real
 // cause is talking to the wrong server, or holding a token minted elsewhere.
-func (c *connection) annotate(err error) error {
+func (c *Connection) Annotate(err error) error {
 	if err == nil {
 		return nil
 	}
 	if hint := scopeMissingHint(err); hint != "" {
 		return fmt.Errorf("%w\n  server:     %s\n  credential: %s\n  hint: %s",
-			err, c.describeServer(), c.describeCredential(), hint)
+			err, c.DescribeServer(), c.DescribeCredential(), hint)
 	}
 	switch connect.CodeOf(err) {
 	case connect.CodeUnauthenticated, connect.CodePermissionDenied:
 		return fmt.Errorf("%w\n  server:     %s\n  credential: %s\n  hint: the credential must belong to that server — re-authenticate with 'reliant auth login%s'",
-			err, c.describeServer(), c.describeCredential(), c.serverFlagHint())
+			err, c.DescribeServer(), c.DescribeCredential(), c.ServerFlagHint())
 	default:
 		return err
 	}
@@ -389,43 +408,43 @@ func scopeMissingHint(err error) string {
 	if strings.Contains(scopes, string(fat.ScopeReliantAPI)) {
 		return fmt.Sprintf("this credential is valid but scoped, and this command needs %s, the whole API. "+
 			"Unset %s to use your own login, or mint a whole-API token: 'reliant auth token create --name <name>' "+
-			"(narrow scopes such as runs:start cover the RunService the SDK calls, not this command)", scopes, envToken)
+			"(narrow scopes such as runs:start cover the RunService the SDK calls, not this command)", scopes, EnvToken)
 	}
 	return fmt.Sprintf("this credential is valid but lacks %s; mint a token that carries it: 'reliant auth token create --name <name> --scope %s'",
 		scopes, scopes)
 }
 
-// httpClient builds the Connect HTTP client for this connection, authenticated
+// HTTPClient builds the Connect HTTP client for this connection, authenticated
 // with the resolved bearer.
-func (c *connection) httpClient() *http.Client {
-	return c.httpClientWithBearer(c.Token)
+func (c *Connection) HTTPClient() *http.Client {
+	return c.HTTPClientWithBearer(c.Token)
 }
 
-// httpClientWithBearer is httpClient with an explicit bearer.
-func (c *connection) httpClientWithBearer(bearer string) *http.Client {
+// HTTPClientWithBearer is HTTPClient with an explicit bearer.
+func (c *Connection) HTTPClientWithBearer(bearer string) *http.Client {
 	tr := &http.Transport{
 		// Resolve *.localhost → 127.0.0.1 for dev multi-worktree setups where
 		// macOS can't resolve subdomain.localhost via DNS.
 		DialContext: transport.LocalhostDialContext,
 	}
-	if c.skipTLSVerify || shouldSkipTLSVerify(c.ServerURL) {
+	if c.SkipTLSVerify || shouldSkipTLSVerify(c.ServerURL) {
 		tr.TLSClientConfig = &crypto_tls.Config{InsecureSkipVerify: true} //nolint:gosec // dev only
 	}
 	return &http.Client{
-		Transport: &bearerAuthTransport{token: bearer, target: c.describeServer(), base: tr},
+		Transport: &bearerAuthTransport{token: bearer, target: c.DescribeServer(), base: tr},
 	}
 }
 
-// sdkClient builds the SDK client for this connection. The SDK rides the CLI's
+// SDKClient builds the SDK client for this connection. The SDK rides the CLI's
 // own transport (dial, TLS and unreachable-server naming) and bearer, so every
-// credential kind and the session and expiry checks in resolveConnection reach
+// credential kind and the session and expiry checks in ResolveConnection reach
 // the server exactly as before. A plain http:// server is the user's explicit
 // choice (--server / RELIANT_SERVER_URL), so it opts in to that.
-func (c *connection) sdkClient() (*reliant.Client, error) {
+func (c *Connection) SDKClient() (*reliant.Client, error) {
 	opts := []reliant.Option{
 		reliant.WithBaseURL(c.ServerURL),
 		reliant.WithToken(c.Token),
-		reliant.WithHTTPClient(c.httpClient()),
+		reliant.WithHTTPClient(c.HTTPClient()),
 	}
 	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(c.ServerURL)), "http://") {
 		opts = append(opts, reliant.WithInsecureHTTP())
@@ -433,10 +452,10 @@ func (c *connection) sdkClient() (*reliant.Client, error) {
 	return reliant.New(opts...)
 }
 
-// sdkCause is the error the SDK wrapped, so the CLI's own wording for a Connect
+// SDKCause is the error the SDK wrapped, so the CLI's own wording for a Connect
 // failure (rpcError, annotate) applies unchanged. An error the SDK raised
 // itself has no cause and is returned as is.
-func sdkCause(err error) error {
+func SDKCause(err error) error {
 	var re *reliant.Error
 	if errors.As(err, &re) && errors.Unwrap(re) != nil {
 		return errors.Unwrap(re)
@@ -464,7 +483,7 @@ func shouldSkipTLSVerify(server string) bool {
 // written later.
 type bearerAuthTransport struct {
 	token string
-	// target is the human-readable server + provenance (connection.describeServer).
+	// target is the human-readable server + provenance (connection.DescribeServer).
 	target string
 	base   http.RoundTripper
 }

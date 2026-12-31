@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -97,12 +98,12 @@ func newConnectionsServer(t *testing.T, trigger *reliantv1.Trigger) *fakeConnect
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	loginFor(t, srv.URL, fakeLoginToken)
-	t.Setenv(envServerURL, srv.URL)
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
 	return fake
 }
 
 // `integrations list` is a new top-level group: it must load the CLI's
-// connection config (cli_config.proto subtrees, bindCLIConfig) and dial the
+// connection config (cli_config.proto subtrees, cliconn.BindCLIConfig) and dial the
 // server as the login.
 func TestIntegrationsListDialsTheServer(t *testing.T) {
 	fake := newConnectionsServer(t, nil)

@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
 
@@ -148,7 +149,7 @@ itself, with a step that messages you.`,
   reliant trigger activate --workflow deploy-hooks --no-machine \
     --hmac-secret-file signed=./signing-secret.txt`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
@@ -162,7 +163,7 @@ itself, with a step that messages you.`,
 			req := f.enableRequest(choices)
 			resp, err := newTriggerServiceClient(conn).EnableWorkflow(cmd.Context(), connect.NewRequest(req))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("enabling workflow %q: %w%s", f.workflow, err, builtinRefHint(f.workflow)))
+				return conn.Annotate(fmt.Errorf("enabling workflow %q: %w%s", f.workflow, err, builtinRefHint(f.workflow)))
 			}
 			printWorkflowTriggerResults(cmd.OutOrStdout(), resp.Msg.GetResults())
 			if !resp.Msg.GetEnabled() {
@@ -216,7 +217,7 @@ pause. Resume with activate; remove one activation with delete.`,
 			if strings.TrimSpace(workflow) == "" {
 				return fmt.Errorf("--workflow is required")
 			}
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
@@ -243,7 +244,7 @@ pause. Resume with activate; remove one activation with delete.`,
 			}
 			resp, err := newTriggerServiceClient(conn).DisableWorkflow(cmd.Context(), connect.NewRequest(req))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("disabling workflow %q: %w%s", workflow, err, builtinRefHint(workflow)))
+				return conn.Annotate(fmt.Errorf("disabling workflow %q: %w%s", workflow, err, builtinRefHint(workflow)))
 			}
 			out := cmd.OutOrStdout()
 			for _, t := range resp.Msg.GetPaused() {
@@ -267,7 +268,7 @@ pause. Resume with activate; remove one activation with delete.`,
 	return cmd
 }
 
-func (f *activateFlags) resolve(ctx context.Context, cmd *cobra.Command, conn *connection) (*activateChoices, error) {
+func (f *activateFlags) resolve(ctx context.Context, cmd *cobra.Command, conn *cliconn.Connection) (*activateChoices, error) {
 	places := 0
 	for _, set := range []bool{f.machine != "", f.noMachine, f.machinePool != ""} {
 		if set {

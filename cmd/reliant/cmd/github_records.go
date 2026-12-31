@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -59,12 +60,12 @@ func (f *recordsPolicyFlags) labelPolicy() prrecords.LabelPolicy {
 	return prrecords.LabelPolicy{Passed: f.passed, Changes: f.changes, Held: f.held, Check: f.check, Settle: f.settle}
 }
 
-func newPullRequestRecordClient(cmd *cobra.Command) (reliantv1connect.PullRequestRecordServiceClient, *connection, error) {
-	conn, err := resolveConnection(cmd)
+func newPullRequestRecordClient(cmd *cobra.Command) (reliantv1connect.PullRequestRecordServiceClient, *cliconn.Connection, error) {
+	conn, err := cliconn.ResolveConnection(cmd)
 	if err != nil {
 		return nil, nil, err
 	}
-	return reliantv1connect.NewPullRequestRecordServiceClient(conn.httpClient(), conn.ServerURL), conn, nil
+	return reliantv1connect.NewPullRequestRecordServiceClient(conn.HTTPClient(), conn.ServerURL), conn, nil
 }
 
 func newGitHubRecordsCmd() *cobra.Command {
@@ -120,7 +121,7 @@ func newGitHubRecordsListCmd() *cobra.Command {
 			}
 			recs, err := listAllRecords(cmd.Context(), client, repo, state, pf.policy())
 			if err != nil {
-				return conn.annotate(fmt.Errorf("listing records: %w", err))
+				return conn.Annotate(fmt.Errorf("listing records: %w", err))
 			}
 			if asJSON {
 				return writeRecordsJSON(cmd.OutOrStdout(), true, recs...)
@@ -156,7 +157,7 @@ func newGitHubRecordsGetCmd() *cobra.Command {
 				Repository: repo, Number: number, Policy: pf.policy(),
 			}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("reading the record: %w", err))
+				return conn.Annotate(fmt.Errorf("reading the record: %w", err))
 			}
 			return writeRecordsJSON(cmd.OutOrStdout(), false, resp.Msg)
 		},
@@ -200,7 +201,7 @@ held or draft. It exits 0 even when they disagree: it reports.`,
 			}
 			recs, err := listAllRecords(cmd.Context(), client, repo, core.PRRecordOpen, pf.policy())
 			if err != nil {
-				return conn.annotate(fmt.Errorf("listing records: %w", err))
+				return conn.Annotate(fmt.Errorf("listing records: %w", err))
 			}
 			report := diffRecords(repo, recs, pf.labelPolicy(), time.Now())
 			if asJSON {
