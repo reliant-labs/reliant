@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
 type SpawnAgentInfo struct {
@@ -26,6 +27,9 @@ type SpawnAgentInfo struct {
 	GatedOnAgent bool   `json:"gated,omitempty"`
 	GateReason   string `json:"gate_reason,omitempty"`
 	GateUnknown  bool   `json:"gate_unknown,omitempty"`
+	// Declined is set when the model provider declined the agent's last turn:
+	// it is completed, and did not do its work.
+	Declined bool `json:"declined,omitempty"`
 	// WaitingUntil is set while the agent is parked until a provider's usage
 	// limit resets (RFC 3339 UTC): it is waiting, not failed, and retries by
 	// itself. WaitingFor names the provider when known.
@@ -421,6 +425,7 @@ func (s *spawnStatusTool) describeChild(rctx *rctx.ToolContext, child *core.Spaw
 		}
 	} else if child.WorkflowStatus != nil {
 		info.Status = child.WorkflowStatus.Label()
+		info.Declined = declinedLastTurn(child)
 	}
 
 	if info.AgentID != "" {
@@ -463,6 +468,9 @@ func writeSpawnAgentInfos(sb *strings.Builder, infos []SpawnAgentInfo) {
 			fmt.Fprintf(sb, "Preset: %s\n", info.Preset)
 		}
 		fmt.Fprintf(sb, "Status: %s\n", info.Status)
+		if info.Declined {
+			fmt.Fprintf(sb, "Outcome: failure. %s\n", declinedAgentNote)
+		}
 		if info.WaitingUntil != "" {
 			fmt.Fprintf(sb, "Waiting: %s\n", usageWaitSentence(info.WaitingFor, info.WaitingUntil, info.WaitingProbing))
 		}
@@ -690,6 +698,9 @@ func (s *spawnStatusTool) lastMessageSnapshot(rctx *rctx.ToolContext, params Spa
 	} else if signals.pendingApprovalThreads[params.AgentID] {
 		sb.WriteString("Gated: pending approval\n")
 	}
+	if metadata.HasExited && s.lastTurnDeclined(rctx, params.AgentID) {
+		fmt.Fprintf(&sb, "Outcome: failure. %s\n", declinedAgentNote)
+	}
 	if !result.Found {
 		sb.WriteString("No assistant message yet. This alone does not establish whether execution has started or is blocked.\n")
 		return WithResponseMetadata(NewTextResponse(sb.String()), metadata), nil
@@ -721,6 +732,36 @@ func (s *spawnStatusTool) lastMessageSnapshot(rctx *rctx.ToolContext, params Spa
 			params.AgentID, params.AgentID, params.AgentID)
 	}
 	return WithResponseMetadata(NewTextResponse(output), metadata), nil
+}
+
+// declinedAgentNote is what a parent is told of an agent whose last turn the
+// model provider declined, as its report said (handlers.refusedAgentReport).
+const declinedAgentNote = "The model provider's safety system declined this agent's last turn, so it stopped without finishing. " +
+	"Resuming it with the same history will probably be declined again: do not resume it, and do not send the same work again in other words."
+
+// declinedLastTurn reports whether child ended because the model provider
+// declined its last turn: the only end of an agent stored with a verdict
+// (runtime.refusedOutcome).
+func declinedLastTurn(child *core.SpawnChild) bool {
+	return child.WorkflowStatus != nil && *child.WorkflowStatus == core.Completed() &&
+		child.WorkflowOutcome != nil && *child.WorkflowOutcome == model.OutcomeFailure
+}
+
+// lastTurnDeclined is declinedLastTurn for the latest run of agentID, a
+// sub-agent of the caller or one it inherited. Best-effort: false when it
+// cannot be read.
+func (s *spawnStatusTool) lastTurnDeclined(rctx *rctx.ToolContext, agentID string) bool {
+	children, err := s.tree.ListSpawnChildren(rctx.Context, rctx.Thread)
+	if err != nil {
+		return false
+	}
+	for _, child := range latestSpawnPerAgent(children) {
+		if child.ChildThreadID != nil && *child.ChildThreadID == agentID {
+			return declinedLastTurn(child)
+		}
+	}
+	inherited := findInheritedSpawnChild(rctx, s.tree, rctx.Thread, agentID)
+	return inherited != nil && declinedLastTurn(&inherited.SpawnChild)
 }
 
 // verifyIsOwnChild confirms agentID names a spawn child of callerThreadID —
