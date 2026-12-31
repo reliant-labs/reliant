@@ -1446,11 +1446,7 @@ func hideAndSeal(p Plan, mounts []mountInfo) (masked, empty []string, err error)
 	// Sockets, whether they are there or not. One directly in Runtime or in a
 	// scratch directory is out of view already (above, and privateTmp).
 	engine, engineDir := map[string]bool{}, map[string]bool{}
-	var engines []string
-	for _, s := range p.Sockets {
-		engines = append(engines, filepath.Join(canonicalDir(filepath.Dir(s)), filepath.Base(s)))
-	}
-	for _, s := range dedupe(append(engines, aliasPaths(engines, mounts)...)) {
+	for _, s := range socketPaths(p.Sockets, mounts) {
 		d := nearestDir(s)
 		if d == "/" || scratchDirs[d] || slices.Contains(runtime, d) {
 			continue
@@ -1557,6 +1553,29 @@ func hideAndSeal(p Plan, mounts []mountInfo) (masked, empty []string, err error)
 		}
 	}
 	return append(append(masked, parents...), cover...), empty, nil
+}
+
+// socketPaths are sockets under every path they can appear at: their names in
+// every view of their directory, there or not, and every place the socket
+// itself is mounted at. Only a socket counts there: a sandbox around this one
+// may have put something else over it, and that thing's other places (such as
+// /dev/null) are not the socket's.
+func socketPaths(sockets []string, mounts []mountInfo) []string {
+	var out []string
+	for _, s := range sockets {
+		dir, name := canonicalDir(filepath.Dir(s)), filepath.Base(s)
+		s = filepath.Join(dir, name)
+		out = append(out, s)
+		for _, d := range aliasPaths([]string{dir}, mounts) {
+			out = append(out, filepath.Join(d, name))
+		}
+		for _, a := range aliasPaths([]string{s}, mounts) {
+			if fi, err := os.Lstat(a); err == nil && fi.Mode()&os.ModeSocket != 0 {
+				out = append(out, a)
+			}
+		}
+	}
+	return dedupe(out)
 }
 
 // isNullDevice reports whether fi is the null device: something already put

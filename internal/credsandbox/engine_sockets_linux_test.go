@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
 )
 
 // engineRoot is a short directory outside the private /tmp: a socket's path
@@ -230,6 +231,85 @@ func TestSandbox_ResolvConfUnderThePrivateRuntimeDirectory(t *testing.T) {
 	}
 }
 
+// A sandbox around this one has put something over a socket, or the socket is
+// mounted at a second path. Those mounts need a mount namespace of the test's
+// own, so the test re-executes itself under unshare.
+func TestSandbox_AnEngineSocketUnderAnotherMount(t *testing.T) {
+	testkit.Slow(t, "re-executes the test under unshare and builds real user, mount and PID namespaces")
+	if os.Getenv(aliasMountEnv) != "" {
+		socketUnderAnotherMount(t)
+		return
+	}
+	if err := exec.Command("unshare", "--user", "--map-root-user", "--mount", "true").Run(); err != nil {
+		t.Skipf("this host cannot make the mounts (unshare --user --mount: %v)", err)
+	}
+	requireSandbox(t)
+	for _, tool := range []string{"python3", "git", "go"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("needs %s", tool)
+		}
+	}
+	cmd := exec.Command("unshare", "--user", "--map-root-user", "--mount", "--propagation", "private",
+		selfPath(t), "-test.run=^"+t.Name()+"$", "-test.v")
+	cmd.Env = append(os.Environ(), aliasMountEnv+"=1") //nolint:forbidigo // the re-executed test needs this one's environment
+	out, err := cmd.CombinedOutput()
+	if strings.Contains(string(out), "--- SKIP") {
+		t.Skipf("skipped inside the second mount namespace:\n%s", out)
+	}
+	require.NoError(t, err, "%s", out)
+	require.Contains(t, string(out), "--- PASS", "%s", out)
+}
+
+func socketUnderAnotherMount(t *testing.T) {
+	requireSandbox(t)
+	fixture := func(t *testing.T) (plan Plan, work, socket string) {
+		root := engineRoot(t)
+		work, socket = filepath.Join(root, "work"), filepath.Join(root, "o", "d.sock")
+		require.NoError(t, os.MkdirAll(work, 0o755))
+		listen(t, socket)
+		t.Setenv("HOME", root)
+		return buildPlan(Plan{}, planEnv{home: root, cwd: work, env: []string{"HOME=" + root}, daemonEnv: []string{"DOCKER_HOST=unix://" + socket}}), work, socket
+	}
+	bind := func(t *testing.T, from, to string) {
+		require.NoError(t, unix.Mount(from, to, "", unix.MS_BIND, ""), "binding %s at %s", from, to)
+		t.Cleanup(func() { _ = unix.Unmount(to, unix.MNT_DETACH) })
+	}
+	// What an enclosing sandbox covers the socket with stays where it is.
+	for _, cover := range []string{"the null device", "a file"} {
+		t.Run(cover, func(t *testing.T) {
+			plan, work, socket := fixture(t)
+			with := os.DevNull
+			if cover == "a file" {
+				with = filepath.Join(filepath.Dir(work), "stand-in")
+				require.NoError(t, os.WriteFile(with, []byte("stand-in\n"), 0o644))
+			}
+			bind(t, with, socket)
+			cmd := exec.Command("bash", "-c", `ls -d "$1" "$2"
+git init -q r && git -C r -c user.name=t -c user.email=t@t commit -q --allow-empty -m x && echo GIT-OK
+go list -f '{{.Stale}}' errors >/dev/null && echo GO-OK`, "in", with, socket)
+			cmd.Dir = work
+			cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOFLAGS=", "GOCACHE="+filepath.Join(work, "gocache")) //nolint:forbidigo // the test's own go environment
+			require.Empty(t, Apply(cmd, selfPath(t), plan))
+			defer Release(cmd)
+			out, err := cmd.CombinedOutput()
+			require.NoError(t, err, "%s", out)
+			assert.Contains(t, string(out), with+"\n", "the stand-in's own place")
+			assert.Contains(t, string(out), "GIT-OK")
+			assert.Contains(t, string(out), "GO-OK")
+			assert.NotContains(t, string(out), socket+"\n")
+		})
+	}
+	t.Run("the socket at a second path", func(t *testing.T) {
+		plan, work, socket := fixture(t)
+		second := filepath.Join(filepath.Dir(work), "s", "second.sock")
+		require.NoError(t, os.MkdirAll(filepath.Dir(second), 0o755))
+		require.NoError(t, os.WriteFile(second, nil, 0o600))
+		bind(t, socket, second)
+		assert.Equal(t, "ENGINE ENGINE", reached(t, nil, work, func() {}, socket, second), "the control: without the sandbox both answer")
+		assert.Equal(t, "no no", reached(t, &plan, work, func() {}, socket, second))
+	})
+}
+
 // nestedEngineEnv names the fixture to the re-executed half of the nested test.
 const nestedEngineEnv = "CREDSANDBOX_TEST_NESTED_ENGINE"
 
@@ -265,9 +345,16 @@ func TestSandbox_EngineSocketsStayHiddenInANestedSandbox(t *testing.T) {
 		listen(t, s)
 	}
 	// The outer sandbox's /tmp is private, and go test builds this binary there.
+	// It goes to the cache directory: the home may be a small tmpfs.
 	self, err := os.ReadFile(selfPath(t))
 	require.NoError(t, err)
-	bin := filepath.Join(root, "work", "credsandbox.test")
+	cache, err := os.UserCacheDir()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(cache, 0o755))
+	binDir, err := os.MkdirTemp(cache, ".cs-")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(binDir) })
+	bin := filepath.Join(binDir, "credsandbox.test")
 	require.NoError(t, os.WriteFile(bin, self, 0o755))
 
 	cmd := exec.Command(bin, "-test.v", "-test.run=^"+t.Name()+"$")
