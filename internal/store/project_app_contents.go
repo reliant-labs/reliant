@@ -8,8 +8,8 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // What DeleteProjectCreatedForApp looks at before it deletes the project a
@@ -103,7 +103,7 @@ var appProjectColumns = []appProjectColumn{
 		why: "Nothing writes one yet, so it counts until its writer says what it is."},
 	{table: "incidents", column: "project_id", keeps: AppProjectKeptHasContent,
 		why: "Nothing writes one yet, so it counts until its writer says what it is."},
-	{table: "project_configs", column: "project_id", keeps: AppProjectKeptHasContent, where: "x.daemon_id <> '" + config.SeedDaemonID + "'",
+	{table: "project_configs", column: "project_id", keeps: AppProjectKeptHasContent, where: "x.daemon_id <> '" + projectconfig.SeedDaemonID + "'",
 		why: "Read from a machine that had the project; the placeholder made with a project is not."},
 	{table: "project_machine_catalogs", column: "project_id", keeps: AppProjectKeptHasContent,
 		why: "Workflows and presets read from a machine that had the project."},
