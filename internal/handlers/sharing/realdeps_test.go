@@ -3,10 +3,10 @@ package sharing
 import (
 	"log/slog"
 
+	typedconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
-	typedconfig "github.com/reliant-labs/reliant/pkg/config"
 )
 
 // realDeps is the Deps the composition root builds, over repo's database.

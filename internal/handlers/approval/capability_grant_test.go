@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
@@ -23,7 +24,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // The seeded project internal/db's harness creates.

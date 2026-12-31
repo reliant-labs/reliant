@@ -50,8 +50,8 @@ type Mailbox interface {
 	EnqueueAgentMessageIfAbsent(ctx context.Context, msg *db.AgentMessage) (bool, error)
 }
 
-// Orphans resolves the queued mail of threads that are already terminal.
-// store.AgentMessageExtStore satisfies it.
+// Orphans finds the queued mail of threads that are already terminal, and
+// resolves it, telling the chat's clients. app's orphanedMail satisfies it.
 type Orphans interface {
 	ListThreadsWithOrphanedAgentMessages(ctx context.Context) ([]string, error)
 	MarkQueuedAgentMessagesUndeliveredForThread(ctx context.Context, toThreadID string) (int64, error)
@@ -113,6 +113,17 @@ type Deps struct {
 	// threshold and fails (the record then names no run) on one above it.
 	// forge:optional-dep
 	DataConverter converter.DataConverter
+	// PRLinks links a chat to the pull requests its background commands
+	// report opening when they end. chatprlinks.Service satisfies it. nil:
+	// none are linked.
+	// forge:optional-dep
+	PRLinks PRLinker
+}
+
+// PRLinker links a chat to the pull requests its machine reports one of its
+// shell commands opened.
+type PRLinker interface {
+	LinkShellPRs(ctx context.Context, chatID, runID string, urls []string) (int, error)
 }
 
 // RunTerminator stops exactly one execution of a chat's run through the run
@@ -144,6 +155,7 @@ type ToolCallLists interface {
 	ListStrandedBackgroundSpawnToolCalls(ctx context.Context) ([]*db.StrandedBackgroundSpawn, error)
 	ListBackgroundedProcessToolCalls(ctx context.Context) ([]*db.BackgroundedProcessCall, error)
 	StopFollowingProcess(ctx context.Context, toolCallID string, processID, daemonID *string) error
+	ToolCallRunID(ctx context.Context, chatID, toolCallID string) (string, error)
 }
 
 // PendingApprovals lists a chat's unresolved approvals, which the progress

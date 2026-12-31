@@ -104,6 +104,11 @@ const (
 // so it cannot give a run one. A signal from before the field existed decodes
 // as false.
 //
+// FromOwnAgent marks a message one of the run's own agents sent another
+// (spawn_send). A run whose root agent ended on its budget does not continue
+// for it: the fresh run would have a fresh budget (runtime loop_budget.go). A
+// signal from before the field existed decodes as false.
+//
 // ContinuesRun marks input the run itself must act on even when no agent of it
 // reads the thread: the answer to a question a workflow node asked with
 // on_answer: continue. A root run that ends without an agent loop having read
@@ -128,6 +133,7 @@ type Signal struct {
 	Reason           Reason `json:"reason,omitempty"`
 	FromUser         bool   `json:"from_user,omitempty"`
 	KeepsRunIdentity bool   `json:"keeps_run_identity,omitempty"`
+	FromOwnAgent     bool   `json:"from_own_agent,omitempty"`
 	ContinuesRun     bool   `json:"continues_run,omitempty"`
 	LeavesUnattended bool   `json:"leaves_unattended,omitempty"`
 	OwnerPresent     bool   `json:"owner_present,omitempty"`

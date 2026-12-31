@@ -213,6 +213,11 @@ type RuntimeContext struct {
 	// means something upstream is wrong. Set on call_llm nodes only.
 	SpeculativeTurn bool `json:"speculative_turn,omitempty"`
 
+	// CostCapped: the call runs under a spend cap (LoopBudget.max_cost_usd),
+	// so a provider that reports no cost is refused before it is asked. Set
+	// on call_llm and compact.
+	CostCapped bool `json:"cost_capped,omitempty"`
+
 	// ResumeTurn marks the first call_llm turn of an agent loop resumed after
 	// it stopped mid-work: a sub-agent that stopped on a failure and is
 	// resumed (by a capacity wake, a message, or a successor run), or a root

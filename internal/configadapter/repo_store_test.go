@@ -8,9 +8,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -40,8 +40,8 @@ func TestCachedProviderOverRepo_ReadsTheRecordOncePerPush(t *testing.T) {
 		}))
 	}
 	counter := &recordReadCounter{ConfigRecordReader: NewORMRecordReader(repo.ORM())}
-	provider := config.NewCachedStoredConfigProvider(NewRepoConfigStore(counter), store.NewProjectConfigExtStore(repo.ORM()), 0)
-	ref := config.ProjectRef{ProjectID: "test-project"}
+	provider := projectconfig.NewCachedStoredConfigProvider(NewRepoConfigStore(counter), store.NewProjectConfigExtStore(repo.ORM()), 0)
+	ref := projectconfig.ProjectRef{ProjectID: "test-project"}
 
 	push("first")
 	for range 20 {

@@ -451,25 +451,50 @@ func (s *Service) validateTriggerPool(ctx context.Context, userID string, def *r
 // saved while its owner is signed in; until then placement passes over it
 // only when it is asleep (a wake needs the grant).
 func (s *Service) ensureGrants(ctx context.Context, t *core.Trigger) {
-	if t.MachinePoolID == "" {
-		s.grants.ensure(ctx, t.UserID, t.DaemonID)
-		return
-	}
-	pool, err := s.deps.Pools.GetMachinePoolForUser(ctx, t.UserID, t.MachinePoolID)
-	if err != nil {
-		logging.WarnContext(ctx, "automation access not granted to pool members: could not read the pool",
-			"trigger_id", t.ID, "pool_id", t.MachinePoolID, "error", err)
-		return
-	}
-	members, err := s.deps.Pools.ListMachinePoolMembers(ctx, pool, "")
+	machines, err := s.wakeableMachines(ctx, t)
 	if err != nil {
 		logging.WarnContext(ctx, "automation access not granted to pool members: could not list them",
 			"trigger_id", t.ID, "pool_id", t.MachinePoolID, "error", err)
 		return
 	}
-	for _, m := range members {
-		s.grants.ensure(ctx, t.UserID, m.DaemonID)
+	for _, id := range machines {
+		s.grants.ensure(ctx, t.UserID, id)
 	}
+}
+
+// releaseGrants gives back what ensureGrants minted for t, except a token
+// another enabled trigger may still need.
+func (s *Service) releaseGrants(ctx context.Context, t *core.Trigger) {
+	machines, err := s.wakeableMachines(ctx, t)
+	if err != nil {
+		logging.WarnContext(ctx, "automation access of pool members not released: could not list them",
+			"trigger_id", t.ID, "pool_id", t.MachinePoolID, "error", err)
+		return
+	}
+	for _, id := range machines {
+		s.grants.releaseIfUnused(ctx, t.UserID, id)
+	}
+}
+
+// wakeableMachines is the machines t's runs may wake: its daemon, or each
+// current member of its pool.
+func (s *Service) wakeableMachines(ctx context.Context, t *core.Trigger) ([]string, error) {
+	if t.MachinePoolID == "" {
+		return []string{t.DaemonID}, nil
+	}
+	pool, err := s.deps.Pools.GetMachinePoolForUser(ctx, t.UserID, t.MachinePoolID)
+	if err != nil {
+		return nil, err
+	}
+	members, err := s.deps.Pools.ListMachinePoolMembers(ctx, pool, "")
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(members))
+	for i, m := range members {
+		ids[i] = m.DaemonID
+	}
+	return ids, nil
 }
 
 // validateNoMachineWorkflow refuses a no-machine trigger whose workflow will not

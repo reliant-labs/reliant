@@ -39,7 +39,7 @@ func SetOutput(w io.Writer) {
 
 // Settings is how the process logger was configured: the RELIANT_LOG_LEVEL
 // and LOG_FORMAT values exactly as the operator spelled them, "" when unset.
-// The entrypoint fills it from its loaded config (pkg/config's LogConfig);
+// The entrypoint fills it from its loaded config (internal/config's LogConfig);
 // this package never reads those variables itself. Parsing stays here, so a
 // value that names nothing is warned about once the logger exists rather than
 // refusing to start.

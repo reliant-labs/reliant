@@ -374,8 +374,9 @@ func (s *Service) ranSinceOffered(ctx context.Context, workflowID string) (bool,
 }
 
 // SendWritten reports whether a send under clientMessageID, by the person ctx
-// carries, left its message in chat: a SendMessage can fail after writing it.
+// carries, left its message in chat: a SendMessage can fail after writing it. A
+// message queued and never delivered counts, and stays.
 func (s *Service) SendWritten(ctx context.Context, chat *db.Chat, clientMessageID string) (bool, error) {
-	id, err := s.savedSendID(ctx, chat.ID, storedClientID(ctx, chat, clientMessageID))
+	id, _, err := s.savedSend(ctx, chat.ID, storedClientID(ctx, chat, clientMessageID))
 	return id != "", err
 }

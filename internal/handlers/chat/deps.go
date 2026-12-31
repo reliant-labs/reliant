@@ -257,11 +257,17 @@ type Senders interface {
 	SenderTitlesByThreadIDs(ctx context.Context, threadIDs []string) (map[string]string, error)
 }
 
-// Mailbox queues the messages a send puts in a thread's mailbox and announces
-// each one to the chat's open clients. *agentmailbox.Mailbox satisfies it.
+// Mailbox queues the messages a send puts in a thread's mailbox, and takes
+// back the ones that will not be read, announcing each change to the chat's
+// open clients. *agentmailbox.Mailbox satisfies it.
 type Mailbox interface {
 	EnqueueAgentMessage(ctx context.Context, msg *db.AgentMessage) error
 	EnqueueAgentMessageOnce(ctx context.Context, msg *db.AgentMessage) (inserted bool, err error)
+	// WithdrawQueuedAgentMessage is the owner's cancel: a chat member's
+	// message is kept as undelivered, any other is deleted.
+	WithdrawQueuedAgentMessage(ctx context.Context, id, chatID string) (withdrawn bool, err error)
+	// RemoveUndelivered removes a member's own undelivered message.
+	RemoveUndelivered(ctx context.Context, id, chatID, authorUserID string) (removed bool, err error)
 	// MarkUndelivered marks queued messages no run will read.
 	MarkUndelivered(ctx context.Context, chatID, threadID string, ids []string) (marked int64, err error)
 }
@@ -281,6 +287,9 @@ type AgentMessages interface {
 	// CountQueuedHumanMessagesByAuthor counts a chat member's undelivered
 	// queued messages in a chat: the per-author queue cap.
 	CountQueuedHumanMessagesByAuthor(ctx context.Context, chatID, authorUserID string) (int64, error)
+	// ListMemberAgentMessages is a chat member's own messages to the chat
+	// that no agent has read: still queued, and never delivered.
+	ListMemberAgentMessages(ctx context.Context, chatID, authorUserID string) (queued, undelivered []*db.AgentMessage, err error)
 }
 
 // WaitDeliveries reads the waits whose results DeliverWaitResult brings into
@@ -397,4 +406,10 @@ type SettingsReader interface {
 // converter.DataConverter satisfies it.
 type DataConverter interface {
 	FromPayloads(payloads *common.Payloads, valuePtrs ...any) error
+}
+
+// PRLinks reads the pull requests a chat opened for its owner alone; anyone
+// else is answered core.ErrChatNotFound. chatprlinks.Service satisfies it.
+type PRLinks interface {
+	ListForChat(ctx context.Context, userID, chatID string) ([]core.ChatPRLink, error)
 }

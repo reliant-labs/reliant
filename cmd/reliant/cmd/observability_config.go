@@ -3,8 +3,8 @@ package cmd
 
 import (
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/observability"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // observabilitySettings is a server role's ObservabilityConfig in the shape

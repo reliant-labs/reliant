@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"sync"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 )
 
@@ -98,17 +98,17 @@ func (c *indexCache) add(key [sha256.Size]byte, ix *workflowref.Index) {
 // the same content was indexed before.
 func catalogIndex(workflowsJSON *string) (*workflowref.Index, error) {
 	if workflowsJSON == nil || *workflowsJSON == "" {
-		return config.ProjectWorkflowIndex(nil), nil
+		return projectconfig.ProjectWorkflowIndex(nil), nil
 	}
 	key := indexes.keyOf(*workflowsJSON)
 	if ix, ok := indexes.get(key); ok {
 		return ix, nil
 	}
-	workflows, err := config.ParseStoredWorkflows(workflowsJSON)
+	workflows, err := projectconfig.ParseStoredWorkflows(workflowsJSON)
 	if err != nil {
 		return nil, err
 	}
-	ix := config.ProjectWorkflowIndex(workflows)
+	ix := projectconfig.ProjectWorkflowIndex(workflows)
 	indexes.add(key, ix)
 	return ix, nil
 }

@@ -150,6 +150,11 @@ func classifyError(err error) error {
 	if errors.As(err, &app) && strings.HasPrefix(app.Type(), "RunStep") {
 		return err
 	}
+	// Its message names the provider and the caps that do work, never text a
+	// rule below may read.
+	if errors.As(err, &app) && app.Type() == activitytypes.BudgetUnmeasurableErrType {
+		return app
+	}
 	// Check if already classified as TerminalError
 	var terminalErr *TerminalError
 	if errors.As(err, &terminalErr) {

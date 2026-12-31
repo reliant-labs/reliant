@@ -12,12 +12,13 @@ import (
 	"go.temporal.io/sdk/temporal"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	cfgpkg "github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	cfgpkg "github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/toolbindings"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
@@ -292,6 +293,10 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 	})
 	if err != nil {
 		return nil, err
+	}
+	if provider := usageProvider(resolved, resolved.Driver); rtx.CostCapped && !reportsCost(provider) {
+		return nil, types.BudgetUnmeasurable("this run has a max_cost_usd budget, and %s does not report what a call costs. %s",
+			models.ProviderDisplayName(provider), types.UnmeasurableBudgetAdvice)
 	}
 	accountID := ""
 	if resolved.Account != nil {

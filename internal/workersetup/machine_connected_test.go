@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
+	typedconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -44,7 +45,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
-	typedconfig "github.com/reliant-labs/reliant/pkg/config"
 )
 
 // The router asks which chats have an end user through these, and this keeps

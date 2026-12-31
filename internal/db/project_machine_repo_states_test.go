@@ -10,8 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/catalogreads"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // Each machine's snapshot carries the git state its files were read from;
@@ -21,12 +21,12 @@ import (
 func TestProjectWorkflowProvenance_TwoMachines(t *testing.T) {
 	p := newTwoMachineProject(t)
 	ctx := context.Background()
-	release := config.StoredWorkflow{Slug: "release", Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
-	push := func(daemonID string, at int64, states []config.SyncedRepoState) {
+	release := projectconfig.StoredWorkflow{Slug: "release", Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
+	push := func(daemonID string, at int64, states []projectconfig.SyncedRepoState) {
 		t.Helper()
-		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{release})
+		wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{release})
 		require.NoError(t, err)
-		sj, err := config.EncodeCatalogJSON(states)
+		sj, err := projectconfig.EncodeCatalogJSON(states)
 		require.NoError(t, err)
 		HoldProjectOnMachineForTest(t, p.repo, p.projectID, daemonID)
 		_, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(ctx, &ProjectConfigRecord{
@@ -37,11 +37,11 @@ func TestProjectWorkflowProvenance_TwoMachines(t *testing.T) {
 		require.NoError(t, err)
 	}
 	const sha = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"
-	push(p.cicdID, 1000, []config.SyncedRepoState{
+	push(p.cicdID, 1000, []projectconfig.SyncedRepoState{
 		{Repo: "", Branch: "main", Commit: sha, DefaultBranch: "main"},
 		{Repo: "control-plane", Branch: "main", Commit: sha, DefaultBranch: "main"},
 	})
-	push(p.defaultID, 2000, []config.SyncedRepoState{
+	push(p.defaultID, 2000, []projectconfig.SyncedRepoState{
 		{Repo: "", Branch: "main", Commit: sha, DefaultBranch: "main"},
 		{Repo: "control-plane", Branch: "feat/x", Commit: sha, Dirty: true, DefaultBranch: "main"},
 	})
@@ -49,7 +49,7 @@ func TestProjectWorkflowProvenance_TwoMachines(t *testing.T) {
 	provenance, err := catalogreads.Over(p.repo.ORM()).ProjectWorkflowProvenance(ctx, p.projectID)
 	require.NoError(t, err)
 	require.Len(t, provenance, 2)
-	byMachine := map[string]config.WorkflowProvenance{}
+	byMachine := map[string]projectconfig.WorkflowProvenance{}
 	for _, pv := range provenance {
 		byMachine[pv.Machine] = pv
 	}

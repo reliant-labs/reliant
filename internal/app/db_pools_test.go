@@ -15,8 +15,8 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/dblock"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // recordingDriver is a database/sql driver whose connections record every

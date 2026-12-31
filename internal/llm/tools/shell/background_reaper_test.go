@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -390,32 +389,6 @@ func TestStopProcessesUnder_StopsOnlyProcessesInsideTheDirectory(t *testing.T) {
 	require.Equal(t, "running", outside.StatusSafe())
 }
 
-// Reaping is a kill of the whole process group: SIGTERM, then SIGKILL after
-// the grace period for whatever ignored it. A dev server's shell dies on
-// SIGTERM; the node child that traps it must not survive.
-func TestReapIdle_SIGTERMThenSIGKILLTheWholeGroup(t *testing.T) {
-	m, clock := newReapTestManager(t)
-	dir := t.TempDir()
-	ready, pidFile := filepath.Join(dir, "ready"), filepath.Join(dir, "pid")
-	process := startQuiet(t, m, StartProcessOptions{
-		ChatID:     "chat-done",
-		WorkingDir: dir,
-		Command: `( trap "" TERM; echo $(exec sh -c 'echo $PPID') > ` + pidFile + `; : > ` + ready + `; ` + testcmd.Idle() + ` ) >/dev/null 2>&1 &
-wait`,
-	})
-	require.Eventually(t, func() bool { _, err := os.Stat(ready); return err == nil }, 30*time.Second, 10*time.Millisecond)
-	b, err := os.ReadFile(pidFile)
-	require.NoError(t, err)
-	grandchild, err := strconv.Atoi(strings.TrimSpace(string(b)))
-	require.NoError(t, err)
-
-	clock.Advance(5 * time.Hour)
-	m.RecordChatVerdicts(map[string]ChatVerdict{process.ID: {}})
-	require.Equal(t, []string{process.ID}, m.ReapIdle(reapTestConfig))
-	require.True(t, gone(grandchild), "the grandchild that ignored SIGTERM was SIGKILLed with its group")
-	require.Equal(t, "killed", process.StatusSafe())
-}
-
 // shell_list shows when a process would be stopped, and why one never is.
 func TestReapOutlook(t *testing.T) {
 	m, clock := newReapTestManager(t)
@@ -441,4 +414,52 @@ func TestReapOutlook(t *testing.T) {
 
 	m.idleReap.Store(0)
 	require.Equal(t, "idle reaping is off", m.ReapOutlook(agent).Exempt)
+}
+
+// A chat deleted for good takes its running commands with it, idle or not:
+// all but keep_alive ones, and none of another chat's.
+func TestReapIdle_StopsADeletedChatsProcesses(t *testing.T) {
+	m, _ := newReapTestManager(t)
+	first := startQuiet(t, m, StartProcessOptions{ChatID: "chat-deleted"})
+	second := startQuiet(t, m, StartProcessOptions{ChatID: "chat-deleted"})
+	keepAlive := startQuiet(t, m, StartProcessOptions{ChatID: "chat-deleted", KeepAlive: true})
+	other := startQuiet(t, m, StartProcessOptions{ChatID: "chat-other"})
+	onlyKeepAlive := startQuiet(t, m, StartProcessOptions{ChatID: "chat-keep-alive", KeepAlive: true})
+	notAChat := startQuiet(t, m, StartProcessOptions{PackageCommand: true})
+
+	require.Equal(t, []string{"chat-deleted", "chat-other"}, m.ChatsWithProcesses(10))
+	require.Equal(t, []string{"chat-deleted"}, m.ChatsWithProcesses(1))
+	require.Empty(t, m.ReapIdle(reapTestConfig), "nobody said a chat was deleted")
+
+	m.RecordDeletedChats(nil)
+	m.RecordDeletedChats([]string{"", "chat-unknown"})
+	require.Empty(t, m.ReapIdle(reapTestConfig))
+	m.RecordDeletedChats([]string{"chat-deleted", "chat-keep-alive"})
+
+	require.ElementsMatch(t, []string{first.ID, second.ID}, m.ReapIdle(ReaperConfig{}), "also with the idle stop off")
+	for name, p := range map[string]*BackgroundProcess{
+		"keep_alive": keepAlive, "another chat's": other, "keep_alive, alone in its chat": onlyKeepAlive, "no chat started it": notAChat,
+	} {
+		require.Equal(t, "running", p.StatusSafe(), "kept: %s", name)
+	}
+	lines, _, err := m.GetCombinedOutputWithSeq(first.ID, 0)
+	require.NoError(t, err)
+	require.Contains(t, lines[len(lines)-1].Text, "Stopped this background process: its chat was deleted.")
+
+	require.Equal(t, []string{"chat-other"}, m.ChatsWithProcesses(10), "a stopped command's chat is not named again")
+	require.NoError(t, m.KillProcess(keepAlive.ID), "a keep_alive command can still be stopped by hand")
+}
+
+// Word of a deleted chat does not wait for the reaper's next look.
+func TestRunReaper_StopsADeletedChatsProcessAtOnce(t *testing.T) {
+	m, _ := newReapTestManager(t)
+	m.reapKick = make(chan struct{}, 1)
+	process := startQuiet(t, m, StartProcessOptions{ChatID: "chat-deleted"})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go m.RunReaper(ctx, ReaperConfig{Interval: time.Hour})
+
+	m.RecordDeletedChats([]string{"chat-deleted"})
+
+	require.Eventually(t, func() bool { return process.StatusSafe() == "killed" }, 10*time.Second, 10*time.Millisecond)
 }

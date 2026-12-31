@@ -146,6 +146,9 @@ const (
 	// ChatServiceListChatProjectsProcedure is the fully-qualified name of the ChatService's
 	// ListChatProjects RPC.
 	ChatServiceListChatProjectsProcedure = "/reliant.v1.ChatService/ListChatProjects"
+	// ChatServiceListChatPullRequestsProcedure is the fully-qualified name of the ChatService's
+	// ListChatPullRequests RPC.
+	ChatServiceListChatPullRequestsProcedure = "/reliant.v1.ChatService/ListChatPullRequests"
 	// ChatServiceAttachProjectToChatProcedure is the fully-qualified name of the ChatService's
 	// AttachProjectToChat RPC.
 	ChatServiceAttachProjectToChatProcedure = "/reliant.v1.ChatService/AttachProjectToChat"
@@ -225,11 +228,20 @@ type ChatServiceClient interface {
 	// SendAgentMessage or spawn_send but not yet drained into that thread's
 	// history. This is what lets a human see what they queued instead of it
 	// being invisible until the agent happens to drain it.
+	//
+	// The chat's owner reads the whole queue. A member who may reply reads only
+	// the messages they queued themselves, and those of theirs that were never
+	// delivered, in every thread of the chat: which thread a run reads their
+	// message on is the server's choice.
 	ListQueuedAgentMessages(context.Context, *connect.Request[v1.ListQueuedAgentMessagesRequest]) (*connect.Response[v1.ListQueuedAgentMessagesResponse], error)
 	// CancelQueuedAgentMessage revokes a single queued mailbox entry before
 	// the target agent drains it. This is a race against the agent's own loop
 	// boundary -- see CancelQueuedAgentMessageResponse for the honesty
 	// contract when the message was already delivered.
+	//
+	// A member who may reply can remove only a message of their own that was
+	// never delivered (ListQueuedAgentMessagesResponse.undelivered). Any other
+	// id is NOT_FOUND to them.
 	CancelQueuedAgentMessage(context.Context, *connect.Request[v1.CancelQueuedAgentMessageRequest]) (*connect.Response[v1.CancelQueuedAgentMessageResponse], error)
 	// InterruptThread stops what a thread is doing right now so it reads its
 	// mailbox at once, instead of at the end of the work already in flight.
@@ -347,6 +359,13 @@ type ChatServiceClient interface {
 	// else who cannot read it (NOT_FOUND).
 	// forge:custom
 	ListChatProjects(context.Context, *connect.Request[v1.ListChatProjectsRequest]) (*connect.Response[v1.ListChatProjectsResponse], error)
+	// ListChatPullRequests lists the pull requests opened from a chat, oldest
+	// first. It says only which pull requests they are, never their title or
+	// state, because one the chat's machine reported is not checked against the
+	// repository. The chat's owner only: a viewer of a shared chat is answered
+	// as anyone else who cannot read it (NOT_FOUND).
+	// forge:custom
+	ListChatPullRequests(context.Context, *connect.Request[v1.ListChatPullRequestsRequest]) (*connect.Response[v1.ListChatPullRequestsResponse], error)
 	// Deprecated: start the chat on a project group instead
 	// (StartChatRequest.project_group_id); clients no longer attach projects
 	// one by one. It keeps working, unchanged, for older clients.
@@ -654,6 +673,13 @@ func NewChatServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listChatPullRequests: connect.NewClient[v1.ListChatPullRequestsRequest, v1.ListChatPullRequestsResponse](
+			httpClient,
+			baseURL+ChatServiceListChatPullRequestsProcedure,
+			connect.WithSchema(chatServiceMethods.ByName("ListChatPullRequests")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		attachProjectToChat: connect.NewClient[v1.AttachProjectToChatRequest, v1.AttachProjectToChatResponse](
 			httpClient,
 			baseURL+ChatServiceAttachProjectToChatProcedure,
@@ -713,6 +739,7 @@ type chatServiceClient struct {
 	continueChatInProject     *connect.Client[v1.ContinueChatInProjectRequest, v1.ContinueChatInProjectResponse]
 	getNewChatMachine         *connect.Client[v1.GetNewChatMachineRequest, v1.GetNewChatMachineResponse]
 	listChatProjects          *connect.Client[v1.ListChatProjectsRequest, v1.ListChatProjectsResponse]
+	listChatPullRequests      *connect.Client[v1.ListChatPullRequestsRequest, v1.ListChatPullRequestsResponse]
 	attachProjectToChat       *connect.Client[v1.AttachProjectToChatRequest, v1.AttachProjectToChatResponse]
 	detachProjectFromChat     *connect.Client[v1.DetachProjectFromChatRequest, v1.DetachProjectFromChatResponse]
 }
@@ -927,6 +954,11 @@ func (c *chatServiceClient) ListChatProjects(ctx context.Context, req *connect.R
 	return c.listChatProjects.CallUnary(ctx, req)
 }
 
+// ListChatPullRequests calls reliant.v1.ChatService.ListChatPullRequests.
+func (c *chatServiceClient) ListChatPullRequests(ctx context.Context, req *connect.Request[v1.ListChatPullRequestsRequest]) (*connect.Response[v1.ListChatPullRequestsResponse], error) {
+	return c.listChatPullRequests.CallUnary(ctx, req)
+}
+
 // AttachProjectToChat calls reliant.v1.ChatService.AttachProjectToChat.
 func (c *chatServiceClient) AttachProjectToChat(ctx context.Context, req *connect.Request[v1.AttachProjectToChatRequest]) (*connect.Response[v1.AttachProjectToChatResponse], error) {
 	return c.attachProjectToChat.CallUnary(ctx, req)
@@ -1008,11 +1040,20 @@ type ChatServiceHandler interface {
 	// SendAgentMessage or spawn_send but not yet drained into that thread's
 	// history. This is what lets a human see what they queued instead of it
 	// being invisible until the agent happens to drain it.
+	//
+	// The chat's owner reads the whole queue. A member who may reply reads only
+	// the messages they queued themselves, and those of theirs that were never
+	// delivered, in every thread of the chat: which thread a run reads their
+	// message on is the server's choice.
 	ListQueuedAgentMessages(context.Context, *connect.Request[v1.ListQueuedAgentMessagesRequest]) (*connect.Response[v1.ListQueuedAgentMessagesResponse], error)
 	// CancelQueuedAgentMessage revokes a single queued mailbox entry before
 	// the target agent drains it. This is a race against the agent's own loop
 	// boundary -- see CancelQueuedAgentMessageResponse for the honesty
 	// contract when the message was already delivered.
+	//
+	// A member who may reply can remove only a message of their own that was
+	// never delivered (ListQueuedAgentMessagesResponse.undelivered). Any other
+	// id is NOT_FOUND to them.
 	CancelQueuedAgentMessage(context.Context, *connect.Request[v1.CancelQueuedAgentMessageRequest]) (*connect.Response[v1.CancelQueuedAgentMessageResponse], error)
 	// InterruptThread stops what a thread is doing right now so it reads its
 	// mailbox at once, instead of at the end of the work already in flight.
@@ -1130,6 +1171,13 @@ type ChatServiceHandler interface {
 	// else who cannot read it (NOT_FOUND).
 	// forge:custom
 	ListChatProjects(context.Context, *connect.Request[v1.ListChatProjectsRequest]) (*connect.Response[v1.ListChatProjectsResponse], error)
+	// ListChatPullRequests lists the pull requests opened from a chat, oldest
+	// first. It says only which pull requests they are, never their title or
+	// state, because one the chat's machine reported is not checked against the
+	// repository. The chat's owner only: a viewer of a shared chat is answered
+	// as anyone else who cannot read it (NOT_FOUND).
+	// forge:custom
+	ListChatPullRequests(context.Context, *connect.Request[v1.ListChatPullRequestsRequest]) (*connect.Response[v1.ListChatPullRequestsResponse], error)
 	// Deprecated: start the chat on a project group instead
 	// (StartChatRequest.project_group_id); clients no longer attach projects
 	// one by one. It keeps working, unchanged, for older clients.
@@ -1433,6 +1481,13 @@ func NewChatServiceHandler(svc ChatServiceHandler, opts ...connect.HandlerOption
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	chatServiceListChatPullRequestsHandler := connect.NewUnaryHandler(
+		ChatServiceListChatPullRequestsProcedure,
+		svc.ListChatPullRequests,
+		connect.WithSchema(chatServiceMethods.ByName("ListChatPullRequests")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	chatServiceAttachProjectToChatHandler := connect.NewUnaryHandler(
 		ChatServiceAttachProjectToChatProcedure,
 		svc.AttachProjectToChat,
@@ -1531,6 +1586,8 @@ func NewChatServiceHandler(svc ChatServiceHandler, opts ...connect.HandlerOption
 			chatServiceGetNewChatMachineHandler.ServeHTTP(w, r)
 		case ChatServiceListChatProjectsProcedure:
 			chatServiceListChatProjectsHandler.ServeHTTP(w, r)
+		case ChatServiceListChatPullRequestsProcedure:
+			chatServiceListChatPullRequestsHandler.ServeHTTP(w, r)
 		case ChatServiceAttachProjectToChatProcedure:
 			chatServiceAttachProjectToChatHandler.ServeHTTP(w, r)
 		case ChatServiceDetachProjectFromChatProcedure:
@@ -1710,6 +1767,10 @@ func (UnimplementedChatServiceHandler) GetNewChatMachine(context.Context, *conne
 
 func (UnimplementedChatServiceHandler) ListChatProjects(context.Context, *connect.Request[v1.ListChatProjectsRequest]) (*connect.Response[v1.ListChatProjectsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ChatService.ListChatProjects is not implemented"))
+}
+
+func (UnimplementedChatServiceHandler) ListChatPullRequests(context.Context, *connect.Request[v1.ListChatPullRequestsRequest]) (*connect.Response[v1.ListChatPullRequestsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ChatService.ListChatPullRequests is not implemented"))
 }
 
 func (UnimplementedChatServiceHandler) AttachProjectToChat(context.Context, *connect.Request[v1.AttachProjectToChatRequest]) (*connect.Response[v1.AttachProjectToChatResponse], error) {

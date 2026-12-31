@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rulefiles"
 )
 
@@ -17,10 +17,10 @@ import (
 // a project with no reliant.md, no synced config, or an old scaffolded one.
 func TestGetSystemPrompts_CarriesLiveCapabilitiesGuide(t *testing.T) {
 	activity := &CallLLMActivity{}
-	for name, cfg := range map[string]*config.Config{
+	for name, cfg := range map[string]*projectconfig.Config{
 		"no config":    nil,
 		"empty config": {},
-		"with skills": {Skills: []config.StoredSkill{
+		"with skills": {Skills: []projectconfig.StoredSkill{
 			{SkillPath: "workflow-builder", Description: "Build a bot or agent that runs on a schedule"},
 		}},
 	} {
@@ -36,7 +36,7 @@ func TestGetSystemPrompts_CarriesLiveCapabilitiesGuide(t *testing.T) {
 // whenever a skill is added.
 func TestGetSystemPrompts_CapabilitiesGuideIsStableAndBeforeSkills(t *testing.T) {
 	activity := &CallLLMActivity{}
-	cfg := &config.Config{Skills: []config.StoredSkill{{SkillPath: "db", Description: "Database work"}}}
+	cfg := &projectconfig.Config{Skills: []projectconfig.StoredSkill{{SkillPath: "db", Description: "Database work"}}}
 	first := activity.getSystemPrompts(nil, "/tmp/project", "", cfg, nil, nil, true)[0]
 	second := activity.getSystemPrompts(nil, "/tmp/project", "", cfg, nil, nil, true)[0]
 	require.Equal(t, first, second)
@@ -157,7 +157,7 @@ func TestFormatStoredMemories_DropsStaleScaffoldedCapabilities(t *testing.T) {
 	old := readScaffoldedV1(t)
 	require.Contains(t, old, rulefiles.CapabilitiesHeading, "fixture must be the old scaffolded file")
 
-	got := formatStoredMemories(&config.Config{ProjectMemoryMD: old})
+	got := formatStoredMemories(&projectconfig.Config{ProjectMemoryMD: old})
 
 	assert.NotContains(t, got, "What Reliant can do")
 	assert.NotContains(t, got, "### forge")
@@ -200,7 +200,7 @@ func TestWithoutScaffoldedCapabilities(t *testing.T) {
 
 // A memory that was nothing but the stale guide sends no empty Project Context.
 func TestFormatStoredMemories_OnlyStaleGuideSendsNothing(t *testing.T) {
-	assert.Equal(t, "", formatStoredMemories(&config.Config{ProjectMemoryMD: "## What Reliant can do\n\nold\n"}))
+	assert.Equal(t, "", formatStoredMemories(&projectconfig.Config{ProjectMemoryMD: "## What Reliant can do\n\nold\n"}))
 }
 
 func TestFormatRepoMemoryMessages_DropsStaleScaffoldedCapabilities(t *testing.T) {

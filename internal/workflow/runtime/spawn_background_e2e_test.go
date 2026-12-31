@@ -174,7 +174,7 @@ func (e *spawnE2EEnv) milestone(name string) chan struct{} {
 
 // awaitMilestone blocks an activity stub until name is reached. A workflow
 // that never gets there stalls, and the test environment fails the test on
-// its own (its 3s no-progress timeout, with the workflow's stack); the stub is
+// its own (its no-progress timeout, with the workflow's stack); the stub is
 // then released by the test's cleanup rather than left blocked behind it.
 func (e *spawnE2EEnv) awaitMilestone(name string) {
 	e.mu.Lock()
