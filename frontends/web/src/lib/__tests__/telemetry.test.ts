@@ -440,14 +440,29 @@ describe("consent withdrawn mid-session", () => {
 });
 
 describe("user and error reporting", () => {
-  it("sets the user by id only", () => {
+  it("sets the user by id only", async () => {
+    await initTelemetry();
     setTelemetryUserId({ id: "u-1" });
     expect(runtime.setTelemetryUser).toHaveBeenCalledWith("u-1");
   });
 
-  it("clears the user on sign-out", () => {
+  it("clears the user on sign-out", async () => {
+    await initTelemetry();
+    setTelemetryUserId({ id: "u-1" });
     setTelemetryUserId(null);
-    expect(runtime.setTelemetryUser).toHaveBeenCalledWith(null);
+    expect(runtime.setTelemetryUser).toHaveBeenLastCalledWith(null);
+  });
+
+  // The runtime replays a user it holds from before it runs as nobody if the
+  // analytics switch is off by then, ahead of the errors it held.
+  it("tells the runtime the user once it runs, and stamps the id for crash reports before", async () => {
+    setTelemetryUserId({ id: "u-1" });
+    expect(runtime.setTelemetryUser).not.toHaveBeenCalled();
+    expect(runtime.setTelemetryAttributes).toHaveBeenCalledWith({ userId: "u-1" });
+
+    await initTelemetry();
+
+    expect(runtime.setTelemetryUser).toHaveBeenLastCalledWith("u-1");
   });
 
   it("leaves the user alone when no endpoint is configured", () => {

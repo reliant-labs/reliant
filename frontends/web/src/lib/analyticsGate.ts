@@ -11,7 +11,15 @@
  *
  * Crash reports are a separate switch and keep the user id, which the runtime
  * withholds while opted out, so it is stamped here then (never under GPC or
- * DNT, as the runtime does).
+ * DNT, as the runtime does). It is also how they get the id while the SDK
+ * loads: the runtime is told the user only once it runs, because one it holds
+ * from before is replayed as nobody if the switch is off by then, ahead of the
+ * errors it held.
+ *
+ * Known gap: the stamp reads GPC / DNT when it is made. A browser preference
+ * turned on between then and the SDK running is applied once it runs, but the
+ * errors held for it still carry the id: the runtime records them before any
+ * code here runs again.
  */
 
 import {
@@ -22,7 +30,7 @@ import {
   revokeAnalyticsConsent,
   setTelemetryUser,
 } from "@reliantlabs/forge-web-runtime";
-import { setCrashReportUser, setTelemetryAttributes } from "@reliantlabs/forge-web-runtime/telemetry";
+import { setTelemetryAttributes } from "@reliantlabs/forge-web-runtime/telemetry";
 
 import {
   privacyConsent,
@@ -44,6 +52,8 @@ let refused = false;
 let sdkAsked = false;
 /** The SDK is loading, holding what was recorded so far. */
 let starting = false;
+/** The SDK has started: the runtime may be told the user. */
+let sdkRunning = false;
 /** Keeps the gate shut until the SDK has started, so what it held is dropped. */
 let holding = false;
 let unwatch: (() => void) | null = null;
@@ -73,9 +83,6 @@ function stampCrashReportUser(): void {
   const next = userId && !browserAsksNotToTrack() ? userId : "";
   if (!next && !stamped) return;
   stamped = next;
-  // The runtime keeps this policy through queued-user replay, not just until
-  // the next analytics identity update.
-  setCrashReportUser(next);
   setTelemetryAttributes({ userId: next });
 }
 
@@ -85,9 +92,7 @@ export function nameTelemetryUser(id: string | null): void {
   userId = id;
   watchAnalyticsConsent();
   applyAnalyticsConsent();
-  // Named to the runtime only while open: a user it holds from a closed gate is
-  // replayed as no user at all, ahead of the errors it held while loading.
-  if (open) setTelemetryUser(id);
+  if (open && sdkRunning) setTelemetryUser(id);
   else stampCrashReportUser();
 }
 
@@ -123,11 +128,11 @@ export function applyAnalyticsConsent(): void {
     // grant raises the tier too, so revoke at once, with nobody named. `full`
     // is then never restored after the switch was off, nor passed to the next
     // account: both come through here.
-    setTelemetryUser(null);
+    if (sdkRunning) setTelemetryUser(null);
     grantAnalyticsConsent();
     revokeAnalyticsConsent();
   }
-  setTelemetryUser(userId);
+  if (sdkRunning) setTelemetryUser(userId);
 }
 
 /**
@@ -154,21 +159,24 @@ export function watchAnalyticsConsent(): void {
 }
 
 /**
- * Call as the SDK starts, and the returned function once it has. What the
- * runtime holds may be from before an account change, or from while the switch
- * was off, so the gate then stays shut meanwhile, which drops it.
+ * Call as the SDK starts, and the returned function once it has, saying
+ * whether it is running. What the runtime holds may be from before an account
+ * change, or from while the switch was off, so the gate then stays shut
+ * meanwhile, which drops it.
  */
-export function startAnalyticsGate(): () => void {
+export function startAnalyticsGate(): (running: boolean) => void {
   sdkAsked = true;
   starting = true;
   holding = accountChanged || refused;
   applyAnalyticsConsent();
-  return () => {
+  return (running) => {
     starting = false;
     holding = false;
+    sdkRunning = running;
     applyAnalyticsConsent();
-    // Replaying what it held, the runtime blanks the id it withholds.
+    // Both read GPC / DNT again, which may have changed while it loaded.
     if (!open) stampCrashReportUser();
+    else if (sdkRunning) setTelemetryUser(userId);
   };
 }
 
@@ -183,5 +191,6 @@ export function resetAnalyticsGateForTests(): void {
   refused = false;
   sdkAsked = false;
   starting = false;
+  sdkRunning = false;
   holding = false;
 }
