@@ -38,6 +38,7 @@ import (
 	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/netguard/netguardtest"
@@ -48,7 +49,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
 	"github.com/reliant-labs/reliant/internal/webhookout/signing"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // engineE2EWorkflow is a published workflow with no machine and no model: one

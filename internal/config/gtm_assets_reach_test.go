@@ -7,7 +7,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
-	"github.com/reliant-labs/reliant/pkg/config"
+	"github.com/reliant-labs/reliant/internal/config"
 )
 
 // The daemon gateway is handed none of the GTM assets bucket's settings or

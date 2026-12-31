@@ -9,8 +9,8 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/kcleval"
 	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/handlers/sharing"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // TestChatCollaborationGateReachesTheSharingHandler pins the rollout gate for

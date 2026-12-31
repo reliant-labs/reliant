@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { getIdentityEpoch, onSessionTokenChange } from "../lib/auth/session-token";
-import { ControlPlaneReadError } from "../lib/control-plane-read";
+import { ControlPlaneReadError, controlPlaneRead } from "../lib/control-plane-read";
+import { decodeForgeVulnerabilitySummary } from "../lib/forge-vulnerability-summary";
+import { decodeForgeRecentTestRuns } from "../lib/forge-recent-test-runs";
+import { createEnvironmentVerifier, ForgeEnvironmentPanel } from "./forge-environment-panel";
+import { ForgeVulnerabilitySummaryPanel } from "./forge-vulnerability-summary";
+import { ForgeRecentTestRunsPanel } from "./forge-recent-test-runs";
 import {
   listForgeApps,
   listForgeEnvironments,
@@ -19,6 +24,7 @@ export type ForgeSelection = { orgId: string; app: string; environment: ForgeEnv
 export function ForgeSelector({ org }: { org: Organization }) {
   const c = usePalette();
   const [open, setOpen] = useState(false);
+  const retire = useRef<() => void>(() => {});
   const [initialEpoch] = useState(getIdentityEpoch);
   const epoch = useSyncExternalStore(onSessionTokenChange, getIdentityEpoch, getIdentityEpoch);
   if (epoch !== initialEpoch) return null;
@@ -29,14 +35,17 @@ export function ForgeSelector({ org }: { org: Organization }) {
         accessibilityLabel="Forge app and environment"
         accessibilityState={{ expanded: open }}
         style={styles.trigger}
-        onPress={() => setOpen((value) => !value)}
+        onPress={() => {
+          if (open) retire.current();
+          setOpen((value) => !value);
+        }}
       >
         <Text style={[styles.heading, { color: c.ink }]}>
           Forge app and environment {open ? "−" : "+"}
         </Text>
         <Text style={{ color: c.quiet }}>{org.name || org.id} · Not saved</Text>
       </Pressable>
-      {open ? <Selector key={org.id} orgId={org.id} /> : null}
+      {open ? <Selector key={org.id} orgId={org.id} retireRef={retire} /> : null}
     </View>
   );
 }
@@ -50,12 +59,35 @@ function message(error: unknown): string {
   return "Forge apps or environments are unavailable. Try again.";
 }
 
-function Selector({ orgId }: { orgId: string }) {
+function Selector({ orgId, retireRef }: { orgId: string; retireRef: React.RefObject<() => void> }) {
   const c = usePalette();
   const [roster, setRoster] = useState<ForgeApps>();
   const [app, setApp] = useState<string>();
   const [environments, setEnvironments] = useState<ForgeEnvironment[]>();
   const [selection, setSelection] = useState<ForgeSelection>();
+  const [verifier, setVerifier] = useState<ReturnType<typeof createEnvironmentVerifier>>();
+  const [selectionRevision, setSelectionRevision] = useState(0);
+  const verifierRef = useRef<ReturnType<typeof createEnvironmentVerifier>>(undefined);
+  const retireSelection = () => {
+    verifierRef.current?.stop();
+    verifierRef.current = undefined;
+    setVerifier(undefined);
+    setSelection(undefined);
+  };
+  useEffect(() => {
+    retireRef.current = () => {
+      verifierRef.current?.stop();
+    };
+    return () => {
+      retireRef.current = () => {};
+    };
+  }, [retireRef]);
+  useEffect(
+    () => () => {
+      verifierRef.current?.stop();
+    },
+    [],
+  );
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
@@ -104,7 +136,7 @@ function Selector({ orgId }: { orgId: string }) {
     setRoster(undefined);
     setApp(undefined);
     setEnvironments(undefined);
-    setSelection(undefined);
+    retireSelection();
     setError(undefined);
     setLoading(true);
     setRevision((value) => value + 1);
@@ -134,7 +166,7 @@ function Selector({ orgId }: { orgId: string }) {
           style={[styles.row, { borderColor: c.border }]}
           onPress={() => {
             environmentIntent.current += 1;
-            setSelection(undefined);
+            retireSelection();
             setEnvironments(undefined);
             setError(undefined);
             setLoading(true);
@@ -162,7 +194,27 @@ function Selector({ orgId }: { orgId: string }) {
             accessibilityLabel={`Environment ${env.name}`}
             accessibilityState={{ selected: selection?.environment.id === env.id }}
             style={[styles.row, { borderColor: c.border }]}
-            onPress={() => setSelection({ orgId, app, environment: env })}
+            onPress={() => {
+              retireSelection();
+              const scope = { orgId, project: app, environmentId: env.id };
+              const next = createEnvironmentVerifier(scope, () => {
+                if (verifierRef.current === next) {
+                  retireSelection();
+                  environmentIntent.current += 1;
+                  setRoster(undefined);
+                  setApp(undefined);
+                  setEnvironments(undefined);
+                  setLoading(false);
+                  setError(
+                    "This selection is no longer available. Refresh Forge apps to choose again.",
+                  );
+                }
+              });
+              verifierRef.current = next;
+              setVerifier(next);
+              setSelectionRevision((value) => value + 1);
+              setSelection({ orgId, app, environment: env });
+            }}
           >
             <Text style={{ color: c.ink }}>
               {selection?.environment.id === env.id ? "✓ " : ""}
@@ -170,11 +222,48 @@ function Selector({ orgId }: { orgId: string }) {
             </Text>
           </Pressable>
         ))}
+      {selection && verifier ? (
+        <EnvironmentPanels key={selectionRevision} selection={selection} verifier={verifier} />
+      ) : null}
       <Action
         label={loading ? "Refreshing…" : "Refresh Forge apps"}
         colors={c}
         disabled={loading}
         onPress={refresh}
+      />
+    </View>
+  );
+}
+
+function EnvironmentPanels({
+  selection,
+  verifier,
+}: {
+  selection: ForgeSelection;
+  verifier: ReturnType<typeof createEnvironmentVerifier>;
+}) {
+  const scope = {
+    orgId: selection.orgId,
+    project: selection.app,
+    environmentId: selection.environment.id,
+  };
+  return (
+    <View key={`${selection.orgId}:${selection.app}:${selection.environment.id}`}>
+      <ForgeEnvironmentPanel
+        label="Vulnerabilities"
+        signal={verifier.signal}
+        verify={verifier.verify}
+        read={(signal) => controlPlaneRead({ vulnerabilitySummary: scope }, signal)}
+        decode={(body) => decodeForgeVulnerabilitySummary(body, scope.environmentId)}
+        render={(summary) => <ForgeVulnerabilitySummaryPanel summary={summary} />}
+      />
+      <ForgeEnvironmentPanel
+        label="Recent Test Runs"
+        signal={verifier.signal}
+        verify={verifier.verify}
+        read={(signal) => controlPlaneRead({ recentTestRuns: scope }, signal)}
+        decode={(body) => decodeForgeRecentTestRuns(body, scope)}
+        render={(runs) => <ForgeRecentTestRunsPanel runs={runs} />}
       />
     </View>
   );

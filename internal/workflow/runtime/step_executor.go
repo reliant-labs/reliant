@@ -766,6 +766,9 @@ func (e *StepExecutor) handleActivityCompletion(running *RunningStep, eventID st
 		e.nodeOutputs[running.StepID] = normalizedOutput
 	}
 
+	// What the step used, against every budget it runs under (loop_budget.go).
+	chargeBudgets(e.ctx, running.ActivityName, normalizedOutput)
+
 	// Record what this batch's load_tool calls granted, for the thread's next
 	// call_llm. From the recorded result, so replay rebuilds the same grants.
 	if running.ActivityName == executeToolsActivityName {
@@ -937,6 +940,8 @@ func normalizeActivityOutput(rawOutput map[string]interface{}, activityName stri
 
 // callLLMActivityName is the registered name of the call_llm node's activity.
 const callLLMActivityName = "CallLLM"
+
+const compactActivityName = "Compact"
 
 // deepCopyJSONMap copies the maps and slices of a decoded-JSON value so
 // normalization can fill it in without writing through to the caller's map.
@@ -1507,6 +1512,9 @@ func (e *StepExecutor) buildRuntimeContext(node *reliantv1.Node) types.RuntimeCo
 	// Who the node's charges belong to: the root run's (node_metering.go).
 	rtx.Attribution = runAttributionFrom(e.ctx)
 	rtx.EndUserRun = isEndUserRun(e.workflowInputs)
+	if nodeType := model.NodeType(node); nodeType == model.NodeTypeCallLLM || nodeType == model.NodeTypeCompact {
+		rtx.CostCapped = costCapped(e.ctx)
+	}
 	// A call's opt-out also caps any descendants it subsequently spawns on
 	// this thread. Never clear a previously recorded exclusion.
 	rtx.ExcludeAmbientMemory = rtx.ExcludeAmbientMemory || excludesAmbientMemory(e.workflowInputs) || e.childTracker.excludesAmbientMemory(rtx.Thread)

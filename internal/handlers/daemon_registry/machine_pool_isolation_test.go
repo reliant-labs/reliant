@@ -12,6 +12,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	daemon_registry "github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
@@ -19,7 +20,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // Track reads as well as checking persisted rows: refusing a foreign pool must

@@ -175,6 +175,12 @@ type MachineDrives interface {
 	RecordMachineDrives(ctx context.Context, userID, daemonID, report string) error
 }
 
+// DeletedChats says which chats were deleted for good. store.ChatExtStore
+// satisfies it.
+type DeletedChats interface {
+	ListDeletedChats(ctx context.Context, chatIDs []string) ([]string, error)
+}
+
 // LocalModels stores the model inventory a daemon publishes.
 // store.DaemonExtStore satisfies it.
 type LocalModels interface {

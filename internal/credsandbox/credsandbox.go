@@ -22,6 +22,10 @@
 //     directory without it, not by mounting over the file: the daemon rewrites
 //     some of these by rename, and a rename detaches a mount placed on the old
 //     file and shows the new contents;
+//   - the credential files a later release hides
+//     (daemonpolicy.DeprecatedReadableCredentials) are still readable, and the
+//     command is told which of them exist, on its stderr, before it starts
+//     (Plan.DeprecatedReadable);
 //   - the container engines' sockets are replaced by /dev/null;
 //   - the files that decide what a LATER run executes or believes (shell startup
 //     files, git config, the global memory file, skills, installed releases, the
@@ -119,6 +123,12 @@ type Plan struct {
 	Snapshots []Snapshot `json:",omitempty"`
 	// Hide are absolute paths made absent: files, sockets and directories.
 	Hide []string
+	// Empty are the Hide directories the command gets empty and private
+	// instead of absent, also when the host has none: one that appears there
+	// while the command runs stays out of its view. One that is a link is
+	// hidden as any other path is, and what it points at stays readable where
+	// it is.
+	Empty []string `json:",omitempty"`
 	// ReadOnly are absolute paths made read-only, under every path the disk
 	// they are on is mounted at. One that does not exist is skipped (see Seal).
 	ReadOnly []string
@@ -162,11 +172,24 @@ type Plan struct {
 	Terminal bool `json:",omitempty"`
 	// OwnNetwork gives the command a network of its own, with loopback alone.
 	OwnNetwork bool `json:",omitempty"`
-	// Deprecated: named the sign-ins a release warned about before hiding
-	// them; never set. It stays because the plan reaches the helper as JSON,
-	// and a helper binary of another release may be on disk during a daemon
-	// upgrade.
+	// DeprecatedReadable are credential files the command can still read and
+	// will not from daemonpolicy.DeprecatedReadableHiddenFrom. They are not
+	// hidden: the helper names the ones that exist on the command's stderr
+	// before it starts (DeprecatedReadableNotice), except on a terminal.
 	DeprecatedReadable []string `json:",omitempty"`
+}
+
+// DeprecatedReadableNotice is the one line a credentials-none command is shown
+// before it starts when any of the deprecated-readable files exists, or ""
+// when none does. The signal is the path's existence, not a read of it: the
+// sandbox cannot see which files a command opens without watching every
+// process on the machine.
+func DeprecatedReadableNotice(existing []string) string {
+	if len(existing) == 0 {
+		return ""
+	}
+	return "reliant: " + strings.Join(existing, ", ") + " will be hidden from credentials: none steps from " +
+		daemonpolicy.DeprecatedReadableHiddenFrom + "; give helm the repository's URL (--repo <URL>), or use credentials: inherit\n"
 }
 
 // Snapshot is a sealed file inherited by the namespace init, and the private
@@ -312,8 +335,12 @@ func DefaultPlan() Plan {
 	}
 	hide = append(hide, credentialEnvPaths()...)
 
-	var ro, seal []string
+	var ro, seal, empty []string
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		// Not absent: hiding it would make the rest of ~/.forge read-only
+		// (applyOverlays), and forge could not take the lock it reads its
+		// ledger under.
+		empty = append(empty, filepath.Join(home, ".forge", "idp"))
 		for _, rel := range readOnlyHomeRel {
 			ro = append(ro, filepath.Join(home, rel))
 		}
@@ -334,7 +361,11 @@ func DefaultPlan() Plan {
 		ro = append(ro, filepath.Dir(p))
 		seal = append(seal, filepath.Dir(p))
 	}
-	return Plan{Hide: cleanAbs(hide), ReadOnly: cleanAbs(ro), Seal: cleanAbs(seal)}
+	var deprecated []string
+	for _, c := range daemonpolicy.DeprecatedReadableCredentials() {
+		deprecated = append(deprecated, c.Path)
+	}
+	return Plan{Hide: cleanAbs(hide), Empty: cleanAbs(empty), ReadOnly: cleanAbs(ro), Seal: cleanAbs(seal), DeprecatedReadable: cleanAbs(deprecated)}
 }
 
 // credentialEnvPaths are the files and sockets the daemon's own credential

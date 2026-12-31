@@ -186,6 +186,7 @@ var generatedNodeBindingsByType = map[string]generatedNodeBinding{
 		isStructural:   true,
 		argFieldKeys: map[string]struct{}{
 			"args":              {},
+			"budget":            {},
 			"inline":            {},
 			"items":             {},
 			"key":               {},
@@ -233,6 +234,7 @@ var generatedNodeBindingsByType = map[string]generatedNodeBinding{
 			"credentials":        {},
 			"env":                {},
 			"log_file":           {},
+			"network":            {},
 			"work_dir":           {},
 			"writable_checkouts": {},
 		},

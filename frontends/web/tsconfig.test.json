@@ -31,7 +31,7 @@
     "noEmit": true,
     "types": ["vitest/globals", "node"]
   },
-  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.gen.json" }, { "path": "../../sdk/ts" }],
+  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.gen.json" }, { "path": "../../sdk/ts" }, { "path": "../../packages/app-core" }],
   "include": [
     "src/**/__tests__/**/*",
     "src/**/__live__/**/*",

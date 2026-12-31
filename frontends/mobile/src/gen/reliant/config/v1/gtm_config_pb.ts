@@ -20,7 +20,7 @@ export const file_reliant_config_v1_gtm_config: GenFile = /*@__PURE__*/
  * ServerProcessConfig, which every server role loads, because the API server
  * (nav, GtmService) and the worker (the agent's GTM tools) must give one
  * answer from one setting; nothing else reads it, so no other role's env
- * carries it (pkg/config's gateway reach test). internal/featuregate builds
+ * carries it (internal/config's gateway reach test). internal/featuregate builds
  * the Gate every GTM surface asks: GTM is on in an org that holds
  * control-plane's "gtm" org entitlement, or that allowed_org_ids lists. The
  * rules every config here follows are in config.proto's header.
@@ -129,7 +129,7 @@ export const GtmConfigSchema: GenMessage<GtmConfig> = /*@__PURE__*/
  * its own: forge projects one level of config blocks), which every server
  * role loads, but only the roles whose graph reads it (the API server and the
  * worker) reach it, so no other role's env carries the bucket's credentials
- * (pkg/config's gateway reach test). internal/gtm/assetstore opens it
+ * (internal/config's gateway reach test). internal/gtm/assetstore opens it
  * (assetstore.StoreFromConfig). A worker given
  * RELIANT_WORKER_GTM_ASSETS_API_URL (WorkerConfig.gtm_assets_api_url) never
  * opens it: it stores assets through the API server's internal relay

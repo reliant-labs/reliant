@@ -23,8 +23,12 @@ const (
 	LoopOutputCompletedField  = "_completed"
 	LoopOutputFailedField     = "_failed"
 	LoopOutputParallelField   = "_parallel"
-	JoinOutputSourcesField    = "_sources"
-	SkippedOutputField        = "skipped"
+	// Sequential loops: the budget cap that ended the loop, and the same as a
+	// sentence. Empty when none did.
+	LoopOutputBudgetReachedField = "_budget_reached"
+	LoopOutputBudgetMessageField = "_budget_message"
+	JoinOutputSourcesField       = "_sources"
+	SkippedOutputField           = "skipped"
 )
 
 // IsSkippedOutput checks if output data represents a skipped node.
@@ -128,7 +132,10 @@ func ProtoLoopOutputToMap(output *reliantv1.LoopOutput) map[string]interface{} {
 	if outputStruct := output.GetOutputs(); outputStruct != nil {
 		outputs = outputStruct.AsMap()
 	}
-	return LoopOutputToMap(int(output.GetIterations()), outputs)
+	result := LoopOutputToMap(int(output.GetIterations()), outputs)
+	result[LoopOutputBudgetReachedField] = output.GetBudgetReached()
+	result[LoopOutputBudgetMessageField] = output.GetBudgetMessage()
+	return result
 }
 
 // JoinOutputToMap converts join output to map for CEL context.
