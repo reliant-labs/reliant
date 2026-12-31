@@ -928,7 +928,8 @@ func TestListOpenAccountRuns(t *testing.T) {
 	var want []core.OpenRun
 	for _, chat := range []string{"other-in-own-project", "own", "own-elsewhere"} {
 		for _, name := range []string{"active", "just-ended", "ended", "cancelled-old", "failed-old", "cancelled", "completed", "failed", "paused", "pending"} {
-			want = append(want, core.OpenRun{ChatID: chat, WorkflowID: chat + "/" + name})
+			want = append(want, core.OpenRun{ChatID: chat, WorkflowID: chat + "/" + name,
+				Historical: name == "ended" || name == "cancelled-old" || name == "failed-old"})
 		}
 	}
 	sort.Slice(runs, func(i, j int) bool { return runs[i].WorkflowID < runs[j].WorkflowID })

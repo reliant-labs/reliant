@@ -55,6 +55,8 @@ type OpenRuns interface {
 
 // Runs ends a run. *runs.Service satisfies it.
 type Runs interface {
+	// OpenHistoricalForDelete discovers open executions among old terminal rows.
+	OpenHistoricalForDelete(ctx context.Context, workflowIDs []string) ([]string, error)
 	// TerminateForDelete ends a run at once, its completion code included. An
 	// error is a run not known to have closed.
 	TerminateForDelete(ctx context.Context, workflowID string) error

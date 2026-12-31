@@ -34,10 +34,10 @@ const (
 // Every run is tried, for at most budget in all. A run not known to have ended
 // is an error, and calling again tries those that are left.
 //
-// Runs with terminal rows are included regardless of age: only Temporal can
-// establish execution closure. Ending one that has closed changes nothing, so
-// it is ended again on each pass rather than remembered: a new run may have
-// started under its id.
+// Live and recent rows require direct checks. Old terminal rows use batched
+// Temporal discovery on every pass, so closed history does not consume a
+// terminate and describe RPC per row. Discovered open executions still require
+// direct closure confirmation, even when their database rows are terminal.
 func (s *Service) endRuns(ctx context.Context, userID string, budget time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
@@ -49,12 +49,27 @@ func (s *Service) endRuns(ctx context.Context, userID string, budget time.Durati
 		if len(open) == 0 {
 			return nil
 		}
+		var direct, historical []string
+		for _, run := range open {
+			if run.Historical {
+				historical = append(historical, run.WorkflowID)
+			} else {
+				direct = append(direct, run.WorkflowID)
+			}
+		}
+		if len(historical) > 0 {
+			found, err := s.deps.Runs.OpenHistoricalForDelete(ctx, historical)
+			if err != nil {
+				return err
+			}
+			direct = append(direct, found...)
+		}
 		var failed atomic.Int64
 		var group errgroup.Group
 		group.SetLimit(endRunsConcurrency)
-		for _, run := range open {
+		for _, id := range direct {
 			group.Go(func() error {
-				err := s.deps.Runs.TerminateForDelete(ctx, run.WorkflowID)
+				err := s.deps.Runs.TerminateForDelete(ctx, id)
 				if err != nil {
 					failed.Add(1)
 				}

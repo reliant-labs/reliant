@@ -8,6 +8,7 @@ import { runs } from "../lib/chats";
 import { usePalette } from "../lib/theme";
 import { Action } from "./action";
 import { LibraryFooter } from "./library-footer";
+import { ForgeSelector } from "./forge-selector";
 import { NativeIcon, NativeIconButton } from "./native-icon";
 import { OrganizationAlerts } from "./organization-alerts";
 import { OrganizationIssues } from "./organization-issues";
@@ -109,11 +110,13 @@ export function RunsPanel({
   projectId,
   projectNames,
   openChat,
+  openRunDetails,
 }: {
   orgId?: string;
   projectId?: string;
   projectNames: ReadonlyMap<string, string>;
   openChat: (id: string) => void;
+  openRunDetails?: (sessionId: string) => void;
 }) {
   const c = usePalette();
   const list = useQuery({
@@ -136,12 +139,20 @@ export function RunsPanel({
             ? "Completed with issues"
             : runStatus[run.displayState];
         return (
-          <PanelRow
-            key={run.id}
-            title={run.title || "Untitled run"}
-            subtitle={[status, projectNames.get(run.projectId)].filter(Boolean).join(" · ")}
-            onPress={() => openChat(run.sessionId || run.id)}
-          />
+          <View key={run.id}>
+            <PanelRow
+              title={run.title || "Untitled run"}
+              subtitle={[status, projectNames.get(run.projectId)].filter(Boolean).join(" · ")}
+              onPress={() => openChat(run.sessionId || run.id)}
+            />
+            {orgId && run.sessionId && openRunDetails ? (
+              <Action
+                label="Run details"
+                colors={c}
+                onPress={() => openRunDetails(run.sessionId)}
+              />
+            ) : null}
+          </View>
         );
       })}
     </PanelBody>
@@ -164,6 +175,7 @@ export function WorkspaceSettings({
         Account
       </Text>
       <Text style={{ color: c.quiet }}>{email || "Signed in to Reliant"}</Text>
+      {organization ? <ForgeSelector key={organization.id} org={organization} /> : null}
       {organization ? <OrganizationAlerts org={organization} /> : null}
       {organization ? <OrganizationIssues key={organization.id} org={organization} /> : null}
       {organization ? <OrganizationPromotions key={organization.id} org={organization} /> : null}

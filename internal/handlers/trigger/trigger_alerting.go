@@ -3,9 +3,12 @@ package trigger
 
 import (
 	"context"
+	"errors"
+	"strings"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/triggers"
 )
@@ -32,8 +35,18 @@ func (s *Service) managed(t *core.Trigger) bool {
 }
 
 // provisionAlerting connects an enabled managed trigger to its org's alerts.
-func (s *Service) provisionAlerting(ctx context.Context, t *core.Trigger) error {
-	if deferActivationEffect(ctx, func(ctx context.Context) error { return s.provisionAlerting(ctx, t) }) {
+//
+// Within ManageActivation it connects only once the change is committed, too
+// late for the caller to refuse it. failed then does what the caller does on an
+// error here, and returns what the agent is told.
+func (s *Service) provisionAlerting(ctx context.Context, t *core.Trigger, failed func(context.Context, error) error) error {
+	if queue, _ := ctx.Value(activationEffectsKey{}).(*activationEffects); queue != nil {
+		queue.connect = func(ctx context.Context) error {
+			if err := s.provisionAlerting(ctx, t, failed); err != nil {
+				return failed(ctx, err)
+			}
+			return nil
+		}
 		return nil
 	}
 	// Only a managed trigger reaches here, and managed needs Alerting; the
@@ -44,6 +57,56 @@ func (s *Service) provisionAlerting(ctx context.Context, t *core.Trigger) error 
 	// Provision's error is already what the person enabling is told; its
 	// control-plane cause stays server-side.
 	return svcerr.Wrap(s.deps.Alerting.Provision(ctx, t))
+}
+
+// resumeNotConnected switches a resumed trigger off again: an enabled trigger
+// nothing delivers to looks working and is not.
+func (s *Service) resumeNotConnected(t *core.Trigger) func(context.Context, error) error {
+	return func(ctx context.Context, cause error) error {
+		return s.undoNotConnected(ctx, t, cause, "The automation was switched off again",
+			func(ctx context.Context) error { return s.deps.TriggerWrites.EnableTrigger(ctx, t.ID, false) })
+	}
+}
+
+// createNotConnected removes a trigger that was created and never connected.
+func (s *Service) createNotConnected(t *core.Trigger) func(context.Context, error) error {
+	return func(ctx context.Context, cause error) error {
+		return s.undoNotConnected(ctx, t, cause, "The automation was not created",
+			func(ctx context.Context) error { return s.deps.Triggers.RemoveTrigger(ctx, t.ID) })
+	}
+}
+
+// updateNotConnected leaves the edit and the trigger as they are: a failed
+// provision leaves the receiver the trigger already had.
+func (s *Service) updateNotConnected(_ context.Context, cause error) error {
+	return notConnected("The change was saved and the automation is still on. Its connection to your alerts was not updated", cause,
+		"An alert connection it already had stays as it was. Update the automation again to retry.")
+}
+
+// undoNotConnected runs undo on a context the request's end does not cancel,
+// gives back the wake tokens, and says what became of the trigger.
+func (s *Service) undoNotConnected(ctx context.Context, t *core.Trigger, cause error, undone string, undo func(context.Context) error) error {
+	undoCtx, cancel := enableUndoContext(ctx)
+	defer cancel()
+	if err := undo(undoCtx); err != nil {
+		// A write that reports an error may still have been applied.
+		current, readErr := s.deps.Triggers.GetTrigger(undoCtx, t.ID)
+		if !errors.Is(readErr, core.ErrTriggerNotFound) && (readErr != nil || current.Enabled) {
+			logging.ErrorContext(ctx, "could not switch off a trigger whose alerts could not be connected",
+				"trigger_id", t.ID, "error", cause, "undo_error", err)
+			return notConnected("The automation is on but not connected to your alerts, and it could not be switched off again", cause,
+				"Do not retry: tell the user, and ask a person to check this automation in the app.")
+		}
+	}
+	s.releaseGrants(undoCtx, t)
+	return notConnected(undone+" because it could not be connected to your alerts", cause, "")
+}
+
+// notConnected is what the agent is told: what became of the automation, the
+// reason as a person enabling it in the app reads it, and what to do.
+func notConnected(outcome string, cause error, next string) error {
+	text := outcome + ": " + strings.TrimSuffix(svcerr.ToConnect(cause).Message(), ".") + "."
+	return &tools.ActivationOutcome{Text: strings.TrimSpace(text + " " + next), Err: cause}
 }
 
 // retireAlerting disconnects a managed trigger. Best effort: the trigger is

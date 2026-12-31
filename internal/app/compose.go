@@ -682,6 +682,7 @@ func (g *Graph) newWorkerTrigger() (*WorkerTrigger, error) {
 		Owners:          g.Triggerowner(),
 		Gate:            g.FeatureGate(),
 		Publisher:       g.UpdatePublisher(),
+		Alerting:        g.TriggerAlerting(),
 	})
 }
 
