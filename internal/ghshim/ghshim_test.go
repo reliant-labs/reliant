@@ -310,6 +310,9 @@ func runShim(t *testing.T, command string, extraEnv ...string) (string, int) {
 		"FAKE_GH_LOG=" + log,
 		"FAKE_SHIM_DIR=" + s.Dir(),
 		"TMPDIR=" + t.TempDir(),
+		// The shim is this test binary: built with -cover (the release gate's),
+		// it prints a warning on stderr as it exits when this is unset.
+		"GOCOVERDIR=" + t.TempDir(),
 	})
 	cmd := exec.Command("/bin/sh", "-c", command)
 	cmd.Env = append(env, extraEnv...)
