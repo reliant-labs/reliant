@@ -143,7 +143,7 @@ func TestDeleteUserProjectRemovesWaitingFiringsBeforeItsChats(t *testing.T) {
 		waiting = countRows(t, env, `SELECT count(*) FROM trigger_events WHERE id = $1`, "waiting-waiting")
 	})()
 	if err := store.DeleteUserProject(ctx, env.ORM, "waiting", "owner"); err != nil {
-		t.Fatalf("DeleteUserProject: %v", err)
+		t.Errorf("DeleteUserProject: %v", err)
 	}
 
 	if waiting != 0 {
