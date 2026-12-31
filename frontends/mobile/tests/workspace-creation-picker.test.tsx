@@ -104,7 +104,7 @@ it("retries a transient readiness error for the exact workspace and then adopts 
     ]);
     expect(
       tree.root.findByProps({
-        accessibilityLabel: "Change chat context, Project, Topic, Default agent, Default model",
+        accessibilityLabel: "Change chat context, Project, Topic, Default agent, Agent decides",
       }),
     ).toBeTruthy();
   } finally {
