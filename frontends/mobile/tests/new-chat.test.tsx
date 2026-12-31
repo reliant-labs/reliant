@@ -202,6 +202,49 @@ function pressContext(tree: ReturnType<typeof create>, role: "radio" | "button",
   control.props.onPress();
 }
 
+it("shows the inherited concrete workflow model without sending an override", async () => {
+  mockDefinition = {
+    workflow: {
+      inputs: {
+        model: createMessage(InputSchema, {
+          type: "model",
+          config: { case: "modelInput", value: { default: { id: "chosen" } } },
+        }),
+      },
+    },
+  };
+  mockModels = {
+    models: [
+      { id: "first", name: "First" },
+      { id: "chosen", name: "Chosen Model" },
+    ],
+    unavailableModels: [],
+  };
+  mockStart.mockResolvedValue({ chat: { id: "chat", generalChat: false } });
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat initialProjectId="p" onStart={jest.fn()} />);
+  });
+  expect(tree.root.findByProps({ accessibilityLabel: "Model: Chosen Model" })).toBeTruthy();
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Model: Chosen Model" }).props.onPress(),
+  );
+  expect(
+    tree.root.findAllByProps({ children: "Agent default: Chosen Model" }).length,
+  ).toBeGreaterThan(0);
+  await act(async () => tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress());
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "First message" }).props.onChangeText("hello"),
+  );
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.onPress(),
+  );
+  expect(
+    (mockStart.mock.calls[0][0] as { workflowParams?: unknown }).workflowParams,
+  ).toBeUndefined();
+  act(() => tree.unmount());
+});
+
 it("shows unavailable model reasons without selecting them and prefers available duplicates", async () => {
   mockModels = {
     models: [{ id: "shared", name: "Available", provider: "Cloud" }],
@@ -226,7 +269,7 @@ it("shows unavailable model reasons without selecting them and prefers available
     tree.root
       .findByProps({
         accessibilityLabel:
-          "Change chat context, Project, No machine, Default agent, Default model",
+          "Change chat context, Project, No machine, Default agent, Agent decides",
       })
       .props.onPress(),
   );
@@ -270,7 +313,7 @@ it("retains local models for machine projects and recovers if a selected model b
     tree.root
       .findByProps({
         accessibilityLabel:
-          "Change chat context, Project, Main workspace, Default agent, Default model",
+          "Change chat context, Project, Main workspace, Default agent, Agent decides",
       })
       .props.onPress(),
   );
@@ -287,7 +330,7 @@ it("retains local models for machine projects and recovers if a selected model b
   ).toBe(true);
   await act(async () => pressContext(tree, "button", "Model"));
   expect(tree.root.findAllByProps({ children: "Not configured" })).not.toHaveLength(0);
-  await act(async () => pressContext(tree, "radio", "Workflow default model"));
+  await act(async () => pressContext(tree, "radio", "Agent decides"));
   expect(
     tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.accessibilityState.disabled,
   ).toBe(false);
@@ -305,7 +348,7 @@ it("keeps the default usable with no available models or a catalog error", async
     tree.root
       .findByProps({
         accessibilityLabel:
-          "Change chat context, Project, No machine, Default agent, Default model",
+          "Change chat context, Project, No machine, Default agent, Agent decides",
       })
       .props.onPress(),
   );
@@ -315,7 +358,7 @@ it("keeps the default usable with no available models or a catalog error", async
   mockModelsError = true;
   await act(async () => tree.update(<NewChat initialProjectId="p" onStart={jest.fn()} />));
   expect(tree.root.findByProps({ label: "Retry loading models" })).toBeDefined();
-  await act(async () => pressContext(tree, "radio", "Workflow default model"));
+  await act(async () => pressContext(tree, "radio", "Agent decides"));
   await act(async () => tree.root.findByType(TextInput).props.onChangeText("draft"));
   mockStart.mockResolvedValueOnce({ chat: { id: "c", generalChat: false } });
   await act(async () =>
@@ -370,7 +413,7 @@ it("opens agent and model choices directly without changing the draft", async ()
   await act(async () => pressContext(tree, "radio", "Helper"));
   expect(tree.root.findByProps({ accessibilityLabel: "Agent: Helper" })).toBeTruthy();
   await act(async () =>
-    tree.root.findByProps({ accessibilityLabel: "Model: Default model" }).props.onPress(),
+    tree.root.findByProps({ accessibilityLabel: "Model: Agent decides" }).props.onPress(),
   );
   await act(async () => pressContext(tree, "radio", "Available · Cloud"));
   expect(tree.root.findByProps({ accessibilityLabel: "Model: Available · Cloud" })).toBeTruthy();
@@ -455,7 +498,7 @@ it("sends an explicit named agent mode on the first message and retries unchange
     tree.root
       .findByProps({
         accessibilityLabel:
-          "Change chat context, Project, No machine, Default agent, Default model",
+          "Change chat context, Project, No machine, Default agent, Agent decides",
       })
       .props.onPress(),
   );
@@ -492,7 +535,7 @@ it("preserves mode when a destination change is cancelled and clears it on Defau
     tree.root
       .findByProps({
         accessibilityLabel:
-          "Change chat context, Project, No machine, Default agent, Default model",
+          "Change chat context, Project, No machine, Default agent, Agent decides",
       })
       .props.onPress(),
   );
@@ -536,7 +579,7 @@ it("does not carry mode to a new project even when the same agent is selected", 
     tree.root
       .findByProps({
         accessibilityLabel:
-          "Change chat context, Project, No machine, Default agent, Default model",
+          "Change chat context, Project, No machine, Default agent, Agent decides",
       })
       .props.onPress(),
   );
@@ -567,7 +610,7 @@ it("lets a draft recover when the selected mode disappears from the refreshed de
     tree.root
       .findByProps({
         accessibilityLabel:
-          "Change chat context, Project, No machine, Default agent, Default model",
+          "Change chat context, Project, No machine, Default agent, Agent decides",
       })
       .props.onPress(),
   );
@@ -655,7 +698,7 @@ it("switches an explicit destination without losing text and clears it for All",
     tree.root
       .findByProps({
         accessibilityLabel:
-          "Change chat context, Project, No machine, Default agent, Default model",
+          "Change chat context, Project, No machine, Default agent, Agent decides",
       })
       .props.onPress(),
   );
@@ -663,7 +706,7 @@ it("switches an explicit destination without losing text and clears it for All",
   await act(async () => pressContext(tree, "radio", "Helper"));
   expect(
     tree.root.findByProps({
-      accessibilityLabel: "Change chat context, Project, No machine, Helper, Default model",
+      accessibilityLabel: "Change chat context, Project, No machine, Helper, Agent decides",
     }),
   ).toBeDefined();
   await act(async () => pressContext(tree, "button", "Project"));
@@ -676,7 +719,7 @@ it("switches an explicit destination without losing text and clears it for All",
   expect(tree.root.findByType(TextInput).props.value).toBe("A draft");
   expect(
     tree.root.findByProps({
-      accessibilityLabel: "Change chat context, Other, No machine, Default agent, Default model",
+      accessibilityLabel: "Change chat context, Other, No machine, Default agent, Agent decides",
     }),
   ).toBeDefined();
   await act(async () => ref.current?.changeProject(""));
@@ -703,7 +746,7 @@ it("leaves the destination and sidebar callback unchanged when attachment discar
   expect(mockUploads.discard).not.toHaveBeenCalled();
   expect(
     tree.root.findByProps({
-      accessibilityLabel: "Change chat context, Project, No machine, Default agent, Default model",
+      accessibilityLabel: "Change chat context, Project, No machine, Default agent, Agent decides",
     }),
   ).toBeDefined();
   mockUploads.attachments = [];
@@ -727,7 +770,7 @@ it("refuses destination changes while a start is pending", async () => {
   expect(accept).not.toHaveBeenCalled();
   expect(
     tree.root.findByProps({
-      accessibilityLabel: "Change chat context, Project, No machine, Default agent, Default model",
+      accessibilityLabel: "Change chat context, Project, No machine, Default agent, Agent decides",
     }),
   ).toBeDefined();
   act(() => tree.unmount());
@@ -743,7 +786,7 @@ it("keeps the draft and initial project when context is opened and the prop chan
   await act(async () => input.props.onChangeText("A draft"));
   const context = () =>
     tree.root.findByProps({
-      accessibilityLabel: "Change chat context, Project, No machine, Default agent, Default model",
+      accessibilityLabel: "Change chat context, Project, No machine, Default agent, Agent decides",
     });
   await act(async () => context().props.onPress());
   await act(async () => tree.root.findByProps({ accessibilityLabel: "Done" }).props.onPress());
