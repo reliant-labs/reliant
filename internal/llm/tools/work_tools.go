@@ -489,18 +489,23 @@ func (s *workSession) goal(v string) (string, error) {
 	return workResolve("goal", v, named)
 }
 
-// projects turns "this" into the calling chat's project.
-func (s *workSession) projects(ids []string) []string {
+// projects turns "this" into the calling chat's project. A "this" that names
+// none is refused: dropped, it would widen a filter to every project, or clear
+// a task's projects.
+func (s *workSession) projects(ids []string) ([]string, error) {
 	out := make([]string, 0, len(ids))
 	for _, id := range ids {
 		if id = strings.TrimSpace(id); id == "this" {
+			if s.projectID == "" {
+				return nil, &workNameError{"this chat has no project to call this: name a project id"}
+			}
 			id = s.projectID
 		}
 		if id != "" {
 			out = append(out, id)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // workNone clears a field.

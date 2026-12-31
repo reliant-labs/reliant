@@ -18,20 +18,20 @@ import (
 // --- list_work ---
 
 type ListWorkParams struct {
-	Lane       string `json:"lane,omitempty" jsonschema:"description=A lane's name or id."`
-	Category   string `json:"category,omitempty" jsonschema:"enum=triage,enum=ready,enum=in_progress,enum=review,enum=shipping,enum=done,enum=dropped,description=What a lane means\\, whatever its name."`
-	Goal       string `json:"goal,omitempty" jsonschema:"description=A goal's title or id; its sub-goals' tasks too."`
-	Tag        string `json:"tag,omitempty" jsonschema:"description=A tag's name\\, path (area/billing) or id; tags under it too."`
-	Project    string `json:"project,omitempty" jsonschema:"description=A project id\\, or this for this chat's project."`
-	Assignee   string `json:"assignee,omitempty" jsonschema:"description=me\\, person:<user id>\\, agent:<workflow> or none (unassigned)."`
-	Waiting    *bool  `json:"waiting,omitempty" jsonschema:"description=Only tasks that are (true) or are not (false) waiting on something."`
-	WaitingOn  string `json:"waiting_on,omitempty" jsonschema:"enum=me,description=me: tasks waiting on the person you act for."`
-	Claimed    *bool  `json:"claimed,omitempty" jsonschema:"description=Only tasks someone is (true) or is not (false) working on."`
-	Search     string `json:"search,omitempty" jsonschema:"description=Words in the title."`
-	PageSize   int    `json:"page_size,omitempty" jsonschema:"minimum=0,description=Default 20\\, at most 50."`
-	PageToken  string `json:"page_token,omitempty"`
-	ShowBoard  bool   `json:"show_board,omitempty" jsonschema:"description=Also list the board's lanes and tags."`
-	ShowClosed bool   `json:"show_closed,omitempty" jsonschema:"description=Include done and dropped tasks\\, which are left out unless a lane or category asks for them."`
+	Lane       string   `json:"lane,omitempty" jsonschema:"description=A lane's name or id."`
+	Category   string   `json:"category,omitempty" jsonschema:"enum=triage,enum=ready,enum=in_progress,enum=review,enum=shipping,enum=done,enum=dropped,description=What a lane means\\, whatever its name."`
+	Goal       string   `json:"goal,omitempty" jsonschema:"description=A goal's title or id; its sub-goals' tasks too."`
+	Tag        string   `json:"tag,omitempty" jsonschema:"description=A tag's name\\, path (area/billing) or id; tags under it too."`
+	Projects   []string `json:"projects,omitempty" jsonschema:"description=Tasks naming any of these project ids\\, or this for this chat's project."`
+	Assignee   string   `json:"assignee,omitempty" jsonschema:"description=me\\, person:<user id>\\, agent:<workflow> or none (unassigned)."`
+	Waiting    *bool    `json:"waiting,omitempty" jsonschema:"description=Only tasks that are (true) or are not (false) waiting on something."`
+	WaitingOn  string   `json:"waiting_on,omitempty" jsonschema:"enum=me,description=me: tasks waiting on the person you act for."`
+	Claimed    *bool    `json:"claimed,omitempty" jsonschema:"description=Only tasks someone is (true) or is not (false) working on."`
+	Search     string   `json:"search,omitempty" jsonschema:"description=Words in the title."`
+	PageSize   int      `json:"page_size,omitempty" jsonschema:"minimum=0,description=Default 20\\, at most 50."`
+	PageToken  string   `json:"page_token,omitempty"`
+	ShowBoard  bool     `json:"show_board,omitempty" jsonschema:"description=Also list the board's lanes and tags."`
+	ShowClosed bool     `json:"show_closed,omitempty" jsonschema:"description=Include done and dropped tasks\\, which are left out unless a lane or category asks for them."`
 }
 
 type WorkLaneView struct {
@@ -56,7 +56,7 @@ const listWorkDescription = "List tasks, most urgent first: number, title, lane,
 var openCategories = []work.Category{work.CategoryTriage, work.CategoryReady, work.CategoryInProgress, work.CategoryReview, work.CategoryShipping}
 
 // filter is the task filter list_work and claim_work_task share.
-func (s *workSession) filter(lane, category, goal, tag, project, assignee string) (work.TaskFilter, error) {
+func (s *workSession) filter(lane, category, goal, tag string, projects []string, assignee string) (work.TaskFilter, error) {
 	var f work.TaskFilter
 	if lane = strings.TrimSpace(lane); lane != "" {
 		l, err := s.lane(lane)
@@ -82,10 +82,8 @@ func (s *workSession) filter(lane, category, goal, tag, project, assignee string
 			return f, err
 		}
 	}
-	if project = strings.TrimSpace(project); project != "" {
-		if ids := s.projects([]string{project}); len(ids) == 1 {
-			f.ProjectID = ids[0]
-		}
+	if f.ProjectIDs, err = s.projects(projects); err != nil {
+		return f, err
 	}
 	switch assignee = strings.TrimSpace(assignee); assignee {
 	case "":
@@ -100,7 +98,7 @@ func (s *workSession) filter(lane, category, goal, tag, project, assignee string
 }
 
 func listWork(s *workSession, p ListWorkParams) ToolResponse {
-	filter, err := s.filter(p.Lane, p.Category, p.Goal, p.Tag, p.Project, p.Assignee)
+	filter, err := s.filter(p.Lane, p.Category, p.Goal, p.Tag, p.Projects, p.Assignee)
 	if err != nil {
 		return workFailure(err)
 	}
@@ -406,7 +404,10 @@ func saveWorkTask(s *workSession, p SaveWorkTaskParams) ToolResponse {
 		tagIDs = &ids
 	}
 	if p.Projects != nil {
-		ids := s.projects(p.Projects)
+		ids, err := s.projects(p.Projects)
+		if err != nil {
+			return workFailure(err)
+		}
 		projectIDs = &ids
 	}
 

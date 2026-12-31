@@ -17,14 +17,14 @@ import (
 // --- claim_work_task ---
 
 type ClaimWorkTaskParams struct {
-	Role     string  `json:"role" jsonschema:"required,description=What you are doing: build\\, review\\, fix\\, ship or another slug."`
-	Task     workRef `json:"task,omitempty" jsonschema:"description=Claim this task (T-12 or 12). Leave out for the next claimable one."`
-	Category string  `json:"category,omitempty" jsonschema:"enum=triage,enum=ready,enum=in_progress,enum=review,enum=shipping,enum=done,enum=dropped,description=Next task only: where to look (default ready)."`
-	Lane     string  `json:"lane,omitempty" jsonschema:"description=Next task only: a lane's name or id."`
-	Goal     string  `json:"goal,omitempty" jsonschema:"description=Next task only: a goal's title or id."`
-	Tag      string  `json:"tag,omitempty" jsonschema:"description=Next task only: a tag's name\\, path or id."`
-	Project  string  `json:"project,omitempty" jsonschema:"description=Next task only: a project id or this."`
-	Assignee string  `json:"assignee,omitempty" jsonschema:"description=Next task only: me\\, person:<user id>\\, agent:<workflow> or none."`
+	Role     string   `json:"role" jsonschema:"required,description=What you are doing: build\\, review\\, fix\\, ship or another slug."`
+	Task     workRef  `json:"task,omitempty" jsonschema:"description=Claim this task (T-12 or 12). Leave out for the next claimable one."`
+	Category string   `json:"category,omitempty" jsonschema:"enum=triage,enum=ready,enum=in_progress,enum=review,enum=shipping,enum=done,enum=dropped,description=Next task only: where to look (default ready)."`
+	Lane     string   `json:"lane,omitempty" jsonschema:"description=Next task only: a lane's name or id."`
+	Goal     string   `json:"goal,omitempty" jsonschema:"description=Next task only: a goal's title or id."`
+	Tag      string   `json:"tag,omitempty" jsonschema:"description=Next task only: a tag's name\\, path or id."`
+	Projects []string `json:"projects,omitempty" jsonschema:"description=Next task only: tasks naming any of these project ids\\, or this."`
+	Assignee string   `json:"assignee,omitempty" jsonschema:"description=Next task only: me\\, person:<user id>\\, agent:<workflow> or none."`
 }
 
 // ClaimWorkTaskOutput is claim_work_task's result (nodes.<id>.data).
@@ -57,7 +57,7 @@ func claimWorkTask(s *workSession, p ClaimWorkTaskParams) ToolResponse {
 		err    error
 	)
 	if strings.TrimSpace(string(p.Task)) != "" {
-		if p.Category != "" || p.Lane != "" || p.Goal != "" || p.Tag != "" || p.Project != "" || p.Assignee != "" {
+		if p.Category != "" || p.Lane != "" || p.Goal != "" || p.Tag != "" || len(p.Projects) > 0 || p.Assignee != "" {
 			return NewTextErrorResponse("Name a task, or filters for the next one, not both. Nothing was claimed.")
 		}
 		detail, lookupErr := s.task(p.Task)
@@ -69,7 +69,7 @@ func claimWorkTask(s *workSession, p ClaimWorkTaskParams) ToolResponse {
 		claimed, claimErr := s.svc.Claim(s.ctx, s.actor, work.ClaimInput{TaskID: detail.Task.ID, Role: role})
 		result, err = &claimed, claimErr
 	} else {
-		filter, filterErr := s.filter(p.Lane, p.Category, p.Goal, p.Tag, p.Project, p.Assignee)
+		filter, filterErr := s.filter(p.Lane, p.Category, p.Goal, p.Tag, p.Projects, p.Assignee)
 		if filterErr != nil {
 			return workFailure(filterErr)
 		}

@@ -521,6 +521,30 @@ func TestWorkTools_Names(t *testing.T) {
 	assert.Contains(t, w.refused(chatID, ToolGetWorkTask, map[string]any{"task": "T-99"}), "there is no task T-99")
 }
 
+// The project filter takes several, "this" among them. A project the reader
+// may not see refuses it, rather than being dropped and widening it.
+func TestWorkTools_ProjectFilter(t *testing.T) {
+	t.Parallel()
+	w := newWorkWorld(t)
+	chatID := w.chat(workAlice)
+	w.task("no project", work.CategoryReady)
+	here := w.task("here", work.CategoryReady, func(in *work.CreateTaskInput) {
+		in.ProjectIDs = []string{storetest.SeedProjectID}
+	})
+
+	listed := workOK[ListWorkOutput](w, chatID, "", ToolListWork, map[string]any{"projects": []string{"this", storetest.SeedProjectID}})
+	require.Len(t, listed.Tasks, 1)
+	assert.Equal(t, workTaskNumber(here.Number), listed.Tasks[0].Task)
+
+	unknown := []string{"this", uuid.NewString()}
+	w.refused(chatID, ToolListWork, map[string]any{"projects": unknown})
+	w.refused(chatID, ToolClaimWorkTask, map[string]any{"role": "build", "projects": unknown})
+	assert.Empty(t, w.get(here.ID).Task.ActiveClaims)
+
+	claimed := workOK[ClaimWorkTaskOutput](w, chatID, "", ToolClaimWorkTask, map[string]any{"role": "build", "projects": []string{"this"}})
+	assert.Equal(t, workTaskNumber(here.Number), claimed.Task)
+}
+
 // An agent's task waits in triage; it may set waits and clear the ones that
 // are not a person's.
 func TestWorkTools_SaveAndWait(t *testing.T) {
