@@ -2365,11 +2365,11 @@ func deriveRecordedVerdict(outputMap map[string]interface{}, execErr error) reco
 // ActivityRegistry manages activity registration and wrapping with middleware
 // Similar to tool registry but for Temporal activities
 type ActivityRegistry struct {
-	repo        ActivityStore
-	workflows   WorkflowRows
-	activities  map[string]interface{}  // activity name -> wrapped activity function
+	repo       ActivityStore
+	workflows  WorkflowRows
+	activities map[string]interface{} // activity name -> wrapped activity function
 	// instances is each activity as registered, before wrapping (Instances).
-	instances map[string]any
+	instances   map[string]any
 	outputTypes map[string]reflect.Type // activity name -> output type for schema introspection
 	// messageWriter writes a node's delegated save_message; see SetMessageWriter.
 	messageWriter MessageWriter
