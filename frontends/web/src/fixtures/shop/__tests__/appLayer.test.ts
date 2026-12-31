@@ -88,7 +88,7 @@ const RELIANT_KEYS = [
   "SystemService/Version", "WorkflowService/GetWorkflow", "MCPService/ListRecommended", "MCPService/ListServers", "ForgeService/GetEnvShape", "ForgeService/GetEnvStatus", "ForgeService/GetTopology", "ProjectService/GetProject", "ProjectService/ListProjects", "ProjectService/ListProjectsWithApps",
   "QuestionService/ListAsyncQuestions", "QuestionService/ListPendingQuestions", "RunService/LastRunPerWorkflow", "RunService/ListRuns",
   "SettingsService/GetConfigHealth", "SettingsService/GetPrivacySettings", "SettingsService/GetProviderStatuses", "SettingsService/ListSettings",
-  "StreamingService/StreamChatUpdates", "StreamingService/StreamUserUpdates", "TriggerService/ListTriggers", "WorkflowService/ListWorkflows",
+  "StreamingService/StreamChatUpdates", "StreamingService/StreamUserUpdates", "TriggerService/GetTrigger", "TriggerService/ListTriggers", "WorkflowService/ListWorkflows",
   "WorktreeService/GetWorktree", "WorktreeService/ListWorktrees",
   // The public demo's Agents pages: Connectors' integrations, a thread's and a run's workflow.
   "ConnectionService/ListIntegrations", "ConnectionService/ListConnections", "ConnectionService/GetConnection",
@@ -127,6 +127,7 @@ const REQUESTS: Record<string, Record<string, unknown>> = {
   "reliant.v1.ProjectService/GetProject": { projectId: PROJECT_IDS.shop },
   "reliant.v1.QuestionService/ListAsyncQuestions": { chatId: CHAT_IDS.cartTotals },
   "reliant.v1.StreamingService/StreamChatUpdates": { chatId: CHAT_IDS.cartTotals },
+  "reliant.v1.TriggerService/GetTrigger": { id: "shop-trg-nightly" },
   "reliant.v1.WorktreeService/GetWorktree": { worktreeId: WORKTREE_IDS.main },
   "controlplane.v1.BillingService/GetProjectCost": { projectId: "shop" },
   "reliant.v1.ChatService/ListChatProjects": { chatId: CHAT_IDS.cartTotals },
@@ -161,7 +162,7 @@ describe("the app layer", () => {
     const keys = Object.keys(appLayerScenarioHandlers()).sort();
     expect(keys).toEqual([...RELIANT_KEYS, ...CONTROL_PLANE_KEYS, ...GTM_KEYS].sort());
     for (const key of keys) expect(METHODS.has(key), key).toBe(true);
-    expect(RELIANT_KEYS).toHaveLength(58);
+    expect(RELIANT_KEYS).toHaveLength(59);
   });
 
   it.each([...RELIANT_KEYS, ...CONTROL_PLANE_KEYS].filter((k) => METHODS.get(k)?.methodKind === "unary"))("%s answers a schema-valid, wire-safe message", async (key) => {
