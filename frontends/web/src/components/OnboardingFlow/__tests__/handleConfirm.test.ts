@@ -86,7 +86,14 @@ afterEach(() => {
 describe("addRepoProject", () => {
   beforeEach(() => {
     mockListDaemons.mockResolvedValue({
-      daemons: [makeDaemon({ daemonId: "daemon-active-uuid", hostname: "ws-active", status: DaemonStatus.ACTIVE })],
+      daemons: [
+        makeDaemon({
+          daemonId: "daemon-active-uuid",
+          name: "onboarding-daemon",
+          hostname: "ws-active",
+          status: DaemonStatus.ACTIVE,
+        }),
+      ],
     });
   });
 
@@ -146,17 +153,34 @@ describe("addRepoProject", () => {
     expect(result.clonedPath).toBe("/home/workspace/projects/my-app-123");
   });
 
-  it("re-runs CreateDaemon with the picked repo so daemons.git_repo is populated", async () => {
+  it("re-runs CreateDaemon with the picked repo, naming no size", async () => {
+    // A size here is written onto the machine: the user who picked XL would be
+    // left with whatever this call said.
     await addRepoProject(cloneArgs());
 
     expect(mockCreateDaemon).toHaveBeenCalledWith({
       name: "onboarding-daemon",
       daemonType: 1,
-      size: 8, // DAEMON_SIZE_M
+      size: 0, // UNSPECIFIED: the machine keeps its size
       gitRepo: CLONE_URL,
       gitBranch: "main",
       refreshExisting: true,
     });
+  });
+
+  it("does not call CreateDaemon when the clone goes to a machine of another name", async () => {
+    // Refresh-by-name creates a machine when the name is free, so here it
+    // would give the user a second one.
+    mockListDaemons.mockResolvedValue({
+      daemons: [makeDaemon({ daemonId: "own-uuid", name: "default", status: DaemonStatus.ACTIVE })],
+    });
+
+    await addRepoProject(cloneArgs());
+
+    expect(mockCreateDaemon).not.toHaveBeenCalled();
+    expect(mockCreateProjectFromRepo).toHaveBeenCalledWith(
+      expect.objectContaining({ daemonId: "own-uuid" }),
+    );
   });
 
   it("still adds the project when the CreateDaemon refresh fails", async () => {
