@@ -60,17 +60,20 @@ function headingText(node: HeadingNode): string {
 // none is made until then.
 const AllowedRemoteImages = createContext<ReadonlySet<string>>(new Set());
 
+function blockedImages(body: HTMLElement | null): string[] {
+  return Array.from(body?.querySelectorAll('[data-remote-image]') ?? [], image => image.getAttribute('data-remote-image')!);
+}
+
 function RemoteImages({ children }: { children: ReactNode }) {
   const body = useRef<HTMLDivElement>(null);
   const [allowed, setAllowed] = useState<ReadonlySet<string>>(new Set());
   const [waiting, setWaiting] = useState(false);
-  const blocked = () => Array.from(body.current?.querySelectorAll('[data-remote-image]') ?? []);
-  useLayoutEffect(() => { setWaiting(blocked().length > 0); });
+  useLayoutEffect(() => { setWaiting(blockedImages(body.current).length > 0); }, [children, allowed]);
 
   return <AllowedRemoteImages.Provider value={allowed}>
     {waiting && <p className="mb-4">
       <button type="button" className="rounded border border-border px-3 py-1 text-sm text-foreground hover:bg-muted"
-        onClick={() => setAllowed(new Set([...allowed, ...blocked().map(image => image.getAttribute('data-remote-image')!)]))}
+        onClick={() => setAllowed(new Set([...allowed, ...blockedImages(body.current)]))}
       >Load images in this file</button>
     </p>}
     <div ref={body}>{children}</div>
