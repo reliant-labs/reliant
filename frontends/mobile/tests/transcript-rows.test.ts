@@ -46,6 +46,21 @@ const stateOf = (messages: ChatState["messages"], extra: Partial<ChatState> = {}
     ...extra,
   }) as ChatState;
 
+it("surfaces a wait in chronological order and returns a late refusal to work", () => {
+  const wait = { ...call("wait"), toolName: "wait_for", input: '{"title":"private"}' };
+  const state = stateOf([message("reply", [text("Before"), call("one"), wait, call("two"), text("After")])]);
+  const rows = transcriptMessages(state);
+  expect(rows.map((row) => row.id)).toEqual(["reply", "reply:work:1", "reply:wait:2", "reply:work:3", "reply:text:4"]);
+  expect(rows[2].surfacedWait).toBe(true);
+  expect([...groupTurnWork(state, rows).byMessage.keys()]).toEqual(["reply:work:1", "reply:work:3"]);
+  const refused = { ...state, toolResults: { wait: { content: "refused", is_error: true } } };
+  const refusedRows = transcriptMessages(refused);
+  expect(refusedRows.some((row) => row.surfacedWait)).toBe(false);
+  expect(groupTurnWork(refused, refusedRows).byMessage.get("reply:work:1")?.tools).toHaveLength(3);
+  const other = stateOf([message("other", [{ ...wait, toolName: "wait_for_machine" }])]);
+  expect(transcriptMessages(other).some((row) => row.surfacedWait)).toBe(false);
+});
+
 it("surfaces spawn between routine folds and resolves child terminal state", () => {
   const spawn = {
     ...call("spawn"),
