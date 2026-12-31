@@ -665,6 +665,16 @@ service ChatService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
+  // ListChatPullRequests lists the pull requests opened from a chat, oldest
+  // first. It says only which pull requests they are, never their title or
+  // state, because one the chat's machine reported is not checked against the
+  // repository. The chat's owner only: a viewer of a shared chat is answered
+  // as anyone else who cannot read it (NOT_FOUND).
+  // forge:custom
+  rpc ListChatPullRequests(ListChatPullRequestsRequest) returns (ListChatPullRequestsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
   // Deprecated: start the chat on a project group instead
   // (StartChatRequest.project_group_id); clients no longer attach projects
   // one by one. It keeps working, unchanged, for older clients.
@@ -779,6 +789,30 @@ message ListChatProjectsRequest {
 // ListChatProjectsResponse lists the primary project first.
 message ListChatProjectsResponse {
   repeated ChatProject projects = 1;
+}
+
+message ListChatPullRequestsRequest {
+  string chat_id = 1;
+}
+
+message ListChatPullRequestsResponse {
+  repeated ChatPullRequest pull_requests = 1;
+}
+
+// ChatPullRequest is a pull request opened from a chat.
+message ChatPullRequest {
+  // owner/name, lowercased.
+  string repository = 1;
+  int32 number = 2;
+  string url = 3;
+  // How the chat came to be linked to it: "worktree_pr" (Reliant opened it
+  // from the chat's workspace), "integration" (a run of the chat opened it
+  // through the GitHub integration), "shim" (the chat's machine reported that
+  // a shell command opened it, which nothing verified) or "head_ref" (its
+  // branch is the chat's workspace's).
+  string source = 4;
+  // When the link was recorded.
+  google.protobuf.Timestamp linked_at = 5;
 }
 
 message AttachProjectToChatRequest {

@@ -119,6 +119,8 @@ There is no alert route or token to set up: on-call listens for your forge proje
     - **Title:** `[error] <service>: <error title>` or `[alert] <alertname>: <summary>`, then the prefix plus the investigator's one-line summary.
     - **Body:** severity, confidence, the key it deduplicates on (an error's issue id or an alert's fingerprint), then **Summary**, **Evidence**, **Suspected cause** and **Proposed fix**.
 
+    Email addresses, IP addresses, phone numbers and credentials are replaced by placeholders such as `[email]` first. The filter cannot catch a person described in words ([what is removed](/guides/autopilot#what-is-removed-before-anything-reaches-github)).
+
     If the investigator ends without an answer, a stub says so and the run is marked failed.
   </Step>
 

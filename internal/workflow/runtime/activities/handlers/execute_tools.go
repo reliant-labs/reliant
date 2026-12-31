@@ -22,7 +22,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
-	cfgpkg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonoffline"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -33,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/nomachine"
 	"github.com/reliant-labs/reliant/internal/orgfunding"
+	cfgpkg "github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/telemetry"
@@ -391,6 +391,9 @@ type ExecuteToolsActivity struct {
 	// usage records each call in the tool usage ledger. Set by
 	// WithToolUsage; nil records nothing.
 	usage ToolUsageRecorder
+	// prLinks links the chat to the pull requests its shell commands report.
+	// Set by WithShellPRLinks; nil links none.
+	prLinks ShellPRLinker
 	// branches makes a group chat's branch workspaces on demand. Set by
 	// WithChatBranches; nil makes none.
 	branches ChatBranchStore
@@ -407,6 +410,13 @@ func (a *ExecuteToolsActivity) WithUpdates(u UserRefetcher) *ExecuteToolsActivit
 // records every call it runs (tool_usage_record.go).
 func (a *ExecuteToolsActivity) WithToolUsage(r ToolUsageRecorder) *ExecuteToolsActivity {
 	a.usage = r
+	return a
+}
+
+// WithShellPRLinks gives the tool-execution path what links a chat to the
+// pull requests its shell commands report opening (shell_pr_links.go).
+func (a *ExecuteToolsActivity) WithShellPRLinks(l ShellPRLinker) *ExecuteToolsActivity {
+	a.prLinks = l
 	return a
 }
 
@@ -1130,6 +1140,16 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 		return result
 	}
 	tec.daemonSelector = tec.checkout.pin(tec.daemonSelector)
+	if refusal := a.commandNeedsNewerMachine(ctx, tec); refusal != "" {
+		noteToolError(ctx, store.ToolErrorRefused)
+		result := a.buildToolResult(toolCallID, toolName, refusal, "", true, nil, nil)
+		completedAt := time.Now()
+		a.upsertTerminalToolCall(ctx, tec, core.ToolCallStatusFailed, toolCallUpsertOpts{
+			completedAt:  &completedAt,
+			errorMessage: refusal,
+		}, &toolCallResultWrite{content: result.Content, isError: true})
+		return result
+	}
 
 	// The skill tool reads the project's skills as the machine this call runs
 	// on synced them (tec.daemonSelector). Read here, per call, rather than
@@ -1437,6 +1457,10 @@ func (a *ExecuteToolsActivity) handleToolExecutionResult(
 	toolCallID := tec.toolCallID
 	toolName := tec.toolName
 	chatID := tec.getChatID()
+
+	// First, whatever the call's own outcome turns out to be below: a command
+	// that opened a pull request and then failed did open it.
+	linkShellPRs(ctx, a.prLinks, chatID, toolName, execResult)
 
 	// The context ended during execution -- but that only decides the outcome
 	// of a call that has none of its own. A dead context is not evidence about

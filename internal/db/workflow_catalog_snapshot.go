@@ -1,7 +1,7 @@
 package db
 
 import (
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // CatalogPinScope is what a run's catalog is pinned for: the project and the
@@ -28,7 +28,7 @@ type PinnedCatalog struct {
 	DaemonID string
 	// RepoStates is the git state DaemonID's files were synced from, read in
 	// the same row read as Workflows; nil when none was reported.
-	RepoStates []config.SyncedRepoState
+	RepoStates []projectconfig.SyncedRepoState
 	// Published is the published workflow version the pin names
 	// (PublishedCatalogPin); nil for a catalog snapshot.
 	Published *PublishedCatalogVersion

@@ -6,10 +6,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/triggers/lineage"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 )
@@ -164,7 +164,7 @@ func (s batchStore) GetPinnedProjectCatalog(ctx context.Context, pin string) (*d
 
 // ProjectWorkflowProvenance is the store's, or none from a store without it
 // (attributeMachine then attributes nothing, as it does for such a store).
-func (s batchStore) ProjectWorkflowProvenance(ctx context.Context, projectID string) ([]config.WorkflowProvenance, error) {
+func (s batchStore) ProjectWorkflowProvenance(ctx context.Context, projectID string) ([]projectconfig.WorkflowProvenance, error) {
 	p, ok := s.WorkflowResolver.(workflowProvenanceStore)
 	if !ok {
 		return nil, nil

@@ -469,6 +469,11 @@ message DaemonHeartbeat {
   // work waits for them, so unset nearly always; also unset on a managed
   // machine, outside cgroup v2 and from a daemon that predates it.
   DiskWriterReport disk_writers = 16;
+  // The chats whose background commands still run on this machine, without
+  // commands started with keep_alive. The gateway answers with those that were
+  // deleted (ServerHeartbeat.deleted_chat_ids). Empty from a daemon that
+  // predates it.
+  repeated string background_chat_ids = 17;
 }
 
 // DiskWriterReport is what wrote to the machine's disks between two readings
@@ -1148,6 +1153,11 @@ message ServerHeartbeat {
   // could not be read), and from a gateway that predates it; the daemon then
   // uses no sudo, whatever it was told before.
   optional bool read_drives_with_sudo = 3;
+  // The chats among DaemonHeartbeat.background_chat_ids that were deleted for
+  // good: the daemon stops their background commands. A chat that is not here
+  // may be deleted all the same (it was not looked up yet, or could not be),
+  // so its absence means nothing.
+  repeated string deleted_chat_ids = 4;
 }
 
 // RegistrationAck contains daemon registration status and requested config pushes.

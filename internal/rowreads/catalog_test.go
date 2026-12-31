@@ -9,10 +9,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 )
@@ -34,7 +34,7 @@ func TestRepoAnswersTheCatalogReadsCallersAssertFor(t *testing.T) {
 	now := time.Now().UTC()
 	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: "test-user", Name: "p", Path: "/p/" + projectID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-	workflows, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Name: "release", RelativePath: ".reliant/workflows/release.yaml", YAMLContent: "name: release\n"}})
+	workflows, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Name: "release", RelativePath: ".reliant/workflows/release.yaml", YAMLContent: "name: release\n"}})
 	require.NoError(t, err)
 	_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 		ProjectID: projectID, DaemonID: daemonID, ProjectWorkflowsJSON: workflows, PushedAt: now,

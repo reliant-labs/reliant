@@ -141,6 +141,12 @@ type InlineLoopExecutor struct {
 	// moment it is reached; see awaitLiveDetachedSpawnsOrHandoff. Nil until
 	// the first iteration, and consumed by the gate.
 	turnBaseline *detachedSpawnBaseline
+
+	// budget is the loop's own budget while it runs under one; budgetReached
+	// and budgetMessage say which cap ended the loop (loop_budget.go).
+	budget        *budgetMeter
+	budgetReached string
+	budgetMessage string
 }
 
 // detachedSpawnBaseline is a snapshot of a thread's monotonic "something for
@@ -859,7 +865,12 @@ func (e *InlineLoopExecutor) Execute() (*reliantv1.LoopOutput, error) {
 	}
 	e.execContext = placed
 
+	leaveBudget, err := e.enterBudget()
+	if err != nil {
+		return nil, err
+	}
 	out, err := e.execute()
+	leaveBudget(err)
 	if err != nil {
 		return nil, err
 	}
@@ -1115,18 +1126,23 @@ func (e *InlineLoopExecutor) execute() (*reliantv1.LoopOutput, error) {
 			return nil, fmt.Errorf("while condition evaluation failed at iteration %d: %w", e.iteration-1, err)
 		}
 
-		if !shouldContinue {
+		// A budget is checked only where the loop would go on: one that
+		// finished on its last cent finished (loop_budget.go).
+		if err := e.unmeasuredBudgetError(); err != nil {
+			return nil, err
+		}
+		if shouldContinue {
+			e.noteUsedUpBudget()
+		}
+
+		if !shouldContinue || e.budgetReached != "" {
 			// Spec §6.1: the LLM emitting no tool calls must not abandon a
 			// background spawn still in flight — see
 			// awaitLiveDetachedSpawns for why this blocks instead of adding
 			// a third `while` disjunct.
-			resume, handoffErr := e.awaitLiveDetachedSpawnsOrHandoff()
-			if handoffErr != nil {
-				e.logger.Info("[InlineLoop] Handing off while parked on background spawns",
-					"loopID", e.loopID,
-					"iteration", e.iteration,
-				)
-				return nil, handoffErr
+			resume, exitErr := e.awaitSpawnsBeforeExit()
+			if exitErr != nil {
+				return nil, exitErr
 			}
 			if resume {
 				e.logger.Info("[InlineLoop] Detached spawn(s) completed, re-entering loop",
@@ -1139,7 +1155,7 @@ func (e *InlineLoopExecutor) execute() (*reliantv1.LoopOutput, error) {
 				reenteredOnHint = true
 				continue
 			}
-			e.logger.Debug("[InlineLoop] While condition no longer satisfied, exiting",
+			e.logger.Debug("[InlineLoop] While condition no longer satisfied or budget used up, exiting",
 				"loopID", e.loopID,
 				"iteration", e.iteration-1,
 				"while", model.DirectCelExpr(model.GetLoopArgs(e.loopStep.Node).GetWhile()),
@@ -1163,8 +1179,10 @@ func (e *InlineLoopExecutor) execute() (*reliantv1.LoopOutput, error) {
 	}
 
 	return &reliantv1.LoopOutput{
-		Outputs:    protoOutputs,
-		Iterations: int32(e.iteration),
+		Outputs:       protoOutputs,
+		Iterations:    int32(e.iteration),
+		BudgetReached: e.budgetReached,
+		BudgetMessage: e.budgetMessage,
 	}, nil
 }
 

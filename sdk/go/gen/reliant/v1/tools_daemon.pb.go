@@ -2221,9 +2221,14 @@ type DaemonHeartbeat struct {
 	// What wrote most to the machine's disks in the last minute. Set only while
 	// work waits for them, so unset nearly always; also unset on a managed
 	// machine, outside cgroup v2 and from a daemon that predates it.
-	DiskWriters   *DiskWriterReport `protobuf:"bytes,16,opt,name=disk_writers,json=diskWriters,proto3" json:"disk_writers,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	DiskWriters *DiskWriterReport `protobuf:"bytes,16,opt,name=disk_writers,json=diskWriters,proto3" json:"disk_writers,omitempty"`
+	// The chats whose background commands still run on this machine, without
+	// commands started with keep_alive. The gateway answers with those that were
+	// deleted (ServerHeartbeat.deleted_chat_ids). Empty from a daemon that
+	// predates it.
+	BackgroundChatIds []string `protobuf:"bytes,17,rep,name=background_chat_ids,json=backgroundChatIds,proto3" json:"background_chat_ids,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *DaemonHeartbeat) Reset() {
@@ -2364,6 +2369,13 @@ func (x *DaemonHeartbeat) GetDrives() *DriveReport {
 func (x *DaemonHeartbeat) GetDiskWriters() *DiskWriterReport {
 	if x != nil {
 		return x.DiskWriters
+	}
+	return nil
+}
+
+func (x *DaemonHeartbeat) GetBackgroundChatIds() []string {
+	if x != nil {
+		return x.BackgroundChatIds
 	}
 	return nil
 }
@@ -5108,8 +5120,13 @@ type ServerHeartbeat struct {
 	// could not be read), and from a gateway that predates it; the daemon then
 	// uses no sudo, whatever it was told before.
 	ReadDrivesWithSudo *bool `protobuf:"varint,3,opt,name=read_drives_with_sudo,json=readDrivesWithSudo,proto3,oneof" json:"read_drives_with_sudo,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The chats among DaemonHeartbeat.background_chat_ids that were deleted for
+	// good: the daemon stops their background commands. A chat that is not here
+	// may be deleted all the same (it was not looked up yet, or could not be),
+	// so its absence means nothing.
+	DeletedChatIds []string `protobuf:"bytes,4,rep,name=deleted_chat_ids,json=deletedChatIds,proto3" json:"deleted_chat_ids,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ServerHeartbeat) Reset() {
@@ -5161,6 +5178,13 @@ func (x *ServerHeartbeat) GetReadDrivesWithSudo() bool {
 		return *x.ReadDrivesWithSudo
 	}
 	return false
+}
+
+func (x *ServerHeartbeat) GetDeletedChatIds() []string {
+	if x != nil {
+		return x.DeletedChatIds
+	}
+	return nil
 }
 
 // RegistrationAck contains daemon registration status and requested config pushes.
@@ -8168,7 +8192,7 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x11ToolResponseMedia\x12\x1b\n" +
 	"\tmime_type\x18\x01 \x01(\tR\bmimeType\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\x12\x12\n" +
-	"\x04path\x18\x03 \x01(\tR\x04path\"\xa7\x06\n" +
+	"\x04path\x18\x03 \x01(\tR\x04path\"\xd7\x06\n" +
 	"\x0fDaemonHeartbeat\x12\x1c\n" +
 	"\ttimestamp\x18\x01 \x01(\x03R\ttimestamp\x12*\n" +
 	"\x11memory_used_bytes\x18\x02 \x01(\x04R\x0fmemoryUsedBytes\x12,\n" +
@@ -8186,7 +8210,8 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\rprocess_stats\x18\r \x01(\v2\x1e.reliant.v1.DaemonProcessStatsR\fprocessStats\x12@\n" +
 	"\fcgroup_stats\x18\x0e \x01(\v2\x1d.reliant.v1.DaemonCgroupStatsR\vcgroupStats\x12/\n" +
 	"\x06drives\x18\x0f \x01(\v2\x17.reliant.v1.DriveReportR\x06drives\x12?\n" +
-	"\fdisk_writers\x18\x10 \x01(\v2\x1c.reliant.v1.DiskWriterReportR\vdiskWriters\"r\n" +
+	"\fdisk_writers\x18\x10 \x01(\v2\x1c.reliant.v1.DiskWriterReportR\vdiskWriters\x12.\n" +
+	"\x13background_chat_ids\x18\x11 \x03(\tR\x11backgroundChatIds\"r\n" +
 	"\x10DiskWriterReport\x12\x17\n" +
 	"\afrom_ms\x18\x01 \x01(\x03R\x06fromMs\x12\x13\n" +
 	"\x05to_ms\x18\x02 \x01(\x03R\x04toMs\x120\n" +
@@ -8460,11 +8485,12 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\rtrace_context\x18\t \x03(\v2).reliant.v1.ToolRequest.TraceContextEntryR\ftraceContext\x1a?\n" +
 	"\x11TraceContextEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb7\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe1\x01\n" +
 	"\x0fServerHeartbeat\x12\x1c\n" +
 	"\ttimestamp\x18\x01 \x01(\x03R\ttimestamp\x124\n" +
 	"\x16acked_daemon_heartbeat\x18\x02 \x01(\x03R\x14ackedDaemonHeartbeat\x126\n" +
-	"\x15read_drives_with_sudo\x18\x03 \x01(\bH\x00R\x12readDrivesWithSudo\x88\x01\x01B\x18\n" +
+	"\x15read_drives_with_sudo\x18\x03 \x01(\bH\x00R\x12readDrivesWithSudo\x88\x01\x01\x12(\n" +
+	"\x10deleted_chat_ids\x18\x04 \x03(\tR\x0edeletedChatIdsB\x18\n" +
 	"\x16_read_drives_with_sudo\"\xf0\x01\n" +
 	"\x0fRegistrationAck\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x126\n" +

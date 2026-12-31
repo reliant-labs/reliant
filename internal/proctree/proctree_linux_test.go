@@ -32,6 +32,12 @@ import (
 const helperEnv = "PROCTREE_TEST_FORKER"
 
 func TestMain(m *testing.M) {
+	if dir := os.Getenv(sweeperEnv); dir != "" {
+		sweepAsAnotherDaemon(dir)
+	}
+	if dir := os.Getenv(holderEnv); dir != "" {
+		holdAsAnotherDaemon(dir)
+	}
 	if n, err := strconv.Atoi(os.Getenv(helperEnv)); err == nil {
 		started := 0
 		var kids []*exec.Cmd
@@ -116,14 +122,14 @@ func TestSweepSparesTheCgroupsOfUnreleasedTrees(t *testing.T) {
 	own := func(seq int) string { return filepath.Join(dir, fmt.Sprintf("%s%d-%d", cmdPrefix, os.Getpid(), seq)) }
 	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
 
-	if err := l.hold(own(1)); err != nil {
+	if _, err := l.hold(own(1)); err != nil {
 		t.Fatal(err)
 	}
 	// A leftover of a released tree whose processes have since exited.
 	if err := os.Mkdir(own(2), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.hold(own(3)); err != nil {
+	if _, err := l.hold(own(3)); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { l.drop(own(3)) })
@@ -144,6 +150,50 @@ func TestSweepSparesTheCgroupsOfUnreleasedTrees(t *testing.T) {
 	}
 }
 
+// A sweeper paused after open must not remove a cgroup recreated at the same
+// path while it was paused. Plain directories exercise the same inode locks.
+func TestRetireSparesARecreatedCgroup(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "command")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Sweeper A opens the original directory, but has not locked it yet.
+	old, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = unix.Close(old) }()
+	// Sweeper B removes it and closes its fd before a new command prepares.
+	if !retire(dir) {
+		t.Fatal("the second sweeper did not retire the original empty cgroup")
+	}
+	prepared, err := makeLocked(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = unix.Close(prepared) }()
+	if isDir(old, dir) || !isDir(prepared, dir) {
+		t.Fatal("the prepared cgroup must have a new inode at the same path")
+	}
+	// Resume A at exactly the point after open in retire. Its flock can
+	// succeed on the unlinked inode even though the new inode is locked.
+	if retireOpened(old, dir) {
+		t.Fatal("the stale sweeper retired the prepared cgroup")
+	}
+	if !isDir(prepared, dir) {
+		t.Fatal("the prepared cgroup disappeared: its command could not start")
+	}
+	if retire(dir) {
+		t.Fatal("a fresh sweeper retired the locked prepared cgroup")
+	}
+	if err := unix.Flock(prepared, unix.LOCK_UN); err != nil {
+		t.Fatal(err)
+	}
+	if !retire(dir) {
+		t.Fatal("the empty cgroup was not retired after its hold was released")
+	}
+}
+
 // A command cgroup a killed slot wrapper left its two cgroups in
 // (internal/heavyjob) is still removed, by drop and by a sweep: a cgroup with
 // children cannot be removed until they are. Plain directories stand in for
@@ -159,7 +209,7 @@ func TestDropAndSweepRemoveTheCgroupsLeftInACommandCgroup(t *testing.T) {
 			}
 		}
 	}
-	if err := l.hold(own(1)); err != nil {
+	if _, err := l.hold(own(1)); err != nil {
 		t.Fatal(err)
 	}
 	leave(own(1))
@@ -203,7 +253,7 @@ func TestANewLimiterSparesTheCgroupsThisProcessHolds(t *testing.T) {
 	first := &Limiter{root: root, commands: commands}
 	// Sequence 0, which Prepare never names.
 	prepared := filepath.Join(commands, name(os.Getpid(), 0))
-	if err := first.hold(prepared); err != nil {
+	if _, err := first.hold(prepared); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { first.drop(prepared) })

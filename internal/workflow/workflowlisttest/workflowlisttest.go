@@ -23,8 +23,8 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 )
@@ -202,10 +202,10 @@ func NewFixture(t *testing.T, userWorkflows int) (context.Context, *Repo) {
 	const userID = "list-user"
 	project := &db.Project{ID: "list-project", UserID: userID, Name: "p", Path: "/tmp/p"}
 
-	stored := []config.StoredWorkflow{}
+	stored := []projectconfig.StoredWorkflow{}
 	for i := 0; i < 3; i++ {
 		name := fmt.Sprintf("team-flow-%d", i)
-		stored = append(stored, config.StoredWorkflow{
+		stored = append(stored, projectconfig.StoredWorkflow{
 			Slug:         name,
 			Name:         name,
 			RelativePath: ".reliant/workflows/" + name + ".yaml",

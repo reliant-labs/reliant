@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import type { Chat } from "../gen/reliant/v1/chat_pb";
+import type { ModelInfo } from "../gen/reliant/v1/catalog_pb";
 import { catalog, presets, workflows } from "../lib/chats";
 import {
   modeInput,
@@ -84,12 +85,20 @@ export function ComposerOptions({
   });
   const hasSettings = canConfigure && !!(path || mode || tag);
   if (!onAddAttachment && !onAddPhotos && !hasSettings) return null;
-  const choices =
-    models.data?.models.flatMap((model) => {
+  const seen = new Set<string>();
+  const toChoices = (items: ModelInfo[], unavailable: boolean) =>
+    items.flatMap((model) => {
       if (model.local) return [];
       const choice = modelChoice(model, chat.noMachine);
-      return choice ? [{ ...choice, model }] : [];
-    }) ?? [];
+      if (!choice || seen.has(choice.key)) return [];
+      seen.add(choice.key);
+      return [{ ...choice, model, unavailable }];
+    });
+  // Available entries win when the catalog returns the same selector in both lists.
+  const choices = models.data ? toChoices(models.data.models, false) : [];
+  const unavailableChoices = models.data
+    ? toChoices(models.data.unavailableModels ?? [], true)
+    : [];
   let current: JsonValue | undefined = chat.selection?.params;
   for (const part of path ?? []) {
     current =
@@ -156,18 +165,22 @@ export function ComposerOptions({
     select: () => void,
     description?: string,
     key = label,
+    unavailable = false,
   ) => (
     <Pressable
       key={key}
       accessibilityRole="radio"
-      accessibilityState={{ checked }}
-      onPress={select}
+      accessibilityState={{ checked, disabled: unavailable }}
+      disabled={unavailable}
+      onPress={unavailable ? undefined : select}
       style={[styles.row, { borderBottomColor: colors.border }]}
     >
       <View style={styles.choiceText}>
-        <Text style={[styles.label, { color: colors.ink }]}>{label}</Text>
+        <Text style={[styles.label, { color: unavailable ? colors.quiet : colors.ink }]}>
+          {label}
+        </Text>
         {description ? (
-          <Text numberOfLines={2} style={{ color: colors.quiet }}>
+          <Text numberOfLines={unavailable ? 4 : 2} style={{ color: colors.quiet }}>
             {description}
           </Text>
         ) : null}
@@ -318,8 +331,11 @@ export function ComposerOptions({
                 <Text style={{ color: colors.danger }}>Couldn’t load models. Tap to retry.</Text>
               </Pressable>
             ) : null}
+            {!models.isLoading && !models.isError && choices.length === 0 ? (
+              <Text style={{ color: colors.quiet }}>No available models.</Text>
+            ) : null}
             <View style={[styles.group, { backgroundColor: colors.surface }]}>
-              {choices.map((item) =>
+              {[...choices, ...unavailableChoices].map((item) =>
                 choice(
                   item.label,
                   JSON.stringify(chosen) === item.key,
@@ -330,8 +346,9 @@ export function ComposerOptions({
                     });
                     close();
                   },
-                  undefined,
+                  item.unavailable ? item.model.unavailableReason : undefined,
                   item.key,
+                  item.unavailable,
                 ),
               )}
             </View>

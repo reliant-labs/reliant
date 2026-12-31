@@ -11,9 +11,9 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
@@ -388,7 +388,7 @@ func TestPinnedRunReadsItsBundlesPresets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sp := config.FindStoredPresetByName(presets, "triager"); sp == nil || !strings.Contains(sp.YAMLContent, "published") {
+	if sp := projectconfig.FindStoredPresetByName(presets, "triager"); sp == nil || !strings.Contains(sp.YAMLContent, "published") {
 		t.Fatalf("pinned presets = %+v", presets)
 	}
 }

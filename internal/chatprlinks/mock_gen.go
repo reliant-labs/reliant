@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=e2089ecbbf36fa579fef0b1842b3bd51e9befc98800536e84770e33d4841d60c
+// forge:hash=79750310577d26ca21e7ed9ab15e22f967515f6c54624db3ac8b9d56c8c862ea
 
 // MockService is a test mock for the Service interface.
 //
@@ -29,6 +29,7 @@ type MockService struct {
 	contractkit.Recorder
 	LinkWorktreePRFunc func(context.Context, string, string, string) (int, error)
 	LinkRunPRFunc      func(context.Context, string, string, core.PRRef) (int, error)
+	LinkShellPRsFunc   func(context.Context, string, string, []string) (int, error)
 	ListForChatFunc    func(context.Context, string, string) ([]core.ChatPRLink, error)
 }
 
@@ -48,6 +49,15 @@ func (m *MockService) LinkRunPR(ctx context.Context, chatID string, runID string
 		return m.LinkRunPRFunc(ctx, chatID, runID, pr)
 	}
 	return 0, contractkit.MockNotSet("MockService", "LinkRunPR")
+}
+
+// LinkShellPRs records the call and delegates to LinkShellPRsFunc when set.
+func (m *MockService) LinkShellPRs(ctx context.Context, chatID string, runID string, urls []string) (int, error) {
+	m.Recorder.Record("LinkShellPRs", ctx, chatID, runID, urls)
+	if m.LinkShellPRsFunc != nil {
+		return m.LinkShellPRsFunc(ctx, chatID, runID, urls)
+	}
+	return 0, contractkit.MockNotSet("MockService", "LinkShellPRs")
 }
 
 // ListForChat records the call and delegates to ListForChatFunc when set.
@@ -102,6 +112,30 @@ func (m *MockService) LinkRunPRCalls() []MockServiceLinkRunPRCall {
 		r.ChatID, _ = c.Args[1].(string)
 		r.RunID, _ = c.Args[2].(string)
 		r.Pr, _ = c.Args[3].(core.PRRef)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceLinkShellPRsCall is one recorded call of MockService.LinkShellPRs, one
+// field per parameter.
+type MockServiceLinkShellPRsCall struct {
+	Ctx    context.Context
+	ChatID string
+	RunID  string
+	Urls   []string
+}
+
+// LinkShellPRsCalls returns every recorded LinkShellPRs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LinkShellPRs").
+func (m *MockService) LinkShellPRsCalls() []MockServiceLinkShellPRsCall {
+	var out []MockServiceLinkShellPRsCall
+	for _, c := range m.Recorder.Calls("LinkShellPRs") {
+		var r MockServiceLinkShellPRsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.RunID, _ = c.Args[2].(string)
+		r.Urls, _ = c.Args[3].([]string)
 		out = append(out, r)
 	}
 	return out
