@@ -19,7 +19,7 @@ import (
 	// Without it Resolve returns ErrNotEmbedded and the forge skills are
 	// listed as unavailable.
 	_ "github.com/reliant-labs/forge/cli"
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/skills/catalog"
 )
 
@@ -38,7 +38,7 @@ type skillTestEnv struct {
 }
 
 func newSkillTestEnv(_ *testing.T) *skillTestEnv {
-	skills := []config.StoredSkill{
+	skills := []projectconfig.StoredSkill{
 		{
 			SkillPath:   "go",
 			Name:        "go",
@@ -353,7 +353,7 @@ func TestSkillTool_Search_ShowsFullPath(t *testing.T) {
 
 func TestSkillTool_ListAndSearch_RenderNormalizedStoredSkillPaths(t *testing.T) {
 	t.Parallel()
-	skills := config.NormalizeStoredSkills([]config.StoredSkill{
+	skills := projectconfig.NormalizeStoredSkills([]projectconfig.StoredSkill{
 		{
 			Name:        "testing-methodology",
 			Description: "Testing methodology",
@@ -391,7 +391,7 @@ func searchOrder(content string) []string {
 // stop words decide nothing.
 func TestSkillTool_Search_ScoresKeywordsLikeForge(t *testing.T) {
 	t.Parallel()
-	tool := &skillTool{skills: []config.StoredSkill{
+	tool := &skillTool{skills: []projectconfig.StoredSkill{
 		{SkillPath: "forge/observability/uptime", Name: "observability/uptime", Scope: "forge",
 			Description: "Probe a URL from outside.", Body: "# Uptime", Keywords: []string{"pingdom", "is my site down"}},
 		{SkillPath: "forge/deploy/static-site", Name: "deploy/static-site", Scope: "forge",
@@ -427,7 +427,7 @@ func TestSkillTool_Search_WithoutKeywords(t *testing.T) {
 // about an upgrade; a project's own migrations/ skill is live.
 func TestSkillTool_Search_ForgeMigrationNotesRankLast(t *testing.T) {
 	t.Parallel()
-	tool := &skillTool{skills: []config.StoredSkill{
+	tool := &skillTool{skills: []projectconfig.StoredSkill{
 		{SkillPath: "forge/migrations/v1.12.0/tests-capture", Scope: "forge", Description: "record flaky tests, flaky lanes"},
 		{SkillPath: "forge/testing/flakes", Scope: "forge", Description: "flaky tests"},
 		{SkillPath: "migrations/flaky-tests", Scope: "project", Description: "flaky tests, flaky lanes"},
@@ -523,7 +523,7 @@ func TestSkillsAnnouncement_EmptyReturnsEmpty(t *testing.T) {
 // further "<repo>/" prefix. forge's own CLI and forge's own skill bodies use
 // the bare path, so these are the spellings an agent will type.
 func newForgeNamespaceEnv() *skillTestEnv {
-	return &skillTestEnv{tool: &skillTool{skills: []config.StoredSkill{
+	return &skillTestEnv{tool: &skillTool{skills: []projectconfig.StoredSkill{
 		{
 			SkillPath:   "forge",
 			Name:        "forge",
@@ -604,7 +604,7 @@ func TestSkillTool_List_AcceptsPathForgePrints(t *testing.T) {
 // still what forge prints, so it still has to resolve.
 func TestSkillTool_Load_AcceptsPathForgePrints_NestedRepo(t *testing.T) {
 	t.Parallel()
-	env := &skillTestEnv{tool: &skillTool{skills: []config.StoredSkill{
+	env := &skillTestEnv{tool: &skillTool{skills: []projectconfig.StoredSkill{
 		{SkillPath: "api/forge/frontend/design", Name: "frontend-design", Body: "# Nested design", Source: "api"},
 	}}}
 
@@ -617,7 +617,7 @@ func TestSkillTool_Load_AcceptsPathForgePrints_NestedRepo(t *testing.T) {
 // could be silently replaced by a forge skill of the same name.
 func TestSkillTool_Load_ExactMatchBeatsSuffixMatch(t *testing.T) {
 	t.Parallel()
-	env := &skillTestEnv{tool: &skillTool{skills: []config.StoredSkill{
+	env := &skillTestEnv{tool: &skillTool{skills: []projectconfig.StoredSkill{
 		{SkillPath: "deploy", Name: "deploy", Body: "# Project deploy"},
 		{SkillPath: "forge/deploy", Name: "deploy", Body: "# Forge deploy"},
 	}}}
@@ -632,7 +632,7 @@ func TestSkillTool_Load_ExactMatchBeatsSuffixMatch(t *testing.T) {
 // gets the "did you mean" list instead.
 func TestSkillTool_Load_AmbiguousSuffix_ReturnsCandidates(t *testing.T) {
 	t.Parallel()
-	env := &skillTestEnv{tool: &skillTool{skills: []config.StoredSkill{
+	env := &skillTestEnv{tool: &skillTool{skills: []projectconfig.StoredSkill{
 		{SkillPath: "api/forge/db", Name: "db", Body: "# API db"},
 		{SkillPath: "web/forge/db", Name: "db", Body: "# Web db"},
 	}}}
@@ -647,7 +647,7 @@ func TestSkillTool_Load_AmbiguousSuffix_ReturnsCandidates(t *testing.T) {
 // of a longer path component.
 func TestSkillTool_Load_SuffixMatchIsComponentAligned(t *testing.T) {
 	t.Parallel()
-	env := &skillTestEnv{tool: &skillTool{skills: []config.StoredSkill{
+	env := &skillTestEnv{tool: &skillTool{skills: []projectconfig.StoredSkill{
 		{SkillPath: "forge/frontend-design", Name: "frontend-design", Body: "# Hyphenated"},
 	}}}
 
@@ -671,7 +671,7 @@ func TestSkillTool_Load_SuffixMatchIsComponentAligned(t *testing.T) {
 // So "frontend" exists as a childless top-level skill while its actual children
 // live under "forge/frontend/". That collision is what an agent hits.
 func newForgeProjectSkillsEnv() *skillTestEnv {
-	return &skillTestEnv{tool: &skillTool{skills: []config.StoredSkill{
+	return &skillTestEnv{tool: &skillTool{skills: []projectconfig.StoredSkill{
 		// Flat .claude/skills copies.
 		{SkillPath: "frontend", Name: "frontend", Description: "Write Next.js frontends", Scope: "claude", Body: "# Frontend"},
 		{SkillPath: "frontend-design", Name: "frontend-design", Description: "Visual-design discipline", Scope: "claude", Body: "# Frontend design (flat)"},
@@ -703,7 +703,7 @@ func newForgeProjectSkillsEnv() *skillTestEnv {
 // Deriving instead of hard-coding means a renamed or re-homed skill changes the
 // expectation with the fixture rather than silently dropping an assertion; the
 // caller must still assert the derived set is non-empty.
-func addressableNamespaces(skills []config.StoredSkill) map[string][]string {
+func addressableNamespaces(skills []projectconfig.StoredSkill) map[string][]string {
 	out := map[string][]string{}
 	for _, s := range skills {
 		idx := strings.LastIndex(s.SkillPath, "/")
@@ -801,10 +801,10 @@ func TestSkillTool_List_EmptyNamespace_NamesExistingNamespaces(t *testing.T) {
 }
 
 func TestSkillsAnnouncement_DedupesSamePath(t *testing.T) {
-	mk := func(path, desc, src string) config.StoredSkill {
-		return config.StoredSkill{Name: path, SkillPath: path, Description: desc, Source: src}
+	mk := func(path, desc, src string) projectconfig.StoredSkill {
+		return projectconfig.StoredSkill{Name: path, SkillPath: path, Description: desc, Source: src}
 	}
-	got := SkillsAnnouncement([]config.StoredSkill{
+	got := SkillsAnnouncement([]projectconfig.StoredSkill{
 		mk("adapter", "same", "a"), mk("adapter", "same", "b"), mk("adapter", "same", "c"),
 		mk("zeta", "z", ""),
 	})
@@ -887,7 +887,7 @@ func TestSkillListings_ShareDescriptionBudget(t *testing.T) {
 	want := truncateDescription(long, SkillDescriptionBudget)
 	require.NotEqual(t, long, want, "fixture must exceed the budget")
 
-	skills := []config.StoredSkill{
+	skills := []projectconfig.StoredSkill{
 		{SkillPath: "kit", Name: "kit", Description: long, Body: "# kit"},
 		{SkillPath: "kit/sub", Name: "sub", Description: long, Body: "# sub"},
 		{SkillPath: "kit/other", Name: "other", Description: long, Body: "# other"},
@@ -957,12 +957,12 @@ func TestSkillsAnnouncement_ForgeProjectParentDescription(t *testing.T) {
 
 // storedSkillsFor runs the real catalog discovery for dir and projects it the
 // way the daemon does (flattenSkills), with bodies loaded.
-func storedSkillsFor(t *testing.T, dir string) []config.StoredSkill {
+func storedSkillsFor(t *testing.T, dir string) []projectconfig.StoredSkill {
 	t.Helper()
 	snap := catalog.DiscoverAll(catalog.DiscoverInput{ProjectPath: dir, LoadFullDefinitions: true, ExcludeGlobalRoots: true})
-	out := make([]config.StoredSkill, 0, len(snap.Definitions))
+	out := make([]projectconfig.StoredSkill, 0, len(snap.Definitions))
 	for _, d := range snap.Definitions {
-		out = append(out, config.StoredSkill{
+		out = append(out, projectconfig.StoredSkill{
 			SkillPath:   d.SkillPath,
 			Name:        d.Name,
 			Description: d.Description,
