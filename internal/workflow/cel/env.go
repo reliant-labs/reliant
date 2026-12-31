@@ -417,6 +417,7 @@ func CustomFunctions() []cel.EnvOption {
 		celDateInTimezoneFunction(),
 		celSpawnFunction(),
 		celUntrustedFunctions(),
+		celRedactPersonalFunction(),
 	}
 }
 

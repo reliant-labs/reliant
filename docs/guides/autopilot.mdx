@@ -250,6 +250,21 @@ For an alert: its labels and annotations. For an error: the issue the alert name
 
 The error's stack trace and breadcrumbs, and your logs and traces, are not reachable from the investigator unless a tool for them is given to it; its write-up says so, and cites the console link, rather than guessing.
 
+### What is removed before anything reaches GitHub
+
+Error messages and alert labels can hold your customers' data. Before Autopilot files an issue, comments, opens a pull request or commits, it replaces these with a placeholder, in its own text and in the alert labels it quotes:
+
+- email addresses (`[email]`)
+- IP addresses (`[ip]`)
+- phone numbers (`[phone]`)
+- passwords, tokens, keys and other credentials (`[credential]`)
+
+So `no user jane@example.com` is filed as `no user [email]`. Commits, issue keys, fingerprints, trace IDs, versions, times, measurements and `file:line` references stay as they are.
+
+**This is a filter, and it cannot catch everything.** It recognises the shape of a value, so it cannot find a person's name, a street address, or a customer described in words ("the clinic in Leeds that signed up on Monday"). Autopilot's investigators are told to describe such values and never copy them, but treat what they file as you would a colleague's write-up: anyone who can read the repository can read it. The filter does not check the code in a pull request, so review that as usual.
+
+A run in Reliant keeps the alert it received and the agent's own transcript as they were. Only people who can open that run see them.
+
 ### Runbook ingest
 
 When a person resolves an issue, Reliant Cloud records an `issue.resolved` platform event, which reaches **runbook ingest** if you turned it on for the project (it is off by default while runbooks are in beta). An automation token resolving an issue on its own starts nothing. An ingest turned on before used the Alertmanager `IssueResolved` notification (the deprecated `issue-resolved` trigger); it keeps working and moves onto the platform event the way on-call does.

@@ -479,6 +479,7 @@ nodes:
         - Do not commit, push, create branches, open PRs or change labels. Leave changes uncommitted; Autopilot runs the gate, publishes the branch and opens the PR.
         - Your shell has no GitHub credentials, on purpose. Do not look for tokens or credential files, and do not use gh, the GitHub API, git remotes or deploy commands.
         - Work only inside this worktree.
+        - The issue may come from a production error. Never copy personal data or a credential from it into code, a test, a comment, the commit message or the pull request: describe the value ("a customer's email address"), and give a test a made-up one (user@example.com).
 
   - id: gate
     type: run
@@ -537,20 +538,24 @@ nodes:
         } 2>&1
       credentials: none
 
-  # The final result: the retry's if there was one, else the first attempt's.
+  # The final result: the retry's if there was one, else the first attempt's. It becomes the commit message, the pull
+  # request and comments, and the issue may have been filed from production errors, so personal data and credentials
+  # in it, and in the gate's output, are replaced by placeholders here. Later steps read it from here only.
   - id: pick
     type: compute
     outputs:
       result: >-
-        {{ has(nodes.agent_retry) && has(nodes.agent_retry.response) && nodes.agent_retry.response != null ? nodes.agent_retry.response
+        {{ redactPersonal(has(nodes.agent_retry) && has(nodes.agent_retry.response) && nodes.agent_retry.response != null ? nodes.agent_retry.response
            : (has(nodes.agent) && has(nodes.agent.response) && nodes.agent.response != null ? nodes.agent.response
               : {'outcome': 'blocked', 'summary': 'The agent ended without submitting a result.',
-                 'missing': 'The run ended without a result; see the run transcript.'}) }}
+                 'missing': 'The run ended without a result; see the run transcript.'})) }}
       gate_passed: >-
         {{ has(nodes.gate_retry) ? nodes.gate_retry.exit_code == 0 : (has(nodes.gate) ? nodes.gate.exit_code == 0 : false) }}
+      # Cut to 4000, redacted, then cut to 3000: a secret the first cut halved falls in the part dropped.
       gate_tail: >-
-        {{ has(nodes.gate_retry) ? nodes.gate_retry.stdout.substring(math.greatest(0, size(nodes.gate_retry.stdout) - 3000))
-           : (has(nodes.gate) ? nodes.gate.stdout.substring(math.greatest(0, size(nodes.gate.stdout) - 3000)) : '') }}
+        {{ cel.bind(tail, redactPersonal(has(nodes.gate_retry) ? nodes.gate_retry.stdout.substring(math.greatest(0, size(nodes.gate_retry.stdout) - 4000))
+           : (has(nodes.gate) ? nodes.gate.stdout.substring(math.greatest(0, size(nodes.gate.stdout) - 4000)) : '')),
+           tail.substring(math.greatest(0, size(tail) - 3000))) }}
 
   - id: publish
     type: git_publish

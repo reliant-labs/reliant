@@ -935,6 +935,7 @@ existing workflow requires its `id` (returned by `create_workflow`, or listed by
 | `now() -> string` | Return current time as RFC3339 string | `now()` |
 | `parseDuration(string) -> double` | Parse a Go duration string and return seconds as a number | `parseDuration("5m") == 300.0` |
 | `parseJson(string) -> dyn` | Parse a JSON string into a dynamic value | `parseJson(nodes.run.stdout)` |
+| `redactPersonal(dyn) -> dyn` | Text without the personal data and credentials it holds: each email address, IP address, phone number, password, token and key replaced by [email], [ip], [phone] or [credential], and the rest kept, ids, commits, versions, times and code included. Takes a string, or a map or list whose strings are all treated so. Use it on text from production (an error message, an alert's labels, what an agent wrote about them) before sending it to an issue tracker or a chat, and before cutting it. It matches shapes: it cannot find a person's name or a customer described in words | `untrustedText(redactPersonal(string(inputs.alerts[0].annotations.summary)), 120)` |
 | `regex.extract(string, regex) -> optional(string)` | The first match (or its one capture group), or optional.none() when there is none | `regex.extract(inputs.branch, 'issue-(\\d+)').orValue('')` |
 | `regex.extractAll(string, regex) -> list(string)` | Every match of the regex | `regex.extractAll(inputs.text, '#\\d+')` |
 | `regex.replace(string, regex, replacement) -> string` | Replace every match; \1 refers to a capture group | `regex.replace(inputs.title, '\\s+', ' ')` |
