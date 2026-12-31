@@ -140,7 +140,7 @@ it("retires the panel on identity change and opens only the fixed Errors URL", a
   await act(async () => {
     button(tree, "Open Errors in browser").props.onPress();
   });
-  expect(open).toHaveBeenCalledWith("https://app.reliantlabs.io/forge/observability/errors");
+  expect(open).toHaveBeenCalledWith("https://app.reliantlabs.io/o/a/observability/errors");
   await act(async () => {
     setSessionToken("another-person");
   });

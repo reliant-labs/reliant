@@ -7,8 +7,6 @@ import type { Organization } from "../lib/organizations";
 import { usePalette } from "../lib/theme";
 import { Action } from "./action";
 
-const ERRORS_URL = "https://app.reliantlabs.io/forge/observability/errors";
-
 export function OrganizationIssues({ org }: { org: Organization }) {
   const c = usePalette();
   const [open, setOpen] = useState(false);
@@ -43,6 +41,9 @@ function IssueList({ org }: { org: Organization }) {
   const [revision, setRevision] = useState(0);
   const [linkError, setLinkError] = useState(false);
   const { id, name, isDefault } = org;
+  const errorsUrl = /^[a-zA-Z0-9_-]+$/.test(id)
+    ? `https://app.reliantlabs.io/o/${encodeURIComponent(id)}/observability/errors`
+    : undefined;
   useEffect(() => {
     const controller = new AbortController();
     const epoch = getIdentityEpoch();
@@ -107,15 +108,19 @@ function IssueList({ org }: { org: Organization }) {
           setRevision((n) => n + 1);
         }}
       />
-      <Action
-        label="Open Errors in browser"
-        colors={c}
-        onPress={() => {
-          setLinkError(false);
-          void Linking.openURL(ERRORS_URL).catch(() => setLinkError(true));
-        }}
-      />
-      <Text style={{ color: c.quiet }}>The browser may ask you to sign in separately.</Text>
+      {errorsUrl ? (
+        <>
+          <Action
+            label="Open Errors in browser"
+            colors={c}
+            onPress={() => {
+              setLinkError(false);
+              void Linking.openURL(errorsUrl).catch(() => setLinkError(true));
+            }}
+          />
+          <Text style={{ color: c.quiet }}>The browser may ask you to sign in separately.</Text>
+        </>
+      ) : null}
       {linkError ? <Text style={{ color: c.ink }}>Could not open the browser.</Text> : null}
     </View>
   );
