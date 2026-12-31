@@ -109,3 +109,61 @@ test("redirects into the dev server origin when not packaged", async () => {
 
   assert.strictEqual(delivered, "http://localhost:3000/auth/callback?code=abc123");
 });
+
+function fakeWindow({ destroyed = false, minimized = false } = {}) {
+  const calls = [];
+  return {
+    calls,
+    isDestroyed: () => destroyed,
+    isMinimized: () => minimized,
+    restore: () => calls.push("restore"),
+    show: () => calls.push("show"),
+    focus: () => calls.push("focus"),
+    loadURL: async (url) => calls.push(url),
+  };
+}
+
+test("two windows signing in at once each receive their own callback", async () => {
+  const main = fakeWindow();
+  const secondary = fakeWindow({ minimized: true });
+  const start = (window, owner) =>
+    loopback.startOAuthRedirect(
+      "app://bundle",
+      (url) => loopback.deliverToWindow(window, url),
+      owner,
+    );
+  const first = await start(main, 1);
+  const second = await start(secondary, 2);
+  assert.notStrictEqual(first.redirectUri, second.redirectUri);
+
+  await get(`${second.redirectUri}?code=secondary`);
+  assert.deepStrictEqual(main.calls, []);
+  assert.deepStrictEqual(secondary.calls, [
+    "restore",
+    "show",
+    "focus",
+    "app://bundle/auth/callback?code=secondary",
+  ]);
+
+  // Finishing one window's flow leaves the other's listening.
+  await get(`${first.redirectUri}?code=main`);
+  assert.ok(main.calls.includes("app://bundle/auth/callback?code=main"));
+});
+
+test("drops the callback when its window has closed", () => {
+  const closed = fakeWindow({ destroyed: true });
+  loopback.deliverToWindow(closed, "app://bundle/auth/callback?code=abc");
+  assert.deepStrictEqual(closed.calls, []);
+});
+
+test("the redirect handler delivers to the requesting window, not mainWindow", () => {
+  const source = require("node:fs").readFileSync(
+    require("node:path").join(__dirname, "../src/main.js"),
+    "utf8",
+  );
+  const start = source.indexOf('ipcMain.handle("oauth:start-redirect"');
+  const handler = source.slice(start, source.indexOf("\n});", start));
+  assert.match(handler, /BrowserWindow\.fromWebContents\(event\.sender\)/);
+  assert.match(handler, /deliverToWindow\(originWindow,/);
+  assert.match(handler, /event\.sender\.id/);
+});

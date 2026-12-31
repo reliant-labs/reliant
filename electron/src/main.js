@@ -2303,22 +2303,17 @@ ipcMain.handle("toggle-fullscreen", (event) => {
 // listening for) is deliberate: the previous design declared an
 // `onOAuthCallback` bridge in electron.d.ts that was NEVER implemented, so the
 // renderer's listener could not fire in any build that shipped.
-ipcMain.handle("oauth:start-redirect", async () => {
+ipcMain.handle("oauth:start-redirect", async (event) => {
   try {
     const appOrigin = app.isPackaged ? APP_ORIGIN : DEV_URL;
-    const { redirectUri } = await oauthLoopback.startOAuthRedirect(appOrigin, (callbackUrl) => {
-      if (!mainWindow || mainWindow.isDestroyed()) {
-        log.warn("[IPC] OAuth callback arrived with no window to deliver it to");
-        return;
-      }
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
-      log.info("[IPC] Delivering OAuth callback into the renderer");
-      mainWindow.loadURL(callbackUrl).catch((error) => {
-        log.error("[IPC] Failed to load OAuth callback route:", error);
-      });
-    });
+    // The callback goes back to the window that asked, which may not be
+    // mainWindow: PKCE verifiers live in the renderer that started the flow.
+    const originWindow = BrowserWindow.fromWebContents(event.sender);
+    const { redirectUri } = await oauthLoopback.startOAuthRedirect(
+      appOrigin,
+      (callbackUrl) => oauthLoopback.deliverToWindow(originWindow, callbackUrl),
+      event.sender.id,
+    );
     return { success: true, redirectUri };
   } catch (error) {
     log.error("[IPC] Failed to start OAuth loopback listener:", error);
