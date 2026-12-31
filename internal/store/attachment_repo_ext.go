@@ -66,6 +66,7 @@ func InsertAttachment(ctx context.Context, db orm.Context, a *core.Attachment) e
 		Content:        a.Content,
 		OrgID:          a.OrgID,
 		EndUserID:      a.EndUserID,
+		MadeInChatID:   a.MadeInChatID,
 	}
 	if err := CreateAttachment(ctx, db, row); err != nil {
 		return err
@@ -153,6 +154,7 @@ func attachmentToCore(row *Attachment) *core.Attachment {
 		Content:        row.Content,
 		OrgID:          row.OrgID,
 		EndUserID:      row.EndUserID,
+		MadeInChatID:   row.MadeInChatID,
 		CreatedAt:      row.CreatedAt,
 		UpdatedAt:      row.UpdatedAt,
 	}
@@ -177,6 +179,11 @@ type AttachmentExtra struct {
 // already hold, its own or inherited from a chat of the same owner it was
 // branched from (authz.HeldAttachment). So a chat moved to another org keeps
 // its files, and one recorded with no owner stays with the chat that has it.
+//
+// A chat started from an end user's run names no end user, so its owner's
+// files of no end user would all be its own. It takes by id only what it made
+// (made_in_chat_id) and what its history holds. The read for a file a person
+// attaches by hand is not limited so (authz.WithPersonAttaching).
 // The attachments returned do not include their Content.
 //
 // The history is read once for all of ids, and only for those the owner check
@@ -192,13 +199,24 @@ func GetAttachmentsForChat(ctx context.Context, db orm.Context, chatID string, i
 	if err != nil {
 		return nil, err
 	}
+	madeHere := func(att *core.Attachment) bool {
+		return att.MadeInChatID != nil && *att.MadeInChatID == chatID
+	}
+	// The mark is read only when the answer can turn on it.
+	ownOnly := false
+	if chat.EndUserID == nil && !authz.PersonAttaches(ctx) &&
+		slices.ContainsFunc(found, func(att *core.Attachment) bool { return !madeHere(att) }) {
+		if ownOnly, err = ChatHasEndUser(ctx, db, chatID); err != nil {
+			return nil, err
+		}
+	}
 	usable := make(map[string]*core.Attachment, len(found))
 	unsettled := map[string]*core.Attachment{}
 	for _, att := range found {
-		switch {
-		case authz.OwnAttachment(ctx, chat, att):
+		switch own := authz.OwnAttachment(ctx, chat, att); {
+		case own && (!ownOnly || madeHere(att)):
 			usable[att.ID] = att
-		case authz.HeldAttachment(chat, att):
+		case own, authz.HeldAttachment(chat, att):
 			unsettled[att.ID] = att
 		}
 	}

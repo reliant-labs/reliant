@@ -47,6 +47,7 @@ type Store interface {
 	Runs
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetAttachmentsForChat(ctx context.Context, chatID string, ids []string) (map[string]*db.Attachment, error)
 	CreateAttachment(ctx context.Context, attachment *db.Attachment) error
 }
 
@@ -82,7 +83,8 @@ func (a *chatAttachments) chat(ctx context.Context) (*db.Chat, error) {
 }
 
 // Open returns the attachment when the chat's owner may read it here
-// (Readable), else ErrAttachmentNotFound, whatever the reason, so an id is
+// (Readable) and a run of the chat may name it (store.GetAttachmentsForChat),
+// else ErrAttachmentNotFound, whatever the reason, so an id is
 // never an oracle for another user's or another org's files.
 func (a *chatAttachments) Open(ctx context.Context, id string, maxBytes int64) (*httpaction.AttachmentFile, error) {
 	id = strings.TrimSpace(id)
@@ -101,6 +103,15 @@ func (a *chatAttachments) Open(ctx context.Context, id string, maxBytes int64) (
 		return nil, fmt.Errorf("read attachment %s: %w", id, err)
 	}
 	if !Readable(ctx, chat, att) {
+		return nil, httpaction.ErrAttachmentNotFound
+	}
+	// Readable says whose the file is. Which of those a run may name by id is
+	// the chat's read.
+	named, err := a.store.GetAttachmentsForChat(ctx, a.chatID, []string{id})
+	if err != nil {
+		return nil, fmt.Errorf("read attachment %s for chat %s: %w", id, a.chatID, err)
+	}
+	if named[id] == nil {
 		return nil, httpaction.ErrAttachmentNotFound
 	}
 	if maxBytes > 0 && int64(len(att.Content)) > maxBytes {
@@ -191,7 +202,8 @@ type Runs interface {
 var errEndUserUnknown = errors.New("the end user the file is for could not be established, so it is not stored")
 
 // Stamp records on att whose it is when a run of chat stores it: the chat's
-// owner, the org (Org) and the end user the run was started for (endUser).
+// owner, the org (Org), the end user the run was started for (endUser) and the
+// chat itself, as the one that made the file.
 // Every attachment a run makes is stamped by it (internal/architecture
 // attachment_writers_test); one made for a chat that cannot be read is not
 // stored.
@@ -210,6 +222,10 @@ func Stamp(ctx context.Context, runs Runs, chat *db.Chat, att *db.Attachment) er
 		return err
 	}
 	att.UserID, att.OrgID, att.EndUserID = chat.UserID, Org(ctx, chat.UserID, chat), forEndUser
+	if att.MadeInChatID == nil {
+		madeIn := chat.ID
+		att.MadeInChatID = &madeIn
+	}
 	return nil
 }
 

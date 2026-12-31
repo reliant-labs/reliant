@@ -163,3 +163,76 @@ func runtimeContexts(decl ast.Decl) (literals []*ast.CompositeLit, attributed in
 	})
 	return literals, attributed
 }
+
+// ─── which chat made a file, and who attached it ─────────────────────────
+//
+// A chat started from an end user's run takes by id only the files it made
+// (attachments.made_in_chat_id) and those its history holds, unless a person
+// attached them by hand. So Stamp alone says which chat made a file, and each
+// place that says a person attached one is listed.
+
+var madeInChatSetters = map[string]bool{
+	"internal/integrations/chatattach/chatattach.go Stamp": true,
+	// Maps between a row and core.Attachment.
+	"internal/store/attachment_repo_ext.go InsertAttachment": true,
+	"internal/store/attachment_repo_ext.go attachmentToCore": true,
+}
+
+var personAttachers = map[string]string{
+	"internal/handlers/chat/chat_attachments.go Service.requireUsableAttachments": "a send's own check",
+	"internal/messagewrite/service.go service.saveMessageToThread":                "a send, or a new chat's first message",
+	"internal/threads/save_message.go Service.buildUserContentBlocks":             "a save marked AttachedByAPerson",
+	"internal/workflow/runtime/activities/handlers/drain_agent_messages.go":       "a message a person queued",
+}
+
+func TestOnlyStampSaysWhichChatMadeAFile(t *testing.T) {
+	t.Parallel()
+	setters, persons := map[string]bool{}, map[string]bool{}
+	eachProductionFile(t, func(rel string, file *ast.File) {
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			ast.Inspect(fn, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.KeyValueExpr:
+					switch key, _ := x.Key.(*ast.Ident); {
+					case key == nil:
+					case key.Name == "MadeInChatID":
+						setters[rel+" "+funcName(fn)] = true
+					case key.Name == "AttachedByAPerson":
+						persons[rel] = true
+					}
+				case *ast.AssignStmt:
+					for _, lhs := range x.Lhs {
+						switch sel, _ := lhs.(*ast.SelectorExpr); {
+						case sel == nil:
+						case sel.Sel.Name == "MadeInChatID":
+							setters[rel+" "+funcName(fn)] = true
+						case sel.Sel.Name == "AttachedByAPerson":
+							persons[rel] = true
+						}
+					}
+				case *ast.CallExpr:
+					if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "WithPersonAttaching" {
+						persons[rel+" "+funcName(fn)] = true
+					}
+				}
+				return true
+			})
+		}
+	})
+	for place := range setters {
+		if !madeInChatSetters[place] {
+			t.Errorf("%s sets MadeInChatID: only chatattach.Stamp says which chat made a file", place)
+		}
+	}
+	for place := range madeInChatSetters {
+		if !setters[place] {
+			t.Errorf("%s is no longer found: remove it from madeInChatSetters", place)
+		}
+	}
+	checkListed(t, "personAttachers", personAttachers, persons,
+		"says a person attached a file: a run's ids must not be read that way, so list it in personAttachers with why these are a person's")
+}

@@ -17,6 +17,22 @@ import (
 // go on taking the files by id, and no other chat ever does: the id is never
 // used again. A chat that no longer names them takes none of their files.
 
+type personAttachesKey struct{}
+
+// WithPersonAttaching returns ctx saying that the ids of the read made with it
+// are ones a person attached to a message by hand, not ones a run named. Put
+// it on that one read (store.GetAttachmentsForChat), never on a context a run
+// goes on with.
+func WithPersonAttaching(ctx context.Context) context.Context {
+	return context.WithValue(ctx, personAttachesKey{}, true)
+}
+
+// PersonAttaches reports whether ctx was made by WithPersonAttaching.
+func PersonAttaches(ctx context.Context) bool {
+	person, _ := ctx.Value(personAttachesKey{}).(bool)
+	return person
+}
+
 type runEndUserKey struct{}
 
 // WithRunEndUser returns ctx saying whom the run making this call was started

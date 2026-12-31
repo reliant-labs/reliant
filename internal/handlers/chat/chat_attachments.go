@@ -5,6 +5,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 )
@@ -35,7 +36,7 @@ func (s *Service) requireUsableAttachments(ctx context.Context, chat *db.Chat, i
 		}
 		return nil
 	}
-	usable, err := s.deps.Repo.GetAttachmentsForChat(ctx, chat.ID, ids)
+	usable, err := s.deps.Repo.GetAttachmentsForChat(authz.WithPersonAttaching(ctx), chat.ID, ids)
 	if err != nil {
 		return svcerr.WrapOr(err, svcerr.Internal("failed to read the message's attachments"))
 	}

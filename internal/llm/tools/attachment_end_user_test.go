@@ -212,6 +212,8 @@ func TestToolsStampTheRunsEndUser(t *testing.T) {
 			for _, att := range repo.stored {
 				assert.Equal(t, "test-user", att.UserID)
 				assert.Equal(t, chatForEndUser("a").EndUserID, att.EndUserID)
+				require.NotNil(t, att.MadeInChatID)
+				assert.Equal(t, repo.chat.ID, *att.MadeInChatID)
 			}
 
 			unreadable := newFakeAttachmentRepo()

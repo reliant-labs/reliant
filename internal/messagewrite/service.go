@@ -10,8 +10,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/authortag"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -295,7 +297,13 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 			note string
 		}
 		attachmentBlocks := make([]attachmentBlockDescriptor, 0, len(attachmentIDs))
-		usable, err := s.deps.Attachments.GetAttachmentsForChat(txCtx, chatID, attachmentIDs)
+		// The ids here are ones a person attached (a send, or a new chat's
+		// first message), unless an agent is sending down the person's path.
+		read := txCtx
+		if _, byAgent := core.MessageOriginFrom(ctx); !byAgent {
+			read = authz.WithPersonAttaching(txCtx)
+		}
+		usable, err := s.deps.Attachments.GetAttachmentsForChat(read, chatID, attachmentIDs)
 		if err != nil {
 			return fmt.Errorf("failed to read the message's attachments: %w", err)
 		}

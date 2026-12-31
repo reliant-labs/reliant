@@ -17,6 +17,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/attachment"
 	"github.com/reliant-labs/reliant/internal/authortag"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/models"
@@ -65,11 +66,15 @@ type SaveMessageOpts struct {
 	Role   int32 // MessageRole proto enum value (USER=1, ASSISTANT=2, SYSTEM=3, TOOL=4)
 
 	// Content fields
-	Content     string       // Text content
-	Attachments []string     // Attachment IDs
-	ToolCalls   []ToolCall   // For assistant messages
-	ToolResults []ToolResult // For tool messages
-	Thinking    *ThinkingContent
+	Content     string   // Text content
+	Attachments []string // Attachment IDs
+	// AttachedByAPerson marks Attachments as ones a person attached by hand:
+	// a message they queued for a running thread. Every other writer names
+	// ids for a run (store.GetAttachmentsForChat).
+	AttachedByAPerson bool
+	ToolCalls         []ToolCall   // For assistant messages
+	ToolResults       []ToolResult // For tool messages
+	Thinking          *ThinkingContent
 
 	// Token tracking (provided by caller from LLM response)
 	// TokenCount represents the context size (how many tokens the LLM saw)
@@ -798,7 +803,11 @@ func (s *Service) buildUserContentBlocks(ctx context.Context, messageID string, 
 	// says which, rather than failing the save: a mailbox drain or a
 	// workflow's save step that failed on it would retry the same ids forever
 	// and wedge the thread.
-	usable, err := s.attachmentsFor(ctx, opts.ChatID, opts.Attachments, held)
+	read := ctx
+	if opts.AttachedByAPerson {
+		read = authz.WithPersonAttaching(ctx)
+	}
+	usable, err := s.attachmentsFor(read, opts.ChatID, opts.Attachments, held)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the message's attachments: %w", err)
 	}

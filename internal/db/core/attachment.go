@@ -28,8 +28,12 @@ type Attachment struct {
 	// EndUserID is the Engine end user the run that made the file acted for
 	// (attachments.end_user_id), or nil: none. It outlives the end user.
 	EndUserID *string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	// MadeInChatID is the chat whose run made the file
+	// (attachments.made_in_chat_id), or nil: none recorded. It outlives the
+	// chat, and never decides whether a file is deleted.
+	MadeInChatID *string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // UnavailableAttachmentNote stands in a message for an attachment its chat may

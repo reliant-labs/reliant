@@ -142,6 +142,7 @@ var endUserIDComparisons = map[string]string{
 	"internal/llm/tools/run_tools.go resolveRunWhere":                        "the other run's end user against the caller's limit",
 	"internal/store/chat_repo_ext.go GetChatRow":                             "a machine placement, and a marked chat is stored with no machine",
 	"internal/store/chat_repo_ext.go chatToRow":                              "a machine placement, and a marked chat is stored with no machine",
+	"internal/store/attachment_repo_ext.go GetAttachmentsForChat":            "the mark is read where the chat names no end user",
 	"internal/store/chats_with_activity_repo_ext.go chatFromView":            "a machine placement, and a marked chat is stored with no machine",
 }
 
