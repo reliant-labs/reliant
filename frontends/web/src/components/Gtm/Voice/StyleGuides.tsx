@@ -135,20 +135,19 @@ export function StyleGuidesSection() {
             addLabel="Type of writing"
             personName={personName}
           />
-          {byAngle.some(isWritten) && (
-            <GuideGroup
-              title="By messaging angle"
-              description="For drafts written under one angle. These win over every other guide."
-              empty=""
-              scope={GtmStyleScope.ANGLE}
-              guides={byAngle}
-              targets={(anglesQ.data?.angles ?? []).map((a) => ({ ref: a.id, label: a.name }))}
-              addable={[]}
-              unknownLabel="An angle"
-              addLabel="Angle"
-              personName={personName}
-            />
-          )}
+          <GuideGroup
+            title="By messaging angle"
+            description="For drafts written under one angle. These win over every other guide."
+            empty=""
+            hideWhenEmpty
+            scope={GtmStyleScope.ANGLE}
+            guides={byAngle}
+            targets={(anglesQ.data?.angles ?? []).map((a) => ({ ref: a.id, label: a.name }))}
+            addable={[]}
+            unknownLabel="An angle"
+            addLabel="Angle"
+            personName={personName}
+          />
         </>
       )}
     </section>
@@ -164,6 +163,7 @@ function GuideGroup({
   title,
   description,
   empty,
+  hideWhenEmpty = false,
   scope,
   guides,
   targets,
@@ -175,6 +175,7 @@ function GuideGroup({
   title: string;
   description: string;
   empty: React.ReactNode;
+  hideWhenEmpty?: boolean;
   scope: GtmStyleScope;
   guides: GtmStyleGuide[];
   targets: GuideTarget[];
@@ -192,9 +193,12 @@ function GuideGroup({
   const known = new Map(targets.map((t) => [t.ref, t]));
   const listed = (ref: string) => open.includes(ref) || isWritten(guideOf(ref));
   // In the targets' order; one whose target is gone comes last.
-  const refs = [...targets.map((t) => t.ref), ...guides.map((g) => g.scopeRef).filter((ref) => !known.has(ref))].filter(listed);
+  const refs = [...new Set([...targets.map((t) => t.ref), ...guides.map((g) => g.scopeRef), ...open])].filter(listed);
   const free = targets.filter((t) => addable.includes(t.ref) && !listed(t.ref));
   const chosen = free.some((t) => t.ref === choice) ? choice : "";
+
+  // Keep the group mounted so a re-read cannot discard an open editor.
+  if (hideWhenEmpty && refs.length === 0) return null;
 
   return (
     <Card role="group" aria-labelledby={id} data-testid={`gtm-voice-${GtmStyleScope[scope].toLowerCase()}`}>

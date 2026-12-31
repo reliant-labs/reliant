@@ -192,6 +192,27 @@ describe("style guides", () => {
     expect(screen.getByLabelText("Long post")).toHaveValue("Under 700 words.");
   });
 
+  it.each([
+    { name: "Small batch", angles: [active], cleared: [guide(GtmStyleScope.ANGLE, active.id, "", 3)] },
+    { name: "An angle", angles: [], cleared: [] },
+  ])("keeps the sole angle guide's editor on a clear conflict ($name)", async ({ name, angles, cleared }) => {
+    const { w, handlers } = world({ guides: [guide(GtmStyleScope.ANGLE, active.id, "Name the farm.", 2)], angles });
+    const update = vi.fn(() => {
+      throw conflict();
+    });
+    renderGtm(<VoiceView />, { ...handlers, "GtmService.UpdateStyleGuide": update }, at);
+    const group = await screen.findByRole("group", { name: "By messaging angle" });
+    fireEvent.click(within(group).getByRole("button", { name: `Edit: ${name}` }));
+    fireEvent.change(within(group).getByLabelText(name), { target: { value: "Name the farm and farmer." } });
+    w.guides = cleared;
+    fireEvent.click(within(group).getByRole("button", { name: "Save" }));
+    expect(within(await screen.findByTestId("gtm-guide-moved")).getByText("(empty)")).toBeInTheDocument();
+    expect(within(group).getByLabelText(name)).toHaveValue("Name the farm and farmer.");
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ scope: GtmStyleScope.ANGLE, scopeRef: active.id, expectedRevision: 2 }));
+    fireEvent.click(within(group).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("group", { name: "By messaging angle" })).toBeNull();
+  });
+
   it("clears a guide once confirmed, and refuses one that is too long", async () => {
     const update = vi.fn(() => ({ guide: guide(GtmStyleScope.FORMAT, LONG_POST, "", 3) }));
     renderGtm(<VoiceView />, { ...world().handlers, "GtmService.UpdateStyleGuide": update }, at);
