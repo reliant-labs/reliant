@@ -46,7 +46,7 @@ import { useOrgScope } from "@/lib/orgScope";
 import type { CloudEnvStatus } from "@/services/forge/cloudEnvs";
 
 import { useObsReadOnly } from "../Observability/obsReadOnly";
-import { DELETE_ENV_NEEDS_ADMIN, refusalText, useOrgAuthority } from "../orgAuthority";
+import { DELETE_ENV_NEEDS_ADMIN, refusalText, useOrgAuthority, useStartNeedsEmail } from "../orgAuthority";
 import { asleepWorkloads, databasesBeingWoken, environmentStopped, wakeActionTitle, wakeBlockedReason, wakeOutcomeText } from "../runStateVocabulary";
 import { DeleteEnvironmentDialog } from "./DeleteEnvironmentDialog";
 
@@ -290,6 +290,7 @@ export function StopEnvironmentDialog({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const startNeedsEmail = useStartNeedsEmail();
   return (
     <Modal open={isOpen} onClose={onClose} size="sm" title={`Stop ${envName}?`}>
       <div className="space-y-4" data-testid="stop-environment-dialog">
@@ -297,6 +298,11 @@ export function StopEnvironmentDialog({
           Compute stops: workloads scale to zero, databases hibernate and static sites are unpublished. Data, URLs,
           secrets and domains are kept.{!startNeedsBilling && " Start brings it back."}
         </p>
+        {startNeedsEmail && (
+          <p className="text-sm text-warning-ink" data-testid="stop-needs-email">
+            {startNeedsEmail}
+          </p>
+        )}
         {startNeedsBilling && (
           <p
             className="rounded-md border border-warning-border bg-warning-surface px-3 py-2 text-sm text-ink"

@@ -140,6 +140,7 @@ export function ActionDialog({
   title,
   description,
   detail,
+  warning,
   confirmLabel,
   pending,
   onConfirm,
@@ -151,6 +152,8 @@ export function ActionDialog({
   description: string;
   /** A second, smaller line in the body: where the action is recorded. */
   detail: string;
+  /** What this person should know before they confirm. */
+  warning?: string | null;
   confirmLabel: string;
   pending: boolean;
   onConfirm: () => void;
@@ -179,6 +182,7 @@ export function ActionDialog({
         </div>
       }
     >
+      {warning && <p className="mb-2 text-sm text-warning-ink">{warning}</p>}
       <p className="text-xs text-ink-muted">{detail}</p>
     </Modal>
   );

@@ -18,6 +18,14 @@ vi.mock("@/services/forge/cloudEnvs", async (importOriginal) => {
   };
 });
 
+const org = vi.hoisted(() => ({ role: null as string | null }));
+vi.mock("@/hooks/useOrgs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useOrgs")>()),
+  useActiveOrg: () => ({ active: org.role && { role: org.role } }),
+}));
+
+import { useAuthStore } from "@/store/authStore";
+
 import { EnvLifecycleControls } from "../EnvPage/EnvLifecycleControls";
 import { runStateOf } from "../runStateVocabulary";
 import type { CloudEnvStatus } from "@/services/forge/cloudEnvs";
@@ -38,6 +46,8 @@ function status(runState: "running" | "suspended", observed = "ready"): CloudEnv
 }
 
 beforeEach(() => {
+  org.role = null;
+  useAuthStore.setState({ user: null });
   setEnvironmentRunState.mockReset().mockResolvedValue(undefined);
   deleteEnvironment.mockReset().mockResolvedValue(undefined);
 });
@@ -72,6 +82,24 @@ describe("environment controls", () => {
     expect(screen.getByTestId("stop-environment-storage-note").textContent).toContain("Storage keeps billing while it is stopped");
     await userEvent.click(screen.getByTestId("stop-environment-confirm"));
     await waitFor(() => expect(setEnvironmentRunState).toHaveBeenCalledWith("env_1", "suspended"));
+  });
+
+  it("tells an owner without an email, before the stop, that a start needs one", async () => {
+    org.role = "owner";
+    useAuthStore.setState({ user: { id: "u1", is_anonymous: true } as never });
+    wrap(<EnvLifecycleControls environmentId="env_1" envName="prod" status={status("running")} />);
+    await userEvent.click(screen.getByTestId("env-action-stop"));
+    expect(screen.getByTestId("stop-needs-email")).toHaveTextContent("you need to add one before you can start it again");
+    expect(screen.getByTestId("stop-environment-confirm")).toBeEnabled();
+  });
+
+  it("says nothing about an email to a member", async () => {
+    org.role = "member";
+    useAuthStore.setState({ user: { id: "u1", is_anonymous: true } as never });
+    wrap(<EnvLifecycleControls environmentId="env_1" envName="prod" status={status("running")} />);
+    await userEvent.click(screen.getByTestId("env-action-stop"));
+    expect(screen.getByTestId("stop-environment-dialog")).toBeInTheDocument();
+    expect(screen.queryByTestId("stop-needs-email")).toBeNull();
   });
 
   it("shows Start when every workload is stopped, and a billing refusal inline", async () => {

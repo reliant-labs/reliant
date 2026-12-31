@@ -22,6 +22,8 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import { useActiveOrg } from "@/hooks/useOrgs";
+import { canAddAccountEmail } from "@/lib/anonymousSession";
+import { useAuthIdentity } from "@/lib/auth/use-auth";
 import { cloudErrorDetail } from "@/services/forge/cloudEnvs";
 
 export type OrgAuthority = "admin" | "member" | "unknown";
@@ -51,4 +53,17 @@ export function refusalText(err: unknown, needs: string): string {
     return detail ? `${needs} (${detail})` : needs;
   }
   return detail || "The request failed. Try again.";
+}
+
+/**
+ * What a stop says first to an owner without an email: they may stop, but a
+ * start publishes, which needs the org owner's. Null for everybody else, whose
+ * own address decides nothing, and while the role is unknown.
+ */
+export function useStartNeedsEmail(): string | null {
+  const { active } = useActiveOrg();
+  const canAdd = canAddAccountEmail(useAuthIdentity());
+  return active?.role === "owner" && canAdd
+    ? "Your account has no email address. You can stop this now, but you need to add one before you can start it again."
+    : null;
 }
