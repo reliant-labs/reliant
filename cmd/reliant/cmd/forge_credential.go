@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/cloudcred"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/cliauth"
@@ -104,7 +105,7 @@ func exportForgeCredentialHelper(server, account string) {
 // offerSessionToForge is what a daemon does with a resolved credential for
 // forge: point its children at the helper, pinned to this session, and clear
 // any token an older release copied into forge's file.
-func offerSessionToForge(conn *connection, server, account string) {
+func offerSessionToForge(conn *cliconn.Connection, server, account string) {
 	if strings.TrimSpace(server) == "" {
 		server = conn.ServerURL
 	}
@@ -154,7 +155,7 @@ func newForgeCredentialService(cmd *cobra.Command, pin forgecred.Pin) forgecred.
 		Org: forgeOrgFromEnv(),
 		Sessions: func() ([]forgecred.Session, error) {
 			preferred := ""
-			if conn, err := resolveServer(cmd); err == nil {
+			if conn, err := cliconn.ResolveServer(cmd); err == nil {
 				preferred = conn.ServerURL
 			}
 			path, err := cliauth.CredentialsPath()
@@ -172,7 +173,7 @@ func newForgeCredentialService(cmd *cobra.Command, pin forgecred.Pin) forgecred.
 type connectExchanger struct{}
 
 func (connectExchanger) Exchange(ctx context.Context, server, bearer, audience string, scopes []string, orgID string) (forgecred.Exchanged, error) {
-	httpClient := (&connection{ServerURL: server}).httpClientWithBearer(bearer)
+	httpClient := (&cliconn.Connection{ServerURL: server}).HTTPClientWithBearer(bearer)
 	httpClient.Timeout = 30 * time.Second
 	resp, err := reliantv1connect.NewTokenServiceClient(httpClient, strings.TrimRight(server, "/")).
 		ExchangeToken(ctx, connect.NewRequest(exchangeRequest(audience, scopes, orgID)))

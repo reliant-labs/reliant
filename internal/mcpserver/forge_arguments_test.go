@@ -187,16 +187,10 @@ func forgeServerCaller(t *testing.T, controlPlaneURL string) ([]*mcp.Tool, forge
 		BoundGrant: func(context.Context, string) (string, error) { return grant.ID, nil },
 	})
 	require.NoError(t, err)
-	serverSide, clientSide := mcp.NewInMemoryTransports()
-	ss, err := srv.Connect(context.Background(), serverSide, nil)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = ss.Close() })
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(context.Background(), clientSide, nil)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = cs.Close() })
+	cs := connectInMemory(t, srv)
 	list, err := cs.ListTools(context.Background(), nil)
 	require.NoError(t, err)
-	require.Len(t, list.Tools, len(forgecli.HostedTools()), "every hosted tool is walked")
+	require.Len(t, list.Tools, len(names), "every tool that is served is walked")
 	return list.Tools, func(t *testing.T, tool string, args map[string]any) (string, bool) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -243,14 +237,17 @@ func TestForgeToolArgumentsAreValues(t *testing.T) {
 	assert.JSONEq(t, `{"query":" -timeout","limit":5}`, string(args))
 }
 
-// The list is forge's tools and arguments as they are pinned: a change to
-// either is read here before it is served.
+// The list is forge's tools and arguments as they are pinned, but for the tools
+// that are not served on purpose: a change to either is read here before it is
+// served.
 func TestForgeToolArgumentsAreListed(t *testing.T) {
-	cp := httptest.NewServer(&fakeForgeControlPlane{})
-	t.Cleanup(cp.Close)
-	tools, _ := forgeServerCaller(t, cp.URL)
 	want := map[string][]string{}
-	for _, tool := range tools {
+	refused := maps.Clone(forgeNotServed)
+	for _, tool := range forgesOwnTools(t) {
+		if refused[tool.Name] != "" {
+			delete(refused, tool.Name)
+			continue
+		}
 		schema, _ := tool.InputSchema.(map[string]any)
 		want[tool.Name] = forgeArgumentNames(schema)
 	}
@@ -259,7 +256,78 @@ func TestForgeToolArgumentsAreListed(t *testing.T) {
 		got[name] = slices.Sorted(slices.Values(arguments))
 	}
 	assert.Equal(t, want, got, "forge's tools or arguments differ from forgeToolArguments (forge_arguments.go): "+
-		"read each new or renamed one, then list it there, and drop what forge no longer has")
+		"read each new or renamed one, then list it there or in forgeNotServed, and drop what forge no longer has")
+	assert.Empty(t, refused, "forge no longer has these: drop them from forgeNotServed")
+}
+
+// forgesOwnTools is every tool forge registers, served here or not.
+func forgesOwnTools(t *testing.T) []*mcp.Tool {
+	t.Helper()
+	srv := mcp.NewServer(&mcp.Implementation{Name: "forge", Version: "1"}, nil)
+	require.NoError(t, forgecli.AddHostedTools(srv, forgecli.AccountToolsOptions{
+		ControlPlaneURL: "http://cp.invalid",
+		Token:           func(context.Context, *mcp.CallToolRequest) (string, error) { return "t", nil },
+	}))
+	list, err := connectInMemory(t, srv).ListTools(context.Background(), nil)
+	require.NoError(t, err)
+	require.Len(t, list.Tools, len(forgecli.HostedTools()))
+	return list.Tools
+}
+
+func connectInMemory(t *testing.T, srv *mcp.Server) *mcp.ClientSession {
+	t.Helper()
+	serverSide, clientSide := mcp.NewInMemoryTransports()
+	ss, err := srv.Connect(context.Background(), serverSide, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ss.Close() })
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(context.Background(), clientSide, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = cs.Close() })
+	return cs
+}
+
+// Declaring maintenance cannot be withdrawn, so it is not served: not in the
+// catalog a person grants from, not to a grant that names it, and not to the
+// in-process reader. Reading what is declared is.
+func TestForgeMaintenanceIsReadOnly(t *testing.T) {
+	const declare, list = "obs_maintenance_declare", "obs_maintenance_list"
+	assert.Equal(t, []string{declare}, slices.Collect(maps.Keys(forgeNotServed)))
+	command, _, err := forgecli.NewRootCmd().Find([]string{"obs", "maintenance", "declare"})
+	require.NoError(t, err)
+	assert.Contains(t, forgeNotServed[declare], "`reliant forge obs maintenance "+command.Use+"`", "the refusal names forge's command as it is")
+	_, offered := ForgeToolByName(declare)
+	assert.False(t, offered)
+	read, offered := ForgeToolByName(list)
+	assert.True(t, offered)
+	assert.False(t, read.Mutating)
+
+	cp := &fakeForgeControlPlane{}
+	web := httptest.NewServer(cp)
+	t.Cleanup(web.Close)
+	store := newMemStore()
+	grant := forgeGrant("g-forge", nil, []string{declare, list})
+	require.NoError(t, store.CreateGrant(context.Background(), grant))
+	srv, err := NewForgeServer(forgeSessionForGrant(grant), ForgeServerDeps{
+		Store: store, ControlPlaneURL: web.URL, SessionToken: "user-jwt",
+		BoundGrant: func(context.Context, string) (string, error) { return grant.ID, nil },
+	})
+	require.NoError(t, err)
+	cs := connectInMemory(t, srv)
+	tools, err := cs.ListTools(context.Background(), nil)
+	require.NoError(t, err)
+	require.Len(t, tools.Tools, 1)
+	assert.Equal(t, list, tools.Tools[0].Name)
+	args := map[string]any{"project": "shop", "env": "prod", "from": "now", "to": "2030-01-01T00:00:00Z", "reason": "x"}
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: declare, Arguments: args})
+	require.NoError(t, err)
+	assert.True(t, res.IsError)
+	assert.Equal(t, []mcp.Content{&mcp.TextContent{Text: "Error: " + forgeNotServed[declare]}}, res.Content)
+
+	origin, err := url.Parse(web.URL)
+	require.NoError(t, err)
+	_, err = NewForgeReader(fakeForgeCredential{origin}).Read(context.Background(), ForgeRead{UserID: "user-1", Tool: declare, Arguments: args})
+	require.ErrorContains(t, err, "not a read tool")
+	assert.Empty(t, cp.bearers(), "nothing reaches the control plane")
 }
 
 // What the list does not have is refused before it reaches a tool, even one
@@ -280,13 +348,7 @@ func TestForgeUnlistedCallsAreRefused(t *testing.T) {
 				return &mcp.CallToolResult{}, nil
 			})
 	}
-	serverSide, clientSide := mcp.NewInMemoryTransports()
-	ss, err := srv.Connect(context.Background(), serverSide, nil)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = ss.Close() })
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(context.Background(), clientSide, nil)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = cs.Close() })
+	cs := connectInMemory(t, srv)
 
 	for _, c := range []struct {
 		tool string
@@ -306,7 +368,7 @@ func TestForgeUnlistedCallsAreRefused(t *testing.T) {
 	}
 	assert.Empty(t, ran, "nothing is run")
 
-	_, err = cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "skill_load", Arguments: map[string]any{"name": "db"}})
+	_, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "skill_load", Arguments: map[string]any{"name": "db"}})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"skill_load"}, ran, "a listed call is passed on")
 }

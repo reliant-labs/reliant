@@ -158,6 +158,9 @@ func TestOnCall_PersonalDataReachesNoRequest(t *testing.T) {
 		}
 		var events []wfscenario.SimulatedEvent
 		for _, e := range sc.Events {
+			if e.Node == "visibility.repo" {
+				events = append(events, e)
+			}
 			if e.Node == "classify.search" {
 				e.Output = map[string]any{"is_error": false, "data": map[string]any{"total_count": 1, "items": []any{map[string]any{"number": 9}}}}
 				events = append(events, e, wfscenario.SimulatedEvent{Node: "classify.comment", Output: map[string]any{"is_error": false}})
@@ -333,6 +336,48 @@ func TestAutopilot_UnterminatedCredentialContainerReachesNoRequest(t *testing.T)
 			assert.Contains(t, text, "Evidence:")
 			assert.Contains(t, text, "[credential]")
 			for _, secret := range []string{"k-1", "k-2"} {
+				assert.NotContains(t, text, secret)
+			}
+		})
+	}
+}
+
+func TestAutopilot_CredentialValuesOverLinesReachNoRequest(t *testing.T) {
+	t.Parallel()
+	evidence := strings.Join([]string{
+		"Evidence: password=\"correct\nhorse\"",
+		"<password>\nbattery\n</password>",
+		"credentials:\n  password: swordfish",
+		"token=${TOKEN:-hunter2}",
+		"The log ends at `token: [`, then nothing was written.",
+		"The handler returned 500 to the caller.",
+		"\"api_key\": [\"k-1, \"staple\"]",
+	}, "\n\n")
+	for _, tc := range []struct{ workflow, scenario, node, field, step string }{
+		{"autopilot-investigate-issue", "personal_data_in_the_findings_is_not_filed", "agent", "evidence", "filed"},
+		{"autopilot-issue-worker", "gate_still_failing_after_retry_publishes_nothing", "gate_retry", "stdout", "issue_comment_failed"},
+	} {
+		t.Run(tc.workflow, func(t *testing.T) {
+			sent := sentByStep(t, tc.workflow, tc.scenario, func(sc *wfscenario.Scenario) {
+				found := false
+				for _, e := range sc.Events {
+					if e.Node == tc.node {
+						found = true
+						if tc.node == "agent" {
+							e.Output["response"].(map[string]any)[tc.field] = evidence
+						} else {
+							e.Output[tc.field] = evidence
+						}
+					}
+				}
+				require.True(t, found)
+				sc.Expect = &wfscenario.Expectation{Outcome: wfscenario.OutcomeCompleted}
+			})
+			require.NotEmpty(t, sent[tc.step])
+			text := strings.Join(sent[tc.step], "\n")
+			assert.Contains(t, text, "then nothing was written.")
+			assert.Contains(t, text, "[credential]")
+			for _, secret := range []string{"correct", "horse", "battery", "swordfish", "hunter2", "k-1", "staple"} {
 				assert.NotContains(t, text, secret)
 			}
 		})
@@ -546,4 +591,39 @@ func TestRunbookWriters_RedactWhatTheAgentAdded(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, want, string(decoded), field)
 	}
+}
+
+// The on-call agent can read the issue this workflow filed, whose labels are
+// already redacted, and quote it. What it writes after the quote is filed too.
+func TestAutopilotOncall_TextAfterAQuotedRedactionIsFiled(t *testing.T) {
+	t.Parallel()
+	const scenario = "personal_data_in_an_alert_and_its_triage_is_not_filed"
+	const logLine = "login failed: password=\"hunter2"
+	filed := sentByStep(t, "autopilot-oncall", scenario, func(sc *wfscenario.Scenario) {
+		sc.Inputs["alerts"].([]any)[0].(map[string]any)["annotations"].(map[string]any)["description"] = logLine
+	})
+	body := strings.Join(filed["file.created"], "\n")
+	assert.NotContains(t, body, "hunter2")
+	var quoted string
+	for line := range strings.SplitSeq(body, "\n") {
+		if strings.Contains(line, "login failed") {
+			quoted = line
+		}
+	}
+	require.Contains(t, quoted, `password=\"[credential]"`)
+	// Close the cut-off credential at its JSON escape level before quoting
+	// it: a mismatched quote must not exempt a continuing literal.
+	quoted = strings.Replace(quoted, `password=\"[credential]"`, `password=\"[credential]\""`, 1)
+
+	const after = "The handler returned 500 to the caller.\n\nThe worker \"restarted\" at src/users.go:42."
+	sent := sentByStep(t, "autopilot-oncall", scenario, func(sc *wfscenario.Scenario) {
+		for _, e := range sc.Events {
+			if response, ok := e.Output["response"].(map[string]any); ok && e.Node == "file.agent" {
+				response["evidence"] = "The issue says:\n" + quoted + "\nso the log had `login failed: password=\"[credential]`.\n" + after
+			}
+		}
+	})
+	text := strings.Join(sent["file.publish"], "\n")
+	assert.Contains(t, text, after)
+	assert.Contains(t, text, `password="[credential]`)
 }

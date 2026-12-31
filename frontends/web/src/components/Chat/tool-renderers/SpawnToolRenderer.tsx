@@ -318,7 +318,7 @@ function SpawnPreview({ ctx }: ToolContentProps) {
         </div>
       )}
       {spawnDeclined && (
-        <div className="flex items-center gap-1.5 border-b border-border/10 px-2 py-1 text-2xs text-muted-foreground">
+        <div className="flex items-center gap-1.5 border-b border-border/10 px-2 py-1 text-meta text-muted-foreground">
           <XCircle className="size-3 shrink-0 text-destructive-ink" aria-hidden="true" />
           <span>The model provider declined this agent&apos;s last turn, so it did not finish</span>
         </div>

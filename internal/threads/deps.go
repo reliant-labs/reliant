@@ -40,6 +40,13 @@ type Deps struct {
 	//
 	// forge:optional-dep
 	AmbientMemory AmbientMemory
+	// BranchSources tells a branch whose source chat has been deleted from a
+	// thread whose history is damaged. When nil, New takes it from Repo; with
+	// neither, a missing window is always an error. rowreads.Reads satisfies
+	// it.
+	//
+	// forge:optional-dep
+	BranchSources BranchSources
 	// DB is the database the ambient-memory latch defaults to (the generated
 	// thread store over it) when neither AmbientMemory nor Repo supplies one.
 	//
@@ -71,6 +78,12 @@ type Senders interface {
 // the value in force. store.ThreadExtStore satisfies it.
 type AmbientMemory interface {
 	ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error)
+}
+
+// BranchSources says whether a branch has lost the chat it was taken from.
+// rowreads.Reads satisfies it.
+type BranchSources interface {
+	BranchSourceGone(ctx context.Context, threadID string) (bool, error)
 }
 
 // Repository defines the subset of rowreads.Repo needed by the threads service.

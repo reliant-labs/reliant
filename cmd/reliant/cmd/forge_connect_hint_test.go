@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/cliauth"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
@@ -60,7 +61,7 @@ func TestForgeConnectHint(t *testing.T) {
 		"not env deploy":          {[]string{"env", "up", "dev"}, nil, true, sandboxNone, ""},
 		"generate":                {[]string{"generate"}, nil, true, sandboxNone, ""},
 		"flags around env deploy": {[]string{"-v", "env", "--json", "deploy", "prod"}, nil, true, sandboxNone, connectHintCommand},
-		"non-default server": {deploy, map[string]string{envServerURL: "http://localhost:8090"}, true, sandboxPaired,
+		"non-default server": {deploy, map[string]string{cliconn.EnvServerURL: "http://localhost:8090"}, true, sandboxPaired,
 			connectHintCommand + " --server http://localhost:8090"},
 	} {
 		t.Run(name, func(t *testing.T) {

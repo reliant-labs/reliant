@@ -3,10 +3,10 @@ package cmd
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/cputier"
 	"github.com/reliant-labs/reliant/internal/diskguard"
@@ -50,40 +50,14 @@ func loadDaemonConfig(cmd *cobra.Command) (*config.DaemonConfig, error) {
 	return cfg, nil
 }
 
-// labelsFlag is a repeatable key=value flag (`--label pool=pipeline --label
-// gate=yes`, or `--label pool=pipeline,gate=yes`). Each use is checked as it
-// is parsed, so a bad label is refused before the command runs.
-type labelsFlag struct {
-	name string
-	args []string
-}
-
-func (f *labelsFlag) Set(s string) error {
-	if _, err := machinepool.ParseLabels([]string{s}, "--"+f.name); err != nil {
-		return err
-	}
-	f.args = append(f.args, s)
-	return nil
-}
-
-func (f *labelsFlag) String() string { return strings.Join(f.args, ",") }
-
-func (f *labelsFlag) Type() string { return "key=value" }
-
-// labels is every use of the flag as one label map (a key given twice takes
-// its last value); nil when it was not used.
-func (f *labelsFlag) labels() (map[string]string, error) {
-	return machinepool.ParseLabels(f.args, "--"+f.name)
-}
-
 // daemonMachineLabels are the durable labels `daemon start` declares for its
 // machine: --label when given (it replaces the config's list, as a flag
 // overrides its config value), else DaemonConfig.labels. Only the list in
 // effect is checked, so a bad config list that --label replaces does not stop
 // the daemon; a bad list in effect does, before the daemon does anything.
-func daemonMachineLabels(cmd *cobra.Command, cfg *config.DaemonConfig, flag *labelsFlag) (map[string]string, error) {
-	if cmd.Flags().Changed(flag.name) {
-		return flag.labels()
+func daemonMachineLabels(cmd *cobra.Command, cfg *config.DaemonConfig, flag *usercmd.LabelsFlag) (map[string]string, error) {
+	if cmd.Flags().Changed(flag.Name) {
+		return flag.Labels()
 	}
 	labels, err := machinepool.ParseLabels(cfg.GetLabels(), "labels")
 	if err != nil {

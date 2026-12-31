@@ -1048,6 +1048,8 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		Publisher:    g.UpdatePublisher(),
 		Schedules:    g.ScheduleSyncer(),
 
+		TriggerSources: g.ApiServerConfig.GetControlPlaneTriggerSources(),
+
 		ProviderAccounts: g.CredentialsProvideraccounts(),
 		OrgAccounts:      g.CredentialsOrgaccounts(),
 		Recorder:         g.AccountRecorder(),
@@ -1612,9 +1614,6 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		// A chat's reply members send only with chat_collaboration.enabled.
 		Collaboration: g.ApiServerConfig.GetChatCollaboration(),
 		Members:       g.OrgResolver(),
-		FundingLeases: store.NewChatPersonalFundingExtStore(g.ORM()),
-		PersonPicks:   store.NewChatPersonPickExtStore(g.ORM()),
-		Settings:      rowreads.Of(g.ORM()),
 		PRLinks:       g.Chatprlinks(),
 	})
 }
@@ -3191,18 +3190,19 @@ func (g *Graph) newLinearAccessLoop() (*LinearAccessLoop, error) {
 func (g *Graph) newLightTool() (*light_tool.Service, error) {
 	lt := g.LightTools()
 	deps := light_tool.Deps{
-		Logger:       g.Log,
-		Config:       g.Cfg,
-		Chats:        store.NewChatExtStore(g.ORM()),
-		Rows:         rowreads.Of(g.ORM()),
-		Projects:     g.Projectaccess(),
-		Orgs:         g.OrgResolver(),
-		ChatAudience: store.NewMemoryScopeExtStore(g.ORM()),
-		RuleFiles:    store.NewProjectConfigExtStore(g.ORM()),
-		Memory:       g.Memory(),
-		Executor:     lt.Executor,
-		Connections:  lt.Factory,
-		Forge:        nil, // optional — no provider
+		Logger:        g.Log,
+		Config:        g.Cfg,
+		Chats:         store.NewChatExtStore(g.ORM()),
+		Rows:          rowreads.Of(g.ORM()),
+		AmbientMemory: rowreads.Of(g.ORM()),
+		Projects:      g.Projectaccess(),
+		Orgs:          g.OrgResolver(),
+		ChatAudience:  store.NewMemoryScopeExtStore(g.ORM()),
+		RuleFiles:     store.NewProjectConfigExtStore(g.ORM()),
+		Memory:        g.Memory(),
+		Executor:      lt.Executor,
+		Connections:   lt.Factory,
+		Forge:         nil, // optional — no provider
 	}
 	if lt.Forge != nil {
 		// Assigned only when there is one: a nil pointer in the interface

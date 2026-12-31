@@ -46,7 +46,8 @@ for (const contentWidth of [320, 420, 800]) {
       route.fulfill({ contentType: 'application/json', body: JSON.stringify({ accounts }) }));
     await page.goto(phone ? '/m/settings?section=ai' : '/settings/ai');
     const list = page.getByTestId('account-list');
-    await expect(list).toBeVisible();
+    // No 5s expect on the cold load: a starved runner's phone route outlasts it.
+    // `evaluate` waits for the list, and the checks below assert it visible.
     // Change available content width, not the viewport: settings can be in a
     // narrow split pane even on a desktop viewport.
     await list.evaluate((el, width) => { el.style.width = `${width}px`; el.style.maxWidth = '100%'; }, contentWidth);

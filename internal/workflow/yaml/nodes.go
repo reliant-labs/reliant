@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -237,6 +238,11 @@ func unmarshalStructuralArgs(node *yaml.Node, v2node *reliantv1.Node, binding ge
 		delete(yamlMap, yamlKeyArgs)
 	}
 
+	if v2node.GetType() == model.NodeTypeLoop {
+		if err := refuseMisplacedBudget(yamlMap, binding.argFieldKeys); err != nil {
+			return err
+		}
+	}
 	for key, val := range yamlMap {
 		if _, ok := binding.argFieldKeys[key]; ok {
 			continue
@@ -525,11 +531,15 @@ func setMessageField(rv protoreflect.Message, fd protoreflect.FieldDescriptor, n
 		if err != nil {
 			return err
 		}
-		// A misspelt cap read as nothing would leave the loop uncapped.
+		// A misspelt or blank cap read as nothing would leave the loop uncapped.
 		if msgFullName == protoMessageFullNameLoopBudget {
-			for key := range subMap {
-				if fd.Message().Fields().ByName(protoreflect.Name(key)) == nil {
+			for key, val := range subMap {
+				budgetCap := fd.Message().Fields().ByName(protoreflect.Name(key))
+				if budgetCap == nil {
 					return unknownField(key, "budget: unknown key %q", key)
+				}
+				if err := refuseEmptyCap(budgetCap, val); err != nil {
+					return err
 				}
 			}
 		}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/credentials"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/cliauth"
 	"github.com/reliant-labs/reliant/internal/daemoninstance"
@@ -201,7 +202,7 @@ func TestDaemonAccountForCLILogin(t *testing.T) {
 		var out bytes.Buffer
 		cmd := &cobra.Command{}
 		cmd.SetOut(&out)
-		account, want := daemonAccountForCLILogin(context.Background(), cmd, &connection{ServerURL: testServerURL}, gatewayFor)
+		account, want := daemonAccountForCLILogin(context.Background(), cmd, &cliconn.Connection{ServerURL: testServerURL}, gatewayFor)
 		return account, want, out.String()
 	}
 
@@ -264,7 +265,7 @@ func TestDaemonAccountForCLILogin(t *testing.T) {
 		var notice bytes.Buffer
 		cmd := &cobra.Command{}
 		cmd.SetOut(&notice)
-		creds, err := ensureDaemonCredentials(context.Background(), cmd, &connection{ServerURL: testServerURL}, account, want, false)
+		creds, err := ensureDaemonCredentials(context.Background(), cmd, &cliconn.Connection{ServerURL: testServerURL}, account, want, false)
 		require.NoError(t, err)
 		require.Equal(t, "rlat_DAEMON_ada", creds.PAT)
 		require.Contains(t, notice.String(), "Using the daemon sign-in saved on this machine for ada@example.test on ")
@@ -321,14 +322,14 @@ func TestRegisterDaemon_RefusesAnApprovalAsAnotherAccount(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(io.Discard)
 
-	err := registerDaemon(context.Background(), cmd, &connection{ServerURL: cp.srv.URL}, adaAccount.ID, adaAccount, false)
+	err := registerDaemon(context.Background(), cmd, &cliconn.Connection{ServerURL: cp.srv.URL}, adaAccount.ID, adaAccount, false)
 	require.Error(t, err)
 	require.True(t, strings.HasPrefix(err.Error(), "this machine was approved as bob@example.test, but you are logged in to the CLI as ada@example.test"), err.Error())
 	require.Empty(t, daemonSignInsFor(t, cp.srv.URL), "a refused approval must not be saved")
 
 	// Approved as the login's account: saved, with whose it is.
 	cp.account = adaAccount
-	require.NoError(t, registerDaemon(context.Background(), cmd, &connection{ServerURL: cp.srv.URL}, adaAccount.ID, adaAccount, false))
+	require.NoError(t, registerDaemon(context.Background(), cmd, &cliconn.Connection{ServerURL: cp.srv.URL}, adaAccount.ID, adaAccount, false))
 	saved := daemonSignInsFor(t, cp.srv.URL)[adaAccount.ID]
 	require.NotNil(t, saved)
 	require.Equal(t, adaAccount.ID, saved.AccountID)

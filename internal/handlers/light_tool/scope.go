@@ -203,7 +203,7 @@ func githubRepository(project *core.Project) string {
 }
 
 // excludesMemory reports whether the chat's agent works without Reliant's
-// memory (threads.exclude_ambient_memory). What is spoken is attached to that
+// memory, by the rule its next turn follows. What is spoken is attached to that
 // agent's next message, so a memory read aloud would reach it: the memory
 // tools are withheld from the call too. It fails closed. A chat that does not
 // exist yet is taken to use it.
@@ -211,13 +211,13 @@ func (s *Service) excludesMemory(ctx context.Context, sc scope) bool {
 	if sc.chatID == "" {
 		return false
 	}
-	thread, err := s.deps.Rows.GetThread(ctx, sc.thread)
-	if err != nil || thread == nil {
+	excluded, err := s.deps.AmbientMemory.ThreadExcludesAmbientMemory(ctx, sc.chatID, sc.thread)
+	if err != nil {
 		s.deps.Logger.WarnContext(ctx, "light tools: could not read whether the chat excludes memory; its memory tools are not offered",
 			"chat_id", sc.chatID, "error", err)
 		return true
 	}
-	return thread.ExcludeAmbientMemory
+	return excluded
 }
 
 // access says whether each app's tools are offered in sc now
