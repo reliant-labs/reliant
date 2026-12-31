@@ -36,6 +36,7 @@ import { ChatInbox, useChatInbox } from "../src/components/inbox";
 import { NativeIconButton } from "../src/components/native-icon";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 import { ReadOnlyLanding } from "../src/components/read-only-landing";
+import { RunDetailPanel } from "../src/components/run-detail-panel";
 import { TranscriptJumpControls } from "../src/components/transcript-jump-controls";
 import { ProjectPicker, RunsPanel, WorkspaceSettings } from "../src/components/workspace-panels";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
@@ -69,19 +70,20 @@ import { useSidebarEdgeSwipe } from "../src/lib/sidebar-edge-swipe";
 import { usePalette } from "../src/lib/theme";
 import { formatDestination, parseDestination } from "../src/lib/destinations";
 
-type RoutePath = "/" | "/inbox" | "/workflows/runs" | `/c/${string}`;
-type Route = "chats" | "inbox" | "runs" | `chat:${string}`;
+type RoutePath = "/" | "/inbox" | "/workflows/runs" | `/workflows/runs/${string}` | `/c/${string}`;
+type Route = "chats" | "inbox" | "runs" | `run:${string}` | `chat:${string}`;
 
 function routeScreen(pathname: string): Route | null {
   const destination = parseDestination(pathname);
   if (!destination || destination.orgSegment) return null;
   if (destination.kind === "chat") return `chat:${destination.chatId}`;
+  if (destination.kind === "run") return `run:${destination.runId}`;
   return destination.kind === "chats" || destination.kind === "inbox" || destination.kind === "runs"
     ? destination.kind
     : null;
 }
 
-type Screen = "conversation" | "new" | "inbox" | "runs" | "settings";
+type Screen = "conversation" | "new" | "inbox" | "runs" | "run-detail" | "settings";
 
 export default function HomeScreen({
   pathname,
@@ -555,6 +557,10 @@ function Agents({
     }
     stopOpening();
     leaveOverlays();
+    if (next.startsWith("run:")) {
+      setScreen("run-detail");
+      return;
+    }
     if (next === "chats") {
       if (previous !== null) setScreen("new");
       else
@@ -572,7 +578,8 @@ function Agents({
     const previous = previousRoute.current;
     previousRoute.current = route;
     // Synchronize external Router history into the existing mounted shell.
-    const restricted = readOnly && (route === "inbox" || route === "runs");
+    const restricted =
+      readOnly && (route === "inbox" || route === "runs" || route.startsWith("run:"));
     if (restricted) replace?.("/");
     applyRoute(restricted ? "chats" : route, previous);
   }, [route, readOnly, replace]);
@@ -782,7 +789,9 @@ function Agents({
           ? "Inbox"
           : screen === "runs"
             ? "Runs"
-            : "Settings";
+            : screen === "run-detail"
+              ? "Run"
+              : "Settings";
   const subtitle =
     screen === "conversation" && selected?.projectId
       ? projectNames.get(selected.projectId)
@@ -1135,6 +1144,9 @@ function Agents({
                 projectNames={projectNames}
                 openChat={openChat}
               />
+            ) : null}
+            {screen === "run-detail" && !readOnly && route?.startsWith("run:") ? (
+              <RunDetailPanel key={route} runId={route.slice(4)} orgId={orgId} />
             ) : null}
             {screen === "settings" ? (
               <WorkspaceSettings

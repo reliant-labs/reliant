@@ -7,6 +7,7 @@ import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { ChatInbox } from "../src/components/inbox";
 import { Action } from "../src/components/action";
 import { Conversation } from "../src/components/conversation";
+import { Text } from "react-native";
 
 // Only platform and remote boundaries are replaced; HomeScreen, its scoped
 // QueryClients and the Inbox hook run unchanged. The deferred response ignores
@@ -185,6 +186,74 @@ it("isolates late list and inbox results across A → B → A, and opens a moved
   );
   await flush();
   expect(mockList.mock.calls.at(-1)?.[0].orgId).toBe("b");
+  act(() => tree.unmount());
+  outer.clear();
+});
+
+it("cancels scoped run detail on Back and never pushes or shows a late result", async () => {
+  mockGet.mockClear();
+  let resolveRun!: (value: {
+    chat: { id: string; title: string; orgId: string; userId: string };
+  }) => void;
+  mockGet.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        resolveRun = resolve;
+      }),
+  );
+  const outer = createQueryClient();
+  const navigate = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  const render = (pathname: string) => (
+    <QueryClientProvider client={outer}>
+      <HomeScreen pathname={pathname} navigate={navigate} />
+    </QueryClientProvider>
+  );
+  await act(async () => {
+    tree = create(render("/workflows/runs/stale"));
+  });
+  await flush();
+  expect(mockGet.mock.calls.at(-1)?.[0]).toEqual({ chatId: "stale" });
+  await act(async () => tree.update(render("/")));
+  await act(async () =>
+    resolveRun({ chat: { id: "stale", title: "Secret stale run", orgId: "a", userId: "user" } }),
+  );
+  await flush();
+  expect(tree.root.findAllByType(Text).some((n) => n.props.children === "Secret stale run")).toBe(
+    false,
+  );
+  expect(navigate).not.toHaveBeenCalled();
+  act(() => tree.unmount());
+  outer.clear();
+});
+
+it("does not show a run from another organization or fall back to chat", async () => {
+  mockGet.mockClear();
+  mockGet.mockImplementation(async (request) => ({
+    chat: { id: request.chatId, title: "Other organization", orgId: "b", userId: "user" },
+  }));
+  const outer = createQueryClient();
+  const navigate = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <QueryClientProvider client={outer}>
+        <HomeScreen pathname="/workflows/runs/canonical-chat" navigate={navigate} />
+      </QueryClientProvider>,
+    );
+  });
+  await flush();
+  expect(mockGet.mock.calls.map(([request]) => request.chatId)).toEqual(["canonical-chat"]);
+  expect(tree.root.findAllByType(Text).some((n) => n.props.children === "Other organization")).toBe(
+    false,
+  );
+  expect(
+    tree.root
+      .findAllByType(Text)
+      .some((n) => n.props.children === "Run unavailable in this organization."),
+  ).toBe(true);
+  expect(tree.root.findAllByType(Conversation)).toHaveLength(0);
+  expect(navigate).not.toHaveBeenCalled();
   act(() => tree.unmount());
   outer.clear();
 });
