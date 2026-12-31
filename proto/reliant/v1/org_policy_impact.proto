@@ -10,20 +10,30 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 // docs/design/org-policies.md §6): the Policies page merges its answer with
 // control-plane's PreviewOrgPolicy, which answers what control-plane knows.
 //
-// Who may ask: an owner or admin of the org, as a person, with the role read
-// fresh from control-plane. A credential an agent or a script can hold is
-// PermissionDenied with reason human_only; anyone else, reason
+// Who may ask for a preview: an owner or admin of the org, as a person, with
+// the role read fresh from control-plane. A credential an agent or a script
+// can hold is PermissionDenied with reason human_only; anyone else, reason
 // org_admin_required.
 //
-// What it says is counts, never who: no chat, member or provider of a
-// member's own account is named, so a preview cannot show an admin which
-// members use their own subscriptions in the org's chats.
+// What a preview says is counts, never who: no chat, member or provider of a
+// member's own account is named, so it cannot show an admin which members use
+// their own subscriptions in the org's chats.
 service OrgPolicyImpactService {
   // GetPolicyImpact judges the org's live chats against a proposed policy's
   // providers, automations and models sections, each by the latest model
   // call it made in the last window_days: how many would be refused at their
   // next call, and why. It reads only; nothing is written or enforced.
   rpc GetPolicyImpact(GetPolicyImpactRequest) returns (GetPolicyImpactResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // GetPolicyEnforcement says which policy sections this deployment's reliant
+  // servers enforce today, so the Policies page never calls a rule enforced
+  // that is only counted. It is the platform's side alone: a section refuses
+  // something when its level here is ENFORCE and its own mode is too. The
+  // answer is the same for every org and names none, so any signed-in caller
+  // may ask: a policy binds every member, and every member may read it.
+  rpc GetPolicyEnforcement(GetPolicyEnforcementRequest) returns (GetPolicyEnforcementResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 }
@@ -66,4 +76,40 @@ message PolicyImpactReason {
   string reason = 1;
   int32 chats = 2;
   int32 automations = 3;
+}
+
+message GetPolicyEnforcementRequest {}
+
+message GetPolicyEnforcementResponse {
+  // sections are the policy sections reliant applies, in the policy
+  // document's order. A section that is not listed is one reliant says
+  // nothing about: a reader must not take it as enforced. Spend limits are
+  // never here, because only the Reliant gateway applies them. Models are
+  // here for the calls of the org's runs, where reliant picks the model; the
+  // gateway judges every call that reaches it on a switch of its own. Both
+  // gateway answers are control-plane's (GetOrgPolicyResponse.enforcement).
+  repeated PolicySectionEnforcement sections = 1;
+}
+
+// PolicySectionEnforcement is what reliant does with one policy section.
+message PolicySectionEnforcement {
+  // section is the controlplane.v1.OrgPolicy field's name: "models",
+  // "providers", "automations", "integrations", "mcp", "approvals",
+  // "machines".
+  string section = 1;
+  PolicyEnforcementLevel level = 2;
+}
+
+// PolicyEnforcementLevel is what the platform does with a policy section,
+// whatever the section's own mode says.
+enum PolicyEnforcementLevel {
+  // Read as not enforced.
+  POLICY_ENFORCEMENT_LEVEL_UNSPECIFIED = 0;
+  // The section is not read at all: nothing is refused or counted.
+  POLICY_ENFORCEMENT_LEVEL_OFF = 1;
+  // What the section would refuse is counted, and nothing is refused, even
+  // when its own mode is ENFORCE.
+  POLICY_ENFORCEMENT_LEVEL_AUDIT = 2;
+  // The section's own mode decides.
+  POLICY_ENFORCEMENT_LEVEL_ENFORCE = 3;
 }

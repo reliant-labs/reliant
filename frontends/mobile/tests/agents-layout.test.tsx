@@ -30,6 +30,7 @@ const mockOpen = jest.fn();
 const mockInbox = jest.fn();
 const mockQueries = jest.fn<(key: string[], enabled?: boolean) => void>();
 const mockInvalidate = jest.fn();
+const mockRegisterToolbar = jest.fn();
 let mockProjects: { id: string; name: string; systemGeneralChat?: boolean }[] = [];
 let mockFilterAll = false;
 
@@ -49,11 +50,21 @@ jest.mock("expo-device", () => ({
 jest.mock("expo-router/react-navigation", () => ({ useHeaderHeight: () => 60 }));
 jest.mock("expo-router", () => {
   const { Pressable } = jest.requireActual<typeof import("react-native")>("react-native");
-  const Toolbar = Object.assign(({ children }: { children: React.ReactNode }) => children, {
-    Button: (props: { accessibilityLabel: string; onPress: () => void }) => (
-      <Pressable {...props} />
-    ),
-  });
+  const { useLayoutEffect } = jest.requireActual<typeof import("react")>("react");
+  const Toolbar = Object.assign(
+    ({ children }: { children: React.ReactNode }) => {
+      // Expo Router re-registers the stack options when toolbar children change.
+      useLayoutEffect(() => {
+        mockRegisterToolbar(children);
+      }, [children]);
+      return children;
+    },
+    {
+      Button: (props: { accessibilityLabel: string; onPress: () => void }) => (
+        <Pressable {...props} />
+      ),
+    },
+  );
   return { Stack: { Screen: () => null, Toolbar } };
 });
 
@@ -188,6 +199,25 @@ beforeEach(() => {
   mockProjects = [];
   mockFilterAll = false;
   mockInvalidate.mockClear();
+});
+
+it("does not re-register the native toolbar on an unrelated workspace render", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<HomeScreen />);
+  });
+  expect(mockOpen).toHaveBeenCalledWith("chat-1");
+  mockRegisterToolbar.mockClear();
+
+  mockFilterAll = true;
+  await act(async () => tree.update(<HomeScreen />));
+  expect(mockRegisterToolbar).not.toHaveBeenCalled();
+
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  expect(mockRegisterToolbar).toHaveBeenCalled();
+  act(() => tree.unmount());
 });
 
 it("switches organization without restoring the prior conversation", async () => {
