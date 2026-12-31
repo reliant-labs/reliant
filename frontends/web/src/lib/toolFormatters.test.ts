@@ -103,6 +103,18 @@ describe('spawn_send', () => {
   });
 });
 
+describe('fetch formatting', () => {
+  it.each([
+    ['https://www.Example.com:443/path', 'example.com'],
+    ['https://bücher.example/path', 'xn--bcher-kva.example'],
+    ['https://[::1]:8080/path', '[::1]'],
+    ['not a valid URL', 'not a valid URL'],
+    [`invalid-${'x'.repeat(50)}`, `${`invalid-${'x'.repeat(50)}`.slice(0, 37)}...`],
+  ])('uses the host URL parser and the existing invalid-URL fallback for %s', (url, summary) => {
+    expect(formatToolParams('fetch', { url })?.summary).toBe(summary);
+  });
+});
+
 describe('read-only tool grouping', () => {
   it('counts only reads, searches and listings as read-only', () => {
     for (const name of ['view', 'read_files', 'grep', 'glob', 'ls', 'websearch', 'fetch', 'diagnostics']) {

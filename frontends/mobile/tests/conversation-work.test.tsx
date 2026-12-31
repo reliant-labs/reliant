@@ -13,6 +13,7 @@ import { ChatRunningIndicator } from "../src/components/chat-running-indicator";
 import { NativeIconButton } from "../src/components/native-icon";
 import {
   ChatActivity,
+  AgentMessageKind,
   ChatAccessLevel,
   ChatSelectionSchema,
   ContentBlockType,
@@ -134,6 +135,52 @@ afterEach(() => {
   mockState.pagination.hasMore = false;
 });
 
+it("marks a mail-only tail fold live and clears it after prose or termination", async () => {
+  const original = mockState.messages;
+  const mail = (id: string) => ({
+    id,
+    role: MessageRole.USER,
+    attachments: [],
+    sender: { threadId: "child", kind: AgentMessageKind.MESSAGE },
+    contentBlocks: [{ type: ContentBlockType.TEXT, content: id }],
+  });
+  mockState.messages = [mail("one"), mail("two")];
+  mockMeta = { ...mockChat, activity: ChatActivity.RUNNING } as Chat;
+  let tree!: ReturnType<typeof create>;
+  try {
+    await act(async () => {
+      tree = create(<Conversation chat={mockChat} />);
+    });
+    expect(tree.root.findByType(WorkActivityRow).props.isLive).toBe(true);
+    expect(tree.root.findAllByType(ChatRunningIndicator)).toHaveLength(0);
+    await act(async () => tree.unmount());
+    mockState.messages = [
+      ...mockState.messages,
+      {
+        id: "reply",
+        role: MessageRole.ASSISTANT,
+        attachments: [],
+        contentBlocks: [{ type: ContentBlockType.TEXT, content: "Done" }],
+      },
+    ];
+    await act(async () => {
+      tree = create(<Conversation chat={mockChat} />);
+    });
+    expect(tree.root.findByType(WorkActivityRow).props.isLive).toBe(false);
+    await act(async () => tree.unmount());
+    mockState.messages = [mail("one"), mail("two")];
+    mockMeta = mockChat;
+    await act(async () => {
+      tree = create(<Conversation chat={mockChat} />);
+    });
+    expect(tree.root.findByType(WorkActivityRow).props.isLive).toBe(false);
+  } finally {
+    if (tree) await act(async () => tree.unmount());
+    mockState.messages = original;
+    mockMeta = mockChat;
+  }
+});
+
 it("offers older history even when the transcript is too short to scroll", async () => {
   mockState.pagination.hasMore = true;
   let tree!: ReturnType<typeof create>;
@@ -163,7 +210,9 @@ it("keeps a draft through live and status failures without displaying protocol e
   expect(texts()).not.toContain(mockStreamError);
   expect(tree.root.findByType(TextInput).props.value).toBe("Keep this draft");
   expect(tree.root.findByType(TextInput).props.editable).toBe(false);
-  const retryConnection = tree.root.findAllByType(Action).find((row) => row.props.label === "Retry connection");
+  const retryConnection = tree.root
+    .findAllByType(Action)
+    .find((row) => row.props.label === "Retry connection");
   expect(retryConnection).toBeDefined();
   const starts = mockStarted.mock.calls.length;
   const closes = mockClosed.mock.calls.length;

@@ -1,0 +1,420 @@
+// Copyright (c) 2025 Reliant Labs
+package runtime
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+
+	"go.temporal.io/sdk/temporal"
+	"go.temporal.io/sdk/workflow"
+
+	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
+	"github.com/reliant-labs/reliant/internal/workflow/model"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
+	"github.com/reliant-labs/reliant/internal/workflow/stopreason"
+)
+
+// A LOOP'S BUDGET (LoopArgs.budget) COUNTS EVERYTHING ITS BODY RUNS.
+//
+// The loop attaches a meter to its workflow context. Every nested body and
+// every sub-agent runs on a context derived from that one, so each completed
+// step charges the meters of all the budgets it runs under. Nothing is
+// interrupted: a loop looks at the budgets it runs under when an iteration
+// ends and it would go on, and ends instead when one is used up. The turn's
+// tool calls have then settled, so the thread is left as any finished turn
+// leaves it. A sub-agent's loop stops at its own boundary the same way.
+//
+// A loop always takes a turn before it looks, one resumed after a
+// continue-as-new included: its outputs are its last turn's, and the successor
+// holds none.
+
+// loopBudgetChangeID gates enforcing a loop's budget (workflow.GetVersion),
+// asked once when a loop that sets one starts: a run recorded by a worker that
+// did not know the field ran on past it.
+const loopBudgetChangeID = "loop-budget"
+
+const (
+	budgetReachedCost      = "cost"
+	budgetReachedMinutes   = "minutes"
+	budgetReachedToolCalls = "tool_calls"
+)
+
+const nanosPerUSD = 1e9
+
+// LoopBudgetState is one loop's budget and what it has used, as a
+// continue-as-new carries it.
+type LoopBudgetState struct {
+	// Key names the loop: its thread and node path.
+	Key    string `json:"key"`
+	Thread string `json:"thread,omitempty"`
+	// Parent is the Key of the budget this loop itself runs under.
+	Parent       string `json:"parent,omitempty"`
+	MaxCostNanos int64  `json:"max_cost_nanos,omitempty"`
+	MaxMinutes   int64  `json:"max_minutes,omitempty"`
+	MaxToolCalls int64  `json:"max_tool_calls,omitempty"`
+	CostNanos    int64  `json:"cost_nanos,omitempty"`
+	ToolCalls    int64  `json:"tool_calls,omitempty"`
+	StartedAtMs  int64  `json:"started_at_ms,omitempty"`
+	// Unmeasured: a model call reported no cost, so CostNanos is not what was
+	// spent.
+	Unmeasured bool `json:"unmeasured,omitempty"`
+}
+
+// budgetMeter is one running loop's budget.
+type budgetMeter struct {
+	LoopBudgetState
+	parent *budgetScope
+	// open: a loop is running on it. A carried one is not until its loop
+	// re-enters.
+	open bool
+}
+
+// budgetScope is the innermost budget a context runs under.
+type budgetScope struct {
+	meter *budgetMeter
+	// find looks the meter up when it is needed: a carried sub-agent is
+	// relaunched before the loop whose budget it runs under starts.
+	find func() *budgetMeter
+}
+
+type budgetScopeKey struct{}
+
+func withBudgetScope(ctx workflow.Context, scope *budgetScope) workflow.Context {
+	return workflow.WithValue(ctx, budgetScopeKey{}, scope)
+}
+
+func budgetScopeFrom(ctx workflow.Context) *budgetScope {
+	scope, _ := ctx.Value(budgetScopeKey{}).(*budgetScope)
+	return scope
+}
+
+func (s *budgetScope) current() *budgetMeter {
+	if s == nil {
+		return nil
+	}
+	if s.meter == nil && s.find != nil {
+		s.meter = s.find()
+	}
+	return s.meter
+}
+
+// budgetsOf is every budget ctx runs under, innermost first.
+func budgetsOf(ctx workflow.Context) []*budgetMeter {
+	var out []*budgetMeter
+	for m := budgetScopeFrom(ctx).current(); m != nil; m = m.parent.current() {
+		out = append(out, m)
+	}
+	return out
+}
+
+// costCapped reports whether a model call made on ctx must report its cost.
+func costCapped(ctx workflow.Context) bool {
+	for _, m := range budgetsOf(ctx) {
+		if m.MaxCostNanos > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// chargeBudgets counts a completed step against every budget it ran under.
+func chargeBudgets(ctx workflow.Context, activityName string, output map[string]interface{}) {
+	meters := budgetsOf(ctx)
+	if len(meters) == 0 {
+		return
+	}
+	switch activityName {
+	case executeToolsActivityName:
+		results, _ := output["tool_results"].([]interface{})
+		for _, m := range meters {
+			m.ToolCalls += int64(len(results))
+		}
+	case callLLMActivityName, compactActivityName:
+		noCall, _ := output["no_provider_call"].(bool)
+		stopReason, _ := output["stop_reason"].(string)
+		chargeCost(meters, toFloat64(output["cost"]), noCall, stopReason)
+	}
+}
+
+// chargeCost adds a model call's cost. 0 is a call whose provider reported
+// none, which leaves the budget unmeasured, except when the provider was never
+// asked, or the stream was cut before the provider could say.
+func chargeCost(meters []*budgetMeter, costUSD float64, noProviderCall bool, stopReason string) {
+	nanos := math.Round(costUSD * nanosPerUSD)
+	known := nanos > 0 && nanos < math.MaxInt64
+	for _, m := range meters {
+		switch {
+		case known:
+			m.CostNanos += int64(nanos)
+		case noProviderCall || stopReason == stopreason.Interrupted:
+		default:
+			m.Unmeasured = true
+		}
+	}
+}
+
+// reached is the cap m has used up and how to say so, or "".
+func (m *budgetMeter) reached(now time.Time) (kind, message string) {
+	elapsed := now.Sub(time.UnixMilli(m.StartedAtMs))
+	switch {
+	case m.MaxCostNanos > 0 && m.Unmeasured:
+		return budgetReachedCost, unmeasuredBudgetMessage
+	case m.MaxCostNanos > 0 && m.CostNanos >= m.MaxCostNanos:
+		return budgetReachedCost, fmt.Sprintf("the agent has spent %s of its %s budget", formatUSD(m.CostNanos), formatUSD(m.MaxCostNanos))
+	case m.MaxToolCalls > 0 && m.ToolCalls >= m.MaxToolCalls:
+		return budgetReachedToolCalls, fmt.Sprintf("the agent has made %d tool calls and may make %d", m.ToolCalls, m.MaxToolCalls)
+	case m.MaxMinutes > 0 && elapsed >= time.Duration(m.MaxMinutes)*time.Minute:
+		return budgetReachedMinutes, fmt.Sprintf("the agent has run for %d minutes and may run for %d", int64(elapsed.Minutes()), m.MaxMinutes)
+	}
+	return "", ""
+}
+
+const unmeasuredBudgetMessage = "a model call reported no cost, so max_cost_usd cannot be kept. " + types.UnmeasurableBudgetAdvice
+
+func formatUSD(nanos int64) string {
+	usd := float64(nanos) / nanosPerUSD
+	if usd < 0.01 {
+		return "$" + strconv.FormatFloat(usd, 'f', -1, 64)
+	}
+	return fmt.Sprintf("$%.2f", usd)
+}
+
+// noteUsedUpBudget records why the loop, which would go on, ends instead.
+func (e *InlineLoopExecutor) noteUsedUpBudget() {
+	e.budgetReached, e.budgetMessage = e.usedUpBudget()
+	if e.budgetReached != "" {
+		if e.childTracker != nil && e.GetThread() == e.childTracker.rootThread {
+			e.childTracker.rootBudgetUsedUp = true
+		}
+		e.logger.Info("[InlineLoop] Budget used up, ending the loop",
+			"loopID", e.loopID, "thread", e.GetThread(), "iteration", e.iteration,
+			"cap", e.budgetReached, "message", e.budgetMessage)
+	}
+}
+
+// awaitSpawnsBeforeExit is awaitLiveDetachedSpawnsOrHandoff for a loop that
+// ends: one whose budget is used up waits for its sub-agents, which end at
+// their own next boundary, and takes no further turn for them.
+func (e *InlineLoopExecutor) awaitSpawnsBeforeExit() (bool, error) {
+	for {
+		resume, handoffErr := e.awaitLiveDetachedSpawnsOrHandoff()
+		if handoffErr != nil {
+			e.logger.Info("[InlineLoop] Handing off while parked on background spawns",
+				"loopID", e.loopID,
+				"iteration", e.iteration,
+			)
+			return false, handoffErr
+		}
+		if err := e.unmeasuredBudgetError(); err != nil {
+			return false, err
+		}
+		if resume && e.budgetReached == "" {
+			e.noteUsedUpBudget()
+		}
+		if !resume || e.budgetReached == "" {
+			return resume, nil
+		}
+	}
+}
+
+// usedUpBudget is the budget this loop must end for: its own or one it runs
+// under.
+func (e *InlineLoopExecutor) usedUpBudget() (kind, message string) {
+	now := workflow.Now(e.ctx)
+	for _, m := range budgetsOf(e.ctx) {
+		kind, message := m.reached(now)
+		if kind == "" {
+			continue
+		}
+		if m != e.budget && !m.Unmeasured {
+			message += " (the budget it runs under, sub-agents included)"
+		}
+		return kind, message
+	}
+	return "", ""
+}
+
+// unmeasuredBudgetError fails the loop whose own spend cap can no longer be
+// kept, rather than let it end as if the cap had held.
+func (e *InlineLoopExecutor) unmeasuredBudgetError() error {
+	if e.budget == nil || e.budget.MaxCostNanos == 0 || !e.budget.Unmeasured {
+		return nil
+	}
+	return reportExpectedStop(e.logger,
+		types.BudgetUnmeasurable("%s stopped: %s", e.loopID, unmeasuredBudgetMessage),
+		"[InlineLoop] A model call reported no cost under a spend cap; ending the loop",
+		"loopID", e.loopID, "thread", e.GetThread())
+}
+
+// enterBudget puts the loop under its budget, when it sets one, and returns
+// what to call with the loop's error when it ends. A loop re-entered after a
+// continue-as-new or a cancelled wait goes on with the budget it had.
+func (e *InlineLoopExecutor) enterBudget() (func(error), error) {
+	leave := func(error) {}
+	la := model.GetLoopArgs(e.loopStep.Node)
+	b := la.GetBudget()
+	if b == nil || e.childTracker == nil {
+		return leave, nil
+	}
+	if model.CelBoolValue(la.GetParallel()) {
+		// Refused by validation; never run one as if it were capped.
+		return nil, fmt.Errorf("parallel loop %s cannot use 'budget'", e.loopID)
+	}
+	key := e.GetThread() + "/" + e.nodePath()
+	meter := e.childTracker.closedBudget(key)
+	if meter == nil {
+		state := LoopBudgetState{Key: key, Thread: e.GetThread(), StartedAtMs: workflow.Now(e.ctx).UnixMilli()}
+		cost, err := e.budgetCap("max_cost_usd", model.CelDoubleExpr(b.GetMaxCostUsd()), model.CelDoubleValue(b.GetMaxCostUsd()))
+		if err != nil {
+			return nil, err
+		}
+		minutes, err := e.budgetCap("max_minutes", model.CelIntExpr(b.GetMaxMinutes()), float64(model.CelIntValue(b.GetMaxMinutes())))
+		if err != nil {
+			return nil, err
+		}
+		calls, err := e.budgetCap("max_tool_calls", model.CelIntExpr(b.GetMaxToolCalls()), float64(model.CelIntValue(b.GetMaxToolCalls())))
+		if err != nil {
+			return nil, err
+		}
+		// Rounded up: a cap below the unit is still a cap, never none.
+		state.MaxCostNanos = int64(math.Ceil(cost * nanosPerUSD))
+		state.MaxMinutes, state.MaxToolCalls = int64(math.Ceil(minutes)), int64(math.Ceil(calls))
+		if state.MaxCostNanos == 0 && state.MaxMinutes == 0 && state.MaxToolCalls == 0 {
+			return leave, nil
+		}
+		if workflow.GetVersion(e.ctx, loopBudgetChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+			return leave, nil
+		}
+		meter = &budgetMeter{LoopBudgetState: state, parent: budgetScopeFrom(e.ctx)}
+		if parent := meter.parent.current(); parent != nil {
+			meter.Parent = parent.Key
+		}
+		e.childTracker.budgets = append(e.childTracker.budgets, meter)
+	}
+	meter.open = true
+	e.budget = meter
+	e.ctx = withBudgetScope(e.ctx, &budgetScope{meter: meter})
+	return func(err error) {
+		meter.open = false
+		// Kept only for a loop that goes on: handed to a successor, parked
+		// for one, or re-entered after a cancelled wait. One that failed
+		// starts afresh if it is ever resumed, as its turns do.
+		if !isContinueAsNew(err) && !errors.Is(err, errSpawnHandoff) && !temporal.IsCanceledError(err) {
+			e.childTracker.dropBudget(meter)
+		}
+	}, nil
+}
+
+// maxBudgetCap keeps a cap's nanos within an int64.
+const maxBudgetCap = 1e9
+
+// budgetCap is one cap's value, evaluated in the scope the loop node sits in,
+// as its items are.
+func (e *InlineLoopExecutor) budgetCap(name, expr string, literal float64) (float64, error) {
+	value := literal
+	if expr != "" {
+		raw, err := wfcel.EvaluateTemplate(expr, &wfcel.EdgeEvalContext{
+			Nodes:    e.nodeOutputs,
+			Inputs:   e.workflowInputs,
+			Workflow: e.celWorkflow(),
+			Iter:     e.enclosingIter(),
+		})
+		if err != nil {
+			return 0, fmt.Errorf("failed to evaluate budget.%s %q: %w", name, expr, err)
+		}
+		switch v := raw.(type) {
+		case nil:
+			value = 0
+		case string:
+			if value, err = strconv.ParseFloat(strings.TrimSpace(v), 64); err != nil {
+				return 0, fmt.Errorf("budget.%s must be a number, got %q", name, v)
+			}
+		case int, int64, float64:
+			value = toFloat64(v)
+		default:
+			return 0, fmt.Errorf("budget.%s must be a number, got %T", name, raw)
+		}
+	}
+	if math.IsNaN(value) || value < 0 || value > maxBudgetCap {
+		return 0, fmt.Errorf("budget.%s must be between 0 (no cap) and %d, got %v", name, int64(maxBudgetCap), value)
+	}
+	return value, nil
+}
+
+// closedBudget is the budget of the loop named key that no loop is running on:
+// one carried from a predecessor, or left by a cancelled wait.
+func (t *ChildWorkflowTracker) closedBudget(key string) *budgetMeter {
+	for _, m := range t.budgets {
+		if m.Key == key && !m.open {
+			return m
+		}
+	}
+	return nil
+}
+
+func (t *ChildWorkflowTracker) dropBudget(meter *budgetMeter) {
+	for i, m := range t.budgets {
+		if m == meter {
+			t.budgets = append(t.budgets[:i:i], t.budgets[i+1:]...)
+			return
+		}
+	}
+}
+
+// budgetHandoff is every budget a successor execution goes on with.
+func (t *ChildWorkflowTracker) budgetHandoff() []LoopBudgetState {
+	var out []LoopBudgetState
+	for _, m := range t.budgets {
+		out = append(out, m.LoopBudgetState)
+	}
+	return out
+}
+
+func (t *ChildWorkflowTracker) seedBudgets(states []LoopBudgetState) {
+	for _, state := range states {
+		m := &budgetMeter{LoopBudgetState: state}
+		if state.Parent != "" {
+			m.parent = &budgetScope{find: func() *budgetMeter { return t.budgetNamed(state.Parent) }}
+		}
+		t.budgets = append(t.budgets, m)
+	}
+}
+
+func (t *ChildWorkflowTracker) budgetNamed(key string) *budgetMeter {
+	for _, m := range t.budgets {
+		if m.Key == key {
+			return m
+		}
+	}
+	return nil
+}
+
+// spawnBudgetScope is the budget a relaunched or resumed sub-agent runs under:
+// the one it was started under, else (a restart from durable state, which
+// records none) that of the thread that started it.
+func (t *ChildWorkflowTracker) spawnBudgetScope(h SpawnHandoff) *budgetScope {
+	return &budgetScope{find: func() *budgetMeter {
+		if m := t.budgetNamed(h.Budget); m != nil {
+			return m
+		}
+		seen := map[string]bool{}
+		for thread := h.ParentThread; thread != "" && !seen[thread]; {
+			seen[thread] = true
+			for i := len(t.budgets) - 1; i >= 0; i-- {
+				if t.budgets[i].Thread == thread {
+					return t.budgets[i]
+				}
+			}
+			parent := t.liveSpawnFor(thread)
+			if parent == nil {
+				break
+			}
+			thread = parent.ParentThread
+		}
+		return nil
+	}}
+}
