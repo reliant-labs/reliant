@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/catalogreads"
+	"github.com/reliant-labs/reliant/internal/chatprlinks"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
@@ -35,6 +36,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
 	"github.com/reliant-labs/reliant/internal/controlplane"
@@ -103,7 +105,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	scenariorunner "github.com/reliant-labs/reliant/internal/workflow/scenario/runner"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // The api-server's providers (the api root, roots_api.go).
@@ -1842,6 +1843,9 @@ type WorkflowReconcilerDeps struct {
 	// Answers sends the recorded answers to workflows' questions that are
 	// still owed.
 	Answers *question.Service
+	// PRLinks links chats to the pull requests their background commands
+	// opened, when the commands end.
+	PRLinks chatprlinks.Service
 }
 
 // ReconcilerStallWatchdog is the reconciler's stall watchdog mode, as
@@ -1932,6 +1936,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		Observations:  store.NewNodeObservationExtStore(d.DB),
 		UsageLimits:   store.NewProviderBackoffExtStore(d.DB),
 		DataConverter: d.Temporal.DataConverter,
+		PRLinks:       d.PRLinks,
 	})
 	r.SetResetGuard(d.ResetGuard)
 	r.SetApprovals(approvalSweepStore{reads: store.NewApprovalExtStore(d.DB), closer: approvalclose.Publishing(d.DB, d.Publisher)})

@@ -3,6 +3,7 @@ import type { ChatState } from "@reliantlabs/sdk/client";
 
 import {
   ContentBlockType as B,
+  DisplayStyle,
   MessageRole as R,
   ToolCallStatus as S,
 } from "../src/gen/reliant/v1/chat_pb";
@@ -30,6 +31,37 @@ const state = (messages: Message[], extra: Partial<ChatState> = {}): ChatState =
     workflowStatus: {},
     ...extra,
   }) as ChatState;
+
+test("only visible interleaved threads split chronological work", () => {
+  const hidden = { ...msg("hidden", R.SYSTEM, "chat", [text("private")]), displayStyle: DisplayStyle.HIDDEN };
+  const s = state([
+    msg("a1", R.ASSISTANT, "node", [call("one")]),
+    msg("child", R.ASSISTANT, "child", [call("child")]),
+    hidden,
+    msg("blank", R.ASSISTANT),
+    msg("a2", R.ASSISTANT, "node", [call("two")]),
+    msg("b", R.ASSISTANT, "chat", [call("three")]),
+    msg("a3", R.ASSISTANT, "node", [call("four")]),
+  ], { threads: [{ chat_id: "chat", thread: "child", origin: "spawn" } as ChatState["threads"][number]] });
+  const work = groupTurnWork(s).byMessage;
+  expect([...work].map(([id, turn]) => [id, turn.tools.map((tool) => tool.id)])).toEqual([
+    ["a1", ["one", "two"]], ["b", ["three"]], ["a3", ["four"]],
+  ]);
+});
+
+test("visible cross-thread prose and notices split work without changing same-thread anchors", () => {
+  for (const boundary of [
+    msg("prose", R.ASSISTANT, "chat", [text("Visible")]),
+    { ...msg("notice", R.SYSTEM, "chat", [text("Warning")]), displayStyle: DisplayStyle.WARNING },
+  ]) {
+    const first = msg("a1", R.ASSISTANT, "node", [call("one")]);
+    const next = msg("a2", R.ASSISTANT, "node", [call("two")]);
+    expect([...groupTurnWork(state([first, next])).byMessage.keys()]).toEqual(["a1"]);
+    const work = groupTurnWork(state([first, boundary, next])).byMessage;
+    expect([...work.keys()]).toEqual(["a1", "a2"]);
+    expect([...work.values()].map((turn) => turn.id)).toEqual(["a1", "a2"]);
+  }
+});
 
 test("anchors work at the tool message and splits at prose", () => {
   const s = state(
@@ -140,6 +172,53 @@ test("groups consecutive calls and uses message creation and durable completion 
   });
   expect(grouped.get("a")?.tools).toHaveLength(2);
   expect(grouped.get("c")?.startedAt).toBeUndefined();
+});
+
+test("details require a unique loaded result in the call's source chat and thread", () => {
+  const source = (id: string, role: R, chatId: string, thread: string, blocks: object[]) =>
+    ({ ...msg(id, role, thread, blocks), chatId });
+  const result = (id: string, content = "sample complete") => ({
+    type: B.TOOL_RESULT, toolCallId: "c", id, content, index: 0,
+  });
+  const assistant = source("call", R.ASSISTANT, "chat", "0", [call("c", { id: "input", input: '{"sample":"ok"}' })]);
+  const tool = source("result", R.TOOL, "chat", "", [result("output")]);
+  const details = (s: ChatState) => groupTurnWork(s, undefined, true).byMessage.get("call")?.tools[0].detail;
+  expect(details(state([assistant, tool]))).toMatchObject({ inputBlockId: "input", resultBlockId: "output", output: "sample complete" });
+  const inheritedCall = { ...assistant, chatId: "parent", thread: "0" };
+  const inheritedResult = { ...tool, chatId: "parent", thread: "parent" };
+  expect(details(state([inheritedCall, inheritedResult]))).toMatchObject({ resultBlockId: "output", output: "sample complete" });
+  expect(details(state([assistant], { streaming: { chat: tool } }))).toMatchObject({ resultBlockId: "output" });
+  expect(details(state([assistant, tool], { streaming: { chat: { ...tool, contentBlocks: [result("other")] } } }))).toMatchObject({ resultBlockId: "output" });
+
+  for (const invalid of [
+    { ...tool, chatId: "foreign" },
+    { ...tool, thread: "other" },
+    { ...tool, chatId: "" },
+    { ...tool, displayStyle: DisplayStyle.HIDDEN },
+    { ...tool, contentBlocks: [result("")] },
+    { ...tool, contentBlocks: [result("output"), result("other")] },
+  ]) {
+    expect(details(state([assistant, invalid]))).toMatchObject({ inputBlockId: "input", resultBlockId: undefined, output: undefined });
+  }
+  expect(details(state([{ ...assistant, chatId: "" }, tool]))?.resultBlockId).toBeUndefined();
+  expect(details(state([assistant], { toolResults: { c: { block_id: "indexed", content: "sample complete" } } }))?.output).toBeUndefined();
+});
+
+test("details fail closed for call IDs duplicated in visible or filtered spawn messages", () => {
+  const first = { ...msg("first", R.ASSISTANT, "chat", [call("c", { id: "input" })]), chatId: "chat" };
+  const result = { ...msg("result", R.TOOL, "chat", [{ type: B.TOOL_RESULT, toolCallId: "c", id: "output", content: "sample complete" }]), chatId: "chat" };
+  for (const thread of ["chat", "spawned"]) {
+    const duplicate = { ...msg("duplicate", R.ASSISTANT, thread, [call("c")]), chatId: "chat" };
+    const s = state([first, msg("boundary", R.USER), duplicate, result], {
+      threads: [{ chat_id: "chat", thread: "spawned", origin: "spawn" } as ChatState["threads"][number]],
+      toolResults: { c: { content: "sample complete" } },
+    });
+    const withoutDetails = groupTurnWork(s).byMessage;
+    const withDetails = groupTurnWork(s, undefined, true).byMessage;
+    expect([...withDetails.keys()]).toEqual([...withoutDetails.keys()]);
+    expect([...withDetails.values()].map((turn) => turn.tools[0].status)).toEqual([...withoutDetails.values()].map((turn) => turn.tools[0].status));
+    expect([...withDetails.values()].every((turn) => turn.tools[0].detail === undefined)).toBe(true);
+  }
 });
 
 test("does not create an entry for a plain reply or thinking", () => {

@@ -12,6 +12,7 @@ import (
 	"go.temporal.io/sdk/client"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/credentials/automationtokens"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
@@ -19,7 +20,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggerowner"
 	"github.com/reliant-labs/reliant/internal/vault"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // The worker's trigger service is built with the trigger owner, which

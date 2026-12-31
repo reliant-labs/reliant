@@ -9,10 +9,10 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 	engine "github.com/reliant-labs/reliant/internal/handlers/engine_end_user"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
-	"github.com/reliant-labs/reliant/pkg/config"
 	"github.com/stretchr/testify/require"
 )
 

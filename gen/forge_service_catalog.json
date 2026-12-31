@@ -10307,6 +10307,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.ChatService/ListChatPullRequests",
+          "name": "ListChatPullRequests",
+          "input": "reliant.v1.ListChatPullRequestsRequest",
+          "output": "reliant.v1.ListChatPullRequestsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.ChatService/ListChats",
           "name": "ListChats",
           "input": "reliant.v1.ListChatsRequest",
@@ -11471,6 +11481,28 @@
             "Description": "ListChatProjects lists the projects a chat works in: its primary project\n(Chat.project_id) first, then the projects attached to it, oldest first.\nThe chat's owner only: a viewer of a shared chat is answered as anyone\nelse who cannot read it (NOT_FOUND)."
           },
           {
+            "Name": "ListChatPullRequests",
+            "InputType": "ListChatPullRequestsRequest",
+            "OutputType": "ListChatPullRequestsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListChatPullRequestsRequest",
+            "OutputTypeFQ": "reliant.v1.ListChatPullRequestsResponse",
+            "InputProtoFile": "reliant/v1/chat.proto",
+            "OutputProtoFile": "reliant/v1/chat.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListChatPullRequests lists the pull requests opened from a chat, oldest\nfirst. It says only which pull requests they are, never their title or\nstate, because one the chat's machine reported is not checked against the\nrepository. The chat's owner only: a viewer of a shared chat is answered\nas anyone else who cannot read it (NOT_FOUND)."
+          },
+          {
             "Name": "AttachProjectToChat",
             "InputType": "AttachProjectToChatRequest",
             "OutputType": "AttachProjectToChatResponse",
@@ -12139,6 +12171,21 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ChatProject"
+            }
+          ],
+          "ListChatPullRequestsRequest": [
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListChatPullRequestsResponse": [
+            {
+              "Name": "pull_requests",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ChatPullRequest"
             }
           ],
           "ListChatsRequest": [
@@ -13502,6 +13549,29 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.ChatPullRequest": [
+            {
+              "name": "repository",
+              "kind": "string"
+            },
+            {
+              "name": "number",
+              "kind": "int32"
+            },
+            {
+              "name": "url",
+              "kind": "string"
+            },
+            {
+              "name": "source",
+              "kind": "string"
+            },
+            {
+              "name": "linked_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
           "reliant.v1.ChatSelection": [
             {
               "name": "workflow_name",
@@ -14132,6 +14202,20 @@
               "name": "projects",
               "kind": "message",
               "type_name": "reliant.v1.ChatProject",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.ListChatPullRequestsRequest": [
+            {
+              "name": "chat_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.ListChatPullRequestsResponse": [
+            {
+              "name": "pull_requests",
+              "kind": "message",
+              "type_name": "reliant.v1.ChatPullRequest",
               "repeated": true
             }
           ],
@@ -15436,6 +15520,7 @@
           "reliant.v1.ChatErrorUpdate": "reliant/v1/chat.proto",
           "reliant.v1.ChatPlan": "reliant/v1/chat.proto",
           "reliant.v1.ChatProject": "reliant/v1/chat.proto",
+          "reliant.v1.ChatPullRequest": "reliant/v1/chat.proto",
           "reliant.v1.ChatSelection": "reliant/v1/chat.proto",
           "reliant.v1.ChatUpdate": "reliant/v1/chat.proto",
           "reliant.v1.CompactChatRequest": "reliant/v1/chat.proto",
@@ -15477,6 +15562,8 @@
           "reliant.v1.ListChatPlansResponse": "reliant/v1/chat.proto",
           "reliant.v1.ListChatProjectsRequest": "reliant/v1/chat.proto",
           "reliant.v1.ListChatProjectsResponse": "reliant/v1/chat.proto",
+          "reliant.v1.ListChatPullRequestsRequest": "reliant/v1/chat.proto",
+          "reliant.v1.ListChatPullRequestsResponse": "reliant/v1/chat.proto",
           "reliant.v1.ListChatsRequest": "reliant/v1/chat.proto",
           "reliant.v1.ListChatsResponse": "reliant/v1/chat.proto",
           "reliant.v1.ListMessagesRequest": "reliant/v1/chat.proto",
@@ -82679,6 +82766,11 @@
               "name": "disk_writers",
               "kind": "message",
               "type_name": "reliant.v1.DiskWriterReport"
+            },
+            {
+              "name": "background_chat_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.DaemonKillProcessRequest": [
@@ -84049,6 +84141,11 @@
               "name": "read_drives_with_sudo",
               "kind": "bool",
               "optional": true
+            },
+            {
+              "name": "deleted_chat_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ServerMessage": [
@@ -101302,6 +101399,19 @@
     },
     {
       "consumer": "Chat",
+      "field": "PRLinks",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.PRLinks",
+      "methods": [],
+      "candidates": [
+        "Chatprlinks"
+      ],
+      "providers": [
+        "Chatprlinks"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "Pause",
       "interface": "github.com/reliant-labs/reliant/internal/runs.PauseController",
       "methods": [],
@@ -106851,6 +106961,19 @@
     },
     {
       "consumer": "TemporalWorker",
+      "field": "PRLinks",
+      "interface": "github.com/reliant-labs/reliant/internal/chatprlinks.Service",
+      "methods": [],
+      "candidates": [
+        "Chatprlinks"
+      ],
+      "providers": [
+        "Chatprlinks"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
       "field": "ProviderAccounts",
       "interface": "github.com/reliant-labs/reliant/internal/credentials/provideraccounts.Service",
       "methods": [],
@@ -107121,6 +107244,17 @@
       "consumer": "ToolsDaemon",
       "field": "Checkouts",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.MachineCheckouts",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ToolsDaemon",
+      "field": "DeletedChats",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.DeletedChats",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -109032,6 +109166,19 @@
       ],
       "providers": [
         "Messagewrite"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkflowReconciler",
+      "field": "PRLinks",
+      "interface": "github.com/reliant-labs/reliant/internal/chatprlinks.Service",
+      "methods": [],
+      "candidates": [
+        "Chatprlinks"
+      ],
+      "providers": [
+        "Chatprlinks"
       ],
       "resolution": "composition_expression"
     },

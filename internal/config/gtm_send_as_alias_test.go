@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/reliant-labs/reliant/pkg/config"
+	"github.com/reliant-labs/reliant/internal/config"
 )
 
 // Send-as aliases are on by default (every release since #4178 enforces

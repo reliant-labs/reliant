@@ -615,6 +615,18 @@ func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 	})
 }
 
+// ListDeletedChats lists those of chatIDs that were deleted for good. A chat
+// that never existed is not one of them. It reads the tombstones the purges
+// write (purged_chats), which name no owner: the caller learns only that an id
+// it already holds is gone.
+func ListDeletedChats(ctx context.Context, db orm.Context, chatIDs []string) ([]string, error) {
+	var ids []string
+	if err := db.Bun().NewRaw(`SELECT chat_id FROM purged_chats WHERE chat_id = ANY(?0::text[])`, pgdialect.Array(chatIDs)).Scan(ctx, &ids); err != nil {
+		return nil, fmt.Errorf("failed to list deleted chats: %w", err)
+	}
+	return ids, nil
+}
+
 // chatOutputSlice is how many lines of background output one transaction of
 // RemoveChat removes.
 const chatOutputSlice = 50_000

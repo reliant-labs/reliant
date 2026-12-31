@@ -14,13 +14,13 @@ import (
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/observability"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/toolexec"
-	"github.com/reliant-labs/reliant/pkg/config"
 	"github.com/reliant-labs/reliant/pkg/daemonwire"
 )
 
@@ -56,6 +56,11 @@ type Deps struct {
 	// told it may use sudo.
 	// forge:optional-dep
 	Drives MachineDrives
+	// DeletedChats says which of the chats whose background commands a machine
+	// still runs were deleted (DeletedChats, deps.go). Without it no daemon is
+	// told, and such a command runs on.
+	// forge:optional-dep
+	DeletedChats DeletedChats
 	// LocalModels stores the inventory a daemon publishes (LocalModels,
 	// deps.go). Without it inventories are not stored.
 	// forge:optional-dep

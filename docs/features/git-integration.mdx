@@ -17,6 +17,8 @@ Once a workspace's branch is pushed, the Changes tab offers to open a pull reque
 
 Creating a pull request, and finding the one a branch already has, use the GitHub CLI (`gh`) on the chat's machine. If `gh` isn't installed, the button says so and links to [cli.github.com](https://cli.github.com/). Everything else in the Changes tab works without it.
 
+To see which pull requests a chat opened, run `reliant chat show <chat-id>`. Only the chat's owner sees the list. Recording pull requests an agent opens with `gh pr create` in the chat's shell is staged off in this reader-only release: it will be enabled in a later release, once all supported rollout and rollback servers safely read unverified machine reports.
+
 | Feature | Requires `gh` |
 | --- | --- |
 | Create a pull request | Yes |

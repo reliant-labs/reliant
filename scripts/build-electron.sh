@@ -45,7 +45,7 @@ get_version() {
 # commit being built, 0 (unordered) for a dirty tree or a checkout with no git.
 COMMIT_TIME="$(bash "$PROJECT_ROOT/scripts/release-identity.sh" --commit-time 2>/dev/null || echo 0)"
 
-LDFLAGS_BASE="-s -w -X github.com/reliant-labs/reliant/internal/build.BuildType=production"
+LDFLAGS_BASE="-s -w"
 
 build_binary() {
     local goos=$1

@@ -11,7 +11,11 @@ type Read =
   | { issuesForOrg: string }
   | { promotionsForOrg: string }
   | { appsForOrg: string }
-  | { environmentsForApp: { orgId: string; project: string } };
+  | { environmentsForApp: { orgId: string; project: string } }
+  | { vulnerabilitySummary: EnvironmentScope }
+  | { recentTestRuns: EnvironmentScope };
+
+export type EnvironmentScope = { orgId: string; project: string; environmentId: string };
 
 export class ControlPlaneReadError extends Error {
   constructor(
@@ -90,6 +94,32 @@ export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise
     method = "controlplane.v1.DeployService/ListEnvironments";
     const { orgId, project } = read.environmentsForApp;
     requestBody = JSON.stringify({ orgId, project });
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    ("vulnerabilitySummary" in read || "recentTestRuns" in read)
+  ) {
+    const scope = "vulnerabilitySummary" in read ? read.vulnerabilitySummary : read.recentTestRuns;
+    if (
+      !scope ||
+      typeof scope.orgId !== "string" ||
+      !scope.orgId.trim() ||
+      typeof scope.project !== "string" ||
+      !scope.project.trim() ||
+      typeof scope.environmentId !== "string" ||
+      !scope.environmentId.trim()
+    )
+      throw new Error("Invalid control-plane read");
+    method =
+      "vulnerabilitySummary" in read
+        ? "controlplane.v1.VulnerabilityService/GetVulnerabilitySummary"
+        : "controlplane.v1.TestsService/ListTestRuns";
+    const { orgId, project, environmentId } = scope;
+    requestBody = JSON.stringify(
+      "vulnerabilitySummary" in read
+        ? { orgId, project, environmentId }
+        : { orgId, project, environmentId, pageSize: 50 },
+    );
   } else {
     throw new Error("Invalid control-plane read");
   }

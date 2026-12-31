@@ -13,6 +13,7 @@ import {
 } from "react";
 import { FlatList, StyleSheet, Text, TextInput, View } from "react-native";
 import { ApprovalService } from "../gen/reliant/v1/approval_pb";
+import { WaitService, WaitState, type Wait } from "../gen/reliant/v1/wait_pb";
 import {
   ChatAccessLevel,
   ChatActivity,
@@ -29,6 +30,7 @@ import { modelOverride } from "../lib/composer-options";
 import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
 import { groupTurnWork } from "../lib/turn-work";
+import { questionProjection } from "../lib/surfaced-question";
 import { transcriptKind } from "../lib/transcript-visibility";
 import { transcriptMessages } from "../lib/transcript-rows";
 import { activeSpawns, spawnProjection } from "../lib/spawn-activity";
@@ -52,6 +54,7 @@ import {
 } from "./use-transcript-viewport";
 
 const approvals = connectClient(ApprovalService);
+const waitService = connectClient(WaitService);
 
 type ContextUsageListener = (chatId: string, usage: { used: number; limit: number } | null) => void;
 
@@ -316,9 +319,29 @@ function Transcript({
     }
   }
 
-  const timeline = useMemo(() => transcriptMessages(state), [state]);
   const canInspectToolBodies =
     !readOnly && !current.viewerAccess && !meta.isError && !meta.isPlaceholderData;
+  const timeline = useMemo(() => transcriptMessages(state, canInspectToolBodies), [state, canInspectToolBodies]);
+  const projectQuestion = useMemo(() => canInspectToolBodies ? questionProjection(state) : undefined, [state, canInspectToolBodies]);
+  // A bounded, chat-scoped snapshot; absence from a page is never evidence of
+  // absence. The SDK does not expose the waits refetch event, so do not claim
+  // an open snapshot is still live or poll in the background.
+  const canReadWaitDetails = canInspectToolBodies && !!meta.data && current.accessLevel === undefined && state.chatId === chat.id;
+  const waitSnapshot = useQuery({
+    queryKey: ["chat-waits-snapshot", chat.id],
+    enabled: canReadWaitDetails && !!chat.id && timeline.some((row) => row.surfacedWait),
+    queryFn: ({ signal }) => waitService.listWaits({ chatId: chat.id, pageSize: 100 }, { signal }),
+    refetchOnWindowFocus: "always",
+  });
+  const waitsByCall = useMemo(() => {
+    const index = new Map<string, Wait | null>();
+    if (!canReadWaitDetails || waitSnapshot.isError) return index;
+    for (const wait of waitSnapshot.data?.waits ?? []) {
+      if (wait.chatId !== chat.id || !wait.toolCallId) continue;
+      index.set(wait.toolCallId, index.has(wait.toolCallId) ? null : wait);
+    }
+    return index;
+  }, [canReadWaitDetails, chat.id, waitSnapshot.data, waitSnapshot.isError]);
   const fetchBodies = useCallback(
     (ids: string[], options?: { signal?: AbortSignal }) =>
       session.fetchContentBlockBodies(ids, options),
@@ -371,6 +394,18 @@ function Transcript({
       const kind = transcriptKind(message);
       const work = byMessage?.get(message.id);
       const spawn = projectSpawn?.(message);
+      const question = projectQuestion?.(message);
+      const waitCall = message.surfacedWait ? message.contentBlocks[0]?.toolCallId : undefined;
+      const storedWait = waitCall ? waitsByCall.get(waitCall) : undefined;
+      const wait = message.surfacedWait ? {
+        title: storedWait?.title || "Wait",
+        status: storedWait
+          ? storedWait.state === WaitState.CANCELLED ? "Cancelled"
+            : storedWait.state === WaitState.DELIVERED ? "Result delivered"
+              : storedWait.state === WaitState.RESOLVED ? "Resolved"
+                : storedWait.state === WaitState.OPEN ? "Registered" : "Status unknown"
+          : "Status unknown",
+      } : undefined;
       const folded = foldedReports?.has(message.id);
       if ((kind === "hidden" || folded) && !work) return [];
       const body = folded
@@ -380,12 +415,22 @@ function Transcript({
             .map(({ content }) => content ?? "")
             .join("\n\n");
       const unconfirmed = message.id.startsWith(FAILED_SEND_PREFIX);
-      if (!body && message.attachments.length === 0 && !unconfirmed && !work && !spawn) return [];
+      if (!body && message.attachments.length === 0 && !unconfirmed && !work && !spawn && !question && !wait)
+        return [];
       return [
-        { ...message, body, unconfirmed, work, spawn, kind: folded ? ("message" as const) : kind },
+        {
+          ...message,
+          body,
+          unconfirmed,
+          work,
+          spawn,
+          question,
+          wait,
+          kind: folded ? ("message" as const) : kind,
+        },
       ];
     });
-  }, [byMessage, foldedReports, timeline, projectSpawn]);
+  }, [byMessage, foldedReports, timeline, projectSpawn, projectQuestion, waitsByCall]);
 
   const messagesRef = useRef(messages);
   useEffect(() => {
@@ -539,8 +584,8 @@ function Transcript({
   }
 
   const latest = messages.at(-1);
-  const liveWorkId =
-    running && latest?.role === MessageRole.ASSISTANT ? latest.work?.id : undefined;
+  // A fold may be anchored by agent mail rather than an assistant message.
+  const liveWorkId = running ? latest?.work?.id : undefined;
   const showRunLabel = activity !== ChatActivity.ERROR && !liveWorkId;
   if (accessLost) {
     return (
@@ -724,6 +769,18 @@ function Transcript({
                 <Text style={{ color: colors.danger }}>Send unconfirmed</Text>
               ) : null}
               {work}
+              {item.question ? (
+                <View style={{ gap: 8 }}>
+                  <Text style={{ color: colors.quiet }}>{item.question.status}</Text>
+                  {item.question.text ? <AgentMarkdown content={item.question.text} /> : null}
+                </View>
+              ) : null}
+              {item.wait ? (
+                <View accessibilityLabel={`${item.wait.title}: ${item.wait.status}`}>
+                  <Text style={{ color: colors.ink }}>{item.wait.title}</Text>
+                  <Text style={{ color: colors.quiet }}>{item.wait.status}</Text>
+                </View>
+              ) : null}
               {item.spawn ? <SpawnActivityRow spawn={item.spawn} active={active} /> : null}
             </View>
           );
