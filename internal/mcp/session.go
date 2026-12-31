@@ -4,7 +4,7 @@ package mcp
 import (
 	"strings"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // Session-scoped MCP servers.
@@ -45,8 +45,8 @@ import (
 // Kept name-scoped rather than a config.MCPServer field, for the same reason
 // isLazyStartServer is: the persisted MCP config schema stays unchanged and
 // user-defined servers keep today's shared-client behaviour.
-func isSessionScopedServer(name string, cfg config.MCPServer) bool {
-	return name == chromeDevtoolsServerName && cfg.Type == config.MCPStdio
+func isSessionScopedServer(name string, cfg projectconfig.MCPServer) bool {
+	return name == chromeDevtoolsServerName && cfg.Type == projectconfig.MCPStdio
 }
 
 // KeepsCallerState reports whether the named server holds state a caller built

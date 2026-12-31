@@ -14,7 +14,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
-	cfg "github.com/reliant-labs/reliant/internal/config"
+	cfg "github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // ExportScenario exports a scenario to YAML format

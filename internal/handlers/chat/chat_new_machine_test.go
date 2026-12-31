@@ -13,9 +13,9 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -178,17 +178,17 @@ func TestGetNewChatMachineHidesAnotherUsersProject(t *testing.T) {
 // presets, by name.
 func (e *startDaemonEnv) syncCatalog(t *testing.T, daemonID string, workflows, presets map[string]string) {
 	t.Helper()
-	var storedWorkflows []config.StoredWorkflow
+	var storedWorkflows []projectconfig.StoredWorkflow
 	for slug, yaml := range workflows {
-		storedWorkflows = append(storedWorkflows, config.StoredWorkflow{Slug: slug, Name: slug, RelativePath: ".reliant/workflows/" + slug + ".yaml", YAMLContent: yaml})
+		storedWorkflows = append(storedWorkflows, projectconfig.StoredWorkflow{Slug: slug, Name: slug, RelativePath: ".reliant/workflows/" + slug + ".yaml", YAMLContent: yaml})
 	}
-	var storedPresets []config.StoredPreset
+	var storedPresets []projectconfig.StoredPreset
 	for name, yaml := range presets {
-		storedPresets = append(storedPresets, config.StoredPreset{Name: name, RelativePath: ".reliant/presets/" + name + ".yaml", YAMLContent: yaml})
+		storedPresets = append(storedPresets, projectconfig.StoredPreset{Name: name, RelativePath: ".reliant/presets/" + name + ".yaml", YAMLContent: yaml})
 	}
-	workflowsJSON, err := config.EncodeCatalogJSON(storedWorkflows)
+	workflowsJSON, err := projectconfig.EncodeCatalogJSON(storedWorkflows)
 	require.NoError(t, err)
-	presetsJSON, err := config.EncodeCatalogJSON(storedPresets)
+	presetsJSON, err := projectconfig.EncodeCatalogJSON(storedPresets)
 	require.NoError(t, err)
 	_, err = machinecatalog.NewFromORM(e.repo.ORM(), e.repo).SyncProjectConfigSnapshot(e.ctx, &db.ProjectConfigRecord{
 		ProjectID: e.projectID, DaemonID: daemonID, ProjectWorkflowsJSON: workflowsJSON, ProjectPresetsJSON: presetsJSON, PushedAt: time.Now().UTC(),
