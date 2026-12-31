@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -2515,6 +2516,9 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 	access := tools.ResolveToolAccess(req.Preloaded, req.Loadable, mcpToolNames)
 	if noMachine {
 		access = withoutMachineTools(access)
+		if a.machineNeverConnects(ctx, chat) {
+			access.Preloaded = slices.DeleteFunc(access.Preloaded, func(name string) bool { return name == tools.ToolRequestMachine })
+		}
 	} else if projectScopedToolsFactory.ObservesMachine() {
 		// The machine is remote, so it can drop mid-turn: a node that reaches
 		// any machine tool is handed wait_for_machine to ride that out.

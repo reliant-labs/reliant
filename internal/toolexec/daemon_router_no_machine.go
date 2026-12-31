@@ -14,13 +14,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/nomachine"
 )
 
-// EndUserChats answers whether a chat was started for an Engine end user: such
-// a chat has no machine. A router's records implement it (rowreads.Reads,
+// EndUserChats answers whether a chat has an Engine end user behind it, started
+// for one or from one's run: such a chat has no machine. A router's records implement it (rowreads.Reads,
 // WithDatabase). A router whose records do not can't tell, so it refuses every
 // machine call that names a chat.
 type EndUserChats interface {
-	// ChatHasEndUser reports it for one chat, and fails for a chat it cannot
-	// read, one that does not exist included.
+	// ChatHasEndUser reports it for one chat, and fails for a chat it
+	// cannot read, one that does not exist included.
 	ChatHasEndUser(ctx context.Context, chatID string) (bool, error)
 }
 
@@ -34,9 +34,9 @@ const endUserChatCacheMax = 10000
 
 var errNoEndUserChats = errors.New("the daemon records cannot say which chats have an end user")
 
-// endUserChatCache remembers ChatHasEndUser's answers. A chat's end user is
-// written when it is created and never changes, so an answer does not expire. A
-// failed read is not remembered.
+// endUserChatCache remembers ChatHasEndUser's answers. A chat's end user
+// and its launch are written when it is created and never change, so an answer
+// does not expire. A failed read is not remembered.
 type endUserChatCache struct {
 	source EndUserChats
 

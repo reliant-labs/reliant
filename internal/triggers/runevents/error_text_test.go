@@ -33,3 +33,16 @@ func TestErrorForLeavesOutTheTextOfAnEndUsersRun(t *testing.T) {
 	assert.Equal(t, svcerr.ClassUser, svcerr.Classify(ErrorFor(marked, "filter error", offline)))
 	assert.Equal(t, svcerr.ClassCanceled, svcerr.Classify(ErrorFor(marked, "filter error", context.Canceled)))
 }
+
+// A refusal that quotes nothing of the run's keeps its own words.
+func TestErrorForKeepsAFixedText(t *testing.T) {
+	t.Parallel()
+	payload := map[string]any{}
+	MarkEndUserRun(payload, true)
+	refusal := errors.New("this run has no machine")
+
+	kept := ErrorFor(payload, "the run could not be launched", fmt.Errorf("launch: %w", FixedText(refusal)))
+
+	require.EqualError(t, kept, "this run has no machine")
+	require.ErrorIs(t, kept, refusal)
+}

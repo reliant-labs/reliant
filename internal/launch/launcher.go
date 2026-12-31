@@ -36,6 +36,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 
@@ -276,6 +277,16 @@ func (l *Launcher) launch(ctx context.Context, ev Event, spec Spec) (*Result, er
 		}
 		spec.NoMachine = true
 	}
+	// Nor does a run started from one's run, which its launch event records.
+	if runevents.IsEndUserRun(ev.Payload) {
+		if spec.DaemonID != "" || spec.MachinePool != nil {
+			return nil, runevents.FixedText(&ValidationError{
+				Kind:   ValidationFailedPrecondition,
+				Reason: "a run started from an end user's run has no machine: name no machine or pool",
+			})
+		}
+		spec.NoMachine = true
+	}
 
 	if spec.NoMachine && spec.DaemonID != "" {
 		return nil, &ValidationError{Reason: "no_machine and daemon_id are mutually exclusive: a run either has a machine or it does not"}
@@ -497,7 +508,9 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 	if err := l.validateWorkflowTree(ctx, userID, workflowName, project.ID, RunMachine(chat), spec.CatalogPin, ev, AutomationPrecedence(chat)); err != nil {
 		return nil, err
 	}
-	if spec.NoMachine {
+	// A run started from an end user's run is checked below, on the inputs it
+	// starts with.
+	if spec.NoMachine && !runevents.IsEndUserRun(ev.Payload) {
 		if err := l.validateNoMachine(ctx, admissionScope(userID, project.ID, "", spec.CatalogPin, workflowName, ev, AutomationPrecedence(chat)), workflowName); err != nil {
 			return nil, err
 		}
@@ -541,6 +554,11 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 	}
 	if err := l.checkOrgAccountsOnly(ctx, spec, userID, chat, workflowName, spec.CatalogPin, initialData); err != nil {
 		return nil, err
+	}
+	if runevents.IsEndUserRun(ev.Payload) {
+		if err := l.validateNeedsNoMachine(ctx, admissionScope(userID, project.ID, "", spec.CatalogPin, workflowName, ev, AutomationPrecedence(chat)), workflowName, initialData); err != nil {
+			return nil, err
+		}
 	}
 
 	// Root workflow + thread, created atomically with the chat below.
@@ -1054,6 +1072,10 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 		}
 		if errors.Is(err, ErrClientMessageReused) {
 			return nil, ErrClientMessageReused
+		}
+		// The pin's own refusal: this chat has no machine to be given.
+		if errors.Is(err, core.ErrEndUserChatNoMachine) {
+			return nil, core.ErrEndUserChatNoMachine
 		}
 		logging.ErrorContext(ctx, "Failed to start pending chat", "error", err, "chatID", chat.ID)
 		return nil, &InternalError{Reason: "failed to start chat", Err: err}

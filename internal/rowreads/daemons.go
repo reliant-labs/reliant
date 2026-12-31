@@ -371,7 +371,7 @@ func (r Repo) SetDefaultDaemon(ctx context.Context, userID, daemonID string) err
 	})
 }
 
-// ChatHasEndUser reports whether the chat was started for an Engine end user
+// ChatHasEndUser reports whether the chat has an Engine end user behind it
 // (toolexec.EndUserChats).
 func (r Reads) ChatHasEndUser(ctx context.Context, chatID string) (bool, error) {
 	if r.db == nil {

@@ -501,6 +501,13 @@ func (d *Dispatcher) fire(ctx context.Context, workflows triggers.WorkflowResolv
 		return d.record(ctx, trigger, ev, chain, def, core.TriggerEventSkipped, reason)
 	}
 
+	// Refused, never dropped, and before the pool could wake a machine for
+	// it. Saving and switching on refuse this, so only a declaration that
+	// gained end_user_runs since reaches it.
+	if triggers.MachineForEndUserRun(trigger, ev.Payload) {
+		return d.record(ctx, trigger, ev, chain, def, core.TriggerEventFailed, runevents.EndUserRunsHaveNoMachine)
+	}
+
 	launchSpec, err := d.buildSpec(trigger, ev, launchEv, spec, scope)
 	if err != nil {
 		err = runevents.ErrorFor(ev.Payload, buildFailed, err)

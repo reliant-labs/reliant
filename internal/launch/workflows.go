@@ -34,6 +34,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/preset"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
@@ -1045,6 +1046,27 @@ func (l *Launcher) validateNoMachine(ctx context.Context, scope Scope, workflowN
 		}
 	}
 	return nil
+}
+
+// validateNeedsNoMachine refuses a launch of a run started from an end user's
+// run whose workflow asks for a machine at all, a tool list included, as a
+// trigger with no_machine is refused when saved: a tool left out would go
+// unnoticed.
+func (l *Launcher) validateNeedsNoMachine(ctx context.Context, scope Scope, workflowName string, inputs map[string]any) error {
+	wf, err := l.loadCreateChatWorkflowForValidation(ctx, scope, workflowName)
+	if err != nil {
+		// validateWorkflowTree already reported a load failure; nothing new.
+		return nil
+	}
+	loader := l.createChatWorkflowLoader(ctx, scope)
+	req := v2.MachineRequirements(wf, inputs, v2.WorkflowRefLoader(loader), tools.PreflightConfig())
+	if req.None() {
+		return nil
+	}
+	return runevents.FixedText(&ValidationError{
+		Kind:   ValidationFailedPrecondition,
+		Reason: fmt.Sprintf("a run started from an end user's run has no machine, and workflow '%s' needs one (%s)", workflowName, req.Summary()),
+	})
 }
 
 // createDBPresetLoaderFull returns a function that loads full preset objects from all runtime sources.

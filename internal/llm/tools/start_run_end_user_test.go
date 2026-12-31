@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
 
 // A run an agent starts from an end user's chat acts for the same end user.
@@ -65,7 +66,7 @@ func TestStartedFromEndUserRun(t *testing.T) {
 	marked := &core.TriggerEvent{Payload: map[string]any{"end_user_run": true}}
 	unmarked := &core.TriggerEvent{Payload: map[string]any{"parent_chat_id": "p"}}
 	call := func(rows launchRows) (bool, error) {
-		return startedFromEndUserRun(callerRC("chat", "toolu_1"), rows, "chat")
+		return runevents.StartedFromEndUserRun(context.Background(), rows, "chat")
 	}
 	for name, tc := range map[string]struct {
 		events map[core.TriggerEventKind]*core.TriggerEvent

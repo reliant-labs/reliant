@@ -279,6 +279,10 @@ func (f *EventFirer) fire(ctx context.Context, in EventFireInput) (*FireOutput, 
 		}
 		return nil, err
 	}
+	// A firing that waited may meet a trigger given a machine since.
+	if MachineForEndUserRun(trigger, ev.Payload) {
+		return f.refuse(ctx, ev, def, workflows, trigger, decl, runevents.EndUserRunsHaveNoMachine, errors.New(runevents.EndUserRunsHaveNoMachine))
+	}
 	spec, err := f.buildSpec(ctx, trigger, ev, decl)
 	if err != nil {
 		err = runevents.ErrorFor(ev.Payload, "the run's inputs or prompt could not be built from this event", err)
@@ -587,6 +591,12 @@ func eventSpec(ctx context.Context, repo OwnerSource, trigger *core.Trigger, ev 
 // Do not change this value: firings retried across the change would launch
 // twice.
 var workflowEventChatNamespace = uuid.MustParse("7d0f3a52-91c4-4b0e-a8f6-3c2e5b19d4a7")
+
+// MachineForEndUserRun reports whether a firing of payload would give a run
+// started from an end user's run the machine or pool t names.
+func MachineForEndUserRun(t *core.Trigger, payload map[string]any) bool {
+	return runevents.IsEndUserRun(payload) && (t.DaemonID != "" || t.MachinePoolID != "")
+}
 
 // WorkflowEventSpec is what a run started by another run's outcome is, whether
 // its dispatch launches it at once or it waited for workflow capacity first:

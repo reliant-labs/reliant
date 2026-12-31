@@ -74,7 +74,7 @@ func TestEventFirer_ErrorTextOfAnEndUsersRunIsLeftOut(t *testing.T) {
 				repo := newFakeRepo()
 				trig := &core.Trigger{ID: "t-run", UserID: "user-1", ProjectID: "project-1", Name: "reactor",
 					Kind: core.TriggerKindWorkflowEvent, Enabled: true, Workflow: "reactor", Message: "look",
-					DaemonID: testDaemonID, Config: json.RawMessage(`{"end_user_runs":true}`)}
+					NoMachine: true, Config: json.RawMessage(`{"end_user_runs":true}`)}
 				if site.mapped {
 					declared := "on-run"
 					trig.WorkflowTrigger = &declared
@@ -126,7 +126,7 @@ func TestEventFirer_NoOrgAccountDetailOfAnEndUsersRun(t *testing.T) {
 			logs := captureLog(t)
 			repo := newFakeRepo()
 			trig := &core.Trigger{ID: "t-run", UserID: "user-1", ProjectID: "project-1", Name: "reactor",
-				Kind: core.TriggerKindWorkflowEvent, Enabled: true, Workflow: "reactor", Message: "look", DaemonID: testDaemonID}
+				Kind: core.TriggerKindWorkflowEvent, Enabled: true, Workflow: "reactor", Message: "look", NoMachine: true}
 			repo.triggers[trig.ID] = trig
 			_, err := repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{ID: "e1", TriggerID: &trig.ID,
 				UserID: trig.UserID, Kind: core.TriggerEventKindWorkflowEvent, DedupeKey: "t-run:r1",

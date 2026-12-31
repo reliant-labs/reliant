@@ -247,6 +247,10 @@ func (b *boundReads) FindNoMachineBranches(context.Context, string, []string) ([
 	return nil, fmt.Errorf("chat fixture: FindNoMachineBranches not programmed")
 }
 
+func (b *boundReads) ChatHasEndUser(context.Context, string) (bool, error) {
+	return false, nil
+}
+
 func (b *boundReads) UpdateChatActiveDaemon(context.Context, string, *string) error {
 	return fmt.Errorf("chat fixture: UpdateChatActiveDaemon not programmed")
 }
@@ -275,6 +279,10 @@ func BindChatReads[R any](repo R, view func(context.Context, string) (*db.Chat, 
 // MockChatReads answers every read as not programmed, so an unprogrammed fixture
 // is loud.
 type MockChatReads struct{}
+
+func (*MockChatReads) ChatHasEndUser(context.Context, string) (bool, error) {
+	return false, nil
+}
 
 func (*MockChatReads) FindNoMachineBranches(context.Context, string, []string) ([]string, error) {
 	return nil, fmt.Errorf("chat fixture: FindNoMachineBranches not programmed")

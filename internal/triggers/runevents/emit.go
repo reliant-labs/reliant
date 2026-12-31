@@ -46,7 +46,7 @@ const (
 // or started from such a run; EndUserFieldsKey names the fields of its
 // payload that may then carry that user's words.
 const (
-	EndUserRunKey    = "end_user_run"
+	EndUserRunKey    = core.PayloadEndUserRun
 	EndUserFieldsKey = "end_user_fields"
 )
 
@@ -71,6 +71,33 @@ func IsEndUserRun(payload map[string]any) bool {
 	return marked
 }
 
+// EndUserRunsHaveNoMachine tells the author of a trigger with end_user_runs
+// why it cannot name a machine, and what to choose instead.
+const EndUserRunsHaveNoMachine = "Runs for your end users have no machine, so choose no_machine " +
+	"(the GitHub steps can read your repository) or remove end_user_runs."
+
+// LaunchEvents reads the event that launched a chat.
+type LaunchEvents interface {
+	GetTriggerEventByChat(ctx context.Context, kind core.TriggerEventKind, chatID string) (*core.TriggerEvent, error)
+}
+
+// StartedFromEndUserRun reports whether the event that launched chatID marks
+// its run as started from an end user's run. Only a workflow event and an
+// agent's start carry the mark.
+func StartedFromEndUserRun(ctx context.Context, events LaunchEvents, chatID string) (bool, error) {
+	for _, kind := range []core.TriggerEventKind{core.TriggerEventKindWorkflowEvent, core.TriggerEventKindAgentStartRun} {
+		event, err := events.GetTriggerEventByChat(ctx, kind, chatID)
+		if errors.Is(err, core.ErrTriggerEventNotFound) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		return IsEndUserRun(event.Payload), nil
+	}
+	return false, nil
+}
+
 // DropEndUserWords empties the payload's free-text fields.
 func DropEndUserWords(payload map[string]any) {
 	for _, field := range endUserFields {
@@ -92,8 +119,20 @@ func ErrorFor(payload map[string]any, kind string, err error) error {
 	if err == nil || !IsEndUserRun(payload) {
 		return err
 	}
+	var fixed *fixedTextError
+	if errors.As(err, &fixed) {
+		return fixed
+	}
 	return &endUserError{text: kind + ": " + endUserErrorText, cause: err}
 }
+
+// FixedText marks err's text as quoting nothing the failing step was given, so
+// ErrorFor keeps it for a marked payload too.
+func FixedText(err error) error { return &fixedTextError{err} }
+
+type fixedTextError struct{ error }
+
+func (e *fixedTextError) Unwrap() error { return e.error }
 
 type endUserError struct {
 	text  string
