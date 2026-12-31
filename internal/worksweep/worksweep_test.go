@@ -384,27 +384,61 @@ func TestPass_AndAReadEndAClaimOnce(t *testing.T) {
 	}
 }
 
-// nextTurn is a run whose chat takes its next turn between the list and the
-// apply: it claims again, then its row is read as it was before that.
-type nextTurn struct{ claim func() }
+// meanwhile is something that happens between the sweep's list and its apply;
+// the run's row then reads as status.
+type meanwhile struct {
+	do     func()
+	status core.WorkflowStatus
+}
 
-func (n nextTurn) LoadWorkflow(context.Context, string) (*core.Workflow, error) {
-	n.claim()
-	return &core.Workflow{Status: core.Completed()}, nil
+func (m meanwhile) LoadWorkflow(context.Context, string) (*core.Workflow, error) {
+	m.do()
+	return &core.Workflow{Status: m.status}, nil
 }
 
 func TestPass_LeavesAClaimRenewedSinceItWasListed(t *testing.T) {
 	w := newWorld(t)
 	task, run, claim := w.claimed("claimed again")
-	sweeper, err := worksweep.New(worksweep.Deps{Claims: w.svc, Locks: w.locks, Runs: nextTurn{func() {
+	// The chat's next turn claims again, and the row read is the last turn's.
+	sweeper, err := worksweep.New(worksweep.Deps{Claims: w.svc, Locks: w.locks, Runs: meanwhile{func() {
 		got, err := w.svc.Claim(w.ctx, run, work.ClaimInput{TaskID: task, Role: work.RoleBuild})
 		require.NoError(t, err)
 		require.True(t, got.AlreadyHeld)
-	}}})
+	}, core.Completed()}})
 	require.NoError(t, err)
 
 	require.NoError(t, sweeper.Pass(context.Background()))
 	assert.Equal(t, work.ClaimActive, w.claimState(claim))
+}
+
+// A running run's claim that is past its lease is the sweep's to renew and the
+// next claim's to lapse, whichever takes the task first. It is never both.
+func TestPass_AnExpiredClaimOfARunningRunIsRenewedOrLapsedNeverBoth(t *testing.T) {
+	// Claiming anything lapses the org's expired claims first.
+	claimSomething := func(t *testing.T, w *world) {
+		_, err := w.svc.ClaimNext(w.ctx, w.me, work.ClaimNextInput{Role: work.RoleShip})
+		require.NoError(t, err)
+	}
+	t.Run("the sweep first", func(t *testing.T) {
+		w := newWorld(t)
+		task, _, claim := w.claimed("renewed")
+		w.clock.advance(work.DefaultLease + time.Minute)
+		w.pass()
+		claimSomething(t, w)
+		assert.Equal(t, work.ClaimActive, w.claimState(claim))
+		assert.Zero(t, w.events(task, work.EventTaskClaimFailed))
+	})
+	t.Run("the lapse first, after the list", func(t *testing.T) {
+		w := newWorld(t)
+		task, _, claim := w.claimed("lapsed")
+		w.clock.advance(work.DefaultLease + time.Minute)
+		sweeper, err := worksweep.New(worksweep.Deps{Claims: w.svc, Locks: w.locks,
+			Runs: meanwhile{func() { claimSomething(t, w) }, core.Active()}})
+		require.NoError(t, err)
+		require.NoError(t, sweeper.Pass(context.Background()))
+		assert.Equal(t, work.ClaimLapsed, w.claimState(claim))
+		assert.Equal(t, 1, w.events(task, work.EventTaskClaimFailed))
+	})
 }
 
 // One worker passes at a time.
