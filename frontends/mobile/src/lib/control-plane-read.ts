@@ -7,7 +7,8 @@ import { emitAuthExpired } from "./events";
 type Read =
   | "controlplane.v1.OrganizationService/ListMyOrganizations"
   | "controlplane.v1.DaemonService/ListDaemons"
-  | { alertsForOrg: string };
+  | { alertsForOrg: string }
+  | { issuesForOrg: string };
 
 export class ControlPlaneReadError extends Error {
   constructor(
@@ -33,11 +34,25 @@ export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise
   } else if (
     typeof read === "object" &&
     read !== null &&
+    "alertsForOrg" in read &&
     typeof read.alertsForOrg === "string" &&
     read.alertsForOrg.trim()
   ) {
     method = "controlplane.v1.AlertingService/ListAlerts";
     requestBody = JSON.stringify({ orgId: read.alertsForOrg });
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    "issuesForOrg" in read &&
+    typeof read.issuesForOrg === "string" &&
+    read.issuesForOrg.trim()
+  ) {
+    method = "controlplane.v1.IssuesService/ListIssues";
+    requestBody = JSON.stringify({
+      scope: { orgId: read.issuesForOrg, timeRange: { relative: { last: "3600s" } } },
+      sort: "ISSUE_SORT_LAST_SEEN_DESC",
+      pageSize: 50,
+    });
   } else {
     throw new Error("Invalid control-plane read");
   }
