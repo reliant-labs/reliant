@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { formatTurnWorkCounts, formatTurnWorkElapsed, formatTurnWorkHeadline, turnWorkElapsed, type TurnWorkCounts } from "@reliantlabs/app-core/turn-work";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import type { TurnWork } from "../lib/turn-work";
 import type { SFSymbol } from "expo-symbols";
@@ -106,16 +107,6 @@ function category(name: string): Category {
   return "other";
 }
 
-const phrases: Record<Category, [string, string]> = {
-  read: ["file read", "files read"],
-  searched: ["search", "searches"],
-  web: ["web lookup", "web lookups"],
-  ran: ["command", "commands"],
-  edited: ["file edited", "files edited"],
-  planned: ["plan update", "plan updates"],
-  spawned: ["sub-agent action", "sub-agent actions"],
-  other: ["other tool", "other tools"],
-};
 const liveVerbs: Record<Category, string> = {
   read: "Reading",
   searched: "Searching",
@@ -128,17 +119,9 @@ const liveVerbs: Record<Category, string> = {
 };
 
 function summary(work: TurnWork, live: boolean) {
-  const counts = new Map<Category, number>();
-  for (const tool of work.tools) {
-    const key = category(tool.name);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  const countParts = (Object.keys(phrases) as Category[])
-    .filter((key) => counts.has(key))
-    .map((key) => countLabel(counts.get(key)!, ...phrases[key]));
-  if (work.reports?.length)
-    countParts.push(countLabel(work.reports.length, "agent message", "agent messages"));
-  const countText = countParts.join(" · ");
+  const counts: TurnWorkCounts = { read: 0, searched: 0, web: 0, ran: 0, edited: 0, planned: 0, spawned: 0, other: 0 };
+  for (const tool of work.tools) counts[category(tool.name)]++;
+  const countText = formatTurnWorkCounts({ counts }, { messages: work.reports?.length });
   const failed = work.tools.filter((item) =>
     ["failed", "denied"].includes(item.status.toLowerCase()),
   ).length;
@@ -148,13 +131,10 @@ function summary(work: TurnWork, live: boolean) {
   const runningAgents = work.agents.filter((item) =>
     liveStatuses.has(item.status.toLowerCase()),
   ).length;
-  const headline = !live
-    ? "Activity"
-    : runningAgents
-      ? `Coordinating ${countLabel(runningAgents, "agent", "agents")}`
-      : current
-        ? (current.label ?? liveVerbs[category(current.name)])
-        : "Thinking";
+  const headline = formatTurnWorkHeadline({
+    spawnsRunning: runningAgents,
+    current: current ? (current.label ?? liveVerbs[category(current.name)]) : undefined,
+  }, { live });
   return {
     headline,
     countText,
@@ -165,13 +145,12 @@ function summary(work: TurnWork, live: boolean) {
 function elapsed(work: TurnWork, live: boolean, now: number): string | undefined {
   const start = work.startedAt ? Date.parse(work.startedAt) : NaN;
   const end = live ? now : work.completedAt ? Date.parse(work.completedAt) : NaN;
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return undefined;
-  const seconds = Math.floor((end - start) / 1000);
-  const minutes = Math.floor(seconds / 60);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return minutes < 60
-    ? `${minutes}:${pad(seconds % 60)}`
-    : `${Math.floor(minutes / 60)}:${pad(minutes % 60)}:${pad(seconds % 60)}`;
+  return formatTurnWorkElapsed(turnWorkElapsed(
+    Number.isFinite(start) ? start : null,
+    Number.isFinite(end) ? end : null,
+    live,
+    now,
+  )) ?? undefined;
 }
 
 export function WorkActivityRow({

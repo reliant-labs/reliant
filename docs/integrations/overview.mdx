@@ -114,6 +114,14 @@ nodes:
     type: approval
     args:
       title: "The order may or may not have been placed. Look it up at the shop. Place it again?"
+  - id: order_again
+    type: action
+    args:
+      uses: http/request@1
+      with:
+        url: https://api.example.com/orders
+        method: POST
+        body: {item: "{{inputs.item}}"}
   - id: done
     type: compute
     outputs: {placed: "{{ true }}"}
@@ -131,9 +139,14 @@ edges:
     default: done
   - from: check
     cases:
-      - to: order
+      - to: order_again
         condition: nodes.check.status == 'approved'
     default: failed
+  - from: order_again
+    cases:
+      - to: failed
+        condition: nodes.order_again.is_error
+    default: done
 ```
 
 ## Related topics

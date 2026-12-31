@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
@@ -734,7 +734,7 @@ func writeValidationSection(sb *strings.Builder, check workflowToolCheck) {
 // a project workflow comes from (catalogreads.Catalog.ProjectWorkflowProvenance). A store
 // without it lists no provenance.
 type workflowProvenanceReader interface {
-	ProjectWorkflowProvenance(ctx context.Context, projectID string) ([]config.WorkflowProvenance, error)
+	ProjectWorkflowProvenance(ctx context.Context, projectID string) ([]projectconfig.WorkflowProvenance, error)
 }
 
 // writeProvenance lists where each project workflow is defined: every machine

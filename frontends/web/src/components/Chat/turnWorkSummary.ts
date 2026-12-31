@@ -8,6 +8,9 @@
  * ToolExecutionGroup's summary.
  */
 
+export { formatTurnWorkElapsed, formatTurnWorkHeadline, formatTurnWorkCounts } from "@reliantlabs/app-core/turn-work";
+import type { TurnWorkCountKey, TurnWorkCounts } from "@reliantlabs/app-core/turn-work";
+export type { TurnWorkCountKey, TurnWorkCounts } from "@reliantlabs/app-core/turn-work";
 import { ToolCallStatus } from "../../gen/reliant/v1/chat_pb";
 import { getToolCategory } from "../Settings/ToolCallSettings";
 import { toolActionVerb, toolBaseName } from "../../lib/toolAction";
@@ -33,18 +36,6 @@ export interface TurnWorkExecution {
   /** Live status from the tool-call state store (same vocabulary as ToolExecution). */
   status?: string;
 }
-
-export type TurnWorkCountKey =
-  | "read"
-  | "searched"
-  | "web"
-  | "ran"
-  | "edited"
-  | "planned"
-  | "spawned"
-  | "other";
-
-export type TurnWorkCounts = Record<TurnWorkCountKey, number>;
 
 export interface TurnWorkSummary {
   total: number;
@@ -190,56 +181,4 @@ export function summarizeTurnWork(
         ? stepLabel(executions[executions.length - 1].call, max, "done")
         : undefined,
   };
-}
-
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
-const COUNT_PHRASES: ReadonlyArray<[TurnWorkCountKey, (n: number) => string]> = [
-  ["read", (n) => `${plural(n, "file", "files")} read`],
-  ["searched", (n) => plural(n, "search", "searches")],
-  ["web", (n) => plural(n, "web lookup", "web lookups")],
-  ["ran", (n) => plural(n, "command", "commands")],
-  ["edited", (n) => `${plural(n, "file", "files")} edited`],
-  ["planned", (n) => plural(n, "plan update", "plan updates")],
-  ["spawned", (n) => plural(n, "sub-agent action", "sub-agent actions")],
-  ["other", (n) => plural(n, "other tool", "other tools")],
-];
-
-export function formatTurnWorkElapsed(ms: number | null): string | null {
-  if (ms === null || !Number.isFinite(ms)) return null;
-  const seconds = Math.floor(Math.max(0, ms) / 1000);
-  const minutes = Math.floor(seconds / 60);
-  const remainder = String(seconds % 60).padStart(2, "0");
-  return minutes < 60
-    ? `${minutes}:${remainder}`
-    : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}:${remainder}`;
-}
-
-export function formatTurnWorkHeadline(
-  summary: TurnWorkSummary,
-  opts: { live: boolean; elapsedMs?: number | null },
-): string {
-  if (!opts.live) return "Activity";
-  // Parallel agents can change steps independently; keep their shared label
-  // stable without guessing whether they are reviewing, researching or coding.
-  if (summary.spawnsRunning > 0) return `Coordinating ${plural(summary.spawnsRunning, "agent", "agents")}`;
-  return summary.current || "Thinking";
-}
-
-/**
- * The fold header's muted suffix: what the fold holds, noun first ("3 files
- * read · 5 commands · 4 agent messages"); zero counts omitted. `messages` is
- * the agent mail and notices folded in beside the tool calls.
- */
-export function formatTurnWorkCounts(summary: TurnWorkSummary, opts: { messages?: number } = {}): string {
-  const parts: string[] = [];
-  for (const [key, phrase] of COUNT_PHRASES) {
-    const n = summary.counts[key];
-    if (n > 0) parts.push(phrase(n));
-  }
-  const messages = opts.messages ?? 0;
-  if (messages > 0) parts.push(plural(messages, "agent message", "agent messages"));
-  return parts.join(" · ");
 }

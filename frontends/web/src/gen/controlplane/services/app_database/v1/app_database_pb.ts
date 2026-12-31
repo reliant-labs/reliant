@@ -1620,6 +1620,7 @@ export const AppDatabaseService: GenService<{
   /**
    * QueryDatabase runs one read-only statement and returns its rows, bounded by
    * max_rows and timeout_ms.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
    *
    * @generated from rpc controlplane.v1.AppDatabaseService.QueryDatabase
    */
@@ -1637,6 +1638,7 @@ export const AppDatabaseService: GenService<{
    * Not declared as an activity: a panel refreshes every minute, so the handler
    * records one dashboard_db_access event per person, dashboard, environment
    * and day instead. The audit_log row is written for every request.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
    *
    * @generated from rpc controlplane.v1.AppDatabaseService.QueryDatabasePanel
    */
@@ -1690,6 +1692,7 @@ export const AppDatabaseService: GenService<{
    *
    * ERRORS: every step of the data browser's admission except step 9.
    * InvalidArgument when a bound is out of range.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
    *
    * @generated from rpc controlplane.v1.AppDatabaseService.DescribeDatabase
    */

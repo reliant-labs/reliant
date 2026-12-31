@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 var t0 = time.Date(2026, 10, 30, 16, 0, 0, 0, time.UTC)
@@ -324,7 +324,7 @@ func TestAgreedCatalog_Ties(t *testing.T) {
 			for _, r := range tc.rows {
 				byID[r.DaemonID] = r
 			}
-			want, err := config.CatalogDigest(byID[tc.want].WorkflowsJSON, nil)
+			want, err := projectconfig.CatalogDigest(byID[tc.want].WorkflowsJSON, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -475,7 +475,7 @@ func TestAgreedCatalog_MajorityMemberEvenWhenANewerCatalogExists(t *testing.T) {
 		{DaemonID: "d-d", Name: "d", Phase: "suspended", Installed: true, WorkflowsJSON: &a, CatalogPushedAt: &old},
 	}}
 	daemon, digest, err := AgreedCatalog(context.Background(), r, "u", "p", "proj")
-	wantDigest, _ := config.CatalogDigest(&a, nil)
+	wantDigest, _ := projectconfig.CatalogDigest(&a, nil)
 	if err != nil || digest != wantDigest || daemon != "d-b" {
 		t.Fatalf("got %s %s %v, want d-b (first usable member on A; a failed)", daemon, digest, err)
 	}

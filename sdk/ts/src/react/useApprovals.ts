@@ -34,7 +34,7 @@ export interface UseApprovalActionsResult extends ApprovalActions {
  * The four ways to decide approvals, with no read: what a card on a tool call
  * needs, and an inbox row (which holds approvals of many chats). With a chat id
  * a decision flips that chat's cached list at once and puts it back on failure;
- * every decision reads the lists again once the server has recorded it.
+ * every decision, failed or not, then reads the lists again.
  */
 export function useApprovalActions(chatId?: string, options: UseApprovalActionsOptions = {}): UseApprovalActionsResult {
   const client = useReliantClient();

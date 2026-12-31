@@ -10,7 +10,7 @@ import (
 
 	forgeskills "github.com/reliant-labs/forge/pkg/skills"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	skillscore "github.com/reliant-labs/reliant/internal/skills/core"
 )
@@ -37,7 +37,7 @@ type SkillParams struct {
 // is synced from the daemon via the config pipeline and injected by the
 // ToolsFactory — the tool itself never touches the filesystem.
 type skillTool struct {
-	skills []config.StoredSkill
+	skills []projectconfig.StoredSkill
 }
 
 const skillDescription = `Load skills — specialized knowledge and instructions for specific tasks.
@@ -71,7 +71,7 @@ Examples:
   skill(action="load", path="db", offset=23000)        continue where a window ended
   skill(action="load", path="db", regex="foreign key") find the relevant part first`
 
-func NewSkillTool(skills []config.StoredSkill) Tool {
+func NewSkillTool(skills []projectconfig.StoredSkill) Tool {
 	tool := &skillTool{skills: skills}
 	return NewToolWrapper[SkillParams, ToolResponse](tool)
 }
@@ -138,9 +138,9 @@ func isInNamespace(skillPath, ns string) bool {
 // namespaceMembers returns the skills directly under ns. Every returned skill
 // is loadable by its printed SkillPath, and by "<ns>/<last-segment>" whenever
 // that spelling is unambiguous.
-func namespaceMembers(skills []config.StoredSkill, ns string) []config.StoredSkill {
+func namespaceMembers(skills []projectconfig.StoredSkill, ns string) []projectconfig.StoredSkill {
 	ns = strings.ToLower(ns)
-	var out []config.StoredSkill
+	var out []projectconfig.StoredSkill
 	for _, s := range skills {
 		if isInNamespace(s.SkillPath, ns) {
 			out = append(out, s)
@@ -151,14 +151,14 @@ func namespaceMembers(skills []config.StoredSkill, ns string) []config.StoredSki
 
 // hasChildren returns true if path is also a namespace with members — i.e. the
 // "(has sub-skills)" hint is shown exactly when `list <path>` will succeed.
-func hasChildren(skills []config.StoredSkill, path string) bool {
+func hasChildren(skills []projectconfig.StoredSkill, path string) bool {
 	return len(namespaceMembers(skills, path)) > 0
 }
 
 // canonicalNamespaces returns every full-path namespace that has members,
 // sorted. These are the unambiguous spellings a caller can list, so they are
 // what an empty listing offers instead of a dead end.
-func canonicalNamespaces(skills []config.StoredSkill) []string {
+func canonicalNamespaces(skills []projectconfig.StoredSkill) []string {
 	seen := map[string]struct{}{}
 	var out []string
 	for _, s := range skills {
@@ -180,7 +180,7 @@ func canonicalNamespaces(skills []config.StoredSkill) []string {
 // canonicalNamespaceOf returns the full-path namespace the given members share,
 // falling back to the caller's spelling when they span more than one (a bare
 // namespace name can be a component-aligned suffix of several full paths).
-func canonicalNamespaceOf(members []config.StoredSkill, fallback string) string {
+func canonicalNamespaceOf(members []projectconfig.StoredSkill, fallback string) string {
 	canonical := ""
 	for _, m := range members {
 		idx := strings.LastIndex(m.SkillPath, "/")
@@ -204,7 +204,7 @@ func canonicalNamespaceOf(members []config.StoredSkill, fallback string) string 
 
 // noSubSkillsError renders the empty-listing reply. It names the namespaces
 // that do exist so a caller who guessed wrong can retry rather than give up.
-func noSubSkillsError(skills []config.StoredSkill, filterPath string) ToolResponse {
+func noSubSkillsError(skills []projectconfig.StoredSkill, filterPath string) ToolResponse {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "no sub-skills found under: %s", filterPath)
 
@@ -224,7 +224,7 @@ func noSubSkillsError(skills []config.StoredSkill, filterPath string) ToolRespon
 // addressing rule in skillscore.ResolveSkillPathIndex — the same rule the
 // workflow validator applies to a charter's `skills:` block, so a name that
 // validates is a name this tool can load.
-func findSkillByPath(skills []config.StoredSkill, path string) *config.StoredSkill {
+func findSkillByPath(skills []projectconfig.StoredSkill, path string) *projectconfig.StoredSkill {
 	i := skillscore.ResolveSkillPathIndex(storedSkillPaths(skills), path)
 	if i < 0 {
 		return nil
@@ -234,7 +234,7 @@ func findSkillByPath(skills []config.StoredSkill, path string) *config.StoredSki
 
 // storedSkillPaths projects the addressable path off each skill, preserving
 // index alignment with the input slice.
-func storedSkillPaths(skills []config.StoredSkill) []string {
+func storedSkillPaths(skills []projectconfig.StoredSkill) []string {
 	paths := make([]string, len(skills))
 	for i := range skills {
 		paths[i] = skills[i].SkillPath
@@ -408,7 +408,7 @@ func fitsWhole(path, content string) bool {
 }
 
 // subSkillsSection lists the skills directly under this one.
-func (t *skillTool) subSkillsSection(children []config.StoredSkill) string {
+func (t *skillTool) subSkillsSection(children []projectconfig.StoredSkill) string {
 	if len(children) == 0 {
 		return ""
 	}
@@ -425,7 +425,7 @@ func (t *skillTool) subSkillsSection(children []config.StoredSkill) string {
 }
 
 // relatedSkillsSection lists the skills that share this one's parent path.
-func relatedSkillsSection(siblings []config.StoredSkill) string {
+func relatedSkillsSection(siblings []projectconfig.StoredSkill) string {
 	if len(siblings) == 0 {
 		return ""
 	}
@@ -490,15 +490,15 @@ func pluralSkills(noun string, n int) string {
 // call_llm uses this to seed a preloaded skill whose body is byte-identical to
 // the agent loading the skill by hand, so the preloaded body and a hand-loaded
 // body can never diverge.
-func LoadSkillForInjection(skills []config.StoredSkill, path string) (skill config.StoredSkill, body string, ok bool) {
+func LoadSkillForInjection(skills []projectconfig.StoredSkill, path string) (skill projectconfig.StoredSkill, body string, ok bool) {
 	def := findSkillByPath(skills, strings.ToLower(strings.TrimSpace(path)))
 	if def == nil || strings.TrimSpace(def.Body) == "" {
-		return config.StoredSkill{}, "", false
+		return projectconfig.StoredSkill{}, "", false
 	}
 	t := &skillTool{skills: skills}
 	resp, err := t.loadSkill(path)
 	if err != nil || resp.IsError || strings.TrimSpace(resp.Content) == "" {
-		return config.StoredSkill{}, "", false
+		return projectconfig.StoredSkill{}, "", false
 	}
 	return *def, resp.Content, true
 }
@@ -553,7 +553,7 @@ const forgeSkillRelevanceMigration = "migration"
 // default listings leave the notes out, so today none reaches the catalog;
 // this keeps the ranking forge's if one does. Only a forge-scoped skill
 // qualifies: a project's own "migrations/..." skill (a database guide) is live.
-func isForgeMigrationNote(def config.StoredSkill) bool {
+func isForgeMigrationNote(def projectconfig.StoredSkill) bool {
 	if def.Scope != string(skillscore.ScopeForge) {
 		return false
 	}
@@ -561,7 +561,7 @@ func isForgeMigrationNote(def config.StoredSkill) bool {
 }
 
 // findSiblingSkills returns skills that share the same parent skill path (excluding the skill itself).
-func findSiblingSkills(skills []config.StoredSkill, skill config.StoredSkill) []config.StoredSkill {
+func findSiblingSkills(skills []projectconfig.StoredSkill, skill projectconfig.StoredSkill) []projectconfig.StoredSkill {
 	if skill.SkillPath == "" {
 		return nil
 	}
@@ -576,7 +576,7 @@ func findSiblingSkills(skills []config.StoredSkill, skill config.StoredSkill) []
 	}
 
 	prefix := parentPath + "/"
-	var siblings []config.StoredSkill
+	var siblings []projectconfig.StoredSkill
 	for _, def := range skills {
 		if def.SkillPath == skill.SkillPath {
 			continue
@@ -673,7 +673,7 @@ func announcementDescription(desc string) string {
 // SkillsAnnouncement returns a brief summary of top-level skills for system
 // prompt injection. Operates purely on the provided slice — no filesystem.
 // Returns empty string when no skills are eligible.
-func SkillsAnnouncement(skills []config.StoredSkill) string {
+func SkillsAnnouncement(skills []projectconfig.StoredSkill) string {
 	tops := namespaceMembers(skills, "")
 	if len(tops) == 0 {
 		return ""

@@ -1105,6 +1105,7 @@ export const ClaimableService: GenService<{
    * StartClaimableDeploy. Stateless on the server (the challenge is signed and
    * time-boxed), so it creates nothing and is cheap to call.
    * Remains POST-only: each caller needs a fresh challenge, not a cached nonce.
+   * forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: POST only, never declared a read: mints a signed challenge for this one caller
    *
    * @generated from rpc controlplane.v1.ClaimableService.GetClaimableChallenge
    */
@@ -1133,6 +1134,7 @@ export const ClaimableService: GenService<{
    * GetClaim is what the /claim page shows BEFORE it asks anyone to sign in:
    * what is being claimed, whether it still can be, and when it expires. It
    * returns no secret and no token of any kind.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: reads only, but the request carries the claim token, which a GET would put in the URL and so in access logs and caches; it also records a claim page view
    *
    * @generated from rpc controlplane.v1.ClaimableService.GetClaim
    */
@@ -1202,6 +1204,7 @@ export const ClaimableService: GenService<{
    * organization keeps free hosting, with a representative site in each org.
    * GetClaim is public and cannot make this determination. CompleteClaim
    * re-checks in its transaction.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: reads only, but the request carries the claim token, which a GET would put in the URL and so in access logs and caches
    *
    * @generated from rpc controlplane.v1.ClaimableService.GetClaimFreeSite
    */

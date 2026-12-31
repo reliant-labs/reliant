@@ -32,6 +32,8 @@ export interface ChatSessionOptions {
   /** The project the user stream is scoped to. */
   projectId?: string;
   hooks?: ChatStreamHooks;
+  /** Maximum messages in a snapshot; evaluated on each stream connection. Undefined uses the server default. */
+  snapshotMessages?: () => number | undefined;
   /**
    * How the stream's snapshot and replay, and `loadOlder`'s pages, send the
    * bodies of finished tool calls. "full" (the default) is what every client
@@ -138,6 +140,7 @@ export class ChatSession {
       client: options.streaming,
       projectId: options.projectId,
       hooks: options.hooks,
+      snapshotMessages: options.snapshotMessages,
       toolBodies: options.toolBodies,
       // Paging is by hasMore/oldestSeq; counting a long chat cost more than
       // the rest of its snapshot. state.pagination.total is 0.
@@ -181,6 +184,14 @@ export class ChatSession {
     this.started = true;
     this.stream.subscribeToChat(this.chatId);
     return this;
+  }
+
+  /** Whether a retryable subscription is currently disconnected. */
+  canReconnect = (): boolean => !this.closed && this.started && this.stream.canRetryConnection();
+
+  /** Retry a disconnected stream now, preserving its state and cursor. */
+  reconnect(): boolean {
+    return !this.closed && this.started && this.stream.retryConnection();
   }
 
   /** Stop streaming for good. The state stays readable. */

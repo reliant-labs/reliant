@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/stretchr/testify/require"
 )
 
-type nestedWorkflowStore struct{ workflows []config.StoredWorkflow }
+type nestedWorkflowStore struct {
+	workflows []projectconfig.StoredWorkflow
+}
 
 func (s nestedWorkflowStore) GetProjectWorkflowsJSON(context.Context, string) (*string, error) {
 	data, err := json.Marshal(s.workflows)
@@ -18,7 +20,7 @@ func (s nestedWorkflowStore) GetProjectWorkflowsJSON(context.Context, string) (*
 }
 
 func TestProjectWorkflowListKeepsQualifiedCollisions(t *testing.T) {
-	store := nestedWorkflowStore{workflows: []config.StoredWorkflow{
+	store := nestedWorkflowStore{workflows: []projectconfig.StoredWorkflow{
 		{RelativePath: "control-plane/.reliant/workflows/steward.yaml", YAMLContent: "name: merge-steward\n"},
 		{RelativePath: "forge/.reliant/workflows/steward.yaml", YAMLContent: "name: merge-steward\n"},
 	}}
@@ -38,7 +40,7 @@ func TestProjectWorkflowListKeepsQualifiedCollisions(t *testing.T) {
 // A project workflow is listed with the file a connection grant names it by,
 // relative to the project root: the root's own, and a nested repo's.
 func TestProjectWorkflowListCarriesTheGrantPath(t *testing.T) {
-	store := nestedWorkflowStore{workflows: []config.StoredWorkflow{
+	store := nestedWorkflowStore{workflows: []projectconfig.StoredWorkflow{
 		{RelativePath: ".reliant/workflows/crm-sync.yaml", YAMLContent: "name: crm-sync\n"},
 		{RelativePath: "control-plane/.reliant/workflows/steward.yaml", YAMLContent: "name: merge-steward\n"},
 	}}

@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/catalogreads"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -48,11 +48,11 @@ func newTwoMachineProject(t *testing.T) *twoMachineProject {
 	return p
 }
 
-func (p *twoMachineProject) push(t *testing.T, daemonID string, at int64, workflows []config.StoredWorkflow, presets []config.StoredPreset) bool {
+func (p *twoMachineProject) push(t *testing.T, daemonID string, at int64, workflows []projectconfig.StoredWorkflow, presets []projectconfig.StoredPreset) bool {
 	t.Helper()
-	wj, err := config.EncodeCatalogJSON(workflows)
+	wj, err := projectconfig.EncodeCatalogJSON(workflows)
 	require.NoError(t, err)
-	pj, err := config.EncodeCatalogJSON(presets)
+	pj, err := projectconfig.EncodeCatalogJSON(presets)
 	require.NoError(t, err)
 	HoldProjectOnMachineForTest(t, p.repo, p.projectID, daemonID)
 	stored, err := machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(context.Background(), &ProjectConfigRecord{
@@ -66,11 +66,11 @@ func (p *twoMachineProject) push(t *testing.T, daemonID string, at int64, workfl
 	return stored
 }
 
-func (p *twoMachineProject) unionWorkflows(t *testing.T) []config.StoredWorkflow {
+func (p *twoMachineProject) unionWorkflows(t *testing.T) []projectconfig.StoredWorkflow {
 	t.Helper()
 	v, err := catalogreads.Over(p.repo.ORM()).GetProjectWorkflowsJSON(context.Background(), p.projectID)
 	require.NoError(t, err)
-	w, err := config.ParseStoredWorkflows(v)
+	w, err := projectconfig.ParseStoredWorkflows(v)
 	require.NoError(t, err)
 	return w
 }
@@ -85,10 +85,10 @@ const releaseYAML = "name: release\nentry: [x]\nnodes:\n  - id: x\n    type: sav
 func TestSyncProjectConfigSnapshot_AnotherMachineCannotEraseWorkflows(t *testing.T) {
 	p := newTwoMachineProject(t)
 	ctx := context.Background()
-	release := config.StoredWorkflow{Slug: "release", Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
-	preset := config.StoredPreset{Name: "implementer", RelativePath: p.cpPreset, YAMLContent: "params: {}\n"}
+	release := projectconfig.StoredWorkflow{Slug: "release", Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
+	preset := projectconfig.StoredPreset{Name: "implementer", RelativePath: p.cpPreset, YAMLContent: "params: {}\n"}
 
-	require.True(t, p.push(t, p.defaultID, 1000, []config.StoredWorkflow{release}, []config.StoredPreset{preset}))
+	require.True(t, p.push(t, p.defaultID, 1000, []projectconfig.StoredWorkflow{release}, []projectconfig.StoredPreset{preset}))
 	require.True(t, p.push(t, p.cicdID, 2000, nil, nil), "cicd's newer, empty snapshot")
 
 	union := p.unionWorkflows(t)
@@ -96,7 +96,7 @@ func TestSyncProjectConfigSnapshot_AnotherMachineCannotEraseWorkflows(t *testing
 	assert.Equal(t, p.releasePath, union[0].RelativePath)
 	presetsJSON, err := catalogreads.Over(p.repo.ORM()).GetProjectPresetsJSON(ctx, p.projectID)
 	require.NoError(t, err)
-	presets, err := config.ParseStoredPresets(presetsJSON)
+	presets, err := projectconfig.ParseStoredPresets(presetsJSON)
 	require.NoError(t, err)
 	require.Len(t, presets, 1)
 
@@ -133,7 +133,7 @@ func TestSyncProjectConfigSnapshot_AnotherMachineCannotEraseWorkflows(t *testing
 	assert.Contains(t, hint, `no machine provides a workflow "release"; it was last synced from `+p.releasePath)
 
 	// Restored: the removal is forgotten.
-	require.True(t, p.push(t, p.defaultID, 4000, []config.StoredWorkflow{release}, nil))
+	require.True(t, p.push(t, p.defaultID, 4000, []projectconfig.StoredWorkflow{release}, nil))
 	require.Len(t, p.unionWorkflows(t), 1)
 }
 
@@ -144,10 +144,10 @@ func TestSyncProjectConfigSnapshot_AnotherMachineCannotEraseWorkflows(t *testing
 func TestSyncProjectConfigSnapshot_StalenessIsPerMachine(t *testing.T) {
 	p := newTwoMachineProject(t)
 	ctx := context.Background()
-	release := config.StoredWorkflow{Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
+	release := projectconfig.StoredWorkflow{Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
 
 	require.True(t, p.push(t, p.cicdID, 5000, nil, nil))
-	require.True(t, p.push(t, p.defaultID, 1000, []config.StoredWorkflow{release}, nil), "default's clock is behind cicd's push")
+	require.True(t, p.push(t, p.defaultID, 1000, []projectconfig.StoredWorkflow{release}, nil), "default's clock is behind cicd's push")
 	require.Len(t, p.unionWorkflows(t), 1)
 	record, err := store.GetProjectConfigRecord(ctx, p.repo.ORM(), p.projectID)
 	require.NoError(t, err)
@@ -167,7 +167,7 @@ func TestSyncProjectConfigSnapshot_ConcurrentMachinesBothLand(t *testing.T) {
 		wg.Add(1)
 		go func(i int, id string) {
 			defer wg.Done()
-			p.push(t, id, int64(1000+i), []config.StoredWorkflow{{Name: id, RelativePath: ".reliant/workflows/" + id + ".yaml", YAMLContent: "name: " + id + "\n"}}, nil)
+			p.push(t, id, int64(1000+i), []projectconfig.StoredWorkflow{{Name: id, RelativePath: ".reliant/workflows/" + id + ".yaml", YAMLContent: "name: " + id + "\n"}}, nil)
 		}(i, id)
 	}
 	wg.Wait()
@@ -178,7 +178,7 @@ func TestSyncProjectConfigSnapshot_ConcurrentMachinesBothLand(t *testing.T) {
 func TestProjectMachineCatalog_RemovedMachineLeavesTheUnionOnItsNextWrite(t *testing.T) {
 	p := newTwoMachineProject(t)
 	ctx := context.Background()
-	require.True(t, p.push(t, p.defaultID, 1000, []config.StoredWorkflow{{Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}}, nil))
+	require.True(t, p.push(t, p.defaultID, 1000, []projectconfig.StoredWorkflow{{Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}}, nil))
 	_, err := p.repo.ORM().Exec(ctx, `DELETE FROM daemons WHERE id = $1`, p.defaultID)
 	require.NoError(t, err)
 	catalogs, err := store.ProjectMachineCatalogs(ctx, p.repo.ORM(), p.projectID)

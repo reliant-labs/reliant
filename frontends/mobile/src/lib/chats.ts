@@ -1,3 +1,4 @@
+import { MOBILE_SNAPSHOT_MESSAGES } from "@reliantlabs/app-core/chat-snapshot";
 import { createAttemptIds, createReliantClient } from "@reliantlabs/sdk/client";
 import { onlineManager } from "@tanstack/react-query";
 import { randomUUID } from "expo-crypto";
@@ -45,6 +46,7 @@ export const inbox = connectClient(InboxService);
 export const openConversation = (chatId: string) =>
   openClient().chat({
     chatId,
+    snapshotMessages: () => MOBILE_SNAPSHOT_MESSAGES,
     toolBodies: "stub",
     attemptIds: createAttemptIds(randomUUID),
   });

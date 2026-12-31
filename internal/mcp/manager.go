@@ -16,10 +16,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemon/configloader"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -87,8 +87,8 @@ const (
 // The dir-scoped arm is driven by CONFIG rather than a server name, matching
 // where dirScoped itself is declared; chrome-devtools stays name-scoped so
 // user-defined servers keep their existing eager-start behavior.
-func isLazyStartServer(name string, cfg config.MCPServer) bool {
-	if cfg.Type != config.MCPStdio {
+func isLazyStartServer(name string, cfg projectconfig.MCPServer) bool {
+	if cfg.Type != projectconfig.MCPStdio {
 		return false
 	}
 	return name == chromeDevtoolsServerName || isDirScopedServer(cfg)
@@ -148,13 +148,13 @@ type Manager struct {
 	// serverConfigs records the config each logical server was registered with
 	// so a session-scoped server can be spawned again for a new session key
 	// without re-resolving where its config came from.
-	serverConfigs map[string]config.MCPServer
+	serverConfigs map[string]projectconfig.MCPServer
 
 	// clientFactory constructs the underlying MCP client for a server. A field
 	// rather than a direct NewClient call so tests can exercise the manager's
 	// client lifecycle — session scoping, eviction — without spawning real
 	// subprocesses.
-	clientFactory func(name string, cfg config.MCPServer) (Client, error)
+	clientFactory func(name string, cfg projectconfig.MCPServer) (Client, error)
 
 	// sessionClients holds per-session private clients for session-scoped
 	// servers (see session.go), keyed by sessionClientKey. Deliberately a
@@ -202,7 +202,7 @@ type Manager struct {
 
 	// Optional resolver for provider-backed project config loading.
 	// When set, project MCP server autoload prefers this resolver over direct filesystem reads.
-	projectConfigResolver func(ctx context.Context, projectPath string) (*config.Config, error)
+	projectConfigResolver func(ctx context.Context, projectPath string) (*projectconfig.Config, error)
 
 	// Health monitoring
 	healthCheckInterval time.Duration
@@ -210,7 +210,7 @@ type Manager struct {
 	healthMu            sync.RWMutex
 
 	// Lazy initialization
-	pendingServers map[string]config.MCPServer
+	pendingServers map[string]projectconfig.MCPServer
 	initOnce       sync.Once
 	initErr        error
 
@@ -220,7 +220,7 @@ type Manager struct {
 	// failedConfigs is the config each server in nextRetryAt failed to start
 	// with: a different config is a fix, retried without the cooldown
 	// (shouldRetryServerLoad).
-	failedConfigs map[string]config.MCPServer
+	failedConfigs map[string]projectconfig.MCPServer
 
 	// toolListFlights dedupes concurrent first listings of one dir client
 	// (listDirClientTools), so a slow start is probed once.
@@ -234,7 +234,7 @@ type Manager struct {
 	// under, keyed by dirClientKey(server, project): how a project's edit to
 	// a running server's config is told apart from another project declaring
 	// the same name differently (projectConfigEdited).
-	projectConfigs map[string]config.MCPServer
+	projectConfigs map[string]projectconfig.MCPServer
 }
 
 type healthStatus struct {
@@ -261,8 +261,8 @@ const (
 // user's daemon.
 var ErrStdioOnServer = errors.New("stdio MCP servers can only run on a daemon, not on the server")
 
-func isStdioConfig(cfg config.MCPServer) bool {
-	return cfg.Type == config.MCPStdio || cfg.Command != ""
+func isStdioConfig(cfg projectconfig.MCPServer) bool {
+	return cfg.Type == projectconfig.MCPStdio || cfg.Command != ""
 }
 
 // NewManager creates a new MCP manager for the given host role.
@@ -293,7 +293,7 @@ func NewManager(role Role, opts ...ManagerOption) *Manager {
 		role:                role,
 		clients:             make(map[string]Client),
 		projectServers:      make(map[string]map[string]bool),
-		serverConfigs:       make(map[string]config.MCPServer),
+		serverConfigs:       make(map[string]projectconfig.MCPServer),
 		sessionClients:      make(map[string]Client),
 		sessionRestarts:     make(map[string]string),
 		dirClients:          make(map[string]Client),
@@ -303,10 +303,10 @@ func NewManager(role Role, opts ...ManagerOption) *Manager {
 		healthCheckInterval: 30 * time.Second,
 		ctx:                 ctx,
 		cancel:              cancel,
-		pendingServers:      make(map[string]config.MCPServer),
+		pendingServers:      make(map[string]projectconfig.MCPServer),
 		nextRetryAt:         make(map[string]time.Time),
-		failedConfigs:       make(map[string]config.MCPServer),
-		projectConfigs:      make(map[string]config.MCPServer),
+		failedConfigs:       make(map[string]projectconfig.MCPServer),
+		projectConfigs:      make(map[string]projectconfig.MCPServer),
 		reloadLocks:         make(map[string]*reloadMutex),
 	}
 	for _, opt := range opts {
@@ -321,7 +321,7 @@ func NewManager(role Role, opts ...ManagerOption) *Manager {
 // role: AddServer already refuses a stdio server off the daemon, and a stdio
 // client inherits this process's environment (client.go), which only the
 // daemon's may be.
-func (m *Manager) newClient(name string, cfg config.MCPServer) (Client, error) {
+func (m *Manager) newClient(name string, cfg projectconfig.MCPServer) (Client, error) {
 	if m.role != RoleDaemon {
 		if isStdioConfig(cfg) {
 			return nil, fmt.Errorf("MCP server %q: %w", name, ErrStdioOnServer)
@@ -332,7 +332,7 @@ func (m *Manager) newClient(name string, cfg config.MCPServer) (Client, error) {
 }
 
 // SetPendingServers stores servers for lazy initialization
-func (m *Manager) SetPendingServers(servers map[string]config.MCPServer) {
+func (m *Manager) SetPendingServers(servers map[string]projectconfig.MCPServer) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.pendingServers = servers
@@ -340,7 +340,7 @@ func (m *Manager) SetPendingServers(servers map[string]config.MCPServer) {
 
 // SetProjectConfigResolver configures provider-backed project config resolution.
 // If unset (or if resolver fails), manager falls back to legacy filesystem MCP loading.
-func (m *Manager) SetProjectConfigResolver(resolver func(ctx context.Context, projectPath string) (*config.Config, error)) {
+func (m *Manager) SetProjectConfigResolver(resolver func(ctx context.Context, projectPath string) (*projectconfig.Config, error)) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.projectConfigResolver = resolver
@@ -433,7 +433,7 @@ func (m *Manager) ensureInitialized() error {
 
 // Initialize initializes all configured MCP servers.
 // Uses a default 30-second timeout per server.
-func (m *Manager) Initialize(servers map[string]config.MCPServer) error {
+func (m *Manager) Initialize(servers map[string]projectconfig.MCPServer) error {
 	if len(servers) == 0 {
 		logging.Info("No MCP servers configured")
 		return nil
@@ -474,7 +474,7 @@ func (m *Manager) Initialize(servers map[string]config.MCPServer) error {
 
 // AddServer adds and initializes a new MCP server.
 // The context is used for timeout/cancellation during initialization.
-func (m *Manager) AddServer(ctx context.Context, name string, cfg config.MCPServer) error {
+func (m *Manager) AddServer(ctx context.Context, name string, cfg projectconfig.MCPServer) error {
 	if m.role != RoleDaemon && isStdioConfig(cfg) {
 		return fmt.Errorf("MCP server %q: %w", name, ErrStdioOnServer)
 	}
@@ -1021,7 +1021,7 @@ func (m *Manager) Close() error {
 	m.dirClientLastUse = make(map[string]time.Time)
 	m.preconditions = make(map[string]preconditionVerdict)
 	m.projectServers = make(map[string]map[string]bool)
-	m.projectConfigs = make(map[string]config.MCPServer)
+	m.projectConfigs = make(map[string]projectconfig.MCPServer)
 	m.mu.Unlock()
 
 	// Close all clients in parallel for faster shutdown
@@ -1185,7 +1185,7 @@ func (m *Manager) recordError(name string, err error) {
 	}
 }
 
-func classifyMCPStartupError(name string, cfg config.MCPServer, err error) error {
+func classifyMCPStartupError(name string, cfg projectconfig.MCPServer, err error) error {
 	if err == nil {
 		return nil
 	}
@@ -1200,7 +1200,7 @@ func classifyMCPStartupError(name string, cfg config.MCPServer, err error) error
 	return fmt.Errorf("%s", base)
 }
 
-func startupHintForServer(name string, cfg config.MCPServer) string {
+func startupHintForServer(name string, cfg projectconfig.MCPServer) string {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "docker":
 		return "Ensure Docker Desktop/daemon is running and DOCKER_HOST points to a valid unix socket."
@@ -1396,7 +1396,7 @@ func (m *Manager) EnsureProjectServersLoaded(ctx context.Context, projectPath st
 // started and dropping its project associations. The decision is re-read from
 // the live state after the lock is taken, so a load that waited sees what the
 // one before it did. Starting a server holds only its own lock, never m.mu.
-func (m *Manager) loadProjectServer(ctx context.Context, projectPath, name string, serverCfg config.MCPServer, result *ProjectServerLoadResult) {
+func (m *Manager) loadProjectServer(ctx context.Context, projectPath, name string, serverCfg projectconfig.MCPServer, result *ProjectServerLoadResult) {
 	unlock := m.reloadLock(name)
 	defer unlock()
 
@@ -1483,7 +1483,7 @@ func (m *Manager) reloadWaiters(name string) int32 {
 // tried again: once its cooldown has passed, or at once when its config is no
 // longer the one that failed. A fix to a broken command used to wait out the
 // cooldown like a retry of the same broken command.
-func (m *Manager) shouldRetryServerLoad(name string, cfg config.MCPServer) bool {
+func (m *Manager) shouldRetryServerLoad(name string, cfg projectconfig.MCPServer) bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	next, exists := m.nextRetryAt[name]
@@ -1505,7 +1505,7 @@ func (m *Manager) shouldRetryServerLoad(name string, cfg config.MCPServer) bool 
 // one server name differently share its single client (it is name-scoped);
 // comparing only against what is running would restart it on every load as
 // the two projects took turns, where neither had changed anything.
-func (m *Manager) projectConfigEdited(projectPath, name string, cfg config.MCPServer) bool {
+func (m *Manager) projectConfigEdited(projectPath, name string, cfg projectconfig.MCPServer) bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	previous, seen := m.projectConfigs[dirClientKey(name, projectPath)]
@@ -1518,7 +1518,7 @@ func (m *Manager) projectConfigEdited(projectPath, name string, cfg config.MCPSe
 
 // rememberProjectConfig records the config a project loaded a server under,
 // for projectConfigEdited.
-func (m *Manager) rememberProjectConfig(projectPath, name string, cfg config.MCPServer) {
+func (m *Manager) rememberProjectConfig(projectPath, name string, cfg projectconfig.MCPServer) {
 	m.mu.Lock()
 	m.projectConfigs[dirClientKey(name, projectPath)] = cfg
 	m.mu.Unlock()
@@ -1527,11 +1527,11 @@ func (m *Manager) rememberProjectConfig(projectPath, name string, cfg config.MCP
 // mcpConfigEqual compares two server configs, an empty list or map being the
 // same as an absent one (config read from JSON and config built in code spell
 // "none" differently).
-func mcpConfigEqual(a, b config.MCPServer) bool {
+func mcpConfigEqual(a, b projectconfig.MCPServer) bool {
 	return reflect.DeepEqual(normalizeMCPConfig(a), normalizeMCPConfig(b))
 }
 
-func normalizeMCPConfig(c config.MCPServer) config.MCPServer {
+func normalizeMCPConfig(c projectconfig.MCPServer) projectconfig.MCPServer {
 	if len(c.Env) == 0 {
 		c.Env = nil
 	}
@@ -1572,7 +1572,7 @@ func (m *Manager) SharedProjectClients(ctx context.Context, projectPath string) 
 
 	type running struct {
 		client Client
-		cfg    config.MCPServer
+		cfg    projectconfig.MCPServer
 	}
 	m.mu.RLock()
 	tracked := m.projectServers[normalized]
@@ -1631,7 +1631,7 @@ func (m *Manager) GetProjectClient(projectPath, serverName string) (Client, bool
 }
 
 // AddProjectServer adds and initializes a server for a specific project scope.
-func (m *Manager) AddProjectServer(ctx context.Context, projectPath, serverName string, cfg config.MCPServer) error {
+func (m *Manager) AddProjectServer(ctx context.Context, projectPath, serverName string, cfg projectconfig.MCPServer) error {
 	normalizedProjectPath := normalizeProjectPath(projectPath)
 	if normalizedProjectPath == "" {
 		return fmt.Errorf("project path is required")
@@ -1657,10 +1657,10 @@ func (m *Manager) AddProjectServer(ctx context.Context, projectPath, serverName 
 // A server process works from a copy of these files that the machine syncs
 // to it every few seconds. A restart has to start what the files say now, or a
 // restart issued right after an edit starts the old command again.
-func (m *Manager) ProjectServerConfig(ctx context.Context, projectPath, serverName string) (config.MCPServer, bool) {
+func (m *Manager) ProjectServerConfig(ctx context.Context, projectPath, serverName string) (projectconfig.MCPServer, bool) {
 	normalized := normalizeProjectPath(projectPath)
 	if normalized == "" {
-		return config.MCPServer{}, false
+		return projectconfig.MCPServer{}, false
 	}
 	cfg, ok := m.loadProjectServersFromConfig(ctx, normalized)[serverName]
 	return cfg, ok
@@ -1679,7 +1679,7 @@ func (m *Manager) RemoveProjectServer(projectPath, serverName, reason string) er
 }
 
 // RestartProjectServer restarts a project-scoped server with updated config.
-func (m *Manager) RestartProjectServer(ctx context.Context, projectPath, serverName string, cfg config.MCPServer) error {
+func (m *Manager) RestartProjectServer(ctx context.Context, projectPath, serverName string, cfg projectconfig.MCPServer) error {
 	if err := m.RemoveProjectServer(projectPath, serverName, "restart"); err != nil && !strings.Contains(err.Error(), "not found") {
 		return err
 	}
@@ -1889,10 +1889,10 @@ func (m *Manager) ListProjectTools(projectPath string) (map[string][]Tool, error
 
 // builtinMCPServers returns MCP servers that ship with Reliant and are always available.
 // These have the lowest priority and can be overridden by user/project config.
-func builtinMCPServers(chromeBrowserURL string) map[string]config.MCPServer {
-	servers := map[string]config.MCPServer{
+func builtinMCPServers(chromeBrowserURL string) map[string]projectconfig.MCPServer {
+	servers := map[string]projectconfig.MCPServer{
 		"reliant-docs": {
-			Type:    config.MCPHTTP,
+			Type:    projectconfig.MCPHTTP,
 			URL:     "https://reliantlabs.mintlify.app/mcp",
 			Enabled: true,
 		},
@@ -1921,8 +1921,8 @@ func builtinMCPServers(chromeBrowserURL string) map[string]config.MCPServer {
 	//     --isolated (throwaway profile/session).
 	if browserURL := strings.TrimSpace(chromeBrowserURL); browserURL != "" {
 		command, args := chromeDevtoolsLaunch()
-		servers[chromeDevtoolsServerName] = config.MCPServer{
-			Type:    config.MCPStdio,
+		servers[chromeDevtoolsServerName] = projectconfig.MCPServer{
+			Type:    projectconfig.MCPStdio,
 			Command: command,
 			Args: append(args,
 				"--isolated",
@@ -1952,8 +1952,8 @@ func builtinMCPServers(chromeBrowserURL string) map[string]config.MCPServer {
 				"--chromeArg=--disable-dev-shm-usage",
 			)
 		}
-		servers[chromeDevtoolsServerName] = config.MCPServer{
-			Type:    config.MCPStdio,
+		servers[chromeDevtoolsServerName] = projectconfig.MCPServer{
+			Type:    projectconfig.MCPStdio,
 			Command: command,
 			Args:    args,
 			Enabled: true,
@@ -2025,7 +2025,7 @@ func installedChromeDevtoolsMCP() string {
 	return ""
 }
 
-func (m *Manager) loadProjectServersFromConfig(ctx context.Context, projectPath string) map[string]config.MCPServer {
+func (m *Manager) loadProjectServersFromConfig(ctx context.Context, projectPath string) map[string]projectconfig.MCPServer {
 	// The server role has no filesystem to read and no built-in stdio servers;
 	// project config reaches it, if ever, only through a curated catalog.
 	if m.role != RoleDaemon {
@@ -2035,7 +2035,7 @@ func (m *Manager) loadProjectServersFromConfig(ctx context.Context, projectPath 
 	resolver := m.projectConfigResolver
 	m.mu.RUnlock()
 
-	var userServers map[string]config.MCPServer
+	var userServers map[string]projectconfig.MCPServer
 
 	if resolver == nil {
 		// No resolver configured — use filesystem directly.
@@ -2069,7 +2069,7 @@ func (m *Manager) loadProjectServersFromConfig(ctx context.Context, projectPath 
 		return builtin
 	}
 
-	merged := make(map[string]config.MCPServer, len(builtin)+len(userServers))
+	merged := make(map[string]projectconfig.MCPServer, len(builtin)+len(userServers))
 	for name, server := range builtin {
 		merged[name] = server
 	}

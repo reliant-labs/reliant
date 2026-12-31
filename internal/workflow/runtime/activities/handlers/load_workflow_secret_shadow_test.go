@@ -20,11 +20,11 @@ import (
 	"go.temporal.io/sdk/activity"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/hosteduse"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/stepsecrets"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -56,16 +56,16 @@ func TestSecretsAreRefusedToAProjectWorkflowShadowingAnAccountWorkflow(t *testin
 	}
 	// syncProject is a machine's catalog push: the project's workflow files as
 	// the machine reports them.
-	syncProject := func(files ...config.StoredWorkflow) {
+	syncProject := func(files ...projectconfig.StoredWorkflow) {
 		t.Helper()
-		data, err := config.EncodeCatalogJSON(files)
+		data, err := projectconfig.EncodeCatalogJSON(files)
 		require.NoError(t, err)
 		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: daemonID, ProjectWorkflowsJSON: data, PushedAt: time.Now().UTC(),
 		}, true, nil)
 		require.NoError(t, err)
 	}
-	projectFile := config.StoredWorkflow{
+	projectFile := projectconfig.StoredWorkflow{
 		Slug: "trader-bot", Name: "trader-bot", RelativePath: ".reliant/workflows/trader-bot.yaml",
 		YAMLContent: workflowYAML("the project's"),
 	}
@@ -210,7 +210,7 @@ func TestSecretsResolveForAProjectWorkflowWithNoAccountTwin(t *testing.T) {
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-	data, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{
+	data, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{
 		Slug: "trader-bot", Name: "trader-bot", RelativePath: ".reliant/workflows/trader-bot.yaml",
 		YAMLContent: "name: trader-bot\napiVersion: v2\nentry: [s]\nnodes:\n  - id: s\n    type: save_message\n    args: {role: assistant, content: hi}\n",
 	}})

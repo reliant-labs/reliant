@@ -149,14 +149,14 @@ var gtmReadTools = map[string]bool{
 // that is not allowlisted.
 type gtmChats struct{}
 
-// GetThread is the chat's threads: thread-1 its root, thread-fork a fork the
-// person continues, thread-sub a spawned sub-agent, thread-node a workflow
-// node's.
+// GetThread is the chat's threads: thread-1 its root (recorded as a node's, as
+// StartChat does), thread-fork a fork inside the chat, thread-sub a spawned
+// sub-agent, thread-node a workflow node's.
 func (gtmChats) GetThread(_ context.Context, id string) (*db.Thread, error) {
 	root := "thread-1"
 	switch id {
 	case "thread-1":
-		return &db.Thread{ID: id, ChatID: gtmTestChat, Origin: db.ThreadOriginMain}, nil
+		return &db.Thread{ID: id, ChatID: gtmTestChat, Origin: db.ThreadOriginNode}, nil
 	case "thread-fork":
 		return &db.Thread{ID: id, ChatID: gtmTestChat, ParentThreadID: &root, Origin: db.ThreadOriginFork}, nil
 	case "thread-sub":
@@ -172,7 +172,8 @@ func (gtmChats) GetChat(_ context.Context, id string) (*db.Chat, error) {
 	if org == "" {
 		return nil, errors.New("chat not found")
 	}
-	return &db.Chat{ID: id, UserID: gtmTestUser, OrgID: &org}, nil
+	root := "thread-1"
+	return &db.Chat{ID: id, UserID: gtmTestUser, OrgID: &org, WorkflowID: &root}, nil
 }
 
 var gtmAgent = gtm.Actor{Kind: gtm.ActorAgent, UserID: gtmTestUser, OrgID: gtmTestOrg, ChatID: gtmTestChat}

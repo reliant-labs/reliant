@@ -7,9 +7,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 	"github.com/stretchr/testify/assert"
@@ -28,7 +28,7 @@ func (fakeStore) GetPinnedProjectCatalog(context.Context, string) (*db.PinnedCat
 type fakeStore struct {
 	usable    map[string]*db.WorkflowDraft
 	drafts    map[string]*db.WorkflowDraft
-	project   []config.StoredWorkflow
+	project   []projectconfig.StoredWorkflow
 	readErr   error
 	notRunErr map[string]bool
 }
@@ -63,7 +63,7 @@ func (diagnosticStore) WorkflowSourceDiagnostic(_ context.Context, _, daemonID, 
 }
 
 func TestResolveMissingWorkflowIncludesSourceDiagnostic(t *testing.T) {
-	_, err := Resolve(context.Background(), diagnosticStore{machineStore{machines: map[string][]config.StoredWorkflow{"cicd": nil}}}, Options{UserID: "u", ProjectID: "p", DaemonID: "cicd"}, "merge-steward")
+	_, err := Resolve(context.Background(), diagnosticStore{machineStore{machines: map[string][]projectconfig.StoredWorkflow{"cicd": nil}}}, Options{UserID: "u", ProjectID: "p", DaemonID: "cicd"}, "merge-steward")
 	require.ErrorIs(t, err, workflowref.ErrNotFound)
 	require.ErrorContains(t, err, `no project workflow is named "merge-steward"`)
 	require.ErrorContains(t, err, `machine "cicd" has no workflow "merge-steward"; it is defined on machine "default" at control-plane/.reliant/workflows/steward.yaml`)
@@ -73,7 +73,7 @@ func TestResolveMissingWorkflowIncludesSourceDiagnostic(t *testing.T) {
 // project) and each machine's own catalog.
 type machineStore struct {
 	fakeStore
-	machines map[string][]config.StoredWorkflow
+	machines map[string][]projectconfig.StoredWorkflow
 }
 
 func (s machineStore) GetProjectMachineWorkflowsJSON(_ context.Context, _, daemonID string) (*string, bool, error) {
@@ -81,7 +81,7 @@ func (s machineStore) GetProjectMachineWorkflowsJSON(_ context.Context, _, daemo
 	if !ok {
 		return nil, false, nil
 	}
-	v, err := config.EncodeCatalogJSON(files)
+	v, err := projectconfig.EncodeCatalogJSON(files)
 	return v, true, err
 }
 
@@ -94,10 +94,10 @@ func (s machineStore) GetProjectMachinePresetsJSON(context.Context, string, stri
 // runs with no machine) still has it. A machine that never synced the project
 // falls back to the union.
 func TestResolve_OnAMachineReadsThatMachinesCatalog(t *testing.T) {
-	release := config.StoredWorkflow{RelativePath: "control-plane/.reliant/workflows/release.yaml", YAMLContent: def("release")}
+	release := projectconfig.StoredWorkflow{RelativePath: "control-plane/.reliant/workflows/release.yaml", YAMLContent: def("release")}
 	store := machineStore{
-		fakeStore: fakeStore{project: []config.StoredWorkflow{release}},
-		machines:  map[string][]config.StoredWorkflow{"default": {release}, "cicd": nil},
+		fakeStore: fakeStore{project: []projectconfig.StoredWorkflow{release}},
+		machines:  map[string][]projectconfig.StoredWorkflow{"default": {release}, "cicd": nil},
 	}
 	ctx := context.Background()
 
@@ -126,7 +126,7 @@ func TestResolve_OnAMachineRefusesAStoreWithoutMachineCatalogs(t *testing.T) {
 var opts = Options{UserID: "u", ProjectID: "p"}
 
 func TestResolve_ProjectWorkflowByName(t *testing.T) {
-	store := fakeStore{project: []config.StoredWorkflow{
+	store := fakeStore{project: []projectconfig.StoredWorkflow{
 		{RelativePath: ".reliant/workflows/blog.yaml", YAMLContent: def("blog-content-pipeline")},
 	}}
 	r, err := Resolve(context.Background(), store, opts, "project://blog-content-pipeline")
@@ -142,7 +142,7 @@ func TestResolve_ProjectWorkflowByName(t *testing.T) {
 func TestResolve_UserWorkflowShadowsProject(t *testing.T) {
 	store := fakeStore{
 		usable:  map[string]*db.WorkflowDraft{"flow": {Definition: def("flow")}},
-		project: []config.StoredWorkflow{{RelativePath: ".reliant/workflows/flow.yaml", YAMLContent: def("flow")}},
+		project: []projectconfig.StoredWorkflow{{RelativePath: ".reliant/workflows/flow.yaml", YAMLContent: def("flow")}},
 	}
 	r, err := Resolve(context.Background(), store, opts, "flow")
 	require.NoError(t, err)
@@ -152,7 +152,7 @@ func TestResolve_UserWorkflowShadowsProject(t *testing.T) {
 func TestResolve_AUserDraftThatCannotRunIsFinal(t *testing.T) {
 	store := fakeStore{
 		notRunErr: map[string]bool{"flow": true},
-		project:   []config.StoredWorkflow{{RelativePath: ".reliant/workflows/flow.yaml", YAMLContent: def("flow")}},
+		project:   []projectconfig.StoredWorkflow{{RelativePath: ".reliant/workflows/flow.yaml", YAMLContent: def("flow")}},
 	}
 	_, err := Resolve(context.Background(), store, opts, "flow")
 	var notRunnable *db.WorkflowDraftNotRunnableError
@@ -235,7 +235,7 @@ func TestDraftLoader(t *testing.T) {
 func TestResolve_ProjectFirstForAutomations(t *testing.T) {
 	store := fakeStore{
 		usable:  map[string]*db.WorkflowDraft{"flow": {Definition: def("flow")}, "mine": {Definition: def("mine")}},
-		project: []config.StoredWorkflow{{RelativePath: ".reliant/workflows/flow.yaml", YAMLContent: def("flow")}},
+		project: []projectconfig.StoredWorkflow{{RelativePath: ".reliant/workflows/flow.yaml", YAMLContent: def("flow")}},
 	}
 	auto := opts
 	auto.ProjectFirst = true
@@ -261,7 +261,7 @@ func TestResolve_ProjectFirstForAutomations(t *testing.T) {
 func TestResolve_ProjectFirstABrokenProjectWorkflowIsFinal(t *testing.T) {
 	store := fakeStore{
 		usable: map[string]*db.WorkflowDraft{"flow": {Definition: def("flow")}},
-		project: []config.StoredWorkflow{
+		project: []projectconfig.StoredWorkflow{
 			{RelativePath: ".reliant/workflows/a.yaml", YAMLContent: def("flow")},
 			{RelativePath: ".reliant/workflows/b.yaml", YAMLContent: def("flow")},
 		},
@@ -277,7 +277,7 @@ func TestResolve_ProjectFirstABrokenProjectWorkflowIsFinal(t *testing.T) {
 func TestResolve_ProjectFirstReportsAnUnfinishedAccountDraft(t *testing.T) {
 	store := fakeStore{
 		notRunErr: map[string]bool{"flow": true},
-		project:   []config.StoredWorkflow{{RelativePath: ".reliant/workflows/flow.yaml", YAMLContent: def("flow")}},
+		project:   []projectconfig.StoredWorkflow{{RelativePath: ".reliant/workflows/flow.yaml", YAMLContent: def("flow")}},
 	}
 	auto := opts
 	auto.ProjectFirst = true

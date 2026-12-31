@@ -7,7 +7,11 @@ import { emitAuthExpired } from "./events";
 type Read =
   | "controlplane.v1.OrganizationService/ListMyOrganizations"
   | "controlplane.v1.DaemonService/ListDaemons"
-  | { alertsForOrg: string };
+  | { alertsForOrg: string }
+  | { issuesForOrg: string }
+  | { promotionsForOrg: string }
+  | { appsForOrg: string }
+  | { environmentsForApp: { orgId: string; project: string } };
 
 export class ControlPlaneReadError extends Error {
   constructor(
@@ -33,11 +37,59 @@ export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise
   } else if (
     typeof read === "object" &&
     read !== null &&
+    "alertsForOrg" in read &&
     typeof read.alertsForOrg === "string" &&
     read.alertsForOrg.trim()
   ) {
     method = "controlplane.v1.AlertingService/ListAlerts";
     requestBody = JSON.stringify({ orgId: read.alertsForOrg });
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    "issuesForOrg" in read &&
+    typeof read.issuesForOrg === "string" &&
+    read.issuesForOrg.trim()
+  ) {
+    method = "controlplane.v1.IssuesService/ListIssues";
+    requestBody = JSON.stringify({
+      scope: { orgId: read.issuesForOrg, timeRange: { relative: { last: "3600s" } } },
+      sort: "ISSUE_SORT_LAST_SEEN_DESC",
+      pageSize: 50,
+    });
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    "promotionsForOrg" in read &&
+    typeof read.promotionsForOrg === "string" &&
+    read.promotionsForOrg.trim()
+  ) {
+    method = "controlplane.v1.DeliveryInsightsService/ListReleases";
+    requestBody = JSON.stringify({
+      scope: { orgId: read.promotionsForOrg, timeRange: { relative: { last: "2592000s" } } },
+      limit: 50,
+    });
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    "appsForOrg" in read &&
+    typeof read.appsForOrg === "string" &&
+    read.appsForOrg.trim()
+  ) {
+    method = "controlplane.v1.DeployService/ListApps";
+    requestBody = JSON.stringify({ orgId: read.appsForOrg, includeScheduledForDeletion: false });
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    "environmentsForApp" in read &&
+    read.environmentsForApp &&
+    typeof read.environmentsForApp.orgId === "string" &&
+    read.environmentsForApp.orgId.trim() &&
+    typeof read.environmentsForApp.project === "string" &&
+    read.environmentsForApp.project.trim()
+  ) {
+    method = "controlplane.v1.DeployService/ListEnvironments";
+    const { orgId, project } = read.environmentsForApp;
+    requestBody = JSON.stringify({ orgId, project });
   } else {
     throw new Error("Invalid control-plane read");
   }

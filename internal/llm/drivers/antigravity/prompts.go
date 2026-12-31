@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/skills/catalog"
 )
 
@@ -141,7 +141,7 @@ func BuildSystemInstruction(params SystemPromptParams) string {
 	}
 	appDataDir := params.AppDataDir
 	if appDataDir == "" {
-		appDataDir = config.GetAppDataDir()
+		appDataDir = projectconfig.GetAppDataDir()
 	}
 
 	var b strings.Builder
