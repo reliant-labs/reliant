@@ -237,8 +237,11 @@ function Group({
                 >
                   <PriorityIcon priority={task.priority} />
                   <span className="shrink-0 tabular-nums text-muted-foreground">{taskNumber(task)}</span>
-                  <span className="min-w-0 flex-1 truncate max-sm:whitespace-normal">{task.title}</span>
-                  <StatusInline task={task} who={who} className="max-sm:hidden" />
+                  {/* On a phone the status sits under the title. */}
+                  <span className="flex min-w-0 flex-1 flex-col gap-x-3 sm:flex-row sm:items-center">
+                    <span className="min-w-0 flex-1 truncate max-sm:whitespace-normal">{task.title}</span>
+                    <StatusInline task={task} who={who} />
+                  </span>
                   <span className="flex w-5 shrink-0 justify-end">
                     <AssigneeMark assignee={task.assignee} who={who} />
                   </span>

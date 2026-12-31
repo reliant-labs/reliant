@@ -14,7 +14,7 @@ import { useCallback, useRef, useState, type DragEvent, type KeyboardEvent } fro
 import DropdownMenu from "@/components/forge-ui/dropdown_menu";
 import EmptyState from "@/components/forge-ui/empty_state";
 import Link from "@/components/forge-ui/link";
-import { WorkLaneCategory, type WorkLane, type WorkTag, type WorkTask } from "@/gen/reliant/v1/work_pb";
+import { WorkLaneCategory, WorkPriority, type WorkLane, type WorkTag, type WorkTask } from "@/gen/reliant/v1/work_pb";
 import { workServiceKeys } from "@/hooks/work-service-hooks_gen";
 import { taskPath, tasksBoardPath } from "@/lib/paths";
 import { cn } from "@/lib/utils";
@@ -109,7 +109,7 @@ function Board() {
       ) : any.q.isSuccess && !any.total && filter.count ? (
         <EmptyState title="No task matches" description="No task matches this filter." actionLabel="Clear the filter" onAction={filter.clear} />
       ) : (
-        <div ref={board} className="flex items-stretch gap-3 overflow-x-auto pb-4 max-sm:snap-x max-sm:snap-mandatory">
+        <div ref={board} className="flex items-stretch gap-2 overflow-x-auto pb-4 max-sm:snap-x max-sm:snap-mandatory">
           {lanes.lanes.map((lane) => (
             <Column
               key={lane.id}
@@ -211,7 +211,7 @@ function Column({ board, orgId, lane, lanes, tags, who, flipped, onFlip, drag, s
 
   if (folded) {
     return (
-      <section aria-label={lane.name} onDragOver={dragOver} onDrop={drop} className={cn("flex w-12 shrink-0 flex-col border-t border-border", over && "bg-foreground/5")}>
+      <section aria-label={lane.name} onDragOver={dragOver} onDrop={drop} className={cn("flex w-10 shrink-0 flex-col border-t border-border", over && "bg-foreground/5")}>
         <button
           type="button"
           onClick={onFlip}
@@ -228,7 +228,7 @@ function Column({ board, orgId, lane, lanes, tags, who, flipped, onFlip, drag, s
   }
 
   return (
-    <section aria-label={lane.name} onDragOver={dragOver} onDrop={drop} className="flex w-72 min-w-64 flex-1 flex-col border-t border-border max-sm:w-[82vw] max-sm:flex-none max-sm:snap-start">
+    <section aria-label={lane.name} onDragOver={dragOver} onDrop={drop} className="flex min-w-56 flex-1 flex-col border-t border-border max-sm:w-[82vw] max-sm:flex-none max-sm:snap-start">
       <h2 className="flex items-center gap-2 px-1 py-2 text-ui font-semibold text-foreground">
         <LaneIcon category={lane.category} />
         <button type="button" onClick={onFlip} aria-expanded aria-label={`${lane.name}, fold the lane`} className={cn("min-w-0 truncate hover:underline", FOCUS_RING)}>
@@ -354,7 +354,7 @@ function Card({ board, task, lane, lanes, tasks, tags, who, busy, dragged, indic
           {task.title}
         </Link>
         <div className="flex flex-wrap items-center gap-2 text-meta text-muted-foreground">
-          <PriorityIcon priority={task.priority} />
+          {task.priority !== WorkPriority.NONE && task.priority !== WorkPriority.UNSPECIFIED && <PriorityIcon priority={task.priority} />}
           <span className="tabular-nums">{taskNumber(task)}</span>
           <TagChips ids={task.tagIds} tags={tags} />
           <span className="ml-auto">

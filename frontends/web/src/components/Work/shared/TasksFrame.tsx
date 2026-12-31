@@ -53,15 +53,16 @@ export function TasksFrame({ view, orgId, who, children }: { view: TasksView; or
   const scope = useWorkScope();
   return (
     <>
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-title text-foreground">Tasks</h1>
-        <div className="flex flex-wrap items-center gap-2">
+      <header className="flex flex-wrap items-center gap-2">
+        <h1 className="mr-auto text-title text-foreground">Tasks</h1>
+        {/* On a phone New task stays beside the title and these take the next line. */}
+        <div className="flex items-center gap-2 max-sm:order-last max-sm:basis-full">
           <ViewSwitch view={view} />
           <FilterButton orgId={orgId} who={who} />
-          <Button leftIcon={<Plus />} onClick={() => set({ new: true })}>
-            New task
-          </Button>
         </div>
+        <Button leftIcon={<Plus />} onClick={() => set({ new: true })}>
+          New task
+        </Button>
       </header>
       {children}
       {flag("new") && (
