@@ -17,6 +17,8 @@ let mockProjectRows = mockProjects;
 let mockDefinition: unknown;
 let mockModels: { models: unknown[]; unavailableModels: unknown[] };
 let mockModelsError: boolean;
+let mockPreferences: { defaultWorkflow: string } | undefined;
+let mockPreferencesError: boolean;
 const modeDefinition = () => ({
   workflow: {
     inputs: {
@@ -52,6 +54,8 @@ beforeEach(() => {
   mockDefinition = modeDefinition();
   mockModels = { models: [], unavailableModels: [] };
   mockModelsError = false;
+  mockPreferences = { defaultWorkflow: "" };
+  mockPreferencesError = false;
   mockUploads.attachments = [];
   mockUploads.attachmentIds = [];
   mockStart.mockReset();
@@ -71,21 +75,28 @@ jest.mock("@tanstack/react-query", () => ({
     mockQuery(queryKey, enabled);
     return {
       data:
-        queryKey[0] === "projects"
-          ? { projects: mockProjectRows }
-          : queryKey[0] === "chat-models"
-            ? mockModels
-            : queryKey[0] === "new-chat-workflow"
-              ? enabled
-                ? mockDefinition
-                : undefined
-              : { workflows: [{ name: "helper", title: "Helper" }], worktrees: [], models: [] },
+        queryKey[0] === "new-chat-preferences"
+          ? mockPreferences
+          : queryKey[0] === "projects"
+            ? { projects: mockProjectRows }
+            : queryKey[0] === "chat-models"
+              ? mockModels
+              : queryKey[0] === "new-chat-workflow"
+                ? enabled
+                  ? mockDefinition
+                  : undefined
+                : { workflows: [{ name: "helper", title: "Helper" }], worktrees: [], models: [] },
       isSuccess: queryKey[0] !== "chat-models" || !mockModelsError,
-      isError: queryKey[0] === "chat-models" && mockModelsError,
+      isPending:
+        queryKey[0] === "new-chat-preferences" && !mockPreferences && !mockPreferencesError,
+      isError:
+        (queryKey[0] === "chat-models" && mockModelsError) ||
+        (queryKey[0] === "new-chat-preferences" && mockPreferencesError),
       refetch: jest.fn(),
     };
   },
 }));
+jest.mock("../src/lib/connect", () => ({ connectClient: () => ({ getPreferences: jest.fn() }) }));
 jest.mock("../src/lib/chats", () => ({
   catalog: {},
   chats: { startChat: (...args: unknown[]) => mockStart(...args) },
@@ -311,6 +322,73 @@ it("keeps the default usable with no available models or a catalog error", async
   act(() => tree.unmount());
 });
 
+it("opens default agent mode directly and pins its workflow when selected", async () => {
+  mockPreferences = { defaultWorkflow: "custom-agent" };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat initialProjectId="p" onStart={jest.fn()} />);
+  });
+  expect(mockQuery).toHaveBeenCalledWith(["new-chat-workflow", "p", "", "custom-agent"], true);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Mode: Default" }).props.onPress(),
+  );
+  expect(tree.root.findByType(Modal).props.visible).toBe(true);
+  await act(async () => pressContext(tree, "radio", "Plan"));
+  expect(tree.root.findByProps({ accessibilityLabel: "Mode: Plan" })).toBeTruthy();
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText("draft"));
+  mockStart.mockResolvedValueOnce({ chat: { id: "c", generalChat: false } });
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Start chat" }).props.onPress(),
+  );
+  const request = mockStart.mock.calls[0][0] as {
+    workflow: string;
+    workflowParams: Record<string, Value>;
+  };
+  expect(request.workflow).toBe("custom-agent");
+  expect(toJson(ValueSchema, request.workflowParams.execution)).toBe("plan");
+  act(() => tree.unmount());
+});
+
+it("opens agent and model choices directly without changing the draft", async () => {
+  mockModels = {
+    models: [{ id: "shared", name: "Available", provider: "Cloud" }],
+    unavailableModels: [],
+  };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat initialProjectId="p" onStart={jest.fn()} />);
+  });
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText("draft"));
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Agent: Default agent" }).props.onPress(),
+  );
+  await act(async () => pressContext(tree, "radio", "Helper"));
+  expect(tree.root.findByProps({ accessibilityLabel: "Agent: Helper" })).toBeTruthy();
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Model: Default model" }).props.onPress(),
+  );
+  await act(async () => pressContext(tree, "radio", "Available · Cloud"));
+  expect(tree.root.findByProps({ accessibilityLabel: "Model: Available · Cloud" })).toBeTruthy();
+  expect(tree.root.findByType(TextInput).props.value).toBe("draft");
+  act(() => tree.unmount());
+});
+
+it("offers recovery rather than guessing when default agent preferences fail", async () => {
+  mockPreferences = undefined;
+  mockPreferencesError = true;
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat initialProjectId="p" onStart={jest.fn()} />);
+  });
+  expect(mockQuery).toHaveBeenCalledWith(["new-chat-workflow", "p", "", ""], false);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Mode: Unavailable" }).props.onPress(),
+  );
+  expect(tree.root.findByProps({ label: "Retry loading default agent" })).toBeTruthy();
+  expect(tree.root.findByProps({ label: "Choose agent" })).toBeTruthy();
+  act(() => tree.unmount());
+});
+
 it("sends an explicit named agent mode on the first message and retries unchanged", async () => {
   mockStart
     .mockRejectedValueOnce(new Error("lost response"))
@@ -319,7 +397,7 @@ it("sends an explicit named agent mode on the first message and retries unchange
   await act(async () => {
     tree = create(<NewChat initialProjectId="p" onStart={jest.fn()} />);
   });
-  expect(mockQuery).toHaveBeenCalledWith(["new-chat-workflow", "p", "", ""], false);
+  expect(mockQuery).toHaveBeenCalledWith(["new-chat-workflow", "p", "", "builtin://agent"], true);
   await act(async () =>
     tree.root
       .findByProps({
@@ -328,7 +406,6 @@ it("sends an explicit named agent mode on the first message and retries unchange
       })
       .props.onPress(),
   );
-  expect(tree.root.findAllByProps({ children: "Execution Mode" })).toHaveLength(0);
   await act(async () => pressContext(tree, "button", "Agent"));
   await act(async () => pressContext(tree, "radio", "Helper"));
   expect(mockQuery).toHaveBeenCalledWith(["new-chat-workflow", "p", "", "helper"], true);
