@@ -205,7 +205,7 @@ func TestPurge_RemovesLaunchEventsThatOutlivedTheirChats(t *testing.T) {
 		mustExec(t, rawDB, `INSERT INTO workflow_check_runs (id, trigger_event_id, name, user_id, owner, repo, head_sha, timeout_seconds, next_sync_at)
 			VALUES ($1 || '-check', $1 || 'integration', 'ci', $1, 'o', 'r', 'sha', 60, $2)`, user, chatTablesNow)
 		mustExec(t, rawDB, `INSERT INTO machine_pools (id, user_id, name, selector, min_members, max_members, member_size, max_runs_per_member, created_at, updated_at)
-			VALUES ($1 || '-pool', $1, 'ci', '{}', 0, 0, '', 2, $2, $2)`, user, chatTablesNow)
+			VALUES ($1 || '-pool', $1, 'ci', '{"role": "ci"}', 0, 0, '', 2, $2, $2)`, user, chatTablesNow)
 		mustExec(t, rawDB, `INSERT INTO machine_pool_waiters (machine_pool_id, waiter_key, user_id, project_id, trigger_event_id)
 			VALUES ($1 || '-pool', 'event:' || $1, $1, 'p', $1 || 'webhook')`, user)
 		if err := store.RemoveChat(ctx, repo.ORM(), chat); err != nil {

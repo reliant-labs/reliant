@@ -421,6 +421,16 @@ func TestAHeldSlotCountsTheSameAfterItsChatIsDeleted(t *testing.T) {
 	if after := read(); !reflect.DeepEqual(after, before) {
 		t.Errorf("after the deletion: %+v, want %+v", after, before)
 	}
+
+	// A repeat of the held firing finds it, and enrolls nothing.
+	repeat := capacityEvent("held")
+	repeat.ID = "held-again"
+	if err := store.EnqueueTriggerCapacity(ctx, env.ORM, repeat, scope); err != nil {
+		t.Fatalf("enroll the repeat: %v", err)
+	}
+	if after := read(); !reflect.DeepEqual(after, before) || rowText(t, env, "trigger_events", "held-again") != "" {
+		t.Errorf("after the repeat: %+v, want %+v and no row of its own", after, before)
+	}
 }
 
 // Deleting a chat for good takes the text its launch event holds. The event of
@@ -581,6 +591,92 @@ func TestAFinishedCheckOfAChatKeepsItsOutput(t *testing.T) {
 	}
 }
 
+// lockWaiters counts the sessions of env's database that wait for a lock.
+func lockWaiters(t *testing.T, env *storetest.Env) int {
+	t.Helper()
+	var waiting int
+	if err := env.SQL.QueryRowContext(context.Background(),
+		`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+		t.Fatal(err)
+	}
+	return waiting
+}
+
+// A check whose finish is not committed yet when its chat's deletion starts is
+// waited for, and then keeps nothing of the run either.
+func TestACheckFinishingDuringTheChatsDeletionKeepsNoText(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	seedProjectWithChat(t, env, "proj", "chat")
+	seedStoreTrigger(t, env, "trg", "proj")
+	seedLaunchEvent(t, env, launchEventSeed{id: "ev", chat: "chat", kind: core.TriggerEventKindWebhook, trigger: "trg", check: "open"})
+	now := projectDeleteWriterNow.Add(time.Minute)
+	claimed, err := store.ClaimWorkflowCheckRuns(ctx, env.ORM, "syncer", now, now.Add(time.Minute), 1)
+	if err != nil || len(claimed) != 1 {
+		t.Fatalf("claim the check: %d, %v", len(claimed), err)
+	}
+	claimed[0].FinishedAt, claimed[0].UpdatedAt = &now, now
+
+	deleted := make(chan error, 1)
+	if err := env.ORM.RunTx(ctx, orm.ReadCommitted, func(tx context.Context) error {
+		if err := store.SaveWorkflowCheckRunSync(tx, env.ORM, claimed[0]); err != nil {
+			return err
+		}
+		// On its own connection, while the finish above is not committed.
+		go func() { deleted <- store.RemoveChat(ctx, env.ORM, "chat") }()
+		testkit.Eventually(t, "the deletion waits for the check, or ends", func() bool {
+			return len(deleted) == 1 || lockWaiters(t, env) == 1
+		})
+		return nil
+	}); err != nil {
+		t.Fatalf("finish the check: %v", err)
+	}
+	if err := testkit.Receive(t, "the deletion", deleted); err != nil {
+		t.Fatalf("RemoveChat: %v", err)
+	}
+	if text := rowText(t, env, "workflow_check_runs", "ev-check"); text == "" || strings.Contains(text, launchEventMarker) {
+		t.Errorf("the finished check = %q, want it there without text of the chat", text)
+	}
+}
+
+// A run's failure reported while its chat is being deleted is not written on
+// the event the deletion empties.
+func TestAFailureReportedDuringTheChatsDeletionIsNotKept(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	seedProjectWithChat(t, env, "proj", "chat")
+	seedStoreTrigger(t, env, "trg", "proj")
+	seedLaunchEvent(t, env, launchEventSeed{id: "ev", chat: "chat", kind: core.TriggerEventKindWebhook, trigger: "trg"})
+	// The chat's delete cascades to this row last: held, it stops the deletion
+	// with the event already emptied.
+	execOrFatal(t, env, `INSERT INTO user_updates (id, user_id, sequence_number, chat_id, update_type, entity_type, entity_id, data)
+		VALUES ('upd', 'owner', 1, 'chat', 1, 1, 'chat', '{}')`)
+	holder := env.HoldLocks(t, `SELECT id FROM user_updates WHERE id = 'upd' FOR UPDATE`)
+
+	deleted := make(chan error, 1)
+	go func() { deleted <- store.RemoveChat(ctx, env.ORM, "chat") }()
+	holder.WaitForWaiter()
+	reported := make(chan error, 1)
+	go func() {
+		reported <- store.SetLaunchEventRunFailureDetail(ctx, env.ORM, "chat", "Node b failed: "+launchEventMarker)
+	}()
+	testkit.Eventually(t, "the deletion and the report wait", func() bool { return lockWaiters(t, env) == 2 })
+	holder.Commit()
+
+	if err := testkit.Receive(t, "the deletion", deleted); err != nil {
+		t.Fatalf("RemoveChat: %v", err)
+	}
+	if err := testkit.Receive(t, "the report", reported); err != nil {
+		t.Fatalf("SetLaunchEventRunFailureDetail: %v", err)
+	}
+	ev, err := store.GetTriggerEventByDedupe(ctx, env.ORM, core.TriggerEventKindWebhook, "ev:"+launchEventMarker)
+	if err != nil || ev.OutcomeDetail != store.TriggerEventDetailRemoved {
+		t.Errorf("the event = %+v, %v; want the detail %q", ev, err, store.TriggerEventDetailRemoved)
+	}
+}
+
 // A repeated delivery is the event already recorded, by either key, after its
 // chat is deleted too. The stored digest is not itself a key.
 func TestARepeatedDeliveryAfterItsChatIsDeletedIsTheRecordedEvent(t *testing.T) {
@@ -715,13 +811,7 @@ func assertRepeatsDuringDeletionRecordNothing(t *testing.T, seed launchEventSeed
 			results <- result{created, err}
 		}()
 	}
-	testkit.Eventually(t, "the deletion and both repeats wait", func() bool {
-		var waiting int
-		if err := env.SQL.QueryRowContext(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-		return waiting == 3
-	})
+	testkit.Eventually(t, "the deletion and both repeats wait", func() bool { return lockWaiters(t, env) == 3 })
 	holder.Commit()
 
 	if err := testkit.Receive(t, "the deletion", deleted); err != nil {
