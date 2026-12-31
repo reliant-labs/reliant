@@ -99,7 +99,7 @@ func (s *Service) UpdateTrigger(
 		// paused. A failed provision leaves the receiver it already had.
 		if s.managed(updated) {
 			if updated.Enabled {
-				if err := s.provisionAlerting(ctx, updated); err != nil {
+				if err := s.provisionAlerting(ctx, updated, s.updateNotConnected); err != nil {
 					return nil, err
 				}
 			} else {
