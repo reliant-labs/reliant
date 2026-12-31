@@ -1444,6 +1444,8 @@ func (g *Graph) newAccount() (*account.Service, error) {
 		Logger:       g.Log,
 		Config:       g.Cfg,
 		Purger:       purger,
+		OpenRuns:     store.NewWorkflowExtStore(g.ORM()),
+		Runs:         g.RunLifecycle(),
 		ControlPlane: g.CallerControlPlane().Client(),
 	})
 }

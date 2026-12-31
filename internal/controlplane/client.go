@@ -58,6 +58,15 @@ type Account struct {
 	OnboardingCompleted bool
 }
 
+// AccountDeletionPreview is what the control plane says about deleting the
+// account, without doing it.
+type AccountDeletionPreview struct {
+	// Blockers, when non-empty, are why a deletion would be refused now.
+	Blockers []AccountDeletionBlocker
+	// Wallet is nil when the control plane quoted none.
+	Wallet *AccountDeletionWalletQuote
+}
+
 // AccountDeletionWalletQuote is what deleting the account would do to the
 // caller's wallet, as quoted by the control plane: paid credit refunded to the
 // card, promotional credit forfeited.
@@ -276,23 +285,23 @@ func (c *client) GetCurrentAccount(ctx context.Context, jwt string) (*Account, e
 	return a, nil
 }
 
-func (c *client) PreviewAccountDeletionWallet(ctx context.Context, jwt string) (*AccountDeletionWalletQuote, error) {
+func (c *client) PreviewAccountDeletion(ctx context.Context, jwt string) (*AccountDeletionPreview, error) {
 	req := connect.NewRequest(&userv1.PreviewAccountDeletionRequest{})
 	attachAuthorization(req, "Bearer "+strings.TrimSpace(jwt))
 	resp, err := c.users.PreviewAccountDeletion(ctx, req)
 	if err != nil {
 		return nil, classifyAccountDeleted(err)
 	}
-	w := resp.Msg.GetWallet()
-	if w == nil {
-		return nil, nil
+	out := &AccountDeletionPreview{Blockers: deletionBlockers(resp.Msg.GetBlockers())}
+	if w := resp.Msg.GetWallet(); w != nil {
+		out.Wallet = &AccountDeletionWalletQuote{
+			RefundCents:         w.GetRefundCents(),
+			Destinations:        refundDestinations(w.GetDestinations()),
+			UnrefundableCents:   w.GetUnrefundableCents(),
+			ForfeitedPromoCents: w.GetForfeitedPromoCents(),
+		}
 	}
-	return &AccountDeletionWalletQuote{
-		RefundCents:         w.GetRefundCents(),
-		Destinations:        refundDestinations(w.GetDestinations()),
-		UnrefundableCents:   w.GetUnrefundableCents(),
-		ForfeitedPromoCents: w.GetForfeitedPromoCents(),
-	}, nil
+	return out, nil
 }
 
 func (c *client) DeleteCurrentUserAccount(ctx context.Context, jwt string) (*AccountDeletionResult, error) {
@@ -302,12 +311,9 @@ func (c *client) DeleteCurrentUserAccount(ctx context.Context, jwt string) (*Acc
 	if err != nil {
 		return nil, classifyAccountDeleted(err)
 	}
-	out := &AccountDeletionResult{RefundPending: resp.Msg.GetRefundPending()}
-	for _, b := range resp.Msg.GetBlockers() {
-		out.Blockers = append(out.Blockers, AccountDeletionBlocker{
-			Reason: b.GetReason(),
-			Detail: b.GetDetail(),
-		})
+	out := &AccountDeletionResult{
+		Blockers:      deletionBlockers(resp.Msg.GetBlockers()),
+		RefundPending: resp.Msg.GetRefundPending(),
 	}
 	if w := resp.Msg.GetWallet(); w != nil {
 		out.RefundedCents = w.GetRefundedCents()
@@ -316,6 +322,14 @@ func (c *client) DeleteCurrentUserAccount(ctx context.Context, jwt string) (*Acc
 		out.ForfeitedPromoCents = w.GetForfeitedPromoCents()
 	}
 	return out, nil
+}
+
+func deletionBlockers(in []*userv1.AccountDeletionBlocker) []AccountDeletionBlocker {
+	var out []AccountDeletionBlocker
+	for _, b := range in {
+		out = append(out, AccountDeletionBlocker{Reason: b.GetReason(), Detail: b.GetDetail()})
+	}
+	return out
 }
 
 func refundDestinations(in []*userv1.WalletRefundDestination) []RefundDestination {

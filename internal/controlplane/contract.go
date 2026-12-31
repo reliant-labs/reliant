@@ -77,11 +77,11 @@ type Service interface {
 	// outside the org PermissionDenied.
 	ListPendingAdminActionApprovals(ctx context.Context, jwt, orgID string, now time.Time) ([]AdminActionApproval, error)
 
-	// PreviewAccountDeletionWallet asks the control plane what deleting the
-	// caller's account would refund and forfeit. Changes nothing. The error
-	// wraps ErrAccountDeletionConfirmed when the platform account is already
-	// verifiably deleted.
-	PreviewAccountDeletionWallet(ctx context.Context, jwt string) (*AccountDeletionWalletQuote, error)
+	// PreviewAccountDeletion asks the control plane whether it would refuse
+	// to delete the caller's account, and what deleting it would refund and
+	// forfeit. Changes nothing. The error wraps ErrAccountDeletionConfirmed
+	// when the platform account is already verifiably deleted.
+	PreviewAccountDeletion(ctx context.Context, jwt string) (*AccountDeletionPreview, error)
 
 	// DeleteCurrentUserAccount asks the control plane to settle the caller's
 	// wallet (refund paid credit, forfeit promotional credit) and tombstone

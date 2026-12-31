@@ -100585,12 +100585,36 @@
     },
     {
       "consumer": "Account",
+      "field": "OpenRuns",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/account.OpenRuns",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Account",
       "field": "Purger",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/account.Purger",
       "methods": [],
       "candidates": [],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "Account",
+      "field": "Runs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/account.Runs",
+      "methods": [],
+      "candidates": [
+        "RunLifecycle"
+      ],
+      "providers": [
+        "RunLifecycle"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "AccountRecorder",

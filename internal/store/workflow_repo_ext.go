@@ -141,6 +141,27 @@ func ListRootWorkflows(ctx context.Context, db orm.Context, chatID string) ([]*c
 	})
 }
 
+// ListOpenAccountRuns lists the runs that have not ended (pending, active or
+// paused) in the chats that deleting userID's account removes: their own, and
+// every chat in a project of theirs, which goes with the project whoever owns
+// it. It lists each chat's own run and its compaction. A sub-agent runs inside
+// its chat's run, so it is not listed.
+func ListOpenAccountRuns(ctx context.Context, db orm.Context, userID string) ([]core.OpenRun, error) {
+	var runs []core.OpenRun
+	if err := db.Bun().NewRaw(`SELECT w.chat_id, w.id AS workflow_id
+FROM workflows w
+WHERE w.chat_id = ANY(ARRAY(
+    SELECT id FROM chats WHERE user_id = ?0
+    UNION
+    SELECT c.id FROM chats c JOIN projects p ON p.id = c.project_id WHERE p.user_id = ?0))
+  AND w.parent_id IS NULL
+  AND (w.state IN (1, 2) OR (w.state = 3 AND w.stop_reason = 3))
+ORDER BY w.id`, userID).Scan(ctx, &runs); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("list the account's open runs: %w", err)
+	}
+	return runs, nil
+}
+
 // ListWorkflowsByStatus is every workflow at one lifecycle, oldest first:
 // startup recovery restarts workers for the active ones.
 func ListWorkflowsByStatus(ctx context.Context, db orm.Context, status core.WorkflowStatus) ([]*core.Workflow, error) {

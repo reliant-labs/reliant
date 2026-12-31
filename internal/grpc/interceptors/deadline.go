@@ -60,6 +60,9 @@ func ProcedureTimeouts(owned ...map[string]time.Duration) map[string]time.Durati
 		// A test push waits up to 10s for the browser's push service
 		// (webpush.RequestTimeout), then writes down what became of it.
 		"/reliant.v1.PushService/SendTestPush": 14 * time.Second,
+		// Ends the account's runs (up to 5s), then deletes the platform account,
+		// which refunds the wallet through the payment provider, then purges.
+		"/reliant.v1.AccountService/DeleteAccount": 14 * time.Second,
 		// Provider API key validation - Gemini requires minimum 10s deadline
 		"/reliant.v1.SettingsService/ValidateProviderAPIKey":            20 * time.Second,
 		"/reliant.v1.ProviderAccountService/AddProviderAPIKey":          20 * time.Second,

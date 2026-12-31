@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -24,12 +25,12 @@ import (
 // PRODUCTION cannot turn a local-purge test into a real account-deletion RPC
 // against the live control plane.
 func newLocalOnlyAccountService(t *testing.T, repo *db.TestDB) *Service {
-	return NewTestAccount(t, WithAccountDeps(Deps{Purger: purgetest.New(t, repo)}))
+	return NewTestAccount(t, WithAccountDeps(Deps{Purger: purgetest.New(t, repo), OpenRuns: &accountRuns{}, Runs: &accountRuns{}}))
 }
 
 // newAccountService builds the service against a scripted control plane.
 func newAccountService(t *testing.T, repo *db.TestDB, cp ControlPlane) *Service {
-	return NewTestAccount(t, WithAccountDeps(Deps{Purger: purgetest.New(t, repo), ControlPlane: cp}))
+	return NewTestAccount(t, WithAccountDeps(Deps{Purger: purgetest.New(t, repo), OpenRuns: &accountRuns{}, Runs: &accountRuns{}, ControlPlane: cp}))
 }
 
 // stubControlPlane records the deletion call and returns a scripted outcome.
@@ -42,11 +43,23 @@ type stubControlPlane struct {
 
 	quote    *controlplane.AccountDeletionWalletQuote
 	quoteErr error
+	// previewTakes is how long the preview takes to answer.
+	previewTakes time.Duration
+	// lateBlockers come up after the preview, which does not name them.
+	lateBlockers bool
 }
 
-func (s *stubControlPlane) PreviewAccountDeletionWallet(_ context.Context, jwt string) (*controlplane.AccountDeletionWalletQuote, error) {
+func (s *stubControlPlane) PreviewAccountDeletion(_ context.Context, jwt string) (*controlplane.AccountDeletionPreview, error) {
 	s.lastJWT = jwt
-	return s.quote, s.quoteErr
+	time.Sleep(s.previewTakes)
+	if s.quoteErr != nil {
+		return nil, s.quoteErr
+	}
+	out := &controlplane.AccountDeletionPreview{Wallet: s.quote}
+	if !s.lateBlockers {
+		out.Blockers = s.blockers
+	}
+	return out, nil
 }
 
 func (s *stubControlPlane) DeleteCurrentUserAccount(_ context.Context, jwt string) (*controlplane.AccountDeletionResult, error) {
@@ -94,8 +107,8 @@ func TestDeleteAccount_ControlPlaneBlockStopsBeforeLocalPurge(t *testing.T) {
 	if !strings.Contains(err.Error(), "Cancel it in Billing") {
 		t.Errorf("error must carry the blocker's remedy, got %q", err.Error())
 	}
-	if cp.calls != 1 {
-		t.Errorf("control plane calls = %d, want 1", cp.calls)
+	if cp.calls != 0 {
+		t.Errorf("a deletion the preview refuses must not be asked for, got %d calls", cp.calls)
 	}
 }
 

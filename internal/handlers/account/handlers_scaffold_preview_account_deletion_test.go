@@ -21,7 +21,7 @@ func TestPreviewAccountDeletion_Generated(t *testing.T) {
 	t.Parallel()
 
 	// Never opened: every row is refused before the preview reads it.
-	svc := account.NewTestAccount(t, account.WithAccountDeps(account.Deps{Purger: &unusedPurger{}}))
+	svc := account.NewTestAccount(t, account.WithAccountDeps(account.Deps{Purger: &unusedPurger{}, OpenRuns: unusedRuns{}, Runs: unusedRuns{}}))
 
 	minted, err := fat.Mint()
 	if err != nil {

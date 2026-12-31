@@ -187,6 +187,35 @@ type step struct {
 	sql  string
 }
 
+// tombstoneSteps run before the deletes, as a project's purge does for its
+// chats (purgeLockedChats, internal/store/project_delete.go): they lock the
+// chats that go, which are the user's own and every chat in a project of
+// theirs, and record them and their runs as deleted. A write in flight is
+// waited for and its rows deleted below; a later one, from a run or a tool
+// call that has not heard of the deletion yet, is refused instead of leaving
+// rows with no chat (chat_write_admission). A machine that is still connected
+// learns from the record which background commands to stop.
+//
+// The record is the ids alone and names no one. It stays, and does not count
+// toward the deleted total.
+var tombstoneSteps = []step{
+	{"tombstone chats", `
+		WITH going AS (
+			SELECT id FROM chats WHERE id = ANY(` + goingChatsSQL + `) ORDER BY id FOR UPDATE)
+		INSERT INTO purged_chats (chat_id) SELECT id FROM going ON CONFLICT DO NOTHING`},
+	{"tombstone workflows", `
+		INSERT INTO purged_workflows (workflow_id, chat_id)
+		SELECT id, chat_id FROM workflows WHERE chat_id = ANY(` + goingChatsSQL + `)
+		ON CONFLICT DO NOTHING`},
+}
+
+// goingChatsSQL is the ids of the chats that deleting the account $1 removes,
+// as an array so that they are an index condition (chatPurgeSteps says why).
+const goingChatsSQL = `ARRAY(
+	SELECT id FROM chats WHERE user_id = $1
+	UNION
+	SELECT c.id FROM chats c JOIN projects p ON p.id = c.project_id WHERE p.user_id = $1)`
+
 // purgeSteps is the ordered delete sequence. Read it top to bottom as
 // "innermost RESTRICT-ing children first, cascade roots last".
 //
@@ -543,6 +572,12 @@ func (p *Purger) Purge(ctx context.Context, userID string) (int64, error) {
 		if _, err := p.deps.DB.Exec(ctx, `INSERT INTO llm_usage_purged_users (user_id) VALUES ($1)
 			ON CONFLICT (user_id) DO UPDATE SET purged_at = now()`, userID); err != nil {
 			return fmt.Errorf("accountpurge: fence llm usage: %w", err)
+		}
+
+		for _, s := range tombstoneSteps {
+			if _, err := p.exec(ctx, s, userID); err != nil {
+				return err
+			}
 		}
 
 		for _, s := range purgeSteps {
