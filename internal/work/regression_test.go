@@ -3,6 +3,7 @@
 package work_test
 
 import (
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -14,13 +15,21 @@ import (
 )
 
 func TestClaims_ExpiredBeyondCleanupBatch(t *testing.T) {
-	for _, operation := range []string{"claim", "next", "renew", "finish", "move"} {
+	for _, operation := range []string{"claim", "next", "renew", "finish", "move", "claim-wait", "next-wait", "renew-wait", "finish-wait", "move-wait"} {
 		t.Run(operation, func(t *testing.T) {
 			w := newWorld(t)
 			filler := w.task(ann, "filler", work.CategoryReady)
 			target := w.task(ann, "target", work.CategoryReady)
 			if filler.ID > target.ID {
 				filler, target = target, filler
+			}
+			attemptsWait := strings.HasSuffix(operation, "-wait")
+			if attemptsWait {
+				for range work.MaxFailedAttempts - 1 {
+					previous := w.claim(w.agent(alice, acme, "builder"), target.ID, work.RoleBuild).Claim
+					w.clock.advance(work.DefaultLease + time.Minute)
+					require.NoError(t, w.svc.SweepClaim(w.ctx, work.RunClaim{ID: previous.ID, OrgID: acme, TaskID: target.ID, Fence: previous.Fence}, work.RunPaused))
+				}
 			}
 			run := w.agent(alice, acme, "builder")
 			old := w.claim(run, target.ID, work.RoleBuild).Claim
@@ -33,6 +42,13 @@ func TestClaims_ExpiredBeyondCleanupBatch(t *testing.T) {
 			require.NoError(t, err)
 			ref := work.ClaimRef{ClaimID: old.ID, Fence: old.Fence}
 			switch operation {
+			case "claim-wait":
+				_, err = w.svc.Claim(w.ctx, run, work.ClaimInput{TaskID: target.ID, Role: work.RoleBuild})
+				assert.ErrorIs(t, err, work.ErrWaiting)
+			case "next-wait":
+				got, err := w.svc.ClaimNext(w.ctx, run, work.ClaimNextInput{Role: work.RoleBuild, Filter: work.TaskFilter{LaneIDs: []string{target.LaneID}, Search: target.Title}})
+				require.NoError(t, err)
+				assert.Nil(t, got)
 			case "claim":
 				got := w.claim(run, target.ID, work.RoleBuild)
 				assert.False(t, got.AlreadyHeld)
@@ -44,15 +60,42 @@ func TestClaims_ExpiredBeyondCleanupBatch(t *testing.T) {
 				assert.Equal(t, target.ID, got.Task.ID)
 				assert.NotEqual(t, old.ID, got.Claim.ID)
 				assert.Greater(t, got.Claim.Fence, old.Fence)
-			case "renew":
+			case "renew", "renew-wait":
 				_, err = w.svc.RenewClaim(w.ctx, run, ref)
 				assert.ErrorIs(t, err, work.ErrStaleClaim)
-			case "finish":
+			case "finish", "finish-wait":
 				_, err = w.svc.FinishClaim(w.ctx, run, work.FinishClaimInput{ClaimRef: ref, Outcome: work.OutcomeDone})
 				assert.ErrorIs(t, err, work.ErrStaleClaim)
-			case "move":
+			case "move", "move-wait":
 				_, err = w.svc.MoveTask(w.ctx, run, work.MoveTaskInput{TaskID: target.ID, ExpectedVersion: target.Version, LaneID: target.LaneID, Fence: old.Fence})
 				assert.ErrorIs(t, err, work.ErrStaleClaim)
+			}
+			// Check storage before any read-side cleanup could hide a rollback.
+			assertLapsed := func() {
+				var state, reason string
+				var ended time.Time
+				require.NoError(t, w.env.SQL.QueryRowContext(w.ctx, `SELECT state, reason, ended_at FROM work_claims WHERE id = $1`, old.ID).Scan(&state, &reason, &ended))
+				assert.Equal(t, string(work.ClaimLapsed), state)
+				assert.Equal(t, "the lease ran out", reason)
+				assert.False(t, ended.IsZero())
+			}
+			assertLapsed()
+			require.NoError(t, w.svc.SweepClaim(w.ctx, work.RunClaim{ID: old.ID, OrgID: acme, TaskID: target.ID, Fence: old.Fence}, work.RunRunning))
+			assertLapsed()
+			wantFailures := 1
+			if attemptsWait {
+				wantFailures = work.MaxFailedAttempts
+			}
+			assert.Len(t, w.events(ann, target.ID, work.EventTaskClaimFailed), wantFailures)
+			got := w.get(ann, target.ID).Task
+			assert.Equal(t, target.Version, got.Version)
+			assert.Equal(t, target.LaneID, got.LaneID)
+			if attemptsWait {
+				require.Len(t, got.OpenWaits, 1)
+				assert.Equal(t, work.WaitAttempts, got.OpenWaits[0].Kind)
+				assert.Equal(t, int32(work.MaxFailedAttempts), got.OpenWaits[0].FailureCount)
+			} else {
+				assert.Empty(t, got.OpenWaits)
 			}
 		})
 	}

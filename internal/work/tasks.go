@@ -592,14 +592,12 @@ func (s *service) MoveTask(ctx context.Context, actor Actor, in MoveTaskInput) (
 	if err := s.lapseExpired(ctx, actor.OrgID); err != nil {
 		return Task{}, err
 	}
-	err := s.tx(ctx, func(ctx context.Context) error {
+	err := s.taskClaimTx(ctx, func(ctx context.Context) (*store.WorkTask, error) {
 		if err := s.lockBoard(ctx, actor.OrgID); err != nil {
-			return err
+			return nil, err
 		}
-		t, err := s.lockTask(ctx, actor.OrgID, in.TaskID)
-		if err != nil {
-			return err
-		}
+		return s.lockTask(ctx, actor.OrgID, in.TaskID)
+	}, func(ctx context.Context, t *store.WorkTask) error {
 		if err := s.checkFence(ctx, actor, t, in.Fence); err != nil {
 			return err
 		}
