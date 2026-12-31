@@ -80,6 +80,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/automation_takeover"
 	"github.com/reliant-labs/reliant/internal/handlers/background"
 	"github.com/reliant-labs/reliant/internal/handlers/catalog"
+	"github.com/reliant-labs/reliant/internal/handlers/change_attribution"
 	"github.com/reliant-labs/reliant/internal/handlers/chat"
 	"github.com/reliant-labs/reliant/internal/handlers/chat_trace"
 	"github.com/reliant-labs/reliant/internal/handlers/connection"
@@ -1411,6 +1412,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		CoverageSource:        g.CoverageSource(),
 		PullRequestRecord:     g.PullRequestRecord(),
 		ChatTrace:             g.ChatTrace(),
+		ChangeAttribution:     g.ChangeAttribution(),
 		Pipeline:              g.Pipeline(),
 		SvcGtm:                g.SvcGtm(),
 		ProjectGroup:          g.ProjectGroup(),
@@ -2641,6 +2643,20 @@ func (g *Graph) newChatTrace() (*chat_trace.Service, error) {
 		Chats:  store.NewChatExtStore(g.ORM()),
 		Spans:  ChatTraceSpans(g.ServerProcessConfig.GetControlPlane()),
 		Now:    nil, // optional — no provider
+	})
+}
+
+// newChangeAttribution constructs the change-attribution handler
+// (internal/handlers/change_attribution): a release's "Made by" column. It
+// reads the access snapshots and never writes them (ChangeAttributionGitHub).
+func (g *Graph) newChangeAttribution() (*change_attribution.Service, error) {
+	return change_attribution.New(change_attribution.Deps{
+		Logger:  g.Log,
+		Config:  g.Cfg,
+		Changes: store.NewChangeAttributionExtStore(g.ORM()),
+		Grants:  store.NewPipelineStatusExtStore(g.ORM()),
+		GitHub:  ChangeAttributionGitHub(g.GitHubAccess()),
+		Now:     nil, // optional — no provider
 	})
 }
 

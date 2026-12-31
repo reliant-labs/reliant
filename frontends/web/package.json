@@ -12,6 +12,7 @@
       "AutomationTakeoverService",
       "BackgroundService",
       "CatalogService",
+      "ChangeAttributionService",
       "ChatService",
       "ChatTraceService",
       "ConnectionService",

@@ -76,6 +76,7 @@ withhold AutomationTakeoverService # org-admin takeover of a departed member's a
 withhold SecretExecService        # machine-bound CLI approval flow; not an SDK surface
 withhold BackgroundService        # daemon-facing wiring
 withhold CatalogService           # not part of the first public surface
+withhold ChangeAttributionService # a release's Made by column in the web app; not part of the first public surface
 withhold ChatTraceService         # the web Trace/Cost tab; not part of the first public surface
 withhold ConnectionService        # not part of the first public surface
 withhold ConnectorService         # not part of the first public surface

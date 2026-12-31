@@ -4,8 +4,9 @@
  * The release detail page's tabs:
  *
  *   Changes    compared with the release before it (changeable): the commits
- *              between them, the images whose digest moved, the Kubernetes
- *              objects added / modified / removed, and the deploy note.
+ *              between them and who made each (MadeBy.tsx), the images whose
+ *              digest moved, the Kubernetes objects added / modified / removed,
+ *              and the deploy note.
  *              DeployService.CompareReleases, which reads only what the ledger
  *              recorded — so a release cut before commit ranges or bundles were
  *              recorded says so instead of showing an empty "no changes".
@@ -46,6 +47,7 @@ import { cn } from "@/lib/utils";
 
 import { consolePath, withSearch } from "../Console/paths";
 import { ReleaseComparison } from "../Observability/ReleaseComparison";
+import { useMadeBy } from "./MadeBy";
 import { Ago, Facts, INK_BUTTON, Note, Panel } from "./releaseParts";
 import { shortVersion, type ReleaseEnv } from "./releaseModel";
 
@@ -59,17 +61,21 @@ function Table<T extends object>({
   rows,
   rowKey,
   testId,
+  stacked,
 }: {
   label: string;
   columns: DataTableColumn<T & Record<string, unknown>>[];
   rows: T[];
   rowKey: (row: T) => string;
   testId?: string;
+  /** A list of cards on a phone. */
+  stacked?: boolean;
 }) {
   return (
     <div data-testid={testId}>
       <DataTable
         flush
+        stacked={stacked}
         ariaLabel={label}
         columns={columns}
         data={rows.map((row) => ({ ...row }) as T & Record<string, unknown>)}
@@ -152,25 +158,32 @@ const CHANGE_STATUS: Record<ChangeKind, { label: string; tone: StatusTone }> = {
   unknown: { label: "Changed", tone: "neutral" },
 };
 
-function CommitRows({ commits }: { commits: ReleaseCommit[] }) {
+function CommitRows({ commits, repo }: { commits: ReleaseCommit[]; repo: string }) {
+  const madeBy = useMadeBy(repo, commits);
   return (
-    <Table<ReleaseCommit>
-      label="Commits"
-      testId="release-commits"
-      rows={commits}
-      rowKey={(commit) => commit.sha}
-      columns={[
-        { key: "sha", header: "Commit", width: "6rem", render: (_, commit) => <Mono value={commit.sha} /> },
-        {
-          key: "subject",
-          header: "Subject",
-          className: GROW,
-          render: (_, commit) => truncated(commit.subject || <span className="text-ink-muted">No subject recorded</span>, commit.subject),
-        },
-        { key: "author", header: "Author", className: "text-ink-muted" },
-        { key: "time", header: "When", className: "text-ink-muted", render: (_, commit) => <Ago at={commit.time} /> },
-      ]}
-    />
+    <>
+      {madeBy.note}
+      <Table<ReleaseCommit>
+        label="Commits"
+        testId="release-commits"
+        rows={commits}
+        rowKey={(commit) => commit.sha}
+        stacked
+        columns={[
+          { key: "sha", header: "Commit", width: "6rem", render: (_, commit) => <Mono value={commit.sha} /> },
+          {
+            key: "subject",
+            header: "Subject",
+            className: GROW,
+            stackTitle: true,
+            render: (_, commit) => truncated(commit.subject || <span className="text-ink-muted">No subject recorded</span>, commit.subject),
+          },
+          { key: "author", header: "Author", className: "text-ink-muted" },
+          ...(madeBy.column ? [madeBy.column] : []),
+          { key: "time", header: "When", className: "text-ink-muted", render: (_, commit) => <Ago at={commit.time} /> },
+        ]}
+      />
+    </>
   );
 }
 
@@ -228,7 +241,7 @@ export function ChangesTab({ project, release, base, baseReason, baseOptions, on
         {own && own.commits.length > 0 && (
           <Panel title="Commits" meta={own.total || own.commits.length} flush testId="release-commits-panel">
             {own.truncated && <TruncatedNote shown={own.commits.length} total={own.total} />}
-            <CommitRows commits={own.commits} />
+            <CommitRows commits={own.commits} repo={release.repo} />
           </Panel>
         )}
         {noteBlock}
@@ -247,7 +260,7 @@ export function ChangesTab({ project, release, base, baseReason, baseOptions, on
       ) : comparison.error || !comparison.data ? (
         <ErrorNote what="The comparison" error={comparison.error} onRetry={() => void comparison.refetch()} testId="release-changes-error" />
       ) : (
-        <ComparisonPanels comparison={comparison.data} base={base} env={env} />
+        <ComparisonPanels comparison={comparison.data} base={base} env={env} repo={release.repo} />
       )}
       {noteBlock}
     </div>
@@ -325,7 +338,7 @@ function BaseMenu({ value, options, onChange }: { value: string; options: Releas
   );
 }
 
-function ComparisonPanels({ comparison, base, env }: { comparison: Comparison; base: string; env: ReleaseEnv | null }) {
+function ComparisonPanels({ comparison, base, env, repo }: { comparison: Comparison; base: string; env: ReleaseEnv | null; repo: string }) {
   const { commits, artifacts, objects } = comparison;
   const count = (kind: ChangeKind) => objects.deltas.filter((delta) => delta.change === kind).length;
   return (
@@ -359,7 +372,7 @@ function ComparisonPanels({ comparison, base, env }: { comparison: Comparison; b
             )}
             {commits.truncated && <TruncatedNote shown={commits.commits.length} total={commits.total} />}
             {commits.commits.length > 0 ? (
-              <CommitRows commits={commits.commits} />
+              <CommitRows commits={commits.commits} repo={repo} />
             ) : (
               <p className="px-4 pb-4 text-sm text-ink-muted">No commits between them.</p>
             )}
