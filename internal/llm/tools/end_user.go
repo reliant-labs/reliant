@@ -648,6 +648,7 @@ var endUserStartedWithheld = map[string]bool{
 	ToolWriteScenario: true, ToolEditScenario: true, ToolDeleteScenario: true,
 	// Machines, pools and Forge Changes.
 	ToolManageMachine: true, ToolManageMachinePool: true, ToolManageChange: true,
+	ToolStopChangeArm: true,
 }
 
 // WithheldFromEndUserStartedRun reports whether a run started from an end

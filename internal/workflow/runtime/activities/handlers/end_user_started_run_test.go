@@ -43,6 +43,7 @@ func TestEndUserStartedRunIsRefusedTools(t *testing.T) {
 		tools.ToolCreateWorkflow, tools.ToolEditWorkflow, tools.ToolWriteWorkflow,
 		tools.ToolWriteScenario, tools.ToolEditScenario, tools.ToolDeleteScenario,
 		tools.ToolManageMachine, tools.ToolManageMachinePool, tools.ToolManageChange,
+		tools.ToolStopChangeArm,
 	}
 	ctx := context.Background()
 	marked := &ExecuteToolsActivity{triggers: markedLaunch{}}
