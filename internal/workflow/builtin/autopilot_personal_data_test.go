@@ -304,6 +304,41 @@ func TestAutopilot_NamedCredentialsReachNoRequest(t *testing.T) {
 	}
 }
 
+func TestAutopilot_UnterminatedCredentialContainerReachesNoRequest(t *testing.T) {
+	t.Parallel()
+	const evidence = "Evidence: \"api_key\": [\n  \"k-1\",\n  \"k-2\""
+	require.Less(t, len(evidence), 4096)
+	for _, tc := range []struct{ workflow, scenario, node, field, step string }{
+		{"autopilot-investigate-issue", "personal_data_in_the_findings_is_not_filed", "agent", "evidence", "filed"},
+		{"autopilot-issue-worker", "gate_still_failing_after_retry_publishes_nothing", "gate_retry", "stdout", "issue_comment_failed"},
+	} {
+		t.Run(tc.workflow, func(t *testing.T) {
+			sent := sentByStep(t, tc.workflow, tc.scenario, func(sc *wfscenario.Scenario) {
+				found := false
+				for _, e := range sc.Events {
+					if e.Node == tc.node {
+						found = true
+						if tc.node == "agent" {
+							e.Output["response"].(map[string]any)[tc.field] = evidence
+						} else {
+							e.Output[tc.field] = evidence
+						}
+					}
+				}
+				require.True(t, found)
+				sc.Expect = &wfscenario.Expectation{Outcome: wfscenario.OutcomeCompleted}
+			})
+			require.NotEmpty(t, sent[tc.step])
+			text := strings.Join(sent[tc.step], "\n")
+			assert.Contains(t, text, "Evidence:")
+			assert.Contains(t, text, "[credential]")
+			for _, secret := range []string{"k-1", "k-2"} {
+				assert.NotContains(t, text, secret)
+			}
+		})
+	}
+}
+
 func TestAutopilot_OversizedCredentialContainerReachesNoRequest(t *testing.T) {
 	t.Parallel()
 	var container strings.Builder

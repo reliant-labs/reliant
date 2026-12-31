@@ -424,8 +424,8 @@ var dictStart = regexp.MustCompile(`^\{\s*["']`)
 const maxStructure = 4 << 10
 
 // redactStructure replaces every value in the list or object the match opens,
-// and keeps its keys. One with no end is read to the end of its line, unless
-// the scan bound is reached: then the uncertain remainder is omitted.
+// and keeps its keys. If no end is found within the scan bound, the uncertain
+// remainder is omitted.
 func redactStructure(s string, m []int) (string, bool) {
 	name, inQuotes, open := group(s, m, 1), group(s, m, 2) != "", m[2*3]
 	if s[open] == '{' && !inQuotes && !dictStart.MatchString(s[open:min(len(s), open+40)]) {
@@ -448,16 +448,10 @@ func redactStructure(s string, m []int) (string, bool) {
 		}
 	}
 	if depth != 0 {
-		if end-open >= maxStructure {
-			// The container's end is unknown. Resuming at a newline would
-			// expose later values whose only credential signal is this key.
-			m[1] = len(s)
-			return s[m[0]:open] + Credential, true
-		}
-		end = len(s)
-		if i := strings.IndexByte(s[open:], '\n'); i >= 0 {
-			end = open + i
-		}
+		// The container's end is unknown. Resuming at a newline would
+		// expose later values whose only credential signal is this key.
+		m[1] = len(s)
+		return s[m[0]:open] + Credential, true
 	} else if end < len(s) && s[end] == '(' {
 		return "", false // a markdown link
 	}

@@ -81,6 +81,24 @@ inputs:
     min: 10
     max: 200
     description: The most agent turns for one round (a retry after a failed gate gets half)
+  max_cost_usd:
+    type: number
+    default: 0
+    min: 0
+    description: >-
+      Most one attempt at a round may spend on model calls, in US dollars, its sub-agents included; 0 = no cap. Works only
+      with Reliant AI as the provider: on a subscription, your own API key or a local model the agent is refused,
+      because those report no cost.
+  max_minutes:
+    type: integer
+    default: 0
+    min: 0
+    description: Most minutes one attempt at a round may take, waits included; 0 = no cap. Works with every provider
+  max_tool_calls:
+    type: integer
+    default: 0
+    min: 0
+    description: Most tool calls one attempt at a round may make, its sub-agents included; 0 = no cap. Works with every provider
   gate_command:
     type: string
     description: >-
@@ -477,6 +495,9 @@ nodes:
           args:
             model: "{{ inputs.model }}"
             max_turns: "{{ inputs.max_turns }}"
+            max_cost_usd: "{{ inputs.max_cost_usd }}"
+            max_minutes: "{{ inputs.max_minutes }}"
+            max_tool_calls: "{{ inputs.max_tool_calls }}"
             tools: [view, edit, write, find_replace, shell, shell_output, shell_wait, shell_list, shell_kill, code_context, skill]
             tool_params:
               shell:
@@ -568,6 +589,9 @@ nodes:
           args:
             model: "{{ inputs.model }}"
             max_turns: "{{ inputs.max_turns / 2 }}"
+            max_cost_usd: "{{ inputs.max_cost_usd }}"
+            max_minutes: "{{ inputs.max_minutes }}"
+            max_tool_calls: "{{ inputs.max_tool_calls }}"
             tools: [view, edit, write, find_replace, shell, shell_output, shell_wait, shell_list, shell_kill, code_context, skill]
             tool_params:
               shell:
@@ -599,6 +623,8 @@ nodes:
                  : (has(nodes.agent) && has(nodes.agent.response) && nodes.agent.response != null ? nodes.agent.response
                     : {'outcome': 'blocked',
                        'summary': nodes.checkout.fresh == true ? 'The agent ended without submitting a result.'
+                         + (nodes.?agent_retry.?budget_message.orValue(nodes.?agent.?budget_message.orValue('')) != ''
+                            ? ' It was stopped at its budget: ' + nodes.?agent_retry.?budget_message.orValue(nodes.?agent.?budget_message.orValue('')) + '.' : '')
                                   : 'This machine has not fetched the PR\'s latest commits, so nothing was changed.',
                        'replies': []})) }}
             gate_passed: >-

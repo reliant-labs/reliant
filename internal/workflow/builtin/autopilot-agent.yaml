@@ -60,6 +60,27 @@ inputs:
     default: 60
     min: 1
     max: 200
+  max_cost_usd:
+    type: number
+    default: 0
+    min: 0
+    ui: hidden
+    description: >-
+      Most the agent may spend on model calls, in US dollars, its sub-agents included; 0 = no cap. Works only
+      with Reliant AI as the provider: on a subscription, your own API key or a local model the agent is refused,
+      because those report no cost.
+  max_minutes:
+    type: integer
+    default: 0
+    min: 0
+    ui: hidden
+    description: Most minutes the agent may take, waits included; 0 = no cap. Works with every provider
+  max_tool_calls:
+    type: integer
+    default: 0
+    min: 0
+    ui: hidden
+    description: Most tool calls the agent may make, its sub-agents included; 0 = no cap. Works with every provider
   finish_warning_turns:
     type: integer
     default: 5
@@ -80,6 +101,10 @@ outputs:
   # tool_use: the budget ran out while the agent was still working).
   stop_reason: "{{ nodes.agent_loop.stop_reason }}"
   turns: "{{ nodes.agent_loop._iterations }}"
+  # Which budget cap ended the agent (cost, minutes, tool_calls; empty when
+  # none did), and the same as a sentence.
+  budget_reached: "{{ has(nodes.agent_loop._budget_reached) ? nodes.agent_loop._budget_reached : '' }}"
+  budget_message: "{{ has(nodes.agent_loop._budget_message) ? nodes.agent_loop._budget_message : '' }}"
 
 entry: [agent_loop]
 
@@ -90,6 +115,11 @@ nodes:
     # errored turn stops it (re-issuing the same request would repeat it), and
     # max_turns bounds the rest.
     while: "outputs.completed != true && !(outputs.stop_reason in ['truncated', 'refused', 'error']) && iter.iteration < inputs.max_turns"
+    # Caps the caller sets; 0 is none. Checked between turns, like max_turns.
+    budget:
+      max_cost_usd: "{{ inputs.max_cost_usd }}"
+      max_minutes: "{{ inputs.max_minutes }}"
+      max_tool_calls: "{{ inputs.max_tool_calls }}"
     inline:
       entry: [call_llm]
       outputs:

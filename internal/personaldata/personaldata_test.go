@@ -106,7 +106,7 @@ func TestRedact_EachKind(t *testing.T) {
 		{"list over lines", "\"tokens\": [\n  \"k-1\",\n  \"k-2\"\n]", "\"tokens\": [\n  \"[credential]\",\n  \"[credential]\"\n]"},
 		{"object", `"credentials": {"user": "bob", "nested": {"pin": 482913}}, "n": 1`, `"credentials": {"user": "[credential]", "nested": {"pin": [credential]}}, "n": 1`},
 		{"list, escaped JSON", `{\"tokens\":[\"k-1\",\"k-2\"]}`, `{\"tokens\":[\"[credential]\",\"[credential]\"]}`},
-		{"list, cut short", `"api_key": ["k-1", "k-2`, `"api_key": ["[credential]", "[credential]`},
+		{"list, cut short", `"api_key": ["k-1", "k-2`, `"api_key": [credential]`},
 		{"list, YAML", "api_keys:\n  - k-1\n  - k-2\nname: x", "api_keys:\n  - [credential]\n  - [credential]\nname: x"},
 		{"block, YAML", "db:\n  password: |\n    correct\n    horse\n  host: x", "db:\n  password: |\n    [credential]\n  host: x"},
 		{"header as a pair", `{"name": "X-Api-Key", "value": "k-1"} ["Authorization", "k-2"]`, `{"name": "X-Api-Key", "value": "[credential]"} ["Authorization", "[credential]"]`},
@@ -270,6 +270,27 @@ func TestRedact_CoversForgesCredentialShapes(t *testing.T) {
 		if got := Redact(in); strings.Contains(got, secret) || !strings.Contains(got, Credential) {
 			t.Errorf("Redact(%q) = %q", in, got)
 		}
+	}
+}
+
+func TestRedact_UnterminatedCredentialContainers(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, key, value string }{
+		{"list", `"api_key": `, "[\n  \"k-1\",\n  \"k-2\""},
+		{"object", `"credentials": `, "{\n  \"prod\": \"k-1\",\n  \"dev\": \"k-2\""},
+		{"escaped list", `\"tokens\": `, "[\n  \\\"k-1\\\",\n  \\\"k-2\\\""},
+		{"nested list", `"passwords": `, "[\n  [\"k-1\"],\n  [\"k-2\"]"},
+		{"single line", `"api_key": `, `["k-1", "k-2"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := "Evidence: " + tc.key + tc.value
+			if len(in) >= maxStructure {
+				t.Fatal("regression must exercise a container below the scan bound")
+			}
+			if got, want := Redact(in), "Evidence: "+tc.key+Credential; got != want {
+				t.Errorf("Redact(%q) = %q, want %q", in, got, want)
+			}
+		})
 	}
 }
 

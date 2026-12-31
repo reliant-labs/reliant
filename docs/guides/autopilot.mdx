@@ -284,7 +284,7 @@ An ingest that learned nothing writes nothing and says so in the run. Without a 
 
 ## What it costs
 
-Nothing here has a budget of its own yet, so this is where your spend comes from:
+Nothing here has a budget until you set one, so this is where your spend comes from:
 
 - **PR review** runs one reviewer per PR, up to 40 turns, on the `powerful` tag with high thinking. It runs for **every** non-draft PR in the repositories you picked, including the ones agents open, so in a busy repository it is the largest line. Use `skip-review` on PRs that do not need it, and consider starting with one quiet repository.
 - **Security review** runs one reviewer per head commit, up to 50 turns, on the `powerful` tag with high thinking. Without `require_labels` that is **every push** to every non-draft PR in the repositories you picked, so in a busy repository set a label and opt PRs in.
@@ -293,6 +293,16 @@ Nothing here has a budget of its own yet, so this is where your spend comes from
 - **On-call** runs one investigation of up to 45 turns per *new* alert or error, at most five per notification, nothing for a repeat.
 - **Runbook ingest** runs one agent of up to 40 turns per resolved issue, at most three per notification. It runs only for resolutions a person made, in projects where you turned it on.
 - **Runbook upkeep** runs one review of up to 60 turns a week.
+
+PR review, security review, the issue worker and the review responder also take a budget for each agent they run. An attempt and its retry each get the whole budget. All three are `0`, no cap, by default:
+
+| Setting | What it caps | Works with |
+|---------|--------------|------------|
+| `max_cost_usd` | Dollars spent on model calls | Reliant AI only. A subscription, your own API key or a local model reports no cost per call, so the run fails before the first call rather than run uncapped |
+| `max_minutes` | Minutes the agent runs, waits included | Every provider |
+| `max_tool_calls` | Tool calls the agent makes | Every provider |
+
+An agent that uses up its budget stops after the turn it is in, and the run says which cap it reached. [Budgets](/workflows/custom-workflows#budgets) has the details.
 
 Open a finished run to see each model call's cost. The caps above are inputs, so lower `max_turns`, `max_investigations`, `max_ingests` and `max_review_rounds` to lower the ceiling.
 
