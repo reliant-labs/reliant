@@ -100,7 +100,7 @@ This is `autopilot-review-responder`, one of the [Autopilot](/guides/autopilot) 
 - **It never approves or merges.** No Autopilot workflow calls a merge. To merge from a workflow you compose that step yourself ([Merging is a workflow step](/integrations/github#merging-is-a-workflow-step-never-an-agent-tool)).
 - **It pushes only to the pull request's own branch.** Never to the default or a protected branch, never with `--force`. The agent's shell has no credentials.
 - **It ignores strangers.** Feedback from anyone outside `trusted_ids` starts nothing and never reaches the agent.
-- **It has no budget of its own.** Each round is up to 80 agent turns, three rounds per pull request, plus a retry. See [What it costs](/guides/autopilot#what-it-costs).
+- **It has no budget until you set one.** Each round is up to 80 agent turns, three rounds per pull request, plus a retry. Set [`max_cost_usd`, `max_minutes` or `max_tool_calls`](/guides/autopilot#what-it-costs) to cap each attempt.
 
 ## Troubleshooting
 

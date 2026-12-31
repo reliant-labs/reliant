@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/execfollow"
 	"github.com/reliant-labs/reliant/sdk/go/reliant"
@@ -89,7 +90,7 @@ A failing hook is logged and never stops the follow.`,
 // runWorkflowFollow drives a follow session and exits the process with the
 // engine's exit code when it is non-zero.
 func runWorkflowFollow(cmd *cobra.Command, executionID string, flags *followFlags) error {
-	conn, err := resolveConnection(cmd)
+	conn, err := cliconn.ResolveConnection(cmd)
 	if err != nil {
 		return err
 	}
@@ -99,7 +100,7 @@ func runWorkflowFollow(cmd *cobra.Command, executionID string, flags *followFlag
 		return err
 	}
 
-	client, err := conn.sdkClient()
+	client, err := conn.SDKClient()
 	if err != nil {
 		return err
 	}
@@ -113,7 +114,7 @@ func runWorkflowFollow(cmd *cobra.Command, executionID string, flags *followFlag
 		},
 		out:     cmd.OutOrStdout(),
 		hooks:   hooks,
-		funding: reliantv1connect.NewProviderAccountServiceClient(conn.httpClient(), conn.ServerURL),
+		funding: reliantv1connect.NewProviderAccountServiceClient(conn.HTTPClient(), conn.ServerURL),
 	})
 	if err != nil {
 		return err

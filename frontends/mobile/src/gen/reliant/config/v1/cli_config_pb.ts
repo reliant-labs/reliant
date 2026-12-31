@@ -65,8 +65,8 @@ export type CLIConnectionConfig = Message<"reliant.config.v1.CLIConnectionConfig
    * with no flags and no environment; pointing at another server is one value.
    * They are a projection of control-plane's deploy/kcl/lib/env.k
    * (reliant_endpoints), pinned against the generated
-   * electron/release.config.json by pkg/config's drift test. A release build
-   * stamps its own (pkg/config.BuildDefaults, .github/workflows/release.yml).
+   * electron/release.config.json by internal/config's drift test. A release build
+   * stamps its own (internal/config.BuildDefaults, .github/workflows/release.yml).
    *
    * @generated from field: string server_url = 1;
    */

@@ -13,6 +13,8 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -133,21 +135,21 @@ The answer is your consent to spend your own account, so only a person signed
 in to the Reliant app can give it: ` + fundingAnswerPlace + `. The CLI login
 is an access token any agent's shell can use, so the server does not take it
 from here. To stop a chat asking, choose "Use my accounts" or "Wait" for the
-organization in ` + providersSettingsPlace + `.
+organization in ` + usercmd.ProvidersSettingsPlace + `.
 
 Exit codes:
   0  the run has no open question
   4  the run waits on an open question`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
-			client := reliantv1connect.NewProviderAccountServiceClient(conn.httpClient(), conn.ServerURL)
+			client := reliantv1connect.NewProviderAccountServiceClient(conn.HTTPClient(), conn.ServerURL)
 			open, err := writeFundingQuestion(cmd.Context(), client, args[0], cmd.OutOrStdout(), jsonOut)
 			if err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 			if open {
 				return fundingOpenError{executionID: args[0]}

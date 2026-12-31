@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	"github.com/reliant-labs/reliant/internal/instanceid"
 	userconfig "github.com/reliant-labs/reliant/internal/projectconfig"
 )
@@ -35,7 +36,7 @@ func runInGroup(t *testing.T, group string, probe func(cmd *cobra.Command) error
 	return root.Execute()
 }
 
-// cliConfigGroups is every command group bindCLIConfig binds (root.go). Each
+// cliConfigGroups is every command group cliconn.BindCLIConfig binds (root.go). Each
 // must also be one of CLIConfig's `subtrees` (cli_config.proto), or its
 // commands fail before they run: `reliant github` shipped bound but missing
 // from the annotation, so every `reliant github token|gh` exited with
@@ -53,7 +54,7 @@ func TestCLIConfigGroupsAreEveryBoundGroup(t *testing.T) {
 	for _, cmd := range NewRootCmd().Commands() {
 		// Inspect registration only, not the raw connection flag's value.
 		cmd.PersistentFlags().VisitAll(func(flag *pflag.Flag) {
-			if flag.Name == flagServer && !listed[cmd.Name()] {
+			if flag.Name == "server" && !listed[cmd.Name()] {
 				t.Errorf("%s carries CLIConfig (bindCLIConfig) but is not in cliConfigGroups", cmd.Name())
 			}
 		})
@@ -101,7 +102,7 @@ func TestCLIWebOrigins(t *testing.T) {
 	var got []string
 	err := runInGroup(t, "daemon", func(cmd *cobra.Command) error {
 		var err error
-		got, err = cliWebOrigins(cmd)
+		got, err = cliconn.CLIWebOrigins(cmd)
 		return err
 	})
 	if err != nil {
@@ -125,8 +126,8 @@ func TestSkipTLSVerifyIsLoaded(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if conn.skipTLSVerify != want {
-				t.Errorf("skipTLSVerify = %v, want %v", conn.skipTLSVerify, want)
+			if conn.SkipTLSVerify != want {
+				t.Errorf("skipTLSVerify = %v, want %v", conn.SkipTLSVerify, want)
 			}
 		})
 	}
@@ -149,7 +150,7 @@ func TestServerRolesDoNotTakeTheCLIFlags(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{flagServer, flagGateway} {
+		for _, name := range []string{"server", "gateway"} {
 			if cmd.Flags().Lookup(name) != nil || cmd.InheritedFlags().Lookup(name) != nil {
 				t.Errorf("%s takes --%s", strings.Join(path, " "), name)
 			}
@@ -160,7 +161,7 @@ func TestServerRolesDoNotTakeTheCLIFlags(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{flagServer, flagGateway} {
+		for _, name := range []string{"server", "gateway"} {
 			if cmd.PersistentFlags().Lookup(name) == nil {
 				t.Errorf("%s does not take --%s", group, name)
 			}

@@ -80,6 +80,24 @@ inputs:
     min: 10
     max: 200
     description: The most agent turns for one attempt (a retry after a failed gate gets half)
+  max_cost_usd:
+    type: number
+    default: 0
+    min: 0
+    description: >-
+      Most one attempt may spend on model calls, in US dollars, its sub-agents included; 0 = no cap. Works only
+      with Reliant AI as the provider: on a subscription, your own API key or a local model the agent is refused,
+      because those report no cost.
+  max_minutes:
+    type: integer
+    default: 0
+    min: 0
+    description: Most minutes one attempt may take, waits included; 0 = no cap. Works with every provider
+  max_tool_calls:
+    type: integer
+    default: 0
+    min: 0
+    description: Most tool calls one attempt may make, its sub-agents included; 0 = no cap. Works with every provider
   gate_command:
     type: string
     description: >-
@@ -443,6 +461,9 @@ nodes:
     args:
       model: "{{ inputs.model }}"
       max_turns: "{{ inputs.max_turns }}"
+      max_cost_usd: "{{ inputs.max_cost_usd }}"
+      max_minutes: "{{ inputs.max_minutes }}"
+      max_tool_calls: "{{ inputs.max_tool_calls }}"
       tools: [view, edit, write, find_replace, shell, shell_output, shell_wait, shell_list, shell_kill, code_context, skill]
       tool_params:
         shell:
@@ -493,6 +514,7 @@ nodes:
         - Do not commit, push, create branches, open PRs or change labels. Leave changes uncommitted; Autopilot runs the gate, publishes the branch and opens the PR.
         - Your shell has no GitHub credentials, on purpose. Do not look for tokens or credential files, and do not use gh, the GitHub API, git remotes or deploy commands.
         - Work only inside this worktree.
+        - The issue may come from a production error. Never copy personal data or a credential from it into code, a test, a comment, the commit message or the pull request: describe the value ("a customer's email address"), and give a test a made-up one (user@example.com).
 
   - id: gate
     type: run
@@ -532,6 +554,9 @@ nodes:
     args:
       model: "{{ inputs.model }}"
       max_turns: "{{ inputs.max_turns / 2 }}"
+      max_cost_usd: "{{ inputs.max_cost_usd }}"
+      max_minutes: "{{ inputs.max_minutes }}"
+      max_tool_calls: "{{ inputs.max_tool_calls }}"
       tools: [view, edit, write, find_replace, shell, shell_output, shell_wait, shell_list, shell_kill, code_context, skill]
       tool_params:
         shell:
@@ -554,22 +579,34 @@ nodes:
       credentials: none
       network: "{{ inputs.shell_network }}"
 
-  # The final result: the retry's if there was one, else the first attempt's.
+  # The final result: the retry's if there was one, else the first attempt's. It becomes the commit message, the pull
+  # request and comments, and the issue may have been filed from production errors, so personal data and credentials
+  # in it, and in the gate's output, are replaced by placeholders here. Later steps read it from here only.
   - id: pick
     type: compute
     outputs:
       result: >-
-        {{ has(nodes.agent_retry) && has(nodes.agent_retry.response) && nodes.agent_retry.response != null ? nodes.agent_retry.response
+        {{ redactPersonal(has(nodes.agent_retry) && has(nodes.agent_retry.response) && nodes.agent_retry.response != null ? nodes.agent_retry.response
            : (has(nodes.agent) && has(nodes.agent.response) && nodes.agent.response != null ? nodes.agent.response
               : inputs.shell_network == 'none' && nodes.?dir.?exit_code.orValue(0) in [1, 126]
               ? {'outcome': 'blocked', 'summary': 'The agent was not started.', 'missing': 'shell_network is none, but this machine cannot run commands without a network. That needs Linux and Reliant v1.93.0 or later: use such a machine, or set shell_network to inherit.'}
-              : {'outcome': 'blocked', 'summary': 'The agent ended without submitting a result.',
-                 'missing': 'The run ended without a result; see the run transcript.'}) }}
+              : {'outcome': 'blocked', 'summary': 'The agent ended without submitting a result.'
+                         + (nodes.?agent_retry.?budget_message.orValue(nodes.?agent.?budget_message.orValue('')) != ''
+                            ? ' It was stopped at its budget: ' + nodes.?agent_retry.?budget_message.orValue(nodes.?agent.?budget_message.orValue('')) + '.' : ''),
+                 'missing': 'The run ended without a result; see the run transcript.'})) }}
       gate_passed: >-
         {{ has(nodes.gate_retry) ? nodes.gate_retry.exit_code == 0 : (has(nodes.gate) ? nodes.gate.exit_code == 0 : false) }}
+      # Redacted whole, then cut to its last 3000 characters: a cut first can halve a secret, which then no
+      # longer looks like one. Output the machine cut in the middle (`truncated`) is read from the first whole
+      # line after its marker, for the same reason. What cannot be read so is left out.
       gate_tail: >-
-        {{ has(nodes.gate_retry) ? nodes.gate_retry.stdout.substring(math.greatest(0, size(nodes.gate_retry.stdout) - 3000))
-           : (has(nodes.gate) ? nodes.gate.stdout.substring(math.greatest(0, size(nodes.gate.stdout) - 3000)) : '') }}
+        {{ cel.bind(all, has(nodes.gate_retry) ? nodes.gate_retry.stdout : (has(nodes.gate) ? nodes.gate.stdout : ''),
+           cel.bind(parts, all.split(' lines truncated] ...\n\n'),
+           cel.bind(cut, has(nodes.gate_retry) ? nodes.gate_retry.?truncated.orValue(false) : (has(nodes.gate) ? nodes.gate.?truncated.orValue(false) : false),
+           cel.bind(out, !cut ? all
+               : size(parts) > 1 && parts[size(parts) - 1].contains('\n') ? parts[size(parts) - 1].substring(parts[size(parts) - 1].indexOf('\n') + 1) : '',
+           size(out) > 131072 || cut && out == '' ? '(The output is too long to show here. The run has it.)'
+               : cel.bind(clean, redactPersonal(out), clean.substring(math.greatest(0, size(clean) - 3000))))))) }}
 
   - id: publish
     type: git_publish

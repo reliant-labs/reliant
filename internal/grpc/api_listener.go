@@ -11,6 +11,7 @@ import (
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/middleware"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 )
 
@@ -103,7 +104,7 @@ func NewAPIListener(deps APIListenerDeps) (*APIListener, error) {
 		// not yet read a listener built outside internal/app, forge#3239.)
 		REST: true,
 		Edge: func(h http.Handler) http.Handler {
-			return withMembership(deps.Membership, deps.Policies, cors(securityHeaders(legacy(compressBrowserStreams(h)))))
+			return middleware.WithMembership(deps.Membership, deps.Policies, cors(securityHeaders(legacy(compressBrowserStreams(h)))))
 		},
 	})
 	if err != nil {

@@ -23,14 +23,15 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/cliauth"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/handlers/token"
 	"github.com/reliant-labs/reliant/internal/memtemp"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonruntime"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // ── forge reuses the Reliant session, end to end through the CLI ─────────
@@ -58,9 +59,9 @@ func isolateForgeCredHome(t *testing.T) (credPath, home string) {
 	}
 	t.Setenv("FORGE_HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv(envServerURL, "")
-	t.Setenv(envGatewayURL, "")
-	t.Setenv(envToken, "")
+	t.Setenv(cliconn.EnvServerURL, "")
+	t.Setenv(cliconn.EnvGatewayURL, "")
+	t.Setenv(cliconn.EnvToken, "")
 	t.Setenv(cloudcred.HelperEnv, "")
 	if err := os.MkdirAll(filepath.Join(home, ".reliant"), 0o700); err != nil {
 		t.Fatal(err)
@@ -184,7 +185,7 @@ func TestForgeCredential_ElectronDaemonSessionEndToEnd(t *testing.T) {
 	// The daemon starts.
 	cmd := &cobra.Command{}
 	cmd.SetOut(io.Discard)
-	if _, err := resolveOrAwaitCredentials(context.Background(), cmd, &connection{ServerURL: api.url}, "", cliauth.Account{}, t.TempDir(), true); err != nil {
+	if _, err := resolveOrAwaitCredentials(context.Background(), cmd, &cliconn.Connection{ServerURL: api.url}, "", cliauth.Account{}, t.TempDir(), true); err != nil {
 		t.Fatalf("daemon start: %v", err)
 	}
 
@@ -275,7 +276,7 @@ func TestForgeCredential_ManagedCloudDaemon(t *testing.T) {
 
 	cmd := &cobra.Command{}
 	cmd.SetOut(io.Discard)
-	if _, err := resolveOrAwaitCredentials(context.Background(), cmd, &connection{ServerURL: api.url}, "", cliauth.Account{},
+	if _, err := resolveOrAwaitCredentials(context.Background(), cmd, &cliconn.Connection{ServerURL: api.url}, "", cliauth.Account{},
 		t.TempDir(), daemonNonInteractive(false, true)); err != nil {
 		t.Fatalf("a managed daemon failed to start on its mounted credential: %v", err)
 	}
@@ -450,7 +451,7 @@ func TestDaemonRegister_AsksForDaemonConnectAlone(t *testing.T) {
 	cp := newFakeCP(t, "rlat_NEWDAEMON000000000")
 	cmd := &cobra.Command{}
 	cmd.SetOut(io.Discard)
-	if err := registerDaemon(context.Background(), cmd, &connection{ServerURL: cp.srv.URL}, "", cliauth.Account{}, false); err != nil {
+	if err := registerDaemon(context.Background(), cmd, &cliconn.Connection{ServerURL: cp.srv.URL}, "", cliauth.Account{}, false); err != nil {
 		t.Fatalf("registerDaemon: %v", err)
 	}
 	scope := strings.Fields(cp.lastRequest().Get("scope"))

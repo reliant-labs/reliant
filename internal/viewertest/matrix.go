@@ -116,6 +116,7 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.ChatService/MarkUnreadChat":                 AsOutsider,
 	"reliant.v1.ChatService/MoveChatToProject":              AsOutsider,
 	"reliant.v1.ChatService/ListChatProjects":               AsOutsider,
+	"reliant.v1.ChatService/ListChatPullRequests":           AsOutsider,
 	"reliant.v1.ChatService/AttachProjectToChat":            AsOutsider,
 	"reliant.v1.ChatService/DetachProjectFromChat":          AsOutsider,
 	"reliant.v1.ChatService/PauseChat":                      AsOutsider,

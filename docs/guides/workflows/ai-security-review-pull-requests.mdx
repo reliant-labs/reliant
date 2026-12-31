@@ -97,7 +97,7 @@ This is `autopilot-security-review`, one of the [Autopilot](/guides/autopilot) b
 - **It is not a guarantee.** The findings are advisory: a model reading code can miss a vulnerability or flag one that is not exploitable, which is why each finding says confirmed or suspected. Keep your own scanners, dependency checks and human review for security-sensitive changes.
 - **It never approves, requests changes or merges.** The workflow posts the review with the literal event `COMMENT`, and the reviewer has no GitHub write tools. Autopilot never merges; a person does.
 - **It does not run your code or touch live systems.** The reviewer is told never to build, test, install or execute the repository, and never to scan or probe a host. Its shell runs with no credentials. Its only network calls are advisory lookups for changed dependencies. [Agents in production](/deep-dives/agents-in-production) explains these limits.
-- **It has no budget of its own.** Each review can take up to 50 turns (`max_turns`) on the `powerful` tag. Without `require_labels`, every push to every non-draft pull request is reviewed. See [What it costs](/guides/autopilot#what-it-costs).
+- **It has no budget until you set one.** Each review can take up to 50 turns (`max_turns`) on the `powerful` tag. Without `require_labels`, every push to every non-draft pull request is reviewed. Set [`max_cost_usd`, `max_minutes` or `max_tool_calls`](/guides/autopilot#what-it-costs) to cap each review.
 - **In an organization, runs spend only the organization's AI accounts** by default. A person can allow their own accounts on the automation in the app, or an admin can add an organization account.
 
 ## Troubleshooting

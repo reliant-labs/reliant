@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/ghshim"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
@@ -87,6 +88,7 @@ type journalRecord struct {
 	Credentials    string     `json:"credentials,omitempty"`
 	KeepAlive      bool       `json:"keep_alive,omitempty"`
 	GrantID        string     `json:"grant_id,omitempty"`
+	PRReceipt      string     `json:"pr_receipt,omitempty"`
 
 	// StartTicks and PGID identify the process across pid reuse
 	// (osutil.ProcessIdentity: its start time and process group); Cgroup is
@@ -223,6 +225,7 @@ func recordOf(process *BackgroundProcess) journalRecord {
 		Credentials:    process.Credentials,
 		KeepAlive:      process.KeepAlive,
 		GrantID:        process.GrantID,
+		PRReceipt:      process.prReceipt,
 		StartTicks:     process.identity.Start,
 		PGID:           process.identity.PGID,
 		Cgroup:         process.tree.Cgroup(),
@@ -656,6 +659,8 @@ func restoredProcess(rec journalRecord, lines []OutputLineWithSeq, seq int64) *B
 		Credentials:    rec.Credentials,
 		KeepAlive:      rec.KeepAlive,
 		GrantID:        rec.GrantID,
+		prReceipt:      rec.PRReceipt,
+		prURLs:         ghshim.ReadReceipt(rec.PRReceipt),
 		stdout:         stdout,
 		stderr:         stderr,
 		combinedOutput: lines,

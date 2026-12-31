@@ -16,6 +16,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -23,7 +24,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 const gatedCardOrg = "55949942-3ee9-4cfc-bb7c-817bdba75186"
