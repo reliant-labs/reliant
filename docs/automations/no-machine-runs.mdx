@@ -76,7 +76,8 @@ A run for one of your [end users](/sdk/engine) has no machine, and neither does 
 - A [workflow-event](/automations/workflow-events) automation with `end_user_runs` set is saved and turned on only with **No machine**.
 - Its workflow can read your repository with the GitHub steps instead of a checkout: `github/repo.get_tree@1` lists the files, `github/repo.get_content@1` reads one and `github/code.search@1` searches them.
 - A chat started from such a run cannot be branched or connected to a machine.
-- Such a run cannot run an automation or a scenario, and cannot create or change automations, workflows, scenarios, machines, machine pools or [Forge Changes](/forge/observability/changes).
+- Such a run has none of the go-to-market tools.
+- It cannot run an automation or a scenario, and cannot create or change automations, workflows, scenarios, machines, machine pools or [Forge Changes](/forge/observability/changes).
 
 With `end_user_runs` and **No machine**, your own runs get no machine from that automation either. To keep one for yours, use two automations: one without `end_user_runs`, on your machine, and one with `end_user_runs`, **No machine** and `filter: "trigger.payload.end_user_run"`.
 

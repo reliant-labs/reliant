@@ -654,7 +654,13 @@ var endUserStartedWithheld = map[string]bool{
 }
 
 // WithheldFromEndUserStartedRun reports whether a run started from an end
-// user's run may not run name.
+// user's run may not run name: one of endUserStartedWithheld, or any tool
+// tagged TagGTM, since an end user's own run has none of them.
 func WithheldFromEndUserStartedRun(name string) bool {
-	return endUserStartedWithheld[strings.TrimSpace(name)]
+	name = strings.TrimSpace(name)
+	if endUserStartedWithheld[name] {
+		return true
+	}
+	def, ok := toolDefinition(name)
+	return ok && def.hasTag(TagGTM)
 }
