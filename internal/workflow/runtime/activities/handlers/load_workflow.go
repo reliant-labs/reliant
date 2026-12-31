@@ -106,12 +106,13 @@ type LoadWorkflowActivity struct {
 	// launches reads whether the chat's run was started from an end user's
 	// run (WithLaunchEvents); nil reads none as such.
 	launches runevents.LaunchEvents
+	limits   *launchLimits
 }
 
 // WithLaunchEvents sets where a root load reads whether the run was started
 // from an end user's run, which limits it as an end user's.
 func (a *LoadWorkflowActivity) WithLaunchEvents(launches runevents.LaunchEvents) *LoadWorkflowActivity {
-	a.launches = launches
+	a.launches, a.limits = launches, newLaunchLimits(chatviews.Of(a.repo))
 	return a
 }
 
@@ -687,8 +688,7 @@ const maxForkDepth = 64
 func (a *LoadWorkflowActivity) endUserInputs(ctx context.Context, chatID string, wfCtx *workflowContext) (string, error) {
 	if wfCtx.endUserID == "" {
 		// The inputs of a run another run started are never the app's.
-		var launches *launchLimits
-		limit, err := launches.read(ctx, a.launches, chatID)
+		limit, err := a.limits.read(ctx, a.launches, chatID)
 		if err != nil || !limit.Limited {
 			return "", err
 		}

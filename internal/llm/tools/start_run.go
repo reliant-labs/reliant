@@ -144,7 +144,7 @@ func (s *startRunTool) Execute(rctx *rctx.ToolContext, params StartRunParams) (T
 			live, MaxConcurrentAgentStartedRuns)), nil
 	}
 
-	mark, err := runevents.LaunchEndUserMark(rctx.Context, s.launched, rctx.ChatID)
+	mark, _, err := runevents.RunEndUserMark(rctx.Context, s.launched, s.repo, rctx.ChatID)
 	if err != nil {
 		return NewTextErrorResponse("Could not start the run: " + err.Error()), nil
 	}

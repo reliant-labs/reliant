@@ -486,7 +486,7 @@ func NewExecuteToolsActivityWithDeps(deps ExecuteToolsDeps) *ExecuteToolsActivit
 	return &ExecuteToolsActivity{
 		repo:         deps.Store,
 		triggers:     deps.Triggers,
-		limits:       newLaunchLimits(),
+		limits:       newLaunchLimits(deps.Store),
 		rows:         deps.Rows,
 		toolCalls:    deps.ToolCalls,
 		preemption:   deps.Preemption,

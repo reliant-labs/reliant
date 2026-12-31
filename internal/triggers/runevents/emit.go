@@ -161,6 +161,40 @@ func LaunchEndUserMark(ctx context.Context, events LaunchEvents, chatID string) 
 	return EndUserMark{}, nil
 }
 
+// ChatReader reads a chat; core.ErrChatNotFound for one that is gone.
+type ChatReader interface {
+	GetChat(ctx context.Context, id string) (*core.Chat, error)
+}
+
+// RunEndUserMark is LaunchEndUserMark asked while chatID's run may still be
+// going. A chat's delete takes the link to its launch event with it, so no
+// event means no mark only while the chat is there: the event is read first,
+// then the chat, and a chat that is gone, or that nothing can read, counts as
+// marked. settled reports an answer that will not change, which that one does
+// not claim.
+func RunEndUserMark(ctx context.Context, events LaunchEvents, chats ChatReader, chatID string) (mark EndUserMark, settled bool, err error) {
+	for _, kind := range markedKinds {
+		event, err := events.GetTriggerEventByChat(ctx, kind, chatID)
+		if errors.Is(err, core.ErrTriggerEventNotFound) {
+			continue
+		}
+		if err != nil {
+			return EndUserMark{}, false, err
+		}
+		return ReadEndUserMark(event.Payload), true, nil
+	}
+	if chats == nil {
+		return EndUserMark{Marked: true}, false, nil
+	}
+	switch _, err := chats.GetChat(ctx, chatID); {
+	case errors.Is(err, core.ErrChatNotFound):
+		return EndUserMark{Marked: true}, false, nil
+	case err != nil:
+		return EndUserMark{}, false, err
+	}
+	return EndUserMark{}, true, nil
+}
+
 // StartedFromEndUserRun reports whether the event that launched chatID marks
 // its run as started from an end user's run.
 func StartedFromEndUserRun(ctx context.Context, events LaunchEvents, chatID string) (bool, error) {

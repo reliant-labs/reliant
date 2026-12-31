@@ -355,7 +355,7 @@ func NewCallLLMActivity(deps CallLLMDeps) *CallLLMActivity {
 	return &CallLLMActivity{
 		repo:           deps.Store,
 		triggers:       deps.Triggers,
-		limits:         newLaunchLimits(),
+		limits:         newLaunchLimits(deps.Store),
 		spawns:         deps.Spawns,
 		threads:        deps.Threads,
 		mailbox:        deps.Mailbox,

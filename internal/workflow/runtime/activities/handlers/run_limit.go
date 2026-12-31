@@ -3,7 +3,7 @@ package handlers
 
 import (
 	"context"
-	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -27,12 +27,22 @@ const (
 	launchReadBackoff  = 100 * time.Millisecond
 )
 
-func newLaunchLimits() *launchLimits { return &launchLimits{pause: launchReadBackoff} }
+// noLaunchReader is what an activity built without a launch reader says of the
+// calls it makes. RegisterAll builds none when there is a database.
+const noLaunchReader = "no launch reader: built without a database"
+
+func newLaunchLimits(chats runevents.ChatReader) *launchLimits {
+	return &launchLimits{chats: chats, pause: launchReadBackoff}
+}
 
 // launchLimits remembers the limit each chat's launch put on it. A launch event
 // is written with its chat and its mark never changes, so an answer does not
-// expire. A failed read is not remembered. A nil one remembers nothing.
+// expire. A failed read is not remembered, nor the answer for a chat that is
+// gone. A nil one remembers nothing and reads no chat.
 type launchLimits struct {
+	// chats tells a chat with no launch event from one that is gone
+	// (runevents.RunEndUserMark).
+	chats runevents.ChatReader
 	// pause is the wait before a failed read is tried again, times the
 	// attempts so far.
 	pause time.Duration
@@ -41,12 +51,33 @@ type launchLimits struct {
 	known map[string]authz.RunLimit
 }
 
+// launchReadError is a read of the limit that failed. It is always worth
+// another attempt, so it does not say what its cause says: an activity's error
+// is final when its words read as a refusal.
+type launchReadError struct{ cause error }
+
+func (launchReadError) Error() string {
+	return "could not read whether this run was started from an end user's run"
+}
+
+func (e launchReadError) Unwrap() error { return e.cause }
+
+// RetriedByIdentity keeps the runtime from reading the words around it
+// (runtime's retriedByIdentity).
+func (launchReadError) RetriedByIdentity() {}
+
+// readsChats reports whether l can tell a gone chat from one with no event.
+func (l *launchLimits) readsChats() bool { return l != nil && l.chats != nil }
+
 func (l *launchLimits) read(ctx context.Context, events runevents.LaunchEvents, chatID string) (authz.RunLimit, error) {
 	// No database has no launch events, and no chat no launch.
 	if events == nil || chatID == "" {
 		return authz.RunLimit{}, nil
 	}
+	var chats runevents.ChatReader
+	var backoff time.Duration
 	if l != nil {
+		chats, backoff = l.chats, l.pause
 		l.mu.Lock()
 		limit, ok := l.known[chatID]
 		l.mu.Unlock()
@@ -54,24 +85,21 @@ func (l *launchLimits) read(ctx context.Context, events runevents.LaunchEvents, 
 			return limit, nil
 		}
 	}
-	mark, err := runevents.LaunchEndUserMark(ctx, events, chatID)
+	mark, settled, err := runevents.RunEndUserMark(ctx, events, chats, chatID)
 	for attempt := 1; err != nil && attempt < launchReadAttempts; attempt++ {
-		var pause time.Duration
-		if l != nil {
-			pause = time.Duration(attempt) * l.pause
-		}
 		select {
 		case <-ctx.Done():
 			return authz.RunLimit{}, ctx.Err()
-		case <-time.After(pause):
+		case <-time.After(time.Duration(attempt) * backoff):
 		}
-		mark, err = runevents.LaunchEndUserMark(ctx, events, chatID)
+		mark, settled, err = runevents.RunEndUserMark(ctx, events, chats, chatID)
 	}
 	if err != nil {
-		return authz.RunLimit{}, fmt.Errorf("read whether this run was started from an end user's run: %w", err)
+		slog.WarnContext(ctx, "could not read the chat's launch limit", "chatID", chatID, "error", err)
+		return authz.RunLimit{}, launchReadError{cause: err}
 	}
 	limit := authz.RunLimit{Limited: mark.Marked, EndUserID: mark.EndUserID}
-	if l != nil {
+	if l != nil && settled {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		if l.known == nil || len(l.known) >= launchLimitCacheMax {
@@ -94,10 +122,13 @@ func (l *launchLimits) step(ctx context.Context, events runevents.LaunchEvents, 
 }
 
 // context returns ctx saying how to read chatID's launch limit, for what is
-// called with it to ask (authz.LimitOf).
+// called with it to ask (authz.LimitOf), or that there is none to read.
 func (l *launchLimits) context(ctx context.Context, events runevents.LaunchEvents, chatID string) context.Context {
-	if events == nil || chatID == "" {
-		return ctx
+	switch {
+	case events == nil:
+		return authz.WithNoLaunch(ctx, noLaunchReader)
+	case chatID == "":
+		return authz.WithNoLaunch(ctx, "no chat, so nothing was launched")
 	}
 	return authz.WithLaunchLimit(ctx, func(ctx context.Context) (authz.RunLimit, error) {
 		return l.read(ctx, events, chatID)

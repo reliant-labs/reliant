@@ -65,10 +65,11 @@ type ActionActivity struct {
 	limits   *launchLimits
 }
 
-// WithLaunches sets where a step reads how its run's chat was launched.
-func (a *ActionActivity) WithLaunches(launches runevents.LaunchEvents) *ActionActivity {
+// WithLaunches sets where a step reads how its run's chat was launched, and
+// the chats it launched.
+func (a *ActionActivity) WithLaunches(launches runevents.LaunchEvents, chats runevents.ChatReader) *ActionActivity {
 	clone := *a
-	clone.launches, clone.limits = launches, newLaunchLimits()
+	clone.launches, clone.limits = launches, newLaunchLimits(chats)
 	return &clone
 }
 
@@ -169,7 +170,7 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 	if err != nil {
 		return nil, fmt.Errorf("action node %s: %w", rtx.StepID, err)
 	}
-	// For the memory actions, which refuse a limited run themselves.
+	// Said for whatever the step calls that asks (authz.LimitOf).
 	ctx = a.limits.context(ctx, a.launches, rtx.ChatID)
 	if serveraction.IsRef(uses) {
 		// An end user's run has none of Reliant's own actions. The memory
