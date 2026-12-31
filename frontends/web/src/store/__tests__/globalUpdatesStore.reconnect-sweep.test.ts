@@ -236,6 +236,7 @@ describe("STREAM_INVALIDATED_SCOPES covers every stream handler", () => {
       "hooks/useWorkflowExecutions.ts": "chatService",
       "hooks/queued-agent-messages.ts": "chatService",
       "hooks/wait-queries.ts": "waits",
+      "hooks/member-mailbox.ts": { noQueryCache: "the transcript's own entries; read again when the chat's stream reconnects" },
       "components/Chat/changes/useRepoChanges.ts": { noQueryCache: "component state, with its own fallback poll" },
       "components/FileBrowser/useFileTreePushRefresh.ts": { noQueryCache: "the file tree store, refreshed on show" },
     };

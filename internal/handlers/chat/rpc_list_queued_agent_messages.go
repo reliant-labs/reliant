@@ -10,6 +10,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authortag"
+	"github.com/reliant-labs/reliant/internal/db"
 )
 
 // ListQueuedAgentMessages returns the entries currently sitting in a
@@ -17,6 +18,10 @@ import (
 // SendAgentMessage (or spawn_send) put there but the target thread hasn't
 // drained yet. This is what makes a queued message visible to the user
 // instead of it being invisible until the agent happens to drain it.
+//
+// The owner reads the whole queue. A member at reply or manage reads only what
+// they queued themselves, plus the messages of theirs that were never delivered
+// (memberMailboxAccess), in every thread of the chat (ListMemberAgentMessages).
 func (s *Service) ListQueuedAgentMessages(
 	ctx context.Context,
 	req *connect.Request[reliantv1.ListQueuedAgentMessagesRequest],
@@ -30,10 +35,11 @@ func (s *Service) ListQueuedAgentMessages(
 		return nil, svcerr.InvalidArgument("thread_id is required")
 	}
 
-	// Ownership check: mirrors SendAgentMessage exactly -- the chat must
-	// belong to the caller, and the thread must belong to that chat, both
-	// returning the same NotFound so thread IDs can't be enumerated.
-	if err := s.requireChatOwner(ctx, req.Msg.ChatId, userID); err != nil {
+	// The chat must belong to the caller or be one they may reply in, and the
+	// thread must belong to that chat, both returning NotFound so thread IDs
+	// can't be enumerated.
+	member, err := s.memberMailboxAccess(ctx, req.Msg.ChatId, userID)
+	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
 
@@ -48,13 +54,45 @@ func (s *Service) ListQueuedAgentMessages(
 		return nil, svcerr.NotFound("thread")
 	}
 
+	if member {
+		queued, undelivered, err := s.deps.AgentMessages.ListMemberAgentMessages(ctx, req.Msg.ChatId, userID)
+		if err != nil {
+			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list queued messages"))
+		}
+		return connect.NewResponse(&reliantv1.ListQueuedAgentMessagesResponse{
+			Messages:    memberMessagesToProto(queued),
+			Undelivered: memberMessagesToProto(undelivered),
+		}), nil
+	}
+
 	queued, err := s.deps.AgentMessages.ListQueuedAgentMessagesForThread(ctx, req.Msg.ThreadId)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list queued messages"))
 	}
+	return connect.NewResponse(&reliantv1.ListQueuedAgentMessagesResponse{
+		Messages: queuedAgentMessagesToProto(queued),
+	}), nil
+}
 
-	messages := make([]*reliantv1.QueuedAgentMessage, 0, len(queued))
-	for _, msg := range queued {
+// memberMessagesToProto is a member's own mailbox rows, each naming its thread:
+// the list covers the whole chat.
+func memberMessagesToProto(rows []*db.AgentMessage) []*reliantv1.QueuedAgentMessage {
+	messages := queuedAgentMessagesToProto(rows)
+	threads := make(map[string]string, len(rows))
+	for _, row := range rows {
+		threads[row.ID] = row.ToThreadID
+	}
+	for _, m := range messages {
+		thread := threads[m.GetId()]
+		m.ThreadId = &thread
+	}
+	return messages
+}
+
+// queuedAgentMessagesToProto is the mailbox rows a reader is shown.
+func queuedAgentMessagesToProto(rows []*db.AgentMessage) []*reliantv1.QueuedAgentMessage {
+	messages := make([]*reliantv1.QueuedAgentMessage, 0, len(rows))
+	for _, msg := range rows {
 		// An LLM-only row (an async ask_user answer) is shown on its question
 		// card; in the pending strip it would read as something the user
 		// typed and could cancel.
@@ -73,8 +111,5 @@ func (s *Service) ListQueuedAgentMessages(
 		row.AuthorUserId, row.AuthorName = authortag.Wire(msg.AuthorUserID, msg.AuthorName)
 		messages = append(messages, row)
 	}
-
-	return connect.NewResponse(&reliantv1.ListQueuedAgentMessagesResponse{
-		Messages: messages,
-	}), nil
+	return messages
 }
