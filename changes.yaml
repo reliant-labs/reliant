@@ -9,10 +9,21 @@
 # A change the snapshot does not carry evaluates to its declared default, so
 # merging an entry here changes nothing for anyone.
 #
-# The unit is chosen at launch, in the console. Launch these with unit `user`:
-# the web app evaluates them with the signed-in person's id
-# (frontends/web/src/lib/changesStore.ts userChangeContext), and a guest is
-# never enrolled.
+# The unit is chosen at launch, in the console. The web app evaluates with both
+# units it has: `user`, the signed-in person's id, and `account`, the id of the
+# org the tab acts in (frontends/web/src/lib/changesStore.ts changeContext). A
+# guest is never enrolled.
+#
+# An account-unit change can be previewed or rolled out by percentage. Do not
+# launch one as an experiment until product events carry org.id: its results
+# cannot be measured before that.
+#
+# To give one workspace a variant, make the change's unit `account` and add the
+# org id to its PREVIEW list, which the snapshot carries only as a hash. Do not
+# name org ids in an audience (`account in [...]`): the snapshot of a public
+# change is readable by anyone.
+#
+# A change only decides what a page shows. It is not access control.
 version: 1
 changes:
   pending-provider-copy:
