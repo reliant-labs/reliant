@@ -1,7 +1,7 @@
 -- forge:backward-compatible — adds a foreign key the previous release already satisfies: it writes a plan only onto a thread that exists, in one transaction with the thread when it creates both. Rows already there are not checked.
 
 -- Migration: plans_thread_fk
--- Created: 2026-12-31T00:54:15Z
+-- Created: 2026-12-31T08:48:41Z
 --
 -- A plan goes with its thread, and a plan written while its thread is being
 -- deleted waits for that delete and is refused.

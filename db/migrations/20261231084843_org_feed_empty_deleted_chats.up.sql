@@ -1,7 +1,7 @@
 -- forge:backward-compatible — a function and a trigger that empty the title and data of a deleted chat's feed rows; the previous release reads a row without them as it reads a marker's.
 
 -- Migration: org_feed_empty_deleted_chats
--- Created: 2026-12-31T00:54:20Z
+-- Created: 2026-12-31T08:48:41Z
 --
 -- Deleting a chat empties the title and data of its org feed rows. The rows
 -- stay, with their sequence numbers, so a client catching up from a cursor

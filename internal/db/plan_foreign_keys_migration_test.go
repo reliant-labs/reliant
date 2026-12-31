@@ -10,7 +10,7 @@ import (
 )
 
 // The newest migration before plans_thread_fk.
-const beforePlanForeignKeys = 20261230092302
+const beforePlanForeignKeys = 20261231040500
 
 // plans_thread_id_fkey and tasks_plan_id_fkey are added NOT VALID: plans whose
 // thread no longer exists, and tasks whose plan does not, stay as they are and

@@ -1,7 +1,7 @@
 -- forge:backward-compatible — adds a foreign key the previous release already satisfies: it writes a task only under a plan it has read or inserts in the same statement. Deleting a plan there now removes its tasks too, which nothing could reach without the plan.
 
 -- Migration: tasks_plan_fk
--- Created: 2026-12-31T00:54:16Z
+-- Created: 2026-12-31T08:48:41Z
 --
 -- A task goes with its plan, and a task written while its plan is being
 -- deleted waits for that delete and is refused.

@@ -1,7 +1,7 @@
 -- forge:backward-compatible — adds an index; no release depends on it being absent.
 
 -- Migration: org_updates_resource_index
--- Created: 2026-12-31T00:54:18Z
+-- Created: 2026-12-31T08:48:41Z
 --
 -- The org feed rows of one chat or project that still hold a title or data:
 -- what deleting it empties (org_feed_empty_deleted). Partial, so an emptied
