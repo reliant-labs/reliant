@@ -24,6 +24,7 @@ type Service struct {
 	messages         Messages
 	senders          Senders
 	ambientMemory    AmbientMemory
+	branchSources    BranchSources
 	temporalSignaler TemporalSignaler
 	toolCanceler     ToolCanceler
 }
@@ -39,7 +40,10 @@ func New(deps Deps) *Service {
 			deps.AmbientMemory = store.NewThreadExtStore(deps.DB)
 		}
 	}
-	return &Service{repo: deps.Repo, chats: deps.Chats, messages: deps.Messages, senders: deps.Senders, ambientMemory: deps.AmbientMemory, temporalSignaler: deps.Signaler, toolCanceler: deps.ToolCanceler}
+	if deps.BranchSources == nil {
+		deps.BranchSources, _ = deps.Repo.(BranchSources)
+	}
+	return &Service{repo: deps.Repo, chats: deps.Chats, messages: deps.Messages, senders: deps.Senders, ambientMemory: deps.AmbientMemory, branchSources: deps.BranchSources, temporalSignaler: deps.Signaler, toolCanceler: deps.ToolCanceler}
 }
 
 // CreateThreadOpts contains options for creating a new root thread.
