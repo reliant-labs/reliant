@@ -203,6 +203,9 @@ type Config struct {
 	// WriteLedger records the action node's mutating integration calls, so an
 	// event they cause can be attributed. nil records nothing.
 	WriteLedger writeledger.Service
+	// ShellPRLinks links a chat to the pull requests its shell commands
+	// report opening (chatprlinks.Service). nil links none.
+	ShellPRLinks handlers.ShellPRLinker
 	// FeatureGate decides which feature-gated tools (featuregate) a run's
 	// owner is offered in the run's org. nil entitles nothing: every gated
 	// tool is absent.
@@ -390,6 +393,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	activityDeps.ServerActions = dispatcher
 	activityDeps.AllowPrivateEgress = cfg.AllowPrivateEgress
 	activityDeps.WriteLedger = cfg.WriteLedger
+	activityDeps.ShellPRLinks = cfg.ShellPRLinks
 	activityDeps.FeatureGate = cfg.FeatureGate
 	activityDeps.CoreMemory = cfg.CoreMemory
 	activityDeps.EngineSwitch = cfg.EngineSwitch

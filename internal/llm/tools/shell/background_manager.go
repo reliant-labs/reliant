@@ -141,6 +141,11 @@ type BackgroundProcess struct {
 	// usage is what the command used, nil until it ended and for one this
 	// image did not wait for. Guarded by outputMu.
 	usage *commandusage.Usage
+	// prReceipt is where the command reports the pull requests it opens
+	// (ghshim.Shim.Command), "" for nowhere; prURLs is what it reported, read
+	// when it ended. prURLs is guarded by outputMu.
+	prReceipt string
+	prURLs    []string
 	// stopping is set once this daemon begins stopping the command
 	// (KillProcess), before any signal is sent, so its completion knows a
 	// signal that ends it was ours and is not to be explained as a stranger's
@@ -530,8 +535,10 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 		env[key] = value
 	}
 	cmd.Env = daemonpolicy.ChildEnv(ctx, env, opts.Credentials)
-	// A chat's command finds the gh shim first on PATH (internal/ghshim).
-	cmd.Env = ghshim.Default().Env(cmd.Env)
+	// A chat's command finds the gh shim first on PATH, and reports the pull
+	// requests it opens with it (internal/ghshim).
+	var prReceipt string
+	cmd.Env, prReceipt = ghshim.Default().Command(cmd.Env)
 	job := heavyjob.Job{Command: opts.Command, Argv: opts.Argv, Declared: opts.Heavy, Background: true}
 	var laneNote string
 	cmd.Env, laneNote = opts.HeavyGate.HoldLane(cmd.Env, job)
@@ -572,6 +579,7 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 		Credentials:    opts.Credentials,
 		KeepAlive:      opts.KeepAlive,
 		GrantID:        opts.GrantID,
+		prReceipt:      prReceipt,
 		activity:       NewOutputActivity(m.now),
 		cmd:            cmd,
 		stdout:         stdout,
@@ -857,8 +865,11 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 		process.outputMu.RUnlock()
 		noSpace = diskwatch.Default().ExplainNoSpace(tail)
 	}
+	// Left in place: a restarted daemon reads it again (restoredProcess).
+	prURLs := ghshim.ReadReceipt(process.prReceipt)
 
 	process.outputMu.Lock()
+	process.prURLs = prURLs
 
 	endTime := time.Now()
 	process.EndTime = &endTime
@@ -1747,6 +1758,8 @@ type AdoptRunningProcessOptions struct {
 	// (OutputActivity.Writer), so output after adoption keeps the process
 	// from looking idle. Nil starts a fresh one that only touches stamp.
 	Activity *OutputActivity
+	// PRReceipt: see BackgroundProcess.prReceipt.
+	PRReceipt string
 }
 
 // AdoptRunningProcess adopts an already-running command into the background manager.
@@ -1814,6 +1827,7 @@ func (m *BackgroundManager) AdoptRunningProcess(opts AdoptRunningProcessOptions)
 		ThreadID:       opts.ThreadID,
 		Credentials:    opts.Credentials,
 		KeepAlive:      opts.KeepAlive,
+		prReceipt:      opts.PRReceipt,
 		activity:       activity,
 		cmd:            opts.Cmd,
 		tree:           opts.Tree,
@@ -2086,6 +2100,8 @@ type ProcessOutcome struct {
 	EndTime  *time.Time
 	// Usage is what an ended process used; nil when that is not known.
 	Usage *commandusage.Usage
+	// PRURLs are the pull requests an ended process reported opening.
+	PRURLs []string
 }
 
 // ProcessOutcomes reports the lifecycle state of the requested processes, and
@@ -2116,6 +2132,7 @@ func (m *BackgroundManager) ProcessOutcomes(processIDs []string) (map[string]Pro
 			ExitCode: process.ExitCode,
 			EndTime:  process.EndTime,
 			Usage:    process.usage,
+			PRURLs:   process.prURLs,
 		}
 		process.outputMu.RUnlock()
 	}
