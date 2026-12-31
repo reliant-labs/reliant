@@ -47,7 +47,7 @@ import { cn } from "@/lib/utils";
 
 import { consolePath, withSearch } from "../Console/paths";
 import { ReleaseComparison } from "../Observability/ReleaseComparison";
-import { useMadeBy } from "./MadeBy";
+import { HALF, useMadeBy } from "./MadeBy";
 import { Ago, Facts, INK_BUTTON, Note, Panel } from "./releaseParts";
 import { shortVersion, type ReleaseEnv } from "./releaseModel";
 
@@ -174,9 +174,19 @@ function CommitRows({ commits, repo }: { commits: ReleaseCommit[]; repo: string 
           {
             key: "subject",
             header: "Subject",
-            className: GROW,
+            className: madeBy.column ? HALF : GROW,
             stackTitle: true,
-            render: (_, commit) => truncated(commit.subject || <span className="text-ink-muted">No subject recorded</span>, commit.subject),
+            render: (_, commit) => {
+              const subject = commit.subject || <span className="text-ink-muted">No subject recorded</span>;
+              // Beside "Made by" it has half the room, and two lines.
+              return madeBy.column ? (
+                <div className="line-clamp-2 whitespace-normal" title={commit.subject}>
+                  {subject}
+                </div>
+              ) : (
+                truncated(subject, commit.subject)
+              );
+            },
           },
           { key: "author", header: "Author", className: "text-ink-muted" },
           ...(madeBy.column ? [madeBy.column] : []),

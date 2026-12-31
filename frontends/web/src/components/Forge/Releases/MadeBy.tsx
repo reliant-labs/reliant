@@ -23,6 +23,9 @@ import type { ReleaseCommit } from "@/services/forge/releases";
 import { costWords, gitHubRepository, pullRequestOf } from "./madeByModel";
 import { INK_BUTTON, INK_LINK, Note } from "./releaseParts";
 
+/** Half of what the short columns leave: the subject beside it keeps the other half. */
+export const HALF = "w-1/2 max-w-0";
+
 /** How many chats one commit lists before "+2 more". */
 const SHOWN = 3;
 
@@ -45,8 +48,13 @@ export function useMadeBy(repo: string, commits: readonly ReleaseCommit[]) {
   const column: DataTableColumn<ReleaseCommit & Record<string, unknown>> = {
     key: "madeBy",
     header: "Made by",
-    className: "min-w-[14rem] text-ink-muted",
-    render: (_, commit) => <MadeByCell pullRequest={pullRequestOf(commit.subject)} made={made} />,
+    className: `${HALF} text-ink-muted`,
+    // The table keeps a cell on one line; this one wraps.
+    render: (_, commit) => (
+      <div className="min-w-0 whitespace-normal">
+        <MadeByCell pullRequest={pullRequestOf(commit.subject)} made={made} />
+      </div>
+    ),
   };
   return { column, note: <MadeByNote made={made} /> };
 }
@@ -102,6 +110,7 @@ function MadeByCell({ pullRequest, made }: { pullRequest: number | null; made: C
 function Contribution({ contribution }: { contribution: ChangeContribution }) {
   const { chatId, workflow, models, cost, unconfirmed } = contribution;
   const spent = cost ? costWords(cost) : null;
+  const more = models.length > 1 ? ` +${models.length - 1}` : "";
   return (
     <span className="block" data-testid="made-by">
       {chatId ? (
@@ -112,12 +121,17 @@ function Contribution({ contribution }: { contribution: ChangeContribution }) {
         <span className="text-ink">Reliant</span>
       )}
       {workflow && ` · ${workflow} workflow`}
-      {models.length > 0 && <span title={models.join(", ")}>{` · ${models[0]}${models.length > 1 ? ` +${models.length - 1}` : ""}`}</span>}
-      {spent && (
-        <span title={spent.detail} className="tabular-nums">
-          {` · ${spent.text}`}
-        </span>
-      )}
+      {(models.length > 0 || spent) && " · "}
+      {/* What it ran on and cost keep together: they are the second line when one is too short. */}
+      <span className="inline-block">
+        {models.length > 0 && <span title={models.join(", ")}>{`${models[0]}${more}`}</span>}
+        {models.length > 0 && spent && " · "}
+        {spent && (
+          <span title={spent.detail} className="tabular-nums">
+            {spent.text}
+          </span>
+        )}
+      </span>
       {unconfirmed && (
         <>
           {" "}

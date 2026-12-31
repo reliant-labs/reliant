@@ -45,7 +45,7 @@ function ledger(subjects: string[], range: Partial<{ truncated: boolean; total: 
     ...api,
     compareReleases: async (req) => {
       const comparison = await api.compareReleases(req);
-      const commits: ReleaseCommit[] = subjects.map((subject, i) => ({ sha: `sha${i}`.padEnd(12, "0"), subject, author: "maya" }));
+      const commits: ReleaseCommit[] = subjects.map((subject, i) => ({ sha: String(i).padStart(12, "a"), subject, author: "maya" }));
       return { ...comparison, commits: { ...comparison.commits, state: "computed", reverts: false, commits, total: commits.length, truncated: false, ...range } };
     },
   };
@@ -121,6 +121,13 @@ describe("Made by", () => {
     await waitFor(async () => expect(await row("feat: one (#1)")).toHaveTextContent("Not recorded"));
     expect(screen.queryByTestId("release-made-by-note")).not.toBeInTheDocument();
     expect(asked[0]!.orgId).toBeUndefined();
+  });
+
+  it("passes on the server's reason even when the page knows no organization", async () => {
+    reader.org.orgId = null;
+    open(["feat: one (#1)"], () => ({ team: TeamContributions.NO_REPOSITORY_ACCESS }));
+    expect(await screen.findByTestId("release-made-by-note")).toHaveTextContent("cannot access this repository");
+    expect(await row("feat: one (#1)")).toHaveTextContent("Unknown");
   });
 
   it("shows the commits before the column answers, and with one that never does", async () => {

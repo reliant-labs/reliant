@@ -68,8 +68,9 @@ export function useChangeContributions(repository: string | null, pullRequests: 
 
   const batchOf = new Map(batches.flatMap((batch, i) => batch.map((number) => [number, results[i]] as const)));
   const failed = results.filter((result) => result.isError);
-  // In no organization there is no team whose chats could be missing.
-  const teams = org.orgId ? results.flatMap((result) => (result.isSuccess ? [result.data.team] : [])) : [];
+  // In no organization there is no team to ask for, so none whose chats could be missing.
+  const noTeam = (team: TeamContributions) => !org.orgId && team === TeamContributions.NOT_REQUESTED;
+  const teams = results.flatMap((result) => (result.isSuccess && !noTeam(result.data.team) ? [result.data.team] : []));
   return {
     of: (pullRequest) => {
       const result = batchOf.get(pullRequest);
@@ -80,7 +81,7 @@ export function useChangeContributions(repository: string | null, pullRequests: 
       return {
         state: "known",
         contributions: result.data.contributions.filter((contribution) => contribution.pullRequestNumber === pullRequest),
-        complete: !org.orgId || result.data.team === TeamContributions.INCLUDED,
+        complete: result.data.team === TeamContributions.INCLUDED || noTeam(result.data.team),
       };
     },
     team: teams.find((team) => team !== TeamContributions.INCLUDED) ?? teams[0] ?? null,
