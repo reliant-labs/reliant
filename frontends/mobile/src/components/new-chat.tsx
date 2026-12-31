@@ -104,6 +104,11 @@ export function NewChat({
     enabled: !!project && !project.noCheckout,
     queryFn: ({ signal }) =>
       worktrees.listWorktrees({ projectId: project?.id ?? "", limit: 20 }, { signal }),
+    // Creation finishes asynchronously, after the creation modal may have closed.
+    refetchInterval: (query) =>
+      query.state.data?.worktrees.some((item) => item.status === WorktreeStatus.CREATING)
+        ? 2_000
+        : false,
   });
   const agentList = useQuery({
     queryKey: ["chat-agents", projectId, worktreeId, composerOrgId],
