@@ -373,6 +373,7 @@ func TestWaits_AnAttemptsWaitAsksSomeoneWhoIsStillHere(t *testing.T) {
 	run := w.agent(alice, acme, "planner")
 	proposal, err := w.svc.CreateTask(w.ctx, run, work.CreateTaskInput{Title: "for anyone"})
 	require.NoError(t, err)
+	w.move(ann, proposal.ID, work.CategoryReady)
 	for range work.MaxFailedAttempts {
 		w.fail(proposal.ID, work.RoleBuild, "no")
 	}

@@ -120,6 +120,13 @@ func (s *service) checkFence(ctx context.Context, actor Actor, t *store.WorkTask
 	return nil
 }
 
+// needsAccepted reports whether a run must wait for the task to be accepted
+// before claiming role: the roles that do the work. Sorting a proposal (any
+// other role) is what triage is for, and a person is not limited.
+func needsAccepted(kind HolderKind, role string) bool {
+	return kind == HolderRun && (role == RoleBuild || role == RoleFix || role == RoleShip)
+}
+
 // claimLocked claims role on a task the transaction holds. The bool says the
 // actor already held it.
 func (s *service) claimLocked(ctx context.Context, actor Actor, t *store.WorkTask, role string) (*store.WorkClaim, bool, error) {
@@ -142,6 +149,17 @@ func (s *service) claimLocked(ctx context.Context, actor Actor, t *store.WorkTas
 			return nil, false, refuse(ErrClaimed, fmt.Sprintf("%s holds the %s role on T-%d", by, role, t.Number))
 		}
 		return current, true, nil
+	}
+	// MayAccept runs too: they move the task out of triage first, so that
+	// acceptance is a recorded move.
+	if needsAccepted(kind, role) {
+		lane, err := row[store.WorkLane](ctx, s.deps.DB, t.OrgID, t.LaneID, "lane", "")
+		if err != nil {
+			return nil, false, err
+		}
+		if Category(lane.Category) == CategoryTriage {
+			return nil, false, refuse(ErrTriage, fmt.Sprintf("T-%d is still in triage: it must be accepted (moved out of triage) before a run can claim %s on it", t.Number, role))
+		}
 	}
 	open, err := s.openWaits(ctx, t.OrgID, t.ID)
 	if err != nil {
@@ -265,6 +283,9 @@ func (s *service) ClaimNext(ctx context.Context, actor Actor, in ClaimNextInput)
 			if err != nil {
 				return err
 			}
+			if needsAccepted(kind, in.Role) {
+				q = q.Where("NOT EXISTS (SELECT 1 FROM work_lanes l WHERE l.org_id = work_tasks.org_id AND l.id = work_tasks.lane_id AND l.category = ?)", string(CategoryTriage))
+			}
 			if in.Role == RoleReview && kind == HolderRun {
 				q = q.Where("NOT EXISTS (SELECT 1 FROM work_claims c WHERE c.org_id = work_tasks.org_id AND c.task_id = work_tasks.id AND c.run_id = ? AND c.role IN ('build', 'fix'))", actor.RunID)
 			}
@@ -283,7 +304,7 @@ func (s *service) ClaimNext(ctx context.Context, actor Actor, in ClaimNextInput)
 			// now the task is held.
 			c, already, err := s.claimLocked(ctx, actor, t, in.Role)
 			switch {
-			case errors.Is(err, ErrClaimed), errors.Is(err, ErrWaiting), errors.Is(err, ErrBuiltIt), err == nil && already:
+			case errors.Is(err, ErrClaimed), errors.Is(err, ErrWaiting), errors.Is(err, ErrBuiltIt), errors.Is(err, ErrTriage), err == nil && already:
 				passed = append(passed, t.ID)
 				continue
 			case err != nil:
@@ -404,7 +425,7 @@ func (s *service) FinishClaim(ctx context.Context, actor Actor, in FinishClaimIn
 		claim = c
 		// Any person may give a claim back for someone; done and failed are
 		// the holder's to say.
-		if !(actor.Person() && state == ClaimReleased) {
+		if !actor.Person() || state != ClaimReleased {
 			if err := s.ownClaim(ctx, actor, t, c, in.Fence); err != nil {
 				return err
 			}

@@ -938,10 +938,14 @@ type Service interface {
 
 	ListClaims(ctx context.Context, actor Actor, in ListClaimsInput) (ClaimPage, error)
 	// Claim claims a role on a task. Asking again for a role the holder has
-	// returns that claim.
+	// returns that claim. A run may not newly claim build, fix or ship on a
+	// task in a triage lane (ErrTriage), MayAccept or not: it is accepted by
+	// moving it first. A person may.
 	Claim(ctx context.Context, actor Actor, in ClaimInput) (ClaimResult, error)
 	// ClaimNext claims the next claimable task, or returns nil when there is
-	// none. Concurrent calls never get the same task.
+	// none. Concurrent calls never get the same task. For a run claiming
+	// build, fix or ship, a task in triage is not claimable, whatever
+	// categories the filter names.
 	ClaimNext(ctx context.Context, actor Actor, in ClaimNextInput) (*ClaimResult, error)
 	// RenewClaim extends the actor's run's lease.
 	RenewClaim(ctx context.Context, actor Actor, ref ClaimRef) (Claim, error)

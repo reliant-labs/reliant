@@ -27,7 +27,8 @@ var (
 	// (PermissionDenied, reason human_only).
 	ErrPersonOnly = svcerr.Sentinel(svcerr.ErrPermissionDenied, "only a person can do this")
 
-	// ErrTriage is an agent moving a task out of triage (PermissionDenied).
+	// ErrTriage is an agent moving a task out of triage, or a run claiming
+	// build, fix or ship on one still there (PermissionDenied).
 	ErrTriage = svcerr.Sentinel(svcerr.ErrPermissionDenied, "only a person, or a trigger's run, can move a task out of triage")
 
 	// ErrWaiting is a new claim on a waiting task (FailedPrecondition).
