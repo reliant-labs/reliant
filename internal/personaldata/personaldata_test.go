@@ -294,6 +294,101 @@ func TestRedact_UnterminatedCredentialContainers(t *testing.T) {
 	}
 }
 
+func TestRedact_CredentialValuesOverLines(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, in, want string }{
+		{"quoted value", "password=\"correct\nhorse\" n=1", "password=\"[credential]\" n=1"},
+		{"quoted value, single quotes", "password: 'correct\n  horse'\nhost: x", "password: '[credential]'\nhost: x"},
+		{"quoted value, from the next line", "password=\"\ncorrect\nhorse\"\nn=1", "password=\"[credential]\"\nn=1"},
+		{"quoted value, escaped", "{\\\"password\\\": \\\"correct\nhorse\\\", \\\"n\\\": 1}", "{\\\"password\\\": \\\"[credential]\\\", \\\"n\\\": 1}"},
+		{"quoted value, cut short", "password=\"correct\nhorse", "password=\"[credential]"},
+		{"element", "<password>correct\nhorse</password> x", "<password>[credential]</password> x"},
+		{"element, on lines of its own", "<password>\n  correct\n</password>\nx", "<password>[credential]</password>\nx"},
+		{"list, a quote lost", "\"api_key\": [\"k-1, \"k-2\", \"swordfish\"]\nFAIL", "\"api_key\": [credential]"},
+		{"object, a quote lost", "\"credentials\": {\"prod\": \"k-1, \"dev\": \"swordfish\"}", "\"credentials\": [credential]"},
+		{"list, cut off after a bracket in a value", "\"api_key\": [\n  \"k-1\",\n  \"sword]fish", "\"api_key\": [credential]"},
+
+		{"a string that ends in a name", `log("password: ")` + "\nnext(\"x\")", `log("password: ")` + "\nnext(\"x\")"},
+		{"a placeholder in prose", "send <token> with it\nand <token> again", "send <token> with it\nand <token> again"},
+		{"an apostrophe in a list", "tokens: [don't retry] now", "tokens: [don't retry] now"},
+	} {
+		got := Redact(tc.in)
+		if got != tc.want {
+			t.Errorf("%s: Redact(%q)\n got %q\nwant %q", tc.name, tc.in, got, tc.want)
+		}
+		if again := Redact(got); again != got {
+			t.Errorf("%s: not idempotent: %q became %q", tc.name, got, again)
+		}
+	}
+}
+
+// A bracket that ends a code span in a sentence opens no list, but a list that
+// is quoted or fenced does.
+func TestRedact_CredentialContainerMention(t *testing.T) {
+	t.Parallel()
+	for _, in := range []string{
+		"The log ends at `token: [`, then nothing was written.\nThe worker had restarted.",
+		"The output stops at `\"api_key\": [`.\n\nThe handler didn't answer, and returned 500 to [email].\n\n- `a.go:12` is next",
+	} {
+		if got := Redact(in); got != in {
+			t.Errorf("Redact(%q) = %q, want no change", in, got)
+		}
+	}
+	for name, in := range map[string]string{
+		"fence":                     "The log ends here:\n```\n\"api_key\": [\n\"swordfish\",\n```\nswordfish",
+		"fence, on one line":        "The log ends at ```\"api_key\": [``` swordfish",
+		"quote":                     "> The log ends at\n> \"api_key\": [\n> \"swordfish\",",
+		"code font, alone":          "`api_key: [`\nswordfish horse",
+		"code font, values":         "The log ends at `api_key: [`\nswordfish",
+		"code font, quoted values":  "The log ends at `api_key: [`\n`\"swordfish\", \"horse\"`",
+		"code font, values in list": "The log ends at `api_key: [`:\n\n- swordfish\n- horse",
+		"code font, words in list":  "The log ends at `api_key: [` and goes on.\n\n- correct swordfish horse",
+		"code font, words quoted":   "The log ends at `api_key: [` and goes on.\n> correct swordfish horse",
+		"code font, then a fence":   "The log ends at `api_key: [` and goes on.\n\nThe rest of it:\n```\ncorrect swordfish horse",
+		"code font, value beside":   "The log ends at `api_key: [` swordfish",
+		"code font, values within":  "The log ends at `api_key: [\"swordfish\", `",
+		"code font, value in prose": "The log ends at `api_key: [` and the rest of the output is swordfish9 again",
+	} {
+		if got := Redact(in); strings.Contains(got, "swordfish") {
+			t.Errorf("%s: Redact(%q) = %q", name, in, got)
+		}
+	}
+}
+
+func TestRedact_TemplateDefaults(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"password=${DB_PASSWORD:-hunter2}":             "password=[credential]}",
+		`password: "${DB_PASSWORD:-hunter2}"`:          `password: "[credential]"`,
+		"password=${DB_PASSWORD:-}":                    "password=${DB_PASSWORD:-}",
+		"password=${DB_PASSWORD:-${OTHER}}":            "password=${DB_PASSWORD:-${OTHER}}",
+		"password=${DB_PASSWORD:-${OTHER:-hunter2}}":   "password=[credential]}}",
+		"token=${TOKEN:?required} max_tokens=${N:-64}": "token=${TOKEN:?required} max_tokens=${N:-64}",
+	} {
+		if got := Redact(in); got != want {
+			t.Errorf("Redact(%q)\n got %q\nwant %q", in, got, want)
+		}
+	}
+}
+
+func TestRedact_PlainWordsInYAML(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, in, want string }{
+		{"map", "credentials:\n  user: bob\n  password: swordfish\nhost: x", "credentials:\n  user: bob\n  password: [credential]\nhost: x"},
+		{"list", "api_keys:\n  - swordfish\n  - correct-horse\nhost: x", "api_keys:\n  - [credential]\n  - [credential]\nhost: x"},
+		{"value", "db_password:\n  value: swordfish", "db_password:\n  value: [credential]"},
+
+		{"a schema", "api_key:\n  in: header\n  name: Authorization\n  type: string", "api_key:\n  in: header\n  name: Authorization\n  type: string"},
+		{"names of secrets", "secrets:\n  - database-url\n  - app-token\n", "secrets:\n  - database-url\n  - app-token\n"},
+		{"names of variables", "passwords:\n  - DB_PASSWORD\n", "passwords:\n  - DB_PASSWORD\n"},
+		{"a markdown list", "Tokens:\n- refresh\n- access\n", "Tokens:\n- refresh\n- access\n"},
+	} {
+		if got := Redact(tc.in); got != tc.want {
+			t.Errorf("%s: Redact(%q)\n got %q\nwant %q", tc.name, tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestRedact_OversizedCredentialContainers(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, key, open, item, close string }{
@@ -419,7 +514,7 @@ func TestRedact_LongInputStaysLinear(t *testing.T) {
 	for name, unit := range map[string]string{
 		"one long word": "a", "digits": "1", "dots": "1.", "colons": "a:", "ats": "a@", "dashes": "0-", "plus": "+1", "spaces": "phone ",
 		"quotes": `token="`, "key prefix": "password", "eyJ": "eyJ", "pem": pemBegin, "url": "a://b:", "percent": "%40",
-		"flags": "--password ", "short flags": "curl -u ", "lists": `"token":[`, "objects": `"token":{"a":`, "pem ends": pemEnd + "\n", "pem lines": "Ab3+\n", "yaml": "token:\n", "yaml block": "token: |\n ", "backslashes": `\`, "escaped quotes": `\"`,
+		"flags": "--password ", "short flags": "curl -u ", "lists": `"token":[`, "objects": `"token":{"a":`, "pem ends": pemEnd + "\n", "pem lines": "Ab3+\n", "yaml": "token:\n", "yaml block": "token: |\n ", "defaults": "${a:-", "mentions": "a log ends at `token: [` ", "open quotes": "token=\"\n", "elements": "<token>\n", "backslashes": `\`, "escaped quotes": `\"`,
 		"prose": "The handler returned 500 for jane@example.com from 203.0.113.7. ",
 	} {
 		t.Run(name, func(t *testing.T) {
