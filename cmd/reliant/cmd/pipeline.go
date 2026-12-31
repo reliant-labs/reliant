@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -68,7 +69,7 @@ without it, the project whose folder holds the current directory.`,
 			if err != nil {
 				return err
 			}
-			p, err := resolveWorkspaceProject(cmd.Context(), newProjectServiceClient(conn), project)
+			p, err := usercmd.ResolveWorkspaceProject(cmd.Context(), usercmd.NewProjectServiceClient(conn), project)
 			if err != nil {
 				return conn.Annotate(err)
 			}

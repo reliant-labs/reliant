@@ -20,6 +20,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/launch"
@@ -394,7 +395,7 @@ format, exit codes, and --hook).`,
 				if err != nil {
 					return fmt.Errorf("resolving project path: %w", err)
 				}
-				resolvedProjectID, workspace, err = resolveRunFolder(cmd.Context(), newProjectServiceClient(conn),
+				resolvedProjectID, workspace, err = usercmd.ResolveRunFolder(cmd.Context(), usercmd.NewProjectServiceClient(conn),
 					reliantv1connect.NewWorktreeServiceClient(conn.HTTPClient(), conn.ServerURL), absPath, daemonID)
 				if err != nil {
 					return err
@@ -402,7 +403,7 @@ format, exit codes, and --hook).`,
 			} else if resolvedProjectID != "" && daemonID != "" {
 				// --project-id wins over --project-path, so nothing looked
 				// the project up on the chosen machine: check it is there.
-				if err := checkProjectOnDaemon(cmd.Context(), newProjectServiceClient(conn), resolvedProjectID, daemonID); err != nil {
+				if err := usercmd.CheckProjectOnDaemon(cmd.Context(), usercmd.NewProjectServiceClient(conn), resolvedProjectID, daemonID); err != nil {
 					return err
 				}
 			}

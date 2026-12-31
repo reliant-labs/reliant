@@ -103,11 +103,11 @@ Reliant server components.`,
 	config.RegisterReliantConfigFlags(root)
 
 	// Register subcommand groups. The end-user groups carry CLIConfig.
-	daemonCmd, authCmd, projectCmd, workflowCmd, triggerCmd := newDaemonCmd(), newAuthCmd(), newProjectCmd(), newWorkflowCmd(), newTriggerCmd()
+	daemonCmd, authCmd, workflowCmd, triggerCmd := newDaemonCmd(), newAuthCmd(), newWorkflowCmd(), newTriggerCmd()
 	machineCmd, githubCmd, previewCmd, chatCmd := newMachineCmd(), newGitHubCmd(), newPreviewCmd(), newChatCmd()
-	mcpCmd, modelsCmd, worktreeCmd, pipelineCmd, secretCmd := newMCPCmd(), newModelsCmd(), newWorktreeCmd(deps), newPipelineCmd(), newSecretCmd()
+	mcpCmd, modelsCmd, pipelineCmd, secretCmd := newMCPCmd(), newModelsCmd(), newPipelineCmd(), newSecretCmd()
 	waitCmd := newWaitCmd()
-	cliconn.BindCLIConfig(authCmd, daemonCmd, projectCmd, triggerCmd, workflowCmd, machineCmd, githubCmd, previewCmd, chatCmd, mcpCmd, modelsCmd, worktreeCmd, pipelineCmd, secretCmd, waitCmd)
+	cliconn.BindCLIConfig(authCmd, daemonCmd, triggerCmd, workflowCmd, machineCmd, githubCmd, previewCmd, chatCmd, mcpCmd, modelsCmd, pipelineCmd, secretCmd, waitCmd)
 	// `reliant auth` and `reliant update` also carry AuthConfig (RELIANT_DAEMON_TYPE).
 	updateCmd := newUpdateCmd()
 	config.RegisterAuthConfigFlags(authCmd)
@@ -117,7 +117,6 @@ Reliant server components.`,
 	}
 	root.AddCommand(daemonCmd)
 	root.AddCommand(authCmd)
-	root.AddCommand(projectCmd)
 	root.AddCommand(workflowCmd)
 	root.AddCommand(triggerCmd)
 	root.AddCommand(machineCmd)
@@ -130,7 +129,6 @@ Reliant server components.`,
 	root.AddCommand(newForgeCmd())
 	root.AddCommand(previewCmd)
 	root.AddCommand(chatCmd)
-	root.AddCommand(worktreeCmd)
 	root.AddCommand(pipelineCmd)
 	root.AddCommand(waitCmd)
 	root.AddCommand(newStorageCmd())

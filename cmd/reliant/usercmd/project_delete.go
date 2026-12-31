@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"bufio"
@@ -86,7 +86,7 @@ RELIANT_TOKEN or the login 'reliant auth login' stored for that server.`,
 				return err
 			}
 			d := projectDelete{
-				client:       newProjectServiceClient(conn),
+				client:       NewProjectServiceClient(conn),
 				out:          cmd.OutOrStdout(),
 				in:           cmd.InOrStdin(),
 				yes:          yes || jsonOutput,
@@ -127,7 +127,7 @@ func (d projectDelete) run(ctx context.Context, ref string) error {
 	if d.now {
 		project, err = findProjectRefToPurge(ctx, d.client, ref)
 	} else {
-		project, err = findProjectRef(ctx, d.client, ref)
+		project, err = FindProjectRef(ctx, d.client, ref)
 	}
 	if err != nil {
 		return err
@@ -296,10 +296,10 @@ func displayTime(rfc3339 string) string {
 	return t.Local().Format("Mon 2 Jan 2006 15:04 MST")
 }
 
-// findProjectRef resolves ref to one of the caller's projects: an id first,
+// FindProjectRef resolves ref to one of the caller's projects: an id first,
 // then a name or a path. A path matches as typed and as an absolute path, so
 // `reliant project delete .` names the project in the current directory.
-func findProjectRef(ctx context.Context, client projectLister, ref string) (*reliantv1.Project, error) {
+func FindProjectRef(ctx context.Context, client projectLister, ref string) (*reliantv1.Project, error) {
 	resp, err := client.ListProjects(ctx, connect.NewRequest(&reliantv1.ListProjectsRequest{}))
 	if err != nil {
 		return nil, fmt.Errorf("listing projects: %w", err)
