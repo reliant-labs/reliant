@@ -18,6 +18,10 @@ import (
 const (
 	// MaxListedWorkflows is the most workflows ListWorkflows returns.
 	MaxListedWorkflows = 200
+	// maxWorkflowCandidates is the most workflows it reads to find them: more
+	// than it returns, as one that only mentions a GTM tool in a prompt or a
+	// comment is read and then left out.
+	maxWorkflowCandidates = 3 * MaxListedWorkflows
 	// maxListedWorkflowLinks is the most campaign links it reads.
 	maxListedWorkflowLinks = 2000
 	// maxWorkflowDescriptionLen cuts a workflow's own description.
@@ -120,12 +124,12 @@ func (s *service) ListWorkflows(ctx context.Context, actor Actor) (ListWorkflows
 		}
 		linksOf[l.WorkflowID] = append(linksOf[l.WorkflowID], l)
 	}
-	sources, err := s.workflows.ListGTM(ctx, actor.OrgID, actor.UserID, linked, MaxListedWorkflows+1)
+	sources, err := s.workflows.ListGTM(ctx, actor.OrgID, actor.UserID, linked, maxWorkflowCandidates+1)
 	if err != nil {
 		return ListWorkflowsResult{}, err
 	}
-	if len(sources) > MaxListedWorkflows {
-		sources, res.Truncated = sources[:MaxListedWorkflows], true
+	if len(sources) > maxWorkflowCandidates {
+		sources, res.Truncated = sources[:maxWorkflowCandidates], true
 	}
 
 	defs := make(map[string]workflowDefinition, len(sources))
@@ -136,6 +140,10 @@ func (s *service) ListWorkflows(ctx context.Context, actor Actor) (ListWorkflows
 		// prompt is not one the workflow uses.
 		if len(linksOf[src.ID]) == 0 && !def.usesGTM {
 			continue
+		}
+		if len(ids) == MaxListedWorkflows {
+			res.Truncated = true
+			break
 		}
 		defs[src.ID] = def
 		ids = append(ids, src.ID)

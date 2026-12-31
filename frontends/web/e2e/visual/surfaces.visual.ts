@@ -55,7 +55,7 @@ const KNOWN_REFUSALS: Record<string, { why: string; surfaces?: string[]; except?
     why: 'projectStore touches the selected project on every selection, fire-and-forget (hooks/project-queries touchProject; reliant#3458)',
     except: [
       'projects', 'projects-all-overview', 'projects-project-page', 'billing', 'usage', 'hosting', 'hosting-billing-off', 'first-run-welcome', 'first-run-connect-computer', 'projects-waiting-on-billing', 'shell-usage-billing', 'shell-settings (desktop)',
-      'shell-inbox (desktop)', 'gtm-overview', 'gtm-review', 'gtm-item', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-campaign-detail', 'gtm-campaign-workflows', 'gtm-workflows', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
+      'shell-inbox (desktop)', 'gtm-overview', 'gtm-review', 'gtm-item', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-campaign-detail', 'gtm-campaign-workflows', 'gtm-workflows', 'gtm-calendar', 'gtm-positioning', 'gtm-voice', 'shell-apps', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
       'observability-overview', 'settings-appearance', 'settings-org-github',
     ],
     // The desktop daemonless home sends Alex to Projects; a project selected
@@ -858,6 +858,14 @@ const SURFACES: Surface[] = [
     path: '/gtm/positioning',
     on: ['desktop', 'mobile'],
     ready: (page) => page.getByText('Home brewers').first(),
+  },
+  {
+    // The whole page: the angles are below the fold.
+    name: 'gtm-voice',
+    path: '/gtm/voice',
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByRole('article', { name: 'Fresh by the date on the bag' }),
+    beforeShot: fitViewportToContent,
   },
   {
     name: 'shell-workflows',
