@@ -200,7 +200,7 @@ type Plan struct {
 	// OwnNetwork gives the command a network of its own, with loopback alone.
 	OwnNetwork bool `json:",omitempty"`
 	// DeprecatedReadable are credential files the command can still read and
-	// will not from daemonpolicy.DeprecatedReadableHiddenFrom. They are not
+	// will not in a later release. They are not
 	// hidden: the helper names the ones that exist on the command's stderr
 	// before it starts (DeprecatedReadableNotice), except on a terminal.
 	DeprecatedReadable []string `json:",omitempty"`
@@ -215,8 +215,8 @@ func DeprecatedReadableNotice(existing []string) string {
 	if len(existing) == 0 {
 		return ""
 	}
-	return "reliant: " + strings.Join(existing, ", ") + " will be hidden from credentials: none steps from " +
-		daemonpolicy.DeprecatedReadableHiddenFrom + "; give helm the repository's URL (--repo <URL>), or use credentials: inherit\n"
+	return "reliant: a later release hides " + strings.Join(existing, ", ") + " from credentials: none steps; what to do for public and private chart repositories: " +
+		"https://docs.reliantlabs.io/guides/machines/sandbox-agent-commands-credentials-none#helm-chart-repositories\n"
 }
 
 // Snapshot is a sealed file inherited by the namespace init, and the private

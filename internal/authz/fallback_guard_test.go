@@ -20,6 +20,7 @@ import (
 // something is absent (a nil or "" org, project or gate), with the reason it
 // is not an access decision.
 var absentFallbackAllowed = map[string]string{
+	"internal/work/service.go:isMember:s.deps.Membership == nil":                                                                                            "whether a task, goal or wait may still name a user; no access decision (the gate already admitted the caller, and a deployment with no orgs has a gate that admits nobody)",
 	"internal/handlers/streaming/user_update_orgs.go:allows:g == nil":                                                                                       "a nil gate is a filter built without one (a test of the project filter); the stream always installs one",
 	"internal/handlers/mcp/mcp_config.go:IsEnabled:c.Enabled == nil || *c.Enabled":                                                                          "an MCP server's enabled flag defaults on; no caller or resource",
 	"internal/handlers/project/project_daemons_helpers.go:projectDirIsHealable:p.RemoteURL == nil || strings.TrimSpace(*p.RemoteURL) == \"\"":               "whether a directory may be made, of a project already authorized",

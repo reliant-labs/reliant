@@ -27,8 +27,9 @@ import { RELIANT_CLOUD } from "../ForgeShell/ReliantCloudBrand";
  * as you at the control plane, so it can never see more than you can; the
  * grant chosen here narrows that to one organization, optionally some of its
  * projects, and the tools ticked below. Mutating tools (obs_init,
- * release_record) are labelled: the application's client asks before calling
- * them too.
+ * release_record) are labelled and start unticked: whether anyone is asked
+ * before a call is up to the application, so granting one is a choice of its
+ * own.
  */
 export function ForgeConnectorConsent({
   clientId,
@@ -82,9 +83,7 @@ export function ForgeConnectorConsent({
         );
         setConnectors(live);
         setTools(toolsRes.tools);
-        // Every tool, mutating ones included: the grant is a ceiling, and the
-        // client still asks before a mutating call.
-        setSelectedTools(new Set(toolsRes.tools.map((t) => t.name)));
+        setSelectedTools(new Set(toolsRes.tools.filter((t) => !t.mutating).map((t) => t.name)));
         if (live.length === 1) setSelectedConnector(live[0].id);
         if (live.length === 0) setMode("new");
       } catch (err) {
@@ -332,6 +331,12 @@ export function ForgeConnectorConsent({
 
           <div className="space-y-2">
             <span className="text-sm font-medium">Tools</span>
+            {tools.some((t) => t.mutating) && (
+              <p className="text-xs text-muted-foreground">
+                Tools that change things start unticked. {displayName} may use one without asking
+                you each time, so tick only those it needs.
+              </p>
+            )}
             <div className="space-y-1">
               {tools.map((t) => (
                 <label key={t.name} className="flex items-start gap-2 text-sm">

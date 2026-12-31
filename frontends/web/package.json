@@ -52,6 +52,7 @@
       "TriggerService",
       "UsageService",
       "WaitService",
+      "WorkService",
       "WorkflowService",
       "WorktreeReclaimService",
       "WorktreeService"
