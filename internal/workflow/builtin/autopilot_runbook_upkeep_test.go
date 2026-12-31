@@ -4,6 +4,7 @@ package builtin_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -259,6 +260,39 @@ func TestRunbookUpkeep_OnlyReviewedNotesOnARepoAlertAreBatched(t *testing.T) {
 	assert.Contains(t, cmd, "reliant forge runbook promote 'alerts/error-rate-notes' --revision 'rev-11' --json")
 }
 
+// A newer hosted revision (including one written earlier in this run) must not
+// replace the indexed, reviewed revision in the publication check.
+func TestRunbookUpkeep_ReadsReviewedRevisionAfterCurrentAdvances(t *testing.T) {
+	t.Parallel()
+	c := upkeepCtx{nodes: map[string]any{
+		"dir": map[string]any{"stdout": t.TempDir()},
+		"derived": map[string]any{"notes": []any{map[string]any{
+			"name": "alerts/error-rate-notes", "revision": "rev-11", "reviewer": "member",
+		}}},
+		"repo_info": map[string]any{"data": map[string]any{"private": false, "visibility": "public"}},
+	}}
+	command := c.evalAny(t, mapAt(t, upkeepNode(t, "notes_read"), "args")["command"].(string)).(string)
+	assert.Contains(t, command, "--store hosted --revision 'rev-11' --json")
+	// Model show's contract: without a selector it returns the newer current
+	// revision; selecting the historical reviewed revision still succeeds.
+	mock := `reliant() {
+  revision=rev-99
+  while [ "$#" -gt 0 ]; do
+    if [ "$1" = --revision ]; then shift; revision="$1"; fi
+    shift
+  done
+  printf '{"page":{"name":"alerts/error-rate-notes","revision":{"id":"%s"},"body":"Check the pool."}}\n' "$revision"
+}
+`
+	shown, err := exec.Command("bash", "-c", mock+command).Output()
+	require.NoError(t, err)
+	c.nodes["notes_read"] = map[string]any{"stdout": string(shown)}
+	pages := c.evalAny(t, mapAt(t, upkeepNode(t, "batch"), "outputs")["pages"].(string)).([]any)
+	require.Len(t, pages, 1)
+	assert.Equal(t, "promote", pages[0].(map[string]any)["state"])
+	assert.Equal(t, "rev-11", pages[0].(map[string]any)["revision"])
+}
+
 // cutPages are proposed pages, and whether what redaction leaves of them may be
 // written.
 var cutPages = map[string]struct {
@@ -430,6 +464,23 @@ func TestRunbookUpkeep_TelemetryPagesStayOutOfPublicRepositories(t *testing.T) {
 		})
 	}
 	writes := []string{"wt", "wdir", "promote", "notes_publish", "notes_pr"}
+	// Conservatively hold fences in nested list/blockquote containers, for
+	// both Markdown ordered-list markers and both fence delimiters.
+	for _, prefix := range []string{"1. ", "2) ", "> 1. ", "1. > - 2) ", "- ", "> "} {
+		for _, fence := range []string{"```", "~~~~"} {
+			t.Run(prefix+fence, func(t *testing.T) {
+				body := prefix + fence + "telemetry\nproduction detail\n" + fence + "\n"
+				sent := run(t, public, show(quoting, "rev-11", body)+show(plain, "rev-12", body), wfscenario.OutcomeCompleted, writes...)
+				for _, step := range writes {
+					assert.Empty(t, sent[step], step)
+				}
+				report := strings.Join(sent["report"], "\n")
+				assert.Contains(t, report, "`"+quoting+"` stays a hosted page: it quotes production telemetry")
+				assert.Contains(t, report, "none promoted.")
+				assert.NotContains(t, report, "production detail")
+			})
+		}
+	}
 	t.Run("every page held", func(t *testing.T) {
 		sent := run(t, public, show(quoting, "rev-11", block)+show(plain, "rev-12", "> ~~~~ Telemetry\n> boom\n"), wfscenario.OutcomeCompleted, writes...)
 		assert.Contains(t, strings.Join(sent["report"], "\n"), "none promoted.")

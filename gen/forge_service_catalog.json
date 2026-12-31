@@ -843,6 +843,7 @@
             "Errors": null,
             "Custom": true,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.engine.v1.DecideRequest",
             "OutputTypeFQ": "reliant.engine.v1.DecideResponse",
             "InputProtoFile": "reliant/engine/v1/approval.proto",
@@ -868,6 +869,7 @@
             "Errors": null,
             "Custom": true,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.engine.v1.AnswerRequest",
             "OutputTypeFQ": "reliant.engine.v1.AnswerResponse",
             "InputProtoFile": "reliant/engine/v1/approval.proto",
@@ -1365,6 +1367,7 @@
             "Errors": null,
             "Custom": true,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.engine.v1.UpsertEndUserRequest",
             "OutputTypeFQ": "reliant.engine.v1.UpsertEndUserResponse",
             "InputProtoFile": "reliant/engine/v1/end_user.proto",
@@ -1438,6 +1441,7 @@
             "Errors": null,
             "Custom": true,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.engine.v1.DeleteEndUserRequest",
             "OutputTypeFQ": "reliant.engine.v1.DeleteEndUserResponse",
             "InputProtoFile": "reliant/engine/v1/end_user.proto",
@@ -17051,6 +17055,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.RevokeConnectionGrantRequest",
             "OutputTypeFQ": "reliant.v1.RevokeConnectionGrantResponse",
             "InputProtoFile": "reliant/v1/connection.proto",
@@ -17075,6 +17080,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.SetAttendedAgentAccessRequest",
             "OutputTypeFQ": "reliant.v1.SetAttendedAgentAccessResponse",
             "InputProtoFile": "reliant/v1/connection.proto",
@@ -28063,6 +28069,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/ListGtmWorkflows",
+          "name": "ListGtmWorkflows",
+          "input": "reliant.v1.ListGtmWorkflowsRequest",
+          "output": "reliant.v1.ListGtmWorkflowsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/ListIdeas",
           "name": "ListIdeas",
           "input": "reliant.v1.ListIdeasRequest",
@@ -28789,6 +28805,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.SetGtmOrgEnabledRequest",
             "OutputTypeFQ": "reliant.v1.SetGtmOrgEnabledResponse",
             "InputProtoFile": "reliant/v1/gtm.proto",
@@ -29929,6 +29946,29 @@
               "None": "read-only"
             },
             "Description": "ListCampaignWorkflows lists the workflows linked to a campaign\n(gtm_workflows.proto), each with whether an activation is enabled and\nhow its latest firing went. The run itself is linked for the\nworkflow's owner only."
+          },
+          {
+            "Name": "ListGtmWorkflows",
+            "InputType": "ListGtmWorkflowsRequest",
+            "OutputType": "ListGtmWorkflowsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListGtmWorkflowsRequest",
+            "OutputTypeFQ": "reliant.v1.ListGtmWorkflowsResponse",
+            "InputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "OutputProtoFile": "reliant/v1/gtm_workflows.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only"
+            },
+            "Description": "ListGtmWorkflows lists every GTM workflow of the org the caller may see:\nthe ones linked to any campaign, as ListCampaignWorkflows shows them, and\nthe ones that name a GTM tool and are the caller's own or shared with the\norg. A teammate's private workflow linked to no campaign is never listed.\nA link whose workflow is gone is left out (its campaign still lists it)."
           },
           {
             "Name": "ListCampaignTemplates",
@@ -33516,6 +33556,12 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmItemCaller"
+            },
+            {
+              "Name": "drafted_by",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmItemDraftedBy"
             }
           ],
           "GetItemThreadRequest": [
@@ -34313,6 +34359,26 @@
             },
             {
               "Name": "aliases_enabled",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "ListGtmWorkflowsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "ListGtmWorkflowsResponse": [
+            {
+              "Name": "workflows",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmWorkflow"
+            },
+            {
+              "Name": "truncated",
               "ProtoType": "bool",
               "IsOptional": false
             }
@@ -39121,6 +39187,11 @@
               "name": "caller",
               "kind": "message",
               "type_name": "reliant.v1.GtmItemCaller"
+            },
+            {
+              "name": "drafted_by",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmItemDraftedBy"
             }
           ],
           "reliant.v1.GetItemThreadRequest": [
@@ -42203,6 +42274,28 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.GtmItemDraftedBy": [
+            {
+              "name": "workflow_id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_name",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_slug",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_owner_id",
+              "kind": "string"
+            },
+            {
+              "name": "chat_id",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.GtmItemFormatList": [
             {
               "name": "formats",
@@ -43408,6 +43501,108 @@
               "type_name": "google.protobuf.Timestamp"
             }
           ],
+          "reliant.v1.GtmWorkflow": [
+            {
+              "name": "workflow_id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_name",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_slug",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_owner_id",
+              "kind": "string"
+            },
+            {
+              "name": "description",
+              "kind": "string"
+            },
+            {
+              "name": "campaigns",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmWorkflowCampaign",
+              "repeated": true
+            },
+            {
+              "name": "campaign_unset",
+              "kind": "bool"
+            },
+            {
+              "name": "complete",
+              "kind": "bool"
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "activation_count",
+              "kind": "int32"
+            },
+            {
+              "name": "triggers",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmWorkflowTrigger",
+              "repeated": true
+            },
+            {
+              "name": "last_fired_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "last_run_state",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmWorkflowRunState"
+            },
+            {
+              "name": "last_run_chat_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GtmWorkflowCampaign": [
+            {
+              "name": "campaign_id",
+              "kind": "string"
+            },
+            {
+              "name": "campaign_name",
+              "kind": "string"
+            },
+            {
+              "name": "purpose",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmWorkflowPurpose"
+            },
+            {
+              "name": "label",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GtmWorkflowSchedule": [
+            {
+              "name": "cron",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "interval",
+              "kind": "string"
+            },
+            {
+              "name": "timezone",
+              "kind": "string"
+            },
+            {
+              "name": "own",
+              "kind": "bool"
+            }
+          ],
           "reliant.v1.GtmWorkflowTemplate": [
             {
               "name": "id",
@@ -43485,6 +43680,39 @@
             {
               "name": "needs_machine",
               "kind": "bool"
+            },
+            {
+              "name": "org_wide",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GtmWorkflowTrigger": [
+            {
+              "name": "trigger_id",
+              "kind": "string"
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.GtmWorkflowTriggerKind"
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "schedule",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmWorkflowSchedule"
+            },
+            {
+              "name": "integration",
+              "kind": "string"
+            },
+            {
+              "name": "events",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ImportContactsCSVRequest": [
@@ -44194,6 +44422,27 @@
             },
             {
               "name": "aliases_enabled",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.ListGtmWorkflowsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.ListGtmWorkflowsResponse": [
+            {
+              "name": "workflows",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmWorkflow",
+              "repeated": true
+            },
+            {
+              "name": "truncated",
               "kind": "bool"
             }
           ],
@@ -47950,6 +48199,7 @@
           "reliant.v1.GtmIdea": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItem": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemCaller": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmItemDraftedBy": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemFormatList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemStatusCount": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemThreadState": "reliant/v1/gtm_outcomes.proto",
@@ -47981,7 +48231,11 @@
           "reliant.v1.GtmUnfinishedMarker": "reliant/v1/gtm.proto",
           "reliant.v1.GtmVoiceStringList": "reliant/v1/gtm_voice.proto",
           "reliant.v1.GtmWorkAttempt": "reliant/v1/gtm_prospects.proto",
+          "reliant.v1.GtmWorkflow": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.GtmWorkflowCampaign": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.GtmWorkflowSchedule": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.GtmWorkflowTemplate": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.GtmWorkflowTrigger": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.ImportContactsCSVRequest": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.ImportContactsCSVResponse": "reliant/v1/gtm_prospects.proto",
           "reliant.v1.LinkCampaignWorkflowRequest": "reliant/v1/gtm_workflows.proto",
@@ -48020,6 +48274,8 @@
           "reliant.v1.ListEventsResponse": "reliant/v1/gtm_events.proto",
           "reliant.v1.ListGmailSendAsRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListGmailSendAsResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.ListGtmWorkflowsRequest": "reliant/v1/gtm_workflows.proto",
+          "reliant.v1.ListGtmWorkflowsResponse": "reliant/v1/gtm_workflows.proto",
           "reliant.v1.ListIdeasRequest": "reliant/v1/gtm.proto",
           "reliant.v1.ListIdeasResponse": "reliant/v1/gtm.proto",
           "reliant.v1.ListItemsRequest": "reliant/v1/gtm.proto",
@@ -48644,6 +48900,14 @@
             "GTM_WORKFLOW_TEMPLATE_SOURCE_UNSPECIFIED",
             "GTM_WORKFLOW_TEMPLATE_SOURCE_SEED",
             "GTM_WORKFLOW_TEMPLATE_SOURCE_PERSON"
+          ],
+          "reliant.v1.GtmWorkflowTriggerKind": [
+            "GTM_WORKFLOW_TRIGGER_KIND_UNSPECIFIED",
+            "GTM_WORKFLOW_TRIGGER_KIND_SCHEDULE",
+            "GTM_WORKFLOW_TRIGGER_KIND_INTEGRATION",
+            "GTM_WORKFLOW_TRIGGER_KIND_WEBHOOK",
+            "GTM_WORKFLOW_TRIGGER_KIND_WORKFLOW_EVENT",
+            "GTM_WORKFLOW_TRIGGER_KIND_OTHER"
           ]
         },
         "EnumNumbers": {
@@ -49141,6 +49405,14 @@
             0,
             1,
             2
+          ],
+          "reliant.v1.GtmWorkflowTriggerKind": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
           ]
         },
         "EnumGoRefs": {
@@ -49419,6 +49691,10 @@
           "reliant.v1.GtmWorkflowTemplateSource": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "GtmWorkflowTemplateSource"
+          },
+          "reliant.v1.GtmWorkflowTriggerKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "GtmWorkflowTriggerKind"
           }
         }
       }
@@ -53463,6 +53739,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.UpdateMemorySettingsRequest",
             "OutputTypeFQ": "reliant.v1.UpdateMemorySettingsResponse",
             "InputProtoFile": "reliant/v1/memory.proto",
@@ -53506,6 +53783,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.UpdateOrgMemorySettingsRequest",
             "OutputTypeFQ": "reliant.v1.UpdateOrgMemorySettingsResponse",
             "InputProtoFile": "reliant/v1/memory.proto",
@@ -59547,6 +59825,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.EnrolRepositoryRequest",
             "OutputTypeFQ": "reliant.v1.EnrolRepositoryResponse",
             "InputProtoFile": "reliant/v1/pipeline.proto",
@@ -59658,6 +59937,7 @@
             "AuthRequired": true,
             "Errors": null,
             "Idempotency": "IDEMPOTENT",
+            "Idempotent": true,
             "InputTypeFQ": "reliant.v1.RevokeCapabilityGrantRequest",
             "OutputTypeFQ": "reliant.v1.RevokeCapabilityGrantResponse",
             "InputProtoFile": "reliant/v1/pipeline.proto",
@@ -101247,17 +101527,6 @@
     },
     {
       "consumer": "Chat",
-      "field": "FundingLeases",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.FundingLeases",
-      "methods": [],
-      "candidates": [],
-      "providers": [
-        "ORM"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "Chat",
       "field": "GroupMembers",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.GroupMembers",
       "methods": [],
@@ -101388,17 +101657,6 @@
     },
     {
       "consumer": "Chat",
-      "field": "PersonPicks",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.PersonPicks",
-      "methods": [],
-      "candidates": [],
-      "providers": [
-        "ORM"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "Chat",
       "field": "PersonTurns",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.PersonTurns",
       "methods": [],
@@ -101517,17 +101775,6 @@
       "consumer": "Chat",
       "field": "Senders",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Senders",
-      "methods": [],
-      "candidates": [],
-      "providers": [
-        "ORM"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "Chat",
-      "field": "Settings",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.SettingsReader",
       "methods": [],
       "candidates": [],
       "providers": [

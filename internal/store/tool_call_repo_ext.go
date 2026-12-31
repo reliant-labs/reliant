@@ -702,6 +702,7 @@ SELECT
     w.state AS workflow_state,
     w.stop_reason AS workflow_stop_reason,
     w.completed_at AS workflow_completed_at,
+    w.outcome AS workflow_outcome,
     t.title AS thread_title,
     m.ordinal AS issuing_message_ordinal
 FROM tool_calls tc
@@ -730,6 +731,7 @@ func ListSpawnChildren(ctx context.Context, db orm.Context, threadID string) ([]
 		WorkflowState         *int32          `bun:"workflow_state"`
 		WorkflowStopReason    *int32          `bun:"workflow_stop_reason"`
 		WorkflowCompletedAt   *time.Time      `bun:"workflow_completed_at"`
+		WorkflowOutcome       *string         `bun:"workflow_outcome"`
 		ThreadTitle           *string         `bun:"thread_title"`
 		IssuingMessageOrdinal *int64          `bun:"issuing_message_ordinal"`
 	}
@@ -747,6 +749,7 @@ func ListSpawnChildren(ctx context.Context, db orm.Context, threadID string) ([]
 			ChildThreadID:         row.ChildThreadID,
 			ChildWorkflowID:       row.ChildWorkflowID,
 			WorkflowCompleted:     row.WorkflowCompletedAt,
+			WorkflowOutcome:       row.WorkflowOutcome,
 			ThreadTitle:           row.ThreadTitle,
 			IssuingMessageOrdinal: row.IssuingMessageOrdinal,
 		}

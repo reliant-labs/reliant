@@ -551,9 +551,10 @@ nodes:
     args:
       command: |
         cd '{{ nodes.dir.stdout }}' || exit 3
-        {{ nodes.derived.notes.map(n, "reliant forge runbook show '" + n.name + "' --store hosted --json 2>/dev/null; echo; echo @@note-end@@").join('\n') }}
+        {{ nodes.derived.notes.map(n, "reliant forge runbook show '" + n.name + "' --store hosted --revision '" + n.revision + "' --json 2>/dev/null; echo; echo @@note-end@@").join('\n') }}
 
   # The pages to promote, and those held back: `quotes` for a telemetry block, `unread` for a page not read.
+  # Conservatively accept unordered/ordered list and blockquote prefixes, including nested containers.
   - id: batch
     type: compute
     outputs:
@@ -566,7 +567,7 @@ nodes:
              cel.bind(page, type(d) == map && type(d.?page.orValue(null)) == map ? d.page : {},
              merge(n, {'state': private ? 'promote'
                  : (string(page.?name.orValue('')) != n.name || string(page.?revision.?id.orValue('')) != n.revision || type(page.?body.orValue(null)) != string ? 'unread'
-                 : (page.body.matches('(?im)^[ \\t>*+-]*(`{3,}|~{3,})[ \\t]*telemetry') ? 'quotes' : 'promote'))}))))))) }}
+                 : (page.body.matches('(?im)^[ \\t>*+0-9.)-]*(`{3,}|~{3,})[ \\t]*telemetry') ? 'quotes' : 'promote'))}))))))) }}
 
   - id: wt
     type: create_worktree

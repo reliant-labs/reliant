@@ -12,8 +12,9 @@
  * The user is attached by telemetry.ts (`setTelemetryUserId`), not here.
  */
 
-import { privacyConsent } from "../hooks/privacy-queries";
+import { privacyConsent, privacyConsentKnown } from "../hooks/privacy-queries";
 import { track } from "@reliantlabs/forge-web-runtime";
+import { syncAnalyticsGate } from "./analyticsGate";
 import { isDev } from "./constants";
 import { clickstackEnabled } from "./telemetryEndpoint";
 import { getShell } from "./shell";
@@ -38,7 +39,8 @@ function isEnabled(): boolean {
  * returns nothing.
  */
 export function clickstackDeliveryActive(): boolean {
-  return isEnabled() && clickstackEnabled();
+  // Until the account's setting loads, the runtime drops what it is handed.
+  return (demoLayerRequested() || privacyConsentKnown()) && isEnabled() && clickstackEnabled();
 }
 
 /**
@@ -85,6 +87,7 @@ function sendToClickstack(
         props[toSnakeCaseKey(key)] = value;
       }
     }
+    syncAnalyticsGate();
     track(PRODUCT_EVENT_PREFIX + eventName, props);
   } catch {
     // Analytics is best-effort and must never surface to the user.

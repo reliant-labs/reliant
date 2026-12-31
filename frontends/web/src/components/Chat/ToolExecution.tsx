@@ -67,6 +67,7 @@ import {
   WorkflowStopReason,
 } from "../../gen/reliant/v1/chat_pb";
 import { useWorkflowExecutions } from "../../hooks/useWorkflowExecutions";
+import { agentWasDeclined } from "../../lib/workflowLifecycle";
 import { findWorkflowById } from "../../lib/workflowTree";
 import { useActiveThreads } from "../../store/threadActivityStore";
 import type { ContentBlock, Message, WorkflowExecutionData } from "../../types/chat";
@@ -244,11 +245,13 @@ export function durableStatusToDisplayStatus(status: ToolCallStatus | undefined)
  * Maps a spawned agent's workflow status onto the display status vocabulary.
  * Async spawn returns the tool result the moment the child is dispatched, so
  * for a spawn call the child workflow — not the tool call — is the authority
- * on whether the agent is still running.
+ * on whether the agent is still running. An agent the model provider declined
+ * is completed with the outcome "failure", and shows as failed.
  */
 export function workflowLifecycleToDisplayStatus(
   state: WorkflowState | undefined,
   stopReason: WorkflowStopReason | undefined,
+  outcome?: string,
 ): DisplayStatus | undefined {
   if (state === WorkflowState.PENDING || state === WorkflowState.ACTIVE) {
     return "executing";
@@ -259,7 +262,7 @@ export function workflowLifecycleToDisplayStatus(
 
   switch (stopReason) {
     case WorkflowStopReason.COMPLETED:
-      return "completed";
+      return outcome === "failure" ? "failed" : "completed";
     case WorkflowStopReason.FAILED:
       return "failed";
     case WorkflowStopReason.CANCELLED:
@@ -481,6 +484,7 @@ function ToolExecutionComponent({
       return workflowLifecycleToDisplayStatus(
         spawnChildWorkflow?.state,
         spawnChildWorkflow?.stopReason,
+        spawnChildWorkflow?.outcome,
       ) ?? "executing";
     }
 
@@ -769,8 +773,9 @@ function ToolExecutionComponent({
       return "Failed";
     }
     // A spawned agent whose run failed stopped on an error: a message to it
-    // resumes it where it stopped, so it is not shown as a dead end.
-    if (hasFailed) return spawnChildWorkflowId ? "Stopped" : "Failed";
+    // resumes it where it stopped, so it is not shown as a dead end. One the
+    // model provider declined is: no message resumes it.
+    if (hasFailed) return spawnChildWorkflowId && !agentWasDeclined(spawnChildWorkflow) ? "Stopped" : "Failed";
     if (isBackgrounded) return "Background";
     if (isCompleted) {
       if (isTaskToolFlag && taskTargetStatus) {

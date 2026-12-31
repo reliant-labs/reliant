@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 )
 
 // What a later run executes or believes.
@@ -120,6 +122,53 @@ func runtimeHidden(root string) []string {
 	return out
 }
 
+// scratchDirs are shared directories other processes create files in all the
+// time. A file hidden inside one is covered in place; rebuilding the directory
+// would make everything the command created there vanish when it exits.
+var scratchDirs = map[string]bool{"/tmp": true, "/var/tmp": true, "/dev/shm": true, "/run/shm": true, "/run": true}
+
+// keepsRuntime reports whether a command sees the entry name of Plan.Runtime,
+// a path relative to it. A link stays: what it points at is kept or hidden
+// under its own name.
+func keepsRuntime(name string, link bool) bool {
+	return link || runtimeKeep[name] || name == "systemd"
+}
+
+// engineSockets are the container engines' sockets env names
+// (daemonpolicy.EngineSockets), and where the ones that are links lead, each
+// by its real directory.
+func engineSockets(env []string) []string {
+	var out []string
+	for _, s := range daemonpolicy.EngineSockets(func(name string) string { return envValue(env, name) }) {
+		_, real := resolveLinks(s)
+		out = append(out, filepath.Join(canonicalDir(filepath.Dir(s)), filepath.Base(s)), real)
+	}
+	return cleanAbs(out)
+}
+
+// nearestDir is the nearest directory above path that exists.
+func nearestDir(path string) string {
+	d := filepath.Dir(path)
+	for d != "/" {
+		if _, err := os.Lstat(d); err == nil {
+			break
+		}
+		d = filepath.Dir(d)
+	}
+	return d
+}
+
+// engineConflict reports whether the directory of an engine's socket cannot be
+// rebuilt without it: "/", a directory the kernel fills, or one inside
+// outputs, where what the command creates must persist.
+func engineConflict(socket, runtime string, outputs []string) bool {
+	d := nearestDir(socket)
+	if scratchDirs[d] || (runtime != "" && under(socket, canonicalDir(runtime))) {
+		return false
+	}
+	return d == "/" || under(d, "/dev", "/proc", "/sys") || under(d, outputs...)
+}
+
 // planEnv is what PlanFor reads about the process and the command.
 type planEnv struct {
 	home string
@@ -185,7 +234,9 @@ func PlanFor(dir string, env []string, writable Writable) Plan {
 	}
 	daemonCwd, _ := os.Getwd()
 	base := DefaultPlan()
+	// Hidden by name too, for the other paths the disk they are on has.
 	base.Hide = cleanAbs(append(base.Hide, runtimeHidden(runtimeRoot)...))
+	base.Runtime = runtimeRoot
 	return buildPlan(base, planEnv{
 		home: home, cwd: dir, env: env, executable: self,
 		daemonEnv:   os.Environ(), //nolint:forbidigo // where the caches and config later commands use are; not configuration
@@ -587,6 +638,26 @@ func buildPlan(base Plan, in planEnv) Plan {
 		}
 	}
 
+	outputs := append(append(append([]string(nil), own...), declared...), exposed...)
+	if cwdOwn {
+		outputs = append(outputs, cwd)
+	}
+	for _, s := range engineSockets(in.daemonEnv) {
+		if engineConflict(s, p.Runtime, outputs) {
+			p.EngineConflicts = append(p.EngineConflicts, s)
+		} else {
+			p.Sockets = append(p.Sockets, s)
+		}
+	}
+	// One only the command's environment names, in its own directory, is that
+	// of an engine the command starts itself.
+	for _, s := range engineSockets(in.env) {
+		if !engineConflict(s, p.Runtime, outputs) {
+			p.Sockets = append(p.Sockets, s)
+		}
+	}
+	p.Sockets, p.EngineConflicts = cleanAbs(p.Sockets), cleanAbs(p.EngineConflicts)
+	p.Outputs = cleanAbs(append(p.Outputs, outputs...))
 	p.ReadOnly = roAll
 	p.LinkParents = cleanAbs(append(p.LinkParents, linkParents...))
 	p.Seal = cleanAbs(append(p.Seal, seal...))

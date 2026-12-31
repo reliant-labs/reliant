@@ -1048,6 +1048,8 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		Publisher:    g.UpdatePublisher(),
 		Schedules:    g.ScheduleSyncer(),
 
+		TriggerSources: g.ApiServerConfig.GetControlPlaneTriggerSources(),
+
 		ProviderAccounts: g.CredentialsProvideraccounts(),
 		OrgAccounts:      g.CredentialsOrgaccounts(),
 		Recorder:         g.AccountRecorder(),
@@ -1612,9 +1614,6 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		// A chat's reply members send only with chat_collaboration.enabled.
 		Collaboration: g.ApiServerConfig.GetChatCollaboration(),
 		Members:       g.OrgResolver(),
-		FundingLeases: store.NewChatPersonalFundingExtStore(g.ORM()),
-		PersonPicks:   store.NewChatPersonPickExtStore(g.ORM()),
-		Settings:      rowreads.Of(g.ORM()),
 		PRLinks:       g.Chatprlinks(),
 	})
 }
