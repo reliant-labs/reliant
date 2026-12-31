@@ -3,9 +3,10 @@ import { act, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { ApprovalStatus } from "#gen/reliant/v1/approval_pb.js";
+import type { ToolApprovalUpdate } from "../client/events.js";
 import { harness, settle } from "../test/react-harness.js";
 import { approvalData, CHAT, caughtUpFrame, snapshotFrame, textMessage, updatesFrame } from "../test/scripted-server.js";
-import { approvalStatusFromFeed, isApprovalNotActionable, notActionableMessage } from "./approvals.js";
+import { applyApprovalUpdate, approvalStatusFromFeed, isApprovalNotActionable, notActionableMessage } from "./approvals.js";
 import { useApprovals } from "./useApprovals.js";
 import { useChat } from "./useChat.js";
 
@@ -31,7 +32,7 @@ function approvalServer(options: { fail?: () => Error | null } = {}) {
   };
   return {
     state,
-    expire: (id: string) => (server = server.map((a) => (a.id === id ? { ...a, status: ApprovalStatus.EXPIRED } : a))),
+    record: (id: string, status: ApprovalStatus) => (server = server.map((a) => (a.id === id ? { ...a, status } : a))),
     get server() {
       return server;
     },
@@ -110,13 +111,67 @@ describe("useApprovals", () => {
     expect(result.current.busy).toBe(false);
   });
 
+  it("a write that failed here but was recorded shows what the server has", async () => {
+    let s!: ReturnType<typeof approvalServer>;
+    s = approvalServer({
+      fail: () => {
+        s.record("a1", ApprovalStatus.APPROVED);
+        return new ConnectError("timed out", Code.DeadlineExceeded);
+      },
+    });
+    const h = harness(s.handlers);
+    const { result } = h.render(() => useApprovals(CHAT, { live: false }));
+    await waitFor(() => expect(result.current.approvals).toHaveLength(2));
+
+    await act(async () => {
+      await expect(result.current.approve("a1")).rejects.toThrow("timed out");
+    });
+    await waitFor(() => expect(result.current.pending.map((x) => x.id)).toEqual(["a2"]));
+    expect(result.current.approvals[0]?.status).toBe(ApprovalStatus.APPROVED);
+    expect(s.state.listCalls).toBe(2);
+  });
+
+  it("a rollback keeps what the stream said while the write was in flight", async () => {
+    let refuse!: (err: Error) => void;
+    const s = approvalServer();
+    let reads = 0;
+    const h = harness({
+      ...s.handlers,
+      // Only the first read answers, so the list shows what the rollback left.
+      ListApprovalsByChat: () => (reads++ === 0 ? s.handlers.ListApprovalsByChat() : new Promise(() => {})),
+      BatchApprove: () => new Promise((_, reject) => (refuse = reject)),
+    });
+    const { result } = h.render(() => useApprovals(CHAT, { live: false }));
+    await waitFor(() => expect(result.current.approvals).toHaveLength(2));
+
+    let write!: Promise<void>;
+    act(() => {
+      write = result.current.approveMany(["a1", "a2"]);
+      write.catch(() => undefined);
+    });
+    await waitFor(() => expect(refuse).toBeDefined());
+    act(() => {
+      applyApprovalUpdate(h.queryClient, CHAT, { id: "a1", chat_id: CHAT, status: "approved", resolved_at: "2026-01-02T03:04:05Z", sequence_number: 11 } as ToolApprovalUpdate);
+      applyApprovalUpdate(h.queryClient, CHAT, { id: "a3", chat_id: CHAT, status: "pending", title: "Restart?", sequence_number: 12 } as ToolApprovalUpdate);
+    });
+    await act(async () => {
+      refuse(new ConnectError("timed out", Code.DeadlineExceeded));
+      await expect(write).rejects.toThrow("timed out");
+    });
+    expect(statuses(result.current.approvals)).toEqual([
+      ["a1", ApprovalStatus.APPROVED],
+      ["a2", ApprovalStatus.PENDING],
+      ["a3", ApprovalStatus.PENDING],
+    ]);
+  });
+
   it("a write that lost to the approval's own end drops it, tells why, and does not roll back", async () => {
     const expired = "This request expired: No one answered before the request's time limit; nothing was approved.";
     let failing: Error | null = new ConnectError(expired, Code.FailedPrecondition, { "x-forge-error-reason": "approval_not_pending" });
     const s = approvalServer({
       fail: () => {
         // The approval did end: the list the write then reads again says so.
-        s.expire("a1");
+        s.record("a1", ApprovalStatus.EXPIRED);
         return failing;
       },
     });

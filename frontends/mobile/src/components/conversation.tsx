@@ -43,6 +43,7 @@ import { MessageAttachment } from "./message-attachment";
 import { NativeIconButton } from "./native-icon";
 import { WorkActivityFold } from "./work-activity";
 import { QueuedMessages } from "./queued-messages";
+import { useTranscriptViewport } from "./use-transcript-viewport";
 
 const approvals = connectClient(ApprovalService);
 
@@ -61,6 +62,7 @@ export function Conversation({
   review,
   readOnly = false,
   active = true,
+  preservePositionOnResize = false,
   onContextUsage,
   onSessionChange,
   onTranscriptNavigationChange,
@@ -70,6 +72,7 @@ export function Conversation({
   review?: { focus: ReviewFocus };
   readOnly?: boolean;
   active?: boolean;
+  preservePositionOnResize?: boolean;
   onContextUsage?: ContextUsageListener;
   onSessionChange?: (chatId: string, session: ReturnType<typeof openConversation> | null) => void;
   onTranscriptNavigationChange?: NavigationListener;
@@ -104,6 +107,7 @@ export function Conversation({
       review={review}
       readOnly={readOnly}
       active={active}
+      preservePositionOnResize={preservePositionOnResize}
       onContextUsage={onContextUsage}
       onTranscriptNavigationChange={onTranscriptNavigationChange}
       transcriptJumpControls={transcriptJumpControls}
@@ -117,6 +121,7 @@ function Transcript({
   review,
   readOnly,
   active,
+  preservePositionOnResize,
   onContextUsage,
   onTranscriptNavigationChange,
   transcriptJumpControls,
@@ -126,6 +131,7 @@ function Transcript({
   review?: { focus: ReviewFocus };
   readOnly: boolean;
   active: boolean;
+  preservePositionOnResize: boolean;
   onContextUsage?: ContextUsageListener;
   onTranscriptNavigationChange?: NavigationListener;
   transcriptJumpControls?: ReactNode;
@@ -138,9 +144,10 @@ function Transcript({
   const list = useRef<FlatList<(typeof messages)[number]>>(null);
   const followLatest = useRef(true);
   const readingActivity = useRef(false);
+  const userScrolling = useRef(false);
   const [canJumpToBottom, setCanJumpToBottom] = useState(false);
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingJump = useRef<{ id: string; attempts: number } | null>(null);
+  const pendingJump = useRef<{ id: string; attempts: number; restore?: boolean } | null>(null);
   const cancelJump = useCallback(() => {
     if (retry.current) clearTimeout(retry.current);
     retry.current = null;
@@ -180,7 +187,8 @@ function Transcript({
     queryKey: key,
     queryFn: async ({ signal }) => {
       const { chat: current } = await chats.getChat({ chatId: chat.id }, { signal });
-      if (!current || current.id !== chat.id) throw new ConnectError("Chat unavailable", Code.NotFound);
+      if (!current || current.id !== chat.id)
+        throw new ConnectError("Chat unavailable", Code.NotFound);
       return current;
     },
     placeholderData: chat,
@@ -339,6 +347,30 @@ function Transcript({
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+  const restoreIndex = useCallback(
+    (id: string) => {
+      const index = messagesRef.current.findIndex((message) => message.id === id);
+      if (index < 0) return;
+      cancelJump();
+      pendingJump.current = { id, attempts: 0, restore: true };
+      list.current?.scrollToIndex({ index, animated: false, viewPosition: 0 });
+    },
+    [cancelJump],
+  );
+  const { cancelResize, onLayout, onScroll, CellRendererComponent } = useTranscriptViewport(
+    list,
+    followLatest,
+    restoreIndex,
+    preservePositionOnResize,
+  );
+  const updateScrollPosition = (nativeEvent: Parameters<typeof onScroll>[0], user: boolean) => {
+    if (onScroll(nativeEvent)) return;
+    if (readingActivity.current || (preservePositionOnResize && !user)) return;
+    const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+    const atBottom = contentSize.height - layoutMeasurement.height - contentOffset.y < 72;
+    followLatest.current = atBottom;
+    setCanJumpToBottom(!atBottom);
+  };
   const lastUserId = messages.findLast(
     (message) =>
       message.role === MessageRole.USER &&
@@ -349,22 +381,26 @@ function Transcript({
   )?.id;
   const jumpToBottom = useCallback(() => {
     cancelJump();
+    cancelResize();
+    userScrolling.current = false;
     readingActivity.current = false;
     followLatest.current = true;
     setCanJumpToBottom(false);
     list.current?.scrollToEnd({ animated: true });
-  }, [cancelJump]);
+  }, [cancelJump, cancelResize]);
   const jumpToLastUserMessage = useCallback(() => {
     if (!lastUserId) return;
     const index = messagesRef.current.findIndex((message) => message.id === lastUserId);
     if (index < 0) return;
     cancelJump();
+    cancelResize();
+    userScrolling.current = false;
     readingActivity.current = true;
     followLatest.current = false;
     setCanJumpToBottom(true);
     pendingJump.current = { id: lastUserId, attempts: 0 };
     list.current?.scrollToIndex({ index, animated: true, viewPosition: 0 });
-  }, [cancelJump, lastUserId]);
+  }, [cancelJump, lastUserId, cancelResize]);
   useEffect(() => {
     onTranscriptNavigationChange?.(chat.id, {
       canJumpToBottom,
@@ -389,6 +425,8 @@ function Transcript({
     if (!canSend || sendInFlight.current || runInFlight.current) return;
     if (!canConfigure && (activeModel || activeOptions)) return;
     cancelJump();
+    cancelResize();
+    userScrolling.current = false;
     setCanJumpToBottom(false);
     readingActivity.current = false;
     followLatest.current = true;
@@ -499,18 +537,26 @@ function Transcript({
         contentContainerStyle={styles.transcript}
         keyboardShouldPersistTaps="handled"
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+        CellRendererComponent={CellRendererComponent}
+        onLayout={onLayout}
         onScrollBeginDrag={() => {
           cancelJump();
+          cancelResize();
           readingActivity.current = false;
+          userScrolling.current = true;
           followLatest.current = false;
         }}
-        onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
-          const atBottom = contentSize.height - layoutMeasurement.height - contentOffset.y < 72;
-          if (!readingActivity.current) {
-            followLatest.current = atBottom;
-            setCanJumpToBottom(!atBottom);
-          }
+        onScrollEndDrag={({ nativeEvent }) => {
+          if (userScrolling.current) updateScrollPosition(nativeEvent, true);
+          if (Math.abs(nativeEvent.velocity?.y ?? 0) < 0.01) userScrolling.current = false;
         }}
+        onMomentumScrollEnd={({ nativeEvent }) => {
+          if (userScrolling.current) updateScrollPosition(nativeEvent, true);
+          userScrolling.current = false;
+        }}
+        // Resize, insertion, and programmatic jumps emit scroll events too.
+        // Only an actual gesture should resume iOS live-follow.
+        onScroll={({ nativeEvent }) => updateScrollPosition(nativeEvent, userScrolling.current)}
         onScrollToIndexFailed={({ index, averageItemLength }) => {
           const pending = pendingJump.current;
           if (!pending || pending.attempts >= 5) {
@@ -529,7 +575,11 @@ function Transcript({
             if (pendingJump.current !== pending) return;
             const nextIndex = messagesRef.current.findIndex((message) => message.id === pending.id);
             if (nextIndex < 0) return cancelJump();
-            list.current?.scrollToIndex({ index: nextIndex, animated: true, viewPosition: 0 });
+            list.current?.scrollToIndex({
+              index: nextIndex,
+              animated: !pending.restore,
+              viewPosition: 0,
+            });
           }, 100);
         }}
         scrollEventThrottle={32}
