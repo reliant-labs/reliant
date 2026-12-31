@@ -784,6 +784,11 @@ func (m *Manager) dirClientFor(serverName, projectPath string) (Client, bool, er
 	if !registered || !isDirScopedServer(cfg) {
 		return nil, false, nil
 	}
+	// Before the precondition, which would report a missing folder as one
+	// without the files the server needs, and remember it.
+	if err := projectFolderMissing(serverName, cfg, projectPath); err != nil {
+		return nil, false, err
+	}
 	if !m.projectMeetsPrecondition(serverName, cfg, projectPath) {
 		return nil, false, fmt.Errorf(
 			"MCP server %q is not available in this project: it requires %v, and none was found",
@@ -805,6 +810,10 @@ func (m *Manager) dirClientFor(serverName, projectPath string) (Client, bool, er
 	// Constructed with the LOGICAL server name so logs, handshake and ServerInfo
 	// read as the server, not as the composite key.
 	lc := newLazyClientWithFactory(serverName, scoped, func() (Client, error) {
+		// The process starts on first use, and again after it ended.
+		if err := projectFolderMissing(serverName, cfg, projectPath); err != nil {
+			return nil, err
+		}
 		return m.clientFactory(serverName, scoped)
 	})
 	lc.onReap = func() { m.evictDirClient(key, lc) }

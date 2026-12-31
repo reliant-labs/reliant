@@ -187,6 +187,17 @@ func Clean(p string) string {
 	return vol + cleaned
 }
 
+// Equal reports whether a and b name the same path. A Windows path is the same
+// with either separator: a daemon answers `C:\x` for the `C:/x` it was asked
+// about. In a POSIX path a backslash is part of a name, and so is a colon.
+func Equal(a, b string) bool {
+	a, b = Clean(a), Clean(b)
+	if styleOf(a) == windows && styleOf(b) == windows {
+		a, b = strings.ReplaceAll(a, `\`, "/"), strings.ReplaceAll(b, `\`, "/")
+	}
+	return a == b
+}
+
 // Base returns the last element of p, cleaned first.
 //
 // This is what filepath.Base cannot do for a foreign path: on Linux,

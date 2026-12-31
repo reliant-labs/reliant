@@ -444,6 +444,8 @@ func TestRunWithSecretsValidatesTheCall(t *testing.T) {
 		{`{"argv":["bash","-c","curl x"],"working_dir":"/w","secrets":{"T":"p/e/T"},"reason":"r"}`, "must not be a shell string"},
 		{`{"argv":[],"working_dir":"/w","secrets":{"T":"p/e/T"},"reason":"r"}`, "argv is required"},
 		{`{"argv":["x"],"working_dir":"rel","secrets":{"T":"p/e/T"},"reason":"r"}`, "working_dir must be an absolute path"},
+		{`{"argv":["x"],"working_dir":"","secrets":{"T":"p/e/T"},"reason":"r"}`, "working_dir must be an absolute path"},
+		{`{"argv":["x"],"secrets":{"T":"p/e/T"},"reason":"r"}`, "working_dir must be an absolute path"},
 		{`{"argv":["x"],"working_dir":"/w","secrets":{"PATH":"p/e/T"},"reason":"r"}`, "cannot be injected as PATH"},
 		{`{"argv":["x"],"working_dir":"/w","secrets":{"T":"T"},"reason":"r"}`, "is not <project>/<env>/<NAME>"},
 		{`{"argv":["x"],"working_dir":"/w","secrets":{"T":"p/e/T"},"reason":" "}`, "reason is required"},

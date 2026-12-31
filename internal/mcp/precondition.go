@@ -8,6 +8,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/filetree"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/osutil"
 	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
@@ -215,6 +216,12 @@ func (m *Manager) projectMeetsPrecondition(serverName string, cfg projectconfig.
 		// No tree to check. Unchanged behaviour: the server resolves through the
 		// shared client, exactly as it did before preconditions existed.
 		return true
+	}
+
+	if osutil.ValidateWorkingDir(projectPath) != nil {
+		// Not a verdict on the project, so not remembered: its folder may be
+		// back at the next ask.
+		return false
 	}
 
 	key := dirClientKey(serverName, projectPath)

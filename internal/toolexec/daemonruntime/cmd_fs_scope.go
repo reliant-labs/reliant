@@ -98,6 +98,12 @@ func scopedFS(ctx context.Context, scope *daemonpolicy.FileScope, commandType st
 		return nil, err
 	}
 	switch commandType {
+	case "fs.write_file", "fs.write_binary_file", daemon.CreateBinaryFileCommand, "fs.mkdir":
+		if err := refuseInMissingWorkspace(path); err != nil {
+			return nil, err
+		}
+	}
+	switch commandType {
 	case "fs.read_file":
 		var opts *daemon.ReadFileOpts
 		if len(req.Opts) > 0 {

@@ -69,7 +69,7 @@ func TestHandleExecRun_HeavyCommandQueuesForTheSlot(t *testing.T) {
 	done := make(chan result, 1)
 	go func() {
 		payload, _ := json.Marshal(daemon.RunCommandRequest{
-			Command: "echo RAN-$((1+1))", Heavy: true, TimeoutMs: int(queuedTimeout.Milliseconds()),
+			Command: "echo RAN-$((1+1))", WorkingDir: t.TempDir(), Heavy: true, TimeoutMs: int(queuedTimeout.Milliseconds()),
 		})
 		raw, err := handleExecRun(context.Background(), payload)
 		var r result
@@ -110,7 +110,7 @@ func TestHandleExecRun_HeavyCommandQueuesForTheSlot(t *testing.T) {
 	}
 
 	_ = held.Release()
-	res = runExec(t, daemon.RunCommandRequest{Command: "echo RAN-$((1+1))", Heavy: true, TimeoutMs: 30_000})
+	res = runExec(t, daemon.RunCommandRequest{Command: "echo RAN-$((1+1))", WorkingDir: t.TempDir(), Heavy: true, TimeoutMs: 30_000})
 	if res.ExitCode != 0 || !strings.Contains(res.Stdout, "RAN-2") || heavyjob.WaitedFor(res.Stderr) {
 		t.Fatalf("with the slot free the command must run at once, got %+v", res)
 	}
@@ -127,7 +127,7 @@ func TestHandleExecRun_MachineLaneHoldsAgainstALongExpressCommand(t *testing.T) 
 	t.Cleanup(func() { SetHeavyGate(nil) })
 	for timeoutMs, want := range map[int]string{300_000: "express", 600_000: "bulk"} {
 		payload, _ := json.Marshal(daemon.RunCommandRequest{
-			Command: `echo "LANE=[$FORGE_SLOT_LANE]"`, TimeoutMs: timeoutMs, Env: map[string]string{"FORGE_SLOT_LANE": "express"},
+			Command: `echo "LANE=[$FORGE_SLOT_LANE]"`, WorkingDir: t.TempDir(), TimeoutMs: timeoutMs, Env: map[string]string{"FORGE_SLOT_LANE": "express"},
 		})
 		raw, err := handleExecRun(context.Background(), payload)
 		if err != nil {

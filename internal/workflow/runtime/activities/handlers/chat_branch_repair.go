@@ -203,7 +203,7 @@ func (a *ExecuteToolsActivity) checkChatBranch(ctx context.Context, c branchChec
 	if resp.Status != toolexec.WorkspacePresent {
 		logging.InfoContext(ctx, "[ChatBranches] A branch workspace of the chat was missing", "worktreeID", c.wt.ID, "status", resp.Status, "path", c.wt.Path)
 	}
-	return workspaceNoticeText(resp.Notice, c.mainPath), "", ""
+	return workspaceNoticeText(resp.Notice), "", ""
 }
 
 // ensureAttachedBranches checks, before a batch runs in a group chat's

@@ -401,6 +401,9 @@ func (c terminalWSConfig) place(ctx context.Context, router toolexec.DaemonRoute
 				return terminalPlacement{}, err
 			}
 		}
+		if err := c.requireFolder(ctx, router, userID, projectID, worktreeID, &p); err != nil {
+			return terminalPlacement{}, err
+		}
 	}
 	if p.daemonID == "" {
 		// Pinned to what default resolution names now. When nothing
@@ -410,6 +413,27 @@ func (c terminalWSConfig) place(ctx context.Context, router toolexec.DaemonRoute
 		}
 	}
 	return p, nil
+}
+
+// requireFolder gives a terminal opened for a project or workspace without a
+// directory that workspace's own, or refuses: the daemon starts a shell with
+// none in the user's home. One opened for neither keeps doing so.
+func (c terminalWSConfig) requireFolder(ctx context.Context, router toolexec.DaemonRouter, userID, projectID, worktreeID string, p *terminalPlacement) error {
+	if p.workingDir != "" || (projectID == "" && worktreeID == "") {
+		return nil
+	}
+	if worktreeID != "" {
+		if wt, err := c.checkouts.GetWorktree(ctx, worktreeID); err == nil && wt != nil {
+			if wt.IsMain {
+				return c.placeOnCheckout(ctx, router, userID, wt.ProjectID, p)
+			}
+			p.workingDir = wt.Path
+		}
+	}
+	if p.workingDir == "" {
+		return &placementRefusal{code: wsErrorWorkingDirMissing, message: "this workspace has no folder on record, so no terminal was opened", daemonID: p.daemonID}
+	}
+	return nil
 }
 
 // orgStamp is the org policy stamp of a terminal opened for this chat,

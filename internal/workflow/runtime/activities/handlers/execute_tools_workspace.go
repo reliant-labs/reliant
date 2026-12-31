@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
 
+	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -92,8 +93,9 @@ func (w batchWorkspace) callContext(ctx context.Context, name string) context.Co
 // A worktree that vanished — deleted, GC'd, a detached volume — used to make
 // every call fail before running ("working directory does not exist"), turn
 // after turn, with nothing able to break the loop. Now the owning daemon
-// recreates it from its branch, or names another directory that exists, and
-// the batch runs there.
+// recreates it from its branch, or names the project's main checkout, and the
+// batch runs there. With neither on the machine, its machine calls are refused
+// (missing_folder.go).
 //
 // Once per batch rather than per call: one round trip a turn, and the batch's
 // parallel calls cannot race each other into two repairs. A batch that never
@@ -280,6 +282,24 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 		logging.WarnContext(ctx, "[ExecuteTools] Could not check the batch's working directory",
 			"chatID", rtx.ChatID, "path", path, "error", err)
 	}
+	// Before the clean-up's refusal, which offers waiting: no wait brings
+	// these back.
+	if err == nil && resp.Status == toolexec.WorkspaceFallback && threadBound {
+		logging.WarnContext(ctx, "[ExecuteTools] Thread's worktree is missing and could not be recreated; its calls are refused",
+			"chatID", rtx.ChatID, "thread", rtx.Thread, "path", path, "detail", resp.Detail)
+		out.blocked = threadWorkspaceRefusal(worktree, daemonplacement.MachineName(ctx, a.repo, checkout.daemonID), resp.Detail)
+		return out
+	}
+	if err == nil && ranNowhere(resp, mainPath) {
+		logging.WarnContext(ctx, "[ExecuteTools] Batch's folder and the project's main checkout are missing; its machine calls are refused",
+			"chatID", rtx.ChatID, "path", path, "mainCheckout", mainPath, "answered", resp.Path, "detail", resp.Detail)
+		missing := a.describeMissingFolder(ctx, project, checkout.daemonID, path, mainPath)
+		if inBranch && samePath(path, worktree.Path) {
+			missing.branch, missing.reason = worktree.Branch, resp.Detail
+		}
+		out.blocked = missingFolderRefusal(missing)
+		return out
+	}
 	if out.blocked = retirementRefusal(path, retire, resp, err); out.blocked != "" {
 		// Asked again with no audience: a notice the machine has for the
 		// chat stays for the batch that runs the calls.
@@ -299,19 +319,10 @@ func (a *ExecuteToolsActivity) ensureBatchWorkspace(
 		// ready only when the workspace is there: ask that instead.
 		resp, revived = &toolexec.WorkspaceEnsureResponse{Status: toolexec.WorkspacePresent, Path: path}, false
 	}
-	if threadBound && resp.Status == toolexec.WorkspaceFallback {
-		// The batch stays in the thread's workspace (buildToolRequest never
-		// moves a thread-bound call), so its calls fail there; say why once,
-		// in place of a fallback note that would claim they ran elsewhere.
-		logging.WarnContext(ctx, "[ExecuteTools] Thread's worktree is missing and could not be recreated",
-			"chatID", rtx.ChatID, "thread", rtx.Thread, "path", path, "detail", resp.Detail)
-		out.note = threadWorkspaceMissingNote(worktree, resp.Detail)
-		return out
-	}
-	if resp.Path != "" && !samePath(resp.Path, path) {
+	if resp.Path != "" && !sameMachinePath(resp.Path, path) {
 		out.path = resp.Path
 	}
-	out.note = workspaceNoticeText(resp.Notice, mainPath)
+	out.note = workspaceNoticeText(resp.Notice)
 	if isGroupChat(chat) && inBranch && !threadBound && resp.Status == toolexec.WorkspaceFallback {
 		// A group chat's branch workspace of its primary that could not be
 		// recreated: its edits are refused rather than made in the main
@@ -499,25 +510,6 @@ func samePath(a, b string) bool {
 	return a != "" && b != "" && filepath.Clean(a) == filepath.Clean(b)
 }
 
-// workspaceNoticeText words a workspace change for the model. It is what lets
-// a conversation continue after its directory went away: the model learns
-// where it is now, what was lost, and how the branch comes back — instead of
-// a wall of identical errors it cannot act on.
-// threadWorkspaceMissingNote tells a sub-agent working in its own worktree
-// that the worktree's directory is gone for good. Its tools are not moved to
-// another directory, so the conversation can only continue by reporting back.
-func threadWorkspaceMissingNote(worktree *db.Worktree, reason string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "[Workspace missing] Your worktree %q (%s, branch `%s`) no longer exists on its machine and could not be recreated",
-		worktree.Name, worktree.Path, worktree.Branch)
-	if reason = strings.TrimSpace(reason); reason != "" {
-		fmt.Fprintf(&b, ": %s", reason)
-	}
-	b.WriteString(". Tools that use the machine cannot run until it is restored (Recreate in the Reliant UI's worktree list). " +
-		"Report this to the agent that spawned you rather than retrying.\n\n")
-	return b.String()
-}
-
 // foreignWorkspaceMachineRefusal is what every machine call of a batch
 // answers when a configured selector routes a branch workspace's calls to a
 // machine other than the workspace's owner.
@@ -528,8 +520,11 @@ func foreignWorkspaceMachineRefusal(worktree *db.Worktree, owner, selected strin
 		worktree.Name, worktree.Branch, owner, selected, owner)
 }
 
-// mainPath is the project's checkout on the machine that ran the batch.
-func workspaceNoticeText(n *toolexec.WorkspaceNotice, mainPath string) string {
+// workspaceNoticeText words a workspace change for the model. It is what lets
+// a conversation continue after its directory went away: the model learns
+// where it is now, what was lost, and how the branch comes back — instead of
+// a wall of identical errors it cannot act on.
+func workspaceNoticeText(n *toolexec.WorkspaceNotice) string {
 	if n == nil {
 		return ""
 	}
@@ -558,19 +553,12 @@ func workspaceNoticeText(n *toolexec.WorkspaceNotice, mainPath string) string {
 		if n.Reason != "" {
 			fmt.Fprintf(&b, ": %s", strings.TrimSpace(n.Reason))
 		}
-		fmt.Fprintf(&b, ". Instead, this call ran in %s.", describeFallback(n, mainPath))
+		fmt.Fprintf(&b, ". Instead, this call ran in %s.", describeFallback(n))
 		b.WriteString(" Uncommitted work that was in the missing directory is lost unless it comes back.")
-		inMainCheckout := mainPath != "" && samePath(n.RunningIn, mainPath)
-		switch {
-		case n.Branch != "" && inMainCheckout:
+		if n.Branch != "" {
 			fmt.Fprintf(&b, " To get the branch back: if `%s` was pushed, fetch it in the project's repositories; once it exists, "+
 				"the user can choose \"Recreate workspace\" in the chat's menu to rebuild the workspace from it, "+
-				"or \"Move to main checkout\" to keep working where this call ran.", n.Branch)
-		case mainPath != "" && !samePath(n.WorkspacePath, mainPath):
-			fmt.Fprintf(&b, " The project's checkout has to be back on this machine (cloned again to %s if it does not reappear) "+
-				"before the branch can be checked out again; then the user can choose \"Recreate workspace\" in the chat's menu.", mainPath)
-		case mainPath != "":
-			fmt.Fprintf(&b, " The project's checkout has to be back on this machine (cloned again to %s if it does not reappear).", mainPath)
+				"or \""+moveToMainMenuLabel+"\" to keep working where this call ran.", n.Branch)
 		}
 		fmt.Fprintf(&b, " Until then every call runs in %s.", n.RunningIn)
 	case toolexec.NoticeIncomplete:
@@ -591,24 +579,14 @@ func workspaceNoticeText(n *toolexec.WorkspaceNotice, mainPath string) string {
 	return b.String()
 }
 
-// describeFallback says what the directory a call fell back to is; mainPath
-// is the project's checkout on the machine that ran it.
-func describeFallback(n *toolexec.WorkspaceNotice, mainPath string) string {
-	dir := n.RunningIn
-	if mainPath == "" {
-		return dir
+// describeFallback says what the directory a call fell back to is: the
+// project's main checkout, the only one a batch is moved to (ranNowhere).
+func describeFallback(n *toolexec.WorkspaceNotice) string {
+	s := fmt.Sprintf("the project's main checkout, %s, which other chats share", n.RunningIn)
+	if n.Branch != "" {
+		s += fmt.Sprintf(" and which is NOT on branch `%s` (check `git status` before changing anything there)", n.Branch)
 	}
-	if samePath(dir, mainPath) {
-		s := fmt.Sprintf("the project's main checkout, %s, which other chats share", dir)
-		if n.Branch != "" {
-			s += fmt.Sprintf(" and which is NOT on branch `%s` (check `git status` before changing anything there)", n.Branch)
-		}
-		return s
-	}
-	if samePath(n.WorkspacePath, mainPath) {
-		return dir
-	}
-	return fmt.Sprintf("%s, because the project's checkout %s is missing too", dir, mainPath)
+	return s
 }
 
 // branchPath is a branch worktree's directory, "" for none or the main one

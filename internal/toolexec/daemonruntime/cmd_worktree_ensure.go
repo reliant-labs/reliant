@@ -32,8 +32,11 @@ import (
 //   - missing, and a worktree reliant created: recreate it in place from its
 //     branch, one checkout per nested repo, with the same code that restores
 //     an archived workspace (recreateWorktree).
-//   - missing, and not recreatable: name another directory that exists — the
-//     project's main checkout, else $HOME — so the call still runs.
+//   - missing, and not recreatable: name the project's main checkout, so the
+//     call still runs.
+//   - missing, and the main checkout is too: name no directory. Nothing runs
+//     anywhere else, $HOME least of all: a command meant for a project's
+//     folder does not belong in the user's own files.
 //
 // Every one of those changes is something the model must be told: it believes
 // it is working in a directory that it is not. The daemon remembers the latest
@@ -49,6 +52,11 @@ func init() {
 // that have not run since it happened.
 const workspaceNoticeTTL = 24 * time.Hour
 
+// missingFolderTTL is how long a check that found a folder missing refuses
+// writes under it. Every batch checks again before it runs, so it covers the
+// calls that follow; a path the user reuses later is theirs to create.
+const missingFolderTTL = 10 * time.Minute
+
 var sharedWorkspaceEnsurer = newWorkspaceEnsurer()
 
 func handleWorktreeEnsure(ctx context.Context, payload []byte) ([]byte, error) {
@@ -62,8 +70,10 @@ func handleWorktreeEnsure(ctx context.Context, payload []byte) ([]byte, error) {
 type workspaceEnsurer struct {
 	mu     sync.Mutex
 	byPath map[string]*workspaceRecord
-	now    func() time.Time
-	home   func() (string, error)
+	// missing are the folders a check found gone with nowhere else to run,
+	// and when: writes under them must not bring them back (missingFolder).
+	missing map[string]time.Time
+	now     func() time.Time
 	// retire re-locks a revived worktree's checkouts as restored under the
 	// archive fence it names (WorkspaceEnsureRequest.Retire).
 	retire func(ctx context.Context, w worktreereclaim.Worktree) worktreereclaim.Result
@@ -71,10 +81,10 @@ type workspaceEnsurer struct {
 
 func newWorkspaceEnsurer() *workspaceEnsurer {
 	return &workspaceEnsurer{
-		byPath: map[string]*workspaceRecord{},
-		now:    time.Now,
-		home:   os.UserHomeDir,
-		retire: retireWithReclaimer,
+		byPath:  map[string]*workspaceRecord{},
+		missing: map[string]time.Time{},
+		now:     time.Now,
+		retire:  retireWithReclaimer,
 	}
 }
 
@@ -243,7 +253,16 @@ func (e *workspaceEnsurer) ensure(ctx context.Context, req toolexec.WorkspaceEns
 		return toolexec.WorkspaceEnsureResponse{Status: toolexec.WorkspaceIncomplete, Path: root, Detail: reason, Notice: rec.noticeFor(req.Audience, now)}
 	}
 
-	dir := e.fallbackDir(req.FallbackPath, root)
+	dir := fallbackDir(req.FallbackPath, root)
+	if dir == "" {
+		// No notice: there is no change to report once, and a server that
+		// predates this answer would word it as having run somewhere.
+		if e.noteMissing(root, req.FallbackPath) {
+			logging.WarnContext(ctx, "worktree.ensure: workspace is missing and there is no main checkout to run in; calls run nowhere",
+				"path", root, "branch", req.Branch, "main_checkout", req.FallbackPath, "reason", reason)
+		}
+		return toolexec.WorkspaceEnsureResponse{Status: toolexec.WorkspaceFallback, Detail: reason}
+	}
 	if prev := rec.notice; prev == nil || prev.Kind != toolexec.NoticeFallback || prev.RunningIn != dir {
 		logging.WarnContext(ctx, "worktree.ensure: workspace is missing and could not be recreated; running elsewhere",
 			"path", root, "branch", req.Branch, "fallback", dir, "reason", reason)
@@ -343,26 +362,74 @@ func repairWorkspace(ctx context.Context, root string, req toolexec.WorkspaceEns
 	return true, "", resp.CaptureNote
 }
 
-// fallbackDir is where calls run when their workspace is gone: the preferred
-// directory (the project's main checkout), else $HOME, else the temp dir —
-// the first that is a usable directory and is not the missing workspace.
-func (e *workspaceEnsurer) fallbackDir(preferred, missing string) string {
-	candidates := []string{preferred}
-	if home, err := e.home(); err == nil {
-		candidates = append(candidates, home)
+// fallbackDir is where calls run when their workspace is gone: the project's
+// main checkout, when it is a usable directory and not the missing workspace
+// itself. "" is nowhere.
+func fallbackDir(mainCheckout, missing string) string {
+	if mainCheckout == "" {
+		return ""
 	}
-	candidates = append(candidates, os.TempDir())
-	for _, c := range candidates {
-		if c == "" {
+	dir := filepath.Clean(mainCheckout)
+	if dir == missing || osutil.ValidateWorkingDir(dir) != nil {
+		return ""
+	}
+	return dir
+}
+
+// noteMissing remembers folders found gone with nowhere else to run, and
+// reports whether any of them is news.
+func (e *workspaceEnsurer) noteMissing(folders ...string) (news bool) {
+	now := e.now()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, dir := range folders {
+		if dir == "" {
 			continue
 		}
-		c = filepath.Clean(c)
-		if c == missing {
+		dir = filepath.Clean(dir)
+		if at, known := e.missing[dir]; !known || now.Sub(at) > missingFolderTTL {
+			news = true
+		}
+		e.missing[dir] = now
+	}
+	return news
+}
+
+// missingFolder is the folder noteMissing remembers that path lies under and
+// that is still gone, or "". The folder itself is not under it: making it
+// again is how it comes back.
+//
+// The file tools name an absolute path, not the workspace it belongs to, and
+// create the directories above a new file. A server that predates the empty
+// answer sends their calls on, and a stray folder with one file in it would
+// then pass for the project.
+func (e *workspaceEnsurer) missingFolder(path string) string {
+	path = filepath.Clean(path)
+	now := e.now()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for dir, at := range e.missing {
+		if now.Sub(at) > missingFolderTTL {
+			delete(e.missing, dir)
 			continue
 		}
-		if osutil.ValidateWorkingDir(c) == nil {
-			return c
+		if !strings.HasPrefix(path, strings.TrimSuffix(dir, string(filepath.Separator))+string(filepath.Separator)) {
+			continue
 		}
+		if _, err := os.Stat(dir); err == nil {
+			delete(e.missing, dir)
+			continue
+		}
+		return dir
 	}
-	return os.TempDir()
+	return ""
+}
+
+// refuseInMissingWorkspace refuses to create path when that would make a
+// workspace folder that is missing (missingFolder).
+func refuseInMissingWorkspace(path string) error {
+	if dir := sharedWorkspaceEnsurer.missingFolder(path); dir != "" {
+		return fmt.Errorf("the folder %s does not exist on this machine, so nothing was written to %s", dir, path)
+	}
+	return nil
 }

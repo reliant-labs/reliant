@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -43,7 +44,7 @@ func TestOmittedPathStaysInsideTheGrant(t *testing.T) {
 			AllowedTools:  tools,
 			PathRoot:      root,
 			ExecMode:      "allowlist",
-			ExecAllowlist: []string{"pwd"},
+			ExecAllowlist: []string{"pwd", "touch"},
 		}
 	}
 
@@ -86,5 +87,21 @@ func TestOmittedPathStaysInsideTheGrant(t *testing.T) {
 		require.NoError(t, err)
 		require.Contains(t, result.Stdout, resolvedRoot,
 			"a command with no working_dir must run in the grant root, not the daemon's cwd")
+	})
+
+	t.Run("exec.bg_start with no working_dir uses the grant root", func(t *testing.T) {
+		d := newPolicyGateClient(t)
+		resp := runCommand(t, d, &reliantv1.DaemonCommandRequest{
+			RequestId:   "omit-3",
+			CommandType: "exec.bg_start",
+			Payload:     mustPayload(t, map[string]any{"argv": []string{"touch", "started-here.txt"}}),
+			Policy:      policy("exec.bg_start"),
+		})
+
+		require.True(t, resp.GetSuccess(), "background start failed: %s", resp.GetErrorMessage())
+		require.Eventually(t, func() bool {
+			_, err := os.Stat(filepath.Join(root, "started-here.txt"))
+			return err == nil
+		}, 10*time.Second, 10*time.Millisecond, "a background command with no working_dir must run in the grant root")
 	})
 }

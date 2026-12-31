@@ -201,3 +201,25 @@ func TestJoin(t *testing.T) {
 		})
 	}
 }
+
+func TestEqual(t *testing.T) {
+	for _, tc := range []struct {
+		a, b string
+		want bool
+	}{
+		{`C:\src\shop`, "C:/src/shop", true},
+		{`C:\src\shop\`, "C:/src/shop", true},
+		{`C:\src\shop`, "C:/src/other", false},
+		{`\\host\share\shop`, `\\host/share/shop`, true},
+		{"/home/u/shop/", "/home/u/shop", true},
+		{`/home/u/a\b`, "/home/u/a/b", false},
+		// A colon is an ordinary character of a macOS or Linux folder name.
+		{"/Users/u/shop: v2", "/Users/u/shop: v2/", true},
+		{"/Users/u/shop: v2", "/Users/u/shop", false},
+		{"/home/u/C:/shop", "/home/u/C:/shop", true},
+	} {
+		if got := Equal(tc.a, tc.b); got != tc.want {
+			t.Errorf("Equal(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
+		}
+	}
+}
