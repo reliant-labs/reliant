@@ -84,9 +84,9 @@ var storeCallAllowlist = map[string][]string{
 	// run owner's id, scope every row by it and refuse an empty one.
 	// CountUnreadRunMessages (get_run) takes the root thread of a run
 	// resolveOwnedRun has authorized, and refuses an empty one.
-	// GetTriggerEventByChat (get_run, in a limited run) reads the asked chat's
-	// launch event only to see whether the calling chat started it; nothing of
-	// the event reaches the caller, and CanOwnChat still follows.
+	// GetTriggerEventByChat (get_run, in a limited run) reads the launch event
+	// of a chat CanOwnChat has already passed, only to see whether the calling
+	// chat started it; nothing of the event reaches the caller.
 	// GetChatRow (start_run) reads the calling run's own chat, and finds
 	// nothing for an empty id.
 	"internal/llm/tools": {"RetryTxAborted", "ListInboxPending", "ListDismissedInboxItemIDs", "CountUnreadRunMessages", "GetChatRow", "GetTriggerEventByChat"},

@@ -181,3 +181,61 @@ func TestRunTools_ARunStartedFromAnEndUsersRunReadsItsEndUsersAndItsOwn(t *testi
 		})
 	}
 }
+
+// launchReads records the chats whose launch event a tool read.
+type launchReads struct {
+	RepoWithChats
+	chats []string
+}
+
+func (l *launchReads) GetTriggerEventByChat(ctx context.Context, kind core.TriggerEventKind, chatID string) (*core.TriggerEvent, error) {
+	l.chats = append(l.chats, chatID)
+	return l.RepoWithChats.GetTriggerEventByChat(ctx, kind, chatID)
+}
+
+// Who owns a chat is asked before how it was started: get_run reads no launch
+// of another owner's chat, and does not show it whatever that launch says.
+func TestGetRun_ReadsNoLaunchOfAnotherOwnersChat(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+
+	caller := newCaller(t, repo)
+	// Both say the caller started them from an end user's run.
+	seed := func(owner, title string) string {
+		t.Helper()
+		id := uuid.NewString()
+		seedRun(t, repo, runSeed{id: id, user: owner, title: title, status: db.Completed()})
+		payload := map[string]any{"parent_chat_id": caller}
+		runevents.WriteEndUserMark(payload, runevents.EndUserMark{Marked: true})
+		_, err := rowreads.Of(repo).CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+			ID: uuid.NewString(), UserID: owner, Kind: core.TriggerEventKindAgentStartRun,
+			DedupeKey: id, OccurredAt: time.Now().UTC(), Payload: payload,
+			Outcome: core.TriggerEventLaunched, ChatID: &id,
+		})
+		require.NoError(t, err)
+		return id
+	}
+	mine, foreign := seed(runTestUser, "mine"), seed("someone-else", "secret")
+
+	reads := &launchReads{RepoWithChats: WithChats(repo)}
+	getRun := NewGetRunTool(reads, store.NewWorkflowExtStore(repo.ORM()))
+	read := func(target string) ToolResponse {
+		t.Helper()
+		rc := callerRC(caller, "tc-"+target)
+		rc.Context = authz.WithLaunchLimit(rc.Context, func(context.Context) (authz.RunLimit, error) {
+			return authz.RunLimit{Limited: true}, nil
+		})
+		return callRunTool(t, getRun, rc, GetRunToolName, GetRunParams{RunID: target})
+	}
+
+	refused := read(foreign)
+	require.True(t, refused.IsError, refused.Content)
+	assert.Contains(t, refused.Content, "not found")
+	assert.NotContains(t, refused.Content, "secret")
+	assert.Empty(t, reads.chats)
+
+	shown := read(mine)
+	assert.False(t, shown.IsError, shown.Content)
+	assert.Equal(t, []string{mine}, reads.chats)
+}

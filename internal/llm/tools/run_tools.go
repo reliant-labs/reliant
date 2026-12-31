@@ -265,6 +265,10 @@ func resolveRunWhere(rctx *rctx.ToolContext, repo runCallerStore, caller *runCal
 		resp := NewTextErrorResponse("Could not look up the run: " + err.Error())
 		return nil, &resp
 	}
+	// Asked first: nothing more is read about a chat the caller may not have.
+	if !may(rctx.Context, caller.userID, chat) {
+		return notFound()
+	}
 	// An end user's run has that end user's runs alone: what the caller may do
 	// with a chat is not enough.
 	limit, err := callerLimit(rctx.Context, caller.chat)
@@ -283,9 +287,6 @@ func resolveRunWhere(rctx *rctx.ToolContext, repo runCallerStore, caller *runCal
 		if !own {
 			return notFound()
 		}
-	}
-	if !may(rctx.Context, caller.userID, chat) {
-		return notFound()
 	}
 	return chat, nil
 }
