@@ -77,24 +77,6 @@ function closeActive(reason) {
 }
 
 /**
- * Load the callback in the window that started the flow. Never falls back to
- * another window: only this one holds the PKCE verifier.
- */
-function deliverToWindow(window, callbackUrl, logger = log) {
-  if (!window || window.isDestroyed()) {
-    logger.warn("[OAuthLoopback] Callback arrived after its window closed; dropping it");
-    return;
-  }
-  if (window.isMinimized()) window.restore();
-  window.show();
-  window.focus();
-  logger.info("[OAuthLoopback] Delivering the callback into the renderer");
-  window.loadURL(callbackUrl).catch((error) => {
-    logger.error("[OAuthLoopback] Failed to load the callback route:", error);
-  });
-}
-
-/**
  * Start (or reuse) a loopback listener and return the redirect URI to hand the
  * provider.
  *
@@ -187,6 +169,5 @@ module.exports = {
   CALLBACK_PATH,
   startOAuthRedirect,
   closeActive,
-  deliverToWindow,
-  __getActive: (owner = null) => flows.get(owner) ?? null,
+  __activeCount: () => flows.size,
 };

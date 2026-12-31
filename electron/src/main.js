@@ -2305,15 +2305,26 @@ ipcMain.handle("toggle-fullscreen", (event) => {
 // renderer's listener could not fire in any build that shipped.
 ipcMain.handle("oauth:start-redirect", async (event) => {
   try {
-    const appOrigin = app.isPackaged ? APP_ORIGIN : DEV_URL;
-    // The callback goes back to the window that asked, which may not be
-    // mainWindow: PKCE verifiers live in the renderer that started the flow.
+    // The PKCE verifier belongs to the initiating renderer, including when
+    // linking from a secondary worktree window. Never fall back to mainWindow.
     const originWindow = BrowserWindow.fromWebContents(event.sender);
-    const { redirectUri } = await oauthLoopback.startOAuthRedirect(
-      appOrigin,
-      (callbackUrl) => oauthLoopback.deliverToWindow(originWindow, callbackUrl),
-      event.sender.id,
-    );
+    if (!originWindow || originWindow.isDestroyed()) {
+      return { success: false, error: "OAuth initiating window is closed" };
+    }
+    const appOrigin = app.isPackaged ? APP_ORIGIN : DEV_URL;
+    const { redirectUri } = await oauthLoopback.startOAuthRedirect(appOrigin, (callbackUrl) => {
+      if (originWindow.isDestroyed()) {
+        log.warn("[IPC] OAuth callback arrived after its initiating window closed");
+        return;
+      }
+      if (originWindow.isMinimized()) originWindow.restore();
+      originWindow.show();
+      originWindow.focus();
+      log.info("[IPC] Delivering OAuth callback into the renderer");
+      originWindow.loadURL(callbackUrl).catch((error) => {
+        log.error("[IPC] Failed to load OAuth callback route:", error);
+      });
+    }, event.sender.id);
     return { success: true, redirectUri };
   } catch (error) {
     log.error("[IPC] Failed to start OAuth loopback listener:", error);
