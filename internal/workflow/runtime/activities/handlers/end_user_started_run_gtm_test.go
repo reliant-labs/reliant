@@ -24,6 +24,11 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
+// serverTools runs tools in this process, as the worker runs server tools.
+type serverTools struct{ *toolexec.LocalToolExecutor }
+
+func (serverTools) Close() error { return nil }
+
 // Every GTM tool in the registry is refused, so a new one is too.
 func TestEndUserStartedRunIsRefusedEveryGtmTool(t *testing.T) {
 	t.Parallel()
@@ -114,7 +119,7 @@ func TestEndUserStartedRunSendsNoGtmEmail(t *testing.T) {
 				WithExecutionStore(catalogpintest.Repo(t, f.h.Repo()), NewTriggerReads(f.h.Repo().ORM()), workspaceRowsOf(f.h.Repo())).
 				Execute(ctx, types.AutomationApprovalInput{ChatID: f.chat.ID, Thread: f.chat.ID, ToolCallID: call.ID, ToolName: call.Name, ToolInput: call.Input, Capabilities: caps})
 			require.NoError(t, err)
-			out := f.execute(t, toolexec.NewLocalToolExecutor(factory), caps, call)
+			out := f.execute(t, serverTools{toolexec.NewLocalToolExecutor(factory)}, caps, call)
 			require.Len(t, out.GetToolResults(), 1)
 			result := out.GetToolResults()[0]
 
