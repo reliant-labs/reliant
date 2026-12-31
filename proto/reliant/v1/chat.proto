@@ -961,9 +961,10 @@ message Chat {
 // closed code a client words itself (Chat.usage_limit_wait_reason).
 enum UsageLimitWaitReason {
   USAGE_LIMIT_WAIT_REASON_UNSPECIFIED = 0;
-  // A chat member's turn waits for the organization's AI accounts: a
-  // collaborator's message never runs on the owner's personal account.
-  USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS = 1;
+  // Deprecated: a member's message runs on the account the chat already uses,
+  // so no turn waits for this reason now. An older server sends it for a chat
+  // member's turn that waits for the organization's AI accounts.
+  USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS = 1 [deprecated = true];
 }
 
 // ChatAccessLevel is how far a person who is not a chat's owner may act in
