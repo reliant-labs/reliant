@@ -84,6 +84,34 @@ describe("lanes", () => {
     expect(world.tasks.some((t) => t.laneId === "lane-building")).toBe(false);
   });
 
+  it("keeps a keyboard user's place: Enter in a name, and the next row after a delete", async () => {
+    const user = userEvent.setup();
+    show();
+    const field = await screen.findByRole("textbox", { name: "Name of the Review lane" });
+    await user.clear(field);
+    await user.type(field, "Checking{Enter}");
+    await waitFor(() => expect(lane("Checking")).toBeDefined());
+    expect(screen.getByRole("textbox", { name: "Name of the Checking lane" })).toHaveFocus();
+
+    screen.getByRole("button", { name: "Delete Building" }).focus();
+    await user.keyboard("{Enter}");
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByText(/^Move its/);
+    within(dialog).getByRole("button", { name: "Delete lane" }).focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Name of the Checking lane" })).toHaveFocus());
+  });
+
+  it("refuses a name another lane has, but not a change of its own capitals", async () => {
+    const user = userEvent.setup();
+    show();
+    const field = await screen.findByRole("textbox", { name: "Name of the Review lane" });
+    await user.clear(field);
+    await user.type(field, "REVIEW{Enter}");
+    await waitFor(() => expect(lane("REVIEW")).toBeDefined());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("keeps the only lane of a kind the board needs", async () => {
     show();
     const remove = await screen.findByRole("button", { name: "Delete Ready" });

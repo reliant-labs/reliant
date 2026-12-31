@@ -10,6 +10,8 @@ import { useEffect, useRef, useState } from "react";
 
 const lost = () => document.activeElement === null || document.activeElement === document.body;
 
+const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
 /** A container made focusable for as long as it has focus. */
 function borrowed(home: HTMLElement): HTMLElement {
   if (!home.hasAttribute("tabindex")) {
@@ -54,15 +56,23 @@ export function followFocus(find: (last: boolean) => HTMLElement | null | undefi
 
 /**
  * Call before an act; call what it returns when the act is over: focus goes
- * back to the control, or to what is left around it.
+ * back to the control. If the act took its row off the page, it goes to the
+ * next row, or the previous one when that was the last; with no row left, to
+ * what is around it.
  */
 export function holdPlace(): () => void {
   const from = document.activeElement;
   if (!(from instanceof HTMLElement) || from === document.body) return () => undefined;
   const around: HTMLElement[] = [];
   for (let node = from.parentElement; node && node !== document.body; node = node.parentElement) around.push(node);
+  const row = from.closest("li");
+  const beside = [row?.nextElementSibling, row?.previousElementSibling];
   return () =>
     followFocus((last) => {
+      if (row && !row.isConnected) {
+        const next = beside.find((node) => node?.isConnected)?.querySelector<HTMLElement>(FOCUSABLE);
+        if (next) return next;
+      }
       if (from.isConnected && !from.matches(":disabled")) return from;
       // A button still disabled is waited for until the last frame.
       if (from.isConnected && !last) return null;

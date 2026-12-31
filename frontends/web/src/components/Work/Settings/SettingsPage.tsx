@@ -17,9 +17,9 @@ import Input from "@/components/forge-ui/input";
 import Modal from "@/components/forge-ui/modal";
 import { WorkLaneCategory, type WorkLane, type WorkTag } from "@/gen/reliant/v1/work_pb";
 import { useListWorkTasks, workServiceKeys } from "@/hooks/work-service-hooks_gen";
-import { tasksSettingsPath } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 
+import { holdPlace } from "../shared/focus";
 import { LaneIcon } from "../shared/icons";
 import { CATEGORIES, categoryLabel, tagPath } from "../shared/model";
 import { LanePicker } from "../shared/pickers";
@@ -32,7 +32,7 @@ const REQUIRED = [WorkLaneCategory.TRIAGE, WorkLaneCategory.READY, WorkLaneCateg
 
 export function SettingsPage() {
   return (
-    <WorkShell testId="work-settings" path={tasksSettingsPath()}>
+    <WorkShell testId="work-settings">
       <Settings />
     </WorkShell>
   );
@@ -61,21 +61,22 @@ function NameField({ label, value, onSave }: { label: string; value: string; onS
     setSeen(value);
     if (text === seen) setText(value);
   }
-  const reverting = useRef(false);
+  const saving = useRef("");
   const id = useId();
   const save = async () => {
-    if (reverting.current) return void (reverting.current = false);
     const name = text.trim();
     if (!name) return setText(value);
-    if (name !== value) await onSave(name);
+    // Leaving the field while Enter's write is out sends nothing more.
+    if (name === value || name === saving.current) return;
+    saving.current = name;
+    await onSave(name);
+    saving.current = "";
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") event.currentTarget.blur();
-    else if (event.key === "Escape") {
+    if (event.key === "Enter") void save();
+    else if (event.key === "Escape" && text !== value) {
       event.stopPropagation();
       setText(value);
-      reverting.current = true;
-      event.currentTarget.blur();
     }
   };
   return (
@@ -136,10 +137,11 @@ function Lanes({ orgId }: { orgId: string }) {
   const client = useQueryClient();
   const { run, error, clearError, busy } = useWorkWrite();
   const [deleting, setDeleting] = useState<WorkLane | null>(null);
+  // Taken from the row's button: the dialog is where focus is when it goes.
+  const place = useRef<() => void>(() => undefined);
   const [name, setName] = useState("");
   const [category, setCategory] = useState(WorkLaneCategory.IN_PROGRESS);
   const [said, setSaid] = useState("");
-  const list = useRef<HTMLDivElement>(null);
   const nameId = useId();
   const headingId = useId();
 
@@ -155,15 +157,15 @@ function Lanes({ orgId }: { orgId: string }) {
     await client.invalidateQueries({ queryKey: workServiceKeys.all });
     if (!result.ok) return;
     setSaid(`${lane.name} is now lane ${at + by + 1} of ${ids.length}.`);
-    // Moving the row drops the focus: put it back on the button that moved it.
-    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-move="${lane.id}:${by}"]`)?.focus());
   };
 
   const add = async (event: FormEvent) => {
     event.preventDefault();
     if (!name.trim() || busy) return;
     const result = await run((m) => m.createWorkLane({ orgId, name: name.trim(), category }));
-    if (result.ok) setName("");
+    if (!result.ok) return;
+    setName("");
+    document.getElementById(nameId)?.focus();
   };
 
   return (
@@ -180,50 +182,51 @@ function Lanes({ orgId }: { orgId: string }) {
       ) : lanes.error && !lanes.lanes.length ? (
         <LoadError title="Couldn't read the lanes" onRetry={() => void lanes.refetch()} />
       ) : (
-        <div ref={list}>
-          <RowList>
-            {lanes.lanes.map((lane, i) => (
-              <li key={lane.id} aria-label={lane.name} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 sm:flex-nowrap">
-                <NameField
-                  label={`Name of the ${lane.name} lane`}
-                  value={lane.name}
-                  onSave={async (next) => (await run((m) => m.updateWorkLane({ orgId, laneId: lane.id, name: next }))).ok}
-                />
-                <CategoryMenu
-                  value={lane.category}
-                  label={`Kind of ${lane.name}`}
-                  locked={onlyOfItsKind(lane)}
-                  onChange={(next) => void run((m) => m.updateWorkLane({ orgId, laneId: lane.id, category: next }))}
-                />
-                <span className="ml-auto flex shrink-0">
-                  <button type="button" data-move={`${lane.id}:-1`} aria-label={`Move ${lane.name} up`} aria-disabled={i === 0 || undefined} onClick={() => void reorder(lane, -1)} className={ICON_BUTTON}>
-                    <ArrowUp className="size-4" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    data-move={`${lane.id}:1`}
-                    aria-label={`Move ${lane.name} down`}
-                    aria-disabled={i === lanes.lanes.length - 1 || undefined}
-                    onClick={() => void reorder(lane, 1)}
-                    className={ICON_BUTTON}
-                  >
-                    <ArrowDown className="size-4" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Delete ${lane.name}`}
-                    aria-disabled={onlyOfItsKind(lane) || undefined}
-                    title={onlyOfItsKind(lane) ? `The only ${categoryLabel(lane.category).toLowerCase()} lane, which every board needs` : "Delete"}
-                    onClick={() => !onlyOfItsKind(lane) && setDeleting(lane)}
-                    className={ICON_BUTTON}
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" />
-                  </button>
-                </span>
-              </li>
-            ))}
-          </RowList>
-        </div>
+        <RowList>
+          {lanes.lanes.map((lane, i) => (
+            <li key={lane.id} aria-label={lane.name} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 sm:flex-nowrap">
+              <NameField
+                label={`Name of the ${lane.name} lane`}
+                value={lane.name}
+                onSave={async (next) => (await run((m) => m.updateWorkLane({ orgId, laneId: lane.id, name: next }))).ok}
+              />
+              <CategoryMenu
+                value={lane.category}
+                label={`Kind of ${lane.name}`}
+                locked={onlyOfItsKind(lane)}
+                onChange={(next) => void run((m) => m.updateWorkLane({ orgId, laneId: lane.id, category: next }))}
+              />
+              <span className="ml-auto flex shrink-0">
+                <button type="button" aria-label={`Move ${lane.name} up`} aria-disabled={i === 0 || undefined} onClick={() => void reorder(lane, -1)} className={ICON_BUTTON}>
+                  <ArrowUp className="size-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Move ${lane.name} down`}
+                  aria-disabled={i === lanes.lanes.length - 1 || undefined}
+                  onClick={() => void reorder(lane, 1)}
+                  className={ICON_BUTTON}
+                >
+                  <ArrowDown className="size-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Delete ${lane.name}`}
+                  aria-disabled={onlyOfItsKind(lane) || undefined}
+                  title={onlyOfItsKind(lane) ? `The only ${categoryLabel(lane.category).toLowerCase()} lane, which every board needs` : "Delete"}
+                  onClick={() => {
+                    if (onlyOfItsKind(lane)) return;
+                    place.current = holdPlace();
+                    setDeleting(lane);
+                  }}
+                  className={ICON_BUTTON}
+                >
+                  <Trash2 className="size-4" aria-hidden="true" />
+                </button>
+              </span>
+            </li>
+          ))}
+        </RowList>
       )}
       <form onSubmit={(event) => void add(event)} className="flex flex-wrap items-center gap-2">
         <label htmlFor={nameId} className="sr-only">
@@ -237,12 +240,23 @@ function Lanes({ orgId }: { orgId: string }) {
           Add lane
         </Button>
       </form>
-      {deleting && <DeleteLane orgId={orgId} lane={deleting} lanes={lanes.lanes} onClose={() => setDeleting(null)} />}
+      {deleting && (
+        <DeleteLane
+          orgId={orgId}
+          lane={deleting}
+          lanes={lanes.lanes}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            setDeleting(null);
+            place.current();
+          }}
+        />
+      )}
     </section>
   );
 }
 
-function DeleteLane({ orgId, lane, lanes, onClose }: { orgId: string; lane: WorkLane; lanes: WorkLane[]; onClose: () => void }) {
+function DeleteLane({ orgId, lane, lanes, onClose, onDeleted }: { orgId: string; lane: WorkLane; lanes: WorkLane[]; onClose: () => void; onDeleted: () => void }) {
   const others = lanes.filter((other) => other.id !== lane.id);
   // Where its tasks most likely belong: another lane of its kind, else the first.
   const [target, setTarget] = useState(() => (others.find((other) => other.category === lane.category) ?? others[0])?.id ?? "");
@@ -252,7 +266,7 @@ function DeleteLane({ orgId, lane, lanes, onClose }: { orgId: string; lane: Work
   const { run, error, clearError, busy } = useWorkWrite();
   const remove = async () => {
     const result = await run((m) => m.deleteWorkLane({ orgId, laneId: lane.id, moveToLaneId: target }));
-    if (result.ok) onClose();
+    if (result.ok) onDeleted();
   };
   return (
     <Modal
@@ -354,6 +368,7 @@ function Tags({ orgId }: { orgId: string }) {
   const { tags, byId } = useTags(orgId);
   const { run, error, clearError, busy } = useWorkWrite();
   const [deleting, setDeleting] = useState<WorkTag | null>(null);
+  const place = useRef<() => void>(() => undefined);
   const [name, setName] = useState("");
   const [parent, setParent] = useState("");
   const nameId = useId();
@@ -363,7 +378,9 @@ function Tags({ orgId }: { orgId: string }) {
     event.preventDefault();
     if (!name.trim() || busy) return;
     const result = await run((m) => m.createWorkTag({ orgId, name: name.trim(), parentTagId: parent }));
-    if (result.ok) setName("");
+    if (!result.ok) return;
+    setName("");
+    document.getElementById(nameId)?.focus();
   };
 
   const remove = async (tag: WorkTag) => {
@@ -371,6 +388,7 @@ function Tags({ orgId }: { orgId: string }) {
     if (result.ok) {
       if (parent === tag.id) setParent("");
       setDeleting(null);
+      place.current();
     }
   };
 
@@ -400,7 +418,11 @@ function Tags({ orgId }: { orgId: string }) {
                 aria-label={`Delete ${tag.name}`}
                 aria-disabled={hasChildren || undefined}
                 title={hasChildren ? "Move or delete the tags under it first" : "Delete"}
-                onClick={() => !hasChildren && setDeleting(tag)}
+                onClick={() => {
+                  if (hasChildren) return;
+                  place.current = holdPlace();
+                  setDeleting(tag);
+                }}
                 className={ICON_BUTTON}
               >
                 <Trash2 className="size-4" aria-hidden="true" />

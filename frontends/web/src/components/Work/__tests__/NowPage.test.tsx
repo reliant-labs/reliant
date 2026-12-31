@@ -173,6 +173,23 @@ describe("the Now page", () => {
     await waitFor(() => expect(document.activeElement).not.toBe(document.body));
   });
 
+  it("moves focus to the next row when an act removes one, and to the previous one if it was last", async () => {
+    const user = userEvent.setup();
+    const titleOf = (number: number) => world.tasks.find((t) => t.number === BigInt(number))!.title;
+
+    show();
+    (await screen.findByRole("button", { name: /^Let agents try again: T-187/ })).focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByRole("link", { name: titleOf(231) })).toHaveFocus());
+
+    cleanup();
+    world = workWorld();
+    show();
+    (await screen.findByRole("button", { name: /^Answer: T-231/ })).focus();
+    await user.keyboard("{Enter}The store pays.{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(screen.getByRole("link", { name: titleOf(187) })).toHaveFocus());
+  });
+
   it("takes a stopped task, and lets agents try another again", async () => {
     const user = userEvent.setup();
     show();
