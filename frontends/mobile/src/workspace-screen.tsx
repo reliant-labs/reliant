@@ -32,6 +32,7 @@ import { Action } from "../src/components/action";
 import { ChatHeader } from "../src/components/chat-header";
 import { ChatSearch } from "../src/components/chat-search";
 import { Conversation, type TranscriptNavigation } from "../src/components/conversation";
+import { CreateWorkspace } from "../src/components/create-workspace";
 import { ChatInbox, useChatInbox } from "../src/components/inbox";
 import { NativeIconButton } from "../src/components/native-icon";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
@@ -385,6 +386,8 @@ function Agents({
   const [query, setQuery] = useState("");
   const [lookup, setLookup] = useState("");
   const [projectId, setProjectId] = useState<string>();
+  const [creatingWorkspace, setCreatingWorkspace] = useState<string>();
+  const [workspaceAttemptKeys] = useState(() => new Map<string, string>());
   const [selected, setSelected] = useState<Chat>();
   const [conversationSession, setConversationSession] = useState<ReturnType<
     typeof openConversation
@@ -753,6 +756,7 @@ function Agents({
         onPick={(id) => {
           const accept = () => {
             setProjectId(id);
+            setCreatingWorkspace(undefined);
             setPickingProject(false);
           };
           if (!readOnly) newChat.current?.changeProject(id ?? "", accept);
@@ -782,6 +786,15 @@ function Agents({
           projectName={projectName}
           projectNames={projectNames}
           onProjects={() => setPickingProject(true)}
+          onNewWorkspace={
+            !readOnly &&
+            (!PERSON_MODE || (!!verifiedOrgId && verifiedOrgId === orgId)) &&
+            !projectList.isError &&
+            projectId &&
+            visibleProjects.some((p) => p.id === projectId && p.isGitRepo)
+              ? () => setCreatingWorkspace(projectId)
+              : undefined
+          }
           onInbox={readOnly ? undefined : () => showScreen("inbox")}
           unreadCount={attentionCount}
           onRuns={readOnly ? undefined : () => showScreen("runs")}
@@ -982,6 +995,18 @@ function Agents({
       {...edgeSwipe}
     >
       {nativeChrome}
+      {creatingWorkspace &&
+      creatingWorkspace === projectId &&
+      !readOnly &&
+      (!PERSON_MODE || (!!verifiedOrgId && verifiedOrgId === orgId)) &&
+      !projectList.isError &&
+      visibleProjects.some((p) => p.id === creatingWorkspace && p.isGitRepo) ? (
+        <CreateWorkspace
+          projectId={creatingWorkspace}
+          attemptKeys={workspaceAttemptKeys}
+          onClose={() => setCreatingWorkspace(undefined)}
+        />
+      ) : null}
       <KeyboardAvoidingView style={styles.shell} behavior={nativeHeader ? "padding" : undefined}>
         <View style={styles.content}>
           {split ? (
