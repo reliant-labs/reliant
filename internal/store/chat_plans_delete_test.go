@@ -168,8 +168,8 @@ func TestPlansWrittenWhileTheirChatIsDeleted(t *testing.T) {
 		env := storetest.New(t)
 		seedProjectWithChat(t, env, "proj", "chat")
 		seedChatContent(t, env, "chat")
-		execOrFatal(t, env, `INSERT INTO workflows (id, chat_id, workflow_name, thread, status, created_at)
-			VALUES ('chat', 'chat', 'agent', 'chat-thread', 1, $1)`, projectDeleteWriterNow)
+		execOrFatal(t, env, `INSERT INTO workflows (id, chat_id, workflow_name, thread, created_at)
+			VALUES ('chat', 'chat', 'agent', 'chat-thread', $1)`, projectDeleteWriterNow)
 		seedPlan(t, env, "plan", "chat-thread")
 		return env
 	}
