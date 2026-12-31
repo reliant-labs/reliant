@@ -73,11 +73,11 @@ function budgetFromYAML(raw: unknown): LoopBudget | undefined {
     const entry = budgetCaps.find(([name]) => name === key)
     if (!entry) throw new Error(`budget: unknown key "${key}"`)
     const [, field] = entry
-    if (typeof cap === 'string') budget[field] = { value: { case: 'expr', value: cap } }
+    if (typeof cap === 'string' && cap.trim() !== '') budget[field] = { value: { case: 'expr', value: cap } }
     else if (typeof cap === 'number' && Number.isFinite(cap) && (field === 'maxCostUsd' || Number.isInteger(cap))) {
       budget[field] = { value: { case: 'literal', value: field === 'maxCostUsd' ? cap : BigInt(cap) } }
     } else {
-      throw new Error(`budget.${key} must be ${field === 'maxCostUsd' ? 'a finite number' : 'an integer'} or a CEL expression string`)
+      throw new Error(`budget.${key} must be ${field === 'maxCostUsd' ? 'a finite number' : 'an integer'} or a CEL expression string; 0 is no cap`)
     }
   }
   return budget as unknown as LoopBudget
@@ -115,7 +115,8 @@ function cleanStepForYaml(step: Step): Record<string, unknown> {
   const timeoutStr = normalizeCelString(step.timeout)
   if (timeoutStr) result.timeout = timeoutStr
 
-  // Add inputs: for workflow/loop steps use getStepInputs; for action steps use step.inputs UI bag
+  // Add inputs: for workflow/loop steps use getStepInputs, under the server's key for them (args);
+  // for action steps use step.inputs UI bag
   const isStructuralWithInputs = step.type === 'workflow' || step.type === 'loop'
   if (isStructuralWithInputs) {
     const structInputs = getStepInputs(step)
@@ -124,8 +125,9 @@ function cleanStepForYaml(step: Step): Record<string, unknown> {
       for (const [key, value] of Object.entries(structInputs)) {
         inputs[key] = protoValueToPlain(value)
       }
-      result.inputs = inputs
+      result.args = inputs
     }
+    Object.assign(result, (step as StepAsWritten).unknownKeys)
   } else if (step.args?.value) {
     // Action steps: inputs are in the typed args value record
     const argsValue = step.args.value as Record<string, unknown>
@@ -621,6 +623,35 @@ function isStringEntry(entry: [string, unknown]): entry is [string, string] {
   return typeof entry[1] === 'string'
 }
 
+// The keys a workflow or loop step has (internal/workflow/yaml/bindings_generated.go),
+// and `inputs`, which older exports wrote for `args`.
+const structuralStepKeys = new Set([
+  'condition', 'daemon', 'id', 'observe', 'outcome', 'preflight', 'save_message', 'stall_watchdog', 'timeout',
+  'tolerate_failure', 'type',
+  'args', 'inline', 'passthrough', 'presets', 'project', 'propagate_outcome', 'ref', 'thread',
+  'inputs',
+])
+const loopStepKeys = new Set(['budget', 'items', 'key', 'on_failure', 'parallel', 'while'])
+
+// A workflow or loop step with the keys it does not have, written back where
+// they were: the server refuses a misspelled `budget` there, and dropped it
+// would leave the loop with no limit.
+type StepAsWritten = Step & { unknownKeys?: Record<string, unknown> }
+
+function unknownStepKeys(raw: Record<string, unknown>): Record<string, unknown> | undefined {
+  const unknown = Object.entries(raw).filter(
+    ([key]) => !structuralStepKeys.has(key) && !(raw.type === 'loop' && loopStepKeys.has(key)),
+  )
+  return unknown.length > 0 ? Object.fromEntries(unknown) : undefined
+}
+
+function parseStepArgs(raw: Record<string, unknown>): Record<string, unknown> {
+  const older = isRecord(raw.inputs) && !Array.isArray(raw.inputs) ? raw.inputs : {}
+  if (raw.args === undefined) return older
+  if (!isRecord(raw.args) || Array.isArray(raw.args)) throw new Error(`Node ${String(raw.id)}: args must be a mapping`)
+  return { ...older, ...raw.args }
+}
+
 function parseRawStep(raw: Record<string, unknown>): Step {
   const type = parseOptionalString(raw.type) ?? ''
   let step: Step = {
@@ -642,7 +673,7 @@ function parseRawStep(raw: Record<string, unknown>): Step {
     const ref = parseOptionalString(raw.ref)
     const workflowArgs: Record<string, unknown> = { args: {}, presets: {} }
     if (ref) workflowArgs.ref = celString(ref)
-    if (isRecord(raw.inputs)) workflowArgs.args = raw.inputs
+    workflowArgs.args = parseStepArgs(raw)
     if (raw.propagate_outcome === true) workflowArgs.propagateOutcome = true
     if (isRecord(raw.presets)) {
       const presetsEntries = Object.entries(raw.presets).filter(isStringEntry)
@@ -662,7 +693,7 @@ function parseRawStep(raw: Record<string, unknown>): Step {
     const ref = parseOptionalString(raw.ref)
     const loopArgs: Record<string, unknown> = { args: {}, presets: {} }
     if (ref) loopArgs.ref = celString(ref)
-    if (isRecord(raw.inputs)) loopArgs.args = raw.inputs
+    loopArgs.args = parseStepArgs(raw)
     if (isRecord(raw.presets)) {
       const presetsEntries = Object.entries(raw.presets).filter(isStringEntry)
       if (presetsEntries.length > 0) loopArgs.presets = Object.fromEntries(presetsEntries)
@@ -769,6 +800,10 @@ function parseRawStep(raw: Record<string, unknown>): Step {
   if (preflight) step.preflight = preflight
   const stallWatchdog = parseOptionalString(raw.stall_watchdog)
   if (stallWatchdog) step.stallWatchdog = stallWatchdog
+  if (type === 'workflow' || type === 'loop') {
+    const unknownKeys = unknownStepKeys(raw)
+    if (unknownKeys) (step as StepAsWritten).unknownKeys = unknownKeys
+  }
 
   return step
 }
