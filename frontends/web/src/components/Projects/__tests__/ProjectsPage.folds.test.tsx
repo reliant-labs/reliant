@@ -116,11 +116,11 @@ beforeEach(() => {
 });
 
 describe("Apps not deployed", () => {
-  it("says the apps are not projects and every member of the org sees them", () => {
+  it("says the apps are not projects, and project sharing doesn't limit who sees them", () => {
     render(<ProjectsBody />);
-    expect(screen.getByTestId("projects-section-apps-note")).toHaveTextContent("Not projects. Every member of Acme can see these apps.");
+    expect(screen.getByTestId("projects-section-apps-note")).toHaveTextContent("Not projects. Project sharing doesn’t limit who in Acme sees these apps.");
     fireEvent.click(screen.getByTestId("projects-section-not_deployed-toggle"));
-    expect(screen.getByTestId("projects-section-not_deployed-note")).toHaveTextContent("Every member of Acme can see these apps.");
+    expect(screen.getByTestId("projects-section-not_deployed-note")).toHaveTextContent("Project sharing doesn’t limit who in Acme sees these apps.");
     expect(screen.queryByTestId("projects-section-yours-note")).not.toBeInTheDocument();
   });
 

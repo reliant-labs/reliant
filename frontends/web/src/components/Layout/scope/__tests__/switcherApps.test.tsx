@@ -6,8 +6,9 @@
  * Projects, which read as private and deleted projects being shown to them):
  *
  *   - apps no project contains have their own section below Projects, saying
- *     every member sees them; those with nothing deployed are folded, never
- *     the pinned one or the one in view, and a search finds them;
+ *     project sharing doesn't limit who sees them; those with nothing deployed
+ *     are folded, never the pinned one or the one in view, and a search finds
+ *     them;
  *   - a group the viewer may edit has a Share button on its row, which opens
  *     the group's share step and sends the editor's request;
  *   - a project shared with the org says so.
@@ -83,7 +84,7 @@ const app = (name: string, environments: string[] = []): AppOnlyCatalogRow => ({
 
 const APPS = [app("umami", ["prod"]), app("sandbox-ops"), app("sandbox-llm")];
 
-/** A plain member's org: their own project, a teammate's shared one, and apps they can't be refused. */
+/** A plain member's org: their own project, a teammate's shared one, and the org's apps, whose projects they may not see. */
 function memberWorld() {
   const notes = project("notes");
   const design = project("design", { visibility: "org", viewer_access: true });
@@ -146,12 +147,12 @@ afterEach(() => {
 describe("apps no project contains", () => {
   beforeEach(memberWorld);
 
-  it("are never listed or counted as projects, and say every member sees them", () => {
+  it("are never listed or counted as projects, and say project sharing doesn't limit them", () => {
     panel();
     expect(sections().Projects).toEqual([row("design"), row("notes")]);
     expect(sections().Apps).toEqual([row("app:umami"), "scope-apps-fold"]);
     expect(screen.getByTestId("shell-switcher-all-projects")).toHaveTextContent("2");
-    expect(screen.getByTestId("scope-apps-note")).toHaveTextContent("Hosted in Acme. Every member can see them.");
+    expect(screen.getByTestId("scope-apps-note")).toHaveTextContent("Hosted in Acme. Project sharing doesn’t limit who sees them.");
   });
 
   it("are folded when nothing is deployed, until shown", () => {

@@ -16,11 +16,11 @@
  *               folded under "N ungrouped" (Show), or listed when the person
  *               asked (Settings → Navigation & scope)
  *   Apps        the org's hosted apps no listed project contains. Not
- *               projects, and every member sees them, whatever any project's
- *               sharing: listed apart, saying so (owner, 2026-12-31: under
- *               Projects they read as private and deleted projects shown to a
- *               colleague). Apps with no environment are folded away, unless
- *               pinned or in view
+ *               projects, and project sharing doesn't limit who sees them (the
+ *               org's deploy:read does): listed apart, saying so (owner,
+ *               2026-12-31: under Projects they read as private and deleted
+ *               projects shown to a colleague). Apps with no environment are
+ *               folded away, unless pinned or in view
  *   Tags        every tag with its count: the projects carrying it
  *
  * A project or app the person hid (`sidebar.projects`, Projects → Hide) is
@@ -401,7 +401,7 @@ export function ScopeSwitcherPanel({ pathname, onClose, onPicked, inputRef: give
         rendered.push(
           <SectionHeader key="h:apps" label="Apps" />,
           <p key="apps-note" role="presentation" className="px-2 pb-1 text-meta text-muted-foreground" data-testid="scope-apps-note">
-            Hosted in {orgName}. Every member can see them.
+            Hosted in {orgName}. Project sharing doesn’t limit who sees them.
           </p>,
         );
       }

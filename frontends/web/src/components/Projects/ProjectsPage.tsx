@@ -22,8 +22,8 @@
  * `ListProjectsWithApps`, through useProjectCatalog; the link between a
  * project's code and an org app is the server's, never re-derived here.
  *
- * App-only rows are not projects, and every member of the org reads them: their
- * sections say so.
+ * App-only rows are not projects, and project sharing doesn't limit who in the
+ * org reads them (deploy:read does): their sections say so.
  *
  * App-only rows with no live environment fold under "Apps not deployed (N)",
  * closed until opened (a search opens it); an org owner or admin can select
@@ -687,7 +687,7 @@ function ProjectsSectionList({ section, highlighted, writable, onPin, onHide, on
   const headingId = `projects-section-${section.id}`;
   const listId = `${headingId}-list`;
   const { active } = useActiveOrg();
-  // The apps' sections sit on a page called Projects: say what these rows are and who reads them.
+  // The apps' sections sit on a page called Projects: say what these rows are, and that sharing is not what limits them.
   const appsNote = section.id === "apps" || section.id === "not_deployed";
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid={headingId} data-open={fold ? String(fold.open) : undefined}>
@@ -701,7 +701,7 @@ function ProjectsSectionList({ section, highlighted, writable, onPin, onHide, on
       )}
       {appsNote && (!fold || fold.open) && (
         <p className="px-1 text-meta text-muted-foreground" data-testid={`${headingId}-note`}>
-          Not projects. Every member of {active?.name ?? "your organization"} can see these apps.
+          Not projects. Project sharing doesn’t limit who in {active?.name ?? "your organization"} sees these apps.
         </p>
       )}
       {(!fold || fold.open) && (
