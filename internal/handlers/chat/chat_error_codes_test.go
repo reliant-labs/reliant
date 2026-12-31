@@ -6,9 +6,9 @@ import (
 	"log/slog"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
-	"github.com/reliant-labs/reliant/pkg/config"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/require"

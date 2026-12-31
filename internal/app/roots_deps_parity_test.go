@@ -30,10 +30,9 @@ import (
 //
 // The entries below are the differences that already existed when this test
 // was added (2026-11-24). Each should be reviewed and either wired or given
-// its reason; the trigger ones are the api-only refresh loop, input-option
-// check and alerting named in NewWorkerTrigger's doc comment.
+// its reason; the trigger ones are the api-only refresh loop and input-option
+// check named in NewWorkerTrigger's doc comment.
 var rootDepsOnlySomeRoots = map[string]string{
-	"trigger.Alerting":             "api-only (NewWorkerTrigger: alerting, refresh loop and input-option check stay api-only)",
 	"trigger.Drafter":              "api-only (NewWorkerTrigger)",
 	"trigger.Matches":              "api-only: the match preview (PreviewTriggerMatches) is served by the api-server; the worker's activation tools never preview",
 	"trigger.RecentEvents":         "api-only: the match preview reads a source's recent events as the caller (NewWorkerTrigger)",
@@ -58,6 +57,7 @@ var rootDepsOnlySomeRoots = map[string]string{
 	"chat.FundingLeases":           "api-only: read only to refuse a member's send to a personally funded chat (chat collaboration §5.3); the worker's chat service never sends as a member, and an unwired reader refuses one",
 	"chat.PersonPicks":             "api-only: read only to refuse a member's send to a personally funded chat (chat collaboration §5.3); the worker's chat service never sends as a member, and an unwired reader refuses one",
 	"chat.Settings":                "api-only: read only to refuse a member's send to a personally funded chat (chat collaboration §5.3); the worker's chat service never sends as a member, and an unwired reader refuses one",
+	"chat.PRLinks":                 "api-only: only the ListChatPullRequests rpc reads it, and only the api-server serves it; the worker's shell commands write links through workersetup.Config.ShellPRLinks",
 	"gtmsvc.Analytics":             "worker-only: product analytics is read by the agent's read_product_analytics tool; no GtmService rpc reads it (providers_gtm.go)",
 	"gtmsvc.Attachments":           "worker-only: only attach_gtm_asset copies a chat attachment, behind GTM_ATTACH_FROM_CHAT_ENABLED; no GtmService rpc reads one (providers_gtm.go)",
 	"gtmsvc.Email":                 "worker-only: only send_gtm_email sends, through the worker's integration credentials; no GtmService rpc sends (providers_gtm.go)",

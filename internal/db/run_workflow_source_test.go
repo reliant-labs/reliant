@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -63,7 +63,7 @@ func TestRunWorkflowSourceIsWhatTheRootLoadRecorded(t *testing.T) {
 
 	first := RunWorkflowSource{
 		Kind: RunSourceMachine, CatalogPin: "pin-1", DaemonID: "cicd",
-		Repos: []config.SyncedRepoState{{Repo: "control-plane", Branch: "main", Commit: "abc123"}},
+		Repos: []projectconfig.SyncedRepoState{{Repo: "control-plane", Branch: "main", Commit: "abc123"}},
 		Root:  RunRootDefinition{Ref: "release", Source: "project", Path: ".reliant/workflows/release.yaml", ContentHash: "h1"},
 	}
 	changed, err := recordRunSource(ctx, repo, runID, first)

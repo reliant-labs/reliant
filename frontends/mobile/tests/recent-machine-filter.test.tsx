@@ -1,5 +1,5 @@
 import { expect, it, jest } from "@jest/globals";
-import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { notifyManager, QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { create as createMessage } from "@bufbuild/protobuf";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { ChatActivity, ChatSchema } from "../src/gen/reliant/v1/chat_pb";
@@ -36,7 +36,9 @@ const chats = [
 async function mount(enabled = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   let result!: Result;
+  let renders = 0;
   function Probe() {
+    renders++;
     result = useRecentMachineFilter({
       enabled,
       activeOrgId: "org-a",
@@ -54,8 +56,70 @@ async function mount(enabled = true) {
       </QueryClientProvider>,
     );
   });
-  return { client, tree, result: () => result };
+  return { client, tree, result: () => result, renders: () => renders };
 }
+
+it("reacts to worktree data changes, not the composer's observer options", async () => {
+  mockRegistry.mockResolvedValue({ daemons: machines });
+  mockOrgs.mockResolvedValue(
+    new Map([
+      ["a", "org-a"],
+      ["c", "org-a"],
+    ]),
+  );
+  const { client, tree, result, renders } = await mount();
+  const queryKey = ["chat-worktrees", "project"];
+  const options = () => ({
+    queryKey: [...queryKey],
+    enabled: false,
+    queryFn: async () => ({ worktrees: [] }),
+  });
+  const makeObserver = () => new QueryObserver(client, options());
+  let observer!: ReturnType<typeof makeObserver>;
+  await act(async () => {
+    observer = makeObserver();
+  });
+  const cache = client.getQueryCache();
+  const seen = jest.fn();
+  const unsubscribe = cache.subscribe(seen);
+  try {
+    const beforeOptions = renders();
+    await act(async () => {
+      observer.setOptions(options());
+      observer.setOptions(options());
+    });
+    expect(seen).toHaveBeenCalledWith(expect.objectContaining({ type: "observerOptionsUpdated" }));
+    expect(renders()).toBe(beforeOptions);
+
+    const branchData = { worktrees: [{ id: "branch", isMain: false, daemonId: "a" }] };
+    await act(async () => {
+      client.setQueryData(queryKey, branchData);
+      result().menu?.setFilter(["a"]);
+    });
+    expect(result().chats.map((chat) => chat.id)).toEqual(["general", "branch"]);
+    await act(async () => {
+      await client.resetQueries({ queryKey });
+    });
+    expect(result().chats.map((chat) => chat.id)).toEqual(["general"]);
+
+    const seedKey = ["chat-worktrees", "seed"];
+    await act(async () => {
+      cache.build(client, { queryKey: seedKey, initialData: branchData });
+    });
+    expect(result().chats.map((chat) => chat.id)).toEqual(["general", "branch"]);
+    await act(async () => {
+      client.removeQueries({ queryKey: seedKey });
+    });
+    expect(result().chats.map((chat) => chat.id)).toEqual(["general"]);
+  } finally {
+    unsubscribe();
+    observer.destroy();
+    await act(async () => {
+      tree.unmount();
+    });
+    client.clear();
+  }
+});
 
 it("uses all-org ownership, full-registry default, cached full worktrees and keeps general chats", async () => {
   mockRegistry.mockResolvedValue({ daemons: machines });

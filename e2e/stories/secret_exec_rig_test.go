@@ -39,7 +39,7 @@ import (
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
-	userconfig "github.com/reliant-labs/reliant/internal/config"
+	typedconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/gitpublish"
@@ -48,6 +48,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
+	userconfig "github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/shellaudit"
@@ -57,7 +58,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/bootstrap"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonruntime"
-	typedconfig "github.com/reliant-labs/reliant/pkg/config"
 )
 
 // The rig behind story 16 (run_with_secrets, end to end).

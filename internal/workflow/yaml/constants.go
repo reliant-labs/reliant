@@ -24,6 +24,7 @@ var (
 	protoMessageFullNameWorkflow      = (&reliantv1.Workflow{}).ProtoReflect().Descriptor().FullName()
 	protoMessageFullNameResponseTool  = (&reliantv1.ResponseTool{}).ProtoReflect().Descriptor().FullName()
 	protoMessageFullNameProjectConfig = (&reliantv1.ProjectConfig{}).ProtoReflect().Descriptor().FullName()
+	protoMessageFullNameLoopBudget    = (&reliantv1.LoopBudget{}).ProtoReflect().Descriptor().FullName()
 	protoMessageFullNameStruct        = (&structpb.Struct{}).ProtoReflect().Descriptor().FullName()
 
 	// protoFieldFullNameCallLLMConnections is the one map<string, Value>

@@ -14,6 +14,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.reliant.mobile",
       "appleTeamId": "23P64LQTZD",
+      "usesAppleSignIn": true,
       "config": {
         "usesNonExemptEncryption": false
       }
@@ -30,6 +31,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-apple-authentication",
       "expo-secure-store",
       "expo-web-browser",
       ["expo-notifications", { "enableRemoteNotifications": false }],

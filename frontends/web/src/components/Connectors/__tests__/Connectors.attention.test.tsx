@@ -36,7 +36,7 @@ function server(name: string, overrides: Partial<MCPServer> = {}) {
   };
 }
 
-// As ListServers words them (internal/config/mcp_attention.go).
+// As ListServers words them (internal/projectconfig/mcp_attention.go).
 const postgres = server("postgres", {
   config: { command: "bash", type: "stdio", env: [`POSTGRES_CONNECTION_STRING=${maskedKey}`] },
   attention: {

@@ -146,6 +146,9 @@ const (
 	// ChatServiceListChatProjectsProcedure is the fully-qualified name of the ChatService's
 	// ListChatProjects RPC.
 	ChatServiceListChatProjectsProcedure = "/reliant.v1.ChatService/ListChatProjects"
+	// ChatServiceListChatPullRequestsProcedure is the fully-qualified name of the ChatService's
+	// ListChatPullRequests RPC.
+	ChatServiceListChatPullRequestsProcedure = "/reliant.v1.ChatService/ListChatPullRequests"
 	// ChatServiceAttachProjectToChatProcedure is the fully-qualified name of the ChatService's
 	// AttachProjectToChat RPC.
 	ChatServiceAttachProjectToChatProcedure = "/reliant.v1.ChatService/AttachProjectToChat"
@@ -356,6 +359,13 @@ type ChatServiceClient interface {
 	// else who cannot read it (NOT_FOUND).
 	// forge:custom
 	ListChatProjects(context.Context, *connect.Request[v1.ListChatProjectsRequest]) (*connect.Response[v1.ListChatProjectsResponse], error)
+	// ListChatPullRequests lists the pull requests opened from a chat, oldest
+	// first. It says only which pull requests they are, never their title or
+	// state, because one the chat's machine reported is not checked against the
+	// repository. The chat's owner only: a viewer of a shared chat is answered
+	// as anyone else who cannot read it (NOT_FOUND).
+	// forge:custom
+	ListChatPullRequests(context.Context, *connect.Request[v1.ListChatPullRequestsRequest]) (*connect.Response[v1.ListChatPullRequestsResponse], error)
 	// Deprecated: start the chat on a project group instead
 	// (StartChatRequest.project_group_id); clients no longer attach projects
 	// one by one. It keeps working, unchanged, for older clients.
@@ -663,6 +673,13 @@ func NewChatServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listChatPullRequests: connect.NewClient[v1.ListChatPullRequestsRequest, v1.ListChatPullRequestsResponse](
+			httpClient,
+			baseURL+ChatServiceListChatPullRequestsProcedure,
+			connect.WithSchema(chatServiceMethods.ByName("ListChatPullRequests")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		attachProjectToChat: connect.NewClient[v1.AttachProjectToChatRequest, v1.AttachProjectToChatResponse](
 			httpClient,
 			baseURL+ChatServiceAttachProjectToChatProcedure,
@@ -722,6 +739,7 @@ type chatServiceClient struct {
 	continueChatInProject     *connect.Client[v1.ContinueChatInProjectRequest, v1.ContinueChatInProjectResponse]
 	getNewChatMachine         *connect.Client[v1.GetNewChatMachineRequest, v1.GetNewChatMachineResponse]
 	listChatProjects          *connect.Client[v1.ListChatProjectsRequest, v1.ListChatProjectsResponse]
+	listChatPullRequests      *connect.Client[v1.ListChatPullRequestsRequest, v1.ListChatPullRequestsResponse]
 	attachProjectToChat       *connect.Client[v1.AttachProjectToChatRequest, v1.AttachProjectToChatResponse]
 	detachProjectFromChat     *connect.Client[v1.DetachProjectFromChatRequest, v1.DetachProjectFromChatResponse]
 }
@@ -936,6 +954,11 @@ func (c *chatServiceClient) ListChatProjects(ctx context.Context, req *connect.R
 	return c.listChatProjects.CallUnary(ctx, req)
 }
 
+// ListChatPullRequests calls reliant.v1.ChatService.ListChatPullRequests.
+func (c *chatServiceClient) ListChatPullRequests(ctx context.Context, req *connect.Request[v1.ListChatPullRequestsRequest]) (*connect.Response[v1.ListChatPullRequestsResponse], error) {
+	return c.listChatPullRequests.CallUnary(ctx, req)
+}
+
 // AttachProjectToChat calls reliant.v1.ChatService.AttachProjectToChat.
 func (c *chatServiceClient) AttachProjectToChat(ctx context.Context, req *connect.Request[v1.AttachProjectToChatRequest]) (*connect.Response[v1.AttachProjectToChatResponse], error) {
 	return c.attachProjectToChat.CallUnary(ctx, req)
@@ -1148,6 +1171,13 @@ type ChatServiceHandler interface {
 	// else who cannot read it (NOT_FOUND).
 	// forge:custom
 	ListChatProjects(context.Context, *connect.Request[v1.ListChatProjectsRequest]) (*connect.Response[v1.ListChatProjectsResponse], error)
+	// ListChatPullRequests lists the pull requests opened from a chat, oldest
+	// first. It says only which pull requests they are, never their title or
+	// state, because one the chat's machine reported is not checked against the
+	// repository. The chat's owner only: a viewer of a shared chat is answered
+	// as anyone else who cannot read it (NOT_FOUND).
+	// forge:custom
+	ListChatPullRequests(context.Context, *connect.Request[v1.ListChatPullRequestsRequest]) (*connect.Response[v1.ListChatPullRequestsResponse], error)
 	// Deprecated: start the chat on a project group instead
 	// (StartChatRequest.project_group_id); clients no longer attach projects
 	// one by one. It keeps working, unchanged, for older clients.
@@ -1451,6 +1481,13 @@ func NewChatServiceHandler(svc ChatServiceHandler, opts ...connect.HandlerOption
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	chatServiceListChatPullRequestsHandler := connect.NewUnaryHandler(
+		ChatServiceListChatPullRequestsProcedure,
+		svc.ListChatPullRequests,
+		connect.WithSchema(chatServiceMethods.ByName("ListChatPullRequests")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	chatServiceAttachProjectToChatHandler := connect.NewUnaryHandler(
 		ChatServiceAttachProjectToChatProcedure,
 		svc.AttachProjectToChat,
@@ -1549,6 +1586,8 @@ func NewChatServiceHandler(svc ChatServiceHandler, opts ...connect.HandlerOption
 			chatServiceGetNewChatMachineHandler.ServeHTTP(w, r)
 		case ChatServiceListChatProjectsProcedure:
 			chatServiceListChatProjectsHandler.ServeHTTP(w, r)
+		case ChatServiceListChatPullRequestsProcedure:
+			chatServiceListChatPullRequestsHandler.ServeHTTP(w, r)
 		case ChatServiceAttachProjectToChatProcedure:
 			chatServiceAttachProjectToChatHandler.ServeHTTP(w, r)
 		case ChatServiceDetachProjectFromChatProcedure:
@@ -1728,6 +1767,10 @@ func (UnimplementedChatServiceHandler) GetNewChatMachine(context.Context, *conne
 
 func (UnimplementedChatServiceHandler) ListChatProjects(context.Context, *connect.Request[v1.ListChatProjectsRequest]) (*connect.Response[v1.ListChatProjectsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ChatService.ListChatProjects is not implemented"))
+}
+
+func (UnimplementedChatServiceHandler) ListChatPullRequests(context.Context, *connect.Request[v1.ListChatPullRequestsRequest]) (*connect.Response[v1.ListChatPullRequestsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ChatService.ListChatPullRequests is not implemented"))
 }
 
 func (UnimplementedChatServiceHandler) AttachProjectToChat(context.Context, *connect.Request[v1.AttachProjectToChatRequest]) (*connect.Response[v1.AttachProjectToChatResponse], error) {

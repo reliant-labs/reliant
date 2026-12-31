@@ -6239,6 +6239,55 @@ func (m *MockDataConverter) FromPayloadsCalls() []MockDataConverterFromPayloadsC
 // Compile-time check.
 var _ DataConverter = (*MockDataConverter)(nil)
 
+// forge:section MockPRLinks
+// forge:hash=a7a14cdaf126ecbcd522b1739d7a7525fd6bfcb549016a3e45e3c6dce25fb134
+
+// MockPRLinks is a test mock for the PRLinks interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockPRLinks.<Method>Func not set" error.
+type MockPRLinks struct {
+	contractkit.Recorder
+	ListForChatFunc func(context.Context, string, string) ([]core.ChatPRLink, error)
+}
+
+// ListForChat records the call and delegates to ListForChatFunc when set.
+func (m *MockPRLinks) ListForChat(ctx context.Context, userID string, chatID string) ([]core.ChatPRLink, error) {
+	m.Recorder.Record("ListForChat", ctx, userID, chatID)
+	if m.ListForChatFunc != nil {
+		return m.ListForChatFunc(ctx, userID, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockPRLinks", "ListForChat")
+}
+
+// MockPRLinksListForChatCall is one recorded call of MockPRLinks.ListForChat, one
+// field per parameter.
+type MockPRLinksListForChatCall struct {
+	Ctx    context.Context
+	UserID string
+	ChatID string
+}
+
+// ListForChatCalls returns every recorded ListForChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListForChat").
+func (m *MockPRLinks) ListForChatCalls() []MockPRLinksListForChatCall {
+	var out []MockPRLinksListForChatCall
+	for _, c := range m.Recorder.Calls("ListForChat") {
+		var r MockPRLinksListForChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.ChatID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ PRLinks = (*MockPRLinks)(nil)
+
 // forge:section MockDirectory
 // forge:hash=7c711c00ef796f61bc98d18da0db12fb47c83d14392658ba72594c1737d45c3c
 

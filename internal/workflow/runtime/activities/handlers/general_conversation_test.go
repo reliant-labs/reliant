@@ -3,9 +3,9 @@ package handlers
 import (
 	"testing"
 
-	cfgpkg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	cfgpkg "github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/stretchr/testify/require"
 )
 

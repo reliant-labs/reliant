@@ -30,7 +30,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant chat`](#reliant-chat) | List your chats, and see or change the machine a chat runs on |
 | [`reliant chat list`](#reliant-chat-list) | List your chats (not archived ones) with the machine each runs on |
 | [`reliant chat set-machine`](#reliant-chat-set-machine) | Run a chat's tools on another of your machines |
-| [`reliant chat show`](#reliant-chat-show) | Show one chat: its project, workspace and machine |
+| [`reliant chat show`](#reliant-chat-show) | Show one chat: its project, workspace, machine and pull requests |
 | [`reliant daemon`](#reliant-daemon) | Manage the local tools daemon |
 | [`reliant daemon logs`](#reliant-daemon-logs) | Tail daemon logs |
 | [`reliant daemon ls`](#reliant-daemon-ls) | List every daemon instance on this machine |
@@ -1147,7 +1147,7 @@ reliant chat
 |---------|-------------|
 | [`list`](#reliant-chat-list) | List your chats (not archived ones) with the machine each runs on |
 | [`set-machine`](#reliant-chat-set-machine) | Run a chat's tools on another of your machines |
-| [`show`](#reliant-chat-show) | Show one chat: its project, workspace and machine |
+| [`show`](#reliant-chat-show) | Show one chat: its project, workspace, machine and pull requests |
 
 **Flags:**
 
@@ -1203,7 +1203,14 @@ reliant chat set-machine <chat-id> [machine] [flags]
 
 ### reliant chat show
 
-Show one chat: its project, workspace and machine
+Show one chat: its project, workspace, machine and pull requests
+
+Shows one chat: its project, workspace and machine, and the pull requests
+opened from it. Those are the ones Reliant opened, and the ones an agent
+opened with "gh pr create" in the chat's shell. One opened by a background
+command appears once the command has ended.
+
+Pull requests are listed to the chat's owner only.
 
 ```
 reliant chat show <chat-id> [flags]

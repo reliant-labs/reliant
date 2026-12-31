@@ -14,12 +14,12 @@ import (
 	structpb "google.golang.org/protobuf/types/known/structpb"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	cfgpkg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	cfgpkg "github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolinput"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
@@ -146,6 +146,14 @@ func (a *InvokeToolActivity) WithChatBranches(s ChatBranchStore) *InvokeToolActi
 // ExecuteToolsActivity.WithToolUsage.
 func (a *InvokeToolActivity) WithToolUsage(r ToolUsageRecorder) *InvokeToolActivity {
 	a.executeTools.WithToolUsage(r)
+	return a
+}
+
+// WithShellPRLinks gives the tool-execution path what links a chat to the
+// pull requests its shell commands report; see
+// ExecuteToolsActivity.WithShellPRLinks.
+func (a *InvokeToolActivity) WithShellPRLinks(l ShellPRLinker) *InvokeToolActivity {
+	a.executeTools.WithShellPRLinks(l)
 	return a
 }
 

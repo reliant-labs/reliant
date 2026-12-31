@@ -9,16 +9,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // pushConfig pushes a machine's whole snapshot: its skills, repo memories and
 // MCP servers, as the daemon does on every connect.
-func (p *twoMachineProject) pushConfig(t *testing.T, daemonID string, at int64, skills []config.StoredSkill, memories string, mcp string) {
+func (p *twoMachineProject) pushConfig(t *testing.T, daemonID string, at int64, skills []projectconfig.StoredSkill, memories string, mcp string) {
 	t.Helper()
-	sj, err := config.EncodeCatalogJSON(skills)
+	sj, err := projectconfig.EncodeCatalogJSON(skills)
 	require.NoError(t, err)
 	HoldProjectOnMachineForTest(t, p.repo, p.projectID, daemonID)
 	_, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(context.Background(), &ProjectConfigRecord{
@@ -39,20 +39,20 @@ func (p *twoMachineProject) pushConfig(t *testing.T, daemonID string, at int64, 
 func TestSyncProjectConfigSnapshot_AnotherMachineCannotEraseSkills(t *testing.T) {
 	p := newTwoMachineProject(t)
 	ctx := context.Background()
-	release := config.StoredSkill{SkillPath: "control-plane/.reliant/skills/release", Name: "release", Scope: "project", Body: "cut it"}
-	root := config.StoredSkill{SkillPath: ".reliant/skills/root", Name: "root", Scope: "project", Body: "root"}
+	release := projectconfig.StoredSkill{SkillPath: "control-plane/.reliant/skills/release", Name: "release", Scope: "project", Body: "cut it"}
+	root := projectconfig.StoredSkill{SkillPath: ".reliant/skills/root", Name: "root", Scope: "project", Body: "root"}
 
-	p.pushConfig(t, p.defaultID, 1000, []config.StoredSkill{release, root},
+	p.pushConfig(t, p.defaultID, 1000, []projectconfig.StoredSkill{release, root},
 		`{"control-plane":"cp memory"}`, `{"project":"{\"mcpServers\":{\"default-only\":{\"command\":\"x\"}}}"}`)
-	p.pushConfig(t, p.cicdID, 2000, []config.StoredSkill{root},
+	p.pushConfig(t, p.cicdID, 2000, []projectconfig.StoredSkill{root},
 		`{}`, `{"project":"{\"mcpServers\":{\"cicd-only\":{\"command\":\"y\"}}}"}`)
 
 	record, err := store.GetProjectConfigRecord(ctx, p.repo.ORM(), p.projectID)
 	require.NoError(t, err)
-	skills, err := config.ParseStoredSkills(record.ProjectSkillsJSON)
+	skills, err := projectconfig.ParseStoredSkills(record.ProjectSkillsJSON)
 	require.NoError(t, err)
 	require.Len(t, skills, 2, "the record keeps the skill only default provides")
-	memories, err := config.ParseRepoMemories(record.RepoMemoriesJSON)
+	memories, err := projectconfig.ParseRepoMemories(record.RepoMemoriesJSON)
 	require.NoError(t, err)
 	assert.Equal(t, "cp memory", memories["control-plane"])
 	assert.Equal(t, "from "+p.cicdID, *record.UserConfigYAML, "single-valued parts are the last pusher's")
@@ -60,7 +60,7 @@ func TestSyncProjectConfigSnapshot_AnotherMachineCannotEraseSkills(t *testing.T)
 	cicd, synced, err := store.GetProjectMachineConfigRecord(ctx, p.repo.ORM(), p.projectID, p.cicdID)
 	require.NoError(t, err)
 	require.True(t, synced)
-	cicdSkills, err := config.ParseStoredSkills(cicd.ProjectSkillsJSON)
+	cicdSkills, err := projectconfig.ParseStoredSkills(cicd.ProjectSkillsJSON)
 	require.NoError(t, err)
 	require.Len(t, cicdSkills, 1, "a run on cicd sees cicd's skills")
 	assert.Contains(t, *cicd.MCPConfigs, "cicd-only")
@@ -87,10 +87,10 @@ func TestSyncProjectConfigSnapshot_AnotherMachineCannotEraseSkills(t *testing.T)
 
 	// An older snapshot from default (a stale clock) still refreshes the
 	// union and its own row, without replacing the newer record.
-	p.pushConfig(t, p.defaultID, 1500, []config.StoredSkill{root}, `{}`, `{}`)
+	p.pushConfig(t, p.defaultID, 1500, []projectconfig.StoredSkill{root}, `{}`, `{}`)
 	record, err = store.GetProjectConfigRecord(ctx, p.repo.ORM(), p.projectID)
 	require.NoError(t, err)
-	skills, err = config.ParseStoredSkills(record.ProjectSkillsJSON)
+	skills, err = projectconfig.ParseStoredSkills(record.ProjectSkillsJSON)
 	require.NoError(t, err)
 	assert.Len(t, skills, 1, "no machine provides release any more")
 	assert.Equal(t, "from "+p.cicdID, *record.UserConfigYAML)
@@ -101,13 +101,13 @@ func TestSyncProjectConfigSnapshot_AnotherMachineCannotEraseSkills(t *testing.T)
 func TestStoredConfigProvider_ReadsTheRunsMachine(t *testing.T) {
 	p := newTwoMachineProject(t)
 	ctx := context.Background()
-	release := config.StoredSkill{SkillPath: "control-plane/.reliant/skills/release", Name: "release", Scope: "project", Body: "cut it"}
-	p.pushConfig(t, p.defaultID, 1000, []config.StoredSkill{release}, `{}`, `{}`)
+	release := projectconfig.StoredSkill{SkillPath: "control-plane/.reliant/skills/release", Name: "release", Scope: "project", Body: "cut it"}
+	p.pushConfig(t, p.defaultID, 1000, []projectconfig.StoredSkill{release}, `{}`, `{}`)
 	p.pushConfig(t, p.cicdID, 2000, nil, `{}`, `{}`)
 
-	provider := config.NewCachedStoredConfigProvider(machineRecordStore{p.repo}, store.NewProjectConfigExtStore(p.repo.ORM()), 0)
+	provider := projectconfig.NewCachedStoredConfigProvider(machineRecordStore{p.repo}, store.NewProjectConfigExtStore(p.repo.ORM()), 0)
 	skillsOn := func(daemonID string) int {
-		cfg, err := provider.GetProjectConfig(ctx, config.ProjectRef{ProjectID: p.projectID, DaemonID: daemonID})
+		cfg, err := provider.GetProjectConfig(ctx, projectconfig.ProjectRef{ProjectID: p.projectID, DaemonID: daemonID})
 		require.NoError(t, err)
 		return len(cfg.Skills)
 	}
@@ -121,18 +121,18 @@ func TestStoredConfigProvider_ReadsTheRunsMachine(t *testing.T) {
 // configadapter does, without importing it (it imports this package).
 type machineRecordStore struct{ repo *TestDB }
 
-func (s machineRecordStore) GetProjectConfigRecord(ctx context.Context, projectID string) (*config.StoredProjectConfigRecord, error) {
+func (s machineRecordStore) GetProjectConfigRecord(ctx context.Context, projectID string) (*projectconfig.StoredProjectConfigRecord, error) {
 	r, err := store.GetProjectConfigRecord(ctx, s.repo.ORM(), projectID)
 	if err != nil {
 		return nil, err
 	}
-	return &config.StoredProjectConfigRecord{ProjectID: r.ProjectID, DaemonID: r.DaemonID, ProjectSkillsJSON: r.ProjectSkillsJSON}, nil
+	return &projectconfig.StoredProjectConfigRecord{ProjectID: r.ProjectID, DaemonID: r.DaemonID, ProjectSkillsJSON: r.ProjectSkillsJSON}, nil
 }
 
-func (s machineRecordStore) GetProjectMachineConfigRecord(ctx context.Context, projectID, daemonID string) (*config.StoredProjectConfigRecord, bool, error) {
+func (s machineRecordStore) GetProjectMachineConfigRecord(ctx context.Context, projectID, daemonID string) (*projectconfig.StoredProjectConfigRecord, bool, error) {
 	r, synced, err := store.GetProjectMachineConfigRecord(ctx, s.repo.ORM(), projectID, daemonID)
 	if err != nil || !synced {
 		return nil, false, err
 	}
-	return &config.StoredProjectConfigRecord{ProjectID: r.ProjectID, DaemonID: r.DaemonID, ProjectSkillsJSON: r.ProjectSkillsJSON}, true, nil
+	return &projectconfig.StoredProjectConfigRecord{ProjectID: r.ProjectID, DaemonID: r.DaemonID, ProjectSkillsJSON: r.ProjectSkillsJSON}, true, nil
 }

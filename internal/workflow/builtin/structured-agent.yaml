@@ -87,6 +87,27 @@ inputs:
     min: 0
     max: 500
     description: Maximum agent loop iterations (0 = unlimited)
+  max_cost_usd:
+    type: number
+    default: 0
+    min: 0
+    ui: hidden
+    description: >-
+      Most the agent may spend on model calls, in US dollars, its sub-agents included; 0 = no cap. Works only
+      with Reliant AI as the provider: on a subscription, your own API key or a local model the agent is refused,
+      because those report no cost.
+  max_minutes:
+    type: integer
+    default: 0
+    min: 0
+    ui: hidden
+    description: Most minutes the agent may take, waits included; 0 = no cap. Works with every provider
+  max_tool_calls:
+    type: integer
+    default: 0
+    min: 0
+    ui: hidden
+    description: Most tool calls the agent may make, its sub-agents included; 0 = no cap. Works with every provider
 
   ask:
     type: boolean
@@ -99,6 +120,10 @@ outputs:
   response: "{{nodes.agent_loop.response}}"
   # Whether the response tool was called successfully
   completed: "{{nodes.agent_loop.completed}}"
+  # Which budget cap ended the agent (cost, minutes, tool_calls; empty when
+  # none did), and the same as a sentence.
+  budget_reached: "{{ has(nodes.agent_loop._budget_reached) ? nodes.agent_loop._budget_reached : '' }}"
+  budget_message: "{{ has(nodes.agent_loop._budget_message) ? nodes.agent_loop._budget_message : '' }}"
 
 nodes:
   - id: agent_loop
@@ -141,6 +166,11 @@ nodes:
     # stop_reason is never empty here (the runtime fills it from tool_calls),
     # so the exclusion list cannot misfire on a replayed shape.
     while: (outputs.completed != true || outputs.has_feedback == true || outputs.pending_inbox == true) && !(outputs.stop_reason in ['truncated', 'refused']) && (inputs.max_turns == 0 || iter.iteration < inputs.max_turns)
+    # Caps the caller sets; 0 is none. Checked between turns, like max_turns.
+    budget:
+      max_cost_usd: "{{ inputs.max_cost_usd }}"
+      max_minutes: "{{ inputs.max_minutes }}"
+      max_tool_calls: "{{ inputs.max_tool_calls }}"
     inline:
       entry: [call_llm]
 
@@ -308,9 +338,20 @@ nodes:
       display_style: "warning"
       content: "Agent reached maximum iteration limit ({{inputs.max_turns}} turns). The conversation will pause — send a message to continue."
 
+  # Says which budget cap ended the agent; never runs when none is set.
+  - id: budget_notification
+    type: save_message
+    args:
+      role: "system"
+      display_style: "warning"
+      content: "Agent stopped at its budget: {{nodes.agent_loop._budget_message}}."
+
 edges:
   - from: agent_loop
     cases:
+      - to: budget_notification
+        condition: has(nodes.agent_loop._budget_reached) && nodes.agent_loop._budget_reached != ''
+        label: "budget_reached"
       - to: max_turns_notification
         condition: inputs.max_turns > 0 && nodes.agent_loop._iterations >= inputs.max_turns
         label: "max_turns_reached"
@@ -323,6 +364,9 @@ ui:
     max_turns_notification:
       x: 917
       y: 283
+    budget_notification:
+      x: 917
+      y: 420
     workflow:
       x: 150
       y: 270

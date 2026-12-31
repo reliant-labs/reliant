@@ -1,5 +1,6 @@
-import { expect, it, jest } from "@jest/globals";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { afterEach, expect, it, jest } from "@jest/globals";
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { act, create } from "react-test-renderer";
 import HomeScreen from "../src/workspace-screen";
 import { createQueryClient } from "../src/lib/query-client";
@@ -7,6 +8,9 @@ import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { ChatInbox } from "../src/components/inbox";
 import { Action } from "../src/components/action";
 import { Conversation } from "../src/components/conversation";
+import { RunsPanel } from "../src/components/workspace-panels";
+import { Text } from "react-native";
+import { ChatActivity, WorkflowState } from "../src/gen/reliant/v1/chat_pb";
 
 // Only platform and remote boundaries are replaced; HomeScreen, its scoped
 // QueryClients and the Inbox hook run unchanged. The deferred response ignores
@@ -22,18 +26,47 @@ const mockList = jest.fn((request: { orgId?: string }, _options: { signal: Abort
     });
   return Promise.resolve({ chats: [{ id: "b-chat", title: "Beta chat" }] });
 });
-const mockGet = jest.fn(async (_request: { chatId: string }) => ({
-  chat: { id: "moved", title: "Moved", orgId: "b", userId: "user" },
-}));
-const mockInbox = jest.fn(async (request: { orgId?: string }) => ({
-  items: [
-    {
-      itemId: `${request.orgId}-item`,
-      chatId: `${request.orgId}-inbox`,
-      payload: { case: undefined },
-    },
+type MockRunChat = {
+  id: string;
+  title: string;
+  orgId: string;
+  userId: string;
+  activity?: ChatActivity;
+  workflowState?: WorkflowState;
+};
+const mockGet = jest.fn(
+  async (
+    _request: { chatId: string },
+    _options?: { signal?: AbortSignal },
+  ): Promise<{ chat: MockRunChat }> => ({
+    chat: { id: "moved", title: "Moved", orgId: "b", userId: "user" },
+  }),
+);
+let mockIdentity: { subject: string; readOnly?: boolean } = { subject: "user" };
+let mockScopedClient: QueryClient | undefined;
+let mockHasDefaultOrg = true;
+afterEach(() => {
+  mockIdentity = { subject: "user" };
+  mockScopedClient = undefined;
+  mockHasDefaultOrg = true;
+});
+const mockRuns = jest.fn(async (_request: { orgId?: string }) => ({
+  runs: [
+    { id: "execution-id", sessionId: "session-id", title: "Listed run", projectId: "" },
+    { id: "legacy-execution", sessionId: "", title: "Legacy run", projectId: "" },
   ],
 }));
+const mockInbox = jest.fn(
+  async (request: { orgId?: string }, _options: { signal: AbortSignal }) => ({
+    items: [
+      {
+        itemId: `${request.orgId}-item`,
+        chatId: `${request.orgId}-inbox`,
+        payload: { case: undefined },
+      },
+    ],
+  }),
+);
 jest.mock("expo-notifications", () => ({ getPermissionsAsync: async () => ({ granted: true }) }));
 
 jest.mock("expo-device", () => ({ isDevice: true, modelId: "iPhone18,3" }));
@@ -54,7 +87,7 @@ jest.mock("react-native-safe-area-context", () => ({
 }));
 jest.mock("../src/lib/auth/person", () => ({ PERSON_MODE: true }));
 jest.mock("../src/lib/auth/use-auth", () => ({
-  useAuth: () => ({ isAuthenticated: true, identity: { subject: "user" }, logout: jest.fn() }),
+  useAuth: () => ({ isAuthenticated: true, identity: mockIdentity, logout: jest.fn() }),
 }));
 jest.mock("../src/lib/organizations", () => {
   const actual = jest.requireActual<typeof import("../src/lib/organizations")>(
@@ -64,10 +97,10 @@ jest.mock("../src/lib/organizations", () => {
     ...actual,
     listMyOrganizations: async () => ({
       organizations: [
-        { id: "a", name: "Acme", isDefault: true },
+        { id: "a", name: "Acme", isDefault: mockHasDefaultOrg },
         { id: "b", name: "Beta", slug: "beta-team", isDefault: false },
       ],
-      defaultOrgId: "a",
+      defaultOrgId: mockHasDefaultOrg ? "a" : "",
     }),
   };
 });
@@ -93,9 +126,17 @@ jest.mock("../src/lib/chats", () => ({
     getChat: (...args: Parameters<typeof mockGet>) => mockGet(...args),
   },
   projects: { listProjects: async () => ({ projects: [] }) },
+  runs: { listRuns: (...args: Parameters<typeof mockRuns>) => mockRuns(...args) },
   inbox: { listInbox: (...args: Parameters<typeof mockInbox>) => mockInbox(...args) },
 }));
-jest.mock("../src/components/new-chat", () => ({ NewChat: () => null }));
+jest.mock("../src/components/new-chat", () => ({
+  NewChat: function MockNewChat() {
+    const { useQueryClient } =
+      jest.requireActual<typeof import("@tanstack/react-query")>("@tanstack/react-query");
+    mockScopedClient = useQueryClient();
+    return null;
+  },
+}));
 jest.mock("../src/components/conversation", () => ({ Conversation: () => null }));
 jest.mock("../src/components/native-icon", () => ({
   NativeIcon: () => null,
@@ -185,6 +226,405 @@ it("isolates late list and inbox results across A → B → A, and opens a moved
   );
   await flush();
   expect(mockList.mock.calls.at(-1)?.[0].orgId).toBe("b");
+  act(() => tree.unmount());
+  outer.clear();
+});
+
+it("aborts the old Inbox request and discards its late response on organization switch", async () => {
+  mockInbox.mockClear();
+  let resolveOld!: (value: Awaited<ReturnType<typeof mockInbox>>) => void;
+  mockInbox.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveOld = resolve;
+      }),
+  );
+  const outer = createQueryClient();
+  let tree!: ReturnType<typeof create>;
+  try {
+    await act(async () => {
+      tree = create(
+        <QueryClientProvider client={outer}>
+          <HomeScreen />
+        </QueryClientProvider>,
+      );
+    });
+    await flush();
+    const oldCall = mockInbox.mock.calls.find(([request]) => request.orgId === "a")!;
+    expect(oldCall).toBeDefined();
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+    );
+    await act(async () => tree.root.findByType(Action).props.onPress());
+    await act(async () =>
+      tree.root
+        .findAllByType(Action)
+        .find((n) => n.props.label === "Beta")!
+        .props.onPress(),
+    );
+    await flush();
+    expect(oldCall[1].signal.aborted).toBe(true);
+    await act(async () =>
+      tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+    );
+    await act(async () => tree.root.findByType(WorkspaceSidebar).props.onInbox());
+    expect(tree.root.findByType(ChatInbox).props.query.data.items[0].chatId).toBe("b-inbox");
+    await act(async () =>
+      resolveOld({
+        items: [{ itemId: "stale", chatId: "stale-a-inbox", payload: { case: undefined } }],
+      }),
+    );
+    await flush();
+    expect(
+      tree.root
+        .findByType(ChatInbox)
+        .props.query.data.items.map((item: { chatId: string }) => item.chatId),
+    ).toEqual(["b-inbox"]);
+  } finally {
+    if (tree) act(() => tree.unmount());
+    outer.clear();
+  }
+});
+
+it("opens checked run details from the canonical session without changing the row's chat action", async () => {
+  mockGet.mockReset();
+  mockRuns.mockClear();
+  mockGet.mockImplementation(async ({ chatId }) => ({
+    chat: { id: chatId, title: "Checked detail", orgId: "a", userId: "user" },
+  }));
+  const outer = createQueryClient();
+  const navigate = jest.fn();
+  const render = (pathname: string) => (
+    <QueryClientProvider client={outer}>
+      <HomeScreen pathname={pathname} navigate={navigate} />
+    </QueryClientProvider>
+  );
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(render("/workflows/runs"));
+  });
+  await flush();
+  expect(mockRuns.mock.calls.at(-1)?.[0].orgId).toBe("a");
+  expect(mockGet).not.toHaveBeenCalled();
+  const actions = tree.root
+    .findAllByType(Action)
+    .filter((node) => node.props.label === "Run details");
+  expect(actions).toHaveLength(1);
+  await act(async () => actions[0].props.onPress());
+  expect(navigate).toHaveBeenCalledWith("/workflows/runs/session-id");
+  expect(mockGet).not.toHaveBeenCalled();
+  await act(async () => tree.update(render("/workflows/runs/session-id")));
+  await flush();
+  expect(mockGet.mock.calls.map(([request]) => request.chatId)).toEqual(["session-id"]);
+  expect(hasText(tree, "Checked detail")).toBe(true);
+  await act(async () => tree.update(render("/workflows/runs")));
+  await flush();
+  mockGet.mockClear();
+  const rowText = tree.root
+    .findAllByType(Text)
+    .find((node) => node.props.children === "Listed run")!;
+  let row = rowText.parent;
+  while (row && typeof row.props.onPress !== "function") row = row.parent;
+  expect(row).not.toBeNull();
+  await act(async () => row!.props.onPress());
+  await flush();
+  expect(mockGet).toHaveBeenCalled();
+  expect(mockGet.mock.calls.every(([request]) => request.chatId === "session-id")).toBe(true);
+  expect(navigate).toHaveBeenLastCalledWith("/c/session-id");
+  act(() => tree.unmount());
+  outer.clear();
+});
+
+it("does not offer run detail without an organization scope", async () => {
+  mockGet.mockClear();
+  const outer = createQueryClient();
+  const openRunDetails = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <QueryClientProvider client={outer}>
+        <RunsPanel projectNames={new Map()} openChat={jest.fn()} openRunDetails={openRunDetails} />
+      </QueryClientProvider>,
+    );
+  });
+  await flush();
+  expect(
+    tree.root.findAllByType(Action).filter((node) => node.props.label === "Run details"),
+  ).toHaveLength(0);
+  expect(openRunDetails).not.toHaveBeenCalled();
+  expect(mockGet).not.toHaveBeenCalled();
+  act(() => tree.unmount());
+  outer.clear();
+});
+
+it("cancels scoped run detail on Back and never pushes or shows a late result", async () => {
+  mockGet.mockClear();
+  let resolveRun!: (value: {
+    chat: { id: string; title: string; orgId: string; userId: string };
+  }) => void;
+  mockGet.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        resolveRun = resolve;
+      }),
+  );
+  const outer = createQueryClient();
+  const navigate = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  const render = (pathname: string) => (
+    <QueryClientProvider client={outer}>
+      <HomeScreen pathname={pathname} navigate={navigate} />
+    </QueryClientProvider>
+  );
+  await act(async () => {
+    tree = create(render("/workflows/runs/stale"));
+  });
+  await flush();
+  expect(mockGet.mock.calls.at(-1)?.[0]).toEqual({ chatId: "stale" });
+  await act(async () => tree.update(render("/")));
+  await act(async () =>
+    resolveRun({ chat: { id: "stale", title: "Secret stale run", orgId: "a", userId: "user" } }),
+  );
+  await flush();
+  expect(tree.root.findAllByType(Text).some((n) => n.props.children === "Secret stale run")).toBe(
+    false,
+  );
+  expect(navigate).not.toHaveBeenCalled();
+  act(() => tree.unmount());
+  outer.clear();
+});
+
+it("does not show a run from another organization or fall back to chat", async () => {
+  mockGet.mockClear();
+  mockGet.mockImplementation(async (request) => ({
+    chat: { id: request.chatId, title: "Other organization", orgId: "b", userId: "user" },
+  }));
+  const outer = createQueryClient();
+  const navigate = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <QueryClientProvider client={outer}>
+        <HomeScreen pathname="/workflows/runs/canonical-chat" navigate={navigate} />
+      </QueryClientProvider>,
+    );
+  });
+  await flush();
+  expect(mockGet.mock.calls.map(([request]) => request.chatId)).toEqual(["canonical-chat"]);
+  expect(tree.root.findAllByType(Text).some((n) => n.props.children === "Other organization")).toBe(
+    false,
+  );
+  expect(
+    tree.root
+      .findAllByType(Text)
+      .some((n) => n.props.children === "Run unavailable in this organization."),
+  ).toBe(true);
+  expect(tree.root.findAllByType(Conversation)).toHaveLength(0);
+  expect(navigate).not.toHaveBeenCalled();
+  act(() => tree.unmount());
+  outer.clear();
+});
+
+function hasText(tree: ReturnType<typeof create>, text: string) {
+  return tree.root.findAllByType(Text).some((node) => node.props.children === text);
+}
+
+it("replaces a preview run deep link without reading it", async () => {
+  mockIdentity = { subject: "user", readOnly: true };
+  mockGet.mockClear();
+  const outer = createQueryClient();
+  const replace = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <QueryClientProvider client={outer}>
+        <HomeScreen pathname="/workflows/runs/private-chat" replace={replace} />
+      </QueryClientProvider>,
+    );
+  });
+  await flush();
+  expect(replace.mock.calls).toEqual([["/"]]);
+  expect(mockGet).not.toHaveBeenCalled();
+  act(() => tree.unmount());
+  outer.clear();
+});
+
+it("keeps authorized status during a refresh, then hides it on denial", async () => {
+  mockGet.mockClear();
+  mockGet.mockImplementationOnce(async () => ({
+    chat: {
+      id: "machine-run",
+      orgId: "a",
+      userId: "user",
+      title: "Machine run",
+      activity: ChatActivity.WAITING_FOR_DAEMON,
+      workflowState: WorkflowState.ACTIVE,
+    },
+  }));
+  let deny!: (error: Error) => void;
+  mockGet.mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        deny = reject;
+      }),
+  );
+  const outer = createQueryClient();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <QueryClientProvider client={outer}>
+        <HomeScreen pathname="/workflows/runs/machine-run" />
+      </QueryClientProvider>,
+    );
+  });
+  await flush();
+  expect(hasText(tree, "Machine run")).toBe(true);
+  expect(hasText(tree, "Waiting for machine")).toBe(true);
+  await act(async () => {
+    void mockScopedClient!.invalidateQueries({ queryKey: ["run-detail"] });
+  });
+  await flush();
+  expect(mockGet).toHaveBeenCalledTimes(2);
+  expect(hasText(tree, "Machine run")).toBe(true);
+  expect(hasText(tree, "Loading run…")).toBe(false);
+  await act(async () => deny(new ConnectError("denied", Code.PermissionDenied)));
+  await flush();
+  expect(hasText(tree, "Machine run")).toBe(false);
+  expect(hasText(tree, "Run unavailable in this organization.")).toBe(true);
+  expect(mockGet).toHaveBeenCalledTimes(2);
+  act(() => tree.unmount());
+  outer.clear();
+});
+
+it("aborts and discards the previous identity's run request even for the same run and org", async () => {
+  mockGet.mockClear();
+  let resolveOld!: (value: { chat: MockRunChat }) => void;
+  mockGet.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveOld = resolve;
+      }),
+  );
+  mockGet.mockImplementationOnce(async () => ({
+    chat: { id: "same-chat", orgId: "a", userId: "new-user", title: "New status" },
+  }));
+  const outer = createQueryClient();
+  const render = () => (
+    <QueryClientProvider client={outer}>
+      <HomeScreen pathname="/workflows/runs/same-chat" />
+    </QueryClientProvider>
+  );
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(render());
+  });
+  await flush();
+  const retiredSignal = mockGet.mock.calls[0][1]?.signal;
+  expect(retiredSignal?.aborted).toBe(false);
+  mockIdentity = { subject: "new-user" };
+  await act(async () => tree.update(render()));
+  await flush();
+  expect(retiredSignal?.aborted).toBe(true);
+  expect(mockGet).toHaveBeenCalledTimes(2);
+  expect(hasText(tree, "New status")).toBe(true);
+  await act(async () =>
+    resolveOld({
+      chat: { id: "same-chat", orgId: "a", userId: "user", title: "Retired status" },
+    }),
+  );
+  await flush();
+  expect(hasText(tree, "New status")).toBe(true);
+  expect(hasText(tree, "Retired status")).toBe(false);
+  act(() => tree.unmount());
+  outer.clear();
+});
+
+it("retires the old run read on organization switch, without opening a chat", async () => {
+  mockGet.mockClear();
+  let resolveAcme!: (value: { chat: MockRunChat }) => void;
+  mockGet.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveAcme = resolve;
+      }),
+  );
+  const outer = createQueryClient();
+  const navigate = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <QueryClientProvider client={outer}>
+        <HomeScreen pathname="/workflows/runs/org-run" navigate={navigate} />
+      </QueryClientProvider>,
+    );
+  });
+  await flush();
+  const retiredSignal = mockGet.mock.calls[0][1]?.signal;
+  expect(retiredSignal?.aborted).toBe(false);
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Open sidebar" }).props.onPress(),
+  );
+  await act(async () =>
+    tree.root
+      .findAllByType(Action)
+      .find((n) => n.props.label === "Acme")!
+      .props.onPress(),
+  );
+  await act(async () =>
+    tree.root
+      .findAllByType(Action)
+      .find((n) => n.props.label === "Beta")!
+      .props.onPress(),
+  );
+  await flush();
+  expect(retiredSignal?.aborted).toBe(true);
+  expect(mockInbox.mock.calls.at(-1)?.[0].orgId).toBe("b");
+  expect(mockGet).toHaveBeenCalledTimes(1);
+  await act(async () =>
+    resolveAcme({
+      chat: { id: "org-run", orgId: "a", userId: "user", title: "Acme late status" },
+    }),
+  );
+  await flush();
+  expect(hasText(tree, "Acme status")).toBe(false);
+  expect(hasText(tree, "Acme late status")).toBe(false);
+  expect(hasText(tree, "Run unavailable in this organization.")).toBe(true);
+  expect(tree.root.findAllByType(Conversation)).toHaveLength(0);
+  expect(navigate).not.toHaveBeenCalled();
+  act(() => tree.unmount());
+  outer.clear();
+});
+
+it("waits for organization choice and reads only the latest run link", async () => {
+  mockHasDefaultOrg = false;
+  mockGet.mockClear();
+  mockGet.mockImplementationOnce(async ({ chatId }) => ({
+    chat: { id: chatId, orgId: "b", userId: "user", title: "Chosen organization run" },
+  }));
+  const outer = createQueryClient();
+  const render = (runId: string) => (
+    <QueryClientProvider client={outer}>
+      <HomeScreen pathname={`/workflows/runs/${runId}`} />
+    </QueryClientProvider>
+  );
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(render("old-run"));
+  });
+  await flush();
+  expect(hasText(tree, "Choose an organization")).toBe(true);
+  expect(mockGet).not.toHaveBeenCalled();
+  await act(async () => tree.update(render("new-run")));
+  expect(mockGet).not.toHaveBeenCalled();
+  await act(async () =>
+    tree.root
+      .findAllByType(Action)
+      .find((n) => n.props.label === "Beta")!
+      .props.onPress(),
+  );
+  await flush();
+  expect(mockGet.mock.calls.map(([request]) => request.chatId)).toEqual(["new-run"]);
+  expect(hasText(tree, "Chosen organization run")).toBe(true);
   act(() => tree.unmount());
   outer.clear();
 });
