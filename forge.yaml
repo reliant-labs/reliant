@@ -283,9 +283,9 @@ ci:
         # Declined: buf breaking runs in the merge gate
         # (scripts/check-compat.sh proto, from scripts/merge-gate.sh).
         proto-breaking: false
-        # Declined: reliant has no dependency-bump bot (no Dependabot, no
-        # Renovate). Bumps are hand-made PRs (the forge pin by
-        # dev-docs/forge-upgrade.md); ci.yml's vuln scan reports known CVEs.
+        # Declined: .github/dependabot.yml is hand-written (its ignores are
+        # reliant's own pins), so forge neither writes it nor compares it with
+        # its template.
         dependabot: false
     vuln_scan:
         # Exemptions only: no scanner is named, so the derived default scanners
