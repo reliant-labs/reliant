@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/structpb"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
@@ -58,7 +58,7 @@ nodes:
 `
 	push := func(project, daemon, content string, when time.Time) {
 		t.Helper()
-		data, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "tenant-proof", Name: "tenant-proof", RelativePath: path, YAMLContent: content}})
+		data, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "tenant-proof", Name: "tenant-proof", RelativePath: path, YAMLContent: content}})
 		require.NoError(t, err)
 		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: project, DaemonID: daemon, ProjectWorkflowsJSON: data, PushedAt: when,
@@ -102,13 +102,13 @@ nodes:
 			first := starter.lastRootInput(t)
 			require.NotNil(t, first.Trigger.LaunchDefinition)
 			assert.Equal(t, path, first.Trigger.LaunchDefinition.Path)
-			assert.Equal(t, config.DefinitionHash([]byte(ownYAML)), first.Trigger.LaunchDefinition.ContentHash)
+			assert.Equal(t, projectconfig.DefinitionHash([]byte(ownYAML)), first.Trigger.LaunchDefinition.ContentHash)
 			require.NotEmpty(t, first.ExecContext.CatalogPin)
 			stored, err := rowreads.Of(repo).GetTriggerEventByDedupe(ctx, kind, ev.DedupeKey)
 			require.NoError(t, err)
 			require.NotNil(t, stored.Definition)
 			assert.Equal(t, first.ExecContext.CatalogPin, stored.Definition.CatalogPin)
-			assert.Equal(t, config.DefinitionHash([]byte(ownYAML)), stored.Definition.ContentHash)
+			assert.Equal(t, projectconfig.DefinitionHash([]byte(ownYAML)), stored.Definition.ContentHash)
 			require.NotEmpty(t, recorded.scopes)
 			assert.Equal(t, db.CatalogPinScope{ProjectID: projectID, DaemonID: ownDaemon, UserID: launchTestUserID}, recorded.scopes[0])
 			catalog, found, err := recorded.GetPinnedProjectCatalog(ctx, first.ExecContext.CatalogPin)
@@ -163,7 +163,7 @@ nodes:
 	db.HoldProjectOnMachineForTest(t, repo, projectID, daemon)
 	push := func(t *testing.T, content string, at time.Time) {
 		t.Helper()
-		data, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "release-proof", Name: "release-proof", RelativePath: path, YAMLContent: content}})
+		data, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "release-proof", Name: "release-proof", RelativePath: path, YAMLContent: content}})
 		require.NoError(t, err)
 		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{ProjectID: projectID, DaemonID: daemon, ProjectWorkflowsJSON: data, PushedAt: at}, true, nil)
 		require.NoError(t, err)
@@ -183,7 +183,7 @@ nodes:
 			first := starter.lastRootInput(t)
 			require.NotNil(t, first.Trigger.LaunchDefinition)
 			assert.Equal(t, path, first.Trigger.LaunchDefinition.Path)
-			assert.Equal(t, config.DefinitionHash([]byte(original)), first.Trigger.LaunchDefinition.ContentHash)
+			assert.Equal(t, projectconfig.DefinitionHash([]byte(original)), first.Trigger.LaunchDefinition.ContentHash)
 			require.NotEmpty(t, first.ExecContext.CatalogPin)
 			assert.Equal(t, true, first.Inputs["cut_now"])
 			assert.Equal(t, false, first.Inputs["require_approval"])

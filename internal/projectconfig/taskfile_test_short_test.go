@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package config_test
+package projectconfig_test
 
 import (
 	"os"
@@ -38,7 +38,7 @@ func TestTaskTestShortCoversTheRepoByDefault(t *testing.T) {
 		want string
 	}{
 		{name: "unscoped run covers the whole module", want: "./..."},
-		{name: "-- args scope the run", args: []string{"--", "./internal/config/..."}, want: "./internal/config/..."},
+		{name: "-- args scope the run", args: []string{"--", "./internal/projectconfig/..."}, want: "./internal/projectconfig/..."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

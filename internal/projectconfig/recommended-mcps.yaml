@@ -1,7 +1,7 @@
 # Recommended MCP Servers Configuration
 # This file defines the list of recommended MCP servers that users can install with one click
 #
-# Rules every entry follows (internal/config/recommended_mcp_test.go checks them):
+# Rules every entry follows (internal/projectconfig/recommended_mcp_test.go checks them):
 #   - npm and PyPI packages are pinned to a version; never @latest or a git HEAD.
 #   - An http entry sends exactly one header: the setup wizard edits only the
 #     first one. Read-only switches go in the URL.

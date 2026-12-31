@@ -11,10 +11,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/gitutil"
 	"github.com/reliant-labs/reliant/internal/mcp"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -65,17 +65,17 @@ type writeConfigResponse struct {
 func mcpConfigPathForScope(scope, projectPath string) (string, error) {
 	switch scope {
 	case "user", "global":
-		return filepath.Join(config.GetUserConfigDir(), config.MCPConfigFileName), nil
+		return filepath.Join(projectconfig.GetUserConfigDir(), projectconfig.MCPConfigFileName), nil
 	case "local", "project_local":
 		if projectPath == "" {
 			return "", fmt.Errorf("project_path is required for local scope")
 		}
-		return filepath.Join(projectPath, config.ReliantLocalDir, config.MCPConfigFileName), nil
+		return filepath.Join(projectPath, projectconfig.ReliantLocalDir, projectconfig.MCPConfigFileName), nil
 	case "", "project":
 		if projectPath == "" {
 			return "", fmt.Errorf("project_path is required for project scope")
 		}
-		return filepath.Join(projectPath, config.ReliantDir, config.MCPConfigFileName), nil
+		return filepath.Join(projectPath, projectconfig.ReliantDir, projectconfig.MCPConfigFileName), nil
 	default:
 		return "", fmt.Errorf("unsupported scope: %s", scope)
 	}
@@ -427,10 +427,10 @@ func handleMCPServerStatus(ctx context.Context, payload []byte) ([]byte, error) 
 // --- mcp.manage_server ---
 
 type mcpManageServerRequest struct {
-	Action      string            `json:"action"` // "add", "remove", "restart"
-	ProjectPath string            `json:"project_path"`
-	ServerName  string            `json:"server_name"`
-	Config      *config.MCPServer `json:"config,omitempty"` // required for add/restart
+	Action      string                   `json:"action"` // "add", "remove", "restart"
+	ProjectPath string                   `json:"project_path"`
+	ServerName  string                   `json:"server_name"`
+	Config      *projectconfig.MCPServer `json:"config,omitempty"` // required for add/restart
 
 	// PreferProjectConfig asks an add or restart for a project to start the
 	// server as the project's config files on this machine declare it now,

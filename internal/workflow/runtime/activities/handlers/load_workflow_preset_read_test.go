@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
@@ -73,13 +73,13 @@ func TestLoadWorkflowActivity_PresetReadFailureRetriesInsteadOfNotFound(t *testi
 	root := func(name, preset string) string {
 		return "name: " + name + "\napiVersion: v2\nentry: [review]\nnodes:\n  - id: review\n    type: workflow\n    ref: step\n    presets: {default: " + preset + "}\n"
 	}
-	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{
+	wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{
 		{Slug: "release", Name: "release", RelativePath: ".reliant/workflows/release.yaml", YAMLContent: root("release", "impl")},
 		{Slug: "orphan", Name: "orphan", RelativePath: ".reliant/workflows/orphan.yaml", YAMLContent: root("orphan", "absent")},
 		{Slug: "step", Name: "step", RelativePath: ".reliant/workflows/step.yaml", YAMLContent: "name: step\napiVersion: v2\ninputs:\n  mode:\n    type: string\n    default: build\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"},
 	})
 	require.NoError(t, err)
-	pj, err := config.EncodeCatalogJSON([]config.StoredPreset{
+	pj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredPreset{
 		{Name: "impl", RelativePath: ".reliant/presets/impl.yaml", YAMLContent: "name: impl\nparams:\n  mode: plan\n"},
 	})
 	require.NoError(t, err)

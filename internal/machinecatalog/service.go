@@ -14,8 +14,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -70,12 +70,12 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 	if record.DaemonID == "" {
 		return false, fmt.Errorf("daemon ID cannot be empty")
 	}
-	next := config.MachineCatalog{DaemonID: record.DaemonID, PushedAt: record.PushedAt}
+	next := projectconfig.MachineCatalog{DaemonID: record.DaemonID, PushedAt: record.PushedAt}
 	var err error
-	if next.Workflows, err = config.ParseStoredWorkflows(record.ProjectWorkflowsJSON); err != nil {
+	if next.Workflows, err = projectconfig.ParseStoredWorkflows(record.ProjectWorkflowsJSON); err != nil {
 		return false, err
 	}
-	if next.Presets, err = config.ParseStoredPresets(record.ProjectPresetsJSON); err != nil {
+	if next.Presets, err = projectconfig.ParseStoredPresets(record.ProjectPresetsJSON); err != nil {
 		return false, err
 	}
 
@@ -116,7 +116,7 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 			return err
 		}
 		now := time.Now().UTC()
-		removedJSON, err := config.EncodeCatalogJSON(config.NextRemovedCatalogFiles(prev, next, history, now))
+		removedJSON, err := projectconfig.EncodeCatalogJSON(projectconfig.NextRemovedCatalogFiles(prev, next, history, now))
 		if err != nil {
 			return err
 		}
@@ -166,11 +166,11 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 		if err != nil {
 			return err
 		}
-		workflowsJSON, err := config.EncodeCatalogJSON(config.UnionWorkflows(catalogs))
+		workflowsJSON, err := projectconfig.EncodeCatalogJSON(projectconfig.UnionWorkflows(catalogs))
 		if err != nil {
 			return err
 		}
-		presetsJSON, err := config.EncodeCatalogJSON(config.UnionPresets(catalogs))
+		presetsJSON, err := projectconfig.EncodeCatalogJSON(projectconfig.UnionPresets(catalogs))
 		if err != nil {
 			return err
 		}
@@ -305,11 +305,11 @@ func catalogChangedAt(prev *store.ProjectMachineCatalog, record *core.ProjectCon
 	if prev == nil {
 		return now, nil
 	}
-	before, err := config.CatalogDigest(prev.WorkflowsJSON, prev.PresetsJSON)
+	before, err := projectconfig.CatalogDigest(prev.WorkflowsJSON, prev.PresetsJSON)
 	if err != nil {
 		return time.Time{}, err
 	}
-	after, err := config.CatalogDigest(record.ProjectWorkflowsJSON, record.ProjectPresetsJSON)
+	after, err := projectconfig.CatalogDigest(record.ProjectWorkflowsJSON, record.ProjectPresetsJSON)
 	if err != nil {
 		return time.Time{}, err
 	}

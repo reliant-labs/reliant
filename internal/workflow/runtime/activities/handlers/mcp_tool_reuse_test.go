@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/mcp"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
@@ -49,7 +49,7 @@ type mcpReuseTurns struct {
 	act     *CallLLMActivity
 	factory *tools.ToolsFactory
 	chat    *db.Chat
-	cfg     *config.Config
+	cfg     *projectconfig.Config
 }
 
 func newMCPReuseTurns(t *testing.T) *mcpReuseTurns {
@@ -67,7 +67,7 @@ func newMCPReuseTurns(t *testing.T) *mcpReuseTurns {
 		act:     &CallLLMActivity{repo: st, machines: router, mcpBinder: toolexec.NewDaemonMCPContextBinder(router)},
 		factory: tools.NewToolsFactory(&tools.ToolsOptions{MCPProjectPath: "/work/a"}),
 		chat:    &db.Chat{ID: "chat-1", UserID: "user-1"},
-		cfg:     &config.Config{MCPServers: map[string]config.MCPServer{"docs": {Command: "npx", Enabled: true}}},
+		cfg:     &projectconfig.Config{MCPServers: map[string]projectconfig.MCPServer{"docs": {Command: "npx", Enabled: true}}},
 	}
 }
 
@@ -92,7 +92,7 @@ func TestTurnMCPTools_AsksTheMachineAgain(t *testing.T) {
 		},
 		"a server was restarted in Settings": func(m *mcpReuseTurns) { m.store.settings = []*db.Setting{stamp("later")} },
 		"the machine's MCP config changed": func(m *mcpReuseTurns) {
-			m.cfg = &config.Config{MCPServers: map[string]config.MCPServer{"docs": {Command: "uvx", Enabled: true}}}
+			m.cfg = &projectconfig.Config{MCPServers: map[string]projectconfig.MCPServer{"docs": {Command: "uvx", Enabled: true}}}
 		},
 		"the default machine is another one": func(m *mcpReuseTurns) { m.router.machine = "machine-2" },
 		"the chat runs for another organisation": func(m *mcpReuseTurns) {
@@ -184,24 +184,24 @@ func TestMCPToolsChanged_ReadsOnlyTheUsersOwnStamp(t *testing.T) {
 }
 
 func TestMCPConfigFingerprint(t *testing.T) {
-	of := func(s config.MCPServer) string {
-		return mcpConfigFingerprint(&config.Config{MCPServers: map[string]config.MCPServer{"docs": s}})
+	of := func(s projectconfig.MCPServer) string {
+		return mcpConfigFingerprint(&projectconfig.Config{MCPServers: map[string]projectconfig.MCPServer{"docs": s}})
 	}
 	env := []string{"B=2", "A=1"}
-	base := config.MCPServer{Command: "npx", Env: env, Enabled: true}
+	base := projectconfig.MCPServer{Command: "npx", Env: env, Enabled: true}
 
-	assert.Equal(t, of(base), of(config.MCPServer{Command: "npx", Env: []string{"A=1", "B=2"}, Enabled: true}),
+	assert.Equal(t, of(base), of(projectconfig.MCPServer{Command: "npx", Env: []string{"A=1", "B=2"}, Enabled: true}),
 		"the environment is parsed from a map, in any order")
 	assert.Equal(t, []string{"B=2", "A=1"}, env, "the config itself must not be reordered")
-	assert.NotEqual(t, of(base), of(config.MCPServer{Command: "npx", Env: []string{"A=1", "B=3"}, Enabled: true}))
-	assert.NotEqual(t, of(base), of(config.MCPServer{Command: "npx", Env: env}), "a server switched off")
-	assert.NotContains(t, of(config.MCPServer{Env: []string{"TOKEN=secret"}}), "secret")
-	assert.NotEqual(t, of(config.MCPServer{Env: []string{"A=1", "A=2"}}), of(config.MCPServer{Env: []string{"A=2", "A=1"}}),
+	assert.NotEqual(t, of(base), of(projectconfig.MCPServer{Command: "npx", Env: []string{"A=1", "B=3"}, Enabled: true}))
+	assert.NotEqual(t, of(base), of(projectconfig.MCPServer{Command: "npx", Env: env}), "a server switched off")
+	assert.NotContains(t, of(projectconfig.MCPServer{Env: []string{"TOKEN=secret"}}), "secret")
+	assert.NotEqual(t, of(projectconfig.MCPServer{Env: []string{"A=1", "A=2"}}), of(projectconfig.MCPServer{Env: []string{"A=2", "A=1"}}),
 		"the later of two entries for one name counts")
 
-	none := mcpConfigFingerprint(&config.Config{})
+	none := mcpConfigFingerprint(&projectconfig.Config{})
 	assert.NotEmpty(t, none, "a config without servers is known")
-	assert.Equal(t, none, mcpConfigFingerprint(&config.Config{MCPServers: map[string]config.MCPServer{}}))
+	assert.Equal(t, none, mcpConfigFingerprint(&projectconfig.Config{MCPServers: map[string]projectconfig.MCPServer{}}))
 	assert.NotEqual(t, none, of(base))
 	assert.Empty(t, mcpConfigFingerprint(nil), "a config that is not known")
 }
@@ -210,14 +210,14 @@ func TestMCPConfigFingerprint(t *testing.T) {
 // runs. One the fingerprint left out (json:"-", unexported) would be edited
 // without any agent noticing, so a new field fails here until it is covered.
 func TestMCPConfigFingerprint_CoversEveryFieldOfAServer(t *testing.T) {
-	of := func(s config.MCPServer) string {
-		return mcpConfigFingerprint(&config.Config{MCPServers: map[string]config.MCPServer{"docs": s}})
+	of := func(s projectconfig.MCPServer) string {
+		return mcpConfigFingerprint(&projectconfig.Config{MCPServers: map[string]projectconfig.MCPServer{"docs": s}})
 	}
-	typ := reflect.TypeFor[config.MCPServer]()
+	typ := reflect.TypeFor[projectconfig.MCPServer]()
 	for i := range typ.NumField() {
 		field := typ.Field(i)
 		require.True(t, field.IsExported(), "%s is not marshalled", field.Name)
-		var server config.MCPServer
+		var server projectconfig.MCPServer
 		v := reflect.ValueOf(&server).Elem().Field(i)
 		switch v.Kind() {
 		case reflect.String:
@@ -231,6 +231,6 @@ func TestMCPConfigFingerprint_CoversEveryFieldOfAServer(t *testing.T) {
 		default:
 			t.Fatalf("%s is a %s: give it a value here", field.Name, v.Kind())
 		}
-		assert.NotEqual(t, of(config.MCPServer{}), of(server), "%s is not in the fingerprint", field.Name)
+		assert.NotEqual(t, of(projectconfig.MCPServer{}), of(server), "%s is not in the fingerprint", field.Name)
 	}
 }
