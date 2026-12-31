@@ -1,4 +1,5 @@
 import type { ChatState } from "@reliantlabs/sdk/client";
+import { turnWorkTimes } from "@reliantlabs/app-core/turn-work";
 
 import { ContentBlockType, MessageRole, ToolCallStatus } from "../gen/reliant/v1/chat_pb";
 import { activityStepLabel } from "./activity-step-label";
@@ -53,7 +54,8 @@ export function groupTurnWork(
     !message.thread || message.thread === "0" ? state.chatId : message.thread;
   type Turn = {
     anchor: string;
-    openedAt?: string;
+    partTimes: (string | undefined)[];
+    eventTimes: (string | undefined)[];
     blocks: Block[];
     reports: { id: string; text: string; afterTools: number }[];
   };
@@ -81,10 +83,12 @@ export function groupTurnWork(
       if (report) {
         const turn = turns.get(key) ?? {
           anchor: message.id,
-          openedAt: message.createdAt,
+          partTimes: [],
+          eventTimes: [],
           blocks: [],
           reports: [],
         };
+        turn.eventTimes.push(message.createdAt);
         turn.reports.push({ id: message.id, text: report, afterTools: turn.blocks.length });
         turns.set(key, turn);
         continue;
@@ -108,10 +112,12 @@ export function groupTurnWork(
     if (calls.length) {
       const turn = turns.get(key) ?? {
         anchor: message.id,
-        openedAt: message.createdAt,
+        partTimes: [],
+        eventTimes: [],
         blocks: [],
         reports: [],
       };
+      turn.partTimes.push(message.createdAt);
       turn.blocks.push(...calls);
       turns.set(key, turn);
     }
@@ -206,23 +212,13 @@ export function groupTurnWork(
     }
     // A reply may move the row; the first tool-bearing message keeps its identity.
     // Unlike tool call IDs, message IDs cannot be reused by different turns.
-    const starts = turn.blocks
-      .map((block) => block.startedAt)
-      .filter((s): s is string => !!s && Number.isFinite(Date.parse(s)));
-    const ends = turn.blocks
-      .map((block) => block.completedAt)
-      .filter((s): s is string => !!s && Number.isFinite(Date.parse(s)));
-    // A partial set of completion times cannot represent the whole activity.
-    const startedAt =
-      starts.length === turn.blocks.length
-        ? starts.sort((a, b) => Date.parse(a) - Date.parse(b))[0]
-        : turn.openedAt && Number.isFinite(Date.parse(turn.openedAt))
-          ? turn.openedAt
-          : undefined;
-    const completedAt =
-      ends.length === turn.blocks.length
-        ? ends.sort((a, b) => Date.parse(b) - Date.parse(a))[0]
-        : undefined;
+    const { startMs, endMs } = turnWorkTimes(
+      turn.partTimes,
+      turn.eventTimes,
+      turn.blocks.map((block) => block.completedAt),
+    );
+    const startedAt = startMs === null ? undefined : new Date(startMs).toISOString();
+    const completedAt = endMs === null ? undefined : new Date(endMs).toISOString();
     byMessage.set(anchor, {
       id: anchor,
       tools,
