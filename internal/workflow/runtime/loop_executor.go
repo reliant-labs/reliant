@@ -1367,6 +1367,11 @@ func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, err
 		return nil, fmt.Errorf("failed to evaluate loop config: %w", err)
 	}
 
+	loopArgs := model.GetLoopArgs(e.loopStep.Node)
+	if err := refuseUnknownCaps(e.ctx, e.loopID, model.CelStringRaw(loopArgs.GetRef()), loopArgs.GetArgs(), e.subWorkflow); err != nil {
+		return nil, err
+	}
+
 	iterInputs := make(map[string]interface{})
 	if len(model.GetLoopArgs(e.loopStep.Node).GetPresets()) > 0 {
 		presetEvalCtx := &wfcel.EdgeEvalContext{

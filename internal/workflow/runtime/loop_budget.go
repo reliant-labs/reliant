@@ -4,18 +4,23 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
+	"google.golang.org/protobuf/types/known/structpb"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/stopreason"
+	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 )
 
 // A LOOP'S BUDGET (LoopArgs.budget) COUNTS EVERYTHING ITS BODY RUNS.
@@ -309,6 +314,37 @@ func (e *InlineLoopExecutor) enterBudget() (func(error), error) {
 	}, nil
 }
 
+// unknownCapArgChangeID gates refusing a cap the workflow does not take
+// (workflow.GetVersion), asked only where one would be refused: a history
+// recorded before it ran on uncapped.
+const unknownCapArgChangeID = "budget-unknown-cap-arg"
+
+// refuseUnknownCaps refuses an arg that is a budget cap, or a likely
+// misspelling of one, when child does not take it: ignored, it would leave the
+// agent uncapped. Only for a ref that is a template: validation reads the
+// workflow a fixed one names, and refuses every arg it does not take.
+func refuseUnknownCaps(ctx workflow.Context, nodeID, ref string, args map[string]*structpb.Value, child *reliantv1.Workflow) error {
+	if !wfcel.ContainsTemplate(ref) {
+		return nil
+	}
+	for _, name := range slices.Sorted(maps.Keys(args)) {
+		within := slices.Collect(maps.Keys(args[name].GetStructValue().GetFields()))
+		if !model.LooksLikeBudgetCap(name) &&
+			!(model.LooksLikeBudget(name, within) && slices.ContainsFunc(within, model.LooksLikeBudgetCap)) {
+			continue
+		}
+		if _, declared := child.GetInputs()[name]; declared || wfyaml.ReadsInput(child, name) {
+			continue
+		}
+		if workflow.GetVersion(ctx, unknownCapArgChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+			return nil
+		}
+		return fmt.Errorf("node %s: workflow %q has no input %q, so it would limit nothing (the agents' caps are %s)",
+			nodeID, child.GetName(), name, strings.Join(model.BudgetCaps, ", "))
+	}
+	return nil
+}
+
 // maxBudgetCap keeps a cap's nanos within an int64.
 const maxBudgetCap = 1e9
 
@@ -331,7 +367,7 @@ func (e *InlineLoopExecutor) budgetCap(name, expr string, literal float64) (floa
 			value = 0
 		case string:
 			if value, err = strconv.ParseFloat(strings.TrimSpace(v), 64); err != nil {
-				return 0, fmt.Errorf("budget.%s must be a number, got %q", name, v)
+				return 0, fmt.Errorf("budget.%s must be a number (0 for no cap), got %q from %s", name, v, expr)
 			}
 		case int, int64, float64:
 			value = toFloat64(v)
