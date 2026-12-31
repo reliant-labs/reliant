@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -661,6 +662,59 @@ func TestWorkTools_ALargeTaskFitsOneResult(t *testing.T) {
 	rest := workOK[WorkTaskOutput](w, chatID, "", ToolGetWorkTask, map[string]any{"task": task.Number, "text_offset": out.NextTextOffset, "comment_page_token": "first"})
 	assert.NotEmpty(t, rest.Description)
 	assert.NotEmpty(t, rest.CommentsNextPageToken)
+}
+
+// Paging through comments returns each one exactly once, however large they
+// are: a page holds only what fits, and its token follows the last one shown.
+func TestWorkTools_CommentPagesLoseNoComment(t *testing.T) {
+	t.Parallel()
+	w := newWorkWorld(t)
+	chatID := w.chat(workAlice)
+	task := w.task("discussed at length", work.CategoryReady)
+
+	// Twice the domain page, of mixed sizes. "&" takes six bytes of JSON, so
+	// the comment made of it alone is more than a page holds.
+	const count, oversized = 23, 7
+	var want []string
+	for i := range count {
+		marker := fmt.Sprintf("comment-%02d", i)
+		body := marker + " " + strings.Repeat("\"c\n", 4_000)
+		switch {
+		case i == oversized:
+			body = marker + " " + strings.Repeat("&", 8_000)
+		case i%5 == 0:
+			body = marker + " short"
+		}
+		_, err := w.svc.AddComment(w.ctx, w.person(workAlice), work.AddCommentInput{TaskID: task.ID, Body: body})
+		require.NoError(t, err)
+		want = append(want, marker)
+	}
+
+	var got []string
+	token, pages := "first", 0
+	for token != "" {
+		pages++
+		require.LessOrEqual(t, pages, count, "every page moves on")
+		resp := w.run(chatID, "", ToolGetWorkTask, map[string]any{"task": task.Number, "comment_page_token": token})
+		require.False(t, resp.IsError, resp.Content)
+		require.LessOrEqual(t, len(resp.Content), MaxOutputSize)
+		var out struct {
+			Comments []struct {
+				Body string `json:"body"`
+				Cut  bool   `json:"cut"`
+			} `json:"comments"`
+			Next string `json:"comments_next_page_token"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(resp.Content), &out), resp.Content)
+		require.NotEmpty(t, out.Comments)
+		for _, c := range out.Comments {
+			marker, rest, _ := strings.Cut(c.Body, " ")
+			got = append(got, marker)
+			assert.Equal(t, rest != "short", c.Cut, "%s says whether it was cut", marker)
+		}
+		token = out.Next
+	}
+	assert.Equal(t, want, got)
 }
 
 // With work off there is no work tool: not offered, loadable, searchable,
