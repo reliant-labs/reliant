@@ -1,0 +1,17 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/5d6bb6303246.20261231T090552Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-5d6bb6303246.20261231T090552Z.go.jWiabz/test-go.log
+=== FAIL go TestReceiptNamesThePullRequestsACommandOpened (test-go.log)
+--- FAIL: TestReceiptNamesThePullRequestsACommandOpened (0.15s)
+    --- FAIL: TestReceiptNamesThePullRequestsACommandOpened/created (0.02s)
+        ghshim_test.go:425: exit 0, output "https://github.com/o/r/pull/7\nwarning: GOCOVERDIR not set, no coverage data emitted\n"; want 0, "https://github.com/o/r/pull/7\n"
+    --- FAIL: TestReceiptNamesThePullRequestsACommandOpened/filled (0.02s)
+        ghshim_test.go:425: exit 0, output "https://github.com/o/r/pull/7\nwarning: GOCOVERDIR not set, no coverage data emitted\n"; want 0, "https://github.com/o/r/pull/7\n"
+    --- FAIL: TestReceiptNamesThePullRequestsACommandOpened/output_captured_by_a_script (0.02s)
+        ghshim_test.go:425: exit 0, output "warning: GOCOVERDIR not set, no coverage data emitted\nopened https://github.com/o/r/pull/7\n"; want 0, "opened https://github.com/o/r/pull/7\n"
+    --- FAIL: TestReceiptNamesThePullRequestsACommandOpened/unmarked_by_choice (0.02s)
+        ghshim_test.go:425: exit 0, output "https://github.com/o/r/pull/7\nwarning: GOCOVERDIR not set, no coverage data emitted\n"; want 0, "https://github.com/o/r/pull/7\n"
+    --- FAIL: TestReceiptNamesThePullRequestsACommandOpened/the_command_fails_after_it (0.02s)
+        ghshim_test.go:425: exit 3, output "https://github.com/o/r/pull/7\nwarning: GOCOVERDIR not set, no coverage data emitted\n"; want 3, "https://github.com/o/r/pull/7\n"
+    --- FAIL: TestReceiptNamesThePullRequestsACommandOpened/gh_failed (0.03s)
+        ghshim_test.go:425: exit 4, output "https://github.com/o/r/pull/7\nwarning: GOCOVERDIR not set, no coverage data emitted\n"; want 4, "https://github.com/o/r/pull/7\n"
+    --- FAIL: TestReceiptNamesThePullRequestsACommandOpened/dry_run (0.02s)
+        ghshim_test.go:425: exit 0, output "https://github.com/o/r/pull/7\nwarning: GOCOVERDIR not set, no coverage data emitted\n"; want 0, "https://github.com/o/r/pull/7\n"

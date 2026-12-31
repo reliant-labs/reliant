@@ -1,0 +1,9 @@
+--- FAIL: TestReceiptNamesThePullRequestsACommandOpened
+--- FAIL: TestReceiptNamesThePullRequestsACommandOpened/created
+--- FAIL: TestReceiptNamesThePullRequestsACommandOpened/filled
+--- FAIL: TestReceiptNamesThePullRequestsACommandOpened/output_captured_by_a_script
+--- FAIL: TestReceiptNamesThePullRequestsACommandOpened/unmarked_by_choice
+--- FAIL: TestReceiptNamesThePullRequestsACommandOpened/the_command_fails_after_it
+--- FAIL: TestReceiptNamesThePullRequestsACommandOpened/gh_failed
+--- FAIL: TestReceiptNamesThePullRequestsACommandOpened/dry_run
+FAIL github.com/reliant-labs/reliant/internal/ghshim
