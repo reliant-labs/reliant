@@ -79,7 +79,7 @@ it("retries a transient readiness error for the exact workspace and then adopts 
       tree.root
         .findByProps({
           accessibilityLabel:
-            "Change chat context, Project, Main workspace, Default agent, Default model",
+            "Change chat context, Project, Main workspace, Default agent, Agent decides",
         })
         .props.onPress(),
     );
