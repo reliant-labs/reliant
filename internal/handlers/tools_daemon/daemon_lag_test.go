@@ -14,10 +14,10 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/cliupdate"
+	typedconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
 	"github.com/reliant-labs/reliant/internal/rowreads"
-	typedconfig "github.com/reliant-labs/reliant/pkg/config"
 )
 
 // fixedReleases is a LatestReleases that knows latest (or nothing).

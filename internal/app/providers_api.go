@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/chatprlinks"
+	"github.com/reliant-labs/reliant/internal/controlplaneroutes"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
@@ -36,6 +37,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
 	"github.com/reliant-labs/reliant/internal/controlplane"
@@ -104,7 +106,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	scenariorunner "github.com/reliant-labs/reliant/internal/workflow/scenario/runner"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // The api-server's providers (the api root, roots_api.go).
@@ -448,25 +449,25 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		OAuthScopes:         d.OAuthScopes,
 		AuthorizationServer: d.Settings.AuthorizationServer,
 		ControlPlaneURL:     cp.URL,
-		HostedHTTPRedeem:    grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB), cp.InternalServiceSecret),
-		SecretExecRedeem:    grpcserver.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB), cp.InternalServiceSecret),
-		OrgKeyUsage:         grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB), cp.InternalServiceSecret),
-		ChatCounts:          grpcserver.NewChatCountsHandler(store.NewChatExtStore(d.DB), cp.InternalServiceSecret),
-		GenAIJudgeChatCall: grpcserver.NewGenAIJudgeChatCallHandler(grpcserver.GenAIJudgeStores{
+		HostedHTTPRedeem:    controlplaneroutes.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB), cp.InternalServiceSecret),
+		SecretExecRedeem:    controlplaneroutes.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB), cp.InternalServiceSecret),
+		OrgKeyUsage:         controlplaneroutes.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB), cp.InternalServiceSecret),
+		ChatCounts:          controlplaneroutes.NewChatCountsHandler(store.NewChatExtStore(d.DB), cp.InternalServiceSecret),
+		GenAIJudgeChatCall: controlplaneroutes.NewGenAIJudgeChatCallHandler(controlplaneroutes.GenAIJudgeStores{
 			Chats: store.NewChatExtStore(d.DB), Threads: store.NewThreadExtStore(d.DB),
 			Messages: store.NewMessageExtStore(d.DB), Blocks: store.NewMessageContentBlockExtStore(d.DB),
 		}, cp.InternalServiceSecret),
-		EnsureProjectForApp:        grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
-		LinkAppToProject:           grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
+		EnsureProjectForApp:        controlplaneroutes.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
+		LinkAppToProject:           controlplaneroutes.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
 		GtmAssetRelay:              gtmAssetRelayHandler(d, cp.InternalServiceSecret),
-		DeleteProjectCreatedForApp: grpcserver.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB), cp.InternalServiceSecret),
+		DeleteProjectCreatedForApp: controlplaneroutes.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB), cp.InternalServiceSecret),
 		WorkflowHealth:             workflowHealthHandler(d.Temporal),
 		PlatformEventsNotify:       platformEventsNotifyHandler(d, cp.InternalServiceSecret),
 	})
 }
 
 // platformEventsNotifyHandler is control-plane's platform-event doorbell
-// (grpcserver.PlatformEventsNotifyPath): a ring polls the org's reliant_cloud
+// (controlplaneroutes.PlatformEventsNotifyPath): a ring polls the org's reliant_cloud
 // platform-event triggers now (reliantcloud.Doorbell). Not mounted without
 // the internal-service secret or the schedules it rings.
 func platformEventsNotifyHandler(d HTTPRoutesDeps, secret string) http.Handler {
@@ -474,11 +475,11 @@ func platformEventsNotifyHandler(d HTTPRoutesDeps, secret string) http.Handler {
 		return nil
 	}
 	bell := reliantcloud.NewDoorbell(store.NewTriggerExtStore(d.DB), d.Schedules)
-	return grpcserver.NewPlatformEventsNotifyHandler(bell, secret)
+	return controlplaneroutes.NewPlatformEventsNotifyHandler(bell, secret)
 }
 
 // voiceReplyHandler makes a live voice call's replies for control-plane
-// (grpcserver.VoiceReplyPath), on the accounts, routing and ledger the
+// (controlplaneroutes.VoiceReplyPath), on the accounts, routing and ledger the
 // worker's model calls use. Not mounted without the internal-service secret.
 func voiceReplyHandler(d HTTPRoutesDeps, secret string) (http.Handler, error) {
 	if secret == "" || d.Recorder == nil {
@@ -492,7 +493,7 @@ func voiceReplyHandler(d HTTPRoutesDeps, secret string) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("voice replies: %w", err)
 	}
-	return grpcserver.NewVoiceReplyHandler(replier, httpRoutesMembership(d.Membership), secret), nil
+	return controlplaneroutes.NewVoiceReplyHandler(replier, httpRoutesMembership(d.Membership), secret), nil
 }
 
 // workflowHealthHandler is the status page's /health/workflows: healthy when
@@ -508,7 +509,7 @@ func workflowHealthHandler(t *TemporalClient) http.Handler {
 }
 
 // gtmAssetRelayHandler is the API server's half of the worker's GTM asset
-// relay (grpcserver.NewGtmAssetRelayHandler, internal/gtm/assetrelay): writes
+// relay (controlplaneroutes.NewGtmAssetRelayHandler, internal/gtm/assetrelay): writes
 // and deletes of asset objects through this process's bucket, for a worker
 // that holds no bucket identity (RELIANT_WORKER_GTM_ASSETS_API_URL).
 // Internal-service authenticated, and each call checked against the asset's
@@ -518,11 +519,11 @@ func gtmAssetRelayHandler(d HTTPRoutesDeps, secret string) http.Handler {
 	if d.Gate == nil || d.DB == nil {
 		return nil
 	}
-	var objects grpcserver.GtmAssetObjects
+	var objects controlplaneroutes.GtmAssetObjects
 	if s := d.GtmAssets.store(); s != nil {
 		objects = s
 	}
-	return grpcserver.NewGtmAssetRelayHandler(grpcserver.GtmAssetRelayDeps{
+	return controlplaneroutes.NewGtmAssetRelayHandler(controlplaneroutes.GtmAssetRelayDeps{
 		Assets: objects,
 		Rows:   gtmsvc.NewStore(d.DB),
 		Mutate: func(ctx context.Context, orgID, id string, fn func(context.Context, *store.GtmAsset) error) error {
@@ -535,7 +536,7 @@ func gtmAssetRelayHandler(d HTTPRoutesDeps, secret string) http.Handler {
 
 // httpRoutesMembership keeps a nil resolver a nil interface (a nil
 // *orgs.Resolver would be a non-nil one), so the handler fails closed.
-func httpRoutesMembership(r *orgs.Resolver) grpcserver.OrgMembership {
+func httpRoutesMembership(r *orgs.Resolver) controlplaneroutes.OrgMembership {
 	if r == nil {
 		return nil
 	}
@@ -618,8 +619,8 @@ func NewAPIListener(d APIListenerDeps) (*grpcserver.APIListener, error) {
 				// honour this sign-in's cookie on its own routes. Only with
 				// a control plane to share the internal-service secret with.
 				if secret := ControlPlaneEndpoint(d.ControlPlane).InternalServiceSecret; secret != "" {
-					mux.Handle(grpcserver.SessionResolvePath,
-						grpcserver.NewSessionResolveHandler(d.SignIn.Manager, d.Auth.Authenticator(), secret))
+					mux.Handle(controlplaneroutes.SessionResolvePath,
+						controlplaneroutes.NewSessionResolveHandler(d.SignIn.Manager, d.Auth.Authenticator(), secret))
 				}
 			}
 			return services

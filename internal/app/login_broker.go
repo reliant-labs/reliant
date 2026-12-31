@@ -24,10 +24,10 @@ import (
 	"github.com/reliant-labs/forge/pkg/session"
 
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/runenv"
 	"github.com/reliant-labs/reliant/internal/signedin"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // The routes the sign-in screen posts to. Constants because the scaffolded

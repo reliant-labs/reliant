@@ -12,12 +12,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // Exercise the actual worker constructor, not a manually attached consumer:

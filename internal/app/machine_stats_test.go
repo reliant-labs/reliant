@@ -9,13 +9,13 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/forgetest"
 	"github.com/reliant-labs/reliant/internal/handlers/tools_daemon"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // gatewayReach is the GatewayConfig reach the `server gateway` root loads in
-// production (pkg/config's ROOTS projection, the same list
+// production (internal/config's ROOTS projection, the same list
 // deploy/kcl/config_gen.k's gateway root and cmd/reliant/cmd's loader use).
 func gatewayReach(t *testing.T) []string {
 	t.Helper()

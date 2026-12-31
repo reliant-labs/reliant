@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/netports"
-	"github.com/reliant-labs/reliant/pkg/config"
 	"github.com/spf13/cobra"
 )
 

@@ -124,7 +124,12 @@ local state immediately with bounded best-effort server logout. Browser cookies
 are not signed out. The app sends the person access token to the pinned Reliant
 API; it does not grant access to arbitrary personal access tokens.
 
-Google OAuth can create an identity even when Reliant setup is incomplete.
+On iOS, Sign in with Apple uses the native sheet and exchanges Apple's identity
+token and a one-time nonce with Supabase, with no browser or client secret. It
+needs `com.reliant.mobile` in the Supabase Apple provider's client IDs, the Sign
+in with Apple capability on the App ID, and a new native build.
+
+Google, GitHub and Apple sign-in can create an identity even when Reliant setup is incomplete.
 Mobile checks the control plane's existing onboarding status before opening the
 workspace. Incomplete users finish setup on the web; unavailable checks can be
 retried. No active machine is required to sign in.

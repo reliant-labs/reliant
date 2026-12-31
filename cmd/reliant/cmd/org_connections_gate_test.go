@@ -14,10 +14,10 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/reliant-labs/reliant/internal/app"
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/vault"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // orgAdmins is a control plane where olivia administers org-1.
