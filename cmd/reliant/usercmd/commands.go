@@ -9,10 +9,17 @@
 //forge:exclude-contract: cobra command constructors the command tree adds; there is no collaborator to fake
 package usercmd
 
-import "github.com/spf13/cobra"
+import (
+	"github.com/spf13/cobra"
+
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+)
 
 // Commands builds the commands to add to the binary's tree. Each call returns
 // fresh ones, so their flags and state belong to the tree they are added to.
 func Commands() []*cobra.Command {
-	return []*cobra.Command{newPreviewURLCmd()}
+	// These reach a Reliant server, so each group carries CLIConfig.
+	connected := []*cobra.Command{newProvidersCmd()}
+	cliconn.BindCLIConfig(connected...)
+	return append(connected, newPreviewURLCmd())
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -134,7 +135,7 @@ The answer is your consent to spend your own account, so only a person signed
 in to the Reliant app can give it: ` + fundingAnswerPlace + `. The CLI login
 is an access token any agent's shell can use, so the server does not take it
 from here. To stop a chat asking, choose "Use my accounts" or "Wait" for the
-organization in ` + providersSettingsPlace + `.
+organization in ` + usercmd.ProvidersSettingsPlace + `.
 
 Exit codes:
   0  the run has no open question
