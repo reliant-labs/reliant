@@ -12,6 +12,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/temporal"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentruns"
@@ -217,11 +218,26 @@ func TestLaunchLimits(t *testing.T) {
 	}
 }
 
-// With no chat there is nothing to read a limit from: not the same as no limit.
+// With no chat, by a chat or by its id, nothing says how the run was launched:
+// that is not "no limit", and another attempt would answer the same.
 func TestLaunchLimits_OfNoChat(t *testing.T) {
 	t.Parallel()
-	_, err := (&launchLimits{}).of(context.Background(), &faultyLaunches{}, nil)
-	require.ErrorIs(t, err, authz.ErrLimitNotSaid)
+	ctx := context.Background()
+	limits, events := &launchLimits{}, &faultyLaunches{}
+
+	_, ofNil := limits.of(ctx, events, nil)
+	_, byID := limits.read(ctx, events, "")
+	_, onContext := authz.LimitOf(limits.context(ctx, events, ""), &db.Chat{})
+	step, stepErr := limits.step(ctx, events, RuntimeContext{})
+
+	for name, err := range map[string]error{"no chat": ofNil, "no chat id": byID, "a context": onContext, "a step": stepErr} {
+		require.ErrorIs(t, err, authz.ErrLimitNotSaid, name)
+		var app *temporal.ApplicationError
+		require.ErrorAs(t, err, &app, name)
+		assert.True(t, app.NonRetryable(), name)
+	}
+	assert.False(t, step.EndUserRun)
+	assert.Zero(t, events.reads, "there is no launch event to look for")
 }
 
 // An ordinary run whose launch event cannot be read is not handed fewer tools:

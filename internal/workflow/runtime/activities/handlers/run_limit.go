@@ -3,10 +3,11 @@ package handlers
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"sync"
 	"time"
+
+	"go.temporal.io/sdk/temporal"
 
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -71,9 +72,12 @@ func (launchReadError) RetriedByIdentity() {}
 func (l *launchLimits) readsChats() bool { return l != nil && l.chats != nil }
 
 func (l *launchLimits) read(ctx context.Context, events runevents.LaunchEvents, chatID string) (authz.RunLimit, error) {
-	// No database has no launch events, and no chat no launch.
-	if events == nil || chatID == "" {
+	// No database has no launch events.
+	if events == nil {
 		return authz.RunLimit{}, nil
+	}
+	if chatID == "" {
+		return authz.RunLimit{}, noChat()
 	}
 	var chats runevents.ChatReader
 	var backoff time.Duration
@@ -125,22 +129,25 @@ func (l *launchLimits) step(ctx context.Context, events runevents.LaunchEvents, 
 // context returns ctx saying how to read chatID's launch limit, for what is
 // called with it to ask (authz.LimitOf), or that there is none to read.
 func (l *launchLimits) context(ctx context.Context, events runevents.LaunchEvents, chatID string) context.Context {
-	switch {
-	case events == nil:
+	if events == nil {
 		return authz.WithNoLaunch(ctx, noLaunchReader)
-	case chatID == "":
-		return authz.WithNoLaunch(ctx, "no chat, so nothing was launched")
 	}
 	return authz.WithLaunchLimit(ctx, func(ctx context.Context) (authz.RunLimit, error) {
 		return l.read(ctx, events, chatID)
 	})
 }
 
-// of is authz.LimitOf for chat, reading its launch event from events. With no
-// chat nothing says how the run was launched, which is not "no limit".
+// noChat is the answer with no chat to read a launch from: nothing says how the
+// run was launched, which is not "no limit". It is final, since another attempt
+// finds no chat either.
+func noChat() error {
+	return temporal.NewNonRetryableApplicationError("no chat to read the run's launch from", "TerminalError", authz.ErrLimitNotSaid)
+}
+
+// of is authz.LimitOf for chat, reading its launch event from events.
 func (l *launchLimits) of(ctx context.Context, events runevents.LaunchEvents, chat *db.Chat) (authz.RunLimit, error) {
 	if chat == nil {
-		return authz.RunLimit{}, fmt.Errorf("%w: no chat", authz.ErrLimitNotSaid)
+		return authz.RunLimit{}, noChat()
 	}
 	return authz.LimitOf(l.context(ctx, events, chat.ID), chat)
 }
