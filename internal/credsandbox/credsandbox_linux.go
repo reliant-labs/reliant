@@ -824,6 +824,7 @@ func runHelper() int {
 	// would sit above its prompt on every terminal an org's policy opens.
 	if !s.Plan.Terminal {
 		noticeDeprecatedReadable(s.Plan.DeprecatedReadable)
+		_, _ = os.Stderr.WriteString(engineConflictNotice(s.Plan.EngineConflicts))
 	}
 	code := superviseCommand(s)
 	if err := publishSnapshotOutputs(outputs); err != nil {

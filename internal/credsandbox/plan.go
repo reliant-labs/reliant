@@ -643,9 +643,10 @@ func buildPlan(base Plan, in planEnv) Plan {
 		outputs = append(outputs, cwd)
 	}
 	for _, s := range engineSockets(in.daemonEnv) {
-		p.Sockets = append(p.Sockets, s)
 		if engineConflict(s, p.Runtime, outputs) {
 			p.EngineConflicts = append(p.EngineConflicts, s)
+		} else {
+			p.Sockets = append(p.Sockets, s)
 		}
 	}
 	// One only the command's environment names, in its own directory, is that

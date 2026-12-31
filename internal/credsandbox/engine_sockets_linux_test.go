@@ -5,6 +5,8 @@ package credsandbox
 
 import (
 	"bufio"
+	"bytes"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -183,8 +185,123 @@ getent hosts localhost >/dev/null && echo RESOLVES; cat /etc/resolv.conf`)
 	assert.Contains(t, out, "RESOLVES\n"+string(host))
 }
 
-// A socket whose directory must stay real refuses the command when it is the
-// daemon's engine, and is the command's own when only its environment names it.
+// Every place a network service keeps the resolv.conf that /etc/resolv.conf
+// links to stays readable in the private /run, and up to date when the service
+// replaces the file while the command runs.
+func TestSandbox_ResolvConfUnderThePrivateRuntimeDirectory(t *testing.T) {
+	testkit.Slow(t, "runs a command in real user, mount and PID namespaces for each place")
+	requireSandbox(t)
+	for _, rel := range []string{
+		"systemd/resolve/stub-resolv.conf", "systemd/resolve/resolv.conf", "NetworkManager/resolv.conf",
+		"NetworkManager/no-stub-resolv.conf", "resolvconf/resolv.conf", "connman/resolv.conf",
+	} {
+		t.Run(rel, func(t *testing.T) {
+			root := engineRoot(t)
+			work, runtime := filepath.Join(root, "work"), filepath.Join(root, "run")
+			conf, link := filepath.Join(runtime, rel), filepath.Join(root, "resolv.conf")
+			require.NoError(t, os.MkdirAll(work, 0o755))
+			require.NoError(t, os.MkdirAll(filepath.Dir(conf), 0o755))
+			require.NoError(t, os.WriteFile(conf, []byte("nameserver 192.0.2.1\n"), 0o644))
+			require.NoError(t, os.Symlink(filepath.Join("run", rel), link))
+			t.Setenv("HOME", root)
+			plan := buildPlan(Plan{Runtime: runtime, Hide: runtimeHidden(runtime)}, planEnv{home: root, cwd: work, env: []string{"HOME=" + root}})
+
+			cmd := exec.Command("bash", "-c", `cat "$1"; read -r _; cat "$1"`, "read", link)
+			cmd.Dir = work
+			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root} //nolint:forbidigo // the test's own PATH for the command under test
+			stdin, err := cmd.StdinPipe()
+			require.NoError(t, err)
+			stdout, err := cmd.StdoutPipe()
+			require.NoError(t, err)
+			require.Empty(t, Apply(cmd, selfPath(t), plan))
+			defer Release(cmd)
+			require.NoError(t, cmd.Start())
+			out := bufio.NewScanner(stdout)
+			require.True(t, out.Scan(), "the file is not readable: %v", out.Err())
+			assert.Equal(t, "nameserver 192.0.2.1", out.Text())
+			require.NoError(t, os.WriteFile(conf+".new", []byte("nameserver 192.0.2.2\n"), 0o644))
+			require.NoError(t, os.Rename(conf+".new", conf))
+			_, err = stdin.Write([]byte("\n"))
+			require.NoError(t, err)
+			require.True(t, out.Scan(), "the replaced file is not readable: %v", out.Err())
+			assert.Equal(t, "nameserver 192.0.2.2", out.Text())
+			require.NoError(t, cmd.Wait())
+		})
+	}
+}
+
+// nestedEngineEnv names the fixture to the re-executed half of the nested test.
+const nestedEngineEnv = "CREDSANDBOX_TEST_NESTED_ENGINE"
+
+// The same in a sandbox inside a sandbox: a daemon that itself runs in one.
+func TestSandbox_EngineSocketsStayHiddenInANestedSandbox(t *testing.T) {
+	testkit.Slow(t, "runs a sandboxed command inside another one")
+	requireSandbox(t)
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("needs python3 to connect to a socket")
+	}
+	planFor := func(root string) (Plan, []string) {
+		runtime := filepath.Join(root, "run")
+		sockets := []string{filepath.Join(runtime, "docker.sock"), filepath.Join(root, "o", "d.sock")}
+		return buildPlan(Plan{Runtime: runtime, Hide: runtimeHidden(runtime)}, planEnv{
+			home: root, cwd: filepath.Join(root, "work"), env: []string{"HOME=" + root}, daemonEnv: []string{"DOCKER_HOST=unix://" + sockets[1]},
+		}), sockets
+	}
+	if root := os.Getenv(nestedEngineEnv); root != "" { //nolint:forbidigo // set by the outer half of this test
+		plan, sockets := planFor(root)
+		got := reached(t, &plan, filepath.Join(root, "work"), func() {
+			fmt.Println("INNER RUNNING")
+			_, err := bufio.NewReader(os.Stdin).ReadString('\n')
+			require.NoError(t, err)
+		}, sockets...)
+		fmt.Println("INNER GOT " + got)
+		return
+	}
+	root := engineRoot(t)
+	empty := filepath.Join(root, "work", "empty") // for TestMain's check of what tests leave
+	require.NoError(t, os.MkdirAll(empty, 0o755))
+	plan, sockets := planFor(root)
+	for _, s := range sockets {
+		listen(t, s)
+	}
+	// The outer sandbox's /tmp is private, and go test builds this binary there.
+	self, err := os.ReadFile(selfPath(t))
+	require.NoError(t, err)
+	bin := filepath.Join(root, "work", "credsandbox.test")
+	require.NoError(t, os.WriteFile(bin, self, 0o755))
+
+	cmd := exec.Command(bin, "-test.v", "-test.run=^"+t.Name()+"$")
+	cmd.Dir = empty
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root, nestedEngineEnv + "=" + root, RequiredEnv + "=" + os.Getenv(RequiredEnv)} //nolint:forbidigo // the test's own, for its other half
+	stdin, err := cmd.StdinPipe()
+	require.NoError(t, err)
+	stdout, err := cmd.StdoutPipe()
+	require.NoError(t, err)
+	require.Empty(t, Apply(cmd, selfPath(t), plan))
+	defer Release(cmd)
+	require.NoError(t, cmd.Start())
+	var all []string
+	for out := bufio.NewScanner(stdout); out.Scan(); {
+		all = append(all, out.Text())
+		if out.Text() == "INNER RUNNING" {
+			for _, s := range sockets {
+				listen(t, s)
+			}
+			_, err := stdin.Write([]byte("\n"))
+			require.NoError(t, err)
+		}
+	}
+	got := strings.Join(all, "\n")
+	require.NoError(t, cmd.Wait(), "%s", got)
+	if strings.Contains(got, "--- SKIP") {
+		t.Skipf("skipped inside the outer sandbox:\n%s", got)
+	}
+	assert.Contains(t, got, "INNER GOT no no\n")
+}
+
+// A socket whose directory must stay real is named to the command when it is
+// the daemon's engine, and is the command's own when only its environment
+// names it.
 func TestBuildPlan_AnEngineSocketInTheCommandsOwnDirectory(t *testing.T) {
 	m := newMachine(t)
 	env := []string{"DOCKER_HOST=unix://" + filepath.Join(m.a, "d.sock")}
@@ -192,10 +309,43 @@ func TestBuildPlan_AnEngineSocketInTheCommandsOwnDirectory(t *testing.T) {
 
 	p := buildPlan(Plan{Runtime: "/run"}, planEnv{home: m.home, cwd: m.a, daemonEnv: env})
 	assert.Equal(t, []string{want}, p.EngineConflicts)
-	assert.Contains(t, engineRefusal(p.EngineConflicts), want)
+	assert.NotContains(t, p.Sockets, want, "its directory stays real")
 
 	p = buildPlan(Plan{Runtime: "/run"}, planEnv{home: m.home, cwd: m.a, env: env})
 	assert.Empty(t, p.EngineConflicts)
 	assert.NotContains(t, p.Sockets, want)
 	assert.Contains(t, p.Sockets, "/run/docker.sock")
+
+	assert.Empty(t, engineConflictNotice(nil), "nothing to say")
+	assert.Equal(t, 1, strings.Count(engineConflictNotice([]string{want, "/x/d.sock"}), "\n"), "one line")
+}
+
+// The daemon's engine socket in the command's own directory: the command runs,
+// the socket that is there is covered, what the command writes beside it
+// stays, and one line on stderr names the socket.
+func TestSandbox_AnEngineSocketInTheCommandsOwnDirectoryIsCoveredAndNamed(t *testing.T) {
+	testkit.Slow(t, "runs a command in real user, mount and PID namespaces")
+	requireSandbox(t)
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("needs python3 to connect to a socket")
+	}
+	root := engineRoot(t)
+	work := filepath.Join(root, "work")
+	socket := filepath.Join(work, "d.sock")
+	listen(t, socket)
+	t.Setenv("HOME", root)
+	t.Setenv("DOCKER_HOST", "unix://"+socket)
+	cmd := exec.Command("bash", "-c", strings.Replace(askEngines, "read -r _", "echo kept >beside", 1), "ask", socket)
+	cmd.Dir = work
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + root} //nolint:forbidigo // the test's own PATH for the command under test
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	plan := PlanFor(work, cmd.Env, Writable{})
+	require.Contains(t, plan.EngineConflicts, socket)
+	require.Empty(t, Apply(cmd, selfPath(t), plan))
+	defer Release(cmd)
+	require.NoError(t, cmd.Run(), "%s", stderr.String())
+	assert.Equal(t, "running\nno\n", stdout.String())
+	assert.Equal(t, 1, strings.Count(stderr.String(), engineConflictNotice([]string{socket})), "%s", stderr.String())
+	assert.FileExists(t, filepath.Join(work, "beside"))
 }

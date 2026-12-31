@@ -29,7 +29,9 @@
 //   - the container engines' sockets are absent, also one an engine makes or
 //     replaces while the command runs: /run is a private copy of the few
 //     directories a command needs there, and the directory of a socket
-//     elsewhere is rebuilt without it;
+//     elsewhere is rebuilt without it. One in the command's own directory is
+//     only covered as it was at the start, and the command is told so
+//     (Plan.EngineConflicts);
 //   - the files that decide what a LATER run executes or believes (shell startup
 //     files, git config, the global memory file, skills, installed releases, the
 //     daemon's binary and config, credential helpers, and every shared project
@@ -143,8 +145,11 @@ type Plan struct {
 	// command's view either.
 	Sockets []string `json:",omitempty"`
 	// EngineConflicts are the engines' sockets whose directory cannot be
-	// rebuilt (engineConflict). Wrap refuses the command and names them.
-	EngineConflicts []string `json:"-"`
+	// rebuilt (engineConflict). One that is there when the command starts is
+	// covered by /dev/null (Hide); one made or replaced later is not, and the
+	// command is told so on its stderr before it starts, except on a terminal
+	// (engineConflictNotice).
+	EngineConflicts []string `json:",omitempty"`
 	// ReadOnly are absolute paths made read-only, under every path the disk
 	// they are on is mounted at. One that does not exist is skipped (see Seal).
 	ReadOnly []string
@@ -245,7 +250,7 @@ func wrapSecret(cmd *exec.Cmd, credentials string, writable Writable, snapshots 
 		cmd.Env = withSignal(cmd.Env, 0)
 		plan = PlanFor(cmd.Dir, cmd.Env, writable)
 		plan.Snapshots = snapshots
-		if len(plan.Rejected) > 0 || len(plan.Conflicts) > 0 || len(plan.EngineConflicts) > 0 {
+		if len(plan.Rejected) > 0 || len(plan.Conflicts) > 0 {
 			return Refusal(errors.New("secret exec has conflicting writable paths"))
 		}
 	}
@@ -629,7 +634,7 @@ func wrap(cmd *exec.Cmd, credentials string, writable Writable, opts wrapOptions
 		plan.Hide = append(plan.Hide, filepath.Join(runtimeRoot, resolverSocket))
 		plan.Sockets = append(plan.Sockets, filepath.Join(runtimeRoot, resolverSocket))
 	}
-	if len(plan.Rejected)+len(plan.Conflicts)+len(plan.EngineConflicts) > 0 {
+	if len(plan.Rejected)+len(plan.Conflicts) > 0 {
 		// Here, or each question below would wait for a probe of its own.
 		if err := Available(self); noAnswer(err) {
 			return Refusal(err)
@@ -642,9 +647,6 @@ func wrap(cmd *exec.Cmd, credentials string, writable Writable, opts wrapOptions
 	}
 	if len(plan.Conflicts) > 0 && Available(self) == nil {
 		return conflictRefusal(plan.Conflicts)
-	}
-	if len(plan.EngineConflicts) > 0 && Available(self) == nil {
-		return engineRefusal(plan.EngineConflicts)
 	}
 	if refusal = Apply(cmd, self, plan); refusal == "" && IsInit(cmd) {
 		sandboxHolds.Store(cmd, cleanAbs(append(append([]string(nil), plan.Writable...), plan.Passthrough...)))
@@ -661,12 +663,16 @@ func conflictRefusal(helpers []string) string {
 		"out of that directory, or create the helper itself there in place of the link.", strings.Join(helpers, ", "))
 }
 
-// engineRefusal is what a command reports when a container engine's socket is
-// where the sandbox cannot keep it hidden.
-func engineRefusal(sockets []string) string {
-	return fmt.Sprintf("reliant: `credentials: none` command not run: the container engine socket %s is in the "+
-		"command's own directory or in a system directory, where it cannot stay hidden. Point DOCKER_HOST, CONTAINER_HOST "+
-		"or XDG_RUNTIME_DIR at another directory, or use `credentials: inherit`.", strings.Join(sockets, ", "))
+// engineConflictNotice is the one line a command is shown before it starts when
+// a container engine's socket is where the sandbox cannot keep it hidden, or ""
+// when none is.
+func engineConflictNotice(sockets []string) string {
+	if len(sockets) == 0 {
+		return ""
+	}
+	return "reliant: the container engine socket " + strings.Join(sockets, ", ") + " is in this command's own directory or in a " +
+		"system directory: it cannot be kept hidden if it is created again while the command runs; point the daemon's DOCKER_HOST, " +
+		"CONTAINER_HOST or XDG_RUNTIME_DIR at another directory, or run the command in another directory\n"
 }
 
 // rejectedRefusal is what a command whose declared writable directories the
