@@ -39,16 +39,26 @@ const NOT_SAVED =
 export function ActivationSchedule({
   trigger,
   label,
+  onClose,
 }: {
   trigger: Trigger;
   label?: string;
+  /**
+   * For a dialog of its own: it starts open for editing, and this is called
+   * once the person cancels or the schedule is saved.
+   */
+  onClose?: (saved: boolean) => void;
 }) {
   // label tells two scheduled triggers of one workflow apart.
   const schedule = triggerSchedule(trigger);
   const describeSchedule = useDescribeSchedule();
   const update = useUpdateTrigger();
-  const [form, setForm] = useState<ScheduleFormState | null>(null);
-  const [timezone, setTimezone] = useState("");
+  const [form, setForm] = useState<ScheduleFormState | null>(
+    onClose && schedule ? formFromSchedule(schedule) : null,
+  );
+  const [timezone, setTimezone] = useState(
+    (onClose && schedule?.timezone) || "",
+  );
   const [error, setError] = useState<string>();
 
   if (!trigger.workflowTrigger || !schedule) return null;
@@ -74,8 +84,9 @@ export function ActivationSchedule({
         setError(NOT_SAVED);
         return;
       }
-      setForm(null);
+      if (!onClose) setForm(null);
       toast.success(saved);
+      onClose?.(true);
     } catch (err) {
       setError(triggerErrorMessage(err));
     }
@@ -148,6 +159,10 @@ export function ActivationSchedule({
               variant="ghost"
               size="sm"
               onClick={() => {
+                if (onClose) {
+                  onClose(false);
+                  return;
+                }
                 setForm(null);
                 setError(undefined);
               }}
