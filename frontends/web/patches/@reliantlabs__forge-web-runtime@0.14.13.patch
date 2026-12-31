@@ -1,0 +1,57 @@
+diff --git a/dist/telemetry.d.ts b/dist/telemetry.d.ts
+index 0e18eb319ebea47f251152e1bb3335e2f345d766..3db7d5fbc186055eb50421d7f7a5858d2432f588 100644
+--- a/dist/telemetry.d.ts
++++ b/dist/telemetry.d.ts
+@@ -252,6 +252,12 @@ export interface BrowserTelemetryConfig {
+      */
+     identify?: IdentifyOptions;
+ }
++/**
++ * Name the crash-report user independently of analytics. Pass null to return
++ * to analytics' identity policy. GPC / DNT still withhold identity. Applied
++ * during queued-user replay too, before held exceptions are recorded.
++ */
++export declare function setCrashReportUser(id: string | null): void;
+ /**
+  * Stamp `attributes` on every span from here on: the app's own dimensions
+  * (a build id, a deployment cohort) beside the runtime's `app.client`. Values
+diff --git a/dist/telemetry.js b/dist/telemetry.js
+index cbd117ddce1e80eb81690cccb2ab49ee083ff00e..dd6b72bd4dbe2fe5a7c4876e5478a6c04b11c791 100644
+--- a/dist/telemetry.js
++++ b/dist/telemetry.js
+@@ -297,6 +297,26 @@ let runningConfig = null;
+ let runningClient = null;
+ // setTelemetryAttributes calls made before the SDK runs, applied when it does.
+ let heldAttributes = {};
++// An app may retain crash identity independently of analytics consent.
++let crashReportUser = null;
++/**
++ * Name the crash-report user independently of analytics. Pass null to return
++ * to analytics' identity policy. GPC / DNT still withhold identity. Applied
++ * during queued-user replay too, before held exceptions are recorded.
++ */
++export function setCrashReportUser(id) {
++    crashReportUser = id;
++    if (analyticsTier() === "off") {
++        setTelemetryAttributes({ userId: crashUser(stampedTelemetryUser()) });
++    }
++}
++function crashUser(analyticsUser) {
++    if (browserPrivacyOptOut())
++        return "";
++    return analyticsTier() === "off" && crashReportUser !== null
++        ? crashReportUser
++        : analyticsUser;
++}
+ /**
+  * Stamp `attributes` on every span from here on: the app's own dimensions
+  * (a build id, a deployment cohort) beside the runtime's `app.client`. Values
+@@ -631,7 +651,7 @@ async function start(config, ingest, { clicks, errors, stalls, routes, gate, vis
+                 ? hdx.addAction?.(name, attributes)
+                 : recordHeldAction(name, attributes, at),
+             setUser: (id) => {
+-                hdx.setGlobalAttributes?.({ userId: id });
++                hdx.setGlobalAttributes?.({ userId: crashUser(id) });
+                 // The first sign-in of a user in this browser links the visitor to
+                 // them: one event, never repeated for the same user.
+                 const identify = takeIdentifyProps(id);

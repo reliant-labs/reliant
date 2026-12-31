@@ -17,6 +17,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -162,34 +163,53 @@ func TestSweepTakesTheHeldCgroupOfADaemonThatDied(t *testing.T) {
 }
 
 // A sweep that meets a cgroup between its creation and its lock takes it, and
-// makeLocked makes it again: what it returns is there and locked.
+// makeLocked makes it again: what it returns is there and locked. Only a sweep
+// that kept the lock for as long as makeLocked tries for it may still take what
+// was returned, and it is no error either: a loaded machine can stop a sweep
+// at any point.
 func TestMakeLockedOutlivesASweepBeforeTheLock(t *testing.T) {
 	dir := t.TempDir()
-	for i := range 500 {
+	const tries = (makeLockedTries - 1) * time.Millisecond
+	// The rounds after the first 500 meet a sweep that is slow to let go.
+	for i := range 540 {
 		cg := filepath.Join(dir, strconv.Itoa(i))
-		swept := make(chan struct{})
+		hold := time.Duration(max(0, i-500)) * tries / 20
+		swept := make(chan time.Duration, 1)
 		ready := make(chan struct{})
 		go func() {
-			defer close(swept)
 			close(ready)
 			for range 1000 {
 				if _, err := os.Stat(cg); err == nil {
-					retire(cg)
+					began := time.Now()
+					if fd, err := unix.Open(cg, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0); err == nil {
+						if unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB) == nil {
+							time.Sleep(hold)
+						}
+						retireOpened(fd, cg)
+						_ = unix.Close(fd)
+					}
+					swept <- time.Since(began)
 					return
 				}
 			}
+			swept <- 0
 		}()
 		<-ready
 		fd, err := makeLocked(cg)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("round %d: %v", i, err)
 		}
-		<-swept
+		took := <-swept
+		if took >= tries {
+			_ = unix.Close(fd)
+			_ = os.Remove(cg)
+			continue
+		}
 		if !isDir(fd, cg) {
-			t.Fatalf("round %d: the cgroup makeLocked returned is not at its path", i)
+			t.Fatalf("round %d: the cgroup makeLocked returned is not at its path, after a sweep of %v", i, took)
 		}
 		if retire(cg) {
-			t.Fatalf("round %d: a sweep took a cgroup makeLocked had returned", i)
+			t.Fatalf("round %d: a sweep took a cgroup makeLocked had returned, after a sweep of %v", i, took)
 		}
 		_ = unix.Close(fd)
 		if !retire(cg) {

@@ -130,6 +130,31 @@ describe("GTM › Workflows", () => {
     for (const part of ["campaign_id cmp-2", "key drafter", "link_gtm_workflow", "Never enable it"]) expect(prompt()).toContain(part);
   });
 
+  it("reads past finished campaigns and waits for later pages before offering setup", async () => {
+    let finishPage!: (value: { campaigns: typeof campaigns }) => void;
+    const secondPage = new Promise<{ campaigns: typeof campaigns }>((resolve) => { finishPage = resolve; });
+    const list = vi.fn((req: { orgId: string; pageSize: number; pageToken: string }) => req.pageToken ? secondPage : {
+      campaigns: Array.from({ length: 200 }, (_, i) => create(GtmCampaignSchema, {
+        id: `finished-${i}`, name: `Finished ${i}`, status: i % 2 ? GtmCampaignStatus.DONE : GtmCampaignStatus.ARCHIVED,
+      })),
+      nextPageToken: "older-campaigns",
+    });
+    renderGtm(<WorkflowsView />, reads({ "GtmService.ListCampaigns": list }));
+    fireEvent.click(await screen.findByRole("button", { name: "Set up: Weekly drafter" }));
+    const dialog = await screen.findByRole("dialog", { name: /Set up Weekly drafter/ });
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(list.mock.calls[1]![0]).toMatchObject({ orgId: TEST_ORG, pageSize: 200, pageToken: "older-campaigns" });
+    expect(within(dialog).queryByText(/There is no campaign in progress/)).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Open the chat" })).toBeDisabled();
+
+    finishPage({ campaigns: [campaigns[0]!] });
+    expect(await within(dialog).findByRole("option", { name: "Launch" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("option", { name: /Finished/ })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Open the chat" }));
+    await waitFor(() => expect(openNewChat).toHaveBeenCalled());
+    expect(prompt()).toContain("campaign_id cmp-1");
+  });
+
   it("sets up an org-wide template at once, with no campaign", async () => {
     renderGtm(<WorkflowsView />, reads());
     fireEvent.click(await screen.findByRole("button", { name: "Set up: Signal watch" }));

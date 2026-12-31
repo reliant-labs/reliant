@@ -16,7 +16,7 @@
  */
 
 import { CalendarClock, Pencil, Power } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import Badge from "@/components/forge-ui/badge";
 import Button from "@/components/forge-ui/button";
@@ -29,7 +29,7 @@ import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import { GtmCampaignStatus, type GtmCampaign } from "@/gen/reliant/v1/gtm_pb";
 import { GtmWorkflowPurpose, GtmWorkflowTriggerKind, type GtmWorkflow, type GtmWorkflowTemplate, type GtmWorkflowTrigger } from "@/gen/reliant/v1/gtm_workflows_pb";
 import { useIntegrationEventNaming } from "@/hooks/catalog-queries";
-import { useListCampaigns, useListGtmWorkflows, useListWorkflowTemplates } from "@/hooks/gtm-service-hooks_gen";
+import { useListCampaignsInfinite, useListGtmWorkflows, useListWorkflowTemplates } from "@/hooks/gtm-service-hooks_gen";
 import { useTrigger } from "@/hooks/trigger-queries";
 import { useDescribeSchedule } from "@/hooks/useOwnerTimeZone";
 import { useAuthUserId } from "@/lib/auth/use-auth";
@@ -46,7 +46,7 @@ import { useReviewerName } from "../shared/Reviewer";
 import { purposeKey, purposeLabel } from "../shared/ui";
 import { LastRun, templateHint, WORKFLOW_CHAT_OPENED, WorkflowSetupNotes, workflowState } from "../shared/workflows";
 
-/** The most campaigns a template can be set up for: ListCampaigns' page. */
+/** ListCampaigns' per-page limit; the picker reads every page. */
 const CAMPAIGNS_PAGE = 200;
 
 /** A `timezone: owner` schedule of someone else's: "your time zone" would name the wrong person's. */
@@ -328,10 +328,15 @@ function TemplatesSection() {
 /** Which campaign a template's workflow works for. */
 function CampaignDialog({ template, onClose, onPick }: { template: GtmWorkflowTemplate; onClose: () => void; onPick: (campaign: GtmCampaign) => void }) {
   const orgId = useGtmOrgId();
-  const q = useListCampaigns({ orgId, pageSize: CAMPAIGNS_PAGE }, { enabled: !!orgId });
+  const q = useListCampaignsInfinite({ orgId, pageSize: CAMPAIGNS_PAGE }, { enabled: !!orgId });
+  const { hasNextPage, isFetching, isError, fetchNextPage } = q;
+  useEffect(() => {
+    if (hasNextPage && !isFetching && !isError) void fetchNextPage();
+  }, [hasNextPage, isFetching, isError, fetchNextPage]);
+  const loading = !isError && (q.isPending || hasNextPage);
   const [picked, setPicked] = useState("");
-  const campaigns = (q.data?.campaigns ?? []).filter((c) => c.status !== GtmCampaignStatus.DONE && c.status !== GtmCampaignStatus.ARCHIVED);
-  const campaign = campaigns.find((c) => c.id === picked) ?? (campaigns.length === 1 ? campaigns[0] : undefined);
+  const campaigns = (q.data?.pages.flatMap((p) => p.campaigns) ?? []).filter((c) => c.status !== GtmCampaignStatus.DONE && c.status !== GtmCampaignStatus.ARCHIVED);
+  const campaign = loading || isError ? undefined : campaigns.find((c) => c.id === picked) ?? (campaigns.length === 1 ? campaigns[0] : undefined);
   return (
     <Modal
       open
@@ -351,7 +356,7 @@ function CampaignDialog({ template, onClose, onPick }: { template: GtmWorkflowTe
         </div>
       }
     >
-      {q.isPending ? (
+      {loading ? (
         <SkeletonLoader variant="text" count={1} />
       ) : q.isError ? (
         <div className="flex flex-wrap items-center gap-2 text-sm text-ink-muted" role="alert">
