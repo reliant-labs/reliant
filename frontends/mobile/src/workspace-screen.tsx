@@ -36,6 +36,7 @@ import { ChatInbox, useChatInbox } from "../src/components/inbox";
 import { NativeIconButton } from "../src/components/native-icon";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 import { ReadOnlyLanding } from "../src/components/read-only-landing";
+import { RunDetailPanel } from "../src/components/run-detail-panel";
 import { TranscriptJumpControls } from "../src/components/transcript-jump-controls";
 import { ProjectPicker, RunsPanel, WorkspaceSettings } from "../src/components/workspace-panels";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
@@ -59,6 +60,7 @@ import {
 } from "../src/lib/organization-preference";
 import { chatLayout, isDuoDisplay } from "../src/lib/chat-layout";
 import { chats, projects, type openConversation } from "../src/lib/chats";
+import { ControlPlaneReadError } from "../src/lib/control-plane-read";
 import type { ReviewFocus } from "../src/lib/inbox-item";
 import { loadLastConversation, saveLastConversation } from "../src/lib/last-conversation";
 import {
@@ -69,19 +71,20 @@ import { useSidebarEdgeSwipe } from "../src/lib/sidebar-edge-swipe";
 import { usePalette } from "../src/lib/theme";
 import { formatDestination, parseDestination } from "../src/lib/destinations";
 
-type RoutePath = "/" | "/inbox" | "/workflows/runs" | `/c/${string}`;
-type Route = "chats" | "inbox" | "runs" | `chat:${string}`;
+type RoutePath = "/" | "/inbox" | "/workflows/runs" | `/workflows/runs/${string}` | `/c/${string}`;
+type Route = "chats" | "inbox" | "runs" | `run:${string}` | `chat:${string}`;
 
 function routeScreen(pathname: string): Route | null {
   const destination = parseDestination(pathname);
   if (!destination || destination.orgSegment) return null;
   if (destination.kind === "chat") return `chat:${destination.chatId}`;
+  if (destination.kind === "run") return `run:${destination.runId}`;
   return destination.kind === "chats" || destination.kind === "inbox" || destination.kind === "runs"
     ? destination.kind
     : null;
 }
 
-type Screen = "conversation" | "new" | "inbox" | "runs" | "settings";
+type Screen = "conversation" | "new" | "inbox" | "runs" | "run-detail" | "settings";
 
 export default function HomeScreen({
   pathname,
@@ -136,6 +139,7 @@ function Organizations({
   const [currentScreen, setCurrentScreen] = useState<Screen>("new");
   const [switchDestination, setSwitchDestination] = useState<Screen>();
   const [pendingRoute, setPendingRoute] = useState<"inbox" | "chats">();
+  const [runScope, setRunScope] = useState<{ route: Route; orgId: string; retired?: true }>();
   useEffect(() => {
     if (pendingRoute && route === pendingRoute) {
       // Router acknowledged the cross-organization intent.
@@ -203,6 +207,26 @@ function Organizations({
     : orgs.data
       ? defaultOrganization(orgs.data)
       : undefined;
+  const activeRoute = pendingRoute ?? route;
+  const membershipDenied =
+    orgs.error instanceof ControlPlaneReadError &&
+    (orgs.error.kind === "denied" ||
+      orgs.error.kind === "unauthenticated" ||
+      orgs.error.kind === "session-changed");
+  const verifiedOrgId = subject && !readOnly && !membershipDenied ? orgId : undefined;
+  // A still-open URL only belongs to the scope in which it was observed.
+  // Retire it on lost membership or an org switch, without touching history.
+  let detailScope = runScope;
+  if (activeRoute?.startsWith("run:")) {
+    if (detailScope?.route !== activeRoute) {
+      detailScope = verifiedOrgId ? { route: activeRoute, orgId: verifiedOrgId } : undefined;
+    } else if (!detailScope.retired && detailScope.orgId !== verifiedOrgId) {
+      detailScope = { ...detailScope, retired: true };
+    }
+  } else {
+    detailScope = undefined;
+  }
+  if (detailScope !== runScope) setRunScope(detailScope);
   if (PERSON_MODE && !readOnly && organizations.length && !orgId)
     return (
       <ScrollView style={styles.root}>
@@ -241,6 +265,7 @@ function Organizations({
       readOnly={readOnly}
       logout={logout}
       orgId={orgId}
+      verifiedRunOrgId={detailScope?.retired ? undefined : detailScope?.orgId}
       defaultOrgId={orgs.data ? defaultOrganization(orgs.data) : undefined}
       organizations={organizations}
       selectOrg={(id, destination) => {
@@ -304,6 +329,7 @@ function Agents({
   readOnly,
   email,
   orgId,
+  verifiedRunOrgId,
   defaultOrgId,
   organizations,
   selectOrg,
@@ -319,6 +345,7 @@ function Agents({
   readOnly: boolean;
   email?: string;
   orgId?: string;
+  verifiedRunOrgId?: string;
   defaultOrgId?: string;
   organizations: Organization[];
   selectOrg: (id: string, screen: Screen) => void;
@@ -555,6 +582,10 @@ function Agents({
     }
     stopOpening();
     leaveOverlays();
+    if (next.startsWith("run:")) {
+      setScreen("run-detail");
+      return;
+    }
     if (next === "chats") {
       if (previous !== null) setScreen("new");
       else
@@ -572,7 +603,8 @@ function Agents({
     const previous = previousRoute.current;
     previousRoute.current = route;
     // Synchronize external Router history into the existing mounted shell.
-    const restricted = readOnly && (route === "inbox" || route === "runs");
+    const restricted =
+      readOnly && (route === "inbox" || route === "runs" || route.startsWith("run:"));
     if (restricted) replace?.("/");
     applyRoute(restricted ? "chats" : route, previous);
   }, [route, readOnly, replace]);
@@ -782,7 +814,9 @@ function Agents({
           ? "Inbox"
           : screen === "runs"
             ? "Runs"
-            : "Settings";
+            : screen === "run-detail"
+              ? "Run"
+              : "Settings";
   const subtitle =
     screen === "conversation" && selected?.projectId
       ? projectNames.get(selected.projectId)
@@ -1135,6 +1169,9 @@ function Agents({
                 projectNames={projectNames}
                 openChat={openChat}
               />
+            ) : null}
+            {screen === "run-detail" && !readOnly && route?.startsWith("run:") ? (
+              <RunDetailPanel key={route} runId={route.slice(4)} orgId={verifiedRunOrgId} />
             ) : null}
             {screen === "settings" ? (
               <WorkspaceSettings
