@@ -21,12 +21,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
 
@@ -106,11 +106,11 @@ nodes:
 // checkout.
 func (p *provenanceProject) pushCatalog(t *testing.T, at int64, workflows map[string]string) {
 	t.Helper()
-	stored := make([]config.StoredWorkflow, 0, len(workflows))
+	stored := make([]projectconfig.StoredWorkflow, 0, len(workflows))
 	for slug, content := range workflows {
-		stored = append(stored, config.StoredWorkflow{Slug: slug, Name: slug, RelativePath: "control-plane/.reliant/workflows/" + slug + ".yaml", YAMLContent: content})
+		stored = append(stored, projectconfig.StoredWorkflow{Slug: slug, Name: slug, RelativePath: "control-plane/.reliant/workflows/" + slug + ".yaml", YAMLContent: content})
 	}
-	wj, err := config.EncodeCatalogJSON(stored)
+	wj, err := projectconfig.EncodeCatalogJSON(stored)
 	require.NoError(t, err)
 	_, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(p.ctx, &db.ProjectConfigRecord{
 		ProjectID: p.projectID, DaemonID: p.daemonID, ProjectWorkflowsJSON: wj, PushedAt: time.UnixMilli(at).UTC(),

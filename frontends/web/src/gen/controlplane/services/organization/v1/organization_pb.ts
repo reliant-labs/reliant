@@ -1678,6 +1678,7 @@ export const OrganizationService: GenService<{
    * It discloses little: the org's name, the role, the inviter, a masked
    * address and whether it matches the caller's verified email. An unknown
    * token is NotFound.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: reads only, but the request carries the invitation token, which a GET would put in the URL and so in access logs and caches
    *
    * @generated from rpc controlplane.v1.OrganizationService.GetInvitation
    */

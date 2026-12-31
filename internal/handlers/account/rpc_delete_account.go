@@ -115,6 +115,9 @@ const platformDeletionReserve = 8 * time.Second
 // account. done is true when an earlier attempt already deleted the platform
 // account and the local data is what is left.
 func (s *Service) platformAllowsDeletion(ctx context.Context, bearer string) (done bool, err error) {
+	if s.deps.ControlPlane == nil {
+		return true, nil
+	}
 	preview, err := s.deps.ControlPlane.PreviewAccountDeletion(ctx, bearer)
 	switch {
 	case err != nil && controlPlaneAccountAlreadyDeleted(err):
@@ -133,6 +136,9 @@ func (s *Service) platformAllowsDeletion(ctx context.Context, bearer string) (do
 // what became of the wallet in resp. The account's runs have ended by now, so
 // every failure says so.
 func (s *Service) deletePlatformAccount(ctx context.Context, bearer, userID string, resp *reliantv1.DeleteAccountResponse) error {
+	if s.deps.ControlPlane == nil {
+		return nil
+	}
 	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < platformDeletionReserve {
 		return svcerr.Unavailable("deleting your account is taking too long; " + runsMayBeStopped + ", please try again")
 	}

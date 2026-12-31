@@ -21,6 +21,7 @@ const toastSuccess = vi.fn();
 vi.mock("@/lib/toast-manager", () => ({ toast: { success: (m: string) => toastSuccess(m), error: vi.fn() } }));
 
 import { OrgPolicyMode, SpendPeriod } from "@/gen/controlplane/controlplane/v1/org_policy_pb";
+import { OrgPolicyEnforcement } from "@/gen/controlplane/services/org_policy/v1/org_policy_pb";
 import { orgPolicyServiceKeys } from "@/hooks/controlplane/org-policy-service-hooks_gen";
 import { PolicyEnforcementLevel } from "@/gen/reliant/v1/org_policy_impact_pb";
 import { setTransport } from "@/lib/connect";
@@ -87,10 +88,10 @@ const ENFORCEMENT = {
 type Handlers = Parameters<typeof mockTransport>[0];
 type Req = { orgId: string; policy?: Record<string, unknown>; expectedVersion?: bigint };
 
-function setup(role: string, opts: { stored?: unknown; overrides?: Handlers } = {}) {
+function setup(role: string, opts: { stored?: unknown; gateway?: Array<{ section: string; enforcement: OrgPolicyEnforcement }>; overrides?: Handlers } = {}) {
   let stored = (opts.stored ?? V3) as Record<string, unknown>;
   const calls = {
-    get: vi.fn((_req: unknown) => ({ policy: stored })),
+    get: vi.fn((_req: unknown) => ({ policy: stored, enforcement: opts.gateway ?? [] })),
     preview: vi.fn((_req: unknown) => ({
       currentVersion: stored.version as bigint,
       valid: true,
@@ -367,5 +368,33 @@ describe("PoliciesPage (what the servers enforce)", () => {
     expect(screen.getByTestId("policies-savebar")).toHaveTextContent("Unsaved changes to Integrations.");
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Integrations mode" }), "enforce");
     expect(screen.queryByTestId("policies-savebar")).toBeNull();
+  });
+
+  it("follows the gateway's own switches for models and spend", async () => {
+    const { calls } = setup("admin", {
+      stored: ALL_ENFORCE,
+      gateway: [
+        { section: "models", enforcement: OrgPolicyEnforcement.ENFORCE },
+        { section: "spend", enforcement: OrgPolicyEnforcement.AUDIT },
+      ],
+    });
+    expect(within(await screen.findByTestId("policy-card-models")).getByText("Enforced")).toBeInTheDocument();
+    expect(within(screen.getByTestId("policy-card-spend")).getByText("Not enforced yet")).toBeInTheDocument();
+
+    // A save answers with the document only; what the gateway enforces stays known.
+    await userEvent.click(screen.getByRole("switch", { name: "Tools (MCP) policy" }));
+    await userEvent.click(screen.getByTestId("policies-review"));
+    await screen.findByTestId("policy-review-changes");
+    await userEvent.click(screen.getByTestId("policy-save"));
+    await waitFor(() => expect(screen.getByTestId("policies-version")).toHaveTextContent("Version 6"));
+    expect(calls.get).toHaveBeenCalledTimes(1);
+    expect(within(screen.getByTestId("policy-card-models")).getByText("Enforced")).toBeInTheDocument();
+    expect(within(screen.getByTestId("policy-card-spend")).getByText("Not enforced yet")).toBeInTheDocument();
+  });
+
+  it("says models calls from elsewhere are only counted once the gateway says so", async () => {
+    setup("member", { stored: ALL_ENFORCE, gateway: [{ section: "models", enforcement: OrgPolicyEnforcement.AUDIT }] });
+    expect(within(await screen.findByTestId("policy-card-models")).getByText("Partly enforced")).toBeInTheDocument();
+    expect(screen.getByTestId("policy-enforcement-models")).toHaveTextContent("Other calls, such as those from your hosted apps, are only counted for now, not refused.");
   });
 });

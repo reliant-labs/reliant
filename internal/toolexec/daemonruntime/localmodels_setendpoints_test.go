@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 func setupConfigDir(t *testing.T, content string) string {
 	t.Helper()
 	dir := t.TempDir()
-	config.UseUserConfigDirForTest(t, dir)
+	projectconfig.UseUserConfigDirForTest(t, dir)
 	if content != "" {
 		if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(content), 0o640); err != nil {
 			t.Fatal(err)

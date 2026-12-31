@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 type fakeManagerClient struct {
@@ -66,7 +66,7 @@ func (f *fakeManagerClient) ServerInfo() *ServerInfo {
 // reach the network (reliant-docs is an HTTP server on the internet) and a
 // browser, and one that timed out failed a test about something else
 // (reliant #2424).
-func withoutBuiltins(servers map[string]config.MCPServer) map[string]config.MCPServer {
+func withoutBuiltins(servers map[string]projectconfig.MCPServer) map[string]projectconfig.MCPServer {
 	// chrome-devtools is built in only where a browser is found or one is
 	// configured, so it is named whether or not this host has one.
 	names := []string{chromeDevtoolsServerName}
@@ -75,27 +75,27 @@ func withoutBuiltins(servers map[string]config.MCPServer) map[string]config.MCPS
 	}
 	for _, name := range names {
 		if _, set := servers[name]; !set {
-			servers[name] = config.MCPServer{Enabled: false}
+			servers[name] = projectconfig.MCPServer{Enabled: false}
 		}
 	}
 	return servers
 }
 
 func TestEnsureProjectServersLoaded_DisabledServerNotLoadedOrFailed(t *testing.T) {
-	config.UseUserConfigDirForTest(t, t.TempDir())
+	projectconfig.UseUserConfigDirForTest(t, t.TempDir())
 
 	manager := NewManager(RoleDaemon)
 	t.Cleanup(func() {
 		_ = manager.Close()
 	})
 
-	manager.SetProjectConfigResolver(func(ctx context.Context, projectPath string) (*config.Config, error) {
+	manager.SetProjectConfigResolver(func(ctx context.Context, projectPath string) (*projectconfig.Config, error) {
 		_ = ctx
 		_ = projectPath
-		return &config.Config{
-			MCPServers: withoutBuiltins(map[string]config.MCPServer{
+		return &projectconfig.Config{
+			MCPServers: withoutBuiltins(map[string]projectconfig.MCPServer{
 				"disabled-server": {
-					Type:    config.MCPStdio,
+					Type:    projectconfig.MCPStdio,
 					Command: "definitely-not-a-real-command",
 					Enabled: false,
 				},
@@ -124,7 +124,7 @@ func TestEnsureProjectServersLoaded_DisabledServerNotLoadedOrFailed(t *testing.T
 }
 
 func TestEnsureProjectServersLoaded_DisabledServerStopsRunningClient(t *testing.T) {
-	config.UseUserConfigDirForTest(t, t.TempDir())
+	projectconfig.UseUserConfigDirForTest(t, t.TempDir())
 
 	manager := NewManager(RoleDaemon)
 	t.Cleanup(func() {
@@ -139,11 +139,11 @@ func TestEnsureProjectServersLoaded_DisabledServerStopsRunningClient(t *testing.
 	manager.healthChecks["server-a"] = &healthStatus{healthy: true}
 	manager.mu.Unlock()
 
-	manager.SetProjectConfigResolver(func(ctx context.Context, projectPath string) (*config.Config, error) {
+	manager.SetProjectConfigResolver(func(ctx context.Context, projectPath string) (*projectconfig.Config, error) {
 		_ = ctx
 		_ = projectPath
-		return &config.Config{
-			MCPServers: withoutBuiltins(map[string]config.MCPServer{
+		return &projectconfig.Config{
+			MCPServers: withoutBuiltins(map[string]projectconfig.MCPServer{
 				"server-a": {
 					Enabled: false,
 				},
@@ -187,7 +187,7 @@ func TestGetProjectLastError_ReturnsStartupError(t *testing.T) {
 }
 
 func TestEnsureProjectServersLoaded_AssociatesAlreadyRunningServerWithNewScope(t *testing.T) {
-	config.UseUserConfigDirForTest(t, t.TempDir())
+	projectconfig.UseUserConfigDirForTest(t, t.TempDir())
 
 	manager := NewManager(RoleDaemon)
 	t.Cleanup(func() {
@@ -204,10 +204,10 @@ func TestEnsureProjectServersLoaded_AssociatesAlreadyRunningServerWithNewScope(t
 	manager.healthChecks["server-a"] = &healthStatus{healthy: true}
 	manager.mu.Unlock()
 
-	manager.SetProjectConfigResolver(func(ctx context.Context, projectPath string) (*config.Config, error) {
+	manager.SetProjectConfigResolver(func(ctx context.Context, projectPath string) (*projectconfig.Config, error) {
 		_ = ctx
-		return &config.Config{
-			MCPServers: withoutBuiltins(map[string]config.MCPServer{
+		return &projectconfig.Config{
+			MCPServers: withoutBuiltins(map[string]projectconfig.MCPServer{
 				"server-a": {
 					Enabled: true,
 				},
@@ -251,14 +251,14 @@ func TestLoadProjectServersFromConfig_MergesFilesystemScopeOverridesOverResolved
 	})
 
 	userConfigDir := t.TempDir()
-	config.UseUserConfigDirForTest(t, userConfigDir)
+	projectconfig.UseUserConfigDirForTest(t, userConfigDir)
 
 	projectPath := t.TempDir()
-	projectLocalDir := filepath.Join(projectPath, config.ReliantLocalDir)
+	projectLocalDir := filepath.Join(projectPath, projectconfig.ReliantLocalDir)
 	if err := os.MkdirAll(projectLocalDir, 0o755); err != nil {
 		t.Fatalf("failed to create project-local config dir: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(projectLocalDir, config.MCPConfigFileName), []byte(`{
+	if err := os.WriteFile(filepath.Join(projectLocalDir, projectconfig.MCPConfigFileName), []byte(`{
   "mcpServers": {
     "shared": {"command": "worktree-cmd", "type": "stdio"},
     "worktree-only": {"command": "worktree-only-cmd", "type": "stdio"}
@@ -267,19 +267,19 @@ func TestLoadProjectServersFromConfig_MergesFilesystemScopeOverridesOverResolved
 		t.Fatalf("failed to write worktree mcp config: %v", err)
 	}
 
-	manager.SetProjectConfigResolver(func(ctx context.Context, projectPath string) (*config.Config, error) {
+	manager.SetProjectConfigResolver(func(ctx context.Context, projectPath string) (*projectconfig.Config, error) {
 		_ = ctx
 		_ = projectPath
-		return &config.Config{
-			MCPServers: map[string]config.MCPServer{
+		return &projectconfig.Config{
+			MCPServers: map[string]projectconfig.MCPServer{
 				"shared": {
 					Command: "project-cmd",
-					Type:    config.MCPStdio,
+					Type:    projectconfig.MCPStdio,
 					Enabled: true,
 				},
 				"project-only": {
 					Command: "project-only-cmd",
-					Type:    config.MCPStdio,
+					Type:    projectconfig.MCPStdio,
 					Enabled: true,
 				},
 			},
@@ -309,14 +309,14 @@ func TestLoadProjectServersFromConfig_FallsBackToFilesystemWhenResolverFails(t *
 	})
 
 	userConfigDir := t.TempDir()
-	config.UseUserConfigDirForTest(t, userConfigDir)
+	projectconfig.UseUserConfigDirForTest(t, userConfigDir)
 
 	projectPath := t.TempDir()
-	projectDir := filepath.Join(projectPath, config.ReliantDir)
+	projectDir := filepath.Join(projectPath, projectconfig.ReliantDir)
 	if err := os.MkdirAll(projectDir, 0o755); err != nil {
 		t.Fatalf("failed to create project config dir: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(projectDir, config.MCPConfigFileName), []byte(`{
+	if err := os.WriteFile(filepath.Join(projectDir, projectconfig.MCPConfigFileName), []byte(`{
   "mcpServers": {
     "filesystem-only": {"command": "filesystem-cmd", "type": "stdio"}
   }
@@ -324,7 +324,7 @@ func TestLoadProjectServersFromConfig_FallsBackToFilesystemWhenResolverFails(t *
 		t.Fatalf("failed to write project mcp config: %v", err)
 	}
 
-	manager.SetProjectConfigResolver(func(ctx context.Context, projectPath string) (*config.Config, error) {
+	manager.SetProjectConfigResolver(func(ctx context.Context, projectPath string) (*projectconfig.Config, error) {
 		_ = ctx
 		_ = projectPath
 		return nil, fmt.Errorf("resolver failed")
@@ -347,7 +347,7 @@ func TestLoadProjectServersFromConfig_IncludesBuiltinServers(t *testing.T) {
 	})
 
 	userConfigDir := t.TempDir()
-	config.UseUserConfigDirForTest(t, userConfigDir)
+	projectconfig.UseUserConfigDirForTest(t, userConfigDir)
 
 	projectPath := t.TempDir()
 
@@ -375,15 +375,15 @@ func TestLoadProjectServersFromConfig_UserConfigOverridesBuiltin(t *testing.T) {
 	})
 
 	userConfigDir := t.TempDir()
-	config.UseUserConfigDirForTest(t, userConfigDir)
+	projectconfig.UseUserConfigDirForTest(t, userConfigDir)
 
 	projectPath := t.TempDir()
-	projectDir := filepath.Join(projectPath, config.ReliantDir)
+	projectDir := filepath.Join(projectPath, projectconfig.ReliantDir)
 	if err := os.MkdirAll(projectDir, 0o755); err != nil {
 		t.Fatalf("failed to create project config dir: %v", err)
 	}
 	// User overrides the built-in reliant-docs server with a custom URL.
-	if err := os.WriteFile(filepath.Join(projectDir, config.MCPConfigFileName), []byte(`{
+	if err := os.WriteFile(filepath.Join(projectDir, projectconfig.MCPConfigFileName), []byte(`{
   "mcpServers": {
     "reliant-docs": {"type": "http", "url": "https://custom-docs.example.com/mcp"}
   }

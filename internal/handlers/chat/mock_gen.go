@@ -4744,7 +4744,7 @@ func (m *MockSenders) SenderTitlesByThreadIDsCalls() []MockSendersSenderTitlesBy
 var _ Senders = (*MockSenders)(nil)
 
 // forge:section MockMailbox
-// forge:hash=477c327b1eb3a302a5327c5bb8b8b9f358421b0f86e3e4d9187aafb1a3b60775
+// forge:hash=ddea4f6d630330c956c246c1f98f305c8eea80f84426a729af35e9870a2de4a3
 
 // MockMailbox is a test mock for the Mailbox interface.
 //
@@ -4755,9 +4755,11 @@ var _ Senders = (*MockSenders)(nil)
 // canonical "MockMailbox.<Method>Func not set" error.
 type MockMailbox struct {
 	contractkit.Recorder
-	EnqueueAgentMessageFunc     func(context.Context, *db.AgentMessage) error
-	EnqueueAgentMessageOnceFunc func(context.Context, *db.AgentMessage) (bool, error)
-	MarkUndeliveredFunc         func(context.Context, string, string, []string) (int64, error)
+	EnqueueAgentMessageFunc        func(context.Context, *db.AgentMessage) error
+	EnqueueAgentMessageOnceFunc    func(context.Context, *db.AgentMessage) (bool, error)
+	WithdrawQueuedAgentMessageFunc func(context.Context, string, string) (bool, error)
+	RemoveUndeliveredFunc          func(context.Context, string, string, string) (bool, error)
+	MarkUndeliveredFunc            func(context.Context, string, string, []string) (int64, error)
 }
 
 // EnqueueAgentMessage records the call and delegates to EnqueueAgentMessageFunc when set.
@@ -4776,6 +4778,24 @@ func (m *MockMailbox) EnqueueAgentMessageOnce(ctx context.Context, msg *db.Agent
 		return m.EnqueueAgentMessageOnceFunc(ctx, msg)
 	}
 	return false, contractkit.MockNotSet("MockMailbox", "EnqueueAgentMessageOnce")
+}
+
+// WithdrawQueuedAgentMessage records the call and delegates to WithdrawQueuedAgentMessageFunc when set.
+func (m *MockMailbox) WithdrawQueuedAgentMessage(ctx context.Context, id string, chatID string) (bool, error) {
+	m.Recorder.Record("WithdrawQueuedAgentMessage", ctx, id, chatID)
+	if m.WithdrawQueuedAgentMessageFunc != nil {
+		return m.WithdrawQueuedAgentMessageFunc(ctx, id, chatID)
+	}
+	return false, contractkit.MockNotSet("MockMailbox", "WithdrawQueuedAgentMessage")
+}
+
+// RemoveUndelivered records the call and delegates to RemoveUndeliveredFunc when set.
+func (m *MockMailbox) RemoveUndelivered(ctx context.Context, id string, chatID string, authorUserID string) (bool, error) {
+	m.Recorder.Record("RemoveUndelivered", ctx, id, chatID, authorUserID)
+	if m.RemoveUndeliveredFunc != nil {
+		return m.RemoveUndeliveredFunc(ctx, id, chatID, authorUserID)
+	}
+	return false, contractkit.MockNotSet("MockMailbox", "RemoveUndelivered")
 }
 
 // MarkUndelivered records the call and delegates to MarkUndeliveredFunc when set.
@@ -4827,6 +4847,52 @@ func (m *MockMailbox) EnqueueAgentMessageOnceCalls() []MockMailboxEnqueueAgentMe
 	return out
 }
 
+// MockMailboxWithdrawQueuedAgentMessageCall is one recorded call of MockMailbox.WithdrawQueuedAgentMessage, one
+// field per parameter.
+type MockMailboxWithdrawQueuedAgentMessageCall struct {
+	Ctx    context.Context
+	ID     string
+	ChatID string
+}
+
+// WithdrawQueuedAgentMessageCalls returns every recorded WithdrawQueuedAgentMessage call, oldest first, with
+// its arguments typed. It reads the same log as Calls("WithdrawQueuedAgentMessage").
+func (m *MockMailbox) WithdrawQueuedAgentMessageCalls() []MockMailboxWithdrawQueuedAgentMessageCall {
+	var out []MockMailboxWithdrawQueuedAgentMessageCall
+	for _, c := range m.Recorder.Calls("WithdrawQueuedAgentMessage") {
+		var r MockMailboxWithdrawQueuedAgentMessageCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.ChatID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMailboxRemoveUndeliveredCall is one recorded call of MockMailbox.RemoveUndelivered, one
+// field per parameter.
+type MockMailboxRemoveUndeliveredCall struct {
+	Ctx          context.Context
+	ID           string
+	ChatID       string
+	AuthorUserID string
+}
+
+// RemoveUndeliveredCalls returns every recorded RemoveUndelivered call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RemoveUndelivered").
+func (m *MockMailbox) RemoveUndeliveredCalls() []MockMailboxRemoveUndeliveredCall {
+	var out []MockMailboxRemoveUndeliveredCall
+	for _, c := range m.Recorder.Calls("RemoveUndelivered") {
+		var r MockMailboxRemoveUndeliveredCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.ChatID, _ = c.Args[2].(string)
+		r.AuthorUserID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockMailboxMarkUndeliveredCall is one recorded call of MockMailbox.MarkUndelivered, one
 // field per parameter.
 type MockMailboxMarkUndeliveredCall struct {
@@ -4855,7 +4921,7 @@ func (m *MockMailbox) MarkUndeliveredCalls() []MockMailboxMarkUndeliveredCall {
 var _ Mailbox = (*MockMailbox)(nil)
 
 // forge:section MockAgentMessages
-// forge:hash=4d097fea427a309704e677d4176503708af64f735596103e0eaba3bb11c3d4db
+// forge:hash=230b3d08148ae62b4b62ea744c62efc5494fd1d04ed2fa0bdc7726f513607cda
 
 // MockAgentMessages is a test mock for the AgentMessages interface.
 //
@@ -4873,6 +4939,7 @@ type MockAgentMessages struct {
 	ListQueuedAgentMessagesForThreadFunc  func(context.Context, string) ([]*db.AgentMessage, error)
 	ListAgentMessagesDeliveredIntoFunc    func(context.Context, []string) ([]*db.AgentMessage, error)
 	CountQueuedHumanMessagesByAuthorFunc  func(context.Context, string, string) (int64, error)
+	ListMemberAgentMessagesFunc           func(context.Context, string, string) ([]*db.AgentMessage, []*db.AgentMessage, error)
 }
 
 // GetAgentMessage records the call and delegates to GetAgentMessageFunc when set.
@@ -4936,6 +5003,15 @@ func (m *MockAgentMessages) CountQueuedHumanMessagesByAuthor(ctx context.Context
 		return m.CountQueuedHumanMessagesByAuthorFunc(ctx, chatID, authorUserID)
 	}
 	return 0, contractkit.MockNotSet("MockAgentMessages", "CountQueuedHumanMessagesByAuthor")
+}
+
+// ListMemberAgentMessages records the call and delegates to ListMemberAgentMessagesFunc when set.
+func (m *MockAgentMessages) ListMemberAgentMessages(ctx context.Context, chatID string, authorUserID string) ([]*db.AgentMessage, []*db.AgentMessage, error) {
+	m.Recorder.Record("ListMemberAgentMessages", ctx, chatID, authorUserID)
+	if m.ListMemberAgentMessagesFunc != nil {
+		return m.ListMemberAgentMessagesFunc(ctx, chatID, authorUserID)
+	}
+	return nil, nil, contractkit.MockNotSet("MockAgentMessages", "ListMemberAgentMessages")
 }
 
 // MockAgentMessagesGetAgentMessageCall is one recorded call of MockAgentMessages.GetAgentMessage, one
@@ -5076,6 +5152,28 @@ func (m *MockAgentMessages) CountQueuedHumanMessagesByAuthorCalls() []MockAgentM
 	var out []MockAgentMessagesCountQueuedHumanMessagesByAuthorCall
 	for _, c := range m.Recorder.Calls("CountQueuedHumanMessagesByAuthor") {
 		var r MockAgentMessagesCountQueuedHumanMessagesByAuthorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.AuthorUserID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockAgentMessagesListMemberAgentMessagesCall is one recorded call of MockAgentMessages.ListMemberAgentMessages, one
+// field per parameter.
+type MockAgentMessagesListMemberAgentMessagesCall struct {
+	Ctx          context.Context
+	ChatID       string
+	AuthorUserID string
+}
+
+// ListMemberAgentMessagesCalls returns every recorded ListMemberAgentMessages call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListMemberAgentMessages").
+func (m *MockAgentMessages) ListMemberAgentMessagesCalls() []MockAgentMessagesListMemberAgentMessagesCall {
+	var out []MockAgentMessagesListMemberAgentMessagesCall
+	for _, c := range m.Recorder.Calls("ListMemberAgentMessages") {
+		var r MockAgentMessagesListMemberAgentMessagesCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		r.AuthorUserID, _ = c.Args[2].(string)

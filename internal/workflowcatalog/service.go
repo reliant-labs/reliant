@@ -35,9 +35,9 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/workflow/definitionindex"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	pkgconfig "github.com/reliant-labs/reliant/pkg/config"
@@ -758,11 +758,11 @@ func deprecatedError(v *core.PublishedWorkflowVersion) error {
 // relative to .reliant/workflows, preset paths to .reliant/presets.
 func BundleOf(v *core.PublishedWorkflowVersion) (Bundle, error) {
 	workflowsJSON := v.WorkflowsJSON
-	workflows, err := config.ParseStoredWorkflows(&workflowsJSON)
+	workflows, err := projectconfig.ParseStoredWorkflows(&workflowsJSON)
 	if err != nil {
 		return Bundle{}, err
 	}
-	presets, err := config.ParseStoredPresets(v.PresetsJSON)
+	presets, err := projectconfig.ParseStoredPresets(v.PresetsJSON)
 	if err != nil {
 		return Bundle{}, err
 	}
