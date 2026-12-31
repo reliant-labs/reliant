@@ -4,8 +4,8 @@
  * One post, email or video, opened from the calendar or a campaign's board:
  * its format and channel, its body, where and when it goes out, its
  * files, its claim-check findings, and what a person may do with it
- * (lifecycle.ts): approve, schedule, pause or resume, and edit. A sheet on a
- * phone.
+ * (lifecycle.ts): approve, send back to draft (SendBack.tsx), schedule, pause
+ * or resume, and edit. A sheet on a phone.
  *
  * The findings are computed live, by CheckClaims over the body (the edited
  * text while editing) against the org's facts: nothing stores them, so they
@@ -118,6 +118,7 @@ import { type MailtoPart, mailtoTarget } from "./mailto";
 import { ItemOutcome } from "./Outcome";
 import { EmailSendNote, PersonActionButton, PersonActionDialog, PersonOnlyTag } from "./PersonAction";
 import { AssignToMe, ItemReviewer, mayRelease } from "./Reviewer";
+import { SendBack } from "./SendBack";
 import { SharePanel } from "./SharePanel";
 import { Fields, formatAndChannel, formatLabel, formatWhen, ITEM_FORMATS, ItemStatusBadge, OutboundLink } from "./ui";
 import { isRevisionConflict, useGtmWriteError } from "./writes";
@@ -999,6 +1000,7 @@ function ItemActions({ item, mayApprove }: { item: GtmItem; mayApprove: boolean 
           />
         </>
       )}
+      <SendBack item={item} />
       {canSchedule(item) && (
         <Button
           variant="outline"

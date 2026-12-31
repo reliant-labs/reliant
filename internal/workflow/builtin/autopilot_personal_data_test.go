@@ -158,6 +158,9 @@ func TestOnCall_PersonalDataReachesNoRequest(t *testing.T) {
 		}
 		var events []wfscenario.SimulatedEvent
 		for _, e := range sc.Events {
+			if e.Node == "visibility.repo" {
+				events = append(events, e)
+			}
 			if e.Node == "classify.search" {
 				e.Output = map[string]any{"is_error": false, "data": map[string]any{"total_count": 1, "items": []any{map[string]any{"number": 9}}}}
 				events = append(events, e, wfscenario.SimulatedEvent{Node: "classify.comment", Output: map[string]any{"is_error": false}})

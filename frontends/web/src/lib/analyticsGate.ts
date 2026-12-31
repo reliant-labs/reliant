@@ -22,7 +22,7 @@ import {
   revokeAnalyticsConsent,
   setTelemetryUser,
 } from "@reliantlabs/forge-web-runtime";
-import { setTelemetryAttributes } from "@reliantlabs/forge-web-runtime/telemetry";
+import { setCrashReportUser, setTelemetryAttributes } from "@reliantlabs/forge-web-runtime/telemetry";
 
 import {
   privacyConsent,
@@ -73,6 +73,9 @@ function stampCrashReportUser(): void {
   const next = userId && !browserAsksNotToTrack() ? userId : "";
   if (!next && !stamped) return;
   stamped = next;
+  // The runtime keeps this policy through queued-user replay, not just until
+  // the next analytics identity update.
+  setCrashReportUser(next);
   setTelemetryAttributes({ userId: next });
 }
 

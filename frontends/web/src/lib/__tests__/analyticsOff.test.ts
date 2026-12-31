@@ -449,6 +449,32 @@ describe("the user id on crash reports, which analytics does not govern", () => 
     expect(page.errorUsers).not.toContain("");
   });
 
+  it.each(["off", "replace", "sign-out", "DNT"])("keeps the current crash identity through queued-user replay (%s)", async (transition) => {
+    const page = await loadPage();
+    const { Rum } = await import("@hyperdx/otel-web");
+    page.signIn("u_a", true);
+    // The SDK's init is a deterministic startup boundary: a named user is
+    // already queued, but the runtime has not replayed it or held errors yet.
+    vi.mocked(Rum.init).mockImplementation(() => {
+      page.settings(false);
+      if (transition === "replace") page.signIn("u_b", false);
+      if (transition === "sign-out") page.signOut();
+      if (transition === "DNT") {
+        setNavigator({ doNotTrack: "1" });
+        page.settings(false);
+      }
+    });
+
+    const starting = page.telemetry.initTelemetry();
+    window.dispatchEvent(new ErrorEvent("error", { error: new Error("boot transition"), message: "boot transition" }));
+    expect(await starting).toBe(true);
+
+    expect(page.errorUsers).toEqual([
+      transition === "sign-out" || transition === "DNT" ? "" : transition === "replace" ? "u_b" : "u_a",
+    ]);
+    expect(page.sent()).toEqual([]);
+  });
+
   it("stays when the switch is turned off mid-session", async () => {
     const page = await loadPage();
     page.signIn("u_a", true);
