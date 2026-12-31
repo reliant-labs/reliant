@@ -1049,7 +1049,7 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 		}
 	}
 
-	// A run started from an end user's run changes no automation or workflow
+	// A run started from an end user's run may not run some tools
 	// (end_user_started_run.go).
 	if refusal := a.endUserStartedRefusal(ctx, chatID, toolName); refusal != "" {
 		noteToolError(ctx, store.ToolErrorRefused)

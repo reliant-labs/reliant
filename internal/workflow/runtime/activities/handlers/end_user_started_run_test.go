@@ -12,11 +12,15 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/agentruns"
+	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
@@ -29,14 +33,16 @@ func (unreadableLaunch) GetTriggerEventByChat(context.Context, core.TriggerEvent
 	return nil, errors.New("database unavailable")
 }
 
-// A run started from an end user's run changes no automation or workflow,
-// whether an agent asks or a step; the owner's own runs do.
-func TestEndUserStartedRunMayNotChangeWhatRunsLater(t *testing.T) {
+// A run started from an end user's run is refused these tools; the owner's own
+// runs are not.
+func TestEndUserStartedRunIsRefusedTools(t *testing.T) {
 	t.Parallel()
 	withheld := []string{
 		tools.ToolCreateTriggerActivation, tools.ToolUpdateTriggerActivation, tools.ToolEnableTrigger,
-		tools.ToolPauseTrigger, tools.ToolDeleteTrigger,
+		tools.ToolPauseTrigger, tools.ToolDeleteTrigger, tools.ToolFireTrigger,
 		tools.ToolCreateWorkflow, tools.ToolEditWorkflow, tools.ToolWriteWorkflow,
+		tools.ToolWriteScenario, tools.ToolEditScenario, tools.ToolDeleteScenario,
+		tools.ToolManageMachine, tools.ToolManageMachinePool, tools.ToolManageChange,
 	}
 	ctx := context.Background()
 	marked := &ExecuteToolsActivity{triggers: markedLaunch{}}
@@ -47,7 +53,7 @@ func TestEndUserStartedRunMayNotChangeWhatRunsLater(t *testing.T) {
 		assert.Contains(t, (&ExecuteToolsActivity{}).endUserStartedRefusal(ctx, "chat", name), "could not be read", name)
 		assert.Empty(t, (&ExecuteToolsActivity{triggers: &attendanceStore{}}).endUserStartedRefusal(ctx, "chat", name), name)
 	}
-	for _, name := range []string{tools.ToolFetch, tools.ToolListTriggers, tools.ToolGetWorkflow} {
+	for _, name := range []string{tools.ToolFetch, tools.ToolListTriggers, tools.ToolGetWorkflow, tools.StartRunToolName} {
 		assert.Empty(t, unreadable.endUserStartedRefusal(ctx, "chat", name), name)
 	}
 }
@@ -96,7 +102,7 @@ func TestEndUserStartedRunDoesNotReachTheRefusedTool(t *testing.T) {
 				assert.Contains(t, *row.ErrorMessage, "end users")
 			}
 
-			agent := f.execute(t, executor, nil, message.ToolCall{
+			agent := f.execute(t, executor, orchestratorOffering(tools.ToolCreateTriggerActivation), message.ToolCall{
 				ID: "call-create", Name: tools.ToolCreateTriggerActivation, Input: `{}`})
 			require.Len(t, agent.GetToolResults(), 1)
 			assertReached("call-create", agent.GetToolResults()[0].GetContent(), agent.GetToolResults()[0].GetIsError())
@@ -130,4 +136,97 @@ func TestEndUserStartedRunGetsNoApprovalCard(t *testing.T) {
 	assert.Contains(t, out.Refusal, "end users")
 	assert.Empty(t, out.Hash)
 	assert.Empty(t, out.Title)
+}
+
+// orchestratorOffering is a capability set that offers names to an agent that
+// may start runs, so the tier check lets these calls through.
+func orchestratorOffering(names ...string) *reliantv1.ToolCapabilities {
+	return tools.ResolveCapabilities(tools.CapabilityInputs{
+		Access:     tools.ResolveToolAccess(names, nil, nil),
+		Permission: tools.PermissionOrchestrator,
+	}).Proto()
+}
+
+type recordingFirer struct{ fired []string }
+
+func (f *recordingFirer) FireTrigger(_ context.Context, _, triggerID string) (string, error) {
+	f.fired = append(f.fired, triggerID)
+	return "fire-1", nil
+}
+
+// fire_trigger, as the server runs it: a marked run starts nothing.
+func TestEndUserStartedRunCannotFireATrigger(t *testing.T) {
+	t.Parallel()
+	for name, marked := range map[string]bool{"started from an end user's run": true, "ordinary run": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := setupNoMachineFixture(t, false)
+			if marked {
+				markLaunchedFromEndUserRun(t, f)
+			}
+			firer := &recordingFirer{}
+			executor := toolexec.NewLocalToolExecutor(tools.NewToolsFactory(&tools.ToolsOptions{
+				Repo: f.h.Repo().ORM(), TriggerFirer: firer,
+			}))
+			out := f.execute(t, executor, orchestratorOffering(tools.ToolFireTrigger), message.ToolCall{
+				ID: "call-fire", Name: tools.ToolFireTrigger, Input: `{"trigger_id":"t1"}`})
+			require.Len(t, out.GetToolResults(), 1)
+			result := out.GetToolResults()[0]
+			if !marked {
+				assert.False(t, result.GetIsError(), result.GetContent())
+				assert.Equal(t, []string{"t1"}, firer.fired)
+				return
+			}
+			assert.True(t, result.GetIsError(), result.GetContent())
+			assert.Contains(t, result.GetContent(), "end users")
+			assert.Empty(t, firer.fired)
+		})
+	}
+}
+
+// chatLauncher stands in for the launcher: it creates the chat and records the
+// launch event it was handed.
+type chatLauncher struct {
+	t       *testing.T
+	f       *noMachineFixture
+	started *noMachineFixture
+}
+
+func (l *chatLauncher) Launch(ctx context.Context, ev launch.Event, _ launch.Spec) (*launch.Result, error) {
+	// Not CreateTestChat: it also makes the thread "0", once per database.
+	chat := &db.Chat{ID: "chat-" + uuid.NewString(), ProjectID: l.f.chat.ProjectID, UserID: l.f.chat.UserID}
+	require.NoError(l.t, rowreads.Of(l.f.h.Repo()).CreateChat(ctx, chat))
+	_, err := rowreads.Of(l.f.h.Repo()).CreateThread(ctx, &db.Thread{ID: chat.ID, ChatID: chat.ID})
+	require.NoError(l.t, err)
+	created, err := rowreads.Of(l.f.h.Repo()).CreateTriggerEvent(ctx, &core.TriggerEvent{
+		ID: uuid.NewString(), UserID: chat.UserID, Kind: ev.Kind, DedupeKey: ev.DedupeKey,
+		OccurredAt: ev.OccurredAt, Payload: ev.Payload, Outcome: core.TriggerEventLaunched, ChatID: &chat.ID,
+	})
+	require.NoError(l.t, err)
+	require.True(l.t, created)
+	l.started = &noMachineFixture{h: l.f.h, chat: chat}
+	return &launch.Result{Chat: chat}, nil
+}
+
+// The mark passes through start_run, so the run it starts is refused too.
+func TestRunStartedByAnEndUserStartedRunIsRefusedToo(t *testing.T) {
+	t.Parallel()
+	f := setupNoMachineFixture(t, false)
+	markLaunchedFromEndUserRun(t, f)
+	launcher := &chatLauncher{t: t, f: f}
+	starter := startRunNodeExecutor{tool: tools.NewStartRunTool(tools.WithChats(f.h.Repo()),
+		store.NewTriggerEventExtStore(f.h.Repo().ORM()), agentruns.New(launcher, nil))}
+	out := f.execute(t, starter, orchestratorOffering(tools.StartRunToolName), message.ToolCall{ID: "call-start", Name: tools.StartRunToolName,
+		Input: `{"workflow":"builtin://agent","message":"go"}`})
+	require.Len(t, out.GetToolResults(), 1)
+	require.False(t, out.GetToolResults()[0].GetIsError(), out.GetToolResults()[0].GetContent())
+	require.NotNil(t, launcher.started)
+
+	executor := newMockToolExecutor()
+	refused := launcher.started.execute(t, executor, orchestratorOffering(tools.ToolCreateTriggerActivation), message.ToolCall{
+		ID: "call-create", Name: tools.ToolCreateTriggerActivation, Input: `{}`})
+	require.Len(t, refused.GetToolResults(), 1)
+	assert.True(t, refused.GetToolResults()[0].GetIsError())
+	assert.Contains(t, refused.GetToolResults()[0].GetContent(), "end users")
+	assert.Zero(t, executor.GetExecutionCount("call-create"))
 }

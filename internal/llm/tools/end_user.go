@@ -636,12 +636,18 @@ func HideEndUserParams(list []Tool) []Tool {
 }
 
 // endUserStartedWithheld are the tools a run started from an end user's run may
-// not run. Each changes what runs later, and that later run would not carry the
-// mark: it would be the owner's own.
+// not run. Each starts a run that would not carry the mark, or changes what the
+// owner's own runs do or run on.
 var endUserStartedWithheld = map[string]bool{
+	// Automations.
 	ToolCreateTriggerActivation: true, ToolUpdateTriggerActivation: true,
 	ToolEnableTrigger: true, ToolPauseTrigger: true, ToolDeleteTrigger: true,
+	ToolFireTrigger: true,
+	// Saved workflows and scenarios.
 	ToolCreateWorkflow: true, ToolEditWorkflow: true, ToolWriteWorkflow: true,
+	ToolWriteScenario: true, ToolEditScenario: true, ToolDeleteScenario: true,
+	// Machines, pools and Forge Changes.
+	ToolManageMachine: true, ToolManageMachinePool: true, ToolManageChange: true,
 }
 
 // WithheldFromEndUserStartedRun reports whether a run started from an end
