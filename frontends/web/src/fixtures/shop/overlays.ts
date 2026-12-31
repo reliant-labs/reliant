@@ -444,9 +444,7 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "chat-collab-unset": () => chatCollabOverlay("unset"),
   /** The reader at reply while the agent waits on a question. */
   "chat-collab-question": () => chatCollabOverlay("reply", { question: true }),
-  /** The reader at reply on a chat its owner put on their own AI account: a send is refused by name. */
-  "chat-collab-funded": () => chatCollabOverlay("reply", { funded: true }),
-  /** The reader at reply while their message waits for the organization's AI accounts; and the owner's view of the same wait. */
+  /** The reader at reply while their message waits for an AI account; and the owner's view of the same wait. */
   "chat-collab-waiting": () => chatCollabOverlay("reply", { waiting: true }),
   "chat-collab-owner-waiting": () => chatCollabOverlay("owner", { waiting: true }),
   /** The same chat, its open wait degraded: GitHub needs reconnecting to keep checking. */

@@ -79,7 +79,7 @@ You can point Reliant at a model server running on your own hardware (Ollama, LM
 
 - **Integrations** you connect (GitHub, Gmail, Slack, Twilio, custom HTTP): what the agent sends goes to that service under your account.
 - **MCP servers** you configure get the tool calls the agent makes to them.
-- **Web search and fetch:** a web search sends the agent's query to a search provider (Brave Search or DuckDuckGo), and fetching a page sends a request to that site. These requests may come from our servers or from your daemon.
+- **Web search and fetch:** a web search sends the agent's query to a search provider, and fetching a page sends a request to that site. These requests may come from our servers or from your daemon.
 
 ## Your model provider and training
 
@@ -182,8 +182,8 @@ Telemetry goes to **our own telemetry store**: ClickStack (ClickHouse with OpenT
 
 | Toggle | Sent to | What's included |
 | --- | --- | --- |
-| **Analytics and Usage Data** | Our own telemetry store | Product-usage events such as message sent, model call completed (provider, model, token counts, latency, and whether it succeeded), project opened and page visited, tied to your account ID. Events from the app also carry its session ID. Events record what you did, not what you wrote: a "message sent" event records the message's length, not its text, and a "model call completed" event records counts, never the prompt or the reply. A "page visited" event records which screen you opened (for example, the settings page), not what is on it. |
-| **Crash and Error Reporting** | Our own telemetry store | Crash and error reports: the error type, stack trace, app version and identifiers such as chat and run IDs. You're identified by an internal user ID, not your email or name. Reports from the web and desktop apps also carry your approximate location (see [Approximate location](#approximate-location)) and which device, browser and app version you used (see [Device and app version](#device-and-app-version)). Error messages are cut to one short line with known credential formats redacted, and that short line can still contain a fragment of text. Request bodies and console output aren't sent. Stack traces from the desktop app's background process have your home folder and install location removed. In the web app and desktop window, this also covers page-load and request timings (without query strings). Masked session replay records the web app and the desktop app's window: all of a new user's first five sessions (or first 15 minutes), then a 10% sample. All text and everything you type is masked. The desktop background process does not record session replays. |
+| **Analytics and Usage Data** | Our own telemetry store | Events about how you use the apps, such as which features and pages you use, whether an action succeeded and which version of a feature you saw, tied to identifiers such as your account, organization and session. We use them to understand and improve the product. They record what you did, not what you wrote: never your prompts or the model's replies. |
+| **Crash and Error Reporting** | Our own telemetry store | Crash and error reports: the error type, stack trace, app version and identifiers such as chat and run IDs. You're identified by an internal user ID, not your email or name. Reports from the web and desktop apps also carry your approximate location (see [Approximate location](#approximate-location)) and which device, browser and app version you used (see [Device and app version](#device-and-app-version)). Error messages are cut to one short line with known credential formats redacted, and that short line can still contain a fragment of text. Request bodies and console output aren't sent. Stack traces from the desktop app's background process have your home folder and install location removed. In the web app and desktop window, this also covers page-load and request timings (without query strings). We may also record the page's layout and your interactions with it (session replay) for some sessions in the web app and the desktop app's window, with on-screen text and everything you type masked. |
 
 Crash reports contain error details and stack traces; we don't create or upload memory dumps.
 
@@ -210,12 +210,12 @@ For deployment administrators, the renderer runtime configuration's `OTEL_ENDPOI
 
 Turning off analytics also stops the analytics events our servers record about your account. The switches don't cover:
 
-- **Server logs.** They record identifiers (such as user, chat and run IDs, and sometimes your email address), counts, durations, status codes and IP addresses, not the content of your prompts, chats, tool inputs or outputs, or files. (Server logs are separate from browser telemetry, whose IP address is discarded as described in [Approximate location](#approximate-location).) File paths can appear in error logs for file operations. Server logs are kept for 3 days at TRACE and DEBUG and for 30 days at INFO and above, and metrics for 30 days.
+- **Server logs.** They record identifiers (such as user, chat and run IDs, and sometimes your email address), counts, durations, status codes and IP addresses. They're built to leave out the content of your prompts, chats, tool inputs or outputs, and files, but an error line can still carry a fragment. If an agent reports a problem with Reliant, the report can quote from the chat, and we can keep it longer. (Server logs are separate from browser telemetry, whose IP address is discarded as described in [Approximate location](#approximate-location).) File paths can appear in error logs for file operations. Server logs are kept for 3 days at TRACE and DEBUG and for 30 days at INFO and above, and metrics for 30 days.
 - **Server-side error reports**, which go to our own telemetry store with the same shortening and credential redaction.
 - **Daemon timings.** For each tool call and command our servers send a daemon, the daemon records how it went and sends that back over its existing connection to our gateway, which files it in our own telemetry store with the request that asked for it. Each record holds the tool or command name, request IDs, the outcome (for example `ok` or `tool_error`), a short error code and how long it took, and names the daemon's Reliant version. It never includes the tool's input or output, a command line, a file path, file contents, environment values or error messages. The daemon only records work our servers asked it to do, never anything else on the machine, and it holds no telemetry credential. To turn it off on a machine, start its daemon with `reliant daemon start --no-trace-relay` (or set `RELIANT_DAEMON_NO_TRACE_RELAY=true`); the standard `OTEL_SDK_DISABLED=true` or `OTEL_TRACES_EXPORTER=none` turn it off too.
 - **Billing usage records:** the model, token count and cost of each request, which we need to bill you. These cover Reliant AI. Usage on your own keys and logins is covered by [Model usage records](#model-usage-records).
 - **Model usage records:** the counts described under [Model usage records](#model-usage-records).
-- **Update checks:** the desktop app checks `downloads.reliantlabs.io` for updates, which sends your IP address and app version. Updates download only after you agree.
+- **Update checks and app settings:** the desktop app contacts our servers to check for updates and load app settings, which sends your IP address and app version. Updates download only after you agree.
 
 This docs site is hosted by Mintlify, which may collect usage analytics about it under [its privacy policy](https://www.mintlify.com/legal/privacy). Our marketing site, reliantlabs.io, has its own cookie choices under **Your privacy choices** in its footer; they don't apply to this docs site.
 
@@ -302,7 +302,7 @@ This section covers what Reliant Cloud collects. Anything else your app adds, su
 
 ### Chats
 
-Deleting a chat **archives** it. Deleting the archived chat **permanently deletes** it, along with its messages, tool outputs and attachments.
+Deleting a chat **archives** it. Deleting the archived chat **permanently deletes** the conversation. Some files and records connected to it can stay until you delete your account, and a few after that.
 
 Commands the chat left running in the background are stopped on your machine, usually within two minutes if the machine is connected. Commands an agent started with `keep_alive` go on: stop them in the Commands panel.
 
@@ -312,7 +312,7 @@ Go to **Settings → Machines** and delete the machine. This deletes its disk an
 
 ### Credentials and integrations
 
-You can remove API keys and provider logins, and disconnect integrations, in the app's settings at any time. For Gmail, we also revoke the token with Google. Data an integration already pulled into a chat stays there until you delete the chat.
+You can remove API keys and provider logins, and disconnect integrations, in the app's settings at any time. For Gmail, we also revoke the token with Google. Data an integration already pulled into a chat stays there until you delete the chat. Details of emails and other events that reached an automation can stay until you delete your account.
 
 ### Your account
 
@@ -320,17 +320,17 @@ Go to **Settings → Account → Delete account**, or email support@reliantlabs.
 
 - **Before you can delete:** deletion is blocked while a paid subscription is active, so cancel it in the billing settings first. A wallet balance doesn't block deletion.
 - **Your wallet balance:** Wallet top-ups include a 5% service fee; coupon credits carry none. Reliant AI usage is billed at the provider's price. When you delete your account, we refund the face value of your unused paid credit to the card you paid with (the service fee isn't refunded), and promotional credit, such as credit from coupons, is forfeited. Promotional credit counts as spent before paid credit, so a coupon can't be turned into cash. The confirmation screen shows both amounts before you confirm. Card refunds usually take 5–10 business days to appear. If a refund can't go back to your card automatically, our support team refunds it for you.
-- **What's deleted:** your sign-in identity, chats and everything in them, projects, workflows, automations and their history, settings, credentials, model usage records, the record of what your agents did in connected integrations, and cloud machines. If you host apps with us, delete them first, or ask support to remove them.
-- **What we keep:** invoices, usage records, subscription and wallet history, records of any refund made at deletion, and records at Stripe, as the law requires. We remove or replace your account identifiers in them where we can.
+- **What's deleted:** your sign-in identity, chats, projects, workflows, automations and their history, model usage records, the record of what your agents did in connected integrations, cloud machines, and most settings and credentials. If you host apps with us, delete them first, or ask support to remove them.
+- **What we keep:** invoices, usage records, subscription and wallet history, records of any refund made at deletion, and records at our payment processor, as the law requires. We remove or replace your account identifiers in them where we can. Some other records stay too, for example for security and running the service. They can include contact details, your organization's name, some content, settings and credentials, and copies in the systems we use for sales and marketing.
 
 ### How long we keep things
 
 | Data | Retention |
 | --- | --- |
-| Chats, messages, tool outputs, attachments | Until you delete them |
-| Workflow run history (each step's inputs and outputs) | 30 days after the run ends, for runs that completed or were cancelled. Until you delete the chat: the history of failed and paused runs, and the inputs and outputs of steps that run a shell command or an action, in every run |
-| Large stored workflow payloads | 30 days |
-| Credentials | Until you remove or disconnect them |
+| Chats, messages, tool outputs, attachments | Until you delete them, with the exceptions [above](#chats) |
+| Workflow run history (each step's inputs and outputs) | Until you delete the chat, or earlier |
+| Large stored workflow payloads | 30 days after they were last written |
+| Credentials | Until you remove or disconnect them, with the exceptions [above](#your-account) |
 | Record of what an agent did in a connected integration (what it wrote, and where) | 30 days |
 | Cloud machine disks | Until you delete the machine, except as described in [Local daemon vs. cloud machine](#local-daemon-vs-cloud-machine) |
 | Hosted app databases | Until you delete them. Databases in an account's environments are backed up continuously, with point-in-time restore over the last 7 days, and a deleted database's backups are purged about 14 days after it is deleted. The database of a [no-account deploy](/forge/deploy-without-an-account) is **not** backed up |
@@ -350,7 +350,7 @@ Go to **Settings → Account → Delete account**, or email support@reliantlabs.
 | A day's random value for the daily visitor code | Held in memory only and deleted shortly after its day ends (never more than 48 hours). Never written to disk or to a backup |
 | Crash and error data in our telemetry store | 30 days |
 | Session replays (web app and desktop window) in our telemetry store | 14 days |
-| Crash and error data and session replays sent to Sentry (web app and desktop window) before we moved error reporting off it | According to Sentry's retention settings for our account |
+| Crash and error data and session replays sent to a provider we no longer use | According to that provider's retention settings for our account |
 | Billing records, including refunds made at deletion | As long as tax and accounting law requires, typically 7 years |
 
 The [Privacy Policy](https://reliantlabs.io/privacy#retention) has the complete list.
@@ -391,6 +391,6 @@ Remove-Item -Recurse -Force "$env:APPDATA\reliant"
 ## More detail
 
 - [Privacy Policy](https://reliantlabs.io/privacy): the full legal version, including your rights under GDPR and CCPA
-- [Subprocessors](https://reliantlabs.io/subprocessors): every company that processes data for us, and what each one processes
+- [Subprocessors](https://reliantlabs.io/subprocessors): the companies that process your data to provide the service, and what each one processes
 - **Need a data processing agreement?** Email support@reliantlabs.io.
 - **Security issues:** email [security@reliantlabs.io](mailto:security@reliantlabs.io).

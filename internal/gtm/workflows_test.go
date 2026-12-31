@@ -22,6 +22,7 @@ import (
 type fakeCatalog struct {
 	workflows map[string]*WorkflowInfo
 	readers   map[string][]string
+	defs      map[string]string
 	assigned  []string
 	// assignTo, when set, is the org AssignOrg reports the workflow has (one
 	// that took another org first); assignErr fails it.
@@ -68,6 +69,26 @@ func (c *fakeCatalog) Describe(_ context.Context, orgID string, ids []string) (m
 		}
 	}
 	return out, nil
+}
+
+// ListGTM reads every workflow of the org that is linked, or userID's to read
+// and mentions a GTM tool, as the app's catalog does.
+func (c *fakeCatalog) ListGTM(ctx context.Context, orgID, userID string, linked []string, limit int) ([]WorkflowSource, error) {
+	var out []WorkflowSource
+	for id, w := range c.workflows {
+		isLinked := slices.Contains(linked, id)
+		_, denied := c.Get(ctx, userID, id)
+		if w.OrgID != orgID || (!isLinked && (denied != nil || !strings.Contains(c.defs[id], "gtm"))) {
+			continue
+		}
+		src := WorkflowSource{WorkflowInfo: *w}
+		if denied == nil {
+			src.Definition = c.defs[id]
+		}
+		out = append(out, src)
+	}
+	slices.SortFunc(out, func(a, b WorkflowSource) int { return strings.Compare(a.ID, b.ID) })
+	return out[:min(len(out), limit)], nil
 }
 
 // fakeTriggerStatus is each workflow's activity, as its owner (owners)
