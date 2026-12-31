@@ -75,6 +75,7 @@ type ServiceService interface {
 	ListItems(ctx context.Context, actor gtm.Actor, in gtm.ListItemsInput) (gtm.ListItemsResult, error)
 	ListStrategies(ctx context.Context, actor gtm.Actor, in gtm.ListStrategiesInput) (gtm.ListStrategiesResult, error)
 	ListStrategyLibrary(ctx context.Context, actor gtm.Actor, in gtm.ListStrategyLibraryInput) (gtm.ListStrategyLibraryResult, error)
+	ListWorkflows(ctx context.Context, actor gtm.Actor) (gtm.ListWorkflowsResult, error)
 	ListWorkflowTemplates(ctx context.Context, actor gtm.Actor, in gtm.ListWorkflowTemplatesInput) (gtm.ListWorkflowTemplatesResult, error)
 	ResolveInDoubtSend(ctx context.Context, actor gtm.Actor, in gtm.ResolveInDoubtSendInput) (gtm.Item, error)
 	RecordItemPublication(ctx context.Context, actor gtm.Actor, in gtm.RecordItemPublicationInput) (gtm.Item, gtm.Publication, error)
