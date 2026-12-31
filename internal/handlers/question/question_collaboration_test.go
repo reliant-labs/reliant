@@ -4,7 +4,6 @@ package question
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"testing"
 
@@ -25,8 +24,8 @@ import (
 
 // A chat's reply and manage members answer its questions (control-plane
 // docs/design/chat-collaboration.md §2.3, §6.1, §7): only with collaboration
-// on, under the funding rule a member's send meets, recorded as theirs, and of
-// two people answering one question exactly one wins.
+// on, recorded as theirs, and of two people answering one question exactly one
+// wins.
 
 const qOrg = "org-q"
 
@@ -37,15 +36,8 @@ func (qGrants) ChatMemberRole(_ context.Context, _, userID string) (core.ChatMem
 	return map[string]core.ChatMemberRole{"dana": core.ChatMemberReply, "sam": core.ChatMemberManage, "vic": core.ChatMemberView}[userID], nil
 }
 
-// qGate is the chat service's reply gate: refuse is what a member is told.
-type qGate struct{ refuse error }
-
-func (g qGate) MemberReplyRefusal(_ context.Context, chat *db.Chat, sender string) error {
-	if sender == chat.UserID {
-		return nil
-	}
-	return g.refuse
-}
+// qGate is the chat service's reply gate: who an answer is recorded as from.
+type qGate struct{}
 
 func (qGate) ReplyAuthor(_ context.Context, chat *db.Chat, sender string) db.MessageAuthor {
 	if sender == chat.UserID {
@@ -253,16 +245,11 @@ func TestResolveQuestion_WhoMayAnswer(t *testing.T) {
 	}
 }
 
-// A member's answer drives the owner's run as a message does, so a chat on
-// the owner's own account refuses it (§5.3), as it would their message.
-func TestResolveQuestion_AMembersAnswerMeetsTheFundingRule(t *testing.T) {
-	refused := errors.New("this chat runs on Alex's own AI account")
-	svc, calls := newQService(t, true, qGate{refuse: refused}, askUser(), true)
-	assert.ErrorIs(t, answer(svc, "dana"), refused)
-	assert.Empty(t, calls.answered)
-
-	svc, calls = newQService(t, true, nil, askUser(), true)
-	assert.True(t, svcerr.IsNotFound(answer(svc, "dana")), "with no gate wired, a member's answer is refused")
+// With nothing to say who answered, a member's answer is refused: recorded
+// without their name it would read as the owner's.
+func TestResolveQuestion_AMembersAnswerNeedsTheReplyGate(t *testing.T) {
+	svc, calls := newQService(t, true, nil, askUser(), true)
+	assert.True(t, svcerr.IsNotFound(answer(svc, "dana")))
 	assert.Empty(t, calls.answered)
 }
 

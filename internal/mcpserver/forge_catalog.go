@@ -18,11 +18,14 @@ type ForgeTool struct {
 }
 
 // ForgeTools is the grantable catalog of the Reliant Cloud connector, in
-// forge's order.
+// forge's order: the tools of forge's that are served (forgeToolArguments).
 func ForgeTools() []ForgeTool {
 	hosted := forgecli.HostedTools()
 	out := make([]ForgeTool, 0, len(hosted))
 	for _, t := range hosted {
+		if _, served := forgeToolArguments[t.Name]; !served {
+			continue
+		}
 		out = append(out, ForgeTool{Name: t.Name, Title: t.Title, Description: t.Description, Mutating: t.Mutating})
 	}
 	return out
