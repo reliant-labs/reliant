@@ -1,0 +1,2 @@
+[chromium] › e2e/personal-accounts-geometry.spec.ts:40:3 › personal accounts remain usable without overlap at 320px content width
+::error file=e2e/personal-accounts-geometry.spec.ts,title=[chromium] › e2e/personal-accounts-geometry.spec.ts:40:3 › personal accounts remain usable without overlap at 320px content width,line=49,col=24
