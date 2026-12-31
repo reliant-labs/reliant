@@ -38,6 +38,7 @@ import { ReadOnlyLanding } from "../src/components/read-only-landing";
 import { TranscriptJumpControls } from "../src/components/transcript-jump-controls";
 import { ProjectPicker, RunsPanel, WorkspaceSettings } from "../src/components/workspace-panels";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
+import { useRecentMachineFilter } from "../src/lib/recent-machine-filter";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import type { Chat } from "../src/gen/reliant/v1/chat_pb";
 import { useAuth } from "../src/lib/auth/use-auth";
@@ -201,6 +202,7 @@ function Organizations({
       readOnly={readOnly}
       logout={logout}
       orgId={orgId}
+      defaultOrgId={orgs.data ? defaultOrganization(orgs.data) : undefined}
       organizations={organizations}
       selectOrg={(id, destination) => {
         if (id === orgId || !organizations.some((org) => org.id === id)) return;
@@ -245,6 +247,7 @@ function Agents({
   readOnly,
   email,
   orgId,
+  defaultOrgId,
   organizations,
   selectOrg,
   initialScreen,
@@ -256,6 +259,7 @@ function Agents({
   readOnly: boolean;
   email?: string;
   orgId?: string;
+  defaultOrgId?: string;
   organizations: Organization[];
   selectOrg: (id: string, screen: Screen) => void;
   initialScreen: Screen;
@@ -356,6 +360,13 @@ function Agents({
     enabled: searching && !readOnly && !!term && term === lookup,
   });
   const recentChats = recent.data?.chats ?? [];
+  const recentMachineFilter = useRecentMachineFilter({
+    enabled: !readOnly,
+    activeOrgId: orgId,
+    defaultOrgId,
+    multiOrg: organizations.length > 1,
+    chats: recentChats,
+  });
   const searchResults = !term
     ? recentChats
     : readOnly
@@ -490,13 +501,13 @@ function Agents({
     };
   }, [openChat, showScreen, subject, readOnly, orgId, restore]);
 
-  function startSearch() {
+  const startSearch = useCallback(() => {
     stopOpening();
     setQuery("");
     setLookup("");
     setSearching(true);
-  }
-  function toggleSidebar() {
+  }, [stopOpening]);
+  const toggleSidebar = useCallback(() => {
     stopOpening();
     Keyboard.dismiss();
     if (split) {
@@ -506,10 +517,8 @@ function Agents({
       setPickingOrg(false);
     } else if (drawer) closeDrawer();
     else setDrawer(true);
-  }
-  function showNew() {
-    showScreen("new");
-  }
+  }, [closeDrawer, drawer, split, stopOpening]);
+  const showNew = useCallback(() => showScreen("new"), [showScreen]);
   function started(chat: Chat) {
     showChat(chat);
     // A general chat must be findable in recents even if the drawer was filtered.
@@ -533,15 +542,18 @@ function Agents({
     screen === "conversation" && transcriptNavigation?.chatId === selected?.id
       ? transcriptNavigation?.navigation
       : undefined;
-  const transcriptJumps =
-    navigation && (navigation.canJumpToBottom || navigation.canJumpToLastUserMessage)
-      ? {
-          canJumpToBottom: navigation.canJumpToBottom,
-          canJumpToLastUserMessage: navigation.canJumpToLastUserMessage,
-          onJumpToBottom: navigation.jumpToBottom,
-          onJumpToLastUserMessage: navigation.jumpToLastUserMessage,
-        }
-      : undefined;
+  const transcriptJumps = useMemo(
+    () =>
+      navigation && (navigation.canJumpToBottom || navigation.canJumpToLastUserMessage)
+        ? {
+            canJumpToBottom: navigation.canJumpToBottom,
+            canJumpToLastUserMessage: navigation.canJumpToLastUserMessage,
+            onJumpToBottom: navigation.jumpToBottom,
+            onJumpToLastUserMessage: navigation.jumpToLastUserMessage,
+          }
+        : undefined,
+    [navigation],
+  );
   // Both the cover and the landscape inner display can put UIKit's controls
   // in a trailing safe-area gutter. Upright unfolded uses a horizontal bar.
   const useSystemGutter = duo && !duoPortrait && right >= 48;
@@ -591,7 +603,9 @@ function Agents({
           />
         ) : null}
         <WorkspaceSidebar
-          chats={recentChats}
+          chats={recentMachineFilter.chats}
+          machineMenu={recentMachineFilter.menu}
+          mainWorktrees={recent.data?.mainWorktrees}
           selected={screen === "conversation" ? selected?.id : undefined}
           loading={recent.isPending}
           failed={recent.isError}
@@ -662,16 +676,12 @@ function Agents({
       }
     : undefined;
 
-  return (
-    // Extend the pane surfaces beneath UIKit's transparent chrome. Only the
-    // content takes insets, so the drawer spans the full height without
-    // placing an interactive element under the status bar or cover camera.
-    <SafeAreaView
-      edges={nativeHeader ? [] : undefined}
-      style={[styles.root, { backgroundColor: c.background }]}
-      {...edgeSwipe}
-    >
-      {nativeHeader ? (
+  // Expo Router registers toolbar options by element identity. Recreating
+  // children while the native stack applies those options can make it
+  // unregister/re-register them on every render (and crash on startup).
+  const nativeChrome = useMemo(
+    () =>
+      nativeHeader ? (
         <>
           <Stack.Screen
             options={{
@@ -766,7 +776,44 @@ function Agents({
             </>
           )}
         </>
-      ) : null}
+      ) : null,
+    [
+      nativeHeader,
+      c.action,
+      c.ink,
+      searching,
+      split,
+      drawer,
+      screen,
+      title,
+      closeSearch,
+      sidebarLabel,
+      sidebarHint,
+      toggleSidebar,
+      sidebarToolbar,
+      startSearch,
+      readOnly,
+      showNew,
+      showBackAction,
+      sidebarVisible,
+      selected,
+      showChat,
+      useSystemGutter,
+      covered,
+      transcriptJumps,
+    ],
+  );
+
+  return (
+    // Extend the pane surfaces beneath UIKit's transparent chrome. Only the
+    // content takes insets, so the drawer spans the full height without
+    // placing an interactive element under the status bar or cover camera.
+    <SafeAreaView
+      edges={nativeHeader ? [] : undefined}
+      style={[styles.root, { backgroundColor: c.background }]}
+      {...edgeSwipe}
+    >
+      {nativeChrome}
       <KeyboardAvoidingView style={styles.shell} behavior={nativeHeader ? "padding" : undefined}>
         <View style={styles.content}>
           {split ? (
@@ -933,6 +980,7 @@ function Agents({
                   review={review}
                   readOnly={readOnly}
                   active={screen === "conversation" && !covered}
+                  preservePositionOnResize={duo}
                   onContextUsage={showContextUsage}
                   onSessionChange={showSession}
                   onTranscriptNavigationChange={showTranscriptNavigation}
@@ -957,7 +1005,17 @@ function Agents({
                 openChat={openChat}
               />
             ) : null}
-            {screen === "settings" ? <WorkspaceSettings email={email} logout={logout} /> : null}
+            {screen === "settings" ? (
+              <WorkspaceSettings
+                email={email}
+                logout={logout}
+                organization={
+                  PERSON_MODE && !readOnly
+                    ? organizations.find((org) => org.id === orgId)
+                    : undefined
+                }
+              />
+            ) : null}
           </View>
           {duo && !useSystemGutter && !covered && transcriptJumps ? (
             <View

@@ -17,6 +17,7 @@ import (
 type LedgerQueries interface {
 	InsertIntegrationWrite(ctx context.Context, w *core.IntegrationWrite) error
 	CompleteIntegrationWrite(ctx context.Context, id string, res core.IntegrationWriteResult, at time.Time) (bool, error)
+	ListIntegrationWritesByID(ctx context.Context, ids []string) ([]*core.IntegrationWrite, error)
 	GetIntegrationWriteByObject(ctx context.Context, integration, scope, objectKind, objectID string) (*core.IntegrationWrite, error)
 	ListRecentIntegrationWrites(ctx context.Context, integration, scope string, since time.Time, limit int) ([]*core.IntegrationWrite, error)
 	PruneIntegrationWrites(ctx context.Context, before time.Time) (int64, error)
@@ -55,6 +56,16 @@ func (l *Ledger) CompleteIntegrationWrite(ctx context.Context, id string, res co
 		return false, fmt.Errorf("complete integration write: %w", err)
 	}
 	return settled, nil
+}
+
+// ListIntegrationWritesByID returns the entries with these ids; one that does
+// not exist is left out.
+func (l *Ledger) ListIntegrationWritesByID(ctx context.Context, ids []string) ([]*core.IntegrationWrite, error) {
+	ws, err := l.q.ListIntegrationWritesByID(orm.Detached(ctx), ids)
+	if err != nil {
+		return nil, fmt.Errorf("list integration writes by id: %w", err)
+	}
+	return ws, nil
 }
 
 // GetIntegrationWriteByObject finds the completed write that produced or

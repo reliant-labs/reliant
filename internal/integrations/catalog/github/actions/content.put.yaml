@@ -30,6 +30,7 @@ description: >-
 keywords: [file, write, commit, create, update, put, contents, publish, post]
 placement: server
 mutates: true
+repeatable: true
 target_params: [owner, repo, path, branch]
 params:
   type: object

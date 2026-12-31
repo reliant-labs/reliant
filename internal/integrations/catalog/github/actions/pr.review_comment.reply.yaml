@@ -12,6 +12,7 @@ description: >-
 keywords: [pull request, pr, review comment, reply, thread, inline, respond, address]
 placement: server
 mutates: true
+repeatable: false
 target_params: [owner, repo]
 tool:
   expose: true

@@ -152,9 +152,6 @@ func TestSetChatDaemon_AWaitingRunGoesOnAsSoonAsItsChatIsMoved(t *testing.T) {
 
 	var suite temporaltest.WorkflowTestSuite
 	env := suite.NewTestWorkflowEnvironment()
-	// Activities read the database in real time; the suite's 3s default trips
-	// on a loaded host.
-	env.SetTestTimeout(30 * time.Second)
 	f := newWaitingRunFixture(t, &moveSignalClient{onSignal: func(_ context.Context, workflowID, name string, arg interface{}) error {
 		return env.SignalWorkflowByID(workflowID, name, arg)
 	}})

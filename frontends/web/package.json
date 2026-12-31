@@ -27,6 +27,7 @@
       "MessageService",
       "ModelEndpointService",
       "NotificationService",
+      "OrgPolicyImpactService",
       "OrgProviderAccountService",
       "OrgUsageService",
       "PackageCommandsService",

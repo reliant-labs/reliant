@@ -140,7 +140,8 @@ func (a *ActionActivity) Category() schema.ActivityCategory { return schema.Cate
 //
 // Two transient failures are tried again first, by failing the attempt: a
 // rate limit (action_rate_limit.go) and a read's first attempt
-// (action_read_retry.go).
+// (action_read_retry.go). A write an earlier attempt may have sent is not
+// sent again (action_write_cut_off.go).
 func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*reliantv1.ActionOutput, error) {
 	rtx := input.Runtime
 	args := input.Node.GetAction()
@@ -233,9 +234,10 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 		}
 	}
 
+	inv := serverActionInvocation(ctx, rtx)
 	site := httpaction.CallSite{
 		RunID: rtx.WorkflowID, NodeID: rtx.StepID, ToolCallID: invokeToolCallID(rtx.WorkflowID, rtx.StepID, rtx.LoopNodeID, rtx.LoopIteration),
-		ExecutionKey:   serverActionInvocation(ctx, rtx).ExecutionKey,
+		ExecutionKey: inv.ExecutionKey, Attempt: inv.Attempt,
 		ActingIdentity: rtx.ActingIdentity, Automation: rtx.Automation,
 		// A workflow's own action step: the one caller a server-side
 		// repository content write is allowed from (httpaction's
@@ -253,6 +255,13 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 		site.StepCredential = cred
 	}
 	result, runErr := a.runner.RunAuthenticated(ctx, resolved.Manifest, resolved.Spec, params, a.credentials, site)
+	// A write an earlier attempt of this step may have sent was not sent
+	// again (action_write_cut_off.go).
+	if out, failure, cut := writeCutOff(ctx, uses, rtx.Unattended, runErr); cut {
+		activity.GetLogger(ctx).Warn("[Action] Not sending a write an earlier attempt may have sent", "stepID", rtx.StepID, "uses", uses,
+			"attempt", site.Attempt, "reason", runErr)
+		return out, failure
+	}
 	// A rate limit is waited out before the graph hears of it
 	// (action_rate_limit.go).
 	if limited := rateLimitRetry(ctx, result, runErr); limited != nil {

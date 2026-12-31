@@ -9,6 +9,7 @@
  * workspaces the list carries, and the projects in scope.
  */
 
+import { groupWorkspaceChats } from "@reliantlabs/app-core/chat-grouping";
 import type { WorktreeSummary } from "../gen/reliant/v1/worktree_pb";
 import { compareChatGroups, sortChats, type ChatOrderFields, type NeedsAttention } from "./chatListOrder";
 import { isWorkspaceClosed, mainWorkspaceOf, workspaceOfChat } from "./chatWorkspace";
@@ -72,50 +73,8 @@ export function groupByWorkspace<T extends GroupableChat>(
   mainWorktrees: readonly WorktreeSummary[] | undefined,
   { sortOrder, needsAttention }: GroupOptions<T>,
 ): WorkspaceGroup<T>[] {
-  const groups = new Map<string, WorkspaceGroup<T>>();
-  for (const chat of chats) {
-    const worktree = workspaceOfChat(chat, mainWorktrees);
-    const groupId = worktree?.id ?? (chat.worktreeId || `no-worktree:${projectId}`);
-    let group = groups.get(groupId);
-    if (!group) {
-      group = {
-        worktreeId: groupId,
-        worktreeName: worktree?.name ?? "Unknown workspace",
-        worktreeBranch: worktree?.branch ?? "Unknown workspace",
-        projectId,
-        chats: [],
-        isMain: worktree?.isMain ?? false,
-      };
-      groups.set(groupId, group);
-    }
-    group.chats.push(chat);
-  }
-  for (const group of groups.values()) {
-    group.chats = sortChats([...group.chats], sortOrder, needsAttention);
-  }
-
   const main = mainWorkspaceOf(projectId, mainWorktrees);
-  if (main && !main.deletedAt && !isWorkspaceClosed(main) && !groups.has(main.id)) {
-    groups.set(main.id, {
-      worktreeId: main.id,
-      worktreeName: main.name,
-      worktreeBranch: main.branch,
-      projectId,
-      chats: [],
-      isMain: true,
-    });
-  }
-
-  // Groups rank by their leading chat under the selected sort order, so a
-  // group only moves when the chat at its top moves.
-  return Array.from(groups.values()).sort((a, b) => {
-    if (a.isMain && a.chats.length === 0) return -1;
-    if (b.isMain && b.chats.length === 0) return 1;
-    if (a.chats.length === 0 && b.chats.length > 0) return 1;
-    if (b.chats.length === 0 && a.chats.length > 0) return -1;
-    if (a.chats.length === 0 && b.chats.length === 0) return a.worktreeId.localeCompare(b.worktreeId);
-    return compareChatGroups(a.chats, b.chats, sortOrder, needsAttention);
-  });
+  return groupWorkspaceChats(projectId, chats, (chat) => workspaceOfChat(chat, mainWorktrees), main, isWorkspaceClosed(main), sortOrder, needsAttention);
 }
 
 /**

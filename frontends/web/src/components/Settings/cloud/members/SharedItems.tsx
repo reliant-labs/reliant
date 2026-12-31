@@ -1,16 +1,16 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * Settings › Members › Shared (admins and owners): the chats and projects
- * other members shared with the org, each with "Make private"
- * (control-plane docs/design/org-sharing.md: "an admin list in Settings ›
- * Organization of shared items with Make private").
+ * Settings › Members › Shared: the one place to manage sharing. The person's
+ * own projects and groups come first (YourSharing), for every member. An admin
+ * or owner also gets the chats and projects other members shared with the org,
+ * each with "Make private" (control-plane docs/design/org-sharing.md).
  *
- * The lists are ListSharedChats and ListSharedProjects for this org, which
- * never include the caller's own shares, so an admin's own are not here.
- * Making one private is SetChatVisibility / SetProjectVisibility PRIVATE by an
- * admin who is a viewer, which the server records as an admin unshare in the
- * org's share history; the owner keeps the item and may share it again.
+ * The other members' lists are ListSharedChats and ListSharedProjects for this
+ * org, which never include the caller's own shares. Making one private is
+ * SetChatVisibility / SetProjectVisibility PRIVATE by an admin who is a
+ * viewer, which the server records as an admin unshare in the org's share
+ * history; the owner keeps the item and may share it again.
  */
 
 import { useState, type ReactNode } from "react";
@@ -21,12 +21,13 @@ import type { Chat } from "@/gen/reliant/v1/chat_pb";
 import type { Project } from "@/gen/reliant/v1/project_pb";
 import { useListSharedChats, useListSharedProjects } from "@/hooks/sharing-service-hooks_gen";
 import { useOrgMemberNames, useSetChatShared, useSetProjectShared } from "@/hooks/sharing-queries";
-import { homePath, projectsPath } from "@/lib/paths";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
 import { toast } from "@/lib/toast-manager";
+import { canAdministerMembers } from "@/services/controlPlane/members";
 import type { MyOrg } from "@/services/controlPlane/orgs";
 
 import { shareErrorMessage } from "../../../Sharing/shareErrors";
+import { YourSharing } from "./YourSharing";
 
 /** A shared list's page: the servers' default and cap. */
 export const SHARED_PAGE_SIZE = 100;
@@ -40,6 +41,15 @@ interface Target {
 }
 
 export function SharedItems({ org }: { org: MyOrg }) {
+  return (
+    <div className="space-y-6" data-testid="shared-items">
+      <YourSharing org={org} />
+      {canAdministerMembers(org.role) && <OtherShares org={org} />}
+    </div>
+  );
+}
+
+function OtherShares({ org }: { org: MyOrg }) {
   const names = useOrgMemberNames(org.id);
   const ownerName = (userId: string) => names.get(userId) ?? "A former member";
   const [chatOffset, setChatOffset] = useState(0);
@@ -78,19 +88,7 @@ export function SharedItems({ org }: { org: MyOrg }) {
   };
 
   return (
-    <div className="space-y-6" data-testid="shared-items">
-      <p className="text-meta text-muted-foreground">
-        What other members of {org.name} shared with it, read-only. Your own shares are not listed here: open your chat's
-        Share dialog to stop sharing, or your project's Settings to stop sharing the project.
-      </p>
-      <div className="flex gap-2">
-        <Button variant="outline" size="sm" href={homePath()}>
-          Manage your chats
-        </Button>
-        <Button variant="outline" size="sm" href={projectsPath()}>
-          Manage your projects
-        </Button>
-      </div>
+    <>
       {error && (
         <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-meta text-destructive-ink">
           {error}
@@ -158,7 +156,7 @@ export function SharedItems({ org }: { org: MyOrg }) {
         }
         confirmLabel="Make private"
       />
-    </div>
+    </>
   );
 }
 

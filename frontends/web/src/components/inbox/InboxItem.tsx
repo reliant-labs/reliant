@@ -47,7 +47,7 @@ import {
   type InboxItem as InboxItemData,
   type InboxStorage as InboxStorageData,
 } from "@/gen/reliant/v1/inbox_pb";
-import { useInboxApprovalActions } from "@/hooks/approval-queries";
+import { approveConnectionProposal, useInboxApprovalActions, usePendingApprovals } from "@/hooks/approval-queries";
 import { answerQuestion } from "@/hooks/question-queries";
 import { inboxServiceKeys } from "@/hooks/inbox-service-hooks_gen";
 import { removeInboxItems } from "@/hooks/inbox-queries";
@@ -69,6 +69,8 @@ import { ApprovalActions } from "../Chat/ApprovalActions";
 import { ApprovalBatchConfirm } from "../Chat/ApprovalBatchConfirm";
 import { WaitingCalls } from "../Chat/ApprovalCalls";
 import { ApprovalCardView } from "../Chat/ApprovalCardView";
+import { ConnectionProposalCard } from "../Chat/ConnectionProposalCard";
+import { asConnectionProposal, proposalDenial } from "@/lib/connectionProposal";
 import { parseApprovalCard, planApprovalBatch, type ApprovalBatchPlan } from "@/lib/approvalCard";
 import { SafeMarkdown } from "../Chat/SafeMarkdown";
 import { SecretRequestCard } from "../Chat/SecretRequestCard";
@@ -1079,18 +1081,21 @@ function Expansion({
     const title = item.payload.value.title;
     // In a batch every row is the same run: name each decision after its card.
     const subject = (nested && parseApprovalCard(title).lead) || subjectName(item);
+    const isProposal = parseApprovalCard(title).connectionProposal;
     return (
       <CardInset padding="sm" className="space-y-3">
         {apartReason && <p className="text-xs text-warning-ink">{apartReason}</p>}
-        <ApprovalCardView title={title} hideLead={nested} />
+        {!isProposal && <ApprovalCardView title={title} hideLead={nested} />}
         {item.payload.value.approvalType === ApprovalType.WORKFLOW_STEP && (
           <WaitingCalls chatId={item.chatId} approvalId={item.payload.value.approvalId} />
         )}
-        {parseApprovalCard(title).connectionProposal ? (
+        {isProposal ? (
           <ProposalRowAction
             approvalId={item.payload.value.approvalId}
             itemId={item.itemId}
             chatId={item.chatId}
+            title={title}
+            hideLead={nested}
             subject={subject}
             onFailure={onRaceOrError}
           />
@@ -1210,53 +1215,80 @@ function ApprovalRowAction({
 }
 
 /**
- * An agent's connection proposal: approved only by making the connection in
- * its chat's card (ConnectionProposalCard), so the Inbox opens the chat, or
- * declines it here.
+ * An agent's connection proposal, decided here with the chat's own card
+ * (ConnectionProposalCard): making the connection approves it. The Inbox item
+ * carries only the title, so the proposal is read from the chat's approvals;
+ * when it cannot be read, the row offers the chat and Decline.
  */
 function ProposalRowAction({
   approvalId,
   itemId,
   chatId,
+  title,
+  hideLead,
   subject,
   onFailure,
 }: {
   approvalId: string;
   itemId: string;
   chatId: string;
+  title: string;
+  hideLead?: boolean;
   subject: string;
   onFailure: (verb: string) => (error: unknown) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const queryClient = useQueryClient();
   const decide = useInboxApprovalActions();
-  const decline = async () => {
+  const approvals = usePendingApprovals(chatId);
+  const approval = approvals.data?.approvals.find((a) => a.id === approvalId);
+  const proposal = approval && asConnectionProposal(approval);
+  const act = async (verb: "approve" | "deny", run: () => Promise<void>) => {
     setBusy(true);
     try {
-      await decide.deny(approvalId, { denialReason: "Declined" });
+      await run();
       removeInboxItems([itemId], queryClient);
     } catch (error) {
-      onFailure("deny")(error);
+      onFailure(verb)(error);
     } finally {
       setBusy(false);
     }
   };
-  return (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      <p className="mr-auto text-xs text-muted-foreground">Connect it from its chat: making the connection approves it.</p>
-      <button
-        type="button"
+  const decline = () =>
+    void act("deny", () => decide.deny(approvalId, { denialReason: proposalDenial(approvalId).denialReason }));
+
+  if (proposal) {
+    return (
+      <ConnectionProposalCard
+        approval={proposal}
+        hideLead={hideLead}
         disabled={busy}
-        onClick={() => void decline()}
-        aria-label={`Decline ${subject}`}
-        className="h-7 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-destructive-ink hover:bg-foreground/5 disabled:opacity-50"
-      >
-        Decline
-      </button>
-      <RunLink chatId={chatId} className={actionButtonClass}>
-        Open chat
-      </RunLink>
-    </div>
+        onConnected={(connectionId) => void act("approve", () => approveConnectionProposal(approvalId, connectionId))}
+        onDecline={decline}
+      />
+    );
+  }
+  return (
+    <>
+      <ApprovalCardView title={title} hideLead={hideLead} />
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <p className="mr-auto text-xs text-muted-foreground">
+          {approvals.isPending ? "Loading…" : "Reliant could not load this request here. Connect it from its chat."}
+        </p>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={decline}
+          aria-label={`Decline ${subject}`}
+          className="h-7 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-destructive-ink hover:bg-foreground/5 disabled:opacity-50"
+        >
+          Decline
+        </button>
+        <RunLink chatId={chatId} className={actionButtonClass}>
+          Open chat
+        </RunLink>
+      </div>
+    </>
   );
 }
 

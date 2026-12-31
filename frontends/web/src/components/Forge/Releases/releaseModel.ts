@@ -62,9 +62,11 @@ export interface EnvCell {
 
 export interface ChecksSummary {
   passed: number;
-  /** Gates that count (skipped ones do not). */
+  /** Gates that count: skipped ones do not, except an undetermined rollback's. */
   total: number;
   failed: number;
+  /** Checks a rollback was let past because they could not be determined: neither passed nor failed. */
+  undetermined: number;
   gates: ReleaseGate[];
 }
 
@@ -202,6 +204,18 @@ function rolledBackVersions(promotions: readonly ReleasePromotion[], rank: Reado
   return out;
 }
 
+/** How the summary of a rollback's would-refuse record starts. */
+const ROLLBACK_WOULD_REFUSE = "ROLLBACK (would refuse): ";
+
+/**
+ * Whether the gate records a rollback let past a check that determined
+ * nothing. It is skipped, but the check did apply, so unlike any other skipped
+ * gate it counts, and never as passed.
+ */
+export function isUndeterminedRollback(gate: Pick<ReleaseGate, "status" | "outcome" | "summary">): boolean {
+  return gate.status === "skipped" && (gate.outcome === "rollback" || gate.summary.startsWith(ROLLBACK_WOULD_REFUSE));
+}
+
 /** A promotion's checks, one verdict per gate name (the latest recorded wins); null when it recorded none. */
 export function checksOf(gates: ReleaseGate[]): ChecksSummary | null {
   if (gates.length === 0) return null;
@@ -212,11 +226,12 @@ export function checksOf(gates: ReleaseGate[]): ChecksSummary | null {
     if (!seen || (gate.finishedAt ?? "") >= (seen.finishedAt ?? "")) byName.set(gate.name, gate);
   }
   const unique = [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
-  const counted = unique.filter((gate) => gate.status !== "skipped");
+  const counted = unique.filter((gate) => gate.status !== "skipped" || isUndeterminedRollback(gate));
   return {
     passed: counted.filter((gate) => gate.status === "passed").length,
     total: counted.length,
     failed: counted.filter((gate) => gate.status === "failed" || gate.status === "error").length,
+    undetermined: counted.filter(isUndeterminedRollback).length,
     gates: unique,
   };
 }
@@ -488,13 +503,14 @@ export function releaseTimeline(
         by && `by ${by}`,
         promotion.targets.length > 0 && `scoped to ${promotion.targets.join(", ")}`,
         checks && `checks ${checks.passed}/${checks.total}`,
+        checks && checks.undetermined > 0 && `${checks.undetermined} not determined`,
       ].filter(Boolean);
       entries.push({
         key: `promote-${promotion.id}`,
         title: `Promoted to ${env.name}`,
         detail: bits.join(" · "),
         at: promotion.createdAt,
-        tone: checks && checks.failed > 0 ? "bad" : "ok",
+        tone: checks && checks.failed > 0 ? "bad" : checks && checks.undetermined > 0 ? "neutral" : "ok",
       });
       if (promotion.targets.length > 0) return;
       const next = chronological.slice(index + 1).find((p) => p.targets.length === 0);

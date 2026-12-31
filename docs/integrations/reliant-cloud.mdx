@@ -77,12 +77,18 @@ nodes:
       min_severity: high
       fixable: true
   - id: patch
-    type: action
-    uses: builtin://agent
-    with:
-      message: |
-        Say which of these to patch first.
-        {{ untrustedJson(nodes.findings.findings) }}
+    type: workflow
+    ref: builtin://agent
+    thread:
+      mode: new
+      inject:
+        role: user
+        content: |
+          Say which of these to patch first.
+          {{ untrustedJson(nodes.findings.data.findings) }}
+edges:
+  - from: findings
+    default: patch
 ```
 
 | Input | |
