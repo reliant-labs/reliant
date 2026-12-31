@@ -8,6 +8,7 @@ import { setRuntimeConfig } from "@/test/runtimeConfig";
 
 vi.mock("../hooks/privacy-queries", () => ({
   privacyConsent: () => ({ analyticsEnabled: true }),
+  privacyConsentKnown: () => true,
 }));
 
 // isDev must be false or the whole pipe is intentionally inert.

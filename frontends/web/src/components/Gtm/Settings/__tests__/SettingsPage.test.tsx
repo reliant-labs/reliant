@@ -23,6 +23,7 @@ describe("GtmSettingsView", () => {
     renderGtm(<GtmSettingsView sections={[...GTM_SETTINGS_SECTIONS, { id: "extra", title: "Extra", description: "More.", body: () => <p>more here</p> }]} />, reads(), { path: "/gtm/settings" });
     const setup = await screen.findByTestId("gtm-settings-setup");
     expect(within(setup).getByRole("link", { name: "Channels" })).toHaveAttribute("href", "/gtm/channels");
+    expect(within(setup).getByRole("link", { name: "Voice" })).toHaveAttribute("href", "/gtm/voice");
     expect(within(screen.getByTestId("gtm-settings-extra")).getByText("more here")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Approvals" })).toBeInTheDocument();
   });

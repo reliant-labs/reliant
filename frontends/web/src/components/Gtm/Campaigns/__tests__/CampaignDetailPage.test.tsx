@@ -96,6 +96,8 @@ const reads = (over: Record<string, unknown> = {}) => ({
   "GtmService.GetCampaign": { response: { campaign: live, coverage: [] } },
   "GtmService.ListStrategies": { response: { strategies: [strategy] } },
   "GtmService.ListChannels": { response: { channels: [] } },
+  "GtmService.ListAngles": { response: { angles: [] } },
+  "GtmService.GetCampaignDefaultAngle": { response: { campaignId: "cmp-1", revision: 0 } },
   "GtmService.ListCampaignSteps": { response: { steps } },
   "GtmService.ListCampaignTemplates": { response: { templates } },
   "GtmService.ListCampaignWorkflows": { response: { workflows: [mineWf, teammateWf] } },

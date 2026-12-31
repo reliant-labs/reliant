@@ -371,3 +371,42 @@ func TestSweep_AppliesTheRunsState(t *testing.T) {
 	}
 	assert.Len(t, held.Claims, 2, "the running one and the person's")
 }
+
+// A proposal nobody accepted is not built by claiming it.
+func TestClaim_ARunCannotDoTheWorkOfATaskStillInTriage(t *testing.T) {
+	w := newWorld(t)
+	task := w.task(ann, "a proposal", work.CategoryTriage)
+	run := w.agent(alice, acme, "builder")
+	for _, role := range []string{work.RoleBuild, work.RoleFix, work.RoleShip} {
+		_, err := w.svc.Claim(w.ctx, run, work.ClaimInput{TaskID: task.ID, Role: role})
+		assert.ErrorIs(t, err, work.ErrTriage, role)
+		got, err := w.svc.ClaimNext(w.ctx, run, work.ClaimNextInput{Role: role, Filter: work.TaskFilter{Categories: []work.Category{work.CategoryTriage}}})
+		require.NoError(t, err, role)
+		assert.Nil(t, got, role)
+	}
+
+	// Sorting it is what triage is for, and a person is not limited.
+	w.finish(run, w.claim(run, task.ID, "triage").Claim, work.OutcomeDone, "")
+	sorter := w.agent(alice, acme, "sorter")
+	got, err := w.svc.ClaimNext(w.ctx, sorter, work.ClaimNextInput{Role: "triage", Filter: work.TaskFilter{Categories: []work.Category{work.CategoryTriage}}})
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	reviewer := w.agent(alice, acme, "reviewer")
+	w.claim(reviewer, task.ID, work.RoleReview)
+	w.claim(ann, task.ID, work.RoleBuild)
+
+	// A trigger's run accepts by moving it, and only then claims.
+	unattended := w.agent(alice, acme, "nightly")
+	unattended.MayAccept = true
+	other := w.task(ann, "another", work.CategoryTriage)
+	_, err = w.svc.Claim(w.ctx, unattended, work.ClaimInput{TaskID: other.ID, Role: work.RoleBuild})
+	assert.ErrorIs(t, err, work.ErrTriage)
+	w.move(unattended, other.ID, work.CategoryReady)
+	held := w.claim(unattended, other.ID, work.RoleBuild)
+
+	// A claim held before the task went back to triage carries on.
+	w.move(ann, other.ID, work.CategoryTriage)
+	again := w.claim(unattended, other.ID, work.RoleBuild)
+	assert.True(t, again.AlreadyHeld)
+	assert.Equal(t, held.Claim.ID, again.Claim.ID)
+}
