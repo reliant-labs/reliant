@@ -84,6 +84,32 @@ edges:
   - {from: ask, default: [call_llm]}
 `
 
+// Two items side by side in the chat's own thread, each asking the same
+// question in the first iteration of a loop of its own: rows that differ in
+// nothing but their id.
+const parallelAskYAML = `
+name: agent
+entry: [items]
+nodes:
+  - id: items
+    type: loop
+    items: "{{ ['a', 'b'] }}"
+    parallel: true
+    thread: {mode: inherit}
+    inline:
+      entry: [rounds]
+      nodes:
+        - id: rounds
+          type: loop
+          while: "false"
+          inline:
+            entry: [ask]
+            nodes:
+              - id: ask
+                type: ask_question
+                args: {metadata: '{"type":"ask_user","questions":[{"question":"Go ahead?"}]}'}
+`
+
 // An approval, then a turn.
 const approvalNodeYAML = `
 name: agent
@@ -238,6 +264,17 @@ func (r *askRig) asked() (n int) {
 	return n
 }
 
+// open is the chat's unanswered questions.
+func (r *askRig) open() (ids []string) {
+	r.t.Helper()
+	pending, err := store.NewQuestionExtStore(r.repo.ORM()).ListPendingQuestionsByChat(context.Background(), r.chat)
+	require.NoError(r.t, err)
+	for _, q := range pending {
+		ids = append(ids, q.ID)
+	}
+	return ids
+}
+
 // record stores the answer, as ResolveQuestion does, and deliver signals it.
 func (r *askRig) record(id, answer string) {
 	r.t.Helper()
@@ -261,6 +298,26 @@ func (r *askRig) completes(run string) {
 func (r *askRig) kill(run string) {
 	r.t.Helper()
 	require.NoError(r.t, r.client.TerminateWorkflow(context.Background(), r.chat, run, "killed by the test"))
+}
+
+// resetToAsk resets run to the task that asked, so QuestionCreate runs again in
+// a run with a new id, which it returns.
+func (r *askRig) resetToAsk(run string) (string, error) {
+	r.t.Helper()
+	var askedBy int64
+	for it := r.client.GetWorkflowHistory(context.Background(), r.chat, run, false, enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT); it.HasNext(); {
+		e, err := it.Next()
+		require.NoError(r.t, err)
+		if a := e.GetActivityTaskScheduledEventAttributes(); a.GetActivityType().GetName() == "QuestionCreate" {
+			askedBy = a.GetWorkflowTaskCompletedEventId()
+		}
+	}
+	require.NotZero(r.t, askedBy)
+	reset, err := r.client.ResetWorkflowExecution(context.Background(), &workflowservice.ResetWorkflowExecutionRequest{
+		Namespace: "default", WorkflowExecution: &commonpb.WorkflowExecution{WorkflowId: r.chat, RunId: run},
+		WorkflowTaskFinishEventId: askedBy, RequestId: uuid.NewString(), Reason: "test",
+	})
+	return reset.GetRunId(), err
 }
 
 func (r *askRig) checkpoint() *v2.ResumeInput {
@@ -320,6 +377,37 @@ func TestAskQuestion_EachRunOfAChatAsks(t *testing.T) {
 			assert.Equal(t, 2, r.asked(), "it asks once more, not once per iteration it repeats")
 		})
 	}
+	t.Run("a dead run's open question is replaced by the next run's", func(t *testing.T) {
+		r := newAskRig(t, c, askNodeYAML)
+		run1 := r.start(nil)
+		first := r.waiting("questions", run1)
+		r.kill(run1)
+
+		run2 := r.start(r.checkpoint())
+		second := r.waiting("questions", run2) // the only open one
+		assert.NotEqual(t, first, second)
+		assert.Zero(t, r.events(run2)[enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_SIGNALED], "closing it tells the run nothing")
+		r.kill(run2)
+		r.record(second, answerContinue)
+		reset, err := r.resetToAsk(run2)
+		require.NoError(t, err)
+		r.completes(reset)
+		assert.Equal(t, 2, r.asked(), "the second run asks nothing again")
+	})
+	t.Run("parallel items of one run each keep their question", func(t *testing.T) {
+		r := newAskRig(t, c, parallelAskYAML)
+		run := r.start(nil)
+		var open []string
+		testkit.Eventually(t, "both items wait", func() bool {
+			open = r.open()
+			return len(open) == 2 && r.events(run)[enumspb.EVENT_TYPE_TIMER_STARTED] == 2
+		})
+		for _, id := range open {
+			r.answer(id, answerContinue)
+		}
+		r.completes(run)
+		assert.Equal(t, 2, r.asked())
+	})
 	t.Run("a loop asks in every iteration", func(t *testing.T) {
 		r := newAskRig(t, c, turnThenAskYAML)
 		run := r.start(nil)
@@ -374,21 +462,9 @@ func TestAskQuestion_AResumedRunKeepsItsAnswer(t *testing.T) {
 			id := r.waiting("questions", run)
 			r.kill(run)
 			r.record(id, answerContinue)
-			var askedBy int64
-			for it := c.GetWorkflowHistory(context.Background(), r.chat, run, false, enumspb.HISTORY_EVENT_FILTER_TYPE_ALL_EVENT); it.HasNext(); {
-				e, err := it.Next()
-				require.NoError(t, err)
-				if a := e.GetActivityTaskScheduledEventAttributes(); a.GetActivityType().GetName() == "QuestionCreate" {
-					askedBy = a.GetWorkflowTaskCompletedEventId()
-				}
-			}
-			require.NotZero(t, askedBy)
-			reset, err := c.ResetWorkflowExecution(context.Background(), &workflowservice.ResetWorkflowExecutionRequest{
-				Namespace: "default", WorkflowExecution: &commonpb.WorkflowExecution{WorkflowId: r.chat, RunId: run},
-				WorkflowTaskFinishEventId: askedBy, RequestId: uuid.NewString(), Reason: "test",
-			})
+			reset, err := r.resetToAsk(run)
 			require.NoError(t, err)
-			r.completes(reset.GetRunId())
+			r.completes(reset)
 			assert.Equal(t, 1, r.asked())
 		})
 	}
@@ -444,7 +520,7 @@ func TestAskQuestion_AQuestionThePreviousReleaseAsked(t *testing.T) {
 			run := r.start(nil)
 			r.answer(r.waiting("questions", run), answerContinue)
 			r.completes(run)
-			assert.Equal(t, 1, r.asked())
+			assert.Equal(t, 2, r.asked(), "the retry replaced the open question")
 		})
 	}
 }

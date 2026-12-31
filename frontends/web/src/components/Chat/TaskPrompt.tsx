@@ -17,8 +17,9 @@
  * list in one scroller: the user saw one item and a Submit that never
  * enabled.) A note is sent only with Not done, the mark it was typed under.
  *
- * Like QuestionPrompt, the form locks itself after submitting; its parent
- * remounts it (a new key) when the update could not be delivered.
+ * Like QuestionPrompt, the form locks itself after submitting. When the update
+ * could not be delivered, its parent rejects onSubmit's promise, which unlocks
+ * it as it is, or remounts it (a new key).
  */
 
 import { useId, useState, type ReactNode } from "react";
@@ -31,7 +32,7 @@ import { taskAnswers, type TaskOutcome } from "./askUserUtils";
 export interface TaskPromptProps {
   /** Each to-do item's text, in order. */
   tasks: string[];
-  onSubmit: (answers: { answers: QuestionAnswer[] }) => void;
+  onSubmit: (answers: { answers: QuestionAnswer[] }) => void | Promise<void>;
   /** Rendered inside a page that already scrolls (see QuestionPrompt). */
   inline?: boolean;
 }
@@ -81,7 +82,7 @@ export function TaskPrompt({ tasks, onSubmit, inline = false }: TaskPromptProps)
       done: m === "done",
       note: m === "not_done" ? notes[i] : undefined,
     }));
-    onSubmit(taskAnswers(tasks, outcomes));
+    void Promise.resolve(onSubmit(taskAnswers(tasks, outcomes))).catch(() => setSubmitting(false));
   };
 
   const mark = (index: number, value: Mark) => {

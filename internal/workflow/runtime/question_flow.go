@@ -169,14 +169,15 @@ func executeAskQuestionSignalFlow(ctx workflow.Context, input askQuestionExecuti
 		"temporal_workflow_id": info.WorkflowExecution.ID,
 		// A reset gives the run a new id and keeps this one, so the replayed
 		// run finds its own question and answer.
-		"run_id":         info.OriginalRunID,
-		"position":       askPosition(ctx, input),
-		"thread_id":      input.ThreadID,
-		"step_id":        input.StepID,
-		"loop_node_id":   input.LoopNodeID,
-		"loop_iteration": input.LoopIteration,
-		"node_path":      input.NodePath,
-		"metadata":       input.Metadata,
+		"run_id":            info.OriginalRunID,
+		"run_started_at_ms": info.WorkflowStartTime.UnixMilli(),
+		"position":          askPosition(ctx, input),
+		"thread_id":         input.ThreadID,
+		"step_id":           input.StepID,
+		"loop_node_id":      input.LoopNodeID,
+		"loop_iteration":    input.LoopIteration,
+		"node_path":         input.NodePath,
+		"metadata":          input.Metadata,
 	}
 
 	var createOutput struct {

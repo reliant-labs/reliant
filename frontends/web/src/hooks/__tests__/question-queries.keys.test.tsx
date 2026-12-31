@@ -8,6 +8,7 @@
  *  - a stream event patches the very entry the generated hook reads.
  */
 
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -31,6 +32,7 @@ function wrapper({ children }: { children: ReactNode }) {
 type Row = { questionId: string; threadId: string; status: string; async: boolean; toolCallId: string };
 let server: Row[];
 let calls: Record<string, number>;
+let refusal: ConnectError | undefined;
 
 beforeEach(() => {
   server = [
@@ -38,6 +40,7 @@ beforeEach(() => {
     { questionId: "qB", threadId: "spawn-b", status: "pending", async: false, toolCallId: "" },
   ];
   calls = { pending: 0, async: 0 };
+  refusal = undefined;
   setTransport(
     mockTransport({
       "QuestionService.ListPendingQuestions": () => {
@@ -49,6 +52,7 @@ beforeEach(() => {
         return { questions: server.filter((q) => q.async) };
       },
       "QuestionService.ResolveQuestion": (req) => {
+        if (refusal) throw refusal;
         const { questionId } = req as { questionId: string };
         server = server.map((q) => (q.questionId === questionId ? { ...q, status: "resolved" } : q));
         return {};
@@ -77,6 +81,17 @@ describe("QuestionService keys", () => {
 
     await waitFor(() => expect(ids(list.result.current.data)).toEqual([]));
     expect(calls.pending).toBe(2);
+  });
+
+  it("a refused answer refetches the list, which holds the question asked instead", async () => {
+    const list = renderHook(() => usePendingQuestions("c1"), { wrapper });
+    await waitFor(() => expect(ids(list.result.current.data)).toEqual(["qA", "qB"]));
+
+    server = server.map((q) => (q.questionId === "qA" ? { ...q, questionId: "qA2" } : q));
+    refusal = new ConnectError("question already answered or closed", Code.FailedPrecondition);
+    await expect(resolvePendingQuestion("c1", "qA", "reply", "{}")).rejects.toThrow(/already answered or closed/);
+
+    await waitFor(() => expect(ids(list.result.current.data)).toEqual(["qA2", "qB"]));
   });
 
   it("the generated useResolveQuestion invalidates the same entries", async () => {

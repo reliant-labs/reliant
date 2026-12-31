@@ -16,6 +16,7 @@
  *    composer in place, and a message while running queues to the main thread.
  */
 
+import { Code, ConnectError } from "@connectrpc/connect";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithQuery } from "../../../test/renderWithQuery";
@@ -88,6 +89,7 @@ vi.mock("../settings", () => ({ ChatSettingsPopover: () => null }));
 vi.mock("../WorkflowSelector", () => ({ WorkflowSelector: () => null }));
 
 import { ChatInput } from "../ChatInput";
+import { toast } from "@/lib/toast-manager";
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 import { emptyChatPullReads } from "@/test/chatPullReads";
@@ -147,6 +149,31 @@ describe("the composer answers the question of the thread in view", () => {
     });
     // Answering is not queueing: nothing went to A's mailbox.
     expect(sendAgentMessageMock).not.toHaveBeenCalled();
+  });
+
+  // A new run closes the question an earlier one left open and asks its own.
+  // An answer to the closed one is refused; the text stays, for the new one.
+  it("says why an answer was refused, and keeps it for the question asked instead", async () => {
+    answerQuestionMock.mockRejectedValueOnce(new ConnectError("question already answered or closed", Code.FailedPrecondition));
+    const composer = () => <ChatInput onSend={vi.fn()} chatId={CHAT_ID} isStreaming={true} selectedThreadId={SPAWN_A} />;
+    const { rerender } = renderWithQuery(composer());
+    const text = screen.getByPlaceholderText("Or type your own answer...");
+    fireEvent.change(text, { target: { value: "use plan B" } });
+    fireEvent.click(screen.getByRole("button", { name: /submit/i }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Could not send your answer", { description: expect.stringMatching(/already answered or closed/) }),
+    );
+    pending.questions = [askUser("qA2", SPAWN_A, "Spawn A: which schema?")];
+    rerender(composer());
+    expect(screen.getByPlaceholderText("Or type your own answer...")).toHaveValue("use plan B");
+
+    await waitFor(() => expect(screen.getByRole("button", { name: /submit/i })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: /submit/i }));
+    await waitFor(() => expect(answerQuestionMock).toHaveBeenCalledTimes(2));
+    expect(answerQuestionMock).toHaveBeenLastCalledWith(CHAT_ID, "qA2", {
+      answers: [{ question: "Spawn A: which schema?", selected: [], freetext: "use plan B" }],
+    });
   });
 
   it("shows spawn B's question while B is in view", () => {

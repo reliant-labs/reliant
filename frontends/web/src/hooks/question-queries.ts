@@ -220,7 +220,9 @@ export async function answerQuestion(
  * question leaves the pending list, and an async one stays in its list,
  * answered, for its timeline card — and then every QuestionService read is
  * invalidated, the same contract as the generated useResolveQuestion, so
- * what the server now says replaces anything the patch got wrong.
+ * what the server now says replaces anything the patch got wrong. A refused
+ * answer invalidates them too: the question it was for may be closed, with
+ * another open in its place.
  */
 export async function resolvePendingQuestion(
   chatId: string,
@@ -228,8 +230,11 @@ export async function resolvePendingQuestion(
   action: string,
   responseData?: string,
 ): Promise<void> {
-  await client.resolveQuestion({ questionId, action, responseData });
-  removePendingQuestionFromCache(chatId, questionId);
-  markAsyncQuestionResolvedInCache(chatId, questionId, responseData);
-  void queryClient.invalidateQueries({ queryKey: questionServiceKeys.all });
+  try {
+    await client.resolveQuestion({ questionId, action, responseData });
+    removePendingQuestionFromCache(chatId, questionId);
+    markAsyncQuestionResolvedInCache(chatId, questionId, responseData);
+  } finally {
+    void queryClient.invalidateQueries({ queryKey: questionServiceKeys.all });
+  }
 }

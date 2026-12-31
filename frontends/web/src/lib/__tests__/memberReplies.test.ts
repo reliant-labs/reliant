@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it } from "vitest";
 
-import { memberRefusal } from "../memberReplies";
+import { memberRefusal, QUESTION_CLOSED } from "../memberReplies";
 
 const refused = (message: string, code: Code, reason?: string) =>
   new ConnectError(message, code, reason ? new Headers({ "x-forge-error-reason": reason }) : undefined);
@@ -47,7 +47,7 @@ describe("memberRefusal", () => {
 
   it("reads a losing concurrent answer plainly", () => {
     const r = memberRefusal(refused("question already resolved", Code.FailedPrecondition), "answer");
-    expect(r).toEqual({ text: "Someone else answered this question first.", accessLost: false, questionTaken: true });
+    expect(r).toEqual({ text: QUESTION_CLOSED, accessLost: false, questionTaken: true });
   });
 
   it("shows anything else as it is", () => {

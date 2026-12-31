@@ -20,12 +20,13 @@ export interface MemberRefusal {
   text: string;
   /** The person no longer holds reply on the chat: re-read it so the UI follows. */
   accessLost: boolean;
-  /** Someone else answered the question first: re-read the chat's questions. */
+  /** The question is no longer open: re-read the chat's questions. */
   questionTaken: boolean;
 }
 
 const ACCESS_LOST = "You can no longer send messages in this chat. Its owner may have changed your access.";
-const QUESTION_TAKEN = "Someone else answered this question first.";
+/** Another answer was first, or a new run closed the question to ask its own. */
+export const QUESTION_CLOSED = "This question was already answered or closed. If an answer is still needed, it is asked again.";
 const BUSY_MESSAGE = "The chat couldn't take your message just now. Nothing was sent; try sending it again.";
 const BUSY_ANSWER = "The chat couldn't take your answer just now. Nothing was sent; try sending it again.";
 
@@ -66,10 +67,10 @@ export function memberRefusal(error: unknown, about: "message" | "answer" = "mes
   if (code === Code.Unavailable && !errorReason(error)) {
     return { text: about === "answer" ? BUSY_ANSWER : BUSY_MESSAGE, accessLost: false, questionTaken: false };
   }
-  // A concurrent answer won (FailedPrecondition "question already resolved",
-  // with no reason code).
+  // The question is no longer open (FailedPrecondition): a concurrent answer
+  // won, or a new run closed it.
   if (about === "answer" && code === Code.FailedPrecondition) {
-    return { text: QUESTION_TAKEN, accessLost: false, questionTaken: true };
+    return { text: QUESTION_CLOSED, accessLost: false, questionTaken: true };
   }
   const words = sentence(serverWords(error));
   const fallback = about === "answer" ? "Your answer could not be sent." : "Your message could not be sent.";

@@ -81,6 +81,7 @@ import {
 import { pushChatParams } from "../../lib/chatSelection";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { answerQuestion, usePendingQuestions } from "../../hooks/question-queries";
+import { QUESTION_CLOSED } from "../../lib/memberReplies";
 import { questionForThread } from "../../lib/pendingQuestions";
 import type { WorkflowExecution } from "./ExecutionSidebar/types";
 import { getThreadColor, formatNodeId, resolveThreadNameFromActiveThreads } from "./thread-views/threadUtils";
@@ -1368,8 +1369,16 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
 
     const handleQuestionSubmit = useCallback(async (answer: { answers: Array<{ question: string; selected: string[]; freetext?: string }> }) => {
       if (!chatId || !pendingQuestion) return;
-      await answerQuestion(chatId, pendingQuestion.questionId, answer);
-    }, [chatId, pendingQuestion]);
+      try {
+        await answerQuestion(chatId, pendingQuestion.questionId, answer);
+      } catch (error) {
+        const closed = error instanceof ConnectError && error.code === Code.FailedPrecondition;
+        toast.error(pendingIsTask ? "Could not send your update" : "Could not send your answer", {
+          description: closed ? QUESTION_CLOSED : error instanceof Error ? error.message : String(error),
+        });
+        throw error; // unlocks the form
+      }
+    }, [chatId, pendingQuestion, pendingIsTask]);
 
     /**
      * Sends a plain line to the call's voice agent. False for anything it

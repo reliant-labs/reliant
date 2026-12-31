@@ -177,7 +177,7 @@ describe("MemberComposer: the agent's question", () => {
     renderWithQuery(<MemberComposer chat={CHAT} />);
     await pickAndSubmit();
 
-    expect(await screen.findByTestId("member-answer-error")).toHaveTextContent("Someone else answered this question first.");
+    expect(await screen.findByTestId("member-answer-error")).toHaveTextContent("This question was already answered or closed.");
     expect(invalidate).toHaveBeenCalledWith({ queryKey: questionServiceKeys.all });
     invalidate.mockRestore();
   });

@@ -23,7 +23,11 @@ export interface QuestionAnswer {
 
 export interface QuestionPromptProps {
   questions: QuestionItem[];
-  onSubmit: (answers: { answers: QuestionAnswer[] }) => void;
+  /**
+   * The form locks when it submits. A promise that rejects unlocks it, with
+   * what the person chose and typed still there.
+   */
+  onSubmit: (answers: { answers: QuestionAnswer[] }) => void | Promise<void>;
   /**
    * Rendered inside a page that already scrolls (the transcript's
    * AskUserCard, an Inbox row) rather than above the composer. The form then
@@ -124,7 +128,7 @@ export function QuestionPrompt({ questions, onSubmit, inline = false }: Question
       }
       return ans;
     });
-    onSubmit({ answers: finalAnswers });
+    void Promise.resolve(onSubmit({ answers: finalAnswers })).catch(() => setSubmitting(false));
   }, [canAdvance, answers, onSubmit]);
 
   const handleFreetextKeyDown = useCallback(

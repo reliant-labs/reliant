@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"go.temporal.io/sdk/activity"
 
 	"github.com/reliant-labs/reliant/internal/db"
@@ -32,6 +33,9 @@ type QuestionCreateInput struct {
 	// RunID is the Temporal run that asks, as it was before any reset
 	// (stepQuestionID). Empty from workflow code that predates the field.
 	RunID string `json:"run_id,omitempty" reliant:"-"`
+	// RunStartedAtMs is when that run started, in unix ms: an open question from
+	// before it is an earlier run's (abandoned). 0 where RunID is empty.
+	RunStartedAtMs int64 `json:"run_started_at_ms,omitempty" reliant:"-"`
 	// Position names the asking node's execution within that run
 	// (runtime.askPosition). Empty where RunID is, and for an ask_user call.
 	Position      string `json:"position,omitempty" reliant:"-"`
@@ -191,6 +195,9 @@ func (a *QuestionCreateActivity) Execute(ctx context.Context, input QuestionCrea
 	// outside the transaction, so the level never protected it: the primary
 	// key does.
 	err = a.repo.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
+		if err := a.closeReplaced(txCtx, question, input.RunStartedAtMs); err != nil {
+			return err
+		}
 		if err := a.writer.CreateQuestion(txCtx, question); err != nil {
 			return fmt.Errorf("failed to create question: %w", err)
 		}
@@ -264,9 +271,10 @@ func (a *QuestionCreateActivity) Execute(ctx context.Context, input QuestionCrea
 //   - The question under this request's own id, whatever its status.
 //   - An ask_user call's question by its tool call, which a continued run
 //     carries with it.
-//   - A step's same question still waiting for its answer, which a run that
-//     ended abruptly, or a worker of the previous release, left behind. Nobody
-//     has answered it, and the answer reaches the run that now waits on it.
+//
+// A step's same question that another run left open is not this request's:
+// nothing would tie the two together once it is answered, and a retry would ask
+// again. closeReplaced closes it instead.
 //
 // A failed lookup says nothing about whether there is one: it is returned, and
 // the activity is retried.
@@ -278,29 +286,65 @@ func (a *QuestionCreateActivity) find(ctx context.Context, id string, input Ques
 	if own != nil {
 		return own, nil
 	}
-	if input.ToolCallID != "" {
-		asked, err := a.questions.ListQuestionsByWorkflowStepIteration(ctx, input.WorkflowID, input.StepID, input.LoopIteration)
-		if err != nil {
-			return nil, fmt.Errorf("failed to look up the tool call's question: %w", err)
-		}
-		for _, q := range asked {
-			if containsToolCallID(q.Metadata, input.ToolCallID) {
-				return q, nil
-			}
-		}
+	if input.ToolCallID == "" {
 		return nil, nil
 	}
-	pending, err := a.questions.ListPendingQuestionsByWorkflowStepIteration(ctx, input.WorkflowID, input.StepID, input.LoopIteration)
+	asked, err := a.questions.ListQuestionsByWorkflowStepIteration(ctx, input.WorkflowID, input.StepID, input.LoopIteration)
 	if err != nil {
-		return nil, fmt.Errorf("failed to look up the step's pending question: %w", err)
+		return nil, fmt.Errorf("failed to look up the tool call's question: %w", err)
 	}
-	for _, q := range pending {
-		if !q.Async && q.ToolCallID == nil && q.ThreadID == input.ThreadID &&
-			derefString(q.LoopNodeID) == input.LoopNodeID && derefString(q.Metadata) == derefString(input.Metadata) {
+	for _, q := range asked {
+		if containsToolCallID(q.Metadata, input.ToolCallID) {
 			return q, nil
 		}
 	}
 	return nil, nil
+}
+
+// closeReplaced closes, without an answer, the open question that a step's new
+// one replaces: the same question of the same step, which no run waits on any
+// more (abandoned). The person would see the question twice, and an answer to
+// the old one would reach nobody. One that is answered meanwhile keeps its
+// answer.
+func (a *QuestionCreateActivity) closeReplaced(ctx context.Context, question *db.Question, runStartedAtMs int64) error {
+	if question.ToolCallID != nil {
+		return nil
+	}
+	pending, err := a.questions.ListPendingQuestionsByWorkflowStepIteration(ctx, question.WorkflowID, question.StepID, *question.LoopIteration)
+	if err != nil {
+		return fmt.Errorf("failed to look up the step's pending question: %w", err)
+	}
+	for _, q := range pending {
+		if q.Async || q.ToolCallID != nil || q.TemporalWorkflowID != question.TemporalWorkflowID || q.ThreadID != question.ThreadID ||
+			derefString(q.LoopNodeID) != derefString(question.LoopNodeID) || derefString(q.Metadata) != derefString(question.Metadata) ||
+			!abandoned(q, question.ID, runStartedAtMs, activity.GetInfo(ctx)) {
+			continue
+		}
+		err := a.writer.ResolveQuestion(ctx, q.ID, nil)
+		if reason, _ := svcerr.ReasonOf(err); err != nil && reason != "question_not_pending" {
+			return fmt.Errorf("failed to close the question this one replaces: %w", err)
+		}
+	}
+	return nil
+}
+
+// abandoned reports whether no run waits on q, the same open question as the
+// one a step is about to ask under id.
+//
+//   - An earlier run asked it: the runs of one Temporal workflow id follow each
+//     other, so that run is over. Not a question of this run, which parallel
+//     items ask side by side in rows that differ in nothing but their id; and
+//     not one asked since this run started, which may be a later run's when
+//     this is a late attempt of a run that is itself over.
+//   - Or an earlier attempt of this activity asked it and its result was lost.
+//     The previous release's attempts did so under a random id, which does not
+//     tell a parallel item's question of the same run apart.
+func abandoned(q *db.Question, id string, runStartedAtMs int64, info activity.Info) bool {
+	if runStartedAtMs != 0 && !sameRun(q.ID, id) && q.CreatedAt.Before(time.UnixMilli(runStartedAtMs)) {
+		return true
+	}
+	asked, err := uuid.Parse(q.ID)
+	return err == nil && asked.Version() == 4 && info.Attempt > 1 && !q.CreatedAt.Before(info.ScheduledTime)
 }
 
 // questionCreateID is the id of the question input asks: the same on every
@@ -318,6 +362,8 @@ func questionCreateID(ctx context.Context, input QuestionCreateInput) string {
 // and replayed finds its own question, and its answer. The text is part of it,
 // because the replayed run may have something else to ask there. Workflow code
 // that sends neither is known by the running activity.
+//
+// Its first half names the run (sameRun), its second the place and the text.
 func stepQuestionID(ctx context.Context, runID, position, workflowID, stepID string, iteration int, metadata string) string {
 	info := activity.GetInfo(ctx)
 	if runID == "" {
@@ -326,7 +372,17 @@ func stepQuestionID(ctx context.Context, runID, position, workflowID, stepID str
 	if position == "" {
 		position = "activity " + info.ActivityID
 	}
-	return questionID("step", workflowID, runID, position, stepID, strconv.Itoa(iteration), metadata)
+	run := uuid.MustParse(questionID("run", workflowID, runID))
+	id := uuid.MustParse(questionID("step", workflowID, runID, position, stepID, strconv.Itoa(iteration), metadata))
+	copy(id[:8], run[:8])
+	return id.String()
+}
+
+// sameRun reports whether one run asked the step questions a and b.
+func sameRun(a, b string) bool {
+	x, errA := uuid.Parse(a)
+	y, errB := uuid.Parse(b)
+	return errA == nil && errB == nil && [8]byte(x[:8]) == [8]byte(y[:8])
 }
 
 func questionID(parts ...string) string {
