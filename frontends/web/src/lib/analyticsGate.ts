@@ -16,10 +16,8 @@
  * from before is replayed as nobody if the switch is off by then, ahead of the
  * errors it held.
  *
- * Known gap: the stamp reads GPC / DNT when it is made. A browser preference
- * turned on between then and the SDK running is applied once it runs, but the
- * errors held for it still carry the id: the runtime records them before any
- * code here runs again.
+ * The runtime patch rechecks GPC / DNT before replaying held errors, even if
+ * the browser preference changed after this module's identity stamp.
  */
 
 import {

@@ -1,0 +1,10 @@
+diff --git a/dist/telemetry.js b/dist/telemetry.js
+index cbd117ddce1e80eb81690cccb2ab49ee083ff00e..dd6b72bd4dbe2fe5a7c4876e5478a6c04b11c791 100644
+--- a/dist/telemetry.js
++++ b/dist/telemetry.js
+@@ -601,2 +601,4 @@ async function start(config, ingest, { clicks, errors, stalls, routes, gate, vis
+-        hdx.setGlobalAttributes?.({ ...heldAttributes, ...globals });
++        // Recheck privacy after SDK startup, before held errors are recorded,
++        // even when no queued analytics user will overwrite heldAttributes.
++        hdx.setGlobalAttributes?.({ ...heldAttributes, ...globals, ...(browserPrivacyOptOut() ? { userId: "" } : {}) });
+         heldAttributes = {};

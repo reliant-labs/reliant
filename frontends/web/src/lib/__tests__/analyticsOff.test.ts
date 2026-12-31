@@ -447,9 +447,6 @@ describe("the user id on crash reports, which analytics does not govern", () => 
     expect(page.errorUsers).not.toContain("");
   });
 
-  // DNT here is turned on before the switch goes off, so the id is stamped with
-  // it known. Turned on after the stamp, the errors already held keep the id
-  // (analyticsGate.ts, "Known gap"); the test below pins what still holds then.
   it.each(["off", "replace", "sign-out", "DNT"])("keeps the current crash identity through a change made while the SDK starts (%s)", async (transition) => {
     const page = await loadPage();
     const { Rum } = await import("@hyperdx/otel-web");
@@ -457,10 +454,10 @@ describe("the user id on crash reports, which analytics does not govern", () => 
     // The SDK's init is a deterministic startup boundary: a named user is
     // already queued, but the runtime has not replayed it or held errors yet.
     vi.mocked(Rum.init).mockImplementation(() => {
-      if (transition === "DNT") setNavigator({ doNotTrack: "1" });
       page.settings(false);
       if (transition === "replace") page.signIn("u_b", false);
       if (transition === "sign-out") page.signOut();
+      if (transition === "DNT") setNavigator({ doNotTrack: "1" });
     });
 
     const starting = page.telemetry.initTelemetry();
@@ -491,15 +488,24 @@ describe("the user id on crash reports, which analytics does not govern", () => 
     expect(new Set(page.errorUsers)).toEqual(new Set(["u_a"]));
   });
 
-  it.each([true, false])("is withheld once the SDK runs under Do Not Track turned on while it started (analytics %s)", async (analyticsEnabled) => {
-    const page = await loadPage();
-    const { Rum } = await import("@hyperdx/otel-web");
-    page.signIn("u_a", analyticsEnabled);
-    vi.mocked(Rum.init).mockImplementation(() => setNavigator({ doNotTrack: "1" }));
+  describe.each([
+    ["DNT", { doNotTrack: "1" }],
+    ["GPC", { globalPrivacyControl: true }],
+  ])("%s enabled after the identity stamp", (_signal, preference) => {
+    it.each([true, false])("withholds identity on every held crash report (analytics %s)", async (analyticsEnabled) => {
+      const page = await loadPage();
+      const { Rum } = await import("@hyperdx/otel-web");
+      page.signIn("u_a", analyticsEnabled);
+      vi.mocked(Rum.init).mockImplementation(() => setNavigator(preference));
 
-    expect(await page.telemetry.initTelemetry()).toBe(true);
+      const starting = page.telemetry.initTelemetry();
+      window.dispatchEvent(new ErrorEvent("error", { error: new Error("boot"), message: "boot" }));
+      expect(await starting).toBe(true);
 
-    expect(page.globals.userId).toBe("");
+      await vi.waitFor(() => expect(page.errorUsers).not.toEqual([]));
+      expect(new Set(page.errorUsers)).toEqual(new Set([""]));
+      expect(page.globals.userId).toBe("");
+    });
   });
 
   it("stays when the switch is turned off mid-session", async () => {

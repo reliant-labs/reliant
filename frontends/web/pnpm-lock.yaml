@@ -168,6 +168,7 @@ overrides:
 
 patchedDependencies:
   '@monaco-editor/loader@1.7.0': 7b01c13bd2eab0c2dbf203d38eb43fc7b9ece2d470dcb9a60f7d445fede9b7de
+  '@reliantlabs/forge-web-runtime@0.14.13': 519adf89fe24f4834d1aff61139d533763ad14dc19919ed8316ad5290d02664a
 
 importers:
 
@@ -205,7 +206,7 @@ importers:
         version: link:../../packages/app-core
       '@reliantlabs/forge-web-runtime':
         specifier: ^0.14.13
-        version: 0.14.13(@bufbuild/protobuf@2.10.2)(@connectrpc/connect@2.1.1(@bufbuild/protobuf@2.10.2))(@hyperdx/otel-web@0.20.0(supports-color@10.2.2)(zone.js@0.16.3))(@opentelemetry/api@1.9.1)(@tanstack/react-query@5.100.9(react@19.2.3))(react@19.2.3)(rrweb@2.1.7)
+        version: 0.14.13(patch_hash=519adf89fe24f4834d1aff61139d533763ad14dc19919ed8316ad5290d02664a)(@bufbuild/protobuf@2.10.2)(@connectrpc/connect@2.1.1(@bufbuild/protobuf@2.10.2))(@hyperdx/otel-web@0.20.0(supports-color@10.2.2)(zone.js@0.16.3))(@opentelemetry/api@1.9.1)(@tanstack/react-query@5.100.9(react@19.2.3))(react@19.2.3)(rrweb@2.1.7)
       '@reliantlabs/sdk':
         specifier: workspace:*
         version: link:../../sdk/ts
@@ -4204,7 +4205,7 @@ snapshots:
       - supports-color
       - zone.js
 
-  '@reliantlabs/forge-web-runtime@0.14.13(@bufbuild/protobuf@2.10.2)(@connectrpc/connect@2.1.1(@bufbuild/protobuf@2.10.2))(@hyperdx/otel-web@0.20.0(supports-color@10.2.2)(zone.js@0.16.3))(@opentelemetry/api@1.9.1)(@tanstack/react-query@5.100.9(react@19.2.3))(react@19.2.3)(rrweb@2.1.7)':
+  '@reliantlabs/forge-web-runtime@0.14.13(patch_hash=519adf89fe24f4834d1aff61139d533763ad14dc19919ed8316ad5290d02664a)(@bufbuild/protobuf@2.10.2)(@connectrpc/connect@2.1.1(@bufbuild/protobuf@2.10.2))(@hyperdx/otel-web@0.20.0(supports-color@10.2.2)(zone.js@0.16.3))(@opentelemetry/api@1.9.1)(@tanstack/react-query@5.100.9(react@19.2.3))(react@19.2.3)(rrweb@2.1.7)':
     dependencies:
       '@opentelemetry/api': 1.9.1
     optionalDependencies:
