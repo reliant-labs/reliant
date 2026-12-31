@@ -132,6 +132,10 @@ type APIHTTPRoutesDeps struct {
 	// doorbell for an org's platform-event triggers
 	// (PlatformEventsNotifyPath). Optional; no public auth fallback.
 	PlatformEventsNotify http.Handler
+	// TriggerDeliver is control-plane's internally authenticated delivery of
+	// an event source to the webhook trigger the deployment binds it to
+	// (TriggerDeliverPath). Optional; no public auth fallback.
+	TriggerDeliver http.Handler
 	// GtmAssetRelay is the worker's internally authenticated write and
 	// delete of GTM asset objects through this process's bucket
 	// (internal/gtm/assetrelay, mounted at assetrelay.PathPrefix). Optional;
@@ -226,6 +230,9 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 	}
 	if deps.PlatformEventsNotify != nil {
 		handle(controlplaneroutes.PlatformEventsNotifyPath, deps.PlatformEventsNotify)
+	}
+	if deps.TriggerDeliver != nil {
+		handle(controlplaneroutes.TriggerDeliverPath, deps.TriggerDeliver)
 	}
 	if deps.GtmAssetRelay != nil {
 		handle(assetrelay.PathPrefix, deps.GtmAssetRelay)
