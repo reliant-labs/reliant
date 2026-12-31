@@ -511,7 +511,8 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		}
 	}
 	// Launches recorded events: the inbound fire's activity, and the run
-	// events of workflows with a concurrency limit (workflowevent.Dispatcher).
+	// events of pool-bound triggers and of workflows with a concurrency limit
+	// (workflowevent.Dispatcher).
 	var eventFirer *triggers.EventFirer
 	if cfg.TriggerLauncher != nil && cfg.Database != nil {
 		// Places pool-bound triggers' runs on a member (internal/machinepool).
