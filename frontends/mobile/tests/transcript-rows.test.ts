@@ -93,6 +93,41 @@ it("surfaces spawn between routine folds and resolves child terminal state", () 
   expect(activeSpawns(live)).toMatchObject([{ id: "child", name: "Research" }]);
 });
 
+it.each(["running", "active"])(
+  "excludes a %s child from the roster when its workflow pauses",
+  (status) => {
+    for (const workflowId of [undefined, "child-workflow"]) {
+      const state = stateOf(
+        [message("reply", [{ ...call("spawn"), toolName: "spawn", childWorkflowId: "child" }])],
+        {
+          threads: [
+            {
+              chat_id: "chat",
+              thread: "child",
+              workflow_id: workflowId,
+              origin: "spawn",
+              status,
+            } as ChatState["threads"][number],
+          ],
+        },
+      );
+      expect(activeSpawns(state)).toHaveLength(1);
+      const paused = {
+        ...state,
+        workflowStatus: {
+          [workflowId || "child"]: {
+            status: "paused",
+            timestamp: "2026-01-01T00:01:10Z",
+          } as ChatState["workflowStatus"][string],
+        },
+      };
+      expect(spawnProjection(paused)(transcriptMessages(paused)[0])?.status).toBe("paused");
+      expect(activeSpawns(paused)).toEqual([]);
+      expect(paused.threads[0].status).toBe(status);
+    }
+  },
+);
+
 it("does not join a reused spawn call to another child", () => {
   const spawn = { ...call("same"), toolName: "spawn", childWorkflowId: "child" };
   const state = stateOf([message("one", [spawn]), message("two", [spawn])], {

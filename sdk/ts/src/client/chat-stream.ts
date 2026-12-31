@@ -195,6 +195,7 @@ export class ChatStream extends ReconnectingStream<ChatStreamEvent> {
   // rendered chat on every connection change, cannot turn one refusal into a
   // reconnect loop. Per service instance: a fresh service tries once more.
   private rejectedChatIds = new Set<string>();
+  private manualRetryDenied = false;
 
   constructor(options: ChatStreamOptions) {
     super(
@@ -282,6 +283,7 @@ export class ChatStream extends ReconnectingStream<ChatStreamEvent> {
     this.releaseChatCursor();
     const resumeFrom = this.callbacks.resolveChatResumeSequence?.(chatId) ?? 0n;
     this.chatId = chatId;
+    this.manualRetryDenied = false;
     this.lastChatSequence = resumeFrom > 0n ? resumeFrom : 0n;
     this.resetGapResync();
     this.setChatSyncPendingFor(chatId);
@@ -346,6 +348,18 @@ export class ChatStream extends ReconnectingStream<ChatStreamEvent> {
    */
   forgetRefusal(chatId: string): void {
     this.rejectedChatIds.delete(chatId);
+  }
+
+  /** Whether this subscription is disconnected and has not been retired or refused. */
+  canRetryConnection(): boolean {
+    return !!this.chatId && !this.manualRetryDenied && !this.rejectedChatIds.has(this.chatId) &&
+      this.canRetryDisconnected();
+  }
+
+  /** Retry a disconnected subscription without changing its chat or cursor. */
+  retryConnection(): boolean {
+    if (!this.canRetryConnection()) return false;
+    return this.retryDisconnected();
   }
 
   getChatId(): string | undefined {
@@ -539,6 +553,7 @@ export class ChatStream extends ReconnectingStream<ChatStreamEvent> {
    * against it forever.
    */
   protected handleConnectFailure(error: unknown, delivered: boolean): boolean {
+    this.manualRetryDenied = error instanceof ConnectError && (error.code === Code.PermissionDenied || error.code === Code.Unauthenticated);
     if (!delivered && this.chatId && isChatRefused(error)) {
       this.dropRefusedChat(this.chatId);
       return true;

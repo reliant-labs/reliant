@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/chat-list-order.ts",
     "./chat-grouping": "./src/sidebar-workspaces.ts",
+    "./chat-snapshot": "./src/chat-snapshot.ts",
     "./legacy-activity": "./src/legacy-activity.ts",
     "./machine-filter": "./src/machine-filter.ts",
     "./spawn-tool": "./src/spawn-tool.ts",

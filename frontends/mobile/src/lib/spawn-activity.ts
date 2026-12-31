@@ -115,7 +115,7 @@ export function spawnProjection(
   };
 }
 
-/** Live spawned children outlast an idle parent; terminal workflow events win. */
+/** Live spawned children outlast an idle parent; paused and terminal workflow events win. */
 export function activeSpawns(
   state: Pick<ChatState, "chatId" | "threads" | "workflowStatus">,
 ): SpawnActivity[] {
@@ -129,7 +129,7 @@ export function activeSpawns(
       )
         return false;
       const workflow = state.workflowStatus[thread.workflow_id || thread.thread];
-      return !workflow || !terminal.has(workflow.status);
+      return !workflow || (!terminal.has(workflow.status) && workflow.status !== "paused");
     })
     .map((thread) => ({
       id: thread.thread,
