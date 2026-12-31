@@ -980,6 +980,7 @@ function Agents({
                   review={review}
                   readOnly={readOnly}
                   active={screen === "conversation" && !covered}
+                  preservePositionOnResize={duo}
                   onContextUsage={showContextUsage}
                   onSessionChange={showSession}
                   onTranscriptNavigationChange={showTranscriptNavigation}
