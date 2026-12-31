@@ -6,6 +6,8 @@
     ".": "./src/chat-list-order.ts",
     "./chat-grouping": "./src/sidebar-workspaces.ts",
     "./legacy-activity": "./src/legacy-activity.ts",
-    "./machine-filter": "./src/machine-filter.ts"
+    "./machine-filter": "./src/machine-filter.ts",
+    "./spawn-tool": "./src/spawn-tool.ts",
+    "./spawn-tool-fixture": "./src/spawn-tool-fixture.ts"
   }
 }
