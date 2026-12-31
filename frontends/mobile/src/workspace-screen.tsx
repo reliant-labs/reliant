@@ -265,6 +265,7 @@ function Organizations({
       readOnly={readOnly}
       logout={logout}
       orgId={orgId}
+      verifiedOrgId={verifiedOrgId}
       verifiedRunOrgId={detailScope?.retired ? undefined : detailScope?.orgId}
       defaultOrgId={orgs.data ? defaultOrganization(orgs.data) : undefined}
       organizations={organizations}
@@ -329,6 +330,7 @@ function Agents({
   readOnly,
   email,
   orgId,
+  verifiedOrgId,
   verifiedRunOrgId,
   defaultOrgId,
   organizations,
@@ -345,6 +347,7 @@ function Agents({
   readOnly: boolean;
   email?: string;
   orgId?: string;
+  verifiedOrgId?: string;
   verifiedRunOrgId?: string;
   defaultOrgId?: string;
   organizations: Organization[];
@@ -1168,6 +1171,15 @@ function Agents({
                 projectId={projectId}
                 projectNames={projectNames}
                 openChat={openChat}
+                openRunDetails={
+                  verifiedOrgId && navigate
+                    ? (sessionId) => {
+                        stopOpening();
+                        leaveOverlays();
+                        navigate(formatDestination({ kind: "run", runId: sessionId }) as RoutePath);
+                      }
+                    : undefined
+                }
               />
             ) : null}
             {screen === "run-detail" && !readOnly && route?.startsWith("run:") ? (
