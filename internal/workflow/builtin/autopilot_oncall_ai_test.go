@@ -91,7 +91,7 @@ func TestOnCallAI_ThePublishedIssueSaysWhatWasReadAndWhatWasStopped(t *testing.T
 	t.Parallel()
 	nodes := aiNodes(t, "no_permission")
 	nodes["report"] = map[string]any{"r": map[string]any{"severity": "high", "summary": "s", "evidence": "e", "suspected_cause": "c", "proposed_fix": "f", "confidence": "low"}}
-	body := mapAt(t, oncallNode(t, "publish"), "with")["body"].(string)
+	body := mapAt(t, oncallNode(t, "write_up"), "outputs")["body"].(string)
 
 	for status, want := range map[string]string{
 		"stopped": "**Change stopped by Autopilot:** Stopped support-system-prompt",

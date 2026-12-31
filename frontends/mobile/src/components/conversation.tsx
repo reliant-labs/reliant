@@ -321,12 +321,22 @@ function Transcript({
 
   const canInspectToolBodies =
     !readOnly && !current.viewerAccess && !meta.isError && !meta.isPlaceholderData;
-  const timeline = useMemo(() => transcriptMessages(state, canInspectToolBodies), [state, canInspectToolBodies]);
-  const projectQuestion = useMemo(() => canInspectToolBodies ? questionProjection(state) : undefined, [state, canInspectToolBodies]);
+  const timeline = useMemo(
+    () => transcriptMessages(state, canInspectToolBodies),
+    [state, canInspectToolBodies],
+  );
+  const projectQuestion = useMemo(
+    () => (canInspectToolBodies ? questionProjection(state) : undefined),
+    [state, canInspectToolBodies],
+  );
   // A bounded, chat-scoped snapshot; absence from a page is never evidence of
   // absence. The SDK does not expose the waits refetch event, so do not claim
   // an open snapshot is still live or poll in the background.
-  const canReadWaitDetails = canInspectToolBodies && !!meta.data && current.accessLevel === undefined && state.chatId === chat.id;
+  const canReadWaitDetails =
+    canInspectToolBodies &&
+    !!meta.data &&
+    current.accessLevel === undefined &&
+    state.chatId === chat.id;
   const waitSnapshot = useQuery({
     queryKey: ["chat-waits-snapshot", chat.id],
     enabled: canReadWaitDetails && !!chat.id && timeline.some((row) => row.surfacedWait),
@@ -397,15 +407,22 @@ function Transcript({
       const question = projectQuestion?.(message);
       const waitCall = message.surfacedWait ? message.contentBlocks[0]?.toolCallId : undefined;
       const storedWait = waitCall ? waitsByCall.get(waitCall) : undefined;
-      const wait = message.surfacedWait ? {
-        title: storedWait?.title || "Wait",
-        status: storedWait
-          ? storedWait.state === WaitState.CANCELLED ? "Cancelled"
-            : storedWait.state === WaitState.DELIVERED ? "Result delivered"
-              : storedWait.state === WaitState.RESOLVED ? "Resolved"
-                : storedWait.state === WaitState.OPEN ? "Registered" : "Status unknown"
-          : "Status unknown",
-      } : undefined;
+      const wait = message.surfacedWait
+        ? {
+            title: storedWait?.title || "Wait",
+            status: storedWait
+              ? storedWait.state === WaitState.CANCELLED
+                ? "Cancelled"
+                : storedWait.state === WaitState.DELIVERED
+                  ? "Result delivered"
+                  : storedWait.state === WaitState.RESOLVED
+                    ? "Resolved"
+                    : storedWait.state === WaitState.OPEN
+                      ? "Registered"
+                      : "Status unknown"
+              : "Status unknown",
+          }
+        : undefined;
       const folded = foldedReports?.has(message.id);
       if ((kind === "hidden" || folded) && !work) return [];
       const body = folded
@@ -415,7 +432,15 @@ function Transcript({
             .map(({ content }) => content ?? "")
             .join("\n\n");
       const unconfirmed = message.id.startsWith(FAILED_SEND_PREFIX);
-      if (!body && message.attachments.length === 0 && !unconfirmed && !work && !spawn && !question && !wait)
+      if (
+        !body &&
+        message.attachments.length === 0 &&
+        !unconfirmed &&
+        !work &&
+        !spawn &&
+        !question &&
+        !wait
+      )
         return [];
       return [
         {
@@ -606,7 +631,9 @@ function Transcript({
           >
             {statusMessage}
           </Text>
-          {(status === "error" || status === "disconnected") && !accessLost && session.canReconnect() ? (
+          {(status === "error" || status === "disconnected") &&
+          !accessLost &&
+          session.canReconnect() ? (
             <Action label="Retry connection" colors={colors} onPress={() => session.reconnect()} />
           ) : null}
           {meta.isError && !retrying ? (
@@ -857,40 +884,41 @@ function Transcript({
                   pendingSend.current = null;
                   setModel({ ...selection, workflow: workflowName });
                 }}
-              />
-              <TextInput
-                accessibilityLabel="Message"
-                placeholder="Describe a task…"
-                placeholderTextColor={colors.quiet}
-                multiline
-                value={text}
-                editable={!sending && canWrite}
-                onChangeText={(next) => {
-                  if (next !== text) pendingSend.current = null;
-                  setText(next);
-                }}
-                style={[styles.input, { color: colors.ink }]}
-              />
-              {control ? (
-                <NativeIconButton
-                  name={control === "stop" ? "stop.fill" : "play.fill"}
-                  label={control === "stop" ? "Pause agent" : "Resume agent"}
-                  hint={runBusy ? "Updating run" : undefined}
-                  disabled={runBusy || sending || !canWrite}
-                  onPress={() => void changeRun()}
-                  tone={showSend && canSend ? "quiet" : "primary"}
-                  size={15}
+              >
+                <TextInput
+                  accessibilityLabel="Message"
+                  placeholder="Describe a task…"
+                  placeholderTextColor={colors.quiet}
+                  multiline
+                  value={text}
+                  editable={!sending && canWrite}
+                  onChangeText={(next) => {
+                    if (next !== text) pendingSend.current = null;
+                    setText(next);
+                  }}
+                  style={[styles.input, { color: colors.ink }]}
                 />
-              ) : null}
-              {showSend ? (
-                <NativeIconButton
-                  name="arrow.up"
-                  label={running ? "Queue message for the agent’s next turn" : "Send message"}
-                  disabled={!canSend}
-                  onPress={() => void send()}
-                  tone="primary"
-                />
-              ) : null}
+                {control ? (
+                  <NativeIconButton
+                    name={control === "stop" ? "stop.fill" : "play.fill"}
+                    label={control === "stop" ? "Pause agent" : "Resume agent"}
+                    hint={runBusy ? "Updating run" : undefined}
+                    disabled={runBusy || sending || !canWrite}
+                    onPress={() => void changeRun()}
+                    tone={showSend && canSend ? "quiet" : "primary"}
+                    size={15}
+                  />
+                ) : null}
+                {showSend ? (
+                  <NativeIconButton
+                    name="arrow.up"
+                    label={running ? "Queue message for the agent’s next turn" : "Send message"}
+                    disabled={!canSend}
+                    onPress={() => void send()}
+                    tone="primary"
+                  />
+                ) : null}
+              </ComposerOptions>
             </View>
           </>
         )}
@@ -945,8 +973,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     minHeight: 54,
     padding: 4,
-    flexDirection: "row",
-    alignItems: "flex-end",
     gap: 2,
   },
   input: {
