@@ -6,7 +6,6 @@
     { "path": "../../sdk/ts/engine" },
     { "path": "./tsconfig.app.json" },
     { "path": "./tsconfig.test.json" },
-    { "path": "./tsconfig.parity.json" },
     { "path": "./tsconfig.node.json" }
   ]
 }

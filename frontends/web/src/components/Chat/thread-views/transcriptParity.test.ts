@@ -1,20 +1,20 @@
 import { expect, it } from "vitest";
+import {
+  transcriptParityCursor,
+  transcriptParityExpected,
+} from "../../../../../../packages/app-core/test/transcript-parity-fixture";
 import { DisplayStyle } from "../../../gen/reliant/v1/chat_pb";
-import { createSurfacedPredicate } from "./surfacedExecutions";
-import { transcriptMessages } from "../../../../../mobile/src/lib/transcript-rows";
-import { groupTurnWork } from "../../../../../mobile/src/lib/turn-work";
-import { transcriptKind } from "../../../../../mobile/src/lib/transcript-visibility";
+import { transcriptParityStates } from "../../../test/transcriptParityFixture";
 import {
   buildSimplifiedTimeline,
   createSegmentReader,
 } from "./simplifiedTurns";
-import { transcriptParityStates } from "../../../test/transcriptParityFixture";
+import { createSurfacedPredicate } from "./surfacedExecutions";
 
-it("projects the same ordered folds from snapshot, live, and replay SDK states", () => {
+it("matches the shared transcript golden after snapshot, live, and replay delivery", () => {
   for (const state of transcriptParityStates()) {
-    expect(state.cursor).toBe(9n);
+    expect(state.cursor).toBe(transcriptParityCursor);
     // InterleavedTimeline removes HIDDEN messages before the simplified pass.
-    // This fixture reproduces that input boundary; it does not render the UI.
     const web = buildSimplifiedTimeline(
       state.messages
         .filter((message) => message.displayStyle !== DisplayStyle.HIDDEN)
@@ -43,30 +43,6 @@ it("projects the same ordered folds from snapshot, live, and replay SDK states",
         return `spawn:${row.slice.callIds?.join(",")}`;
       return `message:${row.message.id}`;
     });
-    const messages = transcriptMessages(state);
-    const { byMessage, foldedReports } = groupTurnWork(state, messages);
-    const native = messages.flatMap((message) => {
-      const work = byMessage.get(message.id);
-      if (work)
-        return [
-          `work:${work.tools.map((tool) => tool.id).join(",")}:${(work.reports ?? []).map((report) => report.id).join(",")}`,
-        ];
-      if (foldedReports.has(message.id) || transcriptKind(message) === "hidden")
-        return [];
-      if (message.surfacedSpawn)
-        return [`spawn:${message.contentBlocks[0].toolCallId}`];
-      return [`message:${message.id.split(":")[0]}`];
-    });
-    expect(web).toEqual([
-      "message:human",
-      "message:intro",
-      "work:before:",
-      "spawn:spawn",
-      "work:after,run:mail-one,mail-two",
-      "message:warning",
-      "work::mail-three,mail-four",
-      "message:finish",
-    ]);
-    expect(native).toEqual(web);
+    expect(web).toEqual(transcriptParityExpected);
   }
 });

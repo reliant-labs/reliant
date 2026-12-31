@@ -40,5 +40,5 @@
     "src/test/**/*",
     "src/**/*.d.ts"
   ],
-  "exclude": ["src/gen/**/*", "src/components/Chat/thread-views/transcriptParity.test.ts"]
+  "exclude": ["src/gen/**/*"]
 }
