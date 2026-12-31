@@ -586,7 +586,7 @@ const ArchivedChatItem = memo(function ArchivedChatItem({
       <ConfirmationDialog
         open={confirmingDelete}
         title={`Delete "${chatTitle}" permanently?`}
-        description="The chat and all of its messages are deleted for good. This can't be undone. Restore it instead to keep it."
+        description="The conversation is deleted for good. This can't be undone. Some files and records connected to it can stay. Restore the chat instead to keep it."
         confirmLabel="Delete permanently"
         loading={deleteChatMutation.isPending}
         onConfirm={() => void handleDelete()}
