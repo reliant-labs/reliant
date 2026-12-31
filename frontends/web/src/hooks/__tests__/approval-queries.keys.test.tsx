@@ -4,7 +4,8 @@
  *
  *  - every approve/deny (single, batch, the keyboard shortcut) flips the
  *    status at once, then refetches what the server recorded;
- *  - a failed write rolls the optimistic flip back;
+ *  - a failed write rolls the optimistic flip back, then refetches too: the
+ *    server may have recorded it all the same;
  *  - usePendingApprovals reads the same entry as useApprovals, so one patch
  *    or refetch updates both.
  */
@@ -127,6 +128,7 @@ describe("ApprovalService keys", () => {
       ["a1", ApprovalStatus.PENDING],
       ["a2", ApprovalStatus.PENDING],
     ]);
+    await waitFor(() => expect(listCalls).toBe(2));
   });
 
   it("a write that lost to the approval's own end drops it instead of rolling back", async () => {

@@ -203,18 +203,17 @@ func newHarness(t *testing.T, limits waits.Limits) *harness {
 // none, a deployment with no hosted control plane).
 func newHarnessWith(t *testing.T, limits waits.Limits, releases conditions.ReleaseReader) *harness {
 	t.Helper()
-	org := "org-1"
+	org, parent := "org-1", "main-1"
 	h := &harness{
 		store: &memStore{},
 		gh:    &fakeGitHub{pulls: map[int]conditions.Pull{7: {Number: 7, State: "open", HeadSHA: "h1"}, 8: {Number: 8, State: "closed", Merged: true, MergeCommitSHA: "m8"}}},
 		chats: fakeChats{
-			"chat-1": {ID: "chat-1", UserID: "owner-1", OrgID: &org, State: core.ChatStateIdle},
+			"chat-1": {ID: "chat-1", UserID: "owner-1", OrgID: &org, State: core.ChatStateIdle, WorkflowID: &parent},
 			"chat-2": {ID: "chat-2", UserID: "owner-1", OrgID: &org, State: core.ChatStateIdle},
 		},
 	}
-	parent := "main-1"
 	threads := fakeThreads{
-		"main-1":   {ID: "main-1", ChatID: "chat-1", Origin: core.ThreadOriginMain},
+		"main-1":   {ID: "main-1", ChatID: "chat-1", Origin: core.ThreadOriginNode},
 		"legacy-2": {ID: "legacy-2", ChatID: "chat-2"},
 		"spawn-1":  {ID: "spawn-1", ChatID: "chat-1", Origin: core.ThreadOriginSpawn, ParentThreadID: &parent},
 		"fork-1":   {ID: "fork-1", ChatID: "chat-1", Origin: core.ThreadOriginFork, ParentThreadID: &parent},

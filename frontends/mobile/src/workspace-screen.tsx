@@ -7,6 +7,7 @@ import {
   useEffect,
   useEffectEvent,
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -66,10 +67,29 @@ import {
 } from "../src/lib/notification-routing";
 import { useSidebarEdgeSwipe } from "../src/lib/sidebar-edge-swipe";
 import { usePalette } from "../src/lib/theme";
+import { parseDestination } from "../src/lib/destinations";
+
+type RoutePath = "/" | "/inbox" | "/workflows/runs";
+
+function routeScreen(pathname: string): "chats" | "inbox" | "runs" | null {
+  const destination = parseDestination(pathname);
+  if (!destination || destination.orgSegment) return null;
+  return destination.kind === "chats" || destination.kind === "inbox" || destination.kind === "runs"
+    ? destination.kind
+    : null;
+}
 
 type Screen = "conversation" | "new" | "inbox" | "runs" | "settings";
 
-export default function HomeScreen() {
+export default function HomeScreen({
+  pathname,
+  navigate,
+  replace,
+}: {
+  pathname?: string;
+  navigate?: (path: "/" | "/inbox" | "/workflows/runs") => void;
+  replace?: (path: "/") => void;
+}) {
   const { isAuthenticated, identity, logout } = useAuth();
   const colors = usePalette();
   if (!isAuthenticated) return <View style={{ flex: 1, backgroundColor: colors.background }} />;
@@ -82,6 +102,9 @@ export default function HomeScreen() {
       subject={scope}
       email={identity.email}
       readOnly={readOnly}
+      route={pathname ? routeScreen(pathname) : null}
+      navigate={navigate}
+      replace={replace}
       logout={() => void logout()}
     />
   );
@@ -91,11 +114,17 @@ function Organizations({
   subject,
   email,
   readOnly,
+  route,
+  navigate,
+  replace,
   logout,
 }: {
   subject: string;
   email?: string;
   readOnly: boolean;
+  route: "chats" | "inbox" | "runs" | null;
+  navigate?: (path: RoutePath) => void;
+  replace?: (path: "/") => void;
   logout: () => void;
 }) {
   const c = usePalette();
@@ -104,6 +133,14 @@ function Organizations({
   const [switched, setSwitched] = useState(false);
   const [currentScreen, setCurrentScreen] = useState<Screen>("new");
   const [switchDestination, setSwitchDestination] = useState<Screen>();
+  const [pendingRoute, setPendingRoute] = useState<"inbox">();
+  useEffect(() => {
+    if (pendingRoute && route === pendingRoute) {
+      // Router acknowledged the cross-organization intent.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPendingRoute(undefined);
+    }
+  }, [pendingRoute, route]);
   const [lastOrg, setLastOrg] = useState<{
     id?: string;
     restore: boolean;
@@ -207,12 +244,27 @@ function Organizations({
       selectOrg={(id, destination) => {
         if (id === orgId || !organizations.some((org) => org.id === id)) return;
         setSwitchDestination(destination === "conversation" ? "new" : destination);
+        if (destination === "inbox" && route && route !== "inbox" && navigate) {
+          setPendingRoute("inbox");
+          navigate("/inbox");
+        }
         setSwitched(true);
         setChosen(id);
         saveOrganizationPreference(subject, id);
       }}
-      initialScreen={transition.initialScreen}
+      initialScreen={
+        pendingRoute
+          ? pendingRoute
+          : route === "inbox" || route === "runs"
+            ? readOnly
+              ? "new"
+              : route
+            : transition.initialScreen
+      }
       onScreenChange={setCurrentScreen}
+      route={pendingRoute ?? route}
+      navigate={navigate}
+      replace={replace}
       restore={transition.restore}
     />
   );
@@ -252,6 +304,9 @@ function Agents({
   selectOrg,
   initialScreen,
   onScreenChange,
+  route,
+  navigate,
+  replace,
   restore,
 }: {
   logout: () => void;
@@ -264,6 +319,9 @@ function Agents({
   selectOrg: (id: string, screen: Screen) => void;
   initialScreen: Screen;
   onScreenChange: (screen: Screen) => void;
+  route: "chats" | "inbox" | "runs" | null;
+  navigate?: (path: RoutePath) => void;
+  replace?: (path: "/") => void;
   restore: boolean;
 }) {
   const { width, height } = useWindowDimensions();
@@ -276,6 +334,11 @@ function Agents({
   const duoPortrait = duo && split && height > width;
   const headerHeight = useHeaderHeight();
   const [screen, setScreen] = useState<Screen>(initialScreen);
+  const restoreInitial = useRef(restore && (route === "chats" || route === null));
+  const routeState = useRef({ route, navigate });
+  useLayoutEffect(() => {
+    routeState.current = { route, navigate };
+  }, [route, navigate]);
   useEffect(() => {
     onScreenChange(screen);
   }, [screen, onScreenChange]);
@@ -404,6 +467,8 @@ function Agents({
       setSelected(chat);
       setReview(focus ? { focus } : undefined);
       setScreen("conversation");
+      if (routeState.current.route && routeState.current.route !== "chats")
+        routeState.current.navigate?.("/");
       if (subject)
         void saveLastConversation(orgId ? JSON.stringify([subject, orgId]) : subject, chat.id);
     },
@@ -442,9 +507,46 @@ function Agents({
       stopOpening();
       leaveOverlays();
       setScreen(next);
+      const path =
+        next === "inbox"
+          ? "/inbox"
+          : next === "runs"
+            ? "/workflows/runs"
+            : next === "new" || next === "conversation"
+              ? "/"
+              : null;
+      const current = routeState.current.route;
+      if (
+        path &&
+        current &&
+        ((path === "/" && current !== "chats") ||
+          (path === "/inbox" && current !== "inbox") ||
+          (path === "/workflows/runs" && current !== "runs"))
+      )
+        routeState.current.navigate?.(path);
     },
     [leaveOverlays, stopOpening],
   );
+  const applyRoute = useEffectEvent((next: "chats" | "inbox" | "runs") => {
+    stopOpening();
+    leaveOverlays();
+    setScreen((current) =>
+      next === "chats"
+        ? current === "conversation" || current === "new"
+          ? current
+          : selected
+            ? "conversation"
+            : "new"
+        : next,
+    );
+  });
+  useEffect(() => {
+    if (!route) return;
+    // Synchronize external Router history into the existing mounted shell.
+    if (readOnly && route !== "chats") replace?.("/");
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    applyRoute(readOnly && route !== "chats" ? "chats" : route);
+  }, [route, readOnly, replace]);
   const closeSearch = useCallback(() => {
     Keyboard.dismiss();
     setSearching(false);
@@ -490,7 +592,7 @@ function Agents({
     let disposed = false;
     const initialIntent = intent.current;
     const unsubscribe = subscribeNotificationTarget((target) => openNotification(target));
-    if (subject && restore)
+    if (subject && restoreInitial.current)
       void loadLastConversation(orgId ? JSON.stringify([subject, orgId]) : subject).then((id) => {
         if (!disposed && id && initialIntent === intent.current) openChat(id, { quietly: true });
       });
@@ -980,6 +1082,7 @@ function Agents({
                   review={review}
                   readOnly={readOnly}
                   active={screen === "conversation" && !covered}
+                  preservePositionOnResize={duo}
                   onContextUsage={showContextUsage}
                   onSessionChange={showSession}
                   onTranscriptNavigationChange={showTranscriptNavigation}

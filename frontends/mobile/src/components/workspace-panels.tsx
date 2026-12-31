@@ -10,6 +10,7 @@ import { Action } from "./action";
 import { LibraryFooter } from "./library-footer";
 import { NativeIcon, NativeIconButton } from "./native-icon";
 import { OrganizationAlerts } from "./organization-alerts";
+import { OrganizationIssues } from "./organization-issues";
 import type { Organization } from "../lib/organizations";
 
 const runStatus: Record<RunDisplayState, string> = {
@@ -163,6 +164,7 @@ export function WorkspaceSettings({
       </Text>
       <Text style={{ color: c.quiet }}>{email || "Signed in to Reliant"}</Text>
       {organization ? <OrganizationAlerts org={organization} /> : null}
+      {organization ? <OrganizationIssues key={organization.id} org={organization} /> : null}
       <LibraryFooter logout={logout} />
     </PanelBody>
   );

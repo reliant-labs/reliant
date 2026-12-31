@@ -1,7 +1,7 @@
 import { expect, it, jest } from "@jest/globals";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, create } from "react-test-renderer";
-import HomeScreen from "../app/index";
+import HomeScreen from "../src/workspace-screen";
 import { createQueryClient } from "../src/lib/query-client";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
 import { ChatInbox } from "../src/components/inbox";
@@ -184,6 +184,37 @@ it("isolates late list and inbox results across A → B → A, and opens a moved
   );
   await flush();
   expect(mockList.mock.calls.at(-1)?.[0].orgId).toBe("b");
+  act(() => tree.unmount());
+  outer.clear();
+});
+
+it("moves a Runs route to a verified organization's Inbox once", async () => {
+  const outer = createQueryClient();
+  const navigate = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(
+      <QueryClientProvider client={outer}>
+        <HomeScreen pathname="/workflows/runs" navigate={navigate} />
+      </QueryClientProvider>,
+    );
+  });
+  await flush();
+  await act(async () => mockNotify?.({ kind: "inbox", orgSegment: "beta-team" }));
+  await flush();
+  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(navigate).toHaveBeenCalledWith("/inbox");
+  expect(mockInbox.mock.calls.at(-1)?.[0].orgId).toBe("b");
+  expect(tree.root.findByType(ChatInbox).props.query.data.items[0].chatId).toBe("b-inbox");
+  await act(async () =>
+    tree.update(
+      <QueryClientProvider client={outer}>
+        <HomeScreen pathname="/inbox" navigate={navigate} />
+      </QueryClientProvider>,
+    ),
+  );
+  expect(tree.root.findAllByType(ChatInbox)).toHaveLength(1);
+  expect(navigate).toHaveBeenCalledTimes(1);
   act(() => tree.unmount());
   outer.clear();
 });

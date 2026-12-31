@@ -398,6 +398,26 @@ func (c *Chat) MainThreadID() string {
 	return ""
 }
 
+// IsMainThread reports whether t is the chat's main thread: the one its root
+// run works in and the person talks to. Sub-agents' threads, workflow nodes'
+// threads and forks inside the chat are not; a branched chat's own root is,
+// though it was forked from the chat it was branched from.
+//
+// It goes by the thread's id and not by its origin: a chat's root thread is
+// recorded with origin "node" when the chat is started and "fork" when it is
+// branched. Only a chat with no root workflow recorded is judged by what its
+// thread says of itself: origin main, or, from before origins were recorded,
+// no origin and no parent.
+func (c *Chat) IsMainThread(t *Thread) bool {
+	if c == nil || t == nil || t.ID == "" || t.ChatID != c.ID {
+		return false
+	}
+	if main := c.MainThreadID(); main != "" {
+		return t.ID == main
+	}
+	return t.Origin == ThreadOriginMain || (t.Origin == "" && t.ParentThreadID == nil)
+}
+
 // ChatRow is a chat's own row, the chats table alone: who it belongs to, its
 // lifecycle, root workflow, workspace and machine flags. It is what an
 // ownership check reads. Chat is read from the chats_with_activity view, whose
