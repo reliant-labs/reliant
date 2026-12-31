@@ -7,6 +7,7 @@ import {
   ContentBlockType,
   DisplayStyle,
   MessageRole,
+  ToolCallStatus,
 } from "../gen/reliant/v1/chat_pb";
 import { transcriptKind } from "./transcript-visibility";
 
@@ -15,6 +16,7 @@ export type TranscriptMessage = Message & {
   continuation?: boolean;
   surfacedSpawn?: boolean;
   surfacedQuestion?: boolean;
+  surfacedWait?: boolean;
 };
 
 /** The default simplified transcript keeps sibling/inherited history, not spawn bodies. */
@@ -25,13 +27,24 @@ export function transcriptMessages(state: ChatState, includeQuestions = false): 
       .filter((thread) => thread.chat_id === state.chatId && thread.origin === "spawn")
       .flatMap((thread) => [thread.thread, thread.workflow_id].filter(Boolean)),
   );
-  return [...state.messages, ...Object.values(state.streaming).filter(({ id }) => !saved.has(id))]
+  const messages = [...state.messages, ...Object.values(state.streaming).filter(({ id }) => !saved.has(id))];
+  const counts = new Map<string, number>();
+  for (const message of messages) for (const block of message.contentBlocks) {
+    if (block.type === ContentBlockType.TOOL_CALL && block.toolCallId)
+      counts.set(block.toolCallId, (counts.get(block.toolCallId) ?? 0) + 1);
+  }
+  const isWait = (block: Message["contentBlocks"][number]) =>
+    block.toolName === "wait_for" && !!block.toolCallId &&
+    counts.get(block.toolCallId) === 1 && !state.toolResults[block.toolCallId]?.is_error &&
+    block.toolCallStatus !== ToolCallStatus.FAILED && block.toolCallStatus !== ToolCallStatus.CANCELLED &&
+    !["failed", "denied", "cancelled"].includes(state.toolCalls.get(block.toolCallId)?.status ?? "");
+  return messages
     .filter((message) => !spawned.has(message.thread))
-    .flatMap((message) => splitAroundTools(message, includeQuestions));
+    .flatMap((message) => splitAroundTools(message, includeQuestions, isWait));
 }
 
 /** Match web's prose / Activity / prose without adding or rewriting SDK state. */
-function splitAroundTools(message: Message, includeQuestions: boolean): TranscriptMessage[] {
+function splitAroundTools(message: Message, includeQuestions: boolean, isWait: (block: Message["contentBlocks"][number]) => boolean): TranscriptMessage[] {
   if (message.role !== MessageRole.ASSISTANT || transcriptKind(message) !== "message")
     return [message];
   const { contentBlocks } = message;
@@ -39,7 +52,7 @@ function splitAroundTools(message: Message, includeQuestions: boolean): Transcri
     (block) =>
       block.type === ContentBlockType.TOOL_CALL &&
       !!block.toolCallId &&
-      (isSpawnTool(block.toolName || "") || (includeQuestions && block.toolName === "ask_user")),
+      (isSpawnTool(block.toolName || "") || isWait(block) || (includeQuestions && block.toolName === "ask_user")),
   );
   const hasCalls = contentBlocks.some(
     ({ type, toolCallId }) => type === ContentBlockType.TOOL_CALL && toolCallId,
@@ -50,7 +63,7 @@ function splitAroundTools(message: Message, includeQuestions: boolean): Transcri
   if (!hasCalls || (!hasText && !hasSurfaced)) return [message];
 
   const slices: {
-    kind: "work" | "spawn" | "question" | "text";
+    kind: "work" | "spawn" | "question" | "wait" | "text";
     first: number;
     blocks: Message["contentBlocks"];
   }[] = [];
@@ -61,12 +74,14 @@ function splitAroundTools(message: Message, includeQuestions: boolean): Transcri
     const kind = work
       ? isSpawnTool(block.toolName || "")
         ? "spawn"
-        : includeQuestions && block.toolName === "ask_user"
-          ? "question"
-          : "work"
+        : isWait(block)
+          ? "wait"
+          : includeQuestions && block.toolName === "ask_user"
+            ? "question"
+            : "work"
       : "text";
     const last = slices.at(-1);
-    if (last?.kind === kind && kind !== "spawn" && kind !== "question") last.blocks.push(block);
+    if (last?.kind === kind && kind !== "spawn" && kind !== "question" && kind !== "wait") last.blocks.push(block);
     else slices.push({ kind, first: index, blocks: [block] });
   });
   let firstProse = true;
@@ -86,6 +101,7 @@ function splitAroundTools(message: Message, includeQuestions: boolean): Transcri
       contentBlocks: slice.blocks,
       surfacedSpawn: slice.kind === "spawn",
       surfacedQuestion: slice.kind === "question",
+      surfacedWait: slice.kind === "wait",
       continuation: index !== lastProse,
       attachments: index === attachmentSlice ? message.attachments : [],
     };
