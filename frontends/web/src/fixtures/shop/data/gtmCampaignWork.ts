@@ -33,14 +33,14 @@ import {
   type GtmWorkflowTemplate,
 } from "@/gen/reliant/v1/gtm_workflows_pb";
 
-import { DEMO_ORG } from "../shopStory";
+import { DEMO_CAST, DEMO_ORG } from "../shopStory";
 import { APP_USER } from "../user";
 
 /** The campaign the sample steps and workflows belong to (GTM_CAMPAIGN_IDS.weeklyBox). */
 const WEEKLY_BOX = "gtm-cmp-weekly-box";
 
-/** A teammate of the shop user's, for a workflow that is not theirs. */
-export const GTM_SAMPLE_TEAMMATE = "00000000-0000-4000-8000-0000000be7a5";
+/** A teammate of the shop user's, from the demo roster (../handlers/account.ts), for a workflow that is not theirs. */
+export const GTM_SAMPLE_TEAMMATE = DEMO_CAST[0].id;
 
 const OUTREACH: [string, K, string][] = [
   ["Define angle and segments", K.CUSTOM, "Who this launch is for, and the one thing to say to each."],

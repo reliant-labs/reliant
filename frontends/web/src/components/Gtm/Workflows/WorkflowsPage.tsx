@@ -207,8 +207,8 @@ function When({ workflow: w, mine }: { workflow: GtmWorkflow; mine: boolean }) {
         return "On its own trigger";
     }
   };
-  // With none, a workflow the person may not read has only withheld them.
-  if (w.triggers.length === 0) return <>{mine ? "Only when you start it" : "Not shown"}</>;
+  // A teammate's private one that is not set up has withheld what it declares, so this claims only that.
+  if (w.triggers.length === 0) return <>{mine ? "Only when you start it" : "Not set up yet"}</>;
   const lines = [...new Set(w.triggers.map((t) => `${words(t)}${w.activationCount === 0 ? ", once it is on" : w.enabled && !t.enabled ? " (paused)" : ""}`))];
   return (
     <>
