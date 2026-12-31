@@ -119,6 +119,11 @@ different fields, and one never sets the other.
   cannot move the task or finish the claim: it gets a refusal naming the current holder.
 - A waiting task cannot be newly claimed, by id or by "claim next". A claim that already exists
   carries on.
+- A run cannot claim `build`, `fix` or `ship` on a task in a `triage` lane: that would be doing a
+  proposal nobody accepted. This holds for a trigger's run that may accept, too: it moves the task
+  out first, so acceptance is always a recorded move. Other roles (a triage workflow's own, and
+  `review`) can be claimed there, a person can claim anything, and a claim held before a task went
+  back to triage carries on.
 - Lease: 15 minutes by default. A worker sweep renews claims whose run is still running and
   releases claims whose run ended. A paused run is not renewed.
 - Closing: `done`, `failed` (short reason) or `released` (gave it back, no fault).
@@ -132,7 +137,8 @@ different fields, and one never sets the other.
   own work; it does not stop a builder from starting a separate run to do the review. Who may
   start the reviewer is up to the workflows.
 - "Claim next": give a role and a filter, get the highest-priority claimable task. Claimable:
-  category `ready` (or the one asked for), not waiting, no active claim for the role. Uses
+  category `ready` (or the one asked for), not waiting, no active claim for the role, and for a
+  run claiming `build`, `fix` or `ship` never `triage`. Uses
   `FOR UPDATE SKIP LOCKED`, so two workers never get the same task.
 
 A claim does not stop a stale `git push`: publishing uses `force_with_lease` for that.
