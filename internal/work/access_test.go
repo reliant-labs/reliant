@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/work"
@@ -356,6 +357,42 @@ func TestWork_ALinkNeverWidensAccess(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []work.ProjectRef{{ID: project}, {Private: true}}, w.get(ann, task.ID).Task.Projects)
+}
+
+func TestWork_SharingShowsWhatAMemberMayRead(t *testing.T) {
+	w := newWorld(t)
+	shared, private := w.agent(alice, acme, "builder"), w.agent(alice, acme, "builder")
+	project := w.project(alice, acme)
+	task := w.task(ann, "Ship it", work.CategoryReady, func(in *work.CreateTaskInput) { in.ProjectIDs = []string{project} })
+	for _, run := range []work.Actor{shared, private} {
+		_, err := w.svc.AddLink(w.ctx, ann, work.AddLinkInput{TaskID: task.ID, Kind: work.LinkChat, Ref: run.ChatID})
+		require.NoError(t, err)
+	}
+	w.claim(shared, task.ID, work.RoleBuild)
+	for _, share := range []struct{ table, id string }{{"chats", shared.ChatID}, {"projects", project}} {
+		_, err := w.env.SQL.ExecContext(w.ctx, `UPDATE `+share.table+` SET visibility = 'org', shared_at = NOW() WHERE id = $1`, share.id)
+		require.NoError(t, err)
+	}
+
+	see := func(ctx context.Context) work.TaskDetail {
+		got, err := w.svc.GetTask(ctx, ben, work.GetTaskInput{TaskID: task.ID})
+		require.NoError(t, err)
+		return got
+	}
+	// A viewer is a person signed in; an agent's credential is not.
+	signedIn := auth.WithCredential(w.ctx, auth.CredentialSession)
+	got := see(signedIn)
+	require.Len(t, got.Links, 2)
+	assert.Equal(t, shared.ChatID, got.Links[0].Ref)
+	assert.True(t, got.Links[1].Private)
+	assert.Empty(t, got.Links[1].Ref)
+	assert.Equal(t, shared.ChatID, got.Task.ActiveClaims[0].ChatID)
+	assert.Equal(t, []work.ProjectRef{{ID: project}}, got.Task.Projects)
+	assert.NotContains(t, encoded(t, got), private.ChatID)
+
+	agent := see(auth.WithCredential(w.ctx, auth.CredentialAccessToken))
+	assert.True(t, agent.Links[0].Private)
+	assert.Equal(t, []work.ProjectRef{{Private: true}}, agent.Task.Projects)
 }
 
 // project is a private project of userID's in orgID.
