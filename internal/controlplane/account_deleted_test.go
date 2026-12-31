@@ -71,8 +71,8 @@ func TestAccountDeletionConfirmed_OnlyWithTheDetail(t *testing.T) {
 			ctx := context.Background()
 
 			_, delErr := cp.DeleteCurrentUserAccount(ctx, "jwt")
-			_, previewErr := cp.PreviewAccountDeletionWallet(ctx, "jwt")
-			for rpc, err := range map[string]error{"DeleteCurrentUserAccount": delErr, "PreviewAccountDeletionWallet": previewErr} {
+			_, previewErr := cp.PreviewAccountDeletion(ctx, "jwt")
+			for rpc, err := range map[string]error{"DeleteCurrentUserAccount": delErr, "PreviewAccountDeletion": previewErr} {
 				if err == nil {
 					t.Fatalf("%s: want the refusal, got nil", rpc)
 				}
@@ -102,5 +102,31 @@ func TestClassifyAccountDeleted_LeavesOtherErrorsAlone(t *testing.T) {
 	ce.AddDetail(d)
 	if got := classifyAccountDeleted(ce); errors.Is(got, ErrAccountDeletionConfirmed) {
 		t.Errorf("an unrelated detail must not confirm a deletion, got %v", got)
+	}
+}
+
+// The preview names what would refuse the deletion, and carries no wallet where
+// the control plane quoted none.
+func TestPreviewAccountDeletion_CarriesTheBlockers(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.Handle(userv1connect.UserServicePreviewAccountDeletionProcedure, connect.NewUnaryHandler(
+		userv1connect.UserServicePreviewAccountDeletionProcedure,
+		func(context.Context, *connect.Request[userv1.PreviewAccountDeletionRequest]) (*connect.Response[userv1.PreviewAccountDeletionResponse], error) {
+			return connect.NewResponse(&userv1.PreviewAccountDeletionResponse{
+				Blockers: []*userv1.AccountDeletionBlocker{{Reason: "paid_subscription", Detail: "Cancel it first."}},
+			}), nil
+		}))
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	got, err := New(Deps{ControlPlane: &configv1.ControlPlaneConfig{Url: server.URL}}).PreviewAccountDeletion(t.Context(), "jwt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Blockers) != 1 || got.Blockers[0] != (AccountDeletionBlocker{Reason: "paid_subscription", Detail: "Cancel it first."}) {
+		t.Errorf("blockers = %+v, want the control plane's", got.Blockers)
+	}
+	if got.Wallet != nil {
+		t.Errorf("wallet = %+v, want none", got.Wallet)
 	}
 }

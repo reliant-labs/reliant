@@ -30,24 +30,24 @@ func TestDeleteAccount_ControlPlaneErrorsOnTheWire(t *testing.T) {
 			name:        "refund not confirmed",
 			remote:      connect.NewError(connect.CodeUnavailable, errors.New("stripe.internal:443: refund re_123 pending")),
 			wantCode:    connect.CodeUnavailable,
-			wantMessage: "we could not confirm your refund with our payment provider; nothing was deleted, please try again in a minute",
+			wantMessage: "we could not confirm your refund with our payment provider; nothing was deleted, but runs in progress may have been stopped, please try again in a minute",
 		},
 		{
 			name:        "any other control-plane failure",
 			remote:      connect.NewError(connect.CodeNotFound, errors.New("billing-svc.internal:8443: no customer row")),
 			wantCode:    connect.CodeInternal,
-			wantMessage: "could not delete your platform account; nothing was deleted",
+			wantMessage: "could not delete your platform account; nothing was deleted, but runs in progress may have been stopped",
 		},
 		{
 			name:        "a transport failure",
 			remote:      errors.New("dial tcp 10.0.0.7:8443: connect: connection refused"),
 			wantCode:    connect.CodeInternal,
-			wantMessage: "could not delete your platform account; nothing was deleted",
+			wantMessage: "could not delete your platform account; nothing was deleted, but runs in progress may have been stopped",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cp := &stubControlPlane{err: tc.remote}
-			_, client := NewTestAccountServer(t, WithAccountDeps(Deps{ControlPlane: cp}), WithPlaceholderDeps())
+			_, client := NewTestAccountServer(t, WithAccountDeps(Deps{ControlPlane: cp, OpenRuns: &accountRuns{}, Runs: &accountRuns{}}), WithPlaceholderDeps())
 
 			_, err := client.DeleteAccount(context.Background(), connect.NewRequest(&reliantv1.DeleteAccountRequest{ConfirmEmail: "test-user@example.test"}))
 			var cerr *connect.Error

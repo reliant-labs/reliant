@@ -12,6 +12,7 @@ import (
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/accountpurge"
 	"github.com/reliant-labs/reliant/internal/controlplane"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -25,6 +26,11 @@ type Deps struct {
 	// Purger previews and runs the account purge: an ordered multi-statement transaction
 	// across every user-owned table, with each credential package deleting its own rows.
 	Purger Purger
+
+	// OpenRuns and Runs end the runs still open in the chats the purge removes,
+	// before it does.
+	OpenRuns OpenRuns
+	Runs     Runs
 
 	// ControlPlane deletes the caller's platform account (billing identity,
 	// daemons, PII) before the local purge, and quotes their wallet for the
@@ -41,11 +47,24 @@ type Purger interface {
 	Purge(ctx context.Context, userID string) (int64, error)
 }
 
+// OpenRuns lists the runs still open in the chats that deleting a user's
+// account removes. store.WorkflowExtStore satisfies it.
+type OpenRuns interface {
+	ListOpenAccountRuns(ctx context.Context, userID string) ([]core.OpenRun, error)
+}
+
+// Runs ends a run. *runs.Service satisfies it.
+type Runs interface {
+	// TerminateForDelete ends a run at once, its completion code included. An
+	// error is a run not known to have closed.
+	TerminateForDelete(ctx context.Context, workflowID string) error
+}
+
 // ControlPlane is the slice of controlplane.Service account deletion uses.
 // Each call presents the caller's own bearer, so the control plane acts on
 // exactly the account that asked.
 type ControlPlane interface {
-	PreviewAccountDeletionWallet(ctx context.Context, jwt string) (*controlplane.AccountDeletionWalletQuote, error)
+	PreviewAccountDeletion(ctx context.Context, jwt string) (*controlplane.AccountDeletionPreview, error)
 	DeleteCurrentUserAccount(ctx context.Context, jwt string) (*controlplane.AccountDeletionResult, error)
 }
 
@@ -60,6 +79,12 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Purger == nil {
 		return fmt.Errorf("account: Deps.Purger is required")
+	}
+	if d.OpenRuns == nil {
+		return fmt.Errorf("account: Deps.OpenRuns is required")
+	}
+	if d.Runs == nil {
+		return fmt.Errorf("account: Deps.Runs is required")
 	}
 	return nil
 }

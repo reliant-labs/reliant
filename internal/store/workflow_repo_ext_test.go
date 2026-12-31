@@ -872,3 +872,69 @@ func TestWorkflowStatus_FailureRecordGoesWithTheFailure(t *testing.T) {
 		}
 	}
 }
+
+// The open runs an account deletion ends are those of every chat it removes:
+// the person's own, wherever they are, and other people's in the person's
+// projects, which go with the project. Nothing in a chat that stays.
+func TestListOpenAccountRuns(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	const gone, stays = "user-gone", "user-stays"
+	for _, user := range []string{gone, stays} {
+		mustExec(t, env, `INSERT INTO projects (id, user_id, name, path, created_at, updated_at, last_active) VALUES ($1, $2, $1, '/tmp/' || $1, $3, $3, $3)`,
+			"project-"+user, user, l2Base)
+	}
+	for _, c := range []struct{ id, owner, project string }{
+		{"own", gone, "project-" + gone},
+		{"own-elsewhere", gone, "project-" + stays},
+		{"other-in-own-project", stays, "project-" + gone},
+		{"other", stays, "project-" + stays},
+	} {
+		mustExec(t, env, `INSERT INTO chats (id, user_id, project_id, title, created_at, updated_at, last_active) VALUES ($1, $2, $3, $1, $4, $4, $4)`,
+			c.id, c.owner, c.project, l2Base)
+		for name, status := range map[string]core.WorkflowStatus{
+			"active": core.Active(), "paused": core.Paused(), "pending": core.Pending(),
+			// Terminal rows without completed_at still need a Temporal check.
+			"cancelled": core.Cancelled(), "completed": core.Completed(), "failed": core.Failed(),
+		} {
+			if err := store.InsertWorkflowIfAbsent(ctx, env.ORM, newWorkflow(c.id+"/"+name, c.id, nil, status, l2Base)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Recent and old terminal rows can both still have open executions.
+		for name, ago := range map[string]string{"just-ended": "1 minute", "ended": "2 hours", "cancelled-old": "2 hours", "failed-old": "2 hours"} {
+			status := core.Completed()
+			switch name {
+			case "cancelled-old":
+				status = core.Cancelled()
+			case "failed-old":
+				status = core.Failed()
+			}
+			if err := store.InsertWorkflowIfAbsent(ctx, env.ORM, newWorkflow(c.id+"/"+name, c.id, nil, status, l2Base)); err != nil {
+				t.Fatal(err)
+			}
+			mustExec(t, env, `UPDATE workflows SET completed_at = now() - $2::interval WHERE id = $1`, c.id+"/"+name, ago)
+		}
+		if err := store.InsertWorkflowIfAbsent(ctx, env.ORM, newWorkflow(c.id+"/sub-agent", c.id, ptr(c.id+"/active"), core.Active(), l2Base)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, chat := range []string{"own", "own-elsewhere", "other-in-own-project", "other"} {
+		mustExec(t, env, `INSERT INTO workflow_delete_closures (workflow_id, verified) VALUES ($1, true), ($2, false)`, chat+"/completed", chat+"/failed")
+	}
+	runs, err := store.ListOpenAccountRuns(ctx, env.ORM, gone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []core.OpenRun
+	for _, chat := range []string{"other-in-own-project", "own", "own-elsewhere"} {
+		for _, name := range []string{"active", "just-ended", "ended", "cancelled-old", "failed-old", "cancelled", "failed", "paused", "pending"} {
+			want = append(want, core.OpenRun{ChatID: chat, WorkflowID: chat + "/" + name})
+		}
+	}
+	sort.Slice(runs, func(i, j int) bool { return runs[i].WorkflowID < runs[j].WorkflowID })
+	sort.Slice(want, func(i, j int) bool { return want[i].WorkflowID < want[j].WorkflowID })
+	requireSame(t, "open runs", runs, want)
+}

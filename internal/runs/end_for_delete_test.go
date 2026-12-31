@@ -111,6 +111,19 @@ func TestTerminateForDelete_EndsARunStillCleaningUp(t *testing.T) {
 	assert.Equal(t, db.Cancelled(), repo.casCalls[0].NewStatus)
 }
 
+// A run writes its row before it stops executing: one whose row has ended is
+// terminated all the same, and keeps the ending it wrote.
+func TestTerminateForDelete_EndsARunWhoseRowAlreadyEnded(t *testing.T) {
+	repo, temporal, svc, _ := cancelFixture(t)
+	repo.workflow.Status = db.Completed()
+	temporal.onTerminate = func() { temporal.status = enumspb.WORKFLOW_EXECUTION_STATUS_TERMINATED }
+
+	require.NoError(t, svc.TerminateForDelete(context.Background(), "wf-1"))
+
+	assert.Equal(t, []string{"wf-1"}, temporal.terminated)
+	assert.Empty(t, repo.casCalls)
+}
+
 // Temporal took the terminate and still has the run open: it is not ended.
 func TestTerminateForDelete_ARunStillOpenIsAnError(t *testing.T) {
 	_, temporal, svc, _ := cancelFixture(t)

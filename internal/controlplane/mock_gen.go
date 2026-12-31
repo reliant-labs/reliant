@@ -15,7 +15,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=85c4142fdd3ed811a9728a376e39d7939f80380682dc6ce28d0c985a439a901d
+// forge:hash=7e7557146d608b41cc7d1d862de222124a5d258dbb3ada3c5cfbf4a90902410e
 
 // MockService is a test mock for the Service interface.
 //
@@ -33,7 +33,7 @@ type MockService struct {
 	GetCurrentAccountFunc                   func(context.Context, string) (*Account, error)
 	ListPendingMlRemediationsFunc           func(context.Context, string, string, time.Time) ([]MlRemediation, error)
 	ListPendingAdminActionApprovalsFunc     func(context.Context, string, string, time.Time) ([]AdminActionApproval, error)
-	PreviewAccountDeletionWalletFunc        func(context.Context, string) (*AccountDeletionWalletQuote, error)
+	PreviewAccountDeletionFunc              func(context.Context, string) (*AccountDeletionPreview, error)
 	DeleteCurrentUserAccountFunc            func(context.Context, string) (*AccountDeletionResult, error)
 	CloneRepoOntoDaemonFunc                 func(context.Context, string, CloneRepoRequest) (CloneRepoResult, error)
 	ResumeDaemonFunc                        func(context.Context, string, string) error
@@ -133,13 +133,13 @@ func (m *MockService) ListPendingAdminActionApprovals(ctx context.Context, jwt s
 	return nil, contractkit.MockNotSet("MockService", "ListPendingAdminActionApprovals")
 }
 
-// PreviewAccountDeletionWallet records the call and delegates to PreviewAccountDeletionWalletFunc when set.
-func (m *MockService) PreviewAccountDeletionWallet(ctx context.Context, jwt string) (*AccountDeletionWalletQuote, error) {
-	m.Recorder.Record("PreviewAccountDeletionWallet", ctx, jwt)
-	if m.PreviewAccountDeletionWalletFunc != nil {
-		return m.PreviewAccountDeletionWalletFunc(ctx, jwt)
+// PreviewAccountDeletion records the call and delegates to PreviewAccountDeletionFunc when set.
+func (m *MockService) PreviewAccountDeletion(ctx context.Context, jwt string) (*AccountDeletionPreview, error) {
+	m.Recorder.Record("PreviewAccountDeletion", ctx, jwt)
+	if m.PreviewAccountDeletionFunc != nil {
+		return m.PreviewAccountDeletionFunc(ctx, jwt)
 	}
-	return nil, contractkit.MockNotSet("MockService", "PreviewAccountDeletionWallet")
+	return nil, contractkit.MockNotSet("MockService", "PreviewAccountDeletion")
 }
 
 // DeleteCurrentUserAccount records the call and delegates to DeleteCurrentUserAccountFunc when set.
@@ -604,19 +604,19 @@ func (m *MockService) ListPendingAdminActionApprovalsCalls() []MockServiceListPe
 	return out
 }
 
-// MockServicePreviewAccountDeletionWalletCall is one recorded call of MockService.PreviewAccountDeletionWallet, one
+// MockServicePreviewAccountDeletionCall is one recorded call of MockService.PreviewAccountDeletion, one
 // field per parameter.
-type MockServicePreviewAccountDeletionWalletCall struct {
+type MockServicePreviewAccountDeletionCall struct {
 	Ctx context.Context
 	Jwt string
 }
 
-// PreviewAccountDeletionWalletCalls returns every recorded PreviewAccountDeletionWallet call, oldest first, with
-// its arguments typed. It reads the same log as Calls("PreviewAccountDeletionWallet").
-func (m *MockService) PreviewAccountDeletionWalletCalls() []MockServicePreviewAccountDeletionWalletCall {
-	var out []MockServicePreviewAccountDeletionWalletCall
-	for _, c := range m.Recorder.Calls("PreviewAccountDeletionWallet") {
-		var r MockServicePreviewAccountDeletionWalletCall
+// PreviewAccountDeletionCalls returns every recorded PreviewAccountDeletion call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PreviewAccountDeletion").
+func (m *MockService) PreviewAccountDeletionCalls() []MockServicePreviewAccountDeletionCall {
+	var out []MockServicePreviewAccountDeletionCall
+	for _, c := range m.Recorder.Calls("PreviewAccountDeletion") {
+		var r MockServicePreviewAccountDeletionCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Jwt, _ = c.Args[1].(string)
 		out = append(out, r)

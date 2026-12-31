@@ -853,8 +853,8 @@ func TestPurge_AnInFlightToolCallCannotRecreateUsage(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			// The account purge tombstones no chat, so the table's write
-			// admission admits a late write; the fence refuses it.
+			// The fence answers before the table's write admission does, so a
+			// late write is refused without an error.
 			if _, err := llmusagetest.New(t, repo).RecordToolCallUsage(ctx, rec(fmt.Sprintf("late-%d", i))); err != nil {
 				t.Errorf("RecordToolCallUsage: %v", err)
 			}

@@ -152,6 +152,9 @@ type ProjectPurgeClaim struct {
 type OpenRun struct {
 	ChatID     string
 	WorkflowID string
+	// Historical marks an old terminal row. Account deletion checks these
+	// through batched Temporal discovery, not per-row termination RPCs.
+	Historical bool
 }
 
 // ErrRunStillEnding is a run that took the cancel ending it before its rows are

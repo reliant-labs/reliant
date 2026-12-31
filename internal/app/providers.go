@@ -563,6 +563,7 @@ type TemporalClientDeps struct {
 	Temporal     *configv1.TemporalConfig
 	PayloadStore *claimcheck.PostgresStore
 	NATS         *NATSConn
+	DB           orm.Context
 }
 
 // stopSignals are the signals that stop running activities of the workflow
@@ -588,6 +589,9 @@ func NewTemporalClient(d TemporalClientDeps) (*TemporalClient, error) {
 type dialTemporalFunc func(context.Context, temporal.ExternalClientConfig) (client.Client, error)
 
 func newTemporalClient(d TemporalClientDeps, dial dialTemporalFunc) (*TemporalClient, error) {
+	if d.DB == nil {
+		return nil, errors.New("temporal: DB is required")
+	}
 	host, port, namespace := TemporalEndpoint(d.Temporal)
 	if host == "" {
 		return nil, errors.New("config: TEMPORAL_HOST is required")
@@ -614,6 +618,7 @@ func newTemporalClient(d TemporalClientDeps, dial dialTemporalFunc) (*TemporalCl
 	if d.NATS != nil {
 		c = stopnudge.Wrap(c, d.NATS.Conn, stopSignals...)
 	}
+	c = temporal.WithDeleteClosures(c, d.DB)
 	logging.Info("Connected to external Temporal server", "host", host, "port", port)
 	return &TemporalClient{
 		Client:        c,

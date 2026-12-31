@@ -516,12 +516,17 @@ func (g *Graph) newPayloadStore() (*claimcheck.PostgresStore, error) {
 }
 
 func (g *Graph) newTemporalClient() (*TemporalClient, error) {
-	return NewTemporalClient(TemporalClientDeps{
+	return g.newTemporalClientWithDial(temporal.NewExternalClient)
+}
+
+func (g *Graph) newTemporalClientWithDial(dial dialTemporalFunc) (*TemporalClient, error) {
+	return newTemporalClient(TemporalClientDeps{
+		DB:           g.ORM(),
 		Ctx:          g.Ctx,
 		Temporal:     g.ServerProcessConfig.GetTemporal(),
 		PayloadStore: g.PayloadStore(),
 		NATS:         g.NATSConn(),
-	})
+	}, dial)
 }
 
 func (g *Graph) newStreamingHub() (*StreamingHub, error) {
@@ -1445,6 +1450,8 @@ func (g *Graph) newAccount() (*account.Service, error) {
 		Logger:       g.Log,
 		Config:       g.Cfg,
 		Purger:       purger,
+		OpenRuns:     store.NewWorkflowExtStore(g.ORM()),
+		Runs:         g.RunLifecycle(),
 		ControlPlane: g.CallerControlPlane().Client(),
 	})
 }

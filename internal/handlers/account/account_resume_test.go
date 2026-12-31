@@ -49,7 +49,7 @@ func (p *scriptedPurger) Purge(_ context.Context, userID string) (int64, error) 
 
 func newScriptedAccountService(t *testing.T, purger Purger, cp ControlPlane) *Service {
 	t.Helper()
-	deps := Deps{Purger: purger}
+	deps := Deps{Purger: purger, OpenRuns: &accountRuns{}, Runs: &accountRuns{}}
 	if cp != nil {
 		deps.ControlPlane = cp
 	}
@@ -79,7 +79,7 @@ func badConn() error { return fmt.Errorf("account purge: begin: %w", driver.ErrB
 // purges the caller's own rows, once.
 func TestDeleteAccount_ResumesPurgeOnConfirmedDeletion(t *testing.T) {
 	purger := &scriptedPurger{}
-	cp := &stubControlPlane{err: deletedAccountRefusal(true)}
+	cp := &stubControlPlane{quoteErr: deletedAccountRefusal(true)}
 	svc := newScriptedAccountService(t, purger, cp)
 
 	resp, err := svc.DeleteAccount(accountAuthedCtx("u-resume", "owner@example.com"), deleteReq("owner@example.com"))
@@ -92,8 +92,8 @@ func TestDeleteAccount_ResumesPurgeOnConfirmedDeletion(t *testing.T) {
 	if len(purger.calls) != 1 || purger.calls[0] != "u-resume" {
 		t.Fatalf("purge calls = %v, want exactly [u-resume]", purger.calls)
 	}
-	if cp.calls != 1 {
-		t.Errorf("control plane calls = %d, want 1", cp.calls)
+	if cp.calls != 0 {
+		t.Errorf("the platform account is deleted already; got %d calls to delete it", cp.calls)
 	}
 }
 
@@ -104,7 +104,7 @@ func TestDeleteAccount_ResumesPurgeOnConfirmedDeletion(t *testing.T) {
 // settlement, so it must fail with nothing deleted.
 func TestDeleteAccount_UnconfirmedDeletedRefusalDoesNotPurge(t *testing.T) {
 	purger := &scriptedPurger{}
-	svc := newScriptedAccountService(t, purger, &stubControlPlane{err: deletedAccountRefusal(false)})
+	svc := newScriptedAccountService(t, purger, &stubControlPlane{quoteErr: deletedAccountRefusal(false)})
 
 	_, err := svc.DeleteAccount(accountAuthedCtx("u-ambiguous", "owner@example.com"), deleteReq("owner@example.com"))
 	if err == nil {
@@ -230,7 +230,7 @@ func TestDeleteAccount_PurgeDoesNotRetryAfterCancellation(t *testing.T) {
 // user retries rather than believing nothing happened.
 func TestDeleteAccount_PurgeFailureAfterResumeSaysPlatformDeleted(t *testing.T) {
 	purger := &scriptedPurger{results: []error{errors.New("purge failed")}}
-	svc := newScriptedAccountService(t, purger, &stubControlPlane{err: deletedAccountRefusal(true)})
+	svc := newScriptedAccountService(t, purger, &stubControlPlane{quoteErr: deletedAccountRefusal(true)})
 
 	_, err := svc.DeleteAccount(accountAuthedCtx("u-again", "owner@example.com"), deleteReq("owner@example.com"))
 	if err == nil {

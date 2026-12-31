@@ -56,7 +56,7 @@ func (s *Service) PreviewAccountDeletion(
 	// happens to your money".
 	var wallet *reliantv1.AccountDeletionWalletQuote
 	if s.deps.ControlPlane != nil {
-		quote, cpErr := s.deps.ControlPlane.PreviewAccountDeletionWallet(ctx,
+		preview, cpErr := s.deps.ControlPlane.PreviewAccountDeletion(ctx,
 			auth.BearerToken(req.Header().Get("Authorization")))
 		switch {
 		case cpErr != nil && controlPlaneAccountAlreadyDeleted(cpErr):
@@ -69,7 +69,7 @@ func (s *Service) PreviewAccountDeletion(
 			// never this rpc's verdict.
 			return nil, svcerr.WithCause(svcerr.Unavailable("could not load your wallet balance; please try again"), cpErr)
 		default:
-			wallet = walletQuoteToProto(quote)
+			wallet = walletQuoteToProto(preview.Wallet)
 		}
 	}
 
