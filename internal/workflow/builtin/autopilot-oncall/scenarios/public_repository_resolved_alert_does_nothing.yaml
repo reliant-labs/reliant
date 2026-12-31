@@ -1,0 +1,12 @@
+name: public_repository_resolved_alert_does_nothing
+description: >-
+  A resolved alert of a public repository: there is no issue to comment on, and nobody is notified.
+inputs: {"service_repos": {"web": "acme/shop", "billing": "acme/billing"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "resolved", "fingerprint": "1111111111111111", "labels": {"alertname": "WorkerDown", "app": "web", "severity": "critical"}, "annotations": {"summary": "queue stuck on order import"}, "startsAt": "2026-10-14T20:00:00Z", "endsAt": "2026-10-14T21:00:00Z"}]}
+events:
+  - node: visibility.repo
+    output: {"is_error": false, "data": {"private": false, "visibility": "public"}}
+expect:
+  outcome: "completed"
+  skipped: ["classify.search", "classify.claim", "results"]
+  not_reached: ["classify.comment", "file.labels", "file.created", "file.lease", "file.publish", "file.release", "file.agent"]
+  node_outputs: {"verdicts": {"summary": "1111111111111111=resolved_not_filed"}}

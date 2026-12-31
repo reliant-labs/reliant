@@ -1,0 +1,28 @@
+name: public_and_private_repositories_in_one_notification
+description: >-
+  One notification with an alert of a private and one of a public repository: the first is filed, the second stays in the run. The cap of one leaves the second uninvestigated, which its notice says.
+inputs: {"service_repos": {"web": "acme/shop", "billing": "acme/billing"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "2222222222222222", "labels": {"alertname": "WorkerDown", "app": "billing", "severity": "critical"}, "annotations": {"summary": "queue stuck on order import"}, "startsAt": "2026-10-14T20:00:00Z", "endsAt": "2026-10-14T21:00:00Z"}, {"status": "firing", "fingerprint": "1111111111111111", "labels": {"alertname": "WorkerDown", "app": "web", "severity": "critical"}, "annotations": {"summary": "queue stuck on order import"}, "startsAt": "2026-10-14T20:00:00Z", "endsAt": "2026-10-14T21:00:00Z"}], "max_investigations": 1}
+events:
+  - node: visibility.repo
+    output: {"is_error": false, "data": {"private": true, "visibility": "private"}}
+  - node: visibility.repo
+    output: {"is_error": false, "data": {"private": false, "visibility": "public"}}
+  - node: classify.search
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+  - node: classify.claim
+    output: {"tool": "notify", "is_error": false, "data": {"notice_id": "n1", "created": true}}
+  - node: file.labels
+    black_box: true
+    output: {}
+  - node: file.created
+    output: {"is_error": false, "data": {"number": 9}}
+  - node: file.lease
+    black_box: true
+    output: {"status": "held", "lease_id": 0, "started_at": "", "expires": "x", "takeover_from": "", "holder": "r", "detail": "HELD"}
+  - node: results
+    output: {"tool": "notify", "is_error": false, "data": {"notice_id": "n2", "created": true}}
+expect:
+  outcome: "completed"
+  completed: ["file.created", "file.kept_alert", "results"]
+  not_reached: ["file.agent", "file.publish"]
+  node_outputs: {"unfiled": {"lines": ["- `WorkerDown` (queue stuck on order import): **not investigated**, this notification already started 1 investigations"]}}

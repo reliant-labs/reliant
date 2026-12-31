@@ -43,6 +43,49 @@ jest.mock("@tanstack/react-query", () => ({
         : mockModelsQuery,
 }));
 
+it("opens current settings in one tap and updates their values", async () => {
+  const change = jest.fn();
+  const props = {
+    chat: {
+      projectId: "p",
+      workflowName: "w",
+      selection: { params: { mode: "manual", model: { id: "model-a" } } },
+    } as unknown as Chat,
+    disabled: false,
+    selected: null,
+    params: {},
+    selectedPresets: {},
+    onOptionsChange: change,
+    onSelect: jest.fn(),
+  };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<ComposerOptions {...props} />);
+  });
+  expect(tree.root.findByProps({ accessibilityLabel: "Model: model-a" })).toBeTruthy();
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Mode: Manual" }).props.onPress(),
+  );
+  expect(tree.root.findByType(Modal).props.visible).toBe(true);
+  const radios = () =>
+    tree.root.findAll(
+      (node) => node.props.accessibilityRole === "radio" && node.props.disabled !== undefined,
+    );
+  expect(radios()).toHaveLength(3);
+  await act(async () => radios()[2].props.onPress());
+  expect(change).toHaveBeenCalledWith({ mode: "plan" }, {}, false);
+  await act(async () => tree.update(<ComposerOptions {...props} params={{ mode: "plan" }} />));
+  expect(tree.root.findByProps({ accessibilityLabel: "Mode: Plan" })).toBeTruthy();
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Model: model-a" }).props.onPress(),
+  );
+  expect(radios()).toHaveLength(1);
+  await act(async () => tree.update(<ComposerOptions {...props} canConfigure={false} />));
+  expect(tree.root.findAllByProps({ accessibilityLabel: "Mode: Manual" })).toHaveLength(0);
+  expect(tree.root.findAllByType(Modal)).toHaveLength(0);
+  act(() => tree.unmount());
+});
+
 it("navigates bounded options pages and preserves selection payloads", async () => {
   const change = jest.fn();
   const select = jest.fn();
