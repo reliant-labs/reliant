@@ -234,7 +234,7 @@ func (m *MockApprovals) GetApprovalCalls() []MockApprovalsGetApprovalCall {
 var _ Approvals = (*MockApprovals)(nil)
 
 // forge:section MockChats
-// forge:hash=3094833222396d42020871aed13375d632d51349fbcb6914e62a66a691799a56
+// forge:hash=f69470f09a7a386a9c29c6687e1cc1fe6d2d0c74651e6a5bb78773313b1fbf01
 
 // MockChats is a test mock for the Chats interface.
 //
@@ -245,7 +245,8 @@ var _ Approvals = (*MockApprovals)(nil)
 // canonical "MockChats.<Method>Func not set" error.
 type MockChats struct {
 	contractkit.Recorder
-	GetChatRowFunc func(context.Context, string) (*core.ChatRow, error)
+	GetChatRowFunc     func(context.Context, string) (*core.ChatRow, error)
+	ChatHasEndUserFunc func(context.Context, string) (bool, error)
 }
 
 // GetChatRow records the call and delegates to GetChatRowFunc when set.
@@ -255,6 +256,15 @@ func (m *MockChats) GetChatRow(ctx context.Context, id string) (*core.ChatRow, e
 		return m.GetChatRowFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockChats", "GetChatRow")
+}
+
+// ChatHasEndUser records the call and delegates to ChatHasEndUserFunc when set.
+func (m *MockChats) ChatHasEndUser(ctx context.Context, chatID string) (bool, error) {
+	m.Recorder.Record("ChatHasEndUser", ctx, chatID)
+	if m.ChatHasEndUserFunc != nil {
+		return m.ChatHasEndUserFunc(ctx, chatID)
+	}
+	return false, contractkit.MockNotSet("MockChats", "ChatHasEndUser")
 }
 
 // MockChatsGetChatRowCall is one recorded call of MockChats.GetChatRow, one
@@ -272,6 +282,26 @@ func (m *MockChats) GetChatRowCalls() []MockChatsGetChatRowCall {
 		var r MockChatsGetChatRowCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatsChatHasEndUserCall is one recorded call of MockChats.ChatHasEndUser, one
+// field per parameter.
+type MockChatsChatHasEndUserCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ChatHasEndUserCalls returns every recorded ChatHasEndUser call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ChatHasEndUser").
+func (m *MockChats) ChatHasEndUserCalls() []MockChatsChatHasEndUserCall {
+	var out []MockChatsChatHasEndUserCall
+	for _, c := range m.Recorder.Calls("ChatHasEndUser") {
+		var r MockChatsChatHasEndUserCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
