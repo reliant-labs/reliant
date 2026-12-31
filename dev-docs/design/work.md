@@ -78,9 +78,10 @@ member.
 2. A link never widens access. A link to a chat, run or project the viewer may not read shows
    only its kind and that it is private: never its title, id-derived URL or status.
 3. A task an agent creates starts in the org's first `triage` lane, whatever lane it asked for.
-   Only a person, or a trigger's own run, moves it out. "A trigger's own run" is read from the
-   run's recorded launch event (`work.LaunchMayAccept`): a schedule, webhook, integration,
-   run-outcome or due-record firing of a stored trigger. A chat a person started is not one.
+   Only a person, or a trigger's own run that no person has steered, moves it out. Both halves
+   are read from what was recorded, never from a tool argument or the prompt: the run's launch
+   event is a stored trigger's schedule, webhook, integration, run-outcome or due-record firing
+   (`work.LaunchMayAccept`), and its chat holds no free-form message from a person.
 4. A goal's parent, and a tag's parent, may not make a cycle; both nest at most 5 deep.
    Filtering by a tag or a goal includes its descendants. A goal's progress is done tasks over all
    tasks but dropped ones, descendants included. A goal never closes itself; a person closes it.
@@ -102,8 +103,13 @@ member.
 A claim says which run is working on a task now. The assignee is who is accountable. They are
 different fields, and one never sets the other.
 
-- Held by a **run**, never by a chat. The run id comes from the execution context, never from a
-  tool argument. A person can claim too; that claim has no expiry.
+- Held by a **run**. The run id comes from the execution context, never from a tool argument. It
+  is the chat's **root** run id, never the thread a tool runs in: a `thread: new` node, a loop
+  iteration and a sub-agent have threads of their own. So every step and sub-agent of a run is one
+  holder. A person can claim too; that claim has no expiry.
+- A chat reuses its root run id for later turns. A run ends when its turn completes, so the sweep
+  releases its claims then, and the agent claims again in the next turn. That is intended: nothing
+  stays claimed by a chat that is waiting for someone to type.
 - One active claim per (task, role). Roles are free slugs; `build`, `review`, `fix` and `ship`
   are the ones we use.
 - Each claim takes the task's next `fence` number. A run whose claim lapsed or was replaced
@@ -118,7 +124,10 @@ different fields, and one never sets the other.
   member, skipping anyone no longer a member. While it is open the task is waiting, so no role of
   it can be newly claimed; clearing it starts the role's count again. "Take it myself" clears it,
   assigns the task to the person and claims the role for them, in one transaction.
-- `review` is refused to a run that held `build` or `fix` on the same task.
+- `review` is refused to a run that held `build` or `fix` on the same task. The root run id is
+  reused, so this covers the whole chat, earlier turns included. It keeps a run from reviewing its
+  own work; it does not stop a builder from starting a separate run to do the review. Who may
+  start the reviewer is up to the workflows.
 - "Claim next": give a role and a filter, get the highest-priority claimable task. Claimable:
   category `ready` (or the one asked for), not waiting, no active claim for the role. Uses
   `FOR UPDATE SKIP LOCKED`, so two workers never get the same task.

@@ -132,7 +132,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/handlers/usage"
 	"github.com/reliant-labs/reliant/internal/handlers/wait"
-	"github.com/reliant-labs/reliant/internal/handlers/work"
 	svcWork "github.com/reliant-labs/reliant/internal/handlers/work"
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
@@ -3276,14 +3275,6 @@ func (g *Graph) newPush() (*push.Service, error) {
 		deps.Sessions = sessions.Manager
 	}
 	return push.New(deps)
-}
-
-// newWork constructs the work handler (internal/handlers/work).
-func (g *Graph) newWork() (*work.Service, error) {
-	return work.New(work.Deps{
-		Logger: g.Log,
-		Config: g.Cfg,
-	})
 }
 
 // newSvcWork constructs the work handler (internal/handlers/work).
