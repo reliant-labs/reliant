@@ -11,6 +11,9 @@ const {
   DAEMON_VERBOSE_FLAG,
   DAEMON_STATE_STREAM_FIELD,
   DAEMON_STREAM_AWAITING_CREDENTIALS,
+  DAEMON_STATE_REJECTED_FIELD,
+  DAEMON_REJECTED_COUNT_FIELD,
+  DAEMON_REFUSED_AFTER,
   DAEMON_STATE_CONNECTED_AT_FIELD,
   DAEMON_STATE_PID_FIELD,
   DAEMON_STATE_INSTANCE_FIELD,
@@ -123,6 +126,7 @@ class BackendManager {
     this.resetDaemonCredentialRepair();
     this._credRepairInFlight = false;
     this._credRepairTimer = null;
+    this._signInRefused = false;
     // The repair's only source of time: `now` for the backoff deadlines and
     // setInterval/clearInterval for the tick. A test hands in a fake so the
     // attempt count never depends on how fast the machine runs.
@@ -776,6 +780,7 @@ class BackendManager {
     this.stopDaemonCredentialRepairLoop();
 
     const tick = () => {
+      this.reportSignInRefused();
       // isAwaitingCredentials, not a bare stream read: it also checks the
       // record belongs to OUR live daemon, so a stale record from a previous
       // process cannot trigger a mint.
@@ -1445,6 +1450,15 @@ class BackendManager {
           return;
         }
 
+        // Refused is settled too: waiting longer cannot make the credential
+        // valid. The daemon is left running, because it connects by itself if
+        // the refusal was the gateway's mistake, and the window says what to do.
+        if (this.isSignInRefused()) {
+          log.warn('[BackendManager] Daemon sign-in refused — not ready, but not a crash');
+          resolve(false);
+          return;
+        }
+
         // Check if we've exceeded timeout
         if (Date.now() - startTime > actualTimeout) {
           reject(new Error(
@@ -1534,6 +1548,38 @@ class BackendManager {
       return false;
     }
     return state[DAEMON_STATE_STREAM_FIELD] === DAEMON_STREAM_AWAITING_CREDENTIALS;
+  }
+
+  /**
+   * Is the gateway refusing our daemon's credential (revoked, most likely)?
+   *
+   * The daemon keeps retrying, but nothing here gives it another credential:
+   * the stored one is this user's and well-formed, so ensureDaemonCreds()
+   * reuses it. Signing out drops it, and the next sign-in mints a new one.
+   */
+  isSignInRefused() {
+    if (!this.process || this.process.killed) {
+      return false;
+    }
+    const state = this.readDaemonState();
+    if (!state || state.pid !== this.process.pid) {
+      return false;
+    }
+    const count = state[DAEMON_STATE_REJECTED_FIELD]?.[DAEMON_REJECTED_COUNT_FIELD];
+    return typeof count === 'number' && count >= DAEMON_REFUSED_AFTER;
+  }
+
+  /** Calls `onChange(refused)` whenever isSignInRefused() changes, while the daemon is watched. */
+  onSignInRefusedChange(onChange) {
+    this._onSignInRefusedChange = onChange;
+  }
+
+  reportSignInRefused() {
+    const refused = this.isSignInRefused();
+    if (refused === this._signInRefused) return;
+    this._signInRefused = refused;
+    if (refused) log.warn("[BackendManager] The gateway refuses this computer's sign-in; signing out and in again replaces it");
+    this._onSignInRefusedChange?.(refused);
   }
 
   /**
@@ -1833,7 +1879,7 @@ class BackendManager {
       if (ready) {
         log.info(`[BackendManager] ✓ Daemon ready in ${Date.now() - readyStart}ms`);
       } else {
-        log.info(`[BackendManager] Daemon spawned but awaiting credentials (not yet ready) after ${Date.now() - readyStart}ms`);
+        log.info(`[BackendManager] Daemon spawned but has no valid credentials (not yet ready) after ${Date.now() - readyStart}ms`);
       }
 
       this.isRunning = true;

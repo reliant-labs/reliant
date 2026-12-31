@@ -6,13 +6,14 @@ import { useDaemonStatus } from "../../hooks/useDaemonStatus";
 import { cn } from "../../lib/utils";
 import { useGlobalUpdatesStore } from "../../store/globalUpdatesStore";
 import Tooltip from "../forge-ui/tooltip";
+import { useLocalSignInRefused } from "@/lib/localMachine";
 import { machineDisplayName } from "@/lib/machineName";
 import { machineUpdateNotice } from "@/lib/machineUpdate";
 import { machineSettingsPath, settingsPath } from "@/lib/paths";
 
 const RECENT_HEARTBEAT_SECONDS = 60;
 
-type DaemonConnectionStatus = "connected" | "loading" | "recent" | "offline";
+type DaemonConnectionStatus = "connected" | "loading" | "recent" | "refused" | "offline";
 
 function getHeartbeatAgeSeconds(lastSeen: number | null): number | null {
   if (!lastSeen) return null;
@@ -36,6 +37,11 @@ function getStatusMeta(status: DaemonConnectionStatus, daemonName?: string, hear
         label: `Last seen ${heartbeatAgeSeconds ?? "a moment"}s ago — reconnecting...`,
         dotClassName: "bg-warning ring-2 ring-warning/15",
       };
+    case "refused":
+      return {
+        label: "This computer's sign-in is no longer valid. Sign out and in again to reconnect it",
+        dotClassName: "bg-destructive ring-2 ring-destructive/15",
+      };
     case "offline":
     default:
       return {
@@ -55,16 +61,20 @@ export function DaemonStatusDot() {
   const { daemons, activeDaemon, loading } = useDaemonStatus();
   const daemonLastSeen = useGlobalUpdatesStore((state) => state.daemonLastSeen);
 
+  const signInRefused = useLocalSignInRefused();
+
   const heartbeatAgeSeconds = getHeartbeatAgeSeconds(daemonLastSeen);
   const hasRecentHeartbeat =
     heartbeatAgeSeconds !== null && heartbeatAgeSeconds <= RECENT_HEARTBEAT_SECONDS;
   const status: DaemonConnectionStatus = activeDaemon
     ? "connected"
-    : loading
-      ? "loading"
-      : daemons.length === 0 && hasRecentHeartbeat
-        ? "recent"
-        : "offline";
+    : signInRefused
+      ? "refused"
+      : loading
+        ? "loading"
+        : daemons.length === 0 && hasRecentHeartbeat
+          ? "recent"
+          : "offline";
 
   const name = activeDaemon ? machineDisplayName(activeDaemon) : undefined;
   const meta = getStatusMeta(status, name, heartbeatAgeSeconds);

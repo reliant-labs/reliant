@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -28,7 +28,10 @@ beforeEach(() => {
   state.lastSeen = null;
   state.navigate.mockClear();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("DaemonStatusDot", () => {
   it.each(["managed", "self_hosted"])("names the active %s machine and opens it, not the first listed machine", (daemonType) => {
@@ -60,6 +63,19 @@ describe("DaemonStatusDot", () => {
 
     fireEvent.click(screen.getByRole("button", { name: `${label}. Open machine settings` }));
     expect(state.navigate).toHaveBeenCalledWith({ to: "/settings/machines" });
+  });
+
+  it("says when this computer's sign-in is refused, unless another machine is connected", async () => {
+    vi.stubGlobal("electronAPI", { isDaemonSignInRefused: async () => true });
+    const refused = "This computer's sign-in is no longer valid. Sign out and in again to reconnect it. Open machine settings";
+    const { unmount } = render(<DaemonStatusDot />);
+    expect(await screen.findByRole("button", { name: refused })).toBeInTheDocument();
+    unmount();
+
+    state.activeDaemon = create(DaemonInfoSchema, { daemonId: "cloud", name: "Cloud machine", status: DaemonStatus.ACTIVE });
+    render(<DaemonStatusDot />);
+    await act(async () => {});
+    expect(screen.getByRole("button", { name: "Machine connected: Cloud machine. Open machine settings" })).toBeInTheDocument();
   });
 
   it("says an outdated machine is outdated, and nothing for a current one", () => {

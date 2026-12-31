@@ -49,6 +49,19 @@ const DAEMON_STATE_STREAM_FIELD = 'stream';
 // attempting interactive registration.
 const DAEMON_STREAM_AWAITING_CREDENTIALS = 'awaiting_credentials';
 
+// The gateway's current streak of refusing the daemon's credential (json tag
+// "rejected", absent once a stream is accepted). The daemon records only an
+// Unauthenticated answer here, never a server it could not reach, and retries
+// for as long as it runs. MIRRORS daemonstate.State.Rejected and
+// Rejection.Count; backend-manager-credential-refused.test.js reads the Go tags.
+const DAEMON_STATE_REJECTED_FIELD = 'rejected';
+const DAEMON_REJECTED_COUNT_FIELD = 'count';
+
+// How many refusals in a row mean the credential itself is no longer valid. The
+// daemon needs a few seconds for three, long enough for a single wrong answer
+// to pass and far below the startup timeout.
+const DAEMON_REFUSED_AFTER = 3;
+
 // Fields that identify WHICH connection the record describes, as opposed to
 // what state it is in. `connected_at` is restamped every time the gateway
 // stream is re-established, and `pid` changes whenever the daemon respawns.
@@ -166,6 +179,9 @@ module.exports = {
   DAEMON_VERBOSE_FLAG,
   DAEMON_STATE_STREAM_FIELD,
   DAEMON_STREAM_AWAITING_CREDENTIALS,
+  DAEMON_STATE_REJECTED_FIELD,
+  DAEMON_REJECTED_COUNT_FIELD,
+  DAEMON_REFUSED_AFTER,
   DAEMON_STATE_CONNECTED_AT_FIELD,
   DAEMON_STATE_PID_FIELD,
   DAEMON_STATE_INSTANCE_FIELD,
