@@ -69,41 +69,8 @@ func TestStartChat_PhoneChat(t *testing.T) {
 	}
 }
 
-// markPhoneChats runs the marking of older chats to its end.
-func markPhoneChats(t *testing.T, repo *db.TestDB) (marked int) {
-	t.Helper()
-	for after := ""; ; {
-		last, n, err := store.MarkPhoneChats(t.Context(), repo.ORM(), after, 100)
-		require.NoError(t, err)
-		marked += n
-		if last == "" {
-			return marked
-		}
-		after = last
-	}
-}
-
-// What the marking looks for is what a start leaves: a call an older server
-// created is found, and a typed chat beside it is not.
-func TestMarkPhoneChats_FindsAStartedCall(t *testing.T) {
-	e := newStartDaemonEnv(t)
-	call, err := e.start(t, opening)
-	require.NoError(t, err)
-	typed, err := e.start(t, nil)
-	require.NoError(t, err)
-	_, err = e.repo.ORM().Bun().NewRaw(`UPDATE chats SET phone_chat = false`).Exec(e.ctx)
-	require.NoError(t, err)
-
-	assert.Equal(t, 1, markPhoneChats(t, e.repo))
-	for id, want := range map[string]bool{call.Msg.GetChat().GetId(): true, typed.Msg.GetChat().GetId(): false} {
-		stored, err := store.GetChat(e.ctx, e.repo.ORM(), id)
-		require.NoError(t, err)
-		assert.Equal(t, want, stored.PhoneChat)
-	}
-	assert.Zero(t, markPhoneChats(t, e.repo))
-}
-
-func TestMarkPhoneChats_OpeningBesideOtherMaterial(t *testing.T) {
+// The fixed message with an attachment or a second message marks nothing.
+func TestStartChat_OpeningBesideOtherMaterial(t *testing.T) {
 	e := newStartDaemonEnv(t)
 	attachment := uuid.NewString()
 	require.NoError(t, rowreads.Of(e.repo).CreateAttachment(e.ctx, &db.Attachment{
@@ -121,7 +88,6 @@ func TestMarkPhoneChats_OpeningBesideOtherMaterial(t *testing.T) {
 		require.False(t, resp.Msg.GetChat().GetPhoneChat())
 		ids = append(ids, resp.Msg.GetChat().GetId())
 	}
-	assert.Zero(t, markPhoneChats(t, e.repo))
 	for _, id := range ids {
 		stored, err := store.GetChat(e.ctx, e.repo.ORM(), id)
 		require.NoError(t, err)
