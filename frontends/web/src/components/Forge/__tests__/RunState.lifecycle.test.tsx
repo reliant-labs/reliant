@@ -86,6 +86,35 @@ describe("environment controls", () => {
     expect(refusal.textContent).toContain("no active compute plan; to resume: subscribe");
   });
 
+  it("says before a stop and before a start that older restore points go, only with a database", async () => {
+    const withDatabase = (runState: "running" | "suspended", observed: string): CloudEnvStatus => {
+      const s = status(runState, observed);
+      s.workloads.push({ name: "shop", deployment_id: "dep_2", tier: "database", declared_run_state: runState, observed_state: observed, verdict: "converged" });
+      return s;
+    };
+    const controls = (s: CloudEnvStatus) => <EnvLifecycleControls environmentId="env_1" envName="prod" status={s} />;
+
+    let view = wrap(controls(withDatabase("running", "ready")));
+    expect(screen.queryByTestId("env-start-restore-points")).toBeNull();
+    await userEvent.click(screen.getByTestId("env-action-stop"));
+    const note = screen.getByTestId("stop-environment-restore-points-note").textContent ?? "";
+    expect(note).toContain("deleted when you start it again");
+    expect(note).toContain("restore it before you stop");
+    view.unmount();
+
+    view = wrap(controls(withDatabase("suspended", "suspended")));
+    expect(screen.getByTestId("env-start-restore-points").textContent).toContain("Starting prod deletes its database's restore points");
+    view.unmount();
+
+    view = wrap(controls(status("suspended", "suspended")));
+    expect(screen.queryByTestId("env-start-restore-points")).toBeNull();
+    view.unmount();
+
+    wrap(controls(status("running")));
+    await userEvent.click(screen.getByTestId("env-action-stop"));
+    expect(screen.queryByTestId("stop-environment-restore-points-note")).toBeNull();
+  });
+
   it("delete requires the typed name and states the data caveat", async () => {
     wrap(<EnvLifecycleControls environmentId="env_1" envName="prod" status={status("running")} />);
     await userEvent.click(screen.getByTestId("env-danger-menu"));

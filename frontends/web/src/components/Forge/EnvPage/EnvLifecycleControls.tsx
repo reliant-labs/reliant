@@ -16,7 +16,8 @@
  * START is not confirmed — it only costs what the plan already allows — but it
  * can be REFUSED (billing), and that refusal is shown verbatim, inline, not as
  * a generic toast. STOP gets a confirm that says what keeps billing: storage
- * (D16). DELETE (DeleteEnvironmentDialog.tsx) needs the environment name
+ * (D16). Both say what a stop does to a database's restore points: the backup
+ * window runs on while it is stopped, and the clean-up runs at the start. DELETE (DeleteEnvironmentDialog.tsx) needs the environment name
  * typed, says what is deleted and what is kept, and asks whether to keep the
  * databases.
  *
@@ -82,6 +83,7 @@ export function EnvLifecycleControls({
   const waking = databasesBeingWoken(workloads);
   const asleep = asleepWorkloads(workloads).some((w) => w.tier !== "database" || !waking.has(w.name ?? ""));
   const wakeBlocked = asleep ? wakeBlockedReason(workloads) : null;
+  const hasDatabase = workloads.some((w) => w.tier === "database");
   const startError = setRunState.isError && setRunState.variables === "running" ? setRunState.error : null;
   const startNeedsBilling = useStartNeedsBilling(environmentId, workloads, stopOpen);
   const lock = useObsReadOnly();
@@ -182,6 +184,13 @@ export function EnvLifecycleControls({
         />
       </div>
 
+      {stopped && hasDatabase && (
+        <p className="max-w-md text-right text-xs text-ink-muted" data-testid="env-start-restore-points">
+          Starting {envName} deletes its database&apos;s restore points that are older than the backup window (7 days
+          unless you set another). After a long stop, few from before it are left.
+        </p>
+      )}
+
       {startError && (
         <p
           role="alert"
@@ -212,6 +221,7 @@ export function EnvLifecycleControls({
         isOpen={stopOpen}
         envName={envName}
         startNeedsBilling={startNeedsBilling}
+        hasDatabase={hasDatabase}
         pending={setRunState.isPending}
         error={
           setRunState.isError && setRunState.variables === "suspended"
@@ -263,6 +273,7 @@ export function StopEnvironmentDialog({
   isOpen,
   envName,
   startNeedsBilling = false,
+  hasDatabase = false,
   pending,
   error,
   onClose,
@@ -272,6 +283,8 @@ export function StopEnvironmentDialog({
   envName: string;
   /** Starting it again needs billing the organization has not set up. */
   startNeedsBilling?: boolean;
+  /** The environment has a managed database, whose restore points a long stop costs. */
+  hasDatabase?: boolean;
   pending: boolean;
   error: string | null;
   onClose: () => void;
@@ -303,6 +316,13 @@ export function StopEnvironmentDialog({
             Storage keeps billing while it is stopped: database volumes and the site&apos;s files are kept. Reliant
             can&apos;t show that amount for one environment yet. Deleting the environment without keeping its data stops
             its charges.
+          </p>
+        )}
+        {hasDatabase && (
+          <p className="text-sm text-ink-muted" data-testid="stop-environment-restore-points-note">
+            The database&apos;s backup window (7 days unless you set another) runs on while it is stopped. Restore points
+            older than that are deleted when you start it again, so after a long stop few from before it are left. If you
+            may need an earlier state, restore it before you stop.
           </p>
         )}
         {error && (
