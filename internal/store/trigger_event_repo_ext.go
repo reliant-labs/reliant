@@ -97,9 +97,14 @@ func deletedChatEventKey(key string) string {
 	return deletedChatKeyPrefix + hex.EncodeToString(sum[:])
 }
 
-// deletedChatEventKeySQL is deletedChatEventKey of a column.
+// deletedChatEventKeySQL is deletedChatEventKey of a key column of the event
+// aliased e, followed by the event's id when another event of the kind holds
+// that digest already: a release that does not know digests records a repeat as
+// a new event, and the column is unique within a kind. The key then finds the
+// first event.
 func deletedChatEventKeySQL(column string) string {
-	return `'` + deletedChatKeyPrefix + `' || encode(sha256(convert_to(` + column + `, 'UTF8')), 'hex')`
+	digest := `('` + deletedChatKeyPrefix + `' || encode(sha256(convert_to(e.` + column + `, 'UTF8')), 'hex'))`
+	return digest + ` || CASE WHEN EXISTS (SELECT 1 FROM trigger_events o WHERE o.kind = e.kind AND o.` + column + ` = ` + digest + `) THEN ':' || e.id ELSE '' END`
 }
 
 // TriggerEventKeys is every form an event of kind may hold key in: key itself
@@ -786,6 +791,7 @@ WHERE e.trigger_id = ?0::text
 	AND (cardinality(?2::text[]) = 0 OR e.outcome = ANY(?2::text[]))
 	AND (?3::timestamptz IS NULL
 	     OR (e.occurred_at, e.id) < (?3::timestamptz, ?4::text))
+	AND NOT (?6::boolean AND e.outcome = 'launched' AND e.chat_id IS NULL AND e.payload = '{}'::jsonb)
 ORDER BY e.occurred_at DESC, e.id DESC
 LIMIT ?5`
 
@@ -815,7 +821,7 @@ func ListTriggerEventsPage(ctx context.Context, db orm.Context, f core.TriggerEv
 	}
 	var rows []triggerFiringRow
 	err := db.Bun().NewRaw(listTriggerEventsSQL,
-		f.TriggerID, f.UserID, pgdialect.Array(outcomes), cursorAt, cursorID, orm.Arg(limit+1)).Scan(ctx, &rows)
+		f.TriggerID, f.UserID, pgdialect.Array(outcomes), cursorAt, cursorID, orm.Arg(limit+1), f.Replayable).Scan(ctx, &rows)
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to list trigger events: %w", err)
 	}

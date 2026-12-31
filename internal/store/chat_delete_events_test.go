@@ -644,6 +644,27 @@ func assertRepeatedDeliveryIsRecorded(t *testing.T, kind core.TriggerEventKind, 
 	}
 }
 
+// A second event recorded under a key whose digest an earlier one holds, as a
+// release that does not know digests records it, does not keep its own chat from
+// being deleted. The key still finds the first event.
+func TestRemoveChatOfASecondEventUnderADigestedKey(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	const key = "key:caller:nightly"
+	for _, id := range []string{"1", "2"} {
+		seedProjectWithChat(t, env, "proj-"+id, "chat-"+id)
+		seedLaunchEvent(t, env, launchEventSeed{id: "ev-" + id, chat: "chat-" + id, kind: core.TriggerEventKindAgentStartRun, dedupe: key})
+		removeChat(t, env, "chat-"+id)
+		if text := rowText(t, env, "trigger_events", "ev-"+id); text == "" || strings.Contains(text, key) {
+			t.Errorf("event %s = %q, want it there without its key", id, text)
+		}
+	}
+	ev, err := store.GetTriggerEventByDedupe(context.Background(), env.ORM, core.TriggerEventKindAgentStartRun, key)
+	if err != nil || ev.ID != "ev-1" {
+		t.Errorf("the key finds %+v, %v; want the first event", ev, err)
+	}
+}
+
 // Two repeats that reach the insert while the chat is being deleted, having
 // found no event before, record nothing: each waits for the deletion and then
 // finds the event it left.

@@ -208,6 +208,24 @@ func TestRunNow_ReplayOfANonTriggerKindIsRefused(t *testing.T) {
 	}
 }
 
+// A recorded event sent without its payload starts nothing.
+func TestRunNow_ReplayOfAnEventWithoutItsPayloadIsRefused(t *testing.T) {
+	t.Parallel()
+
+	f := newBuilderTestFixture(t)
+	f.saveWorkflow(t, "test-user", "triage", runNowDeclaringYAML)
+	_, err := f.runNow(&reliantv1.RunNowRequest{
+		Workflow: "triage", Message: "Triage it.",
+		Replay: &reliantv1.ReplayEvent{TriggerName: "new-issue", EventId: "ev-1", Kind: "integration", Payload: &structpb.Struct{}},
+	})
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeInvalidArgument, svcerr.Code(err))
+	assert.Contains(t, err.Error(), "came without its payload")
+	var events int
+	require.NoError(t, f.repo.DB().QueryRowContext(f.ctx, `SELECT count(*) FROM trigger_events`).Scan(&events))
+	assert.Zero(t, events, "a refused replay recorded a start")
+}
+
 // Another user's workflow does not resolve for the caller: owner-only.
 func TestRunNow_IsOwnerOnly(t *testing.T) {
 	t.Parallel()

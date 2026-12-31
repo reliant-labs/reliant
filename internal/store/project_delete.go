@@ -275,8 +275,8 @@ var singleChatPurgeSteps = []struct{ name, sql string }{
 				ELSE '' END
 		WHERE chat_id = ANY(?0)`},
 	{"trigger_events keys", `
-		UPDATE trigger_events SET dedupe_key = ` + deletedChatEventKeySQL("dedupe_key") + `, delivery_key = ` + deletedChatEventKeySQL("delivery_key") + `
-		WHERE chat_id = ANY(?0) AND kind IN ` + digestedKeyKindsSQL()},
+		UPDATE trigger_events e SET dedupe_key = ` + deletedChatEventKeySQL("dedupe_key") + `, delivery_key = ` + deletedChatEventKeySQL("delivery_key") + `
+		WHERE e.chat_id = ANY(?0) AND e.kind IN ` + digestedKeyKindsSQL()},
 }
 
 // purgeLockedChats deletes chats the caller's transaction has locked FOR

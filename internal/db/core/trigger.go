@@ -924,6 +924,9 @@ type TriggerEventFilters struct {
 	Outcomes  []TriggerEventOutcome
 	After     *TriggerEventCursor
 	Limit     int
+	// Replayable leaves out the firings whose run's chat was deleted and
+	// their payload with it: there is nothing to run again.
+	Replayable bool
 }
 
 // TriggerProjection is what an activation caches of its declaration, for

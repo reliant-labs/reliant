@@ -206,7 +206,6 @@ func TestListTriggersScopedToAWorkflowShowsBrokenHealth(t *testing.T) {
 	require.Len(t, listed, 2)
 }
 
-// Activation management is explicit, orchestrator-tier and approval-backed.
 // An agent that lists a trigger's firings still finds the one whose chat was
 // deleted, by its fire id, and is told its details were removed.
 func TestListTriggerEventsShowsTheFiringOfADeletedChat(t *testing.T) {
@@ -235,6 +234,7 @@ func TestListTriggerEventsShowsTheFiringOfADeletedChat(t *testing.T) {
 	}
 }
 
+// Activation management is explicit, orchestrator-tier and approval-backed.
 func TestTriggerToolMutationClassification(t *testing.T) {
 	var triggerTools []string
 	for _, def := range tools.GetToolRegistry() {

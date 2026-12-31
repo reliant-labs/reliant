@@ -101,6 +101,7 @@ func TestPreviewReplay_RefusesWhatItCannotMap(t *testing.T) {
 		"a kind no trigger receives": {&reliantv1.ReplayEvent{TriggerName: "new-issue", Kind: "chat.start"}, connect.CodeInvalidArgument, "not an event a trigger receives"},
 		"an undeclared trigger":      {&reliantv1.ReplayEvent{TriggerName: "nope"}, connect.CodeInvalidArgument, `no trigger named "nope"`},
 		"no trigger named, several":  {&reliantv1.ReplayEvent{}, connect.CodeInvalidArgument, "name the one the event arrived through"},
+		"an event without a payload": {&reliantv1.ReplayEvent{TriggerName: "new-issue", EventId: "ev-1"}, connect.CodeInvalidArgument, "came without its payload"},
 		"a bad timestamp":            {&reliantv1.ReplayEvent{TriggerName: "new-issue", OccurredAt: "yesterday"}, connect.CodeInvalidArgument, "RFC3339"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -181,7 +182,8 @@ func TestListReplayEvents_ListsTheCallersActivationsEventsNewestFirst(t *testing
 }
 
 // An event whose run's chat was deleted, and its payload with it, has nothing
-// to run again. One that never carried a payload is still listed.
+// to run again, and takes no place of an older one that has. One that never
+// carried a payload is still listed.
 func TestListReplayEvents_LeavesOutEventsOfDeletedChats(t *testing.T) {
 	t.Parallel()
 
@@ -190,13 +192,17 @@ func TestListReplayEvents_LeavesOutEventsOfDeletedChats(t *testing.T) {
 	nightly := env.create(t, env.activation("nightly", nil))
 	base := time.Date(2026, 10, 20, 9, 0, 0, 0, time.UTC)
 	kept := env.seedReplayEvent(t, nightly.Id, base, core.TriggerEventKindSchedule, map[string]any{})
-	emptied := env.seedReplayEvent(t, nightly.Id, base.Add(time.Hour), core.TriggerEventKindSchedule, map[string]any{})
-	require.NoError(t, store.UpdateTriggerEventOutcome(context.Background(), env.repo.ORM(), emptied, core.TriggerEventLaunched, "", nil))
+	newer := env.seedReplayEvent(t, nightly.Id, base.Add(time.Hour), core.TriggerEventKindSchedule, map[string]any{"n": 1})
+	for i := range 3 {
+		emptied := env.seedReplayEvent(t, nightly.Id, base.Add(time.Duration(i+2)*time.Hour), core.TriggerEventKindSchedule, map[string]any{})
+		require.NoError(t, store.UpdateTriggerEventOutcome(context.Background(), env.repo.ORM(), emptied, core.TriggerEventLaunched, "", nil))
+	}
 
-	resp, err := env.svc.ListReplayEvents(env.ctx, connect.NewRequest(&reliantv1.ListReplayEventsRequest{ProjectId: &env.projectID, Workflow: "triage"}))
+	resp, err := env.svc.ListReplayEvents(env.ctx, connect.NewRequest(&reliantv1.ListReplayEventsRequest{ProjectId: &env.projectID, Workflow: "triage", Limit: 2}))
 	require.NoError(t, err)
-	require.Len(t, resp.Msg.GetEvents(), 1)
-	assert.Equal(t, kept, resp.Msg.GetEvents()[0].GetEvent().GetId())
+	require.Len(t, resp.Msg.GetEvents(), 2)
+	assert.Equal(t, newer, resp.Msg.GetEvents()[0].GetEvent().GetId())
+	assert.Equal(t, kept, resp.Msg.GetEvents()[1].GetEvent().GetId())
 }
 
 func TestListReplayEvents_LimitsAndHandlesNoActivations(t *testing.T) {
