@@ -108,6 +108,22 @@ func TestListWorkflowsBounded(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, res.Workflows, MaxListedWorkflows)
 	assert.True(t, res.Truncated)
+
+	t.Run("workflows that only mention a tool do not crowd out one that uses it", func(t *testing.T) {
+		f := newWorkflowFixture(t)
+		f.cat.defs = map[string]string{"wf-zz": fmt.Sprintf(gtmDef, "d", "")}
+		f.cat.workflows["wf-zz"] = &WorkflowInfo{ID: "wf-zz", Name: "wf-zz", OwnerID: person.UserID, OrgID: orgA}
+		for i := range MaxListedWorkflows + 5 {
+			id := fmt.Sprintf("wf-%03d", i)
+			f.cat.workflows[id] = &WorkflowInfo{ID: id, Name: id, OwnerID: person.UserID, OrgID: orgA}
+			f.cat.defs[id] = "name: x\n# list_gtm_calendar is not used\nnodes: []\n"
+		}
+		res, err := f.svc.ListWorkflows(ctx(), person)
+		require.NoError(t, err)
+		require.Len(t, res.Workflows, 1)
+		assert.Equal(t, "wf-zz", res.Workflows[0].ID)
+		assert.False(t, res.Truncated)
+	})
 }
 
 // The text the catalog looks for is in every GTM tool's name, so a new tool
