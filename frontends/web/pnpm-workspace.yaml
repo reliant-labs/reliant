@@ -49,7 +49,3 @@ overrides:
 #   upstream release fixes makeCancelable AND the guard passes without it.
 patchedDependencies:
   '@monaco-editor/loader@1.7.0': patches/@monaco-editor__loader@1.7.0.patch
-  # Keep crash identity independent of analytics' queued-user replay. Built
-  # from the pinned runtime's src/telemetry.ts with tsc -p tsconfig.build.json.
-  # Remove once upstream exports setCrashReportUser with this replay policy.
-  '@reliantlabs/forge-web-runtime@0.14.13': patches/@reliantlabs__forge-web-runtime@0.14.13.patch

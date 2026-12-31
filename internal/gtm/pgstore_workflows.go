@@ -35,6 +35,35 @@ func (p pgStore) ListCampaignWorkflows(ctx context.Context, orgID, campaignID st
 	return rows, nil
 }
 
+func (p pgStore) ListWorkflowLinks(ctx context.Context, orgID string, limit int) ([]WorkflowLink, error) {
+	var rows []WorkflowLink
+	if err := p.db.Bun().NewRaw(`SELECT l.workflow_id, l.campaign_id, c.name AS campaign_name, l.purpose, l.label
+		FROM gtm_campaign_workflows l
+		JOIN gtm_campaigns c ON c.org_id = l.org_id AND c.id = l.campaign_id
+		WHERE l.org_id = ?
+		ORDER BY l.created_at DESC, l.id DESC
+		LIMIT ?`, orgID, limit).Scan(ctx, &rows); err != nil {
+		return nil, fmt.Errorf("list gtm workflow links: %w", err)
+	}
+	return rows, nil
+}
+
+func (p pgStore) CampaignNames(ctx context.Context, orgID string, ids []string) (map[string]string, error) {
+	var rows []struct {
+		ID   string `bun:"id"`
+		Name string `bun:"name"`
+	}
+	if err := p.db.Bun().NewRaw(`SELECT id, name FROM gtm_campaigns WHERE org_id = ? AND id = ANY(?::text[])`,
+		orgID, orm.Arg(ids)).Scan(ctx, &rows); err != nil {
+		return nil, fmt.Errorf("list gtm campaign names: %w", err)
+	}
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r.Name
+	}
+	return out, nil
+}
+
 func (p pgStore) CountCampaignWorkflows(ctx context.Context, orgID, campaignID string) (int64, error) {
 	n, err := store.CountGtmCampaignWorkflow(ctx, p.db,
 		orm.WhereEq(store.GtmCampaignWorkflowFieldOrgID, orgID),

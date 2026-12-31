@@ -267,6 +267,7 @@ var shareGuard = struct {
 }{
 	visibilityWriters: map[string]string{
 		"internal/store/share_event_repo_ext.go": "ApplyShareChange, the one writer, and the shared lists' read predicates",
+		"internal/store/gtm_workflow_links.go":   "ListGTMWorkflowDrafts' read predicate; it writes nothing",
 		"internal/viewertest/viewertest.go":      "the viewer-matrix fixture seeds a shared row; imported by _test.go files only",
 		// control-plane docs/design/org-project-move.md §1.2, D7.
 		"internal/store/project_org_move_repo_ext.go": "MoveProjectOrg clears every share of a project moving to another org, with a share_events row (moved) each; it never shares",
@@ -310,7 +311,7 @@ var shareGuard = struct {
 		"internal/connectiongrants/requests.go":                        "RequestAccess reads only the requested workflow's principal and digest; no definition or transcript is returned; matrix: TestRequestAccessIsForMembersOfTheConnectionsOrg",
 		"internal/connectiongrants/preview.go":                         "preview returns only the gated workflow closure; preset YAML is withheld without catalog read access or owner consent; matrix: TestAnAdminReadsASharedWorkflowWithoutARequest, TestPreviewWithholdsPresetYAMLFromAnAdminWhoCannotReadTheProject",
 		// GTM linking a teammate's workflow shared with the org.
-		"internal/app/providers_gtm_workflows.go": "gtmWorkflowCatalog.Get: decided once (ReadWorkflowAccess); a viewer gets gtm.WorkflowInfo only (name, slug, owner, org; never the definition) with CallerOwns false, so its link never stamps the org; matrix: TestGtmWorkflowAdapters (owner, viewer, outsider)",
+		"internal/app/providers_gtm_workflows.go": "gtmWorkflowCatalog.Get: decided once (ReadWorkflowAccess); a viewer gets gtm.WorkflowInfo only (name, slug, owner, org; never the definition) with CallerOwns false, so its link never stamps the org; gtmWorkflowCatalog.ListGTM: each row decided once, the definition kept for a reader (GTM shows its description, declared triggers and campaign), and one they may not read only when a campaign links it, without its definition; matrix: TestGtmWorkflowAdapters (owner, viewer, outsider)",
 		// control-plane docs/design/chat-collaboration.md §2.2, §3.2.
 		"internal/handlers/sharing/rpc_list_chat_members.go": "ListChatMembers: the member list shaped for the caller's level, ids only",
 		"internal/handlers/sharing/members.go":               "decides who may change a chat's members (authz.ChatMemberChange)",
