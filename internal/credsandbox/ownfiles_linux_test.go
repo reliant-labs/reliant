@@ -273,16 +273,62 @@ func TestOwnFiles_ACheckoutInsideItsOwn(t *testing.T) {
 
 func TestNestedCheckouts(t *testing.T) {
 	root := canonicalDir(t.TempDir())
-	for _, dir := range []string{".", "one", "sub/two", "one/in/three", ".tools/four", "node_modules/skipped", "a/b/c/too-deep"} {
-		require.NoError(t, os.MkdirAll(filepath.Join(root, dir, ".git"), 0o755))
+	want := []string{"one", ".tools/two", "one/in/three", "node_modules/p/four", "a/b/c/d/e/f/deep"}
+	for i, dir := range want {
+		want[i] = filepath.Join(root, dir)
+		require.NoError(t, os.MkdirAll(filepath.Join(want[i], ".git"), 0o755))
 	}
-	var want []string
-	for _, dir := range []string{"one", ".tools/four", "sub/two", "one/in/three"} {
-		want = append(want, filepath.Join(root, dir))
-	}
-	got := nestedCheckouts(root)
+	require.NoError(t, os.MkdirAll(filepath.Join(root, ".git", "modules", "m", ".git"), 0o755))
+	got, err := findNested(root)
+	require.NoError(t, err)
 	assert.ElementsMatch(t, want, got)
 	assert.Equal(t, filepath.Join(root, "one"), got[0], "the shallowest first")
+}
+
+// A directory that was not searched to the end may hold another repository's
+// checkout, so nothing runs in it and the file tools read nothing.
+func TestOwnFiles_ADirectoryNotSearchedToTheEndIsRefused(t *testing.T) {
+	for name, tc := range map[string]struct {
+		prepare func(*testing.T, string)
+		why     string
+	}{
+		"too many directories": {func(t *testing.T, _ string) {
+			old := maxNestedDirs
+			maxNestedDirs = 2
+			t.Cleanup(func() { maxNestedDirs = old })
+		}, "too many directories"},
+		"one it could open for itself": {func(t *testing.T, dir string) {
+			if os.Getuid() == 0 {
+				t.Skip("root reads every directory")
+			}
+			closed := filepath.Join(dir, "closed")
+			require.NoError(t, os.Mkdir(closed, 0))
+			t.Cleanup(func() { _ = os.Chmod(closed, 0o700) })
+		}, "closed cannot be read"},
+	} {
+		for _, inCheckout := range []bool{true, false} {
+			t.Run(name, func(t *testing.T) {
+				m := newOwnMachine(t)
+				dir := m.wt
+				if !inCheckout {
+					dir = filepath.Join(m.cache, "pr", "run-1")
+				}
+				file := marker(t, filepath.Join(dir, "x", "y", "f.txt"))
+				tc.prepare(t, dir)
+
+				cmd := exec.Command("true")
+				cmd.Dir = dir
+				refusal := Wrap(cmd, daemonpolicy.CredentialsNone, m.own())
+				assert.Contains(t, refusal, dir+" was not searched to the end")
+				assert.Contains(t, refusal, tc.why)
+				scope := m.scope()
+				scope.Dir = dir
+				err := FileRulesFor(t.Context(), &scope).CheckRead(file)
+				require.ErrorIs(t, err, ErrFileScope)
+				assert.Contains(t, err.Error(), tc.why, "the file tools say why too")
+			})
+		}
+	}
 }
 
 // The words of a command are a model's: its environment names no directory

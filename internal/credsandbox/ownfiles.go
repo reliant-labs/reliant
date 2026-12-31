@@ -3,6 +3,8 @@
 package credsandbox
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -64,6 +66,10 @@ type View struct {
 	// Foreign is a git directory the checkout names that does not name the
 	// checkout. The command runs without it, and is told.
 	Foreign string `json:",omitempty"`
+
+	// unsearched is why the command does not run: its directory may hold
+	// another repository's checkout that was not found.
+	unsearched error
 }
 
 // Kept is one path a View puts back.
@@ -239,8 +245,12 @@ func ownView(in planEnv, declared []string) (v *View, tools []Overlay, refused [
 		own = append(own, checkout)
 	case filepath.Dir(v.Dir) == group:
 		add(Kept{Path: v.Dir, ReadOnly: true}) // the links; a project's checkout is a directory to start in
-	case len(discoverCheckouts(v.Dir)) == 0:
-		own = append(own, v.Dir) // a run's directory; one that holds checkouts stays empty
+	case under(v.Dir, roots...) && !holdsAny(v.Dir, roots) && len(discoverCheckouts(v.Dir)) == 0:
+		// A run's directory; one that holds checkouts stays empty.
+		nested, err := nestedCheckouts(v.Dir)
+		if v.unsearched = err; len(nested) == 0 {
+			own = append(own, v.Dir)
+		}
 	}
 	for _, w := range in.optIn {
 		if linked(w) {
@@ -262,7 +272,9 @@ func ownView(in planEnv, declared []string) (v *View, tools []Overlay, refused [
 	}
 	if checkout != "" {
 		git, _ := commonDir(checkout)
-		for _, c := range nestedCheckouts(checkout) {
+		nested, err := nestedCheckouts(checkout)
+		v.unsearched = err
+		for _, c := range nested {
 			// A submodule's repository is inside the checkout's own.
 			if its, _ := commonDir(c); !under(c, declared...) && !under(its, git) {
 				v.Cover = append(v.Cover, c)
@@ -350,29 +362,61 @@ func restrictToOwn(p Plan, in planEnv, declared []string) Plan {
 	return p
 }
 
-// nestedCheckouts lists the checkouts in checkout's own tree, the shallowest
-// first. Unlike discoverCheckouts it goes into the checkout, dot directories
-// included, as deep and through as many directories as that does: each level is
-// finished before the next, so in a very large tree the deepest are missed.
-func nestedCheckouts(checkout string) []string {
-	checkout = canonicalDir(checkout)
+// maxNestedDirs is how many directories nestedCheckouts looks in. A variable
+// for the tests.
+var maxNestedDirs = 200_000
+
+var errTooManyDirs = errors.New("it has too many directories to look through")
+
+// nestedCheckouts lists the checkouts in root's own tree, the shallowest first.
+// Unlike discoverCheckouts it leaves nothing out: what it does not find, the
+// command can read. A tree it cannot look through is an error.
+func nestedCheckouts(root string) ([]string, error) {
+	root = canonicalDir(root)
 	nestedCache.Lock()
-	defer nestedCache.Unlock()
-	if at, ok := nestedCache.at[checkout]; ok && time.Since(at) < discoverCacheTTL {
-		return nestedCache.hits[checkout]
+	hit, ok := nestedCache.hits[root]
+	nestedCache.Unlock()
+	if ok && time.Since(hit.at) < discoverCacheTTL {
+		return hit.found, hit.err
 	}
+	found, err := findNested(root)
+	nestedCache.Lock()
+	nestedCache.hits[root] = nestedHit{at: time.Now(), found: found, err: err}
+	nestedCache.Unlock()
+	return found, err
+}
+
+type nestedHit struct {
+	at    time.Time
+	found []string
+	err   error
+}
+
+var nestedCache = struct {
+	sync.Mutex
+	hits map[string]nestedHit
+}{hits: map[string]nestedHit{}}
+
+func findNested(root string) ([]string, error) {
 	var out []string
-	visited, level := 0, []string{checkout}
-	for depth := 0; depth < discoverDepth; depth++ {
+	visited := 0
+	for level := []string{root}; len(level) > 0; {
 		var next []string
 		for _, dir := range level {
+			if visited++; visited > maxNestedDirs {
+				return nil, errTooManyDirs
+			}
 			entries, err := os.ReadDir(dir)
-			if err != nil || visited >= discoverMaxDirs {
+			if err != nil {
+				// Another user's directory is closed to the command too. One
+				// that lacks its own owner's rights is one chmod away from it.
+				if fi, statErr := os.Lstat(dir); statErr == nil && (!os.IsPermission(err) || fi.Mode().Perm()&0o500 != 0o500) {
+					return nil, fmt.Errorf("%s cannot be read", dir)
+				}
 				continue
 			}
-			visited++
 			for _, e := range entries {
-				if !e.IsDir() || e.Name() == ".git" || e.Name() == "node_modules" {
+				if !e.IsDir() || e.Name() == ".git" {
 					continue
 				}
 				child := filepath.Join(dir, e.Name())
@@ -384,15 +428,8 @@ func nestedCheckouts(checkout string) []string {
 		}
 		level = next
 	}
-	nestedCache.at[checkout], nestedCache.hits[checkout] = time.Now(), out
-	return out
+	return out, nil
 }
-
-var nestedCache = struct {
-	sync.Mutex
-	at   map[string]time.Time
-	hits map[string][]string
-}{at: map[string]time.Time{}, hits: map[string][]string{}}
 
 // gitIdentity is a git config with the user's name and address from theirs.
 func gitIdentity(home string) string {

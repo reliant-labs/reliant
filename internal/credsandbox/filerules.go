@@ -217,8 +217,8 @@ func (r *FileRules) ownFiles(s *daemonpolicy.FileScope, home string, env []strin
 		return
 	}
 	plan := PlanFor(at.Dir, env, scopeWritable(&at))
-	if len(plan.Unkept) > 0 {
-		r.refusal = fmt.Errorf("%w: %s", ErrFileScope, unkeptRefusal(plan.Unkept))
+	if refusal := plan.ownFilesRefusal(); refusal != "" {
+		r.refusal = fmt.Errorf("%w: %s", ErrFileScope, refusal)
 		return
 	}
 	absent, own, err := plan.View.absentElsewhere()

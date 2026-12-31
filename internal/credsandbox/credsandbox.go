@@ -654,8 +654,8 @@ func wrap(cmd *exec.Cmd, credentials string, writable Writable, opts wrapOptions
 		plan.Hide = append(plan.Hide, filepath.Join(runtimeRoot, resolverSocket))
 		plan.Sockets = append(plan.Sockets, filepath.Join(runtimeRoot, resolverSocket))
 	}
-	if len(plan.Unkept) > 0 {
-		return unkeptRefusal(plan.Unkept)
+	if refusal := plan.ownFilesRefusal(); refusal != "" {
+		return refusal
 	}
 	if len(plan.Rejected)+len(plan.Conflicts) > 0 {
 		// Here, or each question below would wait for a probe of its own.
@@ -696,11 +696,19 @@ func ownFilesRefusal(self string, selfErr error, credentials string) string {
 	return ""
 }
 
-// unkeptRefusal is what a command with `files: own` reports when a path its
-// workflow named cannot be given to it.
-func unkeptRefusal(paths []string) string {
-	return fmt.Sprintf("reliant: `files: own` command not run: %s cannot be one of its files. A link leads there, or it holds the user's whole home, "+
-		"cache or projects directory. Name the directory itself in the workflow's readable, writable_checkouts or work_dir.", strings.Join(paths, ", "))
+// ownFilesRefusal is why a command with `files: own` does not run: a path its
+// workflow named cannot be given to it, or its own directory cannot be told
+// from another repository's. "" when it can run.
+func (p Plan) ownFilesRefusal() string {
+	switch {
+	case len(p.Unkept) > 0:
+		return fmt.Sprintf("reliant: `files: own` command not run: %s cannot be one of its files. A link leads there, or it holds the user's whole home, "+
+			"cache or projects directory. Name the directory itself in the workflow's readable, writable_checkouts or work_dir.", strings.Join(p.Unkept, ", "))
+	case p.View != nil && p.View.unsearched != nil:
+		return fmt.Sprintf("reliant: `files: own` command not run: %s was not searched to the end for checkouts of other repositories, which the command must not see: %v. "+
+			"Remove what it does not need, or start in a smaller checkout.", p.View.Dir, p.View.unsearched)
+	}
+	return ""
 }
 
 // conflictRefusal is what a command reports when a credential helper the git
