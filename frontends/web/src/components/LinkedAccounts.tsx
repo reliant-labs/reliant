@@ -91,7 +91,7 @@ function SupabaseLinkedAccounts() {
     return identities.find(identity => identity.provider === provider)
   }
 
-  const availableProviders: Provider[] = ['github', 'google']
+  const availableProviders: Provider[] = ['github', 'google', 'apple']
 
   return (
     <div className="space-y-6">
