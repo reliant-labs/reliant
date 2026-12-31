@@ -216,6 +216,7 @@ Turning off analytics also stops the analytics events our servers record about y
 - **Billing usage records:** the model, token count and cost of each request, which we need to bill you. These cover Reliant AI. Usage on your own keys and logins is covered by [Model usage records](#model-usage-records).
 - **Model usage records:** the counts described under [Model usage records](#model-usage-records).
 - **Update checks:** the desktop app checks `downloads.reliantlabs.io` for updates, which sends your IP address and app version. Updates download only after you agree.
+- **App settings:** when it starts, the desktop app reads a public settings file from `app.reliantlabs.io` that decides which version of some screens you see. The request sends your IP address, app version and operating system, with no cookies and nothing that identifies your account. A build from source, or one pointed at your own server, does not make this request.
 
 This docs site is hosted by Mintlify, which may collect usage analytics about it under [its privacy policy](https://www.mintlify.com/legal/privacy). Our marketing site, reliantlabs.io, has its own cookie choices under **Your privacy choices** in its footer; they don't apply to this docs site.
 

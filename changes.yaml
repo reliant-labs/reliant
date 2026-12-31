@@ -23,6 +23,11 @@
 # name org ids in an audience (`account in [...]`): the snapshot of a public
 # change is readable by anyone.
 #
+# The desktop app reads the same settings, from the web app its build belongs
+# to (electron/src/changes-snapshot.js). A build from source, or one pointed at
+# another server, keeps every default. `pending-provider-copy` leaves desktop
+# out while its current experiment runs (PendingProviderBanner).
+#
 # A change only decides what a page shows. It is not access control.
 version: 1
 changes:

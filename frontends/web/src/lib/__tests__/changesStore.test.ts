@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const env = vi.hoisted(() => ({ electron: false }));
-vi.mock("@/lib/constants", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/constants")>()),
-  isElectron: () => env.electron,
-}));
-
 import { changePreviewHash, loadChanges } from "@reliantlabs/forge-web-runtime";
 
 import type { AuthIdentity } from "@/lib/auth/identity";
@@ -14,7 +8,6 @@ import { CHANGES_LOAD_TIMEOUT_MS, changeContext, changesStore, setChangesStoreFo
 const snapshot = { schema: "forge.changes/v1", revision: 9, changes: {} };
 
 beforeEach(() => {
-  env.electron = false;
   setChangesStoreForTests(null);
 });
 
@@ -77,15 +70,6 @@ describe("startChanges — the page's one snapshot load", () => {
     await rejected;
   });
 
-  it("never fetches in the desktop app, which has no snapshot origin", async () => {
-    env.electron = true;
-    const fetch = vi.fn();
-    vi.stubGlobal("fetch", fetch);
-
-    expect(await startChanges()).toBeNull();
-    expect(fetch).not.toHaveBeenCalled();
-    expect(changesStore()).toBeNull();
-  });
 });
 
 describe("changeContext — units `user` and `account`", () => {
