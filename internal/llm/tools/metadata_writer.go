@@ -12,17 +12,17 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"gopkg.in/yaml.v3"
 )
 
 // MetadataWriterParams defines the parameters for metadata operations
 type MetadataWriterParams struct {
-	Action   string             `json:"action" jsonschema:"required,enum=write,enum=update,enum=validate,enum=read,description=Action to perform"`
-	Metadata config.ProjectMeta `json:"metadata,omitempty" jsonschema:"description=Project metadata object (for write/update actions)"`
+	Action   string                    `json:"action" jsonschema:"required,enum=write,enum=update,enum=validate,enum=read,description=Action to perform"`
+	Metadata projectconfig.ProjectMeta `json:"metadata,omitempty" jsonschema:"description=Project metadata object (for write/update actions)"`
 }
 
 // MetadataWriterTool provides project metadata management capabilities
@@ -70,7 +70,7 @@ func (t *MetadataWriterTool) Execute(rctx *rctx.ToolContext, params MetadataWrit
 	}
 }
 
-func (t *MetadataWriterTool) writeMetadata(ctx context.Context, meta config.ProjectMeta, path string) (map[string]interface{}, error) {
+func (t *MetadataWriterTool) writeMetadata(ctx context.Context, meta projectconfig.ProjectMeta, path string) (map[string]interface{}, error) {
 	// Convert the metadata parameter to ProjectMeta struct
 	// Validate the metadata
 	if err := meta.Validate(); err != nil {
@@ -91,7 +91,7 @@ func (t *MetadataWriterTool) writeMetadata(ctx context.Context, meta config.Proj
 	}, nil
 }
 
-func (t *MetadataWriterTool) updateMetadata(ctx context.Context, metadataParam config.ProjectMeta, path string) (map[string]interface{}, error) {
+func (t *MetadataWriterTool) updateMetadata(ctx context.Context, metadataParam projectconfig.ProjectMeta, path string) (map[string]interface{}, error) {
 	// Load existing metadata
 	existing, err := loadScopedMetadata(ctx, path)
 	if err != nil {
@@ -171,9 +171,9 @@ func (t *MetadataWriterTool) readMetadata(ctx context.Context, path string) (int
 	return result, nil
 }
 
-func loadScopedMetadata(ctx context.Context, path string) (*config.ProjectMeta, error) {
+func loadScopedMetadata(ctx context.Context, path string) (*projectconfig.ProjectMeta, error) {
 	if daemonpolicy.FileScopeFromContext(ctx) == nil {
-		return config.LoadProjectMetaFrom(path)
+		return projectconfig.LoadProjectMetaFrom(path)
 	}
 	f, err := credsandbox.OpenFileRead(ctx, path)
 	if err != nil {
@@ -184,17 +184,17 @@ func loadScopedMetadata(ctx context.Context, path string) (*config.ProjectMeta, 
 	if err != nil {
 		return nil, err
 	}
-	var meta config.ProjectMeta
+	var meta projectconfig.ProjectMeta
 	if err := yaml.Unmarshal(data, &meta); err != nil {
 		return nil, err
 	}
 	return &meta, nil
 }
 
-func saveScopedMetadata(ctx context.Context, meta *config.ProjectMeta, path string) error {
+func saveScopedMetadata(ctx context.Context, meta *projectconfig.ProjectMeta, path string) error {
 	scope := daemonpolicy.FileScopeFromContext(ctx)
 	if scope == nil {
-		return config.SaveProjectMetaTo(meta, path)
+		return projectconfig.SaveProjectMetaTo(meta, path)
 	}
 	if meta.Version == "" {
 		meta.Version = "1.0"
@@ -231,7 +231,7 @@ func writeMetadataTarget(target *credsandbox.WriteTarget, data []byte) error {
 	return f.Close()
 }
 
-func (t *MetadataWriterTool) mergeMetadata(existing, updates *config.ProjectMeta) {
+func (t *MetadataWriterTool) mergeMetadata(existing, updates *projectconfig.ProjectMeta) {
 	// Update project info if provided
 	if updates.Project.Name != "" {
 		existing.Project.Name = updates.Project.Name
@@ -262,7 +262,7 @@ func (t *MetadataWriterTool) mergeMetadata(existing, updates *config.ProjectMeta
 	// Merge applications
 	if len(updates.Applications) > 0 {
 		// Create a map of existing applications for quick lookup
-		appMap := make(map[string]*config.Application)
+		appMap := make(map[string]*projectconfig.Application)
 		for i := range existing.Applications {
 			appMap[existing.Applications[i].ID] = &existing.Applications[i]
 		}
@@ -280,7 +280,7 @@ func (t *MetadataWriterTool) mergeMetadata(existing, updates *config.ProjectMeta
 	}
 }
 
-func (t *MetadataWriterTool) mergeApplication(existing, update *config.Application) {
+func (t *MetadataWriterTool) mergeApplication(existing, update *projectconfig.Application) {
 	if update.Name != "" {
 		existing.Name = update.Name
 	}

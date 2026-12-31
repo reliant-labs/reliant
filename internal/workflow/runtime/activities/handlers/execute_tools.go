@@ -22,7 +22,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
-	cfgpkg "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonoffline"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -33,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/nomachine"
 	"github.com/reliant-labs/reliant/internal/orgfunding"
+	cfgpkg "github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/telemetry"
@@ -1130,6 +1130,16 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 		return result
 	}
 	tec.daemonSelector = tec.checkout.pin(tec.daemonSelector)
+	if refusal := a.commandNeedsNewerMachine(ctx, tec); refusal != "" {
+		noteToolError(ctx, store.ToolErrorRefused)
+		result := a.buildToolResult(toolCallID, toolName, refusal, "", true, nil, nil)
+		completedAt := time.Now()
+		a.upsertTerminalToolCall(ctx, tec, core.ToolCallStatusFailed, toolCallUpsertOpts{
+			completedAt:  &completedAt,
+			errorMessage: refusal,
+		}, &toolCallResultWrite{content: result.Content, isError: true})
+		return result
+	}
 
 	// The skill tool reads the project's skills as the machine this call runs
 	// on synced them (tec.daemonSelector). Read here, per call, rather than

@@ -2,15 +2,18 @@ import { afterEach, expect, it, jest } from "@jest/globals";
 import { create as createMessage } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { act, create } from "react-test-renderer";
-import { FlatList, Modal, Text, TextInput } from "react-native";
+import { FlatList, Modal, Text, TextInput, View } from "react-native";
 import { Action } from "../src/components/action";
 import { Conversation, type TranscriptNavigation } from "../src/components/conversation";
 import { WorkActivityFold, WorkActivityRow } from "../src/components/work-activity";
+import { ActiveSpawnRoster, SpawnActivityRow } from "../src/components/spawn-activity";
+import * as spawnActivity from "../src/lib/spawn-activity";
 import { ComposerOptions } from "../src/components/composer-options";
 import { ChatRunningIndicator } from "../src/components/chat-running-indicator";
 import { NativeIconButton } from "../src/components/native-icon";
 import {
   ChatActivity,
+  ChatAccessLevel,
   ChatSelectionSchema,
   ContentBlockType,
   DisplayStyle,
@@ -26,14 +29,17 @@ let mockStatusError: Error | undefined;
 let mockStreamError: string | undefined;
 let mockConnection: "connected" | "error" = "connected";
 const mockRefetch = jest.fn();
+const mockReconnect = jest.fn();
 const mockStarted = jest.fn();
 const mockClosed = jest.fn();
 const mockSend = jest.fn(async (_text: string, _options: unknown) => ({ queued: false }));
 const mockClear = jest.fn();
+const mockLoadOlder = jest.fn(async () => {});
 const mockPause = jest.fn(async (_args: { chatId: string }) => ({ success: true }));
 let mockAttachmentIds = ["attachment"];
 const mockState = {
   chatId: "chat",
+  pagination: { hasMore: false },
   streaming: {},
   threads: [],
   workflowStatus: {},
@@ -89,10 +95,13 @@ jest.mock("../src/lib/chats", () => ({
         chatId: "chat",
         close: mockClosed,
         send: mockSend,
+        loadOlder: mockLoadOlder,
         subscribe: () => () => {},
         getState: () => mockState,
         getConnectionStatus: () => mockConnection,
         getError: () => mockStreamError,
+        canReconnect: () => mockConnection === "error",
+        reconnect: mockReconnect,
       };
     },
   }),
@@ -121,11 +130,29 @@ afterEach(() => {
   mockStreamError = undefined;
   mockStatusError = undefined;
   mockRefetch.mockClear();
+  mockLoadOlder.mockClear();
+  mockState.pagination.hasMore = false;
+});
+
+it("offers older history even when the transcript is too short to scroll", async () => {
+  mockState.pagination.hasMore = true;
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} />);
+  });
+  const header = tree.root.findByType(FlatList).props.ListHeaderComponent;
+  expect(header.props.label).toBe("Load older messages");
+  expect(mockLoadOlder).not.toHaveBeenCalled();
+  await act(async () => header.props.onPress());
+  expect(mockLoadOlder).toHaveBeenCalledTimes(1);
+  await act(async () => tree.unmount());
 });
 
 it("keeps a draft through live and status failures without displaying protocol errors", async () => {
   let tree!: ReturnType<typeof create>;
-  await act(async () => { tree = create(<Conversation chat={mockChat} />); });
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} />);
+  });
   await act(async () => tree.root.findByType(TextInput).props.onChangeText("Keep this draft"));
   mockConnection = "error";
   mockStreamError = "[unknown] yield* delegate must have a .throw() method";
@@ -136,7 +163,20 @@ it("keeps a draft through live and status failures without displaying protocol e
   expect(texts()).not.toContain(mockStreamError);
   expect(tree.root.findByType(TextInput).props.value).toBe("Keep this draft");
   expect(tree.root.findByType(TextInput).props.editable).toBe(false);
-  const retry = tree.root.findAllByType(Action).find((row) => row.props.label === "Retry chat status");
+  const retryConnection = tree.root.findAllByType(Action).find((row) => row.props.label === "Retry connection");
+  expect(retryConnection).toBeDefined();
+  const starts = mockStarted.mock.calls.length;
+  const closes = mockClosed.mock.calls.length;
+  const sends = mockSend.mock.calls.length;
+  await act(async () => retryConnection!.props.onPress());
+  expect(mockReconnect).toHaveBeenCalledTimes(1);
+  expect(mockStarted).toHaveBeenCalledTimes(starts);
+  expect(mockClosed).toHaveBeenCalledTimes(closes);
+  expect(mockSend).toHaveBeenCalledTimes(sends);
+  expect(tree.root.findByType(TextInput).props.value).toBe("Keep this draft");
+  const retry = tree.root
+    .findAllByType(Action)
+    .find((row) => row.props.label === "Retry chat status");
   expect(retry).toBeDefined();
   await act(async () => retry!.props.onPress());
   expect(mockRefetch).toHaveBeenCalledTimes(1);
@@ -153,9 +193,15 @@ it("keeps a draft through live and status failures without displaying protocol e
 it("distinguishes definitive access loss from a temporary chat status failure", async () => {
   mockStatusError = new ConnectError("Permission denied", Code.PermissionDenied);
   let tree!: ReturnType<typeof create>;
-  await act(async () => { tree = create(<Conversation chat={mockChat} />); });
-  expect(tree.root.findAllByType(Text).map((node) => node.props.children)).toContain("This chat is no longer available.");
-  expect(tree.root.findAllByType(Action).some((row) => row.props.label === "Retry chat status")).toBe(false);
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} />);
+  });
+  expect(tree.root.findAllByType(Text).map((node) => node.props.children)).toContain(
+    "This chat is no longer available.",
+  );
+  expect(
+    tree.root.findAllByType(Action).some((row) => row.props.label === "Retry chat status"),
+  ).toBe(false);
   expect(tree.root.findAllByType(TextInput)).toHaveLength(0);
   expect(tree.root.findAllByType(FlatList)).toHaveLength(0);
   act(() => tree.unmount());
@@ -277,6 +323,80 @@ it("disables configuration until authoritative metadata arrives", async () => {
   await act(async () => tree.update(<Conversation chat={mockChat} />));
   expect(tree.root.findByType(ComposerOptions).props.canConfigure).toBe(true);
   act(() => tree.unmount());
+});
+
+it("shows owner spawn and independent roster, never to viewers, and handles terminal updates", async () => {
+  const originalMessages = mockState.messages;
+  const originalThreads = mockState.threads;
+  const originalWorkflows = mockState.workflowStatus;
+  const projection = jest.spyOn(spawnActivity, "spawnProjection");
+  let tree!: ReturnType<typeof create>;
+  try {
+    mockState.messages = [
+      {
+        id: "parent",
+        role: MessageRole.ASSISTANT,
+        attachments: [],
+        contentBlocks: [
+          {
+            type: ContentBlockType.TOOL_CALL,
+            toolCallId: "s",
+            toolName: "spawn",
+            childWorkflowId: "child",
+            input: '{"title":"Research"}',
+          },
+        ],
+      },
+    ] as unknown as typeof mockState.messages;
+    mockState.threads = [
+      {
+        chat_id: "chat",
+        thread: "child",
+        origin: "spawn",
+        title: "Research",
+        status: "running",
+        created_at: "2026-01-01T00:00:00Z",
+      },
+    ] as unknown as typeof mockState.threads;
+    mockMeta = mockChat; // Parent is idle; child remains visible.
+    await act(async () => {
+      tree = create(<Conversation chat={mockChat} />);
+    });
+    expect(tree.root.findByType(ActiveSpawnRoster).props.agents).toMatchObject([
+      { name: "Research", status: "running" },
+    ]);
+    expect(tree.root.findAllByType(SpawnActivityRow).map((row) => row.props.spawn)).toContainEqual(
+      expect.objectContaining({ name: "Research", status: "running" }),
+    );
+
+    mockState.workflowStatus = {
+      child: { status: "completed", timestamp: "2026-01-01T00:01:00Z" },
+    };
+    await act(async () => tree.update(<Conversation chat={mockChat} />));
+    expect(tree.root.findAllByType(ActiveSpawnRoster)).toHaveLength(0);
+    expect(tree.root.findAllByType(SpawnActivityRow).map((row) => row.props.spawn)).toContainEqual(
+      expect.objectContaining({ name: "Research", status: "completed" }),
+    );
+
+    for (const accessLevel of [undefined, ChatAccessLevel.VIEW, ChatAccessLevel.REPLY]) {
+      mockMeta = { ...mockChat, viewerAccess: true, accessLevel } as Chat;
+      projection.mockClear();
+      await act(async () => tree.update(<Conversation chat={mockMeta!} />));
+      expect(tree.root.findAllByType(SpawnActivityRow)).toHaveLength(0);
+      expect(tree.root.findAllByType(ActiveSpawnRoster)).toHaveLength(0);
+      expect(projection).not.toHaveBeenCalled();
+      // Give each access level a fresh projection transition from owner.
+      mockMeta = mockChat;
+      await act(async () => tree.update(<Conversation chat={mockChat} />));
+    }
+  } finally {
+    if (tree) act(() => tree.unmount());
+    mockState.messages = originalMessages;
+    mockState.threads = originalThreads;
+    mockState.workflowStatus = originalWorkflows;
+    mockMeta = mockChat;
+    projection.mockRestore();
+  }
 });
 
 it("publishes transcript navigation, preserves the draft and stops following after a jump", async () => {
@@ -404,6 +524,153 @@ it("bounds unmeasured row retries and cancels them when jumping to bottom", asyn
   act(() => tree.unmount());
   mockState.messages = original;
   jest.useRealTimers();
+});
+
+it("does not treat a resized viewport landing at the bottom as user scroll", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} preservePositionOnResize />);
+  });
+  const flat = tree.root.findByType(FlatList);
+  const list = flat.instance as unknown as { scrollToEnd: jest.Mock };
+  list.scrollToEnd = jest.fn();
+  const scroll = (width: number, height: number) => ({
+    nativeEvent: {
+      layoutMeasurement: { width, height },
+      contentOffset: { y: 240 },
+      contentSize: { height: 1000 },
+      velocity: { y: 0 },
+    },
+  });
+  try {
+    act(() => {
+      flat.props.onScrollBeginDrag();
+      flat.props.onScroll(scroll(400, 360));
+      flat.props.onScrollEndDrag?.(scroll(400, 360));
+      flat.props.onScroll(scroll(650, 760));
+      flat.props.onContentSizeChange();
+    });
+    expect(list.scrollToEnd).not.toHaveBeenCalled();
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
+it("preserves the leading message through Duo reflow without resuming live-follow", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} preservePositionOnResize />);
+  });
+  try {
+    const flat = tree.root.findByType(FlatList);
+    const list = flat.instance as unknown as { scrollToOffset: jest.Mock; scrollToEnd: jest.Mock };
+    list.scrollToOffset = jest.fn();
+    list.scrollToEnd = jest.fn();
+    const cell = tree.root
+      .findAllByType(flat.props.CellRendererComponent)
+      .find((node) => node.props.item.id === "reply")!;
+    const measure = (width: number, y: number, height: number) =>
+      cell.findAllByType(View)[0].props.onLayout({
+        nativeEvent: { layout: { x: 0, y, width: width - 32, height } },
+      });
+    const layout = (width: number, height: number) =>
+      flat.props.onLayout({ nativeEvent: { layout: { width, height } } });
+    const scroll = (width: number, height: number, y: number, contentHeight: number) => ({
+      nativeEvent: {
+        layoutMeasurement: { width, height },
+        contentOffset: { y },
+        contentSize: { height: contentHeight },
+        velocity: { y: 0 },
+      },
+    });
+    act(() => {
+      layout(400, 360);
+      measure(400, 300, 100);
+      flat.props.onScrollBeginDrag();
+      flat.props.onScrollEndDrag(scroll(400, 360, 325, 1200));
+    });
+    act(() => {
+      // A new native offset can arrive before the anchor cell has reflowed.
+      flat.props.onScroll(scroll(650, 700, 350, 1050));
+      layout(650, 700);
+      flat.props.onContentSizeChange(650, 1050);
+    });
+    expect(list.scrollToOffset).not.toHaveBeenCalled();
+    act(() => measure(650, 200, 80));
+    expect(list.scrollToOffset).toHaveBeenLastCalledWith({ offset: 220, animated: false });
+    expect(list.scrollToEnd).not.toHaveBeenCalled();
+    act(() => {
+      // Reverse fold: this time layout precedes the native bounce, as observed
+      // on the Duo. Neither requestAnimationFrame nor a timer is required.
+      flat.props.onScroll(scroll(650, 700, 220, 1050));
+      layout(400, 360);
+      measure(400, 300, 100);
+      flat.props.onScroll(scroll(400, 360, -421, 1200));
+      flat.props.onScroll(scroll(400, 360, 0, 1200));
+    });
+    expect(list.scrollToOffset).toHaveBeenLastCalledWith({ offset: 325, animated: false });
+    expect(list.scrollToOffset).toHaveBeenCalledTimes(2);
+    expect(list.scrollToEnd).not.toHaveBeenCalled();
+    act(() => {
+      flat.props.onScrollBeginDrag();
+      flat.props.onScrollEndDrag(scroll(400, 360, 840, 1200));
+      layout(650, 700);
+      flat.props.onScroll(scroll(650, 700, 300, 1100));
+    });
+    expect(list.scrollToEnd).toHaveBeenCalledTimes(1);
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
+it("does not let a pending Duo index retry overwrite the restored offset", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} preservePositionOnResize />);
+  });
+  jest.useFakeTimers();
+  try {
+    const flat = tree.root.findByType(FlatList);
+    const list = flat.instance as unknown as {
+      scrollToOffset: jest.Mock;
+      scrollToIndex: jest.Mock;
+    };
+    list.scrollToOffset = jest.fn();
+    list.scrollToIndex = jest.fn(() =>
+      flat.props.onScrollToIndexFailed({ index: 1, averageItemLength: 120 }),
+    );
+    const cell = tree.root
+      .findAllByType(flat.props.CellRendererComponent)
+      .find((node) => node.props.item.id === "reply")!
+      .findAllByType(View)[0];
+    const measure = (width: number, y: number, height: number) =>
+      cell.props.onLayout({ nativeEvent: { layout: { x: 0, y, width: width - 32, height } } });
+    const scroll = (width: number, height: number, y: number) => ({
+      nativeEvent: {
+        layoutMeasurement: { width, height },
+        contentOffset: { y },
+        contentSize: { height: 1200 },
+        velocity: { y: 0 },
+      },
+    });
+    act(() => {
+      measure(400, 300, 100);
+      flat.props.onScrollBeginDrag();
+      flat.props.onScrollEndDrag(scroll(400, 360, 325));
+      // Simulate virtualization removing the saved anchor before it reflows.
+      cell.props.ref(null);
+      flat.props.onScroll(scroll(650, 500, 0));
+    });
+    expect(list.scrollToIndex).toHaveBeenCalledTimes(1);
+    expect(list.scrollToOffset).toHaveBeenCalledWith({ offset: 120, animated: false });
+    act(() => measure(650, 200, 80));
+    expect(list.scrollToOffset).toHaveBeenLastCalledWith({ offset: 220, animated: false });
+    act(() => jest.advanceTimersByTime(100));
+    expect(list.scrollToIndex).toHaveBeenCalledTimes(1);
+  } finally {
+    act(() => tree.unmount());
+    jest.useRealTimers();
+  }
 });
 
 it("expands Activity inline before the reply without losing the draft or session", async () => {

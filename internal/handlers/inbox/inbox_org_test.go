@@ -17,11 +17,11 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/authz"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
@@ -307,9 +307,9 @@ func TestListInbox_BrokenDefinitionListsUnderItsProjectsOrg(t *testing.T) {
 	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(ctx, &db.Daemon{ID: cicdID, UserID: f.userID, Hostname: &host}))
 	push := func(at int64, content string) {
 		t.Helper()
-		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: ".reliant/workflows/release.yaml", YAMLContent: content}})
+		wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: ".reliant/workflows/release.yaml", YAMLContent: content}})
 		require.NoError(t, err)
-		sj, err := config.EncodeCatalogJSON([]config.SyncedRepoState{{Repo: "app", Branch: "main", Commit: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b", DefaultBranch: "main"}})
+		sj, err := projectconfig.EncodeCatalogJSON([]projectconfig.SyncedRepoState{{Repo: "app", Branch: "main", Commit: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b", DefaultBranch: "main"}})
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, f.repo, f.project(), cicdID)
 		_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{

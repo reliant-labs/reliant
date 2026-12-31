@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
@@ -36,9 +36,9 @@ func TestListInbox_OneItemPerBrokenDefinitionVersion(t *testing.T) {
 	)
 	push := func(at int64, branch, content string) {
 		t.Helper()
-		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: path, YAMLContent: content}})
+		wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: path, YAMLContent: content}})
 		require.NoError(t, err)
-		sj, err := config.EncodeCatalogJSON([]config.SyncedRepoState{{Repo: "control-plane", Branch: branch, Commit: commit, DefaultBranch: "main"}})
+		sj, err := projectconfig.EncodeCatalogJSON([]projectconfig.SyncedRepoState{{Repo: "control-plane", Branch: branch, Commit: commit, DefaultBranch: "main"}})
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, f.repo, f.project(), cicdID)
 		_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
@@ -91,7 +91,7 @@ func TestListInbox_OneItemPerBrokenDefinitionVersion(t *testing.T) {
 	assert.Equal(t, "cicd", def.GetDaemonName())
 	assert.Equal(t, "feat/x", def.GetBranch())
 	assert.Equal(t, commit, def.GetCommit())
-	assert.Equal(t, config.DefinitionHash([]byte(broken)), def.GetContentHash())
+	assert.Equal(t, projectconfig.DefinitionHash([]byte(broken)), def.GetContentHash())
 	assert.Contains(t, def.GetError(), "does not parse")
 	var refused []string
 	for _, a := range payload.GetAutomations() {
@@ -120,7 +120,7 @@ func TestListInbox_OneItemPerBrokenDefinitionVersion(t *testing.T) {
 	next := inboxByKind(f.list(t, nil).Items, reliantv1.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_DEFINITION_BROKEN)
 	require.Len(t, next, 1, "a version that parses but does not validate is broken too")
 	assert.NotEqual(t, item.ItemId, next[0].ItemId)
-	assert.Equal(t, config.DefinitionHash([]byte(invalid)), next[0].GetAutomationDefinitionBroken().GetDefinition().GetContentHash())
+	assert.Equal(t, projectconfig.DefinitionHash([]byte(invalid)), next[0].GetAutomationDefinitionBroken().GetDefinition().GetContentHash())
 
 	// A valid version lands: the item resolves.
 	push(4000, "main", releaseWorkflow)

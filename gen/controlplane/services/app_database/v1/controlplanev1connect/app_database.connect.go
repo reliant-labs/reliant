@@ -57,6 +57,7 @@ const (
 type AppDatabaseServiceClient interface {
 	// QueryDatabase runs one read-only statement and returns its rows, bounded by
 	// max_rows and timeout_ms.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
 	QueryDatabase(context.Context, *connect.Request[v1.QueryDatabaseRequest]) (*connect.Response[v1.QueryDatabaseResponse], error)
 	// QueryDatabasePanel runs one dashboard panel's read-only statement as the
 	// database's dashboard role and returns it folded for drawing: a time series
@@ -66,6 +67,7 @@ type AppDatabaseServiceClient interface {
 	// Not declared as an activity: a panel refreshes every minute, so the handler
 	// records one dashboard_db_access event per person, dashboard, environment
 	// and day instead. The audit_log row is written for every request.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
 	QueryDatabasePanel(context.Context, *connect.Request[v1.QueryDatabasePanelRequest]) (*connect.Response[v1.QueryDatabasePanelResponse], error)
 	// ListDashboardDatabases returns the environment's databases that have
 	// dashboards enabled, their limits, and the tables and columns the dashboard
@@ -95,6 +97,7 @@ type AppDatabaseServiceClient interface {
 	//
 	// ERRORS: every step of the data browser's admission except step 9.
 	// InvalidArgument when a bound is out of range.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
 	DescribeDatabase(context.Context, *connect.Request[v1.DescribeDatabaseRequest]) (*connect.Response[v1.DescribeDatabaseResponse], error)
 	// BrowseTable returns one page of one table or view: the chosen columns,
 	// filtered, sorted and paged, compiled into one parameterised SELECT. It also
@@ -209,6 +212,7 @@ func (c *appDatabaseServiceClient) BrowseTable(ctx context.Context, req *connect
 type AppDatabaseServiceHandler interface {
 	// QueryDatabase runs one read-only statement and returns its rows, bounded by
 	// max_rows and timeout_ms.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
 	QueryDatabase(context.Context, *connect.Request[v1.QueryDatabaseRequest]) (*connect.Response[v1.QueryDatabaseResponse], error)
 	// QueryDatabasePanel runs one dashboard panel's read-only statement as the
 	// database's dashboard role and returns it folded for drawing: a time series
@@ -218,6 +222,7 @@ type AppDatabaseServiceHandler interface {
 	// Not declared as an activity: a panel refreshes every minute, so the handler
 	// records one dashboard_db_access event per person, dashboard, environment
 	// and day instead. The audit_log row is written for every request.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
 	QueryDatabasePanel(context.Context, *connect.Request[v1.QueryDatabasePanelRequest]) (*connect.Response[v1.QueryDatabasePanelResponse], error)
 	// ListDashboardDatabases returns the environment's databases that have
 	// dashboards enabled, their limits, and the tables and columns the dashboard
@@ -247,6 +252,7 @@ type AppDatabaseServiceHandler interface {
 	//
 	// ERRORS: every step of the data browser's admission except step 9.
 	// InvalidArgument when a bound is out of range.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
 	DescribeDatabase(context.Context, *connect.Request[v1.DescribeDatabaseRequest]) (*connect.Response[v1.DescribeDatabaseResponse], error)
 	// BrowseTable returns one page of one table or view: the chosen columns,
 	// filtered, sorted and paged, compiled into one parameterised SELECT. It also

@@ -273,6 +273,24 @@ func TestRedact_CoversForgesCredentialShapes(t *testing.T) {
 	}
 }
 
+func TestRedact_OversizedCredentialContainers(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, key, open, item, close string }{
+		{"list", `"api_key": `, "[", "  \"k-2\",\n", "]"},
+		{"object", `"credentials": `, "{", "  \"prod\": \"k-2\",\n", "}"},
+		{"escaped list", `\"tokens\": `, "[", "  \\\"k-2\\\",\n", "]"},
+		{"unterminated", `"passwords": `, "[", "  \"k-2\",\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := "Evidence: " + tc.key + tc.open + "\n" + strings.Repeat(tc.item, maxStructure/len(tc.item)+1) + tc.close + "\ntrailing text"
+			want := "Evidence: " + tc.key + Credential
+			if got := Redact(in); got != want {
+				t.Errorf("oversized container was not omitted: %q", got)
+			}
+		})
+	}
+}
+
 func TestValue(t *testing.T) {
 	t.Parallel()
 	in := map[string]any{

@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // MemberReader reads a pool and its members. store.MachinePoolExtStore implements it.
@@ -276,7 +276,7 @@ func PoolFromCore(row *core.MachinePool) Pool {
 }
 
 func memberFromRow(r core.MachinePoolMemberRow) (Member, error) {
-	digest, err := config.CatalogDigest(r.WorkflowsJSON, r.PresetsJSON)
+	digest, err := projectconfig.CatalogDigest(r.WorkflowsJSON, r.PresetsJSON)
 	if err != nil {
 		return Member{}, fmt.Errorf("machine %s: %w", r.DaemonID, err)
 	}
@@ -290,8 +290,8 @@ func memberFromRow(r core.MachinePoolMemberRow) (Member, error) {
 		changed = *r.CatalogPushedAt
 	}
 	// Git state that does not parse only loses this tie-break, never the member.
-	states, _ := config.ParseSyncedRepoStates(r.RepoStatesJSON)
-	dirty := slices.ContainsFunc(states, func(s config.SyncedRepoState) bool { return s.Dirty })
+	states, _ := projectconfig.ParseSyncedRepoStates(r.RepoStatesJSON)
+	dirty := slices.ContainsFunc(states, func(s projectconfig.SyncedRepoState) bool { return s.Dirty })
 	return Member{
 		DaemonID: r.DaemonID, Name: r.Name, Size: r.Size, Phase: Phase(r.Phase),
 		// The machine's runs include the pool's: never read below them.

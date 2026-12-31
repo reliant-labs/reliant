@@ -66,6 +66,14 @@ inputs:
     min: 10
     max: 200
     description: The most agent turns for an approved fix (the issue worker's attempt; a retry after a failed gate gets half)
+  shell_network:
+    type: enum
+    enum: [inherit, none]
+    default: inherit
+    description: >-
+      none runs the investigator's commands, and those of an approved fix, with no network but their own loopback, so
+      a Go module or npm package that is not on the machine yet cannot be fetched. Needs a Linux machine with Reliant
+      v1.93.0 or later; on another one the run fails, saying so.
   triage_label:
     type: string
     default: "agent:triage"
@@ -274,6 +282,8 @@ nodes:
         it, there or one directory down), so {{ nodes.check.what }} in {{ inputs.env }} was not investigated.
 
   # The GitHub repository the checkout is a clone of, if it is one: where the report is filed and a fix is opened.
+  # The first command with shell_network: a machine that cannot run one without a network refuses it here (exit 126
+  # from the sandbox, 1 from an older daemon; the script itself exits 0 or 3), before the agent starts.
   # lint:allow requires-undeclared-tool — git only reads the checkout's origin: without it the report stays in the run, the designed fallback
   - id: repo
     type: run
@@ -281,9 +291,10 @@ nodes:
     timeout: 2m
     args:
       command: |
-        root=$(git -C '{{ nodes.gather.dir }}' rev-parse --show-toplevel 2>/dev/null) || exit 1
+        root=$(git -C '{{ nodes.gather.dir }}' rev-parse --show-toplevel 2>/dev/null) || exit 3
         git -C "$root" remote get-url origin 2>/dev/null | sed -E -e 's#\.git$##' -e 's#^.*github\.com[:/]##'
       credentials: none
+      network: "{{ inputs.shell_network }}"
 
   - id: where
     type: compute
@@ -291,6 +302,16 @@ nodes:
       repo: >-
         {{ cel.bind(r, string(nodes.?repo.?stdout.orValue('')).trim(),
            nodes.?repo.?exit_code.orValue(-1) == 0 && r.matches('^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$') ? r : '') }}
+
+  - id: network_refused
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      display_style: warning
+      content: >-
+        Not investigated: shell_network is none, but this machine cannot run commands without a network. That needs
+        Linux and Reliant v1.93.0 or later: use such a machine, or set shell_network to inherit.
 
   # The investigator: read-only by tool choice, a shell with no credentials. It is handed what gather read and the
   # event, both as quoted data.
@@ -322,6 +343,7 @@ nodes:
       tool_params:
         shell:
           credentials: none
+          network: "{{ inputs.shell_network }}"
       response_tool_name: submit_report
       response_tool_description: Submit your investigation report. Call it once.
       response_schema:
@@ -564,6 +586,7 @@ nodes:
       via: "approved in autopilot-investigate-issue run {{ nodes.check.run8 }}"
       model: "{{ inputs.model }}"
       max_turns: "{{ inputs.fix_max_turns }}"
+      shell_network: "{{ inputs.shell_network }}"
       draft: true
 
   - id: fix_opened
@@ -628,7 +651,11 @@ edges:
   - from: repo
     default: where
   - from: where
-    default: agent
+    cases:
+      - to: [network_refused]
+        condition: "inputs.shell_network == 'none' && nodes.?repo.?exit_code.orValue(0) in [1, 126]"
+        label: network_refused
+    default: [agent]
   - from: agent
     default: findings
   - from: findings

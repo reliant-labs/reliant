@@ -292,6 +292,17 @@ func validateCredentialValues(wf *reliantv1.Workflow, result *Result) {
 		if run := node.GetRun(); run != nil && run.GetCredentials() != "" {
 			check(joinPath(nodePath, "args"), run.GetCredentials())
 		}
+		if run := node.GetRun(); celString(run.GetNetwork()) != "" {
+			network, err := daemonpolicy.ParseNetwork(celString(run.GetNetwork()))
+			credentials, credErr := daemonpolicy.ParseCredentials(run.GetCredentials())
+			switch {
+			case containsTemplate(celString(run.GetNetwork())):
+			case err != nil:
+				result.AddError(CategoryCredentials, joinPath(nodePath, "args"), "network", err.Error())
+			case network == daemonpolicy.NetworkNone && credErr == nil && credentials != daemonpolicy.CredentialsNone:
+				result.AddError(CategoryCredentials, joinPath(nodePath, "args"), "network", "network: none needs credentials: none, so this step can never run")
+			}
+		}
 		shell := node.GetCallLlm().GetToolsConfig().GetTools()["shell"]
 		if v, ok := shell.GetFields()["network"]; ok {
 			_, isString := v.GetKind().(*structpb.Value_StringValue)

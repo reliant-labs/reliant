@@ -15,7 +15,7 @@ const (
 	credentialWords = `(?:(?:password|passwd|passphrase|passcode|pwd|otp|secret|token|cookie|credential|authorization|jsessionid|phpsessid|connect\.sid|(?:api|access|private|secret|signing|encryption|auth)[_ -]?key)(?:s|[_-]?(?:value|hash|confirmation|confirm|pem|b64|base64)|[_-]?\d{1,2})?)`
 	// credentialName is a whole key that ends in one: STRIPE_SECRET_KEY.
 	credentialName   = `[\w.\-]*` + credentialWords
-	credentialHeader = `(?:(?:proxy-)?authorization|(?:set-)?cookie|x-[\w\-]*(?:key|token|secret))`
+	credentialHeader = `(?:(?:proxy-)?authorization|(?:set-)?cookie|x-[\w\-]*(?:key|token|secret))` //nolint:gosec // G101: header-name pattern, not a credential
 	flagName         = `--?(?:` + credentialName + `|(?:\w+-)*(?:store|key)?pass|auth|bearer)`
 
 	// quotedValue is a literal, its quotes escaped or not, or its start when
@@ -322,7 +322,7 @@ func redactKeyValue(s string, m []int) (string, bool) {
 			// passed by name.
 			return !tight && !headerStart.MatchString(s[max(0, m[0]-60):m[0]]) || strings.EqualFold(value, identifierEnding(s[:m[0]])+key)
 		}
-		return utf8.RuneCountInString(value) < 4 && !tight && !(hasDigit(value) && hasLetter(value))
+		return utf8.RuneCountInString(value) < 4 && !tight && (!hasDigit(value) || !hasLetter(value))
 	})
 	if ok && tight && out == Credential {
 		// "password=ab,cd1" holds a comma, "password=ab,user=x" ends at one.
@@ -424,7 +424,8 @@ var dictStart = regexp.MustCompile(`^\{\s*["']`)
 const maxStructure = 4 << 10
 
 // redactStructure replaces every value in the list or object the match opens,
-// and keeps its keys. One with no end is read to the end of its line.
+// and keeps its keys. One with no end is read to the end of its line, unless
+// the scan bound is reached: then the uncertain remainder is omitted.
 func redactStructure(s string, m []int) (string, bool) {
 	name, inQuotes, open := group(s, m, 1), group(s, m, 2) != "", m[2*3]
 	if s[open] == '{' && !inQuotes && !dictStart.MatchString(s[open:min(len(s), open+40)]) {
@@ -447,6 +448,12 @@ func redactStructure(s string, m []int) (string, bool) {
 		}
 	}
 	if depth != 0 {
+		if end-open >= maxStructure {
+			// The container's end is unknown. Resuming at a newline would
+			// expose later values whose only credential signal is this key.
+			m[1] = len(s)
+			return s[m[0]:open] + Credential, true
+		}
 		end = len(s)
 		if i := strings.IndexByte(s[open:], '\n'); i >= 0 {
 			end = open + i

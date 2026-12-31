@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
@@ -43,9 +43,9 @@ func TestListInbox_ActivationOnAMachineWithoutItsWorkflowIsBroken(t *testing.T) 
 		h := host
 		require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: f.userID, Hostname: &h}))
 	}
-	push := func(daemonID string, at int64, workflows []config.StoredWorkflow) {
+	push := func(daemonID string, at int64, workflows []projectconfig.StoredWorkflow) {
 		t.Helper()
-		wj, err := config.EncodeCatalogJSON(workflows)
+		wj, err := projectconfig.EncodeCatalogJSON(workflows)
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, f.repo, f.project(), daemonID)
 		_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
@@ -55,7 +55,7 @@ func TestListInbox_ActivationOnAMachineWithoutItsWorkflowIsBroken(t *testing.T) 
 		require.NoError(t, err)
 	}
 	const releasePath = "control-plane/.reliant/workflows/release.yaml"
-	push(defaultID, 1000, []config.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: releasePath, YAMLContent: releaseWorkflow}})
+	push(defaultID, 1000, []projectconfig.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: releasePath, YAMLContent: releaseWorkflow}})
 	push(cicdID, 2000, nil)
 
 	activate := func(id, daemonID string) {
@@ -81,7 +81,7 @@ func TestListInbox_ActivationOnAMachineWithoutItsWorkflowIsBroken(t *testing.T) 
 	assert.Contains(t, detail, `machine "cicd" has no workflow "release"; it is defined on machine "default" at `+releasePath)
 
 	// Checking the repository out on cicd fixes it on cicd's next push.
-	push(cicdID, 3000, []config.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: releasePath, YAMLContent: releaseWorkflow}})
+	push(cicdID, 3000, []projectconfig.StoredWorkflow{{Slug: "release", Name: "release", RelativePath: releasePath, YAMLContent: releaseWorkflow}})
 	assert.Empty(t, brokenItems(f.list(t, nil).Items))
 }
 
@@ -96,7 +96,7 @@ func TestListInbox_ActivationWhoseWorkflowDoesNotParseIsBroken(t *testing.T) {
 	host := "cicd"
 	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: cicdID, UserID: f.userID, Hostname: &host}))
 	const brokenPath = ".reliant/workflows/release.yaml"
-	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{
+	wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{
 		{Slug: "release", Name: "release", RelativePath: "control-plane/.reliant/workflows/release.yaml", YAMLContent: releaseWorkflow},
 		{RelativePath: brokenPath, YAMLContent: "name: release\nentry: [a\n"},
 	})

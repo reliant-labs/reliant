@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/stretchr/testify/require"
 )
@@ -51,9 +51,9 @@ func TestWorkflowSourcesNestedRepos(t *testing.T) {
 	require.Equal(t, "control-plane/.reliant/workflows/merge-steward.yaml", indexed[0].RelativePath)
 	record, err := (&filesystemConfigStore{}).GetProjectConfigRecord(context.Background(), root)
 	require.NoError(t, err)
-	stored, err := config.ParseStoredWorkflows(record.ProjectWorkflowsJSON)
+	stored, err := projectconfig.ParseStoredWorkflows(record.ProjectWorkflowsJSON)
 	require.NoError(t, err)
-	e, err := config.ProjectWorkflowIndex(stored).Lookup("merge-steward")
+	e, err := projectconfig.ProjectWorkflowIndex(stored).Lookup("merge-steward")
 	require.NoError(t, err)
 	require.Equal(t, "control-plane", e.Repo)
 	require.NoError(t, os.WriteFile(filepath.Join(root, "control-plane/.reliant/workflows/merge-steward.yaml"), []byte("name: merge-steward\ndescription: changed\n"), 0600))
@@ -98,8 +98,8 @@ func TestIndexPresetsNestedRepos(t *testing.T) {
 	}, paths)
 	require.Contains(t, string(version), "forge/.reliant/presets/implementer.yaml:", "a nested preset's change changes the snapshot's version")
 
-	stored, err := config.ParseStoredPresets(flattenPresets(indexed))
+	stored, err := projectconfig.ParseStoredPresets(flattenPresets(indexed))
 	require.NoError(t, err)
-	require.Equal(t, "control-plane/.reliant/presets/implementer.yaml", config.FindStoredPresetByName(stored, "implementer").RelativePath)
-	require.Equal(t, "forge/.reliant/presets/implementer.yaml", config.FindStoredPresetByName(stored, "forge/implementer").RelativePath)
+	require.Equal(t, "control-plane/.reliant/presets/implementer.yaml", projectconfig.FindStoredPresetByName(stored, "implementer").RelativePath)
+	require.Equal(t, "forge/.reliant/presets/implementer.yaml", projectconfig.FindStoredPresetByName(stored, "forge/implementer").RelativePath)
 }

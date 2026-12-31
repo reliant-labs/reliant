@@ -4,6 +4,7 @@ package builtin_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"sync"
@@ -300,6 +301,50 @@ func TestAutopilot_NamedCredentialsReachNoRequest(t *testing.T) {
 	})
 	for _, step := range []string{"file.created", "file.publish"} {
 		requireClean(sent, step, `"Authorization":["[credential]","[credential]"]`, `"Set-Cookie":[{"sid":"[credential]"}]`, `["login","--password","[credential]"]`)
+	}
+}
+
+func TestAutopilot_OversizedCredentialContainerReachesNoRequest(t *testing.T) {
+	t.Parallel()
+	var container strings.Builder
+	container.WriteString("{\"api_key\": [\n")
+	var secrets []string
+	for i := range 700 {
+		secret := fmt.Sprintf("k-%d", i)
+		secrets = append(secrets, secret)
+		fmt.Fprintf(&container, "  %q,\n", secret)
+	}
+	container.WriteString("  \"last-secret\"\n]}\n")
+	secrets = append(secrets, "last-secret")
+	require.Greater(t, container.Len(), 4096)
+	for _, tc := range []struct{ workflow, scenario, node, field, step string }{
+		{"autopilot-investigate-issue", "personal_data_in_the_findings_is_not_filed", "agent", "evidence", "filed"},
+		{"autopilot-issue-worker", "gate_still_failing_after_retry_publishes_nothing", "gate_retry", "stdout", "issue_comment_failed"},
+	} {
+		t.Run(tc.workflow, func(t *testing.T) {
+			sent := sentByStep(t, tc.workflow, tc.scenario, func(sc *wfscenario.Scenario) {
+				found := false
+				for _, e := range sc.Events {
+					if e.Node == tc.node {
+						found = true
+						if tc.node == "agent" {
+							e.Output["response"].(map[string]any)[tc.field] = "Evidence: " + container.String()
+						} else {
+							e.Output[tc.field] = "Evidence: " + container.String()
+						}
+					}
+				}
+				require.True(t, found)
+				sc.Expect = &wfscenario.Expectation{Outcome: wfscenario.OutcomeCompleted}
+			})
+			require.NotEmpty(t, sent[tc.step])
+			text := strings.Join(sent[tc.step], "\n")
+			assert.Contains(t, text, "Evidence:")
+			assert.Contains(t, text, "[credential]")
+			for _, secret := range secrets {
+				assert.NotContains(t, text, secret)
+			}
+		})
 	}
 }
 

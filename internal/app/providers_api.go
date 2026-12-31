@@ -1315,7 +1315,7 @@ type TriggerAlertingDeps struct {
 // are internal-service signed: the sweep runs with no caller, and a resumed
 // trigger's owner may have no live session.
 //
-//forge:root-only api
+// The worker has one too: there an agent's tools turn activations on and off.
 func NewTriggerAlerting(d TriggerAlertingDeps) (*triggers.Alerting, error) {
 	return wireTriggerAlerting(d.DB, d.Publisher, d.ControlPlane, d.Integrations.PublicURL, d.Vault, d.Locks)
 }
@@ -1880,6 +1880,23 @@ func (s approvalSweepStore) AnnounceApprovalResolution(ctx context.Context, a *d
 	return s.closer.AnnounceApprovalResolution(ctx, a)
 }
 
+// orphanedMail is the reconciler's view of mail whose thread has ended: found
+// in the store, and marked undelivered through the Mailbox, which tells the
+// chat's clients.
+type orphanedMail struct {
+	store.AgentMessageExtStore
+	mailbox *agentmailbox.Mailbox
+}
+
+func newOrphanedMail(repo orm.Context, pub core.UpdatePublisher) orphanedMail {
+	rows := store.NewAgentMessageExtStore(repo)
+	return orphanedMail{AgentMessageExtStore: rows, mailbox: agentmailbox.New(agentmailbox.Deps{Store: rows, Announcer: updatesOver(repo, pub)})}
+}
+
+func (o orphanedMail) MarkQueuedAgentMessagesUndeliveredForThread(ctx context.Context, toThreadID string) (int64, error) {
+	return o.mailbox.MarkQueuedAgentMessagesUndeliveredForThread(ctx, toThreadID)
+}
+
 // NewWorkflowReconciler builds the reconciler. Its namespace must match the
 // Temporal client's so reset (stuck-task recovery) requests land in the right
 // namespace; the task queue defaults to the shared worker queue. Backgrounded
@@ -1895,6 +1912,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 	if d.Runs != nil {
 		terminator = d.Runs
 	}
+	mail := newOrphanedMail(d.DB, d.Publisher)
 	r := reconciliation.New(reconciliation.Deps{
 		Store:            catalogpin.Publishing(d.DB, d.CatalogPins, d.Publisher),
 		Messages:         d.Messages,
@@ -1903,8 +1921,8 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		ToolCalls:        store.NewToolCallExtStore(d.DB),
 		RunEvents:        runevents.NewStore(d.DB),
 		Questions:        store.NewQuestionExtStore(d.DB),
-		Mailbox:          agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB), Announcer: updatesOver(d.DB, d.Publisher)}),
-		Orphans:          store.NewAgentMessageExtStore(d.DB),
+		Mailbox:          mail.mailbox,
+		Orphans:          mail,
 		Temporal:         d.Temporal.Client,
 		Config:           cfg,
 		Workflows:        store.NewWorkflowExtStore(d.DB),

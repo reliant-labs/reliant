@@ -61,6 +61,7 @@ const (
 
 // UserServiceClient is a client for the controlplane.v1.UserService service.
 type UserServiceClient interface {
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: creates the user row on first sign-in
 	GetCurrentUser(context.Context, *connect.Request[v1.GetCurrentUserRequest]) (*connect.Response[v1.GetCurrentUserResponse], error)
 	UpdateProfile(context.Context, *connect.Request[v1.UpdateProfileRequest]) (*connect.Response[v1.UpdateProfileResponse], error)
 	CompleteOnboarding(context.Context, *connect.Request[v1.CompleteOnboardingRequest]) (*connect.Response[v1.CompleteOnboardingResponse], error)
@@ -191,6 +192,7 @@ func (c *userServiceClient) SendFeedback(ctx context.Context, req *connect.Reque
 
 // UserServiceHandler is an implementation of the controlplane.v1.UserService service.
 type UserServiceHandler interface {
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: creates the user row on first sign-in
 	GetCurrentUser(context.Context, *connect.Request[v1.GetCurrentUserRequest]) (*connect.Response[v1.GetCurrentUserResponse], error)
 	UpdateProfile(context.Context, *connect.Request[v1.UpdateProfileRequest]) (*connect.Response[v1.UpdateProfileResponse], error)
 	CompleteOnboarding(context.Context, *connect.Request[v1.CompleteOnboardingRequest]) (*connect.Response[v1.CompleteOnboardingResponse], error)

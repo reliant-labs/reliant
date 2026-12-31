@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // filesystemConfigStore implements config.StoredConfigStore by reading config
@@ -44,7 +44,7 @@ type storedScenario struct {
 	ContentHash  string `json:"content_hash"`
 }
 
-func (f *filesystemConfigStore) GetProjectConfigRecord(ctx context.Context, projectPath string) (*config.StoredProjectConfigRecord, error) {
+func (f *filesystemConfigStore) GetProjectConfigRecord(ctx context.Context, projectPath string) (*projectconfig.StoredProjectConfigRecord, error) {
 	projectPath = strings.TrimSpace(projectPath)
 	if projectPath != "" {
 		if abs, err := filepath.Abs(projectPath); err == nil {
@@ -55,7 +55,7 @@ func (f *filesystemConfigStore) GetProjectConfigRecord(ctx context.Context, proj
 		return nil, nil
 	}
 
-	userConfigDir := config.GetUserConfigDir()
+	userConfigDir := projectconfig.GetUserConfigDir()
 
 	userConfigYAML, _ := readOptionalFile(filepath.Join(userConfigDir, "config.yaml"))
 	projectConfigYAML, _ := readOptionalFile(filepath.Join(projectPath, ".reliant", "config.yaml"))
@@ -108,7 +108,7 @@ func (f *filesystemConfigStore) GetProjectConfigRecord(ctx context.Context, proj
 	skillsJSON := flattenSkills(skills)
 	repoMemoriesJSON := flattenRepoMemories(repoMemories)
 
-	return &config.StoredProjectConfigRecord{
+	return &projectconfig.StoredProjectConfigRecord{
 		ProjectID:            projectPath,
 		UserConfigYAML:       bytesToStringPtr(userConfigYAML),
 		ProjectConfigYAML:    bytesToStringPtr(projectConfigYAML),
@@ -363,7 +363,7 @@ func flattenSkills(skills []*reliantv1.IndexedSkill) *string {
 	if len(skills) == 0 {
 		return nil
 	}
-	items := make([]config.StoredSkill, 0, len(skills))
+	items := make([]projectconfig.StoredSkill, 0, len(skills))
 	for _, s := range skills {
 		if s == nil {
 			continue
@@ -377,7 +377,7 @@ func flattenSkills(skills []*reliantv1.IndexedSkill) *string {
 			v := false
 			userInvocable = &v
 		}
-		items = append(items, config.StoredSkill{
+		items = append(items, projectconfig.StoredSkill{
 			SkillPath:              s.SkillPath,
 			Name:                   s.Name,
 			Description:            s.Description,

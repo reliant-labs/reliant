@@ -21,9 +21,9 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"gopkg.in/yaml.v3"
 )
 
@@ -41,14 +41,14 @@ type Loader struct {
 // NewLoader creates a new configuration loader
 func NewLoader(opts LoaderOptions) (*Loader, error) {
 	if opts.UserConfigDir == "" {
-		opts.UserConfigDir = config.GetUserConfigDir()
+		opts.UserConfigDir = projectconfig.GetUserConfigDir()
 	}
 
 	return &Loader{opts: opts}, nil
 }
 
 // LoadForProject loads and merges configs for a specific project
-func (l *Loader) LoadForProject(projectPath string) (*config.Config, error) {
+func (l *Loader) LoadForProject(projectPath string) (*projectconfig.Config, error) {
 	// Load user config from home directory (global scope)
 	userConfig, err := l.loadUserConfig()
 	if err != nil {
@@ -80,8 +80,8 @@ func (l *Loader) LoadForProject(projectPath string) (*config.Config, error) {
 	// Load MCP configs from all three scopes
 	// UserConfigDir is already ~/.reliant/, project uses .reliant/ subdirectory
 	userMCPConfig := l.loadMCPConfig(l.opts.UserConfigDir)
-	projectMCPConfig := l.loadMCPConfig(filepath.Join(projectPath, config.ReliantDir))
-	localMCPConfig := l.loadMCPConfig(filepath.Join(projectPath, config.ReliantLocalDir))
+	projectMCPConfig := l.loadMCPConfig(filepath.Join(projectPath, projectconfig.ReliantDir))
+	localMCPConfig := l.loadMCPConfig(filepath.Join(projectPath, projectconfig.ReliantLocalDir))
 
 	// Merge configs (Global < Project < Local priority)
 	merged := l.mergeConfigs(userConfig, projectConfig, localConfig, userMCPConfig, projectMCPConfig, localMCPConfig)
@@ -95,32 +95,32 @@ func (l *Loader) LoadForProject(projectPath string) (*config.Config, error) {
 }
 
 // LoadUserConfig loads only the user configuration
-func (l *Loader) LoadUserConfig() (*config.Config, error) {
+func (l *Loader) LoadUserConfig() (*projectconfig.Config, error) {
 	return l.loadUserConfig()
 }
 
 // loadUserConfig loads the user-space configuration from ~/.reliant/config.yaml
-func (l *Loader) loadUserConfig() (*config.Config, error) {
+func (l *Loader) loadUserConfig() (*projectconfig.Config, error) {
 	// UserConfigDir is already ~/.reliant/, so just add config.yaml
-	configPath := filepath.Join(l.opts.UserConfigDir, config.ConfigFileName+".yaml")
+	configPath := filepath.Join(l.opts.UserConfigDir, projectconfig.ConfigFileName+".yaml")
 	return l.loadConfigFromFile(configPath, "")
 }
 
 // loadProjectConfig loads project-specific configuration from $project/.reliant/config.yaml
-func (l *Loader) loadProjectConfig(projectPath string) (*config.Config, error) {
-	configPath := filepath.Join(projectPath, config.ReliantDir, config.ConfigFileName+".yaml")
+func (l *Loader) loadProjectConfig(projectPath string) (*projectconfig.Config, error) {
+	configPath := filepath.Join(projectPath, projectconfig.ReliantDir, projectconfig.ConfigFileName+".yaml")
 	return l.loadConfigFromFile(configPath, projectPath)
 }
 
 // loadProjectLocalConfig loads project-local configuration from .reliant.local/
-func (l *Loader) loadProjectLocalConfig(projectPath string) (*config.Config, error) {
-	configPath := filepath.Join(projectPath, config.ReliantLocalDir, config.ConfigFileName+".yaml")
+func (l *Loader) loadProjectLocalConfig(projectPath string) (*projectconfig.Config, error) {
+	configPath := filepath.Join(projectPath, projectconfig.ReliantLocalDir, projectconfig.ConfigFileName+".yaml")
 	return l.loadConfigFromFile(configPath, projectPath)
 }
 
 // loadConfigFromFile loads configuration from a specific YAML file path.
 // Returns default config if file doesn't exist.
-func (l *Loader) loadConfigFromFile(configPath, workingDir string) (*config.Config, error) {
+func (l *Loader) loadConfigFromFile(configPath, workingDir string) (*projectconfig.Config, error) {
 	cfg := l.newDefaultConfig()
 	if workingDir != "" {
 		cfg.WorkingDir = workingDir
@@ -153,19 +153,19 @@ func (l *Loader) loadConfigFromFile(configPath, workingDir string) (*config.Conf
 // This is a standalone function that can be called without a Loader instance.
 // Loads from .reliant/mcp.json only.
 // Returns a map of server name to MCPServer config, or nil if no mcp.json exists.
-func LoadMCPServersFromProject(projectPath string) map[string]config.MCPServer {
-	mcpPath := filepath.Join(projectPath, config.ReliantDir, config.MCPConfigFileName)
+func LoadMCPServersFromProject(projectPath string) map[string]projectconfig.MCPServer {
+	mcpPath := filepath.Join(projectPath, projectconfig.ReliantDir, projectconfig.MCPConfigFileName)
 	return LoadMCPServersFromFile(mcpPath)
 }
 
 // LoadMCPServersFromProjectScopes loads MCP server configurations from all supported scopes
 // with precedence: global < project < project-local.
-func LoadMCPServersFromProjectScopes(projectPath string) map[string]config.MCPServer {
-	merged := make(map[string]config.MCPServer)
+func LoadMCPServersFromProjectScopes(projectPath string) map[string]projectconfig.MCPServer {
+	merged := make(map[string]projectconfig.MCPServer)
 
-	globalPath := filepath.Join(config.GetUserConfigDir(), config.MCPConfigFileName)
-	projectPathFile := filepath.Join(projectPath, config.ReliantDir, config.MCPConfigFileName)
-	projectLocalPath := filepath.Join(projectPath, config.ReliantLocalDir, config.MCPConfigFileName)
+	globalPath := filepath.Join(projectconfig.GetUserConfigDir(), projectconfig.MCPConfigFileName)
+	projectPathFile := filepath.Join(projectPath, projectconfig.ReliantDir, projectconfig.MCPConfigFileName)
+	projectLocalPath := filepath.Join(projectPath, projectconfig.ReliantLocalDir, projectconfig.MCPConfigFileName)
 
 	for _, p := range []string{globalPath, projectPathFile, projectLocalPath} {
 		servers := LoadMCPServersFromFile(p)
@@ -182,7 +182,7 @@ func LoadMCPServersFromProjectScopes(projectPath string) map[string]config.MCPSe
 
 // LoadMCPServersFromFile loads MCP servers from a specific file path.
 // Exported so tests and other daemon-only code can use it directly.
-func LoadMCPServersFromFile(mcpConfigPath string) map[string]config.MCPServer {
+func LoadMCPServersFromFile(mcpConfigPath string) map[string]projectconfig.MCPServer {
 	// Check if file exists
 	if _, err := os.Stat(mcpConfigPath); os.IsNotExist(err) {
 		return nil
@@ -208,15 +208,15 @@ func LoadMCPServersFromFile(mcpConfigPath string) map[string]config.MCPServer {
 		return nil
 	}
 
-	result := make(map[string]config.MCPServer)
+	result := make(map[string]projectconfig.MCPServer)
 	for serverName, serverConfig := range mcpServers {
 		serverMap, ok := serverConfig.(map[string]interface{})
 		if !ok {
 			continue
 		}
 
-		mcpServer := config.MCPServer{
-			Type:    config.MCPStdio, // Default type
+		mcpServer := projectconfig.MCPServer{
+			Type:    projectconfig.MCPStdio, // Default type
 			Enabled: true,
 		}
 
@@ -235,7 +235,7 @@ func LoadMCPServersFromFile(mcpConfigPath string) map[string]config.MCPServer {
 
 		// Type (optional, defaults to stdio)
 		if typ, ok := serverMap["type"].(string); ok && typ != "" {
-			mcpServer.Type = config.MCPType(typ)
+			mcpServer.Type = projectconfig.MCPType(typ)
 		}
 
 		// Command (required for stdio, optional for sse/http transports)
@@ -296,14 +296,14 @@ func LoadMCPServersFromFile(mcpConfigPath string) map[string]config.MCPServer {
 		}
 
 		// Backward-compatible inference: if URL is set and command is empty, treat as HTTP/SSE.
-		if mcpServer.Type == config.MCPStdio && mcpServer.Command == "" && mcpServer.URL != "" {
-			mcpServer.Type = config.MCPSse
+		if mcpServer.Type == projectconfig.MCPStdio && mcpServer.Command == "" && mcpServer.URL != "" {
+			mcpServer.Type = projectconfig.MCPSse
 		}
 
-		if mcpServer.Type == config.MCPStdio && mcpServer.Command == "" {
+		if mcpServer.Type == projectconfig.MCPStdio && mcpServer.Command == "" {
 			continue // Skip invalid stdio servers without command
 		}
-		if mcpServer.Type == config.MCPSse && mcpServer.URL == "" {
+		if mcpServer.Type == projectconfig.MCPSse && mcpServer.URL == "" {
 			continue // Skip invalid sse servers without URL
 		}
 
@@ -315,8 +315,8 @@ func LoadMCPServersFromFile(mcpConfigPath string) map[string]config.MCPServer {
 
 // loadMCPConfig loads Claude-compatible MCP configuration from a directory
 // It checks for mcp.json in the given directory path
-func (l *Loader) loadMCPConfig(dirPath string) *config.Config {
-	mcpConfigPath := filepath.Join(dirPath, config.MCPConfigFileName)
+func (l *Loader) loadMCPConfig(dirPath string) *projectconfig.Config {
+	mcpConfigPath := filepath.Join(dirPath, projectconfig.MCPConfigFileName)
 
 	// Check if mcp.json exists
 	if _, err := os.Stat(mcpConfigPath); os.IsNotExist(err) {
@@ -330,7 +330,7 @@ func (l *Loader) loadMCPConfig(dirPath string) *config.Config {
 	}
 
 	// Convert to Config format
-	cfg := &config.Config{
+	cfg := &projectconfig.Config{
 		MCPServers: servers,
 	}
 
@@ -339,14 +339,14 @@ func (l *Loader) loadMCPConfig(dirPath string) *config.Config {
 
 // mergeConfigs merges configs from all three scopes with MCP overrides
 // Priority: Global < Project < Local (highest priority)
-func (l *Loader) mergeConfigs(userConfig, projectConfig, localConfig, userMCPConfig, projectMCPConfig, localMCPConfig *config.Config) *config.Config {
-	merged := &config.Config{
+func (l *Loader) mergeConfigs(userConfig, projectConfig, localConfig, userMCPConfig, projectMCPConfig, localMCPConfig *projectconfig.Config) *projectconfig.Config {
+	merged := &projectconfig.Config{
 		// Project path always from project config
 		WorkingDir:  projectConfig.WorkingDir,
 		WorktreeDir: userConfig.WorktreeDir, // From user config
 
 		// Merge maps
-		MCPServers: make(map[string]config.MCPServer),
+		MCPServers: make(map[string]projectconfig.MCPServer),
 
 		// Debug flags (OR operation across all configs)
 		Debug: userConfig.Debug || projectConfig.Debug || localConfig.Debug,
@@ -415,23 +415,23 @@ func getDefaultWorktreeDir() string {
 	if dir := worktreeDir.Load(); dir != nil && *dir != "" {
 		return *dir
 	}
-	return filepath.Join(config.GetUserConfigDir(), "worktrees")
+	return filepath.Join(projectconfig.GetUserConfigDir(), "worktrees")
 }
 
 // newDefaultConfig creates a new config with default values
-func (l *Loader) newDefaultConfig() *config.Config {
-	return &config.Config{
-		Data: config.Data{
+func (l *Loader) newDefaultConfig() *projectconfig.Config {
+	return &projectconfig.Config{
+		Data: projectconfig.Data{
 			Directory: ".reliant",
 		},
 		WorktreeDir: getDefaultWorktreeDir(),
-		MCPServers:  make(map[string]config.MCPServer),
+		MCPServers:  make(map[string]projectconfig.MCPServer),
 		Debug:       l.opts.Debug,
 	}
 }
 
 // validateConfig validates a configuration
-func (l *Loader) validateConfig(cfg *config.Config) error {
+func (l *Loader) validateConfig(cfg *projectconfig.Config) error {
 	if cfg == nil {
 		return fmt.Errorf("config is nil")
 	}
@@ -439,7 +439,7 @@ func (l *Loader) validateConfig(cfg *config.Config) error {
 	// Set default MCP type if not specified
 	for k, v := range cfg.MCPServers {
 		if v.Type == "" {
-			v.Type = config.MCPStdio
+			v.Type = projectconfig.MCPStdio
 			cfg.MCPServers[k] = v
 		}
 	}
