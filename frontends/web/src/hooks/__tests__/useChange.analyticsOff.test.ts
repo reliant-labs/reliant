@@ -7,10 +7,10 @@
  * underneath is stubbed, so whatever reaches it is what would be sent.
  */
 
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { Rum } from "@hyperdx/otel-web";
 import { create } from "@bufbuild/protobuf";
-import { loadChanges, type ChangeEvalContext, type ChangesStore } from "@reliantlabs/forge-web-runtime";
+import { analyticsOptedOut, loadChanges, type ChangeEvalContext, type ChangesStore } from "@reliantlabs/forge-web-runtime";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { setRuntimeConfig } from "@/test/runtimeConfig";
@@ -26,7 +26,7 @@ vi.mock("@/services/controlPlane/config", () => ({ CONTROL_PLANE_API_URL: "https
 
 import { GetPrivacySettingsResponseSchema } from "@/gen/reliant/v1/settings_pb";
 import { privacySettingsKey } from "@/hooks/privacy-queries";
-import { setChangesStoreForTests } from "@/lib/changesStore";
+import { setChangesStoreForTests, startChanges } from "@/lib/changesStore";
 import { queryClient } from "@/lib/query-client";
 import { initTelemetry, setTelemetryUserId } from "@/lib/telemetry";
 import { useActiveOrgStore } from "@/store/activeOrgStore";
@@ -96,5 +96,25 @@ describe("a change seen with analytics off", () => {
     expect(await answerFor("analytics-on")).toBe("next");
 
     expect(exposures("analytics-on")).toHaveLength(1);
+  });
+
+  // After a sign-out the runtime takes nothing until the next account's setting
+  // loads (lib/analyticsGate.ts), and the org list can answer first. Nor would
+  // a kept answer ever be recorded again.
+  it("waits for the next account's setting after a sign-out, so its exposure is not lost", async () => {
+    queryClient.removeQueries({ queryKey: privacySettingsKey() });
+    setTelemetryUserId(null);
+    await waitFor(() => expect(analyticsOptedOut()).toBe(true));
+    setTelemetryUserId({ id: "u_1" });
+    setChangesStoreForTests(await storeWith("next-account"));
+    const read = (store: ChangesStore, ctx: ChangeEvalContext) => String(store.evaluate("next-account", ctx).value);
+    const { result } = renderHook(() => useChange(read, "fallback", true));
+    await act(() => startChanges());
+    expect(result.current).toBeUndefined();
+
+    act(() => setAnalytics(true));
+
+    await waitFor(() => expect(result.current).toBe("next"));
+    expect(exposures("next-account")).toHaveLength(1);
   });
 });
