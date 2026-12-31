@@ -271,6 +271,20 @@ func TestOwnFiles_ACheckoutInsideItsOwn(t *testing.T) {
 	assert.ErrorIs(t, rules.CheckWrite(named), ErrFileScope)
 }
 
+func TestNestedCheckouts(t *testing.T) {
+	root := canonicalDir(t.TempDir())
+	for _, dir := range []string{".", "one", "sub/two", "one/in/three", ".tools/four", "node_modules/skipped", "a/b/c/too-deep"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(root, dir, ".git"), 0o755))
+	}
+	var want []string
+	for _, dir := range []string{"one", ".tools/four", "sub/two", "one/in/three"} {
+		want = append(want, filepath.Join(root, dir))
+	}
+	got := nestedCheckouts(root)
+	assert.ElementsMatch(t, want, got)
+	assert.Equal(t, filepath.Join(root, "one"), got[0], "the shallowest first")
+}
+
 // The words of a command are a model's: its environment names no directory
 // that is then shown to it.
 func TestOwnFiles_TheCommandsEnvironmentOpensNothing(t *testing.T) {

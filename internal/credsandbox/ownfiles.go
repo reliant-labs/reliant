@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 )
 
 // `files: own`: a command that sees its own files and not the rest of the
@@ -260,9 +262,9 @@ func ownView(in planEnv, declared []string) (v *View, tools []Overlay, refused [
 	}
 	if checkout != "" {
 		git, _ := commonDir(checkout)
-		for _, c := range discoverCheckouts(checkout) {
+		for _, c := range nestedCheckouts(checkout) {
 			// A submodule's repository is inside the checkout's own.
-			if its, _ := commonDir(c); c != checkout && !under(c, declared...) && !under(its, git) {
+			if its, _ := commonDir(c); !under(c, declared...) && !under(its, git) {
 				v.Cover = append(v.Cover, c)
 			}
 		}
@@ -347,6 +349,50 @@ func restrictToOwn(p Plan, in planEnv, declared []string) Plan {
 	p.Overlay = dedupeOverlays(append(overlays, tools...))
 	return p
 }
+
+// nestedCheckouts lists the checkouts in checkout's own tree, the shallowest
+// first. Unlike discoverCheckouts it goes into the checkout, dot directories
+// included, as deep and through as many directories as that does: each level is
+// finished before the next, so in a very large tree the deepest are missed.
+func nestedCheckouts(checkout string) []string {
+	checkout = canonicalDir(checkout)
+	nestedCache.Lock()
+	defer nestedCache.Unlock()
+	if at, ok := nestedCache.at[checkout]; ok && time.Since(at) < discoverCacheTTL {
+		return nestedCache.hits[checkout]
+	}
+	var out []string
+	visited, level := 0, []string{checkout}
+	for depth := 0; depth < discoverDepth; depth++ {
+		var next []string
+		for _, dir := range level {
+			entries, err := os.ReadDir(dir)
+			if err != nil || visited >= discoverMaxDirs {
+				continue
+			}
+			visited++
+			for _, e := range entries {
+				if !e.IsDir() || e.Name() == ".git" || e.Name() == "node_modules" {
+					continue
+				}
+				child := filepath.Join(dir, e.Name())
+				if _, err := os.Lstat(filepath.Join(child, ".git")); err == nil {
+					out = append(out, child)
+				}
+				next = append(next, child)
+			}
+		}
+		level = next
+	}
+	nestedCache.at[checkout], nestedCache.hits[checkout] = time.Now(), out
+	return out
+}
+
+var nestedCache = struct {
+	sync.Mutex
+	at   map[string]time.Time
+	hits map[string][]string
+}{at: map[string]time.Time{}, hits: map[string][]string{}}
 
 // gitIdentity is a git config with the user's name and address from theirs.
 func gitIdentity(home string) string {
