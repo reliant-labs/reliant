@@ -66,7 +66,7 @@ func TestFactoryTools_AnnounceThroughTheInjectedRefetcher(t *testing.T) {
 	defer cleanup()
 
 	chatID := uuid.NewString()
-	createTestChat(t, repo, chatID)
+	createPlanChat(t, repo, chatID)
 	ctx := createTestContext(t, chatID)
 	rec := &recordingRefetcher{}
 	factory := NewToolsFactory(&ToolsOptions{
@@ -141,7 +141,7 @@ func TestFactoryTools_WithoutARefetcherStillWrite(t *testing.T) {
 	defer cleanup()
 
 	chatID := uuid.NewString()
-	createTestChat(t, repo, chatID)
+	createPlanChat(t, repo, chatID)
 	ctx := createTestContext(t, chatID)
 	factory := NewToolsFactory(&ToolsOptions{Repo: repo.ORM(), Planning: planningtest.New(t, repo)})
 

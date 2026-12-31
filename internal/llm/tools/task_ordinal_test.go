@@ -33,7 +33,7 @@ func TestUpdateTask_OrdinalIsOneIndexed(t *testing.T) {
 	defer cleanup()
 
 	chatID := uuid.New().String()
-	createTestChat(t, repo, chatID)
+	createPlanChat(t, repo, chatID)
 	ctx := createTestContext(t, chatID)
 
 	_, err := (&CreatePlanTool{repo: repo, plans: planningtest.New(t, repo)}).Execute(ctx, CreatePlanParams{

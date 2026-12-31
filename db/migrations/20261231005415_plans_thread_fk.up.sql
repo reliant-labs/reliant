@@ -8,8 +8,9 @@
 --
 -- NOT VALID: the key holds for every row written from here on and for every
 -- delete of a thread, and adding it reads no row. Plans whose thread no longer
--- exists stay as they are and can still be updated (an update that leaves
--- thread_id as it was is not checked).
+-- exists stay as they are and can still be updated: an update that leaves
+-- thread_id as it was is not checked, unless the same transaction has updated
+-- that row already, which nothing does to a plan.
 --
 -- Both tables are locked against writes (not reads) until this commits, for a
 -- catalog change only. threads first, the order in which a transaction that

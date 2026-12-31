@@ -68,6 +68,8 @@ func TestWorkerToolsFactoryAnnouncesPlanWritesThroughUpdates(t *testing.T) {
 		ID: chatID, Title: "t", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
+	_, err = rowreads.Of(repo).CreateThread(context.Background(), &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
+	require.NoError(t, err)
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	rc := rctx.NewToolContext(ctx, chatID, chatID, nil, nil)
 

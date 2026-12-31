@@ -27,7 +27,7 @@ func TestPlanTools_MissingPlanErrorNamesTheRemedy(t *testing.T) {
 	defer cleanup()
 
 	chatID := uuid.New().String()
-	createTestChat(t, repo, chatID)
+	createPlanChat(t, repo, chatID)
 	ctx := createTestContext(t, chatID)
 
 	// The store must report a missing plan as svcerr.NotFound so every caller's
@@ -68,7 +68,7 @@ func TestCreatePlan_InlineDependencies(t *testing.T) {
 	defer cleanup()
 
 	chatID := uuid.New().String()
-	createTestChat(t, repo, chatID)
+	createPlanChat(t, repo, chatID)
 	ctx := createTestContext(t, chatID)
 
 	tool := &CreatePlanTool{repo: repo, plans: planningtest.New(t, repo)}
@@ -131,7 +131,7 @@ func TestCreatePlan_InlineDependencies_Validation(t *testing.T) {
 
 	t.Run("out of range position", func(t *testing.T) {
 		chatID := uuid.New().String()
-		createTestChat(t, repo, chatID)
+		createPlanChat(t, repo, chatID)
 		ctx := createTestContext(t, chatID)
 		tool := &CreatePlanTool{repo: repo, plans: planningtest.New(t, repo)}
 
@@ -157,7 +157,7 @@ func TestCreatePlan_InlineDependencies_Validation(t *testing.T) {
 
 	t.Run("self reference", func(t *testing.T) {
 		chatID := uuid.New().String()
-		createTestChat(t, repo, chatID)
+		createPlanChat(t, repo, chatID)
 		ctx := createTestContext(t, chatID)
 		tool := &CreatePlanTool{repo: repo, plans: planningtest.New(t, repo)}
 
@@ -181,7 +181,7 @@ func TestCreatePlan_InlineDependencies_Validation(t *testing.T) {
 
 	t.Run("invalid dependency type", func(t *testing.T) {
 		chatID := uuid.New().String()
-		createTestChat(t, repo, chatID)
+		createPlanChat(t, repo, chatID)
 		ctx := createTestContext(t, chatID)
 		tool := &CreatePlanTool{repo: repo, plans: planningtest.New(t, repo)}
 
@@ -206,7 +206,7 @@ func TestCreatePlan_InlineDependencies_Validation(t *testing.T) {
 
 	t.Run("zero position", func(t *testing.T) {
 		chatID := uuid.New().String()
-		createTestChat(t, repo, chatID)
+		createPlanChat(t, repo, chatID)
 		ctx := createTestContext(t, chatID)
 		tool := &CreatePlanTool{repo: repo, plans: planningtest.New(t, repo)}
 
@@ -236,7 +236,7 @@ func TestCreatePlan_NoDependencies_BackwardsCompat(t *testing.T) {
 	defer cleanup()
 
 	chatID := uuid.New().String()
-	createTestChat(t, repo, chatID)
+	createPlanChat(t, repo, chatID)
 	ctx := createTestContext(t, chatID)
 	tool := &CreatePlanTool{repo: repo, plans: planningtest.New(t, repo)}
 
@@ -267,7 +267,7 @@ func TestCreatePlan_TaskMetadata(t *testing.T) {
 	defer cleanup()
 
 	chatID := uuid.New().String()
-	createTestChat(t, repo, chatID)
+	createPlanChat(t, repo, chatID)
 	ctx := createTestContext(t, chatID)
 	tool := &CreatePlanTool{repo: repo, plans: planningtest.New(t, repo)}
 
@@ -334,7 +334,7 @@ func TestCreatePlan_ParallelWithDependency(t *testing.T) {
 	defer cleanup()
 
 	chatID := uuid.New().String()
-	createTestChat(t, repo, chatID)
+	createPlanChat(t, repo, chatID)
 	ctx := createTestContext(t, chatID)
 	tool := &CreatePlanTool{repo: repo, plans: planningtest.New(t, repo)}
 
@@ -385,7 +385,7 @@ func TestCreatePlan_MixedValidAndInvalidDeps(t *testing.T) {
 	defer cleanup()
 
 	chatID := uuid.New().String()
-	createTestChat(t, repo, chatID)
+	createPlanChat(t, repo, chatID)
 	ctx := createTestContext(t, chatID)
 	tool := &CreatePlanTool{repo: repo, plans: planningtest.New(t, repo)}
 
