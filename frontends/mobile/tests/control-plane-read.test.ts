@@ -2,7 +2,7 @@ import { expect, it, jest } from "@jest/globals";
 import { fetch } from "expo/fetch";
 import { getIdentityEpoch, getSessionToken } from "../src/lib/auth/session-token";
 import { emitAuthExpired } from "../src/lib/events";
-import { listMachineOrganizations } from "../src/lib/control-plane-read";
+import { controlPlaneRead, listMachineOrganizations } from "../src/lib/control-plane-read";
 
 jest.mock("expo/fetch", () => ({ fetch: jest.fn() }));
 jest.mock("../src/lib/auth/session-token", () => ({
@@ -13,6 +13,46 @@ jest.mock("../src/lib/events", () => ({ emitAuthExpired: jest.fn() }));
 const request = jest.mocked(fetch);
 const epoch = jest.mocked(getIdentityEpoch);
 const token = jest.mocked(getSessionToken);
+
+it("allows only the two fixed selected-environment requests", async () => {
+  token.mockReturnValue("token");
+  epoch.mockReturnValue(1);
+  request.mockClear();
+  request.mockResolvedValue({ ok: true, redirected: false, json: async () => ({}) } as never);
+  const scope = { orgId: "org", project: "app", environmentId: "env" };
+  const extendedScope = {
+    ...scope,
+    projects: ["other"],
+    pageToken: "next",
+    branch: "main",
+    pageSize: 999,
+  };
+  await controlPlaneRead({ vulnerabilitySummary: extendedScope }, new AbortController().signal);
+  await controlPlaneRead({ recentTestRuns: extendedScope }, new AbortController().signal);
+  expect(request.mock.calls[0][0]).toBe(
+    "https://admin.reliantapi.com/controlplane.v1.VulnerabilityService/GetVulnerabilitySummary",
+  );
+  expect(request.mock.calls[0][1]).toEqual(
+    expect.objectContaining({
+      body: JSON.stringify(scope),
+      credentials: "omit",
+      redirect: "error",
+    }),
+  );
+  expect(request.mock.calls[1][0]).toBe(
+    "https://admin.reliantapi.com/controlplane.v1.TestsService/ListTestRuns",
+  );
+  expect(request.mock.calls[1][1]).toEqual(
+    expect.objectContaining({ body: JSON.stringify({ ...scope, pageSize: 50 }) }),
+  );
+  await expect(
+    controlPlaneRead(
+      { recentTestRuns: { ...scope, environmentId: " " } },
+      new AbortController().signal,
+    ),
+  ).rejects.toThrow("Invalid control-plane read");
+  expect(request).toHaveBeenCalledTimes(2);
+});
 
 it("reads all organizations with a person bearer and validates machine rows", async () => {
   token.mockReturnValue("token");

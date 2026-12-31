@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import type { ChatState } from "@reliantlabs/sdk/client";
 import { createChatState, reduceChat } from "../../../sdk/ts/src/client/chat-reducer";
 import {
   transcriptParityStates as buildStates,
@@ -53,5 +54,8 @@ export function transcriptParityStates() {
         updates: messages.map((message) => ({ update_type: "message", message })),
         cursor,
       }),
-  });
+  }).map((state) => ({
+    ...state,
+    threads: [{ chat_id: "chat", thread: "child", origin: "spawn" } as ChatState["threads"][number]],
+  }));
 }

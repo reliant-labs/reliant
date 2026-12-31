@@ -67,9 +67,9 @@ func TestWorkflowLintExitsNonZeroOnAnError(t *testing.T) {
 func TestWorkflowLintFailsATemplateThatDoesNotParse(t *testing.T) {
 	src, err := builtin.BuiltinWorkflowsFS.ReadFile("autopilot-runbook-ingest.yaml")
 	require.NoError(t, err)
-	const closing = "})))))))))) }}"
+	const closing = "})))))))))))) }}"
 	require.Equal(t, 1, strings.Count(string(src), closing), "the fixture edit no longer matches the builtin")
-	broken := strings.Replace(string(src), closing, "}))))))))) }}", 1)
+	broken := strings.Replace(string(src), closing, "}))))))))))) }}", 1)
 
 	layout, err := workflowref.BuiltinLayout()
 	require.NoError(t, err)

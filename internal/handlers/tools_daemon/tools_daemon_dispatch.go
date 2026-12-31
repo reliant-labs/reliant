@@ -190,12 +190,17 @@ func (s *Service) runHeartbeat(conn *daemonConnection) {
 // the daemon tells a gateway that is reading its stream from one that has
 // stopped (see ServerHeartbeat.acked_daemon_heartbeat).
 func newServerHeartbeat(conn *daemonConnection, now time.Time) *reliantv1.ServerMessage {
+	var deletedChats []string
+	if ids := conn.deletedChats.Load(); ids != nil {
+		deletedChats = *ids
+	}
 	return &reliantv1.ServerMessage{
 		Message: &reliantv1.ServerMessage_Heartbeat{
 			Heartbeat: &reliantv1.ServerHeartbeat{
 				Timestamp:            now.Unix(),
 				AckedDaemonHeartbeat: conn.ackedDaemonHeartbeat.Load(),
 				ReadDrivesWithSudo:   conn.readDrivesWithSudo.Load(),
+				DeletedChatIds:       deletedChats,
 			},
 		},
 	}

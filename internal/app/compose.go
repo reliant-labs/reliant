@@ -280,6 +280,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Attachments:     store.NewDaemonAttachmentExtStore(g.ORM()),
 		Samples:         store.NewMachineSampleExtStore(g.ORM()),
 		Drives:          store.NewMachineDriveReportExtStore(g.ORM()),
+		DeletedChats:    store.NewChatExtStore(g.ORM()),
 		LocalModels:     store.NewDaemonExtStore(g.ORM()),
 		Checkouts:       store.NewProjectDaemonDetachmentExtStore(g.ORM()),
 		Dismissals:      store.NewProjectPathDismissalExtStore(g.ORM()),
