@@ -63,9 +63,8 @@ A tag that reuses an Electron prebuild (`ELECTRON_REUSE_PREBUILD`) skips
 artifact.
 
 `.goreleaser.yml` is not used for any of this, and nothing invokes it. It
-predates `release.yml`'s build. Its ldflags name a package that no longer exists
-(`internal/builddefaults`), and it skips windows/arm64. The release pipeline's
-build is `build-backend` in `release.yml`.
+predates `release.yml`'s build: it stamps no endpoints and skips windows/arm64.
+The release pipeline's build is `build-backend` in `release.yml`.
 
 ## daemon-channels.json (schema 1)
 

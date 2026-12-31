@@ -138,7 +138,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.ChatService
-  // forge:hash=d1ff00ad34196d18c7e849d93c5872882791fcc8f8eb5bbfe5d2efd8062790fc
+  // forge:hash=f4ea9a7771a0f8832aba776f8810a83ad5dcc9aa3e39c2f69689547333a780b7
   & {
     "reliant.v1.ChatService/StartChat"?: (req: import("@/gen/reliant/v1/chat_pb").StartChatRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").StartChatResponseSchema>>;
     "reliant.v1.ChatService/RunNow"?: (req: import("@/gen/reliant/v1/chat_pb").RunNowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").RunNowResponseSchema>>;
@@ -182,6 +182,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.ChatService/ContinueChatInProject"?: (req: import("@/gen/reliant/v1/chat_pb").ContinueChatInProjectRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").ContinueChatInProjectResponseSchema>>;
     "reliant.v1.ChatService/GetNewChatMachine"?: (req: import("@/gen/reliant/v1/chat_pb").GetNewChatMachineRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").GetNewChatMachineResponseSchema>>;
     "reliant.v1.ChatService/ListChatProjects"?: (req: import("@/gen/reliant/v1/chat_pb").ListChatProjectsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").ListChatProjectsResponseSchema>>;
+    "reliant.v1.ChatService/ListChatPullRequests"?: (req: import("@/gen/reliant/v1/chat_pb").ListChatPullRequestsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").ListChatPullRequestsResponseSchema>>;
     "reliant.v1.ChatService/AttachProjectToChat"?: (req: import("@/gen/reliant/v1/chat_pb").AttachProjectToChatRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").AttachProjectToChatResponseSchema>>;
     "reliant.v1.ChatService/DetachProjectFromChat"?: (req: import("@/gen/reliant/v1/chat_pb").DetachProjectFromChatRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").DetachProjectFromChatResponseSchema>>;
   }

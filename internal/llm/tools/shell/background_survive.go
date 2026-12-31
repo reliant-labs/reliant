@@ -488,6 +488,7 @@ type AdoptChildOptions struct {
 	ChatID, ThreadID    string
 	Credentials         string // see BackgroundProcess
 	KeepAlive           bool
+	PRReceipt           string // see BackgroundProcess
 }
 
 // AdoptChild makes a foreground command that runs as a hotswap.Child a
@@ -519,6 +520,7 @@ func (m *BackgroundManager) AdoptChild(opts AdoptChildOptions) (process *Backgro
 		ThreadID:       opts.ThreadID,
 		Credentials:    opts.Credentials,
 		KeepAlive:      opts.KeepAlive,
+		prReceipt:      opts.PRReceipt,
 		activity:       opts.Activity,
 		cmd:            opts.Cmd,
 		tree:           opts.Tree,

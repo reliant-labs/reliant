@@ -41,7 +41,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/testkit"
 
-	"github.com/reliant-labs/reliant/pkg/config"
+	"github.com/reliant-labs/reliant/internal/config"
 )
 
 // TestOption configures the cross-cutting test defaults (logger, config) every factory in this file shares.

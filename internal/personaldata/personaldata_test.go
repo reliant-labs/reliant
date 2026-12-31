@@ -294,6 +294,30 @@ func TestRedact_UnterminatedCredentialContainers(t *testing.T) {
 	}
 }
 
+func TestRedact_MultilineCredentialExemptions(t *testing.T) {
+	t.Parallel()
+	for _, quote := range []string{`"`, `'`, `\"`} {
+		for _, first := range []string{"none", "${PASSWORD}", "{{ password }}", ""} {
+			for _, closed := range []bool{false, true} {
+				in := "password=" + quote + first + "\nswordfish"
+				want := "password=" + quote + Credential
+				if closed {
+					in += quote + " n=1"
+					want += quote + " n=1"
+				}
+				if got := Redact(in); got != want {
+					t.Errorf("Redact(%q) = %q, want %q", in, got, want)
+				}
+			}
+		}
+		// Exemptions still apply when the entire multiline value is a template.
+		in := "password=" + quote + "${PASSWORD}\n${OTHER}" + quote
+		if got := Redact(in); got != in {
+			t.Errorf("Redact(%q) = %q, want unchanged", in, got)
+		}
+	}
+}
+
 func TestRedact_CredentialValuesOverLines(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, in, want string }{

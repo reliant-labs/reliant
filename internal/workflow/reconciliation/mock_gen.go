@@ -334,6 +334,57 @@ func (m *MockOrphans) MarkQueuedAgentMessagesUndeliveredForThreadCalls() []MockO
 // Compile-time check.
 var _ Orphans = (*MockOrphans)(nil)
 
+// forge:section MockPRLinker
+// forge:hash=aea0d3f3e012525c6753410c3d5e77aadb2f6fdf2c695b639695f40ceff1fb40
+
+// MockPRLinker is a test mock for the PRLinker interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockPRLinker.<Method>Func not set" error.
+type MockPRLinker struct {
+	contractkit.Recorder
+	LinkShellPRsFunc func(context.Context, string, string, []string) (int, error)
+}
+
+// LinkShellPRs records the call and delegates to LinkShellPRsFunc when set.
+func (m *MockPRLinker) LinkShellPRs(ctx context.Context, chatID string, runID string, urls []string) (int, error) {
+	m.Recorder.Record("LinkShellPRs", ctx, chatID, runID, urls)
+	if m.LinkShellPRsFunc != nil {
+		return m.LinkShellPRsFunc(ctx, chatID, runID, urls)
+	}
+	return 0, contractkit.MockNotSet("MockPRLinker", "LinkShellPRs")
+}
+
+// MockPRLinkerLinkShellPRsCall is one recorded call of MockPRLinker.LinkShellPRs, one
+// field per parameter.
+type MockPRLinkerLinkShellPRsCall struct {
+	Ctx    context.Context
+	ChatID string
+	RunID  string
+	Urls   []string
+}
+
+// LinkShellPRsCalls returns every recorded LinkShellPRs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LinkShellPRs").
+func (m *MockPRLinker) LinkShellPRsCalls() []MockPRLinkerLinkShellPRsCall {
+	var out []MockPRLinkerLinkShellPRsCall
+	for _, c := range m.Recorder.Calls("LinkShellPRs") {
+		var r MockPRLinkerLinkShellPRsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.RunID, _ = c.Args[2].(string)
+		r.Urls, _ = c.Args[3].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ PRLinker = (*MockPRLinker)(nil)
+
 // forge:section MockRunTerminator
 // forge:hash=b0f6bbdf3045618075acf71317101737d6528f3d60eb9f1e924cd6717dbdb068
 
@@ -482,7 +533,7 @@ func (m *MockUsageLimitWaits) ListChatProviderBackoffCalls() []MockUsageLimitWai
 var _ UsageLimitWaits = (*MockUsageLimitWaits)(nil)
 
 // forge:section MockToolCallLists
-// forge:hash=b9f92fac8cc419849f13e4ff30a4f6e9b20dd011a580d25711cb2f320f03f4c7
+// forge:hash=7448ae8d107c5b9837170672f31148529a88fdaea119ff52a87af9be48f0a851
 
 // MockToolCallLists is a test mock for the ToolCallLists interface.
 //
@@ -497,6 +548,7 @@ type MockToolCallLists struct {
 	ListStrandedBackgroundSpawnToolCallsFunc func(context.Context) ([]*db.StrandedBackgroundSpawn, error)
 	ListBackgroundedProcessToolCallsFunc     func(context.Context) ([]*db.BackgroundedProcessCall, error)
 	StopFollowingProcessFunc                 func(context.Context, string, *string, *string) error
+	ToolCallRunIDFunc                        func(context.Context, string, string) (string, error)
 }
 
 // ListStrandedSpawnToolCalls records the call and delegates to ListStrandedSpawnToolCallsFunc when set.
@@ -533,6 +585,15 @@ func (m *MockToolCallLists) StopFollowingProcess(ctx context.Context, toolCallID
 		return m.StopFollowingProcessFunc(ctx, toolCallID, processID, daemonID)
 	}
 	return contractkit.MockNotSet("MockToolCallLists", "StopFollowingProcess")
+}
+
+// ToolCallRunID records the call and delegates to ToolCallRunIDFunc when set.
+func (m *MockToolCallLists) ToolCallRunID(ctx context.Context, chatID string, toolCallID string) (string, error) {
+	m.Recorder.Record("ToolCallRunID", ctx, chatID, toolCallID)
+	if m.ToolCallRunIDFunc != nil {
+		return m.ToolCallRunIDFunc(ctx, chatID, toolCallID)
+	}
+	return "", contractkit.MockNotSet("MockToolCallLists", "ToolCallRunID")
 }
 
 // MockToolCallListsListStrandedSpawnToolCallsCall is one recorded call of MockToolCallLists.ListStrandedSpawnToolCalls, one
@@ -608,6 +669,28 @@ func (m *MockToolCallLists) StopFollowingProcessCalls() []MockToolCallListsStopF
 		r.ToolCallID, _ = c.Args[1].(string)
 		r.ProcessID, _ = c.Args[2].(*string)
 		r.DaemonID, _ = c.Args[3].(*string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockToolCallListsToolCallRunIDCall is one recorded call of MockToolCallLists.ToolCallRunID, one
+// field per parameter.
+type MockToolCallListsToolCallRunIDCall struct {
+	Ctx        context.Context
+	ChatID     string
+	ToolCallID string
+}
+
+// ToolCallRunIDCalls returns every recorded ToolCallRunID call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ToolCallRunID").
+func (m *MockToolCallLists) ToolCallRunIDCalls() []MockToolCallListsToolCallRunIDCall {
+	var out []MockToolCallListsToolCallRunIDCall
+	for _, c := range m.Recorder.Calls("ToolCallRunID") {
+		var r MockToolCallListsToolCallRunIDCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ToolCallID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out

@@ -149,6 +149,14 @@ func (a *InvokeToolActivity) WithToolUsage(r ToolUsageRecorder) *InvokeToolActiv
 	return a
 }
 
+// WithShellPRLinks gives the tool-execution path what links a chat to the
+// pull requests its shell commands report; see
+// ExecuteToolsActivity.WithShellPRLinks.
+func (a *InvokeToolActivity) WithShellPRLinks(l ShellPRLinker) *InvokeToolActivity {
+	a.executeTools.WithShellPRLinks(l)
+	return a
+}
+
 // Name returns the activity name for registration.
 func (a *InvokeToolActivity) Name() string { return "InvokeTool" }
 

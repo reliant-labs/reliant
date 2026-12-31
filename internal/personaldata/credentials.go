@@ -308,6 +308,16 @@ func redactKeyValue(s string, m []int) (string, bool) {
 	if m[2*6] >= 0 && placeholderAt.MatchString(s[m[2*6]:]) {
 		return "", false // already a placeholder
 	}
+	// Read the whole literal before applying exemptions: its first line may
+	// be "none" or a template while later lines contain a credential.
+	if from, _, after, closed := literalAt(s, m[2*8], len(s)); from > 0 &&
+		(!afterLiteral.MatchString(s[from:m[1]]) || opensLines(s, from-1)) {
+		if closed {
+			raw = s[m[2*8]:after]
+		} else {
+			raw = s[m[2*8]:]
+		}
+	}
 	tight := op == "=" && group(s, m, 3) == "" && group(s, m, 5) == ""
 	out, ok := replaceLiteral(raw, func(value string, quoted bool) bool {
 		switch {
@@ -331,9 +341,6 @@ func redactKeyValue(s string, m []int) (string, bool) {
 		}
 		return utf8.RuneCountInString(value) < 4 && !tight && (!hasDigit(value) || !hasLetter(value))
 	})
-	if (raw == `"` || raw == "'") && opensLines(s, m[2*8]) {
-		ok = true
-	}
 	if ok && strings.ContainsAny(raw[:1], "\"'\\") {
 		// A quoted value may go on over lines, or have been cut off.
 		if from, to, after, closed := literalAt(s, m[2*8], len(s)); closed {
