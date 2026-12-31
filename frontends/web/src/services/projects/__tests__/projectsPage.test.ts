@@ -78,12 +78,12 @@ describe("projectsPageSections", () => {
     expect(sections[2].rows.map((r) => r.row.key)).toEqual(["app:shop", "app:ci-only"]);
   });
 
-  it("folds the app-only rows with no live environment under Not deployed, below the live ones; never a project", () => {
+  it("folds the app-only rows with no live environment under Apps not deployed, below the live ones; never a project", () => {
     const sections = projectsPageSections(listCatalog(MESSY, { pinned: new Set(), hidden: new Set() }));
     expect(sections.map((s) => [s.id, s.label, s.folded ?? false, s.rows.map((r) => r.row.key)])).toEqual([
       ["yours", "Your projects", false, ["mine"]],
       ["apps", "Apps without code here", false, ["app:live"]],
-      ["not_deployed", "Not deployed", true, ["app:idle-a", "app:idle-b"]],
+      ["not_deployed", "Apps not deployed", true, ["app:idle-a", "app:idle-b"]],
     ]);
   });
 

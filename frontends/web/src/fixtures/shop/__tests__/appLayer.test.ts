@@ -89,7 +89,7 @@ const RELIANT_KEYS = [
   "SystemService/Version", "WorkflowService/GetWorkflow", "MCPService/ListRecommended", "MCPService/ListServers", "ForgeService/GetEnvShape", "ForgeService/GetEnvStatus", "ForgeService/GetTopology", "ProjectService/GetProject", "ProjectService/ListProjects", "ProjectService/ListProjectsWithApps",
   "QuestionService/ListAsyncQuestions", "QuestionService/ListPendingQuestions", "RunService/LastRunPerWorkflow", "RunService/ListRuns",
   "SettingsService/GetConfigHealth", "SettingsService/GetPrivacySettings", "SettingsService/GetProviderStatuses", "SettingsService/ListSettings",
-  "StreamingService/StreamChatUpdates", "StreamingService/StreamUserUpdates", "TriggerService/ListTriggers", "WorkflowService/ListWorkflows",
+  "StreamingService/StreamChatUpdates", "StreamingService/StreamUserUpdates", "TriggerService/GetTrigger", "TriggerService/ListTriggers", "WorkflowService/ListWorkflows",
   "WorktreeService/GetWorktree", "WorktreeService/ListWorktrees",
   // The public demo's Agents pages: Connectors' integrations, a thread's and a run's workflow.
   "ConnectionService/ListIntegrations", "ConnectionService/ListConnections", "ConnectionService/GetConnection",
@@ -130,6 +130,7 @@ const REQUESTS: Record<string, Record<string, unknown>> = {
   "reliant.v1.ProjectService/GetProject": { projectId: PROJECT_IDS.shop },
   "reliant.v1.QuestionService/ListAsyncQuestions": { chatId: CHAT_IDS.cartTotals },
   "reliant.v1.StreamingService/StreamChatUpdates": { chatId: CHAT_IDS.cartTotals },
+  "reliant.v1.TriggerService/GetTrigger": { id: "shop-trg-nightly" },
   "reliant.v1.WorktreeService/GetWorktree": { worktreeId: WORKTREE_IDS.main },
   "controlplane.v1.BillingService/GetProjectCost": { projectId: "shop" },
   "reliant.v1.ChatService/ListChatProjects": { chatId: CHAT_IDS.cartTotals },
@@ -164,7 +165,7 @@ describe("the app layer", () => {
     const keys = Object.keys(appLayerScenarioHandlers()).sort();
     expect(keys).toEqual([...RELIANT_KEYS, ...CONTROL_PLANE_KEYS, ...GTM_KEYS, ...WORK_KEYS].sort());
     for (const key of keys) expect(METHODS.has(key), key).toBe(true);
-    expect(RELIANT_KEYS).toHaveLength(58);
+    expect(RELIANT_KEYS).toHaveLength(59);
   });
 
   it.each([...RELIANT_KEYS, ...CONTROL_PLANE_KEYS].filter((k) => METHODS.get(k)?.methodKind === "unary"))("%s answers a schema-valid, wire-safe message", async (key) => {
@@ -389,16 +390,17 @@ describe("the packs' boundaries", () => {
     return chain.join(" -> ");
   };
 
-  // The walk parses ~400 modules: about 2s, measured with every heavy slot
-  // held. The default 5s timed out on a loaded gate when the walk transpiled
-  // each module and the generated protos with it; it parses imports only and
-  // skips src/gen now, and the limit is set for a saturated host.
+  // The walk parses ~400 modules: about 1-2s on an idle host. It timed out at
+  // 5s, and then at 30s on a saturated release gate (main 332489f38, a 1174s
+  // vitest run): its answer depends on the import graph, never on the clock,
+  // so it has no time limit (0). It is synchronous: a limit could only report
+  // it late, never stop it.
   it("the console's pack (index.ts, the forge tour's sample in the app) reaches nothing of the app layer", () => {
     const reached = reach(join(SRC, "fixtures/shop/index.ts"));
     expect(reached.size).toBeGreaterThan(10);
     const appLayer = [...reached.keys()].filter((f) => APP_LAYER.some((re) => re.test(f)));
     expect(appLayer.map((f) => chainTo(reached, f))).toEqual([]);
-  }, 30_000);
+  }, 0);
 
   function runtimeImports(text: string, file = "module.ts"): string[] {
     // Parse without emitting modules; type-only imports are erased, and

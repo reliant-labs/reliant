@@ -234,6 +234,67 @@ func (GtmWorkflowRunState) EnumDescriptor() ([]byte, []int) {
 	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{2}
 }
 
+// GtmWorkflowTriggerKind is what starts a workflow.
+type GtmWorkflowTriggerKind int32
+
+const (
+	GtmWorkflowTriggerKind_GTM_WORKFLOW_TRIGGER_KIND_UNSPECIFIED GtmWorkflowTriggerKind = 0
+	GtmWorkflowTriggerKind_GTM_WORKFLOW_TRIGGER_KIND_SCHEDULE    GtmWorkflowTriggerKind = 1
+	// An integration's event (a new email, say).
+	GtmWorkflowTriggerKind_GTM_WORKFLOW_TRIGGER_KIND_INTEGRATION GtmWorkflowTriggerKind = 2
+	GtmWorkflowTriggerKind_GTM_WORKFLOW_TRIGGER_KIND_WEBHOOK     GtmWorkflowTriggerKind = 3
+	// Another workflow's run ending.
+	GtmWorkflowTriggerKind_GTM_WORKFLOW_TRIGGER_KIND_WORKFLOW_EVENT GtmWorkflowTriggerKind = 4
+	GtmWorkflowTriggerKind_GTM_WORKFLOW_TRIGGER_KIND_OTHER          GtmWorkflowTriggerKind = 5
+)
+
+// Enum value maps for GtmWorkflowTriggerKind.
+var (
+	GtmWorkflowTriggerKind_name = map[int32]string{
+		0: "GTM_WORKFLOW_TRIGGER_KIND_UNSPECIFIED",
+		1: "GTM_WORKFLOW_TRIGGER_KIND_SCHEDULE",
+		2: "GTM_WORKFLOW_TRIGGER_KIND_INTEGRATION",
+		3: "GTM_WORKFLOW_TRIGGER_KIND_WEBHOOK",
+		4: "GTM_WORKFLOW_TRIGGER_KIND_WORKFLOW_EVENT",
+		5: "GTM_WORKFLOW_TRIGGER_KIND_OTHER",
+	}
+	GtmWorkflowTriggerKind_value = map[string]int32{
+		"GTM_WORKFLOW_TRIGGER_KIND_UNSPECIFIED":    0,
+		"GTM_WORKFLOW_TRIGGER_KIND_SCHEDULE":       1,
+		"GTM_WORKFLOW_TRIGGER_KIND_INTEGRATION":    2,
+		"GTM_WORKFLOW_TRIGGER_KIND_WEBHOOK":        3,
+		"GTM_WORKFLOW_TRIGGER_KIND_WORKFLOW_EVENT": 4,
+		"GTM_WORKFLOW_TRIGGER_KIND_OTHER":          5,
+	}
+)
+
+func (x GtmWorkflowTriggerKind) Enum() *GtmWorkflowTriggerKind {
+	p := new(GtmWorkflowTriggerKind)
+	*p = x
+	return p
+}
+
+func (x GtmWorkflowTriggerKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GtmWorkflowTriggerKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_reliant_v1_gtm_workflows_proto_enumTypes[3].Descriptor()
+}
+
+func (GtmWorkflowTriggerKind) Type() protoreflect.EnumType {
+	return &file_reliant_v1_gtm_workflows_proto_enumTypes[3]
+}
+
+func (x GtmWorkflowTriggerKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GtmWorkflowTriggerKind.Descriptor instead.
+func (GtmWorkflowTriggerKind) EnumDescriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{3}
+}
+
 // GtmCampaignWorkflow is one workflow linked to a campaign, with what its
 // activations say about it. The status fields are read server-side from the
 // org's trigger records, so every GTM member of the org sees them; they
@@ -464,7 +525,10 @@ type GtmWorkflowTemplate struct {
 	MissingTools []string `protobuf:"bytes,17,rep,name=missing_tools,json=missingTools,proto3" json:"missing_tools,omitempty"`
 	// A run needs a machine: for MCP (needs_mcp implies it) or for what is on
 	// the machine, such as a checkout of the site repository.
-	NeedsMachine  bool `protobuf:"varint,18,opt,name=needs_machine,json=needsMachine,proto3" json:"needs_machine,omitempty"`
+	NeedsMachine bool `protobuf:"varint,18,opt,name=needs_machine,json=needsMachine,proto3" json:"needs_machine,omitempty"`
+	// Works for the whole org: its definition declares no inputs.campaign_id,
+	// so setting it up names no campaign. Read, not stored.
+	OrgWide       bool `protobuf:"varint,19,opt,name=org_wide,json=orgWide,proto3" json:"org_wide,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -625,6 +689,509 @@ func (x *GtmWorkflowTemplate) GetNeedsMachine() bool {
 	return false
 }
 
+func (x *GtmWorkflowTemplate) GetOrgWide() bool {
+	if x != nil {
+		return x.OrgWide
+	}
+	return false
+}
+
+// GtmWorkflowSchedule is the schedule a workflow runs on: the one it
+// declares, or the owner's own over it (own).
+type GtmWorkflowSchedule struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 5-field cron expressions, a union with interval (a Go duration).
+	Cron     []string `protobuf:"bytes,1,rep,name=cron,proto3" json:"cron,omitempty"`
+	Interval string   `protobuf:"bytes,2,opt,name=interval,proto3" json:"interval,omitempty"`
+	// An IANA zone, empty for UTC, or "owner": the workflow owner's zone.
+	Timezone string `protobuf:"bytes,3,opt,name=timezone,proto3" json:"timezone,omitempty"`
+	// The owner set it over the schedule the workflow declares.
+	Own           bool `protobuf:"varint,4,opt,name=own,proto3" json:"own,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmWorkflowSchedule) Reset() {
+	*x = GtmWorkflowSchedule{}
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmWorkflowSchedule) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmWorkflowSchedule) ProtoMessage() {}
+
+func (x *GtmWorkflowSchedule) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmWorkflowSchedule.ProtoReflect.Descriptor instead.
+func (*GtmWorkflowSchedule) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *GtmWorkflowSchedule) GetCron() []string {
+	if x != nil {
+		return x.Cron
+	}
+	return nil
+}
+
+func (x *GtmWorkflowSchedule) GetInterval() string {
+	if x != nil {
+		return x.Interval
+	}
+	return ""
+}
+
+func (x *GtmWorkflowSchedule) GetTimezone() string {
+	if x != nil {
+		return x.Timezone
+	}
+	return ""
+}
+
+func (x *GtmWorkflowSchedule) GetOwn() bool {
+	if x != nil {
+		return x.Own
+	}
+	return false
+}
+
+// GtmWorkflowTrigger is one thing that starts a workflow.
+type GtmWorkflowTrigger struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Its activation (TriggerService's id). Set only for the workflow's owner,
+	// and only once the workflow has been set up.
+	TriggerId string                 `protobuf:"bytes,1,opt,name=trigger_id,json=triggerId,proto3" json:"trigger_id,omitempty"`
+	Kind      GtmWorkflowTriggerKind `protobuf:"varint,2,opt,name=kind,proto3,enum=reliant.v1.GtmWorkflowTriggerKind" json:"kind,omitempty"`
+	Enabled   bool                   `protobuf:"varint,3,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// For SCHEDULE.
+	Schedule *GtmWorkflowSchedule `protobuf:"bytes,4,opt,name=schedule,proto3" json:"schedule,omitempty"`
+	// For INTEGRATION: the integration ("gmail") and the events it fires on.
+	Integration   string   `protobuf:"bytes,5,opt,name=integration,proto3" json:"integration,omitempty"`
+	Events        []string `protobuf:"bytes,6,rep,name=events,proto3" json:"events,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmWorkflowTrigger) Reset() {
+	*x = GtmWorkflowTrigger{}
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmWorkflowTrigger) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmWorkflowTrigger) ProtoMessage() {}
+
+func (x *GtmWorkflowTrigger) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmWorkflowTrigger.ProtoReflect.Descriptor instead.
+func (*GtmWorkflowTrigger) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GtmWorkflowTrigger) GetTriggerId() string {
+	if x != nil {
+		return x.TriggerId
+	}
+	return ""
+}
+
+func (x *GtmWorkflowTrigger) GetKind() GtmWorkflowTriggerKind {
+	if x != nil {
+		return x.Kind
+	}
+	return GtmWorkflowTriggerKind_GTM_WORKFLOW_TRIGGER_KIND_UNSPECIFIED
+}
+
+func (x *GtmWorkflowTrigger) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *GtmWorkflowTrigger) GetSchedule() *GtmWorkflowSchedule {
+	if x != nil {
+		return x.Schedule
+	}
+	return nil
+}
+
+func (x *GtmWorkflowTrigger) GetIntegration() string {
+	if x != nil {
+		return x.Integration
+	}
+	return ""
+}
+
+func (x *GtmWorkflowTrigger) GetEvents() []string {
+	if x != nil {
+		return x.Events
+	}
+	return nil
+}
+
+// GtmWorkflowCampaign is a campaign a workflow works for.
+type GtmWorkflowCampaign struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	CampaignId   string                 `protobuf:"bytes,1,opt,name=campaign_id,json=campaignId,proto3" json:"campaign_id,omitempty"`
+	CampaignName string                 `protobuf:"bytes,2,opt,name=campaign_name,json=campaignName,proto3" json:"campaign_name,omitempty"`
+	// What the workflow does for it, and its label there; unset for a campaign
+	// that only the workflow's own campaign_id input names (it is not linked).
+	Purpose       GtmWorkflowPurpose `protobuf:"varint,3,opt,name=purpose,proto3,enum=reliant.v1.GtmWorkflowPurpose" json:"purpose,omitempty"`
+	Label         string             `protobuf:"bytes,4,opt,name=label,proto3" json:"label,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmWorkflowCampaign) Reset() {
+	*x = GtmWorkflowCampaign{}
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmWorkflowCampaign) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmWorkflowCampaign) ProtoMessage() {}
+
+func (x *GtmWorkflowCampaign) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmWorkflowCampaign.ProtoReflect.Descriptor instead.
+func (*GtmWorkflowCampaign) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *GtmWorkflowCampaign) GetCampaignId() string {
+	if x != nil {
+		return x.CampaignId
+	}
+	return ""
+}
+
+func (x *GtmWorkflowCampaign) GetCampaignName() string {
+	if x != nil {
+		return x.CampaignName
+	}
+	return ""
+}
+
+func (x *GtmWorkflowCampaign) GetPurpose() GtmWorkflowPurpose {
+	if x != nil {
+		return x.Purpose
+	}
+	return GtmWorkflowPurpose_GTM_WORKFLOW_PURPOSE_UNSPECIFIED
+}
+
+func (x *GtmWorkflowCampaign) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+// GtmWorkflow is one of the org's GTM workflows, with what its activations
+// say about it. Like GtmCampaignWorkflow it carries no run content.
+type GtmWorkflow struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The saved workflow (WorkflowService's id), and its name and slug.
+	WorkflowId      string `protobuf:"bytes,1,opt,name=workflow_id,json=workflowId,proto3" json:"workflow_id,omitempty"`
+	WorkflowName    string `protobuf:"bytes,2,opt,name=workflow_name,json=workflowName,proto3" json:"workflow_name,omitempty"`
+	WorkflowSlug    string `protobuf:"bytes,3,opt,name=workflow_slug,json=workflowSlug,proto3" json:"workflow_slug,omitempty"`
+	WorkflowOwnerId string `protobuf:"bytes,4,opt,name=workflow_owner_id,json=workflowOwnerId,proto3" json:"workflow_owner_id,omitempty"`
+	// What it says it does. Set only for a caller who may read the workflow:
+	// empty for a teammate's private one that is listed because it is linked.
+	Description string `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`
+	// The campaigns it works for, by name.
+	Campaigns []*GtmWorkflowCampaign `protobuf:"bytes,6,rep,name=campaigns,proto3" json:"campaigns,omitempty"`
+	// It takes a campaign (inputs.campaign_id) and none is set. With no
+	// campaigns and this false, it works for the whole org.
+	CampaignUnset bool `protobuf:"varint,7,opt,name=campaign_unset,json=campaignUnset,proto3" json:"campaign_unset,omitempty"`
+	// The workflow is complete (runnable), not a draft.
+	Complete bool `protobuf:"varint,8,opt,name=complete,proto3" json:"complete,omitempty"`
+	// Any of its activations is enabled.
+	Enabled bool `protobuf:"varint,9,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// How many activations (enabled or paused) it has in the org.
+	ActivationCount int32 `protobuf:"varint,10,opt,name=activation_count,json=activationCount,proto3" json:"activation_count,omitempty"`
+	// What starts it: its activations' triggers, or before it is set up the
+	// ones it declares.
+	Triggers []*GtmWorkflowTrigger `protobuf:"bytes,11,rep,name=triggers,proto3" json:"triggers,omitempty"`
+	// When it last fired, across its activations; unset if never.
+	LastFiredAt  *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=last_fired_at,json=lastFiredAt,proto3" json:"last_fired_at,omitempty"`
+	LastRunState GtmWorkflowRunState    `protobuf:"varint,13,opt,name=last_run_state,json=lastRunState,proto3,enum=reliant.v1.GtmWorkflowRunState" json:"last_run_state,omitempty"`
+	// The run the latest firing launched (a chat id). Set only for the
+	// workflow's owner.
+	LastRunChatId string `protobuf:"bytes,14,opt,name=last_run_chat_id,json=lastRunChatId,proto3" json:"last_run_chat_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GtmWorkflow) Reset() {
+	*x = GtmWorkflow{}
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GtmWorkflow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GtmWorkflow) ProtoMessage() {}
+
+func (x *GtmWorkflow) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GtmWorkflow.ProtoReflect.Descriptor instead.
+func (*GtmWorkflow) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *GtmWorkflow) GetWorkflowId() string {
+	if x != nil {
+		return x.WorkflowId
+	}
+	return ""
+}
+
+func (x *GtmWorkflow) GetWorkflowName() string {
+	if x != nil {
+		return x.WorkflowName
+	}
+	return ""
+}
+
+func (x *GtmWorkflow) GetWorkflowSlug() string {
+	if x != nil {
+		return x.WorkflowSlug
+	}
+	return ""
+}
+
+func (x *GtmWorkflow) GetWorkflowOwnerId() string {
+	if x != nil {
+		return x.WorkflowOwnerId
+	}
+	return ""
+}
+
+func (x *GtmWorkflow) GetDescription() string {
+	if x != nil {
+		return x.Description
+	}
+	return ""
+}
+
+func (x *GtmWorkflow) GetCampaigns() []*GtmWorkflowCampaign {
+	if x != nil {
+		return x.Campaigns
+	}
+	return nil
+}
+
+func (x *GtmWorkflow) GetCampaignUnset() bool {
+	if x != nil {
+		return x.CampaignUnset
+	}
+	return false
+}
+
+func (x *GtmWorkflow) GetComplete() bool {
+	if x != nil {
+		return x.Complete
+	}
+	return false
+}
+
+func (x *GtmWorkflow) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *GtmWorkflow) GetActivationCount() int32 {
+	if x != nil {
+		return x.ActivationCount
+	}
+	return 0
+}
+
+func (x *GtmWorkflow) GetTriggers() []*GtmWorkflowTrigger {
+	if x != nil {
+		return x.Triggers
+	}
+	return nil
+}
+
+func (x *GtmWorkflow) GetLastFiredAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastFiredAt
+	}
+	return nil
+}
+
+func (x *GtmWorkflow) GetLastRunState() GtmWorkflowRunState {
+	if x != nil {
+		return x.LastRunState
+	}
+	return GtmWorkflowRunState_GTM_WORKFLOW_RUN_STATE_UNSPECIFIED
+}
+
+func (x *GtmWorkflow) GetLastRunChatId() string {
+	if x != nil {
+		return x.LastRunChatId
+	}
+	return ""
+}
+
+type ListGtmWorkflowsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListGtmWorkflowsRequest) Reset() {
+	*x = ListGtmWorkflowsRequest{}
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListGtmWorkflowsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListGtmWorkflowsRequest) ProtoMessage() {}
+
+func (x *ListGtmWorkflowsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListGtmWorkflowsRequest.ProtoReflect.Descriptor instead.
+func (*ListGtmWorkflowsRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ListGtmWorkflowsRequest) GetOrgId() string {
+	if x != nil {
+		return x.OrgId
+	}
+	return ""
+}
+
+type ListGtmWorkflowsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// By name, at most 200.
+	Workflows []*GtmWorkflow `protobuf:"bytes,1,rep,name=workflows,proto3" json:"workflows,omitempty"`
+	// The org has more than were read; the ones linked to a campaign come
+	// first, then the most recently changed.
+	Truncated     bool `protobuf:"varint,2,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListGtmWorkflowsResponse) Reset() {
+	*x = ListGtmWorkflowsResponse{}
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListGtmWorkflowsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListGtmWorkflowsResponse) ProtoMessage() {}
+
+func (x *ListGtmWorkflowsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListGtmWorkflowsResponse.ProtoReflect.Descriptor instead.
+func (*ListGtmWorkflowsResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ListGtmWorkflowsResponse) GetWorkflows() []*GtmWorkflow {
+	if x != nil {
+		return x.Workflows
+	}
+	return nil
+}
+
+func (x *ListGtmWorkflowsResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
 type ListCampaignWorkflowsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
@@ -635,7 +1202,7 @@ type ListCampaignWorkflowsRequest struct {
 
 func (x *ListCampaignWorkflowsRequest) Reset() {
 	*x = ListCampaignWorkflowsRequest{}
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[2]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -647,7 +1214,7 @@ func (x *ListCampaignWorkflowsRequest) String() string {
 func (*ListCampaignWorkflowsRequest) ProtoMessage() {}
 
 func (x *ListCampaignWorkflowsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[2]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -660,7 +1227,7 @@ func (x *ListCampaignWorkflowsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCampaignWorkflowsRequest.ProtoReflect.Descriptor instead.
 func (*ListCampaignWorkflowsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{2}
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListCampaignWorkflowsRequest) GetOrgId() string {
@@ -687,7 +1254,7 @@ type ListCampaignWorkflowsResponse struct {
 
 func (x *ListCampaignWorkflowsResponse) Reset() {
 	*x = ListCampaignWorkflowsResponse{}
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[3]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -699,7 +1266,7 @@ func (x *ListCampaignWorkflowsResponse) String() string {
 func (*ListCampaignWorkflowsResponse) ProtoMessage() {}
 
 func (x *ListCampaignWorkflowsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[3]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -712,7 +1279,7 @@ func (x *ListCampaignWorkflowsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCampaignWorkflowsResponse.ProtoReflect.Descriptor instead.
 func (*ListCampaignWorkflowsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{3}
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListCampaignWorkflowsResponse) GetWorkflows() []*GtmCampaignWorkflow {
@@ -735,7 +1302,7 @@ type LinkCampaignWorkflowRequest struct {
 
 func (x *LinkCampaignWorkflowRequest) Reset() {
 	*x = LinkCampaignWorkflowRequest{}
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[4]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -747,7 +1314,7 @@ func (x *LinkCampaignWorkflowRequest) String() string {
 func (*LinkCampaignWorkflowRequest) ProtoMessage() {}
 
 func (x *LinkCampaignWorkflowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[4]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -760,7 +1327,7 @@ func (x *LinkCampaignWorkflowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkCampaignWorkflowRequest.ProtoReflect.Descriptor instead.
 func (*LinkCampaignWorkflowRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{4}
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *LinkCampaignWorkflowRequest) GetOrgId() string {
@@ -810,7 +1377,7 @@ type LinkCampaignWorkflowResponse struct {
 
 func (x *LinkCampaignWorkflowResponse) Reset() {
 	*x = LinkCampaignWorkflowResponse{}
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[5]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -822,7 +1389,7 @@ func (x *LinkCampaignWorkflowResponse) String() string {
 func (*LinkCampaignWorkflowResponse) ProtoMessage() {}
 
 func (x *LinkCampaignWorkflowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[5]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -835,7 +1402,7 @@ func (x *LinkCampaignWorkflowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkCampaignWorkflowResponse.ProtoReflect.Descriptor instead.
 func (*LinkCampaignWorkflowResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{5}
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *LinkCampaignWorkflowResponse) GetWorkflow() *GtmCampaignWorkflow {
@@ -863,7 +1430,7 @@ type UnlinkCampaignWorkflowRequest struct {
 
 func (x *UnlinkCampaignWorkflowRequest) Reset() {
 	*x = UnlinkCampaignWorkflowRequest{}
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[6]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -875,7 +1442,7 @@ func (x *UnlinkCampaignWorkflowRequest) String() string {
 func (*UnlinkCampaignWorkflowRequest) ProtoMessage() {}
 
 func (x *UnlinkCampaignWorkflowRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[6]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -888,7 +1455,7 @@ func (x *UnlinkCampaignWorkflowRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnlinkCampaignWorkflowRequest.ProtoReflect.Descriptor instead.
 func (*UnlinkCampaignWorkflowRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{6}
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *UnlinkCampaignWorkflowRequest) GetOrgId() string {
@@ -920,7 +1487,7 @@ type UnlinkCampaignWorkflowResponse struct {
 
 func (x *UnlinkCampaignWorkflowResponse) Reset() {
 	*x = UnlinkCampaignWorkflowResponse{}
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[7]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -932,7 +1499,7 @@ func (x *UnlinkCampaignWorkflowResponse) String() string {
 func (*UnlinkCampaignWorkflowResponse) ProtoMessage() {}
 
 func (x *UnlinkCampaignWorkflowResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[7]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -945,7 +1512,7 @@ func (x *UnlinkCampaignWorkflowResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnlinkCampaignWorkflowResponse.ProtoReflect.Descriptor instead.
 func (*UnlinkCampaignWorkflowResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{7}
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{13}
 }
 
 type ListWorkflowTemplatesRequest struct {
@@ -959,7 +1526,7 @@ type ListWorkflowTemplatesRequest struct {
 
 func (x *ListWorkflowTemplatesRequest) Reset() {
 	*x = ListWorkflowTemplatesRequest{}
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[8]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -971,7 +1538,7 @@ func (x *ListWorkflowTemplatesRequest) String() string {
 func (*ListWorkflowTemplatesRequest) ProtoMessage() {}
 
 func (x *ListWorkflowTemplatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[8]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -984,7 +1551,7 @@ func (x *ListWorkflowTemplatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkflowTemplatesRequest.ProtoReflect.Descriptor instead.
 func (*ListWorkflowTemplatesRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{8}
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListWorkflowTemplatesRequest) GetOrgId() string {
@@ -1011,7 +1578,7 @@ type ListWorkflowTemplatesResponse struct {
 
 func (x *ListWorkflowTemplatesResponse) Reset() {
 	*x = ListWorkflowTemplatesResponse{}
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[9]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1023,7 +1590,7 @@ func (x *ListWorkflowTemplatesResponse) String() string {
 func (*ListWorkflowTemplatesResponse) ProtoMessage() {}
 
 func (x *ListWorkflowTemplatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[9]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1036,7 +1603,7 @@ func (x *ListWorkflowTemplatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkflowTemplatesResponse.ProtoReflect.Descriptor instead.
 func (*ListWorkflowTemplatesResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{9}
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListWorkflowTemplatesResponse) GetTemplates() []*GtmWorkflowTemplate {
@@ -1057,7 +1624,7 @@ type GetWorkflowTemplateRequest struct {
 
 func (x *GetWorkflowTemplateRequest) Reset() {
 	*x = GetWorkflowTemplateRequest{}
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[10]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1069,7 +1636,7 @@ func (x *GetWorkflowTemplateRequest) String() string {
 func (*GetWorkflowTemplateRequest) ProtoMessage() {}
 
 func (x *GetWorkflowTemplateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[10]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1082,7 +1649,7 @@ func (x *GetWorkflowTemplateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkflowTemplateRequest.ProtoReflect.Descriptor instead.
 func (*GetWorkflowTemplateRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{10}
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetWorkflowTemplateRequest) GetOrgId() string {
@@ -1108,7 +1675,7 @@ type GetWorkflowTemplateResponse struct {
 
 func (x *GetWorkflowTemplateResponse) Reset() {
 	*x = GetWorkflowTemplateResponse{}
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[11]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1120,7 +1687,7 @@ func (x *GetWorkflowTemplateResponse) String() string {
 func (*GetWorkflowTemplateResponse) ProtoMessage() {}
 
 func (x *GetWorkflowTemplateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[11]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1133,7 +1700,7 @@ func (x *GetWorkflowTemplateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetWorkflowTemplateResponse.ProtoReflect.Descriptor instead.
 func (*GetWorkflowTemplateResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{11}
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GetWorkflowTemplateResponse) GetTemplate() *GtmWorkflowTemplate {
@@ -1166,7 +1733,7 @@ type UpsertWorkflowTemplateRequest struct {
 
 func (x *UpsertWorkflowTemplateRequest) Reset() {
 	*x = UpsertWorkflowTemplateRequest{}
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[12]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1178,7 +1745,7 @@ func (x *UpsertWorkflowTemplateRequest) String() string {
 func (*UpsertWorkflowTemplateRequest) ProtoMessage() {}
 
 func (x *UpsertWorkflowTemplateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[12]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1191,7 +1758,7 @@ func (x *UpsertWorkflowTemplateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertWorkflowTemplateRequest.ProtoReflect.Descriptor instead.
 func (*UpsertWorkflowTemplateRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{12}
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *UpsertWorkflowTemplateRequest) GetOrgId() string {
@@ -1281,7 +1848,7 @@ type UpsertWorkflowTemplateResponse struct {
 
 func (x *UpsertWorkflowTemplateResponse) Reset() {
 	*x = UpsertWorkflowTemplateResponse{}
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[13]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1293,7 +1860,7 @@ func (x *UpsertWorkflowTemplateResponse) String() string {
 func (*UpsertWorkflowTemplateResponse) ProtoMessage() {}
 
 func (x *UpsertWorkflowTemplateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[13]
+	mi := &file_reliant_v1_gtm_workflows_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1306,7 +1873,7 @@ func (x *UpsertWorkflowTemplateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpsertWorkflowTemplateResponse.ProtoReflect.Descriptor instead.
 func (*UpsertWorkflowTemplateResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{13}
+	return file_reliant_v1_gtm_workflows_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *UpsertWorkflowTemplateResponse) GetTemplate() *GtmWorkflowTemplate {
@@ -1352,7 +1919,7 @@ const file_reliant_v1_gtm_workflows_proto_rawDesc = "" +
 	"\x10activation_count\x18\x0f \x01(\x05R\x0factivationCount\x12>\n" +
 	"\rlast_fired_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\vlastFiredAt\x12E\n" +
 	"\x0elast_run_state\x18\x11 \x01(\x0e2\x1f.reliant.v1.GtmWorkflowRunStateR\flastRunState\x12'\n" +
-	"\x10last_run_chat_id\x18\x12 \x01(\tR\rlastRunChatId\"\xca\x05\n" +
+	"\x10last_run_chat_id\x18\x12 \x01(\tR\rlastRunChatId\"\xe5\x05\n" +
 	"\x13GtmWorkflowTemplate\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x10\n" +
@@ -1377,7 +1944,49 @@ const file_reliant_v1_gtm_workflows_proto_rawDesc = "" +
 	"\x19default_machine_pool_name\x18\x0f \x01(\tR\x16defaultMachinePoolName\x12\x1c\n" +
 	"\tavailable\x18\x10 \x01(\bR\tavailable\x12#\n" +
 	"\rmissing_tools\x18\x11 \x03(\tR\fmissingTools\x12#\n" +
-	"\rneeds_machine\x18\x12 \x01(\bR\fneedsMachine\"f\n" +
+	"\rneeds_machine\x18\x12 \x01(\bR\fneedsMachine\x12\x19\n" +
+	"\borg_wide\x18\x13 \x01(\bR\aorgWide\"s\n" +
+	"\x13GtmWorkflowSchedule\x12\x12\n" +
+	"\x04cron\x18\x01 \x03(\tR\x04cron\x12\x1a\n" +
+	"\binterval\x18\x02 \x01(\tR\binterval\x12\x1a\n" +
+	"\btimezone\x18\x03 \x01(\tR\btimezone\x12\x10\n" +
+	"\x03own\x18\x04 \x01(\bR\x03own\"\xfc\x01\n" +
+	"\x12GtmWorkflowTrigger\x12\x1d\n" +
+	"\n" +
+	"trigger_id\x18\x01 \x01(\tR\ttriggerId\x126\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\".reliant.v1.GtmWorkflowTriggerKindR\x04kind\x12\x18\n" +
+	"\aenabled\x18\x03 \x01(\bR\aenabled\x12;\n" +
+	"\bschedule\x18\x04 \x01(\v2\x1f.reliant.v1.GtmWorkflowScheduleR\bschedule\x12 \n" +
+	"\vintegration\x18\x05 \x01(\tR\vintegration\x12\x16\n" +
+	"\x06events\x18\x06 \x03(\tR\x06events\"\xab\x01\n" +
+	"\x13GtmWorkflowCampaign\x12\x1f\n" +
+	"\vcampaign_id\x18\x01 \x01(\tR\n" +
+	"campaignId\x12#\n" +
+	"\rcampaign_name\x18\x02 \x01(\tR\fcampaignName\x128\n" +
+	"\apurpose\x18\x03 \x01(\x0e2\x1e.reliant.v1.GtmWorkflowPurposeR\apurpose\x12\x14\n" +
+	"\x05label\x18\x04 \x01(\tR\x05label\"\xf9\x04\n" +
+	"\vGtmWorkflow\x12\x1f\n" +
+	"\vworkflow_id\x18\x01 \x01(\tR\n" +
+	"workflowId\x12#\n" +
+	"\rworkflow_name\x18\x02 \x01(\tR\fworkflowName\x12#\n" +
+	"\rworkflow_slug\x18\x03 \x01(\tR\fworkflowSlug\x12*\n" +
+	"\x11workflow_owner_id\x18\x04 \x01(\tR\x0fworkflowOwnerId\x12 \n" +
+	"\vdescription\x18\x05 \x01(\tR\vdescription\x12=\n" +
+	"\tcampaigns\x18\x06 \x03(\v2\x1f.reliant.v1.GtmWorkflowCampaignR\tcampaigns\x12%\n" +
+	"\x0ecampaign_unset\x18\a \x01(\bR\rcampaignUnset\x12\x1a\n" +
+	"\bcomplete\x18\b \x01(\bR\bcomplete\x12\x18\n" +
+	"\aenabled\x18\t \x01(\bR\aenabled\x12)\n" +
+	"\x10activation_count\x18\n" +
+	" \x01(\x05R\x0factivationCount\x12:\n" +
+	"\btriggers\x18\v \x03(\v2\x1e.reliant.v1.GtmWorkflowTriggerR\btriggers\x12>\n" +
+	"\rlast_fired_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\vlastFiredAt\x12E\n" +
+	"\x0elast_run_state\x18\r \x01(\x0e2\x1f.reliant.v1.GtmWorkflowRunStateR\flastRunState\x12'\n" +
+	"\x10last_run_chat_id\x18\x0e \x01(\tR\rlastRunChatId\"8\n" +
+	"\x17ListGtmWorkflowsRequest\x12\x1d\n" +
+	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\"o\n" +
+	"\x18ListGtmWorkflowsResponse\x125\n" +
+	"\tworkflows\x18\x01 \x03(\v2\x17.reliant.v1.GtmWorkflowR\tworkflows\x12\x1c\n" +
+	"\ttruncated\x18\x02 \x01(\bR\ttruncated\"f\n" +
 	"\x1cListCampaignWorkflowsRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12'\n" +
 	"\vcampaign_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\n" +
@@ -1470,7 +2079,14 @@ const file_reliant_v1_gtm_workflows_proto_rawDesc = "" +
 	"\x1eGTM_WORKFLOW_RUN_STATE_RUNNING\x10\x04\x12$\n" +
 	" GTM_WORKFLOW_RUN_STATE_SUCCEEDED\x10\x05\x12!\n" +
 	"\x1dGTM_WORKFLOW_RUN_STATE_FAILED\x10\x06\x12$\n" +
-	" GTM_WORKFLOW_RUN_STATE_CANCELLED\x10\aB:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
+	" GTM_WORKFLOW_RUN_STATE_CANCELLED\x10\a*\x90\x02\n" +
+	"\x16GtmWorkflowTriggerKind\x12)\n" +
+	"%GTM_WORKFLOW_TRIGGER_KIND_UNSPECIFIED\x10\x00\x12&\n" +
+	"\"GTM_WORKFLOW_TRIGGER_KIND_SCHEDULE\x10\x01\x12)\n" +
+	"%GTM_WORKFLOW_TRIGGER_KIND_INTEGRATION\x10\x02\x12%\n" +
+	"!GTM_WORKFLOW_TRIGGER_KIND_WEBHOOK\x10\x03\x12,\n" +
+	"(GTM_WORKFLOW_TRIGGER_KIND_WORKFLOW_EVENT\x10\x04\x12#\n" +
+	"\x1fGTM_WORKFLOW_TRIGGER_KIND_OTHER\x10\x05B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
 
 var (
 	file_reliant_v1_gtm_workflows_proto_rawDescOnce sync.Once
@@ -1484,50 +2100,65 @@ func file_reliant_v1_gtm_workflows_proto_rawDescGZIP() []byte {
 	return file_reliant_v1_gtm_workflows_proto_rawDescData
 }
 
-var file_reliant_v1_gtm_workflows_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_reliant_v1_gtm_workflows_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_reliant_v1_gtm_workflows_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_reliant_v1_gtm_workflows_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_reliant_v1_gtm_workflows_proto_goTypes = []any{
 	(GtmWorkflowPurpose)(0),                // 0: reliant.v1.GtmWorkflowPurpose
 	(GtmWorkflowTemplateSource)(0),         // 1: reliant.v1.GtmWorkflowTemplateSource
 	(GtmWorkflowRunState)(0),               // 2: reliant.v1.GtmWorkflowRunState
-	(*GtmCampaignWorkflow)(nil),            // 3: reliant.v1.GtmCampaignWorkflow
-	(*GtmWorkflowTemplate)(nil),            // 4: reliant.v1.GtmWorkflowTemplate
-	(*ListCampaignWorkflowsRequest)(nil),   // 5: reliant.v1.ListCampaignWorkflowsRequest
-	(*ListCampaignWorkflowsResponse)(nil),  // 6: reliant.v1.ListCampaignWorkflowsResponse
-	(*LinkCampaignWorkflowRequest)(nil),    // 7: reliant.v1.LinkCampaignWorkflowRequest
-	(*LinkCampaignWorkflowResponse)(nil),   // 8: reliant.v1.LinkCampaignWorkflowResponse
-	(*UnlinkCampaignWorkflowRequest)(nil),  // 9: reliant.v1.UnlinkCampaignWorkflowRequest
-	(*UnlinkCampaignWorkflowResponse)(nil), // 10: reliant.v1.UnlinkCampaignWorkflowResponse
-	(*ListWorkflowTemplatesRequest)(nil),   // 11: reliant.v1.ListWorkflowTemplatesRequest
-	(*ListWorkflowTemplatesResponse)(nil),  // 12: reliant.v1.ListWorkflowTemplatesResponse
-	(*GetWorkflowTemplateRequest)(nil),     // 13: reliant.v1.GetWorkflowTemplateRequest
-	(*GetWorkflowTemplateResponse)(nil),    // 14: reliant.v1.GetWorkflowTemplateResponse
-	(*UpsertWorkflowTemplateRequest)(nil),  // 15: reliant.v1.UpsertWorkflowTemplateRequest
-	(*UpsertWorkflowTemplateResponse)(nil), // 16: reliant.v1.UpsertWorkflowTemplateResponse
-	(*timestamppb.Timestamp)(nil),          // 17: google.protobuf.Timestamp
+	(GtmWorkflowTriggerKind)(0),            // 3: reliant.v1.GtmWorkflowTriggerKind
+	(*GtmCampaignWorkflow)(nil),            // 4: reliant.v1.GtmCampaignWorkflow
+	(*GtmWorkflowTemplate)(nil),            // 5: reliant.v1.GtmWorkflowTemplate
+	(*GtmWorkflowSchedule)(nil),            // 6: reliant.v1.GtmWorkflowSchedule
+	(*GtmWorkflowTrigger)(nil),             // 7: reliant.v1.GtmWorkflowTrigger
+	(*GtmWorkflowCampaign)(nil),            // 8: reliant.v1.GtmWorkflowCampaign
+	(*GtmWorkflow)(nil),                    // 9: reliant.v1.GtmWorkflow
+	(*ListGtmWorkflowsRequest)(nil),        // 10: reliant.v1.ListGtmWorkflowsRequest
+	(*ListGtmWorkflowsResponse)(nil),       // 11: reliant.v1.ListGtmWorkflowsResponse
+	(*ListCampaignWorkflowsRequest)(nil),   // 12: reliant.v1.ListCampaignWorkflowsRequest
+	(*ListCampaignWorkflowsResponse)(nil),  // 13: reliant.v1.ListCampaignWorkflowsResponse
+	(*LinkCampaignWorkflowRequest)(nil),    // 14: reliant.v1.LinkCampaignWorkflowRequest
+	(*LinkCampaignWorkflowResponse)(nil),   // 15: reliant.v1.LinkCampaignWorkflowResponse
+	(*UnlinkCampaignWorkflowRequest)(nil),  // 16: reliant.v1.UnlinkCampaignWorkflowRequest
+	(*UnlinkCampaignWorkflowResponse)(nil), // 17: reliant.v1.UnlinkCampaignWorkflowResponse
+	(*ListWorkflowTemplatesRequest)(nil),   // 18: reliant.v1.ListWorkflowTemplatesRequest
+	(*ListWorkflowTemplatesResponse)(nil),  // 19: reliant.v1.ListWorkflowTemplatesResponse
+	(*GetWorkflowTemplateRequest)(nil),     // 20: reliant.v1.GetWorkflowTemplateRequest
+	(*GetWorkflowTemplateResponse)(nil),    // 21: reliant.v1.GetWorkflowTemplateResponse
+	(*UpsertWorkflowTemplateRequest)(nil),  // 22: reliant.v1.UpsertWorkflowTemplateRequest
+	(*UpsertWorkflowTemplateResponse)(nil), // 23: reliant.v1.UpsertWorkflowTemplateResponse
+	(*timestamppb.Timestamp)(nil),          // 24: google.protobuf.Timestamp
 }
 var file_reliant_v1_gtm_workflows_proto_depIdxs = []int32{
 	0,  // 0: reliant.v1.GtmCampaignWorkflow.purpose:type_name -> reliant.v1.GtmWorkflowPurpose
-	17, // 1: reliant.v1.GtmCampaignWorkflow.created_at:type_name -> google.protobuf.Timestamp
-	17, // 2: reliant.v1.GtmCampaignWorkflow.last_fired_at:type_name -> google.protobuf.Timestamp
+	24, // 1: reliant.v1.GtmCampaignWorkflow.created_at:type_name -> google.protobuf.Timestamp
+	24, // 2: reliant.v1.GtmCampaignWorkflow.last_fired_at:type_name -> google.protobuf.Timestamp
 	2,  // 3: reliant.v1.GtmCampaignWorkflow.last_run_state:type_name -> reliant.v1.GtmWorkflowRunState
 	0,  // 4: reliant.v1.GtmWorkflowTemplate.purpose:type_name -> reliant.v1.GtmWorkflowPurpose
 	1,  // 5: reliant.v1.GtmWorkflowTemplate.source:type_name -> reliant.v1.GtmWorkflowTemplateSource
-	17, // 6: reliant.v1.GtmWorkflowTemplate.created_at:type_name -> google.protobuf.Timestamp
-	17, // 7: reliant.v1.GtmWorkflowTemplate.updated_at:type_name -> google.protobuf.Timestamp
-	3,  // 8: reliant.v1.ListCampaignWorkflowsResponse.workflows:type_name -> reliant.v1.GtmCampaignWorkflow
-	0,  // 9: reliant.v1.LinkCampaignWorkflowRequest.purpose:type_name -> reliant.v1.GtmWorkflowPurpose
-	3,  // 10: reliant.v1.LinkCampaignWorkflowResponse.workflow:type_name -> reliant.v1.GtmCampaignWorkflow
-	0,  // 11: reliant.v1.ListWorkflowTemplatesRequest.purpose:type_name -> reliant.v1.GtmWorkflowPurpose
-	4,  // 12: reliant.v1.ListWorkflowTemplatesResponse.templates:type_name -> reliant.v1.GtmWorkflowTemplate
-	4,  // 13: reliant.v1.GetWorkflowTemplateResponse.template:type_name -> reliant.v1.GtmWorkflowTemplate
-	0,  // 14: reliant.v1.UpsertWorkflowTemplateRequest.purpose:type_name -> reliant.v1.GtmWorkflowPurpose
-	4,  // 15: reliant.v1.UpsertWorkflowTemplateResponse.template:type_name -> reliant.v1.GtmWorkflowTemplate
-	16, // [16:16] is the sub-list for method output_type
-	16, // [16:16] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	24, // 6: reliant.v1.GtmWorkflowTemplate.created_at:type_name -> google.protobuf.Timestamp
+	24, // 7: reliant.v1.GtmWorkflowTemplate.updated_at:type_name -> google.protobuf.Timestamp
+	3,  // 8: reliant.v1.GtmWorkflowTrigger.kind:type_name -> reliant.v1.GtmWorkflowTriggerKind
+	6,  // 9: reliant.v1.GtmWorkflowTrigger.schedule:type_name -> reliant.v1.GtmWorkflowSchedule
+	0,  // 10: reliant.v1.GtmWorkflowCampaign.purpose:type_name -> reliant.v1.GtmWorkflowPurpose
+	8,  // 11: reliant.v1.GtmWorkflow.campaigns:type_name -> reliant.v1.GtmWorkflowCampaign
+	7,  // 12: reliant.v1.GtmWorkflow.triggers:type_name -> reliant.v1.GtmWorkflowTrigger
+	24, // 13: reliant.v1.GtmWorkflow.last_fired_at:type_name -> google.protobuf.Timestamp
+	2,  // 14: reliant.v1.GtmWorkflow.last_run_state:type_name -> reliant.v1.GtmWorkflowRunState
+	9,  // 15: reliant.v1.ListGtmWorkflowsResponse.workflows:type_name -> reliant.v1.GtmWorkflow
+	4,  // 16: reliant.v1.ListCampaignWorkflowsResponse.workflows:type_name -> reliant.v1.GtmCampaignWorkflow
+	0,  // 17: reliant.v1.LinkCampaignWorkflowRequest.purpose:type_name -> reliant.v1.GtmWorkflowPurpose
+	4,  // 18: reliant.v1.LinkCampaignWorkflowResponse.workflow:type_name -> reliant.v1.GtmCampaignWorkflow
+	0,  // 19: reliant.v1.ListWorkflowTemplatesRequest.purpose:type_name -> reliant.v1.GtmWorkflowPurpose
+	5,  // 20: reliant.v1.ListWorkflowTemplatesResponse.templates:type_name -> reliant.v1.GtmWorkflowTemplate
+	5,  // 21: reliant.v1.GetWorkflowTemplateResponse.template:type_name -> reliant.v1.GtmWorkflowTemplate
+	0,  // 22: reliant.v1.UpsertWorkflowTemplateRequest.purpose:type_name -> reliant.v1.GtmWorkflowPurpose
+	5,  // 23: reliant.v1.UpsertWorkflowTemplateResponse.template:type_name -> reliant.v1.GtmWorkflowTemplate
+	24, // [24:24] is the sub-list for method output_type
+	24, // [24:24] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_gtm_workflows_proto_init() }
@@ -1535,15 +2166,15 @@ func file_reliant_v1_gtm_workflows_proto_init() {
 	if File_reliant_v1_gtm_workflows_proto != nil {
 		return
 	}
-	file_reliant_v1_gtm_workflows_proto_msgTypes[8].OneofWrappers = []any{}
-	file_reliant_v1_gtm_workflows_proto_msgTypes[12].OneofWrappers = []any{}
+	file_reliant_v1_gtm_workflows_proto_msgTypes[14].OneofWrappers = []any{}
+	file_reliant_v1_gtm_workflows_proto_msgTypes[18].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_gtm_workflows_proto_rawDesc), len(file_reliant_v1_gtm_workflows_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   14,
+			NumEnums:      4,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

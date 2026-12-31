@@ -6,6 +6,7 @@ import { hasAnyConfiguredProvider, useProviderStatuses } from "@/hooks/settings-
 import { useChange } from "@/hooks/useChange";
 import { trackEvent } from "@/lib/analytics";
 import { pendingProviderCopy } from "@/lib/changes_gen";
+import { isElectron } from "@/lib/constants";
 import { REDIRECT_OAUTH_DISPLAY_NAMES } from "@/lib/oauth-providers";
 import { clearPendingProvider, readPendingProvider } from "@/lib/pendingProvider";
 import { useGlobalDataStore } from "@/store/globalDataStore";
@@ -129,7 +130,12 @@ export function PendingProviderBanner() {
   }, []);
 
   const configured = hasAnyConfiguredProvider(statuses.data?.providers ?? []);
-  const outcomeFirst = useChange(pendingProviderCopy, false, !!provider && !configured);
+  // Desktop is left out of `pending-provider-copy`: it is running as an
+  // experiment that began while the desktop app loaded no settings, and adding
+  // desktop users would change who is in it mid-run. They get `current` and are
+  // never enrolled. Remove this exclusion once that run has ended.
+  const excluded = isElectron();
+  const outcomeFirst = useChange(pendingProviderCopy, false, !excluded && !!provider && !configured);
 
   useEffect(() => {
     if (provider && configured) {
@@ -153,7 +159,7 @@ export function PendingProviderBanner() {
     setProvider(null);
   }, [provider]);
 
-  if (!provider || configured || outcomeFirst === undefined) return null;
+  if (!provider || configured || (outcomeFirst === undefined && !excluded)) return null;
   const name = REDIRECT_OAUTH_DISPLAY_NAMES[provider];
 
   if (outcomeFirst) {

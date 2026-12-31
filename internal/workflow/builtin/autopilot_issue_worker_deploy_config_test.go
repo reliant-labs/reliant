@@ -21,7 +21,7 @@ func TestIssueWorkerPrompt_DeployConfigIsOptIn(t *testing.T) {
 	for _, node := range []string{"agent", "agent_retry"} {
 		prompt := mapAt(t, nodeByID(t, wf, node), "args")["system_prompt"].(string)
 		render := func(allow bool) string {
-			v, err := wfcel.EvaluateTemplate(prompt, &wfcel.EdgeEvalContext{Inputs: map[string]any{"allow_deploy_config": allow}})
+			v, err := wfcel.EvaluateTemplate(prompt, &wfcel.EdgeEvalContext{Inputs: map[string]any{"allow_deploy_config": allow, "shell_network": "inherit"}})
 			require.NoError(t, err)
 			return v.(string)
 		}

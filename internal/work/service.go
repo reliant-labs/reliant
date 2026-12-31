@@ -28,9 +28,10 @@ import (
 //
 //   - A change to one task locks its row (lockTask) before it reads what it
 //     decides on, so claims, moves and waits of a task serialize.
-//   - The board lock (per org) is exclusive for a change to lanes, or to the
-//     shape of the goal or tag trees, and shared for anything that puts a task
-//     in a lane.
+//   - The board lock (per org) is exclusive for a change to lanes, to the
+//     shape of the goal or tag trees, or to task positions. Position writers
+//     take it before task locks, serializing gap allocation and renumbering.
+//     Other operations that need a stable board take it shared.
 //   - The wait lock (per org) is exclusive while a wait on another task is
 //     added, so two cannot make a cycle together.
 //
