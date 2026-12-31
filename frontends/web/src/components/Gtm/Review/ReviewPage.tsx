@@ -9,6 +9,10 @@
  * or everyone's (ShowFilter). A row opens the item's dialog,
  * where each is settled.
  *
+ * The items in review narrow by type, campaign and channel (ReviewFilters).
+ * The sends in doubt never do: each waits on a person whatever they are
+ * looking for.
+ *
  * An API server older than this page (a rollout) ignores send_in_doubt and
  * lists every item. So the sends are read only once GetGtmAttention, which
  * came with that filter, answers; and one item among them that is not held
@@ -34,6 +38,7 @@ import { isHeld } from "../shared/lifecycle";
 import { useReviewerName } from "../shared/Reviewer";
 import { ForMeUnavailable, ShowFilter, useForMe } from "../shared/ShowFilter";
 import { formatAndChannel, formatWhen, ItemStatusBadge } from "../shared/ui";
+import { ReviewFilters, useReviewFilters } from "./ReviewFilters";
 
 const PAGE_SIZE = 200;
 
@@ -58,6 +63,7 @@ export function ReviewView() {
   const doubtLoading = knowsDoubt ? doubt.loading : attention.isPending;
   const campaigns = useListCampaigns({ orgId, pageSize: 200 }, { enabled: !!orgId });
   const channels = useGtmChannels();
+  const filters = useReviewFilters(review.items);
   const [openItemId, setOpenItemId] = useState<string | null>(null);
 
   const detail = (i: GtmItem) =>
@@ -138,9 +144,18 @@ export function ReviewView() {
             </section>
           )}
           {review.items.length > 0 && (
-            <ul className="divide-y divide-border rounded-lg border border-border bg-surface" aria-label="Posts and emails in review" data-testid="gtm-review-list">
-              {review.items.map(row)}
-            </ul>
+            <div className="space-y-3">
+              <ReviewFilters items={review.items} filters={filters} campaigns={campaigns.data?.campaigns ?? []} channels={channels} />
+              {filters.shown.length > 0 ? (
+                <ul className="divide-y divide-border rounded-lg border border-border bg-surface" aria-label="Posts and emails in review" data-testid="gtm-review-list">
+                  {filters.shown.map(row)}
+                </ul>
+              ) : (
+                <div className="rounded-lg border border-border bg-surface" data-testid="gtm-review-no-match">
+                  <EmptyState title="Nothing matches these filters" description={`${review.items.length} in review ${review.items.length === 1 ? "is" : "are"} hidden.`} actionLabel="Show all" onAction={filters.clear} />
+                </div>
+              )}
+            </div>
           )}
         </>
       )}
