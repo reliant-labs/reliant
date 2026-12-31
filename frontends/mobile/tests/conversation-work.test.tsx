@@ -30,10 +30,12 @@ const mockStarted = jest.fn();
 const mockClosed = jest.fn();
 const mockSend = jest.fn(async (_text: string, _options: unknown) => ({ queued: false }));
 const mockClear = jest.fn();
+const mockLoadOlder = jest.fn(async () => {});
 const mockPause = jest.fn(async (_args: { chatId: string }) => ({ success: true }));
 let mockAttachmentIds = ["attachment"];
 const mockState = {
   chatId: "chat",
+  pagination: { hasMore: false },
   streaming: {},
   threads: [],
   workflowStatus: {},
@@ -89,6 +91,7 @@ jest.mock("../src/lib/chats", () => ({
         chatId: "chat",
         close: mockClosed,
         send: mockSend,
+        loadOlder: mockLoadOlder,
         subscribe: () => () => {},
         getState: () => mockState,
         getConnectionStatus: () => mockConnection,
@@ -121,6 +124,22 @@ afterEach(() => {
   mockStreamError = undefined;
   mockStatusError = undefined;
   mockRefetch.mockClear();
+  mockLoadOlder.mockClear();
+  mockState.pagination.hasMore = false;
+});
+
+it("offers older history even when the transcript is too short to scroll", async () => {
+  mockState.pagination.hasMore = true;
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} />);
+  });
+  const header = tree.root.findByType(FlatList).props.ListHeaderComponent;
+  expect(header.props.label).toBe("Load older messages");
+  expect(mockLoadOlder).not.toHaveBeenCalled();
+  await act(async () => header.props.onPress());
+  expect(mockLoadOlder).toHaveBeenCalledTimes(1);
+  await act(async () => tree.unmount());
 });
 
 it("keeps a draft through live and status failures without displaying protocol errors", async () => {
