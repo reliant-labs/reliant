@@ -361,8 +361,21 @@ function Transcript({
     },
     [cancelJump],
   );
+  const cancelIndexRecovery = useCallback(
+    (id: string) => {
+      const pending = pendingJump.current;
+      if (pending?.restore && pending.id === id) cancelJump();
+    },
+    [cancelJump],
+  );
   const { cancelResize, onLayout, onScroll, onContentSizeChange, CellRendererComponent } =
-    useTranscriptViewport(list, followLatest, restoreIndex, preservePositionOnResize);
+    useTranscriptViewport(
+      list,
+      followLatest,
+      restoreIndex,
+      cancelIndexRecovery,
+      preservePositionOnResize,
+    );
   const updateScrollPosition = (nativeEvent: Parameters<typeof onScroll>[0], user: boolean) => {
     if (onScroll(nativeEvent)) return;
     if (readingActivity.current || (preservePositionOnResize && !user)) return;

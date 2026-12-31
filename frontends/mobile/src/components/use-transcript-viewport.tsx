@@ -27,6 +27,7 @@ export function useTranscriptViewport<T extends Row>(
   list: RefObject<FlatList<T> | null>,
   followLatest: RefObject<boolean>,
   restoreIndex: (id: string) => void,
+  cancelIndexRecovery: (id: string) => void,
   enabled: boolean,
 ) {
   const frames = useRef(new Map<string, Frame>());
@@ -71,8 +72,11 @@ export function useTranscriptViewport<T extends Row>(
     const offset = Math.min(Math.max(0, contentHeight.current - height), desired);
     if (pending.offset === offset) return;
     pending.offset = offset;
+    // The index seek was only a way to mount this row. Its queued retry must
+    // not later align the row to the top and undo the exact correction.
+    if (pending.recovering) cancelIndexRecovery(target.id);
     list.current?.scrollToOffset({ offset, animated: false });
-  }, [followLatest, list, restoreIndex]);
+  }, [cancelIndexRecovery, followLatest, list, restoreIndex]);
 
   const recordSize = useCallback(
     (width: number, height: number) => {

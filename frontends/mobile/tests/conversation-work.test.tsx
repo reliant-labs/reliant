@@ -513,6 +513,56 @@ it("preserves the leading message through Duo reflow without resuming live-follo
   }
 });
 
+it("does not let a pending Duo index retry overwrite the restored offset", async () => {
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} preservePositionOnResize />);
+  });
+  jest.useFakeTimers();
+  try {
+    const flat = tree.root.findByType(FlatList);
+    const list = flat.instance as unknown as {
+      scrollToOffset: jest.Mock;
+      scrollToIndex: jest.Mock;
+    };
+    list.scrollToOffset = jest.fn();
+    list.scrollToIndex = jest.fn(() =>
+      flat.props.onScrollToIndexFailed({ index: 1, averageItemLength: 120 }),
+    );
+    const cell = tree.root
+      .findAllByType(flat.props.CellRendererComponent)
+      .find((node) => node.props.item.id === "reply")!
+      .findAllByType(View)[0];
+    const measure = (width: number, y: number, height: number) =>
+      cell.props.onLayout({ nativeEvent: { layout: { x: 0, y, width: width - 32, height } } });
+    const scroll = (width: number, height: number, y: number) => ({
+      nativeEvent: {
+        layoutMeasurement: { width, height },
+        contentOffset: { y },
+        contentSize: { height: 1200 },
+        velocity: { y: 0 },
+      },
+    });
+    act(() => {
+      measure(400, 300, 100);
+      flat.props.onScrollBeginDrag();
+      flat.props.onScrollEndDrag(scroll(400, 360, 325));
+      // Simulate virtualization removing the saved anchor before it reflows.
+      cell.props.ref(null);
+      flat.props.onScroll(scroll(650, 500, 0));
+    });
+    expect(list.scrollToIndex).toHaveBeenCalledTimes(1);
+    expect(list.scrollToOffset).toHaveBeenCalledWith({ offset: 120, animated: false });
+    act(() => measure(650, 200, 80));
+    expect(list.scrollToOffset).toHaveBeenLastCalledWith({ offset: 220, animated: false });
+    act(() => jest.advanceTimersByTime(100));
+    expect(list.scrollToIndex).toHaveBeenCalledTimes(1);
+  } finally {
+    act(() => tree.unmount());
+    jest.useRealTimers();
+  }
+});
+
 it("expands Activity inline before the reply without losing the draft or session", async () => {
   mockStarted.mockClear();
   mockClosed.mockClear();
