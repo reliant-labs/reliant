@@ -466,13 +466,13 @@ function Agents({
     setPickingOrg(false);
   }, []);
   const showChat = useCallback(
-    (chat: Chat, focus?: ReviewFocus) => {
+    (chat: Chat, focus?: ReviewFocus, restore = false) => {
       stopOpening();
       leaveOverlays();
       setSelected(chat);
       setReview(focus ? { focus } : undefined);
       setScreen("conversation");
-      if (routeState.current.route && routeState.current.route !== `chat:${chat.id}`)
+      if (!restore && routeState.current.route && routeState.current.route !== `chat:${chat.id}`)
         routeState.current.navigate?.(
           formatDestination({ kind: "chat", chatId: chat.id }) as RoutePath,
         );
@@ -494,7 +494,8 @@ function Agents({
         .then(({ chat }) => {
           if (request.signal.aborted) return;
           if (!chat || chat.id !== chatId) throw new Error("Chat unavailable");
-          showChat(chat, focus);
+          // Restoring the last chat on launch must not insert a history entry.
+          showChat(chat, focus, quietly);
         })
         .catch(() => {
           if (!request.signal.aborted && !quietly)
