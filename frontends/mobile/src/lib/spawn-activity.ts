@@ -1,3 +1,4 @@
+import { getActivityDisplayText } from "@reliantlabs/app-core/thread-activity";
 import type { ChatState } from "@reliantlabs/sdk/client";
 import { ContentBlockType, ToolCallStatus } from "../gen/reliant/v1/chat_pb";
 import type { TranscriptMessage } from "./transcript-rows";
@@ -6,6 +7,7 @@ export interface SpawnActivity {
   id?: string;
   name: string;
   status: string;
+  activity?: string;
   startedAt?: string;
   completedAt?: string;
 }
@@ -140,6 +142,7 @@ export function activeSpawns(
         thread.workflow_name ||
         "Sub-agent",
       status: thread.status,
+      activity: getActivityDisplayText(thread.current_activity ?? null) ?? "Running",
       startedAt: thread.created_at,
     }));
 }
