@@ -379,7 +379,7 @@ registration cursor as `"e"`), with the trigger's event types and its
 superset: the poll still routes every item). Item id
 `<type>:<dedupe_key or event id>`. Control-plane's doorbell,
 `POST /internal/triggers/platform-events/notify` `{"org_id": ...}`
-(internal-service JWT, `internal/grpc/platform_events_notify.go`), asks each
+(internal-service JWT, `internal/controlplaneroutes/platform_events_notify.go`), asks each
 of that org's platform-event triggers' poll schedules for one poll now
 (`reliantcloud.Doorbell`, coalesced per org, `triggers.Syncer.PollNow`); the
 poll stays the source of truth, so a lost ring costs latency only. The generator refuses an arm without a
