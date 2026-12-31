@@ -3,7 +3,8 @@ import {
   transcriptParityCursor,
   transcriptParityExpected,
 } from "../../../../../../packages/app-core/test/transcript-parity-fixture";
-import { DisplayStyle } from "../../../gen/reliant/v1/chat_pb";
+import { DisplayStyle, MessageRole } from "../../../gen/reliant/v1/chat_pb";
+import { sortMessagesForDisplay } from "../../../lib/messageOrder";
 import { transcriptParityStates } from "../../../test/transcriptParityFixture";
 import {
   buildSimplifiedTimeline,
@@ -14,21 +15,32 @@ import { createSurfacedPredicate } from "./surfacedExecutions";
 it("matches the shared transcript golden after snapshot, live, and replay delivery", () => {
   for (const state of transcriptParityStates()) {
     expect(state.cursor).toBe(transcriptParityCursor);
-    // InterleavedTimeline removes HIDDEN messages before the simplified pass.
+    // Mirror InterleavedTimeline's ordering, spawned-body suppression, first
+    // node thread-start and workflow attribution before the simplified pass.
+    const seenThreads = new Set<string>();
+    const items: Array<
+      | { type: "thread-start" }
+      | { type: "message"; message: (typeof state.messages)[number]; workflow: { thread: string } }
+    > = [];
+    for (const message of sortMessagesForDisplay(state.messages, state.chatId)) {
+      if (message.role === MessageRole.TOOL || message.thread === "child") continue;
+      const thread = message.thread || state.chatId;
+      if (thread !== state.chatId && !seenThreads.has(thread)) {
+        seenThreads.add(thread);
+        items.push({ type: "thread-start" });
+      }
+      if (message.displayStyle === DisplayStyle.HIDDEN) continue;
+      items.push({ type: "message", message, workflow: { thread } });
+    }
     const web = buildSimplifiedTimeline(
-      state.messages
-        .filter((message) => message.displayStyle !== DisplayStyle.HIDDEN)
-        .map((message) => ({
-          type: "message" as const,
-          message,
-          workflow: { thread: "chat" },
-        })),
+      items,
       {
         segmentsOf: createSegmentReader(),
         workflowOf: (item) => item.workflow,
         isSurfaced: createSurfacedPredicate(state.toolResults, []),
       },
-    ).map((row) => {
+    ).flatMap((row) => {
+      if (row.type === "thread-start") return [];
       if (row.type === "work") {
         const calls = row.work.parts.flatMap(
           (part) =>
