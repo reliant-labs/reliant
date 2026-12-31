@@ -1049,6 +1049,19 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 		}
 	}
 
+	// A run started from an end user's run changes no automation or workflow
+	// (end_user_started_run.go).
+	if refusal := a.endUserStartedRefusal(ctx, chatID, toolName); refusal != "" {
+		noteToolError(ctx, store.ToolErrorRefused)
+		result := a.buildToolResult(toolCallID, toolName, refusal, "", true, nil, nil)
+		completedAt := time.Now()
+		a.upsertTerminalToolCall(ctx, tec, core.ToolCallStatusFailed, toolCallUpsertOpts{
+			completedAt:  &completedAt,
+			errorMessage: refusal,
+		}, &toolCallResultWrite{content: result.Content, isError: true})
+		return result
+	}
+
 	// Bound parameters take effect here, before dispatch. The executor builds
 	// a fresh, unbound tool for the call — on this worker, or on the daemon —
 	// so the input it receives has to carry the bound values already. A call

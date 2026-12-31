@@ -106,6 +106,12 @@ func (a *AutomationApprovalActivity) Execute(ctx context.Context, in types.Autom
 	if a.factory == nil {
 		return refuse(tools.RefuseActivation("activation management is unavailable on this server", fmt.Errorf("no tools factory")))
 	}
+	// No card is raised for a call that would be refused when it ran.
+	if a.executor != nil {
+		if refusal := a.executor.endUserStartedRefusal(ctx, in.ChatID, in.ToolName); refusal != "" {
+			return types.AutomationApprovalPreview{Refusal: refusal + "."}, nil
+		}
+	}
 	ctx, err := a.withSession(ctx, in)
 	if err != nil {
 		return types.AutomationApprovalPreview{}, err
