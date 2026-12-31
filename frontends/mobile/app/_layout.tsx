@@ -52,7 +52,7 @@ export default function RootLayout() {
           <Stack>
             <Stack.Screen name="sign-in" options={{ headerShown: false, statusBarStyle: "light" }} />
 
-            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="(workspace)" options={{ headerShown: false }} />
           </Stack>
           <StatusBar style="auto" />
         </AuthContextProvider>
