@@ -33549,6 +33549,12 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmItemCaller"
+            },
+            {
+              "Name": "drafted_by",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmItemDraftedBy"
             }
           ],
           "GetItemThreadRequest": [
@@ -39174,6 +39180,11 @@
               "name": "caller",
               "kind": "message",
               "type_name": "reliant.v1.GtmItemCaller"
+            },
+            {
+              "name": "drafted_by",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmItemDraftedBy"
             }
           ],
           "reliant.v1.GetItemThreadRequest": [
@@ -42253,6 +42264,28 @@
             },
             {
               "name": "sends_from_problem",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GtmItemDraftedBy": [
+            {
+              "name": "workflow_id",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_name",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_slug",
+              "kind": "string"
+            },
+            {
+              "name": "workflow_owner_id",
+              "kind": "string"
+            },
+            {
+              "name": "chat_id",
               "kind": "string"
             }
           ],
@@ -48159,6 +48192,7 @@
           "reliant.v1.GtmIdea": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItem": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemCaller": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmItemDraftedBy": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemFormatList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemStatusCount": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemThreadState": "reliant/v1/gtm_outcomes.proto",
