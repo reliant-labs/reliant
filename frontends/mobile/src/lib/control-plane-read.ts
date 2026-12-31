@@ -8,7 +8,8 @@ type Read =
   | "controlplane.v1.OrganizationService/ListMyOrganizations"
   | "controlplane.v1.DaemonService/ListDaemons"
   | { alertsForOrg: string }
-  | { issuesForOrg: string };
+  | { issuesForOrg: string }
+  | { promotionsForOrg: string };
 
 export class ControlPlaneReadError extends Error {
   constructor(
@@ -52,6 +53,18 @@ export async function controlPlaneRead(read: Read, signal: AbortSignal): Promise
       scope: { orgId: read.issuesForOrg, timeRange: { relative: { last: "3600s" } } },
       sort: "ISSUE_SORT_LAST_SEEN_DESC",
       pageSize: 50,
+    });
+  } else if (
+    typeof read === "object" &&
+    read !== null &&
+    "promotionsForOrg" in read &&
+    typeof read.promotionsForOrg === "string" &&
+    read.promotionsForOrg.trim()
+  ) {
+    method = "controlplane.v1.DeliveryInsightsService/ListReleases";
+    requestBody = JSON.stringify({
+      scope: { orgId: read.promotionsForOrg, timeRange: { relative: { last: "2592000s" } } },
+      limit: 50,
     });
   } else {
     throw new Error("Invalid control-plane read");
