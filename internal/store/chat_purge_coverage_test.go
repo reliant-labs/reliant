@@ -20,7 +20,6 @@ import (
 var keptWhenAChatIsDeleted = map[string]string{
 	"attention_actors":           "per-run fence against a late completion; goes with the account",
 	"attention_incidents":        "fence against a late completion; goes with the account",
-	"background_processes":       "the project's processes; go with the project or account",
 	"chats":                      "source_general_chat_id of another chat, set NULL by the key",
 	"connection_events":          "a connection's history; run_id only labels the event",
 	"connection_grant_requests":  "a connection's grant request; run_id only labels it",
