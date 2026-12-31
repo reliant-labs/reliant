@@ -12,11 +12,11 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	engine_webhook_endpoint "github.com/reliant-labs/reliant/internal/handlers/engine_webhook_endpoint"
 	"github.com/reliant-labs/reliant/internal/webhookout"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // orgsFunc is ActingOrgs from a function.

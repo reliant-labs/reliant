@@ -16,7 +16,7 @@ import (
 )
 
 // The queries behind EnsureProjectForApp: control-plane's "a deployed
-// app gets a linked project in its org" (grpc.EnsureProjectForAppPath).
+// app gets a linked project in its org" (controlplaneroutes.EnsureProjectForAppPath).
 
 // LockOrgRemote takes the transaction-scoped advisory lock that serializes
 // every ensure of one canonical remote in one org, so two concurrent deploys

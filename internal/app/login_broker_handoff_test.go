@@ -17,7 +17,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/session"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/pkg/config"
+	"github.com/reliant-labs/reliant/internal/config"
 )
 
 // handoffBroker is a broker with server-side sessions in memory, the shape

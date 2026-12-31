@@ -9,9 +9,9 @@ import (
 	"connectrpc.com/connect"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	daemon_registry "github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 type poolQueues map[string][]core.MachinePoolWaiter
