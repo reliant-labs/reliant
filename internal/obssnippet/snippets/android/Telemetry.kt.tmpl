@@ -1,0 +1,83 @@
+// OpenTelemetry bootstrap for Reliant: the OpenTelemetry Android agent, set up
+// for the attributes Reliant's views key on.
+//
+// Call Telemetry.start(...) first in Application.onCreate:
+//
+//   Telemetry.start(this, relay = BuildConfig.OTEL_RELAY_URL, environment = BuildConfig.DEPLOY_ENV)
+//
+// The agent then records activity and fragment lifecycles, ANRs, slow and
+// frozen frames, startup and crashes, buffers to disk while offline and batches
+// exports. Report a caught error with Telemetry.error("sync failed", e,
+// group = "sync.workouts"): an ERROR log record with exception.type,
+// exception.message, exception.stacktrace and code.function.name, in the
+// active trace, which is what Reliant groups into issues.
+//
+// relay is the base URL the app exports to: on Reliant Cloud the endpoint
+// `forge obs client-key <env> <app>` prints (a publishable app key), elsewhere
+// YOUR RELAY. Never the ingest token: it is a server-side secret and must not
+// ship in an APK (forge skill load observability/instrument). forge counts the
+// agent's crash records (app.crash, no severity) as crashes and issues.
+// environment is the forge env name given to `forge obs init`. service.version
+// is versionName+versionCode (1.4.0+412: one release per build).
+package observability
+
+import android.app.Application
+import android.os.Build
+import io.opentelemetry.android.OpenTelemetryRum
+import io.opentelemetry.android.agent.OpenTelemetryRumInitializer
+import io.opentelemetry.api.common.Attributes
+import io.opentelemetry.api.logs.Logger
+import io.opentelemetry.api.logs.Severity
+
+object Telemetry {
+    lateinit var rum: OpenTelemetryRum
+        private set
+
+    private val logger: Logger by lazy { rum.openTelemetry.logsBridge.loggerBuilder("app").build() }
+
+    fun start(app: Application, relay: String, environment: String, serviceName: String = "@@SERVICE@@") {
+        if (::rum.isInitialized) return
+        val info = app.packageManager.getPackageInfo(app.packageName, 0)
+        val versionCode = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+        rum = OpenTelemetryRumInitializer.initialize(app) {
+            httpExport {
+                baseUrl = relay
+            }
+            resource {
+                put("service.name", serviceName)
+                put("service.version", "${info.versionName}+$versionCode")
+                put("deployment.environment.name", environment)
+            }
+        }
+    }
+
+    /** An ERROR record Reliant makes an issue of. message is a template (ids go
+     *  in attributes); group pins the issue whatever the message says. */
+    fun error(message: String, t: Throwable, group: String? = null, attributes: Attributes = Attributes.empty()) {
+        val caller = Throwable().stackTrace.firstOrNull { it.className != Telemetry::class.java.name }
+        val all = attributes.toBuilder()
+            .put("exception.type", t.javaClass.name)
+            .put("exception.message", t.message ?: "")
+            .put("exception.stacktrace", t.stackTraceToString())
+        if (caller != null) all.put("code.function.name", "${caller.className}.${caller.methodName}")
+        if (group != null) all.put("error.group", group)
+        logger.logRecordBuilder()
+            .setSeverity(Severity.ERROR)
+            .setBody(message)
+            .setAllAttributes(all.build())
+            .emit()
+    }
+
+    /** A product event: event("workout_logged", mapOf("kind" to "strength"))
+     *  sends event.name product.workout_logged with product.kind. Counts and
+     *  categories only: nothing the user typed, no email in user.id. */
+    fun event(name: String, properties: Map<String, String> = emptyMap()) {
+        val all = Attributes.builder().put("event.name", "product.$name")
+        for ((key, value) in properties) all.put("product.$key", value)
+        logger.logRecordBuilder()
+            .setSeverity(Severity.INFO)
+            .setBody(name)
+            .setAllAttributes(all.build())
+            .emit()
+    }
+}
