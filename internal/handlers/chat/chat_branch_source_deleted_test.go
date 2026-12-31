@@ -60,7 +60,7 @@ func newSourceDeletedEnv(t *testing.T) *sourceDeletedEnv {
 	e.svc.deps.Temporal = temporal
 	e.svc.deps.Questions = store.NewQuestionExtStore(o)
 	e.svc.runs = runs.New(runs.Deps{Repo: rowreads.WithRepo(e.repo), Locks: locks.NewFromORM(o), Resolver: questions.NewFromRepo(e.repo),
-		Chats: store.NewChatsWithActivityExtStore(o), Workflows: store.NewWorkflowExtStore(o), Questions: store.NewQuestionExtStore(o), Temporal: temporal, Pause: nil})
+		Chats: store.NewChatsWithActivityExtStore(o), Workflows: store.NewWorkflowExtStore(o), Questions: store.NewQuestionExtStore(o), Temporal: temporal, Pause: nil, Waits: nil})
 	e.answer(t, e.sourceID, "source answer")
 	branch, err := e.svc.BranchChat(e.ctx, connect.NewRequest(&reliantv1.BranchChatRequest{ChatId: e.sourceID, MessageId: e.lastMessageID(t)}))
 	require.NoError(t, err)
