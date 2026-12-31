@@ -28,8 +28,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/changetools"
 	"github.com/reliant-labs/reliant/internal/chataccess"
+	"github.com/reliant-labs/reliant/internal/chatprlinks"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
-	reliantconfig "github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/configadapter"
 	"github.com/reliant-labs/reliant/internal/connectionproposer"
 	"github.com/reliant-labs/reliant/internal/connections"
@@ -52,10 +52,12 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/locks"
+	reliantconfig "github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/secretlisting"
 	"github.com/reliant-labs/reliant/internal/workflowcarry"
 
 	// Registers go:mcp, which the boot check below proves.
+	"github.com/reliant-labs/reliant/internal/config"
 	_ "github.com/reliant-labs/reliant/internal/integrations/mcpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
@@ -118,7 +120,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
 	"github.com/reliant-labs/reliant/internal/workflowdrafts"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
-	"github.com/reliant-labs/reliant/pkg/config"
 	"github.com/reliant-labs/reliant/pkg/hostedhttp"
 )
 
@@ -594,6 +595,11 @@ type WorkerTriggerDeps struct {
 	// gated tool.
 	// forge:optional-dep
 	Gate featuregate.Gate
+	// Alerting connects an activation an agent turns on to its org's alerts,
+	// and disconnects one it pauses, at once, as the api-server's does. Nil
+	// (no control plane) leaves such a trigger a plain webhook.
+	// forge:optional-dep
+	Alerting *triggers.Alerting
 }
 
 // NewWorkerTrigger builds the trigger service list_triggers reads through and
@@ -642,6 +648,7 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		NamedConnections: named,
 		OrgGitHubApps:    apps,
 		Gate:             d.Gate,
+		Alerting:         alertingProvisioner(d.Alerting),
 		// A delete from an agent's tools is remembered for default triggers.
 		DefaultDecisions: store.NewSettingExtStore(repo),
 		Logger:           d.Logger,
@@ -1031,9 +1038,11 @@ type TemporalWorkerDeps struct {
 	Launcher           *launch.Launcher
 	// Runs stops the run a trigger firing supersedes under
 	// concurrency.cancel_running, the way a user's stop does.
-	Runs         *runs.Service
-	Credentials  *WorkerIntegrationCredentials
-	WriteLedger  writeledger.Service
+	Runs        *runs.Service
+	Credentials *WorkerIntegrationCredentials
+	WriteLedger writeledger.Service
+	// PRLinks links chats to the pull requests their shell commands open.
+	PRLinks      chatprlinks.Service
 	Pollers      *webhook.Registry
 	ControlPlane *configv1.ControlPlaneConfig
 	Network      *configv1.NetworkConfig
@@ -1381,6 +1390,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		SecretRequests:      workerSecretRequestFiler(workerSecretRequests(d.DB, d.Publisher, d.CatalogPins, d.ControlPlane, routerControlPlane(d.Router))),
 		ServerActions:       serverActions,
 		WriteLedger:         d.WriteLedger,
+		ShellPRLinks:        d.PRLinks,
 		FeatureGate:         d.Gate,
 		CoreMemory:          coreMemory(d.Memory),
 		TriggerPollers:      d.Pollers,

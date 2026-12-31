@@ -14,11 +14,11 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/errreason"
 	worktree "github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 func subAgentGuardDeps(repo *worktree.MockRepository) worktree.Deps {

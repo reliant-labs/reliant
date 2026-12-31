@@ -311,6 +311,7 @@ func (r *RouterExecutor) executeNodeRouting(args *reliantv1.RouterArgs) (map[str
 	}
 	// The router's model call is the run's: attributed to its root.
 	rtx.Attribution = runAttributionFrom(r.ctx)
+	rtx.CostCapped = costCapped(r.ctx)
 
 	rtx.ExcludeAmbientMemory = excludesAmbientMemory(r.workflowInputs) || r.childTracker.excludesAmbientMemory(rtx.Thread)
 	if r.execContext != nil {
@@ -345,6 +346,7 @@ func (r *RouterExecutor) executeNodeRouting(args *reliantv1.RouterArgs) (map[str
 		return nil, fmt.Errorf("node routing CallLLM failed: %w", err)
 	}
 	emitStreamFinalized(r.ctx, r.chatID, preallocatedID, routerThread, streamReasonCompleted, output.GetLastStreamSeq())
+	chargeCost(budgetsOf(r.ctx), output.GetCost(), output.GetNoProviderCall(), output.GetStopReason())
 
 	// Parse the decision
 	decision, err := r.parseNodeRoutingDecision(&output)
@@ -595,6 +597,7 @@ func (r *RouterExecutor) makeRoutingDecision(args *reliantv1.RouterArgs) error {
 	}
 	// The router's model call is the run's: attributed to its root.
 	rtx.Attribution = runAttributionFrom(r.ctx)
+	rtx.CostCapped = costCapped(r.ctx)
 
 	rtx.ExcludeAmbientMemory = excludesAmbientMemory(r.workflowInputs) || r.childTracker.excludesAmbientMemory(rtx.Thread)
 	if r.execContext != nil {
@@ -630,6 +633,7 @@ func (r *RouterExecutor) makeRoutingDecision(args *reliantv1.RouterArgs) error {
 		return fmt.Errorf("routing CallLLM failed: %w", err)
 	}
 	emitStreamFinalized(r.ctx, r.chatID, preallocatedID, routerThread, streamReasonCompleted, output.GetLastStreamSeq())
+	chargeCost(budgetsOf(r.ctx), output.GetCost(), output.GetNoProviderCall(), output.GetStopReason())
 
 	// Parse the routing decision from the response
 	return r.parseRoutingDecision(&output)

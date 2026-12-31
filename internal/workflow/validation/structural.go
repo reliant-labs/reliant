@@ -372,6 +372,10 @@ func validateNodeArgs(node *reliantv1.Node, nodePath []string, result *Result) {
 				result.AddError(CategoryStructure, nodePath, "while",
 					"parallel loop cannot use 'while' — iteration count is determined by 'items'")
 			}
+			if args.GetBudget() != nil {
+				result.AddError(CategoryStructure, nodePath, "budget",
+					"parallel loop cannot use 'budget' — set one on the loop inside each iteration, or on a sequential loop around this one")
+			}
 			// Validate on_failure enum
 			if onFailure := args.GetOnFailure(); onFailure != "" {
 				switch onFailure {
@@ -387,6 +391,7 @@ func validateNodeArgs(node *reliantv1.Node, nodePath []string, result *Result) {
 			if !model.DirectCelIsSet(args.GetWhile()) {
 				result.AddError(CategoryStructure, nodePath, "while", "required for sequential loop")
 			}
+			validateLoopBudget(args.GetBudget(), nodePath, result)
 		}
 
 		// Sub-workflow: must have ref or inline
@@ -1082,6 +1087,23 @@ func validateJSONSchema(schema map[string]interface{}, path []string, result *Re
 	if addPropsVal, ok := schema["additionalProperties"]; ok {
 		if addProps, ok := addPropsVal.(map[string]interface{}); ok {
 			validateJSONSchema(addProps, append(path, "additionalProperties"), result)
+		}
+	}
+}
+
+// validateLoopBudget refuses a literal cap below 0; a template's value is
+// checked when the loop starts.
+func validateLoopBudget(b *reliantv1.LoopBudget, nodePath []string, result *Result) {
+	for _, c := range []struct {
+		name  string
+		value float64
+	}{
+		{"max_cost_usd", model.CelDoubleValue(b.GetMaxCostUsd())},
+		{"max_minutes", float64(model.CelIntValue(b.GetMaxMinutes()))},
+		{"max_tool_calls", float64(model.CelIntValue(b.GetMaxToolCalls()))},
+	} {
+		if c.value < 0 {
+			result.AddError(CategoryStructure, nodePath, "budget."+c.name, "must be 0 (no cap) or more")
 		}
 	}
 }

@@ -5,7 +5,10 @@ export const SETUP_URL = "https://app.reliantlabs.io/";
 
 export type Readiness = "ready" | "incomplete" | "unavailable" | "invalid";
 
-export async function checkReadiness(token: string, fetchImpl: (url: string, init: RequestInit) => Promise<Response>): Promise<Readiness> {
+export async function checkReadiness(
+  token: string,
+  fetchImpl: (url: string, init: RequestInit) => Promise<Response>,
+): Promise<Readiness> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
@@ -18,7 +21,11 @@ export async function checkReadiness(token: string, fetchImpl: (url: string, ini
     const request = async (): Promise<Readiness> => {
       const response = await fetchImpl(CURRENT_USER, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Connect-Protocol-Version": "1", Authorization: `Bearer ${token}` },
+        headers: {
+          "Content-Type": "application/json",
+          "Connect-Protocol-Version": "1",
+          Authorization: `Bearer ${token}`,
+        },
         body: "{}",
         credentials: "omit",
         redirect: "error",
@@ -30,7 +37,8 @@ export async function checkReadiness(token: string, fetchImpl: (url: string, ini
       if (response.status === 401) return "invalid";
       if (!response.ok) return "unavailable";
       const body: unknown = await response.json();
-      if (!body || typeof body !== "object" || Array.isArray(body) || !("user" in body)) return "unavailable";
+      if (!body || typeof body !== "object" || Array.isArray(body) || !("user" in body))
+        return "unavailable";
       const user = body.user;
       if (!user || typeof user !== "object" || Array.isArray(user)) return "unavailable";
       const completed = "onboardingCompleted" in user ? user.onboardingCompleted : false;

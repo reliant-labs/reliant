@@ -7,7 +7,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
-	"github.com/reliant-labs/reliant/pkg/config"
+	"github.com/reliant-labs/reliant/internal/config"
 )
 
 // A plain `go install github.com/reliant-labs/reliant/cmd/reliant@latest` build
@@ -50,7 +50,7 @@ func TestExplicitEnvOverridesProduction(t *testing.T) {
 	}
 }
 
-// A release stamps its endpoints into pkg/config.BuildDefaults with -ldflags
+// A release stamps its endpoints into internal/config.BuildDefaults with -ldflags
 // -X (.github/workflows/release.yml). The stamped values are the build's
 // default: they replace the proto defaults, still lose to the environment,
 // and are reported as the default rather than as an override.
@@ -84,7 +84,7 @@ func TestStampedBuildDefaultsAreTheDefault(t *testing.T) {
 }
 
 // stampBuildDefaults installs stamp as this binary's build-time defaults for
-// one test, the way -ldflags -X and pkg/config's init do.
+// one test, the way -ldflags -X and internal/config's init do.
 func stampBuildDefaults(t *testing.T, stamp string) {
 	t.Helper()
 	msgs := []proto.Message{&configv1.CLIConfig{}, &configv1.ReliantConfig{}}

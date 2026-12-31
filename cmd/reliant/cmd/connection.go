@@ -20,8 +20,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/reliant-labs/reliant/internal/cliauth"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/toolexec/transport"
-	"github.com/reliant-labs/reliant/pkg/config"
 	"github.com/reliant-labs/reliant/sdk/go/reliant"
 )
 
@@ -39,7 +39,7 @@ import (
 //
 // All three are CLIConfig (proto/reliant/config/v1/cli_config.proto), a subtree config
 // every end-user command loads; the build's default is the proto default, or
-// what a release stamped into pkg/config.BuildDefaults.
+// what a release stamped into internal/config.BuildDefaults.
 //
 // The credentials file is forge's (forge/pkg/credentials), shared with
 // `forge cloud login` and keyed by (server, client). A login to one server is never
@@ -114,7 +114,7 @@ func flagChanged(cmd *cobra.Command, name string) bool {
 
 // buildConnectionDefaults is the server and gateway this build targets when
 // nothing selects one: CLIConfig's proto defaults, overlaid by what a release
-// stamped into pkg/config.BuildDefaults. A value equal to it is the default
+// stamped into internal/config.BuildDefaults. A value equal to it is the default
 // for provenance; a loaded value that differs came from the environment or
 // the config file.
 func buildConnectionDefaults() (server, gateway string) {

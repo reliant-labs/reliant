@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/catalogreads"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -22,11 +22,11 @@ import (
 func TestDetachProjectFromDaemon_DropsTheMachinesRowAndCatalog(t *testing.T) {
 	p := newTwoMachineProject(t)
 	ctx := context.Background()
-	release := config.StoredWorkflow{Slug: "release", Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
+	release := projectconfig.StoredWorkflow{Slug: "release", Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
 	for _, id := range []string{p.defaultID, p.cicdID} {
 		require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, id, "/work/"+id, nil))
 	}
-	require.True(t, p.push(t, p.defaultID, 1000, []config.StoredWorkflow{release}, nil))
+	require.True(t, p.push(t, p.defaultID, 1000, []projectconfig.StoredWorkflow{release}, nil))
 	require.True(t, p.push(t, p.cicdID, 2000, nil, nil))
 	require.Len(t, p.unionWorkflows(t), 1)
 
@@ -140,13 +140,13 @@ func TestRecordObservedProjectDaemonInScope_LeavesADetachedPairAlone(t *testing.
 func TestSyncProjectConfigSnapshot_DropsADetachedMachinesSnapshot(t *testing.T) {
 	p := newTwoMachineProject(t)
 	ctx := context.Background()
-	release := config.StoredWorkflow{Slug: "release", Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
+	release := projectconfig.StoredWorkflow{Slug: "release", Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
 	for _, id := range []string{p.defaultID, p.cicdID} {
 		require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, id, "/work/"+id, nil))
 	}
 	require.NoError(t, store.DetachProjectFromDaemon(ctx, p.repo.ORM(), p.projectID, p.defaultID, "/work/"+p.defaultID, nil))
 
-	assert.False(t, p.push(t, p.defaultID, 3000, []config.StoredWorkflow{release}, nil), "the detached machine's snapshot is dropped")
+	assert.False(t, p.push(t, p.defaultID, 3000, []projectconfig.StoredWorkflow{release}, nil), "the detached machine's snapshot is dropped")
 	_, synced, err := catalogreads.Over(p.repo.ORM()).GetProjectMachineWorkflowsJSON(ctx, p.projectID, p.defaultID)
 	require.NoError(t, err)
 	assert.False(t, synced, "no catalog was recreated for the detached machine")

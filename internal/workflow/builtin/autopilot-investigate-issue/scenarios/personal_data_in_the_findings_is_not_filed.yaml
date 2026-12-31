@@ -1,0 +1,30 @@
+name: personal_data_in_the_findings_is_not_filed
+description: >-
+  The investigator quotes a customer's email address, phone number, token and IP address. The report it files, the
+  platform comment, the approval and the issue worker get placeholders; the issue key, commit, trace, times and
+  measurements stay as they were.
+inputs: {"event": "issue.new", "event_project": "shop", "env": "prod", "issue_id": "0b0c6d7e-1f2a-4b3c-8d9e-0f1a2b3c4d5e", "release": "v1.4.0", "console_url": "https://app.example.test/errors?issue=0b0c6d7e-1f2a-4b3c-8d9e-0f1a2b3c4d5e", "details": {"title": "no user jane.doe@example.com"}}
+events:
+  - {"node": "gather", "black_box": true, "output": {"status": "read", "dir": "/w/ws", "brief": "Reliant Cloud telemetry", "unread": [], "release": "v1.4.0", "previous_release": "v1.3.9", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "issue_status": "unresolved", "suspect_commits": []}}
+  - {"node": "repo", "output": {"exit_code": 0, "stdout": "acme/shop"}}
+  - {"node": "agent", "black_box": true, "output": {"completed": true, "response": {"severity": "high", "summary": "lookup fails: no user jane.doe@example.com", "root_cause": "`jane.doe@example.com` (+1 415 555 0123) is looked up by id, see src/users.go:42. Commit `da39a3ee5e6b4b0d3255bfef95601890afd80709`.", "evidence": "Trace 4bf92f3577b34da6a3ce929d0e0e4736 at 2026-10-14T20:00:00Z: `no user jane.doe@example.com`, p95 1204 ms, session token=Zq7xW2pLr9TtK4vB8nYd3HsJ6mQcF5gA1uEe, client 203.0.113.7, v1.4.0.", "proposed_fix": "Reject jane.doe@example.com before the query.", "confidence": "high", "fixable": true, "suspect_commit": {"sha": "da39a3ee5e6b4b0d3255bfef95601890afd80709", "subject": "feat: call +1 415 555 0123", "why": "it passes jane.doe@example.com"}, "evidence_links": ["https://github.com/acme/shop/pull/7", "https://app.example.test/u?email=jane.doe@example.com"]}}}
+  - {"node": "labels", "black_box": true, "output": {}}
+  - {"node": "search", "output": {"is_error": false, "data": {"total_count": 0, "items": []}}}
+  - {"node": "filed", "output": {"is_error": false, "data": {"number": 40}}}
+  - {"node": "platform_comment", "output": {"exit_code": 0, "stdout": ""}}
+  - {"node": "approve", "output": {"status": "approved", "approval_id": "a1", "action_taken": "approved"}}
+  - {"node": "fix", "black_box": true, "output": {"result": "opened", "pr_url": "https://github.com/acme/shop/pull/41"}}
+expect:
+  outcome: completed
+  completed: [findings, filed, platform_comment, approve, fix, done]
+  node_outputs:
+    check: {key: 0b0c6d7e1f2a4b3c8d9e0f1a2b3c4d5e}
+    report:
+      title: "[error] lookup fails: no user [email]"
+      commit: "`da39a3ee5e6b4b0d3255bfef95601890afd80709` feat: call [phone]: it passes [email]"
+      links: ["https://app.example.test/errors?issue=0b0c6d7e-1f2a-4b3c-8d9e-0f1a2b3c4d5e", "https://github.com/acme/shop/pull/7"]
+  messages:
+    report_message:
+      saved: true
+      content_contains: ["Issue key: 0b0c6d7e1f2a4b3c8d9e0f1a2b3c4d5e", "Trace 4bf92f3577b34da6a3ce929d0e0e4736 at 2026-10-14T20:00:00Z: `no user [email]`, p95 1204 ms, session token=[credential], client [ip], v1.4.0.", "src/users.go:42"]
+      content_not_contains: ["jane.doe@example.com", "415 555", "Zq7xW2pLr9TtK4vB8nYd3HsJ6mQcF5gA1uEe", "203.0.113.7"]

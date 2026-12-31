@@ -11,7 +11,7 @@ import (
 
 	forgeconfig "github.com/reliant-labs/forge/pkg/config"
 
-	"github.com/reliant-labs/reliant/pkg/config"
+	"github.com/reliant-labs/reliant/internal/config"
 )
 
 // helperOutputEnv makes the test binary act as the generator: generate()

@@ -17,6 +17,7 @@ option go_package = "github.com/reliant-labs/control-plane/gen/services/user/v1;
 // === UserService ===
 
 service UserService {
+  // forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: creates the user row on first sign-in
   rpc GetCurrentUser(GetCurrentUserRequest) returns (GetCurrentUserResponse) {
     option (forge.v1.method) = {auth_required: true};
   }

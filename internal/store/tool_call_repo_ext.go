@@ -581,6 +581,24 @@ func ListBackgroundedProcessToolCalls(ctx context.Context, db orm.Context) ([]*c
 	return calls, nil
 }
 
+// ToolCallRunID returns the run (workflows.id) whose turn made a tool call in
+// chatID, off the message that holds the call; "" when none names one. The
+// message is looked up by the call's id (idx_content_blocks_tool_call_id),
+// and only in chatID, since a branch copies its parent's blocks, ids included.
+func ToolCallRunID(ctx context.Context, db orm.Context, chatID, toolCallID string) (string, error) {
+	var ids []string
+	if err := db.Bun().NewRaw(`SELECT m.workflow_id FROM message_content_blocks b
+		JOIN messages m ON m.id = b.message_id
+		WHERE b.tool_call_id = ?0 AND m.chat_id = ?1 AND coalesce(m.workflow_id, '') <> ''
+		ORDER BY m.created_at, m.id LIMIT 1`, toolCallID, chatID).Scan(ctx, &ids); err != nil {
+		return "", fmt.Errorf("read the run of tool call %s: %w", toolCallID, err)
+	}
+	if len(ids) == 0 {
+		return "", nil
+	}
+	return ids[0], nil
+}
+
 // SpawnToolCallIDsByChildThreadSQL: the spawn tool call behind each child
 // thread in one chat, for the reconnect snapshot. It is what the
 // background-work pill's cancel button addresses, and threads has no

@@ -322,9 +322,8 @@ debug_image = fw.Workload {
 # The standalone CLI: ./cmd/reliant cross-compiled for the platform matrix
 # .goreleaser.yml declares — linux, darwin and windows on amd64 and arm64,
 # minus windows/arm64 — one build variant each, named <goos>-<goarch> so forge
-# writes bin/reliant-cli-<goos>-<goarch> (.exe on windows). The name matches
-# control-plane's `reliant_cli_service`. forge builds every variant with
-# CGO_ENABLED=0, as goreleaser's `env` does.
+# writes bin/reliant-cli-<goos>-<goarch> (.exe on windows). forge builds every
+# variant with CGO_ENABLED=0, as goreleaser's `env` does.
 #
 # release.yml's build-backend builds a sixth target, windows/arm64, with
 # `-tags exp.winarm64` (a delve build tag). Adding it is one more entry with
@@ -337,11 +336,8 @@ debug_image = fw.Workload {
 # It also writes CommitTime, as release.yml's build does (goreleaser's
 # ldflags predate that var).
 # Each value must be free of spaces: forge joins the ldflags with one.
-# goreleaser's four `internal/builddefaults` -X flags are not reproduced: that
-# package no longer exists, so the linker ignores them, and with goreleaser's
-# empty defaults they stamped nothing anyway. The OSS-clean equivalent is no
-# endpoint stamp, which is what this builds (release.yml's
-# pkg/config.BuildDefaults stamp is the release's opt-in, not goreleaser's).
+# There is no endpoint stamp: release.yml's internal/config.BuildDefaults stamp
+# is the release's opt-in.
 _CLI_PLATFORMS = [
     ["linux", "amd64"]
     ["linux", "arm64"]

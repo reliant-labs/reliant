@@ -309,6 +309,8 @@ type RunningStep struct {
 	// RunRequestID is the id a run step's command was sent under, when the
 	// workflow minted it (run_redispatch.go).
 	RunRequestID string
+	// StartedAt is the workflow time the step was dispatched at.
+	StartedAt time.Time
 }
 
 func (e *StepExecutor) providerPinsKey() string {
@@ -534,6 +536,7 @@ func (e *StepExecutor) Start(triggeredStep *core.TriggeredNode) *RunningStep {
 		SaveDelegated:         saveDelegated,
 		ProviderPinsKey:       e.providerPinsKey(),
 		RunRequestID:          runRequestID,
+		StartedAt:             workflow.Now(e.ctx),
 	}
 	if (activityName == "CallLLM" || activityName == "Compact") && e.pauseCtrl.activeManualFallback(e.ctx, e.GetThread()) {
 		// This dispatch did not use or clean up the saved provider's pins.
@@ -615,6 +618,14 @@ func (e *StepExecutor) HandleCompletion(running *RunningStep) *StepEvent {
 			// run pass it up and log it at DEBUG (markReported).
 			stepEvent.Error = reportExpectedStop(e.logger, err,
 				"[StepExecutor] Ending the agent: its tool calls keep failing identically",
+				"stepID", running.StepID, "thread", e.GetThread(), "error", err)
+		}
+		// The same for calls that succeed: one input, one result, over and
+		// over (repeated_tool_call.go).
+		if err := e.pauseCtrl.ObserveRepeatedToolCalls(e.GetThread(), running.ActivityName, stepEvent, toolCallInputs(running.EvalResult), workflow.Now(e.ctx).Sub(running.StartedAt)); err != nil &&
+			workflow.GetVersion(e.ctx, repeatedToolCallChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+			stepEvent.Error = reportExpectedStop(e.logger, err,
+				"[StepExecutor] Ending the agent: it keeps making the same tool call and getting the same result",
 				"stepID", running.StepID, "thread", e.GetThread(), "error", err)
 		}
 	}
@@ -754,6 +765,9 @@ func (e *StepExecutor) handleActivityCompletion(running *RunningStep, eventID st
 	if normalizedOutput != nil {
 		e.nodeOutputs[running.StepID] = normalizedOutput
 	}
+
+	// What the step used, against every budget it runs under (loop_budget.go).
+	chargeBudgets(e.ctx, running.ActivityName, normalizedOutput)
 
 	// Record what this batch's load_tool calls granted, for the thread's next
 	// call_llm. From the recorded result, so replay rebuilds the same grants.
@@ -926,6 +940,8 @@ func normalizeActivityOutput(rawOutput map[string]interface{}, activityName stri
 
 // callLLMActivityName is the registered name of the call_llm node's activity.
 const callLLMActivityName = "CallLLM"
+
+const compactActivityName = "Compact"
 
 // deepCopyJSONMap copies the maps and slices of a decoded-JSON value so
 // normalization can fill it in without writing through to the caller's map.
@@ -1495,6 +1511,9 @@ func (e *StepExecutor) buildRuntimeContext(node *reliantv1.Node) types.RuntimeCo
 	// Who the node's charges belong to: the root run's (node_metering.go).
 	rtx.Attribution = runAttributionFrom(e.ctx)
 	rtx.EndUserRun = isEndUserRun(e.workflowInputs)
+	if nodeType := model.NodeType(node); nodeType == model.NodeTypeCallLLM || nodeType == model.NodeTypeCompact {
+		rtx.CostCapped = costCapped(e.ctx)
+	}
 	// A call's opt-out also caps any descendants it subsequently spawns on
 	// this thread. Never clear a previously recorded exclusion.
 	rtx.ExcludeAmbientMemory = rtx.ExcludeAmbientMemory || excludesAmbientMemory(e.workflowInputs) || e.childTracker.excludesAmbientMemory(rtx.Thread)

@@ -10,9 +10,9 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	enginev1connect "github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/endusers"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // Tokens mints and revokes end-user session tokens: the deployment's token

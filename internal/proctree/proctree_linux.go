@@ -379,13 +379,13 @@ func (t *Tree) prepareCgroup(cmd *exec.Cmd, seq uint64) {
 	name := fmt.Sprintf("%s%d-%d", cmdPrefix, os.Getpid(), seq)
 	parent := l.commandParent(t.owner)
 	dir := filepath.Join(parent, name)
-	err := l.hold(dir)
+	fd, err := l.hold(dir)
 	if err != nil && parent != l.commands && errors.Is(err, os.ErrNotExist) {
 		// Its tier's cgroup is gone (removed by hand): the command still
 		// gets a cgroup, beside the tiers, at the weight a machine without
 		// them gives it.
 		dir = filepath.Join(l.commands, name)
-		err = l.hold(dir)
+		fd, err = l.hold(dir)
 	}
 	if err != nil {
 		logging.Warn("proctree: cannot create a command cgroup; the command runs bounded only by RLIMIT_NPROC", "dir", dir, "error", err)
@@ -393,18 +393,13 @@ func (t *Tree) prepareCgroup(cmd *exec.Cmd, seq uint64) {
 	}
 	if err := os.WriteFile(filepath.Join(dir, "pids.max"), []byte(strconv.Itoa(l.size.PerCommand)), 0); err != nil {
 		logging.Warn("proctree: cannot set pids.max; the command runs bounded only by RLIMIT_NPROC", "dir", dir, "error", err)
+		_ = unix.Close(fd)
 		l.drop(dir)
 		return
 	}
 	t.weigh(dir)
 	if l.commands != l.root {
 		t.sharedRefused, _ = refusals(l.commands)
-	}
-	fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
-	if err != nil {
-		logging.Warn("proctree: cannot open a command cgroup; the command runs unbounded", "dir", dir, "error", err)
-		l.drop(dir)
-		return
 	}
 	cmd.SysProcAttr.UseCgroupFD = true
 	cmd.SysProcAttr.CgroupFD = fd
@@ -551,16 +546,75 @@ var (
 
 // hold sweeps this process's empty command cgroups and creates dir, held
 // until drop: under one lock, so a concurrent Prepare's sweep can never take
-// a cgroup between its creation and its command's start.
-func (l *Limiter) hold(dir string) error {
+// a cgroup between its creation and its command's start. fd is dir, open and
+// locked against every other daemon's sweep (makeLocked) until it is closed.
+func (l *Limiter) hold(dir string) (fd int, err error) {
 	heldMu.Lock()
 	defer heldMu.Unlock()
 	l.sweepAll()
-	if err := os.Mkdir(dir, 0o755); err != nil {
-		return err
+	fd, err = makeLocked(dir)
+	if err != nil {
+		return -1, err
 	}
 	held[dir] = struct{}{}
-	return nil
+	return fd, nil
+}
+
+// makeLockedTries bounds makeLocked: a sweep holds a cgroup's lock for
+// microseconds, and takes one new cgroup once.
+const makeLockedTries = 5
+
+// makeLocked creates the cgroup dir and returns it open, with an exclusive
+// flock on it. The lock is how a daemon that cannot see this process knows
+// that an empty cgroup is waiting for its command: one started inside a
+// `credentials: none` command writes the same cgroups from a pid namespace of
+// its own, where this process's number names nothing. The kernel frees the
+// lock when this process dies.
+//
+// The fd must be closed once the command has started: a heavy command's slot
+// wrapper waits for the same lock (internal/heavyjob, lockCgroup), and the
+// cgroup's processes keep the sweeps away from then on.
+//
+// It never waits for the lock: any command could hold it, and every Prepare
+// would wait with this one. A cgroup whose lock stays taken is used without it.
+func makeLocked(dir string) (int, error) {
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		return -1, err
+	}
+	for try := 1; ; try++ {
+		fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+		switch {
+		case err == nil:
+			lockErr := unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB)
+			present := isDir(fd, dir)
+			if present && (lockErr == nil || try >= makeLockedTries) {
+				return fd, nil
+			}
+			_ = unix.Close(fd)
+			if present {
+				time.Sleep(time.Millisecond)
+				continue
+			}
+		case !errors.Is(err, os.ErrNotExist):
+			_ = os.Remove(dir)
+			return -1, err
+		}
+		// Another daemon's sweep took it before it was locked. No command
+		// has had its name yet, so it is made again.
+		if try >= makeLockedTries {
+			return -1, fmt.Errorf("%s was removed as soon as it was made, %d times", dir, try)
+		}
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			return -1, err
+		}
+	}
+}
+
+// isDir reports whether the open directory fd is the one at path now.
+func isDir(fd int, path string) bool {
+	var open, named unix.Stat_t
+	return unix.Fstat(fd, &open) == nil && unix.Stat(path, &named) == nil &&
+		open.Dev == named.Dev && open.Ino == named.Ino
 }
 
 // drop releases a cgroup hold made, and removes the cgroup once empty. One
@@ -841,8 +895,12 @@ func refusals(dir string) (n uint64, exact bool) {
 // agent), and never this process's own. Afterwards (own) it takes only this
 // process's, whose commands may have left processes behind when they were
 // released, sparing the held ones: those of trees not yet released, which are
-// empty until their command starts. With own, the caller holds heldMu. Each
-// cgroup it retires takes its command's GOTMPDIR with it (removePairedGoTmp).
+// empty until their command starts. With own, the caller holds heldMu. A pid
+// is only a hint for either: a daemon in another pid namespace has numbers of
+// its own, so an exited daemon's may be a running one's and this process's may
+// be another's too, and only the cgroup's lock says that none is about to
+// start a command in it (retire). Each cgroup it retires takes its command's
+// GOTMPDIR with it (removePairedGoTmp).
 func sweep(dir string, own bool) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -868,12 +926,35 @@ func sweep(dir string, own bool) {
 		} else if pid == self || !errors.Is(unix.Kill(pid, 0), unix.ESRCH) {
 			continue
 		}
-		if !populated(sub) && removeCgroup(sub) == nil {
+		if retire(sub) {
 			// Retired: none of its command's processes is left, so its
 			// GOTMPDIR goes too, if the watcher did not take it.
 			removePairedGoTmp(name)
 		}
 	}
+}
+
+// retire removes the command cgroup dir if it is empty and no daemon holds it
+// for a command not yet started (makeLocked), and reports whether it did. It
+// keeps the lock until dir is gone, so none can start holding it meanwhile.
+func retire(dir string) bool {
+	fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = unix.Close(fd) }()
+	return retireOpened(fd, dir)
+}
+
+// retireOpened locks the opened cgroup before inspecting its path. Another
+// sweeper may have removed it since open, and makeLocked may have recreated
+// the path: a lock on the old inode must not retire the new cgroup.
+// The caller closes fd.
+func retireOpened(fd int, dir string) bool {
+	if unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB) != nil {
+		return false
+	}
+	return isDir(fd, dir) && !populated(dir) && removeCgroup(dir) == nil
 }
 
 // processIdentity reads pid's process group and start time (fields 5 and 22

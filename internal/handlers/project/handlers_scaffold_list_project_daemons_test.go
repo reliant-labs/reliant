@@ -14,8 +14,8 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/tdd"
 	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
-	"github.com/reliant-labs/reliant/pkg/config"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 

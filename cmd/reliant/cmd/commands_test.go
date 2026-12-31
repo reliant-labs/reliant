@@ -4,7 +4,7 @@ package cmd
 import (
 	"testing"
 
-	"github.com/reliant-labs/reliant/pkg/config"
+	"github.com/reliant-labs/reliant/internal/config"
 )
 
 // `reliant preview-url` reads the template the workspace operator injects

@@ -5,9 +5,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/reliant-labs/reliant/internal/auth/oauthhelper"
-	userconfig "github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/instanceid"
-	"github.com/reliant-labs/reliant/pkg/config"
+	userconfig "github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // bindCLIConfig makes each end-user command group a CLIConfig subtree
@@ -24,7 +24,7 @@ func bindCLIConfig(groups ...*cobra.Command) {
 
 // configureCLIMachine hands CLIConfig's machine block to the packages that
 // resolve this machine's Reliant state lazily, far below any command: where
-// ~/.reliant and the app data live (internal/config) and the pinned instance
+// ~/.reliant and the app data live (internal/projectconfig) and the pinned instance
 // id (internal/instanceid). They are set once, here, rather than threaded to
 // every reader, as the root config's environment tier is (loadRootConfig).
 func configureCLIMachine(cmd *cobra.Command, _ []string) error {

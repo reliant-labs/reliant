@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 const (
@@ -50,7 +50,7 @@ const (
 // heavy subprocess stays down until a browser tool is actually invoked.
 type lazyClient struct {
 	name    string
-	cfg     config.MCPServer
+	cfg     projectconfig.MCPServer
 	factory func() (Client, error)
 
 	startTimeout time.Duration
@@ -167,7 +167,7 @@ func restartNote(name, reason string) string {
 // newLazyClientWithFactory builds a lazy client around a delegate factory. The
 // factory is where the real subprocess is spawned (Manager.clientFactory, or a
 // fake in tests).
-func newLazyClientWithFactory(name string, cfg config.MCPServer, factory func() (Client, error)) *lazyClient {
+func newLazyClientWithFactory(name string, cfg projectconfig.MCPServer, factory func() (Client, error)) *lazyClient {
 	c := &lazyClient{
 		name:         name,
 		cfg:          cfg,

@@ -15,8 +15,8 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -44,7 +44,7 @@ func TestMCPService_SetServerEnabled_KeepsWhatAConcurrentSyncWrote(t *testing.T)
 		t.Run(tc.name, func(t *testing.T) {
 			repo, cleanup := db.SetupTestDB(t)
 			t.Cleanup(cleanup)
-			config.UseUserConfigDirForTest(t, filepath.Join(t.TempDir(), "user-config"))
+			projectconfig.UseUserConfigDirForTest(t, filepath.Join(t.TempDir(), "user-config"))
 			ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 
 			seeded := time.Now().UTC().Add(-time.Minute)

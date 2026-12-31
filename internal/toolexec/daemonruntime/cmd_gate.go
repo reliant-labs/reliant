@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/mergequeue/gaterun"
 	"github.com/reliant-labs/reliant/internal/mergequeue/gaterun/gatehost"
 	"github.com/reliant-labs/reliant/internal/mergequeue/gaterun/runcgate"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // The merge queue's gate commands (internal/mergequeue/gaterun). The server
@@ -49,7 +49,7 @@ var gateJobs = sync.OnceValue(func() *gatehost.Jobs {
 		Fetcher: gatehost.GitFetcher{Env: func() []string {
 			return gitCredentialEnv(os.Environ()) //nolint:forbidigo // the fetch child's inherited environment plus the per-invocation credential helper; not configuration
 		}},
-		WorkRoot:  filepath.Join(config.GetAppDataDir(), "gates"),
+		WorkRoot:  filepath.Join(projectconfig.GetAppDataDir(), "gates"),
 		Image:     image,
 		VulnDBDir: vulnDB,
 		// Checked again before every gate, so a directory that appears

@@ -10,9 +10,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 const (
@@ -33,11 +33,11 @@ type unusedStore struct{ Store }
 // machineStore is what every machine synced: workflows, by name, and no presets.
 func machineStore(t *testing.T, workflows map[string]string) *MockWorkflowResolver {
 	t.Helper()
-	var stored []config.StoredWorkflow
+	var stored []projectconfig.StoredWorkflow
 	for slug, yaml := range workflows {
-		stored = append(stored, config.StoredWorkflow{Slug: slug, Name: slug, RelativePath: ".reliant/workflows/" + slug + ".yaml", YAMLContent: yaml})
+		stored = append(stored, projectconfig.StoredWorkflow{Slug: slug, Name: slug, RelativePath: ".reliant/workflows/" + slug + ".yaml", YAMLContent: yaml})
 	}
-	encoded, err := config.EncodeCatalogJSON(stored)
+	encoded, err := projectconfig.EncodeCatalogJSON(stored)
 	require.NoError(t, err)
 	return &MockWorkflowResolver{
 		GetUsableWorkflowBySlugFunc: func(context.Context, string, string) (*db.WorkflowDraft, error) { return nil, nil },
@@ -76,7 +76,7 @@ func TestProvidesWorkflow(t *testing.T) {
 		"child read fails": {workflows: map[string]string{"root": providesRoot}, want: true, mutate: func(m *MockWorkflowResolver) {
 			// An unqualified child is looked for among the owner's own first.
 			m.GetProjectMachineWorkflowsJSONFunc = func(context.Context, string, string) (*string, bool, error) {
-				encoded, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "root", Name: "root", RelativePath: ".reliant/workflows/root.yaml", YAMLContent: verdictRoot}})
+				encoded, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{Slug: "root", Name: "root", RelativePath: ".reliant/workflows/root.yaml", YAMLContent: verdictRoot}})
 				return encoded, true, err
 			}
 			m.GetUsableWorkflowBySlugFunc = func(_ context.Context, _, slug string) (*db.WorkflowDraft, error) {

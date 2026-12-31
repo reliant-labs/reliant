@@ -12,8 +12,8 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/app"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/vault"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // newDBVaultCmd is `reliant db vault`: rotating the credential vault's

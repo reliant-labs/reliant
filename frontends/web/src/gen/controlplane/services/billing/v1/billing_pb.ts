@@ -5681,6 +5681,7 @@ export const BillingService: GenService<{
   /**
    * Remains POST-only: each invoice carries Stripe's hosted-invoice and PDF
    * URLs, bearer links that must not be cached as a safe read.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: the response carries Stripe bearer links, which a cache must not store
    *
    * @generated from rpc controlplane.v1.BillingService.ListCurrentUserInvoices
    */
@@ -5707,6 +5708,7 @@ export const BillingService: GenService<{
   },
   /**
    * Wallet (per-user).
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: creates the caller's empty wallet when there is none
    *
    * @generated from rpc controlplane.v1.BillingService.GetCurrentUserWalletOverview
    */
@@ -5787,6 +5789,7 @@ export const BillingService: GenService<{
   },
   /**
    * Reliant managed-LLM access (per-user).
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: saves the caller's managed-access entitlement
    *
    * @generated from rpc controlplane.v1.BillingService.GetCurrentUserReliantState
    */
@@ -5812,6 +5815,8 @@ export const BillingService: GenService<{
     output: typeof RotateCurrentUserReliantAccessResponseSchema;
   },
   /**
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: writes as it reads: saves the caller's managed-access entitlement
+   *
    * @generated from rpc controlplane.v1.BillingService.GetCurrentUserReliantOverview
    */
   getCurrentUserReliantOverview: {
@@ -5835,6 +5840,7 @@ export const BillingService: GenService<{
   /**
    * Workspace compute plan (per-user). Remains POST-only: the response may
    * contain a bearer management URL and must not be cached as a safe read.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: the response can carry a bearer management URL, which a cache must not store
    *
    * @generated from rpc controlplane.v1.BillingService.GetCurrentUserComputeSubscription
    */
