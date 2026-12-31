@@ -551,11 +551,17 @@ nodes:
                  'missing': 'The run ended without a result; see the run transcript.'})) }}
       gate_passed: >-
         {{ has(nodes.gate_retry) ? nodes.gate_retry.exit_code == 0 : (has(nodes.gate) ? nodes.gate.exit_code == 0 : false) }}
-      # Cut to 4000, redacted, then cut to 3000: a secret the first cut halved falls in the part dropped.
+      # Redacted whole, then cut to its last 3000 characters: a cut first can halve a secret, which then no
+      # longer looks like one. Output the machine cut in the middle (`truncated`) is read from the first whole
+      # line after its marker, for the same reason. What cannot be read so is left out.
       gate_tail: >-
-        {{ cel.bind(tail, redactPersonal(has(nodes.gate_retry) ? nodes.gate_retry.stdout.substring(math.greatest(0, size(nodes.gate_retry.stdout) - 4000))
-           : (has(nodes.gate) ? nodes.gate.stdout.substring(math.greatest(0, size(nodes.gate.stdout) - 4000)) : '')),
-           tail.substring(math.greatest(0, size(tail) - 3000))) }}
+        {{ cel.bind(all, has(nodes.gate_retry) ? nodes.gate_retry.stdout : (has(nodes.gate) ? nodes.gate.stdout : ''),
+           cel.bind(parts, all.split(' lines truncated] ...\n\n'),
+           cel.bind(cut, has(nodes.gate_retry) ? nodes.gate_retry.?truncated.orValue(false) : (has(nodes.gate) ? nodes.gate.?truncated.orValue(false) : false),
+           cel.bind(out, !cut ? all
+               : size(parts) > 1 && parts[size(parts) - 1].contains('\n') ? parts[size(parts) - 1].substring(parts[size(parts) - 1].indexOf('\n') + 1) : '',
+           size(out) > 131072 || cut && out == '' ? '(The output is too long to show here. The run has it.)'
+               : cel.bind(clean, redactPersonal(out), clean.substring(math.greatest(0, size(clean) - 3000))))))) }}
 
   - id: publish
     type: git_publish

@@ -419,8 +419,9 @@ nodes:
   # new name no page of either store holds, or an edit of a hosted page at the revision the index read. One
   # proposal per page, first wins. The page and the message travel to the shell base64-encoded, so no text
   # a model wrote is ever parsed by it. In a new page and in every message, personal data and credentials are
-  # replaced by placeholders; an edit is the whole page, whose own contacts must stay, so there the reviewer's
-  # instructions and the person who reviews the revision are what keeps them out.
+  # replaced by placeholders. An edit is the whole page, whose own contacts must stay, and the page it edits is
+  # not at hand to compare: there only credentials are, and the reviewer's instructions and the person who
+  # reviews the revision are what keeps other personal data out.
   - id: proposals
     type: compute
     outputs:
@@ -445,7 +446,7 @@ nodes:
                'name': string(p.name),
                'base': string(p.?base_revision.orValue('')),
                'reviewed_base': reviewed,
-               'content_b64': base64.encode(bytes(string(p.?base_revision.orValue('')) == '' ? redactPersonal(string(p.content)) : string(p.content))),
+               'content_b64': base64.encode(bytes(string(p.?base_revision.orValue('')) == '' ? redactPersonal(string(p.content)) : redactCredentials(string(p.content)))),
                'message': untrustedText(string(p.message), 400),
                'message_b64': base64.encode(bytes('Autopilot runbook upkeep' + (reviewed ? ', proposed change to a reviewed page' : '') + ': ' + untrustedText(redactPersonal(string(p.message)), 400))),
                'issues': cel.bind(src, (type(p.?source_issues.orValue(null)) == list ? p.source_issues : [])

@@ -86,6 +86,48 @@ func TestRedact_EachKind(t *testing.T) {
 		{"aws secret", "found " + awsSecret + " in env", "found [credential] in env"},
 		{"unnamed token", "value " + base62 + " rejected", "value [credential] rejected"},
 		{"unnamed token in a path", "/invite/" + base62 + "/accept", "/invite/[credential]/accept"},
+		{"flag, spaced", "ran login --user bob --password hunter2 --verbose", "ran login --user bob --password [credential] --verbose"},
+		{"flag, tight", "deploy --token=abc123 --env prod", "deploy --token=[credential] --env prod"},
+		{"flag that is a word", "app --db-password swordfish.", "app --db-password [credential]."},
+		{"flag, hex", "cli --api-key 0b0c6d7e1f2a4b3c", "cli --api-key [credential]"},
+		{"flag, quoted", `cli --password "correct horse" --secret='a b'`, `cli --password "[credential]" --secret='[credential]'`},
+		{"flag, continued line", "cli --token \\\n  abc123", "cli --token \\\n  [credential]"},
+		{"flag, single dash", "java -storepass changeit7 -keypass=x9", "java -storepass [credential] -keypass=[credential]"},
+		{"flag in an argument list", `args: ["--password", "hunter2", "-v"]`, `args: ["--password", "[credential]", "-v"]`},
+		{"flag in markdown", "- `--password hunter2` fails", "- `--password [credential]` fails"},
+		{"-p of a command that reads a password", "sshpass -p hunter2 ssh x; mysql -u root -phunter2 app; docker login -u bob -p s3cret", "sshpass -p [credential] ssh x; mysql -u root -p[credential] app; docker login -u bob -p [credential]"},
+		{"curl flags", "curl -u bob:s3cret -b 'sid=abc; t=1' --cookie sid=abc https://x.example", "curl -u [credential] -b '[credential]' --cookie [credential] https://x.example"},
+		{"cookie in a key", "session_cookie=abc123 path=/", "session_cookie=[credential] path=/"},
+		{"cookie in a JSON key", `{"session_cookie":"abc123"}`, `{"session_cookie":"[credential]"}`},
+		{"cookie header, several pairs", "cookie: a=1; HttpOnly; b=two words; c=\"q\"; d=4\nHost: x", "cookie: [credential]\nHost: x"},
+		{"set-cookie, folded into a log line", `"Set-Cookie": "sid=abc; Path=/; Secure", "Host": "x"`, `"Set-Cookie": "[credential]", "Host": "x"`},
+		{"short password with a digit", "password=x9 token: k-1", "password=[credential] token: [credential]"},
+		{"list of several", `"api_key": ["k-1", "da39a3ee5e6b4b0d3255bfef95601890afd80709"], "n": 1`, `"api_key": ["[credential]", "[credential]"], "n": 1`},
+		{"list over lines", "\"tokens\": [\n  \"k-1\",\n  \"k-2\"\n]", "\"tokens\": [\n  \"[credential]\",\n  \"[credential]\"\n]"},
+		{"object", `"credentials": {"user": "bob", "nested": {"pin": 482913}}, "n": 1`, `"credentials": {"user": "[credential]", "nested": {"pin": [credential]}}, "n": 1`},
+		{"list, escaped JSON", `{\"tokens\":[\"k-1\",\"k-2\"]}`, `{\"tokens\":[\"[credential]\",\"[credential]\"]}`},
+		{"list, cut short", `"api_key": ["k-1", "k-2`, `"api_key": ["[credential]", "[credential]`},
+		{"list, YAML", "api_keys:\n  - k-1\n  - k-2\nname: x", "api_keys:\n  - [credential]\n  - [credential]\nname: x"},
+		{"block, YAML", "db:\n  password: |\n    correct\n    horse\n  host: x", "db:\n  password: |\n    [credential]\n  host: x"},
+		{"header as a pair", `{"name": "X-Api-Key", "value": "k-1"} ["Authorization", "k-2"]`, `{"name": "X-Api-Key", "value": "[credential]"} ["Authorization", "[credential]"]`},
+		{"header as a pair, value first", `{"value": "k-1", "name": "Authorization"}`, `{"value": "[credential]", "name": "Authorization"}`},
+		{"header with another scheme", "Authorization: ApiKey k-1", "Authorization: ApiKey [credential]"},
+		{"digest header", `Authorization: Digest username="bob", response="0b0c"`, "Authorization: Digest [credential]"},
+		{"url parameter", "GET /cb?token=abc&next=/x and /r#access_token=k-1.", "GET /cb?token=[credential]&next=/x and /r#access_token=[credential]."},
+		{"url parameter, encoded", "/go?to=%2Fcb%3Ftoken%3Dabc123%26x%3D1", "/go?to=%2Fcb%3Ftoken%3D[credential]%26x%3D1"},
+		{"value that starts like a template", "password=$ecret!9 token={abc123 secret='<x9>y'", "password=[credential] token=[credential] secret='[credential]'"},
+		{"header whose value is a word", "-H 'X-Api-Key: swordfish' x-auth-token: abc", "-H 'X-Api-Key: [credential]' x-auth-token: [credential]"},
+		{"key in a sentence", "invalid API key: k-1", "invalid API key: [credential]"},
+		{"session cookie by its usual name", "JSESSIONID=abc123 connect.sid=x", "JSESSIONID=[credential] connect.sid=[credential]"},
+		{"dictionary", "cookies={'sid': 'abc123'}", "cookies={'sid': '[credential]'}"},
+		{"password with a comma", "password=ab1,cd2 token=k1,user=x", "password=[credential] token=[credential],user=x"},
+		{"other flags", "x --bearer abc123 --auth bob:pw", "x --bearer [credential] --auth [credential]"},
+		{"claim link", "https://app.example.test/claim#k-1 now", "https://app.example.test/claim#[credential] now"},
+		{"xml element", "<password>hunter2</password>", "<password>[credential]</password>"},
+		{"password in a sentence", "the password hunter2 was refused", "the password [credential] was refused"},
+		{"private key, start cut off", strings.Repeat("Ab3+", 9) + "\n" + strings.Repeat(strings.Repeat("Ab3+", 16)+"\n", 2) + "Zz==\n" + pemEnd + "\nFAIL", "[credential]\nFAIL"},
+		{"private key, quoted", "> " + pemBegin + "\n> MIIx\n> " + pemEnd + "\n> b", "> [credential]\n> b"},
+		{"private key in one line", `"` + pemBegin + `\nMIIx\n` + pemEnd + `\n"`, `"[credential]\n"`},
 		{"private key", "a\n" + pemBegin + "\nMIIx\n" + pemEnd + "\nb", "a\n[credential]\nb"},
 		{"private key cut short", "a " + pemBegin + "\nMIIx", "a [credential]"},
 	} {
@@ -133,6 +175,11 @@ func TestRedact_Survives(t *testing.T) {
 		},
 		"code": {
 			`token := r.Header.Get("X-Token")`, `password = os.Getenv("DB_PASSWORD")`, "if token == \"\" {", "password: string",
+			"login --password --verbose", "cli --token-file /run/token", "cli --private-key ~/.ssh/id_rsa", "cli --password $DB_PASSWORD", "cli --token ${TOKEN}", "cli --token <token>",
+			"cli --max-tokens 4096", "cli --no-password x", "docker build --secret id=npm,src=.npmrc", "curl --cookie-jar jar.txt x", "curl -b jar.txt x",
+			"mkdir -p a1/b2", "docker run -p 8080:80 x", "ssh -p 2222 host", "docker run -u 1000:1000 x", "cp -a src1 dst1", "git push -u origin:main",
+			"tokens = []string{}", "tokens[i] = x1", "secrets: { inherit }", "see [secret](docs/a1.md)", "allowed: [Authorization, Content-Type]", "/reset?token=<token>", "/login?password",
+			"/a?token=<token>` to the URL.\n</Step>", "exec --secret NAME=<project>/<env> -- x", "`--secret names %s twice`",
 			"apiKey: config.apiKey", "api_key=settings.API_KEY", "secret: ${{ secrets.DEPLOY }}", "password=password", "secret: []byte(signingSecret)", "cfg.Credentials = NoCredentials{}", `credentials: "include"`,
 			`"Authorization": "Bearer ${TOKEN}"`, `"Authorization": "Bearer " + token`, "f(db_password=db_password)", "std::vector<int>",
 			"Add::Bad", "a1::b2", "git@github.com:acme/app.git", "ssh://git@github.com/acme/app", "this@MainActivity.onCreate",
@@ -144,7 +191,10 @@ func TestRedact_Survives(t *testing.T) {
 		},
 		"prose": {
 			"token: refused", "the password: must not be empty", "basic functionality", "bearer authentication", "authorization: bearer token missing",
-			"the cookie: a session cookie is set at login", "secret: missing", "Ünïcödé — 你好 🙂‍↔️",
+			"the cookie: a session cookie is set at login", "secret: missing",
+			"pass --password to set it", "the --token flag is required", "--password is ignored", "use --password, not --token.", "run it with --token", "pass --token (with --endpoint)", "the --token fallback",
+			"the password reset flow", "passwords and tokens expire after 24h", "a session cookie of 4096 bytes", "password sha256 hashing", "the token expired 3 times",
+			"set `password` and `token`", "tokens: 4096", "- token: the one you created", "Ünïcödé — 你好 🙂‍↔️",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -206,12 +256,18 @@ func TestRedact_RandomTokensAreCaught(t *testing.T) {
 // credential here, this one must too.
 func TestRedact_CoversForgesCredentialShapes(t *testing.T) {
 	t.Parallel()
-	for _, secret := range []string{jwt, githubPAT, awsSecret, stripeKey, "rlat" + "_abcdefghij0123", "AKIA" + "IOSFODNN7EXAMPLE", "xoxb" + "-1234567890-abc"} {
-		in := "value " + secret + " end"
+	for in, secret := range map[string]string{
+		"value " + jwt: jwt, "value " + githubPAT: githubPAT, "value " + awsSecret: awsSecret, "value " + stripeKey: stripeKey,
+		"value rlat" + "_abcdefghij0123": "_abcdefghij0123", "value AKIA" + "IOSFODNN7EXAMPLE": "IOSFODNN7EXAMPLE", "value xoxb" + "-1234567890-abc": "1234567890",
+		"cli --db-password hunter2": "hunter2", "cli --api-key=k9x8": "k9x8", "curl --cookie 'a=b1; c=d2'": "b1; c=d2",
+		"SESSION_COOKIE=abc123": "abc123", `"set-cookie": ["a=b1; c=d2"]`: "b1; c=d2", "aws_secret_access_key   " + awsSecret: awsSecret,
+		"https://app.example.test/claim#k9x8": "k9x8", "postgres://app:k9x8@db/app": "k9x8", "Authorization: token k9x8": "k9x8",
+		pemBegin + "\nMIIx9": "MIIx9",
+	} {
 		if strings.Contains(forgeredact.Secrets(in), secret) {
-			t.Fatalf("forge/pkg/redact no longer takes %q: this list is out of date", secret)
+			t.Fatalf("forge/pkg/redact no longer takes %q from %q: this list is out of date", secret, in)
 		}
-		if got := Redact(in); got != "value [credential] end" {
+		if got := Redact(in); strings.Contains(got, secret) || !strings.Contains(got, Credential) {
 			t.Errorf("Redact(%q) = %q", in, got)
 		}
 	}
@@ -230,6 +286,7 @@ func TestValue(t *testing.T) {
 		"none":          nil,
 		"fingerprint":   "7d3c9a1b2e4f6a8c",
 		"nested":        []any{"at 203.0.113.7", map[string]any{"token": map[string]any{"a": "b@example.com"}}},
+		"api_keys":      []any{"k-1", "da39a3ee5e6b4b0d3255bfef95601890afd80709", map[string]any{"prod": []any{"k-2", int64(7731), true, nil, ""}}},
 		"b@example.com": "second",
 		"a@example.com": "first",
 	}
@@ -243,7 +300,8 @@ func TestValue(t *testing.T) {
 		"ok":          true,
 		"none":        nil,
 		"fingerprint": "7d3c9a1b2e4f6a8c",
-		"nested":      []any{"at [ip]", map[string]any{"token": map[string]any{"a": "[email]"}}},
+		"nested":      []any{"at [ip]", map[string]any{"token": map[string]any{"a": "[credential]"}}},
+		"api_keys":    []any{"[credential]", "[credential]", map[string]any{"prod": []any{"[credential]", "[credential]", true, nil, ""}}},
 		"[email]":     "first",
 		"[email] 2":   "second",
 	}
@@ -257,6 +315,62 @@ func TestValue(t *testing.T) {
 	}
 }
 
+// A name says what a value is, at any depth and in any of the shapes a request
+// or a command line is written in.
+func TestValue_NamedCredentials(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		in, want any
+	}{
+		{"list", map[string]any{"api_key": []any{"k-1"}}, map[string]any{"api_key": []any{Credential}}},
+		{"header list", map[string]any{"Authorization": []any{"k-1", "Bearer 0b0c"}}, map[string]any{"Authorization": []any{Credential, Credential}}},
+		{"nested map", map[string]any{"secret": map[string]any{"db": map[string]any{"value": "k-1", "n": 7731.0}}}, map[string]any{"secret": map[string]any{"db": map[string]any{"value": Credential, "n": Credential}}}},
+		{"bytes", map[string]any{"token": []any{[]byte("k-1")}}, map[string]any{"token": []any{[]byte(Credential)}}},
+		{"plural", map[string]any{"cookies": []any{"abc"}, "passwords": "x1"}, map[string]any{"cookies": []any{Credential}, "passwords": Credential}},
+		{"header pair", map[string]any{"headers": []any{map[string]any{"name": "Authorization", "value": "k-1"}, map[string]any{"name": "Host", "value": "x-1"}}}, map[string]any{"headers": []any{map[string]any{"name": "Authorization", "value": Credential}, map[string]any{"name": "Host", "value": "x-1"}}}},
+		{"header pair as a list", []any{[]any{"X-Api-Key", "k-1"}}, []any{[]any{"X-Api-Key", Credential}}},
+		{"arguments", []any{"app", "--password", "hunter2", "--token", "--env", "prod"}, []any{"app", "--password", Credential, "--token", "--env", "prod"}},
+		{"arguments, -p", []any{"sshpass", "-p", "hunter2", "ssh"}, []any{"sshpass", "-p", Credential, "ssh"}},
+		{"arguments, other -p", []any{"mkdir", "-p", "a1"}, []any{"mkdir", "-p", "a1"}},
+		{"phones", map[string]any{"phone": []any{"4155550123"}}, map[string]any{"phone": []any{Phone}}},
+		{"counts and placeholders", map[string]any{"max_tokens": 4096.0, "secrets": int64(2), "token": []any{"$TOKEN", "missing", "[credential]"}}, map[string]any{"max_tokens": 4096.0, "secrets": int64(2), "token": []any{"$TOKEN", "missing", "[credential]"}}},
+		{"header names", map[string]any{"allow": []any{"Authorization", "Content-Type"}}, map[string]any{"allow": []any{"Authorization", "Content-Type"}}},
+	} {
+		got := Value(tc.in)
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: Value(%v)\n got %v\nwant %v", tc.name, tc.in, got, tc.want)
+		}
+		if again := Value(got); !reflect.DeepEqual(again, got) {
+			t.Errorf("%s: not idempotent: %v became %v", tc.name, got, again)
+		}
+	}
+}
+
+func TestRedactAdded(t *testing.T) {
+	t.Parallel()
+	body := strings.Repeat("Ab3+", 16) + "\n" + "Zz==\n"
+	key := pemBegin + "\n" + body + pemEnd
+	const base = "# Page\nAsk oncall@acme.example or 203.0.113.7.\nExample: password=hunter2\n## End\nBye."
+	for _, tc := range []struct{ name, base, in, want string }{
+		{"nothing added", base, base, base},
+		{"key added", base, strings.Replace(base, "## End", key+"\n## End", 1), strings.Replace(base, "## End", Credential+"\n## End", 1)},
+		{"key added, no end line", base, strings.Replace(base, "## End", pemBegin+"\n"+body+"## End", 1), strings.Replace(base, "## End", Credential+"\n## End", 1)},
+		{"key whose first line the page had", base + "\n" + pemBegin, base + "\n" + key, base + "\n" + Credential},
+		{"key whose body the page had", base + "\n" + body, base + "\n" + key, base + "\n" + Credential},
+		{"key added, CRLF", "a\r\nb", "a\r\n" + strings.ReplaceAll(key, "\n", "\r\n") + "\r\nb", "a\r\n" + Credential + "\r\nb"},
+		{"value on a line that changed", base, base + " Now password=hunter3, a@example.com", base + " Now password=[credential], [email]"},
+		{"empty base", "", "a@example.com\n" + key, Email + "\n" + Credential},
+	} {
+		if got := RedactAdded(tc.in, tc.base); got != tc.want {
+			t.Errorf("%s:\n got %q\nwant %q", tc.name, got, tc.want)
+		}
+	}
+	if got, want := RedactCredentials("a@example.com +14155550123 203.0.113.7 password=x1 "+key), "a@example.com +14155550123 203.0.113.7 password=[credential] "+Credential; got != want {
+		t.Errorf("RedactCredentials = %q, want %q", got, want)
+	}
+}
+
 // Every rule is RE2, so none backtracks; this holds the callbacks and the
 // repeated searches to the same. 30 kB takes tens of milliseconds, and a
 // quadratic rule would take most of a minute, so the bound is far from both and
@@ -266,6 +380,7 @@ func TestRedact_LongInputStaysLinear(t *testing.T) {
 	for name, unit := range map[string]string{
 		"one long word": "a", "digits": "1", "dots": "1.", "colons": "a:", "ats": "a@", "dashes": "0-", "plus": "+1", "spaces": "phone ",
 		"quotes": `token="`, "key prefix": "password", "eyJ": "eyJ", "pem": pemBegin, "url": "a://b:", "percent": "%40",
+		"flags": "--password ", "short flags": "curl -u ", "lists": `"token":[`, "objects": `"token":{"a":`, "pem ends": pemEnd + "\n", "pem lines": "Ab3+\n", "yaml": "token:\n", "yaml block": "token: |\n ", "backslashes": `\`, "escaped quotes": `\"`,
 		"prose": "The handler returned 500 for jane@example.com from 203.0.113.7. ",
 	} {
 		t.Run(name, func(t *testing.T) {

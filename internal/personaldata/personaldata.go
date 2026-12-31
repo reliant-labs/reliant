@@ -9,9 +9,9 @@
 // commit ids, digests, trace ids, UUIDs, fingerprints, versions, timestamps,
 // file:line references, metric values and identifiers are kept. That is why it
 // does not call forge/pkg/redact, whose bar is a bug report: its long-run rule
-// takes any 40 characters (a sha256 digest, a Go test name) and its key rule
-// takes `token: refused`. The credential shapes themselves are the same ones,
-// and the tests hold the two together.
+// takes any 40 characters (a sha256 digest, a Go test name), its key rule takes
+// `token: refused`, and its flag rule `--token is required`. The shapes that
+// package knows are all here, and the tests hold the two together.
 //
 // It is a filter over shapes, a backstop and not a guarantee: a person's name,
 // an address, or a customer described in words has no shape to match. Neither
@@ -46,41 +46,129 @@ const (
 // Redact returns s with every email address, IP address, phone-like number and
 // credential replaced in place by its placeholder. Applying it twice changes
 // nothing more. It runs in time linear in len(s).
-func Redact(s string) string {
-	for _, r := range rules {
-		s = r.apply(s)
+func Redact(s string) string { return apply(s, nil, credentialRules, personalRules) }
+
+// RedactAdded is Redact over a revision of base: what lies wholly in lines base
+// already has is kept, so a document keeps its own contacts and examples. The
+// revision is read whole, so a value over several lines (a private key) is
+// found even where some of those lines are in base.
+func RedactAdded(s, base string) string {
+	known := map[string]bool{}
+	for line := range strings.SplitSeq(base, "\n") {
+		known[strings.TrimSuffix(line, "\r")] = true
+	}
+	return apply(s, known, credentialRules, personalRules)
+}
+
+// RedactCredentials is Redact for credentials only: email addresses, IP
+// addresses and phone numbers are kept.
+func RedactCredentials(s string) string { return apply(s, nil, credentialRules) }
+
+func apply(s string, known map[string]bool, sets ...[]rule) string {
+	for _, rules := range sets {
+		for _, r := range rules {
+			s = r.apply(s, known)
+		}
 	}
 	return s
 }
 
 // Value is Redact over a decoded JSON-like value: every string in it, map keys
-// included, at any depth. A string or number under a key that names a
-// credential (password, api_key) or a phone number is replaced whole, because
-// the key says what the value's shape may not. Other values are returned as
-// they are, and v itself is not modified.
-func Value(v any) any {
+// included, at any depth. Under a key that names a credential (password,
+// api_key) or a phone number, every string and number at any depth is replaced
+// whole, because the key says what the value's shape may not. So is the value
+// beside such a name in a header pair or an argument list. Other values are
+// returned as they are, and v itself is not modified.
+func Value(v any) any { return value(v, named{}) }
+
+// named is what the key a value stands under says about it: the placeholder it
+// calls for, "" for none.
+type named struct{ name, placeholder string }
+
+func nameOf(name string) named {
+	switch {
+	case credentialKey.MatchString(name):
+		return named{name, Credential}
+	case phoneKey.MatchString(name):
+		return named{name, Phone}
+	}
+	return named{}
+}
+
+// keeps reports whether v says there is no such value, or counts them.
+func (n named) keeps(v string) bool {
+	if n.placeholder == Phone && strings.HasSuffix(strings.ToLower(n.name), "s") && digits(v) < 7 {
+		return true
+	}
+	return v == "" || notASecret(v) || isCount(n.name, v)
+}
+
+func value(v any, under named) any {
 	switch v := v.(type) {
 	case string:
-		return Redact(v)
+		if under.placeholder == "" || under.keeps(v) {
+			return Redact(v)
+		}
+		return under.placeholder
 	case []byte:
-		return []byte(Redact(string(v)))
+		return []byte(value(string(v), under).(string))
+	case int, int64, uint64, float64:
+		if under.placeholder == "" || under.keeps(fmt.Sprint(v)) {
+			return v
+		}
+		return under.placeholder
 	case []any:
 		out := make([]any, len(v))
 		for i, item := range v {
-			out[i] = Value(item)
+			if under.placeholder == "" && isArgument(v, i) {
+				out[i] = value(item, named{"", Credential})
+			} else {
+				out[i] = value(item, under)
+			}
 		}
 		return out
 	case map[string]any:
-		return redactMap(v)
+		return mapValue(v, under)
 	default:
 		return v
 	}
 }
 
-func redactMap(m map[string]any) map[string]any {
+// isArgument reports whether list[i] is a credential the item before it names:
+// a flag's value in an argument list, a header's in a [name, value] pair.
+func isArgument(list []any, i int) bool {
+	if i == 0 {
+		return false
+	}
+	name, _ := list[i-1].(string)
+	v, ok := list[i].(string)
+	switch {
+	case !ok:
+		return false
+	case credentialFlag.MatchString(name):
+		return !keepsFlagValue(name, v)
+	case len(list) == 2 && credentialPair.MatchString(name):
+		return !headerName.MatchString(v)
+	case commandFlagStart.MatchString(name):
+		var command strings.Builder
+		for _, item := range list[max(0, i-20):i] {
+			if s, ok := item.(string); ok {
+				command.WriteString(s + " ")
+			}
+		}
+		return !strings.HasSuffix(Redact(command.String()+v), " "+v)
+	}
+	return false
+}
+
+func mapValue(m map[string]any, under named) map[string]any {
 	keys := make([]string, 0, len(m))
-	for k := range m {
+	var pair named // {"name": "Authorization", "value": ...}
+	for k, v := range m {
 		keys = append(keys, k)
+		if name, ok := v.(string); ok && pairName.MatchString(k) && credentialKey.MatchString(name) {
+			pair = named{"", Credential}
+		}
 	}
 	slices.Sort(keys)
 	out := make(map[string]any, len(m))
@@ -93,38 +181,23 @@ func redactMap(m map[string]any) map[string]any {
 			}
 			name = fmt.Sprintf("%s %d", Redact(k), n)
 		}
-		out[name] = keyedValue(k, m[k])
+		inner := under
+		if inner.placeholder == "" {
+			inner = nameOf(k)
+		}
+		if inner.placeholder == "" && pairValue.MatchString(k) {
+			inner = pair
+		}
+		out[name] = value(m[k], inner)
 	}
 	return out
-}
-
-func keyedValue(key string, v any) any {
-	var placeholder string
-	switch {
-	case credentialKey.MatchString(key):
-		placeholder = Credential
-	case phoneKey.MatchString(key):
-		placeholder = Phone
-	default:
-		return Value(v)
-	}
-	switch v := v.(type) {
-	case string:
-		if v == "" || notASecret(v) {
-			return Redact(v)
-		}
-		return placeholder
-	case int, int64, uint64, float64:
-		return placeholder
-	default:
-		return Value(v)
-	}
 }
 
 // A rule finds candidates with re and decides each one in repl, which gets the
 // whole text and the match's submatch indexes and returns the replacement of
 // the whole match, or ok false to leave it. RE2 has no lookaround, so what must
-// stand beside a match is checked there.
+// stand beside a match is checked there; repl may move m[0] and m[1] to take
+// more or less than re matched.
 //
 // needs are strings one of which every match holds. Text with none of them
 // skips the pattern, which is most text and most of the cost. Empty: always run.
@@ -134,7 +207,8 @@ type rule struct {
 	repl  func(s string, m []int) (string, bool)
 }
 
-func (r rule) apply(s string) string {
+// apply replaces the rule's matches in s, but not one wholly in known lines.
+func (r rule) apply(s string, known map[string]bool) string {
 	if len(r.needs) > 0 && !slices.ContainsFunc(r.needs, func(n string) bool { return strings.Contains(s, n) }) {
 		return s
 	}
@@ -142,19 +216,75 @@ func (r rule) apply(s string) string {
 	if matches == nil {
 		return s
 	}
+	lines := indexLines(s, known)
 	var b strings.Builder
 	last := 0
 	for _, m := range matches {
+		if m[0] < last {
+			continue // inside what an earlier match took
+		}
 		out, ok := r.repl(s, m)
-		if !ok {
+		if !ok || !lines.addedIn(s, m) {
 			continue
 		}
+		m[0] = max(m[0], last)
 		b.WriteString(s[last:m[0]])
 		b.WriteString(out)
 		last = m[1]
 	}
 	b.WriteString(s[last:])
 	return b.String()
+}
+
+// lineIndex is where each line of a text starts and whether it is a known one.
+// It is empty when there are none.
+type lineIndex struct {
+	start []int
+	known []bool
+}
+
+func indexLines(s string, known map[string]bool) lineIndex {
+	var x lineIndex
+	if len(known) == 0 {
+		return x
+	}
+	at := 0
+	for line := range strings.SplitSeq(s, "\n") {
+		x.start = append(x.start, at)
+		x.known = append(x.known, known[strings.TrimSuffix(line, "\r")])
+		at += len(line) + 1
+	}
+	return x
+}
+
+// addedIn reports whether the match holds a line that is not known. A private
+// key with no end runs on to the end of the text, so it is cut back to where
+// the known text resumes.
+func (x lineIndex) addedIn(s string, m []int) bool {
+	if len(x.start) == 0 {
+		return true
+	}
+	line := func(at int) int {
+		i, found := slices.BinarySearch(x.start, at)
+		if !found {
+			i--
+		}
+		return i
+	}
+	first, last := line(m[0]), line(max(m[0], m[1]-1))
+	added := slices.Index(x.known[first:last+1], false)
+	if added < 0 {
+		return false
+	}
+	if match := s[m[0]:m[1]]; strings.HasPrefix(match, "-----BEGIN ") && !strings.HasSuffix(match, "-----") {
+		for i := first + added + 1; i <= last; i++ {
+			if x.known[i] && strings.TrimSpace(s[x.start[i]:min(len(s), x.start[i]+80)]) != "" {
+				m[1] = x.start[i] - 1
+				break
+			}
+		}
+	}
+	return true
 }
 
 // always replaces every match with text.
@@ -169,62 +299,15 @@ func group(s string, m []int, i int) string {
 	return s[m[2*i]:m[2*i+1]]
 }
 
-// credentialWords are the names whose value is a secret. Each must END the key
-// (max_tokens, token_count and tokenizer name numbers, not credentials).
-const credentialWords = `(?:password|passwd|passphrase|passcode|pwd|otp|secret|token|credentials?|authorization|(?:api|access|private|secret|signing|encryption)[_-]?key)`
-
 var (
-	credentialKey = regexp.MustCompile(`(?i)(?:` + credentialWords + `|cookie)$`)
-	phoneKey      = regexp.MustCompile(`(?i)(?:^|[_.-])(?:phone|telephone|tel|mobile|msisdn|fax)(?:[_-]?(?:number|no|num))?$|phone(?:number)?$`)
+	phoneKey  = regexp.MustCompile(`(?i)(?:^|[_.-])(?:phone|telephone|tel|mobile|msisdn|fax)(?:[_-]?(?:number|no|num))?s?$|phone(?:number)?s?$`)
+	pairName  = regexp.MustCompile(`(?i)^(?:name|key|header|field)$`)
+	pairValue = regexp.MustCompile(`(?i)^values?$`)
 )
 
-// rules run in order: credentials first, because a password may hold an '@'
-// and a connection string a host, then addresses, then numbers.
-var rules = []rule{
-	// A PEM private key. A block with no end (cut text) goes to the end.
-	{[]string{"PRIVATE KEY-----"}, regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----(?:.*?-----END [A-Z ]*PRIVATE KEY-----|.*)`), always(Credential)},
-
-	// URL userinfo: postgres://user:password@host, https://token@host.
-	{[]string{"://"}, regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.\-]*://)([^\s/@:"'<>]+:[^\s"'<>@]*(?:@[^\s/"'<>@]+)*|[^\s/?#:"'<>@]+)@`), redactUserinfo},
-
-	// A Cookie or Set-Cookie header, to the end of the line or the closing
-	// quote. It must hold a name=value pair, or it is a sentence.
-	{[]string{":"}, regexp.MustCompile(`(?i)\b((?:set-)?cookie\\?["']?[ \t]*:[ \t]*\[?\\?["']?)[^\s"'=;]+=[^\r\n"']+`), func(s string, m []int) (string, bool) {
-		return group(s, m, 1) + Credential, true
-	}},
-
-	// A credential-named key and its value: password=x, "api_key": "x",
-	// Authorization: Bearer x, STRIPE_SECRET_KEY=x.
-	{[]string{"=", ":"}, regexp.MustCompile(`(?i)(` + credentialWords + `)(\\*["']?)(\s*)(:=|=>|[:=])(\s*)(\[\s*)?((?:(?:bearer|basic|digest|token)\s+)?)(\\+"[^"\\\r\n]*|"(?:\\.|[^"\\\r\n])*"?|'(?:\\.|[^'\\\r\n])*'?|[^\s"'` + "`" + `&,;<>|]+)`), redactKeyValue},
-
-	// An authorization scheme with its credential.
-	{nil, regexp.MustCompile(`(?i)\b(bearer|basic)(\s+)([A-Za-z0-9._~+/\-]{8,}={0,2})`), func(s string, m []int) (string, bool) {
-		v := group(s, m, 3)
-		if strings.EqualFold(group(s, m, 1), "bearer") {
-			if !hasDigit(v) && !strings.HasSuffix(v, "=") && !randomLooking(v) {
-				return "", false // "bearer authentication"
-			}
-		} else if !strings.HasSuffix(v, "=") && (!randomLooking(v) || !hasUpper(v[1:]) || !hasLower(v)) {
-			return "", false // "basic functionality"
-		}
-		return group(s, m, 1) + group(s, m, 2) + Credential, true
-	}},
-
-	// JWTs and other base64url JSON objects, cut ones included.
-	{[]string{"eyJ"}, regexp.MustCompile(`\beyJ[A-Za-z0-9_\-]{8,}(?:\.[A-Za-z0-9_\-]*){0,2}`), always(Credential)},
-
-	// Provider and platform key prefixes.
-	{nil, regexp.MustCompile(`\b(?:sk-ant-[A-Za-z0-9_\-]{8,}|sk-[A-Za-z0-9_\-]{16,}|(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{8,}|(?:rlat|dpat|rcl|rlnt_pat|gho|ghp|ghu|ghs|ghr|github_pat|glpat|xox[abeprs]|xapp|whsec|GOCSPX)[_\-][A-Za-z0-9_\-]{10,}|(?:npm|hf)_[A-Za-z0-9]{30,}|SG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{16,}|AIza[0-9A-Za-z_\-]{20,}|ya29\.[0-9A-Za-z_\-]+|(?:AKIA|ASIA)[0-9A-Z]{16})`), always(Credential)},
-
-	// The signature or one-time code of a signed URL. The value must be long
-	// enough not to be a status (?code=404).
-	{[]string{"?", "&"}, regexp.MustCompile(`(?i)([?&](?:x-(?:amz|goog)-(?:signature|credential|security-token)|signature|sig|code|key)=)([^&\s"'<>)\]]{16,})`), func(s string, m []int) (string, bool) {
-		return group(s, m, 1) + Credential, true
-	}},
-
-	// A long run that looks random, whatever it is called.
-	{nil, regexp.MustCompile(`[A-Za-z0-9_\-+/]+={0,2}`), redactOpaque},
-
+// personalRules run after credentialRules, because a password may hold an '@'
+// and a connection string a host: addresses, then numbers.
+var personalRules = []rule{
 	// Email addresses, their URL-encoded form, and one cut short with "…".
 	{[]string{"@", "＠", "%40", "&#64;"}, regexp.MustCompile(emailLocal + emailAt + `(` + emailLabel + `(?:\.` + emailLabel + `)*\.\p{L}{2,})`), redactEmail},
 	{[]string{"…"}, regexp.MustCompile(emailLocal + emailAt + `[\p{L}\p{N}.\-]*…`), always(Email + "…")},
@@ -285,198 +368,6 @@ func redactEmail(s string, m []int) (string, bool) {
 		return "", false
 	}
 	return Email, true
-}
-
-func redactUserinfo(s string, m []int) (string, bool) {
-	user := group(s, m, 2)
-	if user == "git" {
-		return "", false
-	}
-	// https://host:8080/path@x: a port and a path, not a password.
-	if _, rest, ok := strings.Cut(user, ":"); ok {
-		if port, _, hasPath := strings.Cut(rest, "/"); hasPath && allDigits(port) {
-			return "", false
-		}
-	}
-	return group(s, m, 1) + Credential + "@", true
-}
-
-var (
-	// notASecretWord is what a credential-named key holds when it holds no
-	// credential.
-	notASecretWord = regexp.MustCompile(`(?i)^(?:true|false|null|nil|none|undefined|empty|missing|required|optional|invalid|expired|string|str|bytes?|any|unknown|redacted|include|omit|inherit|same-origin|(?:bearer|basic|token)\s*|\*+|x{3,}|\.{3,}|…)$`)
-	// template is a value filled in elsewhere: ${X}, $X, {{ x }}, <token>,
-	// with or without an authorization scheme before it.
-	template = regexp.MustCompile(`^(?:(?i:bearer|basic|token)\s+)?(?:\$[A-Za-z_{(]|\{|<|%[A-Za-z]|\[(?:credential|email|ip|phone|redacted|REDACTED)\])`)
-	// codeValue is an expression: os.Getenv(, cfg.APIKey, r.Header["x"],
-	// []byte(x), Credentials{}. A digit in it makes it a value.
-	codeValue = regexp.MustCompile(`^[&!]?[A-Za-z_]+(?:\.[A-Za-z_]+)*[(\[{]|^\]|^&?[A-Za-z_]+(?:\.[A-Za-z_]+)+$`)
-	wordValue = regexp.MustCompile(`^[A-Za-z_\-]+$`)
-	pathValue = regexp.MustCompile(`^\.{0,2}/[\w./\-]*$`)
-)
-
-func notASecret(v string) bool { return notASecretWord.MatchString(v) || template.MatchString(v) }
-
-func redactKeyValue(s string, m []int) (string, bool) {
-	key, op, raw := group(s, m, 1), group(s, m, 4), group(s, m, 8)
-	prefix := s[m[0]:m[2*8]]
-	if m[2*6] >= 0 && template.MatchString(s[m[2*6]:]) {
-		return "", false // already a placeholder
-	}
-
-	// A quoted value is a literal: it goes whatever it looks like, spaces
-	// included.
-	if q := strings.IndexAny(raw, `"'`); q == 0 || q > 0 && raw[0] == '\\' {
-		quote := raw[:q+1]
-		value := raw[q+1:]
-		closing := ""
-		if strings.HasSuffix(value, quote) {
-			value, closing = strings.TrimSuffix(value, quote), quote
-		}
-		if value == "" || notASecret(value) {
-			return "", false
-		}
-		return prefix + quote + Credential + closing, true
-	}
-
-	value := strings.TrimRight(raw, ".)]}*:")
-	rest := raw[len(value):]
-	tight := op == "=" && group(s, m, 3) == "" && group(s, m, 5) == ""
-	switch {
-	case value == "" || value[0] == '=', op == ":=", notASecret(value), template.MatchString(raw), codeValue.MatchString(raw), codeValue.MatchString(value), pathValue.MatchString(value):
-		return "", false
-	case allDigits(value):
-		// token: 4096 is a count, password=483920 is not.
-		if len(value) < 4 || len(value) < 6 && !tight {
-			return "", false
-		}
-	case wordValue.MatchString(value):
-		// "token: refused" is a sentence, token=refused may be a value.
-		// password=password is an argument passed by name.
-		if group(s, m, 7) == "" && (!tight || strings.EqualFold(value, identifierEnding(s[:m[0]])+key)) {
-			return "", false
-		}
-		if group(s, m, 7) != "" && !randomLooking(value) {
-			return "", false // "authorization: bearer token"
-		}
-	case utf8.RuneCountInString(value) < 4:
-		return "", false
-	}
-	return prefix + Credential + rest, true
-}
-
-// identifierEnding is the part of an identifier s ends with: db_ of "x, db_".
-func identifierEnding(s string) string {
-	i := len(s)
-	for i > 0 && (s[i-1] == '_' || isDigit(s[i-1]) || s[i-1]|0x20 >= 'a' && s[i-1]|0x20 <= 'z') {
-		i--
-	}
-	return s[i:]
-}
-
-// checksumPrefix introduces a published digest: h1:…= in go.sum, sha512-…==.
-var checksumPrefix = regexp.MustCompile(`(?:h1:|sha(?:256|384|512)[-:])$`)
-
-func redactOpaque(s string, m []int) (string, bool) {
-	run := s[m[0]:m[1]]
-	if len(run) < minOpaque {
-		return "", false
-	}
-	if checksumPrefix.MatchString(s[max(0, m[0]-8):m[0]]) || strings.HasPrefix(run, "sha256-") || strings.HasPrefix(run, "sha384-") || strings.HasPrefix(run, "sha512-") {
-		return "", false
-	}
-	// Base64 with '+' or padding in it, and an AWS secret access key (exactly
-	// 40), are judged whole. A path is judged one segment at a time.
-	if (strings.ContainsAny(run, "+=") || len(run) == 40) && opaque(run) {
-		return Credential, true
-	}
-	if !strings.Contains(run, "/") {
-		return Credential, opaque(run)
-	}
-	parts := strings.Split(run, "/")
-	found := false
-	for i, p := range parts {
-		if len(p) >= minOpaque && opaque(p) {
-			parts[i], found = Credential, true
-		}
-	}
-	return strings.Join(parts, "/"), found
-}
-
-// opaque reports whether run looks like a random token. Parts that are ids on
-// their own (hex, digits) say nothing, so resp_<hex>, a UUID and a pod name are
-// not opaque.
-func opaque(run string) bool {
-	var rest []string
-	longest := 0
-	for _, p := range strings.FieldsFunc(run, func(r rune) bool { return strings.ContainsRune("_-+/=", r) }) {
-		if allHex(p) {
-			continue
-		}
-		rest = append(rest, p)
-		longest = max(longest, len(p))
-	}
-	joined := strings.Join(rest, "-")
-	if !hasDigit(joined) || !randomLooking(joined) {
-		return false
-	}
-	if hasUpper(joined) && hasLower(joined) {
-		return len(joined) >= 24
-	}
-	return longest >= minOpaque
-}
-
-// minOpaque is the shortest run judged by its look alone.
-const minOpaque = 32
-
-// maxRandomRun is the longest average run of one character class (lower,
-// Capitalized, UPPER, digit) a random token has. Base62 averages 1.9 and stays
-// under 3 in 99% of 32-character draws; names in code (this repository's were
-// measured) start at 3.3.
-const maxRandomRun = 3.2
-
-// randomLooking reports whether s changes character class as often as a random
-// token does. A capital followed by lower case is one word, as in CamelCase.
-func randomLooking(s string) bool {
-	const (
-		none = iota
-		lower
-		upper
-		digit
-	)
-	chars, runs, prev, capitals := 0, 0, none, 0
-	for i := 0; i < len(s); i++ {
-		class := none
-		switch c := s[i]; {
-		case c >= 'a' && c <= 'z':
-			class = lower
-		case c >= 'A' && c <= 'Z':
-			class = upper
-		case c >= '0' && c <= '9':
-			class = digit
-		}
-		if class == none {
-			prev = none
-			continue
-		}
-		chars++
-		switch {
-		case class == lower && prev == upper:
-			if capitals > 1 {
-				runs++ // HTTPServer: HTTP, Server
-			}
-		case class != prev:
-			runs++
-		}
-		if class == upper {
-			if prev != upper {
-				capitals = 0
-			}
-			capitals++
-		}
-		prev = class
-	}
-	return runs > 0 && float64(chars) <= maxRandomRun*float64(runs)
 }
 
 // redactIPv6 takes a run of hex and colons that parses as an address of the
@@ -639,6 +530,10 @@ func digits(s string) int {
 func allDigits(s string) bool { return s != "" && digits(s) == len(s) }
 
 func hasDigit(s string) bool { return digits(s) > 0 }
+
+func isAlnum(c byte) bool { return isDigit(c) || c|0x20 >= 'a' && c|0x20 <= 'z' }
+
+func hasLetter(s string) bool { return hasUpper(s) || hasLower(s) }
 
 func hasUpper(s string) bool { return strings.ToLower(s) != s }
 

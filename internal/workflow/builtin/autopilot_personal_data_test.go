@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -258,6 +259,123 @@ func TestIssueWorkerAndResponder_PersonalDataReachesNoRequest(t *testing.T) {
 	requireNoPersonalData(t, sent, "post", "step failed for [email], [phone], token=[credential], commit "+reportCommit)
 }
 
+// The shapes a reviewer found going out: a credential named by a flag or a
+// cookie's key, and one in a list. The values are short words and hex, which
+// only their names give away.
+func TestAutopilot_NamedCredentialsReachNoRequest(t *testing.T) {
+	t.Parallel()
+	const leak = "ran login --password hunter2 --token 5f3a9c017be24d68 with session_cookie=abc123 and {\"api_key\": [\"k-1\", \"k-2\"]}"
+	const clean = "ran login --password [credential] --token [credential] with session_cookie=[credential] and {\"api_key\": [\"[credential]\", \"[credential]\"]}"
+	secrets := []string{"hunter2", "5f3a9c017be24d68", "abc123", "k-1", "k-2"}
+	requireClean := func(sent map[string][]string, step string, want ...string) {
+		t.Helper()
+		requireNoPersonalData(t, sent, step, want...)
+		for _, s := range secrets {
+			assert.NotContains(t, strings.Join(sent[step], "\n"), s, step)
+		}
+	}
+
+	sent := sentByStep(t, "autopilot-issue-worker", "trusted_labeler_opens_pr", func(sc *wfscenario.Scenario) {
+		for _, e := range sc.Events {
+			if e.Node == "agent" {
+				response := e.Output["response"].(map[string]any)
+				for _, f := range []string{"summary", "pr_title", "pr_body", "commit_message"} {
+					response[f] = leak
+				}
+			}
+		}
+	})
+	for _, step := range []string{"publish", "pr", "issue_comment_done"} {
+		requireClean(sent, step, clean)
+	}
+
+	sent = sentByStep(t, "autopilot-oncall", "personal_data_in_an_alert_and_its_triage_is_not_filed", func(sc *wfscenario.Scenario) {
+		for _, a := range sc.Inputs["alerts"].([]any) {
+			a.(map[string]any)["annotations"].(map[string]any)["headers"] = map[string]any{
+				"Authorization": []any{"k-1", "5f3a9c017be24d68"},
+				"Set-Cookie":    []any{map[string]any{"sid": "abc123"}},
+				"args":          []any{"login", "--password", "hunter2"},
+			}
+		}
+	})
+	for _, step := range []string{"file.created", "file.publish"} {
+		requireClean(sent, step, `"Authorization":["[credential]","[credential]"]`, `"Set-Cookie":[{"sid":"[credential]"}]`, `["login","--password","[credential]"]`)
+	}
+}
+
+// A failed gate's output is published by its last 3000 characters. Redaction
+// shortens text, so where the cut falls must not decide what is seen as a
+// secret.
+func TestGateOutput_IsRedactedBeforeItIsCut(t *testing.T) {
+	t.Parallel()
+	const secret = "swordfish-battery-staple"
+	begin, end := "-----BEGIN "+"PRIVATE KEY-----\n", "-----END "+"PRIVATE KEY-----\n"
+	body := strings.Repeat(strings.Repeat("Ab3+", 16)+"\n", 30)
+	// 2000 characters that redact to a tenth of it.
+	shrinks := strings.Repeat("token="+strings.Repeat("Ab3xZ", 38)+"\n", 10)
+	const last = "--- FAIL: TestCheckout (0.01s)\nFAIL"
+
+	for name, tc := range map[string]struct {
+		gate    map[string]any
+		secrets []string
+		want    string
+	}{
+		"secret across the old cut": {
+			gate:    map[string]any{"stdout": strings.Repeat("ok pkg\n", 200) + "password=\"" + strings.Repeat(secret+" ", 90) + "\"\n" + shrinks + last},
+			secrets: []string{secret, "Ab3xZ"}, want: last,
+		},
+		"key across the old cut": {
+			gate:    map[string]any{"stdout": "ok pkg\n" + begin + body + end + shrinks + strings.Repeat("ok pkg\n", 100) + last},
+			secrets: []string{"Ab3+"}, want: last,
+		},
+		"key the machine cut": {
+			gate: map[string]any{"truncated": true, "stdout": begin + "Ab3+\n\n... [900 lines truncated] ...\n\n" +
+				body[10:] + end + last},
+			secrets: []string{"Ab3+"}, want: last,
+		},
+		"line the machine cut": {
+			gate:    map[string]any{"truncated": true, "stdout": "ok\n\n... [900 lines truncated] ...\n\n" + secret + "\n" + last},
+			secrets: []string{secret}, want: last,
+		},
+		"output with no whole line": {
+			gate:    map[string]any{"truncated": true, "stdout": "ok\n\n... [2 lines truncated] ...\n\n" + secret},
+			secrets: []string{secret}, want: "too long to show here",
+		},
+		"the longest output a machine sends": {
+			gate:    map[string]any{"stdout": strings.Repeat("🙂", 131072-len(secret)-len(last)-11) + "\npassword=" + secret + "\n" + last},
+			secrets: []string{secret}, want: last,
+		},
+		"output over the limit": {
+			gate:    map[string]any{"stdout": strings.Repeat("password="+secret+"\n", 6000)},
+			secrets: []string{secret}, want: "too long to show here",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, w := range []struct{ workflow, scenario, gate, comment string }{
+				{"autopilot-issue-worker", "gate_still_failing_after_retry_publishes_nothing", "gate_retry", "issue_comment_failed"},
+				{"autopilot-review-responder", "gate_still_failing_blocks_and_pushes_nothing", "rounds.gate_retry", "rounds.summary"},
+			} {
+				sent := sentByStep(t, w.workflow, w.scenario, func(sc *wfscenario.Scenario) {
+					for _, e := range sc.Events {
+						if e.Node == w.gate {
+							for k, v := range tc.gate {
+								e.Output[k] = v
+							}
+						}
+					}
+				})
+				comment := strings.Join(sent[w.comment], "\n")
+				assert.Contains(t, comment, tc.want, w.workflow)
+				for _, s := range tc.secrets {
+					assert.NotContains(t, comment, s, w.workflow)
+				}
+				assert.Less(t, utf8.RuneCountInString(comment), 4000, w.workflow)
+			}
+		})
+	}
+}
+
 // The filter matches shapes, so the agents are told as well.
 func TestAutopilotAgents_AreToldNotToCopyPersonalData(t *testing.T) {
 	t.Parallel()
@@ -308,14 +426,41 @@ func TestRunbookWriters_RedactWhatTheAgentAdded(t *testing.T) {
 	assert.Equal(t, "", got[2].(map[string]any)["content"])
 	assert.Equal(t, "it is too long", got[2].(map[string]any)["problem"])
 
+	// A key over several lines, added to a page or inside one of its blocks,
+	// even one the page's telemetry limit cuts or whose header it already had.
+	begin, end := "-----BEGIN "+"PRIVATE KEY-----", "-----END "+"PRIVATE KEY-----"
+	key := begin + "\n" + strings.Repeat(strings.Repeat("Ab3+", 16)+"\n", 40) + "Zz==\n" + end
+	for name, tc := range map[string]struct{ base, content, want string }{
+		"added":                       {base, base + "\n" + key + "\nThen restart.", base + "\n[credential]\nThen restart."},
+		"added in the middle":         {base, strings.Replace(base, "Page the", key+"\nPage the", 1), strings.Replace(base, "Page the", "[credential]\nPage the", 1)},
+		"in a telemetry block":        {base, base + "\n```telemetry\n" + key + "\n```\n", base + "\n```telemetry\n[credential]\n```\n"},
+		"after a header the page had": {base + "\n" + begin, base + "\n" + key, base + "\n[credential]"},
+	} {
+		got := eval(checked, map[string]any{
+			"agent": map[string]any{"response": map[string]any{"learned": true, "revisions": []any{
+				map[string]any{"name": "api-notes", "content": tc.content, "why": "w"},
+			}}},
+			"pages": map[string]any{"list": []any{map[string]any{"name": "api-notes", "store": "hosted", "content": tc.base, "revision_id": "rev-1"}}},
+			"facts": map[string]any{"quotes": []any{}},
+		}, map[string]any{"issue_id": reportIssueKey})
+		require.Len(t, got, 1, name)
+		assert.Equal(t, tc.want, got[0].(map[string]any)["content"], name)
+		assert.Equal(t, "", got[0].(map[string]any)["problem"], name)
+	}
+
 	valid := mapAt(t, upkeepNode(t, "proposals"), "outputs")["valid"]
 	got = eval(valid, map[string]any{
 		"agent": map[string]any{"completed": true, "response": map[string]any{"proposals": []any{
 			map[string]any{"name": "new-notes", "base_revision": "", "content": "Ask jane.doe@example.com.", "message": "from jane.doe@example.com"},
+			// An edit keeps the page's contacts, and still holds no credential.
+			map[string]any{"name": "field-notes/orders-db", "base_revision": "rev-13", "content": base + "\n" + key, "message": "m"},
 		}}},
 		"facts": map[string]any{"pages": upkeepPages()},
 	}, nil)
-	require.Len(t, got, 1)
+	require.Len(t, got, 2)
+	edited, err := base64.StdEncoding.DecodeString(got[1].(map[string]any)["content_b64"].(string))
+	require.NoError(t, err)
+	assert.Equal(t, base+"\n[credential]", string(edited))
 	for field, want := range map[string]string{"content_b64": "Ask [email].", "message_b64": "Autopilot runbook upkeep: from [email]"} {
 		decoded, err := base64.StdEncoding.DecodeString(got[0].(map[string]any)[field].(string))
 		require.NoError(t, err)

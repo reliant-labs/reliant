@@ -515,8 +515,9 @@ nodes:
         # Each submitted revision, checked: a page name, hosted only (a repo page's learning goes to its -notes page),
         # its frontmatter naming it, and no telemetry outside a telemetry block. The content written is the agent's
         # page with its telemetry blocks made inert (untrustedPage) and, in what it added, personal data and
-        # credentials replaced by placeholders; lines the page already had keep the team's own contacts. Only the
-        # first five are considered.
+        # credentials replaced by placeholders; lines the page already had keep the team's own contacts. It is
+        # redacted whole, so a private key over several lines is found, and before its telemetry blocks are cut,
+        # which could halve a secret. Only the first five are considered.
         - id: draft
           type: compute
           outputs:
@@ -532,11 +533,11 @@ nodes:
                    cel.bind(hosted, pages.filter(p, p.name == name && p.store == 'hosted'),
                    cel.bind(repo, pages.filter(p, p.name == name && p.store == 'repo'),
                    cel.bind(base, size(hosted) > 0 ? string(hosted[0].content) : '',
-                   cel.bind(page, untrustedPage(string(r.?content.orValue(''))),
+                   cel.bind(raw, string(r.?content.orValue('')),
+                   cel.bind(page, untrustedPage(raw),
                    cel.bind(leaks, untrustedLeaks(page, nodes.facts.quotes, base),
-                   cel.bind(kept, base.split('\n'),
-                   cel.bind(content, size(page) > 60000 ? '' : size(hosted) == 0 ? redactPersonal(page)
-                       : page.split('\n').map(l, cel.bind(clean, redactPersonal(l), clean == l || l in kept ? l : clean)).join('\n'),
+                   cel.bind(content, size(raw) > 60000 || size(base) > 6000 ? ''
+                       : untrustedPage(redactPersonal(untrustedPage(raw, 60000), base)),
                    {
                      'name': untrustedText(name, 128),
                      'verb': size(hosted) > 0 ? 'edit' : 'new',
@@ -548,7 +549,7 @@ nodes:
                        : size(repo) > 0 && size(hosted) == 0 ? 'a repo page changes only by a pull request; its learning goes to ' + name + '-notes'
                        : size(hosted) > 0 && hosted[0].revision_id == '' ? 'its current revision could not be read'
                        : size(hosted) > 0 && size(hosted[0].content) > 6000 ? 'its current document exceeds the 6000-rune edit limit; no replacement is safe'
-                       : size(page) > 60000 ? 'it is too long'
+                       : size(raw) > 60000 ? 'it is too long'
                        : !content.split('\n').exists(x, x.trim() in ['name: ' + name, 'name: "' + name + '"', "name: '" + name + "'"]) ? 'its frontmatter does not name it ' + name
                        : size(leaks) > 0 ? 'it repeats telemetry outside a telemetry block: ' + leaks.join('; ')
                        : ''

@@ -402,7 +402,7 @@ func nullSafeSizeFunction() cel.EnvOption {
 
 // CustomFunctions returns all custom CEL functions we provide.
 func CustomFunctions() []cel.EnvOption {
-	return []cel.EnvOption{
+	return append([]cel.EnvOption{
 		cel.Function("sha256", cel.Overload("sha256_string", []*cel.Type{cel.StringType}, cel.StringType,
 			cel.UnaryBinding(func(v ref.Val) ref.Val {
 				return types.String(fmt.Sprintf("%x", sha256.Sum256([]byte(v.(types.String)))))
@@ -417,8 +417,7 @@ func CustomFunctions() []cel.EnvOption {
 		celDateInTimezoneFunction(),
 		celSpawnFunction(),
 		celUntrustedFunctions(),
-		celRedactPersonalFunction(),
-	}
+	}, celRedactPersonalFunctions()...)
 }
 
 // CelParseJsonFunction returns the parseJson CEL function.
