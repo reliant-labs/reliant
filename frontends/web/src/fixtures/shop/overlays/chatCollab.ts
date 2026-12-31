@@ -11,25 +11,21 @@
  *   chat-collab-view      the same, Alex at view
  *   chat-collab-unset     the same, from a server that names no level
  *   chat-collab-question  Alex at reply, the agent parked on a question
- *   chat-collab-funded    Alex at reply, Jon's chat on Jon's own AI account:
- *                         a send is refused (chat_personally_funded)
- *   chat-collab-waiting   Alex at reply, Alex's message held for the org's
- *                         AI accounts: the member's wait line
- *   chat-collab-owner-waiting  Alex's own chat, Maya's message held for the
- *                         org's AI accounts: the owner's wait note
+ *   chat-collab-waiting   Alex at reply, Alex's message waiting for an AI
+ *                         account: the member's wait line
+ *   chat-collab-owner-waiting  Alex's own chat, Maya's message waiting on a
+ *                         limit: the owner's wait note
  *
  * Every human message carries its author (Message.author_user_id /
  * author_name), so each is labelled. Times are relative to the pack clock.
  */
 import { create } from "@bufbuild/protobuf";
-import { Code } from "@connectrpc/connect";
 import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
 
-import { ChatAccessLevel, ChatActivity, ChatService, ListMessagesResponseSchema, UsageLimitWaitReason, WorkflowState, WorkflowStopReason, type Chat, type Message } from "@/gen/reliant/v1/chat_pb";
+import { ChatAccessLevel, ChatActivity, ChatService, ListMessagesResponseSchema, WorkflowState, WorkflowStopReason, type Chat, type Message } from "@/gen/reliant/v1/chat_pb";
 import { QuestionService } from "@/gen/reliant/v1/question_pb";
 import { ChatStreamEventSchema, EntityType, StreamingService, UserUpdateType, type StreamChatUpdatesRequest } from "@/gen/reliant/v1/streaming_pb";
 
-import { failing } from "../../overlay";
 import { defineFixturePack, type FixturePack } from "../../transport";
 import { chatHandlers, LATEST_SEQUENCE } from "../handlers/reliant/chats";
 import { chatStreamEvents, untilAborted } from "../handlers/reliant/streaming";
@@ -76,8 +72,8 @@ function transcript(reader: Reader, waiting = false): Message[] {
   return decodeFixtureJson(ListMessagesResponseSchema, { messages }).messages;
 }
 
-/** The hold a member's turn waits in, as the server words it to the owner (handlers chatproto.CollaboratorHoldWhy). */
-const COLLABORATOR_HOLD = "your organization's AI accounts (waiting for the organization's accounts; collaborators' messages never use a personal account)";
+/** A wait for the org's accounts, as the server words it to the owner. A member's turn waits as the owner's would. */
+const ORG_LIMIT_HOLD = "your organization's AI accounts (rate-limited)";
 
 function collabChat(reader: Reader, waiting = false): Chat {
   const c = chat({
@@ -88,10 +84,9 @@ function collabChat(reader: Reader, waiting = false): Chat {
   // The org whose roster names Jon and Maya (handlers/account.ts).
   c.orgId = DEMO_ORG;
   if (waiting) {
-    c.usageLimitWaitReason = UsageLimitWaitReason.COLLABORATOR_ORG_ACCOUNTS;
-    // The owner reads who and when; a member at reply, the reason alone.
+    // The owner reads who and when; a member at reply, neither.
     if (reader === "owner") {
-      c.usageLimitProvider = COLLABORATOR_HOLD;
+      c.usageLimitProvider = ORG_LIMIT_HOLD;
       c.usageLimitProbing = true;
       c.usageLimitResumesAt = new Date(demoNow() + 4 * MINUTE).toISOString();
     }
@@ -175,21 +170,10 @@ async function* stream(reader: Reader, waiting: boolean, req: StreamChatUpdatesR
   await untilAborted(ctx?.signal);
 }
 
-export function chatCollabOverlay(reader: Reader, { question = false, funded = false, waiting = false } = {}): FixturePack {
-  const name = `chat-collab-${funded ? "funded" : question ? "question" : waiting ? (reader === "owner" ? "owner-waiting" : "waiting") : reader}`;
+export function chatCollabOverlay(reader: Reader, { question = false, waiting = false } = {}): FixturePack {
+  const name = `chat-collab-${question ? "question" : waiting ? (reader === "owner" ? "owner-waiting" : "waiting") : reader}`;
   return defineFixturePack({
     name,
-    extends: funded
-      ? [
-          failing(
-            "chat-collab-funded-send",
-            ChatService.method.sendMessage,
-            Code.FailedPrecondition,
-            "this chat runs on Jon's own AI account, so only they can send to it until it is back on the organization's accounts",
-            { "x-forge-error-reason": "chat_personally_funded" },
-          ),
-        ]
-      : [],
     scenario: handlers(reader, question, waiting),
     routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => stream(reader, waiting, req, ctx) }),
   });

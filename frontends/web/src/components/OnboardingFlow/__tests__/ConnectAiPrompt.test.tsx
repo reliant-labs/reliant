@@ -25,10 +25,11 @@ vi.mock("@/store/modalStore", () => ({
 }));
 vi.mock("@/lib/analytics", () => ({ trackEvent: mocks.trackEvent }));
 vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => null }));
-vi.mock("@/lib/changesStore", () => ({
+// No snapshot, and no load to start.
+vi.mock("@/lib/changesStore", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/changesStore")>()),
   changesStore: () => null,
   startChanges: async () => undefined,
-  userChangeContext: () => ({}),
 }));
 
 import { useGlobalDataStore } from "@/store/globalDataStore";
