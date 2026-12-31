@@ -9,11 +9,11 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/chatselection"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
 
@@ -171,7 +171,7 @@ type WorkflowStore interface {
 // name. The per-request resolver (requestResolver) serves both, memoized,
 // when the store it wraps does (#2283).
 type WorkflowProvenanceReader interface {
-	ProjectWorkflowProvenance(ctx context.Context, projectID string) ([]config.WorkflowProvenance, error)
+	ProjectWorkflowProvenance(ctx context.Context, projectID string) ([]projectconfig.WorkflowProvenance, error)
 }
 
 // MachineNamer names a machine for display: see WorkflowProvenanceReader.

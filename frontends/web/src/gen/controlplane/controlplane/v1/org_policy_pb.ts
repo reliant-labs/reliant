@@ -443,7 +443,10 @@ export enum OrgPolicyMode {
   UNSPECIFIED = 0,
 
   /**
-   * The rule refuses what it does not admit.
+   * The rule refuses what it does not admit, wherever the platform enforces
+   * its section. Where the platform does not yet, it is counted as in AUDIT:
+   * GetOrgPolicyResponse.enforcement says which sections control-plane
+   * enforces.
    *
    * @generated from enum value: ORG_POLICY_MODE_ENFORCE = 1;
    */

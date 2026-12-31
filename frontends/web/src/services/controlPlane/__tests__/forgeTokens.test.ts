@@ -234,8 +234,9 @@ describe("what the token UI tells a person", () => {
     const bindingOnly = ["proxy:port", "mcp:connector", "daemon:resume", "ml:ledger"];
     // An authorization server issues these to their dedicated clients, each
     // as a token's only scope; a person never mints one on this page.
-    // reliant:mobile:read requires the reliant-mobile client and an expiry.
-    const oauthClientOnly = ["mcp:oauth", "mcp:forge", "reliant:mobile:read"];
+    // reliant:mobile:read and reliant:mobile:workspace each require the
+    // reliant-mobile client and an expiry.
+    const oauthClientOnly = ["mcp:oauth", "mcp:forge", "reliant:mobile:read", "reliant:mobile:workspace"];
     // obs:content:read is a separate personal grant, not an environment-bound
     // workload credential, so it remains in the offered catalog. ml:ledger
     // requires an environment binding and is excluded by bindingOnly above.

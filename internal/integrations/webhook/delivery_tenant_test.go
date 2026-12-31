@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
@@ -83,7 +83,7 @@ nodes:
 		assert.Equal(t, tc.owner, ev.UserID)
 		require.NotNil(t, ev.Definition)
 		assert.NotEmpty(t, ev.Definition.CatalogPin)
-		assert.Equal(t, config.DefinitionHash([]byte(definitions[tc.owner])), ev.Definition.ContentHash)
+		assert.Equal(t, projectconfig.DefinitionHash([]byte(definitions[tc.owner])), ev.Definition.ContentHash)
 		if tc.outcome == core.TriggerEventPending {
 			wantStarts[triggers.EventFireWorkflowID(ev.ID)] = 1
 		} else {
