@@ -192,3 +192,10 @@ func printSecrets(out io.Writer, secrets []tools.UsableSecret, metadata bool) er
 	}
 	return w.Flush()
 }
+
+func yesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
+}

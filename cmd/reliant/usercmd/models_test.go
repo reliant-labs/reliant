@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn/cliconntest"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
@@ -133,7 +134,7 @@ func laptopDaemon() *reliantv1.DaemonInfo {
 
 func newModelsHarness(t *testing.T, daemons ...*reliantv1.DaemonInfo) (*fakeModelCatalog, *fakeModelsRegistry) {
 	t.Helper()
-	isolateCLI(t)
+	cliconntest.Isolate(t)
 	catalog := &fakeModelCatalog{}
 	registry := &fakeModelsRegistry{daemons: daemons, configured: map[string][]string{"d-laptop": {"http://gpu-box.lan:8000/v1/"}}}
 	mux := http.NewServeMux()
@@ -154,7 +155,7 @@ func newModelsHarness(t *testing.T, daemons ...*reliantv1.DaemonInfo) (*fakeMode
 func TestModelsListLocalShowsTheMachineAndPin(t *testing.T) {
 	catalog, _ := newModelsHarness(t)
 
-	out, err := executeRoot(t, "models", "list", "--local")
+	out, err := executeIn(t, "", "models", "list", "--local")
 	require.NoError(t, err)
 	assert.Equal(t, "Bearer rlat_login", catalog.bearer)
 	assert.NotContains(t, out, "claude-4-sonnet", "--local lists only local models")
@@ -162,12 +163,12 @@ func TestModelsListLocalShowsTheMachineAndPin(t *testing.T) {
 	assert.Regexp(t, `llama3@local\s+Lab GPU\s+openai_compatible\s+no\s+8K\s+no\s+endpoint:ep-1`, out)
 	assert.Contains(t, out, `providers: ["<pin>"]`)
 
-	out, err = executeRoot(t, "models", "list")
+	out, err = executeIn(t, "", "models", "list")
 	require.NoError(t, err)
 	assert.Regexp(t, `claude-4-sonnet@anthropic\s+Anthropic\s+200K\s+yes`, out)
 	assert.Contains(t, out, "qwen3:latest@local")
 
-	out, err = executeRoot(t, "models", "list", "--local", "--json", "--org", "org-acme")
+	out, err = executeIn(t, "", "models", "list", "--local", "--json", "--org", "org-acme")
 	require.NoError(t, err)
 	assert.Equal(t, "org-acme", catalog.orgs[len(catalog.orgs)-1])
 	var doc struct {
@@ -182,7 +183,7 @@ func TestModelsListLocalShowsTheMachineAndPin(t *testing.T) {
 func TestModelsEndpointList(t *testing.T) {
 	newModelsHarness(t, laptopDaemon())
 
-	out, err := executeRoot(t, "models", "endpoint", "list")
+	out, err := executeIn(t, "", "models", "endpoint", "list")
 	require.NoError(t, err)
 	assert.Regexp(t, `laptop\s+ollama\s+http://localhost:11434/v1\s+detected\s+qwen3:latest\n`, out, "embedding-only models are not offered")
 	assert.Regexp(t, `laptop\s+vllm\s+http://gpu-box.lan:8000/v1\s+configured\s+unreachable: timeout`, out)
@@ -193,7 +194,7 @@ func TestModelsEndpointAddAndRemove(t *testing.T) {
 	_, registry := newModelsHarness(t, laptopDaemon())
 
 	// A URL without /v1: the daemon reports it as <root>/v1.
-	out, err := executeRoot(t, "models", "endpoint", "add", "http://localhost:9000/")
+	out, err := executeIn(t, "", "models", "endpoint", "add", "http://localhost:9000/")
 	require.NoError(t, err)
 	require.Len(t, registry.sets, 1)
 	assert.Equal(t, "d-laptop", registry.sets[0].GetDaemonId())
@@ -203,23 +204,23 @@ func TestModelsEndpointAddAndRemove(t *testing.T) {
 	assert.Contains(t, out, "It serves: mistral@local")
 
 	// The same server, spelled with /v1 as the inventory shows it, is a no-op.
-	out, err = executeRoot(t, "models", "endpoint", "add", "http://localhost:9000/v1", "--machine", "laptop")
+	out, err = executeIn(t, "", "models", "endpoint", "add", "http://localhost:9000/v1", "--machine", "laptop")
 	require.NoError(t, err)
 	assert.Contains(t, out, "laptop already looks for http://localhost:9000/v1")
 	assert.Len(t, registry.sets, 1)
 
 	// Removing it by the URL it was added with finds it in the canonical
 	// inventory.
-	out, err = executeRoot(t, "models", "endpoint", "remove", "http://localhost:9000", "--machine", "d-laptop")
+	out, err = executeIn(t, "", "models", "endpoint", "remove", "http://localhost:9000", "--machine", "d-laptop")
 	require.NoError(t, err)
 	assert.Contains(t, out, "Removed http://localhost:9000 on laptop.")
 	require.Len(t, registry.sets, 2)
 	assert.Equal(t, []string{"http://gpu-box.lan:8000/v1"}, registry.sets[1].GetBaseUrls())
 
-	_, err = executeRoot(t, "models", "endpoint", "remove", "http://localhost:11434/v1")
+	_, err = executeIn(t, "", "models", "endpoint", "remove", "http://localhost:11434/v1")
 	assert.ErrorContains(t, err, "was not added to laptop")
 
-	_, err = executeRoot(t, "models", "endpoint", "add", "localhost:9000")
+	_, err = executeIn(t, "", "models", "endpoint", "add", "localhost:9000")
 	assert.ErrorContains(t, err, "is not a model server URL")
 }
 
@@ -230,14 +231,14 @@ func TestModelsEndpointAddKeepsEndpointsTheStoredCopyLacks(t *testing.T) {
 	_, registry := newModelsHarness(t, laptopDaemon())
 	registry.storedMissing = true
 
-	_, err := executeRoot(t, "models", "endpoint", "add", "http://localhost:9000/v1")
+	_, err := executeIn(t, "", "models", "endpoint", "add", "http://localhost:9000/v1")
 	require.NoError(t, err)
 	require.Len(t, registry.sets, 1)
 	assert.Equal(t, []string{"http://gpu-box.lan:8000/v1", "http://localhost:9000/v1"}, registry.sets[0].GetBaseUrls())
 
 	// A machine that cannot be read is not written.
 	registry.offline = true
-	_, err = executeRoot(t, "models", "endpoint", "add", "http://localhost:9001/v1")
+	_, err = executeIn(t, "", "models", "endpoint", "add", "http://localhost:9001/v1")
 	assert.ErrorContains(t, err, "laptop must be online")
 	assert.ErrorContains(t, err, "nothing was changed")
 	assert.Len(t, registry.sets, 1)
@@ -249,7 +250,7 @@ func TestModelsEndpointRemoveRefusesACustomEndpointsRelay(t *testing.T) {
 	_, registry := newModelsHarness(t, laptopDaemon())
 	registry.configured["d-laptop"] = append(registry.configured["d-laptop"], "http://vpn-box.internal:8000/v1")
 
-	_, err := executeRoot(t, "models", "endpoint", "remove", "http://vpn-box.internal:8000")
+	_, err := executeIn(t, "", "models", "endpoint", "remove", "http://vpn-box.internal:8000")
 	assert.ErrorContains(t, err, `your custom endpoint "VPN box" reaches its server through laptop`)
 	assert.Empty(t, registry.sets)
 }
@@ -261,7 +262,7 @@ func TestModelsEndpointRemoveRefusesWhenTheRelayOwnerIsUnknown(t *testing.T) {
 	registry.configured["d-laptop"] = append(registry.configured["d-laptop"], "http://vpn-box.internal:8000/v1")
 	registry.endpointsErr = connect.NewError(connect.CodeUnavailable, errors.New("endpoints store unavailable"))
 
-	_, err := executeRoot(t, "models", "endpoint", "remove", "http://vpn-box.internal:8000")
+	_, err := executeIn(t, "", "models", "endpoint", "remove", "http://vpn-box.internal:8000")
 	assert.ErrorContains(t, err, "could not check whether a custom endpoint reaches its server through laptop")
 	assert.ErrorContains(t, err, "nothing was changed")
 	assert.Empty(t, registry.sets)
@@ -271,10 +272,10 @@ func TestModelsEndpointAddNeedsAMachineWhenThereAreSeveral(t *testing.T) {
 	desk := &reliantv1.DaemonInfo{DaemonId: "d-desk", Hostname: "desk", Status: reliantv1.DaemonStatus_DAEMON_STATUS_ACTIVE}
 	_, registry := newModelsHarness(t, laptopDaemon(), desk)
 
-	_, err := executeRoot(t, "models", "endpoint", "add", "http://localhost:9000/v1")
+	_, err := executeIn(t, "", "models", "endpoint", "add", "http://localhost:9000/v1")
 	assert.ErrorContains(t, err, "you have 2 machines (desk, laptop): pass --machine")
 
-	out, err := executeRoot(t, "models", "endpoint", "add", "http://down.lan:9000/v1", "--machine", "desk")
+	out, err := executeIn(t, "", "models", "endpoint", "add", "http://down.lan:9000/v1", "--machine", "desk")
 	require.NoError(t, err)
 	assert.Contains(t, out, "Added http://down.lan:9000/v1 on desk.")
 	assert.Contains(t, out, "desk could not reach it yet: connection refused")
@@ -282,11 +283,11 @@ func TestModelsEndpointAddNeedsAMachineWhenThereAreSeveral(t *testing.T) {
 
 	// An agent's shell may list, and is refused changes before any call.
 	t.Setenv(daemonpolicy.AgentShellEnv, "1")
-	_, err = executeRoot(t, "models", "endpoint", "add", "http://localhost:9000/v1", "--machine", "desk")
+	_, err = executeIn(t, "", "models", "endpoint", "add", "http://localhost:9000/v1", "--machine", "desk")
 	assert.ErrorIs(t, err, errAgentCannotChangeModelEndpoints)
-	_, err = executeRoot(t, "models", "endpoint", "remove", "http://down.lan:9000/v1", "--machine", "desk")
+	_, err = executeIn(t, "", "models", "endpoint", "remove", "http://down.lan:9000/v1", "--machine", "desk")
 	assert.ErrorIs(t, err, errAgentCannotChangeModelEndpoints)
 	assert.Len(t, registry.sets, 1)
-	_, err = executeRoot(t, "models", "list", "--local")
+	_, err = executeIn(t, "", "models", "list", "--local")
 	assert.NoError(t, err)
 }
