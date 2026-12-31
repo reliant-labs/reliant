@@ -4,6 +4,8 @@ description: >-
   payload) is keyed by its Alertmanager fingerprint like any other alert.
 inputs: {"service_repos": {"web": "reliant-labs/reliant"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "cccccccccccccccc", "labels": {"alertname": "NewIssue", "issue_id": "not-a-uuid", "service": "web"}, "annotations": {"summary": "s"}, "startsAt": "2026-10-14T20:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}]}
 events:
+  - node: visibility.repo
+    output: {"is_error": false, "data": {"private": true, "visibility": "private"}}
   - node: classify.search
     output: {"is_error": false, "data": {"total_count": 1, "items": [{"number": 913, "html_url": "https://github.com/x/y/issues/913", "state": "open"}]}}
   - node: classify.comment

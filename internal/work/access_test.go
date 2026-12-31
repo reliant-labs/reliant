@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -345,7 +346,7 @@ func TestWork_ALinkNeverWidensAccess(t *testing.T) {
 	}
 	_, err = w.svc.CreateTask(w.ctx, ben, work.CreateTaskInput{Title: "x", ProjectIDs: []string{project}})
 	assert.ErrorIs(t, err, work.ErrNotFound)
-	_, err = w.svc.ListTasks(w.ctx, ben, work.ListTasksInput{Filter: work.TaskFilter{ProjectID: project}})
+	_, err = w.svc.ListTasks(w.ctx, ben, work.ListTasksInput{Filter: work.TaskFilter{ProjectIDs: []string{project}}})
 	assert.ErrorIs(t, err, work.ErrNotFound)
 
 	// Replacing a task's projects leaves those he cannot read.
@@ -360,7 +361,7 @@ func TestWork_ALinkNeverWidensAccess(t *testing.T) {
 // project is a private project of userID's in orgID.
 func (w *world) project(userID, orgID string) string {
 	w.t.Helper()
-	id := "project-" + userID
+	id := "project-" + uuid.NewString()
 	now := w.clock.Now()
 	require.NoError(w.t, store.CreateProject(w.ctx, w.env.ORM, &store.Project{
 		ID: id, Name: id, Path: "/tmp/" + id, UserID: userID, OrgID: &orgID, Tags: []string{}, IsGitRepo: ptr(true),

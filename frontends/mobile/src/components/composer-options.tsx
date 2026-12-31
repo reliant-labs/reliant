@@ -1,6 +1,6 @@
 import type { JsonValue } from "@bufbuild/protobuf";
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import type { Chat } from "../gen/reliant/v1/chat_pb";
 import type { ModelInfo } from "../gen/reliant/v1/catalog_pb";
@@ -31,6 +31,7 @@ export function ComposerOptions({
   selectedPresets,
   onOptionsChange,
   onSelect,
+  children,
 }: {
   chat: Chat;
   disabled: boolean;
@@ -46,6 +47,7 @@ export function ComposerOptions({
     replacesModel: boolean,
   ) => void;
   onSelect: (selection: ModelSelection) => void;
+  children?: ReactNode;
 }) {
   const colors = usePalette();
   const [open, setOpen] = useState(false);
@@ -84,7 +86,7 @@ export function ComposerOptions({
     queryFn: ({ signal }) => presets.listPresets({ projectId: chat.projectId }, { signal }),
   });
   const hasSettings = canConfigure && !!(path || mode || tag);
-  if (!onAddAttachment && !onAddPhotos && !hasSettings) return null;
+  if (!onAddAttachment && !onAddPhotos && !hasSettings) return <>{children}</>;
   const seen = new Set<string>();
   const toChoices = (items: ModelInfo[], unavailable: boolean) =>
     items.flatMap((model) => {
@@ -119,6 +121,17 @@ export function ComposerOptions({
         : current;
   const modeLabel = (value: string) =>
     value === "plan" ? "Plan" : value === "manual" ? "Manual" : value;
+  const modelValue =
+    choices.find((c) => JSON.stringify(chosen) === c.key)?.label ||
+    (chosen == null ? "Default" : "Selected model");
+  const modeValue = mode?.choices.includes(String(currentMode))
+    ? modeLabel(String(currentMode))
+    : "Default";
+  const openPage = (target: Page) => {
+    Keyboard.dismiss();
+    setPage(target);
+    setOpen(true);
+  };
   const close = () => {
     setOpen(false);
     setPage("root");
@@ -190,20 +203,47 @@ export function ComposerOptions({
   );
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Chat options"
-        accessibilityState={{ disabled, expanded: open }}
-        disabled={disabled}
-        onPress={() => {
-          Keyboard.dismiss();
-          setPage("root");
-          setOpen(true);
-        }}
-        style={styles.button}
-      >
-        <NativeIcon name="plus" size={20} color={colors.quiet} />
-      </Pressable>
+      <View style={styles.composerRow}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Chat options"
+          accessibilityState={{ disabled, expanded: open }}
+          disabled={disabled}
+          onPress={() => openPage("root")}
+          style={styles.button}
+        >
+          <NativeIcon name="plus" size={20} color={colors.quiet} />
+        </Pressable>
+        {children}
+      </View>
+      {canConfigure && (mode || path) ? (
+        <View style={styles.quickSettings}>
+          {mode ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Mode: ${modeValue}`}
+              accessibilityState={{ disabled }}
+              disabled={disabled}
+              onPress={() => openPage("mode")}
+              style={[styles.quickSetting, { borderColor: colors.border }]}
+            >
+              <Text style={[styles.quickText, { color: colors.quiet }]}>Mode: {modeValue}</Text>
+            </Pressable>
+          ) : null}
+          {path ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Model: ${modelValue}`}
+              accessibilityState={{ disabled }}
+              disabled={disabled}
+              onPress={() => openPage("model")}
+              style={[styles.quickSetting, { borderColor: colors.border }]}
+            >
+              <Text style={[styles.quickText, { color: colors.quiet }]}>Model: {modelValue}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
       <ChatSheet
         visible={open && !disabled}
         onClose={close}
@@ -238,24 +278,9 @@ export function ComposerOptions({
                   { backgroundColor: colors.surface, borderColor: colors.border },
                 ]}
               >
-                {path
-                  ? setting(
-                      "model",
-                      "Model",
-                      choices.find((c) => JSON.stringify(chosen) === c.key)?.label ||
-                        (chosen == null ? "Default" : "Selected model"),
-                    )
-                  : null}
+                {path ? setting("model", "Model", modelValue) : null}
                 {tag ? setting("preset", "Preset", selectedPresets[""] || "None") : null}
-                {mode
-                  ? setting(
-                      "mode",
-                      "Mode",
-                      mode.choices.includes(String(currentMode))
-                        ? modeLabel(String(currentMode))
-                        : "Default",
-                    )
-                  : null}
+                {mode ? setting("mode", "Mode", modeValue) : null}
               </View>
             ) : null}
           </View>
@@ -360,6 +385,18 @@ export function ComposerOptions({
 }
 
 const styles = StyleSheet.create({
+  composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 2 },
+  quickSettings: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 4, gap: 4 },
+  quickSetting: {
+    minHeight: 44,
+    minWidth: 44,
+    maxWidth: "100%",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 12,
+  },
+  quickText: { fontSize: 13 },
   button: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   root: { gap: 12 },
   attachments: { flexDirection: "row", flexWrap: "wrap", gap: 10 },

@@ -3726,7 +3726,9 @@ type ListWorkTasksRequest struct {
 	// Its kind, and its id when set.
 	Assignee   *WorkAssignee `protobuf:"bytes,6,opt,name=assignee,proto3" json:"assignee,omitempty"`
 	Unassigned *bool         `protobuf:"varint,7,opt,name=unassigned,proto3,oneof" json:"unassigned,omitempty"`
-	ProjectId  *string       `protobuf:"bytes,8,opt,name=project_id,json=projectId,proto3,oneof" json:"project_id,omitempty"`
+	// Tasks naming any of these projects; empty is no filter. At most 50, and
+	// the caller must be able to read every one (else NotFound).
+	ProjectIds []string `protobuf:"bytes,8,rep,name=project_ids,json=projectIds,proto3" json:"project_ids,omitempty"`
 	// With (true) or without (false) an open wait.
 	Waiting *bool `protobuf:"varint,9,opt,name=waiting,proto3,oneof" json:"waiting,omitempty"`
 	// Tasks with an open wait that asks this user, waits that ask any member
@@ -3825,11 +3827,11 @@ func (x *ListWorkTasksRequest) GetUnassigned() bool {
 	return false
 }
 
-func (x *ListWorkTasksRequest) GetProjectId() string {
-	if x != nil && x.ProjectId != nil {
-		return *x.ProjectId
+func (x *ListWorkTasksRequest) GetProjectIds() []string {
+	if x != nil {
+		return x.ProjectIds
 	}
-	return ""
+	return nil
 }
 
 func (x *ListWorkTasksRequest) GetWaiting() bool {
@@ -5406,11 +5408,12 @@ type ClaimNextWorkTaskRequest struct {
 	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
 	Role  string                 `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`
 	// Empty is READY.
-	Categories    []WorkLaneCategory `protobuf:"varint,3,rep,packed,name=categories,proto3,enum=reliant.v1.WorkLaneCategory" json:"categories,omitempty"`
-	LaneIds       []string           `protobuf:"bytes,4,rep,name=lane_ids,json=laneIds,proto3" json:"lane_ids,omitempty"`
-	GoalId        string             `protobuf:"bytes,5,opt,name=goal_id,json=goalId,proto3" json:"goal_id,omitempty"`
-	TagId         string             `protobuf:"bytes,6,opt,name=tag_id,json=tagId,proto3" json:"tag_id,omitempty"`
-	ProjectId     string             `protobuf:"bytes,7,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	Categories []WorkLaneCategory `protobuf:"varint,3,rep,packed,name=categories,proto3,enum=reliant.v1.WorkLaneCategory" json:"categories,omitempty"`
+	LaneIds    []string           `protobuf:"bytes,4,rep,name=lane_ids,json=laneIds,proto3" json:"lane_ids,omitempty"`
+	GoalId     string             `protobuf:"bytes,5,opt,name=goal_id,json=goalId,proto3" json:"goal_id,omitempty"`
+	TagId      string             `protobuf:"bytes,6,opt,name=tag_id,json=tagId,proto3" json:"tag_id,omitempty"`
+	// As in ListWorkTasksRequest.
+	ProjectIds    []string `protobuf:"bytes,7,rep,name=project_ids,json=projectIds,proto3" json:"project_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5487,11 +5490,11 @@ func (x *ClaimNextWorkTaskRequest) GetTagId() string {
 	return ""
 }
 
-func (x *ClaimNextWorkTaskRequest) GetProjectId() string {
+func (x *ClaimNextWorkTaskRequest) GetProjectIds() []string {
 	if x != nil {
-		return x.ProjectId
+		return x.ProjectIds
 	}
-	return ""
+	return nil
 }
 
 type ClaimNextWorkTaskResponse struct {
@@ -6552,7 +6555,7 @@ const file_reliant_v1_work_proto_rawDesc = "" +
 	"\x0f_parent_goal_idB\t\n" +
 	"\a_closed\"B\n" +
 	"\x16UpdateWorkGoalResponse\x12(\n" +
-	"\x04goal\x18\x01 \x01(\v2\x14.reliant.v1.WorkGoalR\x04goal\"\xfd\x05\n" +
+	"\x04goal\x18\x01 \x01(\v2\x14.reliant.v1.WorkGoalR\x04goal\"\xeb\x05\n" +
 	"\x14ListWorkTasksRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x19\n" +
 	"\blane_ids\x18\x02 \x03(\tR\alaneIds\x12<\n" +
@@ -6564,15 +6567,15 @@ const file_reliant_v1_work_proto_rawDesc = "" +
 	"\bassignee\x18\x06 \x01(\v2\x18.reliant.v1.WorkAssigneeR\bassignee\x12#\n" +
 	"\n" +
 	"unassigned\x18\a \x01(\bH\x02R\n" +
-	"unassigned\x88\x01\x01\x12\"\n" +
-	"\n" +
-	"project_id\x18\b \x01(\tH\x03R\tprojectId\x88\x01\x01\x12\x1d\n" +
-	"\awaiting\x18\t \x01(\bH\x04R\awaiting\x88\x01\x01\x120\n" +
+	"unassigned\x88\x01\x01\x12\x1f\n" +
+	"\vproject_ids\x18\b \x03(\tR\n" +
+	"projectIds\x12\x1d\n" +
+	"\awaiting\x18\t \x01(\bH\x03R\awaiting\x88\x01\x01\x120\n" +
 	"\x12waiting_on_user_id\x18\n" +
-	" \x01(\tH\x05R\x0fwaitingOnUserId\x88\x01\x01\x12\x1d\n" +
-	"\aclaimed\x18\v \x01(\bH\x06R\aclaimed\x88\x01\x01\x12F\n" +
-	"\x0fcreated_by_kind\x18\f \x01(\x0e2\x19.reliant.v1.WorkActorKindH\aR\rcreatedByKind\x88\x01\x01\x12\x1b\n" +
-	"\x06search\x18\r \x01(\tH\bR\x06search\x88\x01\x01\x12\x1b\n" +
+	" \x01(\tH\x04R\x0fwaitingOnUserId\x88\x01\x01\x12\x1d\n" +
+	"\aclaimed\x18\v \x01(\bH\x05R\aclaimed\x88\x01\x01\x12F\n" +
+	"\x0fcreated_by_kind\x18\f \x01(\x0e2\x19.reliant.v1.WorkActorKindH\x06R\rcreatedByKind\x88\x01\x01\x12\x1b\n" +
+	"\x06search\x18\r \x01(\tH\aR\x06search\x88\x01\x01\x12\x1b\n" +
 	"\tpage_size\x18\x0e \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\x0f \x01(\tR\tpageToken\x12(\n" +
@@ -6580,8 +6583,7 @@ const file_reliant_v1_work_proto_rawDesc = "" +
 	"\n" +
 	"\b_goal_idB\t\n" +
 	"\a_tag_idB\r\n" +
-	"\v_unassignedB\r\n" +
-	"\v_project_idB\n" +
+	"\v_unassignedB\n" +
 	"\n" +
 	"\b_waitingB\x15\n" +
 	"\x13_waiting_on_user_idB\n" +
@@ -6715,7 +6717,7 @@ const file_reliant_v1_work_proto_rawDesc = "" +
 	"\x04role\x18\x03 \x01(\tR\x04role\"n\n" +
 	"\x15ClaimWorkTaskResponse\x12+\n" +
 	"\x05claim\x18\x01 \x01(\v2\x15.reliant.v1.WorkClaimR\x05claim\x12(\n" +
-	"\x04task\x18\x02 \x01(\v2\x14.reliant.v1.WorkTaskR\x04task\"\xed\x01\n" +
+	"\x04task\x18\x02 \x01(\v2\x14.reliant.v1.WorkTaskR\x04task\"\xef\x01\n" +
 	"\x18ClaimNextWorkTaskRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12\x12\n" +
 	"\x04role\x18\x02 \x01(\tR\x04role\x12<\n" +
@@ -6724,9 +6726,9 @@ const file_reliant_v1_work_proto_rawDesc = "" +
 	"categories\x12\x19\n" +
 	"\blane_ids\x18\x04 \x03(\tR\alaneIds\x12\x17\n" +
 	"\agoal_id\x18\x05 \x01(\tR\x06goalId\x12\x15\n" +
-	"\x06tag_id\x18\x06 \x01(\tR\x05tagId\x12\x1d\n" +
-	"\n" +
-	"project_id\x18\a \x01(\tR\tprojectId\"r\n" +
+	"\x06tag_id\x18\x06 \x01(\tR\x05tagId\x12\x1f\n" +
+	"\vproject_ids\x18\a \x03(\tR\n" +
+	"projectIds\"r\n" +
 	"\x19ClaimNextWorkTaskResponse\x12+\n" +
 	"\x05claim\x18\x01 \x01(\v2\x15.reliant.v1.WorkClaimR\x05claim\x12(\n" +
 	"\x04task\x18\x02 \x01(\v2\x14.reliant.v1.WorkTaskR\x04task\"\x9a\x01\n" +

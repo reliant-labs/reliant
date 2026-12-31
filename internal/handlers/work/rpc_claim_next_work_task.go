@@ -21,7 +21,7 @@ func (s *Service) ClaimNextWorkTask(
 	}
 	got, err := s.deps.Domain.ClaimNext(ctx, actor, work.ClaimNextInput{Role: req.Msg.GetRole(), Filter: work.TaskFilter{
 		Categories: convert(req.Msg.GetCategories(), categories.domain), LaneIDs: req.Msg.GetLaneIds(),
-		GoalID: req.Msg.GetGoalId(), TagID: req.Msg.GetTagId(), ProjectID: req.Msg.GetProjectId(),
+		GoalID: req.Msg.GetGoalId(), TagID: req.Msg.GetTagId(), ProjectIDs: req.Msg.GetProjectIds(),
 	}})
 	if err != nil {
 		return nil, svcerr.Wrap(err)

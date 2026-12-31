@@ -17,6 +17,7 @@ export type WorkspaceSidebarProps = {
   open: (chat: Chat) => void;
   onSearch?: () => void;
   onNew?: () => void;
+  onNewWorkspace?: () => void;
   onClose?: () => void;
   onProjects?: () => void;
   projectName?: string;
@@ -122,6 +123,7 @@ export function WorkspaceSidebar({
   open,
   onSearch,
   onNew,
+  onNewWorkspace,
   onClose,
   onProjects,
   projectName,
@@ -168,6 +170,9 @@ export function WorkspaceSidebar({
             detail={projectName || "All projects"}
             onPress={onProjects}
           />
+        ) : null}
+        {onNewWorkspace ? (
+          <NavRow icon="plus" label="New workspace" onPress={onNewWorkspace} />
         ) : null}
         {onInbox ? (
           <NavRow icon="tray" label="Inbox" count={unreadCount} onPress={onInbox} />

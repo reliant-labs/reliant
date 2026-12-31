@@ -216,8 +216,8 @@ Priority: `urgent`, `high`, `medium`, `low`, `none`.
 ## Surfaces
 
 - `reliant.v1.WorkService`, domain in `internal/work`, handlers in `internal/handlers/work`.
-  Task lists filter by lane, category, goal and tag (with descendants), assignee, project,
-  waiting, waiting on a given user (waits that ask any member included), claimed, creator kind and
+  Task lists filter by lane, category, goal and tag (with descendants), assignee, projects
+  (naming any of them; all must be readable), waiting, waiting on a given user (waits that ask any member included), claimed, creator kind and
   title.
 - Agent tools (about ten, tag `work`, feature-gated): `list_work`, `get_work_task`,
   `save_work_task`, `move_work_task`, `comment_work_task`, `link_work_task`,

@@ -969,7 +969,9 @@ message ListWorkTasksRequest {
   // Its kind, and its id when set.
   WorkAssignee assignee = 6;
   optional bool unassigned = 7;
-  optional string project_id = 8;
+  // Tasks naming any of these projects; empty is no filter. At most 50, and
+  // the caller must be able to read every one (else NotFound).
+  repeated string project_ids = 8;
   // With (true) or without (false) an open wait.
   optional bool waiting = 9;
   // Tasks with an open wait that asks this user, waits that ask any member
@@ -1161,7 +1163,8 @@ message ClaimNextWorkTaskRequest {
   repeated string lane_ids = 4;
   string goal_id = 5;
   string tag_id = 6;
-  string project_id = 7;
+  // As in ListWorkTasksRequest.
+  repeated string project_ids = 7;
 }
 
 message ClaimNextWorkTaskResponse {
