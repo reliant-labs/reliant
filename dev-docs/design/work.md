@@ -163,8 +163,8 @@ is left alone, so a state read before that next turn's claim does not end it.
 **A pause is not a failed attempt.** A person stops a run, or an agent does, or the run pauses
 itself because a step ran out of retries or its machine stayed offline. Nothing has failed to be
 done yet, so the sweep releases the claim, which does not count, and does so while 5 minutes of
-the lease remain: any read of the org's claims lapses an expired one without knowing what its run
-is doing, and a lapse counts. A release neither counts toward the three in a row nor starts the
+the lease remain: the next claim or move in the org lapses an expired one without knowing what its
+run is doing, and a lapse counts. A release neither counts toward the three in a row nor starts the
 count again. So a stopped run's claim is held for up to about 40 minutes unless someone releases
 it.
 

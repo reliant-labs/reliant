@@ -505,13 +505,24 @@ var purgeSteps = []step{
 	// its end users' ids and its metadata tags. They cascade with the runs;
 	// deleted by owner too, so a run kept for any reason never keeps them.
 	{"engine_runs", `DELETE FROM engine_runs WHERE user_id = $1`},
+}
 
-	// Tasks, goals and what the person wrote on them are the org's and stay
-	// (dev-docs/design/work.md). A claim says who is working on a task now,
-	// which a deleted account is not, and a person's has no lease to run out:
-	// their claims are released, in each task's history. The task is locked
-	// before its claim, as the domain does.
-	{"work_claims_release", `
+// releaseWorkClaims releases the person's active claims on tasks, their own and
+// their runs'. Tasks, goals and what the person wrote on them are the org's and
+// stay (dev-docs/design/work.md). A claim says who is working on a task now,
+// which a deleted account is not, and a person's has no lease to run out.
+//
+// It locks in the tasks domain's order, the org's board and then its tasks.
+// The board is taken exclusively: a lane's removal, a renumbering and a new
+// wait on a task each lock several tasks under it, and this locks several too.
+// It runs after the other steps, so a board is held briefly.
+func (p *Purger) releaseWorkClaims(ctx context.Context, userID string) (int64, error) {
+	if _, err := p.deps.DB.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($2::text || org_id, 0))
+		FROM (SELECT DISTINCT org_id FROM work_claims WHERE user_id = $1 AND state = 'active' ORDER BY org_id) o`,
+		userID, store.WorkBoardLockPrefix); err != nil {
+		return 0, fmt.Errorf("accountpurge: lock task boards: %w", err)
+	}
+	return p.exec(ctx, step{"work_claims_release", `
 		WITH held AS (
 			SELECT t.org_id, t.id FROM work_tasks t
 			WHERE EXISTS (SELECT 1 FROM work_claims c WHERE c.org_id = t.org_id AND c.task_id = t.id
@@ -526,7 +537,7 @@ var purgeSteps = []step{
 		INSERT INTO work_events (id, org_id, task_id, type, actor_kind, data)
 		SELECT gen_random_uuid()::text, org_id, task_id, 'task.claim_released', 'system',
 			jsonb_build_object('role', role, 'holder_kind', holder_kind, 'outcome', 'released', 'reason', reason)
-		FROM released`},
+		FROM released`}, userID)
 }
 
 // vaultKeysStep is the last statement of the purge, after every credential package has deleted
@@ -574,6 +585,12 @@ func (p *Purger) Purge(ctx context.Context, userID string) (int64, error) {
 			}
 			total += n
 		}
+
+		released, err := p.releaseWorkClaims(ctx, userID)
+		if err != nil {
+			return err
+		}
+		total += released
 
 		// Credentials last. These are live third-party OAuth refresh tokens and provider API
 		// keys; if any earlier step fails and the transaction rolls back, the user keeps working

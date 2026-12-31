@@ -670,8 +670,8 @@ func (s *service) SweepClaim(ctx context.Context, claim RunClaim, state RunState
 		case RunRunning:
 			return s.extend(ctx, c)
 		case RunPaused:
-			// Released, not lapsed, and before a read of the org's claims
-			// would find it past its lease and lapse it.
+			// Released, not lapsed, and before the next claim or move in the
+			// org finds it past its lease and lapses it.
 			if c.LeaseUntil.Sub(s.now()) > PausedReleaseMargin {
 				return nil
 			}

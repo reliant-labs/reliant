@@ -6,11 +6,13 @@ import (
 	"context"
 	"testing"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/accountpurge/purgetest"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Tasks are the org's: a deleted account's tasks and comments stay, and only
@@ -65,4 +67,45 @@ func TestPurge_ReleasesTheAccountsTaskClaimsAndKeepsTheOrgsTasks(t *testing.T) {
 	}, rows(`SELECT task_id || ' ' || type || ' ' || actor_kind || ' ' || data::text FROM work_events ORDER BY task_id`))
 	assert.Equal(t, []string{"t-1 " + gone, "t-2 " + kept}, rows(`SELECT id || ' ' || created_by_user_id FROM work_tasks ORDER BY id`))
 	assert.Equal(t, []string{"mine"}, rows(`SELECT body FROM work_comments`))
+}
+
+// The release takes the board before any task, as the domain does: a lane's
+// removal or renumbering holds the board while it locks its tasks, and a purge
+// holding one of them would deadlock with it.
+func TestPurge_TakesTheTaskBoardBeforeItsTasks(t *testing.T) {
+	repo, raw, cleanup := db.SetupTestDBWithRawDB(t)
+	defer cleanup()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		_, err := raw.Exec(q, args...)
+		require.NoError(t, err, q)
+	}
+	exec(`INSERT INTO work_lanes (id, org_id, name, category, position) VALUES ('lane', 'org', 'Ready', 'ready', 0)`)
+	exec(`INSERT INTO work_tasks (id, org_id, number, title, lane_id, created_by_kind, created_by_user_id)
+		VALUES ('t-1', 'org', 1, 'held', 'lane', 'person', 'user-gone')`)
+	exec(`INSERT INTO work_claims (id, org_id, task_id, role, holder_kind, user_id, fence)
+		VALUES ('c-1', 'org', 't-1', 'build', 'person', 'user-gone', 1)`)
+
+	mover, err := raw.Begin()
+	require.NoError(t, err)
+	defer func() { _ = mover.Rollback() }()
+	_, err = mover.Exec(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, store.WorkBoardLockPrefix+"org")
+	require.NoError(t, err)
+
+	purger := purgetest.New(t, repo)
+	done := make(chan error, 1)
+	go func() {
+		_, err := purger.Purge(context.Background(), "user-gone")
+		done <- err
+	}()
+	testkit.Eventually(t, "the purge waits for the board", func() bool {
+		var waiting int
+		err := raw.QueryRow(`SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event = 'advisory'`).Scan(&waiting)
+		return err == nil && waiting == 1
+	})
+	_, err = mover.Exec(`SELECT 1 FROM work_tasks WHERE id = 't-1' FOR NO KEY UPDATE NOWAIT`)
+	require.NoError(t, err, "the purge holds no task while it waits")
+	require.NoError(t, mover.Commit())
+	require.NoError(t, testkit.Receive(t, "the purge", done))
 }
