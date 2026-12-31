@@ -77,7 +77,7 @@ var credentialRules = []rule{
 
 	// A credential-named key and its value: password=x, "api_key": "x",
 	// Authorization: Bearer x, STRIPE_SECRET_KEY=x.
-	{[]string{"=", ":"}, regexp.MustCompile(`(?i)(` + credentialWords + `)(\\*["']?)(\s*)(:=|=>|[:=])(\s*)(\[\s*)?((?:(?:bearer|basic|digest|token|api-?key|key|ssws|negotiate|ntlm|aws4-hmac-sha256|signature|oauth)\s+)?)(` + quotedValue + `|[^\s"'` + "`" + `&,;<>|]+)`), redactKeyValue},
+	{[]string{"=", ":"}, regexp.MustCompile(`(?i)(` + credentialWords + `)(\\*["']?)(\s*)(:=|=>|[:=])(\s*)(\[\s*)?((?:(?:bearer|basic|digest|token|api-?key|key|ssws|negotiate|ntlm|aws4-hmac-sha256|signature|oauth)\s+)?)(\\*["']\[credential\]|` + quotedValue + `|[^\s"'` + "`" + `&,;<>|]+)`), redactKeyValue},
 
 	// A password with neither: "the password hunter2", a .netrc line, and an
 	// AWS secret key in a table.
@@ -308,6 +308,11 @@ func redactKeyValue(s string, m []int) (string, bool) {
 	if m[2*6] >= 0 && placeholderAt.MatchString(s[m[2*6]:]) {
 		return "", false // already a placeholder
 	}
+	// An earlier redaction left this, with no closing quote when the value had
+	// none. The next quote is then another's, and the text up to it no value.
+	if raw != Credential && strings.HasSuffix(raw, Credential) && redactedEnd.MatchString(s[m[1]:]) {
+		return "", false
+	}
 	// Read the whole literal before applying exemptions: its first line may
 	// be "none" or a template while later lines contain a credential.
 	if from, _, after, closed := literalAt(s, m[2*8], len(s)); from > 0 &&
@@ -370,6 +375,9 @@ func opensLines(s string, i int) bool {
 }
 
 var (
+	// redactedEnd follows a placeholder that is all of a value: the end of its
+	// line, or a quote or a code span that closes around it.
+	redactedEnd = regexp.MustCompile("^(?:[.,;:)}\\]]*[ \\t]*(?:[\\r\\n]|$)|\\\\*[\"'`])")
 	headerStart = regexp.MustCompile(`(?i)(?:^|[\s"'])x-(?:[a-z]+-)*$`)
 	valueRest   = regexp.MustCompile(`^((?:[,&][^\s"'` + "`" + `,&;<>|=:()\[\]{}]+)+)(?:[\s"']|$)`)
 )
