@@ -1,0 +1,12 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/613490581e6f.20261230T231908Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-613490581e6f.20261230T231909Z.go.tttLNf/test-go.log
+=== FAIL go TestDocsWorkflowExamplesValidate/integrations/overview.mdx:103 (test-go.log)
+--- FAIL: TestDocsWorkflowExamplesValidate/integrations/overview.mdx:103 (0.00s)
+    docs_workflow_examples_test.go:143: docs example integrations/overview.mdx:103 does not validate:
+          docs-example.edges: cycle detected: order -> check -> order (remove one of the edges to break the cycle)
+=== FAIL go TestDocsWorkflowExamplesValidate (test-go.log)
+--- FAIL: TestDocsWorkflowExamplesValidate (5.49s)
+    docs_workflow_examples_test.go:153: validated 90 workflow examples, skipped 5
+=== FAIL go package github.com/reliant-labs/reliant/cmd/reliant/cmd (test-go.log)
+FAIL
+coverage: 72.8% of statements
+FAIL	github.com/reliant-labs/reliant/cmd/reliant/cmd	136.028s
