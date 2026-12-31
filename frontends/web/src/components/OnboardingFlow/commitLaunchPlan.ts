@@ -71,7 +71,8 @@ import type { LaunchPlan } from "./types";
  * refreshes the existing row rather than minting a second machine. Any caller
  * that re-runs CreateDaemon for this user during onboarding must use this
  * exact name AND set refreshExisting — `GitHubConnectStep` re-runs it to
- * attach the picked repo. Without the flag the server refuses a repeated name.
+ * attach the picked repo when it clones onto this machine. Without the flag the
+ * server refuses a repeated name.
  */
 export const ONBOARDING_DAEMON_NAME = "onboarding-daemon";
 

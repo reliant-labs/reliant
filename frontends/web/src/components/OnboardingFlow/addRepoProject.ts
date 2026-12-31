@@ -34,10 +34,12 @@ import { machineDisplayName } from "@/lib/machineName";
  * # What is still a separate call, and why
  *
  * The CreateDaemon refresh stays. It is not part of adding the project — it
- * writes the picked repo onto the daemon row so the controller's init container
- * sees `git_repo`, which is a control-plane concern about the MACHINE. It is
- * best-effort: the clone below populates the working tree regardless, so a
- * refresh failure must not block onboarding.
+ * records the picked repo and branch on the machine's control-plane record,
+ * which is a concern about the MACHINE. It names no size, so the machine keeps
+ * the one the user chose, and it runs only when the clone is going to the
+ * machine onboarding made: refresh-by-name CREATES a machine when the name is
+ * free. It is best-effort: the clone below populates the working tree
+ * regardless, so a refresh failure must not block onboarding.
  */
 export interface AddRepoProjectResult {
   projectId: string | undefined;
@@ -55,7 +57,8 @@ export interface AddRepoProjectResult {
 
 export const ONBOARDING_DAEMON_NAME = "onboarding-daemon";
 const DAEMON_TYPE_MANAGED = 1;
-const DAEMON_SIZE_M = 8;
+/** controlplane.v1.DaemonSize.UNSPECIFIED: a refresh keeps the machine's size. */
+const DAEMON_SIZE_UNSPECIFIED = 0;
 
 /**
  * Chooses the machine to clone onto during onboarding.
@@ -101,20 +104,23 @@ export async function addRepoProject({
     );
   }
 
-  // Best-effort, and deliberately before the clone: it tells the controller
-  // which repo this machine is for. A failure here (plan limit, transient)
-  // must not stop the clone, which populates the tree by itself.
-  try {
-    await createDaemon({
-      name: ONBOARDING_DAEMON_NAME,
-      daemonType: DAEMON_TYPE_MANAGED,
-      size: DAEMON_SIZE_M,
-      gitRepo: cloneUrl,
-      gitBranch: branch,
-      refreshExisting: true,
-    });
-  } catch (refreshErr) {
-    console.warn("CreateDaemon refresh with git_repo failed (continuing with clone):", refreshErr);
+  // Best-effort, and deliberately before the clone: it records which repo this
+  // machine is for. A failure here (plan limit, transient) must not stop the
+  // clone, which populates the tree by itself. Any other machine is left alone:
+  // asking for this name then would make a second one.
+  if (daemon.name === ONBOARDING_DAEMON_NAME) {
+    try {
+      await createDaemon({
+        name: ONBOARDING_DAEMON_NAME,
+        daemonType: DAEMON_TYPE_MANAGED,
+        size: DAEMON_SIZE_UNSPECIFIED,
+        gitRepo: cloneUrl,
+        gitBranch: branch,
+        refreshExisting: true,
+      });
+    } catch (refreshErr) {
+      console.warn("CreateDaemon refresh with git_repo failed (continuing with clone):", refreshErr);
+    }
   }
 
   // ONE call: starts the clone, creates the project, records where the
