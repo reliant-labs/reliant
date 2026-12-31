@@ -16,6 +16,7 @@ import (
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/cliauth"
@@ -43,8 +44,8 @@ Listing and revoking use the resolved credential (RELIANT_TOKEN or your login).`
 
 // tokenServiceClient builds a Connect TokenService client on the resolved
 // server, authenticated with the given rlat_ bearer.
-func tokenServiceClient(conn *connection, bearer string) reliantv1connect.TokenServiceClient {
-	return reliantv1connect.NewTokenServiceClient(conn.httpClientWithBearer(bearer), conn.ServerURL)
+func tokenServiceClient(conn *cliconn.Connection, bearer string) reliantv1connect.TokenServiceClient {
+	return reliantv1connect.NewTokenServiceClient(conn.HTTPClientWithBearer(bearer), conn.ServerURL)
 }
 
 // mintableTokenScopes are the scopes an API token can carry, narrowest first:
@@ -180,14 +181,14 @@ PermissionDenied (scope_missing) on the rest. Valid scopes:
 			if err != nil {
 				return err
 			}
-			conn, err := resolveServer(cmd)
+			conn, err := cliconn.ResolveServer(cmd)
 			if err != nil {
 				return err
 			}
 			// The same choice as `reliant auth login`: the browser flow's
 			// callback needs a browser on this machine, the device flow does
 			// not. Prompts go to stderr so stdout carries only the token.
-			managed, err := isManagedMachine(cmd)
+			managed, err := cliconn.IsManagedMachine(cmd)
 			if err != nil {
 				return err
 			}
@@ -278,7 +279,7 @@ func newAuthTokenListCmd() *cobra.Command {
 		Use:   "list",
 		Short: "List API tokens (metadata only, never secrets)",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
@@ -286,7 +287,7 @@ func newAuthTokenListCmd() *cobra.Command {
 			client := tokenServiceClient(conn, conn.Token)
 			resp, err := client.ListTokens(cmd.Context(), connect.NewRequest(&reliantv1.ListTokensRequest{Kind: reliantv1.TokenKind_TOKEN_KIND_API.Enum()}))
 			if err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 			toks := resp.Msg.GetTokens()
 
@@ -338,7 +339,7 @@ func newAuthTokenRevokeCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			target := args[0]
 
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
@@ -346,7 +347,7 @@ func newAuthTokenRevokeCmd() *cobra.Command {
 
 			listResp, err := client.ListTokens(cmd.Context(), connect.NewRequest(&reliantv1.ListTokensRequest{Kind: reliantv1.TokenKind_TOKEN_KIND_API.Enum()}))
 			if err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 
 			matches := tokensToRevoke(listResp.Msg.GetTokens(), target)
@@ -360,7 +361,7 @@ func newAuthTokenRevokeCmd() *cobra.Command {
 
 			tok := matches[0]
 			if _, err := client.RevokeToken(cmd.Context(), connect.NewRequest(&reliantv1.RevokeTokenRequest{Id: tok.GetId()})); err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 
 			fmt.Fprintf(cmd.OutOrStdout(), "Revoked token %q (%s)\n", tok.GetName(), tok.GetId())

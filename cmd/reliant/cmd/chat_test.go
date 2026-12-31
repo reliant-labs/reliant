@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -68,8 +69,8 @@ func (f fakeMachines) ListDaemons(context.Context, *connect.Request[reliantv1.Li
 func withChatClients(t *testing.T, chats *fakeChats, machines fakeMachines) {
 	t.Helper()
 	prev := chatClients
-	chatClients = func(*cobra.Command) (chatClient, machineLister, *connection, error) {
-		return chats, machines, &connection{}, nil
+	chatClients = func(*cobra.Command) (chatClient, machineLister, *cliconn.Connection, error) {
+		return chats, machines, &cliconn.Connection{}, nil
 	}
 	t.Cleanup(func() { chatClients = prev })
 }
@@ -177,8 +178,8 @@ func TestChatCommandsDialTheServer(t *testing.T) {
 	mux.Handle(reliantv1connect.NewDaemonRegistryServiceHandler(registryHandler{machines: fakeMachines{daemons: []*reliantv1.DaemonInfo{{DaemonId: "d-build", Name: "build-box"}}}}))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	t.Setenv(envServerURL, srv.URL)
-	t.Setenv(envToken, "rlat_login")
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
+	t.Setenv(cliconn.EnvToken, "rlat_login")
 
 	out, err := executeRoot(t, "chat", "list")
 	require.NoError(t, err)

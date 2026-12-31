@@ -34,8 +34,7 @@ var declinedScaffolds = []string{
 	".github/workflows/e2e.yml",
 	".github/workflows/pgo-refresh.yml",
 	".github/workflows/proto-breaking.yml",
-	// Commands register through root.go, and the CLI has no metrics command.
-	"cmd/reliant/cmd/commands.go",
+	// The CLI has no metrics command.
 	"cmd/reliant/cmd/metrics.go",
 	"internal/metrics/metrics.go",
 	// Authentication is reliant's own (internal/auth, the NewUserAuth

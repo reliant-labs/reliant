@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -71,17 +72,17 @@ the archived ones instead, most recently archived first.
 without it, the project whose folder holds the current directory.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
 			p, err := resolveWorkspaceProject(cmd.Context(), newProjectServiceClient(conn), project)
 			if err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
-			list, err := listWorkspaces(cmd.Context(), reliantv1connect.NewWorktreeServiceClient(conn.httpClient(), conn.ServerURL), p.GetId(), archived)
+			list, err := listWorkspaces(cmd.Context(), reliantv1connect.NewWorktreeServiceClient(conn.HTTPClient(), conn.ServerURL), p.GetId(), archived)
 			if err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 			if asJSON {
 				return writeWorktreesJSON(cmd.OutOrStdout(), list)
@@ -119,15 +120,15 @@ An agent's shell is refused: an agent archives a workspace with its worktree
 tool, which refuses one a chat is working in.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
 			ctx := cmd.Context()
-			client := reliantv1connect.NewWorktreeServiceClient(conn.httpClient(), conn.ServerURL)
+			client := reliantv1connect.NewWorktreeServiceClient(conn.HTTPClient(), conn.ServerURL)
 			wt, err := resolveArchiveWorkspace(ctx, client, newProjectServiceClient(conn), strings.TrimSpace(args[0]), project)
 			if err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 			switch {
 			case wt.GetIsMain():
@@ -137,7 +138,7 @@ tool, which refuses one a chat is working in.`,
 			}
 			resp, err := client.ArchiveWorktree(ctx, connect.NewRequest(&reliantv1.ArchiveWorktreeRequest{WorktreeId: wt.GetId(), DeleteGitBranch: deleteBranch}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("archiving %s: %w", workspaceLabel(wt), err))
+				return conn.Annotate(fmt.Errorf("archiving %s: %w", workspaceLabel(wt), err))
 			}
 			if asJSON {
 				return writeJSON(cmd.OutOrStdout(), map[string]any{

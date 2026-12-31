@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/errreason"
@@ -57,8 +58,8 @@ func execWorkflowRunCmd(t *testing.T, register func(*http.ServeMux), args ...str
 	}
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	t.Setenv(envServerURL, srv.URL)
-	t.Setenv(envToken, "rlat_test")
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
+	t.Setenv(cliconn.EnvToken, "rlat_test")
 
 	cmd := newWorkflowRunCmd()
 	var out bytes.Buffer

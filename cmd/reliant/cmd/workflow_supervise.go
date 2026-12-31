@@ -16,6 +16,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/askuser"
@@ -29,17 +30,17 @@ import (
 // verb here talks to the server exclusively over its RPCs: no DB access.
 type superviseClients struct {
 	sdk  *reliant.Client
-	conn *connection
+	conn *cliconn.Connection
 }
 
 // newSuperviseClients resolves the connection and builds the SDK client on it,
 // the way `workflow follow` does.
 func newSuperviseClients(cmd *cobra.Command) (*superviseClients, error) {
-	conn, err := resolveConnection(cmd)
+	conn, err := cliconn.ResolveConnection(cmd)
 	if err != nil {
 		return nil, err
 	}
-	client, err := conn.sdkClient()
+	client, err := conn.SDKClient()
 	if err != nil {
 		return nil, err
 	}
@@ -54,20 +55,20 @@ func (c *superviseClients) rpcError(err error, what string) error {
 	if err == nil {
 		return nil
 	}
-	err = sdkCause(err)
-	if upgrade, ok := asUpgradeRequired(err); ok {
+	err = cliconn.SDKCause(err)
+	if upgrade, ok := cliconn.AsUpgradeRequired(err); ok {
 		return upgrade
 	}
 	switch connect.CodeOf(err) {
 	case connect.CodeNotFound:
 		return fmt.Errorf("%s: not found on %s — check the execution id, or %s may not have access",
-			what, c.conn.describeServer(), c.conn.describeCredential())
+			what, c.conn.DescribeServer(), c.conn.DescribeCredential())
 	case connect.CodePermissionDenied:
 		return fmt.Errorf("%s: permission denied — %s cannot access this execution on %s",
-			what, c.conn.describeCredential(), c.conn.describeServer())
+			what, c.conn.DescribeCredential(), c.conn.DescribeServer())
 	case connect.CodeUnauthenticated:
 		return fmt.Errorf("%s: %s was rejected by %s — run 'reliant auth token create' or 'reliant auth login'",
-			what, c.conn.describeCredential(), c.conn.describeServer())
+			what, c.conn.DescribeCredential(), c.conn.DescribeServer())
 	case connect.CodeUnavailable:
 		// The transport already names the server and where that URL came from;
 		// keep the cause rather than replacing it with a vaguer sentence.
@@ -146,7 +147,7 @@ Exit codes:
 // runWorkflowWatch drives a watch session (human-readable renderer) and exits
 // with the engine's exit code when non-zero, mirroring runWorkflowFollow.
 func runWorkflowWatch(cmd *cobra.Command, executionID string, flags *followFlags) error {
-	conn, err := resolveConnection(cmd)
+	conn, err := cliconn.ResolveConnection(cmd)
 	if err != nil {
 		return err
 	}
@@ -156,7 +157,7 @@ func runWorkflowWatch(cmd *cobra.Command, executionID string, flags *followFlags
 		return err
 	}
 
-	client, err := conn.sdkClient()
+	client, err := conn.SDKClient()
 	if err != nil {
 		return err
 	}
@@ -173,7 +174,7 @@ func runWorkflowWatch(cmd *cobra.Command, executionID string, flags *followFlags
 		out:     cmd.OutOrStdout(),
 		render:  execfollow.RenderText,
 		hooks:   hooks,
-		funding: reliantv1connect.NewProviderAccountServiceClient(conn.httpClient(), conn.ServerURL),
+		funding: reliantv1connect.NewProviderAccountServiceClient(conn.HTTPClient(), conn.ServerURL),
 	})
 	if err != nil {
 		return err
@@ -252,11 +253,11 @@ Drives the same event engine as 'watch'/'follow' and honors --timeout,
 // the stream quiet (Out discarded) until a gate opens, then prints the gate and
 // exits with the engine's code.
 func runWorkflowWaitForGate(cmd *cobra.Command, executionID string, jsonOut bool, timeout, interval time.Duration, tail bool) error {
-	conn, err := resolveConnection(cmd)
+	conn, err := cliconn.ResolveConnection(cmd)
 	if err != nil {
 		return err
 	}
-	client, err := conn.sdkClient()
+	client, err := conn.SDKClient()
 	if err != nil {
 		return err
 	}
@@ -513,7 +514,7 @@ for a machine-readable event stream.`,
 }
 
 // bindDaemonSessionFlag offers --daemon-session on one verb, for a machine that
-// has a daemon session but no stored login. resolveConnection reads it.
+// has a daemon session but no stored login. cliconn.ResolveConnection reads it.
 func bindDaemonSessionFlag(cmd *cobra.Command) {
 	cmd.Flags().Bool("daemon-session", false, "Use this server's existing signed-in daemon account without widening its permissions")
 }
@@ -681,8 +682,8 @@ func hasFailedStep(groups []statusStepGroup) bool {
 // listStepFailures reads the run's step history with its errors
 // (ListStepExecutions; GetWorkflowExecutions, which the snapshot reads, never
 // carries them) and keeps the most recent failed attempt per node and step.
-func listStepFailures(ctx context.Context, conn *connection, chatID string) ([]statusFailure, error) {
-	client := reliantv1connect.NewChatServiceClient(conn.httpClient(), conn.ServerURL)
+func listStepFailures(ctx context.Context, conn *cliconn.Connection, chatID string) ([]statusFailure, error) {
+	client := reliantv1connect.NewChatServiceClient(conn.HTTPClient(), conn.ServerURL)
 	resp, err := client.ListStepExecutions(ctx, connect.NewRequest(&reliantv1.ListStepExecutionsRequest{ChatId: chatID}))
 	if err != nil {
 		return nil, err

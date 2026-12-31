@@ -40,6 +40,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	typedconfig "github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/controlplaneroutes"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/gitpublish"
@@ -66,7 +67,7 @@ import (
 // the production approval service the owner approves on, the production
 // run_with_secrets tool (preview, card, execute), the production
 // secretexec.Client with the real secret_exec_tickets store, reliant's real
-// redeem route (grpc.NewSecretExecRedeemHandler, internal-service JWT
+// redeem route (controlplaneroutes.NewSecretExecRedeemHandler, internal-service JWT
 // included), an embedded NATS server, the gateway (ToolsDaemonService, the
 // NATSToolBridge, the daemon listener and its token auth), the NATSDaemonRouter
 // the worker sends daemon commands through, and the daemon runtime itself
@@ -139,7 +140,7 @@ func newFakeCP(t *testing.T, ticketStore secretexec.Store, envID string) *fakeCP
 	cp := &fakeCP{t: t, store: ticketStore, value: rigSecretValue, envID: envID}
 	// reliant's real redeem route, behind its real internal-service auth.
 	mux := http.NewServeMux()
-	mux.Handle(secretexec.RedeemPath, reliantgrpc.NewSecretExecRedeemHandler(ticketStore, rigInternalKey))
+	mux.Handle(secretexec.RedeemPath, controlplaneroutes.NewSecretExecRedeemHandler(ticketStore, rigInternalKey))
 	cp.redeemSrv = httptest.NewServer(mux)
 	t.Cleanup(cp.redeemSrv.Close)
 	cp.srv = httptest.NewServer(http.HandlerFunc(cp.resolve))
