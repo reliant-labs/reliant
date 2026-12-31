@@ -127,9 +127,12 @@ export function ReviewView() {
           }}
         />
       ) : review.items.length + doubt.items.length === 0 ? (
-        <div className="rounded-lg border border-border bg-surface" data-testid="gtm-review-empty">
-          <EmptyState icon={<ClipboardCheck />} title={forMe ? "Nothing for you to review" : "Nothing to review"} description="When a post or an email is sent for review, it shows up here until someone approves it or sends it back to draft." />
-        </div>
+        <>
+          <ReviewFilters items={review.items} filters={filters} campaigns={campaigns.data?.campaigns ?? []} channels={channels} />
+          <div className="rounded-lg border border-border bg-surface" data-testid="gtm-review-empty">
+            <EmptyState icon={<ClipboardCheck />} title={forMe ? "Nothing for you to review" : "Nothing to review"} description="When a post or an email is sent for review, it shows up here until someone approves it or sends it back to draft." />
+          </div>
+        </>
       ) : (
         <>
           {doubt.items.length > 0 && (
@@ -143,18 +146,18 @@ export function ReviewView() {
               </ul>
             </section>
           )}
-          {review.items.length > 0 && (
+          {(review.items.length > 0 || filters.active > 0) && (
             <div className="space-y-3">
               <ReviewFilters items={review.items} filters={filters} campaigns={campaigns.data?.campaigns ?? []} channels={channels} />
               {filters.shown.length > 0 ? (
                 <ul className="divide-y divide-border rounded-lg border border-border bg-surface" aria-label="Posts and emails in review" data-testid="gtm-review-list">
                   {filters.shown.map(row)}
                 </ul>
-              ) : (
+              ) : review.items.length > 0 ? (
                 <div className="rounded-lg border border-border bg-surface" data-testid="gtm-review-no-match">
                   <EmptyState title="Nothing matches these filters" description={`${review.items.length} in review ${review.items.length === 1 ? "is" : "are"} hidden.`} actionLabel="Show all" onAction={filters.clear} />
                 </div>
-              )}
+              ) : null}
             </div>
           )}
         </>
