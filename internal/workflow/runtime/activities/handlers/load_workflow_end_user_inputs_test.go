@@ -114,7 +114,8 @@ func TestLoadWorkflowActivity_RootLoadReportsWhereEndUserInputsCameFrom(t *testi
 
 	loads.WithLaunchEvents(&faultyLaunches{failures: 1000})
 	_, err = loads.Execute(ctx, LoadWorkflowInput{WorkflowName: "builtin://agent", ChatID: fromMarked, Root: true})
-	require.ErrorContains(t, err, "database unavailable", "the load is tried again, never taken for unmarked")
+	var retried interface{ RetriedByIdentity() }
+	require.ErrorAs(t, err, &retried, "the load is tried again, never taken for unmarked")
 
 	unconfigured := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
 	out, err = unconfigured.Execute(ctx, LoadWorkflowInput{WorkflowName: "builtin://agent", ChatID: fromApp, Root: true})

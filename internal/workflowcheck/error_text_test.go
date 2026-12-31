@@ -28,7 +28,7 @@ func TestOpen_LogsNoEndUsersWords(t *testing.T) {
 			payload := map[string]any{"summary": words}
 			runevents.MarkEndUserRun(payload, marked)
 
-			err := New(Deps{}).Open(context.Background(), Firing{
+			err := New(Deps{Store: nil, GitHub: nil, RunURL: nil}).Open(context.Background(), Firing{
 				Workflow: &reliantv1.Workflow{Check: &reliantv1.WorkflowCheck{Name: "review",
 					Repository: "{{ timestamp(trigger.payload.summary) }}", HeadSha: "abc"}},
 				Trigger: &core.Trigger{ID: "t"},

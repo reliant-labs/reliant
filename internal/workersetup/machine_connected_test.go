@@ -133,7 +133,7 @@ func TestAMachineConnectedMidRunIsReachedByTheNextToolCall(t *testing.T) {
 	executor.SetServerExecutor(toolexec.NewLocalToolExecutor(factory))
 	executeTools := handlers.NewExecuteToolsActivity(handlers.ExecuteToolsDeps{Store: rowreads.WithRepo(repo),
 		Rows: handlers.NewWorkspaceRows(env.ORM), ToolCalls: handlers.NewToolCalls(env.ORM), ToolExecutor: executor,
-		Preemption: store.NewAgentMessageExtStore(env.ORM)})
+		Preemption: store.NewAgentMessageExtStore(env.ORM), Triggers: handlers.NewTriggerReads(env.ORM)})
 	activities := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
 	activities.SetWorkerOptions(worker.Options{Interceptors: []interceptor.WorkerInterceptor{&machineFence{}}})
 	activities.RegisterActivity(executeTools.Execute)

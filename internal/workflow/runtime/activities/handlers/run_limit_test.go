@@ -374,6 +374,8 @@ func TestARunStartRunStartsFromAnEndUsersRunIsLimited(t *testing.T) {
 	assert.Equal(t, activitytypes.EndUserInputsFromElsewhere, loaded.EndUserInputs)
 
 	// A turn whose load did not say goes by the launch event.
+	_, err = store.InsertContextWindow(context.Background(), f.h.Repo().ORM(), &db.ContextWindow{ID: child + ":" + child + ":0", ThreadID: child})
+	require.NoError(t, err)
 	f.h.CreateTestUserMessage(context.Background(), child, child)
 	f.callLLM.triggers = NewTriggerReads(f.h.Repo().ORM())
 	turn := &noMachineFixture{h: f.h, chat: launcher.started.chat, callLLM: f.callLLM, driver: f.driver}

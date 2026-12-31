@@ -66,6 +66,7 @@ func (f *multiProjectChat) call(t *testing.T, name, input string) (*reliantv1.To
 	call := message.ToolCall{ID: "toolu_" + uuid.NewString(), Name: name, Input: input}
 	var output ExecuteToolsOutput
 	act := NewExecuteToolsActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), executor).WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM()))
+	act.triggers = NewTriggerReads(f.h.Repo().ORM())
 	require.NoError(t, f.h.ExecuteActivity(act.Execute, ExecuteToolsInput{
 		ChatID: f.chat, Thread: f.chat, ProjectPath: f.primaryDir, ToolCalls: []message.ToolCall{call},
 	}, &output), "a refusal never fails the activity: the conversation carries on")
