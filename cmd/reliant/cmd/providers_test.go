@@ -19,6 +19,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/orgfunding"
@@ -137,7 +138,7 @@ func newProvidersHarness(t *testing.T) *providersHarness {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	loginFor(t, srv.URL, fakeLoginToken)
-	t.Setenv(envServerURL, srv.URL)
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
 	return h
 }
 

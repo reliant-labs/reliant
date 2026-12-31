@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
 
@@ -80,7 +81,7 @@ Targets --server (else RELIANT_SERVER_URL, else the default), authenticated by
 RELIANT_TOKEN or the login 'reliant auth login' stored for that server.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
@@ -97,7 +98,7 @@ RELIANT_TOKEN or the login 'reliant auth login' stored for that server.`,
 				return errors.New("--json needs --yes: there is no prompt to answer in JSON mode")
 			}
 			if err := d.run(cmd.Context(), args[0]); err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 			return nil
 		},

@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
@@ -198,7 +199,7 @@ const daemonWhoAmITimeout = 15 * time.Second
 //   - anything else (a gateway too old to have WhoAmI, or unreachable): start
 //     anyway in the shared default instance. The runtime's foreign-id
 //     recovery keeps that from wedging.
-func accountForPastedToken(ctx context.Context, cmd *cobra.Command, conn *connection, gateway daemonGateway, token string, nonInteractive bool) (account string, verified bool, err error) {
+func accountForPastedToken(ctx context.Context, cmd *cobra.Command, conn *cliconn.Connection, gateway daemonGateway, token string, nonInteractive bool) (account string, verified bool, err error) {
 	owner, err := whoAmI(ctx, gateway, token)
 	switch {
 	case err == nil:
@@ -244,7 +245,7 @@ func whoAmI(ctx context.Context, gateway daemonGateway, token string) (string, e
 // The gateway's own reason is kept: "token does not grant daemon:connect"
 // is a token that is valid but is not a machine credential, whose remedy is
 // different from a mistyped or revoked one (TL-32).
-func tokenRejectedError(conn *connection, err error) error {
+func tokenRejectedError(conn *cliconn.Connection, err error) error {
 	code := connect.CodeOf(err)
 	var reason string
 	var connectErr *connect.Error
@@ -254,14 +255,14 @@ func tokenRejectedError(conn *connection, err error) error {
 	if strings.Contains(reason, cliauth.ScopeDaemon) {
 		return fmt.Errorf("token rejected by gateway %s (%s: %s) — this token is not a machine token: it lacks the %s scope. "+
 			"Run `reliant daemon start` without --token to pair this machine in the browser, or paste a token minted for a machine",
-			conn.describeGateway(), code.String(), reason, cliauth.ScopeDaemon)
+			conn.DescribeGateway(), code.String(), reason, cliauth.ScopeDaemon)
 	}
 	detail := code.String()
 	if reason != "" {
 		detail += ": " + reason
 	}
 	return fmt.Errorf("token rejected by gateway %s (%s) — verify the PAT is correct, not revoked, and was minted by %s",
-		conn.describeGateway(), detail, conn.describeServer())
+		conn.DescribeGateway(), detail, conn.DescribeServer())
 }
 
 // daemonDataDir derives `daemon start`'s data directory from f exactly as

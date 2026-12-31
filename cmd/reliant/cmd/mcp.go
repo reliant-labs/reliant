@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -81,18 +82,18 @@ directory.`,
 
 // mcpSession is a resolved connection, client and project for one command.
 type mcpSession struct {
-	conn      *connection
+	conn      *cliconn.Connection
 	client    mcpClient
 	projectID string
 }
 
 func openMCPSession(cmd *cobra.Command) (*mcpSession, error) {
-	conn, err := resolveConnection(cmd)
+	conn, err := cliconn.ResolveConnection(cmd)
 	if err != nil {
 		return nil, err
 	}
 	client := mcpRPC{
-		MCPServiceClient: reliantv1connect.NewMCPServiceClient(conn.httpClient(), conn.ServerURL),
+		MCPServiceClient: reliantv1connect.NewMCPServiceClient(conn.HTTPClient(), conn.ServerURL),
 		projects:         newProjectServiceClient(conn),
 	}
 	ref, _ := cmd.Flags().GetString("project")
@@ -102,7 +103,7 @@ func openMCPSession(cmd *cobra.Command) (*mcpSession, error) {
 	}
 	project, err := findProjectRef(cmd.Context(), client, ref)
 	if err != nil {
-		return nil, conn.annotate(err)
+		return nil, conn.Annotate(err)
 	}
 	return &mcpSession{conn: conn, client: client, projectID: project.GetId()}, nil
 }
@@ -132,7 +133,7 @@ func newMCPListCmd() *cobra.Command {
 			}
 			resp, err := s.client.ListServers(cmd.Context(), connect.NewRequest(&reliantv1.ListServersRequest{ProjectId: s.projectID}))
 			if err != nil {
-				return s.conn.annotate(fmt.Errorf("listing MCP servers: %w", err))
+				return s.conn.Annotate(fmt.Errorf("listing MCP servers: %w", err))
 			}
 			rows := mcpServerRows(resp.Msg.GetServers())
 			if jsonOut {
@@ -165,7 +166,7 @@ as mcp__<server>__<tool>.`,
 				if connect.CodeOf(err) == connect.CodeNotFound {
 					return fmt.Errorf("no MCP server %q is configured for this project: 'reliant mcp list' shows the ones that are", name)
 				}
-				return s.conn.annotate(fmt.Errorf("listing the tools of %s: %w", name, err))
+				return s.conn.Annotate(fmt.Errorf("listing the tools of %s: %w", name, err))
 			}
 			tools := resp.Msg.GetTools()
 			sort.Slice(tools, func(i, j int) bool { return tools[i].GetName() < tools[j].GetName() })
@@ -218,7 +219,7 @@ the server gets the new process.`,
 				if connect.CodeOf(err) == connect.CodeNotFound {
 					return fmt.Errorf("no MCP server %q is configured for this project: 'reliant mcp list' shows the ones that are", name)
 				}
-				return s.conn.annotate(fmt.Errorf("restarting %s: %w", name, err))
+				return s.conn.Annotate(fmt.Errorf("restarting %s: %w", name, err))
 			}
 			if !resp.Msg.GetSuccess() {
 				return fmt.Errorf("%s did not restart: %s", name, resp.Msg.GetMessage())

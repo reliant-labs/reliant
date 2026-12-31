@@ -19,6 +19,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/launch"
@@ -373,7 +374,7 @@ format, exit codes, and --hook).`,
 			workflowName := args[0]
 
 			// Resolve server + credentials (context-aware; legacy JWT fallback)
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
@@ -394,7 +395,7 @@ format, exit codes, and --hook).`,
 					return fmt.Errorf("resolving project path: %w", err)
 				}
 				resolvedProjectID, workspace, err = resolveRunFolder(cmd.Context(), newProjectServiceClient(conn),
-					reliantv1connect.NewWorktreeServiceClient(conn.httpClient(), conn.ServerURL), absPath, daemonID)
+					reliantv1connect.NewWorktreeServiceClient(conn.HTTPClient(), conn.ServerURL), absPath, daemonID)
 				if err != nil {
 					return err
 				}
@@ -418,7 +419,7 @@ format, exit codes, and --hook).`,
 			// and test_command=false stays text for a string input.
 			var declared map[string]*reliantv1.Input
 			if len(inputs) > 0 {
-				declared = runInputDeclarations(cmd.Context(), reliantv1connect.NewWorkflowServiceClient(conn.httpClient(), conn.ServerURL), resolvedProjectID, workflowRef)
+				declared = runInputDeclarations(cmd.Context(), reliantv1connect.NewWorkflowServiceClient(conn.HTTPClient(), conn.ServerURL), resolvedProjectID, workflowRef)
 			}
 			inputMap := make(map[string]interface{})
 			for _, kv := range inputs {
@@ -475,7 +476,7 @@ format, exit codes, and --hook).`,
 
 			// Connect client authenticated by the context bearer, mirroring how
 			// `reliant workflow follow` builds its ChatService client.
-			chatClient := reliantv1connect.NewChatServiceClient(conn.httpClient(), conn.ServerURL)
+			chatClient := reliantv1connect.NewChatServiceClient(conn.HTTPClient(), conn.ServerURL)
 
 			resp, err := chatClient.StartChat(cmd.Context(), connect.NewRequest(createReq))
 			// A project --project-path just found or created has no workflows
@@ -488,7 +489,7 @@ format, exit codes, and --hook).`,
 				})
 			}
 			if err != nil {
-				return conn.annotate(fmt.Errorf("starting workflow: %w", err))
+				return conn.Annotate(fmt.Errorf("starting workflow: %w", err))
 			}
 
 			// chat_id == execution_id: the follow surface is chat-scoped.

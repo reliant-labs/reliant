@@ -16,6 +16,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
@@ -53,8 +54,8 @@ func refuseFromAgentShell(*cobra.Command, []string) error {
 // Name resolution is a client-side list-and-match: names are unique per user
 // per project, so an ambiguous name is reported rather than guessed at.
 
-func newTriggerServiceClient(conn *connection) reliantv1connect.TriggerServiceClient {
-	return reliantv1connect.NewTriggerServiceClient(conn.httpClient(), conn.ServerURL)
+func newTriggerServiceClient(conn *cliconn.Connection) reliantv1connect.TriggerServiceClient {
+	return reliantv1connect.NewTriggerServiceClient(conn.HTTPClient(), conn.ServerURL)
 }
 
 // newTriggerCmd builds the `reliant trigger` command tree.
@@ -145,7 +146,7 @@ func (f *triggerDefinitionFlags) bind(cmd *cobra.Command) {
 func (f *triggerDefinitionFlags) definition(
 	ctx context.Context,
 	cmd *cobra.Command,
-	conn *connection,
+	conn *cliconn.Connection,
 	forUpdate bool,
 ) (*reliantv1.TriggerDefinition, error) {
 	if f.message == "" {
@@ -249,7 +250,7 @@ func (f *triggerDefinitionFlags) definition(
 // placeOnPool writes --machine-pool over def, resolved to a pool id, as the
 // one place its runs execute: the stored daemon or no-machine choice is
 // cleared, since exactly one of them is set. Nothing without the flag.
-func (f *triggerDefinitionFlags) placeOnPool(ctx context.Context, conn *connection, def *reliantv1.TriggerDefinition) error {
+func (f *triggerDefinitionFlags) placeOnPool(ctx context.Context, conn *cliconn.Connection, def *reliantv1.TriggerDefinition) error {
 	if f.machinePool == "" {
 		return nil
 	}
@@ -270,7 +271,7 @@ func (f *triggerDefinitionFlags) placeOnPool(ctx context.Context, conn *connecti
 func (f *triggerDefinitionFlags) resolveProjectID(
 	ctx context.Context,
 	cmd *cobra.Command,
-	conn *connection,
+	conn *cliconn.Connection,
 ) (string, error) {
 	if f.projectID != "" {
 		return f.projectID, nil
@@ -304,7 +305,7 @@ func newTriggerCreateCmd() *cobra.Command {
   reliant trigger create --name sweep --interval 30m --daemon build-box \
     --workflow builtin://agent --param depth=2 --message "Sweep the dependency tree."`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
@@ -315,7 +316,7 @@ func newTriggerCreateCmd() *cobra.Command {
 			resp, err := newTriggerServiceClient(conn).CreateTrigger(cmd.Context(),
 				connect.NewRequest(&reliantv1.CreateTriggerRequest{Trigger: def}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("creating trigger: %w", err))
+				return conn.Annotate(fmt.Errorf("creating trigger: %w", err))
 			}
 			printTriggerDetail(cmd.OutOrStdout(), resp.Msg.GetTrigger())
 			printFundingWarning(cmd.OutOrStdout(), resp.Msg.GetFundingWarning())
@@ -380,14 +381,14 @@ stored definition, for an activation of a workflow's declared trigger too:
   reliant trigger update main-push --machine-pool gate`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
 			client := newTriggerServiceClient(conn)
 			existing, err := resolveTrigger(cmd.Context(), client, args[0])
 			if err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 			flags.keepIdentityOf(existing)
 			def, err := updateDefinition(cmd, orgAccountsOnly, existing, func() (*reliantv1.TriggerDefinition, error) {
@@ -397,12 +398,12 @@ stored definition, for an activation of a workflow's declared trigger too:
 				return err
 			}
 			if err := flags.placeOnPool(cmd.Context(), conn, def); err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 			resp, err := client.UpdateTrigger(cmd.Context(),
 				connect.NewRequest(&reliantv1.UpdateTriggerRequest{Id: existing.GetId(), Trigger: def}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("updating trigger: %w", err))
+				return conn.Annotate(fmt.Errorf("updating trigger: %w", err))
 			}
 			printTriggerDetail(cmd.OutOrStdout(), resp.Msg.GetTrigger())
 			printFundingWarning(cmd.OutOrStdout(), resp.Msg.GetFundingWarning())
@@ -423,7 +424,7 @@ func newTriggerListCmd() *cobra.Command {
 		Use:   "list",
 		Short: "List your triggers",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
@@ -444,13 +445,13 @@ func newTriggerListCmd() *cobra.Command {
 				}
 				filter.ProjectID = projectID
 			}
-			client, err := conn.sdkClient()
+			client, err := conn.SDKClient()
 			if err != nil {
 				return err
 			}
 			list, err := client.Triggers.List(cmd.Context(), filter).All()
 			if err != nil {
-				return conn.annotate(fmt.Errorf("listing triggers: %w", sdkCause(err)))
+				return conn.Annotate(fmt.Errorf("listing triggers: %w", cliconn.SDKCause(err)))
 			}
 			if asJSON {
 				data, err := (protojson.MarshalOptions{UseProtoNames: true, EmitDefaultValues: true}).Marshal(&reliantv1.ListTriggersResponse{Triggers: list})
@@ -476,17 +477,17 @@ func newTriggerGetCmd() *cobra.Command {
 		Short: "Show one trigger",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
-			client, err := conn.sdkClient()
+			client, err := conn.SDKClient()
 			if err != nil {
 				return err
 			}
 			trigger, err := client.Triggers.Get(cmd.Context(), args[0])
 			if err != nil {
-				return conn.annotate(triggerLookupError(args[0], err))
+				return conn.Annotate(triggerLookupError(args[0], err))
 			}
 			label := describeTriggerConnection(cmd.Context(), newConnectionServiceClient(conn), trigger)
 			printTriggerDetailWith(cmd.OutOrStdout(), trigger, label)
@@ -513,19 +514,19 @@ Disabling pauses the Temporal schedule rather than deleting it, so the
 definition and firing history survive and re-enabling needs no re-derivation.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
 			client := newTriggerServiceClient(conn)
 			trigger, err := resolveTrigger(cmd.Context(), client, args[0])
 			if err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 			resp, err := client.SetTriggerEnabled(cmd.Context(),
 				connect.NewRequest(&reliantv1.SetTriggerEnabledRequest{Id: trigger.GetId(), Enabled: enabled}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("%s trigger: %w", verb, err))
+				return conn.Annotate(fmt.Errorf("%s trigger: %w", verb, err))
 			}
 			printTriggerDetail(cmd.OutOrStdout(), resp.Msg.GetTrigger())
 			printFundingWarning(cmd.OutOrStdout(), resp.Msg.GetFundingWarning())
@@ -550,18 +551,18 @@ The trigger's firing history survives, with its trigger id cleared — the runs
 it started are real and still exist.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
 			client := newTriggerServiceClient(conn)
 			trigger, err := resolveTrigger(cmd.Context(), client, args[0])
 			if err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 			if _, err := client.DeleteTrigger(cmd.Context(),
 				connect.NewRequest(&reliantv1.DeleteTriggerRequest{Id: trigger.GetId()})); err != nil {
-				return conn.annotate(fmt.Errorf("deleting trigger: %w", err))
+				return conn.Annotate(fmt.Errorf("deleting trigger: %w", err))
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Deleted trigger %q (%s)\n", trigger.GetName(), trigger.GetId())
 			return nil
@@ -584,19 +585,19 @@ webhook Reliant delivers to itself (a managed webhook, such as alerting) has
 no token to print: rotating re-provisions its sender with a new one.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
 			client := newTriggerServiceClient(conn)
 			trigger, err := resolveTrigger(cmd.Context(), client, args[0])
 			if err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 			resp, err := client.RotateWebhookToken(cmd.Context(),
 				connect.NewRequest(&reliantv1.RotateWebhookTokenRequest{Id: trigger.GetId()}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("rotating the token of trigger %q: %w", trigger.GetName(), err))
+				return conn.Annotate(fmt.Errorf("rotating the token of trigger %q: %w", trigger.GetName(), err))
 			}
 			out := cmd.OutOrStdout()
 			rotated := resp.Msg.GetTrigger()
@@ -626,21 +627,21 @@ decision those policies exist to make for the unattended case. The firing is
 asynchronous — use ` + "`trigger events`" + ` to see what it did.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
-			client, err := conn.sdkClient()
+			client, err := conn.SDKClient()
 			if err != nil {
 				return err
 			}
 			trigger, err := client.Triggers.Get(cmd.Context(), args[0])
 			if err != nil {
-				return conn.annotate(triggerLookupError(args[0], err))
+				return conn.Annotate(triggerLookupError(args[0], err))
 			}
 			fired, err := client.Triggers.Fire(cmd.Context(), trigger.GetId())
 			if err != nil {
-				return conn.annotate(fmt.Errorf("firing trigger: %w", sdkCause(err)))
+				return conn.Annotate(fmt.Errorf("firing trigger: %w", cliconn.SDKCause(err)))
 			}
 			out := cmd.OutOrStdout()
 			fmt.Fprintf(out, "Fired trigger %q\n", trigger.GetName())
@@ -673,17 +674,17 @@ pending firings however long the trigger's history is.`,
 			if err != nil {
 				return err
 			}
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
-			client, err := conn.sdkClient()
+			client, err := conn.SDKClient()
 			if err != nil {
 				return err
 			}
 			trigger, err := client.Triggers.Get(cmd.Context(), args[0])
 			if err != nil {
-				return conn.annotate(triggerLookupError(args[0], err))
+				return conn.Annotate(triggerLookupError(args[0], err))
 			}
 			// One page, as it always was: a zero limit is the server's default
 			// page, and the SDK's iterator would otherwise follow every page.
@@ -693,7 +694,7 @@ pending firings however long the trigger's history is.`,
 			events, err := client.Triggers.Events(cmd.Context(), trigger.GetId(),
 				reliant.EventFilter{Outcomes: outcomes, PageSize: int(limit), Limit: int(limit)}).All()
 			if err != nil {
-				return conn.annotate(fmt.Errorf("listing trigger events: %w", sdkCause(err)))
+				return conn.Annotate(fmt.Errorf("listing trigger events: %w", cliconn.SDKCause(err)))
 			}
 			// Every v1 server filters by outcome (the request field shipped in
 			// #415), but a server that ignored it would return a page that only
@@ -782,7 +783,7 @@ func triggerLookupError(idOrName string, err error) error {
 			return fmt.Errorf("no trigger with id or name %q", idOrName)
 		}
 	}
-	return fmt.Errorf("looking up trigger %q: %w", idOrName, sdkCause(err))
+	return fmt.Errorf("looking up trigger %q: %w", idOrName, cliconn.SDKCause(err))
 }
 
 // ambiguousTriggerMessage lays the SDK's one-line ambiguity error out the way
@@ -1126,8 +1127,8 @@ type triggerDaemonLister interface {
 	ListDaemons(context.Context, *connect.Request[reliantv1.ListDaemonsRequest]) (*connect.Response[reliantv1.ListDaemonsResponse], error)
 }
 
-func newDaemonRegistryClient(conn *connection) reliantv1connect.DaemonRegistryServiceClient {
-	return reliantv1connect.NewDaemonRegistryServiceClient(conn.httpClient(), conn.ServerURL)
+func newDaemonRegistryClient(conn *cliconn.Connection) reliantv1connect.DaemonRegistryServiceClient {
+	return reliantv1connect.NewDaemonRegistryServiceClient(conn.HTTPClient(), conn.ServerURL)
 }
 
 // resolveTriggerDaemon turns --daemon into a daemon id. An exact id wins;

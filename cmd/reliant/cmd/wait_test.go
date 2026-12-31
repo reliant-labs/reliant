@@ -18,6 +18,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
@@ -120,7 +121,7 @@ func newWaitServer(t *testing.T) *fakeWaitService {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	loginFor(t, srv.URL, fakeLoginToken)
-	t.Setenv(envServerURL, srv.URL)
+	t.Setenv(cliconn.EnvServerURL, srv.URL)
 	t.Setenv(daemonpolicy.AgentShellEnv, "")
 	return fake
 }

@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package cliconn
 
 import (
 	"errors"
@@ -24,16 +24,16 @@ func TestAnnotateScopeMissing(t *testing.T) {
 		}
 		return e
 	}
-	c := &connection{ServerURL: "https://api.example.test", Token: "rlat_x", TokenFrom: envToken}
+	c := &Connection{ServerURL: "https://api.example.test", Token: "rlat_x", TokenFrom: EnvToken}
 
-	got := c.annotate(scoped("reliant:api")).Error()
+	got := c.Annotate(scoped("reliant:api")).Error()
 	assert.Contains(t, got, "needs reliant:api, the whole API")
 	assert.Contains(t, got, "runs:start cover the RunService")
 	assert.NotContains(t, got, "re-authenticate")
 
-	got = c.annotate(scoped("triggers:fire")).Error()
+	got = c.Annotate(scoped("triggers:fire")).Error()
 	assert.Contains(t, got, "--scope triggers:fire")
 
-	got = c.annotate(connect.NewError(connect.CodePermissionDenied, errors.New("no"))).Error()
+	got = c.Annotate(connect.NewError(connect.CodePermissionDenied, errors.New("no"))).Error()
 	assert.Contains(t, got, "re-authenticate", "any other denial keeps its hint")
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	controlplanev1 "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
 	daemonv1 "github.com/reliant-labs/reliant/gen/controlplane/services/daemon/v1"
 	"github.com/reliant-labs/reliant/gen/controlplane/services/daemon/v1/controlplanev1connect"
@@ -127,11 +128,11 @@ func machineTypeName(t controlplanev1.DaemonType) string {
 // login. The control plane's origin is the authorization server the API
 // server names (RFC 8414), the same one `reliant auth login` signed in at.
 func machineClient(ctx context.Context, cmd *cobra.Command) (controlplanev1connect.DaemonServiceClient, error) {
-	conn, err := resolveConnection(cmd)
+	conn, err := cliconn.ResolveConnection(cmd)
 	if err != nil {
 		return nil, err
 	}
-	meta, err := oauth2.DiscoverAuthorizationServer(ctx, conn.httpClientWithBearer(""), conn.ServerURL)
+	meta, err := oauth2.DiscoverAuthorizationServer(ctx, conn.HTTPClientWithBearer(""), conn.ServerURL)
 	if err != nil {
 		return nil, fmt.Errorf("finding the control plane for %s: %w", conn.ServerURL, err)
 	}
@@ -139,7 +140,7 @@ func machineClient(ctx context.Context, cmd *cobra.Command) (controlplanev1conne
 	if issuer == "" {
 		return nil, fmt.Errorf("%s names no control plane; machines are managed only on hosted Reliant", conn.ServerURL)
 	}
-	return controlplanev1connect.NewDaemonServiceClient(conn.httpClient(), issuer), nil
+	return controlplanev1connect.NewDaemonServiceClient(conn.HTTPClient(), issuer), nil
 }
 
 // explainMachineErr turns the control plane's refusal of a login without
@@ -251,7 +252,7 @@ func newMachineListCmd() *cobra.Command {
 // machineLoads is, per connected machine, what its daemon last reported of its
 // CPU, memory and disk. Best effort: the list is still printed without it.
 func machineLoads(cmd *cobra.Command) map[string]string {
-	conn, err := resolveConnection(cmd)
+	conn, err := cliconn.ResolveConnection(cmd)
 	if err != nil {
 		return nil
 	}
@@ -402,7 +403,7 @@ a letter or digit, and no two of your machines share one.` + machineInWebApp,
 // registryClient is the Reliant API's DaemonRegistryService, reached as the
 // CLI login: it owns machine labels and pools.
 func registryClient(cmd *cobra.Command) (reliantv1connect.DaemonRegistryServiceClient, error) {
-	conn, err := resolveConnection(cmd)
+	conn, err := cliconn.ResolveConnection(cmd)
 	if err != nil {
 		return nil, err
 	}
