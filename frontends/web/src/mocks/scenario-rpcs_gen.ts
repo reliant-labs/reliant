@@ -313,7 +313,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=a395106d25c8c7fcc50489ee461b1a0bfcfd0595bb0c75878334d8e98f6bd578
+  // forge:hash=c0dbc3737e7109c82da6eb3e1eec1fe47c071d17d7f6a9ca9615e0f686620b38
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/GetGtmAttention"?: (req: import("@/gen/reliant/v1/gtm_attention_pb").GetGtmAttentionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_attention_pb").GetGtmAttentionResponseSchema>>;
@@ -367,6 +367,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/UpsertMetricSnapshot"?: (req: import("@/gen/reliant/v1/gtm_metrics_pb").UpsertMetricSnapshotRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_metrics_pb").UpsertMetricSnapshotResponseSchema>>;
     "reliant.v1.GtmService/RenderDeck"?: (req: import("@/gen/reliant/v1/gtm_deck_pb").RenderDeckRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_deck_pb").RenderDeckResponseSchema>>;
     "reliant.v1.GtmService/ListCampaignWorkflows"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").ListCampaignWorkflowsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").ListCampaignWorkflowsResponseSchema>>;
+    "reliant.v1.GtmService/ListGtmWorkflows"?: (req: import("@/gen/reliant/v1/gtm_workflows_pb").ListGtmWorkflowsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_workflows_pb").ListGtmWorkflowsResponseSchema>>;
     "reliant.v1.GtmService/ListCampaignTemplates"?: (req: import("@/gen/reliant/v1/gtm_steps_pb").ListCampaignTemplatesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_steps_pb").ListCampaignTemplatesResponseSchema>>;
     "reliant.v1.GtmService/UpsertCampaignTemplate"?: (req: import("@/gen/reliant/v1/gtm_steps_pb").UpsertCampaignTemplateRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_steps_pb").UpsertCampaignTemplateResponseSchema>>;
     "reliant.v1.GtmService/ApplyCampaignTemplate"?: (req: import("@/gen/reliant/v1/gtm_steps_pb").ApplyCampaignTemplateRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_steps_pb").ApplyCampaignTemplateResponseSchema>>;

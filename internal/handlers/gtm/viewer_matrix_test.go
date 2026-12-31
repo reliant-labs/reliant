@@ -270,6 +270,10 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.ListCampaignWorkflows(ctx, connect.NewRequest(&pb.ListCampaignWorkflowsRequest{OrgId: org, CampaignId: id}))
 			return err
 		},
+		"ListGtmWorkflows": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListGtmWorkflows(ctx, connect.NewRequest(&pb.ListGtmWorkflowsRequest{OrgId: org}))
+			return err
+		},
 		"ListMetricSnapshots": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.ListMetricSnapshots(ctx, connect.NewRequest(&pb.ListMetricSnapshotsRequest{OrgId: org}))
 			return err

@@ -10,8 +10,14 @@
  * tier it starts under.
  *
  * Crash reports are a separate switch and keep the user id, which the runtime
- * withholds while opted out, so it is stamped here then (never under GPC or
- * DNT, as the runtime does).
+ * withholds while opted out, so once the SDK runs it is stamped here then
+ * (never under GPC or DNT, as the runtime does).
+ *
+ * Before the SDK runs nothing is stamped here. The runtime is told the user,
+ * queues it, and reads GPC / DNT again as it replays it, ahead of the errors it
+ * held. So those carry the id only if the gate is open as the SDK starts (shut,
+ * the user is replayed as nobody), and an event recorded before anyone was
+ * named carries none.
  */
 
 import {
@@ -22,7 +28,7 @@ import {
   revokeAnalyticsConsent,
   setTelemetryUser,
 } from "@reliantlabs/forge-web-runtime";
-import { setCrashReportUser, setTelemetryAttributes } from "@reliantlabs/forge-web-runtime/telemetry";
+import { setTelemetryAttributes } from "@reliantlabs/forge-web-runtime/telemetry";
 
 import {
   privacyConsent,
@@ -44,6 +50,8 @@ let refused = false;
 let sdkAsked = false;
 /** The SDK is loading, holding what was recorded so far. */
 let starting = false;
+/** The SDK has started: the runtime may be told the user. */
+let sdkRunning = false;
 /** Keeps the gate shut until the SDK has started, so what it held is dropped. */
 let holding = false;
 let unwatch: (() => void) | null = null;
@@ -70,12 +78,10 @@ function browserAsksNotToTrack(): boolean {
 
 // The user id for crash reports, which the runtime withholds while opted out.
 function stampCrashReportUser(): void {
+  if (!sdkRunning) return;
   const next = userId && !browserAsksNotToTrack() ? userId : "";
   if (!next && !stamped) return;
   stamped = next;
-  // The runtime keeps this policy through queued-user replay, not just until
-  // the next analytics identity update.
-  setCrashReportUser(next);
   setTelemetryAttributes({ userId: next });
 }
 
@@ -85,9 +91,10 @@ export function nameTelemetryUser(id: string | null): void {
   userId = id;
   watchAnalyticsConsent();
   applyAnalyticsConsent();
-  // Named to the runtime only while open: a user it holds from a closed gate is
-  // replayed as no user at all, ahead of the errors it held while loading.
-  if (open) setTelemetryUser(id);
+  // Until the SDK runs, the runtime only queues it, so it is told of every
+  // change and never replays an account that has gone. Running and closed,
+  // telling it would blank the id on crash reports.
+  if (!sdkRunning || open) setTelemetryUser(id);
   else stampCrashReportUser();
 }
 
@@ -154,21 +161,24 @@ export function watchAnalyticsConsent(): void {
 }
 
 /**
- * Call as the SDK starts, and the returned function once it has. What the
- * runtime holds may be from before an account change, or from while the switch
- * was off, so the gate then stays shut meanwhile, which drops it.
+ * Call as the SDK starts, and the returned function once it has, saying
+ * whether it is running. What the runtime holds may be from before an account
+ * change, or from while the switch was off, so the gate then stays shut
+ * meanwhile, which drops it.
  */
-export function startAnalyticsGate(): () => void {
+export function startAnalyticsGate(): (running: boolean) => void {
   sdkAsked = true;
   starting = true;
   holding = accountChanged || refused;
   applyAnalyticsConsent();
-  return () => {
+  return (running) => {
     starting = false;
     holding = false;
+    sdkRunning = running;
     applyAnalyticsConsent();
-    // Replaying what it held, the runtime blanks the id it withholds.
+    // Both read GPC / DNT again, which may have changed while it loaded.
     if (!open) stampCrashReportUser();
+    else if (sdkRunning) setTelemetryUser(userId);
   };
 }
 
@@ -183,5 +193,6 @@ export function resetAnalyticsGateForTests(): void {
   refused = false;
   sdkAsked = false;
   starting = false;
+  sdkRunning = false;
   holding = false;
 }

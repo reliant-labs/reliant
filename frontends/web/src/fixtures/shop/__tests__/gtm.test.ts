@@ -894,6 +894,7 @@ describe("the writes", () => {
       addSuppression: () => client.addSuppression({ ...other, entry: "a@example.com" }), removeSuppression: () => client.removeSuppression({ ...other, entry: "a@example.com" }),
       listAutoActions: () => client.listAutoActions(other), listGmailSendAs: () => client.listGmailSendAs(other),
       listCampaignWorkflows: () => client.listCampaignWorkflows({ ...other, campaignId: "x" }),
+      listGtmWorkflows: () => client.listGtmWorkflows(other),
       linkCampaignWorkflow: () => client.linkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x", purpose: GtmWorkflowPurpose.OTHER }),
       unlinkCampaignWorkflow: () => client.unlinkCampaignWorkflow({ ...other, campaignId: "x", workflowId: "x" }),
       listWorkflowTemplates: () => client.listWorkflowTemplates(other), getWorkflowTemplate: () => client.getWorkflowTemplate({ ...other, key: "drafter" }),
@@ -971,8 +972,9 @@ describe("the writes", () => {
     // recorded metrics their list and upsert (gtm_metrics.proto),
     // RenderDeck renders a DECK item's preview (gtm_deck.proto),
     // link tagging GetCampaignAttribution, and the work ledger ResetWorkAttempt;
-    // ads (gtm_ads.proto) add six, the nav's counts (gtm_attention.proto) one.
-    expect(GtmService.methods.length).toBe(136);
+    // ads (gtm_ads.proto) add six, the nav's counts (gtm_attention.proto) one,
+    // and every GTM workflow ListGtmWorkflows.
+    expect(GtmService.methods.length).toBe(137);
   });
 
   it("serves a signal inbox: best score first, a paste stored once, and a person's decisions", async () => {

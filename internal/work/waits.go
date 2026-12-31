@@ -43,7 +43,12 @@ func asks(w, userID string, departed []string) (string, []any) {
 // released one neither counts nor ends it.
 func (s *service) failures(ctx context.Context, orgID, taskID, role string) (int32, []string, error) {
 	claims, err := rows[store.WorkClaim](ctx, s.deps.DB, func(q *bun.SelectQuery) *bun.SelectQuery {
-		return q.Where("org_id = ?", orgID).Where("task_id = ?", taskID).Where("role = ?", role).OrderExpr("fence DESC").Limit(MaxPageSize)
+		return q.Where("org_id = ?", orgID).Where("task_id = ?", taskID).Where("role = ?", role).
+			Where("state IN ('failed', 'lapsed')").
+			Where(`fence > (SELECT COALESCE(max(boundary.fence), 0) FROM work_claims boundary
+				WHERE boundary.org_id = ? AND boundary.task_id = ? AND boundary.role = ?
+				AND (boundary.state = 'done' OR boundary.counts_against_limit = false))`, orgID, taskID, role).
+			OrderExpr("fence DESC")
 	})
 	if err != nil {
 		return 0, nil, err

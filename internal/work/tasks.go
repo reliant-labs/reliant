@@ -126,7 +126,7 @@ func (s *service) CreateTask(ctx context.Context, actor Actor, in CreateTaskInpu
 	}
 	id := newID()
 	err = s.tx(ctx, func(ctx context.Context) error {
-		if err := s.shareBoard(ctx, actor.OrgID); err != nil {
+		if err := s.lockBoard(ctx, actor.OrgID); err != nil {
 			return err
 		}
 		lanes, err := s.lanes(ctx, actor.OrgID)
@@ -593,7 +593,7 @@ func (s *service) MoveTask(ctx context.Context, actor Actor, in MoveTaskInput) (
 		return Task{}, err
 	}
 	err := s.tx(ctx, func(ctx context.Context) error {
-		if err := s.shareBoard(ctx, actor.OrgID); err != nil {
+		if err := s.lockBoard(ctx, actor.OrgID); err != nil {
 			return err
 		}
 		t, err := s.lockTask(ctx, actor.OrgID, in.TaskID)
