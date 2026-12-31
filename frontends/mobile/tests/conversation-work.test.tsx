@@ -128,7 +128,9 @@ jest.mock("../src/components/attachment-controls", () => ({
   AttachmentControls: () => null,
   useAttachmentPicker: () => () => {},
 }));
-jest.mock("../src/components/composer-options", () => ({ ComposerOptions: () => null }));
+jest.mock("../src/components/composer-options", () => ({
+  ComposerOptions: ({ children }: { children: React.ReactNode }) => children,
+}));
 jest.mock("react-native-safe-area-context", () => ({
   SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
