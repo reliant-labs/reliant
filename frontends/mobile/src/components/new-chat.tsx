@@ -498,7 +498,23 @@ export function NewChat({
                         />
                       </View>
                     ) : null}
-                    {section === "mode" && !mode && !modeChoice && !preferences.isError ? (
+                    {section === "mode" && effectiveWorkflow && definition.isError ? (
+                      <View style={styles.modeHelp}>
+                        <Text style={{ color: colors.quiet }}>
+                          Couldn’t load execution modes for this agent.
+                        </Text>
+                        <Action
+                          label="Retry loading execution modes"
+                          colors={colors}
+                          disabled={definition.isFetching}
+                          onPress={() => void definition.refetch()}
+                        />
+                      </View>
+                    ) : null}
+                    {section === "mode" &&
+                    !mode &&
+                    !modeChoice &&
+                    !(effectiveWorkflow ? definition.isError : preferences.isError) ? (
                       <Text style={[styles.modeHelp, { color: colors.quiet }]}>
                         {definition.isPending
                           ? "Loading execution modes…"

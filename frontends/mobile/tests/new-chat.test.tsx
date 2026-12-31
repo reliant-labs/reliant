@@ -15,6 +15,8 @@ const mockProjects = [
 ];
 let mockProjectRows = mockProjects;
 let mockDefinition: unknown;
+let mockDefinitionError: boolean;
+const mockRefetch = jest.fn<(key: unknown[]) => void>();
 let mockModels: { models: unknown[]; unavailableModels: unknown[] };
 let mockModelsError: boolean;
 let mockPreferences: { defaultWorkflow: string } | undefined;
@@ -52,6 +54,8 @@ const mockUUID = jest.fn<() => string>();
 beforeEach(() => {
   mockProjectRows = mockProjects;
   mockDefinition = modeDefinition();
+  mockDefinitionError = false;
+  mockRefetch.mockReset();
   mockModels = { models: [], unavailableModels: [] };
   mockModelsError = false;
   mockPreferences = { defaultWorkflow: "" };
@@ -91,8 +95,9 @@ jest.mock("@tanstack/react-query", () => ({
         queryKey[0] === "new-chat-preferences" && !mockPreferences && !mockPreferencesError,
       isError:
         (queryKey[0] === "chat-models" && mockModelsError) ||
-        (queryKey[0] === "new-chat-preferences" && mockPreferencesError),
-      refetch: jest.fn(),
+        (queryKey[0] === "new-chat-preferences" && mockPreferencesError) ||
+        (queryKey[0] === "new-chat-workflow" && enabled && mockDefinitionError),
+      refetch: () => mockRefetch(queryKey),
     };
   },
 }));
@@ -386,6 +391,54 @@ it("offers recovery rather than guessing when default agent preferences fail", a
   );
   expect(tree.root.findByProps({ label: "Retry loading default agent" })).toBeTruthy();
   expect(tree.root.findByProps({ label: "Choose agent" })).toBeTruthy();
+  act(() => tree.unmount());
+});
+
+it("retries the selected agent's failed definition and restores Mode without losing the draft", async () => {
+  let tree!: ReturnType<typeof create>;
+  const composer = <NewChat initialProjectId="p" onStart={jest.fn()} />;
+  await act(async () => {
+    tree = create(composer);
+  });
+  await act(async () => tree.root.findByType(TextInput).props.onChangeText("draft"));
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Agent: Default agent" }).props.onPress(),
+  );
+  mockDefinition = undefined;
+  mockDefinitionError = true;
+  await act(async () => pressContext(tree, "radio", "Helper"));
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Mode: Unavailable" }).props.onPress(),
+  );
+  mockRefetch.mockImplementation(() => {
+    mockDefinition = modeDefinition();
+    mockDefinitionError = false;
+    tree.update(<NewChat initialProjectId="p" onStart={jest.fn()} />);
+  });
+  await act(async () =>
+    tree.root.findByProps({ label: "Retry loading execution modes" }).props.onPress(),
+  );
+  expect(mockRefetch.mock.calls).toEqual([[["new-chat-workflow", "p", "", "helper"]]]);
+  await act(async () => pressContext(tree, "radio", "Plan"));
+  expect(tree.root.findByProps({ accessibilityLabel: "Mode: Plan" })).toBeTruthy();
+  expect(tree.root.findByProps({ accessibilityLabel: "Agent: Helper" })).toBeTruthy();
+  expect(tree.root.findByType(TextInput).props.value).toBe("draft");
+  act(() => tree.unmount());
+});
+
+it("shows a workflow with no execution modes as unavailable without a retry", async () => {
+  mockDefinition = { workflow: { inputs: {} } };
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<NewChat initialProjectId="p" onStart={jest.fn()} />);
+  });
+  await act(async () =>
+    tree.root.findByProps({ accessibilityLabel: "Mode: Unavailable" }).props.onPress(),
+  );
+  expect(
+    tree.root.findAllByProps({ children: "Execution modes are unavailable for this agent." }),
+  ).not.toHaveLength(0);
+  expect(tree.root.findAllByProps({ label: "Retry loading execution modes" })).toHaveLength(0);
   act(() => tree.unmount());
 });
 
