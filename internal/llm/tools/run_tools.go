@@ -69,6 +69,9 @@ type StartRunRequest struct {
 	// user and app.
 	EndUserID   string
 	EngineAppID string
+	// EndUserRun is set when the calling chat's run was started from an end
+	// user's run: the new run carries the same mark.
+	EndUserRun bool
 	// DedupeKey makes the launch idempotent: the same key never launches
 	// twice, so a retried tool call attaches to the run it already started.
 	DedupeKey string

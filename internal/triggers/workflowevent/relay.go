@@ -9,6 +9,7 @@ import (
 
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
+	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -39,6 +40,21 @@ type DispatchOutput struct {
 	Results []Result `json:"results,omitempty"`
 }
 
+// A dispatch is tried dispatchAttempts times. On the last of them, or on any
+// attempt dispatchGiveUpAfter or more after the first was scheduled, a trigger
+// whose source run still cannot be read records a failed event. Both limits
+// fit inside the workflow's execution timeout.
+const (
+	dispatchAttempts    = 10
+	dispatchGiveUpAfter = 20 * time.Minute
+)
+
+// lastDispatchAttempt reports whether this attempt must settle what it cannot
+// read rather than leave it to a retry.
+func lastDispatchAttempt(attempt int32, scheduled, now time.Time) bool {
+	return attempt >= dispatchAttempts || now.Sub(scheduled) >= dispatchGiveUpAfter
+}
+
 // RunEventDispatchWorkflow gives one run event's dispatch a durable identity
 // and Temporal's retry policy. All the work is in the activity.
 func RunEventDispatchWorkflow(ctx workflow.Context, input DispatchInput) (*DispatchOutput, error) {
@@ -48,7 +64,7 @@ func RunEventDispatchWorkflow(ctx workflow.Context, input DispatchInput) (*Dispa
 			InitialInterval:    2 * time.Second,
 			BackoffCoefficient: 2.0,
 			MaximumInterval:    time.Minute,
-			MaximumAttempts:    10,
+			MaximumAttempts:    dispatchAttempts,
 		},
 	})
 	var out DispatchOutput
@@ -77,6 +93,20 @@ func NewActivity(events RunEventReader, dispatcher *Dispatcher) *Activity {
 
 // Dispatch is the DispatchRunEvent activity.
 func (a *Activity) Dispatch(ctx context.Context, input DispatchInput) (*DispatchOutput, error) {
+	last := false
+	if activity.IsActivity(ctx) {
+		info := activity.GetInfo(ctx)
+		last = lastDispatchAttempt(info.Attempt, info.ScheduledTime, time.Now())
+	}
+	out, err := a.dispatch(ctx, input, last)
+	if err != nil && last {
+		logging.ErrorContext(ctx, "[workflowevent] the last attempt to dispatch a run event failed; some of its triggers may not have run",
+			"runEventID", input.RunEventID, "error", err)
+	}
+	return out, err
+}
+
+func (a *Activity) dispatch(ctx context.Context, input DispatchInput, last bool) (*DispatchOutput, error) {
 	ev, err := a.events.LoadRunEvent(ctx, input.RunEventID)
 	if errors.Is(err, core.ErrRunEventNotFound) {
 		// Pruned, or its chat was deleted (the row cascades). Nothing to do.
@@ -85,7 +115,7 @@ func (a *Activity) Dispatch(ctx context.Context, input DispatchInput) (*Dispatch
 	if err != nil {
 		return nil, err
 	}
-	results, err := a.dispatcher.Dispatch(ctx, ev)
+	results, err := a.dispatcher.dispatch(ctx, ev, last)
 	if err != nil {
 		return nil, err
 	}

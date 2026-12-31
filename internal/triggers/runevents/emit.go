@@ -27,6 +27,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -39,6 +41,70 @@ const (
 	TriggerKind      = core.TriggerKindWorkflowEvent
 	TriggerEventKind = core.TriggerEventKindWorkflowEvent
 )
+
+// EndUserRunKey is the payload key that marks a run for an Engine end user,
+// or started from such a run; EndUserFieldsKey names the fields of its
+// payload that may then carry that user's words.
+const (
+	EndUserRunKey    = "end_user_run"
+	EndUserFieldsKey = "end_user_fields"
+)
+
+// endUserFields are the payload's free-text fields about the run.
+var endUserFields = []string{"summary", "prompt", "error", "chat_title"}
+
+// MarkEndUserRun sets payload's two end-user keys.
+func MarkEndUserRun(payload map[string]any, endUser bool) {
+	fields := []any{}
+	if endUser {
+		for _, field := range endUserFields {
+			fields = append(fields, field)
+		}
+	}
+	payload[EndUserRunKey] = endUser
+	payload[EndUserFieldsKey] = fields
+}
+
+// IsEndUserRun reports whether payload is marked (MarkEndUserRun).
+func IsEndUserRun(payload map[string]any) bool {
+	marked, _ := payload[EndUserRunKey].(bool)
+	return marked
+}
+
+// DropEndUserWords empties the payload's free-text fields.
+func DropEndUserWords(payload map[string]any) {
+	for _, field := range endUserFields {
+		if _, ok := payload[field]; ok {
+			payload[field] = ""
+		}
+	}
+}
+
+// endUserErrorText stands for the text of an error about an end user's run.
+const endUserErrorText = "its text is left out, because it can quote what an end user wrote"
+
+// ErrorFor is err as a firing of payload may keep it: in its record, a log, a
+// span or the error it returns. An evaluation, validation or launch error can
+// quote the values it was given, so for a marked payload the result says only
+// kind (what failed) and that the text is left out. It is still err to
+// errors.Is; it neither unwraps to it nor answers errors.As.
+func ErrorFor(payload map[string]any, kind string, err error) error {
+	if err == nil || !IsEndUserRun(payload) {
+		return err
+	}
+	return &endUserError{text: kind + ": " + endUserErrorText, cause: err}
+}
+
+type endUserError struct {
+	text  string
+	cause error
+}
+
+func (e *endUserError) Error() string        { return e.text }
+func (e *endUserError) Is(target error) bool { return errors.Is(e.cause, target) }
+
+// ErrorClass is the cause's, so who has to act on it does not change.
+func (e *endUserError) ErrorClass() svcerr.Class { return svcerr.Classify(e.cause) }
 
 // MaxTextBytes bounds every free-text payload field (summary, error, blocked
 // prompt). Payloads are templated into prompts and evaluated by CEL filters;
@@ -190,7 +256,7 @@ func basePayload(chat *core.Chat, workflowID, workflowName string, outcome core.
 	if name == "" && chat.WorkflowName != nil {
 		name = *chat.WorkflowName
 	}
-	return map[string]any{
+	payload := map[string]any{
 		"run_id":        chat.ID,
 		"chat_id":       chat.ID,
 		"workflow_id":   workflowID,
@@ -204,6 +270,8 @@ func basePayload(chat *core.Chat, workflowID, workflowName string, outcome core.
 		"blocked_on":    "",
 		"prompt":        "",
 	}
+	MarkEndUserRun(payload, chat.EndUserID != nil && *chat.EndUserID != "")
+	return payload
 }
 
 // WorkflowRef is the comparable reference of a workflow name: builtin
