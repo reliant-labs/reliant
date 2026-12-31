@@ -521,6 +521,9 @@ function Transcript({
           >
             {statusMessage}
           </Text>
+          {(status === "error" || status === "disconnected") && !accessLost && session.canReconnect() ? (
+            <Action label="Retry connection" colors={colors} onPress={() => session.reconnect()} />
+          ) : null}
           {meta.isError && !retrying ? (
             <Action label="Retry chat status" colors={colors} onPress={() => void meta.refetch()} />
           ) : null}

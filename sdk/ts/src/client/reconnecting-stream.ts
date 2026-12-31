@@ -234,6 +234,7 @@ export abstract class ReconnectingStream<E> {
   // True while this stream is reporting its own lost connection, so the
   // host's echo of that report (resumeSignals) is not taken for news.
   private reportingConnectionLost = false;
+  private lastManualRetryAt: number | null = null;
 
   private unsubscribeWake: (() => void) | null = null;
   private unsubscribeResume: (() => void) | null = null;
@@ -507,9 +508,9 @@ export abstract class ReconnectingStream<E> {
       this.abortController = null;
       attempt.abort();
       this.connectAttemptInFlight = false;
-      this.setStatus("disconnected");
       this.reportConnectionLost();
       this.attemptReconnect();
+      this.setStatus("disconnected");
     };
     this.firstFrameTimer = setTimeout(check, budget);
   }
@@ -540,6 +541,20 @@ export abstract class ReconnectingStream<E> {
     this.clearFirstFrameDeadline();
     this.abortController?.abort();
     void this.establishConnection();
+  }
+
+  protected canRetryDisconnected(): boolean {
+    return !this.isIntentionallyClosed && !this.isConnected_ && !this.connectAttemptInFlight &&
+      this.reconnectTimer !== null &&
+      (this.lastManualRetryAt === null || Date.now() - this.lastManualRetryAt >= RESUME_REPLACE_MIN_INTERVAL_MS);
+  }
+
+  /** Accelerate a pending retry only on an explicit user request. */
+  protected retryDisconnected(): boolean {
+    if (!this.canRetryDisconnected()) return false;
+    this.lastManualRetryAt = Date.now();
+    this.reconnectNow("manual");
+    return true;
   }
 
   /**
@@ -583,7 +598,7 @@ export abstract class ReconnectingStream<E> {
     // replacement opens at once. Making a gap resync wait out a backoff left
     // after one earlier network failure held the chat stale for 2-30s per
     // gap. Callers pace these themselves (ChatStream's gap resync interval).
-    const isUserWake = reason === "online" || reason === "visible";
+    const isUserWake = reason === "online" || reason === "visible" || reason === "manual";
     if (isUserWake || replacingLiveConnection) {
       this.reconnectAttempts = 0;
     }
@@ -674,11 +689,10 @@ export abstract class ReconnectingStream<E> {
       this.connectAttemptInFlight = false;
       this.disarmWatchdog();
       this.clearFirstFrameDeadline();
-      this.setStatus("disconnected");
-
       if (!this.isIntentionallyClosed && this.reconnectAfterCleanEnd()) {
         this.attemptReconnect();
       }
+      this.setStatus("disconnected");
     } catch (error) {
       // If our controller was replaced, a new connection took over — don't reconnect.
       if (this.abortController !== myAbortController) {
@@ -711,11 +725,10 @@ export abstract class ReconnectingStream<E> {
         this.reportConnectionLost();
       }
       this.lifecycle.onError?.(errorMessage);
-      this.setStatus("error");
-
       if (!this.isIntentionallyClosed) {
         this.attemptReconnect();
       }
+      this.setStatus("error");
     }
   }
 

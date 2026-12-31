@@ -26,14 +26,17 @@ let mockStatusError: Error | undefined;
 let mockStreamError: string | undefined;
 let mockConnection: "connected" | "error" = "connected";
 const mockRefetch = jest.fn();
+const mockReconnect = jest.fn();
 const mockStarted = jest.fn();
 const mockClosed = jest.fn();
 const mockSend = jest.fn(async (_text: string, _options: unknown) => ({ queued: false }));
 const mockClear = jest.fn();
+const mockLoadOlder = jest.fn(async () => {});
 const mockPause = jest.fn(async (_args: { chatId: string }) => ({ success: true }));
 let mockAttachmentIds = ["attachment"];
 const mockState = {
   chatId: "chat",
+  pagination: { hasMore: false },
   streaming: {},
   threads: [],
   workflowStatus: {},
@@ -89,10 +92,13 @@ jest.mock("../src/lib/chats", () => ({
         chatId: "chat",
         close: mockClosed,
         send: mockSend,
+        loadOlder: mockLoadOlder,
         subscribe: () => () => {},
         getState: () => mockState,
         getConnectionStatus: () => mockConnection,
         getError: () => mockStreamError,
+        canReconnect: () => mockConnection === "error",
+        reconnect: mockReconnect,
       };
     },
   }),
@@ -121,6 +127,22 @@ afterEach(() => {
   mockStreamError = undefined;
   mockStatusError = undefined;
   mockRefetch.mockClear();
+  mockLoadOlder.mockClear();
+  mockState.pagination.hasMore = false;
+});
+
+it("offers older history even when the transcript is too short to scroll", async () => {
+  mockState.pagination.hasMore = true;
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<Conversation chat={mockChat} />);
+  });
+  const header = tree.root.findByType(FlatList).props.ListHeaderComponent;
+  expect(header.props.label).toBe("Load older messages");
+  expect(mockLoadOlder).not.toHaveBeenCalled();
+  await act(async () => header.props.onPress());
+  expect(mockLoadOlder).toHaveBeenCalledTimes(1);
+  await act(async () => tree.unmount());
 });
 
 it("keeps a draft through live and status failures without displaying protocol errors", async () => {
@@ -138,6 +160,17 @@ it("keeps a draft through live and status failures without displaying protocol e
   expect(texts()).not.toContain(mockStreamError);
   expect(tree.root.findByType(TextInput).props.value).toBe("Keep this draft");
   expect(tree.root.findByType(TextInput).props.editable).toBe(false);
+  const retryConnection = tree.root.findAllByType(Action).find((row) => row.props.label === "Retry connection");
+  expect(retryConnection).toBeDefined();
+  const starts = mockStarted.mock.calls.length;
+  const closes = mockClosed.mock.calls.length;
+  const sends = mockSend.mock.calls.length;
+  await act(async () => retryConnection!.props.onPress());
+  expect(mockReconnect).toHaveBeenCalledTimes(1);
+  expect(mockStarted).toHaveBeenCalledTimes(starts);
+  expect(mockClosed).toHaveBeenCalledTimes(closes);
+  expect(mockSend).toHaveBeenCalledTimes(sends);
+  expect(tree.root.findByType(TextInput).props.value).toBe("Keep this draft");
   const retry = tree.root
     .findAllByType(Action)
     .find((row) => row.props.label === "Retry chat status");
