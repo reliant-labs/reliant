@@ -233,6 +233,7 @@ var generatedNodeBindingsByType = map[string]generatedNodeBinding{
 			"credentials":        {},
 			"env":                {},
 			"log_file":           {},
+			"network":            {},
 			"work_dir":           {},
 			"writable_checkouts": {},
 		},

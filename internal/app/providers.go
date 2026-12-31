@@ -563,6 +563,7 @@ type TemporalClientDeps struct {
 	Temporal     *configv1.TemporalConfig
 	PayloadStore *claimcheck.PostgresStore
 	NATS         *NATSConn
+	DB           orm.Context
 }
 
 // stopSignals are the signals that stop running activities of the workflow
@@ -614,6 +615,7 @@ func newTemporalClient(d TemporalClientDeps, dial dialTemporalFunc) (*TemporalCl
 	if d.NATS != nil {
 		c = stopnudge.Wrap(c, d.NATS.Conn, stopSignals...)
 	}
+	c = temporal.WithDeleteClosures(c, d.DB)
 	logging.Info("Connected to external Temporal server", "host", host, "port", port)
 	return &TemporalClient{
 		Client:        c,

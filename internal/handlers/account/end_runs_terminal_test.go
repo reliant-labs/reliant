@@ -3,14 +3,15 @@ package account
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	commonpb "go.temporal.io/api/common/v1"
+	"go.temporal.io/sdk/client"
+
+	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
 	enumspb "go.temporal.io/api/enums/v1"
 	workflowpb "go.temporal.io/api/workflow/v1"
 	"go.temporal.io/api/workflowservice/v1"
@@ -26,6 +27,7 @@ import (
 // terminalRowTemporal models a worker lost after its terminal row write, before
 // Temporal closes its execution. Accepting termination alone is not closure.
 type terminalRowTemporal struct {
+	client.Client
 	open, keepOpen bool
 	terminated     []string
 	described      []string
@@ -35,12 +37,7 @@ type terminalRowTemporal struct {
 func (c *terminalRowTemporal) ListWorkflow(_ context.Context, req *workflowservice.ListWorkflowExecutionsRequest) (*workflowservice.ListWorkflowExecutionsResponse, error) {
 	c.listed++
 	response := &workflowservice.ListWorkflowExecutionsResponse{}
-	if c.open && strings.Contains(req.Query, "'old-terminal-run'") {
-		response.Executions = []*workflowpb.WorkflowExecutionInfo{{
-			Execution: &commonpb.WorkflowExecution{WorkflowId: "old-terminal-run"},
-			Status:    enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING,
-		}}
-	}
+	// Even the restarted execution is permanently absent from visibility.
 	return response, nil
 }
 
@@ -121,7 +118,7 @@ func TestDeleteAccount_OldTerminalRowsRequireExecutionClosure(t *testing.T) {
 					// Terminal rows need only loading and Temporal closure; no
 					// live-status mutation, pause or recovery collaborator is used.
 					Runs: runs.New(runs.Deps{
-						Workflows: workflows, Temporal: temporal,
+						Workflows: workflows, Temporal: rtemporal.WithDeleteClosures(temporal, env.ORM),
 						Repo: nil, Locks: nil, Chats: nil, Resolver: nil,
 						Questions: nil, Pause: nil, Waits: nil,
 					}),

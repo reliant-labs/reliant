@@ -146,20 +146,18 @@ func ListRootWorkflows(ctx context.Context, db orm.Context, chatID string) ([]*c
 // with the project whoever owns it. It lists each chat's own run and its
 // compaction. A sub-agent runs inside its chat's run, so it is not listed.
 func ListOpenAccountRuns(ctx context.Context, db orm.Context, userID string) ([]core.OpenRun, error) {
-	// Age chooses the closure-check strategy, never whether closure matters.
-	// Keep live, unstamped and recent rows on the direct-check path while
-	// discovering open historical executions in batches in Temporal.
+	// Only authoritative, durably recorded closure can exclude a row. The
+	// deletion fence prevents an execution from restarting after verification.
 	var runs []core.OpenRun
-	if err := db.Bun().NewRaw(`SELECT w.chat_id, w.id AS workflow_id,
-    COALESCE(w.state = ?1 AND w.stop_reason IN (?2, ?3, ?4)
-        AND w.completed_at < now() - interval '1 hour', false) AS historical
+	if err := db.Bun().NewRaw(`SELECT w.chat_id, w.id AS workflow_id
 FROM workflows w
 WHERE w.chat_id = ANY(ARRAY(
     SELECT id FROM chats WHERE user_id = ?0
     UNION
     SELECT c.id FROM chats c JOIN projects p ON p.id = c.project_id WHERE p.user_id = ?0))
   AND w.parent_id IS NULL
-ORDER BY w.id`, userID, core.WorkflowStateStopped, core.StopReasonCompleted, core.StopReasonCancelled, core.StopReasonFailed).Scan(ctx, &runs); err != nil && !errors.Is(err, sql.ErrNoRows) {
+  AND NOT EXISTS (SELECT 1 FROM workflow_delete_closures d WHERE d.workflow_id = w.id AND d.verified)
+ORDER BY w.id`, userID).Scan(ctx, &runs); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("list the account's open runs: %w", err)
 	}
 	return runs, nil

@@ -34,10 +34,9 @@ const (
 // Every run is tried, for at most budget in all. A run not known to have ended
 // is an error, and calling again tries those that are left.
 //
-// Live and recent rows require direct checks. Old terminal rows use batched
-// Temporal discovery on every pass, so closed history does not consume a
-// terminate and describe RPC per row. Discovered open executions still require
-// direct closure confirmation, even when their database rows are terminal.
+// Every row requires authoritative closure, irrespective of age or visibility.
+// Verified closures are persisted by the Temporal deletion fence and excluded
+// by ListOpenAccountRuns on retries, so a bounded attempt makes durable progress.
 func (s *Service) endRuns(ctx context.Context, userID string, budget time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
@@ -49,27 +48,15 @@ func (s *Service) endRuns(ctx context.Context, userID string, budget time.Durati
 		if len(open) == 0 {
 			return nil
 		}
-		var direct, historical []string
-		for _, run := range open {
-			if run.Historical {
-				historical = append(historical, run.WorkflowID)
-			} else {
-				direct = append(direct, run.WorkflowID)
-			}
-		}
-		if len(historical) > 0 {
-			found, err := s.deps.Runs.OpenHistoricalForDelete(ctx, historical)
-			if err != nil {
-				return err
-			}
-			direct = append(direct, found...)
-		}
 		var failed atomic.Int64
 		var group errgroup.Group
 		group.SetLimit(endRunsConcurrency)
-		for _, id := range direct {
+		for _, run := range open {
+			if ctx.Err() != nil {
+				break
+			}
 			group.Go(func() error {
-				err := s.deps.Runs.TerminateForDelete(ctx, id)
+				err := s.deps.Runs.TerminateForDelete(ctx, run.WorkflowID)
 				if err != nil {
 					failed.Add(1)
 				}
@@ -77,6 +64,9 @@ func (s *Service) endRuns(ctx context.Context, userID string, budget time.Durati
 			})
 		}
 		err = group.Wait()
+		if err == nil {
+			err = ctx.Err()
+		}
 		logging.InfoContext(ctx, "[AccountService] ended an account's open runs before deleting it",
 			"user_id", userID, "open", len(open), "failed", failed.Load())
 		if err != nil {

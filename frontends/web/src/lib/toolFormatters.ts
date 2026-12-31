@@ -1163,18 +1163,7 @@ export function isRequestMachineTool(toolName: string): boolean {
   return toolName.toLowerCase() === 'request_machine';
 }
 
-export const SPAWN_TOOLS = ['spawn'] as const;
-
-/**
- * Check if a tool is the spawn tool. Matches the base name exactly, after
- * stripping any MCP prefix (mcp__reliant__spawn -> spawn), so spawn_status
- * and spawn_send do not match in either their bare or MCP-prefixed form.
- */
-export function isSpawnTool(toolName: string): boolean {
-  const lower = toolName.toLowerCase();
-  const baseName = lower.startsWith('mcp__') ? lower.split('__').pop() || lower : lower;
-  return SPAWN_TOOLS.includes(baseName as typeof SPAWN_TOOLS[number]);
-}
+export { isSpawnTool, SPAWN_TOOLS } from '@reliantlabs/app-core/spawn-tool';
 
 /**
  * Check if a tool is spawn_send (bare or MCP-prefixed): an agent-to-agent
