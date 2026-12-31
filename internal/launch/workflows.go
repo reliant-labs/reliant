@@ -1051,15 +1051,25 @@ func (l *Launcher) validateNoMachine(ctx context.Context, scope Scope, workflowN
 // validateNeedsNoMachine refuses a launch of a run started from an end user's
 // run whose workflow asks for a machine at all, a tool list included, as a
 // trigger with no_machine is refused when saved: a tool left out would go
-// unnoticed.
+// unnoticed. For the same reason a workflow that cannot be read, a sub-workflow
+// included, fails the launch, to be retried.
 func (l *Launcher) validateNeedsNoMachine(ctx context.Context, scope Scope, workflowName string, inputs map[string]any) error {
 	wf, err := l.loadCreateChatWorkflowForValidation(ctx, scope, workflowName)
 	if err != nil {
-		// validateWorkflowTree already reported a load failure; nothing new.
-		return nil
+		return &InternalError{Reason: "failed to look up workflow", Err: err}
 	}
+	var unread error
 	loader := l.createChatWorkflowLoader(ctx, scope)
-	req := v2.MachineRequirements(wf, inputs, v2.WorkflowRefLoader(loader), tools.PreflightConfig())
+	req := v2.MachineRequirements(wf, inputs, func(ref string) (*reliantv1.Workflow, error) {
+		sub, err := loader(ref)
+		if err != nil {
+			unread = err
+		}
+		return sub, err
+	}, tools.PreflightConfig())
+	if unread != nil {
+		return &InternalError{Reason: "failed to look up workflow", Err: unread}
+	}
 	if req.None() {
 		return nil
 	}

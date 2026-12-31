@@ -2,6 +2,8 @@
 package launch
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -10,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
@@ -83,4 +86,30 @@ func TestLaunchFromAnEndUsersRunRefusesWhatNeedsAMachine(t *testing.T) {
 		assert.Contains(t, runevents.ErrorFor(ev.Payload, "the run could not be launched", err).Error(), tc.says, name)
 	}
 	assert.Empty(t, starter.calls, "a refused launch starts nothing")
+}
+
+// A workflow that cannot be read is not taken to need no machine.
+func TestMachineCheckOfAnEndUsersRunFailsWhenAWorkflowCannotBeRead(t *testing.T) {
+	t.Parallel()
+	unavailable := errors.New("database unavailable")
+	check := func(unreadable string) error {
+		store := verdictStore(map[string]string{"root": verdictRoot, "child": verdictValidChild})
+		read := store.GetUsableWorkflowBySlugFunc
+		store.GetUsableWorkflowBySlugFunc = func(ctx context.Context, userID, slug string) (*db.WorkflowDraft, error) {
+			if slug == unreadable {
+				return nil, unavailable
+			}
+			return read(ctx, userID, slug)
+		}
+		launcher := &Launcher{reads: store}
+		return launcher.validateNeedsNoMachine(context.Background(), Scope{UserID: uuid.NewString()}, "root", nil)
+	}
+
+	require.NoError(t, check(""), "control: both read, and neither needs a machine")
+	for name, unreadable := range map[string]string{"the workflow": "root", "a sub-workflow": "child"} {
+		err := check(unreadable)
+		var internal *InternalError
+		require.ErrorAs(t, err, &internal, name)
+		require.ErrorIs(t, err, unavailable, name)
+	}
 }
