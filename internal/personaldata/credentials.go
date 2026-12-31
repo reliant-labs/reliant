@@ -77,7 +77,7 @@ var credentialRules = []rule{
 
 	// A credential-named key and its value: password=x, "api_key": "x",
 	// Authorization: Bearer x, STRIPE_SECRET_KEY=x.
-	{[]string{"=", ":"}, regexp.MustCompile(`(?i)(` + credentialWords + `)(\\*["']?)(\s*)(:=|=>|[:=])(\s*)(\[\s*)?((?:(?:bearer|basic|digest|token|api-?key|key|ssws|negotiate|ntlm|aws4-hmac-sha256|signature|oauth)\s+)?)(` + quotedValue + `|[^\s"'` + "`" + `&,;<>|]+)`), redactKeyValue},
+	{[]string{"=", ":"}, regexp.MustCompile(`(?i)(` + credentialWords + `)(\\*["']?)(\s*)(:=|=>|[:=])(\s*)(\[\s*)?((?:(?:bearer|basic|digest|token|api-?key|key|ssws|negotiate|ntlm|aws4-hmac-sha256|signature|oauth)\s+)?)(\\*["']\[credential\]|` + quotedValue + `|[^\s"'` + "`" + `&,;<>|]+)`), redactKeyValue},
 
 	// A password with neither: "the password hunter2", a .netrc line, and an
 	// AWS secret key in a table.
@@ -308,6 +308,11 @@ func redactKeyValue(s string, m []int) (string, bool) {
 	if m[2*6] >= 0 && placeholderAt.MatchString(s[m[2*6]:]) {
 		return "", false // already a placeholder
 	}
+	// An earlier redaction left this, with no closing quote when the value had
+	// none. The next quote is then another's, and the text up to it no value.
+	if raw != Credential && strings.HasSuffix(raw, Credential) && placeholderEndsValue(s, m[2*8], m[1]) {
+		return "", false
+	}
 	// Read the whole literal before applying exemptions: its first line may
 	// be "none" or a template while later lines contain a credential.
 	if from, _, after, closed := literalAt(s, m[2*8], len(s)); from > 0 &&
@@ -369,7 +374,50 @@ func opensLines(s string, i int) bool {
 	return next == "" && strings.Count(before, s[i:i+1])%2 == 0 && strings.TrimSpace(s[i+1:min(len(s), i+maxStructure)]) != ""
 }
 
+// placeholderEndsValue recognizes only a matching literal or code-span closer.
+// A line ending remains a boundary for an earlier, unterminated redaction.
+func placeholderEndsValue(s string, start, end int) bool {
+	if redactedEnd.MatchString(s[end:]) {
+		return true
+	}
+	if _, to, _, closed := literalAt(s, start, len(s)); closed && to == end {
+		return true
+	}
+	if end == len(s) || s[end] != '`' {
+		return false
+	}
+	// Markdown code spans close with the same number of backticks as opened
+	// them. Backticks inside the credential do not open a surrounding span.
+	width := 0
+	for i := strings.LastIndexByte(s[:start], '\n') + 1; i < start; {
+		if s[i] != '`' {
+			i++
+			continue
+		}
+		j := i + 1
+		for j < start && s[j] == '`' {
+			j++
+		}
+		slashes := 0
+		for k := i - 1; k >= 0 && s[k] == '\\'; k-- {
+			slashes++
+		}
+		if width > 0 {
+			if j-i == width {
+				width = 0
+			}
+		} else if slashes%2 == 0 {
+			width = j - i
+		}
+		i = j
+	}
+	closer := len(s[end:]) - len(strings.TrimLeft(s[end:], "`"))
+	return width > 0 && closer == width
+}
+
 var (
+	// redactedEnd is the end of the placeholder's line, with punctuation.
+	redactedEnd = regexp.MustCompile(`^[.,;:)}\]]*[ \t]*(?:[\r\n]|$)`)
 	headerStart = regexp.MustCompile(`(?i)(?:^|[\s"'])x-(?:[a-z]+-)*$`)
 	valueRest   = regexp.MustCompile(`^((?:[,&][^\s"'` + "`" + `,&;<>|=:()\[\]{}]+)+)(?:[\s"']|$)`)
 )
