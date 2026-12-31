@@ -9,20 +9,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/spf13/cobra"
 )
 
-func daemonResolve(t *testing.T, args ...string) (*connection, error) {
+func daemonResolve(t *testing.T, args ...string) (*cliconn.Connection, error) {
 	t.Helper()
-	var got *connection
+	var got *cliconn.Connection
 	var failure error
 	root := NewRootCmd()
 	project, _, err := root.Find([]string{"project"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	project.AddCommand(&cobra.Command{Use: "session-probe", RunE: func(c *cobra.Command, _ []string) error { got, failure = resolveConnection(c); return nil }})
+	project.AddCommand(&cobra.Command{Use: "session-probe", RunE: func(c *cobra.Command, _ []string) error { got, failure = cliconn.ResolveConnection(c); return nil }})
 	root.SetOut(&bytes.Buffer{})
 	root.SetErr(&bytes.Buffer{})
 	root.SetArgs(append([]string{"project", "session-probe"}, args...))
@@ -66,7 +67,7 @@ func TestDaemonSessionExplicitAndServerBound(t *testing.T) {
 				if err != nil || got == nil || got.Token != "rlat_synthetic_never_print" {
 					t.Fatalf("expected server-bound session: %v", err)
 				}
-				if strings.Contains(got.describeCredential(), "rlat_synthetic") {
+				if strings.Contains(got.DescribeCredential(), "rlat_synthetic") {
 					t.Fatal("credential provenance leaks token")
 				}
 			} else if err == nil {

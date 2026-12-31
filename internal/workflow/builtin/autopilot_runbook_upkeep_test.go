@@ -125,6 +125,7 @@ func TestRunbookUpkeep_WriteCapAndHostedStore(t *testing.T) {
 		c.nodes["derived"] = map[string]any{"budget": budget}
 		c.nodes["proposals"] = map[string]any{"valid": valid, "proposed": int64(12)}
 		c.nodes["dir"] = map[string]any{"stdout": "/r/app"}
+		c.nodes["vet"] = map[string]any{"stdout": "w"}
 		writes := c.evalAny(t, capped["writes"].(string)).([]any)
 		assert.Len(t, writes, tc.want, "hosted=%v max_writes=%d", tc.hosted, tc.maxWrites)
 		assert.EqualValues(t, 12-tc.want, c.evalAny(t, capped["skipped"].(string)))
@@ -253,4 +254,120 @@ func TestRunbookUpkeep_OnlyReviewedNotesOnARepoAlertAreBatched(t *testing.T) {
 	c.nodes["wdir"] = map[string]any{"stdout": "/w/ws/app"}
 	cmd := c.evalAny(t, mapAt(t, upkeepNode(t, "promote"), "args")["command"].(string)).(string)
 	assert.Contains(t, cmd, "reliant forge runbook promote 'alerts/error-rate-notes' --revision 'rev-11' --json")
+}
+
+// cutPages are proposed pages, and whether what redaction leaves of them may be
+// written.
+var cutPages = map[string]struct {
+	body, want string
+	cut        bool
+}{
+	"a list that is not closed":     {body: "Check the pool.\n\n\"api_key\": [\"k-1\",\n\n## Rollback\n\nRestart it.\n", cut: true},
+	"the same, in the last section": {body: "Check the pool.\n\n\"api_key\": [\"k-1\",\nRestart it.\n", cut: true},
+	"an ordinary credential":        {body: "Check the pool.\n\npassword=hunter2 and\n\"api_key\": [\n\"k-1\"\n]\n\n## Rollback\n", want: "Check the pool.\n\npassword=[credential] and\n\"api_key\": [\n\"[credential]\"\n]\n\n## Rollback\n"},
+	"a short page, a long key":      {body: "token=" + strings.Repeat("Ab3+", 400) + "\n", want: "token=[credential]\n"},
+	"a clean page":                  {body: "Check the pool.\n\n## Rollback\n\nRestart it.\n\n", want: "Check the pool.\n\n## Rollback\n\nRestart it.\n\n"},
+}
+
+func TestRunbookWriters_MarkAPageRedactionCuts(t *testing.T) {
+	t.Parallel()
+	const head = "---\nname: field-notes/web-cart\n---\n\n"
+	for name, tc := range cutPages {
+		for _, base := range []string{"", "rev-13"} {
+			c := upkeepCtx{nodes: map[string]any{
+				"agent": map[string]any{"completed": true, "response": map[string]any{"proposals": []any{
+					map[string]any{"name": "field-notes/web-cart", "base_revision": base, "content": head + tc.body, "message": "m"},
+				}}},
+				"facts": map[string]any{"pages": []any{}},
+			}}
+			if base != "" {
+				c.nodes["facts"] = map[string]any{"pages": []any{map[string]any{"name": "field-notes/web-cart", "store": "hosted", "trust": "unreviewed", "revision": base}}}
+			}
+			valid := c.evalAny(t, mapAt(t, upkeepNode(t, "proposals"), "outputs")["valid"].(string)).([]any)
+			require.Len(t, valid, 1, name)
+			page := valid[0].(map[string]any)
+			assert.Equal(t, tc.cut, page["cut"], "upkeep, %s", name)
+			content, err := base64.StdEncoding.DecodeString(page["content_b64"].(string))
+			require.NoError(t, err)
+			if !tc.cut {
+				assert.Equal(t, head+tc.want, string(content), "upkeep, %s", name)
+			}
+		}
+
+		c := ingestChain(t, map[string]any{"learned": true, "revisions": []any{
+			map[string]any{"name": "field-notes/web-cart", "content": head + tc.body},
+		}})
+		page := checked(t, c)["field-notes/web-cart"]
+		assert.Equal(t, "", page["problem"], "ingest, %s", name)
+		assert.Equal(t, tc.cut, page["cut"], "ingest, %s", name)
+		if !tc.cut {
+			assert.Equal(t, head+tc.want, page["content"], "ingest, %s", name)
+		}
+	}
+}
+
+// A page redaction would cut is not written and is named in the report, without
+// its text. It takes no place under the cap, and the run does not fail.
+func TestRunbookUpkeep_SkipsAPageRedactionCuts(t *testing.T) {
+	t.Parallel()
+	var skipped string
+	sent := sentByStep(t, "autopilot-runbook-upkeep", "write_cap_bounds_the_revisions", func(sc *wfscenario.Scenario) {
+		for _, e := range sc.Events {
+			switch e.Node {
+			case "agent":
+				first := e.Output["response"].(map[string]any)["proposals"].([]any)[0].(map[string]any)
+				skipped = first["name"].(string)
+				first["content"] = first["content"].(string) + "\n\"api_key\": [\"swordfish\",\n\n## Rollback\n\nRestart the pool.\n"
+			case "vet":
+				e.Output["stdout"] = strings.TrimPrefix(e.Output["stdout"].(string), "w0 ")
+			}
+		}
+		sc.Expect = &wfscenario.Expectation{
+			Outcome: wfscenario.OutcomeCompleted, Completed: []string{"write", "report", "problems"}, NotReached: []string{"ended_failed"},
+			NodeOutputs: map[string]map[string]any{"capped": {"cut": []any{"notes/n01"}, "skipped": 1}, "write": {"_iterations": 10}, "problems": {"list": []any{}}},
+		}
+	})
+	require.Equal(t, "notes/n01", skipped)
+	assert.Equal(t, []string{"printf '%s' 'w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11'"}, sent["vet"])
+	writes, report := strings.Join(sent["write.put"], "\n"), strings.Join(sent["report"], "\n")
+	assert.NotContains(t, writes, "notes/n01")
+	assert.Contains(t, writes, "notes/n11")
+	assert.Contains(t, report, "- notes/n01: NOT written, the page is as it was: the redaction would have removed whole paragraphs")
+	assert.Contains(t, report, "1 more proposal(s) were not written")
+	for _, text := range []string{"swordfish", "Restart the pool"} {
+		assert.NotContains(t, writes+report, text)
+	}
+}
+
+// The ingest writes the other pages, and its report says why one was not.
+func TestRunbookIngest_SkipsAPageRedactionCuts(t *testing.T) {
+	t.Parallel()
+	sent := sentByStep(t, "autopilot-runbook-ingest", "learned_something_writes_at_most_five_hosted_revisions", func(sc *wfscenario.Scenario) {
+		for _, e := range sc.Events {
+			switch e.Node {
+			case "ingest.agent":
+				first := e.Output["response"].(map[string]any)["revisions"].([]any)[0].(map[string]any)
+				first["content"] = first["content"].(string) + "\n\"api_key\": [\"swordfish\",\n\n## Rollback\n\nRestart the pool.\n"
+			case "ingest.write":
+				e.Output["stdout"] = strings.Replace(e.Output["stdout"].(string), "field-notes/web-cart 0@@", "field-notes/web-cart cut@@", 1)
+			}
+		}
+		sc.Expect = &wfscenario.Expectation{Outcome: wfscenario.OutcomeCompleted, Completed: []string{"ingest.report", "summary"}, NotReached: []string{"ended_failed"}}
+	})
+	var writes, report string
+	for step, texts := range sent {
+		if strings.HasSuffix(step, "write") {
+			writes += strings.Join(texts, "\n")
+		}
+		if strings.HasSuffix(step, "report") {
+			report += strings.Join(texts, "\n")
+		}
+	}
+	assert.Contains(t, writes, "echo '@@runbook-write field-notes/web-cart cut@@'")
+	assert.NotContains(t, writes, "runbook edit 'field-notes/web-cart'")
+	assert.Contains(t, writes, "runbook new 'services/web-notes'")
+	assert.Contains(t, report, "`field-notes/web-cart` (edit): not written, the redaction would have removed whole paragraphs")
+	for _, text := range []string{"swordfish", "Restart the pool"} {
+		assert.NotContains(t, writes+report, text)
+	}
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	"github.com/reliant-labs/reliant/internal/cliupdate"
 	"github.com/reliant-labs/reliant/internal/version"
 )
@@ -64,7 +65,7 @@ was started with --auto-update.
   reliant update --channel alpha --json --yes`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			managed, err := isManagedMachine(cmd)
+			managed, err := cliconn.IsManagedMachine(cmd)
 			if err != nil {
 				return err
 			}

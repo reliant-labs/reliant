@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	enginev1 "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
 	"github.com/reliant-labs/reliant/internal/workflow/definitionindex"
@@ -49,11 +50,11 @@ Publishing content identical to the newest version returns that version.
 			if err != nil {
 				return err
 			}
-			conn, err := resolveConnection(cmd)
+			conn, err := cliconn.ResolveConnection(cmd)
 			if err != nil {
 				return err
 			}
-			client := enginev1connect.NewEngineWorkflowServiceClient(conn.httpClient(), conn.ServerURL)
+			client := enginev1connect.NewEngineWorkflowServiceClient(conn.HTTPClient(), conn.ServerURL)
 			out := cmd.OutOrStdout()
 			if validateOnly {
 				resp, err := client.ValidateWorkflow(cmd.Context(), connect.NewRequest(&enginev1.ValidateWorkflowRequest{Name: name, Bundle: bundle}))

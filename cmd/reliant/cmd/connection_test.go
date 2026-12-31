@@ -14,8 +14,10 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
+	"github.com/reliant-labs/reliant/internal/toolexec/transport"
 	"github.com/reliant-labs/reliant/internal/version"
 )
 
@@ -28,16 +30,16 @@ const hostedServerURL = "https://api.reliantapi.com"
 // the actual flag registration and the Changed bookkeeping precedence keys on.
 // The probe sits under `auth`, one of CLIConfig's subtrees, as every
 // server-facing command does.
-func resolveWithArgs(t *testing.T, args ...string) (*connection, error) {
+func resolveWithArgs(t *testing.T, args ...string) (*cliconn.Connection, error) {
 	t.Helper()
 
 	var (
-		got     *connection
+		got     *cliconn.Connection
 		resErr  error
 		probeIn = &cobra.Command{
 			Use: "resolve-probe",
 			RunE: func(cmd *cobra.Command, _ []string) error {
-				got, resErr = resolveServer(cmd)
+				got, resErr = cliconn.ResolveServer(cmd)
 				return nil
 			},
 		}
@@ -68,33 +70,33 @@ func TestResolveServerPrecedence(t *testing.T) {
 		isolateCLI(t)
 		conn, err := resolveWithArgs(t)
 		if err != nil {
-			t.Fatalf("resolveServer: %v", err)
+			t.Fatalf("ResolveServer: %v", err)
 		}
-		if conn.ServerURL != hostedServerURL || conn.ServerSource != sourceDefault {
+		if conn.ServerURL != hostedServerURL || conn.ServerSource != cliconn.SourceDefault {
 			t.Errorf("got %q (%v), want the build's default", conn.ServerURL, conn.ServerSource)
 		}
 	})
 
 	t.Run("RELIANT_SERVER_URL beats the default", func(t *testing.T) {
 		isolateCLI(t)
-		t.Setenv(envServerURL, "http://localhost:8123")
+		t.Setenv(cliconn.EnvServerURL, "http://localhost:8123")
 		conn, err := resolveWithArgs(t)
 		if err != nil {
-			t.Fatalf("resolveServer: %v", err)
+			t.Fatalf("ResolveServer: %v", err)
 		}
-		if conn.ServerURL != "http://localhost:8123" || conn.ServerSource != sourceEnv {
+		if conn.ServerURL != "http://localhost:8123" || conn.ServerSource != cliconn.SourceEnv {
 			t.Errorf("got %q (%v), want the env value", conn.ServerURL, conn.ServerSource)
 		}
 	})
 
 	t.Run("--server beats RELIANT_SERVER_URL", func(t *testing.T) {
 		isolateCLI(t)
-		t.Setenv(envServerURL, "http://localhost:8123")
+		t.Setenv(cliconn.EnvServerURL, "http://localhost:8123")
 		conn, err := resolveWithArgs(t, "--server", flagServerV)
 		if err != nil {
-			t.Fatalf("resolveServer: %v", err)
+			t.Fatalf("ResolveServer: %v", err)
 		}
-		if conn.ServerURL != flagServerV || conn.ServerSource != sourceFlag {
+		if conn.ServerURL != flagServerV || conn.ServerSource != cliconn.SourceFlag {
 			t.Errorf("got %q (%v), want the flag value", conn.ServerURL, conn.ServerSource)
 		}
 	})
@@ -103,9 +105,9 @@ func TestResolveServerPrecedence(t *testing.T) {
 		isolateCLI(t)
 		conn, err := resolveWithArgs(t, "--server", "")
 		if err != nil {
-			t.Fatalf("resolveServer: %v", err)
+			t.Fatalf("ResolveServer: %v", err)
 		}
-		if conn.ServerURL != "" || conn.ServerSource != sourceFlag {
+		if conn.ServerURL != "" || conn.ServerSource != cliconn.SourceFlag {
 			t.Errorf("got %q (%v), want the explicitly empty flag value", conn.ServerURL, conn.ServerSource)
 		}
 	})
@@ -117,7 +119,7 @@ func TestResolveServerPrecedence(t *testing.T) {
 		loginFor(t, "http://localhost:3091", "rlat_dev")
 		conn, err := resolveWithArgs(t)
 		if err != nil {
-			t.Fatalf("resolveServer: %v", err)
+			t.Fatalf("ResolveServer: %v", err)
 		}
 		if conn.ServerURL != hostedServerURL {
 			t.Errorf("ServerURL = %q; a stored login must never select the server", conn.ServerURL)
@@ -131,21 +133,21 @@ func TestResolveGatewayPrecedence(t *testing.T) {
 		isolateCLI(t)
 		conn, err := resolveWithArgs(t, "--gateway", "https://gw.example.com")
 		if err != nil {
-			t.Fatalf("resolveServer: %v", err)
+			t.Fatalf("ResolveServer: %v", err)
 		}
-		if conn.GatewayURL != "https://gw.example.com" || conn.GatewaySource != sourceFlag {
+		if conn.GatewayURL != "https://gw.example.com" || conn.GatewaySource != cliconn.SourceFlag {
 			t.Errorf("gateway = %q (%v), want the flag value", conn.GatewayURL, conn.GatewaySource)
 		}
 	})
 
 	t.Run("RELIANT_GATEWAY_URL wins over derivation", func(t *testing.T) {
 		isolateCLI(t)
-		t.Setenv(envGatewayURL, "https://gw-from-env.example.com")
+		t.Setenv(cliconn.EnvGatewayURL, "https://gw-from-env.example.com")
 		conn, err := resolveWithArgs(t)
 		if err != nil {
-			t.Fatalf("resolveServer: %v", err)
+			t.Fatalf("ResolveServer: %v", err)
 		}
-		if conn.GatewayURL != "https://gw-from-env.example.com" || conn.GatewaySource != sourceEnv {
+		if conn.GatewayURL != "https://gw-from-env.example.com" || conn.GatewaySource != cliconn.SourceEnv {
 			t.Errorf("gateway = %q (%v), want the env value", conn.GatewayURL, conn.GatewaySource)
 		}
 	})
@@ -154,13 +156,13 @@ func TestResolveGatewayPrecedence(t *testing.T) {
 		isolateCLI(t)
 		// "eu" is a host whose leading label is not the `api` service name,
 		// so derivation takes the prefixing branch.
-		t.Setenv(envServerURL, "https://eu.reliantapi.com")
+		t.Setenv(cliconn.EnvServerURL, "https://eu.reliantapi.com")
 		conn, err := resolveWithArgs(t)
 		if err != nil {
-			t.Fatalf("resolveServer: %v", err)
+			t.Fatalf("ResolveServer: %v", err)
 		}
 		const want = "https://gateway-eu.reliantapi.com"
-		if conn.GatewayURL != want || conn.GatewaySource != sourceDerived {
+		if conn.GatewayURL != want || conn.GatewaySource != cliconn.SourceDerived {
 			t.Errorf("gateway = %q (%v), want %q derived from the resolved server", conn.GatewayURL, conn.GatewaySource, want)
 		}
 	})
@@ -169,9 +171,9 @@ func TestResolveGatewayPrecedence(t *testing.T) {
 		isolateCLI(t)
 		conn, err := resolveWithArgs(t, "--server", "https://eu.reliantapi.com", "--gateway", "")
 		if err != nil {
-			t.Fatalf("resolveServer: %v", err)
+			t.Fatalf("ResolveServer: %v", err)
 		}
-		if conn.GatewayURL != "https://gateway-eu.reliantapi.com" || conn.GatewaySource != sourceDerived {
+		if conn.GatewayURL != "https://gateway-eu.reliantapi.com" || conn.GatewaySource != cliconn.SourceDerived {
 			t.Errorf("gateway = %q (%v), want it derived from --server", conn.GatewayURL, conn.GatewaySource)
 		}
 	})
@@ -180,7 +182,7 @@ func TestResolveGatewayPrecedence(t *testing.T) {
 		isolateCLI(t)
 		conn, err := resolveWithArgs(t, "--server", "https://reliantapi.com")
 		if err != nil {
-			t.Fatalf("resolveServer: %v", err)
+			t.Fatalf("ResolveServer: %v", err)
 		}
 		if conn.GatewayURL != "https://gateway.reliantapi.com" {
 			t.Errorf("gateway = %q, want it derived from --server", conn.GatewayURL)
@@ -191,7 +193,7 @@ func TestResolveGatewayPrecedence(t *testing.T) {
 		isolateCLI(t)
 		conn, err := resolveWithArgs(t, "--server", "http://localhost:3091")
 		if err != nil {
-			t.Fatalf("resolveServer: %v", err)
+			t.Fatalf("ResolveServer: %v", err)
 		}
 		if conn.GatewayURL != "http://localhost:3091" {
 			t.Errorf("gateway = %q, want the localhost server as-is", conn.GatewayURL)
@@ -208,7 +210,7 @@ func TestResolveGatewayPrecedence(t *testing.T) {
 		isolateCLI(t)
 		conn, err := resolveWithArgs(t, "--server", "https://api.reliantapi.com")
 		if err != nil {
-			t.Fatalf("resolveServer: %v", err)
+			t.Fatalf("ResolveServer: %v", err)
 		}
 		const want = "https://gateway.reliantapi.com"
 		if conn.GatewayURL != want {
@@ -217,80 +219,13 @@ func TestResolveGatewayPrecedence(t *testing.T) {
 	})
 }
 
-// TestDeriveGatewayURL pins the host-rewriting rule directly, including the
-// env-label cases that must keep working alongside the `api.` fix.
-func TestDeriveGatewayURL(t *testing.T) {
-	cases := []struct {
-		name   string
-		server string
-		want   string
-	}{
-		// `api` names the service, so the gateway is its SIBLING, not a
-		// prefixed form of it. Verified live: gateway.reliantapi.com resolves,
-		// gateway-api.reliantapi.com is NXDOMAIN.
-		{"prod api host", "https://api.reliantapi.com", "https://gateway.reliantapi.com"},
-		// A leading label that is NOT the service name keeps the prefix form.
-		// This is the general rule the `api` case above is the exception to,
-		// so it stays covered even though the deployments that originally
-		// exercised it (staging, preprod) no longer exist.
-		{"non-service label", "https://eu.reliantapi.com", "https://gateway-eu.reliantapi.com"},
-		{"deep subdomain", "https://cell-1.reliantapi.com", "https://gateway-cell-1.reliantapi.com"},
-		{"apex", "https://reliantapi.com", "https://gateway.reliantapi.com"},
-		{"localhost untouched", "http://localhost:3091", "http://localhost:3091"},
-		{"loopback untouched", "http://127.0.0.1:8080", "http://127.0.0.1:8080"},
-		{"port preserved", "https://api.reliantapi.com:8443", "https://gateway.reliantapi.com:8443"},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := deriveGatewayURL(tc.server); got != tc.want {
-				t.Errorf("deriveGatewayURL(%q) = %q, want %q", tc.server, got, tc.want)
-			}
-		})
-	}
-}
-
-func TestDescribeServerNamesTheSource(t *testing.T) {
-	cases := []struct {
-		name string
-		conn *connection
-		want []string
-	}{
-		{
-			name: "flag",
-			conn: &connection{ServerURL: "http://x:1", ServerSource: sourceFlag},
-			want: []string{"http://x:1", "--server flag"},
-		},
-		{
-			name: "env",
-			conn: &connection{ServerURL: "http://localhost:3091", ServerSource: sourceEnv},
-			want: []string{"http://localhost:3091", "RELIANT_SERVER_URL"},
-		},
-		{
-			name: "default",
-			conn: &connection{ServerURL: "http://localhost:8080", ServerSource: sourceDefault},
-			want: []string{"http://localhost:8080", "default", "no --server flag"},
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := tc.conn.describeServer()
-			for _, want := range tc.want {
-				if !strings.Contains(got, want) {
-					t.Errorf("describeServer() = %q, want it to contain %q", got, want)
-				}
-			}
-		})
-	}
-}
-
 func TestResolveConnectionCredential(t *testing.T) {
-	probe := func(t *testing.T, args ...string) (*connection, error) {
+	probe := func(t *testing.T, args ...string) (*cliconn.Connection, error) {
 		t.Helper()
-		var conn *connection
+		var conn *cliconn.Connection
 		var resErr error
 		p := &cobra.Command{Use: "probe", RunE: func(cmd *cobra.Command, _ []string) error {
-			conn, resErr = resolveConnection(cmd)
+			conn, resErr = cliconn.ResolveConnection(cmd)
 			return nil
 		}}
 		root := NewRootCmd()
@@ -321,16 +256,16 @@ func TestResolveConnectionCredential(t *testing.T) {
 	t.Run("RELIANT_TOKEN beats the stored login", func(t *testing.T) {
 		isolateCLI(t)
 		loginFor(t, server, "rlat_stored")
-		t.Setenv(envToken, "rlat_env")
+		t.Setenv(cliconn.EnvToken, "rlat_env")
 		conn, err := probe(t, "--server", server)
-		if err != nil || conn.Token != "rlat_env" || conn.TokenFrom != envToken {
+		if err != nil || conn.Token != "rlat_env" || conn.TokenFrom != cliconn.EnvToken {
 			t.Fatalf("got %+v %v", conn, err)
 		}
 	})
 
 	t.Run("RELIANT_TOKEN is trimmed", func(t *testing.T) {
 		isolateCLI(t)
-		t.Setenv(envToken, "  rlat_env \n")
+		t.Setenv(cliconn.EnvToken, "  rlat_env \n")
 		conn, err := probe(t, "--server", server)
 		if err != nil || conn.Token != "rlat_env" {
 			t.Fatalf("got %+v %v", conn, err)
@@ -344,7 +279,7 @@ func TestResolveConnectionCredential(t *testing.T) {
 		if err == nil {
 			t.Fatal("a login stored for another server must not be presented")
 		}
-		for _, want := range []string{server, "reliant auth login --server " + server, envToken} {
+		for _, want := range []string{server, "reliant auth login --server " + server, cliconn.EnvToken} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error %q should name %q", err, want)
 			}
@@ -361,7 +296,7 @@ type fakeProjectService struct {
 
 func (f *fakeProjectService) ListProjects(_ context.Context, req *connect.Request[reliantv1.ListProjectsRequest]) (*connect.Response[reliantv1.ListProjectsResponse], error) {
 	f.sawBearer = req.Header().Get("Authorization")
-	f.sawClient = req.Header().Get(reliantClientHeader)
+	f.sawClient = req.Header().Get(transport.ReliantClientHeader)
 	return connect.NewResponse(&reliantv1.ListProjectsResponse{
 		Projects: []*reliantv1.Project{{Id: "p-1", Name: "demo", Path: "/work/demo"}},
 	}), nil
@@ -397,7 +332,7 @@ func TestProjectListUsesTheServersLogin(t *testing.T) {
 	}
 	// The CLI names itself, so a server can refuse a version below its floor.
 	if want := "cli/" + strings.TrimPrefix(version.Get().Version, "v"); fake.sawClient != want {
-		t.Errorf("server saw %s %q, want %q", reliantClientHeader, fake.sawClient, want)
+		t.Errorf("server saw %s %q, want %q", transport.ReliantClientHeader, fake.sawClient, want)
 	}
 }
 
@@ -411,7 +346,7 @@ func TestUnreachableServerErrorNamesTargetAndSource(t *testing.T) {
 	dead.Close()
 
 	isolateCLI(t)
-	t.Setenv(envServerURL, deadURL)
+	t.Setenv(cliconn.EnvServerURL, deadURL)
 	loginFor(t, deadURL, "rlat_dev00000000000000000000000000000")
 
 	var stdout, stderr bytes.Buffer
@@ -430,35 +365,44 @@ func TestUnreachableServerErrorNamesTargetAndSource(t *testing.T) {
 	}
 }
 
+// commandDirs are the packages that hold the CLI's commands and the connection
+// they use, relative to this one.
+var commandDirs = []string{".", "../usercmd", "../cliconn", "../cliconn/cliconntest"}
+
+// connectionFile is the one file that reads the target flags and builds the
+// HTTP client.
+var connectionFile = filepath.Join("../cliconn", "connection.go")
+
 // TestNoCommandReadsTargetFlagsDirectly keeps the fix from eroding: the target
-// flags have no package-level variable, and connection.go is the only file
-// allowed to read them off the command. A command that reaches for the raw
+// flags have no package-level variable, and cliconn's connection.go is the only
+// file allowed to read them off the command. A command that reaches for the raw
 // --server value is a command that ignores the selected context, which is the
 // exact bug this file exists to prevent.
 func TestNoCommandReadsTargetFlagsDirectly(t *testing.T) {
-	entries, err := os.ReadDir(".")
-	if err != nil {
-		t.Fatalf("reading package dir: %v", err)
-	}
-
 	forbidden := []string{
 		`Lookup("server")`, `GetString("server")`,
 		`Lookup("gateway")`, `GetString("gateway")`,
 		`Lookup(flagServer)`, `Lookup(flagGateway)`,
 	}
 
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".go") || name == "connection.go" || name == "connection_test.go" {
-			continue
-		}
-		src, err := os.ReadFile(filepath.Join(".", name))
+	for _, dir := range commandDirs {
+		entries, err := os.ReadDir(dir)
 		if err != nil {
-			t.Fatalf("reading %s: %v", name, err)
+			t.Fatalf("reading package dir: %v", err)
 		}
-		for _, bad := range forbidden {
-			if bytes.Contains(src, []byte(bad)) {
-				t.Errorf("%s reads a target flag directly (%s) — resolve through resolveServer/resolveConnection instead", name, bad)
+		for _, e := range entries {
+			name := filepath.Join(dir, e.Name())
+			if e.IsDir() || !strings.HasSuffix(name, ".go") || name == connectionFile || name == "connection_test.go" {
+				continue
+			}
+			src, err := os.ReadFile(name)
+			if err != nil {
+				t.Fatalf("reading %s: %v", name, err)
+			}
+			for _, bad := range forbidden {
+				if bytes.Contains(src, []byte(bad)) {
+					t.Errorf("%s reads a target flag directly (%s) — resolve through cliconn.ResolveServer/ResolveConnection instead", name, bad)
+				}
 			}
 		}
 	}

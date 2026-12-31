@@ -45,6 +45,7 @@ Alert rules are code. Forge generates a default set for every project, and you t
 | `WorkloadCrashLooping`, `WorkloadOOMKilled`, `WorkloadMemoryNearLimit`, `WorkloadImagePullFailed`, `WorkloadEvicted` | A container keeps restarting, is killed for memory, sits above 90% of its memory limit, cannot pull its image, or is evicted. |
 | `NewIssue`, `IssueRegressed`, `IssueSpike` | An error **issue** (see below) is new, a resolved one came back in a later release, or an open one's errors per hour reach five times its rate the day before (and at least 20). Each fires once per issue and transition, with the issue's id, service, title and a console link in its labels; it is how errors reach Slack, PagerDuty and [Autopilot on-call](/guides/autopilot#alerts-and-errors). |
 | `DeployFailed` | A promoted release fails to converge and stays failed for 5 minutes. |
+| `ManagedDatabaseUnreachable` | A [managed database](/hosting/managed-postgres#when-the-database-is-down) has not accepted connections for 5 minutes, or keeps going down and coming back. Reliant is alerted at the same time. |
 | `ObservabilityQuotaOver100`, `ObservabilityQuotaOver150` | Your organization passes its monthly observability allowance. |
 
 Each default has thresholds you can change, and your own rules are a ClickHouse `SELECT` where every returned row is a firing alert:
