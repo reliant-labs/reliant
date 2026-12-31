@@ -2,11 +2,11 @@
 package tools
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/reliant-labs/reliant/internal/untrusted"
 	"github.com/reliant-labs/reliant/internal/work"
@@ -208,6 +208,61 @@ type WorkCommentView struct {
 	By   string `json:"by"`
 	At   string `json:"at"`
 	Body string `json:"body"`
+	// Cut says Body is only the start of the comment.
+	Cut bool `json:"cut,omitempty"`
+}
+
+// commentView is a comment with at most runes of its body, cut further until
+// its JSON takes at most workCommentBytes, so that any comment fits a page.
+func (s *workSession) commentView(c work.Comment, runes int) WorkCommentView {
+	view := WorkCommentView{By: s.author(c.Author), At: workTime(c.CreatedAt)}
+	length := utf8.RuneCountInString(c.Body)
+	for {
+		view.Body, view.Cut = untrusted.Markdown(c.Body, runes), length > runes
+		size := encodedLen(view)
+		if size <= workCommentBytes || runes <= 1 {
+			return view
+		}
+		runes = maxInt(1, min(runes-1, runes*workCommentBytes/size))
+	}
+}
+
+// newestComments is the newest of comments that fit together, at least one of
+// them, oldest first.
+func (s *workSession) newestComments(comments []work.Comment, runes int) []WorkCommentView {
+	out := []WorkCommentView{}
+	budget := workCommentBytes
+	for i := len(comments) - 1; i >= 0; i-- {
+		view := s.commentView(comments[i], runes)
+		if budget -= encodedLen(view) + 1; budget < 0 && len(out) > 0 {
+			break
+		}
+		out = append(out, view)
+	}
+	slices.Reverse(out)
+	return out
+}
+
+// commentPage reads a page of a task's comments, oldest first, asking for
+// fewer until all of them fit, so the next page's token follows the last one
+// shown.
+func (s *workSession) commentPage(taskID, token string) ([]WorkCommentView, work.CommentPage, error) {
+	size := workCommentPage
+	for {
+		page, err := s.svc.ListComments(s.ctx, s.actor, work.ListCommentsInput{TaskID: taskID, Page: work.PageInput{PageSize: int32(size), PageToken: token}})
+		if err != nil {
+			return nil, page, err
+		}
+		views := make([]WorkCommentView, 0, len(page.Comments))
+		for _, c := range page.Comments {
+			views = append(views, s.commentView(c, workCommentRunes))
+		}
+		fit, omitted := workFit(views, workCommentBytes)
+		if omitted == 0 || len(views) == 1 {
+			return views, page, nil
+		}
+		size = maxInt(1, len(fit))
+	}
 }
 
 // WorkTaskOutput is get_work_task's result (nodes.<id>.data).
@@ -298,30 +353,18 @@ func getWorkTask(s *workSession, p GetWorkTaskParams) ToolResponse {
 	out.Waits, out.WaitsOmitted = workFit(out.Waits, workWaitBytes)
 	out.Links, out.LinksOmitted = workFit(out.Links, workLinkBytes)
 
-	comments := detail.Comments
 	if token := strings.TrimSpace(p.CommentPageToken); token != "" {
 		if token == "first" {
 			token = ""
 		}
-		page, err := s.svc.ListComments(s.ctx, s.actor, work.ListCommentsInput{TaskID: t.ID, Page: work.PageInput{PageSize: workCommentPage, PageToken: token}})
+		views, page, err := s.commentPage(t.ID, token)
 		if err != nil {
 			return workFailure(err)
 		}
-		comments, out.CommentsNextPageToken, out.CommentCount = page.Comments, page.NextPageToken, int(page.TotalCount)
+		out.Comments, out.CommentsNextPageToken, out.CommentCount = views, page.NextPageToken, int(page.TotalCount)
+	} else {
+		out.Comments = s.newestComments(detail.Comments, workCommentRunes)
 	}
-	// Newest first until the budget is spent, then back into order.
-	budget := workCommentBytes
-	for i := len(comments) - 1; i >= 0; i-- {
-		c := comments[i]
-		view := WorkCommentView{By: s.author(c.Author), At: workTime(c.CreatedAt), Body: untrusted.Markdown(c.Body, workCommentRunes)}
-		b, err := json.Marshal(view)
-		if err != nil || (len(b) > budget && len(out.Comments) > 0) {
-			break
-		}
-		budget -= len(b)
-		out.Comments = append(out.Comments, view)
-	}
-	slices.Reverse(out.Comments)
 	out.Description, out.NextTextOffset = workWindowBytes(t.Description, p.TextOffset, workDescriptionRunes, workResultBytes-encodedLen(out))
 	return gtmStructured(out)
 }

@@ -80,9 +80,7 @@ func listWorkGoals(s *workSession, p ListWorkGoalsParams) ToolResponse {
 		}
 		view.Links, _ = workFit(view.Links, workLinkBytes)
 		// The newest few: a goal's comments share the result with its text.
-		for _, c := range detail.Comments[maxInt(0, len(detail.Comments)-4):] {
-			view.Comments = append(view.Comments, WorkCommentView{By: s.author(c.Author), At: workTime(c.CreatedAt), Body: untrusted.Markdown(c.Body, workCommentRunes/2)})
-		}
+		view.Comments = s.newestComments(detail.Comments[maxInt(0, len(detail.Comments)-4):], workCommentRunes/2)
 		view.Description, _ = workWindowBytes(detail.Goal.Description, 0, workDescriptionRunes, workResultBytes-workLinkBytes-workCommentBytes-workDoneWhenBytes-1000)
 		out.Goals, out.Total = append(out.Goals, view), 1
 		return gtmStructured(out)
