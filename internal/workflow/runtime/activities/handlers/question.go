@@ -262,6 +262,7 @@ func (a *QuestionCreateActivity) Execute(ctx context.Context, input QuestionCrea
 // workflow id, so a step's answered question may be an earlier run's.
 //
 //   - The question under this request's own id, whatever its status.
+//   - A question this request durably adopted, whatever its status.
 //   - An ask_user call's question by its tool call, which a continued run
 //     carries with it.
 //   - A step's same question still waiting for its answer, which a run that
@@ -278,6 +279,13 @@ func (a *QuestionCreateActivity) find(ctx context.Context, id string, input Ques
 	if own != nil {
 		return own, nil
 	}
+	adopted, err := a.questions.GetQuestionForRequest(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to look up the adopted question: %w", err)
+	}
+	if adopted != nil {
+		return adopted, nil
+	}
 	if input.ToolCallID != "" {
 		asked, err := a.questions.ListQuestionsByWorkflowStepIteration(ctx, input.WorkflowID, input.StepID, input.LoopIteration)
 		if err != nil {
@@ -285,7 +293,7 @@ func (a *QuestionCreateActivity) find(ctx context.Context, id string, input Ques
 		}
 		for _, q := range asked {
 			if containsToolCallID(q.Metadata, input.ToolCallID) {
-				return q, nil
+				return a.questions.BindQuestionRequest(ctx, id, q.ID)
 			}
 		}
 		return nil, nil
@@ -297,7 +305,7 @@ func (a *QuestionCreateActivity) find(ctx context.Context, id string, input Ques
 	for _, q := range pending {
 		if !q.Async && q.ToolCallID == nil && q.ThreadID == input.ThreadID &&
 			derefString(q.LoopNodeID) == input.LoopNodeID && derefString(q.Metadata) == derefString(input.Metadata) {
-			return q, nil
+			return a.questions.BindQuestionRequest(ctx, id, q.ID)
 		}
 	}
 	return nil, nil

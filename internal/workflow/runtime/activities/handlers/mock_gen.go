@@ -347,7 +347,7 @@ func (m *MockWorkflowRuns) LoadWorkflowCalls() []MockWorkflowRunsLoadWorkflowCal
 var _ WorkflowRuns = (*MockWorkflowRuns)(nil)
 
 // forge:section MockQuestionsByStep
-// forge:hash=6c612116ef2d7801ac113f9e79ed9f18eca20eaed0253ee71dcf012e5c41f351
+// forge:hash=12a39b10f6e46ee0d5a27df966b1b0acf1a5ce1c059f976229ef30d7d56b65cc
 
 // MockQuestionsByStep is a test mock for the QuestionsByStep interface.
 //
@@ -359,6 +359,8 @@ var _ WorkflowRuns = (*MockWorkflowRuns)(nil)
 type MockQuestionsByStep struct {
 	contractkit.Recorder
 	GetQuestionFunc                                 func(context.Context, string) (*core.Question, error)
+	GetQuestionForRequestFunc                       func(context.Context, string) (*core.Question, error)
+	BindQuestionRequestFunc                         func(context.Context, string, string) (*core.Question, error)
 	ListPendingQuestionsByWorkflowStepIterationFunc func(context.Context, string, string, int) ([]*core.Question, error)
 	ListQuestionsByWorkflowStepIterationFunc        func(context.Context, string, string, int) ([]*core.Question, error)
 }
@@ -370,6 +372,24 @@ func (m *MockQuestionsByStep) GetQuestion(ctx context.Context, id string) (*core
 		return m.GetQuestionFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockQuestionsByStep", "GetQuestion")
+}
+
+// GetQuestionForRequest records the call and delegates to GetQuestionForRequestFunc when set.
+func (m *MockQuestionsByStep) GetQuestionForRequest(ctx context.Context, requestID string) (*core.Question, error) {
+	m.Recorder.Record("GetQuestionForRequest", ctx, requestID)
+	if m.GetQuestionForRequestFunc != nil {
+		return m.GetQuestionForRequestFunc(ctx, requestID)
+	}
+	return nil, contractkit.MockNotSet("MockQuestionsByStep", "GetQuestionForRequest")
+}
+
+// BindQuestionRequest records the call and delegates to BindQuestionRequestFunc when set.
+func (m *MockQuestionsByStep) BindQuestionRequest(ctx context.Context, requestID string, questionID string) (*core.Question, error) {
+	m.Recorder.Record("BindQuestionRequest", ctx, requestID, questionID)
+	if m.BindQuestionRequestFunc != nil {
+		return m.BindQuestionRequestFunc(ctx, requestID, questionID)
+	}
+	return nil, contractkit.MockNotSet("MockQuestionsByStep", "BindQuestionRequest")
 }
 
 // ListPendingQuestionsByWorkflowStepIteration records the call and delegates to ListPendingQuestionsByWorkflowStepIterationFunc when set.
@@ -405,6 +425,48 @@ func (m *MockQuestionsByStep) GetQuestionCalls() []MockQuestionsByStepGetQuestio
 		var r MockQuestionsByStepGetQuestionCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockQuestionsByStepGetQuestionForRequestCall is one recorded call of MockQuestionsByStep.GetQuestionForRequest, one
+// field per parameter.
+type MockQuestionsByStepGetQuestionForRequestCall struct {
+	Ctx       context.Context
+	RequestID string
+}
+
+// GetQuestionForRequestCalls returns every recorded GetQuestionForRequest call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetQuestionForRequest").
+func (m *MockQuestionsByStep) GetQuestionForRequestCalls() []MockQuestionsByStepGetQuestionForRequestCall {
+	var out []MockQuestionsByStepGetQuestionForRequestCall
+	for _, c := range m.Recorder.Calls("GetQuestionForRequest") {
+		var r MockQuestionsByStepGetQuestionForRequestCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.RequestID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockQuestionsByStepBindQuestionRequestCall is one recorded call of MockQuestionsByStep.BindQuestionRequest, one
+// field per parameter.
+type MockQuestionsByStepBindQuestionRequestCall struct {
+	Ctx        context.Context
+	RequestID  string
+	QuestionID string
+}
+
+// BindQuestionRequestCalls returns every recorded BindQuestionRequest call, oldest first, with
+// its arguments typed. It reads the same log as Calls("BindQuestionRequest").
+func (m *MockQuestionsByStep) BindQuestionRequestCalls() []MockQuestionsByStepBindQuestionRequestCall {
+	var out []MockQuestionsByStepBindQuestionRequestCall
+	for _, c := range m.Recorder.Calls("BindQuestionRequest") {
+		var r MockQuestionsByStepBindQuestionRequestCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.RequestID, _ = c.Args[1].(string)
+		r.QuestionID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out

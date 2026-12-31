@@ -115,6 +115,10 @@ func TestQuestionCreate_AnUnansweredQuestionIsNotAskedTwice(t *testing.T) {
 
 	first := askQuestion(t, f, stepQuestion(f, "run-1"))
 	assert.Equal(t, first, askQuestion(t, f, stepQuestion(f, "run-2")))
+	answerQuestion(t, f, first.QuestionID)
+	assert.Equal(t, QuestionCreateOutput{QuestionID: first.QuestionID, AlreadyResolved: true, ResponseData: identityAnswer},
+		askQuestion(t, f, stepQuestion(f, "run-2")), "the adopting run recovers the answer after a lost completion or reset")
+	assert.Equal(t, 1, questionCount(t, f))
 
 	reworded := stepQuestion(f, "run-3")
 	metadata := `{"type":"ask_user","questions":[{"question":"Delete it?"}]}`
@@ -146,8 +150,7 @@ func TestQuestionCreate_AToolCallKeepsItsQuestionAcrossRuns(t *testing.T) {
 }
 
 // A worker of the previous release wrote the question and its result was lost:
-// the retry waits on that question. Once answered, such a row does not say
-// which run it was for, and nobody's answer is assumed.
+// the retry durably adopts that question, including its eventual answer.
 func TestQuestionCreate_ThePreviousReleasesQuestion(t *testing.T) {
 	t.Parallel()
 	f := newRunEventFixture(t, false)
@@ -158,7 +161,12 @@ func TestQuestionCreate_ThePreviousReleasesQuestion(t *testing.T) {
 	assert.Equal(t, 1, questionCount(t, f))
 
 	answerQuestion(t, f, planted)
-	assert.False(t, askQuestion(t, f, stepQuestion(f, "run-1")).AlreadyResolved)
+	for _, runID := range []string{"run-1", ""} {
+		assert.Equal(t, QuestionCreateOutput{QuestionID: planted, AlreadyResolved: true, ResponseData: identityAnswer},
+			askQuestion(t, f, stepQuestion(f, runID)), "a retry or reset recovers the adopted answer")
+	}
+	assert.Equal(t, 1, questionCount(t, f))
+	assert.False(t, askQuestion(t, f, stepQuestion(f, "new-run")).AlreadyResolved, "an unrelated run cannot use the answer")
 }
 
 // questionLookups wraps the real reads: the first failures of them fail with

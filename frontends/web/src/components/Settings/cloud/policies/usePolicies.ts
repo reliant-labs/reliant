@@ -45,6 +45,13 @@ export function useOrgPolicy(orgId: string) {
   return useGetOrgPolicy({ orgId }, { enabled: !!orgId, staleTime: 30_000, select });
 }
 
+const gatewayEnforcementOf = (res: GetOrgPolicyResponse) => res.enforcement;
+
+/** What the Reliant gateway does with the sections it applies, from the same answer as the document (no request of its own). */
+export function useGatewayEnforcement(orgId: string) {
+  return useGetOrgPolicy({ orgId }, { enabled: !!orgId, staleTime: 30_000, select: gatewayEnforcementOf });
+}
+
 /**
  * Which sections reliant's servers enforce today (policyEnforcementOf). An
  * older server has no such rpc: that is an answer (nothing is known to be

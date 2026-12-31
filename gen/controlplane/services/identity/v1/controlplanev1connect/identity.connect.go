@@ -135,6 +135,7 @@ type IdentityServiceClient interface {
 	// (the one written when the identity was withdrawn). NotFound when there is
 	// none; FailedPrecondition where export is not enabled. Needs
 	// identity:manage, as RequestExport does.
+	// forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: POST only, never declared a read: mints a signed download link and audits it
 	GetExportURL(context.Context, *connect.Request[v1.GetIdentityExportURLRequest]) (*connect.Response[v1.GetIdentityExportURLResponse], error)
 	// ImportUsers creates or converges 1 to 500 users in the environment's
 	// identity, idempotent by user id: a re-run of the same rows converges and
@@ -163,6 +164,7 @@ type IdentityServiceClient interface {
 	// --check-social` reads it. Admission is GetIdentityStatus's: any member,
 	// or a machine credential with identity:read. Nothing returned is a secret:
 	// a client id is public and the URL is the one a browser is sent to.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: starts a sign-in intent at the issuer for each provider
 	CheckSocialSignIn(context.Context, *connect.Request[v1.CheckIdentitySocialSignInRequest]) (*connect.Response[v1.CheckIdentitySocialSignInResponse], error)
 }
 
@@ -424,6 +426,7 @@ type IdentityServiceHandler interface {
 	// (the one written when the identity was withdrawn). NotFound when there is
 	// none; FailedPrecondition where export is not enabled. Needs
 	// identity:manage, as RequestExport does.
+	// forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: POST only, never declared a read: mints a signed download link and audits it
 	GetExportURL(context.Context, *connect.Request[v1.GetIdentityExportURLRequest]) (*connect.Response[v1.GetIdentityExportURLResponse], error)
 	// ImportUsers creates or converges 1 to 500 users in the environment's
 	// identity, idempotent by user id: a re-run of the same rows converges and
@@ -452,6 +455,7 @@ type IdentityServiceHandler interface {
 	// --check-social` reads it. Admission is GetIdentityStatus's: any member,
 	// or a machine credential with identity:read. Nothing returned is a secret:
 	// a client id is public and the URL is the one a browser is sent to.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: starts a sign-in intent at the issuer for each provider
 	CheckSocialSignIn(context.Context, *connect.Request[v1.CheckIdentitySocialSignInRequest]) (*connect.Response[v1.CheckIdentitySocialSignInResponse], error)
 }
 
