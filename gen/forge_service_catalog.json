@@ -753,6 +753,7 @@
         "WaitScanner",
         "WebhookRelay",
         "WebhookoutSender",
+        "WorkDomain",
         "WorkerCatalogSearch",
         "WorkerChat",
         "WorkerDaemonRouter",
@@ -106928,6 +106929,19 @@
       ],
       "providers": [
         "InternalControlPlane"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "FeatureGate",
+      "field": "Authority",
+      "interface": "github.com/reliant-labs/reliant/internal/tokenauthority.Authority",
+      "methods": [],
+      "candidates": [
+        "TokenAuthority"
+      ],
+      "providers": [
+        "TokenAuthority"
       ],
       "resolution": "composition_expression"
     },

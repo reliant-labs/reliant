@@ -718,6 +718,7 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		Publisher:          g.UpdatePublisher(),
 		WaitGitHub:         g.WaitReader(),
 		WaitLimits:         WaitLimits(g.WorkerConfig),
+		Work:               g.WorkDomain(),
 	})
 }
 
@@ -2720,6 +2721,7 @@ func (g *Graph) newFeatureGate() (featuregate.Gate, error) {
 		OptIns:     g.Orgfeatures(),
 		Membership: g.OrgResolver(),
 		Logger:     g.Log,
+		Authority:  g.TokenAuthority(),
 	})
 }
 

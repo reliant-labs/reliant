@@ -746,6 +746,10 @@ type WorkerToolsFactoryDeps struct {
 	// GTM is the worker's GTM domain the GTM tools act on, and the approver
 	// send_gtm_email sends through.
 	GTM *WorkerGtmDomain
+	// Work is the tasks-and-goals domain the work tools act on; nil leaves
+	// them reporting that tasks are unavailable.
+	// forge:optional-dep
+	Work *WorkDomain
 	// Memory is the memory store recall, remember and revise_memory act
 	// on, as an agent for the chat's owner.
 	Memory memory.Service
@@ -827,6 +831,10 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 	var gtmEmail tools.GTMEmailSender
 	if d.GTM != nil {
 		gtmService, gtmEmail = d.GTM.Service, d.GTM.Email
+	}
+	var workService tools.WorkService
+	if d.Work != nil {
+		workService = d.Work.Service
 	}
 	return &WorkerToolsFactory{tools.NewToolsFactory(&tools.ToolsOptions{
 		Repo:               repo,
@@ -920,6 +928,9 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// the gate on every call.
 		GTM:      gtmService,
 		GTMEmail: gtmEmail,
+		// The work tools act as an agent for the calling chat's user, org
+		// and root run; feature-gated, and re-checked by the domain.
+		Work: workService,
 		// The memory tools execute here, for the chat's owner; remember
 		// reads the thread's tool calls to tell whether outside text may
 		// have reached it.
