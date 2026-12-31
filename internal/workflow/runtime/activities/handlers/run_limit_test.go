@@ -4,6 +4,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -56,6 +57,118 @@ func (f *faultyLaunches) count() int {
 	return f.reads
 }
 
+// launchChats is the chat reads a launch limit asks: every chat is there but
+// the ones in gone, and err fails each read.
+type launchChats struct {
+	mu    sync.Mutex
+	gone  map[string]bool
+	err   error
+	reads int
+}
+
+func (c *launchChats) GetChat(_ context.Context, id string) (*db.Chat, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.reads++
+	switch {
+	case c.err != nil:
+		return nil, c.err
+	case c.gone[id]:
+		return nil, core.ErrChatNotFound
+	}
+	return &db.Chat{ID: id}, nil
+}
+
+func (c *launchChats) count() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.reads
+}
+
+// deletedMidRead is a chat deleted right after the first read made of it,
+// whichever read that is. Its delete takes the chat and the link to its launch
+// event.
+type deletedMidRead struct{ deleted bool }
+
+func (d *deletedMidRead) GetTriggerEventByChat(_ context.Context, kind core.TriggerEventKind, _ string) (*core.TriggerEvent, error) {
+	linked := !d.deleted
+	d.deleted = true
+	if !linked || kind != core.TriggerEventKindAgentStartRun {
+		return nil, core.ErrTriggerEventNotFound
+	}
+	return &core.TriggerEvent{Kind: kind, Payload: map[string]any{core.PayloadEndUserRun: true}}, nil
+}
+
+func (d *deletedMidRead) GetChat(_ context.Context, id string) (*db.Chat, error) {
+	gone := d.deleted
+	d.deleted = true
+	if gone {
+		return nil, core.ErrChatNotFound
+	}
+	return &db.Chat{ID: id}, nil
+}
+
+// A chat with no launch event is ordinary only while it is there to be read.
+func TestLaunchLimits_AChatThatIsGone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	t.Run("deleted between the two reads", func(t *testing.T) {
+		t.Parallel()
+		deleted := &deletedMidRead{}
+		limits := &launchLimits{chats: deleted}
+		limit, err := limits.read(ctx, deleted, "chat")
+		require.NoError(t, err)
+		assert.True(t, limit.Limited, "the event is read before the chat")
+	})
+
+	t.Run("gone", func(t *testing.T) {
+		t.Parallel()
+		events, chats := &faultyLaunches{}, &launchChats{gone: map[string]bool{"chat": true}}
+		limits := &launchLimits{chats: chats}
+		for range 2 {
+			limit, err := limits.read(ctx, events, "chat")
+			require.NoError(t, err)
+			assert.True(t, limit.Limited)
+			assert.Empty(t, limit.EndUserID)
+		}
+		assert.Equal(t, 2, chats.count(), "not remembered")
+	})
+
+	t.Run("there", func(t *testing.T) {
+		t.Parallel()
+		events, chats := &faultyLaunches{}, &launchChats{}
+		limits := &launchLimits{chats: chats}
+		for range 3 {
+			limit, err := limits.read(ctx, events, "chat")
+			require.NoError(t, err)
+			assert.False(t, limit.Limited)
+		}
+		assert.Equal(t, 1, chats.count(), "read once for a chat, not at every call")
+	})
+
+	t.Run("unreadable", func(t *testing.T) {
+		t.Parallel()
+		events, chats := &faultyLaunches{}, &launchChats{err: errors.New("chat not found: invalid connection")}
+		limits := &launchLimits{chats: chats}
+		_, err := limits.read(ctx, events, "chat")
+		require.Error(t, err)
+		assert.Equal(t, launchReadAttempts, chats.count())
+		// Worth another attempt whatever the words around it say.
+		var retried interface{ RetriedByIdentity() }
+		assert.ErrorAs(t, fmt.Errorf("action node invalid: %w", err), &retried)
+	})
+
+	t.Run("a marked chat asks only for its event", func(t *testing.T) {
+		t.Parallel()
+		chats := &launchChats{gone: map[string]bool{"chat": true}}
+		limit, err := (&launchLimits{chats: chats}).read(ctx, &faultyLaunches{marked: true}, "chat")
+		require.NoError(t, err)
+		assert.Equal(t, "eu-a", limit.EndUserID)
+		assert.Zero(t, chats.count())
+	})
+}
+
 // One failed read is tried again and the answer is remembered; a failure that
 // lasts is an error, never an answer, and is not remembered.
 func TestLaunchLimits(t *testing.T) {
@@ -64,7 +177,7 @@ func TestLaunchLimits(t *testing.T) {
 
 	for _, marked := range []bool{true, false} {
 		events := &faultyLaunches{marked: marked, failures: 1}
-		limits := &launchLimits{}
+		limits := &launchLimits{chats: &launchChats{}}
 		limit, err := limits.read(ctx, events, "chat")
 		require.NoError(t, err)
 		assert.Equal(t, marked, limit.Limited)
@@ -78,7 +191,7 @@ func TestLaunchLimits(t *testing.T) {
 	}
 
 	events := &faultyLaunches{failures: 1000}
-	limits := &launchLimits{}
+	limits := &launchLimits{chats: &launchChats{}}
 	_, err := limits.read(ctx, events, "chat")
 	require.Error(t, err)
 	assert.Equal(t, launchReadAttempts, events.count())
@@ -112,11 +225,11 @@ func TestCallLLM_AnUnreadableLaunchFailsTheTurn(t *testing.T) {
 	want := f.offeredTools(t, preloaded, nil)
 
 	f.callLLM.triggers = &faultyLaunches{failures: 1}
-	f.callLLM.limits = &launchLimits{}
+	f.callLLM.limits = &launchLimits{chats: &launchChats{}}
 	assert.Equal(t, want, f.offeredTools(t, preloaded, nil), "one failed read changes nothing")
 
 	f.callLLM.triggers = &faultyLaunches{failures: 1000}
-	f.callLLM.limits = &launchLimits{}
+	f.callLLM.limits = &launchLimits{chats: &launchChats{}}
 	var out CallLLMOutput
 	err := f.h.ExecuteActivity(f.callLLM.Execute, callLLMInput(f.chat.ID, f.chat.ID, "mock-model"), &out)
 	require.ErrorContains(t, err, "started from an end user's run")

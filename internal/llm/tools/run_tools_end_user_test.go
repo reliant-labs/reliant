@@ -162,7 +162,7 @@ func TestRunTools_ARunStartedFromAnEndUsersRunReadsItsEndUsersAndItsOwn(t *testi
 				require.True(t, got.IsError, got.Content)
 				assert.Contains(t, got.Content, "not found")
 			}
-			// With nothing to say the run is limited, the tools are the owner's.
+			// With no launch to limit the run, the tools are the owner's.
 			for _, id := range hidden {
 				assert.Contains(t, listed, id)
 			}

@@ -195,13 +195,6 @@ func RunEndUserMark(ctx context.Context, events LaunchEvents, chats ChatReader, 
 	return EndUserMark{}, true, nil
 }
 
-// StartedFromEndUserRun reports whether the event that launched chatID marks
-// its run as started from an end user's run.
-func StartedFromEndUserRun(ctx context.Context, events LaunchEvents, chatID string) (bool, error) {
-	mark, err := LaunchEndUserMark(ctx, events, chatID)
-	return mark.Marked, err
-}
-
 // DropEndUserWords empties the payload's free-text fields.
 func DropEndUserWords(payload map[string]any) {
 	for _, field := range endUserFields {

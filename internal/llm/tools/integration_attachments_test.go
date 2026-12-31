@@ -45,7 +45,7 @@ func TestIntegrationToolHandsExecutorTheChatOwnersAttachments(t *testing.T) {
 
 	tool := newIntegrationTool(m, m.GetActions()[0], &toolCredSource{}, nil, repo)
 	// The request identity is someone else's; the chat's owner is alice.
-	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "mallory")
+	ctx := noLaunch(context.WithValue(context.Background(), auth.UserIDContextKey, "mallory"))
 	resp, err := tool.Run(&rctx.ToolContext{Context: ctx, ChatID: "chat-1", Thread: "chat-1"},
 		ToolCall{ID: "tc-1", Name: tool.Name(), Input: `{"text":"abc"}`})
 	require.NoError(t, err)
@@ -81,7 +81,7 @@ func TestIntegrationToolWithoutChatHasNoAttachments(t *testing.T) {
 		} else {
 			tool = newIntegrationTool(m, m.GetActions()[0], &toolCredSource{}, nil, tc.store)
 		}
-		_, err := tool.Run(&rctx.ToolContext{Context: context.Background(), ChatID: tc.chatID, Thread: "run-1"},
+		_, err := tool.Run(&rctx.ToolContext{Context: noLaunch(context.Background()), ChatID: tc.chatID, Thread: "run-1"},
 			ToolCall{ID: "tc-1", Name: tool.Name(), Input: `{"text":"abc"}`})
 		require.NoError(t, err)
 	}

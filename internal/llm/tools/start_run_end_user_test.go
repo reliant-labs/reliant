@@ -66,7 +66,8 @@ func TestStartedFromEndUserRun(t *testing.T) {
 	marked := &core.TriggerEvent{Payload: map[string]any{"end_user_run": true}}
 	unmarked := &core.TriggerEvent{Payload: map[string]any{"parent_chat_id": "p"}}
 	call := func(rows launchRows) (bool, error) {
-		return runevents.StartedFromEndUserRun(context.Background(), rows, "chat")
+		mark, err := runevents.LaunchEndUserMark(context.Background(), rows, "chat")
+		return mark.Marked, err
 	}
 	for name, tc := range map[string]struct {
 		events map[core.TriggerEventKind]*core.TriggerEvent

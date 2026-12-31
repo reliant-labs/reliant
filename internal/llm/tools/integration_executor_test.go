@@ -68,7 +68,7 @@ func TestIntegrationToolDispatchesGoExecutor(t *testing.T) {
 	src := &toolCredSource{}
 	tool := newIntegrationTool(m, m.GetActions()[0], src, nil, nil)
 	input, _ := json.Marshal(map[string]any{"text": "abc"})
-	resp, err := tool.Run(&rctx.ToolContext{Context: context.Background(), ChatID: "run-7", Thread: "run-7"}, ToolCall{ID: "tc-1", Name: tool.Name(), Input: string(input)})
+	resp, err := tool.Run(&rctx.ToolContext{Context: noLaunch(context.Background()), ChatID: "run-7", Thread: "run-7"}, ToolCall{ID: "tc-1", Name: tool.Name(), Input: string(input)})
 	require.NoError(t, err)
 	assert.False(t, resp.IsError, resp.Content)
 	assert.Contains(t, resp.Content, `abc:[redacted]`)
@@ -96,7 +96,7 @@ func TestIntegrationToolCarriesTheRunsActingIdentity(t *testing.T) {
 		t.Helper()
 		src := &toolCredSource{}
 		tool := newIntegrationTool(m, m.GetActions()[0], src, nil, nil)
-		_, err := tool.Run(&rctx.ToolContext{Context: ctx, ChatID: "run-7", Thread: "run-7"},
+		_, err := tool.Run(&rctx.ToolContext{Context: noLaunch(ctx), ChatID: "run-7", Thread: "run-7"},
 			ToolCall{ID: "tc-1", Name: tool.Name(), Input: `{"text":"abc"}`})
 		require.NoError(t, err)
 		require.Len(t, src.got, 1)
@@ -126,7 +126,7 @@ func TestIntegrationToolIdentityCannotComeFromParams(t *testing.T) {
 
 	src := &toolCredSource{}
 	tool := newIntegrationTool(m, m.GetActions()[0], src, nil, nil)
-	_, err = tool.Run(&rctx.ToolContext{Context: context.Background(), ChatID: "run-7", Thread: "run-7"},
+	_, err = tool.Run(&rctx.ToolContext{Context: noLaunch(context.Background()), ChatID: "run-7", Thread: "run-7"},
 		ToolCall{ID: "tc-1", Name: tool.Name(), Input: `{"text":"abc","acting_identity":"app","__acting_identity":"app"}`})
 	require.NoError(t, err)
 	for _, got := range src.got {

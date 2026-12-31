@@ -13,6 +13,7 @@ import (
 	controlplanev1 "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -63,6 +64,8 @@ func (f *standingFixture) decide(ctx context.Context, tool string, unattended bo
 		OwnerPromptedLastFunc:     func(context.Context, string) (bool, error) { return !f.notLast, f.lastErr },
 	}
 	a := NewAutomationApprovalActivity(tools.NewToolsFactory(nil)).WithExecutionStore(repo, nil, nil)
+	// As Execute says of a chat nothing launched.
+	ctx = authz.WithNoLaunch(ctx, "a test asks for the chat itself")
 	return a.standingApproval(ctx, types.AutomationApprovalInput{ChatID: "chat", ToolName: tool, Unattended: unattended}, preview)
 }
 
@@ -242,7 +245,7 @@ func TestOwnerPromptedReadsTheLatestTurn(t *testing.T) {
 	testkit.Slow(t, "reads message authors from pgtest's Postgres")
 	h := NewIdempotencyTestHelper(t)
 	defer h.Cleanup()
-	ctx := context.Background()
+	ctx := authz.WithNoLaunch(context.Background(), "a test asks for the chat itself")
 	projectID, chatID := uuid.NewString(), uuid.NewString()
 	h.CreateTestProject(ctx, projectID, "owner")
 	h.CreateTestChat(ctx, chatID, projectID, "owner")

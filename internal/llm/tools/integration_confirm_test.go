@@ -82,7 +82,7 @@ func newConfirmFixture(t *testing.T) *confirmFixture {
 
 func (f *confirmFixture) run(t *testing.T, ctx context.Context, tool Tool, input string) ToolResponse {
 	t.Helper()
-	resp, err := tool.Run(&rctx.ToolContext{Context: ctx, ChatID: "run-7", Thread: "run-7"},
+	resp, err := tool.Run(&rctx.ToolContext{Context: noLaunch(ctx), ChatID: "run-7", Thread: "run-7"},
 		ToolCall{ID: "tc-1", Name: tool.Name(), Input: input})
 	require.NoError(t, err)
 	return resp

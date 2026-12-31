@@ -446,7 +446,7 @@ func TestEndUserRun_AToolChecksWhatItWouldSend(t *testing.T) {
 		assert.Contains(t, run(ctx, input), refused, label)
 	}
 	assert.NotContains(t, run(ctx, "{"+fixed+"}"), refused, "a call as the workflow allows it goes on")
-	assert.NotContains(t, run(context.Background(), with(`"replyAll":true`)), refused, "a run with no end user")
+	assert.NotContains(t, run(noLaunch(context.Background()), with(`"replyAll":true`)), "was not run", "a run with no end user")
 }
 
 // An end user's turn is not offered the parameters only the workflow may set.

@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/dblock"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // recordingDriver is a database/sql driver whose connections record every
@@ -195,4 +196,15 @@ func TestDBPoolsCloseEachPoolOnce(t *testing.T) {
 		require.NoError(t, pools.Close(ctx), "the shared pool is closed once, with the client")
 		require.ErrorContains(t, main.PingContext(ctx), "database is closed")
 	})
+}
+
+// A process with a database handle was given a URL: there is no running one
+// without a database. A worker decides what a run may do from what the database
+// records of how it was launched.
+func TestNewDBPoolsRefusesNoDatabase(t *testing.T) {
+	t.Parallel()
+	for _, database := range []*config.DatabaseConfig{nil, {}, {DatabaseUrl: "  "}} {
+		_, err := NewDBPools(DBPoolsDeps{Database: database})
+		require.ErrorContains(t, err, "DATABASE_URL is required")
+	}
 }

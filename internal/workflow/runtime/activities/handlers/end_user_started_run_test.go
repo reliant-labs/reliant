@@ -48,11 +48,12 @@ func TestEndUserStartedRunIsRefusedTools(t *testing.T) {
 	ctx := context.Background()
 	marked := &ExecuteToolsActivity{triggers: markedLaunch{}}
 	unreadable := &ExecuteToolsActivity{triggers: unreadableLaunch{}}
+	ordinary := &ExecuteToolsActivity{triggers: &attendanceStore{}, limits: &launchLimits{chats: &launchChats{}}}
 	for _, name := range withheld {
 		assert.Contains(t, marked.endUserStartedRefusal(ctx, "chat", name), "end users", name)
 		assert.Contains(t, unreadable.endUserStartedRefusal(ctx, "chat", name), "could not be read", name)
 		assert.Contains(t, (&ExecuteToolsActivity{}).endUserStartedRefusal(ctx, "chat", name), "could not be read", name)
-		assert.Empty(t, (&ExecuteToolsActivity{triggers: &attendanceStore{}}).endUserStartedRefusal(ctx, "chat", name), name)
+		assert.Empty(t, ordinary.endUserStartedRefusal(ctx, "chat", name), name)
 	}
 	for _, name := range []string{tools.ToolFetch, tools.ToolWebSearch, tools.StartRunToolName} {
 		assert.Empty(t, unreadable.endUserStartedRefusal(ctx, "chat", name), name)
@@ -130,6 +131,67 @@ func TestEndUserStartedRunDoesNotReachTheRefusedTool(t *testing.T) {
 			assertReached(invokeToolCallID("run", "pause", "", 0), out.Content, out.IsError)
 		})
 	}
+}
+
+// A call whose run's limit cannot be read is not run, and its result says so
+// as an error: the model is never told it went through.
+func TestAnUnreadableLimitRunsNothingOfTheCall(t *testing.T) {
+	t.Parallel()
+	assertNotRun := func(t *testing.T, content string, isError bool) {
+		t.Helper()
+		assert.True(t, isError, content)
+		assert.Contains(t, content, "was not run")
+		assert.Contains(t, content, "try again")
+	}
+
+	t.Run("execute_tools", func(t *testing.T) {
+		t.Parallel()
+		f := setupNoMachineFixture(t, false)
+		executor := newMockToolExecutor()
+		activity := NewExecuteToolsActivity(ExecuteToolsDeps{
+			Store: rowreads.WithRepo(f.h.Repo()), Triggers: &faultyLaunches{failures: 1000},
+			Rows: workspaceRowsOf(f.h.Repo()), ToolCalls: toolCallsOf(f.h.Repo()),
+			ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(f.h.Repo().ORM()),
+		})
+		// A call a model turn made of a tool no limited run has, and one no
+		// turn made: both ask for the limit.
+		for id, caps := range map[string]*reliantv1.ToolCapabilities{
+			"call-turn": orchestratorOffering(tools.ToolCreateTriggerActivation),
+			"call-bare": nil,
+		} {
+			var out ExecuteToolsOutput
+			require.NoError(t, f.h.ExecuteActivity(activity.Execute, ExecuteToolsInput{
+				ChatID: f.chat.ID, Thread: f.chat.ID, Capabilities: caps,
+				ToolCalls: []message.ToolCall{{ID: id, Name: tools.ToolCreateTriggerActivation, Input: `{}`}},
+			}, &out))
+			require.Len(t, out.GetToolResults(), 1)
+			assertNotRun(t, out.GetToolResults()[0].GetContent(), out.GetToolResults()[0].GetIsError())
+			assert.Zero(t, executor.GetExecutionCount(id))
+			row, err := rowreads.Of(f.h.Repo()).GetToolCall(context.Background(), id)
+			require.NoError(t, err)
+			assert.Equal(t, core.ToolCallStatusFailed, row.Status)
+		}
+	})
+
+	t.Run("invoke_tool", func(t *testing.T) {
+		t.Parallel()
+		f := setupNoMachineFixture(t, false)
+		executor := newMockToolExecutor()
+		step := NewInvokeToolActivityWithDeps(ExecuteToolsDeps{
+			Store: catalogpintest.Repo(t, f.h.Repo()), Triggers: &faultyLaunches{failures: 1000},
+			Rows: workspaceRowsOf(f.h.Repo()), ToolCalls: toolCallsOf(f.h.Repo()),
+			ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(f.h.Repo().ORM()),
+		})
+		var out reliantv1.InvokeToolOutput
+		require.NoError(t, f.h.ExecuteActivity(step.Execute, ActivityInput{
+			Runtime: RuntimeContext{ChatID: f.chat.ID, Thread: f.chat.ID, WorkflowID: "run", StepID: "pause"},
+			Node: &reliantv1.Node{Id: "pause", Type: "invoke_tool", Args: &reliantv1.Node_InvokeTool{InvokeTool: &reliantv1.InvokeToolArgs{
+				Tool: &reliantv1.CelString{Value: &reliantv1.CelString_Literal{Literal: tools.ToolPauseTrigger}},
+			}}},
+		}, &out))
+		assertNotRun(t, out.Content, out.IsError)
+		assert.Zero(t, executor.GetExecutionCount(invokeToolCallID("run", "pause", "", 0)))
+	})
 }
 
 // No approval card is raised for a call that would be refused.

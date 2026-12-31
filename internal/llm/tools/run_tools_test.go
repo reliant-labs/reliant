@@ -152,7 +152,7 @@ func seedRun(t *testing.T, repo *db.TestDB, seed runSeed) {
 func callerRC(callerID, toolCallID string) *rctx.ToolContext {
 	ctx := context.WithValue(context.Background(), ctxkeys.ToolCallContextKey,
 		&ctxkeys.ToolCallContext{CurrentToolCallID: toolCallID})
-	return rctx.NewToolContext(ctx, callerID, callerID, nil, nil)
+	return rctx.NewToolContext(noLaunch(ctx), callerID, callerID, nil, nil)
 }
 
 func callRunTool(t *testing.T, tool Tool, rc *rctx.ToolContext, name string, params any) ToolResponse {

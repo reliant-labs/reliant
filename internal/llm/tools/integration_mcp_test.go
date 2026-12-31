@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/crypto"
 	"github.com/reliant-labs/forge/pkg/testkit"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
@@ -189,7 +190,7 @@ func (e *googleE2E) tool(name string) tools.Tool {
 
 func (e *googleE2E) call(ctx context.Context, name, callID, input string) tools.ToolResponse {
 	e.t.Helper()
-	resp, err := e.tool(name).Run(&rctx.ToolContext{Context: ctx, ChatID: e.runID, Thread: e.runID}, tools.ToolCall{ID: callID, Name: name, Input: input})
+	resp, err := e.tool(name).Run(&rctx.ToolContext{Context: authz.WithNoLaunch(ctx, "a test runs the tool itself"), ChatID: e.runID, Thread: e.runID}, tools.ToolCall{ID: callID, Name: name, Input: input})
 	require.NoError(e.t, err)
 	return resp
 }

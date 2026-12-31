@@ -30,7 +30,7 @@ func TestEndUserStartedRunIsRefusedEveryGtmTool(t *testing.T) {
 	ctx := context.Background()
 	marked := &ExecuteToolsActivity{triggers: markedLaunch{}}
 	unreadable := &ExecuteToolsActivity{triggers: unreadableLaunch{}}
-	ordinary := &ExecuteToolsActivity{triggers: &attendanceStore{}}
+	ordinary := &ExecuteToolsActivity{triggers: &attendanceStore{}, limits: &launchLimits{chats: &launchChats{}}}
 	found := 0
 	for _, def := range tools.GetToolRegistry() {
 		if !slices.Contains(def.Tags, tools.TagGTM) {
