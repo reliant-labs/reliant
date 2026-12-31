@@ -7,7 +7,6 @@ import (
 	"log/slog"
 
 	"github.com/reliant-labs/reliant/internal/llm/tools"
-	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
 
 // unreadLimitRefusal answers a call whose run's limit could not be read.
