@@ -4,6 +4,8 @@ description: >-
   default): stop_change_arm refuses, nothing is stopped, and the run does not claim a stop.
 inputs: {"service_repos": {"support": "acme/helpdesk"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "3333333333333333", "labels": {"alertname": "AIToolErrorRateHigh", "service": "support", "severity": "warning", "reliant_org_id": "org-1", "reliant_env_id": "env-1", "tool": "search"}, "annotations": {"summary": "support fails 0.34 of its model and tool calls", "reliant_env_name": "prod", "reliant_project": "helpdesk"}, "startsAt": "2026-12-12T20:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}]}
 events:
+  - node: visibility.repo
+    output: {"is_error": false, "data": {"private": true, "visibility": "private"}}
   - node: classify.search
     output: {"is_error": false, "data": {"total_count": 0, "items": []}}
   - node: file.labels
