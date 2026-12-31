@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
@@ -367,6 +368,10 @@ func TestDispatch_RunsOfEndUsersThroughTheDatabase(t *testing.T) {
 	off := f.addTrigger(f.userID, f.projectID, "off", "reactor", Source{Workflows: []string{"code-review"}})
 	on := f.addTrigger(f.userID, f.projectID, "on", "triage", Source{Workflows: []string{"code-review"}, EndUserRuns: true})
 	next := f.addTrigger(f.userID, f.projectID, "next", "reactor", Source{Workflows: []string{"triage"}})
+	// An end user's run has no machine, so neither does what it starts.
+	f.saveDeclaringWorkflow("triage", "name: triage\nentry: [a]\nnodes:\n  - id: a\n    type: approval\n    args: {title: ok}\n")
+	on.DaemonID, on.NoMachine = "", true
+	require.NoError(t, triggertest.Update(ctx, f.repo, on))
 
 	ev := f.finish(theirRun(), core.RunEventFailed)
 	assert.True(t, runevents.IsEndUserRun(ev.Payload))
@@ -380,6 +385,9 @@ func TestDispatch_RunsOfEndUsersThroughTheDatabase(t *testing.T) {
 	assert.Empty(t, skipped.Payload["chat_title"])
 
 	started := launchedChat(t, results, on.ID)
+	has, err := store.ChatHasEndUser(ctx, f.repo.ORM(), started)
+	require.NoError(t, err)
+	assert.True(t, has, "no machine can be connected to the started run")
 	finished, err := emitFinishedAs(ctx, f, started, "triage")
 	require.NoError(t, err)
 	assert.False(t, runevents.IsEndUserRun(finished.Payload), "the started run has no end user of its own")
