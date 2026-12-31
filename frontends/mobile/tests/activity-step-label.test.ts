@@ -1,29 +1,20 @@
 import { expect, it } from "@jest/globals";
 import { activityStepLabel } from "../src/lib/activity-step-label";
 
-it("labels actual command, edit, search, and sub-agent actions from structured inputs", () => {
-  expect(
-    activityStepLabel("shell", '{"description":"Check iOS layout","command":"fixture command"}'),
-  ).toBe("Check iOS layout");
-  expect(
-    activityStepLabel(
-      "edit",
-      '{"file_path":"/workspace/src/transcript.ts","new_string":"not the title"}',
-    ),
-  ).toBe("Edited transcript.ts");
-  expect(activityStepLabel("read", '{"path":"C:\\\\workspace\\\\notes.txt"}')).toBe(
-    "Read notes.txt",
-  );
-  expect(activityStepLabel("grep", '{"pattern":"recent runs"}')).toBe("Searched for recent runs");
-  expect(
-    activityStepLabel("spawn_send", '{"subject":"Review ready","message":"not the title"}'),
-  ).toBe("Messaged sub-agent: Review ready");
+it.each([
+  ["read", { path: "src/notes.txt" }, "Reading src/notes.txt", "Read src/notes.txt"],
+  ["edit", { file_path: "src/transcript.ts" }, "Editing src/transcript.ts", "Edited src/transcript.ts"],
+  ["grep", { pattern: "recent runs" }, 'Searching "recent runs"', 'Searched "recent runs"'],
+  ["shell", { description: "Check iOS layout", command: "fixture command" }, "Check iOS layout", "Check iOS layout"],
+])("matches web action wording for %s", (name, input, live, done) => {
+  expect(activityStepLabel(name, JSON.stringify(input), "live")).toBe(live);
+  expect(activityStepLabel(name, JSON.stringify(input), "done")).toBe(done);
 });
 
-it("bounds long labels and falls back for malformed or unrelated input", () => {
-  expect(activityStepLabel("shell", JSON.stringify({ command: "x".repeat(300) }))).toHaveLength(
-    160,
-  );
-  expect(activityStepLabel("tool", '{"api_key":"fixture value"}')).toBeUndefined();
-  expect(activityStepLabel("tool", "not JSON")).toBeUndefined();
+it("never formats raw partial, huge, or invalid inputs", () => {
+  expect(activityStepLabel("shell", '{"command":"secret', "live")).toBe("Running");
+  expect(activityStepLabel("shell", JSON.stringify({ command: "x".repeat(64_001) }), "live")).toBe("Running");
+  expect(activityStepLabel("read", '{"path":42}', "done")).toBe("Read");
+  expect(activityStepLabel("__proto__", '{"title":"safe"}', "live")).toBe("__proto__");
+  expect(activityStepLabel("constructor", '{"title":"safe"}', "live")).toBe("constructor");
 });
