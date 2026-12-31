@@ -518,11 +518,12 @@ these CLIs needs `credentials: inherit`;
 steps that do not. Cursor worktrees under `~/.cursor/worktrees` remain accessible to `credentials: none`
 commands; only the credential files above are hidden, not the whole `~/.cursor` directory.
 
-The chart repositories recorded with `helm repo add` (`~/.config/helm/repositories.yaml`) are hidden from
-v1.100.0. Until then, a `credentials: none` command on a machine that has the file prints one line on its
-stderr before it starts, naming it. Its stdout is unchanged, but `output` (stdout and stderr together)
-carries the line. Give Helm the repository's URL (`--repo <URL>`) in such a step, or use
-`credentials: inherit`.
+The chart repositories recorded with `helm repo add` (`~/.config/helm/repositories.yaml`) are still readable. A later
+release hides them, because the file holds their passwords. Until then, a `credentials: none` command on a machine
+that has the file prints one line on its stderr before it starts, naming it. Its stdout is unchanged, but `output`
+(stdout and stderr together) carries the line.
+[Helm chart repositories](/guides/machines/sandbox-agent-commands-credentials-none#helm-chart-repositories) says what
+to change in such a step.
 
 Publish a branch with a `git_publish` node, which never gives its credential to a shell. See
 [Run AI agent commands without access to your credentials](/guides/machines/sandbox-agent-commands-credentials-none).

@@ -1,7 +1,6 @@
 import { beforeEach, expect, it, jest } from "@jest/globals";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { Platform, StyleSheet, TextInput, View } from "react-native";
-import { AppleAuthenticationButton } from "expo-apple-authentication";
 import SignIn from "../app/sign-in";
 
 const mockSignIn = jest.fn<(...args: unknown[]) => Promise<void>>();
@@ -109,15 +108,18 @@ it("offers Apple first on iOS and blocks a second press while signing in", async
   await act(async () => {
     tree = create(<SignIn />);
   });
-  const apple = () => tree.root.findByType(AppleAuthenticationButton);
-  await act(async () => apple().props.onPress());
+  await act(async () => {
+    void button(tree, "Sign in with Apple").props.onPress();
+  });
   expect(mockSignIn).toHaveBeenLastCalledWith({ kind: "apple" });
-  expect(apple().parent?.props.pointerEvents).toBe("none");
+  expect(button(tree, "Sign in with Apple").props.disabled).toBe(true);
   expect(button(tree, "Sign in with Google").props.disabled).toBe(true);
-  await act(async () => apple().props.onPress());
+  await act(async () => {
+    void button(tree, "Sign in with Apple").props.onPress();
+  });
   expect(mockSignIn).toHaveBeenCalledTimes(1);
   await act(async () => finish());
-  expect(apple().parent?.props.pointerEvents).toBe("auto");
+  expect(button(tree, "Sign in with Apple").props.disabled).toBe(false);
   act(() => tree.unmount());
 });
 
@@ -128,7 +130,7 @@ it("hides the Apple button where there is no native sheet", async () => {
     await act(async () => {
       tree = create(<SignIn />);
     });
-    expect(tree.root.findAllByType(AppleAuthenticationButton)).toHaveLength(0);
+    expect(button(tree, "Sign in with Apple")).toBeUndefined();
     expect(button(tree, "Sign in with Google")).toBeDefined();
     act(() => tree.unmount());
   } finally {
