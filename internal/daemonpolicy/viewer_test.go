@@ -26,7 +26,7 @@ func viewerHome(t *testing.T) (home, project string) {
 		".gemini/oauth_creds.json", ".gemini/settings.json",
 		".config/cursor/auth.json", ".cursor/cli-config.json", ".cursor/mcp.json",
 		".cursor/worktrees/app/main.go",
-		".copilot/config.json",
+		".copilot/config.json", ".config/helm/repositories.yaml",
 		".config/app/settings.toml", "go/pkg/mod/example.com/m@v1/go.mod",
 		"proj/README.md",
 	} {
@@ -72,6 +72,7 @@ func TestDenyViewerRead(t *testing.T) {
 		{"cursor login", filepath.Join(home, ".config", "cursor", "auth.json"), project, true},
 		{"cursor CLI config", filepath.Join(home, ".cursor", "cli-config.json"), project, true},
 		{"cursor MCP keys", filepath.Join(home, ".cursor", "mcp.json"), project, true},
+		{"helm repository passwords", filepath.Join(home, ".config", "helm", "repositories.yaml"), project, true},
 		{"copilot login", filepath.Join(home, ".copilot", "config.json"), project, true},
 		{"a missing file in a store", filepath.Join(home, ".ssh", "id_ed25519"), project, true},
 		{"traversal into a store", filepath.Join(project, "..", ".ssh", "id_rsa"), project, true},

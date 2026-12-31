@@ -115,6 +115,9 @@ func viewerProtected(home, forgeCredentials string, getenv func(string) string) 
 		}
 		add(e.rel, e.dir)
 	}
+	for _, e := range deprecatedReadableHome {
+		add(e.rel, e.dir)
+	}
 	for _, e := range viewerOnlyHome {
 		add(e.rel, e.dir)
 	}

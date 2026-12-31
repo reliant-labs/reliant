@@ -2,7 +2,7 @@ import type { ChatState } from "@reliantlabs/sdk/client";
 import { turnWorkTimes } from "@reliantlabs/app-core/turn-work";
 
 import { ContentBlockType, MessageRole, ToolCallStatus } from "../gen/reliant/v1/chat_pb";
-import { activityStepLabel } from "./activity-step-label";
+import { activityStepLabels } from "./activity-step-label";
 import { transcriptKind } from "./transcript-visibility";
 import { isRoutineAgentMail, transcriptMessages } from "./transcript-rows";
 
@@ -21,6 +21,7 @@ type ToolStep = {
   name: string;
   status: string;
   label?: string;
+  liveLabel?: string;
   detail?: {
     inputBlockId?: string;
     resultBlockId?: string;
@@ -188,8 +189,8 @@ export function groupTurnWork(
             }
           : undefined;
       const name = block.toolName || live?.toolName || "Tool";
-      const label = includeDetails ? activityStepLabel(name, block.input) : undefined;
-      tools.push({ id, name, status, ...(label ? { label } : {}), ...(detail ? { detail } : {}) });
+      const labels = includeDetails ? activityStepLabels(name, block.input) : undefined;
+      tools.push({ id, name, status, ...labels, ...(detail ? { detail } : {}) });
       const childId = block.childWorkflowId || live?.childWorkflowId;
       const thread = unambiguous
         ? childId
