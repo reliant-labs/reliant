@@ -20,10 +20,10 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 )
 
@@ -186,12 +186,12 @@ func pinnedCatalog(ctx context.Context, pinned PinnedStore, pin string) (*db.Pin
 }
 
 // PinnedPresets is ProjectPresets for a run that pinned its catalog.
-func PinnedPresets(ctx context.Context, store PinnedStore, pin string) ([]config.StoredPreset, error) {
+func PinnedPresets(ctx context.Context, store PinnedStore, pin string) ([]projectconfig.StoredPreset, error) {
 	catalog, err := pinnedCatalog(ctx, store, pin)
 	if err != nil {
 		return nil, err
 	}
-	return config.ParseStoredPresets(catalog.Presets)
+	return projectconfig.ParseStoredPresets(catalog.Presets)
 }
 
 // pinnedSources is what a pinned run's refs resolve against: the project
@@ -301,7 +301,7 @@ func warnUnsyncedMachine(ctx context.Context, projectID, daemonID, what string) 
 // rule), otherwise the union of every machine's.
 func ProjectPresets(ctx context.Context, store interface {
 	GetProjectPresetsJSON(ctx context.Context, projectID string) (*string, error)
-}, projectID, daemonID string) ([]config.StoredPreset, error) {
+}, projectID, daemonID string) ([]projectconfig.StoredPreset, error) {
 	if projectID == "" || store == nil {
 		return nil, nil
 	}
@@ -315,7 +315,7 @@ func ProjectPresets(ctx context.Context, store interface {
 			return nil, &StoreError{Err: fmt.Errorf("read machine %s's project presets: %w", daemonID, err)}
 		}
 		if synced {
-			return config.ParseStoredPresets(presetsJSON)
+			return projectconfig.ParseStoredPresets(presetsJSON)
 		}
 		warnUnsyncedMachine(ctx, projectID, daemonID, "presets")
 	}
@@ -326,7 +326,7 @@ func ProjectPresets(ctx context.Context, store interface {
 	if err != nil {
 		return nil, &StoreError{Err: fmt.Errorf("read project presets: %w", err)}
 	}
-	return config.ParseStoredPresets(presetsJSON)
+	return projectconfig.ParseStoredPresets(presetsJSON)
 }
 
 // Sources assembles what a ref resolves against: the run's pinned catalog

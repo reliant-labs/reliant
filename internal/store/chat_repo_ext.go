@@ -605,8 +605,11 @@ func UnpinChatsFromDaemon(ctx context.Context, db orm.Context, daemonID string) 
 }
 
 // RemoveChat deletes the chat for good with everything stored under it, its
-// approvals included, in one transaction, treating one that does not exist as
-// already deleted.
+// approvals included, treating one that does not exist as already deleted.
+//
+// The output of its background commands goes first, in slices, each its own
+// transaction, and the rest in one. So it must not be called inside a
+// transaction, which would join every slice into it.
 func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 	// Not the generated DeleteChat (`DELETE FROM chats`), which failed for
 	// most chats that had done any work and left rows behind for the rest:
@@ -625,19 +628,26 @@ func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 	// goes last. Its approvals go with it, pending and decided alike, as they
 	// do when its project or its owner's account is deleted: they are the
 	// chat's own requests, read only through it, and a pending one left
-	// behind could never be decided.
+	// behind could never be decided. So do the commands it ran in the
+	// background (background_processes) and their output.
 	//
 	// Unlike a project delete it is one transaction, not bounded batches: one
 	// request deletes one chat, and a failure must leave it whole (still
-	// archived, to restore or delete again). It keeps what belongs to
+	// archived, to restore or delete again). Only the output of its background
+	// commands goes first, in slices of its own: one command may have printed
+	// millions of lines, more than a request has time for, and a request that
+	// is cut off leaves less of it to the next. It keeps what belongs to
 	// something that outlives the chat: an activation's firings
 	// (trigger_events) and configuration history (trigger_changes), the
-	// project's processes (background_processes), the integration write log
-	// (integration_writes) and video jobs (video_generation_jobs).
+	// integration write log (integration_writes) and video jobs
+	// (video_generation_jobs).
 	//
 	// chatIndexTx, as for a project's batch: the purge's statements, and the
 	// checks its foreign keys run, find the chat's rows by index whatever the
 	// planner's statistics expect.
+	if err := projectDeleteUntilShort(ctx, db, chatIndexTx, chatOutputSlice, thinChatOutputSQL, id); err != nil {
+		return fmt.Errorf("delete chat: thin background_process_output: %w", err)
+	}
 	return chatIndexTx(ctx, db, func(ctx context.Context) error {
 		// FOR UPDATE before anything is deleted, as for a project's batch: a
 		// writer in flight is waited for, and a later one finds the tombstone.
@@ -654,6 +664,17 @@ func RemoveChat(ctx context.Context, db orm.Context, id string) error {
 		return nil
 	})
 }
+
+// chatOutputSlice is how many lines of background output one transaction of
+// RemoveChat removes.
+const chatOutputSlice = 50_000
+
+// thinChatOutputSQL removes up to ?1 lines the background commands of chat ?0
+// printed.
+const thinChatOutputSQL = `
+DELETE FROM background_process_output WHERE id = ANY(ARRAY(
+    SELECT id FROM background_process_output
+    WHERE process_id = ANY(ARRAY(SELECT id FROM background_processes WHERE chat_id = ?0)) LIMIT ?1))`
 
 // setChatAdoptedSQL is idempotent: adopting an adopted chat keeps its original
 // adopted_at, and clearing an un-adopted one is a no-op. Scoped to the owner;

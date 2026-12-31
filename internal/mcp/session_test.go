@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // newFactoryManager returns a Manager whose clients are fakes, plus a recorder
@@ -16,7 +16,7 @@ import (
 func newFactoryManager() (*Manager, *spawnRecorder) {
 	rec := &spawnRecorder{}
 	m := NewManager(RoleDaemon)
-	m.clientFactory = func(name string, cfg config.MCPServer) (Client, error) {
+	m.clientFactory = func(name string, cfg projectconfig.MCPServer) (Client, error) {
 		return rec.next(name), nil
 	}
 	return m, rec
@@ -57,8 +57,8 @@ func (r *spawnRecorder) calledDelegates() []*spyDelegate {
 	return out
 }
 
-func stdioServer() config.MCPServer {
-	return config.MCPServer{Type: config.MCPStdio, Enabled: true, Command: "true"}
+func stdioServer() projectconfig.MCPServer {
+	return projectconfig.MCPServer{Type: projectconfig.MCPStdio, Enabled: true, Command: "true"}
 }
 
 // The bug this guards, measured on real-workflow run 1: five fan-out threads

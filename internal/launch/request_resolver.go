@@ -6,8 +6,8 @@ import (
 	"sync"
 
 	"github.com/reliant-labs/reliant/internal/catalogreads"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // NewRequestResolver wraps repo for one request that resolves many workflows:
@@ -40,7 +40,7 @@ type requestResolver struct {
 	machinePresets     memo[[2]string, syncedJSON]
 	diagnostics        memo[[3]string, string]
 	pinnedCatalogs     memo[string, pinnedResult]
-	provenance         memo[string, []config.WorkflowProvenance]
+	provenance         memo[string, []projectconfig.WorkflowProvenance]
 	workflowFiles      memo[string, *catalogreads.WorkflowFiles]
 	machineNames       memo[string, string]
 
@@ -226,12 +226,12 @@ func (r *requestResolver) GetPinnedProjectCatalog(ctx context.Context, pin strin
 // ProjectWorkflowProvenance serves the wrapped store's, once per project. A
 // store without it has no provenance: nil, as attribution reads a store that
 // cannot say.
-func (r *requestResolver) ProjectWorkflowProvenance(ctx context.Context, projectID string) ([]config.WorkflowProvenance, error) {
+func (r *requestResolver) ProjectWorkflowProvenance(ctx context.Context, projectID string) ([]projectconfig.WorkflowProvenance, error) {
 	p, ok := r.inner.(WorkflowProvenanceReader)
 	if !ok {
 		return nil, nil
 	}
-	return r.provenance.get(projectID, func() ([]config.WorkflowProvenance, error) {
+	return r.provenance.get(projectID, func() ([]projectconfig.WorkflowProvenance, error) {
 		return p.ProjectWorkflowProvenance(ctx, projectID)
 	})
 }

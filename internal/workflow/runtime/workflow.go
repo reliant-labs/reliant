@@ -176,6 +176,11 @@ type ResumeInput struct {
 	// used (loop_budget.go). Carried by continue-as-new only: a restart from
 	// durable state starts them afresh.
 	Budgets []LoopBudgetState `json:"budgets,omitempty"`
+	// RepeatedToolCalls are the predecessor's streaks of identical tool
+	// calls, per thread (repeated_tool_call.go), so an agent stuck on one
+	// call is still caught across the boundary. Carried by continue-as-new
+	// only.
+	RepeatedToolCalls map[string]ToolCallStreak `json:"repeated_tool_calls,omitempty"`
 }
 
 // SpawnHandoff is one background spawn carried across an execution boundary.
@@ -414,6 +419,9 @@ type ChildWorkflowTracker struct {
 	// rootRanAgentLoop records that an agent loop ran on the root thread in
 	// this execution, so a wake on that thread is input a turn can read.
 	rootRanAgentLoop bool
+	// repeatedToolErrors is the run's breaker, for the streaks a
+	// continue-as-new carries (repeated_tool_call.go).
+	repeatedToolErrors *RepeatedToolErrorBreaker
 	// resumeTurns marks the threads whose next call_llm turn is the first of
 	// a loop resumed mid-work — see markResumeTurn.
 	resumeTurns map[string]bool
@@ -2137,6 +2145,10 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// the user sends a message (SendMessage routes paused chats through
 	// PauseService.ResumeWorkflow).
 	repeatedToolErrors := NewRepeatedToolErrorBreaker(RepeatedToolErrorLimit)
+	if input.Resume != nil {
+		repeatedToolErrors.seedCalls(input.Resume.RepeatedToolCalls)
+	}
+	childTracker.repeatedToolErrors = repeatedToolErrors
 	daemonOfflineBreaker := NewDaemonOfflineCircuitBreaker(DaemonOfflinePauseThreshold, func(callerCtx workflow.Context, streak int) {
 		// A run that already gave up is ending: nothing may park any more
 		// (StepExecutor.HandleCompletion fails the step instead).

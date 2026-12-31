@@ -20,8 +20,8 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/catalogreads"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -80,16 +80,16 @@ func TestListTriggersReadsEachCatalogOnce(t *testing.T) {
 	ctx := context.Background()
 	// Each workflow runs a shared child, so resolution reads beyond the root.
 	child := "name: shared-step\nentry: [a]\nnodes:\n  - id: a\n    type: approval\n    args: {title: ok}\n"
-	stored := []config.StoredWorkflow{{Slug: "shared-step", Name: "shared-step", RelativePath: ".reliant/workflows/shared-step.yaml", YAMLContent: child}}
+	stored := []projectconfig.StoredWorkflow{{Slug: "shared-step", Name: "shared-step", RelativePath: ".reliant/workflows/shared-step.yaml", YAMLContent: child}}
 	const workflows = 4
 	for i := 0; i < workflows; i++ {
 		slug := fmt.Sprintf("triage-%d", i)
 		yaml := strings.Replace(declaringWorkflowYAML, "name: triage\n", "name: "+slug+"\n", 1)
 		yaml = strings.Replace(yaml, "    type: approval\n    args: {title: ok}\n",
 			"    type: workflow\n    ref: shared-step\n", 1)
-		stored = append(stored, config.StoredWorkflow{Slug: slug, Name: slug, RelativePath: ".reliant/workflows/" + slug + ".yaml", YAMLContent: yaml})
+		stored = append(stored, projectconfig.StoredWorkflow{Slug: slug, Name: slug, RelativePath: ".reliant/workflows/" + slug + ".yaml", YAMLContent: yaml})
 	}
-	wj, err := config.EncodeCatalogJSON(stored)
+	wj, err := projectconfig.EncodeCatalogJSON(stored)
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, env.repo, env.projectID, env.daemonID)
 	_, err = machinecatalog.NewFromORM(env.repo.ORM(), env.repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
@@ -176,14 +176,14 @@ func TestListTriggersReadsAProjectsWorkflowFilesOnce(t *testing.T) {
 	pushedAt := time.Now().UTC().Add(-time.Hour)
 	push := func(daemonID string, slugs ...string) {
 		t.Helper()
-		var stored []config.StoredWorkflow
+		var stored []projectconfig.StoredWorkflow
 		for _, slug := range slugs {
-			stored = append(stored, config.StoredWorkflow{
+			stored = append(stored, projectconfig.StoredWorkflow{
 				Slug: slug, Name: slug, RelativePath: ".reliant/workflows/" + slug + ".yaml",
 				YAMLContent: strings.Replace(declaringWorkflowYAML, "name: triage\n", "name: "+slug+"\n", 1),
 			})
 		}
-		wj, err := config.EncodeCatalogJSON(stored)
+		wj, err := projectconfig.EncodeCatalogJSON(stored)
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, env.repo, env.projectID, daemonID)
 		pushedAt = pushedAt.Add(time.Minute)

@@ -4,6 +4,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -237,6 +238,16 @@ func (pc *PauseController) ObserveRepeatedToolErrors(thread, activityName string
 		return nil
 	}
 	return pc.RepeatedToolErrors.Observe(thread, activityName, stepEvent, inputs, inputAware)
+}
+
+// ObserveRepeatedToolCalls feeds a completed step to the same breaker's count
+// of identical calls with identical results (repeated_tool_call.go). Nil-safe
+// like ObserveRepeatedToolErrors.
+func (pc *PauseController) ObserveRepeatedToolCalls(thread, activityName string, stepEvent *StepEvent, inputs map[string]string, took time.Duration) error {
+	if pc == nil {
+		return nil
+	}
+	return pc.RepeatedToolErrors.ObserveCalls(thread, activityName, stepEvent, inputs, took)
 }
 
 // ObserveDaemonOfflineStep feeds a completed step to the daemon-offline

@@ -36,6 +36,7 @@ import { ChatInbox, useChatInbox } from "../src/components/inbox";
 import { NativeIconButton } from "../src/components/native-icon";
 import { NewChat, type NewChatHandle } from "../src/components/new-chat";
 import { ReadOnlyLanding } from "../src/components/read-only-landing";
+import { RunDetailPanel } from "../src/components/run-detail-panel";
 import { TranscriptJumpControls } from "../src/components/transcript-jump-controls";
 import { ProjectPicker, RunsPanel, WorkspaceSettings } from "../src/components/workspace-panels";
 import { WorkspaceSidebar } from "../src/components/workspace-sidebar";
@@ -59,6 +60,7 @@ import {
 } from "../src/lib/organization-preference";
 import { chatLayout, isDuoDisplay } from "../src/lib/chat-layout";
 import { chats, projects, type openConversation } from "../src/lib/chats";
+import { ControlPlaneReadError } from "../src/lib/control-plane-read";
 import type { ReviewFocus } from "../src/lib/inbox-item";
 import { loadLastConversation, saveLastConversation } from "../src/lib/last-conversation";
 import {
@@ -67,19 +69,22 @@ import {
 } from "../src/lib/notification-routing";
 import { useSidebarEdgeSwipe } from "../src/lib/sidebar-edge-swipe";
 import { usePalette } from "../src/lib/theme";
-import { parseDestination } from "../src/lib/destinations";
+import { formatDestination, parseDestination } from "../src/lib/destinations";
 
-type RoutePath = "/" | "/inbox" | "/workflows/runs";
+type RoutePath = "/" | "/inbox" | "/workflows/runs" | `/workflows/runs/${string}` | `/c/${string}`;
+type Route = "chats" | "inbox" | "runs" | `run:${string}` | `chat:${string}`;
 
-function routeScreen(pathname: string): "chats" | "inbox" | "runs" | null {
+function routeScreen(pathname: string): Route | null {
   const destination = parseDestination(pathname);
   if (!destination || destination.orgSegment) return null;
+  if (destination.kind === "chat") return `chat:${destination.chatId}`;
+  if (destination.kind === "run") return `run:${destination.runId}`;
   return destination.kind === "chats" || destination.kind === "inbox" || destination.kind === "runs"
     ? destination.kind
     : null;
 }
 
-type Screen = "conversation" | "new" | "inbox" | "runs" | "settings";
+type Screen = "conversation" | "new" | "inbox" | "runs" | "run-detail" | "settings";
 
 export default function HomeScreen({
   pathname,
@@ -87,7 +92,7 @@ export default function HomeScreen({
   replace,
 }: {
   pathname?: string;
-  navigate?: (path: "/" | "/inbox" | "/workflows/runs") => void;
+  navigate?: (path: RoutePath) => void;
   replace?: (path: "/") => void;
 }) {
   const { isAuthenticated, identity, logout } = useAuth();
@@ -122,7 +127,7 @@ function Organizations({
   subject: string;
   email?: string;
   readOnly: boolean;
-  route: "chats" | "inbox" | "runs" | null;
+  route: Route | null;
   navigate?: (path: RoutePath) => void;
   replace?: (path: "/") => void;
   logout: () => void;
@@ -133,7 +138,8 @@ function Organizations({
   const [switched, setSwitched] = useState(false);
   const [currentScreen, setCurrentScreen] = useState<Screen>("new");
   const [switchDestination, setSwitchDestination] = useState<Screen>();
-  const [pendingRoute, setPendingRoute] = useState<"inbox">();
+  const [pendingRoute, setPendingRoute] = useState<"inbox" | "chats">();
+  const [runScope, setRunScope] = useState<{ route: Route; orgId: string; retired?: true }>();
   useEffect(() => {
     if (pendingRoute && route === pendingRoute) {
       // Router acknowledged the cross-organization intent.
@@ -201,6 +207,26 @@ function Organizations({
     : orgs.data
       ? defaultOrganization(orgs.data)
       : undefined;
+  const activeRoute = pendingRoute ?? route;
+  const membershipDenied =
+    orgs.error instanceof ControlPlaneReadError &&
+    (orgs.error.kind === "denied" ||
+      orgs.error.kind === "unauthenticated" ||
+      orgs.error.kind === "session-changed");
+  const verifiedOrgId = subject && !readOnly && !membershipDenied ? orgId : undefined;
+  // A still-open URL only belongs to the scope in which it was observed.
+  // Retire it on lost membership or an org switch, without touching history.
+  let detailScope = runScope;
+  if (activeRoute?.startsWith("run:")) {
+    if (detailScope?.route !== activeRoute) {
+      detailScope = verifiedOrgId ? { route: activeRoute, orgId: verifiedOrgId } : undefined;
+    } else if (!detailScope.retired && detailScope.orgId !== verifiedOrgId) {
+      detailScope = { ...detailScope, retired: true };
+    }
+  } else {
+    detailScope = undefined;
+  }
+  if (detailScope !== runScope) setRunScope(detailScope);
   if (PERSON_MODE && !readOnly && organizations.length && !orgId)
     return (
       <ScrollView style={styles.root}>
@@ -239,6 +265,8 @@ function Organizations({
       readOnly={readOnly}
       logout={logout}
       orgId={orgId}
+      verifiedOrgId={verifiedOrgId}
+      verifiedRunOrgId={detailScope?.retired ? undefined : detailScope?.orgId}
       defaultOrgId={orgs.data ? defaultOrganization(orgs.data) : undefined}
       organizations={organizations}
       selectOrg={(id, destination) => {
@@ -247,13 +275,16 @@ function Organizations({
         if (destination === "inbox" && route && route !== "inbox" && navigate) {
           setPendingRoute("inbox");
           navigate("/inbox");
+        } else if (route?.startsWith("chat:") && navigate) {
+          setPendingRoute("chats");
+          navigate("/");
         }
         setSwitched(true);
         setChosen(id);
         saveOrganizationPreference(subject, id);
       }}
       initialScreen={
-        pendingRoute
+        pendingRoute === "inbox"
           ? pendingRoute
           : route === "inbox" || route === "runs"
             ? readOnly
@@ -299,6 +330,8 @@ function Agents({
   readOnly,
   email,
   orgId,
+  verifiedOrgId,
+  verifiedRunOrgId,
   defaultOrgId,
   organizations,
   selectOrg,
@@ -314,12 +347,14 @@ function Agents({
   readOnly: boolean;
   email?: string;
   orgId?: string;
+  verifiedOrgId?: string;
+  verifiedRunOrgId?: string;
   defaultOrgId?: string;
   organizations: Organization[];
   selectOrg: (id: string, screen: Screen) => void;
   initialScreen: Screen;
   onScreenChange: (screen: Screen) => void;
-  route: "chats" | "inbox" | "runs" | null;
+  route: Route | null;
   navigate?: (path: RoutePath) => void;
   replace?: (path: "/") => void;
   restore: boolean;
@@ -461,14 +496,16 @@ function Agents({
     setPickingOrg(false);
   }, []);
   const showChat = useCallback(
-    (chat: Chat, focus?: ReviewFocus) => {
+    (chat: Chat, focus?: ReviewFocus, restore = false) => {
       stopOpening();
       leaveOverlays();
       setSelected(chat);
       setReview(focus ? { focus } : undefined);
       setScreen("conversation");
-      if (routeState.current.route && routeState.current.route !== "chats")
-        routeState.current.navigate?.("/");
+      if (!restore && routeState.current.route && routeState.current.route !== `chat:${chat.id}`)
+        routeState.current.navigate?.(
+          formatDestination({ kind: "chat", chatId: chat.id }) as RoutePath,
+        );
       if (subject)
         void saveLastConversation(orgId ? JSON.stringify([subject, orgId]) : subject, chat.id);
     },
@@ -487,7 +524,8 @@ function Agents({
         .then(({ chat }) => {
           if (request.signal.aborted) return;
           if (!chat || chat.id !== chatId) throw new Error("Chat unavailable");
-          showChat(chat, focus);
+          // Restoring the last chat on launch must not insert a history entry.
+          showChat(chat, focus, quietly);
         })
         .catch(() => {
           if (!request.signal.aborted && !quietly)
@@ -527,25 +565,51 @@ function Agents({
     },
     [leaveOverlays, stopOpening],
   );
-  const applyRoute = useEffectEvent((next: "chats" | "inbox" | "runs") => {
+  const previousRoute = useRef<Route | null>(null);
+  const applyRoute = useEffectEvent((next: Route, previous: Route | null) => {
+    if (next.startsWith("chat:")) {
+      const chatId = next.slice(5);
+      if (selected?.id === chatId && screen === "conversation") {
+        stopOpening();
+        return;
+      }
+      if (selected?.id === chatId) {
+        stopOpening();
+        leaveOverlays();
+        setScreen("conversation");
+      } else {
+        setScreen("new");
+        openChat(chatId);
+      }
+      return;
+    }
     stopOpening();
     leaveOverlays();
-    setScreen((current) =>
-      next === "chats"
-        ? current === "conversation" || current === "new"
-          ? current
-          : selected
-            ? "conversation"
-            : "new"
-        : next,
-    );
+    if (next.startsWith("run:")) {
+      setScreen("run-detail");
+      return;
+    }
+    if (next === "chats") {
+      if (previous !== null) setScreen("new");
+      else
+        setScreen((current) =>
+          current === "conversation" || current === "new"
+            ? current
+            : selected
+              ? "conversation"
+              : "new",
+        );
+    } else setScreen(next as "inbox" | "runs");
   });
   useEffect(() => {
     if (!route) return;
+    const previous = previousRoute.current;
+    previousRoute.current = route;
     // Synchronize external Router history into the existing mounted shell.
-    if (readOnly && route !== "chats") replace?.("/");
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    applyRoute(readOnly && route !== "chats" ? "chats" : route);
+    const restricted =
+      readOnly && (route === "inbox" || route === "runs" || route.startsWith("run:"));
+    if (restricted) replace?.("/");
+    applyRoute(restricted ? "chats" : route, previous);
   }, [route, readOnly, replace]);
   const closeSearch = useCallback(() => {
     Keyboard.dismiss();
@@ -753,7 +817,9 @@ function Agents({
           ? "Inbox"
           : screen === "runs"
             ? "Runs"
-            : "Settings";
+            : screen === "run-detail"
+              ? "Run"
+              : "Settings";
   const subtitle =
     screen === "conversation" && selected?.projectId
       ? projectNames.get(selected.projectId)
@@ -1105,7 +1171,19 @@ function Agents({
                 projectId={projectId}
                 projectNames={projectNames}
                 openChat={openChat}
+                openRunDetails={
+                  verifiedOrgId && navigate
+                    ? (sessionId) => {
+                        stopOpening();
+                        leaveOverlays();
+                        navigate(formatDestination({ kind: "run", runId: sessionId }) as RoutePath);
+                      }
+                    : undefined
+                }
               />
+            ) : null}
+            {screen === "run-detail" && !readOnly && route?.startsWith("run:") ? (
+              <RunDetailPanel key={route} runId={route.slice(4)} orgId={verifiedRunOrgId} />
             ) : null}
             {screen === "settings" ? (
               <WorkspaceSettings

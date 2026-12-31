@@ -350,6 +350,7 @@ func newContinueAsNewError(ctx workflow.Context, input WorkflowInput, nodeID str
 		resume.StoppedSpawns = childTracker.stoppedSpawnHandoffs()
 		resume.ThreadInputs = childTracker.threadInputOverridesHandoff()
 		resume.Budgets = childTracker.budgetHandoff()
+		resume.RepeatedToolCalls = childTracker.repeatedToolErrors.callsHandoff()
 		// The successor continues this run, so its outcome is judged from
 		// this run's start (run_outcome.go).
 		resume.RunStartedAtMs = childTracker.startedAtMs()

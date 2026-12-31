@@ -309,6 +309,8 @@ type RunningStep struct {
 	// RunRequestID is the id a run step's command was sent under, when the
 	// workflow minted it (run_redispatch.go).
 	RunRequestID string
+	// StartedAt is the workflow time the step was dispatched at.
+	StartedAt time.Time
 }
 
 func (e *StepExecutor) providerPinsKey() string {
@@ -534,6 +536,7 @@ func (e *StepExecutor) Start(triggeredStep *core.TriggeredNode) *RunningStep {
 		SaveDelegated:         saveDelegated,
 		ProviderPinsKey:       e.providerPinsKey(),
 		RunRequestID:          runRequestID,
+		StartedAt:             workflow.Now(e.ctx),
 	}
 	if (activityName == "CallLLM" || activityName == "Compact") && e.pauseCtrl.activeManualFallback(e.ctx, e.GetThread()) {
 		// This dispatch did not use or clean up the saved provider's pins.
@@ -615,6 +618,14 @@ func (e *StepExecutor) HandleCompletion(running *RunningStep) *StepEvent {
 			// run pass it up and log it at DEBUG (markReported).
 			stepEvent.Error = reportExpectedStop(e.logger, err,
 				"[StepExecutor] Ending the agent: its tool calls keep failing identically",
+				"stepID", running.StepID, "thread", e.GetThread(), "error", err)
+		}
+		// The same for calls that succeed: one input, one result, over and
+		// over (repeated_tool_call.go).
+		if err := e.pauseCtrl.ObserveRepeatedToolCalls(e.GetThread(), running.ActivityName, stepEvent, toolCallInputs(running.EvalResult), workflow.Now(e.ctx).Sub(running.StartedAt)); err != nil &&
+			workflow.GetVersion(e.ctx, repeatedToolCallChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+			stepEvent.Error = reportExpectedStop(e.logger, err,
+				"[StepExecutor] Ending the agent: it keeps making the same tool call and getting the same result",
 				"stepID", running.StepID, "thread", e.GetThread(), "error", err)
 		}
 	}

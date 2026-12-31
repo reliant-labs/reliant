@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonerr"
 	"github.com/reliant-labs/reliant/internal/logging"
 	mcpclient "github.com/reliant-labs/reliant/internal/mcp"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
@@ -166,7 +166,7 @@ func (p *daemonMCPProxy) listTools(ctx context.Context, projectPath, serverName 
 
 // --- mcpManagerRuntime interface ---
 
-func (p *daemonMCPProxy) AddProjectServer(ctx context.Context, projectPath, serverName string, cfg config.MCPServer) error {
+func (p *daemonMCPProxy) AddProjectServer(ctx context.Context, projectPath, serverName string, cfg projectconfig.MCPServer) error {
 	return p.manageServer(ctx, "add", projectPath, serverName, &cfg, false)
 }
 
@@ -174,7 +174,7 @@ func (p *daemonMCPProxy) AddProjectServer(ctx context.Context, projectPath, serv
 // copy of the project's MCP config declares it now, with cfg (this process's
 // synced copy, which trails an edit) used only by a machine that does not
 // know the server, or that predates the request.
-func (p *daemonMCPProxy) StartProjectServerFromProjectConfig(ctx context.Context, projectPath, serverName string, cfg config.MCPServer) error {
+func (p *daemonMCPProxy) StartProjectServerFromProjectConfig(ctx context.Context, projectPath, serverName string, cfg projectconfig.MCPServer) error {
 	return p.manageServer(ctx, "add", projectPath, serverName, &cfg, true)
 }
 
@@ -182,19 +182,19 @@ func (p *daemonMCPProxy) RemoveProjectServer(projectPath, serverName string) err
 	return p.manageServer(context.Background(), "remove", projectPath, serverName, nil, false)
 }
 
-func (p *daemonMCPProxy) RestartProjectServer(ctx context.Context, projectPath, serverName string, cfg config.MCPServer) error {
+func (p *daemonMCPProxy) RestartProjectServer(ctx context.Context, projectPath, serverName string, cfg projectconfig.MCPServer) error {
 	return p.manageServer(ctx, "restart", projectPath, serverName, &cfg, false)
 }
 
-func (p *daemonMCPProxy) manageServer(ctx context.Context, action, projectPath, serverName string, cfg *config.MCPServer, preferProjectConfig bool) error {
+func (p *daemonMCPProxy) manageServer(ctx context.Context, action, projectPath, serverName string, cfg *projectconfig.MCPServer, preferProjectConfig bool) error {
 	if p.onChange != nil {
 		defer p.onChange()
 	}
 	req := struct {
-		Action      string            `json:"action"`
-		ProjectPath string            `json:"project_path"`
-		ServerName  string            `json:"server_name"`
-		Config      *config.MCPServer `json:"config,omitempty"`
+		Action      string                   `json:"action"`
+		ProjectPath string                   `json:"project_path"`
+		ServerName  string                   `json:"server_name"`
+		Config      *projectconfig.MCPServer `json:"config,omitempty"`
 		// PreferProjectConfig: see the daemon's mcpManageServerRequest.
 		PreferProjectConfig bool `json:"prefer_project_config,omitempty"`
 	}{
