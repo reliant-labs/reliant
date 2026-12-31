@@ -31,6 +31,8 @@ const runtime = vi.hoisted(() => ({
   disableTelemetry: vi.fn(),
   setTelemetryUser: vi.fn(),
   grantAnalyticsConsent: vi.fn(),
+  revokeAnalyticsConsent: vi.fn(),
+  optOutOfAnalytics: vi.fn(),
   reportException: vi.fn(() => true),
   setTelemetryAttributes: vi.fn(),
 }));
@@ -39,6 +41,10 @@ vi.mock("@reliantlabs/forge-web-runtime", () => ({
   disableTelemetry: runtime.disableTelemetry,
   setTelemetryUser: runtime.setTelemetryUser,
   grantAnalyticsConsent: runtime.grantAnalyticsConsent,
+  revokeAnalyticsConsent: runtime.revokeAnalyticsConsent,
+  optOutOfAnalytics: runtime.optOutOfAnalytics,
+  analyticsOptedOut: () => false,
+  ANALYTICS_OPT_OUT_STORAGE_KEY: "forge.analytics_opt_out",
   reportException: runtime.reportException,
 }));
 vi.mock("@reliantlabs/forge-web-runtime/telemetry", () => ({
@@ -48,6 +54,8 @@ vi.mock("@reliantlabs/forge-web-runtime/telemetry", () => ({
 }));
 vi.mock("../../hooks/privacy-queries", () => ({
   privacyConsent: () => privacy.state,
+  privacyConsentKnown: () => true,
+  subscribePrivacyConsentCleared: () => () => {},
   privacyWritesSettled: () => privacy.write.settled,
   subscribePrivacyConsent: privacy.subscribe,
 }));
