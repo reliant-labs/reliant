@@ -7,6 +7,10 @@ import { WorktreeStatus } from "../src/gen/reliant/v1/worktree_pb";
 
 jest.mock("../src/lib/chats", () => ({ worktrees: { createWorktree: jest.fn() } }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "attempt-key" }));
+jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
+  SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
+}));
 
 it("keeps one idempotency key and request across double taps and uncertain retry", async () => {
   let reject!: (e: Error) => void;

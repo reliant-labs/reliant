@@ -441,6 +441,21 @@ function Agents({
     [visibleProjects],
   );
   const projectName = (projectId && projectNames.get(projectId)) || "All projects";
+  // ListProjects is owner-scoped. Use the selected project row, not the open chat,
+  // and retain server-scoped legacy rows that do not declare an organization.
+  const workspaceProjectId =
+    !readOnly &&
+    (!PERSON_MODE || (!!verifiedOrgId && verifiedOrgId === orgId)) &&
+    !projectList.isError
+      ? visibleProjects.find(
+          (p) =>
+            p.id === projectId &&
+            p.isGitRepo &&
+            !p.noCheckout &&
+            !p.viewerAccess &&
+            (!orgId || !p.orgId || p.orgId === orgId),
+        )?.id
+      : undefined;
   const recent = useQuery({
     queryKey: ["recent-chats", projectId ?? ""],
     queryFn: ({ signal }) => chats.listChats({ orgId, projectId, limit: 40 }, { signal }),
@@ -787,13 +802,7 @@ function Agents({
           projectNames={projectNames}
           onProjects={() => setPickingProject(true)}
           onNewWorkspace={
-            !readOnly &&
-            (!PERSON_MODE || (!!verifiedOrgId && verifiedOrgId === orgId)) &&
-            !projectList.isError &&
-            projectId &&
-            visibleProjects.some((p) => p.id === projectId && p.isGitRepo)
-              ? () => setCreatingWorkspace(projectId)
-              : undefined
+            workspaceProjectId ? () => setCreatingWorkspace(workspaceProjectId) : undefined
           }
           onInbox={readOnly ? undefined : () => showScreen("inbox")}
           unreadCount={attentionCount}
@@ -995,12 +1004,7 @@ function Agents({
       {...edgeSwipe}
     >
       {nativeChrome}
-      {creatingWorkspace &&
-      creatingWorkspace === projectId &&
-      !readOnly &&
-      (!PERSON_MODE || (!!verifiedOrgId && verifiedOrgId === orgId)) &&
-      !projectList.isError &&
-      visibleProjects.some((p) => p.id === creatingWorkspace && p.isGitRepo) ? (
+      {creatingWorkspace && creatingWorkspace === workspaceProjectId ? (
         <CreateWorkspace
           projectId={creatingWorkspace}
           attemptKeys={workspaceAttemptKeys}

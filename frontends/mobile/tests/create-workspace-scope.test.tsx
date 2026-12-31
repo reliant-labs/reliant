@@ -7,10 +7,15 @@ import { WorktreeStatus } from "../src/gen/reliant/v1/worktree_pb";
 
 jest.mock("../src/lib/chats", () => ({ worktrees: { createWorktree: jest.fn() } }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "stable-key" }));
+jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaProvider: ({ children }: { children: React.ReactNode }) => children,
+  SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
+}));
 
 it("does not close another scope after a late completion", async () => {
   let resolve!: (value: never) => void;
-  jest.mocked(worktrees.createWorktree).mockImplementationOnce(
+  const request = jest.mocked(worktrees.createWorktree);
+  request.mockImplementationOnce(
     () =>
       new Promise((done) => {
         resolve = done;
@@ -30,6 +35,7 @@ it("does not close another scope after a late completion", async () => {
     tree.root.findByProps({ accessibilityLabel: "Workspace name" }).props.onChangeText("topic"),
   );
   act(() => tree.root.findByProps({ accessibilityLabel: "Create workspace" }).props.onPress());
+  expect(request.mock.calls[0][0].baseBranch).toBeUndefined();
   act(() => tree.unmount());
   await act(async () => {
     resolve({ worktree: { status: WorktreeStatus.ACTIVE } } as never);
