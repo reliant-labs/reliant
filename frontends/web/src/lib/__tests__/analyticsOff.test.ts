@@ -256,10 +256,10 @@ describe("before the account's setting has loaded", () => {
     expect(page.sent()).toContainEqual(expect.objectContaining({ name: "product.sign_in_completed", userId: "u_1" }));
   });
 
-  // A consequence of naming held events through the crash reports' stamp: the
-  // runtime cannot hold a user for events and still keep it on the errors it
-  // held, once that account turns out to have analytics off.
-  it("tags an event from before the sign-in with the account that signed in", async () => {
+  // The runtime applies one global user id to what it held, and naming the
+  // user to it before the setting is known would strip that id from the errors
+  // it held if analytics turns out to be off.
+  it("names the account that signed in on an event held from before the sign-in", async () => {
     const page = await loadPage();
     const { trackEvent } = await import("../analytics");
     trackEvent("login_attempted");
