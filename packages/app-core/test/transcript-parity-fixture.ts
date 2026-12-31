@@ -71,9 +71,16 @@ export const transcriptParityMessages: ParityMessage[] = [
     blocks: [{ text: "mail-four" }],
   },
   { id: "finish", seq: 9, blocks: [{ text: "Done" }] },
+  { id: "node-intro", seq: 10, thread: "node", blocks: [{ text: "Node ready" }] },
+  { id: "a-one", seq: 11, thread: "node", blocks: [{ call: "a-one" }] },
+  { id: "child-noise", seq: 12, thread: "child", blocks: [{ call: "child-noise" }] },
+  { id: "hidden-noise", seq: 13, style: "hidden", blocks: [{ text: "private" }] },
+  { id: "a-two", seq: 14, thread: "node", blocks: [{ call: "a-two" }] },
+  { id: "b-one", seq: 15, blocks: [{ call: "b-one" }] },
+  { id: "a-three", seq: 16, thread: "node", blocks: [{ call: "a-three" }] },
 ];
 
-export const transcriptParityCursor = 9n;
+export const transcriptParityCursor = 16n;
 export const transcriptParityExpected = [
   "message:human",
   "message:intro",
@@ -83,13 +90,17 @@ export const transcriptParityExpected = [
   "message:warning",
   "work::mail-three,mail-four",
   "message:finish",
+  "message:node-intro",
+  "work:a-one,a-two:",
+  "work:b-one:",
+  "work:a-three:",
 ];
 
 // The overlap in replay exercises deduplication, not just concatenation.
 export const transcriptParityDeliveries = [
-  { snapshot: [0, 9], updates: [9, 9], snapshotCursor: 9n },
-  { snapshot: [0, 3], updates: [3, 9], snapshotCursor: 3n },
-  { snapshot: [0, 5], updates: [3, 9], snapshotCursor: 5n },
+  { snapshot: [0, 16], updates: [16, 16], snapshotCursor: 16n },
+  { snapshot: [0, 11], updates: [11, 16], snapshotCursor: 11n },
+  { snapshot: [0, 14], updates: [11, 16], snapshotCursor: 14n },
 ] as const;
 
 /** Supply platform-local protobuf and SDK constructors; no frontend imports here. */

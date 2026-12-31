@@ -3,6 +3,7 @@ import type { ChatState } from "@reliantlabs/sdk/client";
 
 import {
   ContentBlockType as B,
+  DisplayStyle,
   MessageRole as R,
   ToolCallStatus as S,
 } from "../src/gen/reliant/v1/chat_pb";
@@ -30,6 +31,37 @@ const state = (messages: Message[], extra: Partial<ChatState> = {}): ChatState =
     workflowStatus: {},
     ...extra,
   }) as ChatState;
+
+test("only visible interleaved threads split chronological work", () => {
+  const hidden = { ...msg("hidden", R.SYSTEM, "chat", [text("private")]), displayStyle: DisplayStyle.HIDDEN };
+  const s = state([
+    msg("a1", R.ASSISTANT, "node", [call("one")]),
+    msg("child", R.ASSISTANT, "child", [call("child")]),
+    hidden,
+    msg("blank", R.ASSISTANT),
+    msg("a2", R.ASSISTANT, "node", [call("two")]),
+    msg("b", R.ASSISTANT, "chat", [call("three")]),
+    msg("a3", R.ASSISTANT, "node", [call("four")]),
+  ], { threads: [{ chat_id: "chat", thread: "child", origin: "spawn" } as ChatState["threads"][number]] });
+  const work = groupTurnWork(s).byMessage;
+  expect([...work].map(([id, turn]) => [id, turn.tools.map((tool) => tool.id)])).toEqual([
+    ["a1", ["one", "two"]], ["b", ["three"]], ["a3", ["four"]],
+  ]);
+});
+
+test("visible cross-thread prose and notices split work without changing same-thread anchors", () => {
+  for (const boundary of [
+    msg("prose", R.ASSISTANT, "chat", [text("Visible")]),
+    { ...msg("notice", R.SYSTEM, "chat", [text("Warning")]), displayStyle: DisplayStyle.WARNING },
+  ]) {
+    const first = msg("a1", R.ASSISTANT, "node", [call("one")]);
+    const next = msg("a2", R.ASSISTANT, "node", [call("two")]);
+    expect([...groupTurnWork(state([first, next])).byMessage.keys()]).toEqual(["a1"]);
+    const work = groupTurnWork(state([first, boundary, next])).byMessage;
+    expect([...work.keys()]).toEqual(["a1", "a2"]);
+    expect([...work.values()].map((turn) => turn.id)).toEqual(["a1", "a2"]);
+  }
+});
 
 test("anchors work at the tool message and splits at prose", () => {
   const s = state(
