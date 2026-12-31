@@ -27,6 +27,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	config "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
@@ -37,6 +38,11 @@ type Deps struct {
 	Store Store
 	// Chats reads the chat a read is decided on.
 	Chats Chats
+	// Config stages shim writes off until safe readers are the supported
+	// rollout/rollback baseline. Nil keeps the reader-only release default.
+	//
+	// forge:optional-dep
+	Config *config.ChatPRLinksConfig
 	// Now is the clock links are stamped with; nil is time.Now.
 	//
 	// forge:optional-dep
@@ -108,8 +114,9 @@ const maxShellPRs = 20
 // is stored as it came, with no check of access to the repository
 // (core.ChatPRLinkShim says what that means for a reader). It returns how
 // many links it wrote; a URL that names no GitHub pull request writes none.
+// Writes are staged off until Config enables them in a later release.
 func (s *service) LinkShellPRs(ctx context.Context, chatID, runID string, urls []string) (int, error) {
-	if chatID == "" {
+	if s.deps.Config == nil || !s.deps.Config.EnableShellPrLinks || chatID == "" {
 		return 0, nil
 	}
 	refs := make([]core.PRRef, 0, min(len(urls), maxShellPRs))

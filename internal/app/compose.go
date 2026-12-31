@@ -2252,14 +2252,6 @@ func (g *Graph) newChatUpdateHeadsBackfill() (*ChatUpdateHeadsBackfill, error) {
 	})
 }
 
-// newPhoneChatMarking constructs the PhoneChatMarking provider (NewPhoneChatMarking, internal/app/providers_api.go).
-func (g *Graph) newPhoneChatMarking() (*PhoneChatMarking, error) {
-	return NewPhoneChatMarking(PhoneChatMarkingDeps{
-		DB:    g.ORM(),
-		Locks: g.DBLocks(),
-	})
-}
-
 // newSharing constructs the sharing handler (internal/handlers/sharing):
 // read-only sharing of chats, projects and saved workflows with their org's
 // live members.
@@ -2654,9 +2646,10 @@ func (g *Graph) newChatTrace() (*chat_trace.Service, error) {
 // newChatprlinks constructs the chatprlinks package (internal/chatprlinks).
 func (g *Graph) newChatprlinks() (chatprlinks.Service, error) {
 	svc, err := chatprlinks.New(chatprlinks.Deps{
-		Store: store.NewChatPrLinkExtStore(g.ORM()),
-		Chats: store.NewChatsWithActivityExtStore(g.ORM()),
-		Now:   time.Now, // framework clock
+		Store:  store.NewChatPrLinkExtStore(g.ORM()),
+		Chats:  store.NewChatsWithActivityExtStore(g.ORM()),
+		Now:    time.Now,               // framework clock
+		Config: g.Cfg.GetChatPrLinks(), // defaults off until safe readers are the supported rollback baseline
 	})
 	if err != nil {
 		return nil, err

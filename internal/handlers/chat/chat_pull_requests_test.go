@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chatprlinks"
@@ -26,9 +27,10 @@ func TestListChatPullRequests(t *testing.T) {
 	f := newChatProjectsFixture(t)
 	at := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	links, err := chatprlinks.New(chatprlinks.Deps{
-		Store: store.NewChatPrLinkExtStore(f.repo.ORM()),
-		Chats: store.NewChatsWithActivityExtStore(f.repo.ORM()),
-		Now:   func() time.Time { return at },
+		Store:  store.NewChatPrLinkExtStore(f.repo.ORM()),
+		Chats:  store.NewChatsWithActivityExtStore(f.repo.ORM()),
+		Now:    func() time.Time { return at },
+		Config: &configv1.ChatPRLinksConfig{EnableShellPrLinks: true},
 	})
 	require.NoError(t, err)
 	f.service.deps.PRLinks = links

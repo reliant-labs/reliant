@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	config "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/chatprlinks"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -77,9 +78,10 @@ func TestLinkShellPRs(t *testing.T) {
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
 	svc, err := chatprlinks.New(chatprlinks.Deps{
-		Store: store.NewChatPrLinkExtStore(repo.ORM()),
-		Chats: store.NewChatsWithActivityExtStore(repo.ORM()),
-		Now:   func() time.Time { return fixedNow },
+		Store:  store.NewChatPrLinkExtStore(repo.ORM()),
+		Chats:  store.NewChatsWithActivityExtStore(repo.ORM()),
+		Now:    func() time.Time { return fixedNow },
+		Config: &config.ChatPRLinksConfig{EnableShellPrLinks: true},
 	})
 	if err != nil {
 		t.Fatal(err)

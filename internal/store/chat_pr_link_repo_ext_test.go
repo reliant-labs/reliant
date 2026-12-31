@@ -9,6 +9,7 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatprlinks"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -364,6 +365,41 @@ func TestChatPRLinkInferenceGuards(t *testing.T) {
 			t.Fatalf("links = %v, want none", got)
 		}
 	})
+}
+
+// TestChatPRLinkShimReaderOnlyRollout covers a new server receiving a false
+// report before a previous-release server sees the legitimate PR's first event.
+// Keep the previous reader's authority predicate here: it must see no shim
+// writes until the reader-only release is the supported rollback baseline.
+func TestChatPRLinkShimReaderOnlyRollout(t *testing.T) {
+	t.Parallel()
+	f := newLinkFixture(t)
+	f.standard()
+	f.project("proj-m", "mallory", "git@github.com:mallory/other.git")
+	f.chat("chat-m", "mallory", "proj-m", "")
+	svc, err := chatprlinks.New(chatprlinks.Deps{
+		Store: store.NewChatPrLinkExtStore(f.env.ORM),
+		Chats: store.NewChatsWithActivityExtStore(f.env.ORM),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := svc.LinkShellPRs(f.ctx, "chat-m", "", []string{"https://github.com/acme/widgets/pull/7"}); err != nil || n != 0 {
+		t.Fatalf("reader-only release wrote %d links, %v", n, err)
+	}
+	var oldReaderSuppresses bool
+	if err := f.env.SQL.QueryRow(`SELECT EXISTS (SELECT 1 FROM chat_pr_links
+		WHERE provider = $1 AND repository = $2 AND pr_number = $3 AND source <> 'head_ref')`,
+		"github", linkRepo, 7).Scan(&oldReaderSuppresses); err != nil {
+		t.Fatal(err)
+	}
+	if oldReaderSuppresses {
+		t.Fatal("previous-release reader would suppress the legitimate first-event inference")
+	}
+	f.record(7, linkBranch, linkSHA1, "", 0)
+	if got, want := f.prLinks(7), []string{"chat-a1:head_ref", "chat-a2:head_ref"}; !slices.Equal(got, want) {
+		t.Fatalf("links = %v, want %v", got, want)
+	}
 }
 
 // TestChatPRLinkShimIsUnverified: what a chat's machine reports links that
