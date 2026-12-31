@@ -80,14 +80,10 @@ func (s *Service) SendAgentMessage(
 	runUser := chat.UserID
 	member := sender != runUser
 	if member {
-		// Text is all a member's message to one thread carries, to a chat
-		// on the org's accounts, under ids of their own, and within their
-		// queue, which is counted where it is queued, below
-		// (chat-collaboration.md §5.3, §6.3, §6.4, §7).
+		// Text is all a member's message to one thread carries, under ids
+		// of their own, and within their queue, which is counted where it
+		// is queued, below (chat-collaboration.md §6.3, §6.4, §7).
 		if err := refuseMemberAttachments(req.Msg.Attachments); err != nil {
-			return nil, err
-		}
-		if err := s.refusePersonallyFunded(ctx, chat); err != nil {
 			return nil, err
 		}
 		clientID = memberMessageID(sender, clientID)

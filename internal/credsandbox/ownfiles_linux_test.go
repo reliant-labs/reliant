@@ -285,6 +285,16 @@ func TestOwnFiles_RefusedRatherThanRunWithAllFiles(t *testing.T) {
 	assert.Contains(t, Wrap(cmd, daemonpolicy.CredentialsInherit, Writable{Files: &OwnFiles{}}), "files: own needs credentials: none")
 }
 
+// An engine's socket in the user's directories is out of view with them, and is
+// kept hidden where a kept directory shows it.
+func TestOwnFiles_EngineSockets(t *testing.T) {
+	m := newOwnMachine(t)
+	socket := filepath.Join(m.elsewhere, "engine.sock")
+	t.Setenv("DOCKER_HOST", "unix://"+socket)
+	assert.NotContains(t, PlanFor(m.wt, nil, m.own()).Sockets, socket)
+	assert.Contains(t, PlanFor(m.wt, nil, m.own(m.elsewhere)).Sockets, socket)
+}
+
 func TestView_ShownElsewhere(t *testing.T) {
 	mounts := parseMounts(strings.Join([]string{
 		"1 0 8:1 / / rw - ext4 d rw",

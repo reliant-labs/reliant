@@ -35,7 +35,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/modelprefs"
-	"github.com/reliant-labs/reliant/internal/orgfunding"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -129,9 +128,6 @@ func newCollabFixture(t *testing.T, launch core.TriggerEventKind, status db.Work
 		Members: &MockMemberDirectory{MembershipFunc: func(_ context.Context, userID, orgID string) (accesstokenclient.OrgMembership, bool, error) {
 			return accesstokenclient.OrgMembership{Member: orgID == collabOrg, OrgID: orgID, DisplayName: collabNames[userID]}, true, nil
 		}},
-		FundingLeases: store.NewChatPersonalFundingExtStore(repo.ORM()),
-		PersonPicks:   &MockPersonPicks{ChatPersonPickDriverFunc: func(context.Context, string, string) (string, error) { return "", nil }},
-		Settings:      rowreads.Of(repo),
 	}}
 }
 
@@ -290,62 +286,6 @@ func TestSendMessage_AMembersReplyCarriesNoSettings(t *testing.T) {
 				f.requireNothingWritten(t)
 			})
 		}
-	}
-}
-
-// §5.3 rule 1: a member's send to a chat its owner put on their own account
-// is refused, by name, with nothing queued — for each way the owner can do
-// so, and through both send rpcs. The owner's own send goes on.
-func TestSendMessage_AMemberIsRefusedOnAPersonallyFundedChat(t *testing.T) {
-	future := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
-	for _, tc := range []struct {
-		name  string
-		setup func(*collabFixture)
-	}{
-		{"a live personal-funding lease", func(f *collabFixture) {
-			f.deps.FundingLeases = &MockFundingLeases{GetChatPersonalFundingFunc: func(context.Context, string) (*core.PersonalFunding, error) {
-				return &core.PersonalFunding{ChatID: f.chatID, UserID: collabOwner, OrgID: collabOrg, State: core.PersonalFundingUsePersonal,
-					Reason: core.PersonalFundingLimited, LeaseUntil: &future}, nil
-			}}
-		}},
-		{"the chat's personal_first order", func(f *collabFixture) {
-			f.deps.Selections = collabSelections(chatselection.ProviderPolicy{Funding: chatselection.FundingPersonalFirst})
-		}},
-		{"the owner's personal_first setting for the org", func(f *collabFixture) {
-			f.deps.Settings = &MockSettingsReader{GetSettingValueFunc: func(_ context.Context, userID, key string) (string, bool) {
-				if userID != collabOwner || key != orgfunding.SettingKey {
-					return "", false
-				}
-				return orgfunding.Settings{}.With(collabOrg, orgfunding.Preference{Order: orgfunding.OrderPersonalFirst}, nil).Value(), true
-			}}
-		}},
-		{"a provider the owner picked", func(f *collabFixture) {
-			f.deps.PersonPicks = &MockPersonPicks{ChatPersonPickDriverFunc: func(context.Context, string, string) (string, error) { return "codex", nil }}
-		}},
-		{"funding that cannot be read", func(f *collabFixture) {
-			f.deps.FundingLeases = nil
-		}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newCollabFixture(t, core.TriggerEventKindChatStart, db.Completed())
-			tc.setup(f)
-			requireRefused := func(err error) {
-				t.Helper()
-				require.Error(t, err)
-				assert.True(t, svcerr.IsFailedPrecondition(err), "%v", err)
-				reason, _ := svcerr.ReasonOf(err)
-				assert.Equal(t, errreason.ChatPersonallyFunded, reason)
-				assert.Contains(t, err.Error(), "Alex's own AI account", "it names the owner")
-			}
-			_, err := f.service().SendMessage(f.as(collabReply), f.reply("hi", ""))
-			requireRefused(err)
-			_, err = f.service().SendAgentMessage(f.as(collabReply), f.toRoot("hi"))
-			requireRefused(err)
-			f.requireNothingWritten(t)
-
-			_, err = f.service().SendMessage(f.as(collabOwner), f.reply("mine", ""))
-			assert.NoError(t, err, "the owner's own send is theirs to fund")
-		})
 	}
 }
 

@@ -330,6 +330,13 @@ func restrictToOwn(p Plan, in planEnv, declared []string) Plan {
 	}
 	real := func(path string) bool { return !under(path, v.Roots...) || under(path, writes...) }
 	p.Seal, p.LinkParents = filterPaths(p.Seal, real), filterPaths(p.LinkParents, real)
+	// A socket in an empty root is out of view, and keeping it so would rebuild
+	// the root in memory.
+	var seen []string
+	for _, k := range v.Keep {
+		seen = append(seen, k.Path)
+	}
+	p.Sockets = filterPaths(p.Sockets, func(s string) bool { return !under(s, v.Roots...) || under(s, seen...) })
 	p.Passthrough = nil
 	var overlays []Overlay
 	for _, o := range p.Overlay {
