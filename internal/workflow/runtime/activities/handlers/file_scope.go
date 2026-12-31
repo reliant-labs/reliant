@@ -5,6 +5,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/gitpublish"
@@ -123,6 +124,10 @@ func (a *ExecuteToolsActivity) commandNeedsNewerMachine(ctx context.Context, tec
 	if tec.fileScope.OwnFiles && tec.toolName == tools.ToolRunWithSecrets {
 		// Its command runs outside the sandbox that limits the files.
 		return "This agent sees only its own files (files: own), so " + tec.toolName + ", whose command would see all of them, is not available to it."
+	}
+	if tec.fileScope.OwnFiles && strings.HasPrefix(tec.toolName, tools.MCPToolPrefix) {
+		// The server is the daemon's own process, or one the user started.
+		return "This agent sees only its own files (files: own), so " + tec.toolName + " is not available to it: an MCP server on the machine sees all of them."
 	}
 	ownFiles := tec.fileScope.OwnFiles && tools.NeedsMachine(tec.toolName) && tec.toolName != tools.ToolWaitForMachine
 	noNetwork := tec.fileScope.NoNetwork && tools.StartsCommands(tec.toolName)

@@ -697,6 +697,16 @@ func CheckFileRead(ctx context.Context, path string) error {
 	return FileRulesFor(ctx, s).CheckRead(path)
 }
 
+// CheckFileWalk is CheckFileRead for a tool that reads everything under path:
+// with `files: own`, a directory that holds files the agent does not see is
+// refused too.
+func CheckFileWalk(ctx context.Context, path string) error {
+	if s := daemonpolicy.FileScopeFromContext(ctx); s != nil && s.OwnFiles {
+		return FileRulesFor(ctx, s).CheckReadTree(path)
+	}
+	return CheckFileRead(ctx, path)
+}
+
 // CheckFileWrite is CheckFileRead for a write.
 func CheckFileWrite(ctx context.Context, path string) error {
 	s := daemonpolicy.FileScopeFromContext(ctx)

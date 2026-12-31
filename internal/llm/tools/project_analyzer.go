@@ -77,7 +77,7 @@ func (t *ProjectAnalyzerTool) Execute(rctx *rctx.ToolContext, params ProjectAnal
 		}
 		path = rctx.Project.Checkout
 	}
-	if err := credsandbox.CheckFileRead(rctx.Context, path); err != nil {
+	if err := credsandbox.CheckFileWalk(rctx.Context, path); err != nil {
 		return nil, err
 	}
 

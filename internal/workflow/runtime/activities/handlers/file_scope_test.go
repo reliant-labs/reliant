@@ -150,7 +150,7 @@ func TestOwnFilesNeedsNewerMachine(t *testing.T) {
 			daemonSelector: &toolexec.DaemonSelector{ID: machine}, fileScope: &daemonpolicy.FileScope{OwnFiles: true}})
 	}
 	for _, tool := range []string{tools.ShellToolName, tools.ToolView, tools.ToolWrite, tools.ToolEdit, tools.ToolFindReplace,
-		tools.ToolMoveCode, tools.ToolAttachFile, tools.ToolPresentImage, tools.ToolCodeContext, tools.ToolWorktree, "mcp__files__read"} {
+		tools.ToolMoveCode, tools.ToolAttachFile, tools.ToolPresentImage, tools.ToolCodeContext, tools.ToolWorktree} {
 		for _, machine := range []string{"old", "silent", "unknown"} {
 			assert.Contains(t, refusal(tool, machine), "files: own", "%s on %s", tool, machine)
 		}
@@ -158,6 +158,7 @@ func TestOwnFilesNeedsNewerMachine(t *testing.T) {
 	}
 	assert.Empty(t, refusal(tools.ToolWaitForMachine, "old"), "it only waits")
 	assert.Contains(t, refusal(tools.ToolRunWithSecrets, "new"), "files: own", "its command sees every file on any machine")
+	assert.Contains(t, refusal("mcp__files__read", "new"), "files: own", "its server sees every file on any machine")
 }
 
 type daemonRows struct {

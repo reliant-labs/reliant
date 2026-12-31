@@ -244,7 +244,7 @@ func TestOwnFiles_ALinkedReadableIsRefused(t *testing.T) {
 	for _, readable := range []string{link, m.home, filepath.Dir(m.home), "/", m.cache} {
 		out, code := m.run(t, m.wt, m.own(readable), nil, "echo RAN")
 		assert.Equal(t, RefusedExitCode, code)
-		assert.Contains(t, out, readable)
+		assert.Contains(t, out, "command not run: "+readable+" cannot be one of its files")
 		scope := m.scope(readable)
 		assert.ErrorIs(t, FileRulesFor(t.Context(), &scope).CheckRead(filepath.Join(m.wt, "main.go")), ErrFileScope, "its file tools are refused too")
 	}
