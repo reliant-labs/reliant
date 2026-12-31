@@ -145,6 +145,19 @@ func TestStartChatWithoutDaemonIDLeavesSelectionToTheRuntime(t *testing.T) {
 	assert.NotContains(t, e.temporal.inputs[0].Inputs, "session_daemon_id")
 }
 
+func TestStartChatMissingBranchDoesNotWake(t *testing.T) {
+	e := newStartDaemonEnv(t)
+	missing := uuid.NewString()
+
+	_, err := e.start(t, func(r *reliantv1.StartChatRequest) {
+		r.ChatId = &missing
+	})
+	require.Error(t, err)
+	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err), "preserve the existing missing-branch response")
+	assert.Empty(t, e.router.selectors, "an unresolved branch must not wake a machine")
+	assert.Empty(t, e.temporal.inputs)
+}
+
 func TestStartChatRejectsADaemonTheCallerDoesNotOwn(t *testing.T) {
 	e := newStartDaemonEnv(t)
 	foreign := e.daemon(t, "someone-else")

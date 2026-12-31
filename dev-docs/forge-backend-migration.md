@@ -147,16 +147,16 @@ what is left. The declines are recorded with `forge project disown --absent`.
 | `gen/` as its own module, joined by a `replace` and `go.work` | `gen/` is part of the root module | **Keep.** `go install …/cmd/reliant@<version>` refuses a module whose go.mod has a `replace`. The one reliant has, for `sdk/go`, already needs `scripts/sdk-release-pin.sh` at every release. control-plane also imports `gen/reliant/...`. |
 | `internal/app/auth.go`, `internal/middleware/middleware.go` | `internal/auth`, the `NewUserAuth` provider, `internal/middleware/claims.go` | **Keep** (`auth.go` declined). Authentication is a product seam: JWTs, API keys and `rlat_` tokens, per audience. |
 | `cmd/<bin>/cmd/metrics.go`, `internal/metrics` | metrics declared in `internal/observability` and the packages that own them | **Keep** (declined). They add a `reliant metrics` command to a CLI surface pinned by tests. |
-| `cmd/<bin>/cmd/commands.go` and `usercmd` | `preview-url`, `providers`, `integrations`, `project` and `worktree` in `cmd/reliant/usercmd`, every other command in `cmd/reliant/cmd` | **Adopting, in slices, where it makes the tests lighter**, below. Command names, flags and exit codes stay. |
+| `cmd/<bin>/cmd/commands.go` and `usercmd` | `preview-url`, `providers`, `integrations`, `project`, `worktree`, `chat`, `machine`, `preview` and `models` in `cmd/reliant/usercmd`, every other command in `cmd/reliant/cmd` | **Adopting, in slices, where it makes the tests lighter**, below. Command names, flags and exit codes stay. |
 | Listeners, chain and auth in `internal/app/providers.go`; interceptors in `internal/middleware` | `internal/grpc`: 3,176 non-test lines in 21 files, and its `interceptors` package | **Adopt in four moves**, below: two before connect v2, two with or after it. |
 | Generated config in `internal/config` | generated `internal/config`; the hand-written product config is `internal/projectconfig` | **Adopted.** `pkg/config` re-exports `Roots` and `RootNamed`, which three of control-plane's tests call. |
 | `deploy/kcl/{staging,prod}`, `base/env.k`, ingress, k3d files | `dev`, `desktop`, `preview`, `release` | **Keep.** control-plane deploys reliant's workloads. |
 | `docker-compose.yml`, OTel collector files, `secrets/dev.yaml` | host Postgres, NATS and Temporal from forge | **Keep** (compose and collector files declined). The dev stack runs no containers. |
-| `.gitattributes` | none (declined) | **Owner decision.** Its merge driver would cover about 1,300 generated files. Its `* text=auto eol=lf` line would also normalize three test fixtures that hold CRLF on purpose (`miami.ics`, two OpenRouter wire captures), so they need `-text` first. The merge lines can be adopted without that one. |
+| `.gitattributes` | forge's merge rules only | **Adopted, merge rules only (owner, 2026-12-31).** `/AGENTS.md` (hand-written Project Notes) and three hand-written files that match by name are left out. No `* text=auto eol=lf`: it would normalize three test fixtures that hold CRLF on purpose (`miami.ics`, two OpenRouter wire captures). |
 | `.githooks/commit-msg`, `.githooks/pre-push`, `.pre-commit-config.yaml` | `.githooks/pre-commit` with its own guards | **Keep.** PRs are squash-merged and the preflight checks each pushed head, so both hooks would repeat work or check text that is not kept. |
 | GitHub workflows `deploy`, `e2e`, `proto-breaking` | merge and release gates, `scripts/check-compat.sh`, control-plane's `rc-train` | **Keep** (declined). CI is moving off GitHub Actions. |
 | `.github/workflows/pgo-refresh.yml` | control-plane's `pgo-refresh` workflow opens the PR that refreshes `cmd/reliant/default.pgo` (last #5388) | **Keep** (declined). |
-| `.github/dependabot.yml`, `CODEOWNERS` | none | **Open.** No decision was found. |
+| `.github/dependabot.yml`, `CODEOWNERS` | a hand-written `.github/dependabot.yml`, no `CODEOWNERS` | **Dependabot adopted (owner, 2026-12-31)**: monthly, minor and patch grouped, majors and hand-moved pins left out (the file says which). **`CODEOWNERS` open.** No decision was found. |
 | `tools/tools.go` | `tool` directives in go.mod | **Keep.** Go's own replacement for the file. |
 | `benchmarks/` | Go benchmarks beside the code they measure, run by `task bench` | **Keep.** |
 | `pkg/app/CONVENTIONS.md` | no `pkg/app` | **Keep.** It explains a package reliant does not have; `internal/app/doc.go` is the equivalent place. |
@@ -186,8 +186,8 @@ move with it and are not rewritten twice:
 `cmd/reliant/cmd` and 627 in that of `cmd/reliant/usercmd` with `preview-url`
 alone (measured). What each family does to that number decides whether it moves:
 
-- **Move:** `providers`, `integrations`, `project` and `worktree` (done), `chat`,
-  `machine`, `models`, `mcp` and `preview`. With all of them `usercmd` would link
+- **Move:** `providers`, `integrations`, `project`, `worktree`, `chat`, `machine`,
+  `preview` and `models` (done), and `mcp`. With all of them `usercmd` would link
   about 870 packages (estimated from the imports of their non-test files).
 - **Decide after those:** `trigger`, `workflow` and `wait`, which would raise it
   to about 1,490 (estimated the same way).

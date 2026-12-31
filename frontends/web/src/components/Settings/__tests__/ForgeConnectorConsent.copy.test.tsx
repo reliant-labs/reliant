@@ -72,3 +72,35 @@ describe("ForgeConnectorConsent copy", () => {
     expect(document.body.textContent).toContain("Settings → Access tokens (Reliant Cloud connectors)");
   });
 });
+
+describe("ForgeConnectorConsent tools", () => {
+  beforeEach(() => {
+    listAvailableTools.mockResolvedValue({
+      tools: [
+        { name: "obs_status", description: "What is wrong now.", mutating: false },
+        { name: "release_record", description: "Record a deploy.", mutating: true },
+      ],
+    });
+  });
+
+  it("grants a tool that changes things only when the person ticks it", async () => {
+    render(<ForgeConnectorConsent clientId="mcp_abc" clientName="Claude" />);
+
+    expect(await screen.findByRole("checkbox", { name: /obs_status/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /release_record/ })).not.toBeChecked();
+    expect(document.body.textContent).toContain("Tools that change things start unticked.");
+
+    await userEvent.click(screen.getByRole("button", { name: "Allow Claude" }));
+    await waitFor(() => expect(authorizeClient).toHaveBeenCalledTimes(1));
+    expect(authorizeClient.mock.calls[0][0].newConnector.allowedTools).toEqual(["obs_status"]);
+  });
+
+  it("grants it once ticked", async () => {
+    render(<ForgeConnectorConsent clientId="mcp_abc" clientName="Claude" />);
+
+    await userEvent.click(await screen.findByRole("checkbox", { name: /release_record/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Allow Claude" }));
+    await waitFor(() => expect(authorizeClient).toHaveBeenCalledTimes(1));
+    expect(authorizeClient.mock.calls[0][0].newConnector.allowedTools).toEqual(["obs_status", "release_record"]);
+  });
+});

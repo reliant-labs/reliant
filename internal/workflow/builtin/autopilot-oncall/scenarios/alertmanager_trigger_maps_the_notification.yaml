@@ -17,6 +17,8 @@ trigger:
           endsAt: "0001-01-01T00:00:00Z"
 inputs: {"service_repos": {"reliant-api-server": "reliant-labs/reliant", "temporal-worker": "reliant-labs/reliant", "forge": "reliant-labs/forge"}, "default_repo": "reliant-labs/control-plane"}
 events:
+  - node: visibility.repo
+    output: {"is_error": false, "data": {"private": true, "visibility": "private"}}
   - node: classify.search
     output: {"is_error": false, "data": {"total_count": 0, "items": []}}
 expect:

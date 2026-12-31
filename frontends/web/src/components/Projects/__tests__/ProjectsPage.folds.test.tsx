@@ -2,12 +2,12 @@
 
 /**
  * The Projects page's folds: app-only rows with no live environment fold
- * under "Not deployed (N)", closed by default, below the live ones (a project
+ * under "Apps not deployed (N)", closed by default, below the live ones (a project
  * row never folds); a search still finds them; the filter counts count them.
  * Apps scheduled for deletion leave the list for everyone, and an org owner
  * or admin alone sees them under a folded "Recently deleted", each with its
  * purge date and a link to its page (Cancel deletion). An owner or admin can
- * select everything under Not deployed and delete it through
+ * select everything under Apps not deployed and delete it through
  * BulkDeleteDialog; a member cannot.
  */
 
@@ -115,14 +115,22 @@ beforeEach(() => {
   state.hidden = new Set();
 });
 
-describe("Not deployed", () => {
+describe("Apps not deployed", () => {
+  it("says the apps are not projects, and project sharing doesn't limit who sees them", () => {
+    render(<ProjectsBody />);
+    expect(screen.getByTestId("projects-section-apps-note")).toHaveTextContent("Not projects. Project sharing doesn’t limit who in Acme sees these apps.");
+    fireEvent.click(screen.getByTestId("projects-section-not_deployed-toggle"));
+    expect(screen.getByTestId("projects-section-not_deployed-note")).toHaveTextContent("Project sharing doesn’t limit who in Acme sees these apps.");
+    expect(screen.queryByTestId("projects-section-yours-note")).not.toBeInTheDocument();
+  });
+
   it("folds the app-only rows with no live environment, closed, below the live ones; projects stay", () => {
     render(<ProjectsBody />);
     expect(rowKeys()).toEqual(["shop", "notes", "app:ledger", "app:status"]);
     const fold = section("not_deployed")!;
     expect(fold).toHaveAttribute("data-open", "false");
     const toggle = within(fold).getByTestId("projects-section-not_deployed-toggle");
-    expect(toggle).toHaveTextContent("Not deployed(3)");
+    expect(toggle).toHaveTextContent("Apps not deployed(3)");
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(section("apps")!.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
@@ -144,7 +152,7 @@ describe("Not deployed", () => {
     expect(counts).toEqual({ all: "All7", with_apps: "With apps5", sites: "Sites1", code_only: "Code only2" });
     // The header counts deployed by the fold's rule: its "not deployed" is the fold's N.
     expect(screen.getByTestId("projects-counts")).toHaveTextContent("2 projects · 2 deployed apps · 3 not deployed");
-    expect(screen.getByTestId("projects-section-not_deployed-toggle")).toHaveTextContent("Not deployed(3)");
+    expect(screen.getByTestId("projects-section-not_deployed-toggle")).toHaveTextContent("Apps not deployed(3)");
   });
 
   it("selects only the rows in sight: Select all leaves a closed fold alone", () => {
@@ -174,7 +182,7 @@ describe("Not deployed", () => {
 
     fireEvent.click(screen.getByTestId("projects-show-hidden"));
     expect(screen.getByTestId("projects-counts")).toHaveTextContent("2 projects · 2 deployed apps · 3 not deployed");
-    expect(screen.getByTestId("projects-section-not_deployed-toggle")).toHaveTextContent("Not deployed(3)");
+    expect(screen.getByTestId("projects-section-not_deployed-toggle")).toHaveTextContent("Apps not deployed(3)");
     fireEvent.click(screen.getByTestId("projects-section-not_deployed-select-all"));
     expect(screen.getByTestId("projects-selected-count")).toHaveTextContent("3 selected");
     fireEvent.click(screen.getByTestId("projects-bulk-delete"));

@@ -24,6 +24,7 @@ import {
   CalendarDays,
   Compass,
   Megaphone,
+  MessageSquareQuote,
   Radar,
   Radio,
   SquareKanban,
@@ -645,7 +646,7 @@ const inStrategyLibrary = (ctx: NavCtx) => isAtOrBelow(ctx.pathname, gtmPath("st
 
 /**
  * GTM › — a drill-in like Agents: Overview, In review, Needs response, Strategies, Strategy library,
- * Campaigns, Calendar, Events, Channels, Positioning & facts, Signals, Settings. Org-gated:
+ * Campaigns, Workflows, Calendar, Events, Channels, Positioning & facts, Voice, Signals, Settings. Org-gated:
  * shown only when the server says the org may see it (`ctx.features.gtm`,
  * components/Gtm/shared/access.ts); hidden while that answer is missing.
  */
@@ -667,10 +668,12 @@ export const gtmArea: NavArea = {
     { ...gtmRow("strategy", "Strategies", Compass, gtmBadge((c) => gtmSuggested(c.proposedStrategies, "Proposed strategies"))), match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath("strategy")) && !inStrategyLibrary(ctx) },
     { kind: "row", id: "gtm-library", label: "Strategy library", flatIcon: icon(BookOpen), href: () => gtmLibraryPath(), match: inStrategyLibrary },
     gtmRow("campaigns", "Campaigns", SquareKanban),
+    gtmRow("workflows", "Workflows", WorkflowsIcon),
     gtmRow("calendar", "Calendar", CalendarDays),
     gtmRow("events", "Events", Ticket),
     gtmRow("channels", "Channels", Radio),
     gtmRow("positioning", "Positioning & facts", BadgeCheck),
+    gtmRow("voice", "Voice", MessageSquareQuote),
     gtmRow("signals", "Signals", Radar, gtmBadge((c) => gtmSuggested(c.newSignals, "New signals"))),
     gtmRow("settings", "Settings", Settings),
   ],

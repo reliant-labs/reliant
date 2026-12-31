@@ -398,6 +398,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.GtmServiceListEventSourcesProcedure:           fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceListEventsProcedure:                 fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceListGmailSendAsProcedure:            fat.ScopeReliantAPI,
+	reliantv1connect.GtmServiceListGtmWorkflowsProcedure:           fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceListIdeasProcedure:                  fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceListItemsProcedure:                  fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceListMetricSnapshotsProcedure:        fat.ScopeReliantAPI,

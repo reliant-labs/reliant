@@ -150,23 +150,34 @@ func TestRecorderObserverNeverBlocksOnASlowStore(t *testing.T) {
 	obs := r.For(core.UserAccountOwner("u1"), "a1")
 
 	// Park a flush inside the slow store.
-	obs.ObserveRateLimits(context.Background(), snap(c.Now(), ratelimit.StatusAllowed, 0.1, 0.2))
+	first := snap(c.Now(), ratelimit.StatusAllowed, 0.1, 0.2)
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go func() { defer wg.Done(); r.flush(context.Background(), false) }()
+	go func() {
+		defer wg.Done()
+		obs.ObserveRateLimits(context.Background(), first)
+		r.flush(context.Background(), false)
+	}()
 	select {
 	case <-st.slowEntered:
 	case <-time.After(30 * time.Second):
 		t.Fatal("the flush never reached the store")
 	}
 
+	// The store stays parked until every call has returned.
 	s := snap(c.Now(), ratelimit.StatusRejected, 1, 1)
-	start := time.Now()
-	for i := 0; i < 1000; i++ {
-		obs.ObserveRateLimits(context.Background(), s)
+	returned := make(chan struct{})
+	go func() {
+		defer close(returned)
+		for range 1000 {
+			obs.ObserveRateLimits(context.Background(), s)
+		}
+	}()
+	select {
+	case <-returned:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the observer waits for the store")
 	}
-	perCall := time.Since(start) / 1000
-	assert.Less(t, perCall, 50*time.Microsecond, "the observer must not wait for the store")
 
 	close(st.slow)
 	wg.Wait()
