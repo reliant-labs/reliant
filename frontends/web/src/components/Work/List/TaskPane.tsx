@@ -28,7 +28,7 @@ export function paneAct(pane: HTMLElement | null, key: keyof typeof PANE_KEYS) {
     return;
   }
   const picker = pane.querySelector<HTMLElement>(`[data-testid="work-attributes"] button[aria-label^="${PANE_KEYS[key]}:"]`);
-  picker?.scrollIntoView({ block: "nearest" });
+  picker?.scrollIntoView?.({ block: "nearest" });
   picker?.focus();
   picker?.click();
 }

@@ -8,7 +8,7 @@
 
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 
 import EmptyState from "@/components/forge-ui/empty_state";
 import Link from "@/components/forge-ui/link";
@@ -76,8 +76,22 @@ function List() {
     set({ fold: [...next].join(",") || undefined }, { replace: true });
   };
 
-  // With the pane on screen something is in it: the first row, until one is chosen.
-  const [first, setFirst] = useState("");
+  const ordered = [...lanes.lanes].sort((a, b) => GROUP_ORDER.indexOf(a.category) - GROUP_ORDER.indexOf(b.category) || a.position - b.position);
+
+  // With the pane on screen something is in it: the first row, until one is
+  // chosen. Each lane says what its first open row is once it has been read,
+  // so a lane that answers early doesn't jump ahead of the ones above it.
+  const [leads, setLeads] = useState<Record<string, string>>({});
+  const onLead = useCallback((laneId: string, number: string) => setLeads((current) => (current[laneId] === number ? current : { ...current, [laneId]: number })), []);
+  let first = "";
+  for (const lane of ordered) {
+    const lead = leads[lane.id];
+    if (lead === undefined) break;
+    if (lead) {
+      first = lead;
+      break;
+    }
+  }
   useEffect(() => {
     if (beside && !chosen && first) set({ task: first }, { replace: true });
   }, [beside, chosen, first, set]);
@@ -114,8 +128,6 @@ function List() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [beside, chosen, navigate, set]);
 
-  const ordered = [...lanes.lanes].sort((a, b) => GROUP_ORDER.indexOf(a.category) - GROUP_ORDER.indexOf(b.category) || a.position - b.position);
-
   return (
     <div className={cn("gap-6", beside && chosen && "grid grid-cols-[minmax(0,1fr)_minmax(20rem,28rem)] xl:grid-cols-[minmax(0,1fr)_minmax(24rem,34rem)]")}>
       <div className="min-w-0 space-y-6">
@@ -132,7 +144,7 @@ function List() {
             )
           ) : (
             <div ref={list} className="space-y-3">
-              {ordered.map((lane, i) => (
+              {ordered.map((lane) => (
                 <Group
                   key={lane.id}
                   orgId={orgId}
@@ -142,8 +154,7 @@ function List() {
                   onFlip={() => flip(lane.id)}
                   chosen={beside ? chosen : ""}
                   onChoose={beside ? (task) => set({ task }, { replace: true }) : undefined}
-                  // The first open group with tasks offers its first row to the pane.
-                  onFirst={(number) => setFirst((current) => (current && i > 0 ? current : number))}
+                  onLead={onLead}
                 />
               ))}
             </div>
@@ -163,7 +174,7 @@ function Group({
   onFlip,
   chosen,
   onChoose,
-  onFirst,
+  onLead,
 }: {
   orgId: string;
   lane: WorkLane;
@@ -172,16 +183,16 @@ function Group({
   onFlip: () => void;
   chosen: string;
   onChoose?: (number: string) => void;
-  onFirst: (number: string) => void;
+  onLead: (laneId: string, number: string) => void;
 }) {
   const finished = lane.category === WorkLaneCategory.DONE || lane.category === WorkLaneCategory.DROPPED;
   const open = finished === flipped;
   const { q, tasks, total } = useTasks(orgId, { laneIds: [lane.id] }, { pageSize: PAGE_SIZE });
   const lead = open && tasks[0] ? String(tasks[0].number) : "";
+  const read = !q.isPending;
   useEffect(() => {
-    if (lead) onFirst(lead);
-    // Only when the group's own first row changes.
-  }, [lead]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (read) onLead(lane.id, lead);
+  }, [read, lead, lane.id, onLead]);
 
   const choose = (event: MouseEvent, number: string) => {
     if (!onChoose || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

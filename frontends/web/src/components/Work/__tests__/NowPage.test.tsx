@@ -14,9 +14,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkLaneCategory } from "@/gen/reliant/v1/work_pb";
 import { workWorld, type WorkWorld } from "@/fixtures/shop/data/work";
 import { workHandlers } from "@/fixtures/shop/handlers/reliant/work";
+import { APP_USER, PROJECT_IDS } from "@/fixtures/shop/workspace";
 import type { OrgScope } from "@/lib/orgScope";
 import { homePath } from "@/lib/paths";
 import { mockTransport, renderWithTransport, type MockHandlers } from "@/lib/test-utils";
+import { resetShellScopeForTests, useShellScopeStore } from "@/lib/urlState/shellScopeStore";
+import { useAuthStore } from "@/store/authStore";
 
 import { NowPage } from "../Now/NowPage";
 import { currentSearch, setRoute } from "./router";
@@ -31,6 +34,14 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await import("./router")).routerMock,
 }));
 // The area chrome needs the app's shell; the page is what is under test.
+vi.mock("@/hooks/project-queries", async (importOriginal) => {
+  const { PROJECT_IDS: ids } = await import("@/fixtures/shop/workspace");
+  const projects = [
+    { id: ids.shop, name: "shop" },
+    { id: ids.docs, name: "docs" },
+  ];
+  return { ...(await importOriginal<typeof import("@/hooks/project-queries")>()), useProjects: () => ({ projects, isLoading: false, failed: false }) };
+});
 vi.mock("../../Layout/AreaShell", () => ({ AreaShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
 
 let world: WorkWorld;
@@ -56,6 +67,8 @@ beforeEach(() => {
   world = workWorld();
   asked = [];
   setRoute();
+  useAuthStore.setState({ user: { id: APP_USER.id } as never });
+  resetShellScopeForTests();
 });
 afterEach(() => {
   cleanup();
@@ -164,7 +177,13 @@ describe("the Now page", () => {
   });
 
   it("says a section could not be read and offers to try again", async () => {
-    show({ "reliant.v1.WorkService/ListWorkClaims": { error: new ConnectError("boom", Code.Internal) } });
+    const list = workHandlers(world)["reliant.v1.WorkService/ListWorkTasks"] as (req: { claimed?: boolean }) => unknown;
+    show({
+      "reliant.v1.WorkService/ListWorkTasks": ((req: { claimed?: boolean }) => {
+        if (req.claimed) throw new ConnectError("boom", Code.Internal);
+        return list(req);
+      }) as never,
+    });
     expect(await screen.findByText("Couldn't read what is being worked on")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Try again/ })).toBeInTheDocument();
   });
@@ -178,5 +197,27 @@ describe("the Now page", () => {
     await user.click(within(dialog).getByRole("button", { name: "Create task" }));
     expect(await within(dialog).findByText("the lane is gone")).toBeInTheDocument();
     expect(within(dialog).getByRole("textbox", { name: "Title" })).toHaveValue("Fix the cart");
+  });
+
+  it("shows only the project's tasks inside a project, and says what waits elsewhere", async () => {
+    useShellScopeStore.setState({ published: { scope: { mode: "one", projectId: PROJECT_IDS.docs }, focus: null } });
+    show();
+    // T-214 names docs; nothing of docs waits on the reader, two tasks elsewhere do.
+    expect(await screen.findByTestId("work-elsewhere")).toHaveTextContent("2 more waiting on you outside this project.");
+    expect(screen.getByRole("link", { name: "Show all projects" })).toHaveAttribute("href", expect.stringContaining("projects=all"));
+    expect(screen.queryByTestId("work-waiting-mine")).not.toBeInTheDocument();
+    const claimed = await screen.findByTestId("work-claimed");
+    expect(within(claimed).getByRole("link", { name: /T-214/ })).toBeInTheDocument();
+    expect(within(claimed).queryByRole("link", { name: /T-239/ })).not.toBeInTheDocument();
+  });
+
+  it("narrows every section by the filter in the URL", async () => {
+    setRoute({ search: { assignee: `person:${APP_USER.id}` } });
+    show();
+    const mine = await screen.findByTestId("work-waiting-mine");
+    expect(within(mine).getByRole("link", { name: "Let a store pay for its staff's seats" })).toBeInTheDocument();
+    expect(screen.queryByTestId("work-claimed")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filter (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "List" })).toHaveAttribute("href", expect.stringContaining("assignee=person"));
   });
 });

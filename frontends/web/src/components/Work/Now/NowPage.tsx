@@ -44,7 +44,7 @@ const PAGE = 20;
  * Tasks waiting on the reader outside the projects in view, so none is missed.
  * The filter is left out of both counts: this is about the scope alone.
  */
-function ElsewhereWaiting({ orgId, selfId }: { orgId: string; selfId: string }) {
+function ElsewhereWaiting({ orgId, selfId, projects }: { orgId: string; selfId: string; projects: number }) {
   const { filter } = useTaskFilter();
   const where = { waitingOnUserId: selfId, categories: OPEN_CATEGORIES };
   const here = useTasks(orgId, where, { pageSize: 1, enabled: !!selfId, unfiltered: true });
@@ -54,7 +54,7 @@ function ElsewhereWaiting({ orgId, selfId }: { orgId: string; selfId: string }) 
   if (!elsewhere) return null;
   return (
     <p className="px-1 text-meta text-muted-foreground" data-testid="work-elsewhere">
-      {elsewhere} more waiting on you in other projects.{" "}
+      {elsewhere} more waiting on you outside {projects === 1 ? "this project" : "these projects"}.{" "}
       {/* The lens and focus would narrow it again: they are dropped. */}
       <Link href={`${withFilter(tasksPath(), filter)}${withFilter("", filter) ? "&" : "?"}projects=all`} dropSearch={["group", "tag", "focus"]} className={`text-primary-ink hover:underline ${FOCUS_RING}`}>
         Show all projects
@@ -84,7 +84,7 @@ function Now() {
 
   return (
     <TasksFrame view="now" orgId={orgId} who={who}>
-      {scope.narrowed && <ElsewhereWaiting orgId={orgId} selfId={selfId} />}
+      {scope.narrowed && <ElsewhereWaiting orgId={orgId} selfId={selfId} projects={scope.projectIds.length} />}
       {empty ? (
         filter.count ? (
           <EmptyState title="No task matches" description="Nothing that needs doing matches this filter." actionLabel="Clear the filter" onAction={filter.clear} />

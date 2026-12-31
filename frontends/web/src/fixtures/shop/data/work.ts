@@ -138,7 +138,7 @@ const TASK_ROWS: TaskRow[] = [
   { n: 187, title: "A signed-out phone can stay signed in after its password is changed", lane: "lane-building", priority: URGENT, tags: ["tag-accounts"], assignee: toAgent("task-builder"), by: person(JON), goal: "goal-signin", projects: [PROJECT_IDS.shop],
     description: "Changing a password only stops new sign-ins. A phone that is already signed in keeps working until the app restarts.",
     doneWhen: "A session made before a password change stops working within one minute." },
-  { n: 231, title: "Let a store pay for its staff's seats", lane: "lane-ready", priority: HIGH, tags: ["tag-billing"], assignee: toPerson(ALEX), by: person(ALEX), goal: "goal-seats" },
+  { n: 231, title: "Let a store pay for its staff's seats", lane: "lane-ready", priority: HIGH, tags: ["tag-billing"], assignee: toPerson(ALEX), by: person(ALEX), goal: "goal-seats", projects: [] },
   { n: 210, title: "The account deletion job runs for every store, not only the first one", lane: "lane-ready", priority: HIGH, tags: ["tag-privacy"], assignee: toAgent("task-builder"), by: person(PRIYA), goal: "goal-files" },
   { n: 244, title: "Address and Payment tabs on the account page do nothing when tapped", lane: "lane-ready", priority: HIGH, tags: ["tag-web"], assignee: toAgent("task-builder"), by: person(JON) },
   { n: 236, title: "Deleting a review leaves its uploaded photos in storage", lane: "lane-ready", priority: HIGH, tags: ["tag-privacy"], by: person(PRIYA), goal: "goal-files" },
@@ -220,7 +220,8 @@ export function workWorld(): WorkWorld {
       id: `task-${r.n}`, number: BigInt(r.n), title: r.title, description: r.description ?? "", doneWhen: r.doneWhen ?? "",
       laneId: r.lane, category: categoryOf.get(r.lane)!, position: i + 1, priority: r.priority ?? NONE, goalId: r.goal ?? "",
       assignee: r.assignee, tagIds: r.tags ?? [],
-      projects: [...(r.projects ?? []).map((projectId) => ({ projectId })), ...(r.privateProject ? [{ private: true }] : [])],
+      // The shop's work names the shop unless a row says otherwise.
+      projects: [...(r.projects ?? (r.privateProject ? [] : [PROJECT_IDS.shop])).map((projectId) => ({ projectId })), ...(r.privateProject ? [{ private: true }] : [])],
       source: WorkSource.RELIANT, createdBy: r.by ?? person(ALEX), version: 1,
       createdAt: tsAgo(r.age ?? 6 * DAY), updatedAt: tsAgo(HOUR),
     }),
