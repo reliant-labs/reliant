@@ -322,15 +322,16 @@ const unknownCapArgChangeID = "budget-unknown-cap-arg"
 // refuseUnknownCaps refuses an arg that is a budget cap, or a likely
 // misspelling of one, when child does not take it: ignored, it would leave the
 // agent uncapped. Only for a ref that is a template: validation reads the
-// workflow a fixed one names, and refuses every arg it does not take.
+// workflow a fixed one names, and refuses every arg it does not take. A loop's
+// ref is never one: it is loaded as written.
 func refuseUnknownCaps(ctx workflow.Context, nodeID, ref string, args map[string]*structpb.Value, child *reliantv1.Workflow) error {
 	if !wfcel.ContainsTemplate(ref) {
 		return nil
 	}
 	for _, name := range slices.Sorted(maps.Keys(args)) {
 		within := slices.Collect(maps.Keys(args[name].GetStructValue().GetFields()))
-		if !model.LooksLikeBudgetCap(name) &&
-			!(model.LooksLikeBudget(name, within) && slices.ContainsFunc(within, model.LooksLikeBudgetCap)) {
+		holdsCaps := model.LooksLikeBudget(name, within) && slices.ContainsFunc(within, model.LooksLikeBudgetCap)
+		if !model.LooksLikeBudgetCap(name) && !holdsCaps {
 			continue
 		}
 		if _, declared := child.GetInputs()[name]; declared || wfyaml.ReadsInput(child, name) {

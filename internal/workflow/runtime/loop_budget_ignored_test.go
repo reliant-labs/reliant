@@ -73,7 +73,7 @@ nodes:
     type: compute
     outputs: {ref: "{{ 'capped-child' }}"}
   - id: fix
-    %s
+    type: workflow
     ref: "{{ nodes.pick.ref }}"
     args: %s
 edges: [{from: pick, default: fix}]
@@ -85,30 +85,23 @@ inputs:
 entry: [c]
 nodes: [{id: c, type: compute, outputs: {got: "{{ %s }}"}}]
 `
-	kinds := map[string]string{
-		"workflow":      "type: workflow",
-		"loop":          "type: loop\n    while: iter.iteration < 1",
-		"parallel loop": "type: loop\n    parallel: true\n    items: \"{{ [1] }}\"\n    on_failure: fail_all",
-	}
-	for kind, node := range kinds {
-		for args, refused := range map[string]string{
-			"{max_cost: 5}":              "max_cost",
-			"{max_tool_calls: 5}":        "max_tool_calls",
-			"{budget: {max_minutes: 5}}": "budget",
-			"{max_minutes: 5}":           "",
-			"{max_turns: 5, extra: 1}":   "",
-		} {
-			_, err := s.runCapped(fmt.Sprintf(root, node, args), fmt.Sprintf(child, "1"), false)
-			if refused == "" {
-				s.NoError(err, "%s %s", kind, args)
-				continue
-			}
-			s.ErrorContains(err, fmt.Sprintf(`workflow "capped-child" has no input %q`, refused), "%s %s", kind, args)
+	for args, refused := range map[string]string{
+		"{max_cost: 5}":              "max_cost",
+		"{max_tool_calls: 5}":        "max_tool_calls",
+		"{budget: {max_minutes: 5}}": "budget",
+		"{max_minutes: 5}":           "",
+		"{max_turns: 5, extra: 1}":   "",
+	} {
+		_, err := s.runCapped(fmt.Sprintf(root, args), fmt.Sprintf(child, "1"), false)
+		if refused == "" {
+			s.NoError(err, args)
+			continue
 		}
-		_, err := s.runCapped(fmt.Sprintf(root, node, "{max_cost: 5}"), fmt.Sprintf(child, "inputs.max_cost"), false)
-		s.NoError(err, "%s: the workflow reads it without declaring it", kind)
-
-		_, err = s.runCapped(fmt.Sprintf(root, node, "{max_cost: 5}"), fmt.Sprintf(child, "1"), true)
-		s.NoError(err, "%s: a history recorded before the check ran on", kind)
+		s.ErrorContains(err, fmt.Sprintf(`workflow "capped-child" has no input %q`, refused), args)
 	}
+	_, err := s.runCapped(fmt.Sprintf(root, "{max_cost: 5}"), fmt.Sprintf(child, "inputs.max_cost"), false)
+	s.NoError(err, "the workflow reads it without declaring it")
+
+	_, err = s.runCapped(fmt.Sprintf(root, "{max_cost: 5}"), fmt.Sprintf(child, "1"), true)
+	s.NoError(err, "a history recorded before the check ran on")
 }

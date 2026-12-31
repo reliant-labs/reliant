@@ -534,10 +534,11 @@ func setMessageField(rv protoreflect.Message, fd protoreflect.FieldDescriptor, n
 		// A misspelt or blank cap read as nothing would leave the loop uncapped.
 		if msgFullName == protoMessageFullNameLoopBudget {
 			for key, val := range subMap {
-				if fd.Message().Fields().ByName(protoreflect.Name(key)) == nil {
+				budgetCap := fd.Message().Fields().ByName(protoreflect.Name(key))
+				if budgetCap == nil {
 					return unknownField(key, "budget: unknown key %q", key)
 				}
-				if err := refuseBlankCap(key, val); err != nil {
+				if err := refuseEmptyCap(budgetCap, val); err != nil {
 					return err
 				}
 			}

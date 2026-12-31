@@ -4,20 +4,29 @@ package wfyaml
 import (
 	"fmt"
 	"maps"
+	"math"
 	"regexp"
 	"slices"
 
+	"google.golang.org/protobuf/reflect/protoreflect"
 	"gopkg.in/yaml.v3"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
-// refuseBlankCap refuses a budget cap with no value: read as nothing, it would
-// leave the loop uncapped.
-func refuseBlankCap(name string, val *yaml.Node) error {
-	if val.Kind == yaml.ScalarNode && (val.Tag == "!!null" || val.Value == "") {
-		return fmt.Errorf("budget: %s has no value; give it a number, 0 for no cap", name)
+// refuseEmptyCap refuses a budget cap with no value, or one that a whole number
+// cuts to 0: read as nothing, it would leave the loop uncapped.
+func refuseEmptyCap(budgetCap protoreflect.FieldDescriptor, val *yaml.Node) error {
+	if val.Kind != yaml.ScalarNode {
+		return nil
+	}
+	if val.Tag == "!!null" || val.Value == "" {
+		return fmt.Errorf("budget: %s has no value; give it a number, 0 for no cap", budgetCap.Name())
+	}
+	var number float64
+	if celWrapperTypeMap[budgetCap.Message().FullName()] == "CelInt" && val.Decode(&number) == nil && number != 0 && math.Abs(number) < 1 {
+		return fmt.Errorf("budget: %s must be a whole number, got %s; 0 is no cap", budgetCap.Name(), val.Value)
 	}
 	return nil
 }
