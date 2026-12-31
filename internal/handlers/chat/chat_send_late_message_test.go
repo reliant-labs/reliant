@@ -59,6 +59,17 @@ type closingRunTemporalClient struct {
 	started    []startedRun
 	// startErr fails every ExecuteWorkflow.
 	startErr error
+	// runID is the run Temporal has, "run-1" when unset; terminated is the open
+	// runs a start replaced (TERMINATE_EXISTING).
+	runID      string
+	terminated []string
+}
+
+func (c *closingRunTemporalClient) currentRunID() string {
+	if c.runID == "" {
+		return "run-1"
+	}
+	return c.runID
 }
 
 type startedRun struct {
@@ -78,7 +89,7 @@ func (c *closingRunTemporalClient) DescribeWorkflowExecution(
 	return &workflowservice.DescribeWorkflowExecutionResponse{
 		WorkflowExecutionInfo: &workflowpb.WorkflowExecutionInfo{
 			Status:    status,
-			Execution: &commonpb.WorkflowExecution{WorkflowId: workflowID, RunId: "run-1"},
+			Execution: &commonpb.WorkflowExecution{WorkflowId: workflowID, RunId: c.currentRunID()},
 		},
 	}, nil
 }
@@ -126,6 +137,9 @@ func (c *closingRunTemporalClient) ExecuteWorkflow(
 		run.input, _ = args[0].(v2.WorkflowInput)
 	}
 	c.started = append(c.started, run)
+	if !c.closed && options.WorkflowIDConflictPolicy == enums.WORKFLOW_ID_CONFLICT_POLICY_TERMINATE_EXISTING {
+		c.terminated = append(c.terminated, c.currentRunID())
+	}
 	return &fakeWorkflowRun{id: options.ID, runID: "run-new"}, nil
 }
 
@@ -466,4 +480,84 @@ func TestSendAgentMessage_RunThatClosesAndCannotBeRestartedIsRefusedHonestly(t *
 	require.NoError(t, err)
 	assert.Empty(t, queued, "nothing is left queued behind a refusal")
 	assert.Empty(t, temporal.runsStarted())
+}
+
+// overtakenLock is the run-control lock of a send that waited for it while
+// another send started a run: overtake runs before the lock is had for the
+// at-th time.
+type overtakenLock struct {
+	runs.RunControlLocks
+	at, taken int
+	overtake  func()
+}
+
+func (l *overtakenLock) LockChatRunControl(ctx context.Context, chatID string) (func(), error) {
+	if l.taken++; l.taken == l.at {
+		l.overtake()
+	}
+	return l.RunControlLocks.LockChatRunControl(ctx, chatID)
+}
+
+// Two messages reach a chat whose run has ended. The queued one finds no run
+// and waits for the run-control lock, while the other starts one. Starting a
+// second run would terminate that one (TERMINATE_EXISTING) with its work half
+// done, so the queued message wakes it instead. A run that is over by then
+// reads nothing more, so one is started, as for any ended run.
+func TestSendAgentMessage_ARunStartedMeanwhileIsNotReplaced(t *testing.T) {
+	t.Parallel()
+
+	const otherRun, message = "run-of-the-other-message", "and this too"
+	for _, tc := range []struct {
+		name      string
+		ended     db.WorkflowStatus
+		otherOver bool
+	}{
+		{name: "after a completed run", ended: db.Completed()},
+		{name: "after a run the user stopped", ended: db.Cancelled()},
+		{name: "after a completed run, and it is over too", ended: db.Completed(), otherOver: true},
+		{name: "after a run the user stopped, and it is over too", ended: db.Cancelled(), otherOver: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			repo, cleanup := db.SetupTestDB(t)
+			t.Cleanup(cleanup)
+			ctx, fx := setupAbsorbFixture(t, repo, "test-user", tc.ended)
+			seedSelection(t, ctx, repo, fx.chatID, "test-user", "builtin://agent", map[string]any{"model": map[string]any{"id": "mock"}})
+			temporal := &closingRunTemporalClient{closed: true}
+			svc := lateMessageService(repo, temporal)
+			// The send takes the lock to settle a compaction, to queue the
+			// message, to resume a paused run, and last to start the run.
+			const startsTheRun = 4
+			lock := &overtakenLock{RunControlLocks: locks.NewFromORM(repo.ORM()), at: startsTheRun}
+			svc.runs = runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: lock, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: temporal})
+			wakesBefore := 0
+			lock.overtake = func() {
+				temporal.mu.Lock()
+				temporal.runID, temporal.closed = otherRun, tc.otherOver
+				wakesBefore = temporal.wakes
+				temporal.mu.Unlock()
+				svc.runs.RecordRun(ctx, fx.chatID, fx.chatID, otherRun)
+			}
+
+			resp, err := svc.SendAgentMessage(ctx, connect.NewRequest(&reliantv1.SendAgentMessageRequest{
+				ChatId: fx.chatID, ThreadId: fx.rootThreadID, Message: message,
+			}))
+			require.NoError(t, err)
+			require.Equal(t, startsTheRun, lock.taken, "the other run started just before the last lock")
+			require.True(t, resp.Msg.Success, resp.Msg.Message)
+			require.Empty(t, temporal.terminated, "the run the other message started was terminated at its work")
+			if tc.otherOver {
+				require.Len(t, temporal.runsStarted(), 1, "nothing would read the message")
+			} else {
+				require.Empty(t, temporal.runsStarted())
+				require.Equal(t, wakesBefore+1, temporal.wakes, "the other run is told about this message")
+			}
+
+			// The run reads its mailbox at each turn: the message is there once.
+			require.Zero(t, countOf(transcriptBodies(t, ctx, repo, fx.chatID), message))
+			drainThreadMailbox(t, repo, fx.chatID, fx.rootThreadID)
+			drainThreadMailbox(t, repo, fx.chatID, fx.rootThreadID)
+			require.Equal(t, 1, countOf(transcriptBodies(t, ctx, repo, fx.chatID), message))
+		})
+	}
 }

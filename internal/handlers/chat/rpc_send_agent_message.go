@@ -512,6 +512,19 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 	if s.runs != nil {
 		release := s.runs.LockRunControl(ctx, chat.ID)
 		defer release()
+
+		// A send that held the lock first may have started a run since, which
+		// reads this row at its next turn: ring it instead of replacing it.
+		// That Temporal has the run open is not enough to tell: a stopped run
+		// is open until it has exited, and never reads its doorbell. Every
+		// start records its run on the chat under the lock, so the ids tell.
+		current, err := s.chatViews().GetChat(ctx, chat.ID)
+		if err != nil {
+			return refuse(err)
+		}
+		if !sameRunID(chat, current) && !s.wakeLiveRun(ctx, chat, threadID, threadwake.ReasonMailbox) {
+			return connect.NewResponse(&reliantv1.SendAgentMessageResponse{Success: true, Message: queuedReceipt}), nil
+		}
 	}
 
 	if chat.WorkflowName == nil || *chat.WorkflowName == "" {
@@ -560,6 +573,11 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 		Success: true,
 		Message: "The agent finished just as this was queued, so a new turn has started to read it.",
 	}), nil
+}
+
+// sameRunID reports whether two reads of a chat name the same run.
+func sameRunID(a, b *db.Chat) bool {
+	return a.RunID == b.RunID || (a.RunID != nil && b.RunID != nil && *a.RunID == *b.RunID)
 }
 
 // newRunOptions is how every run SendMessage starts for an existing chat is
