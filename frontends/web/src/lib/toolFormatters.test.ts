@@ -1,5 +1,10 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
+import { spawnToolFixture } from '@reliantlabs/app-core/spawn-tool-fixture';
+
+it.each(spawnToolFixture)('classifies %s consistently with native', (name, surfaced) => {
+  expect(isSpawnTool(name)).toBe(surfaced);
+});
 import { formatToolParams, generateReadOnlyToolsSummary, isReadOnlyTool, isSkillTool, isLoadToolTool, isSpawnSendTool, isSpawnTool } from './toolFormatters';
 
 describe('isSkillTool', () => {
