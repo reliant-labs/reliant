@@ -70,12 +70,23 @@ var protectedHome = []homeEntry{
 	{".docker/.token_seed.lock", false},
 	{".kube/config", false},
 	{".kube/gke_gcloud_auth_plugin_cache", false},
-	// Firebase and Expo CLI logins.
+	{".gsutil/credstore2", false},
+	{".ray/auth_token", false},
+	// Helm's OCI logins. Its chart repository passwords: deprecatedReadableHome.
+	{".config/helm/registry", true},
+	// The admin tokens of forge's local identity providers. The release ledger
+	// beside them stays readable.
+	{".forge/idp", true},
+	// Firebase, Expo and Shopify CLI logins.
 	{".config/configstore", true},
 	{".expo/state.json", false},
+	{".config/shopify-cli-kit-nodejs", true},
 	// Model-provider logins.
 	{".claude", true},
+	// Beside ~/.claude: the account and the MCP servers' keys.
+	{".claude.json", false},
 	{".codex", true},
+	{".ollama/id_ed25519", false},
 	// Gemini CLI: ~/.gemini/oauth_creds.json.
 	{".gemini", true},
 	// Cursor Agent's login and MCP keys. Do not hide ~/.cursor itself: it
@@ -86,7 +97,31 @@ var protectedHome = []homeEntry{
 	// GitHub Copilot CLI: ~/.copilot/config.json holds its token where the
 	// machine has no keychain (a headless Linux box, every cloud machine).
 	{".copilot", true},
+	// NSS databases: client certificates and their keys. nssdb, not pki, in
+	// ~/.local/share: hiding an entry makes what a command newly creates
+	// beside it private, and tools keep their data there.
+	{".pki", true},
+	{".local/share/pki/nssdb", true},
+	// What was typed in a shell, a pasted key included.
+	{".bash_history", false},
+	{".zsh_history", false},
 }
+
+// deprecatedReadableHome are credential files that belong in protectedHome and
+// are not hidden yet, because steps that use them under `credentials: none`
+// work today. A credentials-none command can still read them, and the sandbox
+// names the ones that exist on its stderr before it starts (credsandbox,
+// Plan.DeprecatedReadable). DeprecatedReadableHiddenFrom moves every entry
+// here into protectedHome.
+var deprecatedReadableHome = []homeEntry{
+	// Helm: the chart repositories `helm repo add` recorded, with their
+	// passwords.
+	{".config/helm/repositories.yaml", false},
+}
+
+// DeprecatedReadableHiddenFrom is the release that hides the entries of
+// deprecatedReadableHome.
+const DeprecatedReadableHiddenFrom = "v1.100.0"
 
 // protectedSocketPaths are sockets whose holder can read any file on the
 // machine as root (a container engine).
@@ -132,6 +167,26 @@ func ProtectedCredentials() []Credential {
 	out := protectedCredentials(home, forgeCredentialsPath(), daemonDataDir())
 	for _, s := range protectedSockets() {
 		out = appendCredential(out, Credential{Path: s})
+	}
+	return out
+}
+
+// DeprecatedReadableCredentials returns the credential files of the process's
+// user that a credentials-none command can still read and will not from
+// DeprecatedReadableHiddenFrom (deprecatedReadableHome). None of them is in
+// ProtectedCredentials.
+func DeprecatedReadableCredentials() []Credential {
+	home, _ := os.UserHomeDir()
+	return deprecatedReadableCredentials(home)
+}
+
+func deprecatedReadableCredentials(home string) []Credential {
+	if home == "" {
+		return nil
+	}
+	var out []Credential
+	for _, e := range deprecatedReadableHome {
+		out = appendCredential(out, Credential{Path: filepath.Join(home, e.rel), Dir: e.dir})
 	}
 	return out
 }
