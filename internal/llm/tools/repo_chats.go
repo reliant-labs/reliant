@@ -64,6 +64,17 @@ func (r RepoWithChats) GetChatRow(ctx context.Context, id string) (*core.ChatRow
 	return store.GetChatRow(ctx, r.Client, id)
 }
 
+// GetTriggerEventByChatID reads the chat's launch event.
+func (r RepoWithChats) GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error) {
+	return store.GetTriggerEventByChatID(ctx, r.Client, chatID)
+}
+
+// PromptedFromOutside reports whether anything outside the chat's run has
+// prompted it since launch (store.PromptedFromOutside).
+func (r RepoWithChats) PromptedFromOutside(ctx context.Context, chatID, seedMessageID string) (bool, error) {
+	return store.PromptedFromOutside(ctx, r.Client, chatID, seedMessageID)
+}
+
 // ListPendingApprovalsByChat lists the chat's approvals that wait on a person.
 func (r RepoWithChats) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*db.Approval, error) {
 	return chatviews.PendingApprovals(ctx, r.Client, chatID)
