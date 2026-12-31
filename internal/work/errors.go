@@ -2,7 +2,11 @@
 
 package work
 
-import "github.com/reliant-labs/forge/pkg/svcerr"
+import (
+	"fmt"
+
+	"github.com/reliant-labs/forge/pkg/svcerr"
+)
 
 // Every refusal is a forge svcerr error, so svcerr.Wrap maps it to its Connect
 // code, and its message is written for the caller. Match them with errors.Is:
@@ -35,7 +39,7 @@ var (
 
 	// ErrStaleClaim is a run acting on a claim that lapsed, was given back or
 	// was replaced, or a fence that is not the claim's (FailedPrecondition).
-	// The message names who holds the role now.
+	// errors.As a *StaleClaimError for what became of it.
 	ErrStaleClaim = svcerr.Sentinel(svcerr.ErrFailedPrecondition, "this claim is no longer held")
 
 	// ErrBuiltIt is a review claim by a run that built or fixed the task
@@ -66,3 +70,46 @@ var (
 	// (FailedPrecondition).
 	ErrConflict = svcerr.Sentinel(svcerr.ErrFailedPrecondition, "it cannot be done in the current state")
 )
+
+// StaleClaimError is ErrStaleClaim with what became of the claim. Its message
+// says what to do: a run's claims are released when its turn completes, so an
+// agent claims the task again in the next one. It names no run or chat.
+type StaleClaimError struct {
+	TaskNumber int64
+	Role       string
+	// Ended is how the caller's claim ended: released (its turn completed, or
+	// it was given back), lapsed, failed or done. ClaimActive means the claim
+	// is still the caller's and the fence it gave is not the claim's.
+	Ended ClaimState
+	// HeldBy is who holds the role now; nil when nobody does.
+	HeldBy *ClaimHolder
+}
+
+// ClaimHolder is who holds a role: a person, or the run of a workflow.
+type ClaimHolder struct {
+	Kind         HolderKind
+	UserID       string
+	WorkflowName string
+}
+
+// Unwrap makes errors.Is(err, ErrStaleClaim) true, and gives the code.
+func (e *StaleClaimError) Unwrap() error { return ErrStaleClaim }
+
+// Error is the message the caller reads.
+func (e *StaleClaimError) Error() string {
+	if e.Ended == ClaimActive {
+		return fmt.Sprintf("that fence is not your claim's on the %s role of T-%d; use the fence your claim returned", e.Role, e.TaskNumber)
+	}
+	now := "nobody holds the role now, so claim the task again"
+	switch {
+	case e.HeldBy == nil:
+	case e.HeldBy.Kind == HolderPerson:
+		now = "a person holds the role now"
+	case e.HeldBy.WorkflowName != "":
+		now = "a run of the " + e.HeldBy.WorkflowName + " workflow holds the role now"
+	default:
+		now = "another run holds the role now"
+	}
+	return fmt.Sprintf("your claim on the %s role of T-%d is no longer held (%s; a run's claims are released when its turn completes): %s",
+		e.Role, e.TaskNumber, e.Ended, now)
+}

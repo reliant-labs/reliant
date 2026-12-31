@@ -9,12 +9,17 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
 
-// RemoveWorkLink implements the RemoveWorkLink RPC.
-// FORGE_SCAFFOLD: implement business logic; remove this marker when done.
-// forge:gen unwired-stub symbol=work.RemoveWorkLink
+// RemoveWorkLink removes a link.
 func (s *Service) RemoveWorkLink(
 	ctx context.Context,
 	req *connect.Request[pb.RemoveWorkLinkRequest],
 ) (*connect.Response[pb.RemoveWorkLinkResponse], error) {
-	return nil, svcerr.Wrap(svcerr.ScaffoldStub("RemoveWorkLink"))
+	actor, err := actorIn(ctx, req.Msg.GetOrgId())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.deps.Domain.RemoveLink(ctx, actor, req.Msg.GetLinkId()); err != nil {
+		return nil, svcerr.Wrap(err)
+	}
+	return connect.NewResponse(&pb.RemoveWorkLinkResponse{}), nil
 }

@@ -44,7 +44,7 @@ type Deps struct {
 	// DB is the database; every method's writes are one transaction on it.
 	DB orm.Context
 	// Gate answers featuregate.Work.
-	Gate featuregate.Gate
+	Gate Gate
 	// Membership says who is a live member of an org: who a wait may still
 	// name. nil keeps every name.
 	Membership featuregate.Membership
@@ -83,23 +83,34 @@ type Actor struct {
 	OrgID string
 	// Kind is ActorPerson or ActorAgent.
 	Kind ActorKind
-	// RunID and ChatID are the agent's run and chat. A claim is held by
-	// RunID, never by a chat.
-	RunID  string
+	// RunID is the agent's chat's ROOT run: chat.MainThreadID(), else the
+	// chat id. Never the thread a tool runs in (integrationRunID): a
+	// `thread: new` node, a loop iteration and a sub-agent have threads of
+	// their own, and some name no run record. So every step and sub-agent of
+	// a run is one holder, a sub-agent cannot review what its parent built,
+	// and the sweep reads the run's state from the root row. The same id is
+	// reused by the chat's later turns.
+	RunID string
+	// ChatID is the agent's chat.
 	ChatID string
 	// WorkflowName is the run's workflow, shown as who holds a claim or asked
 	// a question. Empty: the domain reads it from RunID's run record.
 	WorkflowName string
 	// MayAccept says this run may move a task out of triage, because it is a
-	// trigger's own run. A tool works it out from the run's recorded launch
-	// event and from nothing else: read the launch event of the run's chat
-	// (store.GetTriggerEventByChatID) and pass it to LaunchMayAccept. No
-	// event, or an error reading it, is false. A chat a person started is not
-	// a trigger run, so its agent may not move a task out of triage.
+	// trigger's own run that nothing outside it has prompted since launch. A
+	// tool computes it from recorded facts and from nothing else, as BOTH of:
+	// LaunchMayAccept of the launch event of the run's chat
+	// (store.GetTriggerEventByChatID), and no later prompt from outside the run
+	// anywhere in that chat (store.PromptedFromOutside is false). The launch's
+	// own opening message does not count; a message from a person, a machine
+	// credential or another run (send_to_run), a later trigger delivery into
+	// the same chat, or an answer to one of the run's questions each removes
+	// it. Either read failing is false.
 	MayAccept bool
 }
 
-// LaunchMayAccept is Actor.MayAccept for a run whose chat was launched by ev:
+// LaunchMayAccept is the launch-event half of Actor.MayAccept, for a run whose
+// chat was launched by ev:
 // true only for a stored trigger's own firing (a schedule, webhook,
 // integration, run-outcome or due-record event naming its trigger). A chat a
 // person started, "Run now", a builder test, a command-line run, an agent's
@@ -419,8 +430,9 @@ type Claim struct {
 	UserID string
 	// WorkflowName is the holding run's workflow.
 	WorkflowName string
-	// RunID and ChatID are empty, and Private true, when the actor may not
-	// read the run's chat.
+	// RunID is the holding chat's root run id (Actor.RunID). RunID and
+	// ChatID are empty, and Private true, when the actor may not read the
+	// run's chat.
 	RunID   string
 	ChatID  string
 	Private bool
@@ -775,6 +787,9 @@ type ClaimNextInput struct {
 type ClaimResult struct {
 	Claim Claim
 	Task  Task
+	// AlreadyHeld says the holder had this claim before the call: nothing
+	// new was taken and the fence is the one it had.
+	AlreadyHeld bool
 }
 
 // ClaimRef names a claim; Fence is the number it took. A run must give it.
@@ -804,6 +819,10 @@ type FinishClaimInput struct {
 }
 
 // RunState is what the claim sweep knows of a claim's run.
+//
+// A run ends when its turn completes, so the sweep releases its claims then,
+// though the chat reuses the same run id for its next turn: the agent claims
+// again in that turn.
 type RunState int
 
 // RunState values.
@@ -940,4 +959,11 @@ type Service interface {
 	// SweepClaim applies a run's state to its claim. A claim that ended or
 	// moved on since it was listed is left alone.
 	SweepClaim(ctx context.Context, claim RunClaim, state RunState) error
+}
+
+// Gate is the part of featuregate.Gate that this package uses through Deps.Gate:
+// declared here, by its consumer, so the package knows only what it uses
+// (forge fix narrow-deps). Add a method when the package calls one.
+type Gate interface {
+	Allowed(ctx context.Context, f featuregate.Feature, userID string, orgID string) (bool, error)
 }
