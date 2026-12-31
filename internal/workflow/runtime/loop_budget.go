@@ -187,7 +187,7 @@ func formatUSD(nanos int64) string {
 func (e *InlineLoopExecutor) noteUsedUpBudget() {
 	e.budgetReached, e.budgetMessage = e.usedUpBudget()
 	if e.budgetReached != "" {
-		if e.GetThread() == e.childTracker.rootThread {
+		if e.childTracker != nil && e.GetThread() == e.childTracker.rootThread {
 			e.childTracker.rootBudgetUsedUp = true
 		}
 		e.logger.Info("[InlineLoop] Budget used up, ending the loop",
