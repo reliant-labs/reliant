@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -118,4 +119,69 @@ func TestOpeningThePageGrantsNothing(t *testing.T) {
 	assert.Equal(t, 1, grants)
 	assert.Equal(t, 1, routed())
 	assert.NoError(t, enrol())
+}
+
+// The other direction: what a trigger already receives is not taken away by a
+// page load, whether GitHub answers with fewer repositories, refuses the token
+// or fails. A refresh drops grants on the first two.
+func TestOpeningThePageRemovesNothing(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		status int
+		repos  string
+		want   pb.TeamContributions
+		// kept is whether the refresher's own refresh keeps the grant: where it
+		// does not, the checks below can fail.
+		kept bool
+	}{
+		"fewer repositories": {status: http.StatusOK, repos: `[]`, want: pb.TeamContributions_TEAM_CONTRIBUTIONS_NO_REPOSITORY_ACCESS},
+		"token refused":      {status: http.StatusUnauthorized, want: pb.TeamContributions_TEAM_CONTRIBUTIONS_GITHUB_NOT_CONNECTED},
+		"GitHub fails":       {status: http.StatusBadGateway, want: pb.TeamContributions_TEAM_CONTRIBUTIONS_CHECK_FAILED, kept: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			ctx := context.Background()
+			srv := netguardtest.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				switch r.URL.Path {
+				case "/user":
+					fmt.Fprintf(w, `{"id": %s}`, otherGitHubID)
+				case "/user/installations":
+					fmt.Fprintf(w, `{"installations": [{"id": %s}]}`, install)
+				default:
+					fmt.Fprintf(w, `{"repositories": %s}`, tc.repos)
+				}
+			}))
+			refresher := ghaccess.New(store.NewIntegrationEventAccessExtStore(e.repo.ORM()), store.NewIntegrationAccessRefreshExtStore(e.repo.ORM()),
+				oneToken{}, ghaccess.Options{APIBaseURL: srv.URL, HTTPClient: srv.Client()})
+			require.NoError(t, store.InsertTrigger(ctx, e.repo.ORM(), &core.Trigger{
+				ID: "on-push", UserID: teammate, ProjectID: "p", Name: "on push", Kind: core.TriggerKindIntegration, Enabled: true,
+				Workflow: "agent", Config: json.RawMessage(`{"integration":"github"}`), CreatedAt: e.clock(), UpdatedAt: e.clock(),
+			}))
+			// Too old for the page, which so asks GitHub, and still routing.
+			e.grant(teammate, otherGitHubID, e.clock().Add(-45*time.Minute))
+			routed := func() int {
+				got, err := store.ListAccessRoutedTriggers(ctx, e.repo.ORM(), "github", install, repoID, e.clock().Add(-core.IntegrationAccessFreshness))
+				require.NoError(t, err)
+				return len(got)
+			}
+			snapshot := func() (rows string) {
+				require.NoError(t, e.repo.ORM().Bun().NewRaw(`SELECT coalesce(string_agg(a::text, E'\n' ORDER BY a::text), '')
+					FROM integration_event_access a`).Scan(ctx, &rows))
+				return rows
+			}
+			before := snapshot()
+			require.Equal(t, 1, routed())
+
+			got, err := ask(person(teammate), e.service(refresher), org, 7)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got.GetTeam(), "GitHub was asked")
+			assert.Equal(t, before, snapshot(), "no row removed, added or restamped")
+			assert.Equal(t, 1, routed(), "the trigger still receives the repository's events")
+
+			_ = refresher.Refresh(ctx, teammate)
+			assert.Equal(t, tc.kept, routed() == 1, "a refresh does change routing")
+		})
+	}
 }
