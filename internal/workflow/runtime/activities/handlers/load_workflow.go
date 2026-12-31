@@ -176,6 +176,12 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 
 	wfCtx, err := a.resolveWorkflowContext(ctx, input.ChatID)
 	if err != nil {
+		// A root load takes from the chat whom the run is for, so one that
+		// could not read its chat fails and is retried. With no chat to
+		// read, there is nothing to take. A later load resolves refs alone.
+		if input.Root && input.ChatID != "" && a.repo != nil && !errors.Is(err, core.ErrChatNotFound) {
+			return nil, fmt.Errorf("load workflow %s: %w", input.WorkflowName, err)
+		}
 		wfCtx = &workflowContext{}
 	}
 	if err := a.pinCatalog(ctx, wfCtx, input.CatalogPin); err != nil {

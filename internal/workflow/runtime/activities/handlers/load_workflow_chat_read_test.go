@@ -1,0 +1,58 @@
+// Copyright (c) 2026 Reliant Labs
+package handlers
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+)
+
+// failingChatReads is a load's store whose chat read fails.
+type failingChatReads struct {
+	LoadWorkflowStore
+	err error
+}
+
+func (f failingChatReads) GetChat(context.Context, string) (*core.Chat, error) { return nil, f.err }
+
+// A root load fails when its chat could not be read, and goes on when there is
+// no chat to read. A later load goes on either way.
+func TestLoadWorkflowActivity_ChatRead(t *testing.T) {
+	t.Parallel()
+	repo := db.NewTestRepo(t)
+	defer repo.Close()
+	ctx := context.Background()
+	store := catalogpintest.Repo(t, repo)
+	down := errors.New("database unavailable")
+	broken := NewLoadWorkflowActivity(failingChatReads{LoadWorkflowStore: store, err: down}, workspaceRowsOf(repo))
+	missing := "chat-" + uuid.NewString()
+
+	for name, tc := range map[string]struct {
+		load  *LoadWorkflowActivity
+		input LoadWorkflowInput
+		fails bool
+	}{
+		"the read fails":               {load: broken, input: LoadWorkflowInput{ChatID: missing, Root: true}, fails: true},
+		"the read fails, a later load": {load: broken, input: LoadWorkflowInput{ChatID: missing}},
+		"no chat id":                   {load: broken, input: LoadWorkflowInput{Root: true}},
+		"no repository":                {load: NewLoadWorkflowActivity(nil, nil), input: LoadWorkflowInput{ChatID: missing, Root: true}},
+		"a chat that does not exist":   {load: NewLoadWorkflowActivity(store, workspaceRowsOf(repo)), input: LoadWorkflowInput{ChatID: missing, Root: true}},
+	} {
+		tc.input.WorkflowName = "builtin://agent"
+		out, err := tc.load.Execute(ctx, tc.input)
+		if tc.fails {
+			require.ErrorIs(t, err, down, name)
+			continue
+		}
+		require.NoError(t, err, name)
+		assert.NotEmpty(t, out.WorkflowJSON, name)
+	}
+}
