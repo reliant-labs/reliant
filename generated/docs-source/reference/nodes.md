@@ -278,6 +278,7 @@ Send a prompt to a language model and get a response
 | `thinking_level` | string | - |
 | `continuation` | string | - |
 | `group_folder` | object | - |
+| `no_provider_call` | boolean | - |
 
 ---
 
@@ -304,6 +305,8 @@ Compact conversation context to reduce token usage
 | `message.text` | string |  |
 | `message.phase` | string |  |
 | `skipped_reason` | string | - |
+| `cost` | number | - |
+| `no_provider_call` | boolean | - |
 
 ---
 
@@ -395,8 +398,10 @@ Execute a sub-workflow in a loop with conditions
 | `_completed` | integer | - |
 | `_failed` | integer | - |
 | `_parallel` | boolean | - |
+| `_budget_reached` | string | - |
+| `_budget_message` | string | - |
 
-A sequential loop also exposes each output its body declares, by name, from the last iteration (`nodes.<id>.<output>`). `_results`, `_completed`, `_failed` and `_parallel` are set by parallel loops.
+A sequential loop also exposes each output its body declares, by name, from the last iteration (`nodes.<id>.<output>`). `_results`, `_completed`, `_failed` and `_parallel` are set by parallel loops; `_budget_reached` and `_budget_message` by sequential ones.
 
 ---
 

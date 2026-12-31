@@ -294,6 +294,10 @@ func (a *CallLLMActivity) buildRequest(ctx context.Context, src requestSource) (
 	if err != nil {
 		return nil, err
 	}
+	if provider := usageProvider(resolved, resolved.Driver); rtx.CostCapped && !reportsCost(provider) {
+		return nil, types.BudgetUnmeasurable("this run has a max_cost_usd budget, and %s does not report what a call costs. %s",
+			models.ProviderDisplayName(provider), types.UnmeasurableBudgetAdvice)
+	}
 	accountID := ""
 	if resolved.Account != nil {
 		accountID = resolved.Account.Config.AccountID
