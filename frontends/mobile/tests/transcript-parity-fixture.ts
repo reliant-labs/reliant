@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { createChatState, reduceChat } from "@reliantlabs/sdk/client";
+import { createChatState, reduceChat } from "../../../sdk/ts/src/client/chat-reducer";
 import {
   transcriptParityStates as buildStates,
   type ParityMessage,
