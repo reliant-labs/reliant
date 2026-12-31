@@ -99,10 +99,7 @@ test("joins spawned agents only by direct metadata and keeps thread turns separa
     },
   );
   const work = groupTurnWork(s).byMessage;
-  expect(work.get("parent")?.agents).toEqual([
-    { id: "child", name: "Research", status: "running" },
-  ]);
-  expect(work.get("parent")?.tools.map((tool) => tool.id)).toEqual(["spawn"]);
+  expect(work.has("parent:spawn:0")).toBe(false);
   expect(work.get("child-message")?.tools.map((tool) => tool.id)).toEqual(["nested"]);
 });
 

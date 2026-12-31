@@ -70,6 +70,10 @@ export function groupTurnWork(
     const key = threadKey(message);
     const kind = transcriptKind(message);
     if (message.role === MessageRole.TOOL) continue;
+    if ("surfacedSpawn" in message && message.surfacedSpawn) {
+      finish(key);
+      continue;
+    }
     if (isRoutineAgentMail(message)) {
       const report = message.contentBlocks
         .filter(({ type }) => type === ContentBlockType.TEXT)

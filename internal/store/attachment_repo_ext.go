@@ -228,7 +228,10 @@ func GetAttachmentsForChat(ctx context.Context, db orm.Context, chatID string, i
 //
 // It reads outward from those windows to their messages to their blocks, and
 // each OFFSET 0 holds that order. Nothing indexes block content, so a plan that
-// started from the blocks would read every chat's.
+// started from the blocks would read every chat's. Likewise each parent is
+// looked up from the window that names it, never found among all the owner's
+// windows. A window reached more than once is read once, at its widest cut:
+// whole if any path inherits it whole.
 const chatHeldAttachmentsSQL = `
 WITH RECURSIVE history_windows AS (
     SELECT cw.id, cw.parent_context_window_id, cw.fork_at_message_id,
@@ -242,16 +245,27 @@ WITH RECURSIVE history_windows AS (
            CASE WHEN w.compaction_summary_message_id IS NOT NULL THEN NULL::bigint
                 ELSE COALESCE((SELECT seq FROM messages WHERE id = w.fork_at_message_id), -1)
            END AS max_seq
-    FROM context_windows parent
-    JOIN history_windows w ON w.parent_context_window_id = parent.id
-    JOIN threads pt ON pt.id = parent.thread_id
-    JOIN chats pc ON pc.id = pt.chat_id
-    JOIN chats owner ON owner.id = ?0
-    WHERE owner.user_id <> '' AND pc.user_id = owner.user_id
-      AND pc.end_user_id IS NOT DISTINCT FROM owner.end_user_id
+    FROM history_windows w
+    CROSS JOIN LATERAL (
+        SELECT id, parent_context_window_id, fork_at_message_id, compaction_summary_message_id, thread_id
+        FROM context_windows WHERE id = w.parent_context_window_id OFFSET 0
+    ) parent
+    CROSS JOIN LATERAL (
+        SELECT 1
+        FROM threads pt
+        JOIN chats pc ON pc.id = pt.chat_id
+        JOIN chats owner ON owner.id = ?0
+        WHERE pt.id = parent.thread_id
+          AND owner.user_id <> '' AND pc.user_id = owner.user_id
+          AND pc.end_user_id IS NOT DISTINCT FROM owner.end_user_id
+        OFFSET 0
+    ) same_owner
 )
 SELECT DISTINCT held.content
-FROM history_windows w
+FROM (
+    SELECT id, CASE WHEN bool_or(max_seq IS NULL) THEN NULL ELSE max(max_seq) END AS max_seq
+    FROM history_windows GROUP BY id
+) w
 CROSS JOIN LATERAL (
     SELECT id FROM messages
     WHERE context_window_id = w.id AND (w.max_seq IS NULL OR seq <= w.max_seq)
