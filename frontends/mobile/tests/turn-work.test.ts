@@ -123,12 +123,12 @@ test("does not join globally keyed live data to an id reused in another turn", (
   expect(work.map((turn) => turn.tools[0].status)).toEqual(["unknown", "unknown"]);
 });
 
-test("groups consecutive calls, separates prose, and retains only complete timing", () => {
+test("groups consecutive calls and uses message creation and durable completion timing", () => {
   const s = state([
     msg("u", R.USER),
-    msg("a", R.ASSISTANT, "chat", [
-      call("one", { startedAt: "2026-01-01T00:00:00Z", completedAt: "2026-01-01T00:00:03Z" }),
-    ]),
+    { ...msg("a", R.ASSISTANT, "chat", [
+      call("one", { startedAt: "2026-01-01T00:00:01Z", completedAt: "2026-01-01T00:00:03Z" }),
+    ]), createdAt: "2026-01-01T00:00:00Z" },
     msg("b", R.ASSISTANT, "chat", [
       call("two", { startedAt: "2026-01-01T00:00:01Z", completedAt: "2026-01-01T00:00:05Z" }),
     ]),
@@ -138,8 +138,8 @@ test("groups consecutive calls, separates prose, and retains only complete timin
   const grouped = groupTurnWork(s).byMessage;
   expect([...grouped.keys()]).toEqual(["a", "c"]);
   expect(grouped.get("a")).toMatchObject({
-    startedAt: "2026-01-01T00:00:00Z",
-    completedAt: "2026-01-01T00:00:05Z",
+    startedAt: "2026-01-01T00:00:00.000Z",
+    completedAt: "2026-01-01T00:00:05.000Z",
   });
   expect(grouped.get("a")?.tools).toHaveLength(2);
   expect(grouped.get("c")?.startedAt).toBeUndefined();
