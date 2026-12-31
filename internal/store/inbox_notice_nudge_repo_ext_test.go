@@ -43,6 +43,39 @@ func TestDueInboxNudgesUnsupportedRetriesBacklog(t *testing.T) {
 	assert.Empty(t, due, "a supported delivery consumes the backlog")
 }
 
+// While the control plane has the email switched off, an ask it suppressed
+// counts like a sent one: it is not repeated, and switching the email on later
+// sends nothing for the notices it covered, only for one that arrives after.
+func TestDueInboxNudgesSuppressedLeavesNoBacklog(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	today := now.Truncate(24 * time.Hour)
+	org := "org-a"
+	put := func(id string, at time.Time) {
+		t.Helper()
+		_, _, err := store.InsertInboxNotice(ctx, env.ORM, &core.InboxNotice{
+			ID: id, UserID: "ada", SenderUserID: "ada", OrgID: &org,
+			Title: "Digest", CreatedAt: at, ExpiresAt: at.Add(30 * 24 * time.Hour),
+		})
+		require.NoError(t, err)
+	}
+	put("before", now.Add(-2*time.Hour))
+	require.NoError(t, store.RecordInboxNudge(ctx, env.ORM, "ada", org, today, 1, "suppressed", now))
+	for days := range 4 {
+		later := time.Duration(days) * 24 * time.Hour
+		due, err := store.DueInboxNudges(ctx, env.ORM, now.Add(later), today.Add(later), time.Hour, 100)
+		require.NoError(t, err)
+		assert.Empty(t, due, "asked again %d days after the suppressed ask", days)
+	}
+
+	put("after", now.Add(time.Hour))
+	due, err := store.DueInboxNudges(ctx, env.ORM, now.Add(24*time.Hour), today.Add(24*time.Hour), time.Hour, 100)
+	require.NoError(t, err)
+	assert.Equal(t, []store.InboxNudgeDue{{UserID: "ada", OrgID: org, Unread: 2}}, due, "a new notice is due, and the count is every unread one")
+}
+
 // Who is due a nudge: a member and org with a notice unread for over the
 // grace, never asked today, and with a notice newer than the last ask.
 func TestDueInboxNudges(t *testing.T) {
