@@ -621,8 +621,11 @@ type UsageLimitWaitReason int32
 
 const (
 	UsageLimitWaitReason_USAGE_LIMIT_WAIT_REASON_UNSPECIFIED UsageLimitWaitReason = 0
-	// A chat member's turn waits for the organization's AI accounts: a
-	// collaborator's message never runs on the owner's personal account.
+	// Deprecated: a member's message runs on the account the chat already uses,
+	// so no turn waits for this reason now. An older server sends it for a chat
+	// member's turn that waits for the organization's AI accounts.
+	//
+	// Deprecated: Marked as deprecated in reliant/v1/chat.proto.
 	UsageLimitWaitReason_USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS UsageLimitWaitReason = 1
 )
 
@@ -10606,10 +10609,10 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x14CHAT_ACTIVITY_PAUSED\x10\x04\x12$\n" +
 	" CHAT_ACTIVITY_WAITING_FOR_DAEMON\x10\x05\x12$\n" +
 	" CHAT_ACTIVITY_QUEUED_FOR_MACHINE\x10\x06\x12)\n" +
-	"%CHAT_ACTIVITY_WAITING_FOR_USAGE_LIMIT\x10\a*v\n" +
+	"%CHAT_ACTIVITY_WAITING_FOR_USAGE_LIMIT\x10\a*z\n" +
 	"\x14UsageLimitWaitReason\x12'\n" +
-	"#USAGE_LIMIT_WAIT_REASON_UNSPECIFIED\x10\x00\x125\n" +
-	"1USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS\x10\x01*\x8b\x01\n" +
+	"#USAGE_LIMIT_WAIT_REASON_UNSPECIFIED\x10\x00\x129\n" +
+	"1USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS\x10\x01\x1a\x02\b\x01*\x8b\x01\n" +
 	"\x0fChatAccessLevel\x12!\n" +
 	"\x1dCHAT_ACCESS_LEVEL_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16CHAT_ACCESS_LEVEL_VIEW\x10\x01\x12\x1b\n" +
