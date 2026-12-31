@@ -7,7 +7,7 @@
 
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 
-import { WorkLaneCategory, WorkPriority, type WorkLane, type WorkTag } from "@/gen/reliant/v1/work_pb";
+import { WorkLaneCategory, WorkPriority, WorkWaitKind, type WorkLane, type WorkTag, type WorkWait } from "@/gen/reliant/v1/work_pb";
 
 /** A task's short id: `T-214`. */
 export function taskNumber(task: { number: bigint }): string {
@@ -85,6 +85,11 @@ export function roleWords(role: string): { doing: string; being: string; verb: s
       return { doing: `Working (${name})`, being: `Being worked on (${name})`, verb: `the ${name} role` };
     }
   }
+}
+
+/** A wait that asks this person: a question or a stopped task, naming them or any member. */
+export function asksUser(wait: Pick<WorkWait, "kind" | "onUserId">, userId: string): boolean {
+  return (wait.kind === WorkWaitKind.PERSON || wait.kind === WorkWaitKind.ATTEMPTS) && (!wait.onUserId || wait.onUserId === userId);
 }
 
 export const dateOf = (ts: Timestamp | undefined): Date | null => (ts ? timestampDate(ts) : null);

@@ -25,6 +25,7 @@ import { dueLabel, taskNumber } from "../shared/model";
 import { useWho, type Who } from "../shared/people";
 import { PersonPicker, TagPicker } from "../shared/pickers";
 import { LIVE, useGoals, useTags } from "../shared/queries";
+import { useWorkScope } from "../shared/scope";
 import { useWorkSearch } from "../shared/search";
 import { FOCUS_RING, LoadError, Loading } from "../shared/ui";
 import { useWorkOrgId, WorkShell } from "../shared/WorkShell";
@@ -45,7 +46,8 @@ function Goals() {
   const orgId = useWorkOrgId();
   const who = useWho(orgId);
   const { set, text, flag } = useWorkSearch();
-  const tagId = text("tag");
+  const scope = useWorkScope();
+  const tagId = text("taskTag");
   const ownerId = text("owner");
   const { goals, isPending, error, refetch } = useGoals(orgId, { tagId: tagId || undefined });
   const mine = useListWorkWaits({ orgId, scope: WorkWaitScope.MINE, pageSize: 200 }, { ...LIVE, enabled: !!orgId });
@@ -92,7 +94,10 @@ function Goals() {
   return (
     <>
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-title text-foreground">Goals</h1>
+        <div>
+          <h1 className="text-title text-foreground">Goals</h1>
+          {scope.narrowed && <p className="text-meta text-muted-foreground">Across all projects</p>}
+        </div>
         <div className="flex gap-2">
           <GoalFilter who={who} orgId={orgId} />
           <Button leftIcon={<Plus />} onClick={() => set({ new: true })}>
@@ -107,7 +112,7 @@ function Goals() {
         <LoadError title="Couldn't read the goals" onRetry={() => void refetch()} />
       ) : rows.length === 0 ? (
         tagId || ownerId ? (
-          <EmptyState title="No goal matches" description="No goal has this owner and tag." actionLabel="Clear the filter" onAction={() => set({ tag: undefined, owner: undefined })} />
+          <EmptyState title="No goal matches" description="No goal has this owner and tag." actionLabel="Clear the filter" onAction={() => set({ taskTag: undefined, owner: undefined })} />
         ) : (
           <EmptyState title="No goals yet" description="A goal is an outcome that takes several tasks." actionLabel="New goal" onAction={() => set({ new: true })} />
         )
@@ -150,7 +155,7 @@ function Goals() {
 function GoalFilter({ orgId, who }: { orgId: string; who: Who }) {
   const { set, text } = useWorkSearch();
   const { byId: tags } = useTags(orgId);
-  const tagId = text("tag");
+  const tagId = text("taskTag");
   const ownerId = text("owner");
   const count = (tagId ? 1 : 0) + (ownerId ? 1 : 0);
   return (
@@ -165,9 +170,9 @@ function GoalFilter({ orgId, who }: { orgId: string; who: Who }) {
       )}
     >
       <PersonPicker who={who} value={ownerId} onChange={(owner) => set({ owner: owner || undefined })} label="Owner" look="field" />
-      <TagPicker tags={tags} value={tagId ? [tagId] : []} onChange={(ids) => set({ tag: ids[ids.length - 1] })} look="field" />
+      <TagPicker tags={tags} value={tagId ? [tagId] : []} onChange={(ids) => set({ taskTag: ids[ids.length - 1] })} look="field" />
       {count > 0 && (
-        <Button variant="ghost" size="sm" onClick={() => set({ tag: undefined, owner: undefined })}>
+        <Button variant="ghost" size="sm" onClick={() => set({ taskTag: undefined, owner: undefined })}>
           Clear
         </Button>
       )}

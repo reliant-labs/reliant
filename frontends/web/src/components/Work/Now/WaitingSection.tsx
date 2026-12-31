@@ -1,51 +1,39 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * Waiting on you (ListWorkWaits MINE), with what each wait asks and the act
- * that ends it, and Also waiting (OTHERS): every other waiting task, so a
- * waiting task is never missing from the page.
+ * Waiting on you, with what each wait asks and the act that ends it, and Also
+ * waiting: every other waiting task, so a waiting task is never missing from
+ * the page. Both read ListWorkTasks, within the scope and filter.
  */
 
 import { Hourglass } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { SafeMarkdown } from "@/components/Chat/SafeMarkdown";
 import Button from "@/components/forge-ui/button";
 import Link from "@/components/forge-ui/link";
 import Popover from "@/components/forge-ui/popover";
-import { WorkPriority, WorkWaitKind, WorkWaitScope, type WorkWait } from "@/gen/reliant/v1/work_pb";
-import { useListWorkWaitsInfinite } from "@/hooks/work-service-hooks_gen";
+import { WorkPriority, WorkWaitKind, type WorkTask, type WorkWait } from "@/gen/reliant/v1/work_pb";
 import { taskPath } from "@/lib/paths";
 
-import { ago, dateOf, priorityLabel, taskNumber } from "../shared/model";
+import { ago, asksUser, dateOf, priorityLabel, taskNumber } from "../shared/model";
 import type { Who } from "../shared/people";
-import { LIVE } from "../shared/queries";
+import { mainWait, waitSubject } from "../shared/status";
+import type { Tasks } from "../shared/tasks";
 import { FOCUS_RING, LoadError, Loading, RowList, Section } from "../shared/ui";
 import { attemptsSentence, WaitActions } from "../shared/waits";
 import { useWorkOrgId } from "../shared/WorkShell";
 
-const PAGE_SIZE = 20;
-
-export function useWaits(orgId: string, scope: WorkWaitScope) {
-  const q = useListWorkWaitsInfinite({ orgId, scope, pageSize: PAGE_SIZE }, { ...LIVE, enabled: !!orgId });
-  const waits = q.data?.pages.flatMap((page) => page.waits) ?? [];
-  return { q, waits, taskCount: q.data?.pages[0]?.taskCount ?? 0, total: q.data?.pages[0]?.totalCount ?? 0 };
-}
-
-export type Waits = ReturnType<typeof useWaits>;
-
-export function WaitingOnYou({ who, mine, aside }: { who: Who; mine: Waits; aside?: ReactNode }) {
-  const { q, waits, taskCount } = mine;
+export function WaitingOnYou({ who, mine, aside }: { who: Who; mine: Tasks; aside?: ReactNode }) {
+  const { q, tasks, total } = mine;
   if (q.isPending) return <Loading label="Reading what waits on you" />;
   if (q.isError && !q.data) return <LoadError title="Couldn't read what waits on you" onRetry={() => void q.refetch()} />;
   // With nothing on you, what the others wait on still shows.
-  if (waits.length === 0) return aside ? <div className="px-1">{aside}</div> : null;
+  if (tasks.length === 0) return aside ? <div className="px-1">{aside}</div> : null;
   return (
-    <Section title="Waiting on you" count={taskCount} aside={aside} testId="work-waiting-mine">
+    <Section title="Waiting on you" count={total} aside={aside} testId="work-waiting-mine">
       <RowList>
-        {waits.map((wait) => (
-          <WaitRow key={wait.id} wait={wait} who={who} />
-        ))}
+        {tasks.flatMap((task) => task.openWaits.filter((wait) => asksUser(wait, who.selfId)).map((wait) => <WaitRow key={wait.id} task={task} wait={wait} who={who} />))}
       </RowList>
       {q.hasNextPage && (
         <Button variant="ghost" size="sm" className="mt-2" onClick={() => void q.fetchNextPage()} loading={q.isFetchingNextPage}>
@@ -56,10 +44,8 @@ export function WaitingOnYou({ who, mine, aside }: { who: Who; mine: Waits; asid
   );
 }
 
-function WaitRow({ wait, who }: { wait: WorkWait; who: Who }) {
+function WaitRow({ task, wait, who }: { task: WorkTask; wait: WorkWait; who: Who }) {
   const orgId = useWorkOrgId();
-  const task = wait.task;
-  if (!task) return null;
   const when = ago(dateOf(wait.createdAt));
   const attempts = wait.kind === WorkWaitKind.ATTEMPTS;
   const meta = [
@@ -71,12 +57,7 @@ function WaitRow({ wait, who }: { wait: WorkWait; who: Who }) {
     <li className="flex gap-3 px-3 py-3 sm:px-4" data-testid={`work-wait-${wait.id}`}>
       <Hourglass className="mt-1 size-4 shrink-0 text-warning" aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <WaitActions
-          orgId={orgId}
-          wait={wait}
-          subject={`${taskNumber(task)} ${task.title}`}
-          layout="row"
-        >
+        <WaitActions orgId={orgId} wait={wait} subject={`${taskNumber(task)} ${task.title}`} layout="row">
           <Link href={taskPath(String(task.number))} className={`block break-words text-ui font-medium text-foreground hover:underline ${FOCUS_RING}`}>
             {task.title}
           </Link>
@@ -90,32 +71,37 @@ function WaitRow({ wait, who }: { wait: WorkWait; who: Who }) {
   );
 }
 
-function waitsOn(wait: WorkWait, who: Who): string {
-  if (wait.kind === WorkWaitKind.TASK) return wait.onTask ? taskNumber(wait.onTask) : "another task";
-  if (wait.kind === WorkWaitKind.CONDITION) return wait.note;
-  return wait.onUserId ? who.personName(wait.onUserId) : "a person";
-}
-
 const INLINE = 3;
 
-/** "Also waiting: T-218 on Priya, …", and the rest in a list. */
-export function AlsoWaiting({ who, others }: { who: Who; others: Waits }) {
-  const { q, waits, total } = others;
+/**
+ * "Also waiting: T-218 on Priya, …", and the rest in a list. `waiting` is every
+ * waiting task; those that ask the reader are listed above, so `total` is the
+ * others.
+ */
+export function AlsoWaiting({ who, waiting, total }: { who: Who; waiting: Tasks; total: number }) {
+  const { q, tasks } = waiting;
   const [open, setOpen] = useState(false);
-  if (waits.length === 0) return null;
-  const entry = (wait: WorkWait) =>
-    wait.task && (
-      <Link href={taskPath(String(wait.task.number))} className={`text-muted-foreground hover:text-foreground hover:underline ${FOCUS_RING}`} title={wait.task.title}>
-        <span className="tabular-nums">{taskNumber(wait.task)}</span> on {waitsOn(wait, who)}
-      </Link>
-    );
+  const others = tasks.filter((task) => !task.openWaits.some((wait) => asksUser(wait, who.selfId)));
+  // A page that was mostly the reader's own leaves the line short: read on.
+  const short = others.length < Math.min(INLINE, total);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = q;
+  useEffect(() => {
+    if (short && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [short, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  if (others.length === 0) return null;
+
+  const entry = (task: WorkTask) => (
+    <Link href={taskPath(String(task.number))} className={`text-muted-foreground hover:text-foreground hover:underline ${FOCUS_RING}`} title={task.title}>
+      <span className="tabular-nums">{taskNumber(task)}</span> on {waitSubject(mainWait(task, who.selfId)!.wait, who)}
+    </Link>
+  );
   return (
-    <p className="flex flex-wrap items-center justify-end gap-x-1 text-meta font-normal max-sm:justify-start text-muted-foreground" data-testid="work-also-waiting">
+    <p className="flex flex-wrap items-center justify-end gap-x-1 text-meta font-normal text-muted-foreground max-sm:justify-start" data-testid="work-also-waiting">
       <span>Also waiting:</span>
-      {waits.slice(0, INLINE).map((wait, i) => (
-        <span key={wait.id} className="max-w-64 truncate">
-          {entry(wait)}
-          {i < Math.min(waits.length, INLINE) - 1 && ","}
+      {others.slice(0, INLINE).map((task, i) => (
+        <span key={task.id} className="max-w-64 truncate">
+          {entry(task)}
+          {i < Math.min(others.length, INLINE) - 1 && ","}
         </span>
       ))}
       {total > INLINE && (
@@ -132,10 +118,10 @@ export function AlsoWaiting({ who, others }: { who: Who; others: Waits }) {
           )}
         >
           <ul className="space-y-1">
-            {waits.map((wait) => (
-              <li key={wait.id} className="break-words">
-                {entry(wait)}
-                <span className="ml-2">{wait.task?.title}</span>
+            {others.map((task) => (
+              <li key={task.id} className="break-words">
+                {entry(task)}
+                <span className="ml-2">{task.title}</span>
               </li>
             ))}
           </ul>

@@ -19,12 +19,13 @@ import { firstLaneOf, taskNumber } from "../shared/model";
 import type { Who } from "../shared/people";
 import { GoalPicker, PriorityPicker, TagPicker } from "../shared/pickers";
 import { useGoals, useLanes, useTags } from "../shared/queries";
+import type { Tasks } from "../shared/tasks";
 import { FOCUS_RING, Loading, TagChips, WriteError } from "../shared/ui";
 import { useWorkOrgId } from "../shared/WorkShell";
 import { useWorkWrite } from "../shared/writes";
-import type { Proposals } from "./proposals";
 
-export function ProposalReview({ proposals, who, onClose }: { proposals: Proposals; who: Who; onClose: () => void }) {
+
+export function ProposalReview({ proposals, who, onClose }: { proposals: Tasks; who: Who; onClose: () => void }) {
   const orgId = useWorkOrgId();
   const { lanes } = useLanes(orgId);
   const { tasks, q } = proposals;

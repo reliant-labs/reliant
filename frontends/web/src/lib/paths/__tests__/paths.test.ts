@@ -76,6 +76,8 @@ const ROWS: Record<string, Row> = {
   gtmApprovalsPath: { build: () => paths.gtmApprovalsPath(), url: "/gtm/settings/approvals", template: "/gtm/settings/approvals" },
   tasksPath: { build: () => paths.tasksPath(), url: "/tasks", template: "/tasks" },
   taskPath: { build: () => paths.taskPath("214"), url: "/tasks/214", template: "/tasks/$taskRef", params: { taskRef: "214" } },
+  tasksBoardPath: { build: () => paths.tasksBoardPath(), url: "/tasks/board", template: "/tasks/board" },
+  tasksListPath: { build: () => paths.tasksListPath(), url: "/tasks/list", template: "/tasks/list" },
   goalsPath: { build: () => paths.goalsPath(), url: "/tasks/goals", template: "/tasks/goals" },
   goalPath: { build: () => paths.goalPath("g-1"), url: "/tasks/goals/g-1", template: "/tasks/goals/$goalId", params: { goalId: "g-1" } },
   usagePath: { build: () => paths.usagePath(), url: "/usage", template: "/usage" },
@@ -237,6 +239,8 @@ const ORG_URLS: Record<string, string> = {
   gtmApprovalsPath: "/o/acme/gtm/settings/approvals",
   tasksPath: "/o/acme/tasks",
   taskPath: "/o/acme/tasks/214",
+  tasksBoardPath: "/o/acme/tasks/board",
+  tasksListPath: "/o/acme/tasks/list",
   goalsPath: "/o/acme/tasks/goals",
   goalPath: "/o/acme/tasks/goals/g-1",
   usagePath: "/o/acme/usage",
@@ -477,6 +481,8 @@ describe("the org segment", () => {
     ["/o/acme/tasks", "/o/side/tasks"],
     ["/o/acme/tasks/214", "/o/side/tasks"],
     ["/o/acme/tasks/goals", "/o/side/tasks/goals"],
+    ["/o/acme/tasks/board", "/o/side/tasks/board"],
+    ["/o/acme/tasks/list", "/o/side/tasks/list"],
     ["/o/acme/tasks/goals/g-1", "/o/side/tasks/goals"],
   ])("the switcher opens %s in another org at %s, minus the old org's ids", (from, to) => {
     expect(orgSwitchPath(from, "side")).toBe(to);

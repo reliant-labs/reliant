@@ -184,6 +184,16 @@ export function tasksPath(ctx?: PathContext): string {
   return withOrg("/tasks", ctx);
 }
 
+/** Tasks: the lanes side by side. */
+export function tasksBoardPath(ctx?: PathContext): string {
+  return withOrg("/tasks/board", ctx);
+}
+
+/** Tasks: one list by lane, with the open task beside it. */
+export function tasksListPath(ctx?: PathContext): string {
+  return withOrg("/tasks/list", ctx);
+}
+
 /** One task, by its number (`T-214` is `/tasks/214`) or its id. */
 export function taskPath(ref: Segment, ctx?: PathContext): string {
   return withOrg(`/tasks/${seg(ref)}`, ctx);

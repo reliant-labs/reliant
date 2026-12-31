@@ -279,7 +279,7 @@ export function workHandlers(world: WorkWorld = workWorld()): MockHandlers {
           (!tags || t.tagIds.some((id) => tags.has(id))) &&
           (!req.assignee?.kind || (t.assignee?.kind === req.assignee.kind && (!req.assignee.id || t.assignee.id === req.assignee.id))) &&
           (!req.unassigned || !t.assignee?.kind) &&
-          (!req.projectId || t.projects.some((p) => p.projectId === req.projectId)) &&
+          (!req.projectIds.length || t.projects.some((p) => req.projectIds.includes(p.projectId))) &&
           (req.waiting === undefined || waits.length > 0 === req.waiting) &&
           (!req.waitingOnUserId || waits.some((w) => (w.kind === WorkWaitKind.PERSON || w.kind === WorkWaitKind.ATTEMPTS) && (!w.onUserId || w.onUserId === req.waitingOnUserId))) &&
           (req.claimed === undefined || activeClaims(t.id).length > 0 === req.claimed) &&

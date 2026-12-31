@@ -24,7 +24,20 @@ import { Field, TagChips, WriteError } from "../shared/ui";
 import { useWorkOrgId } from "../shared/WorkShell";
 import { useWorkWrite } from "../shared/writes";
 
-export function NewTaskDialog({ who, goalId: initialGoal = "", laneId: initialLane = "", onClose }: { who: Who; goalId?: string; laneId?: string; onClose: () => void }) {
+export function NewTaskDialog({
+  who,
+  goalId: initialGoal = "",
+  laneId: initialLane = "",
+  projectIds: initialProjects,
+  onClose,
+}: {
+  who: Who;
+  goalId?: string;
+  laneId?: string;
+  /** The project the shell is in. */
+  projectIds?: string[];
+  onClose: () => void;
+}) {
   const orgId = useWorkOrgId();
   const navigate = useNavigate();
   const { lanes, isPending: lanesPending } = useLanes(orgId);
@@ -41,7 +54,7 @@ export function NewTaskDialog({ who, goalId: initialGoal = "", laneId: initialLa
   const [goalId, setGoalId] = useState(initialGoal);
   const [assignee, setAssignee] = useState<AssigneeValue>({ kind: WorkAssigneeKind.UNSPECIFIED, id: "" });
   const [tagIds, setTagIds] = useState<string[]>([]);
-  const [projectIds, setProjectIds] = useState<string[]>([]);
+  const [projectIds, setProjectIds] = useState<string[]>(initialProjects ?? []);
   const titleId = useId();
   const descriptionId = useId();
   const doneId = useId();

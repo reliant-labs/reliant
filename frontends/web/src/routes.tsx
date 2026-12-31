@@ -253,6 +253,10 @@ const PhonePage = lazyRoute(
 // Tasks and goals (components/Work): org-gated, so their chunks load only on their pages.
 const TasksNowPage = lazyRoute(
   () => import('./components/Work/Now/NowPage'), 'NowPage')
+const BoardPage = lazyRoute(
+  () => import('./components/Work/Board/BoardPage'), 'BoardPage')
+const ListPage = lazyRoute(
+  () => import('./components/Work/List/ListPage'), 'ListPage')
 const TaskPage = lazyRoute(
   () => import('./components/Work/Task/TaskPage'), 'TaskPage')
 const GoalsPage = lazyRoute(
@@ -1167,10 +1171,12 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   // Tasks and goals: the Now view (`/tasks`), one task, the goals and one
   // goal. Each page asks the org gate itself (components/Work/shared/WorkShell.tsx).
   const tasksRoute = createRoute({ getParentRoute: authParent, path: '/tasks', component: TasksNowPage })
+  const tasksBoardRoute = createRoute({ getParentRoute: authParent, path: '/tasks/board', component: BoardPage })
+  const tasksListRoute = createRoute({ getParentRoute: authParent, path: '/tasks/list', component: ListPage })
   const goalsRoute = createRoute({ getParentRoute: authParent, path: '/tasks/goals', component: GoalsPage })
   const goalRoute = createRoute({ getParentRoute: authParent, path: '/tasks/goals/$goalId', component: GoalPage })
   const taskRoute = createRoute({ getParentRoute: authParent, path: '/tasks/$taskRef', component: TaskPage })
-  const workRoutes = [tasksRoute, goalsRoute, goalRoute, taskRoute] as const
+  const workRoutes = [tasksRoute, tasksBoardRoute, tasksListRoute, goalsRoute, goalRoute, taskRoute] as const
 
   // Voice calls: start one, and every chat a call began.
   const phoneRoute = createRoute({ getParentRoute: authParent, path: '/phone', component: PhonePage })

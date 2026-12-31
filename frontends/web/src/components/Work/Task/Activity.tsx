@@ -202,11 +202,14 @@ function EventEntry({ event, sentence, who }: { event: WorkEvent; sentence: Sent
       <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center">
         <Mark sentence={sentence} />
       </span>
-      <p className="min-w-0 flex-1 break-words text-muted-foreground">
-        {!sentence.whole && <span className="text-foreground">{who.authorName(event.actor)}</span>} {sentence.text}
-        {sentence.object && <span className="text-foreground"> {sentence.object}</span>}
-      </p>
-      <Time at={dateOf(event.occurredAt)} />
+      {/* The time sits on the words' baseline, not at the row's top. */}
+      <div className="flex min-w-0 flex-1 items-baseline gap-3">
+        <p className="min-w-0 flex-1 break-words text-muted-foreground">
+          {!sentence.whole && <span className="text-foreground">{who.authorName(event.actor)}</span>} {sentence.text}
+          {sentence.object && <span className="text-foreground"> {sentence.object}</span>}
+        </p>
+        <Time at={dateOf(event.occurredAt)} />
+      </div>
     </li>
   );
 }

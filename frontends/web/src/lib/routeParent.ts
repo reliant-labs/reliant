@@ -74,7 +74,8 @@ export function getParentRouteNavigateOptions(
   }
   // A goal steps back to the goals, a task to Tasks.
   if (pathname.startsWith("/tasks/goals/")) return { to: goalsPath() };
-  if (pathname.startsWith("/tasks/") && pathname !== "/tasks/goals") return { to: tasksPath() };
+  // Board and List are views of the area, not details of the Now page.
+  if (pathname.startsWith("/tasks/") && pathname !== "/tasks/goals" && pathname !== "/tasks/board" && pathname !== "/tasks/list") return { to: tasksPath() };
   // A project's page (and its Settings and Workspaces tabs) steps back to Projects.
   if (pathname.startsWith("/projects/")) return { to: projectsPath() };
   if (isWorkflowsDetailPath(pathname)) {

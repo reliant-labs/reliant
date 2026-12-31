@@ -21,6 +21,7 @@ import { dueLabel } from "../shared/model";
 import { useWho, type Who } from "../shared/people";
 import { GoalPicker, PersonPicker, TagPicker } from "../shared/pickers";
 import { LIVE, useGoals, useTags, withDescendants } from "../shared/queries";
+import { useWorkScope } from "../shared/scope";
 import { useWorkSearch } from "../shared/search";
 import { FOCUS_RING, LoadError, Loading, TagChips, WriteError } from "../shared/ui";
 import { useWorkOrgId, WorkShell } from "../shared/WorkShell";
@@ -57,7 +58,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 function Goal({ goalId }: { goalId: string }) {
   const orgId = useWorkOrgId();
   const who = useWho(orgId);
-  const { set, flag, text } = useWorkSearch();
+  const scope = useWorkScope();
+  const { set, text } = useWorkSearch();
   const q = useGetWorkGoal({ orgId, goalId }, { ...LIVE, enabled: !!orgId && !!goalId, meta: { silenceErrorToast: true } });
   const { goals } = useGoals(orgId);
   const goal = q.data?.goal;
@@ -83,6 +85,7 @@ function Goal({ goalId }: { goalId: string }) {
             eyebrow={
               <p className="mb-1 flex items-center gap-1.5 text-ui text-muted-foreground">
                 <Target className="size-3.5" aria-hidden="true" /> {goal.closedAt ? "Closed goal" : "Goal"}
+                {scope.narrowed && " · across all projects"}
               </p>
             }
             save={(m, title, expectedVersion) => m.updateWorkGoal({ orgId, goalId: goal.id, expectedVersion, title })}
@@ -138,7 +141,7 @@ function Goal({ goalId }: { goalId: string }) {
         </div>
       </div>
       {adding === "goal" && <NewGoalDialog who={who} parentGoalId={goal.id} onClose={closeDialog} />}
-      {(adding === "task" || flag("new")) && <NewTaskDialog who={who} goalId={goal.id} onClose={closeDialog} />}
+      {adding === "task" && <NewTaskDialog who={who} goalId={goal.id} projectIds={scope.projectIds.length === 1 ? scope.projectIds : undefined} onClose={closeDialog} />}
     </article>
   );
 }

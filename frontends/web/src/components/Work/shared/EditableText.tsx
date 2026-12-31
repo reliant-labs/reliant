@@ -100,7 +100,8 @@ const onKeys = (submit: () => void, cancel: () => void, multiline: boolean) => (
 };
 
 /** A page's heading, with a pencil that turns it into a field. */
-export function EditableTitle(props: EditableProps & { eyebrow?: ReactNode; className?: string }) {
+export function EditableTitle(props: EditableProps & { eyebrow?: ReactNode; className?: string; as?: "h1" | "h2" }) {
+  const Heading = props.as ?? "h1";
   const { draft, start, cancel, submit, change, error, clearError, busy } = useDraft({ ...props, required: true });
   const fieldId = useId();
   return (
@@ -117,7 +118,7 @@ export function EditableTitle(props: EditableProps & { eyebrow?: ReactNode; clas
         </div>
       ) : (
         <div className="group flex items-start gap-2">
-          <h1 className="min-w-0 break-words text-title text-foreground">{props.value}</h1>
+          <Heading className="min-w-0 break-words text-title text-foreground">{props.value}</Heading>
           <button
             type="button"
             onClick={start}
