@@ -12,6 +12,8 @@ import (
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -20,12 +22,12 @@ import (
 // queue, sets its mode, and reads where it stands (PipelineService). Every
 // command is refused while the server's pipeline.enabled switch is off.
 
-func newPipelineServiceClient(cmd *cobra.Command) (reliantv1connect.PipelineServiceClient, *connection, error) {
-	conn, err := resolveConnection(cmd)
+func newPipelineServiceClient(cmd *cobra.Command) (reliantv1connect.PipelineServiceClient, *cliconn.Connection, error) {
+	conn, err := cliconn.ResolveConnection(cmd)
 	if err != nil {
 		return nil, nil, err
 	}
-	return reliantv1connect.NewPipelineServiceClient(conn.httpClient(), conn.ServerURL), conn, nil
+	return reliantv1connect.NewPipelineServiceClient(conn.HTTPClient(), conn.ServerURL), conn, nil
 }
 
 func newPipelineCmd() *cobra.Command {
@@ -67,15 +69,15 @@ without it, the project whose folder holds the current directory.`,
 			if err != nil {
 				return err
 			}
-			p, err := resolveWorkspaceProject(cmd.Context(), newProjectServiceClient(conn), project)
+			p, err := usercmd.ResolveWorkspaceProject(cmd.Context(), usercmd.NewProjectServiceClient(conn), project)
 			if err != nil {
-				return conn.annotate(err)
+				return conn.Annotate(err)
 			}
 			resp, err := client.EnrolRepository(cmd.Context(), connect.NewRequest(&reliantv1.EnrolRepositoryRequest{
 				ProjectId: p.GetId(), Repository: strings.TrimSpace(args[0]),
 			}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("enrolling %s: %w", args[0], err))
+				return conn.Annotate(fmt.Errorf("enrolling %s: %w", args[0], err))
 			}
 			if asJSON {
 				return writeRecordsJSON(cmd.OutOrStdout(), false, resp.Msg)
@@ -115,14 +117,14 @@ repository since it was read.`,
 			}
 			state, err := client.GetPipelineState(cmd.Context(), connect.NewRequest(&reliantv1.GetPipelineStateRequest{Repository: strings.TrimSpace(args[0])}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("reading %s: %w", args[0], err))
+				return conn.Annotate(fmt.Errorf("reading %s: %w", args[0], err))
 			}
 			repo := state.Msg.GetRepository()
 			resp, err := client.SetPipelineMode(cmd.Context(), connect.NewRequest(&reliantv1.SetPipelineModeRequest{
 				RepoId: repo.GetId(), Mode: mode, ExpectedVersion: repo.GetVersion(),
 			}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("setting %s to %s: %w", args[0], mode, err))
+				return conn.Annotate(fmt.Errorf("setting %s to %s: %w", args[0], mode, err))
 			}
 			if asJSON {
 				return writeRecordsJSON(cmd.OutOrStdout(), false, resp.Msg)
@@ -150,7 +152,7 @@ func newPipelineStatusCmd() *cobra.Command {
 			}
 			resp, err := client.GetPipelineState(cmd.Context(), connect.NewRequest(&reliantv1.GetPipelineStateRequest{Repository: strings.TrimSpace(args[0])}))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("reading %s: %w", args[0], err))
+				return conn.Annotate(fmt.Errorf("reading %s: %w", args[0], err))
 			}
 			if asJSON {
 				return writeRecordsJSON(cmd.OutOrStdout(), false, resp.Msg)
@@ -178,7 +180,7 @@ func newPipelineQueueCmd() *cobra.Command {
 			}
 			resp, err := listPipelineQueue(cmd.Context(), client, strings.TrimSpace(args[0]))
 			if err != nil {
-				return conn.annotate(fmt.Errorf("reading %s's queue: %w", args[0], err))
+				return conn.Annotate(fmt.Errorf("reading %s's queue: %w", args[0], err))
 			}
 			if asJSON {
 				return writeRecordsJSON(cmd.OutOrStdout(), false, resp)

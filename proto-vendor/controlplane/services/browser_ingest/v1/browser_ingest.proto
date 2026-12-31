@@ -120,6 +120,7 @@ service BrowserIngestService {
   // environment. Revoked keys are omitted unless asked for.
   //
   // Requires membership (deploy:read for a machine credential).
+  // forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: app.attestation.android.credential_secret is the NAME of a secret, never its value
   rpc ListKeys(ListKeysRequest) returns (ListKeysResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {

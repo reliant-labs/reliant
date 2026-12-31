@@ -266,6 +266,38 @@ func TestGitPublish_PublishesCommitsMadeBeforeTheNode(t *testing.T) {
 	}
 }
 
+// A merge resolved to HEAD's own tree stages nothing, and still has to become a
+// merge commit: without it the branch never records that main is merged, and
+// there is nothing to publish.
+func TestGitPublish_PublishesAMergeWhoseTreeIsHeads(t *testing.T) {
+	needGit(t)
+	t.Parallel()
+	allowFileRemotes(t)
+	f := newPublishFixture(t)
+	pubGit(t, f.clone, "switch", "-q", "-c", "feature")
+	require.NoError(t, os.WriteFile(filepath.Join(f.clone, "pin"), []byte("2\n"), 0o644))
+	pubGit(t, f.clone, "add", "-A")
+	pubGit(t, f.clone, "commit", "-q", "-m", "feature")
+	pubGit(t, f.clone, "push", "-q", "origin", "feature")
+	pubGit(t, f.clone, "switch", "-q", "main")
+	require.NoError(t, os.WriteFile(filepath.Join(f.clone, "pin"), []byte("1\n"), 0o644))
+	pubGit(t, f.clone, "add", "-A")
+	pubGit(t, f.clone, "commit", "-q", "-m", "main")
+	pubGit(t, f.clone, "push", "-q", "origin", "main")
+	main := pubGit(t, f.clone, "rev-parse", "HEAD")
+	pubGit(t, f.clone, "switch", "-q", "feature")
+	pubGit(t, f.clone, "merge", "-q", "-s", "ours", "--no-ff", "--no-commit", "main")
+
+	prep := prepare(t, f.clone, "merge main")
+
+	assert.True(t, prep.Committed)
+	assert.Equal(t, 1, prep.Commits)
+	assert.Equal(t, main, pubGit(t, f.clone, "rev-parse", "HEAD^2"), "the commit has main as its second parent")
+	res := push(t, f.pushReq("feature", prep.HeadSHA))
+	require.Empty(t, res.Refusal)
+	assert.Equal(t, prep.HeadSHA, remoteHead(t, f, "feature"))
+}
+
 // A diverged remote is refused, never overwritten: there is no force path.
 func TestGitPublish_NeverForcePushes(t *testing.T) {
 	t.Parallel()

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/testkit"
-	"github.com/reliant-labs/reliant/pkg/config"
+	"github.com/reliant-labs/reliant/internal/config"
 
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/messagewrite"

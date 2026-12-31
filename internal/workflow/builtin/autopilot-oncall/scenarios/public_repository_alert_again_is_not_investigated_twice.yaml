@@ -1,0 +1,15 @@
+name: public_repository_alert_again_is_not_investigated_twice
+description: >-
+  The same alert fires again the same day, also when the run that claimed it died: the notice exists, so this run investigates nothing, sends no second notice and writes nothing to GitHub.
+inputs: {"service_repos": {"web": "acme/shop", "billing": "acme/billing"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "1111111111111111", "labels": {"alertname": "WorkerDown", "app": "web", "severity": "critical"}, "annotations": {"summary": "queue stuck on order import"}, "startsAt": "2026-10-14T20:00:00Z", "endsAt": "2026-10-14T21:00:00Z"}]}
+events:
+  - node: visibility.repo
+    output: {"is_error": false, "data": {"private": false, "visibility": "public"}}
+  - node: classify.claim
+    output: {"tool": "notify", "is_error": false, "data": {"notice_id": "n1", "created": false}}
+expect:
+  outcome: "completed"
+  completed: ["classify.claim", "summary"]
+  skipped: ["classify.search", "results"]
+  not_reached: ["classify.comment", "file.labels", "file.created", "file.lease", "file.publish", "file.release", "file.agent"]
+  node_outputs: {"verdicts": {"summary": "1111111111111111=already_reported"}, "fresh": {"new": []}}

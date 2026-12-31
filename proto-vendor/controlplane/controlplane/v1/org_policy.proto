@@ -31,7 +31,10 @@ enum OrgPolicyMode {
   // Never valid in a stored document: a section names its mode. A reader that
   // meets it treats the section as AUDIT, the mode that refuses nothing.
   ORG_POLICY_MODE_UNSPECIFIED = 0;
-  // The rule refuses what it does not admit.
+  // The rule refuses what it does not admit, wherever the platform enforces
+  // its section. Where the platform does not yet, it is counted as in AUDIT:
+  // GetOrgPolicyResponse.enforcement says which sections control-plane
+  // enforces.
   ORG_POLICY_MODE_ENFORCE = 1;
   // The rule refuses nothing; what it would have refused is counted.
   ORG_POLICY_MODE_AUDIT = 2;

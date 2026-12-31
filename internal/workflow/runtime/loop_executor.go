@@ -50,6 +50,10 @@ type InlineLoopExecutor struct {
 	// rather than calling the LLM (ask_user_handoff.go).
 	pendingToolBatch *PendingToolBatch
 
+	// iterationOwnedKeys are the input keys the loop's args set for an inline
+	// body in this iteration (syncIterationInputs leaves them alone).
+	iterationOwnedKeys map[string]bool
+
 	// prevIterOutputs holds the outputs from the previous loop iteration,
 	// made available as outputs.* in CEL expressions for inner nodes.
 	prevIterOutputs map[string]interface{}
@@ -137,6 +141,12 @@ type InlineLoopExecutor struct {
 	// moment it is reached; see awaitLiveDetachedSpawnsOrHandoff. Nil until
 	// the first iteration, and consumed by the gate.
 	turnBaseline *detachedSpawnBaseline
+
+	// budget is the loop's own budget while it runs under one; budgetReached
+	// and budgetMessage say which cap ended the loop (loop_budget.go).
+	budget        *budgetMeter
+	budgetReached string
+	budgetMessage string
 }
 
 // detachedSpawnBaseline is a snapshot of a thread's monotonic "something for
@@ -855,7 +865,12 @@ func (e *InlineLoopExecutor) Execute() (*reliantv1.LoopOutput, error) {
 	}
 	e.execContext = placed
 
+	leaveBudget, err := e.enterBudget()
+	if err != nil {
+		return nil, err
+	}
 	out, err := e.execute()
+	leaveBudget(err)
 	if err != nil {
 		return nil, err
 	}
@@ -1111,18 +1126,23 @@ func (e *InlineLoopExecutor) execute() (*reliantv1.LoopOutput, error) {
 			return nil, fmt.Errorf("while condition evaluation failed at iteration %d: %w", e.iteration-1, err)
 		}
 
-		if !shouldContinue {
+		// A budget is checked only where the loop would go on: one that
+		// finished on its last cent finished (loop_budget.go).
+		if err := e.unmeasuredBudgetError(); err != nil {
+			return nil, err
+		}
+		if shouldContinue {
+			e.noteUsedUpBudget()
+		}
+
+		if !shouldContinue || e.budgetReached != "" {
 			// Spec §6.1: the LLM emitting no tool calls must not abandon a
 			// background spawn still in flight — see
 			// awaitLiveDetachedSpawns for why this blocks instead of adding
 			// a third `while` disjunct.
-			resume, handoffErr := e.awaitLiveDetachedSpawnsOrHandoff()
-			if handoffErr != nil {
-				e.logger.Info("[InlineLoop] Handing off while parked on background spawns",
-					"loopID", e.loopID,
-					"iteration", e.iteration,
-				)
-				return nil, handoffErr
+			resume, exitErr := e.awaitSpawnsBeforeExit()
+			if exitErr != nil {
+				return nil, exitErr
 			}
 			if resume {
 				e.logger.Info("[InlineLoop] Detached spawn(s) completed, re-entering loop",
@@ -1135,7 +1155,7 @@ func (e *InlineLoopExecutor) execute() (*reliantv1.LoopOutput, error) {
 				reenteredOnHint = true
 				continue
 			}
-			e.logger.Debug("[InlineLoop] While condition no longer satisfied, exiting",
+			e.logger.Debug("[InlineLoop] While condition no longer satisfied or budget used up, exiting",
 				"loopID", e.loopID,
 				"iteration", e.iteration-1,
 				"while", model.DirectCelExpr(model.GetLoopArgs(e.loopStep.Node).GetWhile()),
@@ -1159,8 +1179,10 @@ func (e *InlineLoopExecutor) execute() (*reliantv1.LoopOutput, error) {
 	}
 
 	return &reliantv1.LoopOutput{
-		Outputs:    protoOutputs,
-		Iterations: int32(e.iteration),
+		Outputs:       protoOutputs,
+		Iterations:    int32(e.iteration),
+		BudgetReached: e.budgetReached,
+		BudgetMessage: e.budgetMessage,
 	}, nil
 }
 
@@ -1318,10 +1340,11 @@ func (e *InlineLoopExecutor) childInputSources(evalResult *reliantv1.Node, fromP
 
 func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, error) {
 	if e.inputPolicy() == core.InputPolicyInlineInheritParentInputs {
-		iterInputs := make(map[string]interface{}, len(e.workflowInputs)+2)
-		for key, value := range e.workflowInputs {
-			iterInputs[key] = value
+		iterInputs, ownedKeys, err := e.inlineLoopBodyInputs(e.ctx, e.buildIterCtx(), e.prevIterOutputs)
+		if err != nil {
+			return nil, fmt.Errorf("failed to evaluate loop args: %w", err)
 		}
+		e.iterationOwnedKeys = ownedKeys
 		iterInputs["loop"] = map[string]interface{}{"iteration": e.iteration}
 		iterInputs["iter"] = e.buildIterCtx()
 		return iterInputs, nil
@@ -1413,7 +1436,7 @@ func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, err
 // update landed, and the resumed step still asked for gpt-5.6-sol@codex.
 //
 //   - Inline body (inherit parent inputs): every parent key except the
-//     iteration's own loop/iter context.
+//     iteration's own loop/iter context and the keys the loop's args set.
 //   - Ref'd body (presets, args, defaults): only keys the body already has —
 //     the body's own inputs are not the parent's.
 //
@@ -1426,7 +1449,7 @@ func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, err
 func (e *InlineLoopExecutor) syncIterationInputs(iterInputs map[string]interface{}) {
 	inherit := e.inputPolicy() == core.InputPolicyInlineInheritParentInputs
 	for key, parentValue := range e.workflowInputs {
-		if key == "loop" || key == "iter" {
+		if key == "loop" || key == "iter" || key == InputKeyWrittenInputs || e.iterationOwnedKeys[key] {
 			continue
 		}
 		current, exists := iterInputs[key]
@@ -1434,6 +1457,21 @@ func (e *InlineLoopExecutor) syncIterationInputs(iterInputs map[string]interface
 			continue
 		}
 		if !exists || !reflect.DeepEqual(current, parentValue) {
+			iterInputs[key] = parentValue
+		}
+	}
+}
+
+// syncRefdIterationInputs copies onto a ref'd body's inputs what the parent has
+// for the same names. Not which of them are written: that is said for the
+// body's own values (setChildWrittenInputs), and the parent's would count an
+// arg made from a node's output.
+func syncRefdIterationInputs(parent, iterInputs map[string]interface{}) {
+	for key, parentValue := range parent {
+		if key == InputKeyWrittenInputs {
+			continue
+		}
+		if current, exists := iterInputs[key]; exists && !reflect.DeepEqual(current, parentValue) {
 			iterInputs[key] = parentValue
 		}
 	}
@@ -1481,6 +1519,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 	if err != nil {
 		return nil, err
 	}
+	defer e.childTracker.holdArgKeys(iterInputs, e.iterationArgKeys(e.iterationOwnedKeys))()
 	e.logger.Debug("[InlineLoop] Built iteration inputs",
 		"loopID", e.loopID,
 		"iteration", e.iteration,
@@ -1581,13 +1620,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 		// step re-dispatched in place after a pause, which syncIterationInputs
 		// covers at the re-dispatch.
 		if e.inputPolicy() == core.InputPolicyRefPresetsArgsDefaults {
-			for key, parentValue := range e.workflowInputs {
-				if _, exists := iterInputs[key]; exists {
-					if !reflect.DeepEqual(iterInputs[key], parentValue) {
-						iterInputs[key] = parentValue
-					}
-				}
-			}
+			syncRefdIterationInputs(e.workflowInputs, iterInputs)
 		}
 
 		// Process join events

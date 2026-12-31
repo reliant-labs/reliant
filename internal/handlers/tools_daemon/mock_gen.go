@@ -2431,6 +2431,53 @@ func (m *MockMachineDrives) RecordMachineDrivesCalls() []MockMachineDrivesRecord
 // Compile-time check.
 var _ MachineDrives = (*MockMachineDrives)(nil)
 
+// forge:section MockDeletedChats
+// forge:hash=496b8a9ddb560554849caa8d1f5dd36359c339b36ea7bf0c8eb5d5b112670c11
+
+// MockDeletedChats is a test mock for the DeletedChats interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockDeletedChats.<Method>Func not set" error.
+type MockDeletedChats struct {
+	contractkit.Recorder
+	ListDeletedChatsFunc func(context.Context, []string) ([]string, error)
+}
+
+// ListDeletedChats records the call and delegates to ListDeletedChatsFunc when set.
+func (m *MockDeletedChats) ListDeletedChats(ctx context.Context, chatIDs []string) ([]string, error) {
+	m.Recorder.Record("ListDeletedChats", ctx, chatIDs)
+	if m.ListDeletedChatsFunc != nil {
+		return m.ListDeletedChatsFunc(ctx, chatIDs)
+	}
+	return nil, contractkit.MockNotSet("MockDeletedChats", "ListDeletedChats")
+}
+
+// MockDeletedChatsListDeletedChatsCall is one recorded call of MockDeletedChats.ListDeletedChats, one
+// field per parameter.
+type MockDeletedChatsListDeletedChatsCall struct {
+	Ctx     context.Context
+	ChatIDs []string
+}
+
+// ListDeletedChatsCalls returns every recorded ListDeletedChats call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListDeletedChats").
+func (m *MockDeletedChats) ListDeletedChatsCalls() []MockDeletedChatsListDeletedChatsCall {
+	var out []MockDeletedChatsListDeletedChatsCall
+	for _, c := range m.Recorder.Calls("ListDeletedChats") {
+		var r MockDeletedChatsListDeletedChatsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatIDs, _ = c.Args[1].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ DeletedChats = (*MockDeletedChats)(nil)
+
 // forge:section MockLocalModels
 // forge:hash=2c88a6818f81b9d2ead839631467f3786ee4863faceca3c08f5661a762d00fc0
 

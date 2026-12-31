@@ -23,7 +23,7 @@ These fields are available on **all** node types. They provide shared functional
 | `id` | string | Yes | Unique within the workflow; other nodes read this node's outputs as nodes.<id>.* |
 | `type` | string | Yes | The node type, such as workflow, call_llm, run or loop; each section below names its own |
 | `condition` | string | No | Raw CEL (no {{ }}): the node runs only when it is true, and is skipped otherwise. On a join node, all or any |
-| `timeout` | string | No | Overrides the node's default timeout, as a duration such as 30s, 5m or 1h30m |
+| `timeout` | string | No | Overrides the node's default timeout, as a duration such as 30s, 5m or 1h30m. An action that creates, posts or sends something is sent once: when its timeout passes, the step fails and the run pauses (an unattended run ends) |
 | `save_message` | SaveMessageConfig | No | A message to save to the thread when the node completes, as a template over output.* |
 | `daemon` | CelDaemonSelector | No | Which machine runs this node's tools, overriding the workflow's daemon setting |
 | `outcome` | string | No | The verdict reaching this node stamps on the run: success, failure, or skipped (it chose not to do its work this time, for an expected reason that clears on its own; not a failure). The last node that runs with one decides the run's outcome (enum: success\|failure\|skipped) |
@@ -278,6 +278,7 @@ Send a prompt to a language model and get a response
 | `thinking_level` | string | - |
 | `continuation` | string | - |
 | `group_folder` | object | - |
+| `no_provider_call` | boolean | - |
 
 ---
 
@@ -304,6 +305,8 @@ Compact conversation context to reduce token usage
 | `message.text` | string |  |
 | `message.phase` | string |  |
 | `skipped_reason` | string | - |
+| `cost` | number | - |
+| `no_provider_call` | boolean | - |
 
 ---
 
@@ -395,8 +398,10 @@ Execute a sub-workflow in a loop with conditions
 | `_completed` | integer | - |
 | `_failed` | integer | - |
 | `_parallel` | boolean | - |
+| `_budget_reached` | string | - |
+| `_budget_message` | string | - |
 
-A sequential loop also exposes each output its body declares, by name, from the last iteration (`nodes.<id>.<output>`). `_results`, `_completed`, `_failed` and `_parallel` are set by parallel loops.
+A sequential loop also exposes each output its body declares, by name, from the last iteration (`nodes.<id>.<output>`). `_results`, `_completed`, `_failed` and `_parallel` are set by parallel loops; `_budget_reached` and `_budget_message` by sequential ones.
 
 ---
 
@@ -505,6 +510,7 @@ Execute a shell command
 |-------|------|----------|---------|-------------|
 | `command` | string | No | - | The shell command to run in the project directory |
 | `credentials` | string | No | - | Set to none to run the command with no GitHub, git, ssh or cloud credentials. On Linux it runs in a sandbox where the daemon's credential files are absent, and is refused where the kernel cannot provide one; on macOS and Windows only the environment is cleaned |
+| `network` | string | No | - | With credentials: none, set to none to run the command with no network but its own loopback. Needs Linux and Reliant v1.93.0 or later on the machine; the command is refused elsewhere |
 
 ### Outputs
 

@@ -120,7 +120,7 @@ export function buildDaemonChoices(
  * sentinel rather than a second control, so there is still exactly one place
  * that says where runs execute.
  */
-export const NO_MACHINE = "__no_machine__";
+export { NO_MACHINE } from "@reliantlabs/app-core/machine-filter";
 
 /** "Runs on" in words for an automation with no machine. */
 export const NO_MACHINE_LABEL = "No machine";

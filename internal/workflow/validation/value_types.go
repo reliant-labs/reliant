@@ -402,7 +402,7 @@ func didYouMean(target string, candidates []string) string {
 	}
 	best, bestDist := "", len(target)+1
 	for _, c := range candidates {
-		if d := levenshtein(target, c); d < bestDist && d <= 3 {
+		if d := model.EditDistance(target, c); d < bestDist && d <= 3 {
 			best, bestDist = c, d
 		}
 	}

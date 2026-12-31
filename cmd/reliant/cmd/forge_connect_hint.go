@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/reliant-labs/forge/pkg/credentials"
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
 	"github.com/reliant-labs/reliant/internal/cliauth"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 )
@@ -46,7 +47,7 @@ func forgeConnectHint(fargs []string, d connectHintDeps) string {
 	if d.getenv(forgeConnectHintEnv) != "" || d.getenv(daemonpolicy.AgentShellEnv) != "" {
 		return ""
 	}
-	server := strings.TrimSpace(d.getenv(envServerURL))
+	server := strings.TrimSpace(d.getenv(cliconn.EnvServerURL))
 	if server == "" {
 		server = d.defaultServer
 	}
@@ -111,7 +112,7 @@ func exportForgeConnectHint(fargs []string) {
 	case caller != "":
 		hint = caller
 	default:
-		defaultServer, _ := buildConnectionDefaults()
+		defaultServer, _ := cliconn.BuildConnectionDefaults()
 		hint = forgeConnectHint(fargs, connectHintDeps{
 			getenv: func(k string) string {
 				if k == forgeConnectHintEnv {

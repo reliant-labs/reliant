@@ -171,7 +171,7 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 
 	if len(currentContextMessages) == 0 {
 		// No messages to compact - nothing to do
-		return CompactOutput{}, nil
+		return CompactOutput{NoProviderCall: true}, nil
 	}
 
 	// A compaction that cannot shrink the context is the next turn's
@@ -185,7 +185,7 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 	force := model.CelBoolValue(input.Node.GetCompact().GetForce())
 	if reclaim := message.EstimateCompactionReclaim(currentContextMessages); !force && !reclaim.Worthwhile() {
 		a.skips.report(newCompactionSkip(rtx.ChatID, thread, currentContextMessages, reclaim))
-		return CompactOutput{SkippedReason: compactionSkippedReason(reclaim)}, nil
+		return CompactOutput{SkippedReason: compactionSkippedReason(reclaim), NoProviderCall: true}, nil
 	}
 
 	turn, err := a.lastTurn(ctx, rtx.ChatID, thread)
@@ -201,13 +201,14 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 	}
 	if turn == nil {
 		logging.InfoContext(ctx, "[COMPACTION] No recorded turn to repeat; retaining original context", "chatID", rtx.ChatID, "thread", thread)
-		return CompactOutput{SkippedReason: noTurnToRepeat}, nil
+		return CompactOutput{SkippedReason: noTurnToRepeat, NoProviderCall: true}, nil
 	}
 
 	// Emit thread update to show "Summarizing conversation" in the UI
 	a.emitThreadUpdate(ctx, rtx.ChatID, thread, "active", "Compact")
 
-	summary, err := a.summarize(ctx, chat, thread, rtx, turn, currentContextMessages, selected)
+	summary, meter, err := a.summarize(ctx, chat, thread, rtx, turn, currentContextMessages, selected)
+	cost, answered := meter.cost()
 	if err != nil {
 		var noConsent *personalFundingRefused
 		if errors.As(err, &noConsent) {
@@ -216,14 +217,14 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 			// decides next, asking or waiting as it must.
 			logging.InfoContext(ctx, "[COMPACTION] No consent to the person's own account; leaving the turn to decide", "chatID", rtx.ChatID, "thread", thread, "provider", noConsent.Provider)
 			a.emitThreadUpdate(ctx, rtx.ChatID, thread, "active", "")
-			return CompactOutput{SkippedReason: noConsent.Error()}, nil
+			return CompactOutput{SkippedReason: noConsent.Error(), Cost: cost, NoProviderCall: !answered}, nil
 		}
 		if errors.Is(err, errCompactionOverflow) {
 			// Reuse the existing non-destructive skip outcome. Do not create a
 			// new context window from an unusable or incomplete summary.
 			logging.WarnContext(ctx, "[COMPACTION] Retaining original context", "chatID", rtx.ChatID, "thread", thread, "error", err)
 			a.emitThreadUpdate(ctx, rtx.ChatID, thread, "active", "")
-			return CompactOutput{SkippedReason: err.Error()}, nil
+			return CompactOutput{SkippedReason: err.Error(), Cost: cost, NoProviderCall: !answered}, nil
 		}
 		a.clearCompacting(ctx, rtx.ChatID, thread)
 		return CompactOutput{}, fmt.Errorf("failed to generate compaction summary: %w", err)
@@ -245,7 +246,7 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 	err = a.saveCompactionMessage(ctx, rtx.ChatID, thread, summary, beside)
 	if errors.Is(err, errThreadMovedOn) || errors.Is(err, errCompactionStopped) {
 		a.clearCompacting(ctx, rtx.ChatID, thread)
-		return CompactOutput{SkippedReason: err.Error()}, nil
+		return CompactOutput{SkippedReason: err.Error(), Cost: cost, NoProviderCall: !answered}, nil
 	}
 	if err != nil {
 		a.clearCompacting(ctx, rtx.ChatID, thread)
@@ -260,6 +261,8 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 			Role: "system",
 			Text: summary,
 		},
+		Cost:           cost,
+		NoProviderCall: !answered,
 	}, nil
 }
 
@@ -308,8 +311,8 @@ const toolsUnavailable = "Tools are unavailable while this conversation is being
 //
 // What follows the history (the instruction, and any refused tool calls) is
 // kept apart from it and only ever grows, so a resend extends the prefix the
-// request before it wrote.
-func (a *CompactActivity) summarize(ctx context.Context, chat *db.Chat, thread string, live RuntimeContext, turn *turnSnapshot, history []message.Message, selected ...*reliantv1.CelModelSelector) (string, error) {
+// request before it wrote. The meter it returns holds what the requests cost.
+func (a *CompactActivity) summarize(ctx context.Context, chat *db.Chat, thread string, live RuntimeContext, turn *turnSnapshot, history []message.Message, selected ...*reliantv1.CelModelSelector) (summary string, meter *usageMeter, err error) {
 	rtx, args := turn.forCompaction(live)
 	// A fallback lease takes precedence over the workflow's selector, just as
 	// it does for ordinary turns (including the built-in agent's selector).
@@ -325,56 +328,56 @@ func (a *CompactActivity) summarize(ctx context.Context, chat *db.Chat, thread s
 		rtx.FallbackModel = ""
 		rtx.ManualFallback = false
 	}
-	ctx, rtx, err := a.requests.threadContext(ctx, chat, rtx, args)
+	ctx, rtx, err = a.requests.threadContext(ctx, chat, rtx, args)
 	if err != nil {
-		return "", err
+		return "", meter, err
 	}
 	req, err := a.requests.buildRequest(ctx, requestSource{chat: chat, thread: thread, history: history, rtx: rtx, args: args, compaction: turn})
 	if err != nil {
-		return "", err
+		return "", meter, err
 	}
 	// Ordinary turns may trim request-only tool output, but a summary replaces
 	// the persisted window. Never summarize source content the model cannot see.
 	if message.TrimMessagesToFitContextWindow(cloneMessagesForTrim(req.history), req.systemPrompts, wrapToolsForEstimation(req.tools), req.ceiling) {
-		return "", errCompactionOverflow
+		return "", meter, errCompactionOverflow
 	}
 	sent, _, err := req.prepare(ctx, chat.ID, thread, req.history)
 	if err != nil {
-		return "", err
+		return "", meter, err
 	}
 	tail := []message.Message{{Role: message.User, Parts: []message.ContentPart{message.TextContent{Text: compactionMsg}}}}
 
 	// Each request below is one the provider counted; the meter records each.
-	meter := newUsageMeter(a.requests.usage, chat.UserID, chat.ID, store.LLMPurposeCompaction).inProject(chat.ProjectID)
+	meter = newUsageMeter(a.requests.usage, chat.UserID, chat.ID, store.LLMPurposeCompaction).inProject(chat.ProjectID)
 	meter.prepared = true
 	callCtx := a.requests.routing.observe(ctx, chat.UserID, req.resolved.Account)
 	for toolReplies := 0; ; {
 		if err := ctx.Err(); err != nil {
-			return "", err
+			return "", meter, err
 		}
 		reply, err := meter.streamAndAccumulate(callCtx, req.resolved, req.systemPrompts, slices.Concat(sent, tail), req.tools)
 		if drivererrors.IsContextOverflow(err) {
 			// A smaller resend would omit source content permanently after save.
-			return "", fmt.Errorf("%w: %w", errCompactionOverflow, err)
+			return "", meter, fmt.Errorf("%w: %w", errCompactionOverflow, err)
 		}
 		if err != nil {
-			return "", a.requests.routing.providerFailure(ctx, fmt.Errorf("failed to generate summary: %w", err), req.failedCall(chat, thread, rtx.Failover))
+			return "", meter, a.requests.routing.providerFailure(ctx, fmt.Errorf("failed to generate summary: %w", err), req.failedCall(chat, thread, rtx.Failover))
 		}
 		if len(reply.ToolCalls) == 0 && len(reply.DroppedToolCalls) > 0 {
 			// It was cut off while calling a tool, and the driver dropped the
 			// call: nothing to answer, and its text is no handoff.
-			return "", fmt.Errorf("the model was cut off calling a tool instead of writing the summary")
+			return "", meter, fmt.Errorf("the model was cut off calling a tool instead of writing the summary")
 		}
 		if len(reply.ToolCalls) == 0 {
 			if strings.TrimSpace(reply.Content) == "" {
-				return "", fmt.Errorf("empty summary generated")
+				return "", meter, fmt.Errorf("empty summary generated")
 			}
-			return reply.Content, nil
+			return reply.Content, meter, nil
 		}
 		// Text beside a tool call is the model carrying on with the task, not
 		// the handoff.
 		if toolReplies == compactionToolReplies {
-			return "", fmt.Errorf("the model called tools instead of writing the summary, %d times", toolReplies+1)
+			return "", meter, fmt.Errorf("the model called tools instead of writing the summary, %d times", toolReplies+1)
 		}
 		toolReplies++
 		logging.WarnContext(ctx, "[COMPACTION] The model called tools instead of writing the summary; refusing them and asking again",
@@ -749,7 +752,6 @@ func (a *GenerateTitleActivity) generateTitleFrom(ctx context.Context, chat *db.
 		OrgID:               chatOrgID(chat),
 		Attended:            who.attended,
 		UnattendedAnySource: who.anySource,
-		Collaborator:        who.collaborator,
 		// The chat's consent (§10), read and never written: a title spends
 		// the person's own account only where the chat's turn already may.
 		ChatID:      chatID,

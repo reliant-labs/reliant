@@ -621,7 +621,10 @@ var outputReadNames = map[string]map[string]string{
 		"completed":  model.LoopOutputCompletedField,
 		"failed":     model.LoopOutputFailedField,
 		"parallel":   model.LoopOutputParallelField,
-		"outputs":    "",
+
+		"budget_reached": model.LoopOutputBudgetReachedField,
+		"budget_message": model.LoopOutputBudgetMessageField,
+		"outputs":        "",
 	},
 	model.NodeTypeJoin: {
 		"sources": model.JoinOutputSourcesField,
@@ -632,7 +635,7 @@ var outputReadNames = map[string]map[string]string{
 // the workflow author rather than by the node type.
 var outputNotes = map[string]string{
 	model.NodeTypeLoop: "A sequential loop also exposes each output its body declares, by name, from the last iteration " +
-		"(`nodes.<id>.<output>`). `_results`, `_completed`, `_failed` and `_parallel` are set by parallel loops.",
+		"(`nodes.<id>.<output>`). `_results`, `_completed`, `_failed` and `_parallel` are set by parallel loops; `_budget_reached` and `_budget_message` by sequential ones.",
 	model.NodeTypeWorkflow: "Each output the sub-workflow declares is also on the node, by name (`nodes.<id>.<output>`).",
 }
 

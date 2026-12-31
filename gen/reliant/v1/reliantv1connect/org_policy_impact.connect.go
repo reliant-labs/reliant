@@ -38,6 +38,9 @@ const (
 	// OrgPolicyImpactServiceGetPolicyImpactProcedure is the fully-qualified name of the
 	// OrgPolicyImpactService's GetPolicyImpact RPC.
 	OrgPolicyImpactServiceGetPolicyImpactProcedure = "/reliant.v1.OrgPolicyImpactService/GetPolicyImpact"
+	// OrgPolicyImpactServiceGetPolicyEnforcementProcedure is the fully-qualified name of the
+	// OrgPolicyImpactService's GetPolicyEnforcement RPC.
+	OrgPolicyImpactServiceGetPolicyEnforcementProcedure = "/reliant.v1.OrgPolicyImpactService/GetPolicyEnforcement"
 )
 
 // OrgPolicyImpactServiceClient is a client for the reliant.v1.OrgPolicyImpactService service.
@@ -47,6 +50,13 @@ type OrgPolicyImpactServiceClient interface {
 	// call it made in the last window_days: how many would be refused at their
 	// next call, and why. It reads only; nothing is written or enforced.
 	GetPolicyImpact(context.Context, *connect.Request[v1.GetPolicyImpactRequest]) (*connect.Response[v1.GetPolicyImpactResponse], error)
+	// GetPolicyEnforcement says which policy sections this deployment's reliant
+	// servers enforce today, so the Policies page never calls a rule enforced
+	// that is only counted. It is the platform's side alone: a section refuses
+	// something when its level here is ENFORCE and its own mode is too. The
+	// answer is the same for every org and names none, so any signed-in caller
+	// may ask: a policy binds every member, and every member may read it.
+	GetPolicyEnforcement(context.Context, *connect.Request[v1.GetPolicyEnforcementRequest]) (*connect.Response[v1.GetPolicyEnforcementResponse], error)
 }
 
 // NewOrgPolicyImpactServiceClient constructs a client for the reliant.v1.OrgPolicyImpactService
@@ -67,17 +77,30 @@ func NewOrgPolicyImpactServiceClient(httpClient connect.HTTPClient, baseURL stri
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getPolicyEnforcement: connect.NewClient[v1.GetPolicyEnforcementRequest, v1.GetPolicyEnforcementResponse](
+			httpClient,
+			baseURL+OrgPolicyImpactServiceGetPolicyEnforcementProcedure,
+			connect.WithSchema(orgPolicyImpactServiceMethods.ByName("GetPolicyEnforcement")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // orgPolicyImpactServiceClient implements OrgPolicyImpactServiceClient.
 type orgPolicyImpactServiceClient struct {
-	getPolicyImpact *connect.Client[v1.GetPolicyImpactRequest, v1.GetPolicyImpactResponse]
+	getPolicyImpact      *connect.Client[v1.GetPolicyImpactRequest, v1.GetPolicyImpactResponse]
+	getPolicyEnforcement *connect.Client[v1.GetPolicyEnforcementRequest, v1.GetPolicyEnforcementResponse]
 }
 
 // GetPolicyImpact calls reliant.v1.OrgPolicyImpactService.GetPolicyImpact.
 func (c *orgPolicyImpactServiceClient) GetPolicyImpact(ctx context.Context, req *connect.Request[v1.GetPolicyImpactRequest]) (*connect.Response[v1.GetPolicyImpactResponse], error) {
 	return c.getPolicyImpact.CallUnary(ctx, req)
+}
+
+// GetPolicyEnforcement calls reliant.v1.OrgPolicyImpactService.GetPolicyEnforcement.
+func (c *orgPolicyImpactServiceClient) GetPolicyEnforcement(ctx context.Context, req *connect.Request[v1.GetPolicyEnforcementRequest]) (*connect.Response[v1.GetPolicyEnforcementResponse], error) {
+	return c.getPolicyEnforcement.CallUnary(ctx, req)
 }
 
 // OrgPolicyImpactServiceHandler is an implementation of the reliant.v1.OrgPolicyImpactService
@@ -88,6 +111,13 @@ type OrgPolicyImpactServiceHandler interface {
 	// call it made in the last window_days: how many would be refused at their
 	// next call, and why. It reads only; nothing is written or enforced.
 	GetPolicyImpact(context.Context, *connect.Request[v1.GetPolicyImpactRequest]) (*connect.Response[v1.GetPolicyImpactResponse], error)
+	// GetPolicyEnforcement says which policy sections this deployment's reliant
+	// servers enforce today, so the Policies page never calls a rule enforced
+	// that is only counted. It is the platform's side alone: a section refuses
+	// something when its level here is ENFORCE and its own mode is too. The
+	// answer is the same for every org and names none, so any signed-in caller
+	// may ask: a policy binds every member, and every member may read it.
+	GetPolicyEnforcement(context.Context, *connect.Request[v1.GetPolicyEnforcementRequest]) (*connect.Response[v1.GetPolicyEnforcementResponse], error)
 }
 
 // NewOrgPolicyImpactServiceHandler builds an HTTP handler from the service implementation. It
@@ -104,10 +134,19 @@ func NewOrgPolicyImpactServiceHandler(svc OrgPolicyImpactServiceHandler, opts ..
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	orgPolicyImpactServiceGetPolicyEnforcementHandler := connect.NewUnaryHandler(
+		OrgPolicyImpactServiceGetPolicyEnforcementProcedure,
+		svc.GetPolicyEnforcement,
+		connect.WithSchema(orgPolicyImpactServiceMethods.ByName("GetPolicyEnforcement")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.OrgPolicyImpactService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case OrgPolicyImpactServiceGetPolicyImpactProcedure:
 			orgPolicyImpactServiceGetPolicyImpactHandler.ServeHTTP(w, r)
+		case OrgPolicyImpactServiceGetPolicyEnforcementProcedure:
+			orgPolicyImpactServiceGetPolicyEnforcementHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -119,4 +158,8 @@ type UnimplementedOrgPolicyImpactServiceHandler struct{}
 
 func (UnimplementedOrgPolicyImpactServiceHandler) GetPolicyImpact(context.Context, *connect.Request[v1.GetPolicyImpactRequest]) (*connect.Response[v1.GetPolicyImpactResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.OrgPolicyImpactService.GetPolicyImpact is not implemented"))
+}
+
+func (UnimplementedOrgPolicyImpactServiceHandler) GetPolicyEnforcement(context.Context, *connect.Request[v1.GetPolicyEnforcementRequest]) (*connect.Response[v1.GetPolicyEnforcementResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.OrgPolicyImpactService.GetPolicyEnforcement is not implemented"))
 }

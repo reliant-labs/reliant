@@ -18,6 +18,7 @@ import (
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/chatselection"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
@@ -25,7 +26,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // Deps holds dependencies for the chat service. The composition graph
@@ -149,20 +149,6 @@ type Deps struct {
 	// transcript falls back to neutral ones.
 	// forge:optional-dep
 	Members MemberDirectory
-	// FundingLeases, PersonPicks and Settings say whether the owner put a chat on
-	// their own AI account, which a member's send is refused for (§5.3).
-	// Without them a member's send to a chat in an org is refused (fail
-	// closed); the owner's sends never read them.
-	// forge:optional-dep
-	FundingLeases FundingLeases
-	// forge:optional-dep
-	PersonPicks PersonPicks
-	// Settings reads the owner's per-org funding preference
-	// (orgfunding.SettingKey), which a chat with no order of its own follows.
-	// rowreads.Reads satisfies it.
-	// forge:optional-dep
-	Settings SettingsReader
-
 	// Workflows, Worktrees and ProjectRows are the by-id reads the run
 	// lifecycle and the launcher make (store.WorkflowExtStore,
 	// WorktreeExtStore, ProjectExtStore).
@@ -196,6 +182,10 @@ type Deps struct {
 	// Attendance tells an automation's chat from a person's
 	// (ChatAttendance, deps.go) when a run is started that nobody asked for.
 	Attendance ChatAttendance
+	// PRLinks reads the pull requests a chat opened, for its owner
+	// (chatprlinks.Service). Nil fails ListChatPullRequests.
+	// forge:optional-dep
+	PRLinks PRLinks
 }
 
 // Temporal is the slice of the Temporal client the chat handlers use, and

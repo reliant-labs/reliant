@@ -15,8 +15,8 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -38,7 +38,7 @@ func (r ormRecordReader) GetProjectMachineConfigRecord(ctx context.Context, proj
 }
 
 // NewRepoConfigStore creates a StoredConfigStore backed by the stored project config records.
-func NewRepoConfigStore(repo ConfigRecordReader) config.StoredConfigStore {
+func NewRepoConfigStore(repo ConfigRecordReader) projectconfig.StoredConfigStore {
 	return &repoConfigStore{repo: repo}
 }
 
@@ -46,9 +46,9 @@ type repoConfigStore struct {
 	repo ConfigRecordReader
 }
 
-var _ config.MachineConfigStore = (*repoConfigStore)(nil)
+var _ projectconfig.MachineConfigStore = (*repoConfigStore)(nil)
 
-func (s *repoConfigStore) GetProjectConfigRecord(ctx context.Context, projectID string) (*config.StoredProjectConfigRecord, error) {
+func (s *repoConfigStore) GetProjectConfigRecord(ctx context.Context, projectID string) (*projectconfig.StoredProjectConfigRecord, error) {
 	record, err := s.repo.GetProjectConfigRecord(ctx, projectID)
 	if err != nil {
 		return nil, err
@@ -58,7 +58,7 @@ func (s *repoConfigStore) GetProjectConfigRecord(ctx context.Context, projectID 
 
 // GetProjectMachineConfigRecord implements config.MachineConfigStore: one
 // machine's own snapshot, which a run on that machine reads.
-func (s *repoConfigStore) GetProjectMachineConfigRecord(ctx context.Context, projectID, daemonID string) (*config.StoredProjectConfigRecord, bool, error) {
+func (s *repoConfigStore) GetProjectMachineConfigRecord(ctx context.Context, projectID, daemonID string) (*projectconfig.StoredProjectConfigRecord, bool, error) {
 	record, synced, err := s.repo.GetProjectMachineConfigRecord(ctx, projectID, daemonID)
 	if err != nil || !synced {
 		return nil, false, err
@@ -66,8 +66,8 @@ func (s *repoConfigStore) GetProjectMachineConfigRecord(ctx context.Context, pro
 	return storedRecord(record), true, nil
 }
 
-func storedRecord(record *core.ProjectConfigRecord) *config.StoredProjectConfigRecord {
-	return &config.StoredProjectConfigRecord{
+func storedRecord(record *core.ProjectConfigRecord) *projectconfig.StoredProjectConfigRecord {
+	return &projectconfig.StoredProjectConfigRecord{
 		ProjectID: record.ProjectID,
 		// DaemonID distinguishes a real daemon push from CreateProject's seed
 		// placeholder — the fact behind Config.SnapshotSynced.

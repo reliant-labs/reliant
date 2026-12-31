@@ -22,6 +22,7 @@ import { CurrentProjectDetails } from "./projects/CurrentProjectDetails";
 import { MoveProjectOrgDialog } from "./projects/MoveProjectOrgDialog";
 import { ProjectMachines } from "./projects/ProjectMachines";
 import { ProjectMoveSection } from "./projects/ProjectMoveSection";
+import { EditProjectDialog } from "./projects/EditProjectDialog";
 import { ProjectsTable } from "./projects/ProjectsTable";
 import { projectMatchesQuery, sortProjectsForSettings } from "./projects/projectSource";
 import { projectChatsPath, settingsPath } from "@/lib/paths";
@@ -32,7 +33,7 @@ const FILTER_THRESHOLD = 8;
 /**
  * Settings → Projects: the one page for managing projects — every project
  * Reliant works in, to open, rename, share with its org or remove, and Add
- * project. It is about
+ * project. The pencil edits a project's name and sharing. It is about
  * the user's PROJECTS — plural — with the current one summarised underneath.
  *
  * There is no other project page: switching is the sidebar's project menu,
@@ -53,6 +54,7 @@ export function ProjectsSection() {
   const [isRemoving, setIsRemoving] = useState(false);
   const [openingProjectId, setOpeningProjectId] = useState<string | null>(null);
   const [movingProject, setMovingProject] = useState<Project | null>(null);
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
   // Moving a project needs a second org to move it to.
   const { canSwitch: canSwitchOrg } = useActiveOrg();
   // Hiding a project only takes it out of the sidebar: it stays listed here,
@@ -94,15 +96,6 @@ export function ProjectsSection() {
       toast.error(`Could not open ${project.name}`);
     } finally {
       setOpeningProjectId(null);
-    }
-  };
-
-  const renameProject = async (project: Project, name: string) => {
-    try {
-      await updateProject(project.id, { name });
-    } catch (error) {
-      logger.error("[ProjectsSection] Failed to rename project", error);
-      toast.error(`Could not rename ${project.name}`);
     }
   };
 
@@ -216,7 +209,7 @@ export function ProjectsSection() {
                 currentProjectId={currentProject?.id}
                 onOpen={(project) => void openProject(project)}
                 onRemove={setPendingRemoval}
-                onRename={(project, name) => void renameProject(project, name)}
+                onEdit={setEditingProject}
                 openingProjectId={openingProjectId}
                 hiddenProjectIds={sidebarPrefs.hidden}
                 onSetHidden={sidebarPrefs.setHidden}
@@ -251,6 +244,15 @@ export function ProjectsSection() {
       )}
 
       {share.dialog}
+
+      {editingProject && (
+        <EditProjectDialog
+          project={editingProject}
+          orgName={share.orgName(editingProject)}
+          onRename={(name) => updateProject(editingProject.id, { name })}
+          onClose={() => setEditingProject(null)}
+        />
+      )}
 
       <RemoveProjectModal
         isOpen={!!pendingRemoval}

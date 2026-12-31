@@ -37,6 +37,37 @@ it("exposes only permitted sidebar actions and opens a selected chat", async () 
   act(() => tree.unmount());
 });
 
+it("offers workspace creation only when supplied by the project scope", async () => {
+  const onNewWorkspace = jest.fn();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<WorkspaceSidebar chats={[]} open={() => {}} />);
+  });
+  expect(tree.root.findAllByProps({ accessibilityLabel: "New workspace" })).toHaveLength(0);
+  act(() =>
+    tree.update(<WorkspaceSidebar chats={[]} open={() => {}} onNewWorkspace={onNewWorkspace} />),
+  );
+  act(() => tree.root.findByProps({ accessibilityLabel: "New workspace" }).props.onPress());
+  expect(onNewWorkspace).toHaveBeenCalledTimes(1);
+  act(() => tree.unmount());
+});
+
+it("orders the sidebar by creation time with stable id ties", async () => {
+  const chats = [
+    { id: "z", title: "Z", createdAt: "2026-01-01T00:00:00Z" },
+    { id: "old", title: "Old", createdAt: "2025-01-01T00:00:00Z" },
+    { id: "a", title: "A", createdAt: "2026-01-01T00:00:00Z" },
+  ] as Chat[];
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(<WorkspaceSidebar chats={chats} open={() => {}} />);
+  });
+  const labels = tree.root.findAllByType(Text).map((node) => node.props.children);
+  expect(labels.filter((value) => ["A", "Z", "Old"].includes(value))).toEqual(["A", "Z", "Old"]);
+  expect(chats.map((item) => item.id)).toEqual(["z", "old", "a"]);
+  act(() => tree.unmount());
+});
+
 it("search uses parent results and reports loading, errors and empty states", async () => {
   const change = jest.fn();
   const cancel = jest.fn();

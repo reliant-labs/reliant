@@ -631,8 +631,15 @@ schema ReliantConfigIdleReclaim:
         worktree_node_modules_idle != "", "worktree_node_modules_idle = \"\" cannot reach the process: an empty RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE counts as unset, so it would load the default \"72h\" — set a value, or change its default in the proto"
         stale_work != "", "stale_work = \"\" cannot reach the process: an empty RELIANT_IDLE_RECLAIM_STALE_WORK counts as unset, so it would load the default \"48h\" — set a value, or change its default in the proto"
 
+# forge:section schema ReliantConfigChatPrLinks
+# forge:hash=c203e9543c466e9286586d30771fb5c244d9be3d6bd542e3181fe55a0725111f
+# ReliantConfigChatPrLinks is the chat_pr_links block (ChatPRLinksConfig) — author its values in config.k as `chat_pr_links.<field> = ...`.
+schema ReliantConfigChatPrLinks:
+    # Enable unverified shell PR links only after safe readers are the supported rollback baseline
+    enable_shell_pr_links: bool = False
+
 # forge:section schema ReliantConfig
-# forge:hash=8e5f05c2b1de77b6022f25bc3da693beafdfcbddcc9896672935f993c479aec0
+# forge:hash=56aa45ce0d769fb8c603a11e233893e896e2bf5ce0a8cc51535e24989aa656cf
 schema ReliantConfig:
     # log config block (LogConfig). Set its fields as `log.<field> = ...`.
     log: ReliantConfigLog = ReliantConfigLog {}
@@ -648,6 +655,8 @@ schema ReliantConfig:
     machine_org: ReliantConfigMachineOrg = ReliantConfigMachineOrg {}
     # idle_reclaim config block (IdleReclaimConfig). Set its fields as `idle_reclaim.<field> = ...`.
     idle_reclaim: ReliantConfigIdleReclaim = ReliantConfigIdleReclaim {}
+    # chat_pr_links config block (ChatPRLinksConfig). Set its fields as `chat_pr_links.<field> = ...`.
+    chat_pr_links: ReliantConfigChatPrLinks = ReliantConfigChatPrLinks {}
 
 # forge:section env-map reliantConfigEnvMap
 # forge:hash=b6d59175cfbe3674b1beacb0e82b712699f93bd21c82d21648a5b68b7da62db8
@@ -733,6 +742,10 @@ reliantConfigEnvMap = lambda c: ReliantConfig, config_secrets: [str] -> {str: st
         "RELIANT_IDLE_RECLAIM_SCRATCH_REMOVE_IDLE" = c.idle_reclaim.scratch_remove_idle
         "RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE" = c.idle_reclaim.worktree_node_modules_idle
         "RELIANT_IDLE_RECLAIM_STALE_WORK" = c.idle_reclaim.stale_work
+
+        # forge:section reliantConfigEnvMap values chat_pr_links
+        # forge:hash=138e77a916aa5de76c1d96fbc23b67c23d664fcd6259a98f0017305e5fba334d
+        "RELIANT_CHAT_PR_LINKS_ENABLE_SHELL_PR_LINKS" = "true" if c.chat_pr_links.enable_shell_pr_links else "false"
 
         # forge:section reliantConfigEnvMap values (end)
         # forge:hash=e1769827ac16f2cb38e2dd9a87b234861e5af33f295889268d5884a88256e96c
@@ -2580,6 +2593,10 @@ ROOTS: {str: Root} = {
             "RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE",
             "RELIANT_IDLE_RECLAIM_STALE_WORK",
 
+            # forge:section root api env chat_pr_links
+            # forge:hash=1fcdee0a85b4d4f2ec743d8e17880955ab3437e3db073636ea537339386fd702
+            "RELIANT_CHAT_PR_LINKS_ENABLE_SHELL_PR_LINKS",
+
             # forge:section root api env (root)
             # forge:hash=b10aa6c43f1401efa267f9b8fe3292c61e2c9e019689a9c9f6909a2ef8c0d3e5
             "JWT_PUBLIC_KEY",
@@ -2901,6 +2918,10 @@ ROOTS: {str: Root} = {
             "RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE",
             "RELIANT_IDLE_RECLAIM_STALE_WORK",
 
+            # forge:section root gateway env chat_pr_links
+            # forge:hash=a135c4d42ed49296af25bbf263c384ed4e2e2e0a9145287ee72ce12b3620309b
+            "RELIANT_CHAT_PR_LINKS_ENABLE_SHELL_PR_LINKS",
+
             # forge:section root gateway env (root)
             # forge:hash=4c5010083e7abb0b31b82663f64ed7f71a7bc907a0b8256bbfd0443a6059ca55
             "DATABASE_DRIVER",
@@ -3064,6 +3085,10 @@ ROOTS: {str: Root} = {
             "RELIANT_IDLE_RECLAIM_SCRATCH_REMOVE_IDLE",
             "RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE",
             "RELIANT_IDLE_RECLAIM_STALE_WORK",
+
+            # forge:section root worker env chat_pr_links
+            # forge:hash=d26f58bdb3e86449b964c52e6efd207b854c05e9ea2774ff1d723475ae96b068
+            "RELIANT_CHAT_PR_LINKS_ENABLE_SHELL_PR_LINKS",
 
             # forge:section root worker env (root)
             # forge:hash=84aaf81e7e16a419f918f4ddcce4e4a5c2fb7ca9a2e408ffd246c84e9dc5f6f3
@@ -3249,7 +3274,7 @@ ROOTS: {str: Root} = {
             "NATS_URL",
 
             # forge:section root worker required_secrets (end)
-            # forge:hash=8e67589db1a87f063908fd4a1f80c1a406a5d200d1bee1157bd2171a4e54425c
+            # forge:hash=473fedb46419251313c97dd99fe1ece0a43e97fbdf3e13c57a36b87c64d21762
         ]
         families = [RootFamily {prefix = "RELIANT_OAUTH_", suffix = "_CLIENT_ID"}, RootFamily {prefix = "RELIANT_OAUTH_", suffix = "_CLIENT_SECRET", sensitive = True}]
     }
@@ -3266,7 +3291,7 @@ root_of = lambda name: str -> {str:} {
 rootEnvMap = lambda c: ReliantProcess, w: any -> {str: str | forge.SecretRef} {
     assert w.root in ROOTS, "workload '${w.name}': root \"${w.root}\" is not a root of this binary — the roots are ${sorted([_k for _k in ROOTS])}"
     _r = ROOTS[w.root]
-    assert not w.args or w.args == _r.args, "workload '${w.name}': args ${w.args} do not run root \"${w.root}\", which runs as ${_r.args} — bind it with config_gen.root_of(\"${w.root}\")"
+    assert not w.args or w.args == _r.args, "workload '${w.name}': args ${w.args} do not run root \"${w.root}\", which runs as ${_r.args} — bind it with config_gen.root_of(\"${w.root}\"), which sets them. For a setting passed as a flag, give its config field an env_var and set it in the env's config, or keep the explicit args and do not bind the workload to a root"
     _opted = w.config_secrets or []
     _fam_secrets = [_f.prefix + "<KEY>" + _f.suffix for _f in _r.families if _f.sensitive]
     _required = _r.required_secrets + [_f.prefix + "<KEY>" + _f.suffix for _f in _r.families if _f.sensitive and _f.required]

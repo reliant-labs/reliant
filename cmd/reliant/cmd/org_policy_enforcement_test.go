@@ -9,8 +9,8 @@ import (
 	"github.com/reliant-labs/forge/pkg/kcleval"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/reliant-labs/reliant/internal/app"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 const orgPolicyIntegrationsEnv = "RELIANT_ORGS_POLICY_ENFORCEMENT_INTEGRATIONS"

@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"gopkg.in/yaml.v3"
 )
 
@@ -225,7 +225,7 @@ models:
     local:
       base_url: http://localhost:11434/v1
 `
-	var cfg config.Config
+	var cfg projectconfig.Config
 	if err := yaml.Unmarshal([]byte(configContent), &cfg); err != nil {
 		t.Fatalf("yaml.Unmarshal failed: %v", err)
 	}
@@ -384,7 +384,7 @@ models:
 		t.Fatal(err)
 	}
 
-	var directCfg config.Config
+	var directCfg projectconfig.Config
 	if err := yaml.Unmarshal(data, &directCfg); err != nil {
 		t.Fatalf("Direct YAML unmarshal failed: %v", err)
 	}

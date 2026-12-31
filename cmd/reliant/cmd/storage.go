@@ -198,3 +198,7 @@ func printIdleEntries(w io.Writer, entries []idlereclaim.Entry) {
 	}
 	_ = tw.Flush()
 }
+
+func stateDirFlag(c *cobra.Command, dir *string) {
+	c.Flags().StringVar(dir, "state-dir", "", "the reclaim state directory (default ~/.reliant/reclaim)")
+}

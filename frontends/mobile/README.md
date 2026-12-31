@@ -5,6 +5,33 @@ same Reliant API as the web app, and the TypeScript SDK's chat session. Metro
 builds the SDK client from source against this app's generated descriptors; it
 does not require a web build or a separate SDK release.
 
+## Generated descriptors and resolution
+
+Mobile's checked-in `src/gen` descriptors come from `buf.gen.yaml` in this
+frontend, using the app's protoc-gen-es with relative `.js` import specifiers.
+Forge generates the app-local hooks in `src/hooks`. Web has its own descriptor
+and hook projection, including a separate control-plane tree. Metro resolves
+`@reliantlabs/sdk/client` to `sdk/ts/src/client/index.ts` and the SDK source's
+`#gen/` imports to mobile's `src/gen`; it does not use the SDK's published
+`dist` or its standalone generated subset. That subset is intentionally filtered
+and is not a parity target. The shared hooks also depend on each host's aliases,
+transport and QueryClient, so matching source does not make them interchangeable.
+
+For an optional, read-only source diagnostic from the repository root:
+
+```sh
+python3 scripts/check-mobile-descriptor-parity.py
+python3 scripts/test-mobile-descriptor-parity.py
+```
+
+The reporter compares mobile descriptors by relative path against web excluding
+`controlplane/`, and compares only overlapping hooks byte-for-byte. It reports
+missing descriptors and content drift; host-only hook sets are expected. For
+descriptors it ignores only the protoc-gen-es version/parameter header,
+`// @ts-nocheck`, and `.js` on relative `from` imports. A match is not a
+semantic compatibility or runtime-resolution guarantee. It never regenerates
+or changes files, and is not part of the build or CI.
+
 ## Run on an iOS simulator
 
 **Known limitation:** the current server's `/auth/session` accepts browser
@@ -97,7 +124,12 @@ local state immediately with bounded best-effort server logout. Browser cookies
 are not signed out. The app sends the person access token to the pinned Reliant
 API; it does not grant access to arbitrary personal access tokens.
 
-Google OAuth can create an identity even when Reliant setup is incomplete.
+On iOS, Sign in with Apple uses the native sheet and exchanges Apple's identity
+token and a one-time nonce with Supabase, with no browser or client secret. It
+needs `com.reliant.mobile` in the Supabase Apple provider's client IDs, the Sign
+in with Apple capability on the App ID, and a new native build.
+
+Google, GitHub and Apple sign-in can create an identity even when Reliant setup is incomplete.
 Mobile checks the control plane's existing onboarding status before opening the
 workspace. Incomplete users finish setup on the web; unavailable checks can be
 retried. No active machine is required to sign in.

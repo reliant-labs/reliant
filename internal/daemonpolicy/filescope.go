@@ -19,6 +19,11 @@ const FileScopeKey = "file_scope"
 // how the server tells the two apart.
 const FileScopeAppliedKey = "file_scope_applied"
 
+// CapabilityScopeNoNetwork is what a daemon that honours FileScope.NoNetwork
+// lists in its registration. An older one would ignore the field and start the
+// command with a network, so the server sends it no such call.
+const CapabilityScopeNoNetwork = "file_scope.no_network"
+
 // FileScope limits the file tools of an agent whose shell its workflow bound
 // to `credentials: none` to what that shell may do. The server decides that an
 // agent has one, from the turn's recorded bindings, and says only where the
@@ -31,6 +36,9 @@ type FileScope struct {
 	Dir string `json:"dir,omitempty"`
 	// WritableCheckouts is the shell's bound writable_checkouts.
 	WritableCheckouts []string `json:"writable_checkouts,omitempty"`
+	// NoNetwork is the shell's bound `network: none`: a command a tool starts by
+	// itself has no network either (CapabilityScopeNoNetwork).
+	NoNetwork bool `json:"no_network,omitempty"`
 	// ChatID names the chat's scratch directory.
 	ChatID string `json:"chat_id,omitempty"`
 
@@ -47,6 +55,9 @@ func (s *FileScope) ContextValue() map[string]interface{} {
 	m := map[string]interface{}{"chat_id": s.ChatID}
 	if len(s.WritableCheckouts) > 0 {
 		m["writable_checkouts"] = append([]string(nil), s.WritableCheckouts...)
+	}
+	if s.NoNetwork {
+		m["no_network"] = true
 	}
 	return m
 }

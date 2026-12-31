@@ -12,6 +12,8 @@ trigger:
   activation_params: {forge_projects: [shop]}
 inputs: {"service_repos": {"web": "acme/shop"}, "default_repo": ""}
 events:
+  - node: visibility.repo
+    output: {"is_error": false, "data": {"private": true, "visibility": "private"}}
   - node: classify.search
     output: {"is_error": false, "data": {"total_count": 1, "items": [{"number": 914, "html_url": "https://github.com/acme/shop/issues/914", "state": "open"}]}}
   - node: classify.comment

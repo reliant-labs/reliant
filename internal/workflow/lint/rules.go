@@ -88,9 +88,10 @@ func (c *checker) checkGraph(g graph, slotBound bool) {
 			}
 			la := model.GetLoopArgs(n)
 			while := model.DirectCelExpr(la.GetWhile())
-			if !model.CelStringIsSet(la.GetItems()) && !strings.Contains(while, "iteration") {
+			minutes, minutesInput := minutesBound(la)
+			if !model.CelStringIsSet(la.GetItems()) && !strings.Contains(while, "iteration") && !minutes && minutesInput == "" {
 				msg := "the loop's while never reads iter.iteration and it has no items, so nothing bounds it"
-				fix := "add `&& iter.iteration < N` to while"
+				fix := "add `&& iter.iteration < N` to while, or cap its time with budget.max_minutes"
 				if slotBound {
 					c.add(RuleSlotUnboundedWait, path, msg+"; it can hold this workflow's max_running slot forever", fix)
 				} else {
@@ -181,6 +182,11 @@ func (c *checker) checkChildBounded(path string, node *reliantv1.Node) {
 						break
 					}
 					unconditional, optIn := loopBound(model.DirectCelExpr(la.GetWhile()))
+					if minutes, input := minutesBound(la); minutes {
+						unconditional = true
+					} else if input != "" {
+						optIn = append(optIn, input)
+					}
 					switch {
 					case unconditional:
 					case len(optIn) > 0:
@@ -243,6 +249,24 @@ func loopBound(while string) (unconditional bool, optIn []string) {
 		return ""
 	})
 	return strings.Contains(rest, "iteration"), optIn
+}
+
+// inputTemplatePattern is a value handed over from one input, whole.
+var inputTemplatePattern = regexp.MustCompile(`^\s*\{\{\s*inputs\.(\w+)\s*\}\}\s*$`)
+
+// minutesBound reads a loop's time cap: set, or the input that sets it, where
+// 0 means no cap. Any other template counts as set; lint cannot know its
+// value. The other caps bound nothing by themselves: a wait spends no money
+// and makes no call.
+func minutesBound(la *reliantv1.LoopArgs) (set bool, input string) {
+	minutes := la.GetBudget().GetMaxMinutes()
+	if expr := model.CelIntExpr(minutes); expr != "" {
+		if m := inputTemplatePattern.FindStringSubmatch(expr); m != nil {
+			return false, m[1]
+		}
+		return true, ""
+	}
+	return model.CelIntValue(minutes) > 0, ""
 }
 
 // defaultsAnyNonZero reports whether wf declares one of names with a non-zero

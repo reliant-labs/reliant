@@ -7,6 +7,9 @@ import { AlertTriangle, RotateCw, Copy, Check, ArrowUpRight } from 'lucide-react
 import type { ErrorUpdate } from '../../types/streaming';
 import { cleanTemporalErrorMessage, hasTemporalScaffolding } from '../../lib/temporalErrors';
 import { settingsPath } from "@/lib/paths";
+import { withoutQueuedNote } from "@/lib/daemon-wait";
+import { useChatActivity } from "@/store/activityStore";
+import { ChatActivity } from "@/gen/reliant/v1/chat_pb";
 
 interface WorkflowErrorMessageProps {
   error: ErrorUpdate;
@@ -60,7 +63,9 @@ export function WorkflowErrorMessage({ error }: WorkflowErrorMessageProps) {
 
   // The detail pane shows the causal chain with Temporal's event bookkeeping
   // removed; the untouched string stays one click away for bug reports.
-  const cleanedMessage = cleanTemporalErrorMessage(error.error_message);
+  const queued = useChatActivity(error.chat_id) === ChatActivity.QUEUED_FOR_MACHINE;
+  const fullMessage = cleanTemporalErrorMessage(error.error_message);
+  const cleanedMessage = queued ? fullMessage : withoutQueuedNote(fullMessage);
   const canShowRaw = hasTemporalScaffolding(error.error_message);
 
   // Format timestamp for display

@@ -167,6 +167,12 @@ func resolveWorkflowTemplatesRecursive(
 				result[key] = val
 				continue
 			}
+			// A loop's budget is evaluated when the loop starts (budgetCap),
+			// which tells a cap whose template gives null from one left blank.
+			if insideNodeSubtree && key == model.BudgetKey && v["type"] == model.NodeTypeLoop {
+				result[key] = val
+				continue
+			}
 
 			// Detect if we're entering the nodes array
 			// Clear topLevelSkip for children (no longer at workflow root)

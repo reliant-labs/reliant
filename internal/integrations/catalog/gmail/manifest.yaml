@@ -175,6 +175,7 @@ actions:
     keywords: [email, send, mail, reply, compose, write, notify, alias, from]
     placement: server
     mutates: true
+    repeatable: false
     target_params: [to, cc, bcc]
     executor: go:gmail.message_send
     tool:
@@ -286,6 +287,7 @@ actions:
     keywords: [email, draft, drafts, compose, write, prepare, save, review]
     placement: server
     mutates: true
+    repeatable: false
     target_params: [to, cc, bcc]
     executor: go:gmail.draft_create
     tool:

@@ -14,9 +14,9 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
@@ -173,7 +173,7 @@ nodes:
     args:
       command: echo account
 `)
-	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{
+	wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{
 		Slug: "digest", Name: "digest", RelativePath: ".reliant/workflows/digest.yaml",
 		YAMLContent: "name: digest\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: project}\n",
 	}})
@@ -254,7 +254,7 @@ func TestAutomationPrecedenceSurvivesTriggerDeletion(t *testing.T) {
 func TestLaunchAutomationBuildsInputsFromTheProjectWorkflow(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	seedCompleteWorkflow(t, ctx, repo, "deploy", "name: deploy\napiVersion: v2\ninputs:\n  env: {type: string, required: true}\n  owner: {type: string, default: mine}\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: account}\n")
-	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{
+	wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{{
 		Slug: "deploy", Name: "deploy", RelativePath: ".reliant/workflows/deploy.yaml",
 		YAMLContent: "name: deploy\napiVersion: v2\ninputs:\n  env: {type: string, default: prod}\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: project}\n",
 	}})

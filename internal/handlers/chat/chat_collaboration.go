@@ -3,9 +3,9 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -18,7 +18,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/logging"
-	"github.com/reliant-labs/reliant/internal/orgfunding"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -26,8 +25,9 @@ import (
 // A chat's reply and manage members may send into it (control-plane
 // docs/design/chat-collaboration.md §5). A member's message is delivered to
 // the OWNER's agent: it runs on the owner's machine, under the owner's run
-// identity and model choices, paid for by the org. So SendMessage keeps two
-// people apart from its first lines:
+// identity and model choices, on the AI account and funding the chat already
+// runs on (§5.3). So SendMessage keeps two people apart from its first
+// lines:
 //
 //   - the sender (auth.MustGetUserID) is who is authorized, who the message is
 //     recorded as from (messages.author_user_id), whose queue is capped and
@@ -67,9 +67,48 @@ func (s *Service) chatForSend(ctx context.Context, chatID, sender string) (*db.C
 		return nil, err
 	}
 	if chat == nil || !authz.CanReplyChat(ctx, sender, chat) {
-		return nil, fmt.Errorf("%w: %s", core.ErrChatNotFound, chatID)
+		return nil, chatNotFound(chatID)
 	}
 	return chat, nil
+}
+
+// chatNotFound is the refusal of a chat a caller cannot reach.
+func chatNotFound(chatID string) error {
+	return fmt.Errorf("%w: %s", core.ErrChatNotFound, chatID)
+}
+
+// memberMailboxAccess decides whose mailbox rows userID may see and remove in
+// a chat: every row for its owner (member false), and with collaboration on
+// only their own for a member who may reply (member true). Anyone else is
+// refused with core.ErrChatNotFound, as chatForSend refuses a send.
+func (s *Service) memberMailboxAccess(ctx context.Context, chatID, userID string) (member bool, err error) {
+	err = s.requireChatOwner(ctx, chatID, userID)
+	if err == nil || !s.collaborationOn() || !errors.Is(err, core.ErrChatNotFound) {
+		return false, err
+	}
+	chat, err := s.chatRows().GetChatRow(ctx, chatID)
+	if err != nil {
+		return false, err
+	}
+	if authz.IsChatOwner(userID, chat) || !authz.CanReplyChat(ctx, userID, chat) {
+		return false, chatNotFound(chatID)
+	}
+	return true, nil
+}
+
+// clearResent removes the undelivered message a member's accepted send was a
+// repeat of. "Send again" names the old row as its client message id, so the
+// new message's own id is derived from it (memberMessageID) and every repeat
+// of it is the one message. Best-effort, and finished even if the client has
+// gone: a row left behind is removed by the next repeat, which writes nothing
+// else.
+func (s *Service) clearResent(ctx context.Context, chatID, sender, clientID string) {
+	if clientID == "" {
+		return
+	}
+	if _, err := s.deps.Mailbox.RemoveUndelivered(context.WithoutCancel(ctx), clientID, chatID, sender); err != nil {
+		logging.WarnContext(ctx, "Could not remove the undelivered message a member sent again", "error", err, "chatID", chatID, "messageID", clientID)
+	}
 }
 
 // refuseMemberRequest refuses what a member's send may not carry (§5.2): a
@@ -315,102 +354,13 @@ func (s *Service) withStartAuthor(ctx context.Context, userID, chatID, orgID str
 	return db.WithMessageAuthor(ctx, s.sendAuthor(ctx, chat, userID))
 }
 
-// ownerLabel is how a refusal names the chat's owner to a member.
-func (s *Service) ownerLabel(ctx context.Context, chat *db.Chat) string {
-	if name := s.displayName(ctx, chat, chat.UserID); name != "" {
-		return name
-	}
-	return "the chat's owner"
-}
-
-// refusePersonallyFunded refuses a member's send to a chat its owner put on
-// their own AI account (§5.3 rule 1): a live personal-funding lease, a
-// personal_first funding order, or a provider the owner picked in the
-// composer. Subscriptions are never shared, and the funding choice is the
-// owner's alone, so only the owner may send then. Nothing is queued. A read
-// that fails, or a reader that is not wired, refuses too: the worker would
-// hold the turn anyway (rule 2), and a refusal the member can read beats a
-// silent wait.
-func (s *Service) refusePersonallyFunded(ctx context.Context, chat *db.Chat) error {
-	if chat.OrgID == nil || *chat.OrgID == "" {
-		return nil
-	}
-	personal, err := s.chatPersonallyFunded(ctx, chat)
-	if err != nil {
-		logging.WarnContext(ctx, "Could not read how a chat is funded; refusing a member's send", "error", err, "chatID", chat.ID)
-	}
-	if err == nil && !personal {
-		return nil
-	}
-	return svcerr.WithReason(svcerr.FailedPrecondition(fmt.Sprintf(
-		"this chat runs on %s's own AI account, so only they can send to it until it is back on the organization's accounts",
-		s.ownerLabel(ctx, chat))), errreason.ChatPersonallyFunded)
-}
-
-// chatPersonallyFunded reports whether the chat's owner has put it on their
-// own account, by the same three rows the worker's funding plan reads
-// (activities/handlers personal_funding.go fundingPlanFor).
-func (s *Service) chatPersonallyFunded(ctx context.Context, chat *db.Chat) (bool, error) {
-	if s.deps.FundingLeases == nil || s.deps.PersonPicks == nil || s.deps.Settings == nil {
-		return false, fmt.Errorf("chat funding readers are not wired")
-	}
-	lease, err := s.deps.FundingLeases.GetChatPersonalFunding(ctx, chat.ID)
-	if err != nil {
-		return false, fmt.Errorf("read the chat's personal funding: %w", err)
-	}
-	// A row of another person or org says nothing about this chat (as
-	// fundingPlanFor ignores it). An unserved-model lease holds while the
-	// chat stays on its model; the lease's own model is that model.
-	if lease != nil && authz.IsChatOwner(lease.UserID, chat) && lease.OrgID == *chat.OrgID &&
-		lease.LeaseActive(time.Now(), lease.Model) {
-		return true, nil
-	}
-	// The chat's own order outranks the owner's per-org setting, as in the
-	// worker; either one at personal_first puts the owner's account first.
-	sel, err := s.deps.Selections.GetChatSelection(ctx, chat.ID)
-	if err != nil {
-		return false, fmt.Errorf("read the chat's funding order: %w", err)
-	}
-	var order orgfunding.Order
-	if sel != nil {
-		order = orgfunding.ParseOrder(string(sel.Policy.Funding))
-	}
-	if order == "" {
-		if v, ok := s.deps.Settings.GetSettingValue(ctx, chat.UserID, orgfunding.SettingKey); ok {
-			order = orgfunding.Parse(v).For(*chat.OrgID).Order
-		}
-	}
-	if order == orgfunding.OrderPersonalFirst {
-		return true, nil
-	}
-	pick, err := s.deps.PersonPicks.ChatPersonPickDriver(ctx, chat.ID, *chat.OrgID)
-	if err != nil {
-		return false, fmt.Errorf("read the chat's provider pick: %w", err)
-	}
-	return pick != "", nil
-}
-
-// memberSendChecks are the refusals of a member's send (§5.2, §5.3, §6.4),
-// all before anything is written.
-func (s *Service) memberSendChecks(ctx context.Context, req *reliantv1.SendMessageRequest, chat *db.Chat, sender string, systemMessages []*reliantv1.InputMessage) error {
+// memberSendChecks are the refusals of a member's send (§5.2, §6.4), all
+// before anything is written.
+func memberSendChecks(req *reliantv1.SendMessageRequest, systemMessages []*reliantv1.InputMessage) error {
 	if err := refuseMemberRequest(req, systemMessages); err != nil {
 		return err
 	}
-	if err := refuseMemberAttachments(req.Attachments); err != nil {
-		return err
-	}
-	return s.refusePersonallyFunded(ctx, chat)
-}
-
-// MemberReplyRefusal is the refusal of a member's answer to a question in
-// chat, for the question service: the same funding rule a member's send
-// meets (§5.3 rule 1), because an answer drives the owner's run as a message
-// does. nil for the owner.
-func (s *Service) MemberReplyRefusal(ctx context.Context, chat *db.Chat, sender string) error {
-	if chat == nil || authz.IsChatOwner(sender, chat) {
-		return nil
-	}
-	return s.refusePersonallyFunded(ctx, chat)
+	return refuseMemberAttachments(req.Attachments)
 }
 
 // ReplyAuthor is who a human message sender writes into chat is recorded as

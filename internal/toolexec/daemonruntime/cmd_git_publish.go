@@ -33,7 +33,7 @@ func init() {
 // daemonFeatures are the capabilities this daemon adds to its registration
 // beyond its tool names: behaviour of a command the server must not assume of
 // an older daemon, which would silently ignore the request field it needs.
-var daemonFeatures = []string{gitpublish.CapabilityForceWithLease, secretexec.Capability}
+var daemonFeatures = []string{gitpublish.CapabilityForceWithLease, secretexec.Capability, daemonpolicy.CapabilityScopeNoNetwork}
 
 // A git_publish node is two daemon commands so the credential exists for as
 // short a time as it can.
@@ -176,8 +176,14 @@ func handleGitPublishPrepare(ctx context.Context, payload []byte) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
+	// A merge in progress is committed even when its resolved tree is HEAD's:
+	// the merge commit is what records that the other branch is merged.
+	merging, err := git(false, "rev-parse", "--verify", "--quiet", "MERGE_HEAD")
+	if err != nil {
+		return nil, err
+	}
 	committed := false
-	if staged.exit == 1 {
+	if staged.exit == 1 || staged.exit == 0 && merging.exit == 0 {
 		args := []string{
 			"-c", "core.hooksPath=" + os.DevNull,
 			"-c", "commit.gpgsign=false",

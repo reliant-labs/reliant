@@ -129,8 +129,8 @@ type WorkflowTypeContext struct {
 	ValueTypes ValueTypes
 
 	// LenientInputs skips strict input field validation. Set for inline workflows,
-	// which run with the enclosing workflow's inputs: a type context built from
-	// the inline body alone cannot name them.
+	// which run with the enclosing workflow's inputs and their node's args: a
+	// type context built from the inline body alone cannot name them.
 	LenientInputs bool
 
 	// IterItemFields holds typed field info for the iter.item namespace.

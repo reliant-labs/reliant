@@ -4,7 +4,7 @@
  *
  * In production the `reliant` CLI binary is built with the right server,
  * gateway, admin, and auth defaults compiled in (the proto defaults in
- * proto/reliant/config/v1, and the release's pkg/config.BuildDefaults stamp), so we
+ * proto/reliant/config/v1, and the release's internal/config.BuildDefaults stamp), so we
  * return a bare command. In non-prod — local dev,
  * OSS self-hosted — the user needs explicit env-var overrides so the daemon
  * dials the same hosts the web frontend is using.
@@ -70,7 +70,7 @@ export const GATEWAY_URL_PLACEHOLDER = "<your-daemon-gateway-url>";
  * the runtime config control-plane's KCL renders for this frontend, which sets
  * it for prod and withholds it from every other environment. It means the
  * `reliant` binary shipped alongside this build was compiled with matching
- * server / gateway / auth defaults baked in (pkg/config.BuildDefaults, via
+ * server / gateway / auth defaults baked in (internal/config.BuildDefaults, via
  * -X ldflags), so the command needs no overrides.
  *
  * Everything without the flag — OSS self-hosted builds, a local dev stack —

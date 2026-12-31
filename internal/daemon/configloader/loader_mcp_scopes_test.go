@@ -5,18 +5,18 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 func TestLoadMCPServersFromProjectScopes_Precedence(t *testing.T) {
 	userConfigDir := t.TempDir()
 	projectDir := t.TempDir()
 
-	config.UseUserConfigDirForTest(t, userConfigDir)
+	projectconfig.UseUserConfigDirForTest(t, userConfigDir)
 
-	globalPath := filepath.Join(userConfigDir, config.MCPConfigFileName)
-	projectPath := filepath.Join(projectDir, config.ReliantDir, config.MCPConfigFileName)
-	projectLocalPath := filepath.Join(projectDir, config.ReliantLocalDir, config.MCPConfigFileName)
+	globalPath := filepath.Join(userConfigDir, projectconfig.MCPConfigFileName)
+	projectPath := filepath.Join(projectDir, projectconfig.ReliantDir, projectconfig.MCPConfigFileName)
+	projectLocalPath := filepath.Join(projectDir, projectconfig.ReliantLocalDir, projectconfig.MCPConfigFileName)
 
 	if err := os.MkdirAll(filepath.Dir(globalPath), 0o755); err != nil {
 		t.Fatalf("mkdir global dir: %v", err)
@@ -109,7 +109,7 @@ func TestLoadMCPServersFromProjectScopes_Precedence(t *testing.T) {
 func TestLoadMCPServersFromFile_KeepsReferencesForLaunch(t *testing.T) {
 	t.Setenv("AUTH_TOKEN", "from-daemon-env")
 	dir := t.TempDir()
-	mcpPath := filepath.Join(dir, config.MCPConfigFileName)
+	mcpPath := filepath.Join(dir, projectconfig.MCPConfigFileName)
 
 	cfg := `{
   "mcpServers": {
@@ -151,7 +151,7 @@ func TestLoadMCPServersFromFile_KeepsReferencesForLaunch(t *testing.T) {
 
 func TestLoadMCPServersFromFile_ParsesTypeAndURL(t *testing.T) {
 	dir := t.TempDir()
-	mcpPath := filepath.Join(dir, config.MCPConfigFileName)
+	mcpPath := filepath.Join(dir, projectconfig.MCPConfigFileName)
 
 	cfg := `{
   "mcpServers": {
@@ -171,7 +171,7 @@ func TestLoadMCPServersFromFile_ParsesTypeAndURL(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected remote server")
 	}
-	if s.Type != config.MCPSse {
+	if s.Type != projectconfig.MCPSse {
 		t.Fatalf("expected type sse, got %q", s.Type)
 	}
 	if s.URL != "https://example.com/mcp" {
@@ -186,7 +186,7 @@ func TestLoadMCPServersFromFile_ParsesTypeAndURL(t *testing.T) {
 // have inherited exactly that.
 func TestLoadMCPServersFromFile_ParsesTreeScopingFields(t *testing.T) {
 	dir := t.TempDir()
-	mcpPath := filepath.Join(dir, config.MCPConfigFileName)
+	mcpPath := filepath.Join(dir, projectconfig.MCPConfigFileName)
 
 	cfg := `{
   "mcpServers": {
