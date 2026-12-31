@@ -632,10 +632,12 @@ func (s *service) SweepClaim(ctx context.Context, claim RunClaim, state RunState
 		case RunRunning:
 			return s.extend(ctx, c)
 		case RunPaused:
-			if c.LeaseUntil != nil && !c.LeaseUntil.After(s.now()) {
-				return s.endClaim(ctx, system(c.OrgID), t, c, ClaimLapsed, lapsedReason)
+			// Released, not lapsed, and before a read of the org's claims
+			// would find it past its lease and lapse it.
+			if c.LeaseUntil.Sub(s.now()) > PausedReleaseMargin {
+				return nil
 			}
-			return nil
+			return s.endClaim(ctx, system(c.OrgID), t, c, ClaimReleased, "the run was paused")
 		case RunEnded:
 			return s.endClaim(ctx, system(c.OrgID), t, c, ClaimReleased, "the run ended")
 		default:

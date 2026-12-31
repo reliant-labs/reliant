@@ -24,9 +24,9 @@ import (
 
 const (
 	// passInterval is far inside work.DefaultLease: a live run's claim
-	// lapses only after some fifteen passes in a row miss it, so a slow
-	// pass, a deploy or a lost lock holder costs nothing. It is also how
-	// long a finished run goes on holding its claim.
+	// lapses only after some forty passes in a row miss it, so a slow pass,
+	// a deploy or a lost lock holder costs nothing. It is also how long a
+	// finished run goes on holding its claim.
 	passInterval = time.Minute
 	// claimTimeout bounds one claim, so one whose task row is held by
 	// something stuck does not keep the pass from the rest.
@@ -147,8 +147,8 @@ func (s *Sweeper) sweep(ctx context.Context, c work.RunClaim) error {
 // nothing to act on, which leaves the claim to its lease: a run that cannot be
 // read has not ended.
 //
-// A run waiting for an answer or an approval, for a provider's usage limit to
-// reset, or for its machine is still active in its row, and so running.
+// A run waiting for an answer or an approval, or for a provider's usage limit
+// to reset, is still active in its row, and so running.
 func (s *Sweeper) runState(ctx context.Context, runID string) (state work.RunState, known bool, err error) {
 	run, err := s.deps.Runs.LoadWorkflow(ctx, runID)
 	if svcerr.IsNotFound(err) {

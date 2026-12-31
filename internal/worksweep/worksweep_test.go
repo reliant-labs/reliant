@@ -114,8 +114,8 @@ func (w *world) setRun(run work.Actor, status core.WorkflowStatus) {
 	w.exec(`UPDATE workflows SET state = $2, stop_reason = $3 WHERE id = $1`, run.RunID, int32(status.State), int32(status.StopReason))
 }
 
-// claimed is a task a new, running run holds build on.
-func (w *world) claimed(title string) (string, work.Actor, work.Claim) {
+// run is a new run in its own chat, its root row active.
+func (w *world) run(title string) work.Actor {
 	w.t.Helper()
 	id, now := uuid.NewString(), w.clock.Now()
 	orgID := org
@@ -125,8 +125,20 @@ func (w *world) claimed(title string) (string, work.Actor, work.Claim) {
 	}))
 	w.exec(`INSERT INTO workflows (id, chat_id, workflow_name, thread, state, stop_reason, created_at)
 		VALUES ($1, $1, 'builder', $1, $2, 0, $3)`, id, int32(core.WorkflowStateActive), now)
-	run := work.Actor{UserID: member, OrgID: org, Kind: work.ActorAgent, RunID: id, ChatID: id}
+	return work.Actor{UserID: member, OrgID: org, Kind: work.ActorAgent, RunID: id, ChatID: id}
+}
 
+func (w *world) task(taskID string) work.TaskDetail {
+	w.t.Helper()
+	got, err := w.svc.GetTask(w.ctx, w.me, work.GetTaskInput{TaskID: taskID})
+	require.NoError(w.t, err)
+	return got
+}
+
+// claimed is a task a new, running run holds build on.
+func (w *world) claimed(title string) (string, work.Actor, work.Claim) {
+	w.t.Helper()
+	run := w.run(title)
 	lanes, err := w.svc.ListLanes(w.ctx, w.me)
 	require.NoError(w.t, err)
 	var ready string
@@ -224,10 +236,10 @@ func TestPass_EndsWhatTheRunNoLongerHolds(t *testing.T) {
 		assert.Equal(t, want, w.claimState(all[name].claim), name)
 	}
 
-	// Nothing renews the three left: their leases decide.
+	// Nothing renews the three left.
 	w.clock.advance(work.DefaultLease)
 	require.Error(t, w.sweep.Pass(context.Background()))
-	assert.Equal(t, work.ClaimLapsed, w.claimState(all["paused"].claim), "a paused run is not renewed")
+	assert.Equal(t, work.ClaimReleased, w.claimState(all["paused"].claim), "a paused run is not renewed")
 	for _, name := range []string{"unreadable", "unspecified"} {
 		var past bool
 		require.NoError(t, w.env.SQL.QueryRowContext(context.Background(),
@@ -257,13 +269,86 @@ func TestPass_DoesNotBringBackAReleasedClaim(t *testing.T) {
 		ClaimRef: work.ClaimRef{ClaimID: claim.ID, Fence: claim.Fence}, Outcome: work.OutcomeDone,
 	})
 	assert.ErrorIs(t, err, work.ErrStaleClaim)
-	got, err := w.svc.GetTask(w.ctx, w.me, work.GetTaskInput{TaskID: task})
-	require.NoError(t, err)
+	got := w.task(task)
 	_, err = w.svc.MoveTask(w.ctx, run, work.MoveTaskInput{
 		TaskID: task, ExpectedVersion: got.Task.Version, LaneID: got.Task.LaneID, Fence: claim.Fence,
 	})
 	assert.ErrorIs(t, err, work.ErrStaleClaim)
 	assert.Equal(t, 1, w.events(task, work.EventTaskClaimReleased))
+}
+
+// A paused run's claim is given back while its lease still has a margin, so no
+// read finds it expired, and it is not a failed attempt.
+func TestPass_ReleasesAPausedRunsClaimBeforeItCanLapse(t *testing.T) {
+	w := newWorld(t)
+	task, run, claim := w.claimed("stopped")
+	w.setRun(run, core.Paused())
+
+	// Passes until the margin is reached leave it.
+	w.clock.advance(work.DefaultLease - work.PausedReleaseMargin - time.Minute)
+	w.pass()
+	assert.Equal(t, work.ClaimActive, w.claimState(claim))
+
+	// Several passes are missed; the next still comes before the lease ends.
+	w.clock.advance(work.PausedReleaseMargin - time.Minute)
+	w.pass()
+	got := w.task(task)
+	require.Len(t, got.Claims, 1)
+	assert.Equal(t, work.ClaimReleased, got.Claims[0].State)
+	assert.Equal(t, "the run was paused", got.Claims[0].Reason)
+	assert.Equal(t, 1, w.events(task, work.EventTaskClaimReleased))
+	assert.Zero(t, w.events(task, work.EventTaskClaimFailed))
+}
+
+// Three failed runs in a row block a role. A run that was paused in between is
+// no attempt: it neither counts nor starts the count again.
+func TestPass_APauseNeitherCountsNorRestartsTheFailureCount(t *testing.T) {
+	w := newWorld(t)
+	task, run, _ := w.claimed("keeps failing")
+	end := func(run work.Actor, status core.WorkflowStatus) {
+		w.setRun(run, status)
+		w.clock.advance(work.DefaultLease)
+		w.pass()
+	}
+	again := func() work.Actor {
+		next := w.run("again")
+		_, err := w.svc.Claim(w.ctx, next, work.ClaimInput{TaskID: task, Role: work.RoleBuild})
+		require.NoError(t, err)
+		return next
+	}
+
+	end(run, core.Paused())
+	end(again(), core.Failed())
+	end(again(), core.Paused())
+	end(again(), core.Failed())
+	end(again(), core.Paused())
+	assert.Empty(t, w.task(task).Task.OpenWaits, "two failures, three pauses")
+
+	end(again(), core.Failed())
+	waits := w.task(task).Task.OpenWaits
+	require.Len(t, waits, 1, "the third failure")
+	assert.Equal(t, work.WaitAttempts, waits[0].Kind)
+}
+
+// An unattended run that paused itself and never recovers ends failed, and that
+// is what counts: the claim is still held when it does, though the sweep saw it
+// paused at every pass in between.
+func TestPass_ARunThatGivesUpAfterItsPausesCountsAsFailed(t *testing.T) {
+	w := newWorld(t)
+	task, run, claim := w.claimed("never recovers")
+	w.setRun(run, core.Paused())
+
+	// The self-resume ladder's waits, and a minute for each retried step.
+	for range 39 {
+		w.clock.advance(time.Minute)
+		w.pass()
+	}
+	require.Equal(t, work.ClaimActive, w.claimState(claim))
+	w.setRun(run, core.Failed())
+	w.pass()
+
+	assert.Equal(t, work.ClaimFailed, w.claimState(claim))
+	assert.Equal(t, 1, w.events(task, work.EventTaskClaimFailed))
 }
 
 // The sweep and a read of the org both end claims past their lease; each claim
@@ -294,7 +379,8 @@ func TestPass_AndAReadEndAClaimOnce(t *testing.T) {
 		require.NoError(t, err)
 	}
 	for _, task := range tasks {
-		assert.Equal(t, 1, w.events(task, work.EventTaskClaimFailed), task)
+		// Lapsed by the read, or released by the sweep.
+		assert.Equal(t, 1, w.events(task, work.EventTaskClaimFailed)+w.events(task, work.EventTaskClaimReleased), task)
 	}
 }
 
