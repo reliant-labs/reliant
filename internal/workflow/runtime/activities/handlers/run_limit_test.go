@@ -1,0 +1,270 @@
+// Copyright (c) 2025 Reliant Labs
+package handlers
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/agentruns"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
+)
+
+// faultyLaunches is one marked or unmarked launch event whose first failures
+// reads fail.
+type faultyLaunches struct {
+	mu       sync.Mutex
+	marked   bool
+	failures int
+	reads    int
+}
+
+func (f *faultyLaunches) GetTriggerEventByChat(_ context.Context, kind core.TriggerEventKind, _ string) (*core.TriggerEvent, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reads++
+	if f.failures > 0 {
+		f.failures--
+		return nil, errors.New("database unavailable")
+	}
+	if kind != core.TriggerEventKindAgentStartRun || !f.marked {
+		return nil, core.ErrTriggerEventNotFound
+	}
+	return &core.TriggerEvent{Kind: kind, Payload: map[string]any{core.PayloadEndUserRun: true, core.PayloadEndUserRunOf: "eu-a"}}, nil
+}
+
+func (f *faultyLaunches) GetTrigger(context.Context, string) (*core.Trigger, error) {
+	return nil, core.ErrTriggerNotFound
+}
+
+func (f *faultyLaunches) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.reads
+}
+
+// One failed read is tried again and the answer is remembered; a failure that
+// lasts is an error, never an answer, and is not remembered.
+func TestLaunchLimits(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	for _, marked := range []bool{true, false} {
+		events := &faultyLaunches{marked: marked, failures: 1}
+		limits := &launchLimits{}
+		limit, err := limits.read(ctx, events, "chat")
+		require.NoError(t, err)
+		assert.Equal(t, marked, limit.Limited)
+		if marked {
+			assert.Equal(t, "eu-a", limit.EndUserID)
+		}
+		read := events.count()
+		_, err = limits.read(ctx, events, "chat")
+		require.NoError(t, err)
+		assert.Equal(t, read, events.count(), "remembered")
+	}
+
+	events := &faultyLaunches{failures: 1000}
+	limits := &launchLimits{}
+	_, err := limits.read(ctx, events, "chat")
+	require.Error(t, err)
+	assert.Equal(t, launchReadAttempts, events.count())
+	events.mu.Lock()
+	events.failures, events.marked = 0, true
+	events.mu.Unlock()
+	limit, err := limits.read(ctx, events, "chat")
+	require.NoError(t, err)
+	assert.True(t, limit.Limited, "a failure was not remembered")
+
+	// No chat and no database have no launch to read.
+	for name, chatID := range map[string]string{"no chat": "", "no database": "chat"} {
+		var none *launchLimits
+		source := runevents.LaunchEvents(events)
+		if name == "no database" {
+			source = nil
+		}
+		limit, err := none.read(ctx, source, chatID)
+		require.NoError(t, err, name)
+		assert.False(t, limit.Limited, name)
+	}
+}
+
+// An ordinary run whose launch event cannot be read is not handed fewer tools:
+// the turn fails, to be run again.
+func TestCallLLM_AnUnreadableLaunchFailsTheTurn(t *testing.T) {
+	t.Parallel()
+	preloaded := []string{tools.ToolFetch, tools.ToolListRuns, tools.ToolListTriggers}
+
+	f := setupNoMachineFixture(t, false)
+	want := f.offeredTools(t, preloaded, nil)
+
+	f.callLLM.triggers = &faultyLaunches{failures: 1}
+	f.callLLM.limits = &launchLimits{}
+	assert.Equal(t, want, f.offeredTools(t, preloaded, nil), "one failed read changes nothing")
+
+	f.callLLM.triggers = &faultyLaunches{failures: 1000}
+	f.callLLM.limits = &launchLimits{}
+	var out CallLLMOutput
+	err := f.h.ExecuteActivity(f.callLLM.Execute, callLLMInput(f.chat.ID, f.chat.ID, "mock-model"), &out)
+	require.ErrorContains(t, err, "started from an end user's run")
+}
+
+// A run started from an end user's run has, of every registered tool, what an
+// end user's own run has: for an agent's turn and for a step.
+func TestARunStartedFromAnEndUsersRunHasAnEndUsersTools(t *testing.T) {
+	t.Parallel()
+	var names []string
+	for _, def := range tools.GetToolRegistry() {
+		names = append(names, def.Name)
+	}
+	names = append(names, tools.ToolSpawn)
+
+	f := setupNoMachineFixture(t, false)
+	endUser := setupNoMachineFixture(t, false)
+	_, err := endUser.h.DB().Exec(`INSERT INTO engine_end_users (id, org_id, external_id) VALUES ('eu-a', 'o1', 'eu-a')`)
+	require.NoError(t, err)
+	_, err = endUser.h.DB().Exec(`UPDATE chats SET end_user_id = 'eu-a', no_machine = true WHERE id = $1`, endUser.chat.ID)
+	require.NoError(t, err)
+	markChatNoMachine(t, f.h, f.chat.ID)
+	markLaunchedFromEndUserRun(t, f)
+	f.callLLM.triggers = NewTriggerReads(f.h.Repo().ORM())
+
+	// Every name written by the workflow, so the classes that need one get
+	// it; a name no end user's run may write is judged without it below.
+	for _, written := range []bool{false, true} {
+		var declared []string
+		for _, name := range names {
+			if !written || tools.EndUserNamingRefusal([]string{name}) == "" {
+				declared = append(declared, name)
+			}
+		}
+		turn := func(f *noMachineFixture) []string {
+			t.Helper()
+			input := callLLMInput(f.chat.ID, f.chat.ID, "mock-model")
+			if written {
+				input.Runtime.Written = &activitytypes.WrittenConfig{Tools: declared}
+			}
+			input.Node.GetCallLlm().ToolsConfig = &reliantv1.ToolsConfig{
+				PreloadedTools: celStringListLiteral(declared),
+				LoadableTools:  celStringListLiteral([]string{"*"}),
+			}
+			var out CallLLMOutput
+			require.NoError(t, f.h.ExecuteActivity(f.callLLM.Execute, input, &out))
+			caps := tools.CapabilitiesFromProto(out.GetCapabilities())
+			require.True(t, caps.EndUserRun)
+			var has []string
+			for _, name := range names {
+				if caps.Offers(name) || caps.CanLoad(name) {
+					has = append(has, name)
+				}
+			}
+			slices.Sort(has)
+			return has
+		}
+		assert.Equal(t, turn(endUser), turn(f), "written: %v", written)
+	}
+
+	// A step is refused by one rule, on the one flag both kinds of run carry.
+	ctx := context.Background()
+	marked := &launchLimits{}
+	rtx, err := marked.step(ctx, NewTriggerReads(f.h.Repo().ORM()), RuntimeContext{ChatID: f.chat.ID})
+	require.NoError(t, err)
+	require.True(t, rtx.EndUserRun)
+	for _, name := range names {
+		assert.Equal(t, endUserStepRefusal(RuntimeContext{EndUserRun: true}, name, nil), endUserStepRefusal(rtx, name, nil), name)
+	}
+}
+
+// What was refused to a run started from an end user's run before it was
+// limited as one is still refused, to a call and to the model's set.
+func TestARunStartedFromAnEndUsersRunGainsNothing(t *testing.T) {
+	t.Parallel()
+	// The tools refused by name then; every go-to-market tool was too.
+	refused := []string{
+		tools.ToolCreateTriggerActivation, tools.ToolUpdateTriggerActivation, tools.ToolEnableTrigger,
+		tools.ToolPauseTrigger, tools.ToolDeleteTrigger, tools.ToolFireTrigger,
+		tools.ToolCreateWorkflow, tools.ToolEditWorkflow, tools.ToolWriteWorkflow,
+		tools.ToolWriteScenario, tools.ToolEditScenario, tools.ToolDeleteScenario, tools.RunScenarioToolName,
+		tools.ToolManageMachine, tools.ToolManageMachinePool, tools.ToolManageChange,
+		tools.ToolStopChangeArm,
+	}
+	for _, def := range tools.GetToolRegistry() {
+		if slices.Contains(def.Tags, tools.TagGTM) {
+			refused = append(refused, def.Name)
+		}
+	}
+	require.Greater(t, len(refused), 17)
+
+	ctx := context.Background()
+	marked := &ExecuteToolsActivity{triggers: markedLaunch{}}
+	for _, name := range refused {
+		assert.True(t, tools.EndUserNeverHas(name), name)
+		why := marked.endUserStartedRefusal(ctx, "chat", name)
+		assert.Contains(t, why, "was not run", name)
+		assert.Contains(t, why, "end users' runs", name)
+		caps := tools.ResolveCapabilities(tools.CapabilityInputs{
+			Access:     tools.ResolveToolAccess([]string{name}, []string{"*"}, nil),
+			Permission: tools.PermissionOrchestrator,
+			EndUserRun: true,
+			Written:    []string{name},
+		})
+		assert.False(t, caps.Offers(name) || caps.CanLoad(name), name)
+	}
+}
+
+// Each refusal says which step is refused and what to write instead, in words
+// that hold for an end user's run and for one started from it.
+func TestLimitedRunRefusalsHoldForBothKindsOfRun(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{tools.ToolListRuns, tools.ToolStartRun, tools.ShellToolName, tools.ToolRemember, tools.ToolFireTrigger} {
+		why := tools.EndUserStepRefusal(name, false, nil, nil)
+		require.NotEmpty(t, why, name)
+		assert.True(t, strings.HasPrefix(why, "'"+name+"'"), why)
+		assert.Contains(t, why, "The same holds for a run started from one of your end users' runs", name)
+	}
+}
+
+// The run start_run starts from such a run is limited from its first load and
+// its first turn.
+func TestARunStartRunStartsFromAnEndUsersRunIsLimited(t *testing.T) {
+	t.Parallel()
+	f := setupNoMachineFixture(t, false)
+	markLaunchedFromEndUserRun(t, f)
+	launcher := &chatLauncher{t: t, f: f}
+	starter := startRunNodeExecutor{tool: tools.NewStartRunTool(tools.WithChats(f.h.Repo()),
+		store.NewTriggerEventExtStore(f.h.Repo().ORM()), agentruns.New(launcher, nil))}
+	out := f.execute(t, starter, orchestratorOffering(tools.StartRunToolName), message.ToolCall{ID: "call-start", Name: tools.StartRunToolName,
+		Input: `{"workflow":"builtin://agent","message":"go"}`})
+	require.Len(t, out.GetToolResults(), 1)
+	require.False(t, out.GetToolResults()[0].GetIsError(), out.GetToolResults()[0].GetContent())
+	require.NotNil(t, launcher.started)
+	child := launcher.started.chat.ID
+
+	loaded, err := NewLoadWorkflowActivity(catalogpintest.Repo(t, f.h.Repo()), workspaceRowsOf(f.h.Repo())).
+		WithLaunchEvents(NewTriggerReads(f.h.Repo().ORM())).
+		Execute(context.Background(), LoadWorkflowInput{WorkflowName: "builtin://agent", ChatID: child, Root: true})
+	require.NoError(t, err)
+	assert.Equal(t, activitytypes.EndUserInputsFromElsewhere, loaded.EndUserInputs)
+
+	// A turn whose load did not say goes by the launch event.
+	f.h.CreateTestUserMessage(context.Background(), child, child)
+	f.callLLM.triggers = NewTriggerReads(f.h.Repo().ORM())
+	turn := &noMachineFixture{h: f.h, chat: launcher.started.chat, callLLM: f.callLLM, driver: f.driver}
+	offered := turn.offeredTools(t, []string{tools.ToolFetch, tools.ToolCreateTriggerActivation}, nil)
+	assert.True(t, turn.caps.EndUserRun)
+	assert.Contains(t, offered, tools.ToolFetch)
+	assert.NotContains(t, offered, tools.ToolCreateTriggerActivation)
+}

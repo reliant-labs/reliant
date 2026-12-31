@@ -128,6 +128,10 @@ type spawnE2EEnv struct {
 	// wake first.
 	wakeDuringParentTurn int
 
+	// loaded is what every root load says of the run, its definition and org
+	// aside.
+	loaded LoadedWorkflow
+
 	// milestones are reached in one of two ways. "started" milestones are
 	// closed by the stub itself, on entry. The rest are closed by the env's
 	// OnActivityCompleted listener, which runs on the test dispatcher after an
@@ -231,7 +235,9 @@ func newSpawnE2EEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment, script
 		func(ctx context.Context, _ types.LoadWorkflowInput) (LoadedWorkflow, error) {
 			// The org, as the real activity reports it: the run scope the
 			// worker's interceptor put on its context (empty without one).
-			return LoadedWorkflow{WorkflowJSON: wfJSON, OrgID: telemetry.RunScopeFromContext(ctx).OrgID}, nil
+			loaded := e.loaded
+			loaded.WorkflowJSON, loaded.OrgID = wfJSON, telemetry.RunScopeFromContext(ctx).OrgID
+			return loaded, nil
 		},
 		activity.RegisterOptions{Name: "ActivityLoadWorkflow"},
 	)

@@ -29,6 +29,7 @@ func TestSetRootWrittenInputs(t *testing.T) {
 	}{
 		{name: "no end user", loaded: LoadedWorkflow{}},
 		{name: "started by the app", loaded: LoadedWorkflow{EndUserID: "eu", EndUserInputs: types.EndUserInputsFromApp}, written: true, marked: true},
+		{name: "started from an end user's run", loaded: LoadedWorkflow{EndUserInputs: types.EndUserInputsFromElsewhere}, marked: true},
 		{name: "started by a run", loaded: LoadedWorkflow{EndUserID: "eu", EndUserInputs: types.EndUserInputsFromElsewhere}, marked: true},
 		{name: "a load that does not say", loaded: LoadedWorkflow{EndUserID: "eu"}, marked: true},
 		{name: "an unattended run", loaded: LoadedWorkflow{EndUserID: "eu", EndUserInputs: types.EndUserInputsFromApp}, inputs: map[string]interface{}{InputKeyUnattended: true}, marked: true},

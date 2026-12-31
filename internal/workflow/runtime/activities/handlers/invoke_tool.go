@@ -202,11 +202,14 @@ func (a *InvokeToolActivity) Execute(ctx context.Context, input ActivityInput) (
 
 	// Not the step's failure: a retried attempt of this activity runs nothing
 	// (isActivityRetry), so it is the call that is answered "try again".
-	rtx, err := a.executeTools.limits.step(ctx, a.executeTools.triggers, rtx)
-	if err != nil {
-		activity.GetLogger(ctx).Warn("[InvokeTool] could not read the chat's launch event; not running the tool",
-			"stepID", rtx.StepID, "tool", toolName, "error", err)
-		return &reliantv1.InvokeToolOutput{Tool: toolName, IsError: true, Content: unreadLimitRefusal(toolName)}, nil
+	if a.executeTools != nil {
+		limited, err := a.executeTools.limits.step(ctx, a.executeTools.triggers, rtx)
+		if err != nil {
+			activity.GetLogger(ctx).Warn("[InvokeTool] could not read the chat's launch event; not running the tool",
+				"stepID", rtx.StepID, "tool", toolName, "error", err)
+			return &reliantv1.InvokeToolOutput{Tool: toolName, IsError: true, Content: unreadLimitRefusal(toolName)}, nil
+		}
+		rtx = limited
 	}
 	if refusal := endUserStepRefusal(rtx, toolName, args.GetParams()); refusal != "" {
 		return nil, stepConfigFailed(fmt.Sprintf("invoke_tool node %s: %s", rtx.StepID, refusal))
