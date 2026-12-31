@@ -195,27 +195,69 @@ it("reports failed body reads and retries only on request", async () => {
   act(() => tree.unmount());
 });
 
-it("drops late bodies on close and exact detail identity changes", async () => {
-  type Response = { bodies: Record<string, { blockId: string; input?: string }>; notFound: string[] };
+it("drops late bodies on close and detail block identity changes", async () => {
+  type Response = {
+    bodies: Record<string, { blockId: string; input?: string }>;
+    notFound: string[];
+  };
   const pending: { resolve: (value: Response) => void; signal?: AbortSignal }[] = [];
-  const fetchBodies = jest.fn((_ids: string[], options?: { signal?: AbortSignal }) => new Promise<Response>((resolve) => {
-    pending.push({ resolve, signal: options?.signal });
-  }));
-  const detailed = { ...work, tools: [{ ...work.tools[0], detail: { inputBlockId: "in", inputElided: true, output: "first" } }] };
+  const fetchBodies = jest.fn(
+    (_ids: string[], options?: { signal?: AbortSignal }) =>
+      new Promise<Response>((resolve) => {
+        pending.push({ resolve, signal: options?.signal });
+      }),
+  );
+  const fold = (resultBlockId: string, output: string) => (
+    <WorkActivityFold
+      work={{
+        ...work,
+        tools: [
+          {
+            ...work.tools[0],
+            detail: { inputBlockId: "in", inputElided: true, resultBlockId, output },
+          },
+        ],
+      }}
+      fetchBodies={fetchBodies}
+    />
+  );
   let tree!: ReturnType<typeof create>;
-  await act(async () => { tree = create(<WorkActivityFold work={detailed} fetchBodies={fetchBodies} />); });
+  await act(async () => {
+    tree = create(fold("out", "first inline preview"));
+  });
+  const texts = () => tree.root.findAllByType(Text).map((node) => node.props.children);
+  const toggleTool = () =>
+    tree.root.findByProps({ accessibilityLabel: "shell details" }).props.onPress();
   act(() => tree.root.findByProps({ accessibilityHint: "Show activity details" }).props.onPress());
-  act(() => tree.root.findByProps({ accessibilityLabel: "shell details" }).props.onPress());
+  act(toggleTool);
   expect(pending).toHaveLength(1);
-  act(() => tree.update(<WorkActivityFold work={{ ...detailed, tools: [{ ...detailed.tools[0], detail: { ...detailed.tools[0].detail, output: "second" } }] }} fetchBodies={fetchBodies} />));
+
+  // Updating inline content for the same block doesn't close the preview or
+  // issue a different request.
+  act(() => tree.update(fold("out", "updated inline preview")));
+  expect(texts()).toContain("updated inline preview");
+  expect(texts()).not.toContain("first inline preview");
+  expect(pending).toHaveLength(1);
+  expect(pending[0].signal?.aborted).toBe(false);
+
+  // A replacement result block resets hydration even if it is inline and
+  // the requested input ID is unchanged.
+  act(() => tree.update(fold("new-out", "updated inline preview")));
   expect(pending[0].signal?.aborted).toBe(true);
-  await act(async () => pending[0].resolve({ bodies: { in: { blockId: "in", input: "old secret" } }, notFound: [] }));
-  expect(tree.root.findAllByType(Text).map((node) => node.props.children)).not.toContain("old secret");
-  act(() => tree.root.findByProps({ accessibilityLabel: "shell details" }).props.onPress());
+  expect(texts()).not.toContain("updated inline preview");
+  act(toggleTool);
   expect(pending).toHaveLength(2);
+  expect(texts()).toContain("updated inline preview");
+  await act(async () =>
+    pending[0].resolve({ bodies: { in: { blockId: "in", input: "old secret" } }, notFound: [] }),
+  );
+  expect(texts()).not.toContain("old secret");
+  expect(texts()).toContain("Loading tool details…");
   act(() => tree.root.findByProps({ accessibilityHint: "Hide activity details" }).props.onPress());
   expect(pending[1].signal?.aborted).toBe(true);
-  await act(async () => pending[1].resolve({ bodies: { in: { blockId: "in", input: "late secret" } }, notFound: [] }));
+  await act(async () =>
+    pending[1].resolve({ bodies: { in: { blockId: "in", input: "late secret" } }, notFound: [] }),
+  );
   act(() => tree.unmount());
 });
 

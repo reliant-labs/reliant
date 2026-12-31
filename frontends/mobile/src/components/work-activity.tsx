@@ -324,9 +324,21 @@ function WorkSection({
     }
     if (index < items.length) {
       const item = items[index];
+      const detail = item.detail;
+      // Only identity belongs in the key. Inline previews can change without
+      // remounting the row or invalidating hydration of the same blocks.
+      const detailKey = JSON.stringify([
+        workId,
+        item.id,
+        !!detail,
+        detail?.inputBlockId,
+        detail?.resultBlockId,
+        !!detail?.inputElided,
+        !!detail?.outputElided,
+      ]);
       rows.push(
         <WorkItemRow
-          key={JSON.stringify([workId, item.id, item.detail])}
+          key={detailKey}
           item={item}
           fetchBodies={fetchBodies}
           agent={agent}
