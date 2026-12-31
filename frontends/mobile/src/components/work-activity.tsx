@@ -5,6 +5,7 @@ import type { TurnWork } from "../lib/turn-work";
 import type { SFSymbol } from "expo-symbols";
 
 import { usePalette } from "../lib/theme";
+import { activityStepLabel } from "../lib/activity-step-label";
 import { NativeIcon } from "./native-icon";
 import { AgentMarkdown } from "./agent-markdown";
 import { CodeBlock } from "./code-block";
@@ -107,17 +108,6 @@ function category(name: string): Category {
   return "other";
 }
 
-const liveVerbs: Record<Category, string> = {
-  read: "Reading",
-  searched: "Searching",
-  web: "Looking up the web",
-  ran: "Running a command",
-  edited: "Editing",
-  planned: "Planning",
-  spawned: "Coordinating agents",
-  other: "Working",
-};
-
 function summary(work: TurnWork, live: boolean) {
   const counts: TurnWorkCounts = { read: 0, searched: 0, web: 0, ran: 0, edited: 0, planned: 0, spawned: 0, other: 0 };
   for (const tool of work.tools) counts[category(tool.name)]++;
@@ -133,7 +123,11 @@ function summary(work: TurnWork, live: boolean) {
   ).length;
   const headline = formatTurnWorkHeadline({
     spawnsRunning: runningAgents,
-    current: current ? (current.label ?? liveVerbs[category(current.name)]) : undefined,
+    current: current
+      ? liveStatuses.has(current.status.toLowerCase())
+        ? (current.liveLabel ?? activityStepLabel(current.name, undefined, "live"))
+        : (current.label ?? activityStepLabel(current.name, undefined, "done"))
+      : undefined,
   }, { live });
   return {
     headline,

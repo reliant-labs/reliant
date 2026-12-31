@@ -403,6 +403,24 @@ type usageMeter struct {
 	// prepared sends each request exactly as given: the caller has already
 	// fitted it to the model's window (llmRequest.prepare).
 	prepared bool
+	// costUSD is what the requests so far cost; answered, that one of them
+	// succeeded; unpriced, that one that did reported no cost. A request that
+	// failed says nothing about whether its provider reports costs.
+	costUSD  float64
+	answered bool
+	unpriced bool
+}
+
+// cost is what the meter's requests cost together, 0 when one that was
+// answered reported none, and whether any was answered. A nil meter made none.
+func (m *usageMeter) cost() (usd float64, answered bool) {
+	if m == nil {
+		return 0, false
+	}
+	if m.unpriced {
+		return 0, true
+	}
+	return m.costUSD, m.answered
 }
 
 // newUsageMeter meters one execution's requests for purpose. A nil recorder
@@ -463,6 +481,11 @@ func (m *usageMeter) streamAndAccumulate(ctx context.Context, resolved *resolved
 		call.Usage = resp.Usage
 		call.ProviderRequestID = resp.UpstreamRequestID
 	}
+	m.costUSD += call.Usage.Cost
+	if err == nil {
+		m.answered = true
+		m.unpriced = m.unpriced || call.Usage.Cost <= 0
+	}
 	recordLLMUsage(ctx, call)
 	if err != nil {
 		// The accumulator hands back what a failed stream produced so its usage
@@ -489,6 +512,12 @@ func firstNonZero(vs ...int64) int64 {
 		}
 	}
 	return 0
+}
+
+// reportsCost reports whether provider says what each call cost
+// (llm.TokenUsage.Cost). Only the managed gateway does.
+func reportsCost(provider string) bool {
+	return llmUsageAuthMode(provider) == store.LLMAuthModeManaged
 }
 
 // llmUsageAuthMode is how the call was paid for, from the provider that served

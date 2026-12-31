@@ -22,15 +22,16 @@ export function SpawnActivityRow({ spawn, active }: { spawn: SpawnActivity; acti
     seconds === undefined
       ? ""
       : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  const label = live ? spawn.activity || "Running" : spawn.status;
   return (
     <View
       style={styles.row}
-      accessibilityLabel={`${spawn.name}, ${spawn.status}${elapsed ? `, ${elapsed}` : ""}`}
+      accessibilityLabel={`${spawn.name}, ${spawn.activity && live ? label : spawn.status}${elapsed ? `, ${elapsed}` : ""}`}
     >
       {live ? <ActivityIndicator size="small" color={colors.quiet} /> : null}
       <Text style={[styles.name, { color: colors.ink }]}>{spawn.name}</Text>
       <Text style={{ color: colors.quiet }}>
-        {live ? "Running" : spawn.status}
+        {label}
         {elapsed ? ` · ${elapsed}` : ""}
       </Text>
     </View>

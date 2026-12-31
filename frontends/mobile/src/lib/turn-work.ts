@@ -2,7 +2,7 @@ import type { ChatState } from "@reliantlabs/sdk/client";
 import { turnWorkTimes } from "@reliantlabs/app-core/turn-work";
 
 import { ContentBlockType, MessageRole, ToolCallStatus } from "../gen/reliant/v1/chat_pb";
-import { activityStepLabel } from "./activity-step-label";
+import { activityStepLabels } from "./activity-step-label";
 import { transcriptKind } from "./transcript-visibility";
 import { isRoutineAgentMail, transcriptMessages } from "./transcript-rows";
 
@@ -21,6 +21,7 @@ type ToolStep = {
   name: string;
   status: string;
   label?: string;
+  liveLabel?: string;
   detail?: {
     inputBlockId?: string;
     resultBlockId?: string;
@@ -94,10 +95,8 @@ export function groupTurnWork(
         continue;
       }
     }
-    if (kind === "hidden") {
-      if (message.role === MessageRole.ASSISTANT || message.role === MessageRole.USER) finish(key);
-      continue;
-    }
+    // Web removes hidden messages before grouping, so they cannot split work.
+    if (kind === "hidden") continue;
     if (message.role !== MessageRole.ASSISTANT || kind !== "message") {
       finish(key);
       continue;
@@ -156,8 +155,9 @@ export function groupTurnWork(
   }
   const byMessage = new Map<string, TurnWork>();
   for (const turn of completed) {
-    // A standalone report stays in the timeline; only reports alongside work fold.
-    if (!turn.blocks.length) continue;
+    // As on web, a lone report stays visible, but two or more form a fold
+    // even when there were no tool calls between them.
+    if (!turn.blocks.length && turn.reports.length < 2) continue;
     const anchor = turn.anchor;
     for (const report of turn.reports) foldedReports.add(report.id);
     const tools: ToolStep[] = [];
@@ -188,8 +188,8 @@ export function groupTurnWork(
             }
           : undefined;
       const name = block.toolName || live?.toolName || "Tool";
-      const label = includeDetails ? activityStepLabel(name, block.input) : undefined;
-      tools.push({ id, name, status, ...(label ? { label } : {}), ...(detail ? { detail } : {}) });
+      const labels = includeDetails ? activityStepLabels(name, block.input) : undefined;
+      tools.push({ id, name, status, ...labels, ...(detail ? { detail } : {}) });
       const childId = block.childWorkflowId || live?.childWorkflowId;
       const thread = unambiguous
         ? childId

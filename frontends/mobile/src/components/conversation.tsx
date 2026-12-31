@@ -539,8 +539,8 @@ function Transcript({
   }
 
   const latest = messages.at(-1);
-  const liveWorkId =
-    running && latest?.role === MessageRole.ASSISTANT ? latest.work?.id : undefined;
+  // A fold may be anchored by agent mail rather than an assistant message.
+  const liveWorkId = running ? latest?.work?.id : undefined;
   const showRunLabel = activity !== ChatActivity.ERROR && !liveWorkId;
   if (accessLost) {
     return (
