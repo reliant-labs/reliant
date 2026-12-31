@@ -235,7 +235,7 @@ func TestEndUserStartedRunCannotFireATrigger(t *testing.T) {
 				markLaunchedFromEndUserRun(t, f)
 			}
 			firer := &recordingFirer{}
-			executor := toolexec.NewLocalToolExecutor(tools.NewToolsFactory(&tools.ToolsOptions{
+			executor := serverTools(tools.NewToolsFactory(&tools.ToolsOptions{
 				Repo: f.h.Repo().ORM(), TriggerFirer: firer,
 			}))
 			out := f.execute(t, executor, orchestratorOffering(tools.ToolFireTrigger), message.ToolCall{
