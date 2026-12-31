@@ -196,6 +196,10 @@ type Deps struct {
 	// Attendance tells an automation's chat from a person's
 	// (ChatAttendance, deps.go) when a run is started that nobody asked for.
 	Attendance ChatAttendance
+	// PRLinks reads the pull requests a chat opened, for its owner
+	// (chatprlinks.Service). Nil fails ListChatPullRequests.
+	// forge:optional-dep
+	PRLinks PRLinks
 }
 
 // Temporal is the slice of the Temporal client the chat handlers use, and

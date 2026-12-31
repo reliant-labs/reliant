@@ -33,6 +33,7 @@ type ReliantConfig struct {
 	WorktreeReclaim *WorktreeReclaimConfig `protobuf:"bytes,5,opt,name=worktree_reclaim,json=worktreeReclaim,proto3" json:"worktree_reclaim,omitempty"`
 	MachineOrg      *MachineOrgConfig      `protobuf:"bytes,6,opt,name=machine_org,json=machineOrg,proto3" json:"machine_org,omitempty"`
 	IdleReclaim     *IdleReclaimConfig     `protobuf:"bytes,7,opt,name=idle_reclaim,json=idleReclaim,proto3" json:"idle_reclaim,omitempty"`
+	ChatPrLinks     *ChatPRLinksConfig     `protobuf:"bytes,10,opt,name=chat_pr_links,json=chatPrLinks,proto3" json:"chat_pr_links,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -116,6 +117,60 @@ func (x *ReliantConfig) GetIdleReclaim() *IdleReclaimConfig {
 	return nil
 }
 
+func (x *ReliantConfig) GetChatPrLinks() *ChatPRLinksConfig {
+	if x != nil {
+		return x.ChatPrLinks
+	}
+	return nil
+}
+
+// ChatPRLinksConfig stages machine-reported links after safe readers ship.
+type ChatPRLinksConfig struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Leave off until the reader-only release is the supported rollout and
+	// rollback baseline. Older readers treat shim reports as authoritative.
+	EnableShellPrLinks bool `protobuf:"varint,1,opt,name=enable_shell_pr_links,json=enableShellPrLinks,proto3" json:"enable_shell_pr_links,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *ChatPRLinksConfig) Reset() {
+	*x = ChatPRLinksConfig{}
+	mi := &file_reliant_config_v1_config_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ChatPRLinksConfig) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ChatPRLinksConfig) ProtoMessage() {}
+
+func (x *ChatPRLinksConfig) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_config_v1_config_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ChatPRLinksConfig.ProtoReflect.Descriptor instead.
+func (*ChatPRLinksConfig) Descriptor() ([]byte, []int) {
+	return file_reliant_config_v1_config_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ChatPRLinksConfig) GetEnableShellPrLinks() bool {
+	if x != nil {
+		return x.EnableShellPrLinks
+	}
+	return false
+}
+
 // MachineOrgConfig is how the gateway keeps a machine's project checkouts in
 // the machine's organization. Only the gateway acts on it (the connect
 // reconcile, internal/handlers/tools_daemon).
@@ -135,7 +190,7 @@ type MachineOrgConfig struct {
 
 func (x *MachineOrgConfig) Reset() {
 	*x = MachineOrgConfig{}
-	mi := &file_reliant_config_v1_config_proto_msgTypes[1]
+	mi := &file_reliant_config_v1_config_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -147,7 +202,7 @@ func (x *MachineOrgConfig) String() string {
 func (*MachineOrgConfig) ProtoMessage() {}
 
 func (x *MachineOrgConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_config_v1_config_proto_msgTypes[1]
+	mi := &file_reliant_config_v1_config_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -160,7 +215,7 @@ func (x *MachineOrgConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MachineOrgConfig.ProtoReflect.Descriptor instead.
 func (*MachineOrgConfig) Descriptor() ([]byte, []int) {
-	return file_reliant_config_v1_config_proto_rawDescGZIP(), []int{1}
+	return file_reliant_config_v1_config_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *MachineOrgConfig) GetCrossOrgCleanup() string {
@@ -190,7 +245,7 @@ type TranscriptConfig struct {
 
 func (x *TranscriptConfig) Reset() {
 	*x = TranscriptConfig{}
-	mi := &file_reliant_config_v1_config_proto_msgTypes[2]
+	mi := &file_reliant_config_v1_config_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -202,7 +257,7 @@ func (x *TranscriptConfig) String() string {
 func (*TranscriptConfig) ProtoMessage() {}
 
 func (x *TranscriptConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_config_v1_config_proto_msgTypes[2]
+	mi := &file_reliant_config_v1_config_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -215,7 +270,7 @@ func (x *TranscriptConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TranscriptConfig.ProtoReflect.Descriptor instead.
 func (*TranscriptConfig) Descriptor() ([]byte, []int) {
-	return file_reliant_config_v1_config_proto_rawDescGZIP(), []int{2}
+	return file_reliant_config_v1_config_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *TranscriptConfig) GetToolBodyStubs() string {
@@ -242,7 +297,7 @@ type RuntimeConfig struct {
 
 func (x *RuntimeConfig) Reset() {
 	*x = RuntimeConfig{}
-	mi := &file_reliant_config_v1_config_proto_msgTypes[3]
+	mi := &file_reliant_config_v1_config_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -254,7 +309,7 @@ func (x *RuntimeConfig) String() string {
 func (*RuntimeConfig) ProtoMessage() {}
 
 func (x *RuntimeConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_config_v1_config_proto_msgTypes[3]
+	mi := &file_reliant_config_v1_config_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -267,7 +322,7 @@ func (x *RuntimeConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuntimeConfig.ProtoReflect.Descriptor instead.
 func (*RuntimeConfig) Descriptor() ([]byte, []int) {
-	return file_reliant_config_v1_config_proto_rawDescGZIP(), []int{3}
+	return file_reliant_config_v1_config_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *RuntimeConfig) GetEnvironment() string {
@@ -294,7 +349,7 @@ type LogConfig struct {
 
 func (x *LogConfig) Reset() {
 	*x = LogConfig{}
-	mi := &file_reliant_config_v1_config_proto_msgTypes[4]
+	mi := &file_reliant_config_v1_config_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -306,7 +361,7 @@ func (x *LogConfig) String() string {
 func (*LogConfig) ProtoMessage() {}
 
 func (x *LogConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_config_v1_config_proto_msgTypes[4]
+	mi := &file_reliant_config_v1_config_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -319,7 +374,7 @@ func (x *LogConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogConfig.ProtoReflect.Descriptor instead.
 func (*LogConfig) Descriptor() ([]byte, []int) {
-	return file_reliant_config_v1_config_proto_rawDescGZIP(), []int{4}
+	return file_reliant_config_v1_config_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *LogConfig) GetLevel() string {
@@ -373,7 +428,7 @@ type StorageReaperConfig struct {
 
 func (x *StorageReaperConfig) Reset() {
 	*x = StorageReaperConfig{}
-	mi := &file_reliant_config_v1_config_proto_msgTypes[5]
+	mi := &file_reliant_config_v1_config_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -385,7 +440,7 @@ func (x *StorageReaperConfig) String() string {
 func (*StorageReaperConfig) ProtoMessage() {}
 
 func (x *StorageReaperConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_config_v1_config_proto_msgTypes[5]
+	mi := &file_reliant_config_v1_config_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -398,7 +453,7 @@ func (x *StorageReaperConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StorageReaperConfig.ProtoReflect.Descriptor instead.
 func (*StorageReaperConfig) Descriptor() ([]byte, []int) {
-	return file_reliant_config_v1_config_proto_rawDescGZIP(), []int{5}
+	return file_reliant_config_v1_config_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *StorageReaperConfig) GetMode() string {
@@ -480,7 +535,7 @@ type WorktreeReclaimConfig struct {
 
 func (x *WorktreeReclaimConfig) Reset() {
 	*x = WorktreeReclaimConfig{}
-	mi := &file_reliant_config_v1_config_proto_msgTypes[6]
+	mi := &file_reliant_config_v1_config_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -492,7 +547,7 @@ func (x *WorktreeReclaimConfig) String() string {
 func (*WorktreeReclaimConfig) ProtoMessage() {}
 
 func (x *WorktreeReclaimConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_config_v1_config_proto_msgTypes[6]
+	mi := &file_reliant_config_v1_config_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -505,7 +560,7 @@ func (x *WorktreeReclaimConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorktreeReclaimConfig.ProtoReflect.Descriptor instead.
 func (*WorktreeReclaimConfig) Descriptor() ([]byte, []int) {
-	return file_reliant_config_v1_config_proto_rawDescGZIP(), []int{6}
+	return file_reliant_config_v1_config_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *WorktreeReclaimConfig) GetMode() string {
@@ -580,7 +635,7 @@ type IdleReclaimConfig struct {
 
 func (x *IdleReclaimConfig) Reset() {
 	*x = IdleReclaimConfig{}
-	mi := &file_reliant_config_v1_config_proto_msgTypes[7]
+	mi := &file_reliant_config_v1_config_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -592,7 +647,7 @@ func (x *IdleReclaimConfig) String() string {
 func (*IdleReclaimConfig) ProtoMessage() {}
 
 func (x *IdleReclaimConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_config_v1_config_proto_msgTypes[7]
+	mi := &file_reliant_config_v1_config_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -605,7 +660,7 @@ func (x *IdleReclaimConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IdleReclaimConfig.ProtoReflect.Descriptor instead.
 func (*IdleReclaimConfig) Descriptor() ([]byte, []int) {
-	return file_reliant_config_v1_config_proto_rawDescGZIP(), []int{7}
+	return file_reliant_config_v1_config_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *IdleReclaimConfig) GetMode() string {
@@ -647,7 +702,7 @@ var File_reliant_config_v1_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_config_proto_rawDesc = "" +
 	"\n" +
-	"\x1ereliant/config/v1/config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\x9f\x04\n" +
+	"\x1ereliant/config/v1/config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\xe9\x04\n" +
 	"\rReliantConfig\x12.\n" +
 	"\x03log\x18\x01 \x01(\v2\x1c.reliant.config.v1.LogConfigR\x03log\x12:\n" +
 	"\aruntime\x18\x02 \x01(\v2 .reliant.config.v1.RuntimeConfigR\aruntime\x12M\n" +
@@ -658,10 +713,15 @@ const file_reliant_config_v1_config_proto_rawDesc = "" +
 	"\x10worktree_reclaim\x18\x05 \x01(\v2(.reliant.config.v1.WorktreeReclaimConfigR\x0fworktreeReclaim\x12D\n" +
 	"\vmachine_org\x18\x06 \x01(\v2#.reliant.config.v1.MachineOrgConfigR\n" +
 	"machineOrg\x12G\n" +
-	"\fidle_reclaim\x18\a \x01(\v2$.reliant.config.v1.IdleReclaimConfigR\vidleReclaim:\r\xca\xc1\x18\t\n" +
+	"\fidle_reclaim\x18\a \x01(\v2$.reliant.config.v1.IdleReclaimConfigR\vidleReclaim\x12H\n" +
+	"\rchat_pr_links\x18\n" +
+	" \x01(\v2$.reliant.config.v1.ChatPRLinksConfigR\vchatPrLinks:\r\xca\xc1\x18\t\n" +
 	"\areliantJ\x04\b\b\x10\tJ\x04\b\t\x10\n" +
 	"R\x03gtmR\n" +
-	"gtm_assets\"\xe7\x01\n" +
+	"gtm_assets\"\xe1\x01\n" +
+	"\x11ChatPRLinksConfig\x12\xcb\x01\n" +
+	"\x15enable_shell_pr_links\x18\x01 \x01(\bB\x97\x01\x82\xce\x18\x92\x01\n" +
+	"+RELIANT_CHAT_PR_LINKS_ENABLE_SHELL_PR_LINKS\x1a\x05false*\\Enable unverified shell PR links only after safe readers are the supported rollback baselineR\x12enableShellPrLinks\"\xe7\x01\n" +
 	"\x10MachineOrgConfig\x12\xd2\x01\n" +
 	"\x11cross_org_cleanup\x18\x01 \x01(\tB\xa5\x01\x82\xce\x18\xa0\x01\n" +
 	"\x1bRELIANT_MACHINE_ORG_CLEANUP\x1a\x02on*tThe connect reconcile detaches other orgs' checkout records from a machine of a known org (on), or leaves them (off)J\x02onJ\x03offR\x0fcrossOrgCleanup\"\xe8\x01\n" +
@@ -729,30 +789,32 @@ func file_reliant_config_v1_config_proto_rawDescGZIP() []byte {
 	return file_reliant_config_v1_config_proto_rawDescData
 }
 
-var file_reliant_config_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_reliant_config_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_reliant_config_v1_config_proto_goTypes = []any{
 	(*ReliantConfig)(nil),         // 0: reliant.config.v1.ReliantConfig
-	(*MachineOrgConfig)(nil),      // 1: reliant.config.v1.MachineOrgConfig
-	(*TranscriptConfig)(nil),      // 2: reliant.config.v1.TranscriptConfig
-	(*RuntimeConfig)(nil),         // 3: reliant.config.v1.RuntimeConfig
-	(*LogConfig)(nil),             // 4: reliant.config.v1.LogConfig
-	(*StorageReaperConfig)(nil),   // 5: reliant.config.v1.StorageReaperConfig
-	(*WorktreeReclaimConfig)(nil), // 6: reliant.config.v1.WorktreeReclaimConfig
-	(*IdleReclaimConfig)(nil),     // 7: reliant.config.v1.IdleReclaimConfig
+	(*ChatPRLinksConfig)(nil),     // 1: reliant.config.v1.ChatPRLinksConfig
+	(*MachineOrgConfig)(nil),      // 2: reliant.config.v1.MachineOrgConfig
+	(*TranscriptConfig)(nil),      // 3: reliant.config.v1.TranscriptConfig
+	(*RuntimeConfig)(nil),         // 4: reliant.config.v1.RuntimeConfig
+	(*LogConfig)(nil),             // 5: reliant.config.v1.LogConfig
+	(*StorageReaperConfig)(nil),   // 6: reliant.config.v1.StorageReaperConfig
+	(*WorktreeReclaimConfig)(nil), // 7: reliant.config.v1.WorktreeReclaimConfig
+	(*IdleReclaimConfig)(nil),     // 8: reliant.config.v1.IdleReclaimConfig
 }
 var file_reliant_config_v1_config_proto_depIdxs = []int32{
-	4, // 0: reliant.config.v1.ReliantConfig.log:type_name -> reliant.config.v1.LogConfig
-	3, // 1: reliant.config.v1.ReliantConfig.runtime:type_name -> reliant.config.v1.RuntimeConfig
-	5, // 2: reliant.config.v1.ReliantConfig.storage_reaper:type_name -> reliant.config.v1.StorageReaperConfig
-	2, // 3: reliant.config.v1.ReliantConfig.transcript:type_name -> reliant.config.v1.TranscriptConfig
-	6, // 4: reliant.config.v1.ReliantConfig.worktree_reclaim:type_name -> reliant.config.v1.WorktreeReclaimConfig
-	1, // 5: reliant.config.v1.ReliantConfig.machine_org:type_name -> reliant.config.v1.MachineOrgConfig
-	7, // 6: reliant.config.v1.ReliantConfig.idle_reclaim:type_name -> reliant.config.v1.IdleReclaimConfig
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	5, // 0: reliant.config.v1.ReliantConfig.log:type_name -> reliant.config.v1.LogConfig
+	4, // 1: reliant.config.v1.ReliantConfig.runtime:type_name -> reliant.config.v1.RuntimeConfig
+	6, // 2: reliant.config.v1.ReliantConfig.storage_reaper:type_name -> reliant.config.v1.StorageReaperConfig
+	3, // 3: reliant.config.v1.ReliantConfig.transcript:type_name -> reliant.config.v1.TranscriptConfig
+	7, // 4: reliant.config.v1.ReliantConfig.worktree_reclaim:type_name -> reliant.config.v1.WorktreeReclaimConfig
+	2, // 5: reliant.config.v1.ReliantConfig.machine_org:type_name -> reliant.config.v1.MachineOrgConfig
+	8, // 6: reliant.config.v1.ReliantConfig.idle_reclaim:type_name -> reliant.config.v1.IdleReclaimConfig
+	1, // 7: reliant.config.v1.ReliantConfig.chat_pr_links:type_name -> reliant.config.v1.ChatPRLinksConfig
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_reliant_config_v1_config_proto_init() }
@@ -766,7 +828,7 @@ func file_reliant_config_v1_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_config_v1_config_proto_rawDesc), len(file_reliant_config_v1_config_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

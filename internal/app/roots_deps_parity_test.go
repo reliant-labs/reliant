@@ -57,6 +57,7 @@ var rootDepsOnlySomeRoots = map[string]string{
 	"chat.FundingLeases":           "api-only: read only to refuse a member's send to a personally funded chat (chat collaboration §5.3); the worker's chat service never sends as a member, and an unwired reader refuses one",
 	"chat.PersonPicks":             "api-only: read only to refuse a member's send to a personally funded chat (chat collaboration §5.3); the worker's chat service never sends as a member, and an unwired reader refuses one",
 	"chat.Settings":                "api-only: read only to refuse a member's send to a personally funded chat (chat collaboration §5.3); the worker's chat service never sends as a member, and an unwired reader refuses one",
+	"chat.PRLinks":                 "api-only: only the ListChatPullRequests rpc reads it, and only the api-server serves it; the worker's shell commands write links through workersetup.Config.ShellPRLinks",
 	"gtmsvc.Analytics":             "worker-only: product analytics is read by the agent's read_product_analytics tool; no GtmService rpc reads it (providers_gtm.go)",
 	"gtmsvc.Attachments":           "worker-only: only attach_gtm_asset copies a chat attachment, behind GTM_ATTACH_FROM_CHAT_ENABLED; no GtmService rpc reads one (providers_gtm.go)",
 	"gtmsvc.Email":                 "worker-only: only send_gtm_email sends, through the worker's integration credentials; no GtmService rpc sends (providers_gtm.go)",

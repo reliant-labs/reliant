@@ -28,6 +28,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/changetools"
 	"github.com/reliant-labs/reliant/internal/chataccess"
+	"github.com/reliant-labs/reliant/internal/chatprlinks"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/configadapter"
 	"github.com/reliant-labs/reliant/internal/connectionproposer"
@@ -1037,9 +1038,11 @@ type TemporalWorkerDeps struct {
 	Launcher           *launch.Launcher
 	// Runs stops the run a trigger firing supersedes under
 	// concurrency.cancel_running, the way a user's stop does.
-	Runs         *runs.Service
-	Credentials  *WorkerIntegrationCredentials
-	WriteLedger  writeledger.Service
+	Runs        *runs.Service
+	Credentials *WorkerIntegrationCredentials
+	WriteLedger writeledger.Service
+	// PRLinks links chats to the pull requests their shell commands open.
+	PRLinks      chatprlinks.Service
 	Pollers      *webhook.Registry
 	ControlPlane *configv1.ControlPlaneConfig
 	Network      *configv1.NetworkConfig
@@ -1387,6 +1390,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		SecretRequests:      workerSecretRequestFiler(workerSecretRequests(d.DB, d.Publisher, d.CatalogPins, d.ControlPlane, routerControlPlane(d.Router))),
 		ServerActions:       serverActions,
 		WriteLedger:         d.WriteLedger,
+		ShellPRLinks:        d.PRLinks,
 		FeatureGate:         d.Gate,
 		CoreMemory:          coreMemory(d.Memory),
 		TriggerPollers:      d.Pollers,
