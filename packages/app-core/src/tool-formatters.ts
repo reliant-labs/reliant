@@ -372,7 +372,12 @@ export const formatFetchParams: ToolFormatter = (input) => {
   
   // Extract domain from URL for summary
   try {
-    const urlObj = new URL(url);
+    // URL is supplied by the host (browser, React Native, or Node); app-core's
+    // ES-only type environment deliberately does not depend on DOM types.
+    const URLConstructor = (globalThis as unknown as {
+      URL: new (value: string) => { hostname: string };
+    }).URL;
+    const urlObj = new URLConstructor(url);
     const domain = urlObj.hostname.replace('www.', '');
     const summary = domain.length > 30 ? `${domain.slice(0, 27)}...` : domain;
     
