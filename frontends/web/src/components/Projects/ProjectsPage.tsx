@@ -22,7 +22,10 @@
  * `ListProjectsWithApps`, through useProjectCatalog; the link between a
  * project's code and an org app is the server's, never re-derived here.
  *
- * App-only rows with no live environment fold under "Not deployed (N)",
+ * App-only rows are not projects, and every member of the org reads them: their
+ * sections say so.
+ *
+ * App-only rows with no live environment fold under "Apps not deployed (N)",
  * closed until opened (a search opens it); an org owner or admin can select
  * every row in it at once and delete them through BulkDeleteDialog. Apps
  * scheduled for deletion are not listed at all, except to an owner or admin,
@@ -74,6 +77,7 @@ import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import Tooltip from "@/components/forge-ui/tooltip";
 import { isCloudDaemon } from "@/components/Projects/picker/format";
 import { useProjectCatalog } from "@/hooks/project-catalog-queries";
+import { useActiveOrg } from "@/hooks/useOrgs";
 import { useSidebarProjectPrefs } from "@/hooks/sidebar-project-queries";
 import { useDaemonStatus } from "@/hooks/useDaemonStatus";
 import { useDaemonList } from "@/hooks/useOnboardingQueries";
@@ -682,6 +686,9 @@ interface SectionListProps {
 function ProjectsSectionList({ section, highlighted, writable, onPin, onHide, onGetTheCode, merges, onMerge, selected, onSelect, authority, onShare, orgNameOf, fold }: SectionListProps) {
   const headingId = `projects-section-${section.id}`;
   const listId = `${headingId}-list`;
+  const { active } = useActiveOrg();
+  // The apps' sections sit on a page called Projects: say what these rows are and who reads them.
+  const appsNote = section.id === "apps" || section.id === "not_deployed";
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid={headingId} data-open={fold ? String(fold.open) : undefined}>
       {fold ? (
@@ -691,6 +698,11 @@ function ProjectsSectionList({ section, highlighted, writable, onPin, onHide, on
           {section.label}
           <span className="text-meta tabular-nums">{section.rows.length}</span>
         </h2>
+      )}
+      {appsNote && (!fold || fold.open) && (
+        <p className="px-1 text-meta text-muted-foreground" data-testid={`${headingId}-note`}>
+          Not projects. Every member of {active?.name ?? "your organization"} can see these apps.
+        </p>
       )}
       {(!fold || fold.open) && (
         <ul id={listId} className="divide-y divide-border-subtle overflow-hidden rounded-xl border border-border bg-card">
