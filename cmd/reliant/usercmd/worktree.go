@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -32,7 +32,7 @@ import (
 // server's view of the project's workspaces, which is why the group is a
 // CLIConfig subtree (root.go).
 
-func newWorktreeCmd(Deps) *cobra.Command {
+func newWorktreeCmd() *cobra.Command {
 	wt := &cobra.Command{
 		Use:   "worktree",
 		Short: "List and archive workspaces; inspect and restore the worktrees the daemon reclaims",

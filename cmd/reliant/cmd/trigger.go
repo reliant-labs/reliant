@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
@@ -280,7 +281,7 @@ func (f *triggerDefinitionFlags) resolveProjectID(
 	if path == "" {
 		path = "."
 	}
-	id, err := resolveProjectPathToID(ctx, conn, path)
+	id, err := usercmd.ResolveProjectPathToID(ctx, conn, path)
 	if err != nil {
 		return "", fmt.Errorf("resolving project %q: %w", path, err)
 	}
@@ -438,7 +439,7 @@ func newTriggerListCmd() *cobra.Command {
 					// here made every folder an agent listed triggers from (its
 					// scratch directory) a project (2026-12-15). A folder that
 					// is no project lists every project's triggers.
-					id, err := findProjectPathToID(cmd.Context(), conn, ".")
+					id, err := usercmd.FindProjectPathToID(cmd.Context(), conn, ".")
 					if err == nil && id != "" {
 						projectID = id
 					}
