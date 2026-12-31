@@ -53,7 +53,9 @@ type deleteProjectCreatedForAppResponse struct {
 	//     git-checkout deploy made for the app (more than one repo, or one
 	//     that does not record the app);
 	//   - "checked_out": a machine has (or had) a checkout of the project;
-	//   - "holds_other_apps": another app's link names the project.
+	//   - "holds_other_apps": another app's link names the project;
+	//   - "has_chats": a chat belongs to the project, as its own project or
+	//     as a further one, archived chats included.
 	Reason string `json:"reason"`
 }
 
@@ -62,7 +64,7 @@ type deleteProjectCreatedForAppResponse struct {
 // hosted app (store.DeleteProjectCreatedForApp), with no restore window of
 // its own: the project holds nothing, and the app's grace is control-plane's.
 // A project a person made or uses (one the app was attached to, or that
-// holds another repository, a checkout on a machine or another app) is
+// holds another repository, a checkout on a machine, another app or a chat) is
 // kept, never deleted.
 //
 // Authenticated as NewLinkAppToProjectHandler is: only the short-lived
