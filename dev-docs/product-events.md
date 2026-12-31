@@ -117,7 +117,10 @@ client `web` or `electron`): a person opening a project in the UI, with
 `project_id` and `is_git_repo`. Until reliant#3444 the API server also sent one
 from every `GetProject` read, which counted reads (a refresh, a link lookup), not
 opens; that emitter is gone, so `GetProject` can declare `NO_SIDE_EFFECTS`. Like
-every web event it is sent only with the user's analytics consent.
+every web event it is sent only with the user's analytics consent. That includes
+the events forge's web runtime records itself (`flag_evaluated`,
+`user_identified`): `frontends/web/src/lib/analyticsGate.ts` holds the runtime
+opted out until the account's setting is loaded and on.
 
 **`origin` is who started the chat** (`chats.origin`, `core.ChatOriginLabel`):
 `user` for a chat a person started, `automation` (a schedule, webhook,

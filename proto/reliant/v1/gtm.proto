@@ -978,6 +978,19 @@ service GtmService {
     };
   }
 
+  // ListGtmWorkflows lists every GTM workflow of the org the caller may see:
+  // the ones linked to any campaign, as ListCampaignWorkflows shows them, and
+  // the ones that name a GTM tool and are the caller's own or shared with the
+  // org. A teammate's private workflow linked to no campaign is never listed.
+  // A link whose workflow is gone is left out (its campaign still lists it).
+  rpc ListGtmWorkflows(ListGtmWorkflowsRequest) returns (ListGtmWorkflowsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only"}
+    };
+  }
+
   // --- Campaign steps and templates (messages in gtm_steps.proto). ---
 
   // ListCampaignTemplates lists the org's campaign templates by key. An org
