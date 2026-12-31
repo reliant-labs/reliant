@@ -226,7 +226,7 @@ func machineNames(ctx context.Context, machines machineLister) map[string]string
 		return names
 	}
 	for _, d := range resp.Msg.GetDaemons() {
-		names[d.GetDaemonId()] = MachineDisplayName(d)
+		names[d.GetDaemonId()] = machineDisplayName(d)
 	}
 	return names
 }

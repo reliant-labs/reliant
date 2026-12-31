@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -15,7 +15,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
-	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/localprobe"
@@ -341,7 +340,7 @@ it. Your custom endpoints (added in the app) are listed after them.`,
 func loadEndpointRows(ctx context.Context, client modelEndpointsClient, machine string) ([]endpointRow, error) {
 	resp, err := client.ListDaemons(ctx, connect.NewRequest(&reliantv1.ListDaemonsRequest{}))
 	if err != nil {
-		return nil, usercmd.ExplainRegistryErr(fmt.Errorf("listing machines: %w", err))
+		return nil, ExplainRegistryErr(fmt.Errorf("listing machines: %w", err))
 	}
 	daemons := resp.Msg.GetDaemons()
 	if machine != "" {
@@ -355,7 +354,7 @@ func loadEndpointRows(ctx context.Context, client modelEndpointsClient, machine 
 	for _, d := range daemons {
 		for _, ep := range d.GetLocalModels().GetEndpoints() {
 			rows = append(rows, endpointRow{
-				Machine: usercmd.MachineDisplayName(d), DaemonID: d.GetDaemonId(), Online: daemonOnline(d),
+				Machine: machineDisplayName(d), DaemonID: d.GetDaemonId(), Online: daemonOnline(d),
 				Kind: ep.GetKind(), BaseURL: ep.GetBaseUrl(), Source: ep.GetSource(), Error: ep.GetError(),
 				Models: chatModelNames(ep),
 			})
@@ -521,13 +520,13 @@ func changeMachineEndpoints(cmd *cobra.Command, machine string, target endpointU
 	client := newModelEndpointsClient(conn)
 	resp, err := client.ListDaemons(ctx, connect.NewRequest(&reliantv1.ListDaemonsRequest{}))
 	if err != nil {
-		return conn.Annotate(usercmd.ExplainRegistryErr(fmt.Errorf("listing machines: %w", err)))
+		return conn.Annotate(ExplainRegistryErr(fmt.Errorf("listing machines: %w", err)))
 	}
 	d, err := pickMachine(resp.Msg.GetDaemons(), strings.TrimSpace(machine))
 	if err != nil {
 		return err
 	}
-	name := usercmd.MachineDisplayName(d)
+	name := machineDisplayName(d)
 
 	fresh, err := client.RefreshLocalModels(ctx, connect.NewRequest(&reliantv1.RefreshLocalModelsRequest{DaemonId: d.GetDaemonId()}))
 	if err != nil {
@@ -643,7 +642,7 @@ func pickMachine(daemons []*reliantv1.DaemonInfo, ref string) (*reliantv1.Daemon
 		}
 		names := make([]string, 0, len(daemons))
 		for _, d := range daemons {
-			names = append(names, usercmd.MachineDisplayName(d))
+			names = append(names, machineDisplayName(d))
 		}
 		sort.Strings(names)
 		return nil, fmt.Errorf("you have %d machines (%s): pass --machine", len(daemons), strings.Join(names, ", "))
@@ -653,7 +652,7 @@ func pickMachine(daemons []*reliantv1.DaemonInfo, ref string) (*reliantv1.Daemon
 		if d.GetDaemonId() == ref {
 			return d, nil
 		}
-		if usercmd.MachineDisplayName(d) == ref {
+		if machineDisplayName(d) == ref {
 			byName = append(byName, d)
 		}
 	}

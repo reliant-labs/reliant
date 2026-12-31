@@ -416,9 +416,9 @@ func ExplainRegistryErr(err error) error {
 	return err
 }
 
-// MachineDisplayName is what Settings -> Machines calls a machine: its name,
+// machineDisplayName is what Settings -> Machines calls a machine: its name,
 // else its hostname.
-func MachineDisplayName(d *reliantv1.DaemonInfo) string {
+func machineDisplayName(d *reliantv1.DaemonInfo) string {
 	if d.GetName() != "" {
 		return d.GetName()
 	}
@@ -437,7 +437,7 @@ func resolveRegistryMachine(ctx context.Context, client machineLister, ref strin
 		if d.GetDaemonId() == ref {
 			return d, nil
 		}
-		if MachineDisplayName(d) == ref {
+		if machineDisplayName(d) == ref {
 			byName = append(byName, d)
 		}
 	}
@@ -542,7 +542,7 @@ k=v' merges them in on every connect.`,
 			if err != nil {
 				return ExplainRegistryErr(err)
 			}
-			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s (%s) labels: %s\n", MachineDisplayName(d), d.GetDaemonId(),
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s (%s) labels: %s\n", machineDisplayName(d), d.GetDaemonId(),
 				formatLabels(resp.Msg.GetDaemon().GetLabels()))
 			return err
 		},
