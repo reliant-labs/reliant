@@ -9,7 +9,7 @@ export default function WorkspaceLayout() {
   const pathname = usePathname();
   const router = useRouter();
   const navigate = useCallback(
-    (path: "/" | "/inbox" | "/workflows/runs" | `/c/${string}`) => {
+    (path: "/" | "/inbox" | "/workflows/runs" | `/workflows/runs/${string}` | `/c/${string}`) => {
       router.push(path);
     },
     [router],
