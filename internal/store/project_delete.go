@@ -414,19 +414,18 @@ func purgeProjectContents(ctx context.Context, db orm.Context, id string, sizes 
 // projectThinSteps to select under.
 const projectChatIDs = `SELECT id FROM chats WHERE project_id = ?0`
 
-// projectFirings is the WHERE clause for the trigger_events that go with a
-// project, ?0 being its id. The purge and the final recheck (deleteProjectRow)
-// both use it: they must agree, or a delete never finishes. It is one
-// parenthesized term per way an event belongs to a project, joined by OR.
+// projectFirings is the WHERE clause for the trigger_events a project's delete
+// removes on their own, ?0 being its id: the firings of the project's triggers
+// that name no chat. One that names a chat goes with that chat, in its batch
+// (projectChatPurgeSteps), so a chat that is still there keeps its launch
+// event, also after a delete that failed partway; a chat now in another project
+// keeps it for good, and the project row's delete leaves it with no trigger.
 //
-// The one way: a firing of the project's triggers, except the launch event of
-// a chat that is now in another project, which stays with that chat. The
-// project row's delete leaves that event with no trigger.
-const projectFirings = `(
-	(trigger_id IN (SELECT id FROM triggers WHERE project_id = ?0)
-		AND NOT EXISTS (SELECT 1 FROM chats
-			WHERE chats.id = trigger_events.chat_id AND chats.project_id IS DISTINCT FROM ?0))
-)`
+// The purge and the final recheck (deleteProjectRow) both use it: they must
+// agree, or a delete never finishes. IS TRUE keeps chat_id out of the index
+// choice: idx_trigger_events_chat would read every event that names no chat.
+const projectFirings = `trigger_id IN (SELECT id FROM triggers WHERE project_id = ?0)
+	AND (chat_id IS NULL) IS TRUE`
 
 // messageThinSteps removes a slice of messages, ?0 being their ids, with what
 // hangs off them. As in chatPurgeSteps, what restricts goes first: the fork
@@ -518,7 +517,8 @@ var projectThinSteps = []struct{ name, sql string }{
 		DELETE FROM video_generation_jobs WHERE tool_call_id IN (
 			SELECT tool_call_id FROM video_generation_jobs WHERE chat_id IN (` + projectChatIDs + `) LIMIT ?1)`},
 	// Firings with no chat still belong to the project's triggers. Delete
-	// them before the project cascade removes the trigger and nulls the FK.
+	// them before the project cascade removes the trigger and nulls the FK,
+	// and before the chats: a waiting one can still start a chat.
 	{"project trigger_events", `
 		DELETE FROM trigger_events WHERE id IN (
 			SELECT id FROM trigger_events WHERE ` + projectFirings + ` LIMIT ?1)`},
