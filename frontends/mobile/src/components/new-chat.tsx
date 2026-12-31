@@ -12,7 +12,7 @@ import { SettingsService } from "../gen/reliant/v1/settings_pb";
 import { connectClient } from "../lib/connect";
 import { catalog, chats, projects, workflows, worktrees } from "../lib/chats";
 import { modeInput } from "../lib/composer-options";
-import { modelChoice } from "../lib/model-choice";
+import { modelChoice, modelLabelForId } from "../lib/model-choice";
 import { usePalette } from "../lib/theme";
 import { useAttachments } from "../lib/use-attachments";
 import { Action } from "./action";
@@ -403,8 +403,18 @@ export function NewChat({
       : "Main workspace";
   const agent = visibleAgents.find((item) => item.name === workflow);
   const agentName = agent?.title || agent?.name || workflow || "Default agent";
+  const modelInput = definition.data?.parseError
+    ? undefined
+    : definition.data?.workflow?.inputs?.model;
+  const inheritedId =
+    modelInput?.config.case === "modelInput" ? modelInput.config.value.default?.id : undefined;
+  const inheritedLabel = modelLabelForId(inheritedId, [
+    ...(modelList.data?.models ?? []),
+    ...(modelList.data?.unavailableModels ?? []),
+  ]);
   const modelName =
-    selectedModel?.label || (modelKey ? "Selected model unavailable" : "Default model");
+    selectedModel?.label ||
+    (modelKey ? "Selected model unavailable" : inheritedLabel || "Agent decides");
   const modeName = selectedMode
     ? selectedMode === "plan"
       ? "Plan"
@@ -794,10 +804,14 @@ export function NewChat({
                     <View style={[styles.choices, { backgroundColor: colors.surface }]}>
                       {!shortcut ? setting("model", "Model", modelName) : null}
                       {section === "model"
-                        ? choice("Workflow default model", !modelKey, () => {
-                            setModelKey("");
-                            finishChoice();
-                          })
+                        ? choice(
+                            inheritedLabel ? `Agent default: ${inheritedLabel}` : "Agent decides",
+                            !modelKey,
+                            () => {
+                              setModelKey("");
+                              finishChoice();
+                            },
+                          )
                         : null}
                       {section === "model"
                         ? models.map((item) =>

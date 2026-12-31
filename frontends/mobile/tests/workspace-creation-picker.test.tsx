@@ -159,7 +159,7 @@ it("makes a completed workspace available in the mounted picker after closing cr
       tree.root
         .findByProps({
           accessibilityLabel:
-            "Change chat context, Project, Main workspace, Default agent, Default model",
+            "Change chat context, Project, Main workspace, Default agent, Agent decides",
         })
         .props.onPress(),
     );
