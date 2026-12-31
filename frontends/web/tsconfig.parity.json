@@ -1,0 +1,20 @@
+{
+  // This differential test imports actual mobile projection modules, whose
+  // generated protobuf enums require the mobile project's enum syntax policy.
+  "extends": "./tsconfig.test.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.parity.tsbuildinfo",
+    "erasableSyntaxOnly": false
+  },
+  "include": [
+    "src/components/Chat/thread-views/transcriptParity.test.ts",
+    "src/**/*.d.ts"
+  ],
+  "exclude": ["src/gen/**/*"],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.gen.json" },
+    { "path": "../../sdk/ts" },
+    { "path": "../../packages/app-core" }
+  ]
+}
