@@ -860,7 +860,7 @@ A loop you write takes the same caps in a `budget:` block. Values can be templat
     # ...
 ```
 
-Every cap is optional, and `0` means no cap.
+Every cap is optional, and `0` means no cap. A cap written with no value (`max_cost_usd:`) or under a misspelled name is an error, never a run with no limit.
 
 - **Sub-agents count.** What a sub-agent spends, and the tool calls it makes, count towards the budget of the agent that started it. When that budget is used up, both stop.
 - **The current turn finishes.** Caps are checked between turns, so an agent can go over by what its last turn uses, a long command included. An agent that has just finished its work is not reported as stopped.
