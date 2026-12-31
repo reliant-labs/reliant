@@ -43,9 +43,11 @@ const mockGet = jest.fn(
 );
 let mockIdentity: { subject: string; readOnly?: boolean } = { subject: "user" };
 let mockScopedClient: QueryClient | undefined;
+let mockHasDefaultOrg = true;
 afterEach(() => {
   mockIdentity = { subject: "user" };
   mockScopedClient = undefined;
+  mockHasDefaultOrg = true;
 });
 const mockInbox = jest.fn(async (request: { orgId?: string }) => ({
   items: [
@@ -86,10 +88,10 @@ jest.mock("../src/lib/organizations", () => {
     ...actual,
     listMyOrganizations: async () => ({
       organizations: [
-        { id: "a", name: "Acme", isDefault: true },
+        { id: "a", name: "Acme", isDefault: mockHasDefaultOrg },
         { id: "b", name: "Beta", slug: "beta-team", isDefault: false },
       ],
-      defaultOrgId: "a",
+      defaultOrgId: mockHasDefaultOrg ? "a" : "",
     }),
   };
 });
@@ -452,6 +454,40 @@ it("retires the old run read on organization switch, without opening a chat", as
   expect(hasText(tree, "Run unavailable in this organization.")).toBe(true);
   expect(tree.root.findAllByType(Conversation)).toHaveLength(0);
   expect(navigate).not.toHaveBeenCalled();
+  act(() => tree.unmount());
+  outer.clear();
+});
+
+it("waits for organization choice and reads only the latest run link", async () => {
+  mockHasDefaultOrg = false;
+  mockGet.mockClear();
+  mockGet.mockImplementationOnce(async ({ chatId }) => ({
+    chat: { id: chatId, orgId: "b", userId: "user", title: "Chosen organization run" },
+  }));
+  const outer = createQueryClient();
+  const render = (runId: string) => (
+    <QueryClientProvider client={outer}>
+      <HomeScreen pathname={`/workflows/runs/${runId}`} />
+    </QueryClientProvider>
+  );
+  let tree!: ReturnType<typeof create>;
+  await act(async () => {
+    tree = create(render("old-run"));
+  });
+  await flush();
+  expect(hasText(tree, "Choose an organization")).toBe(true);
+  expect(mockGet).not.toHaveBeenCalled();
+  await act(async () => tree.update(render("new-run")));
+  expect(mockGet).not.toHaveBeenCalled();
+  await act(async () =>
+    tree.root
+      .findAllByType(Action)
+      .find((n) => n.props.label === "Beta")!
+      .props.onPress(),
+  );
+  await flush();
+  expect(mockGet.mock.calls.map(([request]) => request.chatId)).toEqual(["new-run"]);
+  expect(hasText(tree, "Chosen organization run")).toBe(true);
   act(() => tree.unmount());
   outer.clear();
 });

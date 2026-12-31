@@ -207,24 +207,6 @@ function Organizations({
     : orgs.data
       ? defaultOrganization(orgs.data)
       : undefined;
-  if (PERSON_MODE && !readOnly && organizations.length && !orgId)
-    return (
-      <ScrollView style={styles.root}>
-        <Text style={{ color: c.ink }}>Choose an organization</Text>
-        {organizations.map((org) => (
-          <Action
-            key={org.id}
-            colors={c}
-            label={org.name || org.id}
-            onPress={() => {
-              setSwitched(true);
-              setChosen(org.id);
-              saveOrganizationPreference(subject, org.id);
-            }}
-          />
-        ))}
-      </ScrollView>
-    );
   const activeRoute = pendingRoute ?? route;
   const membershipDenied =
     orgs.error instanceof ControlPlaneReadError &&
@@ -245,6 +227,24 @@ function Organizations({
     detailScope = undefined;
   }
   if (detailScope !== runScope) setRunScope(detailScope);
+  if (PERSON_MODE && !readOnly && organizations.length && !orgId)
+    return (
+      <ScrollView style={styles.root}>
+        <Text style={{ color: c.ink }}>Choose an organization</Text>
+        {organizations.map((org) => (
+          <Action
+            key={org.id}
+            colors={c}
+            label={org.name || org.id}
+            onPress={() => {
+              setSwitched(true);
+              setChosen(org.id);
+              saveOrganizationPreference(subject, org.id);
+            }}
+          />
+        ))}
+      </ScrollView>
+    );
   let transition = lastOrg;
   if (transition === null || transition.id !== orgId) {
     const initial = transition === null;
