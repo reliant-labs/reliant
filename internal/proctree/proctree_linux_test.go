@@ -32,6 +32,12 @@ import (
 const helperEnv = "PROCTREE_TEST_FORKER"
 
 func TestMain(m *testing.M) {
+	if dir := os.Getenv(sweeperEnv); dir != "" {
+		sweepAsAnotherDaemon(dir)
+	}
+	if dir := os.Getenv(holderEnv); dir != "" {
+		holdAsAnotherDaemon(dir)
+	}
 	if n, err := strconv.Atoi(os.Getenv(helperEnv)); err == nil {
 		started := 0
 		var kids []*exec.Cmd
@@ -116,14 +122,14 @@ func TestSweepSparesTheCgroupsOfUnreleasedTrees(t *testing.T) {
 	own := func(seq int) string { return filepath.Join(dir, fmt.Sprintf("%s%d-%d", cmdPrefix, os.Getpid(), seq)) }
 	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
 
-	if err := l.hold(own(1)); err != nil {
+	if _, err := l.hold(own(1)); err != nil {
 		t.Fatal(err)
 	}
 	// A leftover of a released tree whose processes have since exited.
 	if err := os.Mkdir(own(2), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.hold(own(3)); err != nil {
+	if _, err := l.hold(own(3)); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { l.drop(own(3)) })
@@ -159,7 +165,7 @@ func TestDropAndSweepRemoveTheCgroupsLeftInACommandCgroup(t *testing.T) {
 			}
 		}
 	}
-	if err := l.hold(own(1)); err != nil {
+	if _, err := l.hold(own(1)); err != nil {
 		t.Fatal(err)
 	}
 	leave(own(1))
@@ -203,7 +209,7 @@ func TestANewLimiterSparesTheCgroupsThisProcessHolds(t *testing.T) {
 	first := &Limiter{root: root, commands: commands}
 	// Sequence 0, which Prepare never names.
 	prepared := filepath.Join(commands, name(os.Getpid(), 0))
-	if err := first.hold(prepared); err != nil {
+	if _, err := first.hold(prepared); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { first.drop(prepared) })
