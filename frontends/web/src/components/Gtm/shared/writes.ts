@@ -72,6 +72,24 @@ export function reportGtmWriteError(client: QueryClient, error: unknown): void {
   void toast.error(error);
 }
 
+export const EDIT_CONFLICT_MESSAGE = "Someone else changed this while you were editing. Your text is kept: check what changed, then save again.";
+
+/** `onError` for an editor that keeps what the person typed across a conflict: the same report, in words that say so. */
+export function useGtmEditError(): (error: unknown) => void {
+  const client = useQueryClient();
+  return useCallback(
+    (error: unknown) => {
+      if (!isRevisionConflict(error)) {
+        reportGtmWriteError(client, error);
+        return;
+      }
+      toast.warning(EDIT_CONFLICT_MESSAGE);
+      void client.invalidateQueries({ queryKey: gtmServiceKeys.all });
+    },
+    [client],
+  );
+}
+
 /** `onError` for a GTM mutation hook. */
 export function useGtmWriteError(): (error: unknown) => void {
   const client = useQueryClient();
