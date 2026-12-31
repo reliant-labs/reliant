@@ -219,39 +219,3 @@ func TestQuestionCreate_AQuestionCommittedAfterTheLookupIsTheOneWaitedOn(t *test
 	assert.Equal(t, QuestionCreateOutput{QuestionID: asked.QuestionID, AlreadyResolved: true, ResponseData: identityAnswer}, late)
 	assert.Equal(t, 1, questionCount(t, f))
 }
-
-// An unkeyed async question follows the same rule: another run's answer is not
-// reported, and one nobody answered yet is not posted twice.
-func TestQuestionAsync_AnUnkeyedAnswerCountsForItsOwnRun(t *testing.T) {
-	t.Parallel()
-	f := newRunEventFixture(t, false)
-	a := newQuestionAsyncActivity(f.h)
-	// Each ask is activity "0" of its run.
-	post := func(runID, onAnswer string) (out QuestionAsyncOutput) {
-		env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
-		env.RegisterActivity(a.Execute)
-		val, err := env.ExecuteActivity(a.Execute, QuestionAsyncInput{
-			ChatID: f.chatID, WorkflowID: f.chatID, TemporalWorkflowID: f.chatID, ThreadID: f.chatID,
-			RunID: runID, StepID: "notify", OnAnswer: onAnswer,
-		})
-		require.NoError(t, err)
-		require.NoError(t, val.Get(&out))
-		return out
-	}
-	ask := func(runID string) QuestionAsyncOutput { return post(runID, AsyncQuestionOnAnswerContinue) }
-
-	first := ask("run-1")
-	assert.Equal(t, first.QuestionID, ask("run-1").QuestionID)
-	assert.Equal(t, first.QuestionID, ask("run-2").QuestionID, "still in the inbox")
-	assert.NotEqual(t, first.QuestionID, post("run-3", AsyncQuestionOnAnswerRecord).QuestionID, "its answer goes elsewhere")
-
-	ok, err := questions.NewFromRepo(f.h.Repo()).AnswerQuestion(context.Background(), first.QuestionID, ptrString(identityAnswer), f.userID)
-	require.NoError(t, err)
-	require.True(t, ok)
-	assert.Equal(t, AsyncQuestionStatusAnswered, ask("run-1").Status, "the run finds its own answer")
-	second := ask("run-2")
-	assert.Equal(t, AsyncQuestionStatusPending, second.Status, "nobody has answered the second run")
-	assert.NotEqual(t, first.QuestionID, second.QuestionID)
-}
-
-func ptrString(s string) *string { return &s }

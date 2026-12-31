@@ -210,6 +210,8 @@ An approval is a workflow node, so you can test every branch with scenarios befo
         default: fix   # an agent prompted with "Make this fix: {{nodes.choose.response}}"
     ```
 
+    Every run asks again at a waiting question, even in a chat where an earlier run got an answer. That includes a run that started without a new message from you, for example because another run, the API or a `wait_for` result continued the chat. It waits for the step's `timeout`, 24 hours by default, and then goes on with no answer. To keep one answer across runs, use an [async question with a `key`](/automations/overview#ask-without-waiting-and-act-on-the-answer).
+
     An unanswered question resolves with an empty `response` after 24 hours, which is why `''` also stops. Unlike approvals, the CLI can answer questions:
 
     ```bash terminal

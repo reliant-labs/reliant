@@ -592,7 +592,7 @@ type AsyncQuestionWriter interface {
 // asked it, or by id. store.QuestionExtStore satisfies it.
 type AsyncQuestionReader interface {
 	GetQuestionByOwnerKey(ctx context.Context, ownerID string, key string) (*db.Question, error)
-	ListPendingQuestionsByWorkflowStepIteration(ctx context.Context, workflowID string, stepID string, iteration int) ([]*db.Question, error)
+	ListQuestionsByWorkflowStepIteration(ctx context.Context, workflowID string, stepID string, iteration int) ([]*db.Question, error)
 	GetQuestion(ctx context.Context, id string) (*db.Question, error)
 }
 

@@ -10778,7 +10778,7 @@ func (m *MockAsyncQuestionWriter) WithdrawQuestionCalls() []MockAsyncQuestionWri
 var _ AsyncQuestionWriter = (*MockAsyncQuestionWriter)(nil)
 
 // forge:section MockAsyncQuestionReader
-// forge:hash=ddf372ebee494bebb93d4756a1333e634ad276d9a87e8dfc97ea9dae3a71e649
+// forge:hash=cbb5db106370caef2a2cdadc23bcd3837dd737526821e00172d2c78cfc9ea3b1
 
 // MockAsyncQuestionReader is a test mock for the AsyncQuestionReader interface.
 //
@@ -10789,9 +10789,9 @@ var _ AsyncQuestionWriter = (*MockAsyncQuestionWriter)(nil)
 // canonical "MockAsyncQuestionReader.<Method>Func not set" error.
 type MockAsyncQuestionReader struct {
 	contractkit.Recorder
-	GetQuestionByOwnerKeyFunc                       func(context.Context, string, string) (*db.Question, error)
-	ListPendingQuestionsByWorkflowStepIterationFunc func(context.Context, string, string, int) ([]*db.Question, error)
-	GetQuestionFunc                                 func(context.Context, string) (*db.Question, error)
+	GetQuestionByOwnerKeyFunc                func(context.Context, string, string) (*db.Question, error)
+	ListQuestionsByWorkflowStepIterationFunc func(context.Context, string, string, int) ([]*db.Question, error)
+	GetQuestionFunc                          func(context.Context, string) (*db.Question, error)
 }
 
 // GetQuestionByOwnerKey records the call and delegates to GetQuestionByOwnerKeyFunc when set.
@@ -10803,13 +10803,13 @@ func (m *MockAsyncQuestionReader) GetQuestionByOwnerKey(ctx context.Context, own
 	return nil, contractkit.MockNotSet("MockAsyncQuestionReader", "GetQuestionByOwnerKey")
 }
 
-// ListPendingQuestionsByWorkflowStepIteration records the call and delegates to ListPendingQuestionsByWorkflowStepIterationFunc when set.
-func (m *MockAsyncQuestionReader) ListPendingQuestionsByWorkflowStepIteration(ctx context.Context, workflowID string, stepID string, iteration int) ([]*db.Question, error) {
-	m.Recorder.Record("ListPendingQuestionsByWorkflowStepIteration", ctx, workflowID, stepID, iteration)
-	if m.ListPendingQuestionsByWorkflowStepIterationFunc != nil {
-		return m.ListPendingQuestionsByWorkflowStepIterationFunc(ctx, workflowID, stepID, iteration)
+// ListQuestionsByWorkflowStepIteration records the call and delegates to ListQuestionsByWorkflowStepIterationFunc when set.
+func (m *MockAsyncQuestionReader) ListQuestionsByWorkflowStepIteration(ctx context.Context, workflowID string, stepID string, iteration int) ([]*db.Question, error) {
+	m.Recorder.Record("ListQuestionsByWorkflowStepIteration", ctx, workflowID, stepID, iteration)
+	if m.ListQuestionsByWorkflowStepIterationFunc != nil {
+		return m.ListQuestionsByWorkflowStepIterationFunc(ctx, workflowID, stepID, iteration)
 	}
-	return nil, contractkit.MockNotSet("MockAsyncQuestionReader", "ListPendingQuestionsByWorkflowStepIteration")
+	return nil, contractkit.MockNotSet("MockAsyncQuestionReader", "ListQuestionsByWorkflowStepIteration")
 }
 
 // GetQuestion records the call and delegates to GetQuestionFunc when set.
@@ -10843,21 +10843,21 @@ func (m *MockAsyncQuestionReader) GetQuestionByOwnerKeyCalls() []MockAsyncQuesti
 	return out
 }
 
-// MockAsyncQuestionReaderListPendingQuestionsByWorkflowStepIterationCall is one recorded call of MockAsyncQuestionReader.ListPendingQuestionsByWorkflowStepIteration, one
+// MockAsyncQuestionReaderListQuestionsByWorkflowStepIterationCall is one recorded call of MockAsyncQuestionReader.ListQuestionsByWorkflowStepIteration, one
 // field per parameter.
-type MockAsyncQuestionReaderListPendingQuestionsByWorkflowStepIterationCall struct {
+type MockAsyncQuestionReaderListQuestionsByWorkflowStepIterationCall struct {
 	Ctx        context.Context
 	WorkflowID string
 	StepID     string
 	Iteration  int
 }
 
-// ListPendingQuestionsByWorkflowStepIterationCalls returns every recorded ListPendingQuestionsByWorkflowStepIteration call, oldest first, with
-// its arguments typed. It reads the same log as Calls("ListPendingQuestionsByWorkflowStepIteration").
-func (m *MockAsyncQuestionReader) ListPendingQuestionsByWorkflowStepIterationCalls() []MockAsyncQuestionReaderListPendingQuestionsByWorkflowStepIterationCall {
-	var out []MockAsyncQuestionReaderListPendingQuestionsByWorkflowStepIterationCall
-	for _, c := range m.Recorder.Calls("ListPendingQuestionsByWorkflowStepIteration") {
-		var r MockAsyncQuestionReaderListPendingQuestionsByWorkflowStepIterationCall
+// ListQuestionsByWorkflowStepIterationCalls returns every recorded ListQuestionsByWorkflowStepIteration call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListQuestionsByWorkflowStepIteration").
+func (m *MockAsyncQuestionReader) ListQuestionsByWorkflowStepIterationCalls() []MockAsyncQuestionReaderListQuestionsByWorkflowStepIterationCall {
+	var out []MockAsyncQuestionReaderListQuestionsByWorkflowStepIterationCall
+	for _, c := range m.Recorder.Calls("ListQuestionsByWorkflowStepIteration") {
+		var r MockAsyncQuestionReaderListQuestionsByWorkflowStepIterationCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.WorkflowID, _ = c.Args[1].(string)
 		r.StepID, _ = c.Args[2].(string)

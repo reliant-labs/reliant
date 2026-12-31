@@ -61,13 +61,10 @@ type QuestionAsyncInput struct {
 	ChatID             string `json:"chat_id" reliant:"-"`
 	WorkflowID         string `json:"workflow_id" reliant:"-"`
 	TemporalWorkflowID string `json:"temporal_workflow_id" reliant:"-"`
-	// RunID and Position are QuestionCreateInput's.
-	RunID         string `json:"run_id,omitempty" reliant:"-"`
-	Position      string `json:"position,omitempty" reliant:"-"`
-	ThreadID      string `json:"thread_id" reliant:"-"`
-	StepID        string `json:"step_id" reliant:"-"`
-	LoopNodeID    string `json:"loop_node_id,omitempty" reliant:"-"`
-	LoopIteration int    `json:"loop_iteration" reliant:"-"`
+	ThreadID           string `json:"thread_id" reliant:"-"`
+	StepID             string `json:"step_id" reliant:"-"`
+	LoopNodeID         string `json:"loop_node_id,omitempty" reliant:"-"`
+	LoopIteration      int    `json:"loop_iteration" reliant:"-"`
 	// NodePath is the ask_question node's dotted graph position.
 	// Observability (and scenario mocks) only.
 	NodePath       string `json:"node_path,omitempty" reliant:"-"`
@@ -254,10 +251,8 @@ func (a *QuestionAsyncActivity) state(ctx context.Context, owner string, q *db.Q
 	return out, nil
 }
 
-// find is the question this node asked before: by key, in whichever run, or —
-// unkeyed — the one this run asked. Unkeyed, an earlier run's same question
-// counts only while nobody has answered it: it is in the inbox already, and
-// posting it again would only double it (QuestionCreateActivity.find).
+// find is the question this node asked before: by key, or — unkeyed — by the
+// step and iteration that asked it in this run.
 func (a *QuestionAsyncActivity) find(ctx context.Context, owner string, input QuestionAsyncInput) (*db.Question, error) {
 	if input.Key != "" {
 		q, err := a.deps.Questions.GetQuestionByOwnerKey(ctx, owner, input.Key)
@@ -266,46 +261,21 @@ func (a *QuestionAsyncActivity) find(ctx context.Context, owner string, input Qu
 		}
 		return q, nil
 	}
-	own, err := a.deps.Questions.GetQuestion(ctx, unkeyedQuestionID(ctx, input))
+	qs, err := a.deps.Questions.ListQuestionsByWorkflowStepIteration(ctx, input.WorkflowID, input.StepID, input.LoopIteration)
 	if err != nil {
 		return nil, fmt.Errorf("failed to find the step's question: %w", err)
 	}
-	if own != nil {
-		return own, nil
-	}
-	pending, err := a.deps.Questions.ListPendingQuestionsByWorkflowStepIteration(ctx, input.WorkflowID, input.StepID, input.LoopIteration)
-	if err != nil {
-		return nil, fmt.Errorf("failed to find the step's pending question: %w", err)
-	}
-	for _, q := range pending {
+	for _, q := range qs {
 		// A node's question: the only kind with an owner.
-		if q.Async && q.OwnerID != nil && q.DedupeKey == nil && sameUnkeyedQuestion(q, input) {
+		if q.Async && q.OwnerID != nil && q.DedupeKey == nil {
 			return q, nil
 		}
 	}
 	return nil, nil
 }
 
-// unkeyedQuestionID is the id of the question an unkeyed ask posts.
-func unkeyedQuestionID(ctx context.Context, input QuestionAsyncInput) string {
-	return stepQuestionID(ctx, input.RunID, input.Position, input.WorkflowID, input.StepID, input.LoopIteration, input.Metadata)
-}
-
-// sameUnkeyedQuestion reports whether q asks what input asks, and its answer
-// goes where input's would: to the same thread, handled the same way, by a run
-// acting as the same one.
-func sameUnkeyedQuestion(q *db.Question, input QuestionAsyncInput) bool {
-	return q.ThreadID == input.ThreadID &&
-		derefString(q.LoopNodeID) == input.LoopNodeID &&
-		derefString(q.Metadata) == input.Metadata &&
-		q.RecordAnswerOnly == (input.OnAnswer != AsyncQuestionOnAnswerContinue) &&
-		derefString(q.ActingIdentity) == derefString(input.ActingIdentity) &&
-		derefString(q.Automation) == derefString(input.Automation)
-}
-
 // create posts the question. Two runs asking with one key at once race on the
-// (owner_id, dedupe_key) index, two attempts of an unkeyed ask on the primary
-// key: the loser reads and reports the winner's row.
+// (owner_id, dedupe_key) index: the loser reads and reports the winner's row.
 func (a *QuestionAsyncActivity) create(ctx context.Context, owner string, input QuestionAsyncInput) (*db.Question, error) {
 	temporalWorkflowID := input.TemporalWorkflowID
 	if temporalWorkflowID == "" {
@@ -320,15 +290,12 @@ func (a *QuestionAsyncActivity) create(ctx context.Context, owner string, input 
 	if input.Metadata != "" {
 		metadata = &input.Metadata
 	}
-	id := uuid.New().String()
 	var key *string
 	if input.Key != "" {
 		key = &input.Key
-	} else {
-		id = unkeyedQuestionID(ctx, input)
 	}
 	question := &db.Question{
-		ID:                 id,
+		ID:                 uuid.New().String(),
 		ChatID:             input.ChatID,
 		WorkflowID:         input.WorkflowID,
 		TemporalWorkflowID: temporalWorkflowID,
@@ -362,15 +329,6 @@ func (a *QuestionAsyncActivity) create(ctx context.Context, owner string, input 
 			winner, ferr := a.deps.Questions.GetQuestionByOwnerKey(ctx, owner, input.Key)
 			if ferr != nil {
 				return nil, fmt.Errorf("failed to read the question another run asked under the key: %w", ferr)
-			}
-			if winner != nil {
-				return winner, nil
-			}
-		}
-		if key == nil && orm.IsUniqueViolation(err) {
-			winner, ferr := a.deps.Questions.GetQuestion(ctx, id)
-			if ferr != nil {
-				return nil, fmt.Errorf("failed to read the question another attempt asked: %w", ferr)
 			}
 			if winner != nil {
 				return winner, nil

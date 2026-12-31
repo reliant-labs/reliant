@@ -100,6 +100,24 @@ edges:
   - {from: approve, default: [call_llm]}
 `
 
+// An async question whose answer starts the run that acts on it, and no key.
+const asyncContinueYAML = `
+name: agent
+entry: [offer]
+nodes:
+  - id: offer
+    type: ask_question
+    args: {async: true, on_answer: continue, metadata: '{"type":"ask_user","questions":[{"question":"Start a fix?","options":[{"label":"Continue"}]}]}'}
+  - id: act
+    type: call_llm
+    save_message: {role: "{{output.message.role}}", content: "{{output.message.text}}"}
+    args: {model: mock-model}
+edges:
+  - from: offer
+    cases:
+      - {to: act, condition: "nodes.offer.status == 'answered'"}
+`
+
 const (
 	answerContinue = `{"answers":[{"question":"","selected":["Continue"],"freetext":""}]}`
 	answerFeedback = `{"answers":[{"question":"","selected":[],"freetext":"use plan B"}]}`
@@ -115,6 +133,7 @@ type askRig struct {
 	client client.Client
 	reg    *v2.ActivityRegistry
 	raw    []byte
+	model  *scriptedModel
 	stop   func()
 }
 
@@ -124,14 +143,13 @@ func newAskRig(t *testing.T, c client.Client, yaml string) *askRig {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
-	r := &askRig{t: t, repo: repo, chat: seedGrantsChat(t, repo), client: c}
+	r := &askRig{t: t, repo: repo, chat: seedGrantsChat(t, repo), client: c, model: &scriptedModel{}}
 	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(context.Background(), &db.Workflow{ID: r.chat, ChatID: r.chat, WorkflowName: "agent", Status: db.Active(), Thread: r.chat}))
 	def, err := wfyaml.ParseWorkflow([]byte(yaml))
 	require.NoError(t, err)
 	r.raw, err = protojson.Marshal(def)
 	require.NoError(t, err)
 	r.reg = v2.NewActivityRegistry(v2.ActivityRegistryDeps{Store: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM())})
-	model := &scriptedModel{}
 	RegisterAll(r.reg, &Activities{
 		Repo: repo.ORM(), CatalogPins: catalogpintest.New(t, repo),
 		// Nothing here interrupts a thread: no signaler, no canceler.
@@ -143,7 +161,7 @@ func newAskRig(t *testing.T, c client.Client, yaml string) *askRig {
 		ToolExecutor:   newGrantsExecutor(repo),
 		ConfigProvider: emptyConfigProvider{},
 		DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
-			return model, nil
+			return r.model, nil
 		},
 	})
 	r.work(nil)
@@ -429,4 +447,22 @@ func TestAskQuestion_AQuestionThePreviousReleaseAsked(t *testing.T) {
 			assert.Equal(t, 1, r.asked())
 		})
 	}
+}
+
+// The answer to an async question with on_answer: continue starts a run of the
+// same workflow in the same chat. That run reads the answer and acts on it; it
+// does not post the question again, which would start a run per answer without
+// end.
+func TestAskQuestion_TheRunAnAsyncAnswerStartsActsOnIt(t *testing.T) {
+	c := askServer(t)
+	r := newAskRig(t, c, asyncContinueYAML)
+	r.completes(r.start(nil))
+	var id string
+	require.NoError(t, r.repo.ORM().QueryRow(context.Background(), `SELECT id FROM questions WHERE chat_id = $1 AND status = 1`, r.chat).Scan(&id))
+	require.Empty(t, r.model.offered, "nothing to act on yet")
+	r.record(id, answerContinue)
+
+	r.completes(r.start(nil))
+	assert.Equal(t, 1, r.asked(), "it asks nothing again")
+	assert.Len(t, r.model.offered, 1, "it acts on the answer")
 }

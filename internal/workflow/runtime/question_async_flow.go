@@ -101,8 +101,6 @@ func executeAskQuestionAsync(ctx workflow.Context, input askQuestionExecution) (
 		"chat_id":              input.ChatID,
 		"workflow_id":          input.WorkflowID,
 		"temporal_workflow_id": workflow.GetInfo(ctx).WorkflowExecution.ID,
-		"run_id":               workflow.GetInfo(ctx).OriginalRunID,
-		"position":             askPosition(ctx, input),
 		"thread_id":            input.ThreadID,
 		"step_id":              input.StepID,
 		"loop_node_id":         input.LoopNodeID,
