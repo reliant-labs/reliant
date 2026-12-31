@@ -83,6 +83,14 @@ inputs:
     min: 10
     max: 200
     description: The most agent turns for one investigation
+  shell_network:
+    type: enum
+    enum: [inherit, none]
+    default: inherit
+    description: >-
+      none runs the investigator's commands with no network but their own loopback, so nothing that is not on the
+      machine yet can be fetched. Needs a Linux machine with Reliant v1.93.0 or later; on another one the alert is
+      filed without an investigation and the run fails, saying so.
   forge_projects:
     type: reliant_cloud.project
     multi: true
@@ -398,6 +406,8 @@ nodes:
         # an answer, not a problem). Read after the loop by `problems`.
         problem: >-
           {{ [has(nodes.created) && nodes.created.is_error ? 'the issue could not be filed' : '',
+              inputs.shell_network == 'none' && nodes.?dir.?exit_code.orValue(0) in [1, 126]
+                ? 'shell_network is none, which this machine cannot provide' : '',
               has(nodes.report) && !(has(nodes.agent) && has(nodes.agent.response) && nodes.agent.response != null)
                 ? 'the investigator ended without a result' : '',
               has(nodes.arm_stop) && !(nodes.arm_stop.?data.?status.orValue('') in ['stopped', 'refused'])
@@ -481,15 +491,19 @@ nodes:
                   case "$u" in *github.com[:/]{{ iter.item.repo.lowerAscii() }}) printf '%s' "$d"; exit 0 ;; esac
                 fi
               done
-              exit 1
+              exit 3
             credentials: none
+            network: "{{ inputs.shell_network }}"
 
         - id: no_checkout
           type: save_message
           args:
             role: assistant
             display_style: warning
-            content: "No checkout of {{ iter.item.repo }} was found under {{ workflow.path }}, so {{ iter.item.name }} was filed but not investigated."
+            content: >-
+              {{ inputs.shell_network == 'none' && nodes.dir.exit_code in [1, 126]
+                 ? iter.item.name + ' was filed but not investigated: shell_network is none, but this machine cannot run commands without a network. That needs Linux and Reliant v1.93.0 or later: use such a machine, or set shell_network to inherit.'
+                 : 'No checkout of ' + iter.item.repo + ' was found under ' + workflow.path + ', so ' + iter.item.name + ' was filed but not investigated.' }}
 
         # The issue's telemetry, for an issue alert: what autopilot-investigate-issue reads too (the shared
         # autopilot-issue-context step). In the checkout, with the machine's Reliant sign-in, fixed commands only:
@@ -967,6 +981,7 @@ nodes:
             tool_params:
               shell:
                 credentials: none
+                network: "{{ inputs.shell_network }}"
             response_tool_name: submit_triage
             response_tool_description: Submit your triage of this alert. Call it once.
             response_schema:
