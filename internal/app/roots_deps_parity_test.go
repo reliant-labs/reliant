@@ -30,10 +30,9 @@ import (
 //
 // The entries below are the differences that already existed when this test
 // was added (2026-11-24). Each should be reviewed and either wired or given
-// its reason; the trigger ones are the api-only refresh loop, input-option
-// check and alerting named in NewWorkerTrigger's doc comment.
+// its reason; the trigger ones are the api-only refresh loop and input-option
+// check named in NewWorkerTrigger's doc comment.
 var rootDepsOnlySomeRoots = map[string]string{
-	"trigger.Alerting":             "api-only (NewWorkerTrigger: alerting, refresh loop and input-option check stay api-only)",
 	"trigger.Drafter":              "api-only (NewWorkerTrigger)",
 	"trigger.Matches":              "api-only: the match preview (PreviewTriggerMatches) is served by the api-server; the worker's activation tools never preview",
 	"trigger.RecentEvents":         "api-only: the match preview reads a source's recent events as the caller (NewWorkerTrigger)",

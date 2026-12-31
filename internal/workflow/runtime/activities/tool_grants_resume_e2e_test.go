@@ -17,7 +17,6 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm"
@@ -25,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
@@ -294,8 +294,8 @@ func newGrantsWorker(t *testing.T, env *testsuite.TestWorkflowEnvironment, repo 
 
 type emptyConfigProvider struct{}
 
-func (emptyConfigProvider) GetProjectConfig(context.Context, config.ProjectRef) (*config.Config, error) {
-	return &config.Config{}, nil
+func (emptyConfigProvider) GetProjectConfig(context.Context, projectconfig.ProjectRef) (*projectconfig.Config, error) {
+	return &projectconfig.Config{}, nil
 }
 
 // scriptedModel answers each turn from its script — a turn past the end

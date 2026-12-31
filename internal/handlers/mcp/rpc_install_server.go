@@ -17,11 +17,11 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/daemonerr"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // InstallServer installs a new MCP server
@@ -79,7 +79,7 @@ func (s *Service) InstallServer(
 	// attention under the server's own name, which a renamed install does not
 	// share with the entry. It is still that entry, and gets what the entry
 	// brings: dirScoped, required settings, bundled skills.
-	var replacing *config.RecommendedMCP
+	var replacing *projectconfig.RecommendedMCP
 	if hadPreviousCfg {
 		replacing = installReplacement(previousCfg, internalConfig)
 	}
@@ -242,15 +242,15 @@ func installSkillBundleScope(scope reliantv1.ConfigScope, targetScope string) (s
 func legacyInstallSkillBundleTargetDir(projectPath, daemonScope string) (string, bool) {
 	switch daemonScope {
 	case "project":
-		return filepath.Join(projectPath, config.ReliantDir, "skills"), true
+		return filepath.Join(projectPath, projectconfig.ReliantDir, "skills"), true
 	case "local":
-		return filepath.Join(projectPath, config.ReliantLocalDir, "skills"), true
+		return filepath.Join(projectPath, projectconfig.ReliantLocalDir, "skills"), true
 	default:
 		return "", false
 	}
 }
 
-func (s *Service) installBundledSkillsForRecommended(ctx context.Context, checkout projectcheckout.Target, scope reliantv1.ConfigScope, rec *config.RecommendedMCP) (string, error) {
+func (s *Service) installBundledSkillsForRecommended(ctx context.Context, checkout projectcheckout.Target, scope reliantv1.ConfigScope, rec *projectconfig.RecommendedMCP) (string, error) {
 	if rec == nil || rec.Bundles == nil || len(rec.Bundles.Skills) == 0 {
 		return "", nil
 	}
@@ -348,7 +348,7 @@ func (s *Service) installBundledSkillsForRecommended(ctx context.Context, checko
 // the entry of that name, when cfg runs what it recommends. A server that only
 // shares the name is the user's own and gets nil, as does one installed from an
 // older version of the entry, which keeps the settings it was installed with.
-func recommendedEntryFor(name string, cfg config.MCPServer) *config.RecommendedMCP {
+func recommendedEntryFor(name string, cfg projectconfig.MCPServer) *projectconfig.RecommendedMCP {
 	catalog, err := recommendedCatalog()
 	if err != nil {
 		return nil
@@ -364,7 +364,7 @@ func recommendedEntryFor(name string, cfg config.MCPServer) *config.RecommendedM
 
 // recommendedCatalog is the embedded catalog, parsed once: it cannot change
 // while the process runs. Callers only read it.
-var recommendedCatalog = sync.OnceValues(config.LoadRecommendedMCPs)
+var recommendedCatalog = sync.OnceValues(projectconfig.LoadRecommendedMCPs)
 
 // setRecommendedName names, on a server as configured, the recommended entry
 // its configuration runs (recommendedEntryFor). Settings edits the entry's
@@ -430,19 +430,19 @@ func (s *Service) restoreReplacedServer(
 	})
 }
 
-func (s *Service) preflightMCPServer(_ context.Context, _ projectcheckout.Target, name string, cfg config.MCPServer) error {
+func (s *Service) preflightMCPServer(_ context.Context, _ projectcheckout.Target, name string, cfg projectconfig.MCPServer) error {
 	return s.preflightMCPServerFor(cfg, recommendedEntryFor(strings.ToLower(strings.TrimSpace(name)), cfg))
 }
 
 // preflightMCPServerFor checks cfg before it is saved, entry being the
 // recommended server it runs, if any.
-func (s *Service) preflightMCPServerFor(cfg config.MCPServer, entry *config.RecommendedMCP) error {
+func (s *Service) preflightMCPServerFor(cfg projectconfig.MCPServer, entry *projectconfig.RecommendedMCP) error {
 	if cfg.Type == "" {
-		cfg.Type = config.MCPStdio
+		cfg.Type = projectconfig.MCPStdio
 	}
 
 	switch cfg.Type {
-	case config.MCPStdio:
+	case projectconfig.MCPStdio:
 		// Whether the command exists is a question about the user's machine,
 		// which the daemon answers when it launches the server. This process
 		// has neither the user's PATH nor any business running a lookup on a
@@ -450,7 +450,7 @@ func (s *Service) preflightMCPServerFor(cfg config.MCPServer, entry *config.Reco
 		if strings.TrimSpace(cfg.Command) == "" {
 			return fmt.Errorf("stdio server requires a command")
 		}
-	case config.MCPSse, config.MCPHTTP:
+	case projectconfig.MCPSse, projectconfig.MCPHTTP:
 		if strings.TrimSpace(cfg.URL) == "" {
 			return fmt.Errorf("http/sse server requires a URL")
 		}

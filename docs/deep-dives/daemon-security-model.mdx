@@ -120,7 +120,7 @@ A workflow can set `credentials: none` on a `run` node, or bind it on the `shell
 
 The sandbox fails closed. On a host that doesn't allow unprivileged user namespaces, such as a hardened kernel or a container whose seccomp profile blocks them, the command is not run, and the refusal says why (exit status 126). Every Reliant cloud machine is Linux, so a `credentials: none` command there always gets the sandbox or doesn't run at all.
 
-The sandbox keeps the network, because a `git fetch` or a package install has to work, so services on loopback stay reachable. An agent's shell can also be set to `network: none`, which leaves the command only a loopback of its own; where that can't be provided, the command is refused. The command can also write the checkout it was given. It is a boundary around your credentials, not around your code.
+The sandbox keeps the network, because a `git fetch` or a package install has to work, so services on loopback stay reachable. An agent's shell, and a workflow's `run` node, can also be set to `network: none`, which leaves the command only a loopback of its own; where that can't be provided, the command is refused. A search or language server that `code_context` starts for that agent then has no network either. The command can also write the checkout it was given. It is a boundary around your credentials, not around your code.
 
 **The agent's file tools, on every operating system.** The daemon applies the limit itself, to the file it opened rather than the path it was given, so a symlink doesn't lead around it:
 

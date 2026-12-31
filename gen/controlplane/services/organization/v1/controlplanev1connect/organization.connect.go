@@ -169,6 +169,7 @@ type OrganizationServiceClient interface {
 	// It discloses little: the org's name, the role, the inviter, a masked
 	// address and whether it matches the caller's verified email. An unknown
 	// token is NotFound.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: reads only, but the request carries the invitation token, which a GET would put in the URL and so in access logs and caches
 	GetInvitation(context.Context, *connect.Request[v1.GetInvitationRequest]) (*connect.Response[v1.GetInvitationResponse], error)
 	// AcceptInvitation joins the caller to the invitation's org with its role.
 	// The caller's VERIFIED email must equal the invitation's
@@ -602,6 +603,7 @@ type OrganizationServiceHandler interface {
 	// It discloses little: the org's name, the role, the inviter, a masked
 	// address and whether it matches the caller's verified email. An unknown
 	// token is NotFound.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: reads only, but the request carries the invitation token, which a GET would put in the URL and so in access logs and caches
 	GetInvitation(context.Context, *connect.Request[v1.GetInvitationRequest]) (*connect.Response[v1.GetInvitationResponse], error)
 	// AcceptInvitation joins the caller to the invitation's org with its role.
 	// The caller's VERIFIED email must equal the invitation's

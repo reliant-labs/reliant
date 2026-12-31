@@ -26,7 +26,7 @@ import (
 	"strconv"
 	"strings"
 
-	cfg "github.com/reliant-labs/reliant/internal/config"
+	cfg "github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 )

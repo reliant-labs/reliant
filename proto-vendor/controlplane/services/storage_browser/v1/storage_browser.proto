@@ -144,6 +144,7 @@ service StorageBrowserService {
   // audit_log row, written for every call, is the per-read record.
   //
   // ERRORS: every admission step.
+  // forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
   rpc ListObjects(ListObjectsRequest) returns (ListObjectsResponse) {
     // Deliberately NOT NO_SIDE_EFFECTS: data access must always write its
     // audit_log row, and NO_SIDE_EFFECTS would let Connect serve this read
@@ -168,6 +169,7 @@ service StorageBrowserService {
   // qualifies for.
   //
   // ERRORS: every admission step.
+  // forge:lint-disable-next-line forge-idempotency-read-undeclared: writes its audit_log row on every call (see below)
   rpc GetObjectMetadata(GetObjectMetadataRequest) returns (GetObjectMetadataResponse) {
     // Deliberately NOT NO_SIDE_EFFECTS: data access must always write its
     // audit_log row, and NO_SIDE_EFFECTS would let Connect serve this read

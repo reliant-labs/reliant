@@ -125,9 +125,11 @@ output = forge.render(dsi.only_in_dev("preview", fg.inert_when_fixtures(forge.Bu
     # The preview carries the production web build, so it is held to prod's
     # bar: a KEV or fixable critical finding in its SBOM (from pnpm-lock.yaml)
     # refuses the cut. The gate needs the SBOM, so provenance_sbom is enforced
-    # too.
+    # too. Both modes are forge's defaults, and a block with only default values
+    # is not recorded, so nothing would be refused: warn_severity is the value
+    # that is not a default.
     delivery_policy = forge.DeliveryPolicy {
-        vuln_gate = forge.VulnPolicy {mode = "enforce"}
+        vuln_gate = forge.VulnPolicy {mode = "enforce", warn_severity = "medium"}
         provenance_sbom = forge.Control {mode = "enforce"}
     }
 })))

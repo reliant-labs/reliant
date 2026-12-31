@@ -2602,8 +2602,8 @@ stops billing) and deploys, promotions and new envs of the app are refused.
 After a grace window (7 days) the control plane purges every env and its data,
 kept databases, release history and registry images, custom domains and their
 certificates, and secrets, then frees the name. Activity, audit and spend
-history are kept. --cancel keeps the app and starts again the deployments the
-deletion stopped; one stopped before it stays stopped.
+history are kept. --cancel keeps the app and starts nothing: its envs stay
+stopped until you start each one with `forge env start <env>`.
 
 To keep the app's name and releases and still stop every charge, use
 `forge app teardown`.
@@ -33784,9 +33784,11 @@ policy carries the exemption. Running it again with the same values changes
 nothing; with the same id and scope and a new reason or expiry it replaces the
 entry; with another scope it adds a second one.
 
-A control plane that predates scoped exemptions is sent the policy without
-them, and judges the findings they cover as unexempted: a scoped exemption
-never widens into an exemption of the advisory everywhere.
+A control plane that does not evaluate scoped exemptions is not sent the
+policy, with them or without: forge refuses the build or the deploy, so a
+scoped exemption never widens into an exemption of the advisory everywhere.
+Redeploying a release the env already ran warns and goes on, without
+recording the declaration; publishing a hosted workload still refuses.
 
 ```
 reliant forge vuln exempt <env> <advisory-id> --reason "<why>" --expires YYYY-MM-DD [--package p] [--artifact a] [--location /path] [flags]

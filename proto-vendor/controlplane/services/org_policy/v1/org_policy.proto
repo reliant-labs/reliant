@@ -150,6 +150,39 @@ message GetOrgPolicyRequest {
 
 message GetOrgPolicyResponse {
   OrgPolicyRecord policy = 1;
+  // enforcement is what control-plane's own enforcement points (the LLM
+  // gateway's) do with each section they apply, "models" and "spend", read
+  // from the platform switches (§7). It is the platform's side only: a section
+  // refuses a call when its enforcement here is ENFORCE and its own mode is
+  // ENFORCE too. The same for every org, and present for an org with no
+  // policy.
+  //
+  // A section that is not listed is one this server says nothing about, so a
+  // reader must not take it as enforced: reliant applies the other sections,
+  // and models once more where a run picks its model, and answers for those
+  // itself (reliant.v1.OrgPolicyImpactService.GetPolicyEnforcement).
+  repeated OrgPolicySectionEnforcement enforcement = 2;
+}
+
+// OrgPolicyEnforcement is what the platform does with a policy section,
+// whatever the section's own mode says.
+enum OrgPolicyEnforcement {
+  // Read as not enforced.
+  ORG_POLICY_ENFORCEMENT_UNSPECIFIED = 0;
+  // The section is not read at all: nothing is refused or counted.
+  ORG_POLICY_ENFORCEMENT_OFF = 1;
+  // What the section would refuse is counted, and nothing is refused, even
+  // when its own mode is ENFORCE.
+  ORG_POLICY_ENFORCEMENT_AUDIT = 2;
+  // The section's own mode decides.
+  ORG_POLICY_ENFORCEMENT_ENFORCE = 3;
+}
+
+// OrgPolicySectionEnforcement is the platform's side of one policy section.
+message OrgPolicySectionEnforcement {
+  // section is the OrgPolicy field's name: "models", "spend".
+  string section = 1;
+  OrgPolicyEnforcement enforcement = 2;
 }
 
 message UpdateOrgPolicyRequest {

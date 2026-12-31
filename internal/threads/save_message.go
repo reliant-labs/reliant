@@ -443,13 +443,16 @@ func (s *Service) saveInNewestWindow(ctx context.Context, opts SaveMessageOpts) 
 	if err != nil {
 		return nil, fmt.Errorf("failed to save message: %w", err)
 	}
+	if replace == nil { // a replaced row is in the count already
+		messageCount++
+	}
 
 	result := SaveMessageResult{
 		MessageID:        messageID,
 		Ordinal:          written.Ordinal,
 		ContextWindowID:  cw.ID,
 		ThreadTokenCount: threadTokenCount,
-		MessageCount:     messageCount + 1,
+		MessageCount:     messageCount,
 		ToolCalls:        opts.ToolCalls,
 		ToolResults:      opts.ToolResults,
 		WasExisting:      false,

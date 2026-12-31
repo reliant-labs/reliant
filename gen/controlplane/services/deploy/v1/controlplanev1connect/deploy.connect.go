@@ -485,6 +485,7 @@ type DeployServiceClient interface {
 	// GetDeployProtection returns the effective gate of each protected hosted
 	// workload and frontend of an environment, from its current release. A
 	// ledger read of that environment.
+	// forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: targets.password_secret is the NAME of a secret, never its value
 	GetDeployProtection(context.Context, *connect.Request[v1.GetDeployProtectionRequest]) (*connect.Response[v1.GetDeployProtectionResponse], error)
 	// CreateProtectionBypassToken mints a bypass token for one environment and
 	// returns its plaintext once. A PERSON's act (an org admin, or a member
@@ -518,6 +519,7 @@ type DeployServiceClient interface {
 	// of that environment. `forge env status` shows it. Advertised as
 	// reports-telemetry-export-status (with CheckTelemetryExportCredentials).
 	// forge:custom
+	// forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: exports.credential is the NAME of a secret, never its value
 	GetTelemetryExportStatus(context.Context, *connect.Request[v1.GetTelemetryExportStatusRequest]) (*connect.Response[v1.GetTelemetryExportStatusResponse], error)
 	// CheckTelemetryExportCredentials judges credential NAMES exactly as the
 	// environment's export reader role would read them: whether each holds a
@@ -834,8 +836,10 @@ type DeployServiceClient interface {
 	// CheckDeployCapacity answers "would this org be allowed to run this?" —
 	// a compute plan, and room in it — BEFORE anything is built or pushed.
 	//
-	// A PURE READ, and the same decision (internal/computegate) RecordBundle,
-	// Promote and Scale ENFORCE. The pre-flight exists so a deploy with no plan
+	// Uses the same decision (internal/computegate) RecordBundle, Promote and
+	// Scale ENFORCE. Static demand may persist the founder's default free-hosting
+	// designation, so this pre-flight is POST-only, not a side-effect-free read.
+	// The pre-flight exists so a deploy with no plan
 	// fails in seconds with the remedy named, rather than after a build; the
 	// enforcement exists because a pre-flight is advisory and a client may skip
 	// it. Allowed=false is a normal response, not an error.
@@ -2173,6 +2177,7 @@ type DeployServiceHandler interface {
 	// GetDeployProtection returns the effective gate of each protected hosted
 	// workload and frontend of an environment, from its current release. A
 	// ledger read of that environment.
+	// forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: targets.password_secret is the NAME of a secret, never its value
 	GetDeployProtection(context.Context, *connect.Request[v1.GetDeployProtectionRequest]) (*connect.Response[v1.GetDeployProtectionResponse], error)
 	// CreateProtectionBypassToken mints a bypass token for one environment and
 	// returns its plaintext once. A PERSON's act (an org admin, or a member
@@ -2206,6 +2211,7 @@ type DeployServiceHandler interface {
 	// of that environment. `forge env status` shows it. Advertised as
 	// reports-telemetry-export-status (with CheckTelemetryExportCredentials).
 	// forge:custom
+	// forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: exports.credential is the NAME of a secret, never its value
 	GetTelemetryExportStatus(context.Context, *connect.Request[v1.GetTelemetryExportStatusRequest]) (*connect.Response[v1.GetTelemetryExportStatusResponse], error)
 	// CheckTelemetryExportCredentials judges credential NAMES exactly as the
 	// environment's export reader role would read them: whether each holds a
@@ -2522,8 +2528,10 @@ type DeployServiceHandler interface {
 	// CheckDeployCapacity answers "would this org be allowed to run this?" —
 	// a compute plan, and room in it — BEFORE anything is built or pushed.
 	//
-	// A PURE READ, and the same decision (internal/computegate) RecordBundle,
-	// Promote and Scale ENFORCE. The pre-flight exists so a deploy with no plan
+	// Uses the same decision (internal/computegate) RecordBundle, Promote and
+	// Scale ENFORCE. Static demand may persist the founder's default free-hosting
+	// designation, so this pre-flight is POST-only, not a side-effect-free read.
+	// The pre-flight exists so a deploy with no plan
 	// fails in seconds with the remedy named, rather than after a build; the
 	// enforcement exists because a pre-flight is advisory and a client may skip
 	// it. Allowed=false is a normal response, not an error.

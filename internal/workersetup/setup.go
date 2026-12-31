@@ -19,7 +19,6 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/automationcred"
 	"github.com/reliant-labs/reliant/internal/chataccess"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/instanceid"
@@ -32,6 +31,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/observability/temporalobs"
 	"github.com/reliant-labs/reliant/internal/orgmove"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -118,7 +118,7 @@ type Config struct {
 	ToolExecutor   toolexec.ToolExecutor
 	DaemonRouter   toolexec.DaemonRouter // Routes commands to user's daemon (nil = worktree ops unavailable)
 	MCPBinder      toolexec.MCPContextBinder
-	ConfigProvider config.ConfigProvider
+	ConfigProvider projectconfig.ConfigProvider
 
 	// TriggerLauncher is the one door a scheduled fire launches through,
 	// normally *launch.Launcher.

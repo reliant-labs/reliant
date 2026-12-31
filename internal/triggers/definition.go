@@ -10,11 +10,11 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 )
@@ -47,7 +47,7 @@ type catalogPinner interface {
 // workflowProvenanceStore says which machine's copy of a project workflow is
 // which (catalogreads.Catalog.ProjectWorkflowProvenance).
 type workflowProvenanceStore interface {
-	ProjectWorkflowProvenance(ctx context.Context, projectID string) ([]config.WorkflowProvenance, error)
+	ProjectWorkflowProvenance(ctx context.Context, projectID string) ([]projectconfig.WorkflowProvenance, error)
 }
 
 var (
@@ -245,13 +245,13 @@ func describeDefinition(ctx context.Context, store launch.WorkflowResolver, vali
 		if errors.As(err, &fileErr) && fileErr.Path != "" {
 			def.Source = string(workflowref.SourceProject)
 			def.Path = fileErr.Path
-			def.ContentHash = config.DefinitionHash(fileErr.Content)
+			def.ContentHash = projectconfig.DefinitionHash(fileErr.Content)
 			attributeMachine(ctx, store, t, def, pin)
 		}
 		return def, nil
 	}
 	def.Source = string(desc.Source)
-	def.ContentHash = config.DefinitionHash(desc.YAML)
+	def.ContentHash = projectconfig.DefinitionHash(desc.YAML)
 	if desc.Source == workflowref.SourceProject {
 		def.Path = workflowref.ProjectRelative(desc.Path)
 		attributeMachine(ctx, store, t, def, pin)
@@ -344,7 +344,7 @@ func attributePinned(ctx context.Context, store launch.WorkflowResolver, t *core
 			def.Machine = name
 		}
 	}
-	if s := config.RepoStateFor(catalog.RepoStates, def.Path); s != nil {
+	if s := projectconfig.RepoStateFor(catalog.RepoStates, def.Path); s != nil {
 		def.Repo, def.Branch, def.Commit, def.Dirty = s.Repo, s.Branch, s.Commit, s.Dirty
 	}
 }

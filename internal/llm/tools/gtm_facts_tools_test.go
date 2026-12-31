@@ -462,8 +462,8 @@ func TestSaveGtmPositioning_ConfirmedNeedsAnAttendedChat(t *testing.T) {
 }
 
 // confirmed_by_person is the chat's top-level agent's: a sub-agent, a
-// workflow node and a thread that cannot be read are refused; the root and a
-// fork the person continues may.
+// workflow node, a fork inside the chat and a thread that cannot be read are
+// refused; the chat's main thread may.
 func TestSaveGtmPositioning_ConfirmedIsTheTopLevelAgents(t *testing.T) {
 	input := `{"expected_revision":1,"positioning_md":"agent's","confirmed_by_person":true}`
 	run := func(t *testing.T, thread string) (*memRegistry, ToolResponse) {
@@ -476,7 +476,7 @@ func TestSaveGtmPositioning_ConfirmedIsTheTopLevelAgents(t *testing.T) {
 		require.NoError(t, err)
 		return m, resp
 	}
-	for _, thread := range []string{"thread-sub", "thread-node", "thread-missing", ""} {
+	for _, thread := range []string{"thread-sub", "thread-node", "thread-fork", "thread-missing", ""} {
 		t.Run("refused on "+thread, func(t *testing.T) {
 			m, resp := run(t, thread)
 			assert.True(t, resp.IsError)
@@ -484,13 +484,11 @@ func TestSaveGtmPositioning_ConfirmedIsTheTopLevelAgents(t *testing.T) {
 			assert.Equal(t, "v1", m.pos.PositioningMd, "nothing was written")
 		})
 	}
-	for _, thread := range []string{"thread-1", "thread-fork"} {
-		t.Run("allowed on "+thread, func(t *testing.T) {
-			m, resp := run(t, thread)
-			require.False(t, resp.IsError, resp.Content)
-			assert.Equal(t, "agent's", m.pos.PositioningMd)
-		})
-	}
+	t.Run("allowed on the main thread", func(t *testing.T) {
+		m, resp := run(t, "thread-1")
+		require.False(t, resp.IsError, resp.Content)
+		assert.Equal(t, "agent's", m.pos.PositioningMd)
+	})
 	t.Run("without the flag a sub-agent saves what needs no yes", func(t *testing.T) {
 		m := newMemRegistry()
 		tool := newGTMTestTool(ToolSaveGtmPositioning, m.service(), nil)
