@@ -85,7 +85,10 @@ export function groupTurnWork(
       (block) => block.content || block.toolName || block.toolCallId || block.input,
     );
     if (open && open.key !== key && (report || message.role !== MessageRole.ASSISTANT || message.displayStyle || message.attachments.length || hasContent)) finish();
-    if ("surfacedSpawn" in message && message.surfacedSpawn) {
+    if (
+      ("surfacedSpawn" in message && message.surfacedSpawn) ||
+      ("surfacedQuestion" in message && message.surfacedQuestion)
+    ) {
       finish();
       continue;
     }

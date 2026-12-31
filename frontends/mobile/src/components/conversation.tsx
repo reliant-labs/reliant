@@ -29,6 +29,7 @@ import { modelOverride } from "../lib/composer-options";
 import { runControl } from "../lib/run-controls";
 import { usePalette } from "../lib/theme";
 import { groupTurnWork } from "../lib/turn-work";
+import { questionProjection } from "../lib/surfaced-question";
 import { transcriptKind } from "../lib/transcript-visibility";
 import { transcriptMessages } from "../lib/transcript-rows";
 import { activeSpawns, spawnProjection } from "../lib/spawn-activity";
@@ -316,9 +317,10 @@ function Transcript({
     }
   }
 
-  const timeline = useMemo(() => transcriptMessages(state), [state]);
   const canInspectToolBodies =
     !readOnly && !current.viewerAccess && !meta.isError && !meta.isPlaceholderData;
+  const timeline = useMemo(() => transcriptMessages(state, canInspectToolBodies), [state, canInspectToolBodies]);
+  const projectQuestion = useMemo(() => canInspectToolBodies ? questionProjection(state) : undefined, [state, canInspectToolBodies]);
   const fetchBodies = useCallback(
     (ids: string[], options?: { signal?: AbortSignal }) =>
       session.fetchContentBlockBodies(ids, options),
@@ -371,6 +373,7 @@ function Transcript({
       const kind = transcriptKind(message);
       const work = byMessage?.get(message.id);
       const spawn = projectSpawn?.(message);
+      const question = projectQuestion?.(message);
       const folded = foldedReports?.has(message.id);
       if ((kind === "hidden" || folded) && !work) return [];
       const body = folded
@@ -380,12 +383,21 @@ function Transcript({
             .map(({ content }) => content ?? "")
             .join("\n\n");
       const unconfirmed = message.id.startsWith(FAILED_SEND_PREFIX);
-      if (!body && message.attachments.length === 0 && !unconfirmed && !work && !spawn) return [];
+      if (!body && message.attachments.length === 0 && !unconfirmed && !work && !spawn && !question)
+        return [];
       return [
-        { ...message, body, unconfirmed, work, spawn, kind: folded ? ("message" as const) : kind },
+        {
+          ...message,
+          body,
+          unconfirmed,
+          work,
+          spawn,
+          question,
+          kind: folded ? ("message" as const) : kind,
+        },
       ];
     });
-  }, [byMessage, foldedReports, timeline, projectSpawn]);
+  }, [byMessage, foldedReports, timeline, projectSpawn, projectQuestion]);
 
   const messagesRef = useRef(messages);
   useEffect(() => {
@@ -724,6 +736,12 @@ function Transcript({
                 <Text style={{ color: colors.danger }}>Send unconfirmed</Text>
               ) : null}
               {work}
+              {item.question ? (
+                <View style={{ gap: 8 }}>
+                  <Text style={{ color: colors.quiet }}>{item.question.status}</Text>
+                  {item.question.text ? <AgentMarkdown content={item.question.text} /> : null}
+                </View>
+              ) : null}
               {item.spawn ? <SpawnActivityRow spawn={item.spawn} active={active} /> : null}
             </View>
           );

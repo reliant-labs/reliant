@@ -11,10 +11,14 @@ import {
 import { transcriptKind } from "./transcript-visibility";
 
 type Message = ChatState["messages"][number];
-export type TranscriptMessage = Message & { continuation?: boolean; surfacedSpawn?: boolean };
+export type TranscriptMessage = Message & {
+  continuation?: boolean;
+  surfacedSpawn?: boolean;
+  surfacedQuestion?: boolean;
+};
 
 /** The default simplified transcript keeps sibling/inherited history, not spawn bodies. */
-export function transcriptMessages(state: ChatState): TranscriptMessage[] {
+export function transcriptMessages(state: ChatState, includeQuestions = false): TranscriptMessage[] {
   const saved = new Set(state.messages.map(({ id }) => id));
   const spawned = new Set(
     state.threads
@@ -23,19 +27,19 @@ export function transcriptMessages(state: ChatState): TranscriptMessage[] {
   );
   return [...state.messages, ...Object.values(state.streaming).filter(({ id }) => !saved.has(id))]
     .filter((message) => !spawned.has(message.thread))
-    .flatMap(splitAroundTools);
+    .flatMap((message) => splitAroundTools(message, includeQuestions));
 }
 
 /** Match web's prose / Activity / prose without adding or rewriting SDK state. */
-function splitAroundTools(message: Message): TranscriptMessage[] {
+function splitAroundTools(message: Message, includeQuestions: boolean): TranscriptMessage[] {
   if (message.role !== MessageRole.ASSISTANT || transcriptKind(message) !== "message")
     return [message];
   const { contentBlocks } = message;
-  const hasSpawn = contentBlocks.some(
+  const hasSurfaced = contentBlocks.some(
     (block) =>
       block.type === ContentBlockType.TOOL_CALL &&
       !!block.toolCallId &&
-      isSpawnTool(block.toolName || ""),
+      (isSpawnTool(block.toolName || "") || (includeQuestions && block.toolName === "ask_user")),
   );
   const hasCalls = contentBlocks.some(
     ({ type, toolCallId }) => type === ContentBlockType.TOOL_CALL && toolCallId,
@@ -43,10 +47,10 @@ function splitAroundTools(message: Message): TranscriptMessage[] {
   const hasText = contentBlocks.some(
     ({ type, content }) => type === ContentBlockType.TEXT && content?.trim(),
   );
-  if (!hasCalls || (!hasText && !hasSpawn)) return [message];
+  if (!hasCalls || (!hasText && !hasSurfaced)) return [message];
 
   const slices: {
-    kind: "work" | "spawn" | "text";
+    kind: "work" | "spawn" | "question" | "text";
     first: number;
     blocks: Message["contentBlocks"];
   }[] = [];
@@ -54,9 +58,15 @@ function splitAroundTools(message: Message): TranscriptMessage[] {
     const work = block.type === ContentBlockType.TOOL_CALL && !!block.toolCallId;
     const prose = block.type === ContentBlockType.TEXT && !!block.content?.trim();
     if (!work && !prose) return;
-    const kind = work ? (isSpawnTool(block.toolName || "") ? "spawn" : "work") : "text";
+    const kind = work
+      ? isSpawnTool(block.toolName || "")
+        ? "spawn"
+        : includeQuestions && block.toolName === "ask_user"
+          ? "question"
+          : "work"
+      : "text";
     const last = slices.at(-1);
-    if (last?.kind === kind && kind !== "spawn") last.blocks.push(block);
+    if (last?.kind === kind && kind !== "spawn" && kind !== "question") last.blocks.push(block);
     else slices.push({ kind, first: index, blocks: [block] });
   });
   let firstProse = true;
@@ -75,6 +85,7 @@ function splitAroundTools(message: Message): TranscriptMessage[] {
       id,
       contentBlocks: slice.blocks,
       surfacedSpawn: slice.kind === "spawn",
+      surfacedQuestion: slice.kind === "question",
       continuation: index !== lastProse,
       attachments: index === attachmentSlice ? message.attachments : [],
     };
