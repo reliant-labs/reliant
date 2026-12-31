@@ -1,0 +1,182 @@
+// Copyright (c) 2026 Reliant Labs
+
+/**
+ * The Now page over the fixture WorkService: every ready task is somewhere on
+ * it, counts come from total_count, and each act changes what the server holds.
+ */
+
+import { Code, ConnectError } from "@connectrpc/connect";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { WorkLaneCategory } from "@/gen/reliant/v1/work_pb";
+import { workWorld, type WorkWorld } from "@/fixtures/shop/data/work";
+import { workHandlers } from "@/fixtures/shop/handlers/reliant/work";
+import type { OrgScope } from "@/lib/orgScope";
+import { homePath } from "@/lib/paths";
+import { mockTransport, renderWithTransport, type MockHandlers } from "@/lib/test-utils";
+
+import { NowPage } from "../Now/NowPage";
+import { currentSearch, setRoute } from "./router";
+
+const scope = vi.hoisted(() => ({ current: { ready: true, orgId: "org-acme", error: null, retry: () => {} } as OrgScope }));
+vi.mock("@/lib/orgScope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/orgScope")>()),
+  useOrgScope: () => scope.current,
+}));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  ...(await import("./router")).routerMock,
+}));
+// The area chrome needs the app's shell; the page is what is under test.
+vi.mock("../../Layout/AreaShell", () => ({ AreaShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
+
+let world: WorkWorld;
+let asked: string[];
+
+function show(overrides: MockHandlers = {}) {
+  const handlers = workHandlers(world);
+  const recorded = Object.fromEntries(
+    Object.entries(handlers).map(([key, handler]) => [
+      key,
+      (req: unknown) => {
+        asked.push(key.split("/")[1]!);
+        return (handler as (r: unknown) => unknown)(req);
+      },
+    ]),
+  );
+  return renderWithTransport(<NowPage />, { transport: mockTransport({ ...recorded, ...overrides }) });
+}
+
+const task = (number: number) => world.tasks.find((t) => t.number === BigInt(number))!;
+
+beforeEach(() => {
+  world = workWorld();
+  asked = [];
+  setRoute();
+});
+afterEach(() => {
+  cleanup();
+  scope.current = { ready: true, orgId: "org-acme", error: null, retry: () => {} };
+});
+
+describe("the Now page", () => {
+  it("is the app's not-found page for an org without Tasks, and reads nothing", async () => {
+    scope.current = { ready: true, orgId: "org-other", error: null, retry: () => {} };
+    show();
+    expect(await screen.findByText(`not found: ${homePath()}`)).toBeInTheDocument();
+    expect(asked).toEqual(["GetWorkAccess"]);
+  });
+
+  it("is the not-found page when the gate cannot be read", async () => {
+    show({ "reliant.v1.WorkService/GetWorkAccess": { error: new ConnectError("nope", Code.NotFound) } });
+    expect(await screen.findByText(`not found: ${homePath()}`)).toBeInTheDocument();
+  });
+
+  it("lists what waits on the reader, and counts the tasks", async () => {
+    show();
+    const mine = await screen.findByTestId("work-waiting-mine");
+    expect(within(mine).getByRole("heading")).toHaveTextContent("Waiting on you2");
+    expect(within(mine).getByText(/Three build attempts failed/)).toBeInTheDocument();
+    expect(within(mine).getByText(/Who pays for the rest of the month/)).toBeInTheDocument();
+    // What others wait on is named too, so a waiting task never leaves the page.
+    const also = within(mine).getByTestId("work-also-waiting");
+    for (const number of ["T-214", "T-218", "T-229"]) expect(also).toHaveTextContent(number);
+  });
+
+  it("keeps every ready task on the page: claimed under Being worked on, waiting under the waits", async () => {
+    // A ready task someone works on, and a ready task that waits.
+    task(233).laneId = "lane-ready";
+    task(233).category = WorkLaneCategory.READY;
+    show();
+    const claimed = await screen.findByTestId("work-claimed");
+    const ready = await screen.findByTestId("work-ready");
+    expect(within(claimed).getByRole("link", { name: /T-233/ })).toBeInTheDocument();
+    expect(within(ready).queryByRole("link", { name: /T-233/ })).not.toBeInTheDocument();
+    // T-231 is ready and waits on the reader: listed there, not offered as ready.
+    expect(within(await screen.findByTestId("work-waiting-mine")).getByText("Let a store pay for its staff's seats")).toBeInTheDocument();
+    expect(within(ready).queryByRole("link", { name: /T-231/ })).not.toBeInTheDocument();
+  });
+
+  it("counts ready tasks from total_count and reads one page", async () => {
+    show();
+    const ready = await screen.findByTestId("work-ready");
+    const total = world.tasks.filter(
+      (t) => t.category === WorkLaneCategory.READY && !world.waits.some((w) => w.taskId === t.id) && !world.claims.some((c) => c.taskId === t.id),
+    ).length;
+    expect(total).toBeGreaterThan(5);
+    expect(within(ready).getByRole("heading")).toHaveTextContent(`Ready to start${total}`);
+    expect(within(ready).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(ready).getByRole("button", { name: `Show more (${total - 5} left)` })).toBeInTheDocument();
+  });
+
+  it("names a private run only as private", async () => {
+    show();
+    const claimed = await screen.findByTestId("work-claimed");
+    const row = within(claimed).getByRole("link", { name: /T-226/ }).closest("li")!;
+    expect(row).toHaveTextContent("Private run");
+    expect(row).not.toHaveTextContent(/review agent|Pr Review/i);
+  });
+
+  it("answers a wait, which writes the comment and clears it", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole("button", { name: /^Answer: T-231/ }));
+    await user.type(screen.getByRole("textbox", { name: /Your answer/ }), "The store pays.");
+    await user.click(screen.getByRole("button", { name: "Send answer" }));
+    await waitFor(() => expect(screen.getByTestId("work-waiting-mine")).not.toHaveTextContent("Who pays"));
+    expect(world.comments.some((c) => c.taskId === "task-231" && c.body === "The store pays.")).toBe(true);
+    expect(world.waits.find((w) => w.id === "wait-231")!.clearedAt).toBeDefined();
+  });
+
+  it("takes a stopped task, and lets agents try another again", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole("button", { name: /^Take it myself: T-187/ }));
+    await waitFor(() => expect(world.waits.find((w) => w.id === "wait-187")!.clearedAt).toBeDefined());
+    expect(task(187).assignee?.id).toBeTruthy();
+    expect(world.claims.some((c) => c.taskId === "task-187" && c.role === "build")).toBe(true);
+  });
+
+  it("goes through the proposals: accept moves to the first ready lane, drop to the dropped one", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole("button", { name: "Go through them" }));
+    expect(currentSearch()).toEqual({ review: true });
+    const dialog = await screen.findByRole("dialog", { name: "Proposed by agents" });
+    expect(await within(dialog).findByRole("heading", { name: /Order history on the account page/ })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(task(262).laneId).toBe("lane-ready"));
+    expect(await within(dialog).findByRole("heading", { name: /Try the payment provider/ })).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Drop" }));
+    await waitFor(() => expect(task(261).laneId).toBe("lane-dropped"));
+  });
+
+  it("says nothing needs you when there is nothing, with no empty sections", async () => {
+    world = { ...world, tasks: [], waits: [], claims: [] };
+    show();
+    expect(await screen.findByText("Nothing needs you right now")).toBeInTheDocument();
+    for (const id of ["work-waiting-mine", "work-proposed", "work-claimed", "work-ready"]) expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+  });
+
+  it("says a section could not be read and offers to try again", async () => {
+    show({ "reliant.v1.WorkService/ListWorkClaims": { error: new ConnectError("boom", Code.Internal) } });
+    expect(await screen.findByText("Couldn't read what is being worked on")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Try again/ })).toBeInTheDocument();
+  });
+
+  it("keeps what was typed for a new task when the write fails", async () => {
+    const user = userEvent.setup();
+    setRoute({ search: { new: 1 } });
+    show({ "reliant.v1.WorkService/CreateWorkTask": { error: new ConnectError("the lane is gone", Code.FailedPrecondition) } });
+    const dialog = await screen.findByRole("dialog", { name: "New task" });
+    await user.type(within(dialog).getByRole("textbox", { name: "Title" }), "Fix the cart");
+    await user.click(within(dialog).getByRole("button", { name: "Create task" }));
+    expect(await within(dialog).findByText("the lane is gone")).toBeInTheDocument();
+    expect(within(dialog).getByRole("textbox", { name: "Title" })).toHaveValue("Fix the cart");
+  });
+});

@@ -74,6 +74,10 @@ const ROWS: Record<string, Row> = {
     params: { campaignId: "cmp-1" },
   },
   gtmApprovalsPath: { build: () => paths.gtmApprovalsPath(), url: "/gtm/settings/approvals", template: "/gtm/settings/approvals" },
+  tasksPath: { build: () => paths.tasksPath(), url: "/tasks", template: "/tasks" },
+  taskPath: { build: () => paths.taskPath("214"), url: "/tasks/214", template: "/tasks/$taskRef", params: { taskRef: "214" } },
+  goalsPath: { build: () => paths.goalsPath(), url: "/tasks/goals", template: "/tasks/goals" },
+  goalPath: { build: () => paths.goalPath("g-1"), url: "/tasks/goals/g-1", template: "/tasks/goals/$goalId", params: { goalId: "g-1" } },
   usagePath: { build: () => paths.usagePath(), url: "/usage", template: "/usage" },
   usageBillingPath: { build: () => paths.usageBillingPath(), url: "/usage", template: "/usage" },
   connectorsPath: { build: () => paths.connectorsPath(), url: "/connectors", template: "/connectors" },
@@ -231,6 +235,10 @@ const ORG_URLS: Record<string, string> = {
   gtmLibraryPath: "/o/acme/gtm/strategy?view=library&entry=e-1",
   gtmCampaignPath: "/o/acme/gtm/campaigns/cmp-1",
   gtmApprovalsPath: "/o/acme/gtm/settings/approvals",
+  tasksPath: "/o/acme/tasks",
+  taskPath: "/o/acme/tasks/214",
+  goalsPath: "/o/acme/tasks/goals",
+  goalPath: "/o/acme/tasks/goals/g-1",
   usagePath: "/o/acme/usage",
   usageBillingPath: "/o/acme/usage",
   connectorsPath: "/o/acme/connectors",
@@ -466,6 +474,10 @@ describe("the org segment", () => {
     ["/o/acme/workflows/automations/t-1", "/o/side/workflows/library"],
     ["/o/acme/workflow/my-flow", "/o/side/workflows/library"],
     ["/o/acme/workflow/new", "/o/side/workflow/new"],
+    ["/o/acme/tasks", "/o/side/tasks"],
+    ["/o/acme/tasks/214", "/o/side/tasks"],
+    ["/o/acme/tasks/goals", "/o/side/tasks/goals"],
+    ["/o/acme/tasks/goals/g-1", "/o/side/tasks/goals"],
   ])("the switcher opens %s in another org at %s, minus the old org's ids", (from, to) => {
     expect(orgSwitchPath(from, "side")).toBe(to);
   });

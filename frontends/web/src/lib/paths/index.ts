@@ -175,6 +175,30 @@ export function gtmLibraryPath(entryKey?: string, ctx?: PathContext): string {
   return withSearch(gtmPath("strategy", ctx), { view: "library", entry: entryKey || undefined });
 }
 
+// ── Tasks and goals (components/Work) ──────────────────────────────────────
+// Gated per org (components/Work/shared/access.ts). Task numbers count per
+// org, so these are org-scoped: an org switch leaves a task for the list.
+
+/** Tasks: the Now page. */
+export function tasksPath(ctx?: PathContext): string {
+  return withOrg("/tasks", ctx);
+}
+
+/** One task, by its number (`T-214` is `/tasks/214`) or its id. */
+export function taskPath(ref: Segment, ctx?: PathContext): string {
+  return withOrg(`/tasks/${seg(ref)}`, ctx);
+}
+
+/** The goals, as a tree. */
+export function goalsPath(ctx?: PathContext): string {
+  return withOrg("/tasks/goals", ctx);
+}
+
+/** One goal's page. */
+export function goalPath(goalId: Segment, ctx?: PathContext): string {
+  return withOrg(`/tasks/goals/${seg(goalId)}`, ctx);
+}
+
 // ── Apps (forge) ────────────────────────────────────────────────────────────
 
 /** The org's Usage & billing page (components/Usage/UsageBillingPage.tsx); `usageBillingPath` names the same URL. */

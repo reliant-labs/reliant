@@ -250,6 +250,15 @@ const InboxPage = lazyRoute(
 const PhonePage = lazyRoute(
   () => import('./components/Phone/PhonePage'), 'PhonePage')
 // GTM (components/Gtm): org-gated, so its chunks load only on its pages.
+// Tasks and goals (components/Work): org-gated, so their chunks load only on their pages.
+const TasksNowPage = lazyRoute(
+  () => import('./components/Work/Now/NowPage'), 'NowPage')
+const TaskPage = lazyRoute(
+  () => import('./components/Work/Task/TaskPage'), 'TaskPage')
+const GoalsPage = lazyRoute(
+  () => import('./components/Work/Goals/GoalsPage'), 'GoalsPage')
+const GoalPage = lazyRoute(
+  () => import('./components/Work/Goals/GoalPage'), 'GoalPage')
 const GtmStrategyPage = lazyRoute(
   () => import('./components/Gtm/Strategy/StrategyPage'), 'StrategyPage')
 const GtmChannelsPage = lazyRoute(
@@ -1153,6 +1162,14 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: InboxPage,
   })
 
+  // Tasks and goals: the Now view (`/tasks`), one task, the goals and one
+  // goal. Each page asks the org gate itself (components/Work/shared/WorkShell.tsx).
+  const tasksRoute = createRoute({ getParentRoute: authParent, path: '/tasks', component: TasksNowPage })
+  const goalsRoute = createRoute({ getParentRoute: authParent, path: '/tasks/goals', component: GoalsPage })
+  const goalRoute = createRoute({ getParentRoute: authParent, path: '/tasks/goals/$goalId', component: GoalPage })
+  const taskRoute = createRoute({ getParentRoute: authParent, path: '/tasks/$taskRef', component: TaskPage })
+  const workRoutes = [tasksRoute, goalsRoute, goalRoute, taskRoute] as const
+
   // Voice calls: start one, and every chat a call began.
   const phoneRoute = createRoute({ getParentRoute: authParent, path: '/phone', component: PhonePage })
 
@@ -1249,7 +1266,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
 
   return {
     app: [indexRoute, projectRoute, chatRoute, threadRoute, newChatRoute] as const,
-    authenticated: [forgeConsoleRoutes, workflowNewRoute, workflowBuilderRoute, ...workflowsAreaRoutes, inboxRoute, phoneRoute, ...gtmRoutes, usageRoute, connectorsRoute, sandboxesAliasRoute, projectsRoute, projectHomeRoute, projectSettingsRoute, projectWorkspacesRoute, ...retiredPageRoutes] as const,
+    authenticated: [forgeConsoleRoutes, workflowNewRoute, workflowBuilderRoute, ...workflowsAreaRoutes, inboxRoute, ...workRoutes, phoneRoute, ...gtmRoutes, usageRoute, connectorsRoute, sandboxesAliasRoute, projectsRoute, projectHomeRoute, projectSettingsRoute, projectWorkspacesRoute, ...retiredPageRoutes] as const,
   }
 }
 

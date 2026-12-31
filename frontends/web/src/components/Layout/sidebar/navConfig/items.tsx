@@ -27,6 +27,8 @@ import {
   Radar,
   Radio,
   SquareKanban,
+  SquareCheckBig,
+  Target,
   Bell,
   BookOpen,
   Bot,
@@ -79,7 +81,7 @@ import {
 import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import type { ReactNode } from "react";
 
-import { connectorsPath, gtmLibraryPath, gtmPath, homePath, inboxPath, phonePath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
+import { connectorsPath, goalsPath, gtmLibraryPath, gtmPath, tasksPath, homePath, inboxPath, phonePath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
 import { changesUIEnabled } from "@/lib/changesFeature";
 import { runbooksUIEnabled } from "@/lib/runbooksFeature";
 import { isWorkflowsAreaPath, workflowsTabForPath } from "@/lib/workflowsArea";
@@ -235,6 +237,28 @@ export const inbox: NavSlot = slot("inbox");
 export const agentsInbox: NavSlot = { kind: "slot", id: "slot-agents-inbox", slot: "inbox" };
 /** Its href and match, for the slot's row and the tests. */
 export const inboxRow: NavRow = { kind: "row", id: "inbox", label: "Inbox", icon: icon(Inbox), href: () => inboxPath(), match: (ctx) => isAtOrBelow(ctx.pathname, inboxPath()) };
+// ── Tasks ───────────────────────────────────────────────────────────────────
+
+const tasksWaitingBadge: NavBadgeOf = (ctx) =>
+  ctx.tasksWaiting && ctx.tasksWaiting > 0 ? { type: "count", value: ctx.tasksWaiting, label: ctx.tasksWaiting === 1 ? "task waiting on you" : "tasks waiting on you" } : undefined;
+
+/**
+ * Tasks ▾, under the Inbox: the org's tasks (components/Work), with Goals
+ * inside it. Org-gated like GTM (`ctx.features.tasks`). Its count is the tasks
+ * waiting on the person; they are not in the Inbox's.
+ */
+export const tasksGroup: NavGroup = {
+  kind: "group",
+  id: "tasks",
+  label: "Tasks",
+  icon: icon(SquareCheckBig),
+  href: () => tasksPath(),
+  match: (ctx) => isAtOrBelow(ctx.pathname, tasksPath()),
+  available: (ctx) => ctx.features?.tasks === true,
+  badge: tasksWaitingBadge,
+  children: [{ kind: "row", id: "goals", label: "Goals", flatIcon: icon(Target), href: () => goalsPath(), match: (ctx) => isAtOrBelow(ctx.pathname, goalsPath()) }],
+};
+
 /** The audit log: every change to the app, from releases to settings. Its short label, with the full name as its hint. */
 export const activity: NavRow = { ...consoleRow("activity", "Activity", { kind: "activity" }, icon(Activity), ["activity"]), hint: "Activity (audit log)" };
 /** What this project's hosting costs (the org's is Usage & billing, in the footer). */

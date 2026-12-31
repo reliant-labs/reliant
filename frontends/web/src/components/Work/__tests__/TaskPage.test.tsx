@@ -1,0 +1,126 @@
+// Copyright (c) 2026 Reliant Labs
+
+/**
+ * The task page over the fixture WorkService: a change someone else made is
+ * never overwritten, private things say only their kind, a pull request shows
+ * a status only when there is one, and untrusted text stays text.
+ */
+
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { WorkLinkStatus } from "@/gen/reliant/v1/work_pb";
+import { workWorld, type WorkWorld } from "@/fixtures/shop/data/work";
+import { workHandlers } from "@/fixtures/shop/handlers/reliant/work";
+import { mockTransport, renderWithTransport } from "@/lib/test-utils";
+
+import { STALE_MESSAGE } from "../shared/writes";
+import { TaskPage } from "../Task/TaskPage";
+import { setRoute } from "./router";
+
+vi.mock("@/lib/orgScope", async (importOriginal) => {
+  const org = { ready: true, orgId: "org-acme", error: null, retry: () => {} };
+  return { ...(await importOriginal<typeof import("@/lib/orgScope")>()), useOrgScope: () => org };
+});
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  ...(await import("./router")).routerMock,
+}));
+vi.mock("../../Layout/AreaShell", () => ({ AreaShell: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
+
+let world: WorkWorld;
+const task = (number: number) => world.tasks.find((t) => t.number === BigInt(number))!;
+
+function show(number: number) {
+  setRoute({ params: { taskRef: String(number) } });
+  return renderWithTransport(<TaskPage />, { transport: mockTransport(workHandlers(world)) });
+}
+
+beforeEach(() => {
+  world = workWorld();
+});
+afterEach(cleanup);
+
+describe("the task page", () => {
+  it("reports a change made meanwhile, keeps the draft, and overwrites only on a second save", async () => {
+    const user = userEvent.setup();
+    show(214);
+    await user.click(await screen.findByRole("button", { name: "Edit title" }));
+    const field = screen.getByRole("textbox", { name: "title" });
+    await user.clear(field);
+    await user.type(field, "My new title");
+
+    // Someone else renames it while the reader is typing.
+    task(214).title = "Their title";
+    task(214).version += 1;
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(STALE_MESSAGE)).toBeInTheDocument();
+    expect(task(214).title).toBe("Their title");
+    expect(screen.getByRole("textbox", { name: "title" })).toHaveValue("My new title");
+    expect(await screen.findByText("Their title")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Save mine" }));
+    await waitFor(() => expect(task(214).title).toBe("My new title"));
+    expect(await screen.findByRole("heading", { level: 1, name: "My new title" })).toBeInTheDocument();
+  });
+
+  it("reports a stale lane change instead of moving the task", async () => {
+    const user = userEvent.setup();
+    show(214);
+    await user.click(await screen.findByRole("button", { name: "Lane: Review" }));
+    task(214).version += 1;
+    await user.click(screen.getByRole("menuitemradio", { name: "Done" }));
+    expect(await screen.findByText(STALE_MESSAGE)).toBeInTheDocument();
+    expect(task(214).laneId).toBe("lane-review");
+  });
+
+  it("shows claims, waits and links as attributes, with a status only where the server has one", async () => {
+    world.links.find((l) => l.id === "link-2")!.status = WorkLinkStatus.UNSPECIFIED;
+    show(214);
+    const details = await screen.findByTestId("work-attributes");
+    expect(details).toHaveTextContent("Being fixed by");
+    expect(within(details).getByRole("link", { name: /account deletion job/ })).toHaveAttribute("href", "/tasks/210");
+    const merged = within(details).getByRole("link", { name: /Show "Deleted account"/ });
+    expect(merged.closest("li")).toHaveTextContent("#571 · merged");
+    expect(merged).toHaveAttribute("rel", "noopener noreferrer");
+    const unknown = within(details).getByRole("link", { name: "Clean old activity rows once" }).closest("li")!;
+    expect(unknown).toHaveTextContent("#594");
+    expect(unknown).not.toHaveTextContent(/open|draft|closed|merged ·/);
+  });
+
+  it("says only the kind of a private chat and a private project", async () => {
+    show(218);
+    expect(await screen.findByText("Private project")).toBeInTheDocument();
+    cleanup();
+    show(214);
+    expect(await screen.findByText("Private chat")).toBeInTheDocument();
+    expect(screen.getByText("Private chat").closest("a")).toBeNull();
+  });
+
+  it("never follows a URL that is not http(s), and runs no HTML from a title or comment", async () => {
+    world.links.push({ ...world.links[0]!, id: "link-bad", title: "Click me", ref: "javascript:alert(1)", url: "javascript:alert(1)", kind: 9 });
+    task(214).description = "<img src=x onerror=alert(1)> and [a link](javascript:alert(1))";
+    const { container } = show(214);
+    const bad = await screen.findByText("Click me");
+    expect(bad.closest("a")).toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector('a[href^="javascript:"]')).toBeNull();
+  });
+
+  it("writes a comment and shows it", async () => {
+    const user = userEvent.setup();
+    show(214);
+    await user.type(await screen.findByRole("textbox", { name: "Write a comment" }), "Looks right to me.");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("Looks right to me.")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Write a comment" })).toHaveValue("");
+  });
+
+  it("says there is no such task for a number the org does not have", async () => {
+    show(9999);
+    expect(await screen.findByText("No such task")).toBeInTheDocument();
+  });
+});
