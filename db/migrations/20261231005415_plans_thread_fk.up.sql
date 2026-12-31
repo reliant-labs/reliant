@@ -15,14 +15,15 @@
 -- catalog change only. threads first, the order in which a transaction that
 -- writes both takes them (BranchChat), so this cannot deadlock with one.
 -- Writes to threads wait while this waits for its locks: at most 5s for
--- threads, then 1s for plans. A timeout applies nothing and the migrator tries
+-- threads, then 2s for plans. A timeout applies nothing and the migrator tries
 -- again.
 SET LOCAL lock_timeout = '5s';
 
 LOCK TABLE threads IN SHARE ROW EXCLUSIVE MODE;
 
--- Holding the parent's lock: give up on the child's quickly.
-SET LOCAL lock_timeout = '1s';
+-- Holding the parent's lock: wait less for the child's. Longer than
+-- deadlock_timeout, so an autovacuum in the way is cancelled first.
+SET LOCAL lock_timeout = '2s';
 
 ALTER TABLE plans
     ADD CONSTRAINT plans_thread_id_fkey FOREIGN KEY (thread_id)
