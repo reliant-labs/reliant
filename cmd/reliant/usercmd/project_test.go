@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -8,8 +8,11 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/stretchr/testify/assert"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/errreason"
 )
 
 // fakeProjectClient is a minimal projectResolverClient for exercising
@@ -182,4 +185,16 @@ func TestResolveProjectIDOnAMachineNamesItsDaemon(t *testing.T) {
 	if client.lastDaemonID != nil {
 		t.Fatalf("daemon_id = %q, want unset", *client.lastDaemonID)
 	}
+}
+
+// A command with no notion of a workspace says which project the folder is,
+// and does not take the project's id for the folder.
+func TestResolveProjectIDInAnotherCheckoutNamesTheProject(t *testing.T) {
+	client := &fakeProjectClient{createErr: svcerr.ToConnect(svcerr.WithMetadata(
+		svcerr.WithReason(svcerr.AlreadyExists("it is on box at /code/app"), errreason.ProjectCheckedOutElsewhere),
+		errreason.ExistingProjectIDHeader, "p-app"))}
+	id, err := resolveProjectID(context.Background(), client, "/wt/fix-login")
+	assert.Empty(t, id)
+	assert.ErrorContains(t, err, "/wt/fix-login is another checkout of project p-app")
+	assert.ErrorContains(t, err, "--project-id p-app")
 }

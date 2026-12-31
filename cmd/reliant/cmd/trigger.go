@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
@@ -280,7 +281,7 @@ func (f *triggerDefinitionFlags) resolveProjectID(
 	if path == "" {
 		path = "."
 	}
-	id, err := resolveProjectPathToID(ctx, conn, path)
+	id, err := usercmd.ResolveProjectPathToID(ctx, conn, path)
 	if err != nil {
 		return "", fmt.Errorf("resolving project %q: %w", path, err)
 	}
@@ -438,7 +439,7 @@ func newTriggerListCmd() *cobra.Command {
 					// here made every folder an agent listed triggers from (its
 					// scratch directory) a project (2026-12-15). A folder that
 					// is no project lists every project's triggers.
-					id, err := findProjectPathToID(cmd.Context(), conn, ".")
+					id, err := usercmd.FindProjectPathToID(cmd.Context(), conn, ".")
 					if err == nil && id != "" {
 						projectID = id
 					}
@@ -489,7 +490,7 @@ func newTriggerGetCmd() *cobra.Command {
 			if err != nil {
 				return conn.Annotate(triggerLookupError(args[0], err))
 			}
-			label := describeTriggerConnection(cmd.Context(), newConnectionServiceClient(conn), trigger)
+			label := describeTriggerConnection(cmd.Context(), reliantv1connect.NewConnectionServiceClient(conn.HTTPClient(), conn.ServerURL), trigger)
 			printTriggerDetailWith(cmd.OutOrStdout(), trigger, label)
 			return nil
 		},
@@ -1187,7 +1188,7 @@ type machinePoolLister interface {
 func resolveMachinePool(ctx context.Context, client machinePoolLister, nameOrID string) (string, error) {
 	resp, err := client.ListMachinePools(ctx, connect.NewRequest(&reliantv1.ListMachinePoolsRequest{}))
 	if err != nil {
-		return "", fmt.Errorf("listing machine pools to resolve --machine-pool %q: %w", nameOrID, explainRegistryErr(err))
+		return "", fmt.Errorf("listing machine pools to resolve --machine-pool %q: %w", nameOrID, usercmd.ExplainRegistryErr(err))
 	}
 	pools := resp.Msg.GetPools()
 	for _, p := range pools {

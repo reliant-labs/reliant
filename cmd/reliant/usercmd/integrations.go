@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"encoding/json"
@@ -129,7 +129,7 @@ func connectionRowOf(c *reliantv1.Connection) connectionRow {
 		Integration:  c.GetIntegrationId(),
 		Name:         c.GetName(),
 		Account:      c.GetAccountLabel(),
-		Status:       connectionStatusLabel(c.GetStatus()),
+		Status:       ConnectionStatusLabel(c.GetStatus()),
 		StatusReason: c.GetStatusReason(),
 		Default:      c.GetIsDefault(),
 		Owner:        "you",
@@ -143,9 +143,9 @@ func connectionRowOf(c *reliantv1.Connection) connectionRow {
 	return row
 }
 
-// connectionStatusLabel is ConnectionStatus in lower-case words; an older
+// ConnectionStatusLabel is ConnectionStatus in lower-case words; an older
 // server's UNSPECIFIED reads as active, which is what it stored.
-func connectionStatusLabel(s reliantv1.ConnectionStatus) string {
+func ConnectionStatusLabel(s reliantv1.ConnectionStatus) string {
 	if s == reliantv1.ConnectionStatus_CONNECTION_STATUS_UNSPECIFIED {
 		return "active"
 	}

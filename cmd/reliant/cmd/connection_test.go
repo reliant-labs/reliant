@@ -367,7 +367,7 @@ func TestUnreachableServerErrorNamesTargetAndSource(t *testing.T) {
 
 // commandDirs are the packages that hold the CLI's commands and the connection
 // they use, relative to this one.
-var commandDirs = []string{".", "../usercmd", "../cliconn"}
+var commandDirs = []string{".", "../usercmd", "../cliconn", "../cliconn/cliconntest"}
 
 // connectionFile is the one file that reads the target flags and builds the
 // HTTP client.

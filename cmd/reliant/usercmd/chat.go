@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -11,7 +11,6 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
@@ -227,7 +226,7 @@ func machineNames(ctx context.Context, machines machineLister) map[string]string
 		return names
 	}
 	for _, d := range resp.Msg.GetDaemons() {
-		names[d.GetDaemonId()] = machineDisplayName(d)
+		names[d.GetDaemonId()] = MachineDisplayName(d)
 	}
 	return names
 }
@@ -310,21 +309,10 @@ func truncateTitle(s string) string {
 	return s
 }
 
-var chatJSON = protojson.MarshalOptions{UseProtoNames: true, EmitUnpopulated: false}
-
-func writeProtoJSON(out io.Writer, m proto.Message) error {
-	b, err := chatJSON.Marshal(m)
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintln(out, string(b))
-	return err
-}
-
 // writeChatJSON prints a chat in the proto's JSON form, with the pull
 // requests opened from it as pull_requests when it has any.
 func writeChatJSON(out io.Writer, c *reliantv1.Chat, prs []*reliantv1.ChatPullRequest) error {
-	b, err := chatJSON.Marshal(c)
+	b, err := apiJSON.Marshal(c)
 	if err != nil {
 		return err
 	}
@@ -338,7 +326,7 @@ func writeChatJSON(out io.Writer, c *reliantv1.Chat, prs []*reliantv1.ChatPullRe
 	}
 	items := make([]json.RawMessage, len(prs))
 	for i, pr := range prs {
-		if items[i], err = chatJSON.Marshal(pr); err != nil {
+		if items[i], err = apiJSON.Marshal(pr); err != nil {
 			return err
 		}
 	}
@@ -353,7 +341,7 @@ func writeChatJSON(out io.Writer, c *reliantv1.Chat, prs []*reliantv1.ChatPullRe
 func writeChatsJSON(out io.Writer, chats []*reliantv1.Chat) error {
 	items := make([]json.RawMessage, 0, len(chats))
 	for _, c := range chats {
-		b, err := chatJSON.Marshal(c)
+		b, err := apiJSON.Marshal(c)
 		if err != nil {
 			return err
 		}

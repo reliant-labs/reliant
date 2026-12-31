@@ -1,25 +1,20 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
-	"bytes"
 	"context"
-	"errors"
 	"flag"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn/cliconntest"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/orgfunding"
@@ -29,7 +24,7 @@ var updateProvidersGolden = flag.Bool("update-providers-golden", false,
 	"rewrite testdata/providers/*.golden from the current output")
 
 // checkProvidersGolden compares got with testdata/providers/<name>.
-// Regenerate with: go test ./cmd/reliant/cmd -run 'TestProviders|TestWorkflowFunding' -update-providers-golden
+// Regenerate with: go test ./cmd/reliant/usercmd -run TestProviders -update-providers-golden
 func checkProvidersGolden(t *testing.T, name, got string) {
 	t.Helper()
 	path := filepath.Join("testdata", "providers", name)
@@ -55,35 +50,11 @@ func checkProvidersGolden(t *testing.T, name, got string) {
 
 type fakeProviderAccounts struct {
 	reliantv1connect.UnimplementedProviderAccountServiceHandler
-	mu       sync.Mutex
 	accounts []*reliantv1.ProviderAccount
-	question *reliantv1.PersonalFundingQuestion
-	reads    int
-	// read, when set, is signalled (without blocking) on every question read.
-	read chan struct{}
 }
 
 func (f *fakeProviderAccounts) ListProviderAccounts(context.Context, *connect.Request[reliantv1.ListProviderAccountsRequest]) (*connect.Response[reliantv1.ListProviderAccountsResponse], error) {
 	return connect.NewResponse(&reliantv1.ListProviderAccountsResponse{Accounts: f.accounts}), nil
-}
-
-func (f *fakeProviderAccounts) GetPersonalFundingQuestion(context.Context, *connect.Request[reliantv1.GetPersonalFundingQuestionRequest]) (*connect.Response[reliantv1.GetPersonalFundingQuestionResponse], error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.reads++
-	if f.read != nil {
-		select {
-		case f.read <- struct{}{}:
-		default:
-		}
-	}
-	return connect.NewResponse(&reliantv1.GetPersonalFundingQuestionResponse{Question: f.question}), nil
-}
-
-func (f *fakeProviderAccounts) setQuestion(q *reliantv1.PersonalFundingQuestion) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.question = q
 }
 
 // fakeOrgProviderAccounts refuses the CLI login as the server does on managed
@@ -122,7 +93,7 @@ type providersHarness struct {
 
 func newProvidersHarness(t *testing.T) *providersHarness {
 	t.Helper()
-	isolateCLI(t)
+	cliconntest.Isolate(t)
 	h := &providersHarness{
 		accounts: &fakeProviderAccounts{},
 		org:      &fakeOrgProviderAccounts{},
@@ -137,20 +108,14 @@ func newProvidersHarness(t *testing.T) *providersHarness {
 	mux.Handle(p3, h3)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	loginFor(t, srv.URL, fakeLoginToken)
+	cliconntest.LoginFor(t, srv.URL, fakeLoginToken)
 	t.Setenv(cliconn.EnvServerURL, srv.URL)
 	return h
 }
 
 func (h *providersHarness) run(t *testing.T, args ...string) (string, string, error) {
 	t.Helper()
-	var stdout, stderr bytes.Buffer
-	root := NewRootCmd()
-	root.SetOut(&stdout)
-	root.SetErr(&stderr)
-	root.SetArgs(args)
-	err := root.Execute()
-	return stdout.String(), stderr.String(), err
+	return execute(t, args...)
 }
 
 func sampleAccounts() []*reliantv1.ProviderAccount {
@@ -220,127 +185,4 @@ func TestProvidersListJSON(t *testing.T) {
 		t.Fatalf("providers list --json: %v (stderr %s)", err, stderr)
 	}
 	checkProvidersGolden(t, "list_org.json.golden", stdout)
-}
-
-// --- workflow funding ----------------------------------------------------
-
-func askedQuestion() *reliantv1.PersonalFundingQuestion {
-	return &reliantv1.PersonalFundingQuestion{
-		ChatId: "chat-1", OrgId: "org-acme", Reason: reliantv1.PersonalFundingQuestion_REASON_LIMITED,
-		State: reliantv1.PersonalFundingQuestion_STATE_ASKED, Model: "claude-opus-4",
-		PersonalProvider: "claude", PersonalAccountLabel: "alice@example.com",
-		OrgResetAt: strp("2026-11-13T15:40:00Z"), AskedAt: "2026-11-13T12:00:00Z",
-	}
-}
-
-func TestWorkflowFundingShowsAnOpenQuestionAndExits4(t *testing.T) {
-	h := newProvidersHarness(t)
-	h.accounts.setQuestion(askedQuestion())
-	stdout, _, err := h.run(t, "workflow", "funding", "chat-1")
-	var open fundingOpenError
-	if err == nil || !errors.As(err, &open) || open.ExitCode() != 4 {
-		t.Fatalf("want exit 4 for an open question, got %v", err)
-	}
-	checkProvidersGolden(t, "funding_asked.golden", stdout)
-}
-
-func TestWorkflowFundingNoQuestion(t *testing.T) {
-	h := newProvidersHarness(t)
-	stdout, stderr, err := h.run(t, "workflow", "funding", "chat-1")
-	if err != nil {
-		t.Fatalf("workflow funding: %v (stderr %s)", err, stderr)
-	}
-	checkProvidersGolden(t, "funding_none.golden", stdout)
-}
-
-// A follow never prompts and never answers: it prints one line each time the
-// run starts waiting on the question (a new asked_at), and the run keeps
-// waiting. It reads only, so it cannot spend the person's own account.
-func TestFundingWatchPrintsOneLinePerQuestion(t *testing.T) {
-	f := &fakeProviderAccounts{read: make(chan struct{}, 1)}
-	f.setQuestion(askedQuestion())
-	var out syncBuffer
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		watchFundingQuestion(ctx, f, "chat-1", &out, time.Microsecond)
-		close(done)
-	}()
-	waitFor(t, f, func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.reads >= 5 })
-	q := askedQuestion()
-	q.AskedAt = "2026-11-13T13:00:00Z" // asked again later
-	f.setQuestion(q)
-	waitFor(t, f, func() bool { return strings.Count(out.String(), "\n") >= 2 })
-	// Answered: the question is gone, and later reads print nothing more.
-	f.mu.Lock()
-	f.question = nil
-	after := f.reads
-	f.mu.Unlock()
-	waitFor(t, f, func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.reads >= after+3 })
-	cancel()
-	<-done
-	lines := strings.Split(strings.TrimRight(out.String(), "\n"), "\n")
-	if len(lines) != 2 {
-		t.Fatalf("want one line per asking (2), got %d:\n%s", len(lines), out.String())
-	}
-	checkProvidersGolden(t, "funding_notice.golden", lines[0]+"\n")
-}
-
-// --- helpers -------------------------------------------------------------
-
-type syncBuffer struct {
-	mu sync.Mutex
-	b  bytes.Buffer
-}
-
-func (s *syncBuffer) Write(p []byte) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.b.Write(p)
-}
-
-func (s *syncBuffer) String() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.b.String()
-}
-
-// waitFor blocks until ok holds, re-checking each time the watcher reads the
-// question (f.read is signalled on every read), so nothing depends on a clock.
-// A watcher that stopped reading fails the test by the go test timeout.
-func waitFor(t *testing.T, f *fakeProviderAccounts, ok func() bool) {
-	t.Helper()
-	for !ok() {
-		<-f.read
-	}
-}
-
-// The follow's diagnostics come from several goroutines (the SDK's log, the
-// hooks, the funding watcher) into one stderr that may be any io.Writer: the
-// locked writer keeps each write whole. Run under -race to see a bare
-// bytes.Buffer fail.
-func TestFollowDiagnosticsAreSerialized(t *testing.T) {
-	var buf bytes.Buffer
-	w := &lockedWriter{w: &buf}
-	var wg sync.WaitGroup
-	const writers, lines = 8, 200
-	for i := range writers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for range lines {
-				fmt.Fprintf(w, "writer-%d\n", i)
-			}
-		}()
-	}
-	wg.Wait()
-	got := strings.Split(strings.TrimRight(buf.String(), "\n"), "\n")
-	if len(got) != writers*lines {
-		t.Fatalf("want %d whole lines, got %d", writers*lines, len(got))
-	}
-	for _, l := range got {
-		if !strings.HasPrefix(l, "writer-") || len(l) != len("writer-0") {
-			t.Fatalf("interleaved line %q", l)
-		}
-	}
 }

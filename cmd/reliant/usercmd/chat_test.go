@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"bytes"
@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/cliconn/cliconntest"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 )
@@ -170,7 +171,7 @@ func (h registryHandler) ListDaemons(ctx context.Context, req *connect.Request[r
 // loads CLIConfig: the command must be inside its subtrees, or every call
 // fails before it is made.
 func TestChatCommandsDialTheServer(t *testing.T) {
-	isolateControlPlaneEnv(t)
+	cliconntest.Isolate(t)
 	mux := http.NewServeMux()
 	mux.Handle(reliantv1connect.NewChatServiceHandler(chatHandler{chats: &fakeChats{chats: []*reliantv1.Chat{
 		{Id: "c1", Title: "Fix the build", ActiveDaemonId: proto.String("d-build"), State: reliantv1.ChatState_CHAT_STATE_IDLE},
@@ -181,7 +182,7 @@ func TestChatCommandsDialTheServer(t *testing.T) {
 	t.Setenv(cliconn.EnvServerURL, srv.URL)
 	t.Setenv(cliconn.EnvToken, "rlat_login")
 
-	out, err := executeRoot(t, "chat", "list")
+	out, err := executeIn(t, "", "chat", "list")
 	require.NoError(t, err)
 	assert.Contains(t, out, "build-box (d-build)")
 }

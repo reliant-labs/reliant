@@ -51,8 +51,9 @@
  *    completes onboarding and shows the failure rather than trapping a user who
  *    has already paid.
  * 4. NO AUTOMATIC RETRY OF A BILLABLE CALL — a settled failure stays settled.
- *    Re-invoking with the same key returns the cached failure. Only
- *    {@link retryCommit}, wired to an explicit Retry button, clears it.
+ *    Re-invoking with the same key returns the cached failure. Only a person
+ *    asking again clears it: the gate's Retry button ({@link retryCommit}), or
+ *    the repo step's "Clone and continue" ({@link commitForMachine}).
  */
 import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { fetchDaemonList } from "@/hooks/daemon-registry-queries";
@@ -71,7 +72,8 @@ import type { LaunchPlan } from "./types";
  * refreshes the existing row rather than minting a second machine. Any caller
  * that re-runs CreateDaemon for this user during onboarding must use this
  * exact name AND set refreshExisting — `GitHubConnectStep` re-runs it to
- * attach the picked repo. Without the flag the server refuses a repeated name.
+ * attach the picked repo when it clones onto this machine. Without the flag the
+ * server refuses a repeated name.
  */
 export const ONBOARDING_DAEMON_NAME = "onboarding-daemon";
 
@@ -571,6 +573,26 @@ export function commitLaunchPlan(
 
   commits.set(commitKey, run);
   return run;
+}
+
+/**
+ * The commit, for a person who is asking for something that needs the machine.
+ *
+ * One still running, or one that got a machine, is returned as it is. One that
+ * settled without a machine is run again: the click that led here is the person
+ * asking again.
+ */
+export async function commitForMachine(
+  plan: Partial<LaunchPlan> & { commitKey: string },
+): Promise<CommitResult> {
+  const prior = commits.get(plan.commitKey);
+  if (prior) {
+    const settled = await prior;
+    const task = settled.tasks.find((t) => t.name === "provision_daemon");
+    if (task?.status !== "failed" && task?.status !== "pending") return settled;
+    if (commits.get(plan.commitKey) === prior) commits.delete(plan.commitKey);
+  }
+  return commitLaunchPlan(plan);
 }
 
 /**

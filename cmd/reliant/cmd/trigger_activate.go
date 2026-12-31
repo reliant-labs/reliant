@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
 
@@ -224,7 +225,7 @@ pause. Resume with activate; remove one activation with delete.`,
 			if projectID == "" && projectPath != "" {
 				// Found, never created: a folder that is no project has
 				// no activations to pause.
-				id, err := findProjectPathToID(cmd.Context(), conn, projectPath)
+				id, err := usercmd.FindProjectPathToID(cmd.Context(), conn, projectPath)
 				if err != nil {
 					return fmt.Errorf("resolving project %q: %w", projectPath, err)
 				}
@@ -284,7 +285,7 @@ func (f *activateFlags) resolve(ctx context.Context, cmd *cobra.Command, conn *c
 		if path == "" {
 			path = "."
 		}
-		id, err := resolveProjectPathToID(ctx, conn, path)
+		id, err := usercmd.ResolveProjectPathToID(ctx, conn, path)
 		if err != nil {
 			return nil, fmt.Errorf("resolving project %q: %w", path, err)
 		}

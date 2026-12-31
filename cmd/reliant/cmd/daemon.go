@@ -23,6 +23,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/accesstoken"
 	"github.com/reliant-labs/reliant/cmd/reliant/cliconn"
+	"github.com/reliant-labs/reliant/cmd/reliant/usercmd"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/cliauth"
 	"github.com/reliant-labs/reliant/internal/config"
@@ -1043,7 +1044,7 @@ func newDaemonStartCmd() *cobra.Command {
 		useToken   bool
 		daemonName string
 		attachDir  string
-		labelFlag  = &labelsFlag{name: "label"}
+		labelFlag  = &usercmd.LabelsFlag{Name: "label"}
 	)
 
 	cmd := &cobra.Command{
@@ -1417,7 +1418,7 @@ keeps running.
 					if err != nil || c == nil || strings.TrimSpace(c.PAT) == "" {
 						return nil, errors.New("no daemon credential for this server")
 					}
-					return newProjectServiceClient(&cliconn.Connection{ServerURL: conn.ServerURL, SkipTLSVerify: conn.SkipTLSVerify, Token: c.PAT}), nil
+					return usercmd.NewProjectServiceClient(&cliconn.Connection{ServerURL: conn.ServerURL, SkipTLSVerify: conn.SkipTLSVerify, Token: c.PAT}), nil
 				}, daemonAttachPoll)
 			}
 

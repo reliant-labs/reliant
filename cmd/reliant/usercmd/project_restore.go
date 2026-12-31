@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -49,7 +49,7 @@ RELIANT_TOKEN or the login 'reliant auth login' stored for that server.`,
 			if err != nil {
 				return err
 			}
-			r := projectRestore{client: newProjectServiceClient(conn), out: cmd.OutOrStdout(), json: jsonOutput}
+			r := projectRestore{client: NewProjectServiceClient(conn), out: cmd.OutOrStdout(), json: jsonOutput}
 			ref := ""
 			if len(args) == 1 {
 				ref = args[0]

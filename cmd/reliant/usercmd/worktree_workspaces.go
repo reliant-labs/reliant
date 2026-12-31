@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Reliant Labs
-package cmd
+package usercmd
 
 import (
 	"context"
@@ -76,7 +76,7 @@ without it, the project whose folder holds the current directory.`,
 			if err != nil {
 				return err
 			}
-			p, err := resolveWorkspaceProject(cmd.Context(), newProjectServiceClient(conn), project)
+			p, err := ResolveWorkspaceProject(cmd.Context(), NewProjectServiceClient(conn), project)
 			if err != nil {
 				return conn.Annotate(err)
 			}
@@ -126,7 +126,7 @@ tool, which refuses one a chat is working in.`,
 			}
 			ctx := cmd.Context()
 			client := reliantv1connect.NewWorktreeServiceClient(conn.HTTPClient(), conn.ServerURL)
-			wt, err := resolveArchiveWorkspace(ctx, client, newProjectServiceClient(conn), strings.TrimSpace(args[0]), project)
+			wt, err := resolveArchiveWorkspace(ctx, client, NewProjectServiceClient(conn), strings.TrimSpace(args[0]), project)
 			if err != nil {
 				return conn.Annotate(err)
 			}
@@ -163,10 +163,10 @@ tool, which refuses one a chat is working in.`,
 	return c
 }
 
-// resolveWorkspaceProject is the project ref names (matchProjectRef), or,
+// ResolveWorkspaceProject is the project ref names (matchProjectRef), or,
 // with no ref, the project whose folder holds the current directory, the
 // deepest when folders nest.
-func resolveWorkspaceProject(ctx context.Context, client projectLister, ref string) (*reliantv1.Project, error) {
+func ResolveWorkspaceProject(ctx context.Context, client projectLister, ref string) (*reliantv1.Project, error) {
 	resp, err := client.ListProjects(ctx, connect.NewRequest(&reliantv1.ListProjectsRequest{}))
 	if err != nil {
 		return nil, fmt.Errorf("listing projects: %w", err)
@@ -260,7 +260,7 @@ func resolveArchiveWorkspace(ctx context.Context, client worktreeClient, project
 	case err != nil && code != connect.CodeNotFound && code != connect.CodeInvalidArgument:
 		return nil, fmt.Errorf("reading workspace %s: %w", ref, err)
 	}
-	p, err := resolveWorkspaceProject(ctx, projects, project)
+	p, err := ResolveWorkspaceProject(ctx, projects, project)
 	if err != nil {
 		return nil, err
 	}
@@ -336,7 +336,7 @@ func printWorkspaces(out io.Writer, list []*reliantv1.Worktree, archived bool) e
 func writeWorktreesJSON(out io.Writer, list []*reliantv1.Worktree) error {
 	items := make([]json.RawMessage, 0, len(list))
 	for _, w := range list {
-		b, err := chatJSON.Marshal(w)
+		b, err := apiJSON.Marshal(w)
 		if err != nil {
 			return err
 		}
