@@ -200,8 +200,10 @@ type CallLLMDeps struct {
 // CallLLMActivity implements the call_llm activity.
 // This activity streams LLM response by content blocks and is separate from message saving
 type CallLLMActivity struct {
-	repo           CallLLMStore
-	triggers       AttendanceTriggers
+	repo     CallLLMStore
+	triggers AttendanceTriggers
+	// limits remembers what each chat's launch limits its run to.
+	limits         *launchLimits
 	spawns         SpawnTree
 	threads        MessageSaver
 	mailbox        MailboxQueue
@@ -353,6 +355,7 @@ func NewCallLLMActivity(deps CallLLMDeps) *CallLLMActivity {
 	return &CallLLMActivity{
 		repo:           deps.Store,
 		triggers:       deps.Triggers,
+		limits:         newLaunchLimits(),
 		spawns:         deps.Spawns,
 		threads:        deps.Threads,
 		mailbox:        deps.Mailbox,
@@ -2339,6 +2342,9 @@ type toolRequest struct {
 	// Written is what the node's workflow wrote of its tool configuration, on
 	// an end user's run (rtx.Written).
 	Written *activitytypes.WrittenConfig
+	// EndUserRun is set when the run is limited as an end user's
+	// (limitedRun); a chat with an end user is, whether or not it is set.
+	EndUserRun bool
 }
 
 // writtenTools and writtenParams read what a node wrote, nil when it wrote
@@ -2420,6 +2426,18 @@ func validateToolNamesForLLMRequest(availableTools []tools.Tool) error {
 		}
 	}
 	return nil
+}
+
+// limitedRun is whether the run in chat is limited as an end user's: what its
+// root load carried, else the chat's end user, else its launch event. A launch
+// event that cannot be read fails the step, so no turn is handed a set on a
+// guess.
+func (a *CallLLMActivity) limitedRun(ctx context.Context, rtx RuntimeContext, chat *db.Chat) (bool, error) {
+	if rtx.EndUserRun {
+		return true, nil
+	}
+	limit, err := a.limits.of(ctx, a.triggers, chat)
+	return limit.Limited, err
 }
 
 // getAvailableTools resolves this turn's capability set and instantiates the
@@ -2516,9 +2534,6 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 	access := tools.ResolveToolAccess(req.Preloaded, req.Loadable, mcpToolNames)
 	if noMachine {
 		access = withoutMachineTools(access)
-		if a.machineNeverConnects(ctx, chat) {
-			access.Preloaded = slices.DeleteFunc(access.Preloaded, func(name string) bool { return name == tools.ToolRequestMachine })
-		}
 	} else if projectScopedToolsFactory.ObservesMachine() {
 		// The machine is remote, so it can drop mid-turn: a node that reaches
 		// any machine tool is handed wait_for_machine to ride that out.
@@ -2573,7 +2588,7 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		NoControlPlane: !a.toolsFactory.HasControlPlane(),
 		// A thread that excludes ambient memory gets no memory tools (D7).
 		ExcludeAmbientMemory: req.ExcludeAmbientMemory,
-		EndUserRun:           authz.ChatEndUser(chat) != "",
+		EndUserRun:           req.EndUserRun || authz.ChatEndUser(chat) != "",
 		Written:              writtenTools(req.Written),
 		WrittenParams:        writtenOrNothing(req.Written).Params,
 		EmptyParams:          writtenOrNothing(req.Written).Empty,

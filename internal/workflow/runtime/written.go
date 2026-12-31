@@ -69,7 +69,7 @@ func writtenInputs(inputs map[string]interface{}) func(field string) bool {
 // setRootWrittenInputs marks a run's root inputs from what its root load says:
 // from the app that started the run, they are written; from anything else (a
 // step of another run, an automation's event), they are not. A run with no end
-// user has no mark.
+// user, and not started from an end user's run, has no mark.
 func setRootWrittenInputs(inputs map[string]interface{}, loaded *LoadedWorkflow) {
 	switch {
 	case loaded.EndUserID == "" && loaded.EndUserInputs == "":

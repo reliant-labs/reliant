@@ -354,8 +354,10 @@ func ptrValue(s *string) string {
 // ExecuteToolsActivity implements the execute_tools activity.
 // This activity executes multiple tool calls in parallel and returns all results
 type ExecuteToolsActivity struct {
-	repo         ExecuteToolsStore
-	triggers     AttendanceTriggers
+	repo     ExecuteToolsStore
+	triggers AttendanceTriggers
+	// limits remembers what each chat's launch limits its run to.
+	limits       *launchLimits
 	updates      UserRefetcher
 	preemption   MailboxPreempter
 	releases     WaitReleaseReader
@@ -484,6 +486,7 @@ func NewExecuteToolsActivityWithDeps(deps ExecuteToolsDeps) *ExecuteToolsActivit
 	return &ExecuteToolsActivity{
 		repo:         deps.Store,
 		triggers:     deps.Triggers,
+		limits:       newLaunchLimits(),
 		rows:         deps.Rows,
 		toolCalls:    deps.ToolCalls,
 		preemption:   deps.Preemption,
@@ -873,10 +876,17 @@ func (a *ExecuteToolsActivity) runToolCall(
 		return a.refuseToolCall(ctx, rtx, toolCall, refusal)
 	}
 
-	// A set made for an end user's turn already holds that run's rule. A batch
-	// without one (calls no model turn made) is a step that wrote nothing.
+	// A set made for a limited turn already holds the end-user rule. A batch
+	// without one (calls no model turn made) is a step that wrote nothing, and
+	// its run's limit may be on the launch event alone.
 	if !responseTool && (caps == nil || !caps.EndUserRun) {
-		if reason := endUserStepRefusal(rtx, toolCall.Name, nil); reason != "" {
+		var reason string
+		if caps == nil {
+			reason = a.unsetCallRefusal(ctx, rtx, toolCall.Name)
+		} else {
+			reason = endUserStepRefusal(rtx, toolCall.Name, nil)
+		}
+		if reason != "" {
 			noteToolError(ctx, store.ToolErrorRefused)
 			return a.refuseToolCall(ctx, rtx, toolCall, reason)
 		}
@@ -1024,6 +1034,8 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 	}
 	runJWT, _ := ctx.Value(runUserJWTKey{}).(string)
 	ctx = withRunSession(ctx, a.repo, a.triggers, tec.chat, runJWT)
+	// For the tools that narrow what they read by the run's limit.
+	ctx = a.limits.context(ctx, a.triggers, chatID)
 
 	// A run with no machine (research/DAEMONLESS_RUNS.md) was never offered a
 	// tool that needs one; a call to one anyway — named from history, or

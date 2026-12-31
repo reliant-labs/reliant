@@ -155,7 +155,7 @@ func stepScope(ctx context.Context, svc Service, req *serveraction.Request) (Rea
 	}
 	if scope.EndUser() {
 		return ReadScope{}, serveraction.Errorf(serveraction.CodePermissionDenied,
-			"%s is not available in an end user's run: it has no shared memory", req.Name)
+			"%s is not available in an end user's run: it has no shared memory. The same holds for a run started from one of your end users' runs", req.Name)
 	}
 	return scope, nil
 }

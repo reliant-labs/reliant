@@ -36,6 +36,7 @@ type Approvals interface {
 // Chats reads the chat a card is raised in. store.ChatExtStore satisfies it.
 type Chats interface {
 	GetChatRow(ctx context.Context, id string) (*core.ChatRow, error)
+	ChatHasEndUser(ctx context.Context, chatID string) (bool, error)
 }
 
 // Threads checks that a thread belongs to a chat. store.ThreadExtStore

@@ -383,11 +383,16 @@ func endUserUnfixed(name string, fixed []string) []string {
 	return open
 }
 
+// EndUserAlso ends a refusal made under the end-user rules: they hold for a
+// chat started for an end user and for one started from an end user's run
+// (store.ChatHasEndUser), and the second kind is its owner's to read.
+const EndUserAlso = ". The same holds for a run started from one of your end users' runs"
+
 // endUserUnnamedReason is why an end user's run does not have a tool of the
 // named class, and what the workflow's author writes to give it.
 func endUserUnnamedReason(name string) string {
 	if targets, ok := endUserStepTargets[name]; ok {
-		return fmt.Sprintf("in an end user's run a step may use this tool only when the workflow writes the step's tool and, where the step sets them, %s: a value another step produced, and the inputs of a run that another run started, do not count", strings.Join(targets, ", "))
+		return fmt.Sprintf("in an end user's run a step may use this tool only when the workflow writes the step's tool and, where the step sets them, %s: a value another step produced, and the inputs of a run that another run started, do not count", strings.Join(targets, ", ")) + EndUserAlso
 	}
 	reason := "in an end user's run this tool is available only when the workflow writes its exact name (in preloaded_tools, loadable_tools or an agent workflow's tools input, or as the step's own tool)"
 	if targets := endUserMustFix(name); len(targets) > 0 {
@@ -402,14 +407,18 @@ func endUserUnnamedReason(name string) string {
 			reason += `; an agent that uses no saved connection writes connection: ""`
 		}
 	}
-	return reason + ". A tag, \"*\", a preset a node applies, a sub-agent, a value another step produced and the inputs of a run that another run started do not count"
+	return reason + ". A tag, \"*\", a preset a node applies, a sub-agent, a value another step produced and the inputs of a run that another run started do not count" + EndUserAlso
 }
 
 // endUserReason is why an end user's run does not have name.
 func endUserReason(name string) string {
 	if MemoryTool(name) {
-		return endUserMemoryReason
+		return endUserMemoryReason + EndUserAlso
 	}
+	return endUserClassReason(name) + EndUserAlso
+}
+
+func endUserClassReason(name string) string {
 	switch endUserClass(name) {
 	case endUserMachine:
 		return "it works on a machine, so it is not available in an end user's run"
@@ -538,10 +547,18 @@ func endUserSendRefusal(ctx context.Context, name string, schema *jsonschema.Sch
 	caps := CapabilitiesFrom(ctx)
 	endUser, _ := authz.RunEndUser(ctx)
 	if endUser == "" && (caps == nil || !caps.EndUserRun) {
-		return ""
+		// A step carries no set, and a run started from an end user's run
+		// names no end user of its own.
+		limit, err := authz.ContextLimit(ctx)
+		if err != nil {
+			return fmt.Sprintf("Tool '%s' was not run: whether this run was started from an end user's run could not be read; try again", name)
+		}
+		if !limit.Limited {
+			return ""
+		}
 	}
 	refused := func(format string, args ...any) string {
-		return fmt.Sprintf("Tool '%s' was not run: in an end user's run ", name) + fmt.Sprintf(format, args...)
+		return fmt.Sprintf("Tool '%s' was not run: in an end user's run ", name) + fmt.Sprintf(strings.TrimSuffix(format, "."), args...) + EndUserAlso + "."
 	}
 	var named map[string]any
 	if strings.TrimSpace(asked) != "" {
@@ -635,32 +652,11 @@ func HideEndUserParams(list []Tool) []Tool {
 	return out
 }
 
-// endUserStartedWithheld are the tools a run started from an end user's run may
-// not run. Each starts a run that would not carry the mark, or changes what the
-// owner's own runs do or run on.
-var endUserStartedWithheld = map[string]bool{
-	// Automations.
-	ToolCreateTriggerActivation: true, ToolUpdateTriggerActivation: true,
-	ToolEnableTrigger: true, ToolPauseTrigger: true, ToolDeleteTrigger: true,
-	ToolFireTrigger: true,
-	// Saved workflows and scenarios.
-	ToolCreateWorkflow: true, ToolEditWorkflow: true, ToolWriteWorkflow: true,
-	ToolWriteScenario: true, ToolEditScenario: true, ToolDeleteScenario: true,
-	// Running one records its result on it.
-	RunScenarioToolName: true,
-	// Machines, pools and Forge Changes.
-	ToolManageMachine: true, ToolManageMachinePool: true, ToolManageChange: true,
-	ToolStopChangeArm: true,
-}
+// EndUserNeverHas reports whether no configuration gives name to a run limited
+// as an end user's: however a call to it was made, it is not run there.
+func EndUserNeverHas(name string) bool { return endUserClass(name) == endUserNever }
 
-// WithheldFromEndUserStartedRun reports whether a run started from an end
-// user's run may not run name: one of endUserStartedWithheld, or any tool
-// tagged TagGTM, since an end user's own run has none of them.
-func WithheldFromEndUserStartedRun(name string) bool {
-	name = strings.TrimSpace(name)
-	if endUserStartedWithheld[name] {
-		return true
-	}
-	def, ok := toolDefinition(name)
-	return ok && def.hasTag(TagGTM)
+// EndUserNeverRefusal is why a call to such a tool was not run.
+func EndUserNeverRefusal(name string) string {
+	return fmt.Sprintf("'%s' was not run: %s", name, endUserReason(name))
 }

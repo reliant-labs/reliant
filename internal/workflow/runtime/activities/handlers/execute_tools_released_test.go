@@ -93,7 +93,7 @@ func (f *durableStatusFixture) runSingleCall(t *testing.T, c singleCall) singleC
 		c.calls = toolCallsOf(f.h.Repo())
 	}
 	usage := &captureToolUsage{}
-	a := NewExecuteToolsActivity(ExecuteToolsDeps{Store: c.store, Rows: workspaceRowsOf(f.h.Repo()), ToolCalls: c.calls, ToolExecutor: c.executor}).WithToolUsage(usage)
+	a := NewExecuteToolsActivity(ExecuteToolsDeps{Store: c.store, Rows: workspaceRowsOf(f.h.Repo()), ToolCalls: c.calls, ToolExecutor: c.executor, Triggers: NewTriggerReads(f.h.Repo().ORM())}).WithToolUsage(usage)
 	if c.router != nil {
 		a.WithDaemonRouter(c.router)
 	}

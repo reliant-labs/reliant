@@ -35,6 +35,7 @@ func (f *multiProjectChat) runAs(t *testing.T, machine *branchMachine, executor 
 		WithChatProjects(store.NewChatProjectExtStore(f.h.Repo().ORM())).
 		WithDaemonRouter(machine).
 		WithChatBranches(NewChatBranchStore(rowreads.WithRepo(f.h.Repo()), store.NewChatProjectExtStore(f.h.Repo().ORM())))
+	act.triggers = NewTriggerReads(f.h.Repo().ORM())
 	var output ExecuteToolsOutput
 	require.NoError(t, f.h.ExecuteActivity(act.Execute, ExecuteToolsInput{
 		ChatID: f.chat, Thread: thread, ProjectPath: f.primaryDir, ToolCalls: calls,

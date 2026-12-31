@@ -113,7 +113,8 @@ type Capabilities struct {
 	// back door to that memory, are neither offered nor loadable (owner
 	// decision D7, MEMORY_DESIGN.md §5.3).
 	ExcludeAmbientMemory bool
-	// EndUserRun: the run's chat acts for an Engine end user, so the tools
+	// EndUserRun: the run is limited as an Engine end user's (its chat was
+	// started for one, or from one's run), so the tools
 	// such a run does not have (endUserRule) are neither offered nor
 	// loadable. Carried on the wire like EntitledFeatures.
 	EndUserRun bool
@@ -214,8 +215,8 @@ type CapabilityInputs struct {
 	// (call_llm resolves it before assembling anything): the memory tools are
 	// withheld.
 	ExcludeAmbientMemory bool
-	// EndUserRun is whether the run's chat acts for an Engine end user
-	// (authz.ChatEndUser).
+	// EndUserRun is whether the run is limited as an Engine end user's
+	// (authz.LimitOf).
 	EndUserRun bool
 	// Written are the entries of the node's tool lists that its author wrote,
 	// or the app sent as the run's inputs, as the workflow runtime decides it

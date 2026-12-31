@@ -61,6 +61,12 @@ func (r RepoWithChats) GetChatRow(ctx context.Context, id string) (*core.ChatRow
 	return store.GetChatRow(ctx, r.Client, id)
 }
 
+// GetTriggerEventByChat reads the event of kind that launched chatID
+// (store.GetTriggerEventByChat), for get_run.
+func (r RepoWithChats) GetTriggerEventByChat(ctx context.Context, kind core.TriggerEventKind, chatID string) (*core.TriggerEvent, error) {
+	return store.GetTriggerEventByChat(ctx, r.Client, kind, chatID)
+}
+
 // ListPendingApprovalsByChat lists the chat's approvals that wait on a person.
 func (r RepoWithChats) ListPendingApprovalsByChat(ctx context.Context, chatID string) ([]*db.Approval, error) {
 	return chatviews.PendingApprovals(ctx, r.Client, chatID)

@@ -1084,7 +1084,16 @@ func hasEndUser(endUserID *string) bool {
 // (core.PayloadEndUserRun). The launch writes the event in the chat's own
 // transaction.
 const launchedFromEndUserRunSQL = `EXISTS (SELECT 1 FROM trigger_events launch
-    WHERE launch.chat_id = chats.id AND launch.payload->>'` + core.PayloadEndUserRun + `' = 'true')`
+    WHERE launch.chat_id = chats.id AND ` + launchMarkedSQL + `)`
+
+// launchMarkedSQL holds for a trigger_events row, called launch, that marks
+// its run.
+const launchMarkedSQL = `launch.payload->>'` + core.PayloadEndUserRun + `' = 'true'`
+
+// ownerChatSQL holds for a chats row, called c, that has no Engine end user
+// behind it (chatHasEndUserSQL).
+const ownerChatSQL = `c.end_user_id IS NULL AND NOT EXISTS (SELECT 1 FROM trigger_events launch
+    WHERE launch.chat_id = c.id AND ` + launchMarkedSQL + `)`
 
 // chatHasEndUserSQL answers ChatHasEndUser.
 const chatHasEndUserSQL = `SELECT end_user_id IS NOT NULL OR ` + launchedFromEndUserRunSQL + ` FROM chats WHERE id = ?0`

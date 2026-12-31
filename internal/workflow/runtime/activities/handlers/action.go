@@ -19,9 +19,11 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
+	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/telemetry"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	activitytypes "github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
@@ -57,6 +59,17 @@ type ActionActivity struct {
 	// attachments is the store a run's chat attachments are read from and
 	// saved to (CallSite.Attachments); nil leaves every call without them.
 	attachments chatattach.Store
+	// launches reads the event that launched a run's chat, which may limit
+	// what its steps do (launchLimits); nil limits none.
+	launches runevents.LaunchEvents
+	limits   *launchLimits
+}
+
+// WithLaunches sets where a step reads how its run's chat was launched.
+func (a *ActionActivity) WithLaunches(launches runevents.LaunchEvents) *ActionActivity {
+	clone := *a
+	clone.launches, clone.limits = launches, newLaunchLimits()
+	return &clone
 }
 
 // WithAttachments lets the actions a run in a chat makes read and store that
@@ -152,11 +165,17 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 	if uses == "" {
 		return nil, fmt.Errorf("action node %s: uses is required", rtx.StepID)
 	}
+	rtx, err := a.limits.step(ctx, a.launches, rtx)
+	if err != nil {
+		return nil, fmt.Errorf("action node %s: %w", rtx.StepID, err)
+	}
+	// For the memory actions, which refuse a limited run themselves.
+	ctx = a.limits.context(ctx, a.launches, rtx.ChatID)
 	if serveraction.IsRef(uses) {
 		// An end user's run has none of Reliant's own actions. The memory
 		// ones refuse it themselves, as an output the graph reads.
 		if rtx.EndUserRun && !strings.HasPrefix(uses, "reliant/memory.") {
-			return nil, stepConfigFailed(fmt.Sprintf("action node %s: %s is not available in an end user's run", rtx.StepID, uses))
+			return nil, stepConfigFailed(fmt.Sprintf("action node %s: %s is not available in an end user's run", rtx.StepID, uses) + tools.EndUserAlso)
 		}
 		return a.executeServer(ctx, input, uses)
 	}

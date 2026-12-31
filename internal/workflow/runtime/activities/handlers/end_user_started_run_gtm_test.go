@@ -151,19 +151,20 @@ func TestEndUserStartedRunStepDoesNotReachAGtmTool(t *testing.T) {
 				ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(f.h.Repo().ORM()),
 			}).WithFeatureGate(gtmEntitled)
 			var out reliantv1.InvokeToolOutput
-			require.NoError(t, f.h.ExecuteActivity(step.Execute, ActivityInput{
+			err := f.h.ExecuteActivity(step.Execute, ActivityInput{
 				Runtime: RuntimeContext{ChatID: f.chat.ID, Thread: f.chat.ID, WorkflowID: "run", StepID: "record"},
 				Node: &reliantv1.Node{Id: "record", Type: "invoke_tool", Args: &reliantv1.Node_InvokeTool{InvokeTool: &reliantv1.InvokeToolArgs{
 					Tool: &reliantv1.CelString{Value: &reliantv1.CelString_Literal{Literal: tools.ToolRecordGtmReply}},
 				}}},
-			}, &out))
+			}, &out)
 			reached := executor.GetExecutionCount(invokeToolCallID("run", "record", "", 0))
 			if marked {
-				assert.True(t, out.IsError, out.Content)
-				assert.Contains(t, out.Content, "end users")
+				// The step fails, as an end user's run's does.
+				require.ErrorContains(t, err, "end users")
 				assert.Zero(t, reached)
 				return
 			}
+			require.NoError(t, err)
 			assert.False(t, out.IsError, out.Content)
 			assert.Equal(t, 1, reached)
 		})

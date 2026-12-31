@@ -143,9 +143,14 @@ func (l *listRunsTool) Execute(rctx *rctx.ToolContext, params ListRunsParams) (T
 		filters.Workflows = []string{workflow}
 	}
 
-	// An end user's run lists that end user's runs alone.
-	if endUser := authz.ChatEndUser(caller.chat); endUser != "" {
-		filters.EndUserID = &endUser
+	// An end user's run lists that end user's runs alone, and the ones its
+	// chat started itself.
+	limit, err := callerLimit(rctx.Context, caller.chat)
+	if err != nil {
+		return NewTextErrorResponse("Could not list runs: " + err.Error()), nil
+	}
+	if limit.Limited {
+		filters.LimitedTo = &db.RunListLimit{EndUserID: limit.EndUserID, ChatID: caller.chat.ID}
 	}
 
 	runs, _, err := l.repo.ListRuns(rctx.Context, filters)

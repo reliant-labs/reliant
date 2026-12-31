@@ -329,7 +329,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	if deps.Repo != nil {
 		chatAttachments = tools.ChatsPublishing(deps.Repo, deps.Publisher)
 	}
-	v2.RegisterActivity(registry, handlers.NewActionActivity(deps.Connections).WithLedger(deps.WriteLedger).WithHostedExecutor(deps.HostedActions).WithSecretResolver(deps.SecretResolver).WithSecretRequests(deps.SecretRequests).WithServerActions(deps.ServerActions).WithAttachments(chatAttachments))
+	v2.RegisterActivity(registry, handlers.NewActionActivity(deps.Connections).WithLedger(deps.WriteLedger).WithHostedExecutor(deps.HostedActions).WithSecretResolver(deps.SecretResolver).WithSecretRequests(deps.SecretRequests).WithServerActions(deps.ServerActions).WithAttachments(chatAttachments).WithLaunches(attendanceTriggers))
 
 	// ========================================================================
 	// CONTEXT MANAGEMENT ACTIVITIES
@@ -418,7 +418,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		chatRows = store.NewChatExtStore(deps.Repo)
 		chatStarts = chatStartReads{store.NewTriggerEventExtStore(deps.Repo), store.NewThreadExtStore(deps.Repo)}
 	}
-	v2.RegisterActivity(registry, handlers.NewLoadWorkflowActivity(repoRows, workspaceRows).WithEngineSwitch(deps.EngineSwitch).WithSources(runSources).WithChatRows(chatRows).WithChatStarts(chatStarts))
+	v2.RegisterActivity(registry, handlers.NewLoadWorkflowActivity(repoRows, workspaceRows).WithEngineSwitch(deps.EngineSwitch).WithSources(runSources).WithChatRows(chatRows).WithChatStarts(chatStarts).WithLaunchEvents(attendanceTriggers))
 	v2.RegisterActivity(registry, handlers.NewPreflightDaemonCheckActivity(repoRows, attendanceTriggers, workspaceRows, deps.ToolExecutor))
 	v2.RegisterActivity(registry, handlers.NewPreflightRequirementsActivity(repoRows, workspaceRows, deps.ToolExecutor, deps.Connections).WithDaemonRouter(deps.DaemonRouter).WithMachineMarker(repoRows))
 	v2.RegisterActivity(registry, handlers.NewMachineResumeWakeActivity(repoRows, attendanceTriggers, workspaceRows, deps.ToolExecutor))

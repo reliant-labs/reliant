@@ -112,6 +112,9 @@ func (a *AutomationApprovalActivity) Execute(ctx context.Context, in types.Autom
 			return types.AutomationApprovalPreview{Refusal: refusal + "."}, nil
 		}
 	}
+	if a.executor != nil {
+		ctx = a.executor.limits.context(ctx, a.executor.triggers, in.ChatID)
+	}
 	ctx, err := a.withSession(ctx, in)
 	if err != nil {
 		return types.AutomationApprovalPreview{}, err

@@ -54,7 +54,7 @@ func TestEndUserStartedRunIsRefusedTools(t *testing.T) {
 		assert.Contains(t, (&ExecuteToolsActivity{}).endUserStartedRefusal(ctx, "chat", name), "could not be read", name)
 		assert.Empty(t, (&ExecuteToolsActivity{triggers: &attendanceStore{}}).endUserStartedRefusal(ctx, "chat", name), name)
 	}
-	for _, name := range []string{tools.ToolFetch, tools.ToolListTriggers, tools.ToolGetWorkflow, tools.StartRunToolName} {
+	for _, name := range []string{tools.ToolFetch, tools.ToolWebSearch, tools.StartRunToolName} {
 		assert.Empty(t, unreadable.endUserStartedRefusal(ctx, "chat", name), name)
 	}
 }
@@ -114,12 +114,19 @@ func TestEndUserStartedRunDoesNotReachTheRefusedTool(t *testing.T) {
 				ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(f.h.Repo().ORM()),
 			})
 			var out reliantv1.InvokeToolOutput
-			require.NoError(t, f.h.ExecuteActivity(step.Execute, ActivityInput{
+			err := f.h.ExecuteActivity(step.Execute, ActivityInput{
 				Runtime: RuntimeContext{ChatID: f.chat.ID, Thread: f.chat.ID, WorkflowID: "run", StepID: "pause"},
 				Node: &reliantv1.Node{Id: "pause", Type: "invoke_tool", Args: &reliantv1.Node_InvokeTool{InvokeTool: &reliantv1.InvokeToolArgs{
 					Tool: &reliantv1.CelString{Value: &reliantv1.CelString_Literal{Literal: tools.ToolPauseTrigger}},
 				}}},
-			}, &out))
+			}, &out)
+			if marked {
+				// The step fails, as an end user's run's does.
+				require.ErrorContains(t, err, "end users")
+				assert.Zero(t, executor.GetExecutionCount(invokeToolCallID("run", "pause", "", 0)))
+				return
+			}
+			require.NoError(t, err)
 			assertReached(invokeToolCallID("run", "pause", "", 0), out.Content, out.IsError)
 		})
 	}

@@ -2,13 +2,9 @@
 package handlers
 
 import (
-	"context"
-	"log/slog"
 	"slices"
 
-	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
-	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
 
 // A run with no machine (chats.no_machine; research/DAEMONLESS_RUNS.md) is
@@ -58,23 +54,6 @@ func withRequestMachine(names []string) []string {
 		return names
 	}
 	return append(names, tools.ToolRequestMachine)
-}
-
-// machineNeverConnects reports whether chat was started from an end user's run,
-// so that no machine can be connected to it and there is none to ask for. A
-// launch event that cannot be read counts: asking is the thing to leave out. (A
-// chat started for an end user is refused request_machine by the end-user rules.)
-func (a *CallLLMActivity) machineNeverConnects(ctx context.Context, chat *core.Chat) bool {
-	if a.triggers == nil {
-		return false
-	}
-	marked, err := runevents.StartedFromEndUserRun(ctx, a.triggers, chat.ID)
-	if err != nil {
-		slog.WarnContext(ctx, "[CallLLM] could not read the chat's launch event; not offering request_machine",
-			"chatID", chat.ID, "error", err)
-		return true
-	}
-	return marked
 }
 
 // noMachineSystemNote tells the model why its tools are what they are, so it

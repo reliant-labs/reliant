@@ -90,9 +90,17 @@ const runRowsSQL = `
     LEFT JOIN chats pc ON pc.id = pe.parent_chat_id AND pc.user_id = c.user_id
     WHERE c.user_id = ?0`
 
-// runEndUserChatsSQL narrows the list to one end user's chats, from the
-// chats' own rows (idx_chats_end_user).
-const runEndUserChatsSQL = `r.chat_id IN (SELECT ec.id FROM chats ec WHERE ec.end_user_id = ?)`
+// runLimitedChatsSQL narrows the list to one end user's chats, from the chats'
+// own rows (idx_chats_end_user), and the chats a run started from an end
+// user's run started itself (idx_trigger_events_parent_chat).
+const runLimitedChatsSQL = `r.chat_id IN (
+            SELECT ec.id FROM chats ec WHERE ec.end_user_id = ?
+            UNION ALL
+            SELECT te.chat_id FROM trigger_events te
+            WHERE te.kind = 'agent.start_run'
+              AND te.payload->>'parent_chat_id' = ?
+              AND te.payload->>'` + core.PayloadEndUserRun + `' = 'true'
+              AND te.chat_id IS NOT NULL)`
 
 // runChildOfSQL narrows runRowsSQL to the runs an agent started from chat
 // ?1: the reverse direction of the parent lookup, driven from
@@ -358,8 +366,8 @@ func listRunsPageQuery(db orm.Context, filters core.RunListFilters) *bun.SelectQ
 	if filters.TriggerID != nil {
 		q = q.Where("r.trigger_id = ?", *filters.TriggerID).Where(runTriggerChatsSQL, *filters.TriggerID)
 	}
-	if filters.EndUserID != nil {
-		q = q.Where(runEndUserChatsSQL, *filters.EndUserID)
+	if limit := filters.LimitedTo; limit != nil {
+		q = q.Where(runLimitedChatsSQL, limit.EndUserID, limit.ChatID)
 	}
 	// A chat with no launch event is an interactive start, as ListChats
 	// treats it. With no kind named, builder test runs are left out: they are

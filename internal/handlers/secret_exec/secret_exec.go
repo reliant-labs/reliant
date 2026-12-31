@@ -94,8 +94,12 @@ func (s *Service) ownedChat(ctx context.Context, userID, chatID string) (*core.C
 	if !authz.CanOwnChat(ctx, userID, chat) {
 		return nil, svcerr.NotFound("chat")
 	}
-	if chat.State == core.ChatStateArchived || chat.EndUserID != nil {
-		return nil, svcerr.FailedPrecondition("this chat cannot take a secret_use card (it is archived, or belongs to a Reliant Engine end user)")
+	endUser, err := s.deps.Chats.ChatHasEndUser(ctx, chatID)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the chat"))
+	}
+	if chat.State == core.ChatStateArchived || endUser {
+		return nil, svcerr.FailedPrecondition("this chat cannot take a secret_use card (it is archived, belongs to a Reliant Engine end user, or runs for one)")
 	}
 	return chat, nil
 }

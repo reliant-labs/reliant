@@ -109,7 +109,7 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 	if errResp != nil {
 		return *errResp, nil
 	}
-	chat, errResp := resolveOwnedRun(rctx, g.repo, caller, params.RunID)
+	chat, errResp := resolveRunWhere(rctx, g.repo, caller, params.RunID, authz.CanOwnChat[*db.Chat], g.repo)
 	if errResp != nil {
 		return *errResp, nil
 	}

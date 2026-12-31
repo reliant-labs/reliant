@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
 
 // The run-management tools (start_run, list_runs, get_run, control_run,
@@ -230,18 +231,20 @@ func resolveRunCaller(rctx *rctx.ToolContext, repo runCallerStore) (*runCaller, 
 // A run that does not exist and a run someone else owns produce the SAME
 // response, so the tool cannot be used to probe for other users' chat ids.
 func resolveOwnedRun(rctx *rctx.ToolContext, repo runCallerStore, caller *runCaller, runID string) (*db.Chat, *ToolResponse) {
-	return resolveRunWhere(rctx, repo, caller, runID, authz.CanOwnChat[*db.Chat])
+	return resolveRunWhere(rctx, repo, caller, runID, authz.CanOwnChat[*db.Chat], nil)
 }
 
 // resolveRunToStop is resolveOwnedRun for pausing or cancelling a run, which
 // its owner can always do (authz.CanStopOwnChat).
 func resolveRunToStop(rctx *rctx.ToolContext, repo runCallerStore, caller *runCaller, runID string) (*db.Chat, *ToolResponse) {
-	return resolveRunWhere(rctx, repo, caller, runID, authz.CanStopOwnChat[*db.Chat])
+	return resolveRunWhere(rctx, repo, caller, runID, authz.CanStopOwnChat[*db.Chat], nil)
 }
 
-// resolveRunWhere loads the run runID when may allows the caller's user its chat.
+// resolveRunWhere loads the run runID when may allows the caller's user its
+// chat. started, when not nil, also lets a limited run reach a run its chat
+// started itself.
 func resolveRunWhere(rctx *rctx.ToolContext, repo runCallerStore, caller *runCaller, runID string,
-	may func(context.Context, string, *db.Chat) bool,
+	may func(context.Context, string, *db.Chat) bool, started runevents.LaunchEvents,
 ) (*db.Chat, *ToolResponse) {
 	notFound := func() (*db.Chat, *ToolResponse) {
 		resp := NewTextErrorResponse(fmt.Sprintf("Run %q not found. list_runs shows the runs you can manage.", runID))
@@ -264,8 +267,22 @@ func resolveRunWhere(rctx *rctx.ToolContext, repo runCallerStore, caller *runCal
 	}
 	// An end user's run has that end user's runs alone: what the caller may do
 	// with a chat is not enough.
-	if endUser := authz.ChatEndUser(caller.chat); endUser != "" && authz.ChatEndUser(chat) != endUser {
-		return notFound()
+	limit, err := callerLimit(rctx.Context, caller.chat)
+	if err != nil {
+		resp := NewTextErrorResponse("Could not look up the run: " + err.Error())
+		return nil, &resp
+	}
+	if limit.Limited && (limit.EndUserID == "" || authz.ChatEndUser(chat) != limit.EndUserID) {
+		var own bool
+		if started != nil {
+			if own, err = startedByChat(rctx.Context, started, caller.chat.ID, chat.ID); err != nil {
+				resp := NewTextErrorResponse("Could not look up the run: " + err.Error())
+				return nil, &resp
+			}
+		}
+		if !own {
+			return notFound()
+		}
 	}
 	if !may(rctx.Context, caller.userID, chat) {
 		return notFound()

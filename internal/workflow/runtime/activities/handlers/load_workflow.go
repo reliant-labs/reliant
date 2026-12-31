@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/preset"
 	"github.com/reliant-labs/reliant/internal/telemetry"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
@@ -78,6 +79,8 @@ type LoadWorkflowOutput struct {
 	EndUserID string `json:"end_user_id,omitempty"`
 	// EndUserInputs is where the run of a chat with an end user got its start
 	// inputs (types.EndUserInputsFromApp or FromElsewhere), from a root load.
+	// A run started from an end user's run says FromElsewhere with no
+	// EndUserID. Set at all, it limits the run as an end user's.
 	EndUserInputs string `json:"end_user_inputs,omitempty"`
 	// EngineAppID is the Engine app (service-account user) that started the
 	// run through reliant.engine.v1's StartRun (its chat's engine_app_id),
@@ -100,6 +103,16 @@ type LoadWorkflowActivity struct {
 	// starts reads how a chat was started (WithChatStarts); nil leaves an end
 	// user's run with no input counted as the app's.
 	starts ChatStartReader
+	// launches reads whether the chat's run was started from an end user's
+	// run (WithLaunchEvents); nil reads none as such.
+	launches runevents.LaunchEvents
+}
+
+// WithLaunchEvents sets where a root load reads whether the run was started
+// from an end user's run, which limits it as an end user's.
+func (a *LoadWorkflowActivity) WithLaunchEvents(launches runevents.LaunchEvents) *LoadWorkflowActivity {
+	a.launches = launches
+	return a
 }
 
 // WithEngineSwitch sets the switch a root load asks whether the run's org
@@ -264,7 +277,7 @@ func (a *LoadWorkflowActivity) Execute(ctx context.Context, input LoadWorkflowIn
 			return nil, err
 		}
 		out.EndUserID, out.EngineAppID = wfCtx.endUserID, wfCtx.engineAppID
-		out.EndUserInputs, err = a.endUserInputs(ctx, wfCtx)
+		out.EndUserInputs, err = a.endUserInputs(ctx, input.ChatID, wfCtx)
 		if err != nil {
 			return nil, err
 		}
@@ -669,11 +682,17 @@ const maxForkDepth = 64
 // and every chat it was branched from, can be followed back to one whose
 // launch record is an app's start: a branch keeps its source's stored inputs.
 // Where that cannot be told (no record, a source that was deleted) they count
-// as from elsewhere. "" for a chat with no end user. A read that fails fails
-// the load.
-func (a *LoadWorkflowActivity) endUserInputs(ctx context.Context, wfCtx *workflowContext) (string, error) {
+// as from elsewhere. A chat with no end user has "", or FromElsewhere when its
+// run was started from an end user's run. A read that fails fails the load.
+func (a *LoadWorkflowActivity) endUserInputs(ctx context.Context, chatID string, wfCtx *workflowContext) (string, error) {
 	if wfCtx.endUserID == "" {
-		return "", nil
+		// The inputs of a run another run started are never the app's.
+		var launches *launchLimits
+		limit, err := launches.read(ctx, a.launches, chatID)
+		if err != nil || !limit.Limited {
+			return "", err
+		}
+		return types.EndUserInputsFromElsewhere, nil
 	}
 	if a.starts == nil {
 		return types.EndUserInputsFromElsewhere, nil

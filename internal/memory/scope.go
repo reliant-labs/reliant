@@ -231,9 +231,14 @@ func (s *service) chatGrant(ctx context.Context, g *memscope.Grant, chatID strin
 	if err != nil {
 		return nil, svcerr.NotFound("chat")
 	}
-	// Shared memory belongs to the account, so an end user's chat neither
-	// reads nor writes it.
-	if authz.ChatEndUser(row) != "" {
+	// Shared memory belongs to the account, so an end user's chat, and one
+	// whose run was started from an end user's run, neither reads nor writes
+	// it.
+	endUser, err := store.ChatHasEndUser(ctx, s.deps.DB, chatID)
+	if err != nil {
+		return nil, err
+	}
+	if endUser {
 		g.EndUser = true
 		return nil, nil
 	}
