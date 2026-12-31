@@ -132,6 +132,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/handlers/usage"
 	"github.com/reliant-labs/reliant/internal/handlers/wait"
+	"github.com/reliant-labs/reliant/internal/handlers/work"
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
@@ -1426,6 +1427,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		Notification:          g.Notification(),
 		LightTool:             g.LightTool(),
 		Push:                  g.Push(),
+		Work:                  g.Work(),
 	})
 }
 
@@ -3273,4 +3275,12 @@ func (g *Graph) newPush() (*push.Service, error) {
 		deps.Sessions = sessions.Manager
 	}
 	return push.New(deps)
+}
+
+// newWork constructs the work handler (internal/handlers/work).
+func (g *Graph) newWork() (*work.Service, error) {
+	return work.New(work.Deps{
+		Logger: g.Log,
+		Config: g.Cfg,
+	})
 }
