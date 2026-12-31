@@ -1166,6 +1166,7 @@ function Agents({
                   onStart={started}
                   initialProjectId={projectId}
                   orgId={orgId}
+                  canCreateWorkspace={!PERSON_MODE || (!!verifiedOrgId && verifiedOrgId === orgId)}
                 />
               )}
             </View>

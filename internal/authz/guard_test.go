@@ -39,6 +39,7 @@ var rawComparisonAllowed = map[string]string{
 	"internal/handlers/streaming/rpc_stream_org_updates.go:sendOrgUpdates":             "leaves the caller's own rows out of the org feed they may already read in full; not an access decision",
 	"internal/gtm/threads.go:refreshesAsSender":                                        "whose mailbox, not access: a refresh reads the caller's OWN Gmail (connauth ForUser), which holds the thread only for the email's sender; every member GTM admits already reads the stored thread",
 	"internal/gtm/reviewer.go:isActor":                                                 "a domain rule on top of access, not ownership: which member of the org reviews an email, and so approves it and sends it from their own mailbox; the item is the org's, and every member GTM admits already reads and edits it",
+	"internal/work/claims.go:holds":                                                    "a domain rule on top of access, not ownership: which holder a claim is, so only they renew or finish it (any person may give one back); the task is the org's, and the gate and org scope already admitted the caller",
 	"internal/tokenauthority/localstore.go:MintForUser":                                "self-hosted orgs: the only org a user has is their own id",
 	"internal/tokenauthority/memory.go:MintForUser":                                    "self-hosted orgs: the only org a user has is their own id",
 	"internal/workflow/workflowlisttest/workflowlisttest.go:GetProjectWithUserCheck":   "test fake of the store's owner-filtered read",
@@ -277,6 +278,7 @@ var shareGuard = struct {
 	// ProjectShareChange, exactly as SetProjectVisibility decides it.
 	applyCallers: []string{"internal/db/", "internal/store/", "internal/handlers/sharing/", "internal/handlers/project_group/share.go"},
 	viewerReadSites: map[string]string{
+		"internal/work/views.go":                                       "a task's links, claims and projects, each decided per chat and project: what the caller may not read carries no id, title or URL; matrix: internal/work TestWork_SharingShowsWhatAMemberMayRead",
 		"internal/store/memory_repo_ext.go":                            "source chats are authorized separately; inaccessible provenance and provenance on non-personal surfaces is redacted; matrix: internal/memory TestSharedFactRedactsPrivateSource",
 		"internal/handlers/chat/rpc_get_chat.go":                       "GetChat (chatproto.ForViewer)",
 		"internal/handlers/chat/rpc_list_chat_plans.go":                "ListChatPlans",

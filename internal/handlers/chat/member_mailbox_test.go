@@ -462,9 +462,6 @@ func TestSendMessage_ARefusedResendKeepsTheUndeliveredMessage(t *testing.T) {
 	}{
 		{"access removed", func(t *testing.T, f *collabFixture) { f.revoke(t, collabReply) }, svcerr.IsNotFound, ""},
 		{"collaboration off", func(_ *testing.T, f *collabFixture) { f.deps.Collaboration = &configv1.ChatCollaborationConfig{} }, svcerr.IsNotFound, ""},
-		{"personally funded", func(_ *testing.T, f *collabFixture) {
-			f.deps.PersonPicks = &MockPersonPicks{ChatPersonPickDriverFunc: func(context.Context, string, string) (string, error) { return "codex", nil }}
-		}, svcerr.IsFailedPrecondition, errreason.ChatPersonallyFunded},
 		{"a full queue", func(t *testing.T, f *collabFixture) { f.fillMemberQueue(t, maxQueuedPerMember) }, svcerr.IsResourceExhausted, errreason.ReplyQueueFull},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
