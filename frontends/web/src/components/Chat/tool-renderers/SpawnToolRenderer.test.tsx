@@ -10,7 +10,7 @@ import { mockTransport } from "@/lib/test-utils";
 // agent it started keeps running for minutes. The child workflow, not
 // ctx.isCompleted/hasFailed, must be the authority on what the preview shows.
 
-let mockAllWorkflows: Array<{ id: string; state: WorkflowState; stopReason: WorkflowStopReason; children: unknown[] }> = [];
+let mockAllWorkflows: Array<{ id: string; state: WorkflowState; stopReason: WorkflowStopReason; outcome?: string; children: unknown[] }> = [];
 let mockThreadMessages: unknown[] = [];
 let mockIsPending = false;
 
@@ -123,6 +123,19 @@ describe("SpawnToolRenderer", () => {
     render(<SpawnToolRenderer ctx={createContext({ isCompleted: true, isExecuting: false })} />);
 
     expect(screen.queryByPlaceholderText("Message this agent…")).not.toBeInTheDocument();
+  });
+
+  // The model provider declined its last turn: it is finished, so no message
+  // form, and the card says why instead of looking like a normal end.
+  it("child DECLINED by the provider: says so and does not offer the message form", () => {
+    mockAllWorkflows = [{ id: "wf-child-1", state: WorkflowState.STOPPED, stopReason: WorkflowStopReason.COMPLETED, outcome: "failure", children: [] }];
+    mockThreadMessages = [assistantMessage("m1", "Looking into it")];
+
+    render(<SpawnToolRenderer ctx={createContext({ isCompleted: false, isExecuting: false, hasFailed: true })} />);
+
+    expect(screen.getByText(/The model provider declined this agent's last turn/)).toBeInTheDocument();
+    expect(screen.queryByText(/send it a message to resume it/)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/Message this agent/)).not.toBeInTheDocument();
   });
 
   // A failed agent stopped on an error — retries exhausted, a usage limit — and
