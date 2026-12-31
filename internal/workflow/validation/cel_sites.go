@@ -363,6 +363,7 @@ func (s *workflowScope) validateNodeFields(node *reliantv1.Node, basePath []stri
 		args := node.GetRun()
 		tmpl(celString(args.GetCommand()), at("command"), s.loop)
 		tmpl(celString(args.GetWorkDir()), at("work_dir"), s.loop)
+		tmpl(celString(args.GetNetwork()), at("network"), s.loop)
 		for i, w := range args.GetWritableCheckouts() {
 			tmpl(w, at("writable_checkouts", fmt.Sprintf("[%d]", i)), s.loop)
 		}

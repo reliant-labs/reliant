@@ -544,15 +544,20 @@ func (t *WriteTarget) openAt(dir *os.Root, name string, flag int) (*os.File, err
 func (t *WriteTarget) Remove() { _ = t.root.Remove(t.rel) }
 
 // WrapForFileScope is Wrap, with `credentials: none` and its environment, for a
-// command a tool starts by itself on behalf of an agent whose scope is on ctx;
-// without a scope cmd is left alone. Call Release once cmd has started.
+// command a tool starts by itself on behalf of an agent whose scope is on ctx
+// (WrapNoNetwork where its shell has no network); without a scope cmd is left
+// alone. Call Release once cmd has started.
 func WrapForFileScope(ctx context.Context, cmd *exec.Cmd) error {
 	s := daemonpolicy.FileScopeFromContext(ctx)
 	if s == nil {
 		return nil
 	}
 	cmd.Env = daemonpolicy.ChildEnv(ctx, nil, daemonpolicy.CredentialsNone)
-	if refusal := Wrap(cmd, daemonpolicy.CredentialsNone, scopeWritable(s)); refusal != "" {
+	wrap := Wrap
+	if s.NoNetwork {
+		wrap = WrapNoNetwork
+	}
+	if refusal := wrap(cmd, daemonpolicy.CredentialsNone, scopeWritable(s)); refusal != "" {
 		return errors.New(refusal)
 	}
 	return nil

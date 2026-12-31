@@ -1130,6 +1130,16 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 		return result
 	}
 	tec.daemonSelector = tec.checkout.pin(tec.daemonSelector)
+	if refusal := a.commandNeedsNewerMachine(ctx, tec); refusal != "" {
+		noteToolError(ctx, store.ToolErrorRefused)
+		result := a.buildToolResult(toolCallID, toolName, refusal, "", true, nil, nil)
+		completedAt := time.Now()
+		a.upsertTerminalToolCall(ctx, tec, core.ToolCallStatusFailed, toolCallUpsertOpts{
+			completedAt:  &completedAt,
+			errorMessage: refusal,
+		}, &toolCallResultWrite{content: result.Content, isError: true})
+		return result
+	}
 
 	// The skill tool reads the project's skills as the machine this call runs
 	// on synced them (tec.daemonSelector). Read here, per call, rather than

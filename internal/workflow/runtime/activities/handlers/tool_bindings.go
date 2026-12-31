@@ -5,10 +5,12 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 
 	"go.temporal.io/sdk/activity"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/toolbindings"
 )
@@ -136,6 +138,9 @@ func (a *ExecuteToolsActivity) boundToolInput(ctx context.Context, caps *tools.C
 	if err != nil {
 		return "", err.Error()
 	}
+	if tec.toolName == tools.ShellToolName {
+		bindings = withoutDefaultNetwork(bindings)
+	}
 	input, err := tools.ApplyBindings(tec.toolName, tec.toolInput, bindings)
 	if err != nil {
 		return "", err.Error()
@@ -144,6 +149,22 @@ func (a *ExecuteToolsActivity) boundToolInput(ctx context.Context, caps *tools.C
 	bindingLogger(ctx).Debug("[ExecuteTools] Applied bound parameters",
 		"tool", tec.toolName, "toolCallID", tec.toolCallID, "params", bindings.Names())
 	return input, ""
+}
+
+// withoutDefaultNetwork leaves out a bound `network: inherit`, which is what a
+// call without one gets: a daemon older than the parameter refuses any call that
+// carries it.
+func withoutDefaultNetwork(bindings tools.Bindings) tools.Bindings {
+	value, ok := bindings["network"].Literal.(string)
+	if !ok {
+		return bindings
+	}
+	if network, err := daemonpolicy.ParseNetwork(value); err != nil || network != "" {
+		return bindings
+	}
+	bindings = maps.Clone(bindings)
+	delete(bindings, "network")
+	return bindings
 }
 
 // workflowScopeBindings extracts the bindings a workflow's YAML declares for

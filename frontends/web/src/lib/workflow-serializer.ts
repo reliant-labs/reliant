@@ -66,12 +66,19 @@ function budgetToYAML(budget: MessageInitShape<typeof LoopBudgetSchema> | undefi
 }
 
 function budgetFromYAML(raw: unknown): LoopBudget | undefined {
-  if (!isRecord(raw)) return undefined
+  if (raw === undefined) return undefined
+  if (!isRecord(raw) || Array.isArray(raw)) throw new Error('budget must be a mapping')
   const budget: Record<string, unknown> = {}
-  for (const [key, field] of budgetCaps) {
-    const cap = raw[key]
+  for (const [key, cap] of Object.entries(raw)) {
+    const entry = budgetCaps.find(([name]) => name === key)
+    if (!entry) throw new Error(`budget: unknown key "${key}"`)
+    const [, field] = entry
     if (typeof cap === 'string') budget[field] = { value: { case: 'expr', value: cap } }
-    else if (typeof cap === 'number') budget[field] = { value: { case: 'literal', value: field === 'maxCostUsd' ? cap : BigInt(cap) } }
+    else if (typeof cap === 'number' && Number.isFinite(cap) && (field === 'maxCostUsd' || Number.isInteger(cap))) {
+      budget[field] = { value: { case: 'literal', value: field === 'maxCostUsd' ? cap : BigInt(cap) } }
+    } else {
+      throw new Error(`budget.${key} must be ${field === 'maxCostUsd' ? 'a finite number' : 'an integer'} or a CEL expression string`)
+    }
   }
   return budget as unknown as LoopBudget
 }
