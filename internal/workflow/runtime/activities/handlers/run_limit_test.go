@@ -216,6 +216,13 @@ func TestLaunchLimits(t *testing.T) {
 	}
 }
 
+// With no chat there is nothing to read a limit from: not the same as no limit.
+func TestLaunchLimits_OfNoChat(t *testing.T) {
+	t.Parallel()
+	_, err := (&launchLimits{}).of(context.Background(), &faultyLaunches{}, nil)
+	require.ErrorIs(t, err, authz.ErrLimitNotSaid)
+}
+
 // An ordinary run whose launch event cannot be read is not handed fewer tools:
 // the turn fails, to be run again.
 func TestCallLLM_AnUnreadableLaunchFailsTheTurn(t *testing.T) {

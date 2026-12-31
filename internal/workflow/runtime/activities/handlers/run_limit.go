@@ -3,6 +3,7 @@ package handlers
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -135,10 +136,11 @@ func (l *launchLimits) context(ctx context.Context, events runevents.LaunchEvent
 	})
 }
 
-// of is authz.LimitOf for chat, reading its launch event from events.
+// of is authz.LimitOf for chat, reading its launch event from events. With no
+// chat nothing says how the run was launched, which is not "no limit".
 func (l *launchLimits) of(ctx context.Context, events runevents.LaunchEvents, chat *db.Chat) (authz.RunLimit, error) {
 	if chat == nil {
-		return authz.RunLimit{}, nil
+		return authz.RunLimit{}, fmt.Errorf("%w: no chat", authz.ErrLimitNotSaid)
 	}
 	return authz.LimitOf(l.context(ctx, events, chat.ID), chat)
 }
