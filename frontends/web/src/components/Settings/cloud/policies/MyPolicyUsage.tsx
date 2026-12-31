@@ -7,10 +7,10 @@
  * Every member sees it: a cap no one can see is a cap no one can comply with.
  *
  * The numbers are the gateway's, counted per UTC calendar period as the cap
- * counts them. While the caps are only trialled (audit), going over is said
- * to be counted, not refused. A control plane that does not serve the rpc (a
- * self-hosted one) answers Unimplemented, shown as "not available yet", never
- * as an error.
+ * counts them. While the caps do not refuse calls (the rule is in audit, or
+ * the gateway does not enforce it yet), going over is said to be counted. A
+ * control plane that does not serve the rpc (a self-hosted one) answers
+ * Unimplemented, shown as "not available yet", never as an error.
  */
 
 import Button from "@/components/forge-ui/button";
@@ -117,7 +117,7 @@ export function MyPolicyUsage({ orgId, orgName }: { orgId: string; orgName: stri
       )}
       {anyCap && !enforced && (
         <p className="text-xs text-muted-foreground" data-testid="policy-usage-audit">
-          {over ? "Over the limit: in audit mode that is counted, and nothing is refused." : "Audit mode: going over a limit is counted, not refused."}
+          {over ? "Over the limit: for now that is counted, and nothing is refused." : "For now, going over a limit is counted, not refused."}
         </p>
       )}
     </section>

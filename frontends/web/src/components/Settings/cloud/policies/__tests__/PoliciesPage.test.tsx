@@ -6,7 +6,9 @@
  * until it is previewed and saved with the version it started from; a
  * refusal is shown on its card and blocks the save; a teammate's newer save
  * is never overwritten unseen: the admin reapplies onto it (keeping the
- * teammate's other sections) or loads theirs.
+ * teammate's other sections) or loads theirs. "Enforce" is offered only for
+ * the rules the servers say they enforce, and a rule already saved as Enforce
+ * keeps that mode and is never called enforced while it only counts.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -20,6 +22,7 @@ vi.mock("@/lib/toast-manager", () => ({ toast: { success: (m: string) => toastSu
 
 import { OrgPolicyMode, SpendPeriod } from "@/gen/controlplane/controlplane/v1/org_policy_pb";
 import { orgPolicyServiceKeys } from "@/hooks/controlplane/org-policy-service-hooks_gen";
+import { PolicyEnforcementLevel } from "@/gen/reliant/v1/org_policy_impact_pb";
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 import { ORG_SCOPED_QUERY_ROOTS, useActiveOrgStore } from "@/store/activeOrgStore";
@@ -72,6 +75,15 @@ const HISTORY = {
   nextPageToken: "",
 };
 
+/** An answer with every level in it; one switch covers the first three sections. */
+const ENFORCEMENT = {
+  sections: [
+    ...["models", "providers", "automations"].map((section) => ({ section, level: PolicyEnforcementLevel.ENFORCE })),
+    ...["integrations", "mcp", "approvals"].map((section) => ({ section, level: PolicyEnforcementLevel.AUDIT })),
+    { section: "machines", level: PolicyEnforcementLevel.OFF },
+  ],
+};
+
 type Handlers = Parameters<typeof mockTransport>[0];
 type Req = { orgId: string; policy?: Record<string, unknown>; expectedVersion?: bigint };
 
@@ -100,6 +112,7 @@ function setup(role: string, opts: { stored?: unknown; overrides?: Handlers } = 
       "OrgPolicyService.GetOrgPolicy": calls.get,
       "OrgPolicyService.PreviewOrgPolicy": calls.preview,
       "OrgPolicyService.UpdateOrgPolicy": calls.update,
+      "OrgPolicyImpactService.GetPolicyEnforcement": { response: ENFORCEMENT },
       "BillingService.ListOrgLimitChanges": { response: HISTORY },
       "LLMGatewayService.ListAvailableModels": { response: { models: ["gpt-5", "claude-sonnet-4"] } },
       "ConnectionService.ListIntegrations": { response: { integrations: [] } },
@@ -266,5 +279,93 @@ describe("PoliciesPage (admin)", () => {
     await userEvent.click(within(screen.getByTestId("policies-savebar")).getByRole("button", { name: "Discard" }));
     expect(screen.queryByTestId("policies-savebar")).toBeNull();
     expect(within(screen.getByTestId("policy-card-machines")).getByText("Off")).toBeInTheDocument();
+  });
+});
+
+describe("PoliciesPage (what the servers enforce)", () => {
+  const ALL_ENFORCE = {
+    orgId: ORG,
+    version: 5n,
+    policy: {
+      models: { mode: OrgPolicyMode.ENFORCE, allowed: ["gpt-5"] },
+      providers: { mode: OrgPolicyMode.ENFORCE, allowed: ["reliant"] },
+      spend: { mode: OrgPolicyMode.ENFORCE, memberDefaultCap: { usdNanos: 50_000_000_000n, period: SpendPeriod.MONTH } },
+      integrations: { mode: OrgPolicyMode.ENFORCE, allowed: ["github"] },
+      machines: { mode: OrgPolicyMode.ENFORCE, forceCredentialsNone: true },
+    },
+    updatedByEmail: "ada@example.com",
+  };
+
+  it("offers Enforce only for the rules the servers enforce", async () => {
+    setup("admin", { stored: { orgId: ORG, version: 0n } });
+    await screen.findByTestId("policy-card-models");
+    for (const name of ["Models", "AI providers", "Integrations", "Spend limits"]) {
+      await userEvent.click(screen.getByRole("switch", { name: `${name} policy` }));
+    }
+    for (const name of ["Models", "AI providers"]) {
+      expect(within(screen.getByRole("combobox", { name: `${name} mode` })).getByRole("option", { name: "Enforce" })).toBeInTheDocument();
+    }
+    // Integrations only counts, and no server answers for spend.
+    expect(screen.queryByRole("combobox", { name: "Integrations mode" })).toBeNull();
+    expect(screen.getByTestId("policy-enforcement-integrations")).toHaveTextContent("You can't choose Enforce until Reliant enforces this rule.");
+    expect(screen.queryByRole("combobox", { name: "Spend limits mode" })).toBeNull();
+  });
+
+  it("tells a member which saved Enforce rules block and which only count", async () => {
+    setup("member", { stored: ALL_ENFORCE });
+    const card = async (section: string) => within(await screen.findByTestId(`policy-card-${section}`));
+    expect((await card("providers")).getByText("Enforced")).toBeInTheDocument();
+    expect((await card("models")).getByText("Partly enforced")).toBeInTheDocument();
+    const models = screen.getByTestId("policy-enforcement-models");
+    expect(models).toHaveTextContent("Refused when a chat or an automation picks its model.");
+    // Nothing has said what the gateway does, so it is not said to count either.
+    expect(models).toHaveTextContent("Not confirmed for other calls");
+    expect(models).not.toHaveTextContent("counted");
+    expect((await card("integrations")).getByText("Not enforced yet")).toBeInTheDocument();
+    expect(screen.getByTestId("policy-enforcement-integrations")).toHaveTextContent("nothing is blocked, and what it would block is counted");
+    expect(screen.getByTestId("policy-enforcement-machines")).toHaveTextContent("nothing is blocked or counted");
+    expect((await card("spend")).getByText("Not confirmed")).toBeInTheDocument();
+    expect(screen.getAllByText("Enforced")).toHaveLength(1);
+  });
+
+  it.each([
+    ["a server without the rpc", Code.Unimplemented],
+    ["a refused read", Code.PermissionDenied],
+  ])("calls nothing enforced with no information (%s)", async (_name, code) => {
+    setup("admin", { stored: ALL_ENFORCE, overrides: { "OrgPolicyImpactService.GetPolicyEnforcement": { error: new ConnectError("prose", code) } } });
+    // A refused read is retried once first.
+    expect(await screen.findByTestId("policy-card-providers", undefined, { timeout: 5_000 })).toHaveTextContent("Not confirmed");
+    expect(screen.queryByText("Enforced")).toBeNull();
+    expect(screen.queryByText("Partly enforced")).toBeNull();
+    // A rule with no saved mode of its own cannot be set to Enforce.
+    await userEvent.click(screen.getByRole("switch", { name: "Automations policy" }));
+    expect(screen.queryByRole("combobox", { name: "Automations mode" })).toBeNull();
+  });
+
+  it("keeps a saved Enforce that is not active when another rule is changed and saved", async () => {
+    const { calls } = setup("admin", { stored: ALL_ENFORCE });
+    const mode = await screen.findByRole("combobox", { name: "Integrations mode" });
+    expect(mode).toHaveValue("enforce");
+    expect(within(mode).getByRole("option", { name: "Enforce (not active yet)" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("switch", { name: "Tools (MCP) policy" }));
+    expect(screen.getByTestId("policies-savebar")).toHaveTextContent("Unsaved changes to Tools (MCP).");
+    await userEvent.click(screen.getByTestId("policies-review"));
+    await screen.findByTestId("policy-review-changes");
+    await userEvent.click(screen.getByTestId("policy-save"));
+    await waitFor(() => expect(calls.update).toHaveBeenCalled());
+    const saved = (calls.update.mock.calls[0][0] as Req).policy as Record<string, { mode: OrgPolicyMode }>;
+    for (const section of ["models", "providers", "spend", "integrations", "machines"]) {
+      expect(saved[section].mode, section).toBe(OrgPolicyMode.ENFORCE);
+    }
+    expect(saved.mcp.mode).toBe(OrgPolicyMode.AUDIT);
+  });
+
+  it("lets a saved Enforce that is not active be set to audit, and back", async () => {
+    setup("admin", { stored: ALL_ENFORCE });
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Integrations mode" }), "audit");
+    expect(screen.getByTestId("policies-savebar")).toHaveTextContent("Unsaved changes to Integrations.");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Integrations mode" }), "enforce");
+    expect(screen.queryByTestId("policies-savebar")).toBeNull();
   });
 });

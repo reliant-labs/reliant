@@ -3,9 +3,9 @@
 //
 // An approval is server data. The React Query cache holds a chat's list under
 // the key forge's generated ApprovalService hooks use, so a stream event patches
-// the entry every reader sees (no refetch, no shadow copy), every write flips
-// the status at once, rolls back on failure and reads the list again once the
-// server has recorded it.
+// the entry every reader sees (no refetch, no shadow copy). Every write flips
+// the status at once, rolls back on failure, and reads the list again either
+// way: a write that failed here (a timeout) may still have been recorded.
 
 import { create, fromJson, type JsonValue } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -214,14 +214,14 @@ export interface ApprovalActionsOptions {
   /**
    * The chat whose list the writes patch optimistically. Without it (an inbox
    * row, which holds approvals of many chats) a write only reads the list again
-   * once the server has recorded it.
+   * once it has settled.
    */
   chatId?: string;
   /**
    * Called when a write lost to the approval's own end (decided elsewhere,
    * expired, its run over), with the server's sentence. Supplying it also takes
    * the approvals out of the pending list instead of rolling them back, since
-   * rolling back would put a dead Approve button back, and reads the list again.
+   * rolling back would put a dead Approve button back.
    */
   onNotActionable?: (message: string, error: unknown) => void;
 }
@@ -250,27 +250,38 @@ export interface ApprovalActions {
 
 /**
  * The four writes. Each flips the approvals' status at once (when the chat is
- * known), and on failure puts the list back and rejects with the error, after
- * handling a not-actionable one as `onNotActionable` asks.
+ * known), and on failure puts them back and rejects with the error, after
+ * handling a not-actionable one as `onNotActionable` asks. Then the list is read
+ * again, whether the write succeeded or not.
  */
 export function createApprovalActions(options: ApprovalActionsOptions): ApprovalActions {
   const { client, queryClient, chatId, onNotActionable } = options;
   const service = () => client.service(ApprovalService);
 
-  /** Optimistically resolve `ids` in the chat's list; returns the rollback. */
+  /**
+   * Optimistically resolve `ids` in the chat's list; returns the rollback. It
+   * puts back only what this write set: an approval the chat's stream has
+   * updated since keeps the server's word, and one it added stays.
+   */
   const resolveLocally = (
     ids: readonly string[],
     status: ApprovalStatus,
     extra: Partial<Approval> = {},
   ): (() => void) => {
     if (!chatId) return () => {};
-    const key = listKey(chatId);
-    const previous = queryClient.getQueryData<ListApprovalsByChatResponse>(key);
     const marked = new Set(ids);
+    const resolvedAt = new Date().toISOString();
+    const before = new Map<string, Approval>();
     patchApprovals(queryClient, chatId, (prev) =>
-      prev.map((a) => (marked.has(a.id) ? { ...a, status, resolvedAt: new Date().toISOString(), ...extra } : a)),
+      prev.map((a) => {
+        if (!marked.has(a.id)) return a;
+        before.set(a.id, a);
+        return { ...a, status, resolvedAt, ...extra };
+      }),
     );
-    return () => queryClient.setQueryData(key, previous);
+    // Told apart by value: the query cache copies what it is given.
+    const stillOurs = (a: Approval) => a.status === status && a.resolvedAt === resolvedAt;
+    return () => patchApprovals(queryClient, chatId, (prev) => prev.map((a) => (stillOurs(a) ? (before.get(a.id) ?? a) : a)));
   };
 
   const dropNotActionable = (ids: readonly string[], err: unknown): void => {
@@ -286,7 +297,6 @@ export function createApprovalActions(options: ApprovalActionsOptions): Approval
       );
     }
     onNotActionable?.(message, err);
-    void queryClient.invalidateQueries({ queryKey: approvalKeys.all });
   };
 
   const run = async (
@@ -302,8 +312,9 @@ export function createApprovalActions(options: ApprovalActionsOptions): Approval
       rollback();
       if (onNotActionable && isApprovalNotActionable(err)) dropNotActionable(ids, err);
       throw err;
+    } finally {
+      void queryClient.invalidateQueries({ queryKey: approvalKeys.all });
     }
-    void queryClient.invalidateQueries({ queryKey: approvalKeys.all });
   };
 
   return {

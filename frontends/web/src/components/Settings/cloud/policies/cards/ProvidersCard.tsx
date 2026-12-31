@@ -34,7 +34,7 @@ function ScopeSelect({ label, any, only, onChange }: { label: string; any: boole
   );
 }
 
-export function ProvidersCard({ value, onChange, editable, org, changed, violations }: PolicyCardProps<ProvidersPolicy>) {
+export function ProvidersCard({ value, onChange, editable, enforcement, org, changed, violations }: PolicyCardProps<ProvidersPolicy>) {
   const allDrivers = PROVIDER_DRIVERS.map((d) => d.id).sort();
 
   return (
@@ -42,6 +42,7 @@ export function ProvidersCard({ value, onChange, editable, org, changed, violati
       section="providers"
       enabled={value !== undefined}
       mode={value?.mode}
+      enforcement={enforcement}
       editable={editable}
       changed={changed}
       violations={violations}
