@@ -135,13 +135,62 @@ The audit JSON stdout contamination above is a genuine tool defect, reported
 rather than normalized into project tooling. Historical audit prose is not
 proof that Forge lacks a capability today.
 
+## Scaffold differences, reviewed 2026-12-30
+
+Compared with a project created by forge v1.62.0 (one service, one Next.js
+frontend). "Keep" is a deliberate difference; "adopt" is worth doing and says
+what is left. The declines are recorded with `forge project disown --absent`.
+
+| Scaffold has | reliant | Decision |
+| --- | --- | --- |
+| connect-go v2 (`connectrpc.com/connect/v2`) | connect v1: 788 hand-written non-test Go files import it, most of them under `internal/handlers` | **Adopt, scheduled last (owner, 2026-12-30)**: after control-plane's processes run on composition-graph roots, reliant first. forge allows one major per project, so the generated code changes in one step. Two things need care: v2 reads at most 4 MiB per message by default where reliant sets no limit, and the published Go SDK is on v1 (`sdk/go`, whose `Error.Code` is a v1 `connect.Code`), a public surface that must keep compiling. |
+| `gen/` as its own module, joined by a `replace` and `go.work` | `gen/` is part of the root module | **Keep.** `go install …/cmd/reliant@<version>` refuses a module whose go.mod has a `replace`. The one reliant has, for `sdk/go`, already needs `scripts/sdk-release-pin.sh` at every release. control-plane also imports `gen/reliant/...`. |
+| `internal/app/auth.go`, `internal/middleware/middleware.go` | `internal/auth`, the `NewUserAuth` provider, `internal/middleware/claims.go` | **Keep** (`auth.go` declined). Authentication is a product seam: JWTs, API keys and `rlat_` tokens, per audience. |
+| `cmd/<bin>/cmd/metrics.go`, `internal/metrics` | metrics declared in `internal/observability` and the packages that own them | **Keep** (declined). They add a `reliant metrics` command to a CLI surface pinned by tests. |
+| `cmd/<bin>/cmd/commands.go` and `usercmd` | every command in `cmd/reliant/cmd` | **Adopt later, in slices.** 57 non-test files there do not import `internal/app`, but their tests link the whole server graph because the package does. Move one command family at a time; command names, flags and exit codes stay. `commands.go` is declined until the first slice. |
+| Listeners, chain and auth in `internal/app/providers.go`; interceptors in `internal/middleware` | `internal/grpc`: 3,176 non-test lines in 21 files, and its `interceptors` package | **Adopt in four moves**, below: two before connect v2, two with or after it. |
+| Generated config in `internal/config` | generated `pkg/config`; the hand-written product config is `internal/projectconfig`, renamed from `internal/config` to free the path | **Adopt, in progress**: `forge fix internal-packages` moves `pkg/config` next, leaving a small `pkg/config` that re-exports the two functions control-plane's tests call. |
+| `deploy/kcl/{staging,prod}`, `base/env.k`, ingress, k3d files | `dev`, `desktop`, `preview`, `release` | **Keep.** control-plane deploys reliant's workloads. |
+| `docker-compose.yml`, OTel collector files, `secrets/dev.yaml` | host Postgres, NATS and Temporal from forge | **Keep** (compose and collector files declined). The dev stack runs no containers. |
+| `.gitattributes` | none (declined) | **Owner decision.** Its merge driver would cover about 1,300 generated files. Its `* text=auto eol=lf` line would also normalize three test fixtures that hold CRLF on purpose (`miami.ics`, two OpenRouter wire captures), so they need `-text` first. The merge lines can be adopted without that one. |
+| `.githooks/commit-msg`, `.githooks/pre-push`, `.pre-commit-config.yaml` | `.githooks/pre-commit` with its own guards | **Keep.** PRs are squash-merged and the preflight checks each pushed head, so both hooks would repeat work or check text that is not kept. |
+| GitHub workflows `deploy`, `e2e`, `proto-breaking` | merge and release gates, `scripts/check-compat.sh`, control-plane's `rc-train` | **Keep** (declined). CI is moving off GitHub Actions. |
+| `.github/workflows/pgo-refresh.yml` | control-plane's `pgo-refresh` workflow opens the PR that refreshes `cmd/reliant/default.pgo` (last #5388) | **Keep** (declined). |
+| `.github/dependabot.yml`, `CODEOWNERS` | none | **Open.** No decision was found. |
+| `tools/tools.go` | `tool` directives in go.mod | **Keep.** Go's own replacement for the file. |
+| `benchmarks/` | Go benchmarks beside the code they measure, run by `task bench` | **Keep.** |
+| `pkg/app/CONVENTIONS.md` | no `pkg/app` | **Keep.** It explains a package reliant does not have; `internal/app/doc.go` is the equivalent place. |
+| READMEs in `db/`, `db/seeds/`, `proto/api/`, `examples/`; `scripts/bootstrap.sh`; editor and devcontainer files; `CHANGELOG.md` | `internal/db/SCHEMA.md`, `CONTRIBUTING.md`, `docs/changelog.mdx`, `.reliant/mcp.json` | **Keep.** |
+| Linters `funlen`, `gocognit`, `gocritic`, `interfacebloat`, `nestif`, `noctx` | not enabled | **Open.** Their findings here have not been counted. |
+| 242 scaffolded test files, five `*_repo_ext.go`, `deploy/kcl/demo` | absent | **Keep.** The tests are one-time stubs, the stores' tables were dropped, and the demo env was retired (#4110). |
+
+`internal/grpc`, each move its own PR, no route or status changing. connect v2
+replaces interceptor types and the chain builder, so the files that use them
+move with it and are not rewritten twice:
+
+1. **Before v2:** the 12 handlers control-plane calls with the internal-service
+   secret (about 1,500 lines) to a package of their own. They are plain
+   `net/http` and import no connect package.
+2. **Before v2:** `activity_principal.go` and `membership.go` to
+   `internal/middleware`. Neither imports connect, and nothing but
+   `internal/grpc` imports `internal/middleware` outside tests, so there is no
+   import cycle.
+3. **With v2:** `client_version.go`, `forge_api_disabled.go` and the
+   `internal/grpc/interceptors` package to `internal/middleware`, and
+   `user_chain.go` and `daemon_listener.go` beside their providers in
+   `internal/app`.
+4. **After 3:** what is left (`api_listener.go`, `server.go`,
+   `stream_compression.go`) to `internal/app`, or a package named for them if
+   `internal/app` grows too large.
+
+The other open rows do not depend on v2. The config package move changes import
+lines in many of the same handler files but no signature, so it goes before v2;
+`usercmd` can go at any time.
+
 ## Decisions needed before broader implementation
 
-- **CP roots:** migrate the existing explicit composition incrementally onto
-  Forge roots (recommended: generated reach/boot/close ownership; larger reviewed
-  lifecycle diff), or retain its legacy composition temporarily and harden its
-  owned boot/lifetime explicitly (smaller changes, continuing manual reach work).
-  Preserve command surfaces either way. Owner must choose before implementation.
+- **CP roots:** decided. The owner approved moving control-plane onto Forge roots
+  incrementally, preserving process boundaries, commands and shutdown order.
 - **Reliant policy:** retain v1-compatible behavior while adding per-method
   bounds/validation and a principal-aware audit rollout (recommended), versus a
   global default switch that risks breaking existing clients. Decide the product

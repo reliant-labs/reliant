@@ -281,6 +281,25 @@ Nodes are the execution units. Each node has an `id` and a type that determines 
       summary: "{{nodes.plan.response_text}}"
 ```
 
+An inline body sees the enclosing workflow's inputs, but not its nodes. To hand it a node's output, pass the value in `args` and read it in the body as `inputs.<name>`:
+
+```yaml
+- id: summarize
+  type: workflow
+  args:
+    findings: "{{nodes.review.response_text}}"
+  inline:
+    entry: [write]
+    nodes:
+      - id: write
+        type: call_llm
+        messages:
+          - role: user
+            content: "Summarize: {{inputs.findings}}"
+```
+
+An arg can also replace one of the workflow's inputs inside the body: declare that name in the inline body's own `inputs:`. Without the declaration the arg is ignored, with a validation warning, and the body reads the workflow's input. An inline loop body receives `args` too, evaluated for each iteration.
+
 **Action nodes** execute built-in activities:
 
 ```yaml
@@ -499,7 +518,7 @@ steps that do not. Cursor worktrees under `~/.cursor/worktrees` remain accessibl
 commands; only the credential files above are hidden, not the whole `~/.cursor` directory.
 
 The chart repositories recorded with `helm repo add` (`~/.config/helm/repositories.yaml`) are hidden from
-v1.99.0. Until then, a `credentials: none` command on a machine that has the file prints one line on its
+v1.100.0. Until then, a `credentials: none` command on a machine that has the file prints one line on its
 stderr before it starts, naming it. Its stdout is unchanged, but `output` (stdout and stderr together)
 carries the line. Give Helm the repository's URL (`--repo <URL>`) in such a step, or use
 `credentials: inherit`.

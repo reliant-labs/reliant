@@ -12,9 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -52,7 +52,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsAClosureDigest(t *testing.T) {
 	dynamic := "name: dyn\napiVersion: v2\ninputs:\n  flow: {type: string, default: step}\nentry: [s]\nnodes:\n  - id: s\n    type: workflow\n    ref: \"{{ inputs.flow }}\"\n"
 	push := func(rootYAML, stepYAML string) {
 		t.Helper()
-		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{
+		wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{
 			{Slug: "release", Name: "release", RelativePath: ".reliant/workflows/release.yaml", YAMLContent: rootYAML},
 			{Slug: "dyn", Name: "dyn", RelativePath: ".reliant/workflows/dyn.yaml", YAMLContent: dynamic},
 			{Slug: "step", Name: "step", RelativePath: ".reliant/workflows/step.yaml", YAMLContent: stepYAML},
@@ -116,7 +116,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsAClosureDigest(t *testing.T) {
 	push(root("v2"), step("v2"))
 	commentOnly, commentRec := start("release", "")
 	assert.NotEqual(t, edited.Root.ClosureDigest, commentRec.Root.ClosureDigest, "the digest hashes the authored bytes")
-	assert.Equal(t, config.DefinitionHash([]byte(root("v2"))), commentRec.Root.ContentHash)
+	assert.Equal(t, projectconfig.DefinitionHash([]byte(root("v2"))), commentRec.Root.ContentHash)
 	assert.NotContains(t, string(commentOnly.YAML), "# v2", "the executed YAML is the re-marshaled one; the digest does not read it")
 
 	// A root that runs a workflow chosen at run time has no digest, and its
@@ -236,15 +236,15 @@ func TestLoadWorkflowActivity_ClosureDigestCoversPinnedProjectPresets(t *testing
 	agent := "name: agent\napiVersion: v2\nentry: [s]\nnodes:\n  - id: s\n    type: workflow\n    ref: step\n    presets: {default: impl}\n"
 	plain := "name: plain\napiVersion: v2\nentry: [s]\nnodes:\n  - id: s\n    type: workflow\n    ref: step\n"
 	step := "name: step\n" + strings.SplitN(closureLeaf, "\n", 2)[1]
-	push := func(presets ...config.StoredPreset) {
+	push := func(presets ...projectconfig.StoredPreset) {
 		t.Helper()
-		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{
+		wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{
 			{Slug: "agent", Name: "agent", RelativePath: ".reliant/workflows/agent.yaml", YAMLContent: agent},
 			{Slug: "plain", Name: "plain", RelativePath: ".reliant/workflows/plain.yaml", YAMLContent: plain},
 			{Slug: "step", Name: "step", RelativePath: ".reliant/workflows/step.yaml", YAMLContent: step},
 		})
 		require.NoError(t, err)
-		pj, err := config.EncodeCatalogJSON(presets)
+		pj, err := projectconfig.EncodeCatalogJSON(presets)
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, cicd)
 		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
@@ -252,8 +252,8 @@ func TestLoadWorkflowActivity_ClosureDigestCoversPinnedProjectPresets(t *testing
 		}, true, nil)
 		require.NoError(t, err)
 	}
-	preset := func(name, model string) config.StoredPreset {
-		return config.StoredPreset{Name: name, RelativePath: ".reliant/presets/" + name + ".yaml", YAMLContent: "name: " + name + "\nparams:\n  model: " + model + "\n"}
+	preset := func(name, model string) projectconfig.StoredPreset {
+		return projectconfig.StoredPreset{Name: name, RelativePath: ".reliant/presets/" + name + ".yaml", YAMLContent: "name: " + name + "\nparams:\n  model: " + model + "\n"}
 	}
 	push(preset("impl", "a"))
 

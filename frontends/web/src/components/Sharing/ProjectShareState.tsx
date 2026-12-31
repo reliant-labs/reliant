@@ -9,6 +9,8 @@
  *
  *   ProjectShareStateButton   "Private · Share" or "Shared with Acme": the
  *                             state, which opens ShareProjectDialog
+ *   ProjectShareControl       the state and a Share / Stop sharing button,
+ *                             for Settings' table
  *   useShareProjectDialog     the dialog, mounted once per list
  *
  * Offered on the same terms as ProjectSharingSection (canShareProject): a
@@ -19,6 +21,7 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { Lock, Users } from "lucide-react";
 
+import Button from "@/components/forge-ui/button";
 import Tooltip from "@/components/forge-ui/tooltip";
 import { useActiveOrg } from "@/hooks/useOrgs";
 import { cn } from "@/lib/utils";
@@ -66,15 +69,12 @@ export function ProjectShareStateButton({
   onShare,
   className,
   testId,
-  compact = false,
 }: {
   project: Project;
   orgName: string;
   onShare: (project: Project) => void;
   className?: string;
   testId?: string;
-  /** A narrow column: "Shared" alone, the org named by the tooltip and the accessible label. */
-  compact?: boolean;
 }) {
   const shared = project.visibility === "org";
   const Icon = shared ? Users : Lock;
@@ -96,7 +96,7 @@ export function ProjectShareStateButton({
         )}
       >
         <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span className={shared && !compact ? "truncate" : "shrink-0"}>{compact && shared ? "Shared" : projectShareStateLabel(project, orgName)}</span>
+        <span className={shared ? "truncate" : "shrink-0"}>{projectShareStateLabel(project, orgName)}</span>
         {!shared && (
           <>
             <span aria-hidden="true">·</span>
@@ -105,5 +105,43 @@ export function ProjectShareStateButton({
         )}
       </button>
     </Tooltip>
+  );
+}
+
+/**
+ * The state in words over a real button, for a narrow column: "Shared" alone,
+ * the org named by its title and the button's accessible name. Only for a
+ * project the caller can share (canShareProject).
+ */
+export function ProjectShareControl({
+  project,
+  orgName,
+  onShare,
+  testId,
+}: {
+  project: Project;
+  orgName: string;
+  onShare: (project: Project) => void;
+  testId?: string;
+}) {
+  const shared = project.visibility === "org";
+  const Icon = shared ? Users : Lock;
+  return (
+    <span className="flex items-center gap-2 md:flex-col md:items-start md:gap-1 md:py-1">
+      <span className={cn("inline-flex items-center gap-1.5 text-meta", shared ? "text-foreground" : "text-muted-foreground")} title={projectShareStateLabel(project, orgName)}>
+        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        {shared ? "Shared" : "Private"}
+      </span>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => onShare(project)}
+        aria-label={shared ? `Stop sharing ${project.name} with ${orgName}` : `Share ${project.name} with ${orgName}`}
+        data-testid={testId}
+        data-shared={shared ? "true" : "false"}
+      >
+        {shared ? "Stop sharing" : "Share"}
+      </Button>
+    </span>
   );
 }

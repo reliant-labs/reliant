@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
@@ -47,7 +47,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 		// §4.4): the run records it with its source.
 		release := "name: release\ndescription: " + version + "\napiVersion: v2\napproval:\n  decider: org_member\nentry: [s]\nnodes:\n  - id: s\n    type: workflow\n    ref: step\n"
 		step := "name: step\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"
-		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{
+		wj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredWorkflow{
 			{Slug: "release", Name: "release", RelativePath: ".reliant/workflows/release.yaml", YAMLContent: release},
 			{Slug: "step", Name: "step", RelativePath: ".reliant/workflows/step.yaml", YAMLContent: step},
 		})
@@ -103,7 +103,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 		Kind: db.RunSourceMachine, CatalogPin: root.CatalogPin, DaemonID: cicd,
 		Root: db.RunRootDefinition{
 			Ref: "release", Source: "project", Path: ".reliant/workflows/release.yaml",
-			ContentHash: config.DefinitionHash([]byte(original)), Shadowed: &noShadow, ClosureDigest: digest,
+			ContentHash: projectconfig.DefinitionHash([]byte(original)), Shadowed: &noShadow, ClosureDigest: digest,
 		},
 		ApprovalDecider: db.ApprovalDeciderOrgMember,
 	}
@@ -135,7 +135,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsTheRunsWorkflowSource(t *testing.T)
 	assert.Equal(t, &db.RunWorkflowSource{
 		Kind: db.RunSourceUnion, CatalogPin: builtin.CatalogPin,
 		Root: db.RunRootDefinition{
-			Ref: "builtin://agent", Source: "builtin", ContentHash: config.DefinitionHash(builtin.YAML),
+			Ref: "builtin://agent", Source: "builtin", ContentHash: projectconfig.DefinitionHash(builtin.YAML),
 			Shadowed: &noShadow, ClosureDigest: builtin.WorkflowSource.Root.ClosureDigest,
 		},
 	}, recorded(unionRun))

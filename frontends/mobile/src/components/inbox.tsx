@@ -16,11 +16,11 @@ import { usePalette } from "../lib/theme";
 import { Action } from "./action";
 import { NativeIcon } from "./native-icon";
 
-export function useChatInbox(enabled = true) {
+export function useChatInbox(enabled = true, orgId?: string) {
   return useQuery({
     queryKey: ["chat-inbox"],
     enabled,
-    queryFn: ({ signal }) => inbox.listInbox({ limit: 60 }, { signal }),
+    queryFn: ({ signal }) => inbox.listInbox({ orgId, limit: 60 }, { signal }),
     refetchOnWindowFocus: true,
     refetchInterval: 15_000,
   });

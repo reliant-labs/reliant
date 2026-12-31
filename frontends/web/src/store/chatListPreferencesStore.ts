@@ -1,13 +1,7 @@
 import { create } from "zustand";
 
-// Sort options for chat list
-export type ChatSortOption =
-  | "recent_activity" // by last_message_at (most recent first)
-  | "needs_attention_first" // Chats needing attention at top, then by last_message_at
-  | "newest_first" // Default: by created_at desc
-  | "oldest_first" // by created_at asc
-  | "alphabetical_asc" // by title A-Z
-  | "alphabetical_desc"; // by title Z-A
+import type { ChatSortOption } from "@reliantlabs/app-core";
+export type { ChatSortOption } from "@reliantlabs/app-core";
 
 // View mode options
 export type ChatViewMode =

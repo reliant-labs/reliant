@@ -72,6 +72,7 @@ actions:
     keywords: [send, text, sms, whatsapp, notify, message, mms]
     placement: server
     mutates: true
+    repeatable: false
     target_params: [to]
     tool:
       expose: true

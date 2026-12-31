@@ -148,6 +148,17 @@ func RefuseActivation(reason string, err error) error {
 	return &ActivationRefusal{Reason: reason, Err: err}
 }
 
+// ActivationOutcome is a change that was committed and then not finished. Text
+// says what became of the activation, in full, and is what the agent reads: it
+// is not a refusal, which leaves everything as it was.
+type ActivationOutcome struct {
+	Text string
+	Err  error
+}
+
+func (e *ActivationOutcome) Error() string { return e.Text }
+func (e *ActivationOutcome) Unwrap() error { return e.Err }
+
 // ActivationRefusalReason is err's safe classification, or "" when it has none.
 func ActivationRefusalReason(err error) string {
 	var refusal *ActivationRefusal
@@ -254,6 +265,10 @@ func (t *activationTool) PrepareAutomation(ctx *rctx.ToolContext, call ToolCall,
 // never needs a card, so its failure never mentions approval; a delete always
 // does, and its failure never suggests the change widened anything.
 func activationFailureMessage(tool string, err error) string {
+	var outcome *ActivationOutcome
+	if errors.As(err, &outcome) {
+		return outcome.Text
+	}
 	reason := ActivationRefusalReason(err)
 	if reason == "" && svcerr.IsUserError(err) {
 		if ce := svcerr.ToConnect(err); ce != nil {

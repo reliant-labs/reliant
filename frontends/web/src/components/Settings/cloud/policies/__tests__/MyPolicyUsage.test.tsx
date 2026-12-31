@@ -78,7 +78,7 @@ describe("MyPolicyUsage", () => {
     expect(await screen.findByTestId("policy-usage-member")).toHaveTextContent("You've used $7.50 this month. You have no personal limit.");
     expect(screen.getByTestId("policy-usage-org")).toHaveTextContent("Acme has used $120 of its $100 daily limit.");
     expect(screen.getByTestId("policy-usage-org")).toHaveTextContent("Resets at midnight UTC.");
-    expect(screen.getByTestId("policy-usage-audit")).toHaveTextContent("Over the limit: in audit mode that is counted, and nothing is refused.");
+    expect(screen.getByTestId("policy-usage-audit")).toHaveTextContent("Over the limit: for now that is counted, and nothing is refused.");
   });
 
   it("shows 'not available yet' for a control plane without the rpc", async () => {

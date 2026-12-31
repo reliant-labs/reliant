@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // MCPToolPrefix begins the name of every MCP-provided tool: mcp__<server>__<tool>.
@@ -45,7 +45,7 @@ func (p Placement) RunsAt(location Placement) bool {
 // loopback or LAN-only, carry daemon-side secrets, or be an SSRF vector from
 // inside the server network. Only a curated server-side catalog entry earns
 // PlacementServer, and those never pass through config.MCPServer.
-func MCPServerPlacement(_ config.MCPServer) Placement {
+func MCPServerPlacement(_ projectconfig.MCPServer) Placement {
 	return PlacementDaemon
 }
 
@@ -58,7 +58,7 @@ func PlacementOf(name string) (Placement, error) {
 	if strings.HasPrefix(name, MCPToolPrefix) {
 		// The server config is not visible here; the only servers expressible
 		// as config.MCPServer are user-typed ones, which are always daemon.
-		return MCPServerPlacement(config.MCPServer{}), nil
+		return MCPServerPlacement(projectconfig.MCPServer{}), nil
 	}
 	for _, def := range GetToolRegistry() {
 		if def.Name != name {

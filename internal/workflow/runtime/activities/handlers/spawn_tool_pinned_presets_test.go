@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
@@ -38,7 +38,7 @@ func TestSpawnToolDescribesThePresetsOfTheRunsCatalog(t *testing.T) {
 	}))
 	push := func(daemonID string, at time.Time, description string) {
 		t.Helper()
-		pj, err := config.EncodeCatalogJSON([]config.StoredPreset{{
+		pj, err := projectconfig.EncodeCatalogJSON([]projectconfig.StoredPreset{{
 			Name: "reviewer", RelativePath: ".reliant/presets/reviewer.yaml",
 			YAMLContent: "name: reviewer\ndescription: " + description + "\ntag: agent\nparams:\n  mode: plan\n",
 		}})

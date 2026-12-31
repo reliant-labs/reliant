@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/filetree"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 )
 
 // File preconditions for MCP servers.
@@ -81,7 +81,7 @@ type preconditionVerdict struct {
 
 // requiredFilePatterns returns cfg's declared markers with blanks dropped.
 // A nil/empty result means the server declared no precondition.
-func requiredFilePatterns(cfg config.MCPServer) []string {
+func requiredFilePatterns(cfg projectconfig.MCPServer) []string {
 	if len(cfg.RequiresFiles) == 0 {
 		return nil
 	}
@@ -205,7 +205,7 @@ func projectHasRequiredFiles(patterns []string, projectPath string, onBadPattern
 //
 // A server that declares nothing always passes — that is every server that
 // exists today, and this must not change any of them.
-func (m *Manager) projectMeetsPrecondition(serverName string, cfg config.MCPServer, projectPath string) bool {
+func (m *Manager) projectMeetsPrecondition(serverName string, cfg projectconfig.MCPServer, projectPath string) bool {
 	patterns := requiredFilePatterns(cfg)
 	if len(patterns) == 0 {
 		return true

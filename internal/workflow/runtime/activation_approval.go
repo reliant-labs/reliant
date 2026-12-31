@@ -383,8 +383,9 @@ func (a activationApprovalAsk) settleConnection(gctx workflow.Context, card acti
 const missingProposalRefusal = "status: not completed. The connection proposal could not be read on the server (its preview carried no proposal), so no card was raised and no connection was made. Report this as a Reliant bug; do not retry."
 
 // connectionNotCompleted is the action_taken of a propose_connection card
-// denied because the person closed the connection dialog without connecting
-// (frontends/web ConnectionProposalCard).
+// denied because the person closed the connection dialog without connecting.
+// The web card no longer sends it (closing the dialog leaves the card
+// waiting); clients released before that still do.
 const connectionNotCompleted = "not_completed"
 
 // dedupeConnectionCards answers every propose_connection card of a turn that

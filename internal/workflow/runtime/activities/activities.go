@@ -10,13 +10,13 @@ package activities
 
 import (
 	"github.com/reliant-labs/forge/pkg/orm"
-	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/projectconfig"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -62,7 +62,7 @@ type Activities struct {
 	ToolExecutor    toolexec.ToolExecutor
 	DaemonRouter    toolexec.DaemonRouter // Routes commands to user's daemon (required for cloud worktree ops)
 	MCPBinder       toolexec.MCPContextBinder
-	ConfigProvider  config.ConfigProvider
+	ConfigProvider  projectconfig.ConfigProvider
 	RunExecutor     handlers.RunExecutor   // Optional: for testing shell command execution
 	DriverResolver  drivers.DriverResolver // Optional: custom LLM driver resolver (nil = use drivers.GetDriver)
 	TemporalClient  client.Client
@@ -122,7 +122,7 @@ func NewActivities(
 	daemonRouter toolexec.DaemonRouter,
 	mcpBinder toolexec.MCPContextBinder,
 	temporalClient client.Client,
-	configProvider config.ConfigProvider,
+	configProvider projectconfig.ConfigProvider,
 ) *Activities {
 	return &Activities{
 		Repo:           repo,
