@@ -1682,6 +1682,8 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 				// unchanged history.
 				StopReason:   stopreason.Done,
 				FinishReason: string(message.FinishReasonEndTurn),
+
+				NoProviderCall: true,
 			}, nil
 		}
 	}

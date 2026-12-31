@@ -168,9 +168,12 @@ type BackgroundProcess struct {
 	// it. Nil for a process recovered from the database, which the reaper
 	// never stops. chat is the server's latest word on the chat that started
 	// it, heard at chatAt, guarded by outputMu. See background_reaper.go.
-	activity *OutputActivity
-	chat     ChatVerdict
-	chatAt   time.Time
+	// chatDeleted is the server's word that the chat was deleted for good. It
+	// has no age: a deleted chat does not come back.
+	activity    *OutputActivity
+	chat        ChatVerdict
+	chatAt      time.Time
+	chatDeleted bool
 
 	// Output subscribers (for real-time streaming)
 	subscribers   map[string]chan OutputLineWithSeq // subscriber ID -> channel

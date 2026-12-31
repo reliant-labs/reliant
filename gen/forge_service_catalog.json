@@ -82765,6 +82765,11 @@
               "name": "disk_writers",
               "kind": "message",
               "type_name": "reliant.v1.DiskWriterReport"
+            },
+            {
+              "name": "background_chat_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.DaemonKillProcessRequest": [
@@ -84135,6 +84140,11 @@
               "name": "read_drives_with_sudo",
               "kind": "bool",
               "optional": true
+            },
+            {
+              "name": "deleted_chat_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ServerMessage": [
@@ -91525,6 +91535,28 @@
             {
               "name": "propagate_outcome",
               "kind": "bool"
+            },
+            {
+              "name": "budget",
+              "kind": "message",
+              "type_name": "reliant.v1.LoopBudget"
+            }
+          ],
+          "reliant.v1.LoopBudget": [
+            {
+              "name": "max_cost_usd",
+              "kind": "message",
+              "type_name": "reliant.v1.CelDouble"
+            },
+            {
+              "name": "max_minutes",
+              "kind": "message",
+              "type_name": "reliant.v1.CelInt"
+            },
+            {
+              "name": "max_tool_calls",
+              "kind": "message",
+              "type_name": "reliant.v1.CelInt"
             }
           ],
           "reliant.v1.MessageInputConfig": [
@@ -93591,6 +93623,7 @@
           "reliant.v1.ListWorkflowsRequest": "reliant/v1/workflow.proto",
           "reliant.v1.ListWorkflowsResponse": "reliant/v1/workflow.proto",
           "reliant.v1.LoopArgs": "reliant/v1/workflow_v2.proto",
+          "reliant.v1.LoopBudget": "reliant/v1/workflow_v2.proto",
           "reliant.v1.MessageInputConfig": "reliant/v1/workflow_v2.proto",
           "reliant.v1.ModelInputConfig": "reliant/v1/workflow_v2.proto",
           "reliant.v1.ModelSelector": "reliant/v1/workflow_v2.proto",
@@ -107161,6 +107194,17 @@
       "consumer": "ToolsDaemon",
       "field": "Checkouts",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.MachineCheckouts",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ToolsDaemon",
+      "field": "DeletedChats",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.DeletedChats",
       "methods": [],
       "candidates": [],
       "providers": [

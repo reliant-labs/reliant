@@ -214,6 +214,8 @@ describe("getActivityDisplayText (characterization)", () => {
 
   it("falls back to 'Thinking' for unmapped names", () => {
     expect(getActivityDisplayText("SomeBrandNewActivity")).toBe("Thinking");
+    expect(getActivityDisplayText("constructor")).toBe("Thinking");
+    expect(getActivityDisplayText("__proto__")).toBe("Thinking");
   });
 
   it("returns null for null/empty input", () => {
