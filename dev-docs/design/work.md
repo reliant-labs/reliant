@@ -112,7 +112,7 @@ different fields, and one never sets the other.
   holder. A person can claim too; that claim has no expiry.
 - A chat reuses its root run id for later turns. A run ends when its turn completes, so the sweep
   releases its claims then, and the agent claims again in the next turn. That is intended: nothing
-  stays claimed by a chat that is waiting for someone to type.
+  stays claimed by a chat whose turn is over and is waiting for its next message.
 - One active claim per (task, role). Roles are free slugs; `build`, `review`, `fix` and `ship`
   are the ones we use.
 - Each claim takes the task's next `fence` number. A run whose claim lapsed or was replaced
@@ -124,8 +124,7 @@ different fields, and one never sets the other.
   out first, so acceptance is always a recorded move. Other roles (a triage workflow's own, and
   `review`) can be claimed there, a person can claim anything, and a claim held before a task went
   back to triage carries on.
-- Lease: 15 minutes by default. A worker sweep renews claims whose run is still running and
-  releases claims whose run ended. A paused run is not renewed.
+- Lease: 15 minutes by default, kept by the claim sweep (below).
 - Closing: `done`, `failed` (short reason) or `released` (gave it back, no fault).
 - Three `failed` or lapsed claims in a row for one (task, role) add an `attempts` wait. It asks
   the task's assignee if a person, else the goal's owner, else the creator if a person, else any
@@ -140,6 +139,36 @@ different fields, and one never sets the other.
   category `ready` (or the one asked for), not waiting, no active claim for the role, and for a
   run claiming `build`, `fix` or `ship` never `triage`. Uses
   `FOR UPDATE SKIP LOCKED`, so two workers never get the same task.
+
+### The claim sweep
+
+One worker at a time, once a minute, reads each run claim's root workflow row and acts on it
+(`internal/worksweep`):
+
+| The run's row | The claim |
+|---|---|
+| pending or active | renewed for 15 minutes |
+| stopped: paused | left to its lease, so it lapses 15 minutes after the last renewal |
+| stopped: completed or cancelled | released |
+| stopped: failed | closed as failed |
+| gone (deleted with its chat) | released |
+| cannot be read, or says neither | left to its lease: that is not "ended" |
+
+A minute is far inside the lease, so a slow pass, a deploy or a lost lock holder does not lapse a
+live run's claim: it would take some fifteen passes in a row. A finished run's claim is freed within
+a minute, unless the chat's next turn has begun by then: it is the same run, so the claim carries
+into it. With no run claims, a pass is one indexed query. A claim renewed since the pass listed it
+is left alone, so a state read before that next turn's claim does not end it.
+
+**Waiting for an answer keeps the claim.** A run blocked on a question or an approval is still
+active in its row, and is renewed like a working one. Asking is not failing: letting the claim lapse
+would count against the task, let a second run start the same work while the first still holds it
+open, and refuse the first run's next write. The wait is bounded by its own timeout (by default 24
+hours for a question and one hour for an approval; a workflow's node may set another), after which
+the run carries on and the claim follows what it does. A run waiting for a provider's usage limit to
+reset is active too and keeps its claim; one that paused itself, because its machine stayed offline
+or a step ran out of retries, is paused like any other. Any person can release a claim at any time;
+the sweep never revives one, and the run is then refused as stale.
 
 A claim does not stop a stale `git push`: publishing uses `force_with_lease` for that.
 
@@ -209,7 +238,8 @@ read, only where the viewer may read that record by its existing rule; otherwise
 Release status is not resolved yet.
 
 What a person wrote is the org's and stays under their id when their account is deleted, as with
-`gtm_*`.
+`gtm_*`. Their active claims, and their runs', are released in the same transaction as the purge
+(`internal/accountpurge`): a person's claim has no lease to run out.
 
 Priority: `urgent`, `high`, `medium`, `low`, `none`.
 

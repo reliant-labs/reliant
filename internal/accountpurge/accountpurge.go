@@ -505,6 +505,28 @@ var purgeSteps = []step{
 	// its end users' ids and its metadata tags. They cascade with the runs;
 	// deleted by owner too, so a run kept for any reason never keeps them.
 	{"engine_runs", `DELETE FROM engine_runs WHERE user_id = $1`},
+
+	// Tasks, goals and what the person wrote on them are the org's and stay
+	// (dev-docs/design/work.md). A claim says who is working on a task now,
+	// which a deleted account is not, and a person's has no lease to run out:
+	// their claims are released, in each task's history. The task is locked
+	// before its claim, as the domain does.
+	{"work_claims_release", `
+		WITH held AS (
+			SELECT t.org_id, t.id FROM work_tasks t
+			WHERE EXISTS (SELECT 1 FROM work_claims c WHERE c.org_id = t.org_id AND c.task_id = t.id
+				AND c.user_id = $1 AND c.state = 'active')
+			ORDER BY t.org_id, t.id
+			FOR NO KEY UPDATE OF t
+		), released AS (
+			UPDATE work_claims c SET state = 'released', reason = 'the account was deleted', ended_at = now()
+			FROM held WHERE c.org_id = held.org_id AND c.task_id = held.id AND c.user_id = $1 AND c.state = 'active'
+			RETURNING c.org_id, c.task_id, c.role, c.holder_kind, c.reason
+		)
+		INSERT INTO work_events (id, org_id, task_id, type, actor_kind, data)
+		SELECT gen_random_uuid()::text, org_id, task_id, 'task.claim_released', 'system',
+			jsonb_build_object('role', role, 'holder_kind', holder_kind, 'outcome', 'released', 'reason', reason)
+		FROM released`},
 }
 
 // vaultKeysStep is the last statement of the purge, after every credential package has deleted

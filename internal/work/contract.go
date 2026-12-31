@@ -848,6 +848,9 @@ type RunClaim struct {
 	TaskID string
 	RunID  string
 	Fence  int64
+	// LeaseUntil is the lease as listed. A claim its holder has renewed
+	// since is not ended on a state read before that.
+	LeaseUntil time.Time
 }
 
 // AddCommentInput comments on a task or a goal (exactly one).

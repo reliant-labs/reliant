@@ -3294,3 +3294,12 @@ func (g *Graph) newWorkDomain() (*WorkDomain, error) {
 		Logger:     g.Log,
 	})
 }
+
+// newWorkClaimSweep constructs the WorkClaimSweep provider (NewWorkClaimSweep, internal/app/work_claim_sweep.go).
+func (g *Graph) newWorkClaimSweep() (*WorkClaimSweep, error) {
+	return NewWorkClaimSweep(WorkClaimSweepDeps{
+		DB:    g.ORM(),
+		Work:  g.WorkDomain(),
+		Locks: g.DBLocks(),
+	})
+}
