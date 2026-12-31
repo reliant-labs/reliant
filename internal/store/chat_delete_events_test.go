@@ -895,13 +895,30 @@ func TestInsertChatRefusesTheIDOfADeletedChat(t *testing.T) {
 	}
 }
 
-// Each step finds the chat's events, and their checks, by index.
+// Each step finds the chat's events, and their checks, by index, also when the
+// planner's statistics expect no event without an activation.
 func TestRemoveChatFindsItsLaunchEventsByIndex(t *testing.T) {
 	t.Parallel()
+	for name, trigger := range map[string]string{"events of no activation": "", "every event of an activation": "trg"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			assertChatPurgeUsesTheChatIndex(t, trigger)
+		})
+	}
+}
+
+// assertChatPurgeUsesTheChatIndex explains each step over 2,000 events of
+// trigger ("" for none).
+func assertChatPurgeUsesTheChatIndex(t *testing.T, trigger string) {
+	t.Helper()
 	env := storetest.New(t)
 	ctx := context.Background()
-	execOrFatal(t, env, `INSERT INTO trigger_events (id, user_id, kind, dedupe_key, occurred_at, outcome)
-		SELECT 'plan-' || n, 'owner', 'webhook', 'plan-' || n, now(), 'launched' FROM generate_series(1, 2000) n`)
+	if trigger != "" {
+		seedProjectWithChat(t, env, "proj", "chat")
+		seedStoreTrigger(t, env, trigger, "proj")
+	}
+	execOrFatal(t, env, `INSERT INTO trigger_events (id, user_id, trigger_id, kind, dedupe_key, occurred_at, outcome)
+		SELECT 'plan-' || n, 'owner', NULLIF($1::text, ''), 'webhook', 'plan-' || n, now(), 'launched' FROM generate_series(1, 2000) n`, trigger)
 	execOrFatal(t, env, `ANALYZE trigger_events`)
 	for name, step := range store.SingleChatPurgeSQL() {
 		var plan []string

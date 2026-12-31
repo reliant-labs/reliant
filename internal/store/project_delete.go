@@ -247,9 +247,11 @@ var projectChatPurgeSteps = []struct{ name, sql string }{
 // agent, a webhook's sender or an integration's source may have put text a
 // person wrote into theirs, so those are kept as digests (digestedKeyKinds).
 var singleChatPurgeSteps = []struct{ name, sql string }{
+	// IS TRUE keeps trigger_id out of the index choice: an index on it would
+	// read every event of no activation when the statistics expect few.
 	{"trigger_events of no activation", `
 		DELETE FROM trigger_events e
-		WHERE e.chat_id = ANY(?0) AND e.trigger_id IS NULL
+		WHERE e.chat_id = ANY(?0) AND (e.trigger_id IS NULL) IS TRUE
 		  AND NOT (e.kind = '` + string(core.TriggerEventKindAgentStartRun) + `' AND e.payload->>'parent_chat_id' IS NOT NULL)
 		  AND NOT (e.capacity_order IS NOT NULL AND e.outcome = 'launched' AND NOT e.capacity_released)
 		  AND NOT EXISTS (SELECT 1 FROM workflow_check_runs c WHERE c.trigger_event_id = e.id AND c.finished_at IS NULL)`},
