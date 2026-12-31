@@ -265,7 +265,7 @@ So `no user jane@example.com` is filed as `no user [email]`. Commits, issue keys
 
 **This is a filter, and it cannot catch everything.** It recognises the shape of a value, so it cannot find a person's name, a street address, or a customer described in words ("the clinic in Leeds that signed up on Monday"). Autopilot's investigators are told to describe such values and never copy them, but treat what they file as you would a colleague's write-up: anyone who can read the repository can read it. The filter does not check the code in a pull request, so review that as usual.
 
-The output of a failed `gate_command` is filtered whole before its end is quoted. In a runbook page, what an agent adds is filtered and what the page already said stays, so your team's own contacts are kept. The weekly upkeep removes only credentials from a page it edits.
+The output of a failed `gate_command` is filtered whole before its end is quoted. In a runbook page, what an agent adds is filtered and what the page already said stays, so your team's own contacts are kept. The weekly upkeep removes only credentials from a page it edits. When a list or key under a credential's name is not closed, the filter removes everything after it. A runbook page that would lose its text that way is not written, and the run's report names it.
 
 A run in Reliant keeps the alert it received and the agent's own transcript as they were. Only people who can open that run see them.
 

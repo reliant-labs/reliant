@@ -10,12 +10,12 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	engine_workflow "github.com/reliant-labs/reliant/internal/handlers/engine_workflow"
 	"github.com/reliant-labs/reliant/internal/workflowcatalog"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // actingOrg is the fake org resolver: the caller acts in org-acme.

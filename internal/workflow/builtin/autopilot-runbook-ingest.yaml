@@ -518,6 +518,10 @@ nodes:
         # credentials replaced by placeholders; lines the page already had keep the team's own contacts. It is
         # redacted whole, so a private key over several lines is found, and before its telemetry blocks are cut,
         # which could halve a secret. Only the first five are considered.
+        # `cut` marks a page the redaction took more from than a value: under a credential's name, a list or key that
+        # is not closed is removed with everything after it. A last paragraph is added first, and a blank line that is
+        # gone after means paragraphs went. It is no `problem`, because a replay under other redaction rules could
+        # mark other pages and must not choose other steps: the write step skips the page and records that.
         - id: draft
           type: compute
           outputs:
@@ -536,24 +540,26 @@ nodes:
                    cel.bind(raw, string(r.?content.orValue('')),
                    cel.bind(page, untrustedPage(raw),
                    cel.bind(leaks, untrustedLeaks(page, nodes.facts.quotes, base),
-                   cel.bind(content, size(raw) > 60000 || size(base) > 6000 ? ''
-                       : untrustedPage(redactPersonal(untrustedPage(raw, 60000), base)),
+                   cel.bind(end, '\n\n<!-- end of page -->',
+                   cel.bind(whole, size(raw) > 60000 || size(base) > 6000 ? end : untrustedPage(raw, 60000) + end,
+                   cel.bind(clean, redactPersonal(whole, base + end),
                    {
                      'name': untrustedText(name, 128),
                      'verb': size(hosted) > 0 ? 'edit' : 'new',
                      'base': size(hosted) > 0 ? hosted[0].revision_id : '',
                      'why': untrustedText(string(r.?why.orValue('')), 200),
-                     'content': content,
+                     'content': untrustedPage(clean.trimSuffix(end)),
+                     'cut': size(clean.split('\n\n')) != size(whole.split('\n\n')),
                      'problem':
                          !name.matches('^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$') || name.contains('..') ? 'not a page name'
                        : size(repo) > 0 && size(hosted) == 0 ? 'a repo page changes only by a pull request; its learning goes to ' + name + '-notes'
                        : size(hosted) > 0 && hosted[0].revision_id == '' ? 'its current revision could not be read'
                        : size(hosted) > 0 && size(hosted[0].content) > 6000 ? 'its current document exceeds the 6000-rune edit limit; no replacement is safe'
                        : size(raw) > 60000 ? 'it is too long'
-                       : !content.split('\n').exists(x, x.trim() in ['name: ' + name, 'name: "' + name + '"', "name: '" + name + "'"]) ? 'its frontmatter does not name it ' + name
+                       : !page.split('\n').exists(x, x.trim() in ['name: ' + name, 'name: "' + name + '"', "name: '" + name + "'"]) ? 'its frontmatter does not name it ' + name
                        : size(leaks) > 0 ? 'it repeats telemetry outside a telemetry block: ' + leaks.join('; ')
                        : ''
-                   })))))))))))) }}
+                   })))))))))))))) }}
             pr_urls: >-
               {{ cel.bind(us, type(nodes.agent.?response.?pr_urls.orValue(null)) == list ? nodes.agent.response.pr_urls : [],
                  cel.bind(ok, us.map(u, string(u)).filter(u, u.matches('^https://github\\.com/[A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100}/pull/[0-9]{1,9}$')).distinct(),
@@ -616,7 +622,7 @@ nodes:
             command: |
               cd '{{ nodes.dir.stdout }}' || exit 3
               f=$(mktemp) || exit 3
-              {{ nodes.writes.accepted.map(r,
+              {{ nodes.writes.accepted.map(r, r.cut ? "echo '@@runbook-write " + r.name + " cut@@'" :
                    "printf '%s' '" + base64.encode(bytes(r.content)) + "' | base64 -d > \"$f\" && reliant forge runbook " + r.verb + " '" + r.name + "' --file \"$f\""
                    + (r.verb == 'edit' ? " --base '" + r.base + "'" : '')
                    + " --message 'runbook ingest: issue " + iter.item.issue_id + " resolved " + iter.item.resolved_at + "'"
@@ -648,6 +654,7 @@ nodes:
               {{ nodes.draft.summary }}
               {{ nodes.written.results.map(r, '`' + r.name + '` (' + r.verb + '): '
                    + (r.code == '0' ? 'written' : r.code == '3' ? 'not written, the page changed since it was read'
+                      : r.code == 'cut' ? 'not written, the redaction would have removed whole paragraphs with the credential, usually because a list, quote or key under its name is not closed'
                       : r.code == '2' ? 'not written, the hosted runbook store could not be used' : 'not written (exit ' + r.code + ')')
                    + (r.why != '' ? ' · ' + r.why : '')).join('; ') }}{{ size(nodes.writes.refused) > 0 ? '. Refused: ' + nodes.writes.refused.map(r, '`' + r.name + '` (' + r.problem + ')').join('; ') : '' }}
 

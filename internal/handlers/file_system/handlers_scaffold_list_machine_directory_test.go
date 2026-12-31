@@ -16,8 +16,8 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 
+	"github.com/reliant-labs/reliant/internal/config"
 	file_system "github.com/reliant-labs/reliant/internal/handlers/file_system"
-	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // TestListMachineDirectory_Generated runs the canonical scaffold rows for ListMachineDirectory.

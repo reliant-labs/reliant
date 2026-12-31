@@ -576,6 +576,11 @@ func (e *InlineWorkflowExecutor) buildSubWorkflowInputsWithOwnership() (map[stri
 		return e.workflowInputs, nil, nil
 	}
 
+	args := model.GetSubWorkflowArgs(e.node)
+	if err := refuseUnknownCaps(e.ctx, e.nodeID, model.CelStringRaw(args.GetRef()), args.GetArgs(), e.subWorkflow); err != nil {
+		return nil, nil, err
+	}
+
 	subInputs := make(map[string]interface{})
 	ownedKeys := make(map[string]bool)
 
