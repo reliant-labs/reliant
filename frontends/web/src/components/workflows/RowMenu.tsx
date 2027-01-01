@@ -38,8 +38,9 @@ export function RowMenu({ label, actions }: { label: string; actions: RowMenuAct
     <DropdownMenu
       align="right"
       label={label}
-      // Wide enough for its actions; a note wraps rather than widening it.
-      menuClassName="min-w-44 max-w-64"
+      // A width, so a note wraps rather than stretching the menu to one line
+      // (the popover sets its own max-width).
+      menuClassName={actions.some((action) => action.note) ? "w-64" : "min-w-44"}
       trigger={(props) => (
         <Tooltip content={label} side="left" delay={300} triggerClassName="inline-flex">
           <button

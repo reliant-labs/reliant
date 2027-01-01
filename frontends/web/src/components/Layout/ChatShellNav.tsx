@@ -1033,7 +1033,7 @@ export function ChatShellNav({
   const [editingTitle, setEditingTitle] = useState("");
   const [movingChatId, setMovingChatId] = useState<string | null>(null);
   const [continuingChatId, setContinuingChatId] = useState<string | null>(null);
-  // The chat, or the saved workflow behind one, whose share dialog is open.
+  // The chat whose share dialog is open.
   const [sharingChatId, setSharingChatId] = useState<string | null>(null);
 
   // Ref for scroll container
