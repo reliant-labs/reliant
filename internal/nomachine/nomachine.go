@@ -37,6 +37,24 @@ func Is(ctx context.Context) bool {
 	return marked
 }
 
+type chatKey struct{}
+
+// WithChat names the chat whose work ctx does, for a transport to ask that
+// chat whether it may use a machine at all. It is separate from the log scope's
+// chat id: what may reach a machine does not depend on what telemetry records.
+func WithChat(ctx context.Context, chatID string) context.Context {
+	return context.WithValue(ctx, chatKey{}, chatID)
+}
+
+// ChatID is the chat WithChat named, "" for none.
+func ChatID(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	id, _ := ctx.Value(chatKey{}).(string)
+	return id
+}
+
 // ErrNoMachine is what a transport returns for a marked context. Its text
 // deliberately does NOT contain daemonoffline.ErrorSubstring ("no daemon
 // connected"): the offline circuit breaker counts that substring, and a run

@@ -1,9 +1,11 @@
 package project
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -267,11 +269,11 @@ func TestListProjectsWithApps_OwnerDefaultOrg(t *testing.T) {
 	}
 }
 
-// Deleting a project takes its apps out of the list with it: the app its
-// code held is not listed again as an app without code here, under the name
-// the project just had, while the delete can be restored; restoring it links
-// the app to the project again. Another member, who never held it, still
-// sees the org's app.
+// Deleting a project takes the apps it held that have no environment left out
+// of the list with it, for every member: such an app is not listed again as an
+// app without code, under the name the project just had, while the delete can
+// be restored. Restoring it links the app to the project again, and the others
+// see it as before.
 func TestListProjectsWithApps_DeletedProjectsAppsLeaveWithIt(t *testing.T) {
 	f, repo := newWithAppsFixture(t)
 	apps := &fakeHostedApps{apps: f.Apps}
@@ -301,8 +303,8 @@ func TestListProjectsWithApps_DeletedProjectsAppsLeaveWithIt(t *testing.T) {
 	if unlinked != "legacy-app" {
 		t.Fatalf("owner's unlinked after deleting the project %v, want its app gone with it (only legacy-app)", unlinked)
 	}
-	if unlinked, _ := unlinkedOf(f.Viewer, "viewer-token"); unlinked != "secret-app" {
-		t.Fatalf("viewer's unlinked %v, want the org's app still listed for a member who never held it", unlinked)
+	if unlinked, _ := unlinkedOf(f.Viewer, "viewer-token"); unlinked != "" {
+		t.Fatalf("viewer's unlinked %v, want the deleted project's app gone for a colleague too", unlinked)
 	}
 
 	if _, err := svc.RestoreProject(f.Owner, connect.NewRequest(&reliantv1.RestoreProjectRequest{ProjectId: f.SecretID})); err != nil {
@@ -311,6 +313,9 @@ func TestListProjectsWithApps_DeletedProjectsAppsLeaveWithIt(t *testing.T) {
 	unlinked, resp = unlinkedOf(f.Owner, "owner-token")
 	if links := appLinks(byProjectID(resp)[f.SecretID]); links != "secret-app@:SOURCE" || unlinked != "legacy-app" {
 		t.Fatalf("after the restore: project apps %q unlinked %q, want secret-app linked again", links, unlinked)
+	}
+	if unlinked, _ := unlinkedOf(f.Viewer, "viewer-token"); unlinked != "secret-app" {
+		t.Fatalf("viewer's unlinked after the restore %v, want the org's app listed as before the delete", unlinked)
 	}
 }
 
@@ -327,6 +332,7 @@ func scheduledAppsDeps(t *testing.T, f *withAppsFixture, repo *db.TestDB, apps H
 		Detachments: store.NewProjectDaemonDetachmentExtStore(o), ProjectConfigs: store.NewProjectConfigExtStore(o),
 		Ledger: store.NewProjectOrgMoveExtStore(o), Purges: projectpurge.New(projectpurge.Deps{DB: o}),
 		Projects: projectaccesstest.For(repo), Shared: store.NewShareEventExtStore(o), Orgs: f.Membership, Apps: apps,
+		AppLinks: store.NewProjectHostedAppLinkExtStore(o),
 	}
 }
 
@@ -406,31 +412,174 @@ func TestListProjectsWithApps_ScheduledForDeletion(t *testing.T) {
 	}
 }
 
-// A project scheduled for deletion still takes the apps it held out of the
-// list when one of them is itself scheduled for deletion.
-func TestListProjectsWithApps_DeletedProjectsScheduledApp(t *testing.T) {
-	f, repo := newWithAppsFixture(t)
-	purge := time.Now().UTC().Add(7 * 24 * time.Hour)
-	apps := append([]controlplane.HostedApp{}, f.Apps...)
-	for i := range apps {
-		if apps[i].Name == "secret-app" {
-			apps[i].PurgeAfter = &purge
+// A deleted project's app that still has an environment is running, and one
+// scheduled for deletion is where Cancel deletion is reached: neither is
+// hidden from anyone, the person who deleted the project included.
+func TestListProjectsWithApps_DeletedProjectKeepsRunningAndScheduledApps(t *testing.T) {
+	purge := time.Now().UTC().Truncate(time.Second).Add(7 * 24 * time.Hour)
+	for _, tc := range []struct {
+		name      string
+		change    func(*controlplane.HostedApp)
+		wantPurge string
+	}{
+		{name: "a live environment", change: func(a *controlplane.HostedApp) { a.Environments = []string{"prod"} }},
+		{name: "scheduled for deletion", change: func(a *controlplane.HostedApp) { a.PurgeAfter = &purge }, wantPurge: purge.Format(time.RFC3339)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, repo := newWithAppsFixture(t)
+			apps := append([]controlplane.HostedApp{}, f.Apps...)
+			for i := range apps {
+				if apps[i].Name == "secret-app" {
+					tc.change(&apps[i])
+				}
+			}
+			svc := NewTestProject(t, WithProjectDeps(scheduledAppsDeps(t, f, repo, &fakeHostedApps{apps: apps})))
+			deleteProject(t, svc, f.Owner, f.SecretID)
+			for who, ctx := range map[string]context.Context{"the deleter": f.Owner, "a colleague": f.Viewer} {
+				app := unlinkedApp(t, svc, ctx, "secret-app")
+				if app == nil || app.GetPurgeAfter() != tc.wantPurge {
+					t.Errorf("%s's secret-app %v, want it listed with purge_after %q", who, app, tc.wantPurge)
+				}
+			}
+		})
+	}
+}
+
+// What a colleague is still offered after a project is deleted: an app another
+// live project holds, even one they cannot read; an app only a nested
+// repository of the deleted folder names; and an app only a deleted project of
+// another org names.
+func TestListProjectsWithApps_DeletedProjectsAppsThatStayListed(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	addProject := func(t *testing.T, repo *db.TestDB, id, user string, repos map[string]string) {
+		t.Helper()
+		ctx := context.Background()
+		org := viewertest.OrgID
+		if err := rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: id, UserID: user, OrgID: &org, Name: id,
+			Path: "/home/" + user + "/" + id, CreatedAt: now, UpdatedAt: now, LastActive: now}); err != nil {
+			t.Fatal(err)
+		}
+		for path, app := range repos {
+			repoID := "repo-" + id + "-" + path
+			if err := rowreads.Of(repo).CreateRepo(ctx, &core.Repo{ID: repoID, ProjectID: id, Name: path, RelativePath: path,
+				CreatedAt: now, UpdatedAt: now}); err != nil {
+				t.Fatal(err)
+			}
+			if err := rowreads.Of(repo).SetRepoForgeApps(ctx, repoID, []core.RepoForgeApp{{Name: app}}, true); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
-	svc := NewTestProject(t, WithProjectDeps(scheduledAppsDeps(t, f, repo, &fakeHostedApps{apps: apps})))
-	if _, err := svc.DeleteProject(f.Owner, connect.NewRequest(&reliantv1.DeleteProjectRequest{ProjectId: f.SecretID})); err != nil {
+	service := func(t *testing.T, f *withAppsFixture, repo *db.TestDB, extra ...string) *Service {
+		apps := append([]controlplane.HostedApp{}, f.Apps...)
+		for _, name := range extra {
+			apps = append(apps, controlplane.HostedApp{Name: name, CreatedAt: now})
+		}
+		return NewTestProject(t, WithProjectDeps(scheduledAppsDeps(t, f, repo, &fakeHostedApps{apps: apps})))
+	}
+
+	t.Run("another member's private project names it", func(t *testing.T) {
+		f, repo := newWithAppsFixture(t)
+		addProject(t, repo, "also-"+f.SecretID, "third-"+f.SecretID, map[string]string{"": "secret-app"})
+		svc := service(t, f, repo)
+		deleteProject(t, svc, f.Owner, f.SecretID)
+		if unlinkedApp(t, svc, f.Viewer, "secret-app") == nil {
+			t.Fatal("secret-app left the list while another live project holds it")
+		}
+	})
+
+	t.Run("a nested repository of the deleted folder names it", func(t *testing.T) {
+		f, repo := newWithAppsFixture(t)
+		folder := "folder-" + f.SecretID
+		addProject(t, repo, folder, f.OwnerID, map[string]string{"services/a": "nested-app", "services/b": "other-app"})
+		svc := service(t, f, repo, "nested-app")
+		deleteProject(t, svc, f.Owner, folder)
+		if unlinkedApp(t, svc, f.Viewer, "nested-app") == nil {
+			t.Fatal("deleting a parent folder hid an app only a nested repository names")
+		}
+		if unlinkedApp(t, svc, f.Owner, "nested-app") != nil {
+			t.Fatal("the deleter is offered an app of the folder they deleted")
+		}
+	})
+
+	t.Run("a deleted project of another org names it", func(t *testing.T) {
+		f, repo := newWithAppsFixture(t)
+		if err := rowreads.Of(repo).SetRepoForgeApps(context.Background(), "repo-"+f.ElsewhereID,
+			[]core.RepoForgeApp{{Name: "thing"}, {Subpath: "x", Name: "abroad-app"}}, true); err != nil {
+			t.Fatal(err)
+		}
+		svc := service(t, f, repo, "abroad-app")
+		// The viewer has left that org, so no rpc of theirs deletes it.
+		if _, err := repo.ORM().Bun().NewRaw(`UPDATE projects SET delete_after = ?1, deleted_by = user_id WHERE id = ?0`,
+			f.ElsewhereID, now.Add(7*24*time.Hour)).Exec(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		for who, ctx := range map[string]context.Context{"its owner": f.Viewer, "a colleague": f.Owner} {
+			if unlinkedApp(t, svc, ctx, "abroad-app") == nil {
+				t.Errorf("%s no longer sees the org's app a deleted project of another org names", who)
+			}
+		}
+	})
+}
+
+// failingDeletedAppsRead is the real link store with the deleted projects'
+// read failing.
+type failingDeletedAppsRead struct{ HostedAppLinks }
+
+func (failingDeletedAppsRead) AppsOnlyDeletedProjectsHold(context.Context, string, []string) ([]string, error) {
+	return nil, errors.New("database unavailable")
+}
+
+// Without the read of the deleted projects' apps the list is not failed and
+// drops nothing for a colleague, and says so once.
+func TestListProjectsWithApps_DeletedProjectsAppsReadUnavailable(t *testing.T) {
+	for name, links := range map[string]func(HostedAppLinks) HostedAppLinks{
+		"the read fails":    func(l HostedAppLinks) HostedAppLinks { return failingDeletedAppsRead{l} },
+		"no app link store": func(HostedAppLinks) HostedAppLinks { return nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, repo := newWithAppsFixture(t)
+			deps := scheduledAppsDeps(t, f, repo, &fakeHostedApps{apps: f.Apps})
+			deps.AppLinks = links(store.NewProjectHostedAppLinkExtStore(repo.ORM()))
+			svc := NewTestProject(t, WithProjectDeps(deps))
+			deleteProject(t, svc, f.Owner, f.SecretID)
+
+			var logs bytes.Buffer
+			prev := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+			defer slog.SetDefault(prev)
+			if unlinkedApp(t, svc, f.Viewer, "secret-app") == nil {
+				t.Fatal("the app left the list without the read that says to drop it")
+			}
+			if got := strings.Count(logs.String(), "stay listed"); got != 1 {
+				t.Fatalf("%d warnings, want 1:\n%s", got, logs.String())
+			}
+		})
+	}
+}
+
+func deleteProject(t *testing.T, svc *Service, ctx context.Context, projectID string) {
+	t.Helper()
+	if _, err := svc.DeleteProject(ctx, connect.NewRequest(&reliantv1.DeleteProjectRequest{ProjectId: projectID})); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// unlinkedApp is the org's app-only row named name as ctx's caller lists it;
+// nil when it is not listed.
+func unlinkedApp(t *testing.T, svc *Service, ctx context.Context, name string) *reliantv1.HostedApp {
+	t.Helper()
 	org := viewertest.OrgID
-	resp, err := listWithApps(t, svc, f.Owner, "owner-token", &org)
+	resp, err := listWithApps(t, svc, ctx, "token", &org)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, a := range resp.GetUnlinkedApps() {
-		if a.GetName() == "secret-app" {
-			t.Fatalf("the deleted project's scheduled app is listed as an app without code: %+v", a)
+		if a.GetName() == name {
+			return a
 		}
 	}
+	return nil
 }
 
 // An org the caller is not a member of is refused, named or forged, before

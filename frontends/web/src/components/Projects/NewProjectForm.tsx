@@ -27,7 +27,7 @@ import { CLOUD_PROJECT_ROOT } from "@/lib/cloudProjectPath";
 import { useLocalDaemonId } from "@/lib/localMachine";
 import { machineDisplayName } from "@/lib/machineName";
 import { newChatPath } from "@/lib/paths";
-import { basename, collapseHomePath, dirname, isAbsolutePath, isWindowsPath, joinPath } from "@/lib/pathUtils";
+import { basename, collapseHomePath, dirname, isAbsolutePath, isWindowsPath, joinPath, pathColonWarning } from "@/lib/pathUtils";
 import { useCurrentMachineStore } from "@/store/currentMachineStore";
 
 import { DirectoryPicker } from "./DirectoryPicker";
@@ -242,6 +242,7 @@ function NewProjectForm({
     : pathTaken
       ? "That folder already exists. Choose another, or use Open a folder to work in it."
       : null;
+  const colonWarning = path && !pathInvalid ? pathColonWarning(path) : null;
   const canCreate = !problem && !pathProblem && !!path && !busy;
 
   const submit = async () => {
@@ -367,6 +368,11 @@ function NewProjectForm({
         {(problem || pathProblem || error) && (
           <p className="text-ui text-ink" role="alert" data-testid="new-project-problem">
             {problem || pathProblem || error}
+          </p>
+        )}
+        {colonWarning && (
+          <p className="text-ui text-warning-ink" role="status" data-testid="new-project-colon">
+            {colonWarning}
           </p>
         )}
 

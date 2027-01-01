@@ -53,6 +53,8 @@ type countingStarter struct {
 	mu     sync.Mutex
 	starts int
 	last   v2.WorkflowInput
+	// failNext, when set, is the next root start's error, once.
+	failNext error
 	// runs is every root started, by workflow id, as Temporal describes it.
 	runs map[string]*workflowservice.DescribeWorkflowExecutionResponse
 }
@@ -61,6 +63,10 @@ func (s *countingStarter) ExecuteWorkflow(_ context.Context, options client.Star
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if root, isRoot := args[0].(v2.WorkflowInput); isRoot {
+		if err := s.failNext; err != nil {
+			s.failNext = nil
+			return nil, err
+		}
 		s.starts++
 		s.last = root
 		if err := s.describe(options); err != nil {

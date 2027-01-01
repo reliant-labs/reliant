@@ -95,6 +95,50 @@ func bindPoolCatalog(ctx context.Context, pools PoolCatalogs, t *core.Trigger) (
 	return &bound, digest, "", nil
 }
 
+// BoundToPoolCatalog is bindPoolCatalog for deciding on an event before it is
+// fired: the trigger to read its declaration and filter through. With no member
+// synced there is nothing to decide against, which is a *DeclarationError like
+// any unusable declaration, never a guess from the union.
+func BoundToPoolCatalog(ctx context.Context, pools PoolCatalogs, t *core.Trigger) (*core.Trigger, error) {
+	bound, _, wait, err := bindPoolCatalog(ctx, pools, t)
+	if err != nil {
+		return nil, err
+	}
+	if wait != "" {
+		return nil, &DeclarationError{Workflow: t.Workflow, Name: triggerName(t), Reason: wait}
+	}
+	return bound, nil
+}
+
+// PoolCatalogsForOneArrival is pools for every trigger one arrival reaches
+// (ForOneArrival): each pool's members are read once. Nil when pools is.
+func PoolCatalogsForOneArrival(pools PoolCatalogs) PoolCatalogs {
+	if pools == nil {
+		return nil
+	}
+	return &arrivalPoolCatalogs{inner: pools, read: map[[3]string]agreedCatalog{}}
+}
+
+type agreedCatalog struct {
+	daemonID, digest string
+	err              error
+}
+
+type arrivalPoolCatalogs struct {
+	inner PoolCatalogs
+	read  map[[3]string]agreedCatalog
+}
+
+func (p *arrivalPoolCatalogs) AgreedCatalog(ctx context.Context, userID, poolID, projectID string) (string, string, error) {
+	key := [3]string{userID, poolID, projectID}
+	got, ok := p.read[key]
+	if !ok {
+		got.daemonID, got.digest, got.err = p.inner.AgreedCatalog(ctx, userID, poolID, projectID)
+		p.read[key] = got
+	}
+	return got.daemonID, got.digest, got.err
+}
+
 // errNoPlacer is a pool-bound trigger fired by a process with no placer
 // wired: a configuration bug, retried rather than guessed around.
 var errNoPlacer = errors.New("machine pool placement is not configured on this worker")

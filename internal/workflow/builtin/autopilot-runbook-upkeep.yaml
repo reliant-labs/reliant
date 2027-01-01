@@ -15,7 +15,8 @@ description: |
 
   Reviewed hosted field notes (`*-notes` pages bound to a repo page's alert) are batched into ONE pull request
   that adds them to docs/runbooks/ (`reliant forge runbook promote`, pinned to the reviewed revision), pushed as
-  an autopilot/ branch. Nothing is archived: after the pull request merges, `reliant forge runbook promote
+  an autopilot/ branch. Unless GitHub says the repository is private or internal, a page that quotes production
+  telemetry (a ```telemetry block) stays hosted, and the report names it. Nothing is archived: after the pull request merges, `reliant forge runbook promote
   --archive <name>` archives each hosted page. Never merges. Part of the Autopilot pack.
 automation_only: true
 
@@ -536,6 +537,38 @@ nodes:
       owner: "{{ inputs.repo.split('/')[0] }}"
       repo: "{{ inputs.repo.split('/')[1] }}"
 
+  # A reviewed page may quote what production said in a ```telemetry block. A member reviewed it as a runbook, not for
+  # publication, so it goes into the repository only where GitHub says that is private or internal. For any other
+  # repository each page is read first, and one that has such a block, or that could not be read at the reviewed
+  # revision, stays hosted.
+  # lint:allow requires-undeclared-tool — reliant is the daemon's own binary; a page it cannot show is not promoted
+  # lint:allow run-exit-code-unread — one exit code cannot speak for several pages: batch reads each page's own document
+  - id: notes_read
+    type: run
+    condition: "!(nodes.repo_info.data.?private.orValue(false) == true && nodes.repo_info.data.?visibility.orValue('') in ['private', 'internal'])"
+    tolerate_failure: true
+    timeout: 5m
+    args:
+      command: |
+        cd '{{ nodes.dir.stdout }}' || exit 3
+        {{ nodes.derived.notes.map(n, "reliant forge runbook show '" + n.name + "' --store hosted --revision '" + n.revision + "' --json 2>/dev/null; echo; echo @@note-end@@").join('\n') }}
+
+  # The pages to promote, and those held back: `quotes` for a telemetry block, `unread` for a page not read.
+  # Conservatively accept unordered/ordered list and blockquote prefixes, including nested containers.
+  - id: batch
+    type: compute
+    outputs:
+      private: "{{ nodes.repo_info.data.?private.orValue(false) == true && nodes.repo_info.data.?visibility.orValue('') in ['private', 'internal'] }}"
+      pages: >-
+        {{ cel.bind(private, nodes.repo_info.data.?private.orValue(false) == true && nodes.repo_info.data.?visibility.orValue('') in ['private', 'internal'],
+           cel.bind(segs, string(nodes.?notes_read.?stdout.orValue('')).split('\n@@note-end@@'),
+           lists.range(size(nodes.derived.notes)).map(i, cel.bind(n, nodes.derived.notes[i],
+             cel.bind(d, i < size(segs) && size(segs[i]) < 1000000 ? json.decode(segs[i]).orValue({}) : {},
+             cel.bind(page, type(d) == map && type(d.?page.orValue(null)) == map ? d.page : {},
+             merge(n, {'state': private ? 'promote'
+                 : (string(page.?name.orValue('')) != n.name || string(page.?revision.?id.orValue('')) != n.revision || type(page.?body.orValue(null)) != string ? 'unread'
+                 : (page.body.matches('(?im)^[ \\t>*+0-9.)-]*(`{3,}|~{3,})[ \\t]*telemetry') ? 'quotes' : 'promote'))}))))))) }}
+
   - id: wt
     type: create_worktree
     args:
@@ -570,16 +603,16 @@ nodes:
     args:
       command: |
         cd '{{ nodes.wdir.stdout }}' || exit 3
-        {{ nodes.derived.notes.map(n, "reliant forge runbook promote '" + n.name + "' --revision '" + n.revision + "' --json 2>/dev/null; echo; echo @@promote-end@@").join('\n') }}
+        {{ nodes.batch.pages.filter(n, n.state == 'promote').map(n, "reliant forge runbook promote '" + n.name + "' --revision '" + n.revision + "' --json 2>/dev/null; echo; echo @@promote-end@@").join('\n') }}
 
   - id: promoted
     type: compute
     outputs:
       pages: >-
         {{ cel.bind(segs, string(nodes.?promote.?stdout.orValue('')).split('\n@@promote-end@@'),
-           lists.range(size(nodes.derived.notes)).filter(i, i < size(segs) && size(segs[i]) < 1000000
-               && cel.bind(d, json.decode(segs[i]).orValue({}), type(d) == map && string(d.?name.orValue('')) == nodes.derived.notes[i].name && string(d.?path.orValue('')) != ''))
-             .map(i, merge(nodes.derived.notes[i], {'path': untrustedText(string(json.decode(segs[i]).orValue({}).path), 250)}))) }}
+           lists.range(size(nodes.batch.pages.filter(n, n.state == 'promote'))).filter(i, i < size(segs) && size(segs[i]) < 1000000
+               && cel.bind(d, json.decode(segs[i]).orValue({}), type(d) == map && string(d.?name.orValue('')) == nodes.batch.pages.filter(n, n.state == 'promote')[i].name && string(d.?path.orValue('')) != ''))
+             .map(i, merge(nodes.batch.pages.filter(n, n.state == 'promote')[i], {'path': untrustedText(string(json.decode(segs[i]).orValue({}).path), 250)}))) }}
 
   - id: notes_publish
     type: git_publish
@@ -641,7 +674,7 @@ nodes:
 
         **Revisions written (unreviewed until a member reviews them):** {{ size(nodes.capped.writes) == 0 ? 'none.' : '\n' + nodes.capped.writes.map(w, '- ' + w.name + ': ' + (w.key in nodes.?write.?_results.orValue({}) && nodes.?write.?_results.orValue({})[w.key].written == true ? 'written' : 'NOT written' + (w.key in nodes.?write.?_results.orValue({}) && nodes.?write.?_results.orValue({})[w.key].detail != '' ? ' (' + nodes.?write.?_results.orValue({})[w.key].detail + ')' : '')) + '. ' + w.message).join('\n') }}{{ nodes.capped.skipped > 0 ? '\n' + string(nodes.capped.skipped) + ' more proposal(s) were not written (over the cap of ' + string(nodes.derived.budget) + ', or invalid: an unknown page, a stale base revision or a repo page).' : '' }}{{ nodes.capped.cut.map(n, '\n- ' + n + ': NOT written, the page is as it was: the redaction would have removed whole paragraphs with the credential, usually because a list, quote or key under its name is not closed.').join('') }}
 
-        **Field notes:** {{ size(nodes.derived.notes) == 0 ? 'no reviewed notes to batch.' : (string(nodes.?notes_pr.?data.?html_url.orValue('')) != '' ? 'opened ' + string(nodes.?notes_pr.?data.?html_url.orValue('')) + ' with ' + string(size(nodes.?promoted.?pages.orValue([]))) + ' page(s).' : (nodes.?notes_skip.orValue(null) != null ? 'not batched (an open pull request or a failed search).' : 'not batched: ' + string(size(nodes.derived.notes)) + ' page(s) could not be promoted or published.')) }}{{ size(nodes.derived.awaiting_archive) > 0 ? '\nPromoted, awaiting archive once the repo page ships: ' + nodes.derived.awaiting_archive.map(n, '`reliant forge runbook promote --archive ' + n + '`').join(', ') + '.' : '' }}
+        **Field notes:** {{ size(nodes.derived.notes) == 0 ? 'no reviewed notes to batch.' : (string(nodes.?notes_pr.?data.?html_url.orValue('')) != '' ? 'opened ' + string(nodes.?notes_pr.?data.?html_url.orValue('')) + ' with ' + string(size(nodes.?promoted.?pages.orValue([]))) + ' page(s).' : (nodes.?notes_skip.orValue(null) != null ? 'not batched (an open pull request or a failed search).' : (size(nodes.?batch.?pages.orValue([])) > 0 && !nodes.?batch.?pages.orValue([]).exists(n, n.state == 'promote') ? 'none promoted.' : 'not batched: ' + string(size(nodes.derived.notes)) + ' page(s) could not be promoted or published.'))) }}{{ nodes.?batch.?pages.orValue([]).filter(n, n.state != 'promote').map(n, '\n- `' + n.name + '` stays a hosted page: ' + (n.state == 'quotes' ? 'it quotes production telemetry, and GitHub does not say that ' + inputs.repo + ' is private. Remove its telemetry block and have the page reviewed again to have it promoted.' : 'it could not be read to check that it quotes no telemetry, and GitHub does not say that ' + inputs.repo + ' is private.')).join('') }}{{ size(nodes.derived.awaiting_archive) > 0 ? '\nPromoted, awaiting archive once the repo page ships: ' + nodes.derived.awaiting_archive.map(n, '`reliant forge runbook promote --archive ' + n + '`').join(', ') + '.' : '' }}
 
   # What did not work: a refused write, a field-notes pull request that could not be published or opened.
   # lint:allow edge-no-default — no problems is the successful end: problems is the last step then, and only problems route on to ended_failed
@@ -655,8 +688,9 @@ nodes:
            + (!nodes.proposals.reviewed ? ['the reviewer did not complete a structured review'] : [])
            + (nodes.?notes_open.?is_error.orValue(false) ? ['the open-pull-request search failed'] : [])
            + (nodes.?repo_info.?is_error.orValue(false) ? ['the repository lookup failed'] : [])
+           + nodes.?batch.?pages.orValue([]).filter(n, n.state == 'unread').map(n, 'field-notes page ' + n.name + ' was not promoted: it could not be read to check that it quotes no telemetry')
            + (nodes.?wdir.orValue(null) != null && (nodes.?wdir.?exit_code.orValue(1) != 0 || nodes.?wdir.?stdout.orValue('') == '') ? ['the field-notes checkout was not found'] : [])
-           + (nodes.?promote.orValue(null) != null ? nodes.derived.notes.filter(n, !nodes.?promoted.?pages.orValue([]).exists(p, p.name == n.name)).map(n, 'field-notes page ' + n.name + ' was not promoted') : [])
+           + (nodes.?promote.orValue(null) != null ? nodes.?batch.?pages.orValue([]).filter(n, n.state == 'promote').filter(n, !nodes.?promoted.?pages.orValue([]).exists(p, p.name == n.name)).map(n, 'field-notes page ' + n.name + ' was not promoted') : [])
            + (nodes.?notes_publish.orValue(null) != null && (nodes.?notes_publish.?pushed.orValue(false) != true || nodes.?notes_publish.?refused.orValue(false) == true) ? ['the field-notes branch was not published'] : [])
            + (nodes.?notes_pr.orValue(null) != null && (nodes.?notes_pr.?is_error.orValue(false) || string(nodes.?notes_pr.?data.?html_url.orValue('')) == '') ? ['the field-notes pull request could not be opened'] : []) }}
 
@@ -757,12 +791,22 @@ edges:
     default: report
   - from: repo_info
     cases:
-      - to: [wt]
+      - to: [notes_read]
         condition: "!nodes.repo_info.is_error"
         label: readable
       - to: [report]
         condition: "true"
         label: unreadable
+  - from: notes_read
+    default: batch
+  - from: batch
+    cases:
+      - to: [wt]
+        condition: "nodes.batch.pages.exists(n, n.state == 'promote')"
+        label: promote
+      - to: [report]
+        condition: "true"
+        label: all_held
   - from: wt
     default: wdir
   - from: wdir

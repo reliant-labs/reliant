@@ -20,6 +20,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/reliantcloud"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers"
 )
@@ -184,8 +185,9 @@ func TestPreviewTriggerMatchesJoinsWhatAStoredTriggerRecorded(t *testing.T) {
 		return store.NewTriggerWritesExtStore(env.repo.ORM()).CreateTriggerInOrg(ctx, stored)
 	}))
 	// The poll recorded e1 (and, say, a rate limit skipped it).
+	eventID := uuid.NewString()
 	_, err = store.InsertTriggerEventIfAbsent(ctx, env.repo.ORM(), &core.TriggerEvent{
-		ID: uuid.NewString(), TriggerID: &stored.ID, UserID: env.userID, Kind: core.TriggerEventKindIntegration,
+		ID: eventID, TriggerID: &stored.ID, UserID: env.userID, Kind: core.TriggerEventKindIntegration,
 		DedupeKey: stored.ID + ":" + items[0].ID, OccurredAt: items[0].OccurredAt,
 		Payload: map[string]any{"delivery_id": items[0].ID}, Outcome: core.TriggerEventSkipped, OutcomeDetail: "rate limited",
 		Sender: &core.TriggerSender{Kind: core.TriggerSenderKindWebhook, ID: reliantcloud.ID, Verified: true}, CreatedAt: now,
@@ -215,6 +217,17 @@ func TestPreviewTriggerMatchesJoinsWhatAStoredTriggerRecorded(t *testing.T) {
 	assert.EqualValues(t, 1, edited.Msg.GetMatched())
 	assert.Equal(t, items[2].ID, edited.Msg.GetEvents()[0].GetDeliveryId())
 	assert.Equal(t, reliantv1.TriggerEventOutcome_TRIGGER_EVENT_OUTCOME_LAUNCHED, edited.Msg.GetEvents()[0].GetOutcome())
+
+	// It still does once the chat the event launched is deleted.
+	chatID := uuid.NewString()
+	require.NoError(t, rowreads.Of(env.repo).CreateChat(ctx, &core.Chat{ID: chatID, UserID: env.userID, ProjectID: env.projectID, Title: "run", CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, store.UpdateTriggerEventOutcome(ctx, env.repo.ORM(), eventID, core.TriggerEventLaunched, "", &chatID))
+	require.NoError(t, store.RemoveChat(ctx, env.repo.ORM(), chatID))
+	resp, err = env.svc.PreviewTriggerMatches(env.ctx, connect.NewRequest(&reliantv1.PreviewTriggerMatchesRequest{TriggerId: &stored.ID}))
+	require.NoError(t, err)
+	for _, m := range resp.Msg.GetEvents() {
+		assert.Equal(t, m.GetDeliveryId() == items[0].ID, m.Recorded != nil, m.GetDeliveryId())
+	}
 }
 
 // Another user's trigger is NotFound, exactly like a missing one.

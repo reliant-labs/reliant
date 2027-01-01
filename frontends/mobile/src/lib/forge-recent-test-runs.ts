@@ -12,6 +12,7 @@ export type ForgeRecentTestRun = {
   lane: string;
   commit: string;
   createdAt: string;
+  coveragePercent: number | null;
   outcome: "passed" | "failed" | "undetermined" | "unknown";
   ingest: "pending" | "ingested" | "failed" | "unknown";
 };
@@ -23,6 +24,14 @@ function object(value: unknown): value is Record<string, unknown> {
 function optionalString(value: unknown): string {
   if (value == null) return "";
   if (typeof value !== "string") throw new Error("Invalid test run response");
+  return value;
+}
+
+function coveragePercent(value: unknown): number | null {
+  if (value == null) return null;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 100) {
+    return null;
+  }
   return value;
 }
 
@@ -73,6 +82,7 @@ export function decodeForgeRecentTestRuns(
       lane: optionalString(row.lane),
       commit: optionalString(row.gitCommit),
       createdAt: optionalString(row.createdAt),
+      coveragePercent: coveragePercent(row.coveragePercent),
       outcome: enumValue(row.outcome, outcomes),
       ingest: enumValue(row.ingestState, ingestStates),
     };

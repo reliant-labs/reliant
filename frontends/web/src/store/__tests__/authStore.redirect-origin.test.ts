@@ -12,9 +12,9 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
  * identity provider as a public redirect target, which is what produced
  * callbacks like `http://127.0.0.1:61655/auth/callback?code=...`.
  *
- * The fix routes the redirect through the hosted app URL instead of the
- * renderer's own origin, so a loopback origin can never leak into a
- * provider-facing redirect.
+ * Provider linking must use a deliberately bound loopback listener, never
+ * the renderer's incidental origin or a hosted callback without its verifier.
+ * Older desktop builds without that listener must ask for an update.
  */
 
 const signInWithOAuthMock = vi.fn()
@@ -110,26 +110,24 @@ describe('OAuth redirect target in a packaged Electron build', () => {
     })
   })
 
-  it('never sends a loopback address as the identity provider redirect', async () => {
-    // linkIdentity is the flow that runs in packaged Electron (sign-in proper
-    // goes through the daemon), so it is the one that leaked the port.
+  it('asks older desktops to update instead of starting a stranded link flow', async () => {
     const { useAuthStore } = await import('@/store/authStore')
 
-    await useAuthStore.getState().linkOAuthIdentity('google')
-
-    const redirectTo = redirectTargetFrom(linkIdentityMock)
-    expect(redirectTo).not.toContain('127.0.0.1')
-    expect(redirectTo).not.toContain('localhost')
-    expect(new URL(redirectTo).hostname).not.toBe('127.0.0.1')
+    await expect(useAuthStore.getState().linkOAuthIdentity('google')).rejects.toThrow(/Update the Reliant desktop app/)
+    expect(linkIdentityMock).not.toHaveBeenCalled()
   })
 
-  it('points the redirect at the hosted app URL', async () => {
+  it('uses the bound listener, never the incidental renderer origin', async () => {
+    const listener = 'http://127.0.0.1:51000/auth/callback'
+    ;(window as TestWindow).electronAPI = {
+      openExternal: vi.fn(),
+      startOAuthRedirect: vi.fn(async () => ({ redirectUri: listener })),
+    }
     const { useAuthStore } = await import('@/store/authStore')
 
     await useAuthStore.getState().linkOAuthIdentity('google')
 
-    expect(redirectTargetFrom(linkIdentityMock)).toBe(
-      'https://app.reliantlabs.io/auth/callback',
-    )
+    expect(redirectTargetFrom(linkIdentityMock)).toBe(`${listener}?source=link`)
+    expect(redirectTargetFrom(linkIdentityMock)).not.toContain(LOOPBACK_ORIGIN)
   })
 })

@@ -83,11 +83,14 @@ const OVERSCAN_ROWS = 3;
 /**
  * What the virtualizer still means to do to the scroll position: a scroll it
  * goes on correcting over the next frames, and an adjustment it could not make
- * yet. Private in its types; it has no call to give them up.
+ * yet. It can also hold a correction back while the scroller cannot take a
+ * write (`_holdOffset`: how far its own offsets run ahead of scrollTop
+ * meanwhile). Private in its types; it has no call to give them up.
  */
 interface PendingScroll {
   scrollState: { align: string } | null;
   _clampedAdjustment: unknown;
+  _holdOffset: number;
 }
 
 /** How long after the reader's wheel, touch or key a move up is still theirs. */
@@ -118,6 +121,15 @@ function distanceFromEnd(element: HTMLElement): number {
   return element.scrollHeight - element.clientHeight - element.scrollTop;
 }
 
+/**
+ * How far below the start of the list the reader is: more than scrollTop while
+ * the virtualizer holds a correction back (WebKit with a wheel or a finger in
+ * motion), say a page of older messages that has just been added above.
+ */
+export function distanceFromStart(element: HTMLElement, virtualizer: object): number {
+  return element.scrollTop + ((virtualizer as PendingScroll)._holdOffset || 0);
+}
+
 function sizeOf(element: HTMLElement): string {
   return `${element.scrollHeight}/${element.clientHeight}`;
 }
@@ -141,9 +153,9 @@ function sizeOf(element: HTMLElement): string {
  */
 export function shouldHoldReaderOnResize(
   item: Pick<VirtualItem, "key" | "start" | "end">,
-  instance: { scrollOffset: number | null; scrollAdjustments: number; itemSizeCache: Map<VirtualItem["key"], number> },
+  instance: { scrollOffset: number | null; itemSizeCache: Map<VirtualItem["key"], number> },
 ): boolean {
-  const offset = (instance.scrollOffset ?? 0) + instance.scrollAdjustments;
+  const offset = instance.scrollOffset ?? 0;
   if (!instance.itemSizeCache.has(item.key)) return item.start < offset;
   return item.end <= offset;
 }
@@ -219,9 +231,8 @@ export function useTimelineVirtualizer(params: {
       (performance.now() < readerUntilRef.current || sizeOf(element) === sizeRef.current)
     ) {
       holdingRef.current = false;
-      instance.scrollOffset = element.scrollTop;
-      instance.scrollAdjustments = 0;
-      Object.assign<object, PendingScroll>(instance, { scrollState: null, _clampedAdjustment: null });
+      instance.scrollOffset = distanceFromStart(element, instance);
+      Object.assign<object, Omit<PendingScroll, "_holdOffset">>(instance, { scrollState: null, _clampedAdjustment: null });
       return true;
     } else return false;
     heldTopRef.current = element.scrollTop;

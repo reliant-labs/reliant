@@ -56,9 +56,12 @@ func TestListNodes_InvokeToolOffersTheNodeExposedTools(t *testing.T) {
 	require.True(t, tools.IsNodeExposedTool(gated))
 
 	var all, ungated []string
+	gatedFeatures := map[featuregate.Feature]bool{}
 	for _, exposure := range tools.NodeExposedTools() {
 		all = append(all, exposure.Tool)
-		if _, g := tools.FeatureGate(exposure.Tool); !g {
+		if f, g := tools.FeatureGate(exposure.Tool); g {
+			gatedFeatures[f] = true
+		} else {
 			ungated = append(ungated, exposure.Tool)
 		}
 	}
@@ -76,7 +79,7 @@ func TestListNodes_InvokeToolOffersTheNodeExposedTools(t *testing.T) {
 	}
 	allowFor := func(answer bool, err error) *featuregate.MockGate {
 		return &featuregate.MockGate{AllowedForUserFunc: func(_ context.Context, f featuregate.Feature, userID string) (bool, error) {
-			assert.Equal(t, featuregate.GTM, f)
+			assert.True(t, gatedFeatures[f], "asked about %q, which gates no node-exposed tool", f)
 			assert.NotEmpty(t, userID)
 			return answer, err
 		}}
@@ -85,7 +88,7 @@ func TestListNodes_InvokeToolOffersTheNodeExposedTools(t *testing.T) {
 	t.Run("entitled caller: every node-exposed tool", func(t *testing.T) {
 		gate := allowFor(true, nil)
 		assert.Equal(t, all, values(invokeToolPicker(t, withGate(gate), true)))
-		assert.Equal(t, 1, gate.CallCount("AllowedForUser"), "asked once per feature")
+		assert.Equal(t, len(gatedFeatures), gate.CallCount("AllowedForUser"), "asked once per feature")
 	})
 	for name, c := range map[string]struct {
 		gate     featuregate.Gate

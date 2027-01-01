@@ -64,3 +64,21 @@ func TestGolangciLintSumsFollowTheForgePin(t *testing.T) {
 		t.Errorf("scripts/tool-versions.env: GOLANGCI_LINT_SHA256_LINUX_AMD64=%s, but the pinned forge's install-release-tool action pins %s for the same %s tarball", sums["GOLANGCI_LINT_SHA256_LINUX_AMD64"], want, pin)
 	}
 }
+
+// TestGateImageBuildsThePinnedGolangciLint holds the merge queue's gate image
+// to the golangci-lint release the gate installs everywhere else: another
+// release reports other findings (2.14.0 against 2.16.0 did).
+func TestGateImageBuildsThePinnedGolangciLint(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "deploy", "gate", "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`golangci-lint/v2/cmd/golangci-lint@(v[0-9][0-9.]*)`).FindSubmatch(src)
+	if m == nil {
+		t.Fatal("deploy/gate/Dockerfile builds no golangci-lint at a release")
+	}
+	want := regexp.MustCompile(`(?m)^GOLANGCI_LINT_SUMS_VERSION=(v[0-9.]+)$`).FindStringSubmatch(readScript(t, "tool-versions.env"))
+	if want == nil || string(m[1]) != want[1] {
+		t.Errorf("deploy/gate/Dockerfile builds golangci-lint %s, scripts/tool-versions.env pins %v", m[1], want)
+	}
+}

@@ -127,9 +127,11 @@ type durableState struct {
 }
 
 // TriggerReads reads the launch event of a chat, which a restart rebuilds its
-// WorkflowInput from (launch.LoadChatTrigger). store.TriggerEventExtStore
+// WorkflowInput from (launch.LoadChatTrigger), and whether the event a run is
+// started again from lost its chat (triggers.CheckReplayedEvent). store.TriggerEventExtStore
 // satisfies it.
 type TriggerReads interface {
+	TriggerEventChatDeleted(ctx context.Context, userID, eventID string) (bool, error)
 	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
 }
 
@@ -333,6 +335,9 @@ type ChatRows interface {
 	GetChatRow(ctx context.Context, id string) (*db.ChatRow, error)
 	UpdateChatActiveDaemon(ctx context.Context, chatID string, daemonID *string) error
 	SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error)
+	// ReleaseEndedChatHolds ends the hold on a chat if every reason for it
+	// has ended.
+	ReleaseEndedChatHolds(ctx context.Context, chatID string) error
 	// FindNoMachineBranches is the user's live branches with no machine forked
 	// at one of these messages, newest first.
 	FindNoMachineBranches(ctx context.Context, userID string, forkPointIDs []string) ([]string, error)

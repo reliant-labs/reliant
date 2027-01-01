@@ -68,7 +68,8 @@ import { signalState, useSignalsIndex, type SignalState } from "../Observability
 import { Ago, BUTTON_PRIMARY, BUTTON_SECONDARY, Facts, INK_LINK, Note, Panel, RowMenu, type MenuItem } from "../Releases/releaseParts";
 import { shortVersion } from "../Releases/releaseModel";
 import { usePromoterNames } from "../Releases/useReleaseData";
-import { runStateOf } from "../runStateVocabulary";
+import { useStartNeedsEmail } from "../orgAuthority";
+import { ORG_SUSPENDED_DETAIL, runStateOf } from "../runStateVocabulary";
 import { isAsleep } from "./health";
 import {
   JOB_STATUS,
@@ -416,6 +417,7 @@ function WorkloadHeader({
   const [confirming, setConfirming] = useState<null | "restart" | RunStateRequest>(null);
   const [pending, setPending] = useState<null | "restart" | RunStateRequest>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const startNeedsEmail = useStartNeedsEmail();
   const observed = hosted?.workload ?? null;
   const latestRun = runs[0];
   const digest = digestOf(summary?.declared?.image ?? "") || observed?.observed_digest || "";
@@ -425,12 +427,14 @@ function WorkloadHeader({
   // Asleep (scale-to-zero) is not a stop: nothing to Start (the next request
   // wakes it), and the owner may still Stop it.
   const asleep = runState ? runState.kind === "asleep" : !!summary && isAsleep(summary);
-  const suspended = !asleep && (summary?.health === "suspended" || runState?.kind === "stopped" || runState?.kind === "billing" || runState?.kind === "expired");
+  // Its organization is suspended: nobody in it can start or stop it.
+  const orgSuspended = runState ? runState.kind === "org-suspended" : summary?.suspendReason === "org_suspended";
+  const suspended = !asleep && !orgSuspended && (summary?.health === "suspended" || runState?.kind === "stopped" || runState?.kind === "billing" || runState?.kind === "expired");
   const deploymentId = observed?.deployment_id || "";
-  const canRunState = !actions.unavailableReason && !!deploymentId && !isJob;
+  const canRunState = !actions.unavailableReason && !!deploymentId && !isJob && !orgSuspended;
   const restartBlocked =
     actions.unavailableReason ??
-    (asleep ? "Asleep: it has no pods to restart. Its next request wakes it." : suspended ? "Start it first: a stopped workload has no pods to restart." : null);
+    (orgSuspended ? ORG_SUSPENDED_DETAIL : asleep ? "Asleep: it has no pods to restart. Its next request wakes it." : suspended ? "Start it first: a stopped workload has no pods to restart." : null);
 
   const run = async (what: "restart" | RunStateRequest) => {
     setPending(what);
@@ -612,6 +616,10 @@ function WorkloadHeader({
         <p className="text-xs text-ink-muted" data-testid="workload-restart-unavailable">
           {actions.unavailableReason}
         </p>
+      ) : orgSuspended && !isJob ? (
+        <p className="text-xs text-ink-muted" data-testid="workload-org-suspended">
+          {ORG_SUSPENDED_DETAIL}
+        </p>
       ) : asleep && !isJob ? (
         <p className="text-xs text-ink-muted" data-testid="workload-asleep">
           {name} is asleep in {env.name}. {runState?.detail || "Nothing used it for its idle window, and its next request wakes it."}
@@ -665,6 +673,7 @@ function WorkloadHeader({
         title={`Stop ${name} in ${env.name}?`}
         description={`Its compute turns off until you start it again: it stops serving. Data and URLs are kept. The rest of ${env.name} keeps running.`}
         detail={`Recorded in the audit trail as a stop of ${name} in ${env.name}.`}
+        warning={startNeedsEmail}
         confirmLabel={`Stop in ${env.name}`}
         pending={pending === "suspended"}
         testId="workload-stop-dialog"

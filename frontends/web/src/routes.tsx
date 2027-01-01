@@ -62,6 +62,7 @@ import { Toaster } from './lib/toast'
 import { NewBuildPrompt } from './components/NewBuildPrompt'
 import { ClientMinimumWatch } from './components/ClientMinimumWatch'
 import { SystemStatusWatch } from './components/SystemStatusWatch'
+import { LocalSignInWatch } from './components/LocalSignInWatch'
 import { GlobalUpdateHandler } from './components/Settings/GlobalUpdateHandler'
 import { ContextualTipsLayer, OnboardingWizard } from './components/Onboarding'
 import { GitHubSyncStatus } from './components/Layout/GitHubSyncBanner'
@@ -250,6 +251,21 @@ const InboxPage = lazyRoute(
 const PhonePage = lazyRoute(
   () => import('./components/Phone/PhonePage'), 'PhonePage')
 // GTM (components/Gtm): org-gated, so its chunks load only on its pages.
+// Tasks and goals (components/Work): org-gated, so their chunks load only on their pages.
+const TasksNowPage = lazyRoute(
+  () => import('./components/Work/Now/NowPage'), 'NowPage')
+const BoardPage = lazyRoute(
+  () => import('./components/Work/Board/BoardPage'), 'BoardPage')
+const ListPage = lazyRoute(
+  () => import('./components/Work/List/ListPage'), 'ListPage')
+const WorkSettingsPage = lazyRoute(
+  () => import('./components/Work/Settings/SettingsPage'), 'SettingsPage')
+const TaskPage = lazyRoute(
+  () => import('./components/Work/Task/TaskPage'), 'TaskPage')
+const GoalsPage = lazyRoute(
+  () => import('./components/Work/Goals/GoalsPage'), 'GoalsPage')
+const GoalPage = lazyRoute(
+  () => import('./components/Work/Goals/GoalPage'), 'GoalPage')
 const GtmStrategyPage = lazyRoute(
   () => import('./components/Gtm/Strategy/StrategyPage'), 'StrategyPage')
 const GtmChannelsPage = lazyRoute(
@@ -446,6 +462,8 @@ function RootShell() {
       {/* The notice while the managed service is degraded or down, from the
           control plane's public status summary (lib/systemStatus.ts). */}
       <SystemStatusWatch />
+      {/* The desktop app only: this computer's token was revoked. */}
+      <LocalSignInWatch />
       {/* The desktop app's update dialog: the sidebar button, Settings and
           the app menu's "Check for Updates…" open it from any route. */}
       <GlobalUpdateHandler />
@@ -1157,6 +1175,17 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: InboxPage,
   })
 
+  // Tasks and goals: the Now view (`/tasks`), one task, the goals and one
+  // goal. Each page asks the org gate itself (components/Work/shared/WorkShell.tsx).
+  const tasksRoute = createRoute({ getParentRoute: authParent, path: '/tasks', component: TasksNowPage })
+  const tasksBoardRoute = createRoute({ getParentRoute: authParent, path: '/tasks/board', component: BoardPage })
+  const tasksListRoute = createRoute({ getParentRoute: authParent, path: '/tasks/list', component: ListPage })
+  const tasksSettingsRoute = createRoute({ getParentRoute: authParent, path: '/tasks/settings', component: WorkSettingsPage })
+  const goalsRoute = createRoute({ getParentRoute: authParent, path: '/tasks/goals', component: GoalsPage })
+  const goalRoute = createRoute({ getParentRoute: authParent, path: '/tasks/goals/$goalId', component: GoalPage })
+  const taskRoute = createRoute({ getParentRoute: authParent, path: '/tasks/$taskRef', component: TaskPage })
+  const workRoutes = [tasksRoute, tasksBoardRoute, tasksListRoute, tasksSettingsRoute, goalsRoute, goalRoute, taskRoute] as const
+
   // Voice calls: start one, and every chat a call began.
   const phoneRoute = createRoute({ getParentRoute: authParent, path: '/phone', component: PhonePage })
 
@@ -1255,7 +1284,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
 
   return {
     app: [indexRoute, projectRoute, chatRoute, threadRoute, newChatRoute] as const,
-    authenticated: [forgeConsoleRoutes, workflowNewRoute, workflowBuilderRoute, ...workflowsAreaRoutes, inboxRoute, phoneRoute, ...gtmRoutes, usageRoute, connectorsRoute, sandboxesAliasRoute, projectsRoute, projectHomeRoute, projectSettingsRoute, projectWorkspacesRoute, ...retiredPageRoutes] as const,
+    authenticated: [forgeConsoleRoutes, workflowNewRoute, workflowBuilderRoute, ...workflowsAreaRoutes, inboxRoute, ...workRoutes, phoneRoute, ...gtmRoutes, usageRoute, connectorsRoute, sandboxesAliasRoute, projectsRoute, projectHomeRoute, projectSettingsRoute, projectWorkspacesRoute, ...retiredPageRoutes] as const,
   }
 }
 
@@ -1599,8 +1628,8 @@ export const router = createRouter({
 // starts it (lib/routedChatOpen). Subscribed here, with the router, so the
 // app's first navigation (a reload, a deep link) is seen too.
 watchRoutedChatOpens(router, (pathname) => {
-  const { foundRoute, routeParams } = router.getMatchedRoutes(pathname)
-  return foundRoute?.id === mobileChatRoute.id ? routeParams.chatId : undefined
+  const [, rawParams, foundRoute] = router.getMatchedRoutes(pathname)
+  return foundRoute?.id === mobileChatRoute.id ? rawParams.chatId : undefined
 })
 
 // The desktop app's `reliant://open?url=` links (a chat, from the web's "Open

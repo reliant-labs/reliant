@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chathold"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
@@ -183,7 +184,7 @@ func (s *Service) startRunResumingStoppedAgent(ctx context.Context, userID strin
 		logging.WarnContext(ctx, "Could not start a run to resume a stopped sub-agent; withdrawing the message queued to it",
 			"error", cause, "chatID", chat.ID, "threadID", threadID, "messageID", messageID)
 		s.withdrawQueuedAgentMessage(ctx, chat, messageID)
-		if errors.Is(cause, errCompacting) {
+		if errors.Is(cause, errCompacting) || chathold.Refused(cause) {
 			return nil, cause
 		}
 		return connect.NewResponse(&reliantv1.SendAgentMessageResponse{Success: false, Message: message}), nil

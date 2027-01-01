@@ -229,6 +229,13 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge domain unbind`](#reliant-forge-domain-unbind) | Stop a domain serving, and keep the domain |
 | [`reliant forge domain verify`](#reliant-forge-domain-verify) | Check a domain's DNS now, instead of waiting for the poller |
 | [`reliant forge env`](#reliant-forge-env) | Manage deploy environments: bring stacks up/down, deploy releases, and inspect |
+| [`reliant forge env access`](#reliant-forge-env-access) | Bypass tokens and share links for an environment behind an access gate |
+| [`reliant forge env access list`](#reliant-forge-env-access-list) | List an environment's bypass tokens and share links (never the tokens themselves) |
+| [`reliant forge env access revoke`](#reliant-forge-env-access-revoke) | End a bypass token or share link at once |
+| [`reliant forge env access share`](#reliant-forge-env-access-share) | Make a link that lets anyone who has it past the access gate for a while |
+| [`reliant forge env access token`](#reliant-forge-env-access-token) | Create or replace a bypass token |
+| [`reliant forge env access token create`](#reliant-forge-env-access-token-create) | Make a bypass token for CI, tests or a webhook |
+| [`reliant forge env access token rotate`](#reliant-forge-env-access-token-rotate) | Replace a bypass token; the old one works on for a grace window |
 | [`reliant forge env build`](#reliant-forge-env-build) | Build an environment's artifacts; --push publishes them, --release records an immutable release |
 | [`reliant forge env config`](#reliant-forge-env-config) | Print the resolved configuration deploy/kcl/`<env>`/ hands each workload |
 | [`reliant forge env delete`](#reliant-forge-env-delete) | Tear down a HOSTED environment on the control plane (destructive) |
@@ -318,6 +325,8 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge fix build-images-vuln-scan`](#reliant-forge-fix-build-images-vuln-scan) | Move the scaffolded build-images.yml from the anchore SBOM action and Trivy to forge vuln scan |
 | [`reliant forge fix ci-forge-release-binary`](#reliant-forge-fix-ci-forge-release-binary) | Make the scaffolded workflows install forge's signed release binary through scripts/forge.sh instead of compiling it with go install |
 | [`reliant forge fix ci-oidc-permissions`](#reliant-forge-fix-ci-oidc-permissions) | Grant id-token: write to each GitHub Actions job that runs forge test report, so it uploads with OIDC and no secret |
+| [`reliant forge fix clickstack-bootstrap-timeout`](#reliant-forge-fix-clickstack-bootstrap-timeout) | Give the local ClickStack collector a minute to bootstrap on loaded machines |
+| [`reliant forge fix clickstack-supervisor-check`](#reliant-forge-fix-clickstack-supervisor-check) | Stop the local ClickStack from starting a second collector supervisor beside the running one |
 | [`reliant forge fix cmd-server-config`](#reliant-forge-fix-cmd-server-config) | Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903) |
 | [`reliant forge fix composition-graph`](#reliant-forge-fix-composition-graph) | Move a project off Infra / NewComponents / ServeSpec onto the composition graph |
 | [`reliant forge fix config-proto-package`](#reliant-forge-fix-config-proto-package) | Move the config protos to proto/`<project>`/config/v1, package `<project>`.config.v1 (no shared config.v1 since v1.0.0) |
@@ -387,6 +396,8 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge lint fix build-images-vuln-scan`](#reliant-forge-lint-fix-build-images-vuln-scan) | Move the scaffolded build-images.yml from the anchore SBOM action and Trivy to forge vuln scan |
 | [`reliant forge lint fix ci-forge-release-binary`](#reliant-forge-lint-fix-ci-forge-release-binary) | Make the scaffolded workflows install forge's signed release binary through scripts/forge.sh instead of compiling it with go install |
 | [`reliant forge lint fix ci-oidc-permissions`](#reliant-forge-lint-fix-ci-oidc-permissions) | Grant id-token: write to each GitHub Actions job that runs forge test report, so it uploads with OIDC and no secret |
+| [`reliant forge lint fix clickstack-bootstrap-timeout`](#reliant-forge-lint-fix-clickstack-bootstrap-timeout) | Give the local ClickStack collector a minute to bootstrap on loaded machines |
+| [`reliant forge lint fix clickstack-supervisor-check`](#reliant-forge-lint-fix-clickstack-supervisor-check) | Stop the local ClickStack from starting a second collector supervisor beside the running one |
 | [`reliant forge lint fix cmd-server-config`](#reliant-forge-lint-fix-cmd-server-config) | Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903) |
 | [`reliant forge lint fix composition-graph`](#reliant-forge-lint-fix-composition-graph) | Move a project off Infra / NewComponents / ServeSpec onto the composition graph |
 | [`reliant forge lint fix config-proto-package`](#reliant-forge-lint-fix-config-proto-package) | Move the config protos to proto/`<project>`/config/v1, package `<project>`.config.v1 (no shared config.v1 since v1.0.0) |
@@ -644,6 +655,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge scaffold library`](#reliant-forge-scaffold-library) | Scaffold a library-shaped Go package (no contract.go) and pre-register the contracts.exclude entry |
 | [`reliant forge scaffold operator`](#reliant-forge-scaffold-operator) | Scaffold a new Kubernetes operator |
 | [`reliant forge scaffold package`](#reliant-forge-scaffold-package) | Scaffold a new internal package (also spelled 'forge package new') |
+| [`reliant forge scaffold regression-test`](#reliant-forge-scaffold-regression-test) | Scaffold a Go test from a production issue: the failing call, with made-up values of the recorded shape |
 | [`reliant forge scaffold rpc`](#reliant-forge-scaffold-rpc) | Scaffold a custom RPC on the service's handler package |
 | [`reliant forge scaffold scenario`](#reliant-forge-scaffold-scenario) | Scaffold a new frontend mock scenario |
 | [`reliant forge scaffold service`](#reliant-forge-scaffold-service) | Scaffold one or more Go services |
@@ -1646,7 +1658,8 @@ A database with reliant's tables but no migration record is refused with
 nothing applied. `db migrate status` previews what `up` will do.
 
 --connect-wait keeps trying to connect for that long, for a Job that may start
-before its proxy is up or its login exists. Once connected, nothing is retried.
+before its proxy is up or its login exists. Once connected, only a migration
+that times out waiting for a lock is retried, up to five attempts in all.
 
 ```
 reliant db migrate up [flags]
@@ -6403,7 +6416,8 @@ says so: the grant is not checked there and the audit record is local.
 An env with data_access.component = forge.QueryComponent `{}` runs its cluster
 and external databases' queries in that component, which holds their
 credentials: forge reads no Secret and opens no port-forward. With a
-control_plane the control plane asks it. Without one, forge mints a ten-minute
+control_plane, forge asks the control plane, which does not call the component
+yet. Without one, forge mints a ten-minute
 token for your member ServiceAccount and reaches it through the Kubernetes API
 server; --member picks the member when you are more than one.
 
@@ -8545,6 +8559,7 @@ reliant forge env [flags]
 
 | Command | Description |
 |---------|-------------|
+| [`access`](#reliant-forge-env-access) | Bypass tokens and share links for an environment behind an access gate |
 | [`build`](#reliant-forge-env-build) | Build an environment's artifacts; --push publishes them, --release records an immutable release |
 | [`config`](#reliant-forge-env-config) | Print the resolved configuration deploy/kcl/`<env>`/ hands each workload |
 | [`delete`](#reliant-forge-env-delete) | Tear down a HOSTED environment on the control plane (destructive) |
@@ -8582,6 +8597,174 @@ reliant forge env [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge env access
+
+Bypass tokens and share links for an environment behind an access gate
+
+Tokens and links that pass the access gate of a hosted environment
+(forge.Protection in its KCL; load the deploy/protection skill). They work on a
+gate whose modes include bypass_token, on that environment's hosts only, and
+on all of them: a link starts at one page but is not limited to it.
+
+  share        `<env>` `<url>`          a link for someone without an account (24h, at most 7 days)
+  token create `<env>` --name "..."   a token for CI, tests or a webhook (90 days)
+  token rotate `<env>` `<id>`           replace a token; the old one works on for a grace window
+  list         `<env>` [--all]        what exists, who made it, when it ends (never the token)
+  revoke       `<env>` `<id>`           end a token or link at once
+
+A token or link is printed once, by the command that makes it. Making one is a
+person's act: run it signed in with `forge login`. The control plane refuses it to
+software, including the sign-in a host application such as Reliant gives forge.
+Listing and revoking work there too.
+
+```
+reliant forge env access [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`list`](#reliant-forge-env-access-list) | List an environment's bypass tokens and share links (never the tokens themselves) |
+| [`revoke`](#reliant-forge-env-access-revoke) | End a bypass token or share link at once |
+| [`share`](#reliant-forge-env-access-share) | Make a link that lets anyone who has it past the access gate for a while |
+| [`token`](#reliant-forge-env-access-token) | Create or replace a bypass token |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge env access list
+
+List an environment's bypass tokens and share links (never the tokens themselves)
+
+```
+reliant forge env access list <env> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--all` | `bool` | - | Include revoked and expired ones |
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--json` | `bool` | - | Print one machine-readable document (forge.env.access/v1) |
+| `--token` | `string` | - | Credential to use, ahead of the env var and the credentials file |
+
+---
+
+#### reliant forge env access revoke
+
+End a bypass token or share link at once
+
+```
+reliant forge env access revoke <env> <id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--json` | `bool` | - | Print one machine-readable document (forge.env.access/v1) |
+| `--token` | `string` | - | Credential to use, ahead of the env var and the credentials file |
+
+---
+
+#### reliant forge env access share
+
+Make a link that lets anyone who has it past the access gate for a while
+
+```
+reliant forge env access share <env> <url> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--for` | `duration` | - | How long the link works, e.g. 48h or 3d; at most 7 days (default 24h) |
+| `--json` | `bool` | - | Print one machine-readable document (forge.env.access/v1), the link included |
+| `--name` | `string` | - | What the link is for, shown in the list |
+
+---
+
+#### reliant forge env access token
+
+Create or replace a bypass token
+
+```
+reliant forge env access token [flags]
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`create`](#reliant-forge-env-access-token-create) | Make a bypass token for CI, tests or a webhook |
+| [`rotate`](#reliant-forge-env-access-token-rotate) | Replace a bypass token; the old one works on for a grace window |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+
+---
+
+#### reliant forge env access token create
+
+Make a bypass token for CI, tests or a webhook
+
+Make a token that passes the environment's access gate, and print it once. Send it
+as the X-Reliant-Protection-Bypass header.
+
+It ends after 90 days unless --for says otherwise. --for never makes one without
+an end: it keeps working after the person who made it loses their access, until
+somebody revokes it.
+
+```
+reliant forge env access token create <env> --name <name> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--for` | `string` | `90d` | How long the token works, e.g. 30d or 12h, at most 365 days; "never" for no end |
+| `--json` | `bool` | - | Print one machine-readable document (forge.env.access/v1), the token included |
+| `--name` | `string` | - | What the token is for, shown in the list (required) |
+
+---
+
+#### reliant forge env access token rotate
+
+Replace a bypass token; the old one works on for a grace window
+
+Make a replacement with the same name and lifetime, and print it once. The old
+token keeps working for the grace window, so what uses it can be updated first.
+A token without an end is replaced by one without an end.
+
+```
+reliant forge env access token rotate <env> <id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--grace` | `duration` | - | How long the old token keeps working, e.g. 1h or 3d; at most 7 days (default 24h) |
+| `--json` | `bool` | - | Print one machine-readable document (forge.env.access/v1), the new token included |
 
 ---
 
@@ -8770,6 +8953,13 @@ Before asking for confirmation it shows what will be deleted: the env's id,
 project, control plane, deployments and bound custom domains. The control
 plane refuses to delete an env while a custom domain is bound to it.
 
+A control plane may ask for more before it deletes a PROTECTED env: an org owner
+or admin, signed in as themselves, with a one-time code it emails them. forge
+asks for that code here. With no terminal (or CI=1) it says where the code went
+and exits 9; re-run with the code on stdin, never in the command itself:
+
+  forge env delete prod --yes --code-stdin \< /secure/code
+
 Only hosted environments: for a local stack use `forge env down`, which never
 deletes anything on a control plane and which this command never uses.
 
@@ -8782,6 +8972,7 @@ reliant forge env delete <environment> | --id <environment-id> [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--code-stdin` | `bool` | - | Read the emailed one-time code for a protected environment from stdin (requires --yes) |
 | `--endpoint` | `string` | - | Control plane holding an env that is no longer declared under deploy/kcl/: one this project is bound to (.forge/hosted-projects.json) or Reliant cloud; https, or http to localhost only (default: the one this project is bound to) |
 | `--id` | `string` | - | Delete the hosted environment with this control-plane id (an env no longer declared under deploy/kcl/); a name given beside it must match |
 | `--keep-data` | `bool` | - | Keep the environment's managed databases (retained, still billed as storage) instead of destroying them |
@@ -11574,7 +11765,13 @@ which is how a secret is rotated (there is no separate rotate command).
 
 The VALUE is read from stdin, never from argv — an argv value would land
 in shell history and in the process table. Pipe it, or run it at a terminal:
-it prompts, reads with no echo, and ends the value at Ctrl-D:
+it prompts and reads with no echo. Enter submits; bracketed pastes keep their
+line breaks. For a terminal without bracketed paste support, use --multiline:
+Enter then adds a newline and Ctrl-D (or Ctrl-Z) submits. This mode is automatic
+on Windows or when the prompt is redirected. Use --multiline for any unmarked
+multi-line paste — read boundaries cannot distinguish it from typing:
+
+  forge secret set --env dev TLS_KEY --multiline
 
   printf '%s' "$TOKEN" | forge secret set --env dev STRIPE_SECRET_KEY
   forge secret set --env dev TLS_KEY --from-file ./key.pem
@@ -11594,6 +11791,7 @@ reliant forge env secret set --env <environment> <KEY> [flags]
 | `--env` | `string` | - | Environment whose secret store to act on (required; deploy/kcl/`<env>`/) |
 | `--from-file` | `string` | - | Read the value from a file instead of stdin |
 | `--kube-context` | `string` | - | Kube context to use (default: the env's declared cluster) |
+| `--multiline` | `bool` | - | Read terminal input until Ctrl-D or Ctrl-Z, keeping unmarked pasted newlines |
 | `--store` | `string` | - | Store kind to act on when two stores declare a name (hosted, openbao, gcpsm) |
 
 ---
@@ -11902,6 +12100,9 @@ The control plane refuses a resume the organization is not entitled to (for
 example a billing condition); nothing is started then, and the server's reason
 is printed with the fix.
 
+Starting a database deletes its restore points older than its backup window (7
+days unless you set another). After a long stop few from before it are left.
+
 This acts on the CONTROL PLANE. Locally running a stack is `forge env up`.
 An env that is not hosted is refused.
 
@@ -12096,6 +12297,11 @@ Suspend every deployment of a hosted environment (or one with --target).
 
 Suspending is never refused, keeps the environment and its data, and stops
 compute billing for what it suspends. Bring it back with `forge env start`.
+
+A database keeps its data, but its backup window (7 days unless you set
+another) runs on while it is stopped, and restore points older than that are
+deleted when it starts again. If you may need an earlier state, restore it
+before you stop.
 
 This acts on the CONTROL PLANE. It does not touch processes on this machine:
 that is `forge env down`. An env that is not hosted is refused.
@@ -12838,6 +13044,8 @@ reliant forge fix [flags]
 | [`build-images-vuln-scan`](#reliant-forge-fix-build-images-vuln-scan) | Move the scaffolded build-images.yml from the anchore SBOM action and Trivy to forge vuln scan |
 | [`ci-forge-release-binary`](#reliant-forge-fix-ci-forge-release-binary) | Make the scaffolded workflows install forge's signed release binary through scripts/forge.sh instead of compiling it with go install |
 | [`ci-oidc-permissions`](#reliant-forge-fix-ci-oidc-permissions) | Grant id-token: write to each GitHub Actions job that runs forge test report, so it uploads with OIDC and no secret |
+| [`clickstack-bootstrap-timeout`](#reliant-forge-fix-clickstack-bootstrap-timeout) | Give the local ClickStack collector a minute to bootstrap on loaded machines |
+| [`clickstack-supervisor-check`](#reliant-forge-fix-clickstack-supervisor-check) | Stop the local ClickStack from starting a second collector supervisor beside the running one |
 | [`cmd-server-config`](#reliant-forge-fix-cmd-server-config) | Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903) |
 | [`composition-graph`](#reliant-forge-fix-composition-graph) | Move a project off Infra / NewComponents / ServeSpec onto the composition graph |
 | [`config-proto-package`](#reliant-forge-fix-config-proto-package) | Move the config protos to proto/`<project>`/config/v1, package `<project>`.config.v1 (no shared config.v1 since v1.0.0) |
@@ -13052,6 +13260,51 @@ reliant forge fix ci-oidc-permissions [flags]
 
 ---
 
+#### reliant forge fix clickstack-bootstrap-timeout
+
+Give the local ClickStack collector a minute to bootstrap on loaded machines
+
+Add the supervisor bootstrap timeout setup to an edited docker-compose.yml's
+ClickStack wrapper, before it starts the image. Unrecognized wrappers are listed
+with the setup to add by hand; other Compose customizations are preserved.
+
+```
+reliant forge fix clickstack-bootstrap-timeout [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge fix clickstack-supervisor-check
+
+Stop the local ClickStack from starting a second collector supervisor beside the running one
+
+Correct the check an edited docker-compose.yml's ClickStack wrapper makes
+before it starts the collector supervisor again: "pgrep -x opampsupervisor" never
+finds the running one. An edited check is listed with the line to change by hand;
+other Compose customizations are preserved.
+
+```
+reliant forge fix clickstack-supervisor-check [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge fix cmd-server-config
 
 Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903)
@@ -13102,11 +13355,16 @@ exactly as before. This codemod converts the composition forge scaffolded:
     translated: infra.Log → g.Log, infra.DB → g.DB().DB, c.Tasks → g.Tasks());
   - lifecycle.go, server.go and the per-component subcommands are retired,
     and root.go / main.go stop naming them;
-  - the e2e harness runs `server`, the one root a project has until it
-    declares more.
+  - the constructor methods of roots adopted one at a time move from
+    graph_compose.go into compose.go, and their `adopt` option goes;
+  - the e2e harness runs `server`.
 
-The default root, `server`, reaches every service, worker and operator,
-which is what `<bin> server` ran. Anything the codemod cannot map without
+Each root runs what its command handed Serve, read from the code. When
+`<bin> server` ran every service, worker and operator, it stays the default root
+forge generates. When it ran fewer, or the project declares roots of its own,
+the codemod writes `server` out in internal/app/roots.go with exactly those
+workers, and a root for each per-component command whose component no `server`
+ran. A project with no `server` command gets none. Anything the codemod cannot map without
 deciding for you — an Infra field of your own, a ServeSpec knob, a command
 that calls Serve, code that names Infra or Components — is listed with its
 file:line and the edit that clears it, and then NOTHING is written. Clear
@@ -15843,6 +16101,8 @@ reliant forge lint fix [flags]
 | [`build-images-vuln-scan`](#reliant-forge-lint-fix-build-images-vuln-scan) | Move the scaffolded build-images.yml from the anchore SBOM action and Trivy to forge vuln scan |
 | [`ci-forge-release-binary`](#reliant-forge-lint-fix-ci-forge-release-binary) | Make the scaffolded workflows install forge's signed release binary through scripts/forge.sh instead of compiling it with go install |
 | [`ci-oidc-permissions`](#reliant-forge-lint-fix-ci-oidc-permissions) | Grant id-token: write to each GitHub Actions job that runs forge test report, so it uploads with OIDC and no secret |
+| [`clickstack-bootstrap-timeout`](#reliant-forge-lint-fix-clickstack-bootstrap-timeout) | Give the local ClickStack collector a minute to bootstrap on loaded machines |
+| [`clickstack-supervisor-check`](#reliant-forge-lint-fix-clickstack-supervisor-check) | Stop the local ClickStack from starting a second collector supervisor beside the running one |
 | [`cmd-server-config`](#reliant-forge-lint-fix-cmd-server-config) | Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903) |
 | [`composition-graph`](#reliant-forge-lint-fix-composition-graph) | Move a project off Infra / NewComponents / ServeSpec onto the composition graph |
 | [`config-proto-package`](#reliant-forge-lint-fix-config-proto-package) | Move the config protos to proto/`<project>`/config/v1, package `<project>`.config.v1 (no shared config.v1 since v1.0.0) |
@@ -16057,6 +16317,51 @@ reliant forge lint fix ci-oidc-permissions [flags]
 
 ---
 
+#### reliant forge lint fix clickstack-bootstrap-timeout
+
+Give the local ClickStack collector a minute to bootstrap on loaded machines
+
+Add the supervisor bootstrap timeout setup to an edited docker-compose.yml's
+ClickStack wrapper, before it starts the image. Unrecognized wrappers are listed
+with the setup to add by hand; other Compose customizations are preserved.
+
+```
+reliant forge lint fix clickstack-bootstrap-timeout [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge lint fix clickstack-supervisor-check
+
+Stop the local ClickStack from starting a second collector supervisor beside the running one
+
+Correct the check an edited docker-compose.yml's ClickStack wrapper makes
+before it starts the collector supervisor again: "pgrep -x opampsupervisor" never
+finds the running one. An edited check is listed with the line to change by hand;
+other Compose customizations are preserved.
+
+```
+reliant forge lint fix clickstack-supervisor-check [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge lint fix cmd-server-config
 
 Add the exported cmd.ServerConfig to the command tree's owned serve.go, so a test can boot the server root in-process (forge#2903)
@@ -16107,11 +16412,16 @@ exactly as before. This codemod converts the composition forge scaffolded:
     translated: infra.Log → g.Log, infra.DB → g.DB().DB, c.Tasks → g.Tasks());
   - lifecycle.go, server.go and the per-component subcommands are retired,
     and root.go / main.go stop naming them;
-  - the e2e harness runs `server`, the one root a project has until it
-    declares more.
+  - the constructor methods of roots adopted one at a time move from
+    graph_compose.go into compose.go, and their `adopt` option goes;
+  - the e2e harness runs `server`.
 
-The default root, `server`, reaches every service, worker and operator,
-which is what `<bin> server` ran. Anything the codemod cannot map without
+Each root runs what its command handed Serve, read from the code. When
+`<bin> server` ran every service, worker and operator, it stays the default root
+forge generates. When it ran fewer, or the project declares roots of its own,
+the codemod writes `server` out in internal/app/roots.go with exactly those
+workers, and a root for each per-component command whose component no `server`
+ran. A project with no `server` command gets none. Anything the codemod cannot map without
 deciding for you — an Infra field of your own, a ServeSpec knob, a command
 that calls Serve, code that names Infra or Components — is listed with its
 file:line and the edit that clears it, and then NOTHING is written. Clear
@@ -21074,8 +21384,12 @@ The hint reads the verdict: roll_out (a treatment is better), stop (every
 treatment is worse), no_difference, keep_running (below the minimum sample, or
 windows still closing), wait (no one assigned yet), investigate (the
 sample-ratio check failed: assignment or its recording is broken, so no lift
-can be trusted) and relaunch (no success metric, no control to compare, or
-the run ended short of its minimum sample).
+can be trusted) and relaunch (no success metric, no control to compare, goal
+events that carry no unit id, or the run ended short of its minimum sample).
+An experiment whose goal events all lack the id of its unit (user, account or
+visitor) is inconclusive with reason outcome_missing_unit: it cannot be
+measured. outcome_events and outcome_events_without_unit count the goal events
+behind that; some without an id are normal.
 This is a fixed-horizon test: decide once, at the planned sample size, not at
 the first significant look.
 
@@ -21135,6 +21449,8 @@ JSON schema forge.obs.experiments/v1. --fields takes dotted paths of:
   experiments.metric.prop_value
   experiments.metric.window_hours
   experiments.mode
+  experiments.outcome_events
+  experiments.outcome_events_without_unit
   experiments.pending
   experiments.readout_end
   experiments.readout_end_reason
@@ -24172,11 +24488,18 @@ Calls are the rpc.server.calls metric every forge server records, which is not
 sampled, so one call in the window is enough to fail. "No calls" passes only
 when every workload that could serve the rpc exported metrics through the whole
 window, give or take 1% of it (at least two hours). That is every long-running
-workload the env declares, except one whose image cannot hold the handler (a
-third-party image, a web frontend, another repository or Go module) and a Go
-binary that does not import it when another one does. One that is silent, or
+workload the env declares, except one whose build cannot hold the handler (a web
+frontend, another repository or Go module) and a Go binary that does not import
+it when another one does. An image forge does not build counts, whatever its
+name: it may be this project's, pushed by another pipeline. Metrics means one of
+rpc.server.calls and go.goroutine.count. A workload that sent neither, or
 that started inside the window, makes the answer "cannot tell"; --since names a
-shorter window, which the output states. An env the control plane runs and first
+shorter window, which the output states.
+
+An object declared as raw YAML (forge.Manifests) counts when one of its
+containers runs an image the env builds, unless it only runs sleep (an image
+pre-pull). The others, and Helm charts, are not considered, and the output
+names them (not_considered). An env the control plane runs and first
 deployed inside the window is judged from that deploy (first_deploy), since
 nothing could call it earlier.
 
@@ -24222,6 +24545,7 @@ JSON schema forge.obs.removed_rpcs/v1. --fields takes dotted paths of:
   first_deploy
   head
   head_ref
+  not_considered
   override
   override.by
   override.reason
@@ -30710,6 +31034,7 @@ With a NOUN it scaffolds exactly that one thing, no marker required:
   forge scaffold handler-file `<svc>` `<name>`        an additional RPC-group file in handlers/`<svc>`/
   forge scaffold variant `<pkg>` `<Name>` [--root R]  one more configuration of internal/`<pkg>`, as its own type
   forge scaffold rpc `<svc>` `<Name>`                 a custom RPC: pb-through *Service stub when the RPC is in the proto; signed stub + proto snippet otherwise
+  forge scaffold regression-test `<issue-id>` `<env>`  a failing test's skeleton, from a production issue
 
 Everything written is scaffold-once and yours from birth — re-running
 with nothing missing is a clean no-op. Births are one-time: after birth,
@@ -30740,6 +31065,7 @@ reliant forge scaffold [flags]
 | [`library`](#reliant-forge-scaffold-library) | Scaffold a library-shaped Go package (no contract.go) and pre-register the contracts.exclude entry |
 | [`operator`](#reliant-forge-scaffold-operator) | Scaffold a new Kubernetes operator |
 | [`package`](#reliant-forge-scaffold-package) | Scaffold a new internal package (also spelled 'forge package new') |
+| [`regression-test`](#reliant-forge-scaffold-regression-test) | Scaffold a Go test from a production issue: the failing call, with made-up values of the recorded shape |
 | [`rpc`](#reliant-forge-scaffold-rpc) | Scaffold a custom RPC on the service's handler package |
 | [`scenario`](#reliant-forge-scaffold-scenario) | Scaffold a new frontend mock scenario |
 | [`service`](#reliant-forge-scaffold-service) | Scaffold one or more Go services |
@@ -31203,6 +31529,61 @@ reliant forge scaffold package <name> [flags]
 | `--kind` | `string` | - | package kind template (e.g. eventbus, client) |
 | `--no-generate` | `bool` | - | skip the post-scaffold 'forge generate' run (scaffold-only mode for parallel-agent rounds); run 'forge generate' before 'forge lint' |
 | `--type` | `string` | `service` | package shape: service|adapter (see --help) |
+
+---
+
+#### reliant forge scaffold regression-test
+
+Scaffold a Go test from a production issue: the failing call, with made-up values of the recorded shape
+
+Write the skeleton of a test that reproduces an error issue of `<env>`
+(forge obs issues `<env>`), as regression_`<issue>`_test.go beside the code.
+
+It reads the issue's newest event and its trace, picks the deepest failing rpc
+handler or component this project can construct, and writes the call: the
+generated harness or mocks, a request of the recorded shape, a dependency that
+failed in production failing again, and the assertion that the call must not
+end in a server fault or a panic (tdd.NoServerFault).
+
+No recorded text is written or printed. An ID becomes a placeholder, a string
+filler of its length, a number over 1000 another of as many digits; small
+numbers, bools and enums are kept. Of the error, only its Go type, SQLSTATE and
+the function it came from are.
+
+It is a skeleton. Telemetry holds no database rows, no text and no answers of
+dependencies, so run it, and add what it lists until it fails the way
+production did. An rpc handler's failure or a panic may have been recorded
+without its arguments: the test then says so.
+
+Until the test has failed that way, a pass means "not reproduced", not "fixed".
+How much a failure with the recorded facts proves is failure.match: strong when
+the function and a telling error type or SQLSTATE were recorded, weak when less
+was, none when nothing was.
+
+Go handlers (unary rpcs) and components only. An existing file is never
+overwritten.
+
+Examples:
+  forge scaffold regression-test 7f3a91c2 prod
+  forge scaffold regression-test 7f3a91c2 prod --json
+
+JSON schema forge.scaffold.regression-test/v1: ok, exit_code and error; file
+(the test it wrote), issue_id, `target{kind,package,function,procedure}`,
+`failure{origin,type,sqlstate,match}`, inputs[]`{name,value,recorded}` with recorded
+one of value, placeholder, shape or nothing,
+failed_dependencies[]`{field,method,class}` and
+unfilled_deps[]`{field,type}`, the Deps fields to supply.
+
+```
+reliant forge scaffold regression-test <issue-id> <env> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--json` | `bool` | - | print what the test was generated from as one JSON document (the test is still written) |
 
 ---
 
@@ -31905,7 +32286,13 @@ which is how a secret is rotated (there is no separate rotate command).
 
 The VALUE is read from stdin, never from argv — an argv value would land
 in shell history and in the process table. Pipe it, or run it at a terminal:
-it prompts, reads with no echo, and ends the value at Ctrl-D:
+it prompts and reads with no echo. Enter submits; bracketed pastes keep their
+line breaks. For a terminal without bracketed paste support, use --multiline:
+Enter then adds a newline and Ctrl-D (or Ctrl-Z) submits. This mode is automatic
+on Windows or when the prompt is redirected. Use --multiline for any unmarked
+multi-line paste — read boundaries cannot distinguish it from typing:
+
+  forge secret set --env dev TLS_KEY --multiline
 
   printf '%s' "$TOKEN" | forge secret set --env dev STRIPE_SECRET_KEY
   forge secret set --env dev TLS_KEY --from-file ./key.pem
@@ -31925,6 +32312,7 @@ reliant forge secret set --env <environment> <KEY> [flags]
 | `--env` | `string` | - | Environment whose secret store to act on (required; deploy/kcl/`<env>`/) |
 | `--from-file` | `string` | - | Read the value from a file instead of stdin |
 | `--kube-context` | `string` | - | Kube context to use (default: the env's declared cluster) |
+| `--multiline` | `bool` | - | Read terminal input until Ctrl-D or Ctrl-Z, keeping unmarked pasted newlines |
 | `--store` | `string` | - | Store kind to act on when two stores declare a name (hosted, openbao, gcpsm) |
 
 ---
@@ -36113,8 +36501,10 @@ The daemon frees the disk of directories nobody is using, in two places:
   package.json; target beside a Cargo.toml) and its clean, pushed, unlocked
   git worktrees are removed. After 7 days unused, also counted from its chat's
   last tool call, the whole directory is removed, unless a git working tree in
-  it holds work that exists nowhere else. A .keep file at the top of a scratch
-  directory keeps it and everything in it.
+  it holds work that exists nowhere else. A forge query record in it (a
+  .forge/audit/*.jsonl file that is not empty) also keeps it from being removed
+  whole. A .keep file at the top of a scratch directory keeps it and everything
+  in it.
 
   Daemon work that has shown no activity for 48h (a command that never
   returned, a background process or terminal of a chat whose run is stuck
@@ -36505,7 +36895,8 @@ Replace a webhook trigger's token, and print the new one once.
 
 The old token stops working at once, so give the new one to the sender. A
 webhook Reliant delivers to itself (a managed webhook, such as alerting) has
-no token to print: rotating re-provisions its sender with a new one.
+no token to print: rotating re-provisions its sender with a new one. Alerts
+sent right after that can arrive about 5 minutes late.
 
 ```
 reliant trigger rotate <id-or-name>

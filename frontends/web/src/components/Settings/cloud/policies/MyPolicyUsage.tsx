@@ -21,8 +21,9 @@ import { isUsageUnavailable, policyErrorMessage, type SpendUsage } from "@/servi
 import { formatUsdNanos } from "./policyDocument";
 import { useMyPolicyUsage } from "./usePolicies";
 
+/** A cap with no period set counts per month (SpendCap.period). */
 const ADJECTIVE: Record<SpendPeriod, string> = {
-  [SpendPeriod.UNSPECIFIED]: "",
+  [SpendPeriod.UNSPECIFIED]: "monthly",
   [SpendPeriod.DAY]: "daily",
   [SpendPeriod.MONTH]: "monthly",
 };

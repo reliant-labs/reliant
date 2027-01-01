@@ -17,6 +17,7 @@ import {
   Bot,
   RotateCcw,
 } from "lucide-react";
+import { toolGroup } from "@reliantlabs/app-core/turn-work";
 import { settingsSync, SETTINGS_KEYS } from "../../services/settingsSync";
 import type { Surface } from "../../lib/surface";
 
@@ -67,50 +68,7 @@ export function getToolCollapseDefaults(): ToolCollapseDefaults {
  * Determine which category a tool belongs to based on its name
  */
 export function getToolCategory(toolName: string): keyof ToolCollapseDefaults | null {
-  const nameLower = toolName.toLowerCase();
-  
-  // MCP tools have '/' in their name (e.g., "mcp_server/tool_name")
-  if (toolName.includes('/') || nameLower.startsWith('mcp_')) {
-    return 'mcp';
-  }
-  
-  // Agent tools
-  if (
-    nameLower === 'agent' ||
-    nameLower.includes('spawn') ||
-    nameLower.includes('subagent') ||
-    nameLower.includes('sub_agent')
-  ) {
-    return 'agent';
-  }
-  
-  // File view tools
-  if (['view', 'read', 'read_files'].includes(nameLower)) {
-    return 'fileView';
-  }
-  
-  // File write tools
-  if (['write', 'edit', 'patch', 'find_replace', 'move_code'].includes(nameLower)) {
-    return 'fileWrite';
-  }
-  
-  // Search/read tools
-  if (['grep', 'glob', 'ls', 'find_files', 'websearch', 'fetch', 'diagnostics'].includes(nameLower)) {
-    return 'searchRead';
-  }
-
-  // Execution tools
-  if (['shell', 'shell_list', 'shell_output', 'shell_wait', 'wait_for_machine', 'shell_kill', 'run_command', 'worktree'].includes(nameLower)) {
-    return 'execution';
-  }
-  
-  // Planning tools
-  if (['create_plan', 'update_plan', 'get_plan', 'update_task', 'add_task', 'list_tasks'].includes(nameLower)) {
-    return 'planning';
-  }
-  
-  // Unknown tool - return null to use fallback behavior
-  return null;
+  return toolGroup(toolName);
 }
 
 /**

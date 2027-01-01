@@ -434,15 +434,25 @@ nodes:
         Rolled {{ inputs.env }} back to {{ nodes.gather.previous_release }} (plan {{ nodes.proposal.digest }}), as
         approved. Health verified by `reliant forge obs check {{ inputs.env }} --wait --json` (exit 0).
 
+  # Why forge stopped, whole: a refusal ends with who may do it and the command they run. It is the document's
+  # `error`; stderr opens with the deploy's progress, so without a document its end is shown. Redacted whole,
+  # then cut: half an address no longer looks like one.
   - id: rollback_failed
     type: save_message
     outcome: failure
     args:
       role: assistant
       display_style: warning
-      content: >-
-        The approved rollback of {{ inputs.env }} to {{ nodes.gather.previous_release }} did not complete (forge exited
-        {{ nodes.rollback.exit_code }}): {{ untrustedText(string(nodes.rollback.stderr), 600) }}
+      content: |-
+        The approved rollback of {{ inputs.env }} to {{ nodes.gather.previous_release }} did not complete (forge exited {{ nodes.rollback.exit_code }}):
+
+        {{ cel.bind(out, string(nodes.rollback.?stdout.orValue('')),
+           cel.bind(d, size(out) > 0 && size(out) < 4000000 ? json.decode(out).orValue({}) : {},
+           cel.bind(said, type(d) == map ? string(d.?error.orValue('')) : '',
+           cel.bind(err, string(nodes.rollback.?stderr.orValue('')),
+           cel.bind(log, size(err) > 100000 ? err.substring(size(err) - 100000) : err,
+           cel.bind(why, redactPersonal(said != '' ? said : log),
+           untrustedMarkdown(said != '' || size(why) <= 4000 ? why : why.substring(size(why) - 4000)))))))) }}
 
   - id: not_rolled_back
     type: save_message

@@ -25,6 +25,7 @@ before a release: `dev-docs/merge-and-release-gates.md`.
 |---|---|---|
 | Go | `go test -short -timeout 5m <pkgs>` (cached, no `-race`) | the changed package, **plus every package whose test binary imports it** |
 | web | `npx vitest run <files>` in `frontends/web/` | every vitest file that imports a changed module, transitively |
+| mobile | `pnpm exec tsc --noEmit`, then `pnpm exec jest --testTimeout=30000` in `frontends/mobile/` (installing from its lockfile first when `node_modules` is missing or stale) | any file the native app or its Jest tests import, wherever it is (`frontends/mobile/`, `packages/app-core/`, `sdk/ts/src/`, a web fixture): the Jest files that reach it ("The mobile lane", below) |
 | electron | `pnpm test` in `electron/` | any change under `electron/`, or a changed file an electron test names |
 | forge-generate | `task generate:check`, first: forge.yaml's pinned `forge generate`, failing (and naming each file) if it changed anything | a change to something forge reads or writes: `proto/**`, `db/**`, a `contract.go` or `doc.go`, `internal/handlers/**` (not its hand-written `_test.go` files, which forge never reads), every generated file (`*_gen.go`, `*_gen.ts`, `*_gen_test.go`, ...), `gen/**`, `deploy/**`, `forge.yaml`, `buf.yaml`/`buf.gen.yaml` (`forgeInputs` in `rules.go`); `go.mod`/`go.sum` only when the change can alter what the generators write (below) |
 | docs-generate | `task generate:docs:check`, second (in a heavy slot): every docs generator (`Taskfile.yml`'s `generate:docs`), failing (and naming each file) if it changed anything | a change to something a docs generator reads or writes (below) |
@@ -156,6 +157,28 @@ loaded host) stays in the release gate.
   same source diff. What it misses is a dependency bump that breaks a test no
   changed module reaches; that is the release gate's, as before.
 
+## The mobile lane
+
+`tools/test-affected/mobilegraph.go` follows imports from every module of
+`frontends/mobile/` wherever they lead, including the `@/`, `#gen/`,
+`@reliantlabs/app-core` and `@reliantlabs/sdk/client` aliases, so a new shared
+import is covered with no list to update. A changed file runs the type-check
+plus the Jest files whose import closure contains it; a file only tsc sees (a
+type-only import, a screen no test imports) runs the type-check alone. Its
+manifest, lockfile, Jest, Babel, Metro, tsconfig and `app.json` files, its test
+setup, the shared packages' manifests, `.nvmrc`, an unclaimed path and a shared
+import the graph cannot resolve run the whole suite.
+
+The 30s test timeout replaces Jest's 5s, which a loaded host overruns. The
+blind spot is a Jest file that reads a repository file by path instead of
+importing it: none does today.
+
+The whole suite is 91 files, 603 tests: 20s of Jest on a loaded 2027 Mac, 65s
+under a load average of 280; tsc 7s; the frozen install 6s with a warm pnpm
+store. The release gate runs all of it on main (`test-mobile`, `task
+test:mobile`), so two changes that each pass here and break together stop the
+next release.
+
 ## The rule table
 
 A changed path is matched against these rules (`tools/test-affected/rules.go`),
@@ -171,6 +194,7 @@ rule claims and no Go package owns runs **everything** (fail-safe).
 | a file a Go test names in a path literal (`deploy/...`, `config/...`) | only the packages that name it |
 | `db/migrations/**`, `internal/db/migrations/**` | the packages with DB-backed tests (the migrations reach them through `go:embed`, which the import graph does not see). They run in the same `-short` step as everything else: each test copies a migrated template on forge pgtest's server, which needs no configuration |
 | `proto/**/*.proto`, `proto-vendor/**/*.proto` | its generated Go package and the vitest files importing its `_pb.ts` |
+| `frontends/mobile/**` | the mobile lane (above); Markdown, ESLint and Prettier config select nothing |
 | `frontends/web/src/**` module | the vitest files importing it (import graph below) |
 | `frontends/web/src/**/*.test.ts(x)` | that test only |
 | a file a web or electron test reads at run time | those tests |
@@ -337,7 +361,7 @@ runs the SDK module's whole suite in a `test-mod-sdk-go` row and the root
 publishing guards that name it (`internal/buildmode`; forge#3837).
 `TestForgeGateListsEveryTreeWalker` keeps the walker list in step with
 `go run ./tools/test-affected walkers`. This selector still runs `task ci`'s
-web, electron and docs-generate rows.
+web, mobile, electron and docs-generate rows.
 
 GitHub CI (`.github/workflows/ci.yml`) is a thin wrapper over the same tasks,
 so it cannot disagree with a local run:

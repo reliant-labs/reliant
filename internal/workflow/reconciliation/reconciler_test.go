@@ -218,6 +218,10 @@ func (f *fakeHistoryIterator) Next() (*historypb.HistoryEvent, error) {
 type mockRepo struct {
 	ReconcilerStore // embedded nil: a method the fake does not override panics
 
+	// holds is what every chat is held for; holdsErr fails reading it.
+	holds    []core.ChatHold
+	holdsErr error
+
 	mu                sync.Mutex
 	updatedStatuses   map[string]db.WorkflowStatus // workflowID -> new status
 	chats             map[string]*db.Chat          // chatID -> chat
@@ -568,6 +572,10 @@ func (m *mockRepo) ReapOrphanedThreads(_ context.Context) ([]db.ReapedThread, er
 
 // LoadWorkflow serves workflowRows; a row absent from it reads as not found,
 // matching the real store's svcerr.NotFound("record").
+func (m *mockRepo) ListChatHolds(context.Context, string) ([]core.ChatHold, error) {
+	return m.holds, m.holdsErr
+}
+
 func (m *mockRepo) LoadWorkflow(_ context.Context, id string) (*db.Workflow, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

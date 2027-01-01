@@ -102,15 +102,6 @@ export function useWorkspaceRestore(
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
-  // Sync isRestoring with autoRestore when it changes from false to true
-  // This ensures we show loading state immediately when autoRestore becomes true,
-  // not just when the restore() function is called
-  useEffect(() => {
-    if (autoRestore && !hasRestoredRef.current && !state.isRestoring) {
-      setState((prev) => ({ ...prev, isRestoring: true }));
-    }
-  }, [autoRestore, state.isRestoring]);
-
   const restore = useCallback(async () => {
     // Prevent double restoration
     if (hasRestoredRef.current) {
@@ -343,7 +334,12 @@ export function useWorkspaceRestore(
     }
   }, [autoRestore, restore]);
 
-  return { ...state, restore };
+  // Derived, not stored: `autoRestore` usually turns true after mount, and a
+  // flag set from an effect leaves one render where no restore seems to be
+  // running or coming. Whatever picks a default then runs over the restore.
+  const isRestoring = state.isRestoring || (autoRestore && !state.isComplete);
+
+  return { ...state, isRestoring, restore };
 }
 
 /**

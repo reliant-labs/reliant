@@ -69,7 +69,8 @@ var defaultRebuildable = []string{
 	// pre-commit's hook clones): `task tools` puts them back.
 	"/.tools",
 	// The checkout's scratch directory. A git repository inside it is still a
-	// nested repository (see toolClone), and data under it is still data.
+	// nested repository (see toolClone), and data under it is still data
+	// (dataWalk looks inside).
 	"/tmp",
 	// Build output under its other names (a second Vite outDir such as
 	// frontends/web/dist-demo, Vite's cache, Go test binaries), forge's test
@@ -85,9 +86,34 @@ var defaultRebuildable = []string{
 // no matter what else is allowed.
 var neverRebuildable = []string{
 	"data", ".env", ".env.*", ".forge/hostinfra", "*.db", "*.sqlite", "secrets",
+	// The local record of each `forge db query`.
+	".forge/audit",
+}
+
+// toolOnlyDirs are the rebuildable directories dataWalk does not look inside:
+// only a tool puts files there, and a never-listed name in one is the tool's
+// own, not anybody's data.
+var toolOnlyDirs = []string{
+	// Installed packages, which ship their own data/ and .env, and are too
+	// many to read.
+	"node_modules", ".venv", "venv", "/.tools/pre-commit",
+	// Caches a tool keeps for itself. Next copies the project's .env into
+	// .next/standalone.
+	".gocache", ".gradle", ".turbo", ".vite", ".next", ".next-prod",
+	"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+	// Playwright's HTML report keeps its attachments in data/.
+	"playwright-report", "playwright-report-*",
+	// Directories named after the project's proto packages.
+	"/gen/forge_descriptor",
 }
 
 const maxDataNames = 20
+
+// maxDataEntries bounds how many directory entries one dataWalk reads; past it
+// the checkout is held as not checked. It is the retirement inventory's bound
+// (maxRetirementEntries), which counts more, so the walk never holds a
+// checkout for its size that the inventory would accept. A variable for tests.
+var maxDataEntries = 500_000
 
 // maxCompareBytes bounds the size of an ignored file compared byte for byte
 // with its copy in the source checkout. A larger one holds the worktree.
@@ -96,7 +122,9 @@ const maxCompareBytes int64 = 64 << 20
 // dataWalk finds the ignored paths of one checkout that are the user's data:
 // what removing the checkout would lose. An ignored path is NOT data when
 //
-//   - a build recreates it (rebuildablePath);
+//   - a build recreates it (rebuildablePath). A rebuildable directory is still
+//     looked inside, because git reports a wholly ignored one (tmp/) as one
+//     entry: what the never-list names in it is data. toolOnlyDirs are not;
 //   - it is a regular file whose first line carries the generated-code marker
 //     ("Code generated ... DO NOT EDIT."), and the never-list does not name
 //     it: a tool wrote it from inputs that outlive the worktree;
@@ -120,6 +148,10 @@ type dataWalk struct {
 	// and every git process a pass starts is budgeted.
 	source func() string
 	out    []string
+	// entries counts the directory entries read, up to maxDataEntries, and
+	// unchecked says what the walk could not look at, if anything.
+	entries   int
+	unchecked string
 	// seen holds every path already judged. git lists both a directory and
 	// the ignored files inside it when the directory is only partly ignored
 	// (secrets/ and secrets/dev.yaml), and descending into the directory
@@ -136,10 +168,15 @@ func newDataWalk(ctx context.Context, checkout string, nested []string) *dataWal
 // visit judges one ignored path. git collapses a directory holding only
 // ignored files into one entry (web/ for web/node_modules/), which would hide
 // an allowlisted child, so an unmatched directory is judged by its contents.
-// Walking stops at every allowlisted directory, so node_modules is never
-// traversed.
+// A rebuildable directory is read only for the never-listed names in it, and
+// walking stops at toolOnlyDirs, so node_modules is never traversed. A symlink
+// is an entry, never followed.
 func (d *dataWalk) visit(rel string) {
-	if len(d.out) >= maxDataNames {
+	if len(d.out) >= maxDataNames || d.unchecked != "" {
+		return
+	}
+	rebuildable := rebuildablePath(rel)
+	if rebuildable && (!strings.HasSuffix(rel, "/") || toolOnly(rel)) {
 		return
 	}
 	key := strings.TrimSuffix(rel, "/")
@@ -149,7 +186,7 @@ func (d *dataWalk) visit(rel string) {
 	d.seen[key] = true
 	// The reclaim tombstone is the daemon's own, and goes with the
 	// checkout it marks (tombstone.go).
-	if rebuildablePath(rel) || key == tombstoneRel {
+	if key == tombstoneRel {
 		return
 	}
 	full := filepath.Join(d.checkout, filepath.FromSlash(rel))
@@ -159,6 +196,10 @@ func (d *dataWalk) visit(rel string) {
 		}
 	}
 	info, err := os.Lstat(full)
+	if rebuildable && err != nil {
+		d.unchecked = rel + " cannot be read"
+		return
+	}
 	if err != nil {
 		d.out = append(d.out, rel)
 		return
@@ -171,14 +212,24 @@ func (d *dataWalk) visit(rel string) {
 		return
 	}
 	children, err := os.ReadDir(full)
-	if err != nil || len(children) == 0 {
+	if rebuildable && err != nil {
+		d.unchecked = rel + " cannot be read"
+		return
+	}
+	if !rebuildable && (err != nil || len(children) == 0) {
 		d.out = append(d.out, rel)
 		return
 	}
+	if d.entries += len(children); d.entries > maxDataEntries {
+		d.unchecked = fmt.Sprintf("there are more than %d, counted up to %s", maxDataEntries, rel)
+		return
+	}
 	for _, child := range children {
-		name := strings.TrimSuffix(rel, "/") + "/" + child.Name()
+		name := key + "/" + child.Name()
 		if child.IsDir() {
 			name += "/"
+		} else if rebuildable && !neverListed(name) {
+			continue // in a rebuildable directory, so rebuildable
 		}
 		d.visit(name)
 	}
@@ -402,10 +453,15 @@ func sourceCheckout(ctx context.Context, checkout string) string {
 }
 
 // neverListed reports whether the never-list names an ignored path.
-func neverListed(p string) bool {
+func neverListed(p string) bool { return matchesAny(p, neverRebuildable) }
+
+// toolOnly reports whether p is, or is inside, one of toolOnlyDirs.
+func toolOnly(p string) bool { return matchesAny(p, toolOnlyDirs) }
+
+func matchesAny(p string, patterns []string) bool {
 	segments := splitSegments(p)
-	for _, deny := range neverRebuildable {
-		if matchesRun(segments, deny) {
+	for _, pattern := range patterns {
+		if matchesRun(segments, pattern) {
 			return true
 		}
 	}
@@ -447,14 +503,5 @@ func matchesRun(segments []string, pattern string) bool {
 // rebuildablePath reports whether an ignored path is recreated by a build. The
 // never-list is checked first so nothing can make data deletable.
 func rebuildablePath(p string) bool {
-	if neverListed(p) {
-		return false
-	}
-	segments := splitSegments(p)
-	for _, pattern := range defaultRebuildable {
-		if matchesRun(segments, pattern) {
-			return true
-		}
-	}
-	return false
+	return !neverListed(p) && matchesAny(p, defaultRebuildable)
 }

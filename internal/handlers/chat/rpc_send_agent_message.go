@@ -15,6 +15,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/chathold"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
@@ -140,7 +141,11 @@ func (s *Service) SendAgentMessage(
 		}
 	}
 
-	// Asked again where the message is queued: the lock is let go in between.
+	// Both are asked again where the message is queued: the lock is let go in
+	// between.
+	if err := s.settleHold(ctx, chat, sender); err != nil {
+		return nil, err
+	}
 	if err := s.settleCompactionLocked(ctx, chat); err != nil {
 		return nil, err
 	}
@@ -494,7 +499,7 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 		if _, err := s.deps.AgentMessages.CancelQueuedAgentMessage(ctx, messageID, chat.ID); err != nil {
 			logging.WarnContext(ctx, "Could not withdraw the queued message", "error", err, "chatID", chat.ID, "messageID", messageID)
 		}
-		if errors.Is(cause, errCompacting) {
+		if errors.Is(cause, errCompacting) || chathold.Refused(cause) {
 			return nil, cause
 		}
 		return connect.NewResponse(&reliantv1.SendAgentMessageResponse{
@@ -508,6 +513,33 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 	if s.runs != nil {
 		release := s.runs.LockRunControl(ctx, chat.ID)
 		defer release()
+
+		// Another send may have started a run, then a pause or cancellation
+		// may have stopped it. Read both under the lock: an accepted doorbell
+		// alone does not promise a next turn.
+		current, err := s.chatViews().GetChat(ctx, chat.ID)
+		if err != nil {
+			return refuse(err)
+		}
+		root, err := s.deps.Workflows.LoadWorkflow(ctx, current.MainThreadID())
+		if err != nil {
+			return refuse(err)
+		}
+		if root == nil {
+			return refuse(fmt.Errorf("chat has no workflow status"))
+		}
+		paused := root.Status == db.Paused()
+		if (paused || !sameRunID(chat, current)) && !s.chatRunExiting(ctx, current) {
+			if paused {
+				if refused, err := s.resumePausedRunForMessageLocked(ctx, current.UserID, current, threadID, messageID); refused != nil || err != nil {
+					return refused, err
+				}
+			}
+			if !s.wakeLiveRun(ctx, current, threadID, threadwake.ReasonMailbox) {
+				return connect.NewResponse(&reliantv1.SendAgentMessageResponse{Success: true, Message: queuedReceipt}), nil
+			}
+		}
+		chat = current
 	}
 
 	if chat.WorkflowName == nil || *chat.WorkflowName == "" {
@@ -556,6 +588,27 @@ func (s *Service) startRunForQueuedRow(ctx context.Context, chat *db.Chat, threa
 		Success: true,
 		Message: "The agent finished just as this was queued, so a new turn has started to read it.",
 	}), nil
+}
+
+// chatRunExiting reports whether the chat's run was asked to cancel and has not
+// exited yet: it takes its doorbell and reads nothing more. False when Temporal
+// cannot tell: a run that may be at work must not be replaced.
+//
+// The run's row does not tell. A run writes its own status once it is under
+// way, so right after a start the row still holds how the run BEFORE it ended,
+// and a run asked to cancel writes that only as it exits.
+func (s *Service) chatRunExiting(ctx context.Context, chat *db.Chat) bool {
+	state, err := s.runs.State(ctx, chatRunWorkflowID(chat))
+	if err != nil {
+		logging.WarnContext(ctx, "Could not tell whether a chat's run was asked to cancel", "error", err, "chatID", chat.ID)
+		return false
+	}
+	return state.IsRunning && state.CancelRequested
+}
+
+// sameRunID reports whether two reads of a chat name the same run.
+func sameRunID(a, b *db.Chat) bool {
+	return a.RunID == b.RunID || (a.RunID != nil && b.RunID != nil && *a.RunID == *b.RunID)
 }
 
 // newRunOptions is how every run SendMessage starts for an existing chat is

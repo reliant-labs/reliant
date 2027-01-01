@@ -51,12 +51,12 @@ import { appBuild } from "./appBuild";
 import { loadConfig, type ReliantWebConfig } from "./config_gen";
 import { isDev } from "./constants";
 import { reportFirstLaunch } from "./appFirstLaunch";
-import { dropLandingAttribution, readLandingAttribution } from "./landingAttribution";
+import { dropLandingAttribution, dropSignupAttribution, readLandingAttribution } from "./landingAttribution";
 import { reportError } from "./errorReporting";
 import { isRpcFailureDecided } from "./handledRpcFailures";
 import { clickstackEnabled } from "./telemetryEndpoint";
 import { SERVICE_NAME } from "./otel_gen";
-import { demoTelemetry, type DemoTelemetry } from "./demoTelemetry";
+import { demoTelemetry, resolveDemoRegion, type DemoTelemetry } from "./demoTelemetry";
 import { demoLayerRequested } from "./demoLayer";
 import { getShell, type AppShell } from "./shell";
 
@@ -227,8 +227,12 @@ export function buildTelemetryConfig(
     // and replay when it records one), on the strength of its visible notice:
     // start() grants the consent the tier needs. Owner decision, 2026-11-11.
     // The app itself keeps forge's cookieless default (`identified`).
-    // GPC / DNT browsers never get here (demoTelemetry() is "off").
-    ...(demo && input.demoTelemetry && input.demoTelemetry !== "off" ? { analytics: "full" as const } : {}),
+    // GPC / DNT browsers never get here (demoTelemetry() is "off"). Where the
+    // demo would have to ask first it runs `aggregate`: nothing is stored, and
+    // the runtime erases what an earlier visit stored.
+    ...(demo && input.demoTelemetry && input.demoTelemetry !== "off"
+      ? { analytics: input.demoTelemetry === "anonymous" ? ("aggregate" as const) : ("full" as const) }
+      : {}),
     // The demo records replays by its own switch (DEMO_TELEMETRY, owner
     // default on; phones too, unless demoTelemetry.ts DEMO_REPLAY_ON_PHONES is off);
     // the runtime masks all text and inputs whenever replay runs.
@@ -326,7 +330,10 @@ export function initTelemetry(): Promise<boolean> {
   if (!consented()) return Promise.resolve(false);
   // The demo's anonymous visitors: nothing at all when it is switched off or
   // the browser sent Do Not Track / Global Privacy Control (demoTelemetry.ts).
-  if (demoVisitors() && demoTelemetry() === "off") return Promise.resolve(false);
+  if (demoVisitors() && demoTelemetry() === "off") {
+    dropHeldVisitor();
+    return Promise.resolve(false);
+  }
 
   const attempt: Promise<boolean> = start()
     .catch((err) => {
@@ -339,6 +346,12 @@ export function initTelemetry(): Promise<boolean> {
     });
   started = attempt;
   return attempt;
+}
+
+/** Forget the landing visitor's id the boot held (landingAttribution.ts), both copies. */
+function dropHeldVisitor(): void {
+  dropLandingAttribution();
+  dropSignupAttribution();
 }
 
 async function start(): Promise<boolean> {
@@ -359,6 +372,9 @@ async function start(): Promise<boolean> {
 
   const buildVersion = appBuild()?.version ?? "unknown";
   const demo = demoVisitors();
+  if (demo) await resolveDemoRegion();
+  const demoLevel = demo ? demoTelemetry() : undefined;
+  if (demoLevel === "anonymous") dropHeldVisitor();
   const config = buildTelemetryConfig({
     config: runtime,
     // BUILD-TIME ON PURPOSE, the one VITE_ read left: forge stamps its
@@ -372,7 +388,7 @@ async function start(): Promise<boolean> {
     desktop,
     shell: getShell(),
     demoVisitors: demo,
-    demoTelemetry: demo ? demoTelemetry() : undefined,
+    demoTelemetry: demoLevel,
     // The demo records every visit (a numeric override still wins); its
     // visitors have no sessions to count toward the new-user policy.
     replayRate: demo
@@ -423,7 +439,7 @@ async function start(): Promise<boolean> {
   // Before init too: the runtime sends or drops what it held as the SDK starts.
   const gateStarted = demo ? null : startAnalyticsGate();
   const running = await initBrowserTelemetry(config);
-  gateStarted?.(running);
+  gateStarted?.();
   if (!running) return false;
   if (handoff && handoffDecided) dropLandingAttribution();
   undoRpcConsoleFilter?.();

@@ -5,12 +5,15 @@
  * Passes all data as props to ChatPresenter for rendering.
  */
 
+import { mergeStreamingMessages } from "@reliantlabs/app-core/transcript-message";
 import { useMemo, useCallback, useEffect } from "react";
 import { MessageRole } from "../../gen/reliant/v1/chat_pb";
 import { sendOnExistingChat } from "../../lib/chatSendRouting";
 import { sortMessagesForDisplay } from "../../lib/messageOrder";
 import { armChatOpen } from "../../lib/chatOpenInteraction";
 import { ChatPresenter } from "./ChatPresenter";
+import { BlockRemoteImagesContext } from "./blockRemoteImagesContext";
+import { isUnattendedLaunchKind } from "../../lib/runStatus";
 import {
   useChat,
   useChatMessages,
@@ -87,22 +90,10 @@ export function ChatContainer({
   // FIX 2: Merge streaming messages with store messages
   // This ensures buffered streaming content is immediately visible
   // Streaming messages are keyed by thread, so we merge by ID
-  const messages = useMemo(() => {
-    if (streamingMessages.length === 0) return storeMessages;
-
-    const msgs = [...storeMessages];
-    for (const streamingMsg of streamingMessages) {
-      const existingIdx = msgs.findIndex((m) => m.id === streamingMsg.id);
-      if (existingIdx >= 0) {
-        // Update existing streaming message in place
-        msgs[existingIdx] = streamingMsg;
-      } else {
-        // Add new streaming message
-        msgs.push(streamingMsg);
-      }
-    }
-    return msgs;
-  }, [storeMessages, streamingMessages]);
+  const messages = useMemo(
+    () => mergeStreamingMessages(storeMessages, streamingMessages),
+    [storeMessages, streamingMessages],
+  );
 
   const currentChat = useChat(chatId);
   // A viewer of a shared chat has no approvals to read or act on: the server
@@ -327,33 +318,39 @@ export function ChatContainer({
     }
   }, [chatId]);
 
+  // A run nobody watches shows remote images as text. So does a chat that has
+  // not loaded, which has not said yet what started it.
+  const blockRemoteImages = !currentChat || isUnattendedLaunchKind(currentChat.launchKind);
+
   return (
-    <ChatPresenter
-      messages={processedMessages}
-      approvals={approvals}
-      errorEvents={errorEvents}
-      infoEvents={infoEvents}
-      runOutputs={runOutputs}
-      chatId={chatId}
-      isChatBusy={isChatBusy}
-      pendingApprovals={pendingApprovals}
-      connectionStatus={chatConnectionStatus}
-      worktreeId={currentChat?.worktreeId ?? undefined}
-      projectId={currentProjectId ?? undefined}
-      needsRecovery={currentChat?.needsRecovery}
-      onRestartConversation={handleRestartConversation}
-      onSendMessage={handleSendMessage}
-      onStopStreaming={handleStopStreaming}
-      isFocused={isFocused}
-      workflowExecution={workflowExecution}
-      workflowExecutions={workflowExecutions}
-      onLoadOlderMessages={handleLoadOlderMessages}
-      isLoadingOlderMessages={isLoadingOlderMessages}
-      hasOlderMessages={hasOlderMessages}
-      hideChatTitle={hideChatTitle}
-      hideHeader={hideHeader}
-      selectedThreadId={selectedThreadId}
-      onSelectThread={onSelectThread}
-    />
+    <BlockRemoteImagesContext.Provider value={blockRemoteImages}>
+      <ChatPresenter
+        messages={processedMessages}
+        approvals={approvals}
+        errorEvents={errorEvents}
+        infoEvents={infoEvents}
+        runOutputs={runOutputs}
+        chatId={chatId}
+        isChatBusy={isChatBusy}
+        pendingApprovals={pendingApprovals}
+        connectionStatus={chatConnectionStatus}
+        worktreeId={currentChat?.worktreeId ?? undefined}
+        projectId={currentProjectId ?? undefined}
+        needsRecovery={currentChat?.needsRecovery}
+        onRestartConversation={handleRestartConversation}
+        onSendMessage={handleSendMessage}
+        onStopStreaming={handleStopStreaming}
+        isFocused={isFocused}
+        workflowExecution={workflowExecution}
+        workflowExecutions={workflowExecutions}
+        onLoadOlderMessages={handleLoadOlderMessages}
+        isLoadingOlderMessages={isLoadingOlderMessages}
+        hasOlderMessages={hasOlderMessages}
+        hideChatTitle={hideChatTitle}
+        hideHeader={hideHeader}
+        selectedThreadId={selectedThreadId}
+        onSelectThread={onSelectThread}
+      />
+    </BlockRemoteImagesContext.Provider>
   );
 }

@@ -334,7 +334,7 @@ tasks:
     # migration also runs the DB-backed packages it reaches. A FULL lane waits
     # for a host heavy slot; a scoped one does not. Design and the rule table:
     # dev-docs/testing-affected.md.
-    desc: "Run ONLY the tests and codegen checks your diff can reach, and say why (LANES=go,web,electron,forge-generate,docs-generate)"
+    desc: "Run ONLY the tests and codegen checks your diff can reach, and say why (LANES=go,web,mobile,electron,forge-generate,docs-generate)"
     cmds:
       - TEST_AFFECTED_SLOT='{{.SLOT}}' GO_TEST_VET='{{.GO_TEST_VET}}' go run ./tools/test-affected run {{if .LANES}}-lanes {{.LANES}} {{end}}{{.CLI_ARGS}}
 
@@ -555,6 +555,21 @@ tasks:
     dir: electron
     cmds:
       - pnpm --silent test
+
+  test:mobile:
+    # The whole native suite, the release gate's test-mobile step. The merge
+    # tier runs only the Jest files a diff reaches (`task test:affected
+    # LANES=mobile`), with the same per-test timeout (tools/test-affected's
+    # mobileTestTimeout). Jest runs even when the type-check fails, so one run
+    # names both. Needs `pnpm install --frozen-lockfile` in frontends/mobile.
+    desc: Type-check the native app and run every Jest file (frontends/mobile)
+    dir: frontends/mobile
+    cmds:
+      - |
+        rc=0
+        {{.SLOT}} pnpm exec tsc --noEmit || rc=1
+        {{.SLOT}} pnpm exec jest --ci --no-watchman --testTimeout=30000 || rc=1
+        exit $rc
 
   frontends:
     # forge's scaffold task, with forge's body: runs SCRIPT in every frontend
@@ -1035,10 +1050,17 @@ tasks:
     # control-plane's public contract. To pull a new contract first:
     # task contract:controlplane:sync (which also runs this). Both output dirs are
     # replaced wholesale, but only after buf succeeds.
-    desc: Regenerate the control-plane clients (gen/controlplane, frontends/web/src/gen/controlplane) from proto-vendor/
+    desc: Regenerate the Go, web and native control-plane clients from proto-vendor/
     deps: [deps:protoc-gen-es, deps:go-protoc-plugins]
     cmds:
       - '{{.GEN_ENV}} scripts/proto-generate-atomic.sh buf.gen.controlplane.yaml gen/controlplane frontends/web/src/gen/controlplane'
+      - task: generate:controlplane:mobile
+
+  generate:controlplane:mobile:
+    desc: Regenerate only the native control-plane descriptor subset from proto-vendor/
+    deps: [deps:protoc-gen-es]
+    cmds:
+      - '{{.GEN_ENV}} scripts/proto-generate-atomic.sh buf.gen.controlplane-mobile.yaml frontends/mobile/src/gen-controlplane'
 
   generate:docs:
     # Every docs generator — each tools/docgen program and the Mintlify

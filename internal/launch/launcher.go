@@ -26,6 +26,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/chathold"
 	"github.com/reliant-labs/reliant/internal/chatselection"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -266,6 +267,15 @@ func (l *Launcher) launch(ctx context.Context, ev Event, spec Spec) (*Result, er
 		if published {
 			spec.GenerateTitle = false
 		}
+	}
+
+	// A run for an Engine end user has no machine. Said before the check below,
+	// whose flag such a caller may never have set.
+	if spec.EndUserID != nil {
+		if spec.DaemonID != "" || spec.MachinePool != nil {
+			return nil, errEndUserRunMachine()
+		}
+		spec.NoMachine = true
 	}
 
 	if spec.NoMachine && spec.DaemonID != "" {
@@ -566,9 +576,11 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		logging.ErrorContext(ctx, "Failed to marshal chat_created data", "error", marshalErr, "chatID", chatID)
 	}
 
+	seedID := newSeedMessageID(spec, seed)
 	eventRow := newEventRow(ev, userID, chatID, workflowName, worktreeID, startRecord{
 		Fingerprint:     seedFingerprint(spec.Messages, spec.Attachments),
 		ClientMessageID: spec.ClientMessageID,
+		SeedMessageID:   seedID.id,
 		Workflow:        workflowName,
 		Presets:         spec.Presets,
 		Params:          spec.Params,
@@ -728,7 +740,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 			return fmt.Errorf("failed to create workflow and thread: %w", err)
 		}
 
-		savedID, err := l.saveSeedMessages(txCtx, chatID, workflowID, seed.systemMessages, seed, spec.Attachments, spec.ClientMessageID)
+		savedID, err := l.saveSeedMessages(txCtx, chatID, workflowID, seed.systemMessages, seed, spec.Attachments, seedID)
 		if err != nil {
 			return err
 		}
@@ -792,6 +804,12 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 	return result, err
 }
 
+// errEndUserRunMachine refuses a launch that names a machine for a chat with an
+// end user.
+func errEndUserRunMachine() error {
+	return &ValidationError{Kind: ValidationFailedPrecondition, Reason: "a run for an end user has no machine: omit daemon_id"}
+}
+
 // launchPending starts an existing PENDING chat: a branched chat's first send,
 // or the retry of a start that committed but never reached Temporal.
 //
@@ -847,6 +865,11 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 		return nil, &InternalError{Reason: "failed to check workflow status", Err: err}
 	}
 	pending := root.Status == db.Pending()
+	if pending {
+		if err := chathold.Check(ctx, l.workflows, chat.ID); err != nil {
+			return nil, err
+		}
+	}
 
 	if ev.DedupeKey == "" && isAttendedStartKind(ev.Kind) {
 		ev.DedupeKey = chat.ID
@@ -888,6 +911,9 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 	// one below, which ends no-machine in the same write.
 	if spec.NoMachine && !chat.NoMachine {
 		return nil, &ValidationError{Reason: "a branched chat runs on its worktree's machine, so it cannot start with no machine"}
+	}
+	if chat.EndUserID != nil && (spec.DaemonID != "" || spec.MachinePool != nil) {
+		return nil, errEndUserRunMachine()
 	}
 	noMachine := chat.NoMachine && spec.DaemonID == ""
 
@@ -947,6 +973,7 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 	// userMessageID is the stored id of the seed's user message; it stays
 	// empty when a concurrent identical start already wrote it.
 	var userMessageID string
+	seedID := newSeedMessageID(spec, seed)
 	if err := l.repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		userMessageID = ""
 		cur, err := l.chats.GetChat(txCtx, chat.ID)
@@ -965,6 +992,7 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 		eventRow := newEventRow(ev, userID, cur.ID, workflowName, cur.WorktreeID, startRecord{
 			Fingerprint:     fingerprint,
 			ClientMessageID: spec.ClientMessageID,
+			SeedMessageID:   seedID.id,
 			Workflow:        workflowName,
 			Presets:         presets,
 			Params:          spec.Params,
@@ -1022,7 +1050,7 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 		// append to it. Whether the run probes for greenfield is the
 		// caller's Spec.GreenfieldProbe, which a branch's first send leaves
 		// off: a branch is not a first turn of new work.
-		savedID, err := l.saveSeedMessages(txCtx, cur.ID, workflowID, seed.systemMessages, seed, spec.Attachments, spec.ClientMessageID)
+		savedID, err := l.saveSeedMessages(txCtx, cur.ID, workflowID, seed.systemMessages, seed, spec.Attachments, seedID)
 		userMessageID = savedID
 		return err
 	}); err != nil {
@@ -1036,6 +1064,9 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 		}
 		if errors.Is(err, ErrClientMessageReused) {
 			return nil, ErrClientMessageReused
+		}
+		if errors.Is(err, core.ErrChatNotFound) {
+			return nil, &NotFoundError{Reason: "chat not found", Err: err}
 		}
 		logging.ErrorContext(ctx, "Failed to start pending chat", "error", err, "chatID", chat.ID)
 		return nil, &InternalError{Reason: "failed to start chat", Err: err}
@@ -1111,7 +1142,7 @@ func isRetryOf(stored *core.TriggerEvent, kind core.TriggerEventKind, fingerprin
 // title flag).
 func (l *Launcher) startRecorded(ctx context.Context, recorded *core.TriggerEvent, spec Spec, seed seedContent) (*Result, error) {
 	if recorded.ChatID == nil {
-		return nil, &AlreadyLaunchedError{EventID: recorded.ID}
+		return nil, &AlreadyLaunchedError{EventID: recorded.ID, ChatDeleted: true}
 	}
 	chat, err := l.chats.GetChat(ctx, *recorded.ChatID)
 	if err != nil && !errors.Is(err, core.ErrChatNotFound) {
@@ -1194,12 +1225,19 @@ func (l *Launcher) finishExisting(ctx context.Context, ev Event, spec Spec, seed
 		return nil, &InternalError{Reason: "failed to load earlier launch", Err: err}
 	}
 	if existing.ChatID == nil {
-		return nil, &AlreadyLaunchedError{EventID: existing.ID}
+		return nil, &AlreadyLaunchedError{EventID: existing.ID, ChatDeleted: existing.Outcome == core.TriggerEventLaunched}
 	}
 
 	chat, err := l.chats.GetChat(ctx, *existing.ChatID)
 	if err != nil && !errors.Is(err, core.ErrChatNotFound) {
 		return nil, &InternalError{Reason: "failed to load chat", Err: err}
+	}
+	if err != nil {
+		// Deleted between the two reads: its event, when it stays, names no
+		// chat any more.
+		if now, readErr := l.events.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey); readErr == nil && now.ChatID == nil {
+			return nil, &AlreadyLaunchedError{EventID: now.ID, ChatDeleted: true}
+		}
 	}
 	if err != nil || !authz.CanOwnChat(ctx, spec.OwnerUserID, chat) {
 		return nil, &NotFoundError{Reason: "chat not found", Err: err}
@@ -1223,6 +1261,7 @@ const (
 	payloadSeedFingerprint = "seed_fingerprint"
 	payloadStart           = "start"
 	payloadClientMessageID = "client_message_id"
+	payloadSeedMessageID   = core.TriggerPayloadSeedMessageID
 )
 
 // recordedClientMessageID is the client message id a start was recorded with.
@@ -1241,6 +1280,11 @@ type startRecord struct {
 	Params      map[string]*structpb.Value
 	// ClientMessageID is the id the client gave the first message, when it did.
 	ClientMessageID string
+	// SeedMessageID is the id the seed's user message is saved under, "" when
+	// the seed has none. Recorded either way: it is what tells a person's later
+	// message from the launch's own (store.PromptedFromOutside), and a launch
+	// that recorded nothing cannot be told apart.
+	SeedMessageID string
 	// Prompt is the seed user text, so a re-run starts from exactly what this
 	// run did instead of guessing it back out of the transcript.
 	Prompt string
@@ -1262,6 +1306,7 @@ func (r startRecord) addTo(payload map[string]any) {
 		presets[key] = value
 	}
 	payload[payloadSeedFingerprint] = r.Fingerprint
+	payload[payloadSeedMessageID] = r.SeedMessageID
 	if r.ClientMessageID != "" {
 		payload[payloadClientMessageID] = r.ClientMessageID
 	}
@@ -1432,6 +1477,26 @@ func (l *Launcher) buildInputs(
 	return initialData, nil
 }
 
+// seedMessageID is the id the seed's user message is saved under, chosen before
+// the launch transaction (and its retries) so the launch event records the
+// same one. The zero value is a seed with no user message.
+type seedMessageID struct {
+	id string
+	// fromClient: the client chose it (Spec.ClientMessageID).
+	fromClient bool
+}
+
+// newSeedMessageID decides whether the seed has a user message, and names it.
+func newSeedMessageID(spec Spec, seed seedContent) seedMessageID {
+	switch {
+	case !seed.hasUserContent && len(spec.Attachments) == 0:
+		return seedMessageID{}
+	case spec.ClientMessageID != "":
+		return seedMessageID{id: spec.ClientMessageID, fromClient: true}
+	}
+	return seedMessageID{id: uuid.NewString()}
+}
+
 // saveSeedMessages writes the seed messages to the root thread. System
 // messages go first, then the user message, so the model reads them in order.
 // It returns the stored id of the user message it saved, or "" when the seed
@@ -1442,35 +1507,31 @@ func (l *Launcher) saveSeedMessages(
 	systemMessages []SeedMessage,
 	seed seedContent,
 	attachments []string,
-	userMessageID string,
+	userMessage seedMessageID,
 ) (string, error) {
 	for _, sysMsg := range systemMessages {
 		if _, err := l.messages.SaveMessageToThread(ctx, chatID, threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), sysMsg.Content, &threadID, nil, displayStyleProtoToInt32Ptr(sysMsg.DisplayStyle)); err != nil {
 			return "", fmt.Errorf("failed to save system message: %w", err)
 		}
 	}
-	if seed.hasUserContent || len(attachments) > 0 {
-		if userMessageID == "" {
-			saved, err := l.messages.SaveMessageToThread(ctx, chatID, threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), seed.userContent, &threadID, attachments, nil)
-			if err != nil {
-				return "", fmt.Errorf("failed to save first message: %w", err)
-			}
-			return saved.ID, nil
-		}
-		// The client's id is the row's id, and rows share one id space: this
-		// chat is new (or pending, with no message under this id yet), so a
-		// row that already holds the id belongs to some other send, and the id
-		// cannot be the key of this one.
-		_, created, err := l.messages.SaveMessageToThreadOnce(ctx, chatID, threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), seed.userContent, &threadID, attachments, nil, userMessageID)
-		if err != nil {
-			return "", fmt.Errorf("failed to save first message: %w", err)
-		}
-		if !created {
+	if userMessage.id == "" {
+		return "", nil
+	}
+	_, created, err := l.messages.SaveMessageToThreadOnce(ctx, chatID, threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), seed.userContent, &threadID, attachments, nil, userMessage.id)
+	if err != nil {
+		return "", fmt.Errorf("failed to save first message: %w", err)
+	}
+	if !created {
+		// Rows share one id space, and this chat is new (or pending, with no
+		// message under this id yet), so a row that already holds a client's
+		// id belongs to some other send, and the id cannot be the key of
+		// this one.
+		if userMessage.fromClient {
 			return "", ErrClientMessageReused
 		}
-		return userMessageID, nil
+		return "", fmt.Errorf("failed to save first message: id %s is taken", userMessage.id)
 	}
-	return "", nil
+	return userMessage.id, nil
 }
 
 type startParams struct {

@@ -15,6 +15,7 @@
  * list screen (MobileChatList).
  */
 
+import { navigation } from "@reliantlabs/app-core/navigation";
 import { useMemo } from "react";
 import { useParams } from "@tanstack/react-router";
 
@@ -69,7 +70,7 @@ export function MobileNavChatList({ place, depth, onOpen }: SlotLayout & { onOpe
   return (
     <div data-testid="mobile-nav-chat-list" data-place={place} className={place === "fill" ? "flex min-h-0 flex-1 flex-col" : undefined}>
       <div className={cn("flex h-7 shrink-0 items-center gap-1 pr-1 text-meta font-medium text-muted-foreground", depth === 0 ? "mt-3 pl-2" : "mt-1 pl-8")}>
-        <span className="min-w-0 flex-1 truncate">Chats</span>
+        <span className="min-w-0 flex-1 truncate">{navigation.chats.label}</span>
       </div>
       <div className={cn("overflow-y-auto overscroll-contain", place === "fill" ? "min-h-0 flex-1" : "max-h-[45dvh]")}>
         {chats.length > 0 && (

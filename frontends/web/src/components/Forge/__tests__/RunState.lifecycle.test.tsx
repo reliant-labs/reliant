@@ -18,6 +18,14 @@ vi.mock("@/services/forge/cloudEnvs", async (importOriginal) => {
   };
 });
 
+const org = vi.hoisted(() => ({ role: null as string | null }));
+vi.mock("@/hooks/useOrgs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useOrgs")>()),
+  useActiveOrg: () => ({ active: org.role && { role: org.role } }),
+}));
+
+import { useAuthStore } from "@/store/authStore";
+
 import { EnvLifecycleControls } from "../EnvPage/EnvLifecycleControls";
 import { runStateOf } from "../runStateVocabulary";
 import type { CloudEnvStatus } from "@/services/forge/cloudEnvs";
@@ -38,6 +46,8 @@ function status(runState: "running" | "suspended", observed = "ready"): CloudEnv
 }
 
 beforeEach(() => {
+  org.role = null;
+  useAuthStore.setState({ user: null });
   setEnvironmentRunState.mockReset().mockResolvedValue(undefined);
   deleteEnvironment.mockReset().mockResolvedValue(undefined);
 });
@@ -74,6 +84,24 @@ describe("environment controls", () => {
     await waitFor(() => expect(setEnvironmentRunState).toHaveBeenCalledWith("env_1", "suspended"));
   });
 
+  it("tells an owner without an email, before the stop, that a start needs one", async () => {
+    org.role = "owner";
+    useAuthStore.setState({ user: { id: "u1", is_anonymous: true } as never });
+    wrap(<EnvLifecycleControls environmentId="env_1" envName="prod" status={status("running")} />);
+    await userEvent.click(screen.getByTestId("env-action-stop"));
+    expect(screen.getByTestId("stop-needs-email")).toHaveTextContent("you need to add one before you can start it again");
+    expect(screen.getByTestId("stop-environment-confirm")).toBeEnabled();
+  });
+
+  it("says nothing about an email to a member", async () => {
+    org.role = "member";
+    useAuthStore.setState({ user: { id: "u1", is_anonymous: true } as never });
+    wrap(<EnvLifecycleControls environmentId="env_1" envName="prod" status={status("running")} />);
+    await userEvent.click(screen.getByTestId("env-action-stop"));
+    expect(screen.getByTestId("stop-environment-dialog")).toBeInTheDocument();
+    expect(screen.queryByTestId("stop-needs-email")).toBeNull();
+  });
+
   it("shows Start when every workload is stopped, and a billing refusal inline", async () => {
     setEnvironmentRunState.mockRejectedValue(
       new ConnectError("no active compute plan; to resume: subscribe", Code.FailedPrecondition)
@@ -84,6 +112,45 @@ describe("environment controls", () => {
     await waitFor(() => expect(setEnvironmentRunState).toHaveBeenCalledWith("env_1", "running"));
     const refusal = await screen.findByTestId("env-start-refused");
     expect(refusal.textContent).toContain("no active compute plan; to resume: subscribe");
+  });
+
+  it("says before a stop and before a start that older restore points go, only with a database", async () => {
+    const withDatabase = (runState: "running" | "suspended", observed: string): CloudEnvStatus => {
+      const s = status(runState, observed);
+      s.workloads.push({ name: "shop", deployment_id: "dep_2", tier: "database", declared_run_state: runState, observed_state: observed, verdict: "converged" });
+      return s;
+    };
+    const controls = (s: CloudEnvStatus) => <EnvLifecycleControls environmentId="env_1" envName="prod" status={s} />;
+
+    let view = wrap(controls(withDatabase("running", "ready")));
+    expect(screen.queryByTestId("env-start-restore-points")).toBeNull();
+    await userEvent.click(screen.getByTestId("env-action-stop"));
+    const note = screen.getByTestId("stop-environment-restore-points-note").textContent ?? "";
+    expect(note).toContain("deleted when you start it again");
+    expect(note).toContain("restore it before you stop");
+    view.unmount();
+
+    view = wrap(controls(withDatabase("suspended", "suspended")));
+    expect(screen.getByTestId("env-start-restore-points").textContent).toContain("Starting prod deletes its database's restore points");
+    view.unmount();
+
+    view = wrap(controls(status("suspended", "suspended")));
+    expect(screen.queryByTestId("env-start-restore-points")).toBeNull();
+    view.unmount();
+
+    wrap(controls(status("running")));
+    await userEvent.click(screen.getByTestId("env-action-stop"));
+    expect(screen.queryByTestId("stop-environment-restore-points-note")).toBeNull();
+  });
+
+  it.each(["running", "suspended"] as const)("offers neither Start nor Stop while the organization is suspended (declared %s)", (declared) => {
+    const suspended = status(declared, "suspended");
+    suspended.workloads[0].suspend_reason = "org_suspended";
+    suspended.workloads.push({ ...suspended.workloads[0], name: "shop", deployment_id: "dep_2", tier: "database" });
+    wrap(<EnvLifecycleControls environmentId="env_1" envName="prod" status={suspended} />);
+    expect(screen.queryByTestId("env-action-start")).toBeNull();
+    expect(screen.queryByTestId("env-start-restore-points")).toBeNull();
+    expect(screen.queryByTestId("env-action-stop")).toBeNull();
   });
 
   it("delete requires the typed name and states the data caveat", async () => {

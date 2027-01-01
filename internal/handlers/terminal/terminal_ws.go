@@ -51,8 +51,40 @@ const (
 	wsWriteTimeout = 15 * time.Second
 )
 
+// wsBearerProtocol is the subprotocol a browser offers in front of its token,
+// ["bearer", <token>], as a voice call does: a browser WebSocket cannot set an
+// Authorization header. The handshake answers "bearer" (a browser drops a
+// connection whose offer goes unanswered) and never the token.
+const wsBearerProtocol = "bearer"
+
 var wsUpgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool { return true },
+	CheckOrigin:  func(r *http.Request) bool { return true },
+	Subprotocols: []string{wsBearerProtocol},
+}
+
+// How a connection authenticated: the credential attribute of the
+// sessions.started metric. A closed set that holds nothing of the credential.
+const (
+	credentialSubprotocol = "subprotocol"
+	credentialQuery       = "query"
+	credentialCookie      = "cookie"
+)
+
+// presentedToken is the token a connection carries and how it was sent: the
+// one after "bearer" in its subprotocols, else the token query parameter,
+// which clients released before the subprotocol send. Both are empty when it
+// carries none.
+func presentedToken(r *http.Request) (token, credential string) {
+	protocols := websocket.Subprotocols(r)
+	for i := 0; i+1 < len(protocols); i++ {
+		if protocols[i] == wsBearerProtocol {
+			return protocols[i+1], credentialSubprotocol
+		}
+	}
+	if token = r.URL.Query().Get("token"); token != "" {
+		return token, credentialQuery
+	}
+	return "", ""
 }
 
 // wsMessage is the JSON envelope sent from server to browser.
@@ -171,7 +203,7 @@ type terminalWSConfig struct {
 	// timeout without waiting 45s.
 	pongTimeout time.Duration
 	// session authenticates a connection by its sign-in session cookie
-	// (WithSessionCookie); nil accepts the token parameter only.
+	// (WithSessionCookie); nil accepts a token only.
 	session SessionAuthenticator
 }
 
@@ -195,10 +227,10 @@ func WithTerminalCheckouts(checkouts terminalCheckouts) TerminalWSOption {
 // and answers the caller's user id (grpcserver passes UserAuth.AuthenticateHTTP).
 type SessionAuthenticator func(r *http.Request) (string, error)
 
-// WithSessionCookie lets a connection that sends no token query parameter
-// authenticate with the sign-in session cookie instead, when the upgrade
-// comes from this API's own origin (sameOriginUpgrade). Without it a
-// connection needs the token parameter, as before.
+// WithSessionCookie lets a connection that sends no token authenticate with
+// the sign-in session cookie instead, when the upgrade comes from this API's
+// own origin (sameOriginUpgrade). Without it a connection needs a token
+// (presentedToken).
 func WithSessionCookie(authenticate SessionAuthenticator) TerminalWSOption {
 	return func(c *terminalWSConfig) { c.session = authenticate }
 }
@@ -401,6 +433,9 @@ func (c terminalWSConfig) place(ctx context.Context, router toolexec.DaemonRoute
 				return terminalPlacement{}, err
 			}
 		}
+		if err := c.requireFolder(ctx, router, userID, projectID, worktreeID, &p); err != nil {
+			return terminalPlacement{}, err
+		}
 	}
 	if p.daemonID == "" {
 		// Pinned to what default resolution names now. When nothing
@@ -410,6 +445,27 @@ func (c terminalWSConfig) place(ctx context.Context, router toolexec.DaemonRoute
 		}
 	}
 	return p, nil
+}
+
+// requireFolder gives a terminal opened for a project or workspace without a
+// directory that workspace's own, or refuses: the daemon starts a shell with
+// none in the user's home. One opened for neither keeps doing so.
+func (c terminalWSConfig) requireFolder(ctx context.Context, router toolexec.DaemonRouter, userID, projectID, worktreeID string, p *terminalPlacement) error {
+	if p.workingDir != "" || (projectID == "" && worktreeID == "") {
+		return nil
+	}
+	if worktreeID != "" {
+		if wt, err := c.checkouts.GetWorktree(ctx, worktreeID); err == nil && wt != nil {
+			if wt.IsMain {
+				return c.placeOnCheckout(ctx, router, userID, wt.ProjectID, p)
+			}
+			p.workingDir = wt.Path
+		}
+	}
+	if p.workingDir == "" {
+		return &placementRefusal{code: wsErrorWorkingDirMissing, message: "this workspace has no folder on record, so no terminal was opened", daemonID: p.daemonID}
+	}
+	return nil
 }
 
 // orgStamp is the org policy stamp of a terminal opened for this chat,
@@ -553,7 +609,8 @@ type wsResizeMessage struct {
 // proxies terminal I/O through the DaemonRouter interface.
 //
 // Query parameters:
-//   - token:      JWT token used for auth
+//   - token:      (deprecated) the token, from clients released before the
+//     "bearer" subprotocol (see presentedToken)
 //   - workingDir: directory to start the shell in
 //   - worktreeId: (optional) worktree identifier
 //   - projectId:  (optional) the project the terminal belongs to
@@ -580,7 +637,7 @@ func TerminalWSHandler(router toolexec.DaemonRouter, validator auth.TokenValidat
 	tel := newTerminalWSTelemetry(cfg.telemetry)
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		token := q.Get("token")
+		token, credential := presentedToken(r)
 		workingDir := q.Get("workingDir")
 		worktreeID := q.Get("worktreeId")
 		projectID := q.Get("projectId")
@@ -616,10 +673,10 @@ func TerminalWSHandler(router toolexec.DaemonRouter, validator auth.TokenValidat
 				http.Error(w, "invalid or expired session", http.StatusUnauthorized)
 				return
 			}
-			userID = uid
+			userID, credential = uid, credentialCookie
 		case token == "":
 			tel.reject(r.Context(), outcomeUnauthenticated)
-			http.Error(w, "missing token query parameter", http.StatusUnauthorized)
+			http.Error(w, "missing credential", http.StatusUnauthorized)
 			return
 		default:
 			claims, err := validator.ValidateToken(token)
@@ -651,7 +708,7 @@ func TerminalWSHandler(router toolexec.DaemonRouter, validator auth.TokenValidat
 			return
 		}
 		defer conn.Close()
-		sess.opened(spanCtx)
+		sess.opened(spanCtx, credential)
 
 		ctx, cancel := context.WithCancel(spanCtx)
 		defer cancel()

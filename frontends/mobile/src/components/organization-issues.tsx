@@ -1,7 +1,9 @@
+import { navigation } from "@reliantlabs/app-core/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { getIdentityEpoch, onSessionTokenChange } from "../lib/auth/session-token";
 import { ControlPlaneReadError } from "../lib/control-plane-read";
+import { formatDestination } from "../lib/destinations";
 import { listOrganizationIssues, type IssuePage } from "../lib/issues";
 import type { Organization } from "../lib/organizations";
 import { usePalette } from "../lib/theme";
@@ -12,21 +14,24 @@ export function OrganizationIssues({ org }: { org: Organization }) {
   const [open, setOpen] = useState(false);
   const [initialEpoch] = useState(getIdentityEpoch);
   const epoch = useSyncExternalStore(onSessionTokenChange, getIdentityEpoch, getIdentityEpoch);
+  const scope = `All environments · Last 24 hours · ${org.name || org.id}`;
   // A new identity must receive a newly membership-resolved organization from the owner.
   if (epoch !== initialEpoch) return null;
+  const title = `Organization ${navigation.issues.records}`;
   return (
     <View style={styles.section}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Organization issues"
+        accessibilityLabel={title}
+        accessibilityValue={{ text: scope }}
         accessibilityState={{ expanded: open }}
         style={styles.trigger}
         onPress={() => setOpen((value) => !value)}
       >
         <Text style={[styles.heading, { color: c.ink }]}>
-          Organization issues {open ? "−" : "+"}
+          {title} {open ? "−" : "+"}
         </Text>
-        <Text style={{ color: c.quiet }}>All environments · {org.name || org.id}</Text>
+        <Text style={{ color: c.quiet }}>{scope}</Text>
       </Pressable>
       {open ? <IssueList key={org.id} org={org} /> : null}
     </View>
@@ -41,8 +46,8 @@ function IssueList({ org }: { org: Organization }) {
   const [revision, setRevision] = useState(0);
   const [linkError, setLinkError] = useState(false);
   const { id, name, isDefault } = org;
-  const errorsUrl = /^[a-zA-Z0-9_-]+$/.test(id)
-    ? `https://app.reliantlabs.io/o/${encodeURIComponent(id)}/observability/errors`
+  const errorsUrl = /^[a-zA-Z0-9_-]{1,192}$/.test(id)
+    ? `https://app.reliantlabs.io${formatDestination({ kind: "issues", orgSegment: id })}`
     : undefined;
   useEffect(() => {
     const controller = new AbortController();
@@ -83,7 +88,7 @@ function IssueList({ org }: { org: Organization }) {
         <Text style={{ color: c.quiet }}>Last known results · May be out of date</Text>
       ) : null}
       {page && page.issues.length === 0 && !page.hasMore && !error && !loading ? (
-        <Text style={{ color: c.quiet }}>No open issues returned for this organization.</Text>
+        <Text style={{ color: c.quiet }}>No open issues seen in the last 24 hours.</Text>
       ) : null}
       {page?.issues.map((issue) => (
         <View key={issue.id} style={[styles.row, { borderColor: c.border }]}>
@@ -111,7 +116,7 @@ function IssueList({ org }: { org: Organization }) {
       {errorsUrl ? (
         <>
           <Action
-            label="Open Errors in browser"
+            label={`Open ${navigation.issues.label} in browser`}
             colors={c}
             onPress={() => {
               setLinkError(false);

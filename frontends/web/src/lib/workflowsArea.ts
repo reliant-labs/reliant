@@ -19,6 +19,7 @@
  * route tree to find out.
  */
 
+import { navigation } from "@reliantlabs/app-core/navigation";
 import { automationPath, automationsPath, runsPath, workflowBuilderPath, workflowDetailPath, workflowLibraryPath } from "./paths";
 import { orgFreePath } from "./paths/org";
 
@@ -30,7 +31,7 @@ import { orgFreePath } from "./paths/org";
 export const WORKFLOWS_AREA_PATH = "/workflows";
 /** The Workflows tab's list; a workflow's page is `${this}/<ref>`. */
 export const WORKFLOWS_LIBRARY_PATH = "/workflows/library";
-export const WORKFLOWS_RUNS_PATH = "/workflows/runs";
+export const WORKFLOWS_RUNS_PATH = navigation.runs.path;
 /**
  * A path PREFIX, never a link: every workflow page starts with it, the area
  * (`/workflows/...`) and the builder (`/workflow/$workflowName`, `/workflow/new`) alike.
@@ -55,7 +56,7 @@ export interface WorkflowsTabInfo {
 /** The tabs, in the order the tab bar renders them. */
 export const WORKFLOWS_TABS: readonly WorkflowsTabInfo[] = [
   { key: "workflows", label: "Workflows", path: WORKFLOWS_LIBRARY_PATH, href: () => workflowLibraryPath(), listLabel: "All workflows" },
-  { key: "runs", label: "Runs", path: WORKFLOWS_RUNS_PATH, href: () => runsPath(), listLabel: "All runs" },
+  { key: "runs", label: navigation.runs.label, path: WORKFLOWS_RUNS_PATH, href: () => runsPath(), listLabel: "All runs" },
 ];
 
 function isAtOrBelow(pathname: string, path: string): boolean {

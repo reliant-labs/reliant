@@ -1,6 +1,7 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { expect, it } from "@jest/globals";
 import type { ChatState } from "@reliantlabs/sdk/client";
+import { agentMailFixture } from "../../../packages/app-core/test/agent-mail-fixture";
 import {
   AgentMessageKind,
   ContentBlockType as B,
@@ -8,9 +9,10 @@ import {
   MessageRole as R,
   MessageSchema,
 } from "../src/gen/reliant/v1/chat_pb";
-import { isRoutineAgentMail, transcriptMessages } from "../src/lib/transcript-rows";
-import { groupTurnWork } from "../src/lib/turn-work";
+import { isFoldableActivityMessage } from "@reliantlabs/app-core/transcript-message";
+import { transcriptRows } from "../src/lib/transcript-rows";
 import { activeSpawns, spawnProjection } from "../src/lib/spawn-activity";
+import { transcriptWork } from "./transcript-work";
 
 const text = (content: string) => ({ type: B.TEXT, content });
 const call = (toolCallId: string) => ({
@@ -49,16 +51,16 @@ const stateOf = (messages: ChatState["messages"], extra: Partial<ChatState> = {}
 it("surfaces a wait in chronological order and returns a late refusal to work", () => {
   const wait = { ...call("wait"), toolName: "wait_for", input: '{"title":"private"}' };
   const state = stateOf([message("reply", [text("Before"), call("one"), wait, call("two"), text("After")])]);
-  const rows = transcriptMessages(state);
-  expect(rows.map((row) => row.id)).toEqual(["reply", "reply:work:1", "reply:wait:2", "reply:work:3", "reply:text:4"]);
+  const rows = transcriptRows(state);
+  expect(rows.map((row) => row.id)).toEqual(["reply", "work-reply-1", "reply:1:wait", "work-reply-1:two", "reply:2"]);
   expect(rows[2].surfacedWait).toBe(true);
-  expect([...groupTurnWork(state, rows).byMessage.keys()]).toEqual(["reply:work:1", "reply:work:3"]);
+  expect([...transcriptWork(state).byRow.keys()]).toEqual(["work-reply-1", "work-reply-1:two"]);
   const refused = { ...state, toolResults: { wait: { content: "refused", is_error: true } } };
-  const refusedRows = transcriptMessages(refused);
+  const refusedRows = transcriptRows(refused);
   expect(refusedRows.some((row) => row.surfacedWait)).toBe(false);
-  expect(groupTurnWork(refused, refusedRows).byMessage.get("reply:work:1")?.tools).toHaveLength(3);
+  expect(transcriptWork(refused).byRow.get("work-reply-1")?.tools).toHaveLength(3);
   const other = stateOf([message("other", [{ ...wait, toolName: "wait_for_machine" }])]);
-  expect(transcriptMessages(other).some((row) => row.surfacedWait)).toBe(false);
+  expect(transcriptRows(other).some((row) => row.surfacedWait)).toBe(false);
 });
 
 it("surfaces spawn between routine folds and resolves child terminal state", () => {
@@ -90,12 +92,13 @@ it("surfaces spawn between routine folds and resolves child terminal state", () 
       },
     },
   );
-  const rows = transcriptMessages(state);
-  expect(rows.map((row) => row.id)).toEqual(["reply:work:0", "reply:spawn:1", "reply:work:2"]);
-  expect(rows.map((row) => row.attachments.length)).toEqual([0, 0, 1]);
-  expect([...groupTurnWork(state, rows).byMessage.keys()]).toEqual([
-    "reply:work:0",
-    "reply:work:2",
+  const rows = transcriptRows(state);
+  // Attachments of a message with no prose get a row of their own, as on web.
+  expect(rows.map((row) => row.id)).toEqual(["work-reply-0", "reply:0:spawn", "work-reply-0:two", "reply"]);
+  expect(rows.map((row) => row.attachments.length)).toEqual([0, 0, 0, 1]);
+  expect([...transcriptWork(state).byRow.keys()]).toEqual([
+    "work-reply-0",
+    "work-reply-0:two",
   ]);
   expect(spawnProjection(state)(rows[1])).toMatchObject({
     name: "Research",
@@ -136,7 +139,7 @@ it.each(["running", "active"])(
           } as ChatState["workflowStatus"][string],
         },
       };
-      expect(spawnProjection(paused)(transcriptMessages(paused)[0])?.status).toBe("paused");
+      expect(spawnProjection(paused)(transcriptRows(paused)[0])?.status).toBe("paused");
       expect(activeSpawns(paused)).toEqual([]);
       expect(paused.threads[0].status).toBe(status);
     }
@@ -157,10 +160,22 @@ it("does not join a reused spawn call to another child", () => {
     ],
     workflowStatus: { child: { status: "failed" } as ChatState["workflowStatus"][string] },
   });
-  expect(spawnProjection(state)(transcriptMessages(state)[0])).toMatchObject({
+  expect(spawnProjection(state)(transcriptRows(state)[0])).toMatchObject({
     name: "Sub-agent",
     status: "pending",
   });
+});
+
+it("does not join a spawn only the streaming copy holds to another message's child", () => {
+  const spawn = { ...call("same"), toolName: "spawn", childWorkflowId: "child" };
+  const state = stateOf([message("one", [call("first")]), message("two", [spawn])], {
+    streaming: { one: message("one", [call("first"), spawn]) },
+    threads: [
+      { chat_id: "chat", thread: "child", origin: "spawn", title: "Private child", status: "running" } as ChatState["threads"][number],
+    ],
+  });
+  const row = transcriptRows(state).find((item) => item.surfacedSpawn && item.id.startsWith("one"));
+  expect(row && spawnProjection(state)(row)).toMatchObject({ name: "Sub-agent", status: "pending" });
 });
 
 it("interleaves prose and Activity in block order, with attachments once", () => {
@@ -169,18 +184,18 @@ it("interleaves prose and Activity in block order, with attachments once", () =>
       attachments: [{ id: "file" }],
     }),
   ]);
-  const rows = transcriptMessages(state);
+  const rows = transcriptRows(state);
   expect(rows.map((row) => row.id)).toEqual([
     "reply",
-    "reply:work:1",
-    "reply:text:2",
-    "reply:work:3",
-    "reply:text:4",
+    "work-reply-1",
+    "reply:2",
+    "work-reply-3",
+    "reply:4",
   ]);
   expect(rows.map((row) => row.attachments.length)).toEqual([0, 0, 0, 0, 1]);
-  expect([...groupTurnWork(state, rows).byMessage.keys()]).toEqual([
-    "reply:work:1",
-    "reply:work:3",
+  expect([...transcriptWork(state).byRow.keys()]).toEqual([
+    "work-reply-1",
+    "work-reply-3",
   ]);
 });
 
@@ -199,11 +214,21 @@ it("keeps sibling and inherited context while taking spawned prose out of the de
       { chat_id: "another", thread: "sibling", origin: "spawn" },
     ] as ChatState["threads"],
   });
-  expect(transcriptMessages(state).map((row) => row.id)).toEqual([
+  expect(transcriptRows(state).map((row) => row.id)).toEqual([
     "inherited",
     "parent",
     "sibling",
   ]);
+});
+
+it.each(agentMailFixture)("classifies shared agent-mail boundary: $name", (fixture) => {
+  const event = message("mail", [text("report")], {
+    role: R.USER,
+    sender: { threadId: fixture.threadId, kind: fixture.kind as AgentMessageKind },
+    displayStyle: "warning" in fixture && fixture.warning ? DisplayStyle.WARNING : DisplayStyle.UNSPECIFIED,
+    attachments: "attachment" in fixture && fixture.attachment ? [{ id: "file" }] : [],
+  });
+  expect(isFoldableActivityMessage(event)).toBe(fixture.expected);
 });
 
 it("folds ordinary reports alongside work but keeps warnings and standalone mail visible", () => {
@@ -219,9 +244,9 @@ it("folds ordinary reports alongside work but keeps warnings and standalone mail
     report("warn", DisplayStyle.WARNING),
     report("standalone"),
   ]);
-  const { byMessage, foldedReports } = groupTurnWork(state);
+  const { byRow, foldedReports } = transcriptWork(state);
   expect([...foldedReports]).toEqual(["routine"]);
-  expect(byMessage.get("tool")?.reports).toEqual([
+  expect(byRow.get("work-tool-0")?.reports).toEqual([
     { id: "routine", text: "routine", afterTools: 1 },
   ]);
 });
@@ -238,8 +263,8 @@ it.each([
     role: R.SYSTEM,
     displayStyle: DisplayStyle.INFO,
   });
-  expect(isRoutineAgentMail(event)).toBe(expected);
-  const { foldedReports } = groupTurnWork(stateOf([message("tool", [call("one")]), event]));
+  expect(isFoldableActivityMessage(event)).toBe(expected);
+  const { foldedReports } = transcriptWork(stateOf([message("tool", [call("one")]), event]));
   expect(foldedReports.has("notice")).toBe(expected);
 });
 
@@ -250,10 +275,10 @@ it("exposes authorized body descriptors only for visible, unambiguous tool calls
     { id: "result", type: B.TOOL_RESULT, toolCallId: "one", content: "stub", bodyElided: true },
   ], { role: R.TOOL });
   const state = stateOf([visible, hidden, result]);
-  expect(groupTurnWork(state).byMessage.get("tool")?.tools[0]?.detail).toBeUndefined();
-  const owner = groupTurnWork(state, transcriptMessages(state), true);
-  expect(owner.byMessage.has("hidden")).toBe(false);
-  expect(owner.byMessage.get("tool")?.tools[0]?.detail).toMatchObject({
+  expect(transcriptWork(state).byRow.get("work-tool-0")?.tools[0]?.detail).toBeUndefined();
+  const owner = transcriptWork(state, true);
+  expect(owner.byRow.has("work-hidden-0")).toBe(false);
+  expect(owner.byRow.get("work-tool-0")?.tools[0]?.detail).toMatchObject({
     inputBlockId: "block-one",
     resultBlockId: "result",
     inputElided: true,

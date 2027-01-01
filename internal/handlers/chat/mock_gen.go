@@ -874,7 +874,7 @@ func (m *MockSpawns) GetStoppedSpawnAgentCalls() []MockSpawnsGetStoppedSpawnAgen
 var _ Spawns = (*MockSpawns)(nil)
 
 // forge:section MockTriggerReads
-// forge:hash=c7796a3417b611dbd108984d02dcef9aca3d175ba0ee7f399cd4e4d1189ed500
+// forge:hash=ab171f6f902b11f4bbd4d50c694841f30610664cc1579d803d2e74a4bb2502a2
 
 // MockTriggerReads is a test mock for the TriggerReads interface.
 //
@@ -885,7 +885,17 @@ var _ Spawns = (*MockSpawns)(nil)
 // canonical "MockTriggerReads.<Method>Func not set" error.
 type MockTriggerReads struct {
 	contractkit.Recorder
+	TriggerEventChatDeletedFunc func(context.Context, string, string) (bool, error)
 	GetTriggerEventByChatIDFunc func(context.Context, string) (*core.TriggerEvent, error)
+}
+
+// TriggerEventChatDeleted records the call and delegates to TriggerEventChatDeletedFunc when set.
+func (m *MockTriggerReads) TriggerEventChatDeleted(ctx context.Context, userID string, eventID string) (bool, error) {
+	m.Recorder.Record("TriggerEventChatDeleted", ctx, userID, eventID)
+	if m.TriggerEventChatDeletedFunc != nil {
+		return m.TriggerEventChatDeletedFunc(ctx, userID, eventID)
+	}
+	return false, contractkit.MockNotSet("MockTriggerReads", "TriggerEventChatDeleted")
 }
 
 // GetTriggerEventByChatID records the call and delegates to GetTriggerEventByChatIDFunc when set.
@@ -895,6 +905,28 @@ func (m *MockTriggerReads) GetTriggerEventByChatID(ctx context.Context, chatID s
 		return m.GetTriggerEventByChatIDFunc(ctx, chatID)
 	}
 	return nil, contractkit.MockNotSet("MockTriggerReads", "GetTriggerEventByChatID")
+}
+
+// MockTriggerReadsTriggerEventChatDeletedCall is one recorded call of MockTriggerReads.TriggerEventChatDeleted, one
+// field per parameter.
+type MockTriggerReadsTriggerEventChatDeletedCall struct {
+	Ctx     context.Context
+	UserID  string
+	EventID string
+}
+
+// TriggerEventChatDeletedCalls returns every recorded TriggerEventChatDeleted call, oldest first, with
+// its arguments typed. It reads the same log as Calls("TriggerEventChatDeleted").
+func (m *MockTriggerReads) TriggerEventChatDeletedCalls() []MockTriggerReadsTriggerEventChatDeletedCall {
+	var out []MockTriggerReadsTriggerEventChatDeletedCall
+	for _, c := range m.Recorder.Calls("TriggerEventChatDeleted") {
+		var r MockTriggerReadsTriggerEventChatDeletedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.EventID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockTriggerReadsGetTriggerEventByChatIDCall is one recorded call of MockTriggerReads.GetTriggerEventByChatID, one
@@ -5485,7 +5517,7 @@ func (m *MockChatAttendance) RunMayHandSessionCalls() []MockChatAttendanceRunMay
 var _ ChatAttendance = (*MockChatAttendance)(nil)
 
 // forge:section MockChatRows
-// forge:hash=9f348a370ef46a661dd726f767094fbe4b73e124855b6d22ec11d835cf682433
+// forge:hash=5d2dadcc3a85df7f05893e695719e2f092b7847955c12cda05c9d9ea68133ca8
 
 // MockChatRows is a test mock for the ChatRows interface.
 //
@@ -5499,6 +5531,7 @@ type MockChatRows struct {
 	GetChatRowFunc              func(context.Context, string) (*db.ChatRow, error)
 	UpdateChatActiveDaemonFunc  func(context.Context, string, *string) error
 	SetChatPausedForMachineFunc func(context.Context, string, bool) (bool, error)
+	ReleaseEndedChatHoldsFunc   func(context.Context, string) error
 	FindNoMachineBranchesFunc   func(context.Context, string, []string) ([]string, error)
 }
 
@@ -5527,6 +5560,15 @@ func (m *MockChatRows) SetChatPausedForMachine(ctx context.Context, chatID strin
 		return m.SetChatPausedForMachineFunc(ctx, chatID, paused)
 	}
 	return false, contractkit.MockNotSet("MockChatRows", "SetChatPausedForMachine")
+}
+
+// ReleaseEndedChatHolds records the call and delegates to ReleaseEndedChatHoldsFunc when set.
+func (m *MockChatRows) ReleaseEndedChatHolds(ctx context.Context, chatID string) error {
+	m.Recorder.Record("ReleaseEndedChatHolds", ctx, chatID)
+	if m.ReleaseEndedChatHoldsFunc != nil {
+		return m.ReleaseEndedChatHoldsFunc(ctx, chatID)
+	}
+	return contractkit.MockNotSet("MockChatRows", "ReleaseEndedChatHolds")
 }
 
 // FindNoMachineBranches records the call and delegates to FindNoMachineBranchesFunc when set.
@@ -5597,6 +5639,26 @@ func (m *MockChatRows) SetChatPausedForMachineCalls() []MockChatRowsSetChatPause
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		r.Paused, _ = c.Args[2].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatRowsReleaseEndedChatHoldsCall is one recorded call of MockChatRows.ReleaseEndedChatHolds, one
+// field per parameter.
+type MockChatRowsReleaseEndedChatHoldsCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ReleaseEndedChatHoldsCalls returns every recorded ReleaseEndedChatHolds call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ReleaseEndedChatHolds").
+func (m *MockChatRows) ReleaseEndedChatHoldsCalls() []MockChatRowsReleaseEndedChatHoldsCall {
+	var out []MockChatRowsReleaseEndedChatHoldsCall
+	for _, c := range m.Recorder.Calls("ReleaseEndedChatHolds") {
+		var r MockChatRowsReleaseEndedChatHoldsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -6849,7 +6911,7 @@ func (m *MockTriggerEventStore) ClaimPendingTriggerEventCalls() []MockTriggerEve
 var _ launch.TriggerEventStore = (*MockTriggerEventStore)(nil)
 
 // forge:section MockWorkflowLoader
-// forge:hash=e87728a8c5ab9ed8940f64d393577e818ed46d79fe4e02a834101a30f8a4e7aa
+// forge:hash=255228be57763e161b45ae2152658733d0a03968b454d85d4fecea3ff3aad154
 
 // MockWorkflowLoader is a test mock for the launch.WorkflowLoader interface.
 //
@@ -6860,7 +6922,8 @@ var _ launch.TriggerEventStore = (*MockTriggerEventStore)(nil)
 // canonical "MockWorkflowLoader.<Method>Func not set" error.
 type MockWorkflowLoader struct {
 	contractkit.Recorder
-	LoadWorkflowFunc func(context.Context, string) (*db.Workflow, error)
+	LoadWorkflowFunc  func(context.Context, string) (*db.Workflow, error)
+	ListChatHoldsFunc func(context.Context, string) ([]core.ChatHold, error)
 }
 
 // LoadWorkflow records the call and delegates to LoadWorkflowFunc when set.
@@ -6870,6 +6933,15 @@ func (m *MockWorkflowLoader) LoadWorkflow(ctx context.Context, id string) (*db.W
 		return m.LoadWorkflowFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockWorkflowLoader", "LoadWorkflow")
+}
+
+// ListChatHolds records the call and delegates to ListChatHoldsFunc when set.
+func (m *MockWorkflowLoader) ListChatHolds(ctx context.Context, chatID string) ([]core.ChatHold, error) {
+	m.Recorder.Record("ListChatHolds", ctx, chatID)
+	if m.ListChatHoldsFunc != nil {
+		return m.ListChatHoldsFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockWorkflowLoader", "ListChatHolds")
 }
 
 // MockWorkflowLoaderLoadWorkflowCall is one recorded call of MockWorkflowLoader.LoadWorkflow, one
@@ -6887,6 +6959,26 @@ func (m *MockWorkflowLoader) LoadWorkflowCalls() []MockWorkflowLoaderLoadWorkflo
 		var r MockWorkflowLoaderLoadWorkflowCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWorkflowLoaderListChatHoldsCall is one recorded call of MockWorkflowLoader.ListChatHolds, one
+// field per parameter.
+type MockWorkflowLoaderListChatHoldsCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ListChatHoldsCalls returns every recorded ListChatHolds call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListChatHolds").
+func (m *MockWorkflowLoader) ListChatHoldsCalls() []MockWorkflowLoaderListChatHoldsCall {
+	var out []MockWorkflowLoaderListChatHoldsCall
+	for _, c := range m.Recorder.Calls("ListChatHolds") {
+		var r MockWorkflowLoaderListChatHoldsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

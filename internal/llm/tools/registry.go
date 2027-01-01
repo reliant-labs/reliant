@@ -290,6 +290,10 @@ const (
 	// feature-gated: to a caller not entitled to GTM it is not a tag at all
 	// (Capabilities.HidesTag), so it is never listed among the known tags.
 	TagGTM ToolTag = "gtm"
+	// TagWork marks the tools over an org's shared tasks and goals
+	// (work_tools.go). Feature-gated like them, and so no tag at all to a
+	// caller not entitled to work.
+	TagWork ToolTag = "work"
 	// TagMemory marks the memory tools (memory_tools.go): recall, remember
 	// and revise_memory over internal/memory. A thread that excludes ambient
 	// memory is not handed them (Capabilities.ExcludeAmbientMemory).
@@ -333,6 +337,7 @@ var TagDescriptions = map[ToolTag]string{
 	TagMedia:       "Media generation (images, and later audio/video)",
 	TagRuns:        "Start, inspect, control and message other top-level runs the user owns",
 	TagGTM:         "The go-to-market workspace: ideas, strategies, campaigns, calendar, channels, positioning, claims, analytics and email",
+	TagWork:        "The organization's shared tasks and goals: list, read, change, move, comment, link and claim them (not a chat's private plan)",
 	TagIntegration: "Actions from integration manifests, exposed as agent tools",
 	TagMemory:      "Reliant's memory: recall facts and past chats, remember new facts, revise them",
 
@@ -777,6 +782,20 @@ func builtinToolDefinitions() []ToolDefinition {
 		// refuses filesystem-wide and home-wide scans before dispatch; that guard
 		// is the only thing standing between an agent and a `find /`, so it must
 		// stay whether or not the search tools exist.
+
+		// Shared tasks and goals (work_tools.go), feature-gated. tag:work
+		// loads them all for an entitled caller; the reads also carry
+		// TagReadOnly.
+		{ToolListWork, (*ToolsFactory).ListWork, []ToolTag{TagWork, TagReadOnly}, PlacementServer, false},
+		{ToolGetWorkTask, (*ToolsFactory).GetWorkTask, []ToolTag{TagWork, TagReadOnly}, PlacementServer, false},
+		{ToolSaveWorkTask, (*ToolsFactory).SaveWorkTask, []ToolTag{TagWork}, PlacementServer, false},
+		{ToolMoveWorkTask, (*ToolsFactory).MoveWorkTask, []ToolTag{TagWork}, PlacementServer, false},
+		{ToolCommentWorkTask, (*ToolsFactory).CommentWorkTask, []ToolTag{TagWork}, PlacementServer, false},
+		{ToolLinkWorkTask, (*ToolsFactory).LinkWorkTask, []ToolTag{TagWork}, PlacementServer, false},
+		{ToolListWorkGoals, (*ToolsFactory).ListWorkGoals, []ToolTag{TagWork, TagReadOnly}, PlacementServer, false},
+		{ToolSaveWorkGoal, (*ToolsFactory).SaveWorkGoal, []ToolTag{TagWork}, PlacementServer, false},
+		{ToolClaimWorkTask, (*ToolsFactory).ClaimWorkTask, []ToolTag{TagWork}, PlacementServer, false},
+		{ToolFinishWorkClaim, (*ToolsFactory).FinishWorkClaim, []ToolTag{TagWork}, PlacementServer, false},
 
 		// Execution tools - platform-specific shell tool (bash on Unix, PowerShell on Windows)
 		// Use tag:shell to get the appropriate shell tool for any platform.

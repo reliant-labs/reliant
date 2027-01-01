@@ -1597,6 +1597,12 @@ ipcMain.handle("daemon:is-connected", () => {
   return backendManager ? backendManager.isDaemonConnected() : false;
 });
 
+// Whether the server refuses this computer's sign-in. Asked on mount for the
+// same reason as daemon:is-connected.
+ipcMain.handle("daemon:is-sign-in-refused", () => {
+  return backendManager ? backendManager.isSignInRefused() : false;
+});
+
 ipcMain.handle("daemon:get-local-id", (event) => {
   // Like the find-bar IPC, accept only a window's own webContents, never an
   // embedded browser. Also require its main frame and the configured app
@@ -2303,22 +2309,28 @@ ipcMain.handle("toggle-fullscreen", (event) => {
 // listening for) is deliberate: the previous design declared an
 // `onOAuthCallback` bridge in electron.d.ts that was NEVER implemented, so the
 // renderer's listener could not fire in any build that shipped.
-ipcMain.handle("oauth:start-redirect", async () => {
+ipcMain.handle("oauth:start-redirect", async (event) => {
   try {
+    // The PKCE verifier belongs to the initiating renderer, including when
+    // linking from a secondary worktree window. Never fall back to mainWindow.
+    const originWindow = BrowserWindow.fromWebContents(event.sender);
+    if (!originWindow || originWindow.isDestroyed()) {
+      return { success: false, error: "OAuth initiating window is closed" };
+    }
     const appOrigin = app.isPackaged ? APP_ORIGIN : DEV_URL;
     const { redirectUri } = await oauthLoopback.startOAuthRedirect(appOrigin, (callbackUrl) => {
-      if (!mainWindow || mainWindow.isDestroyed()) {
-        log.warn("[IPC] OAuth callback arrived with no window to deliver it to");
+      if (originWindow.isDestroyed()) {
+        log.warn("[IPC] OAuth callback arrived after its initiating window closed");
         return;
       }
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
+      if (originWindow.isMinimized()) originWindow.restore();
+      originWindow.show();
+      originWindow.focus();
       log.info("[IPC] Delivering OAuth callback into the renderer");
-      mainWindow.loadURL(callbackUrl).catch((error) => {
+      originWindow.loadURL(callbackUrl).catch((error) => {
         log.error("[IPC] Failed to load OAuth callback route:", error);
       });
-    });
+    }, event.sender.id);
     return { success: true, redirectUri };
   } catch (error) {
     log.error("[IPC] Failed to start OAuth loopback listener:", error);
@@ -4131,6 +4143,14 @@ app.whenReady().then(async () => {
               : new Response("Starting", { status: 503, headers: { "content-type": "text/plain" } })
         : undefined,
     });
+    // Before the first window loads: the proxy serves only requests marked here.
+    if (desktopAuthProvider() === forgeAuthModule.AUTH_PROVIDER_FORGE) {
+      forgeAuthModule.markAppRequests({
+        session: session.defaultSession,
+        appOrigin: APP_ORIGIN,
+        isAppWindow: (id) => BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.webContents.id === id),
+      });
+    }
     log.info("[App] ✓ app:// protocol registered for", webRoot);
   }
 
@@ -4203,6 +4223,14 @@ app.whenReady().then(async () => {
     BrowserWindow.getAllWindows().forEach((window) => {
       if (!window.isDestroyed()) {
         window.webContents.send("daemon-connected", { stream });
+      }
+    });
+  });
+
+  backendManager.onSignInRefusedChange((refused) => {
+    BrowserWindow.getAllWindows().forEach((window) => {
+      if (!window.isDestroyed()) {
+        window.webContents.send("daemon-sign-in-refused", refused);
       }
     });
   });

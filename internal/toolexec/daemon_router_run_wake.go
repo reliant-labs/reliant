@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/logging"
-	"github.com/reliant-labs/reliant/internal/nomachine"
 )
 
 // ── Waking a machine for a RUN that resumes ────────────────────────────
@@ -127,8 +126,8 @@ func (g *runWakeGate) do(ctx context.Context, daemonID string, now func() time.T
 // as Wake chooses it; only the credential differs (see above). Success means
 // the wake is under way, not that the daemon is attached yet.
 func (r *NATSDaemonRouter) WakeForRun(ctx context.Context, userID string, selector *DaemonSelector) (WakeResult, error) {
-	if nomachine.Is(ctx) {
-		return WakeResult{}, nomachine.ErrNoMachine
+	if err := r.refuseNoMachine(ctx); err != nil {
+		return WakeResult{}, err
 	}
 	selector, err := r.routingSelector(ctx, userID, selector)
 	if err != nil {

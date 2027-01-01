@@ -11,6 +11,7 @@
  * - Seamless switching between worktrees with full state restoration
  */
 
+import { decodeMachineFilter } from "@reliantlabs/app-core/machine-filter-preference";
 import { create, type StateCreator } from "zustand";
 import { persist } from "zustand/middleware";
 import { logger } from "../lib/logger";
@@ -966,7 +967,7 @@ export const useWorkspaceStateStore = create<WorkspaceStateStore>()(
       version: CURRENT_VERSION,
       partialize: (state) => ({
         version: state.version,
-        machineFilterIds: state.machineFilterIds,
+        machineFilterIds: decodeMachineFilter(state.machineFilterIds),
         leftSidebarExpanded: state.leftSidebarExpanded,
         projects: state.projects,
       }),

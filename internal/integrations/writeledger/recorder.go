@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -64,7 +65,7 @@ type recorded struct {
 // is how two workflows loop forever. The refusal is a retryable error result,
 // and nothing was sent, so retrying is safe.
 //
-// Neither is one an earlier attempt of the same step may have sent
+// Neither is one an earlier attempt or start of the same step may have sent
 // (cutoff.go): the error is then a *CutOffError or an *UnreadError.
 func (d *recorded) RunAuthenticated(ctx context.Context, m *reliantv1.IntegrationManifest, a *reliantv1.ActionSpec, params map[string]any, src httpaction.CredentialSource, site httpaction.CallSite) (*httpaction.Result, error) {
 	if !a.GetMutates() {
@@ -107,43 +108,53 @@ func (d *recorded) RunAuthenticated(ctx context.Context, m *reliantv1.Integratio
 			params = resolved
 		}
 	}
-	// A Linear issue's id is chosen before it is created, so the intent row
-	// names the issue its echo will be about. The id is the plan's only: the
-	// executor derives the same one from the same key.
-	planned := params
-	if m.GetId() == "linear" && a.GetId() == "issue.create" {
-		if site.ExecutionKey == "" {
-			site.ExecutionKey = uuid.NewString()
-		}
-		planned = make(map[string]any, len(params)+1)
-		for k, v := range params {
-			planned[k] = v
-		}
-		planned["id"] = linearissue.ID(site.ExecutionKey)
+	if m.GetId() == "linear" && a.GetId() == "issue.create" && site.ExecutionKey == "" {
+		site.ExecutionKey = uuid.NewString()
 	}
 	r := d.rec
-	p := planFor(m.GetId(), a.GetId(), planned)
 	actor := core.IntegrationActorOwner
 	if site.ActingIdentity == httpaction.IdentityApp {
 		actor = core.IntegrationActorApp
 	}
 	w := &core.IntegrationWrite{
-		ID:          writeID(site, m.GetId(), a.GetId(), site.Attempt),
+		ID:          writeID(site.ExecutionKey, m.GetId(), a.GetId(), site.Attempt),
 		NodeID:      site.NodeID,
 		ToolCallID:  site.ToolCallID,
 		Integration: m.GetId(),
 		Action:      a.GetId(),
 		Actor:       actor,
-		Scope:       p.scope,
-		Target:      p.target,
-		Correlation: p.correlation.Map(),
 		Status:      core.IntegrationWriteIntent,
 		CreatedAt:   r.now().UTC(),
 	}
 	runID := r.attributeRun(ctx, w, site.RunID)
-	if err := r.createIntent(ctx, w); err != nil {
+	// After attribution: the rows it writes belong to the run's chat too.
+	object, err := r.start(ctx, w, a, params, site)
+	var p plan
+	if err == nil {
+		// A Linear issue's id is chosen before it is created, so the intent row
+		// names the issue its echo will be about. The id is the plan's only: the
+		// executor derives the same one from the same key.
+		planned := params
+		if chosenID(w) {
+			w.ID = attemptID(w, writeStart{execution: site.ExecutionKey, object: object}, site.Attempt)
+			site.ExecutionKey = object
+			planned = maps.Clone(params)
+			if planned == nil {
+				planned = map[string]any{}
+			}
+			planned["id"] = linearissue.ID(object)
+		}
+		p = planFor(m.GetId(), a.GetId(), planned)
+		w.Scope, w.Target, w.Correlation = p.scope, p.target, p.correlation.Map()
+		if digest := keyDigest(params); digest != "" {
+			w.Correlation[keyDigestField] = digest
+		}
+		err = r.createIntent(ctx, w)
+	}
+	if err != nil {
 		var cut *CutOffError
-		if errors.As(err, &cut) {
+		var unread *UnreadError
+		if errors.As(err, &cut) || errors.As(err, &unread) {
 			return nil, err
 		}
 		slog.WarnContext(ctx, "integration write ledger: could not record intent; the call was not made",

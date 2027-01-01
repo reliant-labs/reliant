@@ -67,8 +67,9 @@ func TestHandleExecRunOOMClassification(t *testing.T) {
 	// The child changes the fixture after the handler's pre-exec snapshot,
 	// before exiting: no scheduling race against a sleeping goroutine.
 	payload, _ := json.Marshal(daemon.RunCommandRequest{
-		Command:   oomExitCommand(dir, 137),
-		TimeoutMs: 10_000,
+		Command:    oomExitCommand(dir, 137),
+		WorkingDir: t.TempDir(),
+		TimeoutMs:  10_000,
 	})
 	out, err := handleExecRun(context.Background(), payload)
 	if err != nil {
@@ -102,8 +103,9 @@ func TestHandleExecRunOrdinaryFailureNotOOM(t *testing.T) {
 	}
 	dir := fakeCgroup(t, "0")
 	payload, _ := json.Marshal(daemon.RunCommandRequest{
-		Command:   oomExitCommand(dir, 1),
-		TimeoutMs: 10_000,
+		Command:    oomExitCommand(dir, 1),
+		WorkingDir: t.TempDir(),
+		TimeoutMs:  10_000,
 	})
 	out, err := handleExecRun(context.Background(), payload)
 	if err != nil {
@@ -132,8 +134,9 @@ func TestHandleExecRunNoCgroup(t *testing.T) {
 	t.Cleanup(func() { memReader = prev })
 
 	payload, _ := json.Marshal(daemon.RunCommandRequest{
-		Command:   "exit 137",
-		TimeoutMs: 10_000,
+		Command:    "exit 137",
+		WorkingDir: t.TempDir(),
+		TimeoutMs:  10_000,
 	})
 	out, err := handleExecRun(context.Background(), payload)
 	if err != nil {

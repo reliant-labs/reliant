@@ -153,6 +153,13 @@ type WorkflowCatalog interface {
 	// then the most recently changed. A linked one userID may not read has no
 	// Definition.
 	ListGTM(ctx context.Context, orgID, userID string, linked []string, limit int) ([]WorkflowSource, error)
+	// OfChat returns the id of the saved workflow chat chatID runs: its
+	// owner's own, as a ref resolves. "" for a chat that runs none (a builtin
+	// or a repository's workflow) or is gone. It is not scoped to a caller.
+	OfChat(ctx context.Context, chatID string) (string, error)
+	// CanOpenChat reports whether userID may open chat chatID; false for one
+	// that is gone.
+	CanOpenChat(ctx context.Context, userID, chatID string) (bool, error)
 }
 
 // WorkflowSource is a saved workflow with its YAML.

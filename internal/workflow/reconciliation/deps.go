@@ -173,6 +173,8 @@ type Chats interface {
 // satisfies it.
 type WorkflowLoader interface {
 	LoadWorkflow(ctx context.Context, id string) (*db.Workflow, error)
+	// ListChatHolds is what the run's chat is held for.
+	ListChatHolds(ctx context.Context, chatID string) ([]core.ChatHold, error)
 }
 
 // DaemonReader reads a daemon row by id. store.DaemonExtStore satisfies it.

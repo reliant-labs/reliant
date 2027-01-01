@@ -72,6 +72,12 @@ type subAgentFailureEnv struct {
 	// until its activity context is cancelled: a call streaming when a pause
 	// lands. toolCallID is "" for the parent.
 	streamUntilCancelled func(toolCallID string, turn int) bool
+	// onWorkflowError and onWorkflowStatus, when set, run inside those
+	// activities: what happens while the run writes its error or its status.
+	onWorkflowError  func(input map[string]interface{})
+	onWorkflowStatus func(input map[string]interface{})
+	// toolResults, when set, answers ExecuteTools.
+	toolResults func() []interface{}
 
 	mu                sync.Mutex
 	threadForToolCall map[string]string
@@ -237,9 +243,15 @@ func newSubAgentFailureEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment,
 		e.mu.Lock()
 		e.workflowErrors = append(e.workflowErrors, input)
 		e.mu.Unlock()
+		if e.onWorkflowError != nil {
+			e.onWorkflowError(input)
+		}
 		return map[string]interface{}{"success": true}, nil
 	})
 	register("WorkflowStatus", func(_ context.Context, input map[string]interface{}) (map[string]interface{}, error) {
+		if e.onWorkflowStatus != nil {
+			e.onWorkflowStatus(input)
+		}
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		e.statuses = append(e.statuses, input)
@@ -296,6 +308,9 @@ func newSubAgentFailureEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment,
 		return map[string]interface{}{}, nil
 	})
 	register("ExecuteTools", func(_ context.Context, _ types.ActivityInput) (map[string]interface{}, error) {
+		if e.toolResults != nil {
+			return map[string]interface{}{"tool_results": e.toolResults()}, nil
+		}
 		return map[string]interface{}{"tool_results": []interface{}{}}, nil
 	})
 	register("CallLLM", e.callLLM)

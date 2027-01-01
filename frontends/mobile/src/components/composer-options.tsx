@@ -15,10 +15,13 @@ import { modelChoice, modelLabelForId } from "../lib/model-choice";
 import { usePalette } from "../lib/theme";
 import { ChatSheet } from "./chat-sheet";
 import { NativeIcon } from "./native-icon";
+import { ComposerWorkflowSettings } from "./composer-workflow-settings";
+import { eligibleWorkflowScalars, type WorkflowScalarValue } from "../lib/workflow-settings";
+import type { Input } from "../gen/reliant/v1/workflow_v2_pb";
 
 export type ModelSelection = { path: string[]; value: JsonValue };
 
-type Page = "root" | "mode" | "preset" | "model";
+type Page = "root" | "mode" | "preset" | "model" | "settings";
 
 export function ComposerOptions({
   chat,
@@ -31,6 +34,10 @@ export function ComposerOptions({
   selectedPresets,
   onOptionsChange,
   onSelect,
+  scalarInputs,
+  scalarScopeKey,
+  scalarDraft,
+  onScalarChange,
   children,
 }: {
   chat: Chat;
@@ -45,8 +52,13 @@ export function ComposerOptions({
     params: Record<string, JsonValue>,
     presets: Record<string, string>,
     replacesModel: boolean,
+    presetKeys?: readonly string[],
   ) => void;
   onSelect: (selection: ModelSelection) => void;
+  scalarInputs?: Record<string, Input>;
+  scalarScopeKey?: string;
+  scalarDraft?: Readonly<Record<string, WorkflowScalarValue>>;
+  onScalarChange?: (name: string, value: WorkflowScalarValue | undefined) => void;
   children?: ReactNode;
 }) {
   const colors = usePalette();
@@ -85,7 +97,11 @@ export function ComposerOptions({
     enabled: !disabled && canConfigure && !!tag && !!chat.projectId,
     queryFn: ({ signal }) => presets.listPresets({ projectId: chat.projectId }, { signal }),
   });
-  const hasSettings = canConfigure && !!(path || mode || tag);
+  const hasScalarSettings =
+    canConfigure &&
+    !!onScalarChange &&
+    Object.keys(eligibleWorkflowScalars(scalarInputs ?? {})).length > 0;
+  const hasSettings = canConfigure && !!(path || mode || tag || hasScalarSettings);
   if (!onAddAttachment && !onAddPhotos && !hasSettings) return <>{children}</>;
   const seen = new Set<string>();
   const toChoices = (items: ModelInfo[], unavailable: boolean) =>
@@ -133,9 +149,9 @@ export function ComposerOptions({
   const modeValue = mode?.choices.includes(String(currentMode))
     ? modeLabel(String(currentMode))
     : "Default";
-  const openPage = (target: Page) => {
+  const openMenu = () => {
     Keyboard.dismiss();
-    setPage(target);
+    setPage("root");
     setOpen(true);
   };
   const close = () => {
@@ -215,41 +231,13 @@ export function ComposerOptions({
           accessibilityLabel="Chat options"
           accessibilityState={{ disabled, expanded: open }}
           disabled={disabled}
-          onPress={() => openPage("root")}
+          onPress={openMenu}
           style={styles.button}
         >
           <NativeIcon name="plus" size={20} color={colors.quiet} />
         </Pressable>
         {children}
       </View>
-      {canConfigure && (mode || path) ? (
-        <View style={styles.quickSettings}>
-          {mode ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Mode: ${modeValue}`}
-              accessibilityState={{ disabled }}
-              disabled={disabled}
-              onPress={() => openPage("mode")}
-              style={[styles.quickSetting, { borderColor: colors.border }]}
-            >
-              <Text style={[styles.quickText, { color: colors.quiet }]}>Mode: {modeValue}</Text>
-            </Pressable>
-          ) : null}
-          {path ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Model: ${modelValue}`}
-              accessibilityState={{ disabled }}
-              disabled={disabled}
-              onPress={() => openPage("model")}
-              style={[styles.quickSetting, { borderColor: colors.border }]}
-            >
-              <Text style={[styles.quickText, { color: colors.quiet }]}>Model: {modelValue}</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
       <ChatSheet
         visible={open && !disabled}
         onClose={close}
@@ -266,7 +254,9 @@ export function ComposerOptions({
               ? "Mode"
               : page === "preset"
                 ? "Preset"
-                : "Model"
+                : page === "settings"
+                  ? "Extra settings"
+                  : "Model"
         }
       >
         {page === "root" ? (
@@ -287,9 +277,20 @@ export function ComposerOptions({
                 {path ? setting("model", "Model", modelValue) : null}
                 {tag ? setting("preset", "Preset", selectedPresets[""] || "None") : null}
                 {mode ? setting("mode", "Mode", modeValue) : null}
+                {hasScalarSettings ? setting("settings", "Extra settings", "") : null}
               </View>
             ) : null}
           </View>
+        ) : null}
+        {page === "settings" && hasScalarSettings && scalarInputs && onScalarChange ? (
+          <ComposerWorkflowSettings
+            key={scalarScopeKey}
+            inputs={scalarInputs}
+            values={{ ...chat.selection?.params, ...params, ...scalarDraft }}
+            resettableNames={Object.keys(scalarDraft ?? {})}
+            excludedNames={[]}
+            onValueChange={onScalarChange}
+          />
         ) : null}
         {page === "mode" && mode ? (
           <View style={[styles.group, { backgroundColor: colors.surface }]}>
@@ -343,6 +344,7 @@ export function ComposerOptions({
                           { ...params, ...additions },
                           { ...selectedPresets, "": preset.name },
                           "model" in additions,
+                          Object.keys(additions),
                         );
                         setPage("root");
                       },
@@ -392,17 +394,6 @@ export function ComposerOptions({
 
 const styles = StyleSheet.create({
   composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 2 },
-  quickSettings: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: 4, gap: 4 },
-  quickSetting: {
-    minHeight: 44,
-    minWidth: 44,
-    maxWidth: "100%",
-    justifyContent: "center",
-    paddingHorizontal: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
-  },
-  quickText: { fontSize: 13 },
   button: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   root: { gap: 12 },
   attachments: { flexDirection: "row", flexWrap: "wrap", gap: 10 },

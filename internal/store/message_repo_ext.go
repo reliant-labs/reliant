@@ -1004,3 +1004,60 @@ SELECT EXISTS (SELECT 1 FROM owner_turn) AND NOT EXISTS (
 	}
 	return last, nil
 }
+
+// PromptedFromOutsideSQL is PromptedFromOutside's query, for its plan test.
+// $1 the chat, $2 the user role, $3 the seed message, $4 HIDDEN, $5 the run
+// message kind, $6 the resolved question status.
+const PromptedFromOutsideSQL = `SELECT EXISTS (
+	SELECT 1 FROM messages
+	WHERE chat_id = $1 AND author_user_id IS NOT NULL AND role = $2 AND id <> $3
+) OR EXISTS (
+	SELECT 1 FROM messages
+	WHERE chat_id = $1 AND author_user_id IS NULL AND author_name IS NOT NULL AND sent_at IS NOT NULL
+	  AND role = $2 AND id <> $3
+) OR EXISTS (
+	SELECT 1 FROM messages
+	WHERE chat_id = $1 AND (activity_id IS NULL OR activity_id = '') AND role = $2 AND id <> $3
+	  AND NOT (author_user_id IS NULL AND author_name IS NULL AND (
+		COALESCE(display_style, 0) = $4
+		OR (sender_thread_id IS NOT NULL AND sender_kind IS DISTINCT FROM $5)))
+) OR EXISTS (
+	SELECT 1 FROM questions
+	WHERE chat_id = $1 AND status = $6 AND withdrawn_reason IS NULL
+)`
+
+// PromptedFromOutside reports whether anything outside chatID's run has
+// prompted it since it was launched: the half of work.Actor.MayAccept that the
+// launch event cannot answer. seedMessageID is the launch's own user message
+// (core.TriggerPayloadSeedMessageID), "" when it saved none.
+//
+// It has when either of these holds:
+//   - the chat has a user-role message, other than the seed, that the run did
+//     not write for itself. The run's own are unattributed rows of the kinds
+//     OwnerPromptedLast passes over too: its workflow's (activity_id set), ones
+//     the server added for the model alone (display_style HIDDEN) and its own
+//     agents' and waits' (sender_thread_id set, by any kind but a run's).
+//     Every other row counts, a voice call's transcript (a person speaking)
+//     and any shape not listed here included;
+//   - a question of the chat was resolved and not withdrawn. An answer need
+//     not save a message, and a person's cannot be told from a close without
+//     one.
+//
+// The attributed rows are one probe each of idx_messages_chat_author and
+// idx_messages_chat_owner_turn; the rest are read by (chat_id, activity_id)
+// through idx_messages_chat_activity, which skips the workflow's rows, nearly
+// all of a long run's; the questions by idx_questions_chat_id.
+func PromptedFromOutside(ctx context.Context, db orm.Context, chatID, seedMessageID string) (bool, error) {
+	if chatID == "" {
+		return false, fmt.Errorf("chat ID cannot be empty")
+	}
+	var prompted bool
+	err := db.QueryRow(ctx, PromptedFromOutsideSQL,
+		chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), seedMessageID,
+		int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN),
+		int32(core.AgentMessageKindRunMessage), core.QuestionStatusResolved).Scan(&prompted)
+	if err != nil {
+		return false, fmt.Errorf("read whether the chat was prompted from outside its run: %w", err)
+	}
+	return prompted, nil
+}

@@ -7,8 +7,8 @@
  *   Your projects          name, repos, the machines it is on, its apps as
  *                          chips with live state, last activity
  *   Shared with the org    teammates' projects shared with you (read-only)
- *   Apps without code here org apps none of those projects contain, each
- *                          with its environments, its source remote and
+ *   Apps without a project org apps none of those projects contain, folded:
+ *                          each with its environments, its source remote and
  *                          "Get the code"
  *
  * Filters All / With apps / Sites / Code only (with counts), a search, and
@@ -23,14 +23,18 @@
  * project's code and an org app is the server's, never re-derived here.
  *
  * App-only rows are not projects, and project sharing doesn't limit who in the
- * org reads them (deploy:read does): their sections say so.
+ * org reads them (deploy:read does): their section says so.
  *
- * App-only rows with no live environment fold under "Apps not deployed (N)",
- * closed until opened (a search opens it); an org owner or admin can select
- * every row in it at once and delete them through BulkDeleteDialog. Apps
- * scheduled for deletion are not listed at all, except to an owner or admin,
- * under a folded "Recently deleted" with each one's purge date and a link to
- * its Cancel deletion (ProjectsFolds.tsx).
+ * App-only rows sit under one fold, "Apps without a project (N)", the ones
+ * with a live environment first. It starts closed, and starts open when the
+ * page was asked for apps (a search, typed or `?q=`, the With apps or Sites
+ * filter, or a claim of one of them), or when there is no project at all; a
+ * click opens or closes it whatever the start. `?section=apps` (the scope
+ * switcher's row of them) opens it and scrolls to it. An org owner or admin can select its apps with nothing deployed, and
+ * only those, at once, to delete through BulkDeleteDialog. Apps scheduled for
+ * deletion are not listed at all, except to an owner or admin, under a folded
+ * "Recently deleted" with each one's purge date and a link to its Cancel
+ * deletion (ProjectsFolds.tsx).
  *
  * A row opens the project's page (projectPath), or for an app-only row the
  * app's console (appPath). One responsive page: no `/m` twin (§10.5). A
@@ -49,7 +53,8 @@
  * the page: the header's primary action is Connect a machine, while Add project
  * remains available for starting without a repo; an empty list leads with
  * deploying an app, which also needs no machine. The filters keep U6's first Projects page's values
- * (`?show=apps|sites`), which the retired /apps and /sites redirect to.
+ * (`?show=apps|sites`), which the retired /apps and /sites redirect to; `?q=`
+ * opens the list already searched.
  *
  * A finished claim lands on `?show=apps&claimed=<app>` (with `pausedSite`
  * and `kept` when the claimer chose between two free sites): the page says
@@ -88,6 +93,7 @@ import {
   CATALOG_FILTERS,
   filterCounts,
   listCatalog,
+  isUndeployedAppRow,
   listScheduled,
   rowApps,
   type AppChipModel,
@@ -123,6 +129,7 @@ import { hasMadeSomething, nothingMadeYet, useWelcome } from "../Onboarding/welc
 import { ProjectShareStateButton, useShareProjectDialog } from "../Sharing/ProjectShareState";
 import { canShareProject } from "../Sharing/shareTargets";
 import { AppChip } from "./AppChip";
+import { scrollToAppsSection } from "./appsSection";
 import { BulkDeleteDialog } from "./BulkDeleteDialog";
 import { MergeProjectsDialog } from "./MergeProjectsDialog";
 import { RecentlyDeletedSection, SectionFoldHeading } from "./ProjectsFolds";
@@ -141,14 +148,15 @@ export function ProjectsPage() {
 
 /**
  * Whether the page is the Home of several projects (ProjectsOverview) rather
- * than the list: several projects in the shell, and no `?browse=` or `?show=`
- * asking for the list. A filter in the URL (the retired /apps and /sites
- * pages' redirects, a claim's landing) is a list the person asked for.
+ * than the list: several projects in the shell, and no `?browse=`, `?show=` or
+ * `?q=` asking for the list. A filter or a search in the URL (the retired
+ * /apps and /sites pages' redirects, a claim's landing) is a list the person
+ * asked for.
  */
 function useProjectsHome(): boolean {
-  const { show, browse } = useSearch({ strict: false }) as { show?: unknown; browse?: unknown };
+  const { show, browse, q } = useSearch({ strict: false }) as { show?: unknown; browse?: unknown; q?: unknown };
   const { mode: several } = useShellSeveral();
-  return !!several && browse === undefined && filterOfShow(show) === "all";
+  return !!several && browse === undefined && q === undefined && filterOfShow(show) === "all";
 }
 
 /** "Get the code" for an app: clone its recorded source when a cloud machine can, else the Add project choices. */
@@ -181,20 +189,43 @@ export function ProjectsBody() {
   const { catalog, isLoading, error, refetch } = useProjectCatalog();
   const { prefs, writable, setPinned, setHidden, setHiddenMany } = useSidebarProjectPrefs();
   const authority = useOrgAuthority();
-  const { show } = useSearch({ strict: false }) as { show?: unknown };
+  const { show, q, section: asked } = useSearch({ strict: false }) as { show?: unknown; q?: string; section?: "apps" };
   // Several projects in the shell: this page is their Home, the summary rows alone (U6b).
   const home = useProjectsHome();
   const navigate = useNavigate();
   const [filter, setFilterState] = useState<CatalogFilter>(() => filterOfShow(show));
+  // Once the search, filter or apps fold is changed here, a link's `?q=` or `?section=` no longer
+  // describes the page: drop them, so the same link applies again, and keep the list (`browse`).
+  const fromLink = q !== undefined || asked !== undefined;
+  const unlinked = (prev: Record<string, unknown>) => (fromLink ? { ...prev, q: undefined, section: undefined, browse: 1 } : prev);
+  // Folds the person has clicked open or closed; the rest are as foldOpen starts them.
+  const [folds, setFolds] = useState<Record<string, boolean>>({});
   const setFilter = (next: CatalogFilter) => {
     setFilterState(next);
+    // Asking for apps opens their fold again, though a click closed it.
+    if (next === "with_apps" || next === "sites") setFolds(({ apps, ...rest }) => (apps ? { apps, ...rest } : rest));
     void navigate({
       to: ".",
-      search: (prev: Record<string, unknown>) => ({ ...prev, show: SHOW_OF[next] }),
+      search: (prev: Record<string, unknown>) => ({ ...unlinked(prev), show: SHOW_OF[next] }),
       replace: true,
     } as never);
   };
-  const [query, setQuery] = useState("");
+  const [query, setQueryState] = useState(() => q ?? "");
+  // A link to a search or to the apps followed while the page is open: show it, as that URL says.
+  const link = useRef({ q, asked });
+  useEffect(() => {
+    const changed = q !== link.current.q || asked !== link.current.asked;
+    link.current = { q, asked };
+    // Both gone is the person's own change (unlinked), not a link: keep what they have.
+    if (!changed || (q === undefined && asked === undefined)) return;
+    setQueryState(q ?? "");
+    setFilterState(filterOfShow(show));
+    setFolds({});
+  }, [q, asked, show]);
+  const setQuery = (next: string) => {
+    setQueryState(next);
+    if (fromLink) void navigate({ to: ".", search: unlinked, replace: true } as never);
+  };
   const [showHidden, setShowHidden] = useState(false);
   const getTheCode = useGetTheCode();
   const share = useShareProjectDialog();
@@ -231,15 +262,39 @@ export function ProjectsBody() {
   const everything = useMemo(() => (catalog ? listCatalog(catalog, prefs, { showHidden: true }) : []), [catalog, prefs]);
   const hiddenCount = everything.filter((l) => l.hidden).length;
   const sections = useMemo(() => projectsPageSections(listed), [listed]);
-  // Folded sections: closed until opened; a search opens them as it starts.
+  // Folded sections: closed until opened; a search opens them as it starts. The apps fold also
+  // starts open when the page was asked for apps: closed, it would look like an empty page.
   const searching = query.trim() !== "";
-  const [folds, setFolds] = useState<Record<string, boolean>>({});
   useEffect(() => {
     if (searching) setFolds({});
   }, [searching]);
-  const foldOpen = (id: string) => folds[id] ?? searching;
-  const toggleFold = (id: string) => setFolds((prev) => ({ ...prev, [id]: !(prev[id] ?? searching) }));
-  const visible = useMemo(() => visibleRows(sections, (id) => folds[id] ?? searching), [sections, folds, searching]);
+  const claimedInApps =
+    !!claimed.name && sections.some((section) => section.id === "apps" && section.rows.some(({ row }) => rowApps(row).some((app) => app.name === claimed.name)));
+  // With no project at all (the whole loaded catalog, not what the filter left), a closed fold
+  // would leave the page looking empty. An org once seen so stays so for this visit: its fold
+  // never snaps shut when a project arrives. A close by hand outlives the resets above.
+  const noProjects = !!catalog && !catalog.rows.some((row) => row.kind === "project");
+  const [bareOrg, setBareOrg] = useState<string | null>(null);
+  useEffect(() => {
+    if (noProjects) setBareOrg(catalog.orgId);
+  }, [noProjects, catalog]);
+  const [closedByHand, setClosedByHand] = useState(false);
+  const openForNoProjects = !closedByHand && (noProjects || (!!catalog && catalog.orgId === bareOrg));
+  const appsAskedFor = asked === "apps" || filter === "with_apps" || filter === "sites" || claimedInApps || openForNoProjects;
+  const foldOpen = useCallback((id: string) => folds[id] ?? (searching || (id === "apps" && appsAskedFor)), [folds, searching, appsAskedFor]);
+  const toggleFold = (id: string) => {
+    setFolds((prev) => ({ ...prev, [id]: !foldOpen(id) }));
+    if (id !== "apps") return;
+    setClosedByHand(foldOpen(id));
+    if (asked) void navigate({ to: ".", search: unlinked, replace: true } as never);
+  };
+  // The apps fold sits under every project: a link to it brings it into sight, once the page
+  // shows what that link says (its search, the fold open): before that the rows would move.
+  const showApps = asked === "apps" && query === (q ?? "") && sections.some((section) => section.id === "apps") && foldOpen("apps");
+  useEffect(() => {
+    if (showApps) scrollToAppsSection();
+  }, [showApps]);
+  const visible = useMemo(() => visibleRows(sections, foldOpen), [sections, foldOpen]);
   // Only an org owner or admin may cancel a deletion (control-plane roleDeleteApp).
   const scheduled = useMemo(() => (catalog && authority === "admin" ? listScheduled(catalog, { filter, query }) : []), [catalog, authority, filter, query]);
   // One repository as two of the person's projects: each row offers "Merge into" the other.
@@ -257,10 +312,18 @@ export function ProjectsBody() {
       return next.size === prev.size ? prev : next;
     });
   }, [visible]);
-  // Everything under a fold, for an owner or admin to delete (BulkDeleteDialog confirms).
-  const selectFold = (section: ProjectsSection) => {
-    setFolds((prev) => ({ ...prev, [section.id]: true }));
-    setSelected(new Set(section.rows.map((l) => l.row.key)));
+  // A fold's select button, for an owner or admin. It takes only the apps with nothing
+  // deployed: the next click is Delete, and the fold holds running apps too.
+  const selectUndeployed = (section: ProjectsSection) => {
+    const keys = section.rows.filter(({ row }) => isUndeployedAppRow(row)).map(({ row }) => row.key);
+    return {
+      count: keys.length,
+      label: "not deployed",
+      onSelect: () => {
+        setFolds((prev) => ({ ...prev, [section.id]: true }));
+        setSelected(new Set(keys));
+      },
+    };
   };
   const toggleSelected = useCallback((key: string, on: boolean) => {
     setSelected((prev) => {
@@ -517,7 +580,7 @@ export function ProjectsBody() {
                 orgNameOf={share.orgName}
                 fold={
                   section.folded
-                    ? { open: foldOpen(section.id), onToggle: () => toggleFold(section.id), onSelectAll: authority === "admin" ? () => selectFold(section) : undefined }
+                    ? { open: foldOpen(section.id), onToggle: () => toggleFold(section.id), selectSome: authority === "admin" ? selectUndeployed(section) : undefined }
                     : undefined
                 }
               />
@@ -554,7 +617,7 @@ function HostedAppsBanner({ state, onRetry }: { state: HostedAppsState; onRetry:
         role="status"
         variant="warning"
         title="App status is unavailable"
-        message="Reliant couldn’t reach the control plane, so apps show without their deploy state and apps without code here are not listed."
+        message="Reliant couldn’t reach the control plane, so apps show without their deploy state and apps without a project are not listed."
         action={{ label: "Try again", onClick: onRetry }}
         data-testid="projects-apps-unavailable"
       />
@@ -680,19 +743,19 @@ interface SectionListProps {
   onShare: (project: ProjectCatalogRow["project"]) => void;
   orgNameOf: (project: ProjectCatalogRow["project"]) => string;
   /** A folded section's disclosure (ProjectsFolds.tsx); absent, the section is always open. */
-  fold?: { open: boolean; onToggle: () => void; onSelectAll?: () => void };
+  fold?: { open: boolean; onToggle: () => void; selectSome?: { count: number; label: string; onSelect: () => void } };
 }
 
 function ProjectsSectionList({ section, highlighted, writable, onPin, onHide, onGetTheCode, merges, onMerge, selected, onSelect, authority, onShare, orgNameOf, fold }: SectionListProps) {
   const headingId = `projects-section-${section.id}`;
   const listId = `${headingId}-list`;
   const { active } = useActiveOrg();
-  // The apps' sections sit on a page called Projects: say what these rows are, and that sharing is not what limits them.
-  const appsNote = section.id === "apps" || section.id === "not_deployed";
+  // The apps' section sits on a page called Projects: say what these rows are, and that sharing is not what limits them.
+  const appsNote = section.id === "apps";
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2" data-testid={headingId} data-open={fold ? String(fold.open) : undefined}>
       {fold ? (
-        <SectionFoldHeading id={headingId} label={section.label} count={section.rows.length} open={fold.open} onToggle={fold.onToggle} controls={listId} onSelectAll={fold.onSelectAll} />
+        <SectionFoldHeading id={headingId} label={section.label} count={section.rows.length} open={fold.open} onToggle={fold.onToggle} controls={listId} selectSome={fold.selectSome} />
       ) : (
         <h2 id={headingId} className="flex items-baseline gap-2 px-1 text-ui font-medium text-muted-foreground">
           {section.label}

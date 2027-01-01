@@ -2,7 +2,9 @@ import { useEffect, useRef } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { privacyConsentKnown, subscribePrivacyConsent } from "../hooks/privacy-queries";
 import { trackEvent } from "../lib/analytics";
+import { currentSessionOwner, type SessionOwner } from "../lib/auth/sessionOwner";
 import { demoLayerRequested } from "../lib/demoLayer";
+import { getConfirmedOrgId } from "../lib/orgScope";
 import { getBrandEntry, getShell } from "../lib/shell";
 import { routeTemplate } from "../lib/pageVisit";
 import { consolePageOf } from "./Forge/Console/paths";
@@ -21,7 +23,13 @@ import { isSampleApp } from "./Forge/Sample/sampleApp";
  * sent: until then consent reads as the default (enabled), and the runtime
  * replays events queued before telemetry starts, so a returning user who
  * opted out would be tracked. When the settings load, the held visits are
- * sent if analytics is enabled and dropped if not.
+ * sent if analytics is enabled and dropped if not. Each keeps the org it was
+ * made in, which may not be the one on screen by then.
+ *
+ * A held visit made by an account that has since signed out or been replaced
+ * is discarded. One made as nobody (signed out, before the session is
+ * restored, or mid-change of account) is sent, naming no org: the org store
+ * may still hold the previous account's.
  *
  * A page of the forge tour's sample app (Forge/Sample/sampleApp.ts) carries
  * `sample: "true"`: its template is a real console page's, and a funnel must
@@ -57,7 +65,7 @@ export function PageVisitTracker({ firstVisitProps }: { firstVisitProps?: Record
     },
   });
   const previous = useRef<string | undefined>(undefined);
-  const held = useRef<Record<string, string>[]>([]);
+  const held = useRef<{ props: Record<string, string>; org: string | null; owner: SessionOwner }[]>([]);
 
   useEffect(
     () =>
@@ -65,7 +73,11 @@ export function PageVisitTracker({ firstVisitProps }: { firstVisitProps?: Record
         const visits = held.current;
         held.current = [];
         if (!consent.analyticsEnabled) return;
-        for (const props of visits) trackEvent("page_visited", props);
+        for (const { props, org, owner } of visits) {
+          // An account's visit is never sent under another's.
+          if (owner.userId !== null && owner.epoch !== currentSessionOwner().epoch) continue;
+          trackEvent("page_visited", props, org);
+        }
       }),
     [],
   );
@@ -85,7 +97,8 @@ export function PageVisitTracker({ firstVisitProps }: { firstVisitProps?: Record
     if (demoLayerRequested() || privacyConsentKnown()) {
       trackEvent("page_visited", props);
     } else {
-      held.current.push(props);
+      const owner = currentSessionOwner();
+      held.current.push({ props, org: owner.userId === null ? null : getConfirmedOrgId(), owner });
       if (held.current.length > MAX_HELD_VISITS) held.current.shift();
     }
     // firstVisitProps is fixed for the page load; only a navigation is a visit.

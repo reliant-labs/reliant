@@ -11,11 +11,22 @@
     "./daemon-retry": "./src/daemon-retry.ts",
     "./legacy-activity": "./src/legacy-activity.ts",
     "./machine-filter": "./src/machine-filter.ts",
+    "./machine-filter-preference": "./src/machine-filter-preference.ts",
     "./tool-action": "./src/tool-action.ts",
     "./tool-formatters": "./src/tool-formatters.ts",
     "./spawn-tool": "./src/spawn-tool.ts",
     "./spawn-tool-fixture": "./src/spawn-tool-fixture.ts",
     "./thread-activity": "./src/thread-activity.ts",
-    "./turn-work": "./src/turn-work.ts"
+    "./turn-work": "./src/turn-work.ts",
+    "./navigation": "./src/navigation.ts",
+    "./workflow-settings": "./src/workflow-settings.ts",
+    "./chat-search": "./src/chat-search.ts",
+    "./deploy-command": "./src/deploy-command.ts",
+    "./surfaced-tools": "./src/surfaced-tools.ts",
+    "./transcript-entries": "./src/transcript-entries.ts",
+    "./transcript-message": "./src/transcript-message.ts",
+    "./transcript-policy": "./src/transcript-policy.ts",
+    "./transcript-segments": "./src/transcript-segments.ts",
+    "./transcript-timeline": "./src/transcript-timeline.ts"
   }
 }

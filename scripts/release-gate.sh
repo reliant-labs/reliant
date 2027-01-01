@@ -72,10 +72,12 @@
 # at the end):
 #   npm          pnpm install --frozen-lockfile (npm ci for a pre-pnpm
 #                checkout's package-lock.json) wherever node_modules is
-#                stale (frontends/web, electron, tools/protoc-gen-es); every
+#                stale (frontends/web, electron, tools/protoc-gen-es, and
+#                frontends/mobile in a run that includes test-mobile); every
 #                one, even after one fails. A step that needs a failed one's
-#                node_modules (generate, webbuild, test-web, test-electron)
-#                does not run: UNJUDGED, "npm install of <dir> failed"
+#                node_modules (generate, webbuild, test-web, test-electron,
+#                test-mobile) does not run: UNJUDGED, "npm install of <dir>
+#                failed"
 #   generate     task generate:check  (pinned forge generate is a no-op, + conventions)
 #   docs         task generate:docs:check
 #   lint         forge lint --no-fix --skip-frontends, UNSCOPED: golangci
@@ -108,6 +110,8 @@
 #                step's reason, the record's go_failures)
 #   test-web     task test:web  (every vitest file)
 #   test-electron task test:electron
+#   test-mobile  task test:mobile  (the native app's tsc and every Jest file;
+#                the merge tier runs only the ones the diff reaches)
 #   integration  task test:integration  (packages with integration-tagged
 #                tests). A package that only lost the shared test Postgres
 #                is rerun once, alone, as in test-go (test_integration)
@@ -137,7 +141,7 @@
 #   go           npm test-go     (sharded: --shard I/N; packages balanced on
 #                                 RG_GO_TIMINGS_FROM's record, else
 #                                 scripts/release-gate-go-timings.json)
-#   web          npm test-web test-electron integration e2e
+#   web          npm test-web test-electron test-mobile integration e2e
 # CI splits static three ways, so its slow steps (generate ~280s, webbuild
 # ~220s) run side by side instead of one after another:
 #   generate     npm generate docs
@@ -154,7 +158,8 @@
 # each one's duration and CPU reach the control plane's test reporting: the
 # test steps as test lanes (unit, frontend, integration, e2e), the hotfix
 # gate's merge step as the merge gate's phases, and npm, generate, docs,
-# lint, build, webbuild, vet and test-electron as lanes with no test results
+# lint, build, webbuild, vet, test-electron and test-mobile as lanes with no
+# test results
 # (`forge test capture --format none`; a pinned forge without it records only
 # the test lanes). Lanes are stable, a fixed set
 # (tools/test-affected/gate_record_test.go): a part, a shard or an attempt is
@@ -175,13 +180,13 @@
 #   FORGE_BIN          a prebuilt forge (must be the pin; check-forge-generate.sh refuses otherwise)
 set -uo pipefail
 
-STEPS=(npm generate docs lint build webbuild vet test-go test-web test-electron integration e2e coverage)
+STEPS=(npm generate docs lint build webbuild vet test-go test-web test-electron test-mobile integration e2e coverage)
 PARTS=(static lint go web)
 declare -A PART_STEPS=(
   [static]="npm generate docs build webbuild vet"
   [lint]="npm lint"
   [go]="npm test-go"
-  [web]="npm test-web test-electron integration e2e"
+  [web]="npm test-web test-electron test-mobile integration e2e"
   # static, split three ways for CI (header).
   [generate]="npm generate docs"
   [webbuild]="npm webbuild"
@@ -504,7 +509,7 @@ cmd_run() {
   for step in "${steps[@]}"; do
     s=$(date +%s)
     echo "release-gate: [$(date -u +%H:%M:%SZ)] $step ..."
-    (cd "$snap" && export GOFLAGS="$rg_goflags" FORGE_NO_MERGE_DRIVER=1 RG_GO_SHARD="$shard" RG_HOTFIX_BASE="$hbase" && { [ -z "$test_run" ] || export FORGE_TEST_RUN="$test_run"; } && record_step "$step") >"$L/$step.log" 2>&1
+    (cd "$snap" && export GOFLAGS="$rg_goflags" FORGE_NO_MERGE_DRIVER=1 RG_GO_SHARD="$shard" RG_HOTFIX_BASE="$hbase" RG_STEPS="${steps[*]}" && { [ -z "$test_run" ] || export FORGE_TEST_RUN="$test_run"; } && record_step "$step") >"$L/$step.log" 2>&1
     rc=$?; e=$(date +%s)
     # A step's result: PASS, FAIL, or (exit 3) UNJUDGED: the coverage step
     # when a Go package timed out, so the floor had no whole run to judge, or
@@ -806,7 +811,7 @@ hotfix_packages() {
 # profiles; seconds). The step's own name: lanes are stable (header).
 none_lane() {
   case "$1" in
-    npm|generate|docs|lint|build|webbuild|vet|test-electron) echo "$1" ;;
+    npm|generate|docs|lint|build|webbuild|vet|test-electron|test-mobile) echo "$1" ;;
   esac
 }
 
@@ -846,7 +851,11 @@ run_step() {
       # which blamed the code for the install (generate, webbuild, test-web and
       # test-electron, a cascade of misleading reds behind the one cause).
       local d scripts rc=0
-      for d in frontends/web electron tools/protoc-gen-es; do
+      local -a dirs=(frontends/web electron tools/protoc-gen-es)
+      # The native app's tree is over a gigabyte and one step reads it, so the
+      # other parts (each a fresh runner) do not install it.
+      [[ " ${RG_STEPS:-} " != *" test-mobile "* ]] || dirs+=(frontends/mobile)
+      for d in "${dirs[@]}"; do
         # The install follows the checkout's own lockfile, not this runner's:
         # a hotfix gates a production commit that may predate the move to
         # pnpm (#3019), whose frontends carry package-lock.json and no
@@ -915,6 +924,7 @@ run_step() {
       test_go $pkgs ;;
     test-web) npm_unjudged test-web frontends/web && return 3; task test:web ;;
     test-electron) npm_unjudged test-electron electron && return 3; task test:electron ;;
+    test-mobile) npm_unjudged test-mobile frontends/mobile && return 3; task test:mobile ;;
     integration) test_integration ;;
     e2e) test_e2e ;;
     coverage)

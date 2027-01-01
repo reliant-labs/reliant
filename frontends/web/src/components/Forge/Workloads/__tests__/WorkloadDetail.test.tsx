@@ -8,14 +8,16 @@
  * states.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Code, ConnectError } from "@connectrpc/connect";
 
+import { useAuthStore } from "@/store/authStore";
 import type { ServiceSignals } from "@/services/controlPlane/observability/types";
 
-import { createRepoMetaFixture, createWorkloadsFixtureApi } from "../__fixtures__/workloadFixtures";
+import { ORG_SUSPENDED_DETAIL } from "../../runStateVocabulary";
+import { createRepoMetaFixture, createWorkloadsFixtureApi, fixtureHostedObservation } from "../__fixtures__/workloadFixtures";
 import { eventsInOrder } from "../WorkloadDetail";
 import { renderWorkload } from "./workloadsTestUtils";
 
@@ -23,6 +25,12 @@ vi.mock("uplot", async () => (await import("../../Observability/__tests__/obsMoc
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => vi.fn(),
+}));
+
+const org = vi.hoisted(() => ({ role: null as string | null }));
+vi.mock("@/hooks/useOrgs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/useOrgs")>()),
+  useActiveOrg: () => ({ active: org.role && { role: org.role } }),
 }));
 
 const ready = async () => waitFor(() => expect(screen.getByTestId("workload-detail")).toHaveAttribute("data-state", "ready"));
@@ -121,6 +129,24 @@ describe("a workload", () => {
     expect(await screen.findByTestId("workload-run-state-requested")).toHaveTextContent("Stop requested in prod");
   });
 
+  it.each([
+    ["owner", true],
+    ["member", false],
+  ])("before the stop, tells an %s without an email that a start needs one: %s", async (role, told) => {
+    org.role = role;
+    useAuthStore.setState({ user: { id: "u1", is_anonymous: true } as never });
+    onTestFinished(() => {
+      org.role = null;
+      useAuthStore.setState({ user: null });
+    });
+    renderWorkload("admin-server");
+    await ready();
+    await userEvent.click(screen.getByTestId("workload-stop"));
+    const dialog = screen.getByRole("dialog", { name: "Stop admin-server in prod?" });
+    expect(dialog.textContent?.includes("you need to add one before you can start it again")).toBe(told);
+    expect(within(dialog).getByRole("button", { name: "Stop in prod" })).toBeEnabled();
+  });
+
   it("disables Restart on a stopped workload and offers Start in its place", async () => {
     const harness = renderWorkload("docs");
     await ready();
@@ -131,6 +157,19 @@ describe("a workload", () => {
     await userEvent.click(screen.getByTestId("workload-start"));
     await userEvent.click(within(screen.getByRole("dialog", { name: "Start docs in prod?" })).getByRole("button", { name: "Start in prod" }));
     expect(harness.actions.onSetRunState).toHaveBeenCalledWith("dep-docs", "running");
+  });
+
+  it("offers neither Start nor Stop while the organization is suspended, and says so", async () => {
+    const docs = fixtureHostedObservation("prod", "docs")!.workload!;
+    renderWorkload("docs", { hosted: { workload: { ...docs, declared_run_state: "running", observed_state: "suspended", suspend_reason: "org_suspended" }, loading: false } });
+    await ready();
+    expect(screen.getByTestId("workload-run-state")).toHaveTextContent("Suspended — organization");
+    expect(screen.queryByTestId("workload-start")).toBeNull();
+    expect(screen.queryByTestId("workload-stop")).toBeNull();
+    expect(screen.queryByTestId("workload-start-first")).toBeNull();
+    expect(screen.getByTestId("workload-restart")).toBeDisabled();
+    expect(screen.getByTestId("workload-restart")).toHaveAttribute("title", ORG_SUSPENDED_DETAIL);
+    expect(screen.getByTestId("workload-org-suspended")).toHaveTextContent(ORG_SUSPENDED_DETAIL);
   });
 
   it("shows where a hosted workload serves, and the platform's last error while it is not serving", async () => {

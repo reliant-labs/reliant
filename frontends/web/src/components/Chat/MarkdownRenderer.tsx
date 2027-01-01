@@ -3,7 +3,7 @@ import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
 import { cn } from '../../lib/utils';
 import type { Components } from 'react-markdown';
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useContext } from 'react';
 import { ImagePreviewModal } from './ImagePreviewModal';
 import { cachedImageSize, rememberImageSize, type ImageSize } from './imageSizeCache';
 import { isFilePath, parseFilePath, parseTypedPath, type ParsedFilePath } from '../../lib/filePath';
@@ -13,6 +13,7 @@ import { FILE_PATH_ATTRIBUTE, remarkFilePaths } from './remarkFilePaths';
 import { CodeBlock } from './CodeBlock';
 import { openLink } from '../../lib/open-link';
 import { CHAT_LINK_CLASS } from './LinkifiedText';
+import { BlockRemoteImagesContext } from './blockRemoteImagesContext';
 
 interface MarkdownRendererProps {
   content: string;
@@ -23,7 +24,8 @@ interface MarkdownRendererProps {
   localImages?: Record<string, string>; // Optional map of local markdown image paths to data URLs
   // Render remote images as their alt text instead of fetching them: for
   // markdown written by a third party (an integration's approval prompt), where
-  // loading a URL would tell its host the card was viewed.
+  // loading a URL would tell its host the card was viewed. Also on under
+  // BlockRemoteImagesContext, which this prop cannot turn off.
   blockRemoteImages?: boolean;
 }
 
@@ -440,8 +442,10 @@ export function MarkdownRenderer({
   isStreaming = false,
   worktreeId,
   localImages,
-  blockRemoteImages = false,
+  blockRemoteImages: blockRemoteImagesProp = false,
 }: MarkdownRendererProps) {
+  const blockedByContext = useContext(BlockRemoteImagesContext);
+  const blockRemoteImages = blockRemoteImagesProp || blockedByContext;
   const [previewImage, setPreviewImage] = useState<{ url: string; filename: string } | null>(null);
   const [imageErrors, setImageErrors] = useState<Set<string>>(new Set());
 

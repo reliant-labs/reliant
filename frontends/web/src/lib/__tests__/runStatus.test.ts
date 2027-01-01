@@ -6,6 +6,8 @@
  * than the design says, so fix the module (or the doc first), not the test.
  */
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -388,12 +390,28 @@ describe("isUnattendedLaunchKind: core.TriggerEventKind.Unattended, mirrored", (
     ["webhook", true],
     ["integration", true],
     ["workflow_event", true],
+    ["record_due", true],
     ["chat.start", false],
     ["agent.start_run", false],
     ["builder.test", false],
     ["manual.run", false],
+    ["cli.run", false],
   ])("%s → %s", (kind, unattended) => {
     expect(isUnattendedLaunchKind(kind)).toBe(unattended);
+  });
+
+  it("agrees with Go on every kind it classifies", () => {
+    const source = readFileSync(resolve(process.cwd(), "../../internal/db/core/trigger.go"), "utf8");
+    const names = new Map(
+      [...source.matchAll(/^\s*(TriggerEventKind\w+)\s+TriggerEventKind\s*=\s*"([^"]+)"/gm)].map((m) => [m[1]!, m[2]!]),
+    );
+    const classified = [...source.matchAll(/^\s*(TriggerEventKind\w+):\s*(true|false),/gm)];
+    // A parse that found nothing would make the comparison vacuous.
+    expect(classified.length).toBeGreaterThanOrEqual(10);
+    for (const [, name, unattended] of classified) {
+      const kind = names.get(name!);
+      expect([kind, isUnattendedLaunchKind(kind)]).toEqual([kind, unattended === "true"]);
+    }
   });
 
   it("reads a missing or unknown kind as attended", () => {

@@ -58,4 +58,17 @@ message ControlPlaneConfig {
     optional: true
     description: "Api-server and worker: signs the caller assertion on a git user-token fetch from the control plane; unset sends none"
   }];
+
+  // A second value the api-server accepts when it verifies an
+  // internal-service call, so that the secret can be changed without an
+  // interruption. It never signs: signing uses internal_service_secret alone.
+  // Unset, only internal_service_secret is accepted. While it is set, a value
+  // under 32 bytes or with white space around it, this one or
+  // internal_service_secret, is a boot error.
+  string internal_service_secret_secondary = 5 [(forge.v1.config) = {
+    env_var: "INTERNAL_SERVICE_SECRET_SECONDARY"
+    sensitive: true
+    optional: true
+    description: "A second value accepted when verifying internal-service calls. Never used to sign. Unset: only internal_service_secret is accepted."
+  }];
 }
