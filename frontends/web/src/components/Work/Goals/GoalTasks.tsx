@@ -11,9 +11,10 @@ import { WorkLaneCategory, type WorkTask } from "@/gen/reliant/v1/work_pb";
 import { useListWorkTasksInfinite } from "@/hooks/work-service-hooks_gen";
 import { cn } from "@/lib/utils";
 
-import { LaneIcon, LiveSpinner } from "../shared/icons";
-import { dateOf, elapsed, OPEN_CATEGORIES, roleWords } from "../shared/model";
+import { LaneIcon, RunIcon } from "../shared/icons";
+import { OPEN_CATEGORIES } from "../shared/model";
 import { LIVE, useLanes } from "../shared/queries";
+import { HELD_WORDS, workingWords } from "../shared/status";
 import { FOCUS_RING, Loading, TaskTitleLink } from "../shared/ui";
 
 const PAGE_SIZE = 20;
@@ -58,12 +59,12 @@ export function GoalTasks({
   }
 
   const status = (task: WorkTask) => {
-    const claim = task.activeClaims[0];
-    if (claim) {
+    const working = workingWords(task);
+    if (working) {
       return (
         <>
-          <LiveSpinner />
-          {roleWords(claim.role).doing}, {elapsed(dateOf(claim.createdAt))}
+          <RunIcon state={working.state} />
+          {working.state === "going" ? `${working.doing}, ${working.since}` : HELD_WORDS[working.state]}
         </>
       );
     }

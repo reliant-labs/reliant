@@ -203,6 +203,20 @@ describe("the board", () => {
   });
 });
 
+it("shows no run as working on a card or a row once it stopped or waits", async () => {
+  for (const page of [<BoardPage key="board" />, <ListPage key="list" />]) {
+    show(page);
+    for (const [number, words] of [["T-239", "Run stopped, task still held"], ["T-241", "Run waiting for an answer"]] as const) {
+      const title = task(Number(number.slice(2))).title;
+      const item = (await screen.findAllByRole("link", { name: (name) => name.includes(title) }))[0]!.closest("li")!;
+      expect(item).toHaveTextContent(words);
+      expect(item.textContent).not.toContain("Building");
+      expect(item.querySelector(".animate-spin")).toBeNull();
+    }
+    cleanup();
+  }
+});
+
 describe("the list", () => {
   it("groups by lane with work in hand first, and puts the first row in the pane", async () => {
     show(<ListPage />);
