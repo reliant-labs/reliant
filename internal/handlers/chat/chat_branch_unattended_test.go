@@ -60,10 +60,8 @@ func (e *sourceDeletedEnv) stored(t *testing.T, chatID string) *core.Chat {
 }
 
 func TestABranchOfAnUnattendedRunKeepsThatAboutItsHistory(t *testing.T) {
-	t.Parallel()
 	for _, kind := range core.UnattendedEventKinds() {
 		t.Run(kind, func(t *testing.T) {
-			t.Parallel()
 			e := newLaunchedByEnv(t, core.TriggerEventKind(kind))
 			branch := e.branchAtEnd(t, e.sourceID)
 			assert.True(t, branch.GetHistoryUnattended())
@@ -80,7 +78,6 @@ func TestABranchOfAnUnattendedRunKeepsThatAboutItsHistory(t *testing.T) {
 }
 
 func TestABranchOfAPersonsChatHasNoUnattendedHistory(t *testing.T) {
-	t.Parallel()
 	e := newLaunchedByEnv(t, core.TriggerEventKindChatStart)
 	branch := e.branchAtEnd(t, e.sourceID)
 	assert.False(t, branch.GetHistoryUnattended())
@@ -89,7 +86,6 @@ func TestABranchOfAPersonsChatHasNoUnattendedHistory(t *testing.T) {
 }
 
 func TestABranchKeepsItsUnattendedHistoryWhenItsSourceIsDeleted(t *testing.T) {
-	t.Parallel()
 	e := newLaunchedByEnv(t, core.TriggerEventKindSchedule)
 	branch := e.branchAtEnd(t, e.sourceID)
 	e.converse(t, branch.GetId())

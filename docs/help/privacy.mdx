@@ -141,7 +141,9 @@ They don't see which chat or whose it was, and they can't open it. Chats outside
 
 **What an organization keeps of calls it pays for:** for a call made on an organization's API key, a team seat it pays for, or its Reliant AI credits, a daily total per day, account, member, provider, model and purpose (token counts, calls and errors, and time taken), so its admins can see what their accounts are used for. It never includes calls on your own accounts. Deleting your account deletes your rows.
 
-**How long we keep it:** each call's record is deleted **90 days** after the call. We keep a daily total per model, provider, payment type and purpose, with no chat or run IDs, until you delete your account. Deleting your account deletes both.
+**How long we keep it:** each call's record is normally deleted **90 days** after the call. We keep a daily total per model, provider, payment type and purpose, with no chat or run IDs, until you delete your account. Deleting your account deletes both.
+
+**Pull requests:** when Reliant links one of your chats to a pull request, we also keep a summary of the work behind it, such as the models used, tokens and cost, until you delete the chat, its project or your account.
 
 ## Tool usage records
 
@@ -321,8 +323,9 @@ Go to **Settings → Account → Delete account**, or email support@reliantlabs.
 | Server logs | 3 days at TRACE and DEBUG, 30 days at INFO and above |
 | Server metrics | 30 days |
 | Request traces in our telemetry store | 30 days |
-| Model usage records, per call | 90 days |
+| Model usage records, per call | 90 days, or up to 97 if the cost of a pull request still has to be added up |
 | Model usage daily totals | Until you delete your account |
+| Model usage totals of a pull request linked to one of your chats | Until you delete the chat, its project or your account |
 | Insights daily totals per member | Until you delete your account, or the project they belong to |
 | Insights daily totals per organization (no account IDs) | As long as the organization uses Reliant |
 | Analytics events | Up to 90 days |
