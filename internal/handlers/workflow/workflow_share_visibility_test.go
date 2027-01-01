@@ -24,9 +24,8 @@ import (
 )
 
 // A saved workflow's sharing state is on its owner's list and get answers, so
-// the web can offer "Share workflow…" and say whether it is shared: PRIVATE
-// until SetWorkflowDraftSharing shares it, ORG after, with the org it belongs
-// to. A viewer of the org reads none of it here: a saved workflow reaches
+// the web can offer to stop sharing one that is shared: PRIVATE until
+// SetWorkflowDraftSharing shares it, ORG after, with the org it belongs to. A viewer of the org reads none of it here: a saved workflow reaches
 // another member only through ListSharedWorkflowDrafts.
 func TestSavedWorkflowVisibility_OwnerReadsIt(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
