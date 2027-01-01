@@ -53,7 +53,7 @@ func (s *Service) ListReplayEvents(
 			continue
 		}
 		firings, _, err := s.deps.FiringReads.ListTriggerEventsPage(ctx, core.TriggerEventFilters{
-			UserID: userID, TriggerID: t.ID, Limit: limit,
+			UserID: userID, TriggerID: t.ID, Limit: limit, Replayable: true,
 		})
 		if err != nil {
 			return nil, triggerDBError("list trigger events", err)

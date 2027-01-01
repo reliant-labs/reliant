@@ -140,6 +140,23 @@ different fields, and one never sets the other.
   run claiming `build`, `fix` or `ship` never `triage`. Uses
   `FOR UPDATE SKIP LOCKED`, so two workers never get the same task.
 
+### What a claim's run is doing
+
+An active run claim is read with its run's state, so that a task whose run waits on a person or was
+stopped does not read as being worked on. It is read from the run's root row and from
+`pending_input_gates`, never stored, in one query a page:
+
+| `run_state` | When |
+|---|---|
+| working | the root row is pending or active |
+| chat waiting for input | the same, and some thread of the chat has a live blocking question or approval |
+| stopped | paused, or ended and the claim not yet released |
+| unspecified | unknown, a person's claim, an ended claim, or a viewer who cannot read the run's chat |
+
+The wait is per chat: the thread that waits need not be the one on the task. An async question, a
+connection or secret card and a capability grant block nothing and do not count. It does not add
+to "waiting on you", which the Inbox already lists.
+
 ### The claim sweep
 
 One worker at a time, once a minute, reads each run claim's root workflow row and acts on it

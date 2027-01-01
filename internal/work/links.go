@@ -109,6 +109,9 @@ func (s *service) ListComments(ctx context.Context, actor Actor, in ListComments
 	}
 	var found []*store.WorkComment
 	q := on.of(s.deps.DB.Bun().NewSelect().Model(&found).Where("org_id = ?", actor.OrgID))
+	if in.CommentID != "" {
+		q = q.Where("id = ?", in.CommentID)
+	}
 	total, err := q.OrderExpr("created_at, id").Limit(p.limit).Offset(p.offset).ScanAndCount(ctx)
 	if err != nil {
 		return CommentPage{}, fmt.Errorf("work: list comments: %w", err)
