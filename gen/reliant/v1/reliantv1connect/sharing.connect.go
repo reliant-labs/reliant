@@ -91,26 +91,34 @@ type SharingServiceClient interface {
 	// organization the caller is a live member of, most recently active first,
 	// each with viewer_access set and without path.
 	ListSharedProjects(context.Context, *connect.Request[v1.ListSharedProjectsRequest]) (*connect.Response[v1.ListSharedProjectsResponse], error)
-	// SetWorkflowDraftSharing shares a saved workflow (a workflow draft, in
-	// the caller's workflow library) with its organization (ORG) or makes it
-	// private again (PRIVATE), so a live member can publish one for the team to
-	// read and fork (control-plane docs/design/org-sharing.md §8.5). The rules
-	// are SetChatVisibility's: only the owner shares, as a person, and only a
-	// saved workflow that belongs to an org; an admin or owner of its org may
-	// make a member's shared one private, never share it; anyone who cannot
-	// read it is NOT_FOUND.
+	// Deprecated: saved workflows are no longer shared. To share one, export it
+	// (WorkflowService.ExportWorkflow) and commit the file to
+	// .reliant/workflows/ in a repository.
 	//
-	// Sharing a saved workflow shares its definition, read-only. It never lets
-	// a viewer run it as its owner, change it, or see the owner's runs of it.
+	// SetWorkflowDraftSharing makes a saved workflow (a workflow draft, in the
+	// caller's workflow library) that is still shared with its organization
+	// private again (PRIVATE). ORG is FAILED_PRECONDITION for every caller. The
+	// rules for PRIVATE are SetChatVisibility's: its owner, or an admin or owner
+	// of its org for a member's shared one; anyone who cannot read it is
+	// NOT_FOUND.
+	//
 	// Not WorkflowService.SetWorkflowVisibility, which hides a workflow from
-	// its owner's own pickers and shares nothing.
+	// its owner's own pickers.
+	//
+	// Deprecated: do not use.
 	SetWorkflowDraftSharing(context.Context, *connect.Request[v1.SetWorkflowDraftSharingRequest]) (*connect.Response[v1.SetWorkflowDraftSharingResponse], error)
+	// Deprecated: saved workflows are no longer shared, so this lists only ones
+	// still shared from before. A workflow shared through a repository is in
+	// WorkflowService.ListWorkflows.
+	//
 	// ListSharedWorkflowDrafts lists the saved workflows other members shared
 	// with an organization the caller is a live member of, most recently
-	// shared first: the team's shared workflow library. Never the caller's own
-	// (those are in WorkflowService.ListWorkflows), and never one its owner
-	// hid. Each carries its definition, to read and fork.
+	// shared first. Never the caller's own (those are in
+	// WorkflowService.ListWorkflows), and never one its owner hid. Each carries
+	// its definition, to read and fork.
 	// forge:custom — SharedWorkflowDraft is a read of workflow_drafts shaped for viewers, not a table
+	//
+	// Deprecated: do not use.
 	ListSharedWorkflowDrafts(context.Context, *connect.Request[v1.ListSharedWorkflowDraftsRequest]) (*connect.Response[v1.ListSharedWorkflowDraftsResponse], error)
 	// SetChatMember grants a person a level on a chat (VIEW, REPLY or MANAGE),
 	// or changes the level they hold (control-plane
@@ -251,11 +259,15 @@ func (c *sharingServiceClient) ListSharedProjects(ctx context.Context, req *conn
 }
 
 // SetWorkflowDraftSharing calls reliant.v1.SharingService.SetWorkflowDraftSharing.
+//
+// Deprecated: do not use.
 func (c *sharingServiceClient) SetWorkflowDraftSharing(ctx context.Context, req *connect.Request[v1.SetWorkflowDraftSharingRequest]) (*connect.Response[v1.SetWorkflowDraftSharingResponse], error) {
 	return c.setWorkflowDraftSharing.CallUnary(ctx, req)
 }
 
 // ListSharedWorkflowDrafts calls reliant.v1.SharingService.ListSharedWorkflowDrafts.
+//
+// Deprecated: do not use.
 func (c *sharingServiceClient) ListSharedWorkflowDrafts(ctx context.Context, req *connect.Request[v1.ListSharedWorkflowDraftsRequest]) (*connect.Response[v1.ListSharedWorkflowDraftsResponse], error) {
 	return c.listSharedWorkflowDrafts.CallUnary(ctx, req)
 }
@@ -302,26 +314,34 @@ type SharingServiceHandler interface {
 	// organization the caller is a live member of, most recently active first,
 	// each with viewer_access set and without path.
 	ListSharedProjects(context.Context, *connect.Request[v1.ListSharedProjectsRequest]) (*connect.Response[v1.ListSharedProjectsResponse], error)
-	// SetWorkflowDraftSharing shares a saved workflow (a workflow draft, in
-	// the caller's workflow library) with its organization (ORG) or makes it
-	// private again (PRIVATE), so a live member can publish one for the team to
-	// read and fork (control-plane docs/design/org-sharing.md §8.5). The rules
-	// are SetChatVisibility's: only the owner shares, as a person, and only a
-	// saved workflow that belongs to an org; an admin or owner of its org may
-	// make a member's shared one private, never share it; anyone who cannot
-	// read it is NOT_FOUND.
+	// Deprecated: saved workflows are no longer shared. To share one, export it
+	// (WorkflowService.ExportWorkflow) and commit the file to
+	// .reliant/workflows/ in a repository.
 	//
-	// Sharing a saved workflow shares its definition, read-only. It never lets
-	// a viewer run it as its owner, change it, or see the owner's runs of it.
+	// SetWorkflowDraftSharing makes a saved workflow (a workflow draft, in the
+	// caller's workflow library) that is still shared with its organization
+	// private again (PRIVATE). ORG is FAILED_PRECONDITION for every caller. The
+	// rules for PRIVATE are SetChatVisibility's: its owner, or an admin or owner
+	// of its org for a member's shared one; anyone who cannot read it is
+	// NOT_FOUND.
+	//
 	// Not WorkflowService.SetWorkflowVisibility, which hides a workflow from
-	// its owner's own pickers and shares nothing.
+	// its owner's own pickers.
+	//
+	// Deprecated: do not use.
 	SetWorkflowDraftSharing(context.Context, *connect.Request[v1.SetWorkflowDraftSharingRequest]) (*connect.Response[v1.SetWorkflowDraftSharingResponse], error)
+	// Deprecated: saved workflows are no longer shared, so this lists only ones
+	// still shared from before. A workflow shared through a repository is in
+	// WorkflowService.ListWorkflows.
+	//
 	// ListSharedWorkflowDrafts lists the saved workflows other members shared
 	// with an organization the caller is a live member of, most recently
-	// shared first: the team's shared workflow library. Never the caller's own
-	// (those are in WorkflowService.ListWorkflows), and never one its owner
-	// hid. Each carries its definition, to read and fork.
+	// shared first. Never the caller's own (those are in
+	// WorkflowService.ListWorkflows), and never one its owner hid. Each carries
+	// its definition, to read and fork.
 	// forge:custom — SharedWorkflowDraft is a read of workflow_drafts shaped for viewers, not a table
+	//
+	// Deprecated: do not use.
 	ListSharedWorkflowDrafts(context.Context, *connect.Request[v1.ListSharedWorkflowDraftsRequest]) (*connect.Response[v1.ListSharedWorkflowDraftsResponse], error)
 	// SetChatMember grants a person a level on a chat (VIEW, REPLY or MANAGE),
 	// or changes the level they hold (control-plane

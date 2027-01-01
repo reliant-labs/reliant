@@ -23,8 +23,9 @@ const ReasonWorkflowNotReadable = "connection_grant_workflow_not_readable"
 // workflow is pending on the connection, or a grant of it is live. The
 // request is the owner's own act of putting the workflow up for review: it is
 // filed by a run of it. False: only a workflow the administrator can read
-// anyway (their own, or one its owner shared with the organization) can be
-// previewed, granted or approved, and the owner shares it first.
+// anyway (their own, or one still shared with the organization) can be
+// previewed, granted or approved. Saved workflows are no longer shared, so
+// for another member's the request is the way in.
 //
 // It widens no read anywhere else: nothing here changes a workflow's
 // visibility, and the definition is returned only to the administrator of the
@@ -34,7 +35,7 @@ const adminReadsRequestedWorkflows = true
 // errNotShared is the refusal of a workflow the caller may not read.
 func errNotShared() error {
 	return svcerr.WithReason(svcerr.FailedPrecondition(
-		"the workflow's owner must share it with the organization, or run it once so it files an access request"),
+		"only its owner can put this workflow up for review: they run it once so it files an access request"),
 		ReasonWorkflowNotReadable)
 }
 
@@ -213,7 +214,7 @@ func requestConsentBy(req *core.ConnectionGrantRequest) string {
 // errChildNotShared is the refusal of a private workflow that a shared one runs.
 func errChildNotShared() error {
 	return svcerr.WithReason(svcerr.FailedPrecondition(
-		"it runs a private workflow of its owner; share it, or run the workflow so it files an access request"),
+		"it runs a private workflow of its owner; the owner runs the workflow once so it files an access request"),
 		ReasonWorkflowNotReadable)
 }
 

@@ -24,8 +24,8 @@ import (
 )
 
 // A saved workflow's sharing state is on its owner's list and get answers, so
-// the web can offer "Share workflow…" and say whether it is shared: PRIVATE
-// until SetWorkflowDraftSharing shares it, ORG after, with the org it belongs
+// the web can offer to stop sharing one still shared: PRIVATE, or ORG for one
+// shared before saved workflows stopped being shared, with the org it belongs
 // to. A viewer of the org reads none of it here: a saved workflow reaches
 // another member only through ListSharedWorkflowDrafts.
 func TestSavedWorkflowVisibility_OwnerReadsIt(t *testing.T) {
@@ -80,7 +80,7 @@ func TestSavedWorkflowVisibility_OwnerReadsIt(t *testing.T) {
 	assert.Equal(t, org, byID.GetOrgId())
 	assert.Equal(t, private, gotByName().GetVisibility(), "got by name before sharing")
 
-	// Shared the way SetWorkflowDraftSharing shares it.
+	// Shared the way SetWorkflowDraftSharing shared it.
 	draft, err := drafts.GetWorkflowDraft(f.Owner, draftID)
 	require.NoError(t, err)
 	change, err := authz.WorkflowShareChange(f.Owner, f.OwnerID, draft, core.VisibilityOrg)

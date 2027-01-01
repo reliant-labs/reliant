@@ -15,6 +15,21 @@ export interface RowMenuAction {
   label: string;
   onSelect: () => void;
   destructive?: boolean;
+  /** A sentence shown over this action, which then stands in a group of its own. */
+  note?: string;
+}
+
+/** The menu's groups: one per run of plain actions, and one per noted action. */
+function groupsOf(actions: RowMenuAction[]) {
+  const groups: { label?: string; actions: RowMenuAction[] }[] = [];
+  let open = false;
+  for (const action of actions) {
+    if (action.note) groups.push({ label: action.note, actions: [action] });
+    else if (open) groups[groups.length - 1]!.actions.push(action);
+    else groups.push({ actions: [action] });
+    open = !action.note;
+  }
+  return groups;
 }
 
 export function RowMenu({ label, actions }: { label: string; actions: RowMenuAction[] }) {
@@ -23,7 +38,8 @@ export function RowMenu({ label, actions }: { label: string; actions: RowMenuAct
     <DropdownMenu
       align="right"
       label={label}
-      menuClassName="min-w-44"
+      // Wide enough for its actions; a note wraps rather than widening it.
+      menuClassName="min-w-44 max-w-64"
       trigger={(props) => (
         <Tooltip content={label} side="left" delay={300} triggerClassName="inline-flex">
           <button
@@ -36,15 +52,14 @@ export function RowMenu({ label, actions }: { label: string; actions: RowMenuAct
           </button>
         </Tooltip>
       )}
-      groups={[
-        {
-          items: actions.map((action) => ({
-            label: action.label,
-            variant: action.destructive ? "danger" : "default",
-            onClick: action.onSelect,
-          })),
-        },
-      ]}
+      groups={groupsOf(actions).map((group) => ({
+        label: group.label,
+        items: group.actions.map((action) => ({
+          label: action.label,
+          variant: action.destructive ? ("danger" as const) : ("default" as const),
+          onClick: action.onSelect,
+        })),
+      }))}
     />
   );
 }

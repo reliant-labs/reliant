@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -327,57 +328,79 @@ func setDraft(svc *Service, ctx context.Context, id string, v pb.ResourceVisibil
 	return resp.Msg, nil
 }
 
-// SetWorkflowDraftSharing follows SetChatVisibility's rules for a saved
-// workflow (org-sharing.md §8.5): only the owner shares, as a person, and
-// only one in an org; the owner clears with any credential; an org admin
-// clears a member's share but never sets one; anyone else is NOT_FOUND. Each
-// change writes one share event; a no-op writes none.
-func TestSetWorkflowDraftSharing(t *testing.T) {
+// shareDraft is a saved workflow its owner shared with the org before saved
+// workflows stopped being shared: SetWorkflowDraftSharing no longer writes
+// that state, so it is written as that rpc wrote it, with its share event.
+func shareDraft(t *testing.T, f *viewertest.Fixture, ctx context.Context, ownerID, id string) {
+	t.Helper()
+	draft, err := workflowdraftstest.New(t, f.Repo).GetWorkflowDraft(context.Background(), id)
+	require.NoError(t, err)
+	change, err := authz.WorkflowShareChange(ctx, ownerID, draft, core.VisibilityOrg)
+	require.NoError(t, err)
+	require.NoError(t, f.Repo.ORM().RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		_, err := store.ApplyShareChange(ctx, f.Repo.ORM(), change)
+		return err
+	}))
+}
+
+// Sharing a saved workflow is refused, saying how to share it instead, to
+// everyone who asks and whatever they ask it of: the owner, a member, an org
+// admin, an outsider, an agent's credential. It changes and records nothing.
+func TestSetWorkflowDraftSharingRefusesSharing(t *testing.T) {
+	const refusal = "saved workflows are no longer shared; export it and commit the file to .reliant/workflows/ to share it"
+	svc, f := sharingFixture(t)
+	acme := viewertest.OrgID
+	wf, orgless := "wf-"+f.OwnerID, "orgless-wf-"+f.OwnerID
+	seedDraft(t, f, wf, f.OwnerID, &acme)
+	seedDraft(t, f, orgless, f.OwnerID, nil)
+
+	for name, ask := range map[string]struct {
+		ctx context.Context
+		id  string
+	}{
+		"the owner":                {f.Owner, wf},
+		"the owner's agent":        {f.ContextAs(f.OwnerID, auth.CredentialAccessToken), wf},
+		"a member of the org":      {f.Viewer, wf},
+		"an org admin":             {f.Admin, wf},
+		"an outsider":              {f.Outsider, wf},
+		"of one with no org":       {f.Owner, orgless},
+		"of one that is not there": {f.Owner, "no-such-workflow"},
+	} {
+		_, err := setDraft(svc, ask.ctx, ask.id, org)
+		requireRefusal(t, err, connect.CodeFailedPrecondition, "")
+		assert.Equal(t, refusal, svcerr.ToConnect(err).Message(), name)
+	}
+	assert.Empty(t, events(t, f, core.ShareKindWorkflow, wf))
+	kept, err := workflowdraftstest.New(t, f.Repo).GetWorkflowDraft(context.Background(), wf)
+	require.NoError(t, err)
+	assert.Equal(t, core.VisibilityPrivate, kept.Visibility)
+}
+
+// One still shared from before is made private by SetChatVisibility's rules:
+// the owner clears with any credential, an org admin clears a member's share,
+// anyone else may not; each change writes one share event and a no-op none.
+func TestSetWorkflowDraftSharingMakesPrivate(t *testing.T) {
 	svc, f := sharingFixture(t)
 	acme := viewertest.OrgID
 	wf := "wf-" + f.OwnerID
 	seedDraft(t, f, wf, f.OwnerID, &acme)
 
-	// Private: nobody but the owner sees it.
+	// Private: nobody but the owner sees it, and for the owner nothing changes.
 	_, err := setDraft(svc, f.Viewer, wf, private)
 	requireRefusal(t, err, connect.CodeNotFound, "")
 	_, err = setDraft(svc, f.Admin, wf, private)
 	requireRefusal(t, err, connect.CodeNotFound, "")
-	_, err = setDraft(svc, f.Outsider, wf, org)
-	requireRefusal(t, err, connect.CodeNotFound, "")
-	// An agent's credential cannot share it.
-	_, err = setDraft(svc, f.ContextAs(f.OwnerID, auth.CredentialAccessToken), wf, org)
-	requireRefusal(t, err, connect.CodePermissionDenied, auth.ReasonPersonRequired)
-	assert.Empty(t, events(t, f, core.ShareKindWorkflow, wf))
-
-	// The owner shares, as a person, and reads it as the owner.
-	got, err := setDraft(svc, f.Owner, wf, org)
-	require.NoError(t, err)
-	assert.True(t, got.Changed)
-	assert.Equal(t, org, got.Workflow.GetVisibility())
-	assert.False(t, got.Workflow.GetViewerAccess())
-	assert.Equal(t, "deploy-"+wf, got.Workflow.GetSlug())
-	assert.NotEmpty(t, got.Workflow.GetSharedAt())
-	ev := events(t, f, core.ShareKindWorkflow, wf)
-	require.Len(t, ev, 1)
-	assert.Equal(t, core.ShareActionShare, ev[0].Action)
-	assert.Equal(t, viewertest.OrgID, ev[0].OrgID)
-
-	// Again: nothing changes, nothing is recorded.
-	got, err = setDraft(svc, f.Owner, wf, org)
+	got, err := setDraft(svc, f.Owner, wf, private)
 	require.NoError(t, err)
 	assert.False(t, got.Changed)
-	assert.Len(t, events(t, f, core.ShareKindWorkflow, wf), 1)
+	assert.Empty(t, events(t, f, core.ShareKindWorkflow, wf))
 
-	// A viewer reads it and may neither share nor clear it; an admin may not
-	// share it, nor clear it through an agent's credential; an outsider gets
-	// nothing.
-	_, err = setDraft(svc, f.Viewer, wf, org)
-	requireRefusal(t, err, connect.CodePermissionDenied, ReasonOwnerOnly)
+	shareDraft(t, f, f.Owner, f.OwnerID, wf)
+
+	// A viewer reads it and may not clear it; an admin may not through an
+	// agent's credential; an outsider gets nothing.
 	_, err = setDraft(svc, f.Viewer, wf, private)
 	requireRefusal(t, err, connect.CodePermissionDenied, ReasonOrgAdminRequired)
-	_, err = setDraft(svc, f.Admin, wf, org)
-	requireRefusal(t, err, connect.CodePermissionDenied, ReasonOwnerOnly)
 	_, err = setDraft(svc, f.ContextAs(f.AdminID, auth.CredentialAccessToken), wf, private)
 	requireRefusal(t, err, connect.CodeNotFound, "")
 	_, err = setDraft(svc, f.Outsider, wf, private)
@@ -389,19 +412,19 @@ func TestSetWorkflowDraftSharing(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, got.Changed)
 	assert.Nil(t, got.Workflow, "the admin cannot read a private saved workflow")
-	ev = events(t, f, core.ShareKindWorkflow, wf)
+	ev := events(t, f, core.ShareKindWorkflow, wf)
 	require.Len(t, ev, 2)
 	assert.Equal(t, core.ShareActionAdminUnshare, ev[0].Action)
 	assert.Equal(t, f.AdminID, ev[0].ActorUserID)
 	assert.Equal(t, f.OwnerID, ev[0].OwnerUserID)
 
-	// The owner shares again and clears it with an agent's credential.
-	_, err = setDraft(svc, f.Owner, wf, org)
-	require.NoError(t, err)
+	// The owner clears their own with an agent's credential.
+	shareDraft(t, f, f.Owner, f.OwnerID, wf)
 	got, err = setDraft(svc, f.ContextAs(f.OwnerID, auth.CredentialAccessToken), wf, private)
 	require.NoError(t, err)
 	assert.True(t, got.Changed)
 	assert.Equal(t, private, got.Workflow.GetVisibility())
+	assert.Equal(t, "deploy-"+wf, got.Workflow.GetSlug())
 	assert.Empty(t, got.Workflow.GetSharedAt())
 	ev = events(t, f, core.ShareKindWorkflow, wf)
 	require.Len(t, ev, 4)
@@ -409,13 +432,12 @@ func TestSetWorkflowDraftSharing(t *testing.T) {
 
 	_, err = setDraft(svc, f.Owner, wf, pb.ResourceVisibility_RESOURCE_VISIBILITY_UNSPECIFIED)
 	requireRefusal(t, err, connect.CodeInvalidArgument, "")
-	_, err = setDraft(svc, f.Owner, "no-such-workflow", org)
+	_, err = setDraft(svc, f.Owner, "no-such-workflow", private)
 	requireRefusal(t, err, connect.CodeNotFound, "")
 
-	// Sharing it widens no other workflow read: a launch or a lookup by slug
-	// decides with CanReadWorkflow, which stays the owner's.
-	_, err = setDraft(svc, f.Owner, wf, org)
-	require.NoError(t, err)
+	// Being shared widens no other workflow read: a launch or a lookup by
+	// slug decides with CanReadWorkflow, which stays the owner's.
+	shareDraft(t, f, f.Owner, f.OwnerID, wf)
 	shared, err := workflowdraftstest.New(t, f.Repo).GetWorkflowDraft(context.Background(), wf)
 	require.NoError(t, err)
 	assert.Equal(t, core.VisibilityOrg, shared.Visibility)
@@ -423,20 +445,12 @@ func TestSetWorkflowDraftSharing(t *testing.T) {
 	assert.True(t, authz.CanReadWorkflow(f.Owner, f.OwnerID, shared))
 }
 
-// A saved workflow that belongs to no org has no one to be shared with.
-func TestSetWorkflowDraftSharingNeedsAnOrg(t *testing.T) {
-	svc, f := sharingFixture(t)
-	wf := "orgless-wf-" + f.OwnerID
-	seedDraft(t, f, wf, f.OwnerID, nil)
-	_, err := setDraft(svc, f.Owner, wf, org)
-	requireRefusal(t, err, connect.CodeFailedPrecondition, ReasonNoOrg)
-}
-
-// The shared library: a member of the org lists what others shared there,
-// most recently shared first, in the shared shape (no source path), never
-// their own, a private one, a hidden one or another org's; an outsider's org
-// lists none, and naming an org one is not in is refused; an agent's
-// credential lists nothing.
+// The shared list still finds what was shared before saved workflows stopped
+// being shared. A member of the org lists what others shared there, most
+// recently shared first, in the shared shape (no source path), never their
+// own, a private one, a hidden one or another org's; an outsider's org lists
+// none, and naming an org one is not in is refused; an agent's credential
+// lists nothing.
 func TestListSharedWorkflowDrafts(t *testing.T) {
 	svc, f := sharingFixture(t)
 	acme, globex := viewertest.OrgID, viewertest.OtherOrgID
@@ -449,11 +463,10 @@ func TestListSharedWorkflowDrafts(t *testing.T) {
 	seedDraft(t, f, viewerOwn, f.ViewerID, &acme)
 	seedDraft(t, f, other, f.OutsiderID, &globex)
 	for _, s := range []struct {
-		ctx context.Context
-		id  string
-	}{{f.Owner, first}, {f.Owner, second}, {f.Owner, hidden}, {f.Viewer, viewerOwn}, {f.Outsider, other}} {
-		_, err := setDraft(svc, s.ctx, s.id, org)
-		require.NoError(t, err, s.id)
+		ctx       context.Context
+		owner, id string
+	}{{f.Owner, f.OwnerID, first}, {f.Owner, f.OwnerID, second}, {f.Owner, f.OwnerID, hidden}, {f.Viewer, f.ViewerID, viewerOwn}, {f.Outsider, f.OutsiderID, other}} {
+		shareDraft(t, f, s.ctx, s.owner, s.id)
 	}
 	_, err := store.SetWorkflowDraftHidden(f.Owner, f.Repo.ORM(), hidden, true)
 	require.NoError(t, err)

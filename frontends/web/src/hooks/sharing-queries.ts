@@ -184,12 +184,13 @@ export function useSetProjectShared() {
 }
 
 /**
- * Share a saved workflow with its org, or make it private: the owner's toggle
- * in the Workflows library and on a chat row started from it. On success
- * every shared list is re-read, and so is every workflow read (the library
- * and a chat row read the workflow's visibility from them).
+ * Make a saved workflow that is still shared with its org private: the owner's
+ * action in the Workflows library (saved workflows are no longer shared, so
+ * there is nothing to turn on). On success every shared list is re-read, and
+ * so is every workflow read (the library reads the workflow's visibility from
+ * them).
  */
-export function useSetWorkflowDraftShared() {
+export function useUnshareWorkflowDraft() {
   const mutation = useSetWorkflowDraftSharing({
     invalidate: (client) => {
       void client.invalidateQueries({ queryKey: sharingServiceKeys.all });
@@ -198,7 +199,6 @@ export function useSetWorkflowDraftShared() {
   });
   return {
     ...mutation,
-    share: (draftId: string) => mutation.mutateAsync({ workflowId: draftId, visibility: ResourceVisibility.ORG }),
     unshare: (draftId: string) => mutation.mutateAsync({ workflowId: draftId, visibility: ResourceVisibility.PRIVATE }),
   };
 }

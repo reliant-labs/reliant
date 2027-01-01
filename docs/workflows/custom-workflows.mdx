@@ -85,7 +85,7 @@ Reliant automatically discovers top-level `.yaml` and `.yml` workflow files in t
 
 **Your workflows and the project's**: Workflows you create in the app (in the builder, or by asking an agent) belong to your account rather than to a file. When one of yours has the same `name:` as a project workflow, yours wins for you, in chats, refs and scenarios alike. Automations are the exception: a run a trigger starts always runs the project's workflow of that name, so a workflow of yours can never silently replace what an automation runs. Yours still runs when the project has none of that name. When both exist, the automation's details (`reliant trigger get`, `list_triggers`) say which one it runs and warn about the other; rename yours to tell them apart.
 
-Commit your `.reliant/workflows/` directory to version control to share workflows with your team.
+Commit your `.reliant/workflows/` directory to version control to share workflows with your team. The app does not share a workflow you made in it: choose **Export** from its menu in **Workflows → Library**, and commit the file to `.reliant/workflows/`.
 
 ### Projects with several repositories
 
