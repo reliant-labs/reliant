@@ -720,6 +720,37 @@ func ListAccessRoutedTriggers(ctx context.Context, db orm.Context, integration, 
 	return triggersToCore(rows)
 }
 
+// TriggerMovedSince reports whether userID's trigger moved to another org with
+// its project at or after since, from its change history. The move turning it on
+// again counts too: its own row is stamped before the move commits, so what
+// arrived in between would look later than the move.
+func TriggerMovedSince(ctx context.Context, db orm.Context, userID, id string, since time.Time) (bool, error) {
+	var moved bool
+	if err := db.Bun().NewRaw(`SELECT EXISTS (SELECT 1 FROM trigger_changes
+WHERE user_id = ? AND trigger_id = ? AND created_at >= ? AND operation IN (?, ?))`,
+		userID, id, since.UTC(), core.TriggerChangeOrgMoved, core.TriggerChangeOrgMoveResumed).Scan(ctx, &moved); err != nil {
+		return false, fmt.Errorf("read whether a trigger moved: %w", err)
+	}
+	return moved, nil
+}
+
+// triggerLeftSource reports whether the trigger moved to another org since its
+// event's accept read it, and the event came through what the move left behind:
+// a connection it cleared, or an org's GitHub App installation. It holds the row
+// FOR SHARE, which the move's write conflicts with, so the event is recorded
+// wholly before the move, which then skips it (skipMovedTriggerEvents), or
+// wholly after it. A trigger that is gone did not move.
+func triggerLeftSource(tx context.Context, db orm.Context, id string, src core.TriggerEventSource) (bool, error) {
+	var left bool
+	err := db.Bun().NewRaw(`SELECT org_id IS DISTINCT FROM ?1::text
+	AND (connection_id IS DISTINCT FROM ?2::text OR ?3::boolean)
+FROM triggers WHERE id = ?0 FOR SHARE`, id, src.OrgID, src.ConnectionID, src.InstallationBacked).Scan(tx, &left)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("check where a trigger listens: %w", err)
+	}
+	return left, nil
+}
+
 func triggerFromCore(t *core.Trigger) (*Trigger, error) {
 	presets, err := triggerJSONObject(t.Presets)
 	if err != nil {
