@@ -11,7 +11,7 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { WorkLaneCategory } from "@/gen/reliant/v1/work_pb";
+import { WorkClaimState, WorkLaneCategory } from "@/gen/reliant/v1/work_pb";
 import { workWorld, type WorkWorld } from "@/fixtures/shop/data/work";
 import { workHandlers } from "@/fixtures/shop/handlers/reliant/work";
 import { APP_USER, PROJECT_IDS } from "@/fixtures/shop/workspace";
@@ -128,6 +128,34 @@ describe("the Now page", () => {
     expect(within(ready).getByRole("heading")).toHaveTextContent(`Ready to start${total}`);
     expect(within(ready).getAllByRole("listitem")).toHaveLength(5);
     expect(within(ready).getByRole("button", { name: `Show more (${total - 5} left)` })).toBeInTheDocument();
+  });
+
+  it("keeps a run that stopped or waits out of Being worked on, and says which is which", async () => {
+    show();
+    const held = await screen.findByTestId("work-held");
+    const claimed = screen.getByTestId("work-claimed");
+    expect(within(held).getByRole("heading")).toHaveTextContent("Stopped or waiting2");
+    const claimedTasks = new Set(world.claims.map((c) => c.taskId)).size;
+    expect(within(claimed).getByRole("heading")).toHaveTextContent(`Being worked on${claimedTasks - 2}`);
+
+    const row = (number: string) => within(held).getByRole("link", { name: new RegExp(`^${number}`) }).closest("li")!;
+    for (const number of ["T-239", "T-241"]) expect(within(claimed).queryByRole("link", { name: new RegExp(`^${number}`) })).not.toBeInTheDocument();
+    expect(row("T-239")).toHaveTextContent("Stopped");
+    expect(row("T-239")).toHaveTextContent("The run has stopped. It still holds this task.");
+    expect(row("T-239").querySelector(".animate-spin")).toBeNull();
+    // About the run: this task asked nothing, and what waits on the reader is unchanged.
+    expect(row("T-241")).toHaveTextContent("The run is waiting for an answer.");
+    expect(within(row("T-241")).getByRole("link", { name: "Open run for T-241" })).toBeInTheDocument();
+    expect(within(row("T-241")).queryByRole("button", { name: /Take it off/ })).not.toBeInTheDocument();
+    expect(within(screen.getByTestId("work-waiting-mine")).getByRole("heading")).toHaveTextContent("Waiting on you2");
+  });
+
+  it("releases a task from a stopped run where it is listed", async () => {
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole("button", { name: "Take it off this run: T-239" }));
+    await waitFor(() => expect(world.claims.find((c) => c.id === "claim-239")!.state).toBe(WorkClaimState.RELEASED));
+    await waitFor(() => expect(within(screen.getByTestId("work-held")).queryByRole("link", { name: /^T-239/ })).not.toBeInTheDocument());
   });
 
   it("names a private run only as private", async () => {
