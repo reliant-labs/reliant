@@ -1,7 +1,6 @@
 import { SymbolView, type AndroidSymbol, type SFSymbol } from "expo-symbols";
 import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { usePalette } from "../lib/theme";
-import { TAB_SHELL } from "../shell/flag";
 
 // iOS uses the system glyphs at the expected optical weight. The native app
 // is iOS-first; other preview platforms have a legible non-native fallback.
@@ -47,7 +46,7 @@ const fallback: Partial<Record<SFSymbol, string>> = {
   doc: "▤",
 };
 
-// The tab shell draws Material Symbols on Android, beside Material's own bar.
+// Android draws Material Symbols, to match the Material tab bar beside them.
 const material: Partial<Record<SFSymbol, AndroidSymbol>> = {
   "line.3.horizontal": "menu",
   "sidebar.leading": "left_panel_open",
@@ -127,7 +126,7 @@ export function NativeIcon({
   const palette = usePalette();
   const { fontScale } = useWindowDimensions();
   const tint = color ?? palette.ink;
-  const symbol = TAB_SHELL && Platform.OS === "android" ? material[name] : undefined;
+  const symbol = Platform.OS === "android" ? material[name] : undefined;
   const glyph = (
     <Text
       style={{
