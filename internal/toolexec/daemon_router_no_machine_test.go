@@ -5,6 +5,7 @@ package toolexec
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"sync"
@@ -17,8 +18,10 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/callmachine"
 	"github.com/reliant-labs/reliant/internal/daemonoffline"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/nomachine"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -34,6 +37,15 @@ type endUserRecords struct {
 	endUser map[string]bool
 	err     error
 	asked   int
+	// registryErr fails the daemon registry's read, as err fails the chat's.
+	registryErr error
+}
+
+func (f *endUserRecords) ListDaemonsByUserID(ctx context.Context, userID string) ([]*db.Daemon, error) {
+	if f.registryErr != nil {
+		return nil, f.registryErr
+	}
+	return f.fakeDaemonRecords.ListDaemonsByUserID(ctx, userID)
 }
 
 func (f *endUserRecords) ChatHasEndUser(_ context.Context, chatID string) (bool, error) {
@@ -60,7 +72,7 @@ func (f *endUserRecords) fail(err error) {
 
 // fencedRig is a router whose user has one connected machine, with everything
 // published to any daemon recorded.
-func fencedRig(t *testing.T) (*NATSDaemonRouter, *endUserRecords, func() []string) {
+func fencedRig(t *testing.T, opts ...NATSRouterOption) (*NATSDaemonRouter, *endUserRecords, func() []string) {
 	t.Helper()
 	nc := onlineTestNATS(t)
 	records := &endUserRecords{
@@ -88,7 +100,7 @@ func fencedRig(t *testing.T) (*NATSDaemonRouter, *endUserRecords, func() []strin
 			sent = append(sent, m.Subject)
 		}
 	}
-	return NewNATSDaemonRouter(nc, WithDatabase(records)), records, published
+	return NewNATSDaemonRouter(nc, append([]NATSRouterOption{WithDatabase(records)}, opts...)...), records, published
 }
 
 // forChat is a context for chatID's work, bounded so a call that wrongly goes
@@ -165,15 +177,67 @@ func machineCalls(ctx context.Context, r *NATSDaemonRouter) map[string]func() er
 	}
 }
 
-// notMachineCalls is every other exported router method, and why it needs no
-// check of its own.
-var notMachineCalls = map[string]string{
-	"Close":                       "closes the router",
-	"IsDaemonOnline":              "asks the gateway and the records whether a machine is connected; runs nothing on it",
-	"MachineHealth":               "reads the machine's record",
-	"MachineState":                "reads the machine's record",
-	"SendToolExecutionCancel":     "stops a request already sent; a refused run sends none",
-	"SendToolExecutionBackground": "detaches a request already sent; a refused run sends none",
+// notMachineCall is a router method that does not ask the chat whether it may
+// use a machine: why it need not, the call, and what the call sends a machine.
+type notMachineCall struct {
+	why   string
+	call  func(ctx context.Context, r *NATSDaemonRouter) error
+	sends []string
+}
+
+// notMachineCalls is every other exported router method.
+var notMachineCalls = map[string]notMachineCall{
+	"Close": {
+		why:  "closes the router",
+		call: func(_ context.Context, r *NATSDaemonRouter) error { return r.Close() },
+	},
+	"IsDaemonOnline": {
+		why: "asks the gateway and the records whether a machine is connected; runs nothing on it",
+		call: func(ctx context.Context, r *NATSDaemonRouter) error {
+			_, err := r.IsDaemonOnline(ctx, "u", nil)
+			return err
+		},
+	},
+	"MachineHealth": {
+		why: "reads the machine's record",
+		call: func(ctx context.Context, r *NATSDaemonRouter) error {
+			_, err := r.MachineHealth(ctx, "u", nil)
+			return err
+		},
+	},
+	"MachineState": {
+		why: "reads the machine's record",
+		call: func(ctx context.Context, r *NATSDaemonRouter) error {
+			_, err := r.MachineState(ctx, "u", nil)
+			return err
+		},
+	},
+	"SendToolExecutionCancel": {
+		why: "ends a request already sent and starts nothing, so it goes out whatever the chat would answer",
+		call: func(ctx context.Context, r *NATSDaemonRouter) error {
+			return r.SendToolExecutionCancel(ctx, "u", "req-1", "stop")
+		},
+		sends: []string{"tools.cancel.u.d1"},
+	},
+	"SendToolExecutionBackground": {
+		why: "detaches a request already sent and starts nothing, so it goes out whatever the chat would answer",
+		call: func(ctx context.Context, r *NATSDaemonRouter) error {
+			return r.SendToolExecutionBackground(ctx, "u", "req-1", "call-1")
+		},
+		sends: []string{"tools.background.u.d1"},
+	},
+}
+
+// toMachines is the published subjects a machine would receive: a reply and a
+// question to the gateway are neither.
+func toMachines(subjects []string) []string {
+	var out []string
+	for _, s := range subjects {
+		if !strings.HasPrefix(s, "_INBOX.") && !strings.HasPrefix(s, "daemon.v1.query.") {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func TestEveryRouterMethodRefusesAnEndUsersChatOrSaysWhyNot(t *testing.T) {
@@ -213,6 +277,121 @@ func TestAFailedEndUserReadRefusesTheMachineCallAndIsNotRemembered(t *testing.T)
 	records.fail(nil)
 	require.NoError(t, router.SendLoadProjectConfigsToDaemon(ctx, "u", "d1", "/p", "r1"))
 	assert.Len(t, published(), 1)
+}
+
+// Each entry of notMachineCalls, held to its reason: the method reads no chat,
+// so one that cannot be read does not stop it, and it sends a machine nothing
+// but what the entry names.
+func TestARouterCallThatAsksNoChatDoesWhatItsReasonSays(t *testing.T) {
+	t.Parallel()
+	for name, method := range notMachineCalls {
+		router, records, published := fencedRig(t)
+		respondOnline(t, router.nc, "d1")
+		records.fail(errors.New("database is away"))
+
+		require.NoError(t, method.call(forChat(t, "of-the-owner"), router), "%s: %s", name, method.why)
+		assert.Zero(t, records.reads(), "%s: %s", name, method.why)
+		assert.Equal(t, method.sends, toMachines(published()), "%s: %s", name, method.why)
+	}
+}
+
+// A cancel and a move to the background that name no machine, for a request
+// this process did not send, go out for a chat that is deleted or cannot be
+// read. A call that would run something for the same chat is refused.
+func TestASignalGoesOutWhenItsChatCannotBeRead(t *testing.T) {
+	t.Parallel()
+	for situation, readErr := range map[string]error{
+		"the chat was deleted": fmt.Errorf("%w: of-the-owner", core.ErrChatNotFound),
+		"the chat read fails":  errors.New("database is away"),
+	} {
+		t.Run(situation, func(t *testing.T) {
+			t.Parallel()
+			router, records, published := fencedRig(t)
+			records.fail(readErr)
+			ctx := forChat(t, "of-the-owner")
+
+			require.NoError(t, router.SendToolExecutionCancel(ctx, "u", "req-1", "stop"))
+			require.NoError(t, router.SendToolExecutionBackground(ctx, "u", "req-1", "call-1"))
+			signals := []string{"tools.cancel.u.d1", "tools.background.u.d1"}
+			assert.Equal(t, signals, published())
+			assert.Zero(t, records.reads())
+
+			_, err := router.SendToolRequestSync(ctx, "u", &ToolExecutionRequest{RequestID: "req-2", ToolName: "shell"})
+			assert.ErrorIs(t, err, ErrMachineCheckFailed)
+			_, err = router.SendDaemonCommandToDaemon(ctx, "u", "d1", "x.y", nil, 100)
+			assert.ErrorIs(t, err, ErrMachineCheckFailed)
+			assert.ErrorIs(t, router.SendKillProcess(ctx, "u", "p1"), ErrMachineCheckFailed)
+			assert.Equal(t, signals, published(), "only the signals were sent")
+		})
+	}
+}
+
+// With the daemon registry away as well, a signal for a request this process
+// sent, or one that names its machine, still goes out. One whose machine has to
+// be chosen fails on the registry read.
+func TestASignalWithTheDatabaseAway(t *testing.T) {
+	t.Parallel()
+	router, records, published := fencedRig(t)
+	away := errors.New("database is away")
+	records.fail(away)
+	records.registryErr = away
+	ctx := forChat(t, "of-the-owner")
+
+	for _, err := range []error{
+		router.SendToolExecutionCancel(ctx, "u", "req-1", "stop"),
+		router.SendToolExecutionBackground(ctx, "u", "req-1", "call-1"),
+	} {
+		require.ErrorIs(t, err, away)
+		assert.NotErrorIs(t, err, ErrMachineCheckFailed)
+	}
+	assert.Empty(t, published())
+
+	router.inflight.record("u", "d1", "req-1")
+	require.NoError(t, router.SendToolExecutionCancel(ctx, "u", "req-1", "stop"))
+	require.NoError(t, router.SendToolExecutionCancel(callmachine.With(ctx, "d1"), "u", "req-9", "stop"))
+	assert.Equal(t, []string{"tools.cancel.u.d1", "tools.cancel.u.d1"}, published())
+}
+
+// A signal for an end user's chat sends the signal and nothing else: nothing is
+// started, woken or placed. A sleeping machine stays asleep.
+func TestASignalForAnEndUsersChatStartsAndWakesNothing(t *testing.T) {
+	t.Parallel()
+	resumer := &fakeResumer{}
+	router, records, published := fencedRig(t, WithDaemonResumer(resumer))
+	ctx := forChat(t, "for-an-end-user")
+
+	require.NoError(t, router.SendToolExecutionCancel(ctx, "u", "req-1", "stop"))
+	require.NoError(t, router.SendToolExecutionBackground(ctx, "u", "req-1", "call-1"))
+	signals := []string{"tools.cancel.u.d1", "tools.background.u.d1"}
+	assert.Equal(t, signals, published())
+
+	records.daemons[0].LifecyclePhase = strPtr("suspended")
+	records.attached = nil
+	err := router.SendToolExecutionCancel(ctx, "u", "req-1", "stop")
+	assert.True(t, IsDaemonSuspended(err), "err = %v", err)
+	err = router.SendToolExecutionBackground(ctx, "u", "req-1", "call-1")
+	assert.True(t, IsDaemonSuspended(err), "err = %v", err)
+
+	assert.Equal(t, signals, published())
+	assert.Empty(t, resumer.calls)
+}
+
+// A run marked as having no machine chooses none for a signal either: the mark
+// is on the context and costs no read. What this process sent can still be
+// stopped.
+func TestAMarkedRunChoosesNoMachineForASignal(t *testing.T) {
+	t.Parallel()
+	router, records, published := fencedRig(t)
+	ctx := nomachine.With(forChat(t, "of-the-owner"))
+
+	require.ErrorIs(t, router.SendToolExecutionCancel(ctx, "u", "req-1", "stop"), nomachine.ErrNoMachine)
+	require.ErrorIs(t, router.SendToolExecutionBackground(ctx, "u", "req-1", "call-1"), nomachine.ErrNoMachine)
+	assert.Empty(t, published())
+
+	router.inflight.record("u", "d1", "req-1")
+	require.NoError(t, router.SendToolExecutionCancel(ctx, "u", "req-1", "stop"))
+	assert.Equal(t, []string{"tools.cancel.u.d1"}, published())
+	assert.Zero(t, records.reads())
 }
 
 // A router whose records cannot say which chats have an end user reaches no

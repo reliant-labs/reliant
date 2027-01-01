@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
@@ -177,6 +178,86 @@ func TestListReplayEvents_ListsTheCallersActivationsEventsNewestFirst(t *testing
 	assert.Equal(t, []string{"new-issue", "nightly", "new-issue"}, gotTriggers)
 	assert.Equal(t, reliantv1.TriggerEventKind_TRIGGER_EVENT_KIND_INTEGRATION, resp.Msg.GetEvents()[0].GetEvent().GetKind())
 	assert.EqualValues(t, 3, resp.Msg.GetEvents()[0].GetEvent().GetPayload().AsMap()["n"])
+}
+
+// A firing whose run's chat was deleted is not offered, and takes no place of
+// an older one that is. It is one whether its payload was emptied with the chat
+// or the chat was deleted before that was done. One that never carried a
+// payload is offered.
+func TestListReplayEvents_LeavesOutEventsOfDeletedChats(t *testing.T) {
+	t.Parallel()
+
+	env := setupTriggerTest(t)
+	env.saveWorkflow(t, "triage", replayDeclaringYAML)
+	nightly := env.create(t, env.activation("nightly", nil))
+	base := time.Date(2026, 10, 20, 9, 0, 0, 0, time.UTC)
+	kept := env.seedReplayEvent(t, nightly.Id, base, core.TriggerEventKindSchedule, map[string]any{})
+	newer := env.seedReplayEvent(t, nightly.Id, base.Add(time.Hour), core.TriggerEventKindSchedule, map[string]any{"n": 1})
+	for i, payload := range []map[string]any{{}, {"n": 2}, {}} {
+		env.deletedChatEvent(t, nightly.Id, base.Add(time.Duration(i+2)*time.Hour), core.TriggerEventKindSchedule, payload)
+	}
+
+	resp, err := env.svc.ListReplayEvents(env.ctx, connect.NewRequest(&reliantv1.ListReplayEventsRequest{ProjectId: &env.projectID, Workflow: "triage", Limit: 2}))
+	require.NoError(t, err)
+	require.Len(t, resp.Msg.GetEvents(), 2)
+	assert.Equal(t, newer, resp.Msg.GetEvents()[0].GetEvent().GetId())
+	assert.Equal(t, kept, resp.Msg.GetEvents()[1].GetEvent().GetId())
+}
+
+// deletedChatEvent seeds a firing as the deletion of its run's chat leaves it:
+// launched, and naming no chat.
+func (e *triggerTestEnv) deletedChatEvent(t *testing.T, triggerID string, at time.Time, kind core.TriggerEventKind, payload map[string]any) string {
+	t.Helper()
+	id := e.seedReplayEvent(t, triggerID, at, kind, payload)
+	require.NoError(t, store.UpdateTriggerEventOutcome(context.Background(), e.repo.ORM(), id, core.TriggerEventLaunched, "", nil))
+	return id
+}
+
+// A replay that names a recorded firing is accepted when the list offers that
+// firing and refused when it leaves it out, for every kind a replay can have.
+func TestPreviewReplay_AcceptsWhatTheListOffers(t *testing.T) {
+	t.Parallel()
+
+	env := setupTriggerTest(t)
+	env.saveWorkflow(t, "triage", replayDeclaringYAML)
+	nightly := env.create(t, env.activation("nightly", nil))
+	base := time.Date(2026, 10, 20, 9, 0, 0, 0, time.UTC)
+	kinds := map[string]core.TriggerEventKind{}
+	var refused []string
+	for i, kind := range []core.TriggerEventKind{
+		core.TriggerEventKindSchedule, core.TriggerEventKindWebhook, core.TriggerEventKindIntegration, core.TriggerEventKindWorkflowEvent,
+	} {
+		at := base.Add(time.Duration(i) * time.Hour)
+		kinds[env.seedReplayEvent(t, nightly.Id, at, kind, map[string]any{})] = kind
+		kinds[env.seedReplayEvent(t, nightly.Id, at.Add(time.Minute), kind, map[string]any{"n": 1})] = kind
+		for j, payload := range []map[string]any{{}, {"n": 1}} {
+			id := env.deletedChatEvent(t, nightly.Id, at.Add(time.Duration(j+2)*time.Minute), kind, payload)
+			kinds[id] = kind
+			refused = append(refused, id)
+		}
+	}
+
+	resp, err := env.svc.ListReplayEvents(env.ctx, connect.NewRequest(&reliantv1.ListReplayEventsRequest{ProjectId: &env.projectID, Workflow: "triage", Limit: 100}))
+	require.NoError(t, err)
+	offered := map[string]bool{}
+	for _, c := range resp.Msg.GetEvents() {
+		offered[c.GetEvent().GetId()] = true
+	}
+	assert.Len(t, offered, len(kinds)-len(refused))
+
+	for id, kind := range kinds {
+		_, err := env.svc.PreviewReplay(env.ctx, connect.NewRequest(&reliantv1.PreviewReplayRequest{
+			ProjectId: env.projectID, Workflow: "triage",
+			Replay: &reliantv1.ReplayEvent{TriggerName: "nightly", EventId: id, Kind: string(kind), Payload: &structpb.Struct{}},
+		}))
+		if offered[id] {
+			assert.NoError(t, err, "%s: offered and refused", kind)
+			continue
+		}
+		require.Error(t, err, "%s: left out and accepted", kind)
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), err.Error())
+		assert.Contains(t, err.Error(), "was deleted")
+	}
 }
 
 func TestListReplayEvents_LimitsAndHandlesNoActivations(t *testing.T) {

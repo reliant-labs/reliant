@@ -73,6 +73,15 @@ it("renders defaults without writes and emits only explicit changes, with flat k
   ]);
 });
 
+it("only permits reverting local edits, not saved values", async () => {
+  const change = jest.fn();
+  const view = await render(<ComposerWorkflowSettings inputs={inputs} values={{ text: "saved" }} excludedNames={[]} resettableNames={[]} onValueChange={change} />);
+  expect(screen.queryByRole("button", { name: "Clear text override" })).toBeNull();
+  await view.rerender(<ComposerWorkflowSettings inputs={inputs} values={{ text: "draft" }} excludedNames={[]} resettableNames={["text"]} onValueChange={change} />);
+  await fireEvent.press(screen.getByRole("button", { name: "Clear text override" }));
+  expect(change).toHaveBeenCalledWith("text", undefined);
+});
+
 it("makes a read-only page inert and does not render excluded controls", async () => {
   const change = jest.fn();
   await render(

@@ -7,6 +7,39 @@ import type { Input } from "../gen/reliant/v1/workflow_v2_pb";
 
 export type WorkflowScalarValue = boolean | number | string;
 
+const protectedInputs = new Set([
+  "project_path",
+  "worktree_path",
+  "worktree_branch",
+  "chat_id",
+  "workflow_id",
+  "unique_activity_id",
+  "spawned_by",
+  "session_daemon_id",
+  "machine_pool",
+  "unattended",
+]);
+
+/** Eligible root fields only; runtime-owned, model and mode inputs have their own controls. */
+export function rootScalarInputs(inputs: Record<string, Input>, mode?: string, model?: string) {
+  return Object.fromEntries(
+    Object.entries(inputs).filter(
+      ([name, input]) =>
+        !name.includes(".") &&
+        !name.startsWith("_") &&
+        !protectedInputs.has(name) &&
+        name !== "model" &&
+        name !== mode &&
+        name !== model &&
+        input.type !== "group",
+    ),
+  );
+}
+
+export function eligibleWorkflowScalars(inputs: Record<string, Input>) {
+  return Object.fromEntries(nativeWorkflowSettings(inputs, []).flatMap((group) => group.params));
+}
+
 type BaseField = { ui?: string; description?: string };
 type TextField = BaseField & {
   type: "string";
