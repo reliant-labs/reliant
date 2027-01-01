@@ -1,4 +1,5 @@
 import { memo, useMemo, useState } from "react";
+import { isFromAgent } from "@reliantlabs/app-core/transcript-message";
 import { ChevronRight, Bot } from "lucide-react";
 import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import { AgentMessageKind, ContentBlockType } from "../../gen/reliant/v1/chat_pb";
@@ -16,7 +17,7 @@ import { WaitResultNotice } from "./WaitResultNotice";
  * or become the pinned user header.
  */
 export function isAgentMessage(message: Pick<Message, "sender">): boolean {
-  return Boolean(message.sender?.threadId);
+  return isFromAgent(message);
 }
 
 /**
