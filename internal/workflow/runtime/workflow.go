@@ -311,6 +311,9 @@ type ChildWorkflowTracker struct {
 	// executor makes them: the n of each one's command id
 	// (types.RunStepDispatchRequestID, run_redispatch.go).
 	runStepDispatches int
+	// actionWrites counts the run's action-step writes, whichever executor
+	// makes them: the n of each one's id (write_redispatch.go).
+	actionWrites int
 	// budgets are the run's loop budgets still in use (loop_budget.go).
 	budgets []*budgetMeter
 	// chatProvider is the provider the chat is bound to (provider_switch.go),
@@ -3284,11 +3287,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 						// partial; a tool batch an interrupt cancelled is
 						// settled instead of run again (interrupt_settle.go).
 						executor.noteCancelled(running)
-						triggeredNode := &core.TriggeredNode{
-							Node:  running.Node,
-							Event: running.Event,
-						}
-						newRunning := executor.Start(triggeredNode)
+						newRunning := executor.startAgain(running, stepEvent.Error)
 						runningSteps = append(runningSteps, newRunning)
 						continue
 					}
@@ -3306,10 +3305,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 						"error", stepEvent.Error,
 					)
 					_ = workflow.Sleep(ctx, 0)
-					newRunning := executor.Start(&core.TriggeredNode{
-						Node:  running.Node,
-						Event: running.Event,
-					})
+					newRunning := executor.startAgain(running, stepEvent.Error)
 					runningSteps = append(runningSteps, newRunning)
 					continue
 				}
@@ -3328,10 +3324,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 						if waited.Err != nil {
 							return nil, waited.Err
 						}
-						newRunning := executor.Start(&core.TriggeredNode{
-							Node:  running.Node,
-							Event: running.Event,
-						})
+						newRunning := executor.startAgain(running, stepEvent.Error)
 						runningSteps = append(runningSteps, newRunning)
 						continue
 					}
@@ -3403,11 +3396,7 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 						"stepID", running.StepID,
 					)
 
-					triggeredNode := &core.TriggeredNode{
-						Node:  running.Node,
-						Event: running.Event,
-					}
-					newRunning := executor.Start(triggeredNode)
+					newRunning := executor.startAgain(running, stepEvent.Error)
 					runningSteps = append(runningSteps, newRunning)
 					continue
 				}

@@ -3,6 +3,8 @@ package writeledger_test
 
 import (
 	"context"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,24 +27,38 @@ type attempts struct {
 	runner *fakeRunner
 	uses   string
 	params map[string]any
+	// dispatch is which start of the step the calls are, 0 where nothing counts
+	// them. The first was made at first, and it is now.
+	dispatch   int32
+	first, now time.Time
 }
 
 func newAttempts(t *testing.T, uses string, params map[string]any) *attempts {
-	return &attempts{t: t, ledger: ledgerOf(db.NewTestRepo(t)), uses: uses, params: params,
+	now := time.Date(2026, 12, 1, 12, 30, 0, 0, time.UTC)
+	return &attempts{t: t, ledger: ledgerOf(db.NewTestRepo(t)), uses: uses, params: params, first: now, now: now,
 		runner: &fakeRunner{result: &httpaction.Result{StatusCode: 200, Data: map[string]any{}}}}
 }
 
-// call makes attempt of execution key over store (nil: the ledger).
+// call makes attempt of execution key over store (nil: the ledger). With a
+// dispatch, key is the write's name and each start an execution of its own.
 func (a *attempts) call(ctx context.Context, store writeledger.Store, key string, attempt int32) (*httpaction.Result, error) {
 	a.t.Helper()
 	if store == nil {
 		store = a.ledger
 	}
+	write := ""
+	if a.dispatch > 0 {
+		write, key = key, execution(key, a.dispatch)
+	}
 	action, err := catalog.MustBuiltin().ResolveStep(a.uses)
 	require.NoError(a.t, err)
-	return writeledger.New(writeledger.Deps{Store: store, Runs: nil, Workflows: nil, PRLinks: nil, Now: time.Now}).Wrap(a.runner).RunAuthenticated(ctx, action.Manifest, action.Spec, a.params, nil,
-		httpaction.CallSite{RunID: "run", NodeID: "send", ToolCallID: "one-step-id", ExecutionKey: key, Attempt: attempt})
+	return writeledger.New(writeledger.Deps{Store: store, Runs: nil, Workflows: nil, PRLinks: nil, Now: func() time.Time { return a.now }}).Wrap(a.runner).RunAuthenticated(ctx, action.Manifest, action.Spec, a.params, nil,
+		httpaction.CallSite{RunID: "run", NodeID: "send", ToolCallID: "one-step-id", ExecutionKey: key, Attempt: attempt,
+			WriteKey: write, Dispatch: a.dispatch, DispatchAttempts: 5, FirstDispatch: a.first})
 }
+
+// execution is what the nth start of the step is called as an execution.
+func execution(write string, start int32) string { return fmt.Sprintf("%s/start-%d", write, start) }
 
 // unsettled is a ledger whose worker dies before it settles a row.
 type unsettled struct{ *writeledger.Ledger }
@@ -148,7 +164,8 @@ func TestAnAttemptLooksAtEveryAttemptBefore(t *testing.T) {
 }
 
 // Another execution of the same step sends, whatever the first one left: a
-// parallel branch, a resumed step, and a run started afresh under the same id.
+// parallel branch, another iteration, and a run started afresh under the same
+// id.
 func TestAnotherExecutionOfTheStepSends(t *testing.T) {
 	t.Parallel()
 	a := newAttempts(t, post, posting())
@@ -201,6 +218,197 @@ func TestALedgerThatCannotBeReadSendsNothing(t *testing.T) {
 	a := newAttempts(t, post, posting())
 
 	_, err := a.call(t.Context(), brokenStore{}, "execution", 2)
+
+	var unread *writeledger.UnreadError
+	require.ErrorAs(t, err, &unread)
+	assert.Zero(t, a.runner.calls)
+}
+
+// What an earlier start of the step left in the ledger decides whether the next
+// one sends.
+func TestAStepStartedAgainDoesNotSendWhatItMayHaveSent(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		first *httpaction.Result
+		// lost: the first dispatch has not settled its row.
+		lost bool
+		// want is nil when the next dispatch sends.
+		want *writeledger.CutOffError
+	}{
+		"it has not settled":              {lost: true, want: &writeledger.CutOffError{Restarted: true}},
+		"it got no answer":                {first: &httpaction.Result{IsError: true}, want: &writeledger.CutOffError{Restarted: true}},
+		"it got a server error":           {first: &httpaction.Result{IsError: true, StatusCode: 502}, want: &writeledger.CutOffError{Restarted: true}},
+		"it went through":                 {want: &writeledger.CutOffError{Restarted: true, WentThrough: true}},
+		"it was refused for a rate limit": {first: &httpaction.Result{IsError: true, Retryable: true, StatusCode: 429}},
+		"it was refused":                  {first: &httpaction.Result{IsError: true, StatusCode: 422}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newAttempts(t, post, posting())
+			if tc.first != nil {
+				a.runner.result = tc.first
+			}
+			var store writeledger.Store
+			if tc.lost {
+				store = unsettled{a.ledger}
+			}
+			a.dispatch = 1
+			_, err := a.call(t.Context(), store, "write", 1)
+			require.NoError(t, err)
+
+			a.dispatch = 2
+			_, err = a.call(t.Context(), nil, "write", 1)
+
+			if tc.want == nil {
+				require.NoError(t, err)
+				assert.Equal(t, 2, a.runner.calls)
+				return
+			}
+			var cut *writeledger.CutOffError
+			require.ErrorAs(t, err, &cut)
+			assert.Equal(t, tc.want, cut)
+			assert.Equal(t, 1, a.runner.calls)
+		})
+	}
+}
+
+// Every earlier dispatch and every attempt of each counts, also across one
+// that never reached its call.
+func TestADispatchLooksAtEveryDispatchBefore(t *testing.T) {
+	t.Parallel()
+	a := newAttempts(t, post, posting())
+	a.dispatch = 1
+	_, err := a.call(t.Context(), unsettled{a.ledger}, "write", 3)
+	require.NoError(t, err)
+
+	a.dispatch = 3
+	_, err = a.call(t.Context(), nil, "write", 1)
+
+	var cut *writeledger.CutOffError
+	require.ErrorAs(t, err, &cut)
+	assert.Equal(t, 1, a.runner.calls)
+}
+
+// The cancelled dispatch may not have recorded anything when the next one
+// looks. It finds its ids taken and sends nothing.
+func TestACancelledDispatchThatComesLateSendsNothing(t *testing.T) {
+	t.Parallel()
+	a := newAttempts(t, post, posting())
+	a.dispatch = 2
+	_, err := a.call(t.Context(), nil, "write", 1)
+	require.NoError(t, err)
+
+	a.dispatch = 1
+	for _, attempt := range []int32{1, 5} {
+		_, err = a.call(t.Context(), nil, "write", attempt)
+		var cut *writeledger.CutOffError
+		require.ErrorAs(t, err, &cut, "attempt %d", attempt)
+	}
+	assert.Equal(t, 1, a.runner.calls)
+}
+
+// However the two dispatches overlap, one of them sends.
+func TestOfACancelledDispatchAndTheNextOneExactlyOneSends(t *testing.T) {
+	t.Parallel()
+	a := newAttempts(t, post, posting())
+	for i := range 10 {
+		key := fmt.Sprintf("write-%d", i)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		errs := make([]error, 2)
+		for n := range errs {
+			dispatch := *a
+			dispatch.dispatch = int32(n + 1)
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				_, errs[n] = dispatch.call(context.Background(), nil, key, 1)
+			}()
+		}
+		close(start)
+		wg.Wait()
+
+		assert.Equal(t, i+1, a.runner.calls, key)
+		assert.True(t, (errs[0] == nil) != (errs[1] == nil), "%s: %v", key, errs)
+	}
+}
+
+// A request with an idempotency key is sent again only under the key already
+// sent; a PUT whatever its key says.
+func TestAChangedIdempotencyKeyMakesNothingSafeToRepeat(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		method, first, second string
+		sends                 bool
+	}{
+		"a POST under the same key":   {method: "POST", first: "order-42", second: "order-42", sends: true},
+		"a POST under another key":    {method: "POST", first: "order-42", second: "order-43"},
+		"a POST that had no key yet":  {method: "POST", second: "order-42"},
+		"a POST that has no key left": {method: "POST", first: "order-42"},
+		"a PUT under another key":     {method: "PUT", first: "order-42", second: "order-43", sends: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			under := func(key string) map[string]any {
+				params := posting()
+				params["method"] = tc.method
+				params["headers"] = map[string]any{"Idempotency-Key": key}
+				return params
+			}
+			a := newAttempts(t, post, under(tc.first))
+			a.dispatch = 1
+			_, err := a.call(t.Context(), unsettled{a.ledger}, "write", 1)
+			require.NoError(t, err)
+
+			a.dispatch, a.params = 2, under(tc.second)
+			_, err = a.call(t.Context(), nil, "write", 1)
+
+			assert.Equal(t, tc.sends, err == nil, "%v", err)
+			assert.Equal(t, tc.sends, a.runner.calls == 2)
+		})
+	}
+}
+
+// The ledger keeps a row for 30 days. A step paused for longer finds nothing,
+// which does not mean that nothing was sent.
+func TestAStepStartedAgainAfterItsRowIsGoneSendsNothing(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		paused    time.Duration
+		forgotten bool
+	}{
+		"while the row is kept":  {paused: 28 * 24 * time.Hour},
+		"when it is about to go": {paused: writeledger.Retention - time.Hour, forgotten: true},
+		"after it was pruned":    {paused: writeledger.Retention + 24*time.Hour, forgotten: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newAttempts(t, post, posting())
+			a.dispatch = 1
+			_, err := a.call(t.Context(), unsettled{a.ledger}, "write", 1)
+			require.NoError(t, err)
+
+			a.now, a.dispatch = a.first.Add(tc.paused), 2
+			_, err = writeledger.New(writeledger.Deps{Store: a.ledger, Runs: nil, Workflows: nil, PRLinks: nil, Now: func() time.Time { return a.now }}).Prune(t.Context(), a.ledger)
+			require.NoError(t, err)
+			_, err = a.call(t.Context(), nil, "write", 1)
+
+			var cut *writeledger.CutOffError
+			require.ErrorAs(t, err, &cut)
+			assert.Equal(t, &writeledger.CutOffError{Restarted: true, Forgotten: tc.forgotten}, cut)
+			assert.Equal(t, 1, a.runner.calls)
+		})
+	}
+}
+
+// A dispatch that cannot take or read the earlier rows sends nothing.
+func TestADispatchThatCannotReadTheLedgerSendsNothing(t *testing.T) {
+	t.Parallel()
+	a := newAttempts(t, post, posting())
+	a.dispatch = 2
+
+	_, err := a.call(t.Context(), brokenStore{}, "write", 1)
 
 	var unread *writeledger.UnreadError
 	require.ErrorAs(t, err, &unread)
