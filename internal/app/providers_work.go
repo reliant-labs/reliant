@@ -37,7 +37,7 @@ type WorkDomainDeps struct {
 // NewWorkDomain builds the domain behind its gate. It fails closed: a
 // deployment with no control plane, or no orgs, allows nothing.
 //
-//forge:root-only api
+//forge:root-only api,worker
 func NewWorkDomain(d WorkDomainDeps) (*WorkDomain, error) {
 	log := orDefaultLogger(d.Logger)
 	gate := featuregate.DenyAll()
