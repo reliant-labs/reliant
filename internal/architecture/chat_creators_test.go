@@ -29,6 +29,7 @@ var chatCreators = map[string]string{
 	"internal/db/dbtest/toolcall.go SeedToolCall":                  "test seed: no end user",
 	"internal/db/dbtest/transcript_bodies.go SeedTranscriptBodies": "test seed: no end user",
 	"internal/pipeline/grants/grantstest/grantstest.go Seed":       "test seed: no end user",
+	"internal/viewertest/started_run.go SeedStartedRun":            "test seed: no end user",
 	"internal/viewertest/viewertest.go New":                        "test seed: no end user",
 }
 
